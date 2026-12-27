@@ -316,20 +316,19 @@ def test_rendered_scope_refuses_a_render_with_no_image(tmp_path: Path, capsys) -
     assert "holds no image ref" in capsys.readouterr().err
 
 
-def test_release_checks_the_chart_defaults_before_pushing_it() -> None:
-    """release-tenant-api runs the rendered scope after its own image is
-    promoted (so that ref resolves) and before `helm push` (so a chart whose
-    defaults cannot be pulled is never published)."""
-    wf = load_workflow(_REPO / ".github/workflows/release.yaml")
-    runs = [step.get("run") or "" for step in wf["jobs"]["release-tenant-api"]["steps"]]
-    check = [i for i, r in enumerate(runs)
-             if "check_image_refs_resolve.py --scope rendered --chart helm/tenant-api" in r]
-    # #3848: promotion and `helm push` run inside release_publish.py.
-    push = [i for i, r in enumerate(runs) if "release_publish.py chart" in r]
-    promote = [i for i, r in enumerate(runs) if "release_publish.py image" in r]
-    assert len(check) == 1 and len(push) == 1 and len(promote) == 1, (check, push, promote)
-    assert promote[0] < check[0] < push[0]
-    assert "with_da_binaries.sh" in runs[check[0]]
+@_needs_helm
+def test_a_release_resolves_every_image_the_charts_run() -> None:
+    """After pinning the digests and before packaging, for every chart: a
+    default install must not name an image that cannot be pulled."""
+    import release_publish
+    steps = load_workflow(_REPO / ".github/workflows/release.yaml")["jobs"]["charts"]["steps"]
+    runs = [step.get("run") or "" for step in steps]
+    (at,) = [i for i, r in enumerate(runs) if "check_image_refs_resolve.py" in r]
+    assert "release_publish.py pin-charts" in "".join(runs[:at])
+    assert "helm package" in "".join(runs[at:])
+    for chart in release_publish.CHARTS:
+        assert (f"bash scripts/ops/with_da_binaries.sh python3 -X utf8 "
+                f"scripts/ops/check_image_refs_resolve.py --scope rendered --chart helm/{chart}\n") in runs[at]
 
 
 def test_rendered_scope_renders_every_deployment_shape_on_the_render_base(monkeypatch) -> None:

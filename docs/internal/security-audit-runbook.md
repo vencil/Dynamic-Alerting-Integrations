@@ -110,13 +110,9 @@ trivy image --severity HIGH,CRITICAL --ignore-unfixed da-portal-test
 
 ## 發版前
 
-CVE 會在「上次乾淨的掃描」與「打 tag」之間出現，所以：
+發布流程會掃描每個要發布的映像，有可修的 HIGH／CRITICAL 就停在那裡，什麼都不發布。想提早知道：看 `nightly-cve` issue 有沒有關閉，或看最近一次每週演練。被擋下時的處理見[失敗了怎麼辦](github-release-playbook.md#失敗了怎麼辦)。
 
-1. 在打 tag **當天**確認 `nightly-cve` issue 已關閉，並跑 `make pre-tag`（內含全部自建映像的掃描）。
-2. 它只提醒、不擋，但報出的可修 HIGH／CRITICAL 會在推 tag 後擋下整條發布線。先修再打。
-3. 被擋下時的處理見 [Release-gate 陷阱](github-release-playbook.md#release-gate-陷阱)。
-
-只隨 chart 出貨、不單獨發布的映像（例如 `federation-audit-sidecar`）不經過 `release.yaml` 的掃描，只有夜掃、PR 掃描與 `make pre-tag` 會看到。
+只隨 chart 出貨、不單獨發布的映像（例如 `federation-audit-sidecar`）不經過 `release.yaml` 的掃描，只有夜掃、PR 掃描與 `make trivy-scan-all` 會看到。
 
 重大漏洞公告當天也要主動查一次：對受影響的映像手動觸發 `nightly-image-scan.yaml` 或本地掃描，不必等夜掃。
 

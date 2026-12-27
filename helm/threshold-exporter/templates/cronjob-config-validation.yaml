@@ -47,7 +47,7 @@ spec:
           containers:
           - name: validate-config
             {{- with .Values.configValidation.image }}
-            image: "{{ .repository }}:{{ .tag }}{{ with .digest }}@{{ . }}{{ end }}"
+            image: "{{ .repository }}:{{ .tag }}{{ with .digest }}@{{ . }}{{ else }}{{ include "threshold-exporter.releaseDigest" (dict "root" $ "image" "da-tools" "repository" .repository "tag" .tag) }}{{ end }}"
             imagePullPolicy: {{ .pullPolicy }}
             {{- end }}
             args: ["validate-config", "--config-dir", "/etc/threshold-exporter/conf.d"]

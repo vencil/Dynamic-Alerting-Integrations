@@ -50,6 +50,7 @@ lang: en
 | `docs/adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md` (.en.md) | Platform Engineers, contributors | ADR-502: Nightly performance monitoring uses paired interleaved measurement, not a sliding cross-night anchor |
 | `docs/adr/503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md` (.en.md) | Platform Engineers, contributors | ADR-503: Deliberate performance costs go into an in-repo acceptance ledger, which the bench gates check against measurements |
 | `docs/adr/504-releases-share-one-date-version-that-is-stamped-at-build-time.md` (.en.md) | Platform Engineers | ADR-504: Releases share one date version that is stamped at build time |
+| `docs/adr/505-releases-are-published-from-main-behind-one-approval.md` (.en.md) | Platform Engineers | ADR-505: Releases are published from main behind one approval |
 | `docs/adr/threshold-journey.md` (.en.md) | Platform Engineers | The Journey of One Threshold |
 | `docs/alerting-best-practices.md` (.en.md) | SREs, Platform Engineers | Beyond Actionable: From Alert Decisions to the Idempotency Spectrum of Automated Actions |
 | `docs/alerting-design-fundamentals.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | Before the Alert Fires: From Resource Saturation to Symptom-Based Alerting |

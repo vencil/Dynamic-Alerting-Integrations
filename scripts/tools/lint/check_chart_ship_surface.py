@@ -183,9 +183,11 @@ DECLARED: Dict[str, Dict[str, Tuple[str, str]]] = {
 }
 
 _HELM_PACKAGE_RE = re.compile(r"helm\s+package\s+(?P<target>[^\s]+)")
-# release.yaml pushes charts only through release_publish.py chart (#3848),
-# which runs `helm push` itself; that call site counts as a push.
-_HELM_PUSH_RE = re.compile(r"helm\s+push\b|release_publish\.py\s+chart\b")
+# release.yaml publishes only through `release_publish.py publish` (ADR-505),
+# which runs `helm push` itself, for exactly the charts the same workflow
+# packages (tests/ops/test_release_workflow.py holds both to its CHARTS).
+_RELEASE_PUBLISH_RE = re.compile(r"release_publish\.py\s+publish\b")
+_HELM_PUSH_RE = re.compile(r"helm\s+push\b|" + _RELEASE_PUBLISH_RE.pattern)
 # The chart NAME out of a `helm push .build/<name>-<version>.tgz` call. The
 # version half is templated by design and in three dialects — GitHub Actions
 # `${{ … }}`, Make `$(…)`, shell `${…}` — so it is matched and discarded. Only
@@ -194,7 +196,7 @@ _HELM_PUSH_RE = re.compile(r"helm\s+push\b|release_publish\.py\s+chart\b")
 # draft and the refusal is what surfaced it, which is the behaviour this gate
 # wants from its own machinery too.
 _PUSHED_ARCHIVE_RE = re.compile(
-    r"(?:helm\s+push|release_publish\.py\s+chart\s+--tgz)\s+\"?(?:\S*/)?(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*?)"
+    r"helm\s+push\s+\"?(?:\S*/)?(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*?)"
     r"-(?:\$\{\{[^}]*\}\}|\$\([^)]*\)|\$\{[^}]*\}|[0-9][A-Za-z0-9.+_-]*)\.tgz"
 )
 # A comment that merely mentions `helm package` is not a call site. Found by
@@ -347,6 +349,16 @@ def discover_pushed_charts(repo_root: Path = REPO_ROOT) -> Dict[str, List[str]]:
             if _COMMENT_RE.match(line):
                 continue
             if not _HELM_PUSH_RE.search(line):
+                continue
+            if _RELEASE_PUBLISH_RE.search(line):
+                packaged = [
+                    m.group("target").rstrip("/").rsplit("/", 1)[-1]
+                    for other in text.splitlines() if not _COMMENT_RE.match(other)
+                    for m in _HELM_PACKAGE_RE.finditer(other)]
+                if not packaged:
+                    raise CallerError(f"{rel}:{n} publishes a release, but {rel} packages no chart")
+                for name in packaged:
+                    sites.setdefault(name, []).append(f"{rel}:{n}")
                 continue
             m = _PUSHED_ARCHIVE_RE.search(line)
             if m is None:

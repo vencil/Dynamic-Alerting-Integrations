@@ -3068,6 +3068,13 @@ NO_ROW: dict[Key, str] = {
         "is asked; a non-empty one is refused the same way; a report that "
         "proves nothing leaves no scan.json; the summarizer reads the "
         "directory a faked run writes.",
+    ("dx/release_publish.py", "--out"):
+        "A clean run needs a registry and the pinned trivy pulling each "
+        "platform of a candidate; this suite is offline. The tool's own "
+        "writes there are the directory (ensure_dir, flag --out) and one "
+        "digest file (write_operator_output, flag --out). What speaks for "
+        "them: tests/dx/test_release_publish.py "
+        "(test_an_out_that_cannot_be_written_is_rc_2_one_line).",
     ("dx/generate_rulepack_derived.py", "--rule-packs-dir"):
         "#3981, fifth batch. The flag names the INPUT directory, whose packs "
         "the tool rewrites in place: a row's bad-path shapes (a missing "
@@ -3125,7 +3132,7 @@ NO_ROW: dict[Key, str] = {
         "`test_a_timings_file_that_cannot_be_written_names_the_flag` (the file "
         "write, with gh stubbed out).",
 }
-_NO_ROW_CEILING = 8
+_NO_ROW_CEILING = 9
 
 
 def test_every_flag_named_at_a_writer_has_a_row():
@@ -3178,6 +3185,12 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "rewrites every tracked file that holds the version placeholder "
         "(ADR-504); the tool takes no path. A write that fails is held by "
         "tests/dx/test_stamp_release.py (test_a_write_that_cannot_land_is_rc_2).",
+    "dx/release_publish.py":
+        "`pin-charts` rewrites three tracked Chart.yaml files; it takes no "
+        "output path. A write that fails is held by "
+        "tests/dx/test_release_publish.py "
+        "(test_a_chart_that_cannot_be_written_is_rc_2_one_line). Its other "
+        "entry call, `scan --out`, is in NO_ROW.",
     "dx/generate_chart_values.py":
         "rewrites the committed `helm/*/VALUES.md`; the tool takes no path. A "
         "write that fails is held by tests/dx/test_generate_chart_values.py "
@@ -3443,12 +3456,12 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "Appends its report to $GITHUB_STEP_SUMMARY. A refused target is held "
         "by tests/ops/test_nightly_race_issue_policy.py "
         "(test_an_unwritable_step_summary_is_rc2_one_line).",
-    "dx/check_release_immutable.py":
-        "Appends the publish decision to $GITHUB_OUTPUT. A refused target is held "
-        "by tests/dx/test_check_release_immutable.py "
+    "dx/release_plan.py":
+        "Appends the version to $GITHUB_OUTPUT. A refused target is held "
+        "by tests/dx/test_release_plan.py "
         "(test_an_unwritable_github_output_is_rc2_one_line).",
 }
-_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 49  # + dx/generate_portal_reference.py; + ../ops/bench_latency.py; #5272: + dx/generate_chart_values.py; + ../ops/bench_rule_scale.py; #5209: + dx/gen_cicd_workflow_json.py; #5021: - dx/bump_playbook_versions.py (removed); #5089: + dx/generate_alert_coverage.py; #5054: + dx/adr_refs.py; #5052: + dx/toolchain_fixup.py; #4966: + dx/gen_test_infra_table.py; #4887: + lint/check_eslint_suppressions.py; #4777: + dx/generate_datools_command_docs.py; #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py; #4391: + _lib_partition_owner.py; #3981: + ../mkdocs/rule_packs_bridge.py; #4783: - dx/sync_tool_registry.py (removed)
+_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 50  # + dx/release_publish.py; + dx/generate_portal_reference.py; + ../ops/bench_latency.py; #5272: + dx/generate_chart_values.py; + ../ops/bench_rule_scale.py; #5209: + dx/gen_cicd_workflow_json.py; #5021: - dx/bump_playbook_versions.py (removed); #5089: + dx/generate_alert_coverage.py; #5054: + dx/adr_refs.py; #5052: + dx/toolchain_fixup.py; #4966: + dx/gen_test_infra_table.py; #4887: + lint/check_eslint_suppressions.py; #4777: + dx/generate_datools_command_docs.py; #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py; #4391: + _lib_partition_owner.py; #3981: + ../mkdocs/rule_packs_bridge.py; #4783: - dx/sync_tool_registry.py (removed)
 
 
 def _entry_calls_name_only(module: ast.Module, entries: set[str], flags: set[str]) -> bool:
@@ -3513,7 +3526,10 @@ def test_every_caller_of_a_two_class_entry_has_a_row():
     missing = sorted(callers - rowed - no_row - set(ENTRY_CALLERS_WITH_NO_FLAG))
     assert not missing, f"module(s) calling an operator/artifact entry with no row: {missing}"
     stale = sorted(tool for tool in ENTRY_CALLERS_WITH_NO_FLAG
-                   if tool not in callers or tool in rowed or _flags_at_writers(modules[tool]))
+                   if tool not in callers or tool in rowed
+                   # A tool may be on both lists: one command names a flag no row
+                   # can reach, another writes with none (release_publish.py).
+                   or _flags_at_writers(modules[tool]) - {f for t, f in NO_ROW if t == tool})
     assert not stale, (
         "listed as calling an entry with no flag, and it calls none, has a row, "
         f"or names a flag at a writer: {stale}")

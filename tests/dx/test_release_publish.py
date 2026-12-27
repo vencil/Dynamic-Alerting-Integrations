@@ -1,41 +1,28 @@
-"""Tests for scripts/tools/dx/release_publish.py (#3848).
+"""Tests for scripts/tools/dx/release_publish.py (ADR-505).
 
-The registry is the scripted transport of test_check_release_immutable.py
-(no network); docker / cosign / helm / gh are a recorded fake of
-`subprocess.run`, so every test can assert exactly which commands a decision
-led to — above all, that a skip or a violation runs none of them.
+The registry is scripted (_fake_registry, no network); docker / cosign / helm /
+gh / git are a recorded fake of `subprocess.run`. For `publish` the fake keeps
+what each command did (World), so a test can stop the job anywhere, run it
+again, and read the result.
 """
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
+import _fake_registry as fx
+import release_publish as rp
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
-def _load(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    assert spec.loader is not None
-    spec.loader.exec_module(module)
-    return module
-
-
-# The fakes first: loading them registers check_release_immutable, which the
-# wrapper then imports — one module object for both.
-fx = _load("_immutable_fixtures", REPO_ROOT / "tests" / "dx" / "test_check_release_immutable.py")
-rp = _load("release_publish", REPO_ROOT / "scripts" / "tools" / "dx" / "release_publish.py")
-
-SHA, OTHER, CANDIDATE, HOST = fx.SHA, fx.OTHER, fx.CANDIDATE, fx.HOST
-IMG = f"{HOST}/o/x"
+SHA, HOST = fx.SHA, fx.HOST
+IMAGE = "da-portal"
+REPO = f"vencil/{IMAGE}"
+IMG = f"{HOST}/{REPO}"
 
 
 class Commands:
@@ -49,8 +36,7 @@ class Commands:
     `findings[digest]` HIGH vulnerabilities, and exits 1 iff there are any —
     `trivy_rc` overrides the rc, `mangle(report, digest)` edits the report."""
 
-    def __init__(self, fail=None, inspect=None, releases=None, assets=None, list_rc=0,
-                 platforms=None, findings=None, trivy_rc=None, mangle=None, version=None):
+    def __init__(self, fail=None, inspect=None, platforms=None, findings=None, trivy_rc=None, mangle=None, version=None):
         self.calls: list[list[str]] = []
         self.order: list[str] = []          # argv[0] of every command, trivy included
         self.scans: list[list[str]] = []
@@ -58,9 +44,6 @@ class Commands:
         self.tags: dict[str, str] = {}
         self.fail = fail or {}
         self.inspect = inspect
-        self.releases = releases if releases is not None else []
-        self.assets = assets
-        self.list_rc = list_rc
         self.platforms = platforms or {}
         self.findings = findings or {}
         self.trivy_rc = trivy_rc or {}
@@ -103,15 +86,7 @@ class Commands:
             self.tags[argv[5]] = argv[6].split("@", 1)[1]
         elif argv[:4] == ["docker", "buildx", "imagetools", "inspect"]:
             out = self.inspect if self.inspect is not None else self.tags.get(argv[4], "")
-        elif argv[:3] == ["gh", "release", "list"]:
-            rc, out = self.list_rc, json.dumps([{"tagName": t} for t in self.releases])
-        elif argv[:3] == ["gh", "release", "view"]:
-            out = json.dumps({"assets": [a if isinstance(a, dict) else {"name": a, "state": "uploaded"}
-                                         for a in self.assets or []]})
         return subprocess.CompletedProcess(argv, rc, out + "\n", "boom" if rc else "")
-
-    def verbs(self) -> list[str]:
-        return [" ".join(c[:4]) for c in self.calls]
 
     def scanned(self) -> list[str]:
         """The refs `trivy image` was given, in order."""
@@ -133,183 +108,52 @@ def candidate(reg, platforms=(fx.AMD, fx.ARM), attest=True):
 
 
 @pytest.fixture(autouse=True)
-def _fake_helm(monkeypatch):
-    monkeypatch.setattr(rp.immutable, "HELM_SHOW_CHART", fx.fake_helm_show_chart)
+def _no_credentials(monkeypatch):
+    for k in ("REGISTRY_USERNAME", "REGISTRY_PASSWORD"):
+        monkeypatch.delenv(k, raising=False)
 
 
 @pytest.fixture
-def env(tmp_path, monkeypatch):
-    out = tmp_path / "github_output"
-    out.write_text("", encoding="utf-8")
-    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
-    monkeypatch.setenv("GITHUB_REF", "refs/tags/tools/v1.0.0")
-    for k in ("REGISTRY_USERNAME", "REGISTRY_PASSWORD"):
-        monkeypatch.delenv(k, raising=False)
-    return out
+def env(tmp_path):
+    return tmp_path / "digests"
 
 
-def _run_image(monkeypatch, reg, cmds, *extra, tags=("v1.0.0", "latest"), digest=CANDIDATE,
-               image=IMG):
-    monkeypatch.setattr(rp.immutable, "TRANSPORT", reg)
+# ── the scan: every platform, by its own digest (#3898) ──────────────────────
+
+def _publishable(**kw):
+    """A registry holding a candidate index; its digest; a Commands that knows
+    the candidate's platforms."""
+    reg = fx.Registry(REPO)
+    digest, children = candidate(reg)
+    return reg, digest, Commands(platforms=children, **kw)
+
+
+def _use(monkeypatch, reg, cmds):
+    monkeypatch.setattr(rp, "TRANSPORT", reg)
     monkeypatch.setattr(rp, "RUN", cmds)
     # trivy runs through _lib_engine (a registered engine, #3898): found on
     # PATH as `trivy`, started with _lib_engine's own subprocess.run.
     monkeypatch.setattr(rp._lib_engine, "locate",
                         lambda engine, **kw: rp._lib_engine.Located(engine, "binary", path=engine))
     monkeypatch.setattr(rp._lib_engine.subprocess, "run", cmds)
-    argv = ["image", "--image", image, "--digest", digest, "--revision", SHA]
-    for t in tags:
-        argv += ["--tag", t]
-    return rp.main(argv + list(extra))
 
 
-# ── image ───────────────────────────────────────────────────────────────────
-
-def _publishable(**kw):
-    """A registry holding an unpublished version and its candidate index; the
-    candidate's digest; a Commands that knows the candidate's platforms."""
-    reg = fx.Registry()
-    digest, children = candidate(reg)
-    return reg, digest, Commands(platforms=children, **kw)
-
-
-def test_first_publish_scans_signs_then_writes_latest_first_and_the_version_last(
-        env, monkeypatch, capsys):
-    reg, digest, cmds = _publishable()
-    assert _run_image(monkeypatch, reg, cmds, "--sign", digest=digest) == 0
-    assert cmds.calls[0] == ["cosign", "sign", "--yes", f"{IMG}@{digest}"]
-    assert cmds.calls[1][:3] == ["cosign", "verify", "--certificate-identity"]
-    assert cmds.calls[1][-1] == f"{IMG}@{digest}"
-    first_publish = cmds.order.index("cosign")
-    assert set(cmds.order[:first_publish]) == {"trivy"} and len(cmds.scanned()) == 2, \
-        "every platform is scanned before anything is signed"
-    creates = [c[5] for c in cmds.calls if c[3:4] == ["create"]]
-    assert creates == [f"{IMG}:latest", f"{IMG}:v1.0.0"], "the version must be written last"
-    assert sum(c[3:4] == ["inspect"] for c in cmds.calls) == 2, "each tag is read back"
-    assert env.read_text(encoding="utf-8") == f"publish=true\ndigest={digest}\n"
-    capsys.readouterr()
-
-
-def test_without_sign_nothing_is_signed(env, monkeypatch, capsys):
-    reg, digest, cmds = _publishable()
-    assert _run_image(monkeypatch, reg, cmds, digest=digest) == 0
-    assert not any(c[0] == "cosign" for c in cmds.calls)
-    capsys.readouterr()
-
-
-def test_already_published_from_this_commit_writes_nothing_and_leaves_latest(env, monkeypatch, capsys):
-    reg = fx.Registry()
-    index = fx._index(reg, [(fx._image(reg, SHA), fx.AMD)])
-    cmds = Commands()
-    assert _run_image(monkeypatch, reg, cmds, "--sign") == 0
-    assert cmds.calls == [], "a skip must not sign, promote or touch latest"
-    assert cmds.scans == [], "nothing is published, so nothing is scanned"
-    assert env.read_text(encoding="utf-8") == f"publish=false\ndigest={index}\n"
-    capsys.readouterr()
-
-
-@pytest.mark.parametrize("revision", [OTHER, None], ids=["other-commit", "no-label"])
-def test_published_from_anything_else_is_rc_1_and_writes_nothing(env, monkeypatch, capsys, revision):
-    reg = fx.Registry()
-    fx._index(reg, [(fx._image(reg, revision), fx.AMD)])
-    cmds = Commands()
-    assert _run_image(monkeypatch, reg, cmds, "--sign") == 1
-    assert cmds.calls == [] and env.read_text(encoding="utf-8") == ""
-    capsys.readouterr()
-
-
-def test_a_version_published_under_one_tag_but_not_another_is_rc_1(env, monkeypatch, capsys):
-    reg = fx.Registry()
-    fx._index(reg, [(fx._image(reg, SHA), fx.AMD)], tag="v1.0.0")
-    cmds = Commands()
-    assert _run_image(monkeypatch, reg, cmds, tags=("v1.0.0", "v1.0", "latest")) == 1
-    assert cmds.calls == []
-    capsys.readouterr()
-
-
-def test_every_versioned_tag_is_checked_not_only_the_first(env, monkeypatch, capsys):
-    reg = fx.Registry()
-    fx._index(reg, [(fx._image(reg, OTHER), fx.AMD)], tag="v1")
-    cmds = Commands()
-    assert _run_image(monkeypatch, reg, cmds, tags=("v1.0.0", "v1", "latest")) == 1
-    assert cmds.calls == []
-    capsys.readouterr()
-
-
-@pytest.mark.parametrize("cmds, why", [
-    (dict(fail={("cosign", "sign"): 1}), "sign fails"),
-    (dict(fail={("cosign", "verify"): 1}), "the signature does not verify"),
-    (dict(fail={("docker", "buildx"): 1}), "imagetools fails"),
-    (dict(inspect="sha256:" + "f" * 64), "read-back differs"),
-], ids=["sign", "verify", "imagetools", "read-back"])
-def test_a_failing_or_unverified_publish_is_rc_2(env, monkeypatch, capsys, cmds, why):
-    reg, digest, c = _publishable(**cmds)
-    assert _run_image(monkeypatch, reg, c, "--sign", digest=digest) == 2, why
-    assert env.read_text(encoding="utf-8") == ""
-    if "sign" in why:
-        assert not any(x[:2] == ["docker", "buildx"] for x in c.calls), "promoted unsigned"
-    capsys.readouterr()
-
-
-def test_a_registry_without_an_answer_publishes_nothing(env, monkeypatch, capsys):
-    reg = fx.Registry()
-    reg.override["/manifests/v1.0.0"] = (503, fx._headers(), b"")
-    cmds = Commands()
-    assert _run_image(monkeypatch, reg, cmds) == 2 and cmds.calls == []
-    capsys.readouterr()
-
-
-@pytest.mark.parametrize("argv", [
-    ["--tag", "latest"],                                   # no version at all
-    ["--tag", "v1", "--tag", "v1"],
-    ["--tag", "bad tag"],
-], ids=["only-latest", "duplicate", "bad-tag"])
-def test_unusable_tags_are_rc_2(env, monkeypatch, capsys, argv):
-    monkeypatch.setattr(rp, "RUN", Commands())
-    monkeypatch.setattr(rp.immutable, "TRANSPORT", fx.Registry())
-    assert rp.main(["image", "--image", IMG, "--digest", CANDIDATE, "--revision", SHA, *argv]) == 2
-    assert rp.main(["image", "--image", IMG + ":v1", "--digest", CANDIDATE, "--revision", SHA,
-                    "--tag", "v1"]) == 2
-    assert rp.main(["image", "--image", IMG, "--digest", "sha256:x", "--revision", SHA,
-                    "--tag", "v1"]) == 2
-    capsys.readouterr()
-
-
-def test_a_new_repository_answered_as_measured_on_ghcr_is_a_first_publish(env, monkeypatch, capsys):
-    """Measured 2026-11-13 (Actions run 43448765258, GITHUB_TOKEN with
-    packages: write): for a repository that does not exist, the credentialed
-    token request is 200 and the manifest 404 MANIFEST_UNKNOWN (not
-    NAME_UNKNOWN). Anonymously the token service refuses (403 DENIED)."""
-    monkeypatch.setenv("REGISTRY_USERNAME", "actor")
-    monkeypatch.setenv("REGISTRY_PASSWORD", "token")
-    reg = fx.Registry()
-    digest, children = candidate(reg)
-    cmds = Commands(platforms=children)
-    new_repo = fx._ghcr_new_repository(reg, code="MANIFEST_UNKNOWN")
-
-    def transport(method, url, headers, timeout):
-        # The build step has pushed the candidate (by digest) into the new
-        # repository; its version tags are still unknown.
-        if "/manifests/sha256:" in url or "/blobs/" in url:
-            return reg(method, url, headers, timeout)
-        return new_repo(method, url, headers, timeout)
-
-    assert _run_image(monkeypatch, transport, cmds, digest=digest) == 0
-    assert env.read_text(encoding="utf-8").startswith("publish=true\n")
-    capsys.readouterr()
-
-
-# ── the scan: every platform, by its own digest (#3898) ──────────────────────
-
-def _scan_run(monkeypatch, capsys, reg, digest, cmds, image=IMG):
-    rc = _run_image(monkeypatch, reg, cmds, "--sign", digest=digest, image=image)
+def _scan_run(monkeypatch, capsys, reg, digest, cmds, env, image=IMAGE):
+    """Run `scan` as the build job does. Whatever the outcome, the digest file
+    exists iff it was 0: that file is how an image reaches publish."""
+    _use(monkeypatch, reg, cmds)
+    rc = rp.main(["scan", "--image", image, "--digest", digest, "--out", str(env)])
+    if rc == 0:
+        assert (env / image).read_text(encoding="utf-8") == digest + "\n"
+    else:
+        assert not (env / image).exists(), "an unproven candidate was handed on"
     return rc, capsys.readouterr()
 
 
 def test_every_platform_is_scanned_by_its_own_digest_and_the_attestation_is_not(
         env, monkeypatch, capsys):
     reg, digest, cmds = _publishable()
-    rc, _ = _scan_run(monkeypatch, capsys, reg, digest, cmds)
+    rc, _ = _scan_run(monkeypatch, capsys, reg, digest, cmds, env)
     assert rc == 0
     assert sorted(cmds.scanned()) == sorted(f"{IMG}@{d}" for d in cmds.platforms), \
         "each platform manifest, by its digest — not the index, not the attestation"
@@ -322,10 +166,9 @@ def test_a_finding_on_one_platform_only_blocks_the_whole_release(env, monkeypatc
     reg, digest, cmds = _publishable()
     (child,) = [d for d, p in cmds.platforms.items() if p["architecture"] == arch]
     cmds.findings[child] = 2
-    rc, out = _scan_run(monkeypatch, capsys, reg, digest, cmds)
+    rc, out = _scan_run(monkeypatch, capsys, reg, digest, cmds, env)
     assert rc == 1
     assert cmds.calls == [], "a finding signs nothing and writes no tag"
-    assert env.read_text(encoding="utf-8") == ""
     assert f"linux/{arch}" in out.err and "CVE-2026-1" in out.out
     assert len(cmds.scanned()) == 2, "the other platform is still scanned and reported"
 
@@ -345,7 +188,7 @@ def test_a_report_that_does_not_prove_what_was_scanned_is_rc_2(env, monkeypatch,
     report (measured, v0.74.0): a report must name the platform digest and
     its os/arch, or it proves nothing about that platform."""
     reg, digest, cmds = _publishable(mangle=mangle)
-    rc, out = _scan_run(monkeypatch, capsys, reg, digest, cmds)
+    rc, out = _scan_run(monkeypatch, capsys, reg, digest, cmds, env)
     assert rc == 2 and cmds.calls == [], out.err
     assert needle in out.err
 
@@ -360,7 +203,7 @@ def test_an_exit_code_that_is_not_the_reports_verdict_is_rc_2(env, monkeypatch, 
     reg, digest, cmds = _publishable()
     child = next(iter(cmds.platforms))
     cmds.findings[child], cmds.trivy_rc[child] = findings, rc_for
-    rc, out = _scan_run(monkeypatch, capsys, reg, digest, cmds)
+    rc, out = _scan_run(monkeypatch, capsys, reg, digest, cmds, env)
     assert rc == 2 and cmds.calls == [] and needle in out.err
 
 
@@ -373,7 +216,7 @@ def test_a_fatal_trivy_error_is_rc_2_and_says_why(env, monkeypatch, capsys):
     cmds.no_report.add(child)
     cmds.trivy_rc[child] = 1
     cmds.stderr = "FATAL\tFatal error\trun error: remote error: DENIED: denied"
-    rc, out = _scan_run(monkeypatch, capsys, reg, digest, cmds)
+    rc, out = _scan_run(monkeypatch, capsys, reg, digest, cmds, env)
     assert rc == 2 and cmds.calls == []
     assert "no readable report" in out.err and "DENIED: denied" in out.err
 
@@ -381,19 +224,44 @@ def test_a_fatal_trivy_error_is_rc_2_and_says_why(env, monkeypatch, capsys):
 def test_no_trivy_on_path_is_rc_2(env, monkeypatch, capsys):
     """The real _lib_engine.locate, on a PATH without trivy."""
     reg, digest, cmds = _publishable()
-    monkeypatch.setattr(rp.immutable, "TRANSPORT", reg)
+    monkeypatch.setattr(rp, "TRANSPORT", reg)
     monkeypatch.setattr(rp, "RUN", cmds)
     monkeypatch.setattr(rp._lib_engine.shutil, "which", lambda name: None)
     monkeypatch.setattr(rp._lib_engine, "_on_path_not_executable", lambda name: None)
-    rc = rp.main(["image", "--image", IMG, "--digest", digest, "--revision", SHA,
-                  "--tag", "v1.0.0", "--sign"])
+    rc = rp.main(["scan", "--image", IMAGE, "--digest", digest, "--out", str(env)])
     out = capsys.readouterr()
     assert rc == 2 and cmds.calls == [] and "trivy is not available" in out.err
 
 
+@pytest.mark.parametrize("blocked", ["directory", "digest"])
+def test_an_out_that_cannot_be_written_is_rc_2_one_line(env, monkeypatch, capsys, blocked):
+    reg, digest, cmds = _publishable()
+    _use(monkeypatch, reg, cmds)
+    if blocked == "directory":
+        env.write_text("a file", encoding="utf-8")
+    else:
+        (env / IMAGE).mkdir(parents=True)
+    rc = rp.main(["scan", "--image", IMAGE, "--digest", digest, "--out", str(env)])
+    err = capsys.readouterr().err.strip().splitlines()
+    assert rc == 2 and len(err) == 1 and "--out" in err[0], err
+
+
+def test_a_chart_that_cannot_be_written_is_rc_2_one_line(monkeypatch, tmp_path, capsys):
+    from _lib_output import OutputWriteError
+
+    def refused(items):
+        raise OutputWriteError(items[0][0], OSError(30, "Read-only file system"))
+    monkeypatch.setattr(rp, "write_repo_artifacts", refused)
+    for name in rp.IMAGES:
+        (tmp_path / name).write_text("sha256:" + "a" * 64 + "\n", encoding="utf-8")
+    rc = rp.main(["pin-charts", "--digests", str(tmp_path)])
+    err = capsys.readouterr().err.strip().splitlines()
+    assert rc == 2 and len(err) == 1 and "Chart.yaml" in err[0]
+
+
 def test_a_trivy_other_than_the_pinned_one_scans_nothing(env, monkeypatch, capsys):
     reg, digest, cmds = _publishable(version="0.69.3")
-    rc, out = _scan_run(monkeypatch, capsys, reg, digest, cmds)
+    rc, out = _scan_run(monkeypatch, capsys, reg, digest, cmds, env)
     assert rc == 2 and cmds.scanned() == [] and cmds.calls == []
     assert f"not the pinned {rp.trivy_pin()}" in out.err
 
@@ -408,7 +276,7 @@ def test_the_scan_cannot_be_configured_from_outside(env, monkeypatch, capsys):
         monkeypatch.setenv(k, v)
     monkeypatch.chdir(REPO_ROOT)
     reg, digest, cmds = _publishable()
-    rc, _ = _scan_run(monkeypatch, capsys, reg, digest, cmds)
+    rc, _ = _scan_run(monkeypatch, capsys, reg, digest, cmds, env)
     assert rc == 0
     for kw in cmds.trivy_kw:
         assert not [k for k in kw["env"] if k.upper().startswith("TRIVY_")]
@@ -420,7 +288,7 @@ def test_the_scan_cannot_be_configured_from_outside(env, monkeypatch, capsys):
 
 def test_the_scan_filter_is_passed_as_flags(env, monkeypatch, capsys):
     reg, digest, cmds = _publishable()
-    rc, _ = _scan_run(monkeypatch, capsys, reg, digest, cmds)
+    rc, _ = _scan_run(monkeypatch, capsys, reg, digest, cmds, env)
     assert rc == 0
     for argv in (c for c in cmds.scans if c[1] == "image"):
         assert argv[argv.index("--exit-code") + 1] == "1"
@@ -434,31 +302,31 @@ def test_the_scan_filter_is_passed_as_flags(env, monkeypatch, capsys):
 def test_a_filter_key_the_scan_cannot_express_refuses_to_scan(env, monkeypatch, capsys):
     monkeypatch.setitem(rp.SCAN_FILTER, "scanners", "vuln")
     reg, digest, cmds = _publishable()
-    rc, out = _scan_run(monkeypatch, capsys, reg, digest, cmds)
+    rc, out = _scan_run(monkeypatch, capsys, reg, digest, cmds, env)
     assert rc == 2 and cmds.scanned() == [] and "has no trivy flag" in out.err
 
 
 def test_an_image_reads_its_own_waiver_register_and_no_other(env, monkeypatch, capsys):
     """components/<image>/.trivyignore.yaml, derived from the image name —
     nothing the workflow passes can point the gate at another register."""
-    reg = fx.Registry(repo="o/da-tools")
+    reg = fx.Registry("vencil/da-tools")
     digest, children = candidate(reg)
     cmds = Commands(platforms=children)
-    rc, _ = _scan_run(monkeypatch, capsys, reg, digest, cmds, image=f"{HOST}/o/da-tools")
+    rc, _ = _scan_run(monkeypatch, capsys, reg, digest, cmds, env, image="da-tools")
     assert rc == 0
     want = str(REPO_ROOT / "components" / "da-tools" / ".trivyignore.yaml")
     for argv in (c for c in cmds.scans if c[1] == "image"):
         assert argv[argv.index("--ignorefile") + 1] == want
-    reg, digest, cmds = _publishable()          # image `x`: no register of its own
-    rc, _ = _scan_run(monkeypatch, capsys, reg, digest, cmds)
+    reg, digest, cmds = _publishable()          # da-portal has no register
+    rc, _ = _scan_run(monkeypatch, capsys, reg, digest, cmds, env)
     assert rc == 0 and not any("--ignorefile" in c for c in cmds.scans)
 
 
 def test_a_single_platform_candidate_is_scanned_as_itself(env, monkeypatch, capsys):
-    reg = fx.Registry()
+    reg = fx.Registry(REPO)
     desc = fx._image(reg, SHA)
     cmds = Commands()
-    rc, _ = _scan_run(monkeypatch, capsys, reg, desc["digest"], cmds)
+    rc, _ = _scan_run(monkeypatch, capsys, reg, desc["digest"], cmds, env)
     assert rc == 0 and cmds.scanned() == [f"{IMG}@{desc['digest']}"]
 
 
@@ -469,179 +337,291 @@ def test_a_single_platform_candidate_is_scanned_as_itself(env, monkeypatch, caps
                             tag=None), {}), "no os/architecture"),
 ], ids=["absent", "only-attestation", "entry-without-arch"])
 def test_a_candidate_with_nothing_provable_to_scan_is_rc_2(env, monkeypatch, capsys, build, needle):
-    reg = fx.Registry()
+    reg = fx.Registry(REPO)
     digest, children = build(reg)
     cmds = Commands(platforms=children)
-    rc, out = _scan_run(monkeypatch, capsys, reg, digest, cmds)
+    rc, out = _scan_run(monkeypatch, capsys, reg, digest, cmds, env)
     assert rc == 2 and cmds.calls == [] and needle in out.err
 
 
-# ── chart ───────────────────────────────────────────────────────────────────
+# ── publish ─────────────────────────────────────────────────────────────────
 
-class Push:
-    """Fake `helm push`: records the call and, unless *lands* is False,
-    puts the archive into the fake registry the way a real push would."""
-
-    def __init__(self, reg, lands=True):
-        self.reg, self.lands, self.calls = reg, lands, []
-
-    def __call__(self, tgz, oci_registry):
-        self.calls.append([tgz, oci_registry])
-        if self.lands:
-            files = rp.immutable.chart_files(Path(tgz).read_bytes())
-            fx._publish_chart(self.reg, files)
-        return "Pushed\n"
+VERSION = "2027.1.0"
+OTHER = "b" * 40
 
 
-def _run_chart(monkeypatch, tmp_path, reg, files, lands=True):
-    monkeypatch.setattr(rp.immutable, "TRANSPORT", reg)
-    push = Push(reg, lands)
-    monkeypatch.setattr(rp, "HELM_PUSH", push)
-    tgz = tmp_path / "demo-1.2.3+build.1.tgz"
-    tgz.write_bytes(fx._tgz(files))
-    return rp.main(["chart", "--tgz", str(tgz), "--registry", f"oci://{HOST}/o/charts"]), tgz, push
+class Stop(Exception):
+    """The runner went away."""
 
 
-def test_chart_absent_is_pushed_and_read_back(env, monkeypatch, tmp_path, capsys):
-    rc, tgz, push = _run_chart(monkeypatch, tmp_path, fx.Registry("o/charts/demo"), fx.BASE)
-    assert rc == 0 and push.calls == [[str(tgz), f"oci://{HOST}/o/charts"]]
-    assert env.read_text(encoding="utf-8") == "publish=true\n"
-    assert "read back" in capsys.readouterr().out
+class World:
+    """ghcr.io, GitHub and git, as far as `publish` can see them. Both a
+    registry transport (`transport`) and a `subprocess.run` (calling it)."""
 
+    def __init__(self):
+        self.repos: "dict[str, fx.Registry]" = {}
+        self.releases: "list[dict]" = []
+        self.tags: "dict[str, str]" = {}
+        self.signed: "list[str]" = []
+        self.log: "list[str]" = []           # every change, in order
+        self.fail: "str | None" = None       # a prefix of argv: that command exits 1
+        self.stop_after: "int | None" = None  # raise after this many changes
+        self.immutable = True
+        self.head = SHA                      # what main is on
+        self.workflows: "dict[str, str]" = {}  # commit → tree, where it is not "same"
+        self.private: "set[str]" = set()
+        self.files: "dict[str, bytes]" = {}
 
-def test_a_push_that_does_not_land_is_rc_2(env, monkeypatch, tmp_path, capsys):
-    """helm exiting 0 is not the proof: the registry must hold the package after."""
-    rc, _, push = _run_chart(monkeypatch, tmp_path, fx.Registry("o/charts/demo"), fx.BASE, lands=False)
-    assert rc == 2 and len(push.calls) == 1 and env.read_text(encoding="utf-8") == ""
-    capsys.readouterr()
+    def repo(self, name: str) -> fx.Registry:
+        return self.repos.setdefault(name, fx.Registry(name))
 
+    def transport(self, method, url, headers, timeout):
+        name = url.split("/v2/", 1)[1].rsplit("/", 2)[0]
+        if name in self.private:
+            return 403, fx._headers(), fx._errors("DENIED")
+        return self.repo(name)(method, url, headers, timeout)
 
-def test_chart_already_published_the_same_is_not_pushed(env, monkeypatch, tmp_path, capsys):
-    reg = fx.Registry("o/charts/demo")
-    fx._publish_chart(reg, fx.BASE)
-    rc, _, push = _run_chart(monkeypatch, tmp_path, reg, fx.BASE)
-    assert rc == 0 and push.calls == [] and env.read_text(encoding="utf-8") == "publish=false\n"
-    capsys.readouterr()
+    def change(self, what: str) -> None:
+        self.log.append(what)
+        if self.stop_after is not None and len(self.log) >= self.stop_after:
+            raise Stop(what)
 
+    def helm_push(self, tgz: Path) -> str:
+        name, body = tgz.name.removesuffix(f"-{VERSION}.tgz"), tgz.read_bytes()
+        repo = self.repo(f"vencil/charts/{name}")
+        repo.put_manifest({"schemaVersion": 2, "layers": [
+            {"mediaType": rp.CHART_LAYER, **repo.put_blob(body)}]}, fx.OCI_MANIFEST, VERSION)
+        self.change(f"push {name}")
+        return "Pushed"
 
-def test_chart_already_published_different_is_rc_1_and_not_pushed(env, monkeypatch, tmp_path, capsys):
-    reg = fx.Registry("o/charts/demo")
-    fx._publish_chart(reg, fx.BASE)
-    rc, _, push = _run_chart(monkeypatch, tmp_path, reg, {**fx.BASE, "demo/values.yaml": b"x: 2\n"})
-    assert rc == 1 and push.calls == []
-    capsys.readouterr()
+    def __call__(self, argv, **kw):
+        assert kw.get("timeout"), "every command needs a timeout"
+        line, out, rc = " ".join(argv), "", 0
+        if self.fail and line.startswith(self.fail):
+            return subprocess.CompletedProcess(argv, 1, "", "boom")
+        if line.startswith("cosign sign --yes"):
+            self.signed.append(argv[-1])
+            self.change(f"sign {argv[-1].split('@')[0]}")
+        elif line.startswith("cosign sign-blob"):
+            Path(argv[argv.index("--bundle") + 1]).write_text("{}", encoding="utf-8")
+        elif line.startswith("cosign verify"):
+            assert rp.IDENTITY in argv
+        elif line.startswith("docker buildx imagetools create"):
+            ref, _, tag = argv[5].rpartition(":")
+            repo = self.repo(ref.split("/", 1)[1])
+            repo.manifests[tag] = repo.manifests[argv[6].split("@")[1]]
+            self.change(f"tag {ref.rsplit('/', 1)[1]}:{tag}")
+        elif line.startswith("docker buildx imagetools inspect"):
+            ref, _, tag = argv[4].rpartition(":")
+            out = fx._digest(self.repo(ref.split("/", 1)[1]).manifests[tag][1])
+        elif line == f"git ls-remote origin {rp.RELEASE_REF}":
+            out = f"{self.head}\t{rp.RELEASE_REF}\n"
+        elif "/contents/.github?ref=" in line:
+            out = json.dumps([{"name": "workflows", "type": "dir",
+                               "sha": self.workflows.get(line.rsplit("=", 1)[1], "same")}])
+        elif line.startswith("git ls-remote"):
+            out = "".join(f"{sha}\trefs/tags/{t}\n" for t, sha in self.tags.items())
+        elif "--method DELETE" in line:
+            self.releases = [r for r in self.releases if str(r["id"]) != line.rsplit("/", 1)[1]]
+        elif line.startswith("gh release create"):
+            assert "--draft" in argv and argv[argv.index("--target") + 1] == SHA
+            self.files = {Path(f).name: Path(f).read_bytes()
+                          for f in argv[argv.index("--notes-file") + 2:]}
+            self.releases.append({"id": len(self.log) + 100, "tag_name": argv[3], "draft": True})
+            self.change("draft")
+        elif line.startswith("gh release edit"):
+            (one,) = [r for r in self.releases if r["tag_name"] == argv[3]]
+            one["draft"] = False
+            self.tags[argv[3]] = SHA
+            self.change("release")
+        elif "/releases/tags/" in line:
+            out = json.dumps({"immutable": self.immutable})
+        elif line.startswith("gh api") and "/releases?" in line:
+            out = json.dumps(self.releases)
+        else:
+            raise AssertionError(line)
+        return subprocess.CompletedProcess(argv, rc, out, "")
 
-
-# ── Release assets ──────────────────────────────────────────────────────────
 
 @pytest.fixture
-def files(tmp_path):
-    out = []
-    for name in ("b.zip", "a.tar.gz"):
-        p = tmp_path / name
-        p.write_bytes(name.encode())
-        out.append(str(p))
-    return out
+def world(monkeypatch):
+    w = World()
+    monkeypatch.setattr(rp, "TRANSPORT", w.transport)
+    monkeypatch.setattr(rp, "RUN", w)
+    monkeypatch.setattr(rp, "HELM_PUSH", w.helm_push)
+    monkeypatch.setenv("GITHUB_REF", rp.RELEASE_REF)
+    return w
 
 
-_SIGNED = ("SHA256SUMS", "SHA256SUMS.sigstore.json")
+@pytest.fixture
+def built(world, tmp_path):
+    """What the earlier jobs hand over: candidates in the registry, and files."""
+    root = tmp_path / "release"
+    for d in ("digests", "charts", "assets"):
+        (root / d).mkdir(parents=True)
+    for name in rp.IMAGES:
+        digest, _ = candidate(world.repo(f"vencil/{name}"))
+        (root / "digests" / name).write_text(digest + "\n", encoding="utf-8")
+    for name in rp.CHARTS:
+        (root / "charts" / f"{name}-{VERSION}.tgz").write_bytes(f"chart {name}".encode())
+    (root / "assets" / "da-guard-linux-amd64.tar.gz").write_bytes(b"x")
+    return root
 
 
-def _assets(monkeypatch, cmds, files):
-    monkeypatch.setattr(rp, "RUN", cmds)
-    return rp.main(["assets", "--tag", "tools/v1.0.0", "--title", "t", *files])
+def _publish(root: Path, version: str = VERSION, revision: str = SHA) -> int:
+    return rp.main(["publish", "--version", version, "--revision", revision, "--dir", str(root)])
 
 
-def test_no_release_creates_it_and_uploads_everything_without_clobber(env, monkeypatch, files, capsys):
-    cmds = Commands(releases=[])
-    assert _assets(monkeypatch, cmds, files) == 0
-    # The list is signed and verified before the Release exists.
-    assert [c[:3] for c in cmds.calls[:4]] == [
-        ["gh", "release", "list"], ["cosign", "sign-blob", "--yes"],
-        ["cosign", "verify-blob", "--certificate-identity"], ["gh", "release", "create"]]
-    upload = cmds.calls[4]
-    assert upload[:6] == ["gh", "release", "upload", "tools/v1.0.0", *files]
-    assert [Path(f).name for f in upload[6:]] == ["SHA256SUMS", "SHA256SUMS.sigstore.json"]
-    assert not any("--clobber" in c for c in cmds.calls)
+def _all_there(world: World) -> None:
+    for ref in rp.published_names(VERSION).values():
+        assert rp.manifest_at(ref, 5) is not None, ref
+    assert world.tags == {f"v{VERSION}": SHA}
+    assert [(r["tag_name"], r["draft"]) for r in world.releases] == [(f"v{VERSION}", False)]
+    assert world.log[-1] == "release", "the git tag must be the last thing written"
+
+
+def test_a_release_signs_before_it_names_and_makes_the_git_tag_last(world, built, capsys):
+    assert _publish(built) == 0, capsys.readouterr().err
+    _all_there(world)
+    for name in rp.IMAGES:
+        order = [world.log.index(x) for x in (
+            f"sign {rp.REGISTRY}/{name}", f"tag {name}:v{VERSION}", f"tag {name}:latest")]
+        assert order == sorted(order), name
+        assert world.log.index("draft") < order[2], "latest moves only once everything exists"
+    for name in rp.CHARTS:
+        found = rp.manifest_at(f"{rp.CHART_REGISTRY}/{name}:{VERSION}", 5)
+        assert f"{rp.CHART_REGISTRY}/{name}@{found.digest}" in world.signed
+    assert set(world.files) == {"da-guard-linux-amd64.tar.gz", rp.MANIFEST, rp.CHECKSUMS, rp.BUNDLE}
+    doc = json.loads(world.files[rp.MANIFEST])
+    assert doc["version"] == VERSION and doc["commit"] == SHA
+    assert set(doc["images"]) == set(rp.IMAGES) and set(doc["charts"]) == set(rp.CHARTS)
+    listed = {ln.split("  ")[1] for ln in world.files[rp.CHECKSUMS].decode().splitlines()}
+    assert listed == {"da-guard-linux-amd64.tar.gz", rp.MANIFEST}
+
+
+def test_stopped_anywhere_a_rerun_of_the_job_finishes_the_same_release(world, built, capsys):
+    steps = 0
+    while True:                      # stop after 1, 2, 3 … changes, then run it again
+        fresh = World()
+        for name in rp.IMAGES:
+            candidate(fresh.repo(f"vencil/{name}"))
+        world.__dict__.update(fresh.__dict__)
+        steps += 1
+        world.stop_after = steps
+        try:
+            _publish(built)
+        except Stop:
+            pass
+        else:
+            break
+        world.stop_after = None
+        assert _publish(built) == 0, f"after {steps}: {capsys.readouterr().err}"
+        assert world.tags == {f"v{VERSION}": SHA}
+        assert [r["draft"] for r in world.releases] == [False]
+        for ref in rp.published_names(VERSION).values():
+            assert rp.manifest_at(ref, 5) is not None, ref
+    assert steps > 20, "the sweep did not cover the release"
     capsys.readouterr()
 
 
-def test_a_release_with_none_of_the_assets_gets_them_all(env, monkeypatch, files, capsys):
-    cmds = Commands(releases=["tools/v1.0.0"], assets=["notes.md"])
-    assert _assets(monkeypatch, cmds, files) == 0
-    assert cmds.calls[-1][:3] == ["gh", "release", "upload"]
-    assert not any(c[:3] == ["gh", "release", "create"] for c in cmds.calls)
+def test_a_released_version_is_left_alone(world, built, capsys):
+    assert _publish(built) == 0
+    before = list(world.log)
+    assert _publish(built) == 0 and world.log == before
+    assert _publish(built, revision=OTHER) == 1 and world.log == before
+    assert "already released" in capsys.readouterr().err
+
+
+def test_a_number_overtaken_by_a_newer_release_is_over(world, built, capsys):
+    """Otherwise approving an old run late would move `latest` back."""
+    world.tags["v2027.1.10"] = OTHER
+    assert _publish(built) == 1 and world.log == []
+    assert "v2027.1.10 is already released" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("name", [*rp.IMAGES, *(f"charts/{c}" for c in rp.CHARTS)])
+def test_a_name_holding_other_bytes_stops_it_before_anything_is_written(world, built, capsys, name):
+    repo = world.repo(f"vencil/{name}")
+    if name.startswith("charts/"):
+        repo.put_manifest({"schemaVersion": 2, "layers": [
+            {"mediaType": rp.CHART_LAYER, **repo.put_blob(b"other")}]}, fx.OCI_MANIFEST, VERSION)
+    else:
+        repo.put_manifest({"schemaVersion": 2, "other": True}, fx.OCI_MANIFEST, f"v{VERSION}")
+    assert _publish(built) == 1 and world.log == []
+    assert "never changes" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("gone", ["digests/da-tools", f"charts/tenant-api-{VERSION}.tgz",
+                                  "assets/da-guard-linux-amd64.tar.gz"])
+def test_an_incomplete_set_is_not_published(world, built, capsys, gone):
+    (built / gone).unlink()
+    assert _publish(built) == 1 and world.log == []
     capsys.readouterr()
 
 
-def test_a_release_with_all_assets_is_left_alone(env, monkeypatch, files, capsys):
-    cmds = Commands(releases=["tools/v1.0.0"], assets=["a.tar.gz", "b.zip", *_SIGNED, "x"])
-    assert _assets(monkeypatch, cmds, files) == 0
-    assert [c[:3] for c in cmds.calls] == [["gh", "release", "list"], ["gh", "release", "view"]]
-    assert env.read_text(encoding="utf-8") == "publish=false\n"
+@pytest.mark.parametrize("command", ["cosign sign-blob", "cosign verify-blob"])
+def test_broken_signing_stops_it_before_anything_is_written(world, built, capsys, command):
+    world.fail = command
+    assert _publish(built) == 2 and world.log == []
     capsys.readouterr()
 
 
-def test_a_partial_asset_set_is_rc_1_and_uploads_nothing(env, monkeypatch, files, capsys):
-    cmds = Commands(releases=["tools/v1.0.0"], assets=["a.tar.gz"])
-    assert _assets(monkeypatch, cmds, files) == 1
-    assert not any(c[:3] == ["gh", "release", "upload"] for c in cmds.calls)
-    assert "delete-asset" in capsys.readouterr().err
-
-
-def test_assets_that_cannot_be_listed_or_read_are_rc_2(env, monkeypatch, files, capsys):
-    assert _assets(monkeypatch, Commands(list_rc=1), files) == 2
-    assert _assets(monkeypatch, Commands(releases=[f"t{i}" for i in range(1000)]), files) == 2
-    assert _assets(monkeypatch, Commands(), [*files, files[0] + ".missing"]) == 2
-    assert _assets(monkeypatch, Commands(), [*files, files[0]]) == 2   # a name twice
+@pytest.mark.parametrize("command", ["cosign verify --cert", "docker buildx imagetools create",
+                                     "docker buildx imagetools inspect", "gh release create"])
+def test_a_command_that_fails_is_rc_2_and_no_release(world, built, capsys, command):
+    world.fail = command
+    assert _publish(built) == 2 and world.tags == {}
     capsys.readouterr()
 
 
-def test_an_asset_whose_upload_did_not_complete_is_not_present(env, monkeypatch, files, capsys):
-    """gh lists an interrupted upload with a state other than `uploaded`."""
-    cmds = Commands(releases=["tools/v1.0.0"],
-                    assets=["a.tar.gz", *_SIGNED, {"name": "b.zip", "state": "starter"}])
-    assert _assets(monkeypatch, cmds, files) == 1
-    assert not any(c[:3] == ["gh", "release", "upload"] for c in cmds.calls)
-    assert "not fully uploaded" in capsys.readouterr().err
+def test_a_push_that_does_not_land_is_rc_2(world, built, monkeypatch, capsys):
+    monkeypatch.setattr(rp, "HELM_PUSH", lambda tgz: "Pushed")
+    assert _publish(built) == 2 and world.tags == {}
+    assert "does not read back" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("command", ["sign-blob", "verify-blob"])
-def test_a_list_that_cannot_be_signed_or_verified_publishes_nothing(
-        env, monkeypatch, files, capsys, command):
-    cmds = Commands(fail={("cosign", command): 1})
-    assert _assets(monkeypatch, cmds, files) == 2
-    assert not any(c[2] in ("create", "upload") for c in cmds.calls if c[0] == "gh")
+def test_a_registry_without_an_answer_publishes_nothing(world, built, capsys):
+    world.repo("vencil/tenant-api").override[f"/manifests/v{VERSION}"] = (503, fx._headers(), b"")
+    assert _publish(built) == 2 and world.log == []
+    capsys.readouterr()
+
+
+@pytest.mark.parametrize("ref", ["", "refs/heads/x", "refs/tags/v2027.1.0"])
+def test_only_main_publishes(world, built, monkeypatch, capsys, ref):
+    monkeypatch.setenv("GITHUB_REF", ref)
+    assert _publish(built) == 2 and world.log == []
+    capsys.readouterr()
+
+
+@pytest.mark.parametrize("version", ["v2027.1.0", "2027.01.0", "3.0.0", "0.0.0-dev"])
+def test_a_version_that_is_not_a_date_version_is_rc_2(world, built, capsys, version):
+    assert _publish(built, version=version) == 2 and world.log == []
+    capsys.readouterr()
+
+
+def test_what_only_the_owner_can_fix_is_a_warning(world, built, monkeypatch, capsys):
+    """A new GHCR package starts private, and immutability is a repository
+    setting: both are found after the release, neither undoes it."""
+    monkeypatch.setattr(rp, "not_public", lambda version, timeout: ["ghcr.io/vencil/x:v1"])
+    world.immutable = False
+    assert _publish(built) == 0
+    out = capsys.readouterr().out
+    assert "::warning::ghcr.io/vencil/x:v1 is not readable" in out
+    assert "is not immutable" in out
+
+
+def test_not_public_reads_without_credentials(world, built, monkeypatch, capsys):
+    assert _publish(built) == 0
+    monkeypatch.setenv("REGISTRY_USERNAME", "u")
+    monkeypatch.setenv("REGISTRY_PASSWORD", "p")
+    world.private = {"vencil/recipe-preview"}
+    assert rp.not_public(VERSION, 5) == [f"{rp.REGISTRY}/recipe-preview:v{VERSION}"]
     capsys.readouterr()
 
 
 # ── signing ─────────────────────────────────────────────────────────────────
 
-def test_signing_check_signs_and_verifies_as_a_customer_would(env, monkeypatch, capsys):
-    cmds = Commands()
-    monkeypatch.setattr(rp, "RUN", cmds)
-    assert rp.main(["signing-check"]) == 0
-    sign, verify = cmds.calls
-    assert sign[:4] == ["cosign", "sign-blob", "--yes", "--bundle"]
-    assert verify[:6] == [
-        "cosign", "verify-blob", "--certificate-identity",
-        "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml"
-        "@refs/tags/tools/v1.0.0",
-        "--certificate-oidc-issuer", "https://token.actions.githubusercontent.com"]
-    assert verify[7:] == sign[4:]
-    capsys.readouterr()
-
-
-@pytest.mark.parametrize("ref", ["", "refs/heads/main"])
-def test_signing_outside_a_tag_run_is_rc_2(env, monkeypatch, capsys, ref):
-    monkeypatch.setenv("GITHUB_REF", ref)
-    cmds = Commands()
-    monkeypatch.setattr(rp, "RUN", cmds)
-    assert rp.main(["signing-check"]) == 2 and cmds.calls == []
-    assert "GITHUB_REF" in capsys.readouterr().err
-
-
-def test_the_pinned_cosign_signs_and_verifies_a_checksum_list(tmp_path, monkeypatch, files):
+def test_the_pinned_cosign_signs_and_verifies_a_checksum_list(tmp_path, monkeypatch):
     """The real cosign, with the calls a release makes, a local key in place of
     the GitHub identity and no transparency log (nothing leaves this machine).
     CI installs toolchain/cosign.env's cosign and sets VIBE_REQUIRE_COSIGN."""
@@ -656,8 +636,12 @@ def test_the_pinned_cosign_signs_and_verifies_a_checksum_list(tmp_path, monkeypa
     monkeypatch.chdir(tmp_path)
     rp._run(["cosign", "generate-key-pair"], timeout=60)
     rp._run(["cosign", "signing-config", "create", "--out", "offline.json"], timeout=60)
+    files = []
+    for name in ("b.zip", "a.tar.gz"):
+        (tmp_path / name).write_bytes(name.encode())
+        files.append(tmp_path / name)
     sums, bundle = tmp_path / rp.CHECKSUMS, tmp_path / rp.BUNDLE
-    rp.write_checksums([Path(f) for f in files], sums)
+    rp.write_checksums(files, sums)
     assert [ln.split("  ")[1] for ln in sums.read_text(encoding="utf-8").splitlines()] == [
         "a.tar.gz", "b.zip"]
     verify = ("--key", "cosign.pub", "--insecure-ignore-tlog")
@@ -668,16 +652,11 @@ def test_the_pinned_cosign_signs_and_verifies_a_checksum_list(tmp_path, monkeypa
         rp._run(["cosign", "verify-blob", *verify, "--bundle", str(bundle), str(sums)], timeout=60)
 
 
-# ── $GITHUB_OUTPUT through the operator entry (#3981) ────────────────────────
-
-def test_an_unwritable_github_output_is_rc2_one_line(env, tmp_path, monkeypatch, capsys):
-    """The write comes after the publish, through check_release_immutable's
-    write_output: was a traceback ('unexpected internal error'). A directory
-    stands in for the unwritable file."""
-    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path))
-    with pytest.raises(SystemExit) as caught:
-        reg, digest, cmds = _publishable()
-        _run_image(monkeypatch, reg, cmds, digest=digest)
-    assert caught.value.code == 2
-    err = capsys.readouterr().err
-    assert f"cannot write {tmp_path}" in err and "Traceback" not in err
+def test_a_workflow_changed_on_main_stops_it_before_anything_is_written(world, built, capsys):
+    """GitHub would refuse the Release at the very end. Other changes on main are fine."""
+    world.head = "f" * 40
+    world.workflows[world.head] = "other"
+    assert _publish(built) == 1 and world.log == []
+    assert "start a new run" in "".join(capsys.readouterr())
+    del world.workflows[world.head]
+    assert _publish(built) == 0

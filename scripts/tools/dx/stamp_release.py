@@ -60,6 +60,10 @@ PLACEHOLDER_RE = re.compile(
 TENANT_API_RE = re.compile(r"""(tenant-api(?::v?|['"]:\s*['"]| --version ))"""
                            + re.escape(DEV_VERSION) + r"(?![0-9A-Za-z.-])")
 
+#: A line that sets the tag to download from. Up to 2.9.0 the CLI files are
+#: under `tools/v…`; the plain `v2.9.0` Release has none of them.
+CLI_TAG_RE = re.compile(r'^(TAG=|\$TAG = ")(v)' + re.escape(DEV_VERSION) + r"(?![0-9A-Za-z.-])", re.MULTILINE)
+
 #: Path prefixes whose files explain or test the placeholder. Nothing under
 #: them ships or is built from.
 NOT_STAMPED = (
@@ -90,6 +94,8 @@ def stamped(text: str, version: str) -> tuple[str, int]:
     own = 0
     if version == LAST_SEMVER_RELEASE:
         text, own = TENANT_API_RE.subn(lambda m: m.group(1) + LAST_SEMVER_TENANT_API, text)
+        text, tags = CLI_TAG_RE.subn(lambda m: f"{m.group(1)}tools/{m.group(2)}{version}", text)
+        own += tags
     text, count = PLACEHOLDER_RE.subn(lambda m: m.group(1) + version, text)
     return text, own + count
 
