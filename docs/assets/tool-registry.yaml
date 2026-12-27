@@ -619,32 +619,6 @@ tools:
     en: Interactive platform workflow walkthrough (real da-tools commands, recorded output, no cluster)
     zh: 互動式平台工作流導覽（真實 da-tools 指令、預錄輸出、無需叢集）
   journey_phase: monitor
-- key: roi-calculator
-  title:
-    en: ROI Calculator
-    zh: 採用效益試算器
-  file: tools/portal/src/interactive/tools/roi-calculator.jsx
-  # 內部工具：輸入時薪、on-call 人數、手動入駐分鐘數，算的是向管理層說明
-  # 導入效益的試算，不是營運租戶時要做的事。journey_phase: internal 讓它
-  # 不出現在公開 Hub。
-  audience:
-  - maintainer
-  icon: wizard
-  tags:
-    en:
-    - roi
-    - cost
-    - adoption
-    - evaluation
-    zh:
-    - 投資報酬
-    - 成本
-    - 導入
-    - 評估
-  desc:
-    en: Calculate adoption benefits
-    zh: 計算平台採用效益
-  journey_phase: internal
 - key: self-service-portal
   title:
     en: Tenant Self-Service Portal
