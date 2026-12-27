@@ -75,7 +75,7 @@ lang: zh
 ## F
 
 **Federation**
-:   多叢集架構模式。場景 A：中央 threshold-exporter + 邊緣 Prometheus，透過 federation 拉取指標。見 `docs/federation-integration.md`。
+:   多個叢集的指標集中到一個中央叢集告警的做法：邊緣 Prometheus 抓指標，中央放 threshold-exporter 與告警規則。見[多叢集整合指南](integration/federation-integration.md)。
 
 ## G
 

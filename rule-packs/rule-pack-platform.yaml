@@ -2144,7 +2144,7 @@ groups:
             (its anti-join LHS is empty), so this catastrophic fallback is the
             only signal. Check Prometheus /targets for the tenant-exporters job
             and the threshold-exporter Deployment.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/federation-integration.md"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md"
 
       # --- Mass exporter outage: page-storm sentinel (#869, scale guard) ---
       # When a shared dependency (node pool, network partition, registry
