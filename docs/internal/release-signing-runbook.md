@@ -9,11 +9,11 @@ lang: zh
 
 # Release Signing Runbook
 
-給維護者：`tools/v*` 發布物目前怎麼簽章、簽章步驟失敗怎麼修、客戶要求其他簽章方式時怎麼處理。客戶怎麼驗章在 [Migration Toolkit 安裝手冊](../migration-toolkit-installation.md#signature-verification)。
+給維護者：發布物目前怎麼簽章、簽章步驟失敗怎麼修、客戶要求其他簽章方式時怎麼處理。客戶怎麼驗章在 [Migration Toolkit 安裝手冊](../migration-toolkit-installation.md#signature-verification)。
 
 | 層 | 內容 | 狀態 |
 |---|---|---|
-| [Layer 1](#layer-1cosign-keyless--sbom) | cosign keyless 簽章＋SBOM | 每次 `tools/v*` 都做 |
+| [Layer 1](#layer-1cosign-keyless--sbom) | cosign keyless 簽章＋SBOM | 每次發布都做 |
 | [Layer 2](#layer-2客戶要求才啟用) | GPG、Windows Authenticode | 預設不做，客戶提出才啟用 |
 | [Layer 3](#layer-3不預先準備) | HSM、FIPS、SLSA 等企業合規 | 不預先準備，個案評估 |
 
@@ -21,21 +21,22 @@ lang: zh
 
 ## Layer 1：cosign keyless ＋ SBOM
 
-簽章在 `release.yaml` 的 `release-da-tools` 與 `release-recipe-preview` job，簽與驗都由 `scripts/tools/dx/release_publish.py` 執行；cosign、syft 的版本釘在 `toolchain/`：
+簽章只在 `release.yaml` 的 `publish` job，由 `scripts/tools/dx/release_publish.py publish` 簽並驗回；cosign、syft 的版本釘在 `toolchain/`：
 
 | 對象 | 怎麼簽 |
 |---|---|
-| 映像（da-tools、recipe-preview） | `release_publish.py image --sign`：掃描通過後、建立正式 tag **之前**，對 digest 簽章並驗回。不簽 tag，因為 tag 可以移動 |
-| Release 上的檔案（CLI 壓縮檔、離線映像 tar、SPDX 與 CycloneDX SBOM） | `release_publish.py assets`：算出 `SHA256SUMS`，只簽這一份，產出 `SHA256SUMS.sigstore.json` 並驗回，再上傳 |
+| 5 個映像 | 建立正式 tag **之前**，對 digest 簽章並驗回。不簽 tag，因為 tag 可以移動 |
+| 3 個 chart | 推上 registry、讀回確認內容後，對 digest 簽章並驗回 |
+| Release 上的檔案（CLI 壓縮檔、離線映像 tar、SBOM、`release.json`） | 算出 `SHA256SUMS`，只簽這一份，產出 `SHA256SUMS.sigstore.json` 並驗回 |
 
-兩條 job 在推任何東西之前都先跑 `release_publish.py signing-check`，真簽、真驗一個小檔（每次多一筆公開的 Rekor 紀錄）。PR 上的 Python Tests 用本地金鑰跑同一個函式；GitHub 身分那一段只有 tag run 測得到。
+寫任何正式內容之前，它會先真簽、真驗一個小檔（每次多一筆公開的 Rekor 紀錄）。演練沒有簽章的權限，不會走到這裡；PR 上的測試用本地金鑰跑同一個函式，GitHub 身分那一段只有正式發布測得到。
 
-這兩條 job 必須有 `id-token: write` 權限，cosign 才能用 GitHub 的身分取得臨時憑證。
+簽章身分是 `release.yaml@refs/heads/main`，每一版都相同，所以驗章之外還要比對 `release.json` 的版號。`verify_release.sh` 會做。
 
 發布後抽查一個檔案，確認安裝手冊的指令仍對得上：
 
 ```bash
-make verify-release TAG=tools/v<X.Y.Z> ARTEFACT=da-parser-linux-amd64.tar.gz
+make verify-release TAG=v<YYYY.M.N> ARTEFACT=da-parser-linux-amd64.tar.gz
 ```
 
 ### 失敗與修法
@@ -43,8 +44,8 @@ make verify-release TAG=tools/v<X.Y.Z> ARTEFACT=da-parser-linux-amd64.tar.gz
 | 症狀 | 可能原因 | 做法 |
 |---|---|---|
 | 安裝 cosign 的步驟失敗 | 下載失敗，或 sha256 與 `toolchain/cosign.env` 不符 | 重跑；不符時對照上游的 `cosign_checksums.txt` |
-| `Check that signing works` 失敗 | 拿不到 OIDC token | 確認 job 的 `permissions` 有 `id-token: write` |
-| 客戶驗證時說 certificate identity 不符 | 檔案不是從本 repo 的 tag 發布的，或是維護者手動發布的那一版 | 請客戶確認下載來源；比對驗證腳本印出的預期身分 |
+| `Publish` 在試簽時失敗 | 拿不到 OIDC token | 確認 job 的 `permissions` 有 `id-token: write` |
+| 客戶驗證時說 certificate identity 不符 | 檔案不是本 repo 的 `release.yaml` 在 main 上發布的 | 請客戶確認下載來源；比對驗證腳本印出的預期身分 |
 | 客戶驗證時連不到 Sigstore | Sigstore 服務異常，或客戶環境不能對外 | 依[安裝手冊](../migration-toolkit-installation.md)的〈Air-gapped 環境驗章〉，用 `--trusted-root` 離線驗 |
 
 ## Layer 2：客戶要求才啟用
@@ -80,7 +81,7 @@ make verify-release TAG=tools/v<X.Y.Z> ARTEFACT=da-parser-linux-amd64.tar.gz
     GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
   run: |
     set -euo pipefail
-    cd "$RUNNER_TEMP/da-guard-bin"
+    cd .build/release/assets
     for f in *.tar.gz *.zip SHA256SUMS; do
       gpg --batch --yes --pinentry-mode loopback \
           --local-user "$GPG_KEY_ID" \
@@ -116,7 +117,7 @@ signtool sign /n "<subject>" /tr http://timestamp.digicert.com /td sha256 /fd sh
 
 ## 新維護者檢查清單
 
-- [ ] 自己的 GitHub 帳號有推 tag 的權限。
-- [ ] 看過一次完整的 `release-da-tools` run（簽章、SBOM、上傳）。
+- [ ] 自己的 GitHub 帳號能啟動 Release workflow，並在 `release` environment 的核准名單裡。
+- [ ] 看過一次完整的 Release run。
 - [ ] 用 `make verify-release` 驗過一個已發布的檔案。
 - [ ] 知道 `signing-request` issue 範本在哪（`.github/ISSUE_TEMPLATE/signing-request.md`）。

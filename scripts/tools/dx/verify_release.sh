@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
-# verify_release.sh — verify a tools/v* GitHub Release artefact end-to-end.
+# verify_release.sh — verify a GitHub Release artefact end-to-end.
 #
 # A release signs one file, SHA256SUMS, which lists every other asset:
 #
 #   1. cosign keyless: SHA256SUMS.sigstore.json is a signature of SHA256SUMS
-#      made by our release.yaml workflow at the requested tag.
+#      made by our release.yaml workflow, running on main.
 #   2. SHA-256: the artefact's hash is the one SHA256SUMS lists for it.
+#   3. The version: that signature does not name one (every release is signed
+#      on main), so release.json, listed in the same SHA256SUMS, must name the
+#      requested tag. Without this an older release's files would pass as this one.
 #
 # tools/v2.9.0 and earlier have no SHA256SUMS.sigstore.json: each artefact
-# has its own .sig + .cert there, and this script verifies those instead.
+# has its own .sig + .cert there, signed at the release's own tag, and this
+# script verifies those instead.
 #
 # This script is the friendly wrapper around the raw cosign incantation
 # that customers find in `migration-toolkit-installation.md §Signature
@@ -18,8 +22,8 @@
 # binary works" interactive path.
 #
 # Usage:
-#   verify_release.sh --tag tools/v2.8.0 --artefact da-parser-linux-amd64.tar.gz
-#   verify_release.sh --tag tools/v2.8.0 --artefact da-parser-linux-amd64.tar.gz --download-dir ./tmp
+#   verify_release.sh --tag v2027.1.0 --artefact da-parser-linux-amd64.tar.gz
+#   verify_release.sh --tag v2027.1.0 --artefact da-parser-linux-amd64.tar.gz --download-dir ./tmp
 #   verify_release.sh --help
 #
 # Exit codes:
@@ -38,8 +42,8 @@ set -euo pipefail
 
 # ─── repo + identity defaults ──────────────────────────────────────
 # These are pinned to OUR release.yaml workflow path. A customer
-# running this script verifies that the artefact came from THIS repo
-# at the specified tag. If you fork, override with the env vars below.
+# running this script verifies that the artefact came from THIS repo,
+# in the specified release. If you fork, override with the env vars below.
 REPO_OWNER="${REPO_OWNER:-vencil}"
 REPO_NAME="${REPO_NAME:-Dynamic-Alerting-Integrations}"
 WORKFLOW_PATH="${WORKFLOW_PATH:-.github/workflows/release.yaml}"
@@ -48,14 +52,14 @@ OIDC_ISSUER="${OIDC_ISSUER:-https://token.actions.githubusercontent.com}"
 # ─── arg parsing ────────────────────────────────────────────────────
 print_usage() {
     cat <<EOF
-verify_release.sh — verify a tools/v* release artefact (sha256 + cosign).
+verify_release.sh — verify a release artefact (sha256 + cosign).
 
 Usage:
     $0 --tag <tag> --artefact <filename> [--download-dir <dir>] [--quiet]
     $0 --help
 
 Required:
-    --tag <tag>          Release tag, e.g. "tools/v2.8.0".
+    --tag <tag>          Release tag, e.g. "v2027.1.0".
     --artefact <name>    Artefact filename, e.g. "da-parser-linux-amd64.tar.gz".
 
 Optional:
@@ -78,13 +82,13 @@ Exit codes:
 
 Examples:
     # Verify a Linux binary archive
-    $0 --tag tools/v2.8.0 --artefact da-parser-linux-amd64.tar.gz
+    $0 --tag v2027.1.0 --artefact da-parser-linux-amd64.tar.gz
 
     # Verify the air-gapped Docker image tar
-    $0 --tag tools/v2.8.0 --artefact da-tools-image-v2.8.0.tar.gz
+    $0 --tag v2027.1.0 --artefact da-tools-image-v2027.1.0.tar.gz
 
     # Verify the SBOM (CycloneDX format)
-    $0 --tag tools/v2.8.0 --artefact da-tools-image-v2.8.0.cyclonedx.json
+    $0 --tag v2027.1.0 --artefact da-tools-image-v2027.1.0.cyclonedx.json
 EOF
 }
 
@@ -174,11 +178,17 @@ ARTEFACT_PATH="$DOWNLOAD_DIR/$ARTEFACT"
 SUMS_PATH="$DOWNLOAD_DIR/SHA256SUMS"
 BUNDLE_PATH="$DOWNLOAD_DIR/SHA256SUMS.sigstore.json"
 
-# The certificate-identity is pinned to OUR workflow path AT THE
-# REQUESTED TAG. This is the strongest guarantee the keyless model
-# can make: "this file was signed by a GitHub Actions run of
-# THIS workflow file in THIS repo while building tools/vX.Y.Z".
-EXPECTED_IDENTITY="https://github.com/${REPO_OWNER}/${REPO_NAME}/${WORKFLOW_PATH}@refs/tags/${TAG}"
+# The certificate-identity is pinned to OUR workflow path and to the ref the
+# release ran on: main for a date-versioned release (vYYYY.M.N), the release's
+# own tag for the older tools/vX.Y.Z ones.
+if [[ "$TAG" =~ ^v20[0-9]{2}\.[0-9]+\.[0-9]+$ ]]; then
+    DATED=1
+    SIGNED_REF="refs/heads/main"
+else
+    DATED=0
+    SIGNED_REF="refs/tags/${TAG}"
+fi
+EXPECTED_IDENTITY="https://github.com/${REPO_OWNER}/${REPO_NAME}/${WORKFLOW_PATH}@${SIGNED_REF}"
 
 say_identity() {
     say "  expected certificate-identity:"
@@ -197,16 +207,19 @@ say_verified() {
     say "Safe to install. See docs/migration-toolkit-installation.md for next steps."
 }
 
-# The hashes SHA256SUMS gives for exactly this file name. tools/v2.9.0 lists
+# The hashes SHA256SUMS gives for exactly this file name ($1). tools/v2.9.0 lists
 # every archive twice, and a raw binary's name is a prefix of its archive's.
 listed_hash() {
-    awk -v name="$ARTEFACT" '{sub(/\r$/, "")} $2 == name || $2 == "*" name {print $1}' "$SUMS_PATH" | sort -u
+    awk -v name="$1" '{sub(/\r$/, "")} $2 == name || $2 == "*" name {print $1}' "$SUMS_PATH" | sort -u
 }
 
 # ─── one signed SHA256SUMS ──────────────────────────────────────────
 # A release without the bundle falls through to the older scheme below, which
 # demands the artefact's own signature: removing the bundle skips nothing.
-if [ ! -f "$BUNDLE_PATH" ] && [ ! -f "${ARTEFACT_PATH}.sig" ]; then
+# A date-versioned release always has it.
+if [ "$DATED" = 1 ]; then
+    download_if_missing "SHA256SUMS.sigstore.json"
+elif [ ! -f "$BUNDLE_PATH" ] && [ ! -f "${ARTEFACT_PATH}.sig" ]; then
     curl -fsSLo "$BUNDLE_PATH" "$RELEASE_URL/SHA256SUMS.sigstore.json" 2>/dev/null || rm -f "$BUNDLE_PATH"
 fi
 if [ -f "$BUNDLE_PATH" ]; then
@@ -220,12 +233,21 @@ if [ -f "$BUNDLE_PATH" ]; then
         "$SUMS_PATH"; then
         die "cosign verification of SHA256SUMS failed (see above; cosign v3 or v2.6.3+ is required)"
     fi
+    if [ "$DATED" = 1 ]; then
+        download_if_missing "release.json"
+        EXPECT=$(listed_hash release.json)
+        [ -n "$EXPECT" ] || die "SHA256SUMS does not list release.json"
+        GOT=$(sha256_of "$DOWNLOAD_DIR/release.json")
+        [ "$EXPECT" = "$GOT" ] || die "release.json sha256 mismatch — expected $EXPECT, got $GOT"
+        IS=$(sed -n 's/^  "version": "\([^"]*\)",\{0,1\}$/\1/p' "$DOWNLOAD_DIR/release.json")
+        [ "v$IS" = "$TAG" ] || die "these files are release v${IS:-<unknown>}, not $TAG"
+    fi
     if [ "$ARTEFACT" = "SHA256SUMS" ]; then
         say_verified "this is the signed list itself"
         exit 0
     fi
     say "▸ Step 2/2: SHA-256 vs SHA256SUMS"
-    EXPECT=$(listed_hash)
+    EXPECT=$(listed_hash "$ARTEFACT")
     [ -n "$EXPECT" ] || die "SHA256SUMS does not list $ARTEFACT"
     GOT=$(sha256_of "$ARTEFACT_PATH")
     [ "$EXPECT" = "$GOT" ] || die "sha256 mismatch — expected $EXPECT, got $GOT"
@@ -248,7 +270,7 @@ fi
 EXPECT=""
 SHA_RESULT="matched"
 if [ -f "$SUMS_PATH" ]; then
-    EXPECT=$(listed_hash)
+    EXPECT=$(listed_hash "$ARTEFACT")
 fi
 
 if [ -n "$EXPECT" ]; then

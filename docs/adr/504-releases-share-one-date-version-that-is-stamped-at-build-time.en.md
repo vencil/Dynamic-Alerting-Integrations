@@ -89,7 +89,7 @@ rc=1
 - **Unchanged components get new versions too.** The release notes say which component really changed; in return there is one version to remember.
 - **Docs read on GitHub from main show `0.0.0-dev` in install commands.** To copy commands, use the docs site or the release notes of a tag.
 - **Running `da-tools init` from source generates a project that cannot be installed**, because the chart and image versions it writes do not exist. It prints a warning and does not refuse, so that development and tests can still use it.
-- **Every release has to be stamped first.** `release.yaml` compares the version with the tag, so pushing a tag without stamping fails instead of publishing `0.0.0-dev` artifacts.
+- **Every release step that produces something has to stamp first.** Without it the files are named `0.0.0-dev`, and the publishing step fails because this version's files are not there; nothing is published.
 
 ## Alternatives considered
 
@@ -107,3 +107,4 @@ rc=1
 - Tests: `tests/dx/test_stamp_release.py` (names the files that must be stamped)
 - Docs site deployment: `.github/workflows/mkdocs-deploy.yaml`
 - [ADR-400](400-oci-registry-over-chartmuseum.en.md): where images and charts are published
+- [ADR-505](505-releases-are-published-from-main-behind-one-approval.en.md): the release flow, its approval and signatures

@@ -220,7 +220,7 @@ make benchmark ARGS="--scaling-curve"                   # 全部規則包、少 
 `bench-record.yaml` 每夜在同一台 runner 上，交錯量 main 與固定的參考版本，輸出每支 benchmark 的比值。為什麼這樣量、門檻與三態怎麼定，見 [ADR-502](../adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md)；這裡只寫怎麼用。
 
 - **參考版本**寫在 `.github/bench-reference.yaml`，換版要開 PR。換版會讓已知的退化看起來像修好了，所以少換；換版不得關閉還沒結案的效能票（ADR-502 §待決 1）。
-- **產出**（保留 90 天）：`bench-paired.json` 是比值、`B/op`／`allocs/op` 兩側中位數、測試碼差異；`bench-baseline.txt` 是 main 那一側的原始輸出，發布 Release 時由 `release-attach-bench-baseline.yaml` 附成 `bench-baseline-<tag>.txt`。
+- **產出**（保留 90 天）：`bench-paired.json` 是比值、`B/op`／`allocs/op` 兩側中位數、測試碼差異；`bench-baseline.txt` 是 main 那一側的原始輸出，發版時由 `release.yaml` 附成 `bench-baseline-v<版號>.txt`。
 - **參考版本建不起來**時，當夜比值記為無法評估並留 `::error::`，`bench-baseline.txt` 照常產出，job 不紅。
 - 排程的夜跑失敗時，會開或更新一張追蹤票。
 

@@ -91,6 +91,7 @@ Decisions that matter only when developing the platform itself; skip them if you
 7. [ADR-502 Nightly performance monitoring uses paired interleaved measurement, not a sliding cross-night anchor](./502-nightly-performance-monitoring-uses-paired-interleaved-measurement.en.md)
 8. [ADR-503 Deliberate performance costs go into an in-repo acceptance ledger, which the bench gates check against measurements](./503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.en.md)
 9. [ADR-504 Releases share one date version that is stamped at build time](./504-releases-share-one-date-version-that-is-stamped-at-build-time.en.md)
+10. [ADR-505 Releases are published from main behind one approval](./505-releases-are-published-from-main-behind-one-approval.en.md)
 
 <!-- ADR_READING_END -->
 
@@ -181,6 +182,7 @@ The `adr-index-check` pre-commit hook checks:
 | ADR-502 | [Nightly performance monitoring uses paired interleaved measurement, not a sliding cross-night anchor](./502-nightly-performance-monitoring-uses-paired-interleaved-measurement.en.md) | ✅ Accepted |
 | ADR-503 | [Deliberate performance costs go into an in-repo acceptance ledger, which the bench gates check against measurements](./503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.en.md) | ✅ Accepted |
 | ADR-504 | [Releases share one date version that is stamped at build time](./504-releases-share-one-date-version-that-is-stamped-at-build-time.en.md) | ✅ Accepted |
+| ADR-505 | [Releases are published from main behind one approval](./505-releases-are-published-from-main-behind-one-approval.en.md) | ✅ Accepted |
 
 <!-- ADR_INDEX_END -->
 

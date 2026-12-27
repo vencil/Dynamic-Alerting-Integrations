@@ -1,7 +1,7 @@
 """ADR-203 §12: `tenant-api state show` prints `tenant_api_version`, the version
 of the tenant-api that judged the records. It is only meaningful if the image
 build sets it: the Dockerfile's `ARG VERSION` reaches `-X main.version`, the
-release workflow passes the tenant-api/v* tag as that build-arg, and the
+release workflow passes the release's version as that build-arg, and the
 symbol the linker sets is the one `state show` prints.
 
 The first three are read from the files (a refactor that drops one of them
@@ -58,15 +58,14 @@ def test_dockerfile_passes_the_version_arg_to_the_linker():
     assert args, "ARG VERSION is not declared in the build stage before the go build"
 
 
-def test_release_passes_the_tag_as_version():
-    wf = yaml.safe_load(RELEASE.read_text(encoding="utf-8"))
-    steps = wf["jobs"]["release-tenant-api"]["steps"]
-    builds = [s for s in steps if (s.get("with") or {}).get("file") == "components/tenant-api/Dockerfile"]
-    assert len(builds) == 1, builds
-    build_args = [ln.strip() for ln in (builds[0]["with"].get("build-args") or "").splitlines()]
-    assert "VERSION=v${{ steps.version.outputs.VERSION }}" in build_args, build_args
-    version_step = next(s for s in steps if s.get("id") == "version")
-    assert "tenant-api/v" in version_step["run"], version_step
+def test_release_passes_the_version():
+    """One build step for every image; the matrix says which Dockerfile."""
+    job = yaml.safe_load(RELEASE.read_text(encoding="utf-8"))["jobs"]["build"]
+    assert "components/tenant-api/Dockerfile" in [
+        row["file"] for row in job["strategy"]["matrix"]["include"]]
+    (build,) = [s for s in job["steps"] if "build-args" in (s.get("with") or {})]
+    build_args = [ln.strip() for ln in build["with"]["build-args"].splitlines()]
+    assert "VERSION=v${{ needs.plan.outputs.version }}" in build_args, build_args
 
 
 def test_the_linked_symbol_is_what_state_show_prints(tmp_path):

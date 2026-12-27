@@ -51,7 +51,7 @@ spec:
       initContainers:
       - name: shard-owner
         # The exporter's own image and binary: -own-shards runs once and exits.
-        image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default (printf "v%s" .Chart.AppVersion) }}"
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default (printf "v%s" .Chart.AppVersion) }}{{ include "threshold-exporter.releaseDigest" (dict "root" . "image" "threshold-exporter" "repository" .Values.image.repository "tag" (.Values.image.tag | default (printf "v%s" .Chart.AppVersion))) }}"
         imagePullPolicy: {{ .Values.image.pullPolicy }}
         securityContext:
           allowPrivilegeEscalation: false
@@ -82,7 +82,7 @@ spec:
       {{- end }}
       containers:
       - name: threshold-exporter
-        image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default (printf "v%s" .Chart.AppVersion) }}"
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default (printf "v%s" .Chart.AppVersion) }}{{ include "threshold-exporter.releaseDigest" (dict "root" . "image" "threshold-exporter" "repository" .Values.image.repository "tag" (.Values.image.tag | default (printf "v%s" .Chart.AppVersion))) }}"
         imagePullPolicy: {{ .Values.image.pullPolicy }}
         securityContext:
           allowPrivilegeEscalation: false

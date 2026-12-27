@@ -1,7 +1,7 @@
 name: Bench Record (nightly)
 
 # Produces the `bench-baseline.txt` artifact that
-# release-attach-bench-baseline.yaml attaches to each GitHub Release as
+# release.yaml attaches to each GitHub Release as
 # `bench-baseline-<tag>.txt` — retiring this workflow loses that asset. Not a
 # gate (the gates are bench-gate-pr.yaml and bench-gate-release.yaml). Runs
 # only on main; artifacts kept 90 days.
@@ -296,7 +296,7 @@ jobs:
           fi
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
-      # release-attach-bench-baseline.yaml downloads this artifact by name and expects
+      # release.yaml downloads this artifact by name and expects
       # bench-baseline.txt; the paired files are additive.
       - name: Upload bench artifacts
         if: always()
@@ -327,7 +327,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    # ⛔ Must not fail the run: release-attach-bench-baseline.yaml and
+    # ⛔ Must not fail the run: release.yaml and
     # analyze_bench_history.py pick nights by the RUN's conclusion. A failure
     # still shows on the job.
     continue-on-error: true
@@ -378,5 +378,5 @@ jobs:
         with:
           title-prefix: "Nightly bench record failed"
           body: |
-            The nightly `bench-record` job failed, so tonight left no `bench-baseline.txt` artifact; `release-attach-bench-baseline.yaml` attaches the newest one to each release. (The paired trend job is continue-on-error and does not file this.)
+            The nightly `bench-record` job failed, so tonight left no `bench-baseline.txt` artifact; `release.yaml` attaches the newest one to each release. (The paired trend job is continue-on-error and does not file this.)
             Read the run log, then re-run with workflow_dispatch from main.

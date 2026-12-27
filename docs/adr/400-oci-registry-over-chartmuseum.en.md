@@ -40,31 +40,19 @@ Helm supports OCI natively from 3.8: charts can be pushed straight into a contai
 
 ### Example
 
-The publishing side is `release.yaml`. Pushing an `exporter/v<version>` tag makes it take the tag minus its prefix as the version, package the chart, push the image first (tagged `v<version>`), and then push the chart under `charts/` in the same registry (version `<version>`, without the `v`). Before pushing the chart it checks the registry: `helm push` runs only when that version is absent; if it is already there with the same contents nothing is pushed, and if the contents differ the step fails, so a published version is never overwritten. The da-portal and tenant-api charts go through the same steps.
+The publishing side is `release.yaml` (the flow is in [ADR-505](505-releases-are-published-from-main-behind-one-approval.en.md)). It packages the charts, and `release_publish.py` then pushes the images (tagged `v<version>`) and the charts (under `charts/` in the same registry, version `<version>`, without the `v`). Before pushing it checks the registry: it pushes only when that version is absent; if it is already there with the same contents nothing is pushed, and if the contents differ the step fails, so a published version is never overwritten.
 
 ```yaml {.quote src=".github/workflows/release.yaml"}
 env:
   REGISTRY: ghcr.io
   IMAGE_OWNER: vencil
 # ...
-      - name: Extract version from tag
-        id: version
-        run: echo "VERSION=${GITHUB_REF_NAME#exporter/v}" >> "$GITHUB_OUTPUT"
-# ...
-      - name: Package Helm chart
+      - name: Package Helm charts
         run: |
-          mkdir -p .build
-          helm package helm/threshold-exporter -d .build/
-# ...
-      - name: Publish image (#3848)
-        id: image_publish
-        env:
-          IMG: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/threshold-exporter
-# ...
-      - name: Publish Helm chart (#3848)
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          CHARTS: oci://${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/charts
+          mkdir -p .build/charts
+          helm package helm/threshold-exporter -d .build/charts
+          helm package helm/da-portal -d .build/charts
+          helm package helm/tenant-api -d .build/charts
 # ...
 ```
 

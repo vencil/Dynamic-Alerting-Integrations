@@ -84,7 +84,7 @@ ASSUME COMPROMISE. ROTATE FIRST. 推上公開 repo 的 secret，數秒到數分�
 | 自動轉貼 commit 的 webhook（Slack、Discord） | 請頻道管理員刪訊息或截斷頻道歷史 |
 | 能存取客戶資料的 secret | 立刻做 Step 3b |
 
-要不要清映像：看哪些 tag 包含那個 commit（`git tag --contains <sha>`）。發布線與產出的映像見 [GitHub Release Playbook](github-release-playbook.md#step-3推-tag)。
+要不要清映像：看哪些 tag 包含那個 commit（`git tag --contains <sha>`）。每一版產出的映像與 digest 列在該版 Release 的 `release.json`。
 
 ### Step 3b — Customer Notification
 

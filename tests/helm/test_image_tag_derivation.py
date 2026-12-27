@@ -8,8 +8,7 @@ expression::
 
 with ``image.tag: ""`` in values.yaml. This makes the default image a
 single source of truth — always ``ghcr.io/vencil/<comp>:v<appVersion>``,
-which is exactly the tag the release pipeline's L3 digest-verify step
-(``scripts/ops/verify_release_digest.sh``, #445) guarantees to be
+which is the tag release_publish.py writes for the same release, so it is
 pullable. No drift, no per-chart values-prod pin, no hardcoded tag to
 rot (see #682; supersedes the earlier values-prod approach #683).
 

@@ -1,7 +1,6 @@
 """Tests for scripts/tools/dx/scan_image_platforms.py (#4657).
 
-The registry is the scripted transport of test_check_release_immutable.py and
-trivy the recorded fake of test_release_publish.py (no network, no trivy):
+The registry is the scripted transport of _fake_registry.py and trivy the recorded fake of test_release_publish.py (no network, no trivy):
 each test can say exactly which digests were scanned, with which ignore file,
 and what was left in the output directory.
 """
@@ -15,27 +14,12 @@ from pathlib import Path
 
 import pytest
 
-import importlib.util
+import _fake_registry as fx
+import release_publish as rp
+import scan_image_platforms as sip
+import test_release_publish as trp
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
-def _load(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    assert spec.loader is not None
-    spec.loader.exec_module(module)
-    return module
-
-
-# test_release_publish's fakes, loaded the way it loads its own: it registers
-# check_release_immutable and release_publish, which the tool then imports —
-# one module object each for the fakes and the tool.
-trp = _load("_release_publish_fixtures", REPO_ROOT / "tests" / "dx" / "test_release_publish.py")
-fx, rp = trp.fx, trp.rp
-sip = _load("scan_image_platforms", REPO_ROOT / "scripts" / "tools" / "dx" / "scan_image_platforms.py")
-assert sip.rp is rp
 HOST = fx.HOST
 ARM_V8 = {"os": "linux", "architecture": "arm64", "variant": "v8"}
 ARM_V7 = {"os": "linux", "architecture": "arm", "variant": "v7"}
@@ -59,7 +43,7 @@ def index(reg, platforms=(fx.AMD, ARM_V8, ARM_V7), attest=True, tag="v1"):
 
 
 def run(monkeypatch, reg, cmds, ref, out, name="x", bucket="thirdparty"):
-    monkeypatch.setattr(rp.immutable, "TRANSPORT", reg)
+    monkeypatch.setattr(rp, "TRANSPORT", reg)
     monkeypatch.setattr(rp._lib_engine, "locate",
                         lambda engine, **kw: rp._lib_engine.Located(engine, "binary", path=engine))
     monkeypatch.setattr(rp._lib_engine.subprocess, "run", cmds)

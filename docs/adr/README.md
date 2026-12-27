@@ -91,6 +91,7 @@ lang: zh
 7. [ADR-502 夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點](./502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md)
 8. [ADR-503 刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測](./503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md)
 9. [ADR-504 所有發布物共用一個日期版號，建置時才蓋上](./504-releases-share-one-date-version-that-is-stamped-at-build-time.md)
+10. [ADR-505 只從 main 發布，核准一次才寫出正式內容](./505-releases-are-published-from-main-behind-one-approval.md)
 
 <!-- ADR_READING_END -->
 
@@ -181,6 +182,7 @@ pre-commit 的 `adr-index-check` 檢查：
 | ADR-502 | [夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點](./502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md) | ✅ Accepted |
 | ADR-503 | [刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測](./503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md) | ✅ Accepted |
 | ADR-504 | [所有發布物共用一個日期版號，建置時才蓋上](./504-releases-share-one-date-version-that-is-stamped-at-build-time.md) | ✅ Accepted |
+| ADR-505 | [只從 main 發布，核准一次才寫出正式內容](./505-releases-are-published-from-main-behind-one-approval.md) | ✅ Accepted |
 
 <!-- ADR_INDEX_END -->
 

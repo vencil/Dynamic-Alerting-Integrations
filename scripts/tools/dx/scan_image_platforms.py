@@ -69,8 +69,7 @@ from _lib_i18n import i18n_text  # noqa: E402
 import release_publish as rp  # noqa: E402
 from _lib_output import OutputWriteError, ensure_dir, write_operator_output  # noqa: E402
 
-immutable = rp.immutable
-registry = immutable.registry
+registry = rp.registry
 CallerError = rp.CallerError
 
 BUCKETS = ("thirdparty", "delivered")
@@ -88,7 +87,7 @@ def repository(ref: str, timeout: float) -> Tuple["registry.Repository", str]:
     token = os.environ.get("DOCKERHUB_TOKEN", "")
     if bool(user) != bool(token):
         raise CallerError("set both DOCKERHUB_USERNAME and DOCKERHUB_TOKEN, or neither")
-    kwargs = {"transport": immutable.TRANSPORT} if immutable.TRANSPORT is not None else {}
+    kwargs = {"transport": rp.TRANSPORT} if rp.TRANSPORT is not None else {}
     try:
         repo, reference = registry.Repository.of(ref, timeout=timeout, **kwargs)
     except registry.InvalidRef as exc:

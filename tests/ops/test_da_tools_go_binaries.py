@@ -99,10 +99,8 @@ def test_release_publishes_only_the_released_ones():
     assert calls, "release.yaml no longer asks the helper"
     for flag in calls:
         assert flag in ("--released", "--rows"), calls
-    # the cross-compile reads --rows (module and package) and skips the rest;
-    # the packaging step reads --released
+    # the cross-compile reads --rows (module and package) and skips the rest
     assert '[ "$RELEASED" = yes ] || continue' in text
-    assert "--released" in calls
 
 
 @pytest.mark.parametrize("body,why", [

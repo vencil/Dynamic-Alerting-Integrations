@@ -64,12 +64,11 @@ ATO package" (Layer 3, multi-week effort). -->
 
 ## Existing Layer 1 — what's already shipped
 
-The following are active on every `tools/v*` release from v2.8.0
-onward. Confirm before requesting more if your real ask is "Layer 1
+The following are active on every release. Confirm before requesting more if your real ask is "Layer 1
 isn't enough":
 
 - [x] Cosign keyless signature on `SHA256SUMS`, which lists every other file on the Release (binary archives, air-gapped image tar, SBOMs) — `SHA256SUMS.sigstore.json`; `tools/v2.9.0` and earlier instead have a `.sig` and `.cert` per file
-- [x] Cosign keyless signature on Docker image (signed by digest, not tag)
+- [x] Cosign keyless signature on every Docker image and Helm chart (signed by digest, not tag)
 - [x] SBOM in SPDX format (LF standard)
 - [x] SBOM in CycloneDX format (OWASP)
 - [x] Customer verification helper script (`scripts/tools/dx/verify_release.sh`)

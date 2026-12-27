@@ -783,3 +783,18 @@ http {
     }
 }
 {{- end -}}
+
+{{/*
+"@sha256:…" for a first-party image, or nothing. A published chart carries the
+digest of every image released with it as Chart.yaml annotations
+(release_publish.py pin-charts, ADR-505), so it runs the bytes the release
+scanned even if a tag moves. Used only for the image exactly as published:
+another tag, or a mirror (which may repack the image), runs by tag.
+Arguments: root, image (release name), repository, tag.
+*/}}
+{{- define "tenant-api.releaseDigest" -}}
+{{- $digest := index (.root.Chart.Annotations | default dict) (printf "release.dynamic-alerting.io/%s" .image) -}}
+{{- if and $digest (eq .repository (printf "ghcr.io/vencil/%s" .image)) (eq .tag (printf "v%s" .root.Chart.AppVersion)) -}}
+@{{ $digest }}
+{{- end -}}
+{{- end }}

@@ -94,7 +94,7 @@ rc=1
 - **沒有改動的元件也會有新版。** 升級時要看發布說明才知道哪個元件真的變了；換來的是只需要記一個版號。
 - **在 GitHub 上直接讀 main 的文件，安裝指令會是 `0.0.0-dev`。** 要照抄的人看文件網站，或看該版 tag 的發布說明。
 - **從原始碼執行 `da-tools init` 會產生裝不起來的專案**，因為它寫入的 chart 與映像版號不存在。程式會印出警告但不拒絕，讓開發與測試仍可使用。
-- **每次發布都必須先蓋章。** `release.yaml` 會比對版號與 tag，沒蓋章就推 tag 會失敗，不會發出 `0.0.0-dev` 的製品。
+- **每個會產出東西的發布步驟都要先蓋章。** 漏了蓋章，產出的檔名就是 `0.0.0-dev`，發布步驟找不到這一版的檔案而失敗，不會發出去。
 
 ## 考慮過的替代方案
 
@@ -112,3 +112,4 @@ rc=1
 - 測試：`tests/dx/test_stamp_release.py`（列出一定要被蓋到的檔案）
 - 文件網站部署：`.github/workflows/mkdocs-deploy.yaml`
 - [ADR-400](400-oci-registry-over-chartmuseum.md)：映像與 chart 發布到哪裡
+- [ADR-505](505-releases-are-published-from-main-behind-one-approval.md)：發布的流程、核准與簽章

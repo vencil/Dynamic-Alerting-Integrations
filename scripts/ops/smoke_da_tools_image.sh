@@ -3,9 +3,8 @@
 # is promoted, so a packaging defect fails the release instead of reaching a
 # customer's pipeline first.
 #
-# Called from `.github/workflows/release.yaml` (release-da-tools) on the
-# candidate DIGEST, after Trivy and before signing / promotion. Nothing else in
-# the release executes the image, and the PR-time image build stubs out tools/
+# Called from `.github/workflows/release.yaml` (its `build` job) on the
+# candidate DIGEST, before the scan hands it on. The PR-time image build stubs out tools/
 # and the Go binaries, so without this step an entrypoint that no longer
 # matches COMMAND_MAP, a missing Python dependency, or a container uid that
 # cannot read the mounted files is first seen by a customer.

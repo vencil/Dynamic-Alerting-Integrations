@@ -57,7 +57,6 @@ JSON_DECODE_CALLS: dict[str, int] = {
     "dx/agent_output_metrics.py": 1,
     "dx/analyze_bench_history.py": 1,
     "dx/check_advisory_patched_versions.py": 2,
-    "dx/check_release_immutable.py": 1,
     "dx/converge_status.py": 1,
     "dx/diag_pr_ci.py": 3,
     "dx/gen_agent_adapters.py": 1,

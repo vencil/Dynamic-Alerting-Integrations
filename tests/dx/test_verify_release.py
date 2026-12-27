@@ -29,6 +29,8 @@ from pathlib import Path
 
 import pytest
 
+import release_publish
+
 # On Windows, `bash` is provided by Git Bash / WSL but doesn't translate
 # Windows-style paths (`C:\...`) to its POSIX-style namespace correctly
 # when given as a positional argument. Every test in this file invokes
@@ -318,7 +320,7 @@ def test_only_this_files_own_lines_count(tmp_path, fake_cosign_dir, line, twin, 
     assert ("sha256: matched" in r.stdout) == (rc == 0)
 
 
-# ─── one signed SHA256SUMS (releases after tools/v2.9.0) ────────────
+# ─── one signed SHA256SUMS (date-versioned releases) ────────────────
 
 
 def _stage_signed_list(workdir: Path, listed: str = "foo.tar.gz") -> Path:
@@ -326,7 +328,12 @@ def _stage_signed_list(workdir: Path, listed: str = "foo.tar.gz") -> Path:
     dl.mkdir()
     (dl / "foo.tar.gz").write_bytes(b"fake-tarball-content")
     digest = hashlib.sha256(b"fake-tarball-content").hexdigest()
-    (dl / "SHA256SUMS").write_text(f"{digest}  {listed}\n")
+    manifest = release_publish.release_document(
+        "2027.1.0", "c" * 40, dict.fromkeys(release_publish.IMAGES, "sha256:" + "a" * 64),
+        dict.fromkeys(release_publish.CHARTS, "sha256:" + "b" * 64))
+    (dl / "release.json").write_text(manifest)
+    (dl / "SHA256SUMS").write_text(
+        f"{digest}  {listed}\n{hashlib.sha256(manifest.encode()).hexdigest()}  release.json\n")
     (dl / "SHA256SUMS.sigstore.json").write_text("{}")
     return dl
 
@@ -334,18 +341,19 @@ def _stage_signed_list(workdir: Path, listed: str = "foo.tar.gz") -> Path:
 @pytest.mark.parametrize("artefact", ["foo.tar.gz", "SHA256SUMS"])
 def test_the_signature_checked_is_the_lists(tmp_path, fake_cosign_dir, artefact):
     dl = _stage_signed_list(tmp_path)
-    r = run_script(["--tag", "tools/v3.0.0", "--artefact", artefact, "--download-dir", str(dl)],
+    r = run_script(["--tag", "v2027.1.0", "--artefact", artefact, "--download-dir", str(dl)],
                    env={"PATH": f"{fake_cosign_dir}:{os.environ.get('PATH', '')}"})
     assert r.returncode == 0, r.stderr
     (call,) = (fake_cosign_dir / "cosign-args.log").read_text().splitlines()
     assert call.endswith(f"--bundle {dl}/SHA256SUMS.sigstore.json {dl}/SHA256SUMS")
-    assert ".github/workflows/release.yaml@refs/tags/tools/v3.0.0" in call
+    assert ".github/workflows/release.yaml@refs/heads/main" in call
 
 
 @pytest.mark.parametrize("break_it, says", [
     (lambda dl, env: env.update(MOCK_COSIGN_FAIL="1"), "cosign verification of SHA256SUMS failed"),
     (lambda dl, env: (dl / "foo.tar.gz").write_bytes(b"other"), "sha256 mismatch"),
-    (lambda dl, env: (dl / "SHA256SUMS").write_text("1" * 64 + "  foo.tar.gz.old\n"),
+    (lambda dl, env: (dl / "SHA256SUMS").write_text(
+        (dl / "SHA256SUMS").read_text().replace("  foo.tar.gz\n", "  foo.tar.gz.old\n")),
      "does not list foo.tar.gz"),
 ], ids=["signature", "hash", "unlisted"])
 def test_a_signed_list_that_does_not_vouch_for_the_file_is_rc_1(
@@ -353,10 +361,29 @@ def test_a_signed_list_that_does_not_vouch_for_the_file_is_rc_1(
     dl = _stage_signed_list(tmp_path)
     env = {"PATH": f"{fake_cosign_dir}:{os.environ.get('PATH', '')}"}
     break_it(dl, env)
-    r = run_script(["--tag", "tools/v3.0.0", "--artefact", "foo.tar.gz", "--download-dir", str(dl)],
+    r = run_script(["--tag", "v2027.1.0", "--artefact", "foo.tar.gz", "--download-dir", str(dl)],
                    env=env)
     assert r.returncode == 1 and says in r.stderr, r.stderr
     assert "Verified: foo" not in r.stdout
+
+
+def test_another_releases_genuine_files_do_not_pass_as_the_requested_one(tmp_path, fake_cosign_dir):
+    """Every release is signed as release.yaml on main, so the signature alone
+    cannot tell two releases apart; the signed release.json does."""
+    dl = _stage_signed_list(tmp_path)
+    r = run_script(["--tag", "v2027.1.1", "--artefact", "foo.tar.gz", "--download-dir", str(dl)],
+                   env={"PATH": f"{fake_cosign_dir}:{os.environ.get('PATH', '')}"})
+    assert r.returncode == 1 and "these files are release v2027.1.0, not v2027.1.1" in r.stderr
+    assert "Verified: foo" not in r.stdout
+
+
+def test_an_edited_release_json_is_rc_1(tmp_path, fake_cosign_dir):
+    dl = _stage_signed_list(tmp_path)
+    text = (dl / "release.json").read_text()
+    (dl / "release.json").write_text(text.replace("2027.1.0", "2027.1.1"))
+    r = run_script(["--tag", "v2027.1.1", "--artefact", "foo.tar.gz", "--download-dir", str(dl)],
+                   env={"PATH": f"{fake_cosign_dir}:{os.environ.get('PATH', '')}"})
+    assert r.returncode == 1 and "release.json sha256 mismatch" in r.stderr
 
 
 def test_an_unlisted_file_is_not_reported_as_matched(tmp_path, fake_cosign_dir):

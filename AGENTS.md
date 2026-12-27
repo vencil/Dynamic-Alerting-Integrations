@@ -43,7 +43,7 @@
 | 正要寫「通過／修好」、「沒有 X 涵蓋」、任何數字、宣稱買到偵測力、判 CI 綠燈、修 finding 前 | `verifying-claims` skill → [`agent-rulebook.md`](docs/internal/agents/agent-rulebook.md) |
 | K8s / docker / release / conf.d / benchmark / E2E 要看哪份 playbook | `vibe-playbook-nav` skill |
 | multi-file PR、子 agent 跑完後、spawn 長時 reviewer 前 | `vibe-subagent-review` skill |
-| release 收尾 / 打 tag | `vibe-release` skill → [`github-release-playbook.md`](docs/internal/github-release-playbook.md)（發布線清單以 `release.yaml` 的 `on.push.tags` 為準） |
+| 發版 / 發版失敗 | `vibe-release` skill → [`github-release-playbook.md`](docs/internal/github-release-playbook.md) |
 | 新 ADR / 新 component / epic 拆解 / 技術選型 | `vibe-brainstorm` skill |
 | 寫或改 ADR 的文字（`docs/adr/**`：新篇、修訂、中英同步、讓它好讀） | `vibe-adr-writing` skill |
 | 同一缺陷進入第 2 輪修正、或每修一輪就冒新洞 | `vibe-converge` skill |
@@ -69,7 +69,7 @@
 
 **語言策略（policy locked）**：**中文為主 SSOT + 英文為輔**（`foo.md` ZH / `foo.en.md` EN），**不執行 ZH→EN 遷移**。Phase 1 pilot 工具保留為 dormant option，不執行也不刪除。重新評估的觸發條件與完整評估依據見 [#145](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/145#issuecomment-4587136920)（trigger 觸發時 reopen 取用）。
 
-**Release** 分多條發布線，⛔ 清單以 [`release.yaml`](.github/workflows/release.yaml) 的 `on.push.tags` 為單一來源，另加只作 GitHub Release 錨點、不觸發 build 的平台 tag `v*`——本檔刻意不列舉也不計數。recipe-preview image 隨 `tools/v*` 一起建置（tenant-api chart 的容器 tag 跟隨 da-tools pin），沒有自己的線。完整步驟見 [`github-release-playbook.md`](docs/internal/github-release-playbook.md)。
+**Release** 只有一條流程：owner 在 main 上手動啟動 [`release.yaml`](.github/workflows/release.yaml)、核准一次，全部映像與 chart 以同一個日期版號一起發布（[ADR-504](docs/adr/504-releases-share-one-date-version-that-is-stamped-at-build-time.md)、[ADR-505](docs/adr/505-releases-are-published-from-main-behind-one-approval.md)）。⛔ 不要推 tag、不要手動推映像或建 Release。步驟見 [`github-release-playbook.md`](docs/internal/github-release-playbook.md)。
 
 ## 開發環境
 
@@ -83,7 +83,7 @@
 
 - `make squash-merge PR=<N> [MERGE=1]` — 合併 PR 的唯一路徑：從 PR 組出 squash 訊息、用同一支 commit 規則引擎驗過、釘 head sha 合併；落後 main 且兩邊改到同一個檔時拒絕，要先更新分支讓 CI 重跑（#4930）；繞過它合併的會被 main 上的 `Landed commit message` 抓到。
 - `make pr-preflight` — ⛔ PR merge 前必跑，寫 `.git/.preflight-ok.<SHA>` marker（marker 綁 sha，commit 後要重跑）。剛證 hooks 綠可用 `make pr-preflight-quick`。
-- `make pre-tag` — ⛔ 打 tag 前必跑（version-check + lint-docs + chart 預設傳給 exporter 的旗標其釘的映像認得 + 部署精靈釘的 chart 版本可發布 + `changelog.d/` 片段已組裝 + 未發布 draft advisory 檢查 + advisory patched 版號存在 + docker build hard gate；需 docker / trivy / gh）。
+- `make pre-tag` — 選用：發版前在本機提早看文件、公告與自建映像的問題（需 docker / trivy / gh）。發版的關卡在 `release.yaml`，不在這裡。
 - `make lint-docs` — 一站式文件 lint。
 - `make session-cleanup` — session 結束清理。
 - `make agent-adapters` — 改完 `.agents/` 的 SSOT 後重生各家轉接檔（見下方〈這棵樹怎麼維護〉）。
@@ -127,7 +127,7 @@ review bot（CodeRabbit、Gemini）、review thread、branch protection 與 merg
 | [`vibe-brainstorm`](.agents/skills/vibe-brainstorm/SKILL.md) | 設計階段的 Socratic ideation：用提問逼出 MVP 範圍、explicit trade-off、defer-with-trigger，再經內部對抗與外部 adversarial review。Use when designing a new ADR / component / epic decomposition / RFC 討論 / 技術選型。SKIP for code debugging（`engineering:debug`）、PR review（`vibe-subagent-review`）。 |
 | [`vibe-converge`](.agents/skills/vibe-converge/SKILL.md) | 多輪修正的收斂協議：先問「手上證據判不判得出來」（decidability gate）、跨輪交接契約、面積預算、輪數上限 5 輪；停止條件不是「審到零 finding」。Use when 拿到 review finding 要開始修、同一缺陷進入第 2 輪後，或每修一輪就冒新洞。SKIP for 第一輪實作、單檔 doc-only、設計階段（用 `vibe-brainstorm`）。 |
 | [`vibe-playbook-nav`](.agents/skills/vibe-playbook-nav/SKILL.md) | Route Vibe 任務到對應 Playbook 章節，避免通讀全文。Use when starting work touching K8s, docker exec, release/tagging, conf.d, benchmark, Playwright E2E, Go race flake, port-forward, Helm, Windows git 逃生門, or unsure which section applies. SKIP if no playbook topic is involved. |
-| [`vibe-release`](.agents/skills/vibe-release/SKILL.md) | Vibe 多線版號 release 收尾 SOP（CHANGELOG distill → advisory 檢查 → make pre-tag → 各線 tag push → gh release）。Use when wrapping a release：「release 收尾 / 準備 release」、branch `chore/v*-release-wrapup`、動到 make pre-tag / tag push / gh release create。SKIP for 日常 PR 與非發版變更。 |
+| [`vibe-release`](.agents/skills/vibe-release/SKILL.md) | Vibe 發版 SOP（main 上手動啟動 release.yaml → 核准前要人看的事 → 失敗處理 → 發布後收尾）。Use when 準備發版、「release 收尾 / 可以發版了嗎」、release.yaml 或每週演練失敗、發布後公開資安公告。SKIP for 日常 PR 與非發版變更。 |
 | [`vibe-security-audit`](.agents/skills/vibe-security-audit/SKILL.md) | 全 component 週期性深度安全稽核（Recon→平行 Hunt→對抗式 Validate→Synthesize，隔離 worktree 快照）。Use before 新信任邊界 GA、incident 後 sweep、季度深稽核。SKIP for per-PR diff review（`/security-review`）、debug（`engineering:debug`）、單檔 review（`vibe-subagent-review`）。 |
 | [`vibe-subagent-review`](.agents/skills/vibe-subagent-review/SKILL.md) | IaC-aware 兩階段 review（code 走 spec→quality；IaC 走 blast-radius，例如改 label/selector 會牽動哪些物件）＋對抗式紀律（找問題與驗證問題分開、finding 分類與 reject）。Use after a multi-file PR or agent run before commit（Helm values/.gotmpl/Prometheus rules/VRL），或派長時 reviewer 前。SKIP for 單檔 doc-only／test-only。 |
 | [`vibe-workflow`](.agents/skills/vibe-workflow/SKILL.md) | Vibe session 起手式、7 個常踩坑與從改動到 PR 的標準流程。Use at session start (first Bash/Edit/Write) or on FUSE phantom lock / stale index.lock / docker exec 無輸出 / port-forward residue / ad-hoc script rejection / commit 亂碼 / win-commit。SKIP for 與 Vibe dev loop 無關的純程式問題。 |

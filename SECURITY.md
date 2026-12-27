@@ -2,13 +2,10 @@
 
 ## 支援的版本
 
-本專案分多條發布線，各自打 tag：清單以 [`release.yaml`](.github/workflows/release.yaml) 的 `on.push.tags` 為準，另加只作 Release 錨點的平台 tag `v*`。本檔刻意不列舉，以免與實際觸發條件脫節。
+所有元件一起發布，共用一個日期版號，git tag 是 `v<年>.<月>.<序號>`。**只有最新的一版受安全支援**，更早的版本不回補安全修補。最新版本見
+[Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases)；本檔刻意不複製版號，以免與實際發布不符。
 
-**每條線只有最新的已發布 tag 受安全支援**，更早的版本不回補安全修補。各線目前的最新版本見
-[Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases)——本檔刻意不複製版號，
-以免它腐爛成一份與實際發布不符的清單。
-
-⚠️ 判準一律以 Releases 為準：**某條線在 Releases 上沒有任何版本，就代表它目前沒有受支援的已發布版本**。
+第一個日期版號發布之前，受支援的是各元件舊 tag（例如 `tools/v…`、`exporter/v…`）中最新的一個；發布之後，舊 tag 一律不再受支援。
 
 ## 回報漏洞
 
@@ -60,9 +57,9 @@ advisory only after the maintainer explicitly accepts it. Submitting a report ne
 Please include the affected component and version/commit, reproduction steps or a minimal PoC, and the impact
 you actually observed. If part of your report is inferred rather than measured, say so explicitly.
 
-**Supported versions:** only the latest released tag on each release line is supported (the lines are the `on.push.tags` of `.github/workflows/release.yaml`, plus the platform tag `v*`); see
-[Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases). A line with no entry in
-Releases has no supported released version.
+**Supported versions:** all components are released together under one date version, tagged `v<year>.<month>.<number>`,
+and only the latest release is supported; see [Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases).
+Until the first date version is released, the newest of each component's old tags (such as `tools/v…`) is supported.
 
 **First response:** within **7 days**, with progress updates in the same advisory thread.
 

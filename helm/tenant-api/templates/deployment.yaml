@@ -150,7 +150,7 @@ spec:
       containers:
         # ── Primary: tenant-api ────────────────────────────────────────────────
         - name: tenant-api
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default (printf "v%s" .Chart.AppVersion) }}"
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default (printf "v%s" .Chart.AppVersion) }}{{ include "tenant-api.releaseDigest" (dict "root" . "image" "tenant-api" "repository" .Values.image.repository "tag" (.Values.image.tag | default (printf "v%s" .Chart.AppVersion))) }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           securityContext:
             allowPrivilegeEscalation: false
@@ -426,7 +426,7 @@ spec:
         # port. Runs as the pod's uid (no runAsUser here): git refuses a
         # repository another uid owns, so it must equal tenant-api's.
         - name: generator
-          image: "{{ .Values.generator.image.repository }}:{{ .Values.generator.image.tag }}{{ with .Values.generator.image.digest }}@{{ . }}{{ end }}"
+          image: "{{ .Values.generator.image.repository }}:{{ .Values.generator.image.tag }}{{ with .Values.generator.image.digest }}@{{ . }}{{ else }}{{ include "tenant-api.releaseDigest" (dict "root" $ "image" "da-tools" "repository" .Values.generator.image.repository "tag" .Values.generator.image.tag) }}{{ end }}"
           imagePullPolicy: {{ .Values.generator.image.pullPolicy }}
           securityContext:
             allowPrivilegeEscalation: false
@@ -515,7 +515,7 @@ spec:
         # Runs as the pod's uid (no runAsUser here): the service answers only a
         # peer of its own uid (SO_PEERCRED), and tenant-api is that peer.
         - name: recipe-preview
-          image: "{{ .Values.recipePreview.image.repository }}:{{ include "tenant-api.recipePreviewTag" . }}{{ with .Values.recipePreview.image.digest }}@{{ . }}{{ end }}"
+          image: "{{ .Values.recipePreview.image.repository }}:{{ include "tenant-api.recipePreviewTag" . }}{{ with .Values.recipePreview.image.digest }}@{{ . }}{{ else }}{{ include "tenant-api.releaseDigest" (dict "root" $ "image" "recipe-preview" "repository" .Values.recipePreview.image.repository "tag" (include "tenant-api.recipePreviewTag" .)) }}{{ end }}"
           imagePullPolicy: {{ .Values.recipePreview.image.pullPolicy }}
           securityContext:
             allowPrivilegeEscalation: false
@@ -650,7 +650,7 @@ spec:
         # config (`-c`), never the image's own (which forwards nothing either,
         # but is not this chart's to pin).
         - name: portal
-          image: "{{ .Values.portal.image.repository }}:{{ .Values.portal.image.tag }}{{ with .Values.portal.image.digest }}@{{ . }}{{ end }}"
+          image: "{{ .Values.portal.image.repository }}:{{ .Values.portal.image.tag }}{{ with .Values.portal.image.digest }}@{{ . }}{{ else }}{{ include "tenant-api.releaseDigest" (dict "root" $ "image" "da-portal" "repository" .Values.portal.image.repository "tag" .Values.portal.image.tag) }}{{ end }}"
           imagePullPolicy: {{ .Values.portal.image.pullPolicy }}
           command: ["nginx"]
           args: ["-c", "{{ include "tenant-api.portalConfigDir" . }}/nginx.conf", "-g", "daemon off;"]

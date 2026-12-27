@@ -172,6 +172,14 @@ def test_before_the_first_date_release_tenant_api_keeps_its_own_last_version():
     assert wrong == []
 
 
+def test_before_the_first_date_release_the_download_tag_is_the_one_with_the_files():
+    old = sr.plan(REPO_ROOT, sr.LAST_SEMVER_RELEASE)
+    new = sr.plan(REPO_ROOT, VERSION)
+    for page in ("docs/migration-toolkit-installation.md", "docs/migration-toolkit-installation.en.md"):
+        assert set(re.findall(r"^TAG=(\S*[0-9])", old[page][0], re.M)) == {"tools/v2.9.0"}
+        assert set(re.findall(r"^TAG=(\S*[0-9])", new[page][0], re.M)) == {f"v{VERSION}"}
+
+
 def test_a_version_and_last_release_together_are_refused():
     with pytest.raises(SystemExit) as ei:
         sr.main([VERSION, "--last-release"])

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Image-caveat gate — docs that say "the published image is still older" must expire.
 
-WHY: docs are published when a change merges; the da-tools image only when a
-`tools/v*` tag is cut. In between, a doc that describes new behaviour has to
+WHY: docs are published when a change merges; the da-tools image only at a
+release. In between, a doc that describes new behaviour has to
 warn that the image a reader can pull still behaves the old way ("the v2.9.0
 image still ..."). Those warnings are true until the next image ships and
 wrong the moment it does — and nothing tied them to a version, so every
@@ -16,8 +16,7 @@ HOW: every such caveat carries a marker naming the image version it is about:
 (optionally followed by a short note before the `-->`). The marker is an
 HTML comment, so neither GitHub nor the docs site renders it. This gate
 compares each marker with the da-tools version in
-`components/da-tools/app/VERSION` — the version the NEXT `tools/v*` tag
-publishes, and the one `bump_docs.py --tools` moves at release:
+`components/da-tools/app/VERSION` — the placeholder in the source tree:
 
   * marker version < VERSION  -> STALE: that image is no longer the newest;
     remove the caveat or rewrite it as history.
@@ -58,6 +57,7 @@ from __future__ import annotations
 import re
 import sys
 from pathlib import Path
+from typing import Iterator
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _lib_compat import DEV_VERSION  # noqa: E402
@@ -177,6 +177,15 @@ def _blocks(lines: list[str]) -> list[list[int]]:
         i += 1
     flush()
     return blocks
+
+
+def iter_markers(root: Path) -> "Iterator[tuple[str, int]]":
+    """(file, line) of every marker, whatever version it names. release_plan.py
+    refuses a release while one is left: publishing makes each of them stale."""
+    for path in iter_markdown(root):
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if MARKER_RE.search(_CODE_SPAN_RE.sub("", line)):
+                yield path.relative_to(root).as_posix(), n
 
 
 def scan(root: Path, current: tuple[int, int, int]) -> list[dict]:

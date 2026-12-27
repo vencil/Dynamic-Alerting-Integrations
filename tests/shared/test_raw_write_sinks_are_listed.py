@@ -326,10 +326,6 @@ REGISTERED: dict[str, dict[str, int]] = {
         "preview_recipe .mkdir [scratch]": 1,
         "preview_recipe .write_text [scratch]": 2,
     },
-    "scripts/tools/dx/check_release_immutable.py": {
-        "_helm_show_chart open(w) [scratch]": 1,
-        "_helm_show_chart os.chmod [scratch]": 1,
-    },
     "scripts/tools/dx/generate_rulepack_derived.py": {
         "rewrite_problems .mkdir [scratch]": 1,
         "rewrite_problems .write_text [scratch]": 1,
@@ -346,7 +342,7 @@ REGISTERED: dict[str, dict[str, int]] = {
         "write_marker .touch [state]": 1,
     },
     "scripts/tools/dx/release_publish.py": {
-        "check_signing .write_text [scratch]": 1,
+        "publish .write_text [scratch]": 3,
         "write_checksums .write_text [scratch]": 1,
     },
     "scripts/tools/lint/check_admin_config_schema.py": {
