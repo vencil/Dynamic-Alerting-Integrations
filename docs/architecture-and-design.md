@@ -92,13 +92,13 @@ graph LR
 | 預設值逐層繼承 | 平台、領域、區域各寫各的預設，租戶只寫例外 | [繼承與合併規格](design/conf-d-inheritance.md) |
 | 每個閾值有三種狀態 | 自訂、用預設、關掉，都是改一行 | [值的三種寫法](design/config-driven.md#值的三種寫法) |
 | 依時段換閾值 | 夜間批次等時段可以放寬 | [依時段的閾值](design/thresholds.md#依時段) |
-| 靜默與維護模式 | 維護時不通知，可設到期自動恢復 | [靜默還是維護](design/tenant-reserved-keys.md#靜默還是維護) |
+| 靜默與維護模式 | 作業期間少收通知，可設到期自動恢復；維護模式不會停掉每一條告警 | [靜默還是維護](design/tenant-reserved-keys.md#靜默還是維護) |
 | 嚴重告警壓過警告 | 同一件事只通知最嚴重的那則，紀錄仍都留著 | [ADR-103](adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md) |
 | 通知對象也寫在設定裡 | 租戶自己決定送到哪；平台可以強制加送一份 | [通知路由](integration/notification-routing.md) |
 | 自訂告警用範本 | 租戶選範本、填參數就有告警，不必寫 PromQL | [自訂告警規格](design/custom-alerts.md) |
 | 每個規則包各自一個檔 | 不同團隊改自己的規則包，互不衝突 | [規則包設計](design/rule-packs.md) |
 | exporter 跑兩個副本 | 更新時一直有副本在服務 | [高可用性](design/high-availability.md) |
-| 介面上的修改也寫回 Git | 每次變更都能審查、追溯與還原 | [治理與安全](governance-security.md) |
+| 在介面上改的租戶設定也寫回 Git | 每次設定變更都能審查、追溯與還原 | [治理與安全](governance-security.md) |
 
 每個決定的理由、沒選的做法與代價，見[設計決策紀錄（ADR）](adr/README.md)。接下來的方向見[路線圖](design/roadmap-future.md)。
 
@@ -119,7 +119,8 @@ graph LR
 | 每種自訂告警範本的條件與參數 | [自訂告警規格](design/custom-alerts.md) |
 | 填完自訂告警，怎麼當場試算會不會響 | [自訂告警規格的試算一節](design/custom-alerts.md#試算會不會觸發) |
 | 怎麼確認自訂告警的編譯流程還活著（尚未常駐部署） | [ADR-106 的 runtime canary 一節](adr/106-alerting-plane-self-liveness.md#runtime-canary-怎麼做) |
-| 閾值該怎麼訂 | [告警設計入門](alerting-design-fundamentals.md)、[SLO 與錯誤預算](alerting-slo-error-budget.md)、[告警動作與冪等](alerting-best-practices.md) |
+| 閾值該怎麼訂 | [告警設計入門](alerting-design-fundamentals.md)、[SLO 與錯誤預算](alerting-slo-error-budget.md) |
+| 告警接上自動化動作時要注意什麼 | [告警動作與冪等](alerting-best-practices.md) |
 | **多叢集與多租戶** | |
 | 同一個租戶跑在多個叢集 | [多叢集同租戶規格](design/multi-cluster-tenants.md) |
 | 幾個租戶共用一個資料庫 | [共用資料庫分區移轉規格](design/shared-database-partitions.md) |

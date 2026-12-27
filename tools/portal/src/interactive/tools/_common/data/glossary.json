@@ -197,8 +197,8 @@
         "Config Drift"
       ],
       "def": {
-        "zh": "改設定不必重啟。threshold-exporter 定時檢查設定檔，內容的 SHA-256 變了就重新載入。",
-        "en": "Config changes need no restart. threshold-exporter checks its config files on a timer and reloads when their SHA-256 hash changes."
+        "zh": "設定檔就地變更時不必重啟：threshold-exporter 定時檢查掛載的目錄，內容的 SHA-256 變了就重新載入。用 Helm chart 部署時不走這條路，改設定會滾動重啟 Pod。見[改了設定怎麼生效](https://vencil.github.io/Dynamic-Alerting-Integrations/design/config-driven/#改了設定怎麼生效)。",
+        "en": "Config files that change in place need no restart: threshold-exporter checks the mounted directory on a timer and reloads when the SHA-256 hash of its content changes. A Helm chart deployment does not work this way; there, a config change does a rolling restart of the Pods. See [How a change takes effect](https://vencil.github.io/Dynamic-Alerting-Integrations/en/design/config-driven/#how-a-change-takes-effect)."
       }
     },
     {
@@ -828,8 +828,8 @@
         "Tenant"
       ],
       "def": {
-        "zh": "Kubernetes 存放非機密設定的物件。每個 Rule Pack 是一個 ConfigMap；租戶設定預設共用 `threshold-config`，一個檔案一個 key。",
-        "en": "The Kubernetes object that holds non-secret configuration. Each Rule Pack is one ConfigMap; tenant configs share `threshold-config` by default, one key per file."
+        "zh": "Kubernetes 存放非機密設定的物件。每個 Rule Pack 是一個 ConfigMap；用 Helm chart 部署時，租戶設定切成一個或多個名稱帶內容雜湊的 ConfigMap（`threshold-config-<雜湊>`），一個檔案一個 key。",
+        "en": "The Kubernetes object that holds non-secret configuration. Each Rule Pack is one ConfigMap; with the Helm chart, tenant configs are split into one or more ConfigMaps whose names carry a content hash (`threshold-config-<hash>`), one key per file."
       }
     },
     {
