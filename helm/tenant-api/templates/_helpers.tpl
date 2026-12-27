@@ -162,17 +162,35 @@ emptyDir, are lost on restart.
 {{- end }}
 
 {{/*
-Git HTTPS credentials for the PR modes (#2855), shared by the clone init
-container and tenant-api. A credential helper set through git's environment
-config (GIT_CONFIG_COUNT, git >= 2.31) answers `get` from GIT_FORGE_USER /
+git's environment for a container that only touches the local repository.
+A volume's root directory belongs to root (emptyDir always, and most PVs;
+fsGroup changes the group, not the owner) while the containers run as
+podSecurityContext.runAsUser, so git calls /conf.d "dubious ownership" and
+refuses every command in it. Only /conf.d is marked safe: this pod's own mount.
+Every container that runs git needs this or tenant-api.gitCredentialEnv.
+*/}}
+{{- define "tenant-api.gitSafeDirectoryEnv" -}}
+- name: GIT_CONFIG_COUNT
+  value: "1"
+- name: GIT_CONFIG_KEY_0
+  value: safe.directory
+- name: GIT_CONFIG_VALUE_0
+  value: /conf.d
+{{- end }}
+
+{{/*
+git's environment for the containers that also talk to the remote: the clone
+init container and tenant-api. In the PR modes it adds the HTTPS credentials
+(#2855): a credential helper set through git's environment config
+(GIT_CONFIG_COUNT, git >= 2.31) answers `get` from GIT_FORGE_USER /
 GIT_FORGE_TOKEN, so the token never lands in the remote URL, .git/config,
 the ConfigMap or a log line. It is scoped to gitRepoUrl's https host
 (credential.https://<host>.helper): any other host gets no answer.
-Empty in direct mode.
+In direct mode it is tenant-api.gitSafeDirectoryEnv alone.
 */}}
 {{- define "tenant-api.gitCredentialEnv" -}}
 {{- $mode := .Values.writeBack.mode -}}
-{{- if has $mode (list "pr-github" "pr-gitlab") }}
+{{- if has $mode (list "pr-github" "pr-gitlab") -}}
 - name: GIT_FORGE_USER
   value: {{ ternary "x-access-token" "oauth2" (eq $mode "pr-github") | quote }}
 - name: GIT_FORGE_TOKEN
@@ -183,11 +201,17 @@ Empty in direct mode.
 - name: GIT_TERMINAL_PROMPT
   value: "0"
 - name: GIT_CONFIG_COUNT
-  value: "1"
+  value: "2"
 - name: GIT_CONFIG_KEY_0
   value: {{ printf "credential.https://%s.helper" (urlParse .Values.gitRepoUrl).host | quote }}
 - name: GIT_CONFIG_VALUE_0
   value: '!f() { test "$1" = get || exit 0; echo "username=$GIT_FORGE_USER"; echo "password=$GIT_FORGE_TOKEN"; }; f'
+- name: GIT_CONFIG_KEY_1
+  value: safe.directory
+- name: GIT_CONFIG_VALUE_1
+  value: /conf.d
+{{- else -}}
+{{- include "tenant-api.gitSafeDirectoryEnv" . -}}
 {{- end }}
 {{- end }}
 
@@ -423,8 +447,8 @@ recipe-preview container (ADR-305 §5, #1040): fixed in-pod paths and image.
               boundary is that mount plus the socket's 0600 mode plus a
               same-uid peer (SO_PEERCRED).
   image       the tag follows generator.image.tag unless recipePreview.image.tag
-              is set: one `tools/v*` release builds both images, so the one
-              pin bump_docs.py --tools rewrites moves both. A digest is never
+              is set: both images are built from one commit and released
+              together (ADR-504). A digest is never
               inherited (the images differ).
 */}}
 {{- define "tenant-api.recipePreviewSocketDir" -}}/run/recipe-preview{{- end }}

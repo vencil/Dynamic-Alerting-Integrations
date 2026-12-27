@@ -137,7 +137,7 @@ def test_values_required_with_explicit_pin() -> None:
     assert "enabled" not in gen
     assert "policy" not in values, "policy.unavailableOpen is removed (#2903, ADR-203 §5)"
     assert gen["image"]["repository"] == "ghcr.io/vencil/da-tools"
-    assert re.fullmatch(r"v\d+\.\d+\.\d+", gen["image"]["tag"])
+    assert re.fullmatch(r"v\d+\.\d+\.\d+(-dev)?", gen["image"]["tag"])
     assert gen["resources"]["requests"] == gen["resources"]["limits"] == {
         "cpu": "1", "memory": "512Mi"}  # ADR-203 §3
 
@@ -669,3 +669,34 @@ def test_probe_fails_on_anything_but_a_200_status_line(status_line: bytes) -> No
         worker.join(timeout=10)
         server.close()
         shutil.rmtree(sock_dir, ignore_errors=True)
+
+
+# ── git may use /conf.d ──────────────────────────────────────────────────────
+@_needs_helm
+@pytest.mark.parametrize("shape", [
+    _ON,                                       # gitRepoUrl: git-clone
+    (),                                        # a repository on the PVC: git-gc-off
+    ("writeBack.mode=pr-github", "writeBack.github.repo=acme/conf",
+     "writeBack.token.secretName=vcs", "gitRepoUrl=https://github.com/acme/conf.git"),
+    ("writeBack.mode=pr-gitlab", "writeBack.gitlab.project=acme/conf",
+     "writeBack.token.secretName=vcs", "gitRepoUrl=https://gitlab.example/acme/conf.git"),
+])
+def test_every_container_on_the_repository_marks_it_safe(shape):
+    """A volume's root is owned by root (an emptyDir's always is) and the
+    containers are not root, so git refuses /conf.d as "dubious ownership"
+    unless it is marked safe: the init container fails and the pod never
+    starts. Every container that mounts conf-dir runs git in it."""
+    out = _helm(*shape)
+    assert out.returncode == 0, out.stderr
+    pod = next(d for d in yaml.safe_load_all(out.stdout)
+               if d and d["kind"] == "Deployment")["spec"]["template"]["spec"]
+    seen = set()
+    for c in pod["initContainers"] + pod["containers"]:
+        if not any(m["name"] == "conf-dir" for m in c.get("volumeMounts") or []):
+            continue
+        seen.add(c["name"])
+        env = {e["name"]: e.get("value") for e in c.get("env") or []}
+        config = {env.get(f"GIT_CONFIG_KEY_{i}"): env.get(f"GIT_CONFIG_VALUE_{i}")
+                  for i in range(int(env.get("GIT_CONFIG_COUNT") or 0))}
+        assert config.get("safe.directory") == "/conf.d", c["name"]
+    assert {"tenant-api", "generator"} < seen, seen

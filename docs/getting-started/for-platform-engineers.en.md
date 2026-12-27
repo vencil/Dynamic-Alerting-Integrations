@@ -50,14 +50,16 @@ kubectl get configmap -n monitoring | grep prometheus-rules
 
 ### Deploy tenant-api + da-portal (Tenant Manager)
 
-This lets tenants change their own thresholds, notifications, custom alerts and maintenance mode in a browser; each save becomes a pull request. First read ["Before you install" in the chart's README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.en.md): for now you build two images yourself, and the OAuth app and `oauth2-proxy-secrets` for login must exist beforehand.
+This lets tenants change their own thresholds, notifications, custom alerts and maintenance mode in a browser; each save becomes a pull request. First read ["Before you install" in the chart's README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.en.md): for now you build three images yourself, and the OAuth app and `oauth2-proxy-secrets` for login must exist beforehand.
+
+⚠️ The commands below fit the chart of the next release; the released 2.9.8 lacks these parameters. Until then, install from the repo with images you build; the [chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.en.md) says how. <!-- image-caveat: v2.9.0 -->
 
 ```bash
 kubectl create namespace tenant-api
 kubectl label namespace tenant-api pod-security.kubernetes.io/enforce=restricted
 # FORGE_TOKEN: a GitHub or GitLab token that can push branches and open PRs/MRs
 kubectl -n tenant-api create secret generic tenant-api-vcs --from-literal=token="$FORGE_TOKEN"
-helm install tenant-api ./helm/tenant-api/ -n tenant-api --create-namespace \
+helm install tenant-api oci://ghcr.io/vencil/charts/tenant-api --version 0.0.0-dev -n tenant-api --create-namespace \
   --set gitRepoUrl=https://github.com/your-org/your-config-repo.git \
   --set writeBack.mode=pr-github \
   --set writeBack.github.repo=your-org/your-config-repo \
@@ -75,7 +77,9 @@ Turn on its Ingress to use it from a browser; the UI is already in the same pod.
 
 ⚠️ The Git repository holding conf.d cannot use filters such as git-lfs or git-crypt; tenant-api refuses to start ([why](../api/tenant-api-hardening.en.md)).
 
-If you only need the offline tools, without login, install `helm install da-portal ./helm/da-portal/ -n monitoring` instead.
+If you only need the offline tools, without login, install `helm install da-portal oci://ghcr.io/vencil/charts/da-portal --version 0.0.0-dev -n monitoring` instead.
+
+⚠️ v2.9.0 did not publish this chart. Until the next release, clone this repo, use `./helm/da-portal` instead, and set `image.tag` to `v2.9.0`. <!-- image-caveat: v2.9.0 -->
 
 ## Common operations
 

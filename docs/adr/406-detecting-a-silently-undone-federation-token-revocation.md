@@ -221,7 +221,7 @@ gateway 讀 `revoked.txt` 失敗時不回 500，依失敗方式有三種結果�
 - **閒置的 gateway worker 不會重讀。** 重讀掛在請求上，收不到流量的 worker 既不更新撤銷集，也不產生任何警告。只刪掉 `revoked.txt`、ConfigMap 還有其他 key 時，啟動時的掛載預檢也不會警告，所以完全沒有流量的 gateway 這時沒有任何訊號，要等第一個請求進來。
 - **token 效期不要超過對帳的回看窗。** 對帳只看過去 24 小時的撤銷事件（`reconcile.lookbackSeconds`）。把 token 效期調到超過 24 小時，撤銷滿 24 小時後才被撤回的 token 就偵測不到；兩個設定要一起調，目前沒有檢查擋這種組合。
 - **兩端讀的是同一份 ConfigMap 的不同 volume、時間點也不同。** 所以「reconciler 這邊乾淨」不等於「gateway 載入了」；兩個拒絕指標縮小這個落差，但不消除它。
-- **目前 chart 釘的映像跑不了 reconciler。** `helm/federation-reconciler` 釘 `da-tools:v2.9.0`，而那個映像不含 `_federation_revocation_reconciler.py`；部署後 `ReconcileStale` 會觸發，直到下一個 `tools/v*` 版本更新釘版。`check_image_pin_capability.py` 列管這個例外，釘版一變就要求移除。
+- **目前 chart 釘的映像跑不了 reconciler。** `helm/federation-reconciler` 釘的 da-tools 映像不含 `_federation_revocation_reconciler.py`；部署後 `ReconcileStale` 會觸發，直到下一個 `tools/v*` 版本更新釘版。`check_image_pin_capability.py` 列管這個例外，釘版一變就要求移除。
 
 ## 考慮過的替代方案
 

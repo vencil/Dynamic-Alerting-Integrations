@@ -44,7 +44,7 @@ docker compose up -d
 
 第一次會從原始碼建置映像，要等比較久。建好後約 1 分鐘：
 
-- <http://localhost:8080>：管理介面，改一個閾值並儲存，就會產生一筆 Git commit。
+- [Tenant Manager](http://localhost:8080/assets/jsx-loader.html?component=tenant-manager&lang=zh)：管理介面，改一個閾值並儲存，就會產生一筆 Git commit。
 - <http://localhost:9090/alerts>：一個正在觸發的告警。
 
 看點、清除方式與排錯見 [try-local](try-local/README.md)。[![try-local nightly smoke](https://img.shields.io/github/actions/workflow/status/vencil/Dynamic-Alerting-Integrations/try-local-smoke.yaml?branch=main&label=try-local%20nightly&cacheSeconds=3600)](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/workflows/try-local-smoke.yaml)

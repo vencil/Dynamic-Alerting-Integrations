@@ -46,7 +46,7 @@ kubectl get pod -n vector -l app.kubernetes.io/name=vector    # Running，RESTAR
 # 隔一會兒跑兩次，VictoriaLogs 的筆數應該持續增加。
 # 經 vmauth 容器打 pod 內 loopback 上的 VictoriaLogs，不需帳密
 kubectl exec -n monitoring deploy/victorialogs -c vmauth -- \
-  wget -qO- 'http://127.0.0.1:9429/select/logsql/query?query=%2A+%7C+stats+count%28%29+as+n&limit=1'
+  wget -qO- 'http://127.0.0.1:9429/select/logsql/query?query=_time:1d+%7C+stats+count%28%29+as+n&limit=1'
 
 # 6) 清乾淨
 kubectl delete -f docs/internal/examples/log-aggregation-smoketest/mock-siem.yaml

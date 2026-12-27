@@ -29,7 +29,8 @@
       "gridPos": { "h": 4, "w": 5, "x": 0, "y": 0 },
       "targets": [{
         "expr": "federation_revocation_tamper_suspected",
-        "legendFormat": ""
+        "legendFormat": "",
+        "instant": true
       }],
       "fieldConfig": {
         "defaults": {
@@ -51,7 +52,8 @@
       "gridPos": { "h": 4, "w": 5, "x": 5, "y": 0 },
       "targets": [{
         "expr": "time() - federation_revocation_last_reconcile_timestamp_seconds",
-        "legendFormat": ""
+        "legendFormat": "",
+        "instant": true
       }],
       "fieldConfig": {
         "defaults": {
@@ -74,7 +76,8 @@
       "gridPos": { "h": 4, "w": 5, "x": 10, "y": 0 },
       "targets": [{
         "expr": "federation_revocation_channel_up",
-        "legendFormat": ""
+        "legendFormat": "",
+        "instant": true
       }],
       "fieldConfig": {
         "defaults": {
@@ -96,7 +99,8 @@
       "gridPos": { "h": 4, "w": 5, "x": 15, "y": 0 },
       "targets": [{
         "expr": "federation_gateway_revocation_load_errors",
-        "legendFormat": ""
+        "legendFormat": "",
+        "instant": true
       }],
       "fieldConfig": {
         "defaults": {
@@ -118,7 +122,8 @@
       "gridPos": { "h": 4, "w": 4, "x": 20, "y": 0 },
       "targets": [{
         "expr": "federation_revocation_events_dropped",
-        "legendFormat": ""
+        "legendFormat": "",
+        "instant": true
       }],
       "fieldConfig": {
         "defaults": {
@@ -140,7 +145,8 @@
       "gridPos": { "h": 4, "w": 8, "x": 0, "y": 4 },
       "targets": [{
         "expr": "federation_revocation_live_set_rejected_lines",
-        "legendFormat": ""
+        "legendFormat": "",
+        "instant": true
       }],
       "fieldConfig": {
         "defaults": {
@@ -162,7 +168,8 @@
       "gridPos": { "h": 4, "w": 8, "x": 8, "y": 4 },
       "targets": [{
         "expr": "federation_gateway_revoked_set_reload_rejected",
-        "legendFormat": ""
+        "legendFormat": "",
+        "instant": true
       }],
       "fieldConfig": {
         "defaults": {
@@ -184,7 +191,8 @@
       "gridPos": { "h": 4, "w": 8, "x": 16, "y": 4 },
       "targets": [{
         "expr": "federation_gateway_revoked_set_missing",
-        "legendFormat": ""
+        "legendFormat": "",
+        "instant": true
       }],
       "fieldConfig": {
         "defaults": {
@@ -285,7 +293,8 @@
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
       "targets": [{
         "expr": "federation_revocation_events_dropped / clamp_min(federation_revocation_events_checked + federation_revocation_events_dropped, 1)",
-        "legendFormat": ""
+        "legendFormat": "",
+        "instant": true
       }],
       "fieldConfig": {
         "defaults": {
@@ -366,6 +375,7 @@
       "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
     }
   ],
+  "refresh": "30s",
   "schemaVersion": 39,
   "tags": ["dynamic-alerting", "federation", "revocation", "security", "adr-406"],
   "templating": {

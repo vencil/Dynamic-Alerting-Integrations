@@ -537,6 +537,12 @@ def find_project_root(start) -> "Path | None":
 # bump_docs does not.
 SEMVER_PATTERN = r"[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?"
 
+# The version the tree carries everywhere a release has to fill one in
+# (ADR-504). scripts/tools/dx/stamp_release.py replaces it before a release is
+# built. ⛔ Written in two parts so that stamping does not rewrite this constant
+# itself: this module ships in the da-tools image.
+DEV_VERSION = "0.0.0-" + "dev"
+
 
 def read_shipped_da_tools_version(start, problems=None) -> "str | None":
     """The da-tools release the module in *start* ships in, or None.

@@ -1165,8 +1165,10 @@ def test_policy_is_read_for_every_judgement(tmp_path, world):
         policy.unlink()
         check(503, "POLICY_UNAVAILABLE", "policy_unusable")
 
-        policy.write_text(f'allowed_domains: []\nmin_generator_version: "{own}"\n',
-                          encoding="utf-8")
+        # Recovers with the file. A minimum this generator meets is covered in
+        # test_grar_min_generator_version.py: the tree's own version is a
+        # placeholder, older than any minimum (ADR-504).
+        policy.write_text("allowed_domains: []\n", encoding="utf-8")
         doc = check(200)
         assert doc["result"] == "pass"
         _s, st = svc.call("GET", "/v1/status")

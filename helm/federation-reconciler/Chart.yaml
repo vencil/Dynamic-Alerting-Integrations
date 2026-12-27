@@ -20,7 +20,8 @@ type: application
 # 0.4.3 — #5081 (Renovate): preflight busybox 1.38 digest refresh (same tag, same digest as federation-gateway). PATCH: no value keys change.
 # 0.4.4 — #5054: comments and descriptions only (they ship in the package): ADR numbers follow the renumbering by topic. No template logic or value change.
 # 0.4.5 — documentation only: values.yaml comments reworded (VALUES.md is generated from them); *.md files are no longer in the package. No value or template change.
-version: 0.4.5
+# 0.4.6 — the reconciler container names its uid (runAsUser/runAsGroup 10001, the da-tools image's `nonroot`). The image names its user, which kubelet cannot check against runAsNonRoot, so the pod never started. PATCH: no value change.
+version: 0.4.6
 # appVersion: the da-tools image the reconciler ships in.
 # ⛔ v2.9.0 does NOT contain the reconciler script — it was added to build.sh
 # TOOL_FILES after that tag was cut, so the chart is not runnable as pinned.

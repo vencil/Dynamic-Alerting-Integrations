@@ -169,7 +169,7 @@ repos:
       - id: da-validate-config
         name: Validate Dynamic Alerting config
         entry: >-
-          ghcr.io/vencil/da-tools:v2.9.0
+          ghcr.io/vencil/da-tools:v0.0.0-dev
           validate-config --config-dir "/src/conf.d"
         language: docker_image
         files: ^conf\.d/.*\.ya?ml$
@@ -178,7 +178,7 @@ repos:
       - id: da-generate-routes
         name: Check Alertmanager routes
         entry: >-
-          ghcr.io/vencil/da-tools:v2.9.0
+          ghcr.io/vencil/da-tools:v0.0.0-dev
           generate-routes --config-dir "/src/conf.d" --validate --strict
         language: docker_image
         files: ^conf\.d/.*\.ya?ml$
@@ -187,7 +187,7 @@ repos:
       - id: da-render-shards
         name: Split conf.d into the committed ConfigMap shards
         entry: >-
-          ghcr.io/vencil/da-tools:v2.9.0
+          ghcr.io/vencil/da-tools:v0.0.0-dev
           guard confd-split --config-dir "/src/conf.d"
           --render-config "/src/da-render.yaml"
         language: docker_image
@@ -235,7 +235,7 @@ git add conf.d kustomize/base/rendered
 ```bash
 kubectl apply --server-side --force-conflicts -n monitoring -k kustomize/overlays/prod
 helm upgrade --install threshold-exporter \
-  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
+  oci://ghcr.io/vencil/charts/threshold-exporter --version 0.0.0-dev \
   -f environments/prod/values.yaml \
   -f kustomize/base/rendered/values.yaml \
   -n monitoring --wait --timeout 5m
@@ -255,7 +255,7 @@ da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config
 kubectl apply --server-side --force-conflicts \
   -f .build/threshold-config/configmaps.yaml -f .build/threshold-config/custom-alert-rules.yaml
 helm upgrade --install threshold-exporter \
-  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
+  oci://ghcr.io/vencil/charts/threshold-exporter --version 0.0.0-dev \
   -f environments/prod/values.yaml \
   -f .build/threshold-config/values.yaml \
   -n monitoring --wait --timeout 5m
@@ -299,7 +299,7 @@ spec:
   sources:
     - repoURL: ghcr.io/vencil/charts
       chart: threshold-exporter
-      targetRevision: 2.9.0        # 換成比 2.9.0 新的版本
+      targetRevision: 0.0.0-dev        # 換成比 2.9.0 新的版本
       helm:
         valueFiles:
           - $values/environments/prod/values.yaml
@@ -357,7 +357,7 @@ spec:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
   ref:
-    tag: 2.9.0        # 換成比 2.9.0 新的版本
+    tag: 0.0.0-dev        # 換成比 2.9.0 新的版本
 ---
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease

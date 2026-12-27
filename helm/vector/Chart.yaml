@@ -48,7 +48,8 @@ type: application
 # 0.17.3 — comments only (they ship in the package): the tenant-label note points at ADR-404, which holds the conclusion of the retired label audit. No template logic or value change.
 # 0.17.4 — README, values comments and the two refusal messages for `when_full: block` agree: the chart refuses it with no exception, and the message no longer suggests `drop_oldest` (Vector 0.64 rejects it) or an own `buffer:` (refused too). PATCH: no value keys or rendered config change
 # 0.17.5 — documentation only: values.yaml comments reworded (VALUES.md is generated from them); *.md files are no longer in the package. No value or template change.
-version: 0.17.5
+# 0.17.6 — NOTES.txt: the store check runs in the vmauth container and carries a time range; the old one named a container without wget and a query the store refuses. No template logic or value change.
+version: 0.17.6
 # appVersion: pinned Vector release — MUST equal values.yaml `image.tag`'s
 # release component (the tag adds a `-distroless-libc` variant suffix) and the
 # CLI pinned in toolchain/vector.env. Bound by

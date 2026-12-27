@@ -11,7 +11,7 @@ lang: en
 > **Language / 語言：** **English (Current)** | [中文](./cli-reference.md)
 >
 > **Audience**: Platform Engineers, SREs, DevOps, Tenants
-> **Container Image**: `ghcr.io/vencil/da-tools:v2.9.0`
+> **Container Image**: `ghcr.io/vencil/da-tools:v0.0.0-dev`
 > **Version**: (synced with platform version)
 
 da-tools is a portable CLI container that bundles validation, migration, configuration, and operational tools for the Dynamic Alerting platform. This document is a complete reference for all subcommands.
@@ -49,7 +49,7 @@ da-tools is a portable CLI container that bundles validation, migration, configu
 
 ```bash
 # Pull from OCI registry (requires CI/CD push)
-docker pull ghcr.io/vencil/da-tools:v2.9.0
+docker pull ghcr.io/vencil/da-tools:v0.0.0-dev
 
 # Local build (development)
 cd components/da-tools/app && ./build.sh v1.11.0
@@ -58,8 +58,8 @@ cd components/da-tools/app && ./build.sh v1.11.0
 ### View Help
 
 ```bash
-docker run --rm ghcr.io/vencil/da-tools:v2.9.0 --help
-docker run --rm ghcr.io/vencil/da-tools:v2.9.0 --version
+docker run --rm ghcr.io/vencil/da-tools:v0.0.0-dev --help
+docker run --rm ghcr.io/vencil/da-tools:v0.0.0-dev --version
 da-tools <command> --help
 ```
 
@@ -3337,7 +3337,7 @@ da-tools migrate-credentials --config-dir conf.d
 mkdir -m 700 -p "$HOME/da-secrets"
 docker run --rm --network=host --user "$(id -u):$(id -g)" \
   -v "$(pwd):/workspace" -w /workspace -v "$HOME/da-secrets:/secrets" \
-  ghcr.io/vencil/da-tools:v2.9.0 migrate-credentials --config-dir conf.d \
+  ghcr.io/vencil/da-tools:v0.0.0-dev migrate-credentials --config-dir conf.d \
   --manifests-out /secrets --write --policy policy.yaml
 
 # Machine-readable rotation list
@@ -3496,7 +3496,7 @@ Deletes those keys from `defaults:` and `optional_overrides:` (the declared tier
 docker run --rm \
   --user $(id -u):$(id -g) \
   -v $(pwd)/conf.d:/etc/config:rw \
-  ghcr.io/vencil/da-tools:v2.9.0 \
+  ghcr.io/vencil/da-tools:v0.0.0-dev \
   deprecate old_metric_1 old_metric_2 \
     --config-dir /etc/config \
     --execute
@@ -3828,7 +3828,7 @@ spec:
     spec:
       containers:
         - name: da-tools
-          image: ghcr.io/vencil/da-tools:v2.9.0
+          image: ghcr.io/vencil/da-tools:v0.0.0-dev
           env:
             - name: PROMETHEUS_URL
               value: "http://prometheus.monitoring.svc.cluster.local:9090"

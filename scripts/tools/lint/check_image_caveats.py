@@ -21,6 +21,8 @@ publishes, and the one `bump_docs.py --tools` moves at release:
 
   * marker version < VERSION  -> STALE: that image is no longer the newest;
     remove the caveat or rewrite it as history.
+    While VERSION is the placeholder (ADR-504), the last release stands in
+    for it: that is the image a reader has.
   * marker version > VERSION, or not a version at all -> MALFORMED.
   * a block that uses the phrasing these caveats are written in
     (`v<X.Y.Z> 映像` / `v<X.Y.Z> image`, `你手上這顆映像`, `the image you have`;
@@ -58,6 +60,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from _lib_compat import DEV_VERSION  # noqa: E402
+from dx.stamp_release import last_release  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_i18n import i18n_text  # noqa: E402
@@ -102,6 +106,8 @@ def read_tools_version(root: Path) -> tuple[int, int, int] | None:
         text = path.read_text(encoding="utf-8").strip()
     except OSError:
         return None
+    if text == DEV_VERSION:
+        text = last_release(root)
     m = re.fullmatch(_SEMVER, text)
     return tuple(int(g) for g in m.groups()) if m else None  # type: ignore[return-value]
 

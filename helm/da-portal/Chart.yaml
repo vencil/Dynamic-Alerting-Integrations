@@ -2,11 +2,10 @@ apiVersion: v2
 name: da-portal
 description: Self-Hosted Interactive Tools Portal for the Dynamic Alerting Platform
 type: application
-# version: Helm Chart 版本（隨 Chart 結構/模板變更升級）
-# NB: release-coupled — version MUST equal appVersion (test_helm_portal).
-version: 2.9.0
-# appVersion: Portal image 版本
-appVersion: "2.9.0"
+# Both are filled in by scripts/tools/dx/stamp_release.py at release (ADR-504);
+# do not write a version here.
+version: 0.0.0-dev
+appVersion: "0.0.0-dev"
 keywords:
   - dynamic-alerting
   - portal

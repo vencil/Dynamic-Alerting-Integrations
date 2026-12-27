@@ -48,10 +48,6 @@ init-chart-pin-published: ## #1425 init 釘的 chart 版本必須就是樹裡的
 chart-image-flags: $(DA_CRDECODE_PREREQ) ## #4477 threshold-exporter chart 以預設值傳給 exporter 的每個旗標（例如 pathEncoded 的 -config-decode-dir），都要是它釘的映像（exporter/v<tag> 的原始碼；未打 tag 的本版看 HEAD）認得的（pre-tag 會跑；需 helm，以及讀渲染結果的 da-crdecode——沒設 DA_CRDECODE_BINARY 時自動建，需要 go）
 	@$(DA_CRDECODE_ENV) python3 ./scripts/tools/lint/check_chart_image_flags.py
 
-.PHONY: wizard-chart-pins-released
-wizard-chart-pins-released: $(DA_GUARD_PREREQ) $(DA_READ_PREREQ) ## #2947 部署精靈釘的 chart 版本必須是樹裡的 chart 或已有 tag 的版本（pre-tag 會跑）；發版收尾用 `make platform-data RELEASE_CHARTS=1` 從 Chart.yaml 重寫
-	@$(DA_GUARD_ENV) $(DA_READ_ENV) python3 ./scripts/tools/dx/generate_platform_data.py --check --release-charts
-
 .PHONY: lint-egress
 lint-egress: $(DA_CRDECODE_PREREQ) ## #566 T4 — log-aggregation 圖表 egress allowlist + env-override gate（需 helm；渲染結果經 da-crdecode 讀；ARGS="--values prod.yaml --allow-host siem.example.com"）
 	@$(DA_CRDECODE_ENV) python3 ./scripts/tools/lint/check_log_egress_policy.py --ci $(ARGS)

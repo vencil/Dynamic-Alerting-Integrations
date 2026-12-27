@@ -65,7 +65,7 @@ JSON_DECODE_CALLS: dict[str, int] = {
     "dx/gen_recipe_contract.py": 2,
     "dx/gen_tenant_id_json.py": 1,
     "dx/generate_crd_schemas.py": 1,
-    "dx/generate_platform_data.py": 4,
+    "dx/generate_platform_data.py": 3,
     "dx/generate_tenant_metadata.py": 1,
     "dx/inject_waveform.py": 1,
     "dx/measure_judgement_budget.py": 2,

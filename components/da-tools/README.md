@@ -1,4 +1,4 @@
-# da-tools (v2.9.0)
+# da-tools (v0.0.0-dev)
 
 <!-- 標題版號、映像 tag 與 build.sh 的版號由 bump_docs.py 在發版時更新。 -->
 
@@ -19,7 +19,7 @@
 
 ```bash
 docker run --rm -v $(pwd)/conf.d:/data/conf.d:ro \
-  ghcr.io/vencil/da-tools:v2.9.0 \
+  ghcr.io/vencil/da-tools:v0.0.0-dev \
   validate-config --config-dir /data/conf.d
 ```
 
@@ -28,7 +28,7 @@ docker run --rm -v $(pwd)/conf.d:/data/conf.d:ro \
 ```bash
 docker run --rm --network=host \
   -e PROMETHEUS_URL=http://localhost:9090 \
-  ghcr.io/vencil/da-tools:v2.9.0 \
+  ghcr.io/vencil/da-tools:v0.0.0-dev \
   diagnose db-a
 ```
 
@@ -110,7 +110,7 @@ docker run --rm --network=host \
 ```yaml
 containers:
   - name: da-tools
-    image: ghcr.io/vencil/da-tools:v2.9.0
+    image: ghcr.io/vencil/da-tools:v0.0.0-dev
     env:
       - {name: PROMETHEUS_URL, value: "http://prometheus.monitoring.svc.cluster.local:9090"}
     args: ["check-alert", "MariaDBHighConnections", "db-a"]
@@ -123,7 +123,7 @@ containers:
 ```bash
 cd components/da-tools/app
 ./build.sh          # 產生 da-tools:dev
-./build.sh 2.9.0    # 只改映像 tag；程式回報的版本仍讀 VERSION 檔
+./build.sh 0.0.0-dev    # 只改映像 tag；程式回報的版本仍讀 VERSION 檔
 ```
 
 - **新增命令**：在 [`app/entrypoint.py`](app/entrypoint.py) 的 `COMMANDS` 加一列，再跑 `python3 scripts/tools/dx/generate_datools_command_docs.py --generate`。命令用到的模組會自動打包進映像；要帶資料檔，在該模組宣告 `SHIPS_WITH`。

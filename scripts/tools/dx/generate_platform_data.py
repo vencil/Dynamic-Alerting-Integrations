@@ -427,23 +427,14 @@ def build_wizard_images() -> dict:
 # that day. The wizard's offline mirror (`_common/data/charts.js`) is held to
 # this block by `charts-fallback-drift.test.ts`.
 #
-# ⛔ NOT derived from Chart.yaml on every run, unlike `images`. A chart's
-# `version:` moves with feature PRs between releases (tenant-api: 2.9.25 in
-# the tree while the registry held 2.9.8), and `helm … --version <unpublished>`
-# does not degrade — it fails. So an ordinary run CARRIES the block already in
-# platform-data.json, and only the release wrap-up rewrites it from Chart.yaml
-# (`make platform-data RELEASE_CHARTS=1`), when those versions are the ones
-# about to be published. `make pre-tag` runs `--check --release-charts`, which
-# refuses a tag whose pins are not the charts being tagged.
+# Read from each Chart.yaml, like `images`. In the tree that is the placeholder
+# (ADR-504); a release stamps Chart.yaml and the generated files together, so
+# the pin is the chart published with the portal that carries it.
 #
 # One entry per chart the wizard emits a release for. A chart added to the
 # wizard without an entry here throws in the browser (`chartVersion()` refuses
 # an unknown chart) instead of emitting a floating install.
 WIZARD_CHARTS = ("threshold-exporter", "tenant-api")
-
-# chart -> the release line whose tag (`<line>/v<version>`) publishes it
-# (.github/workflows/release.yaml).
-WIZARD_CHART_TAG_LINE = {"threshold-exporter": "exporter", "tenant-api": "tenant-api"}
 
 # Exactly what `helm … --version` takes as ONE release: no range, no leading
 # "v". Same grammar the init pin guard accepts (tests/ops/test_init_project.py).
@@ -469,41 +460,6 @@ def build_wizard_charts() -> dict:
     return {name: _chart_version(name) for name in WIZARD_CHARTS}
 
 
-def _tag_exists(tag: str) -> bool:
-    """Is `tag` in this checkout? A git that cannot answer is "no": the caller
-    then refuses, which is the safe side for a pin nobody could confirm."""
-    try:
-        proc = subprocess.run(
-            ["git", "-C", str(REPO_ROOT), "rev-parse", "-q", "--verify", f"refs/tags/{tag}"],
-            capture_output=True, timeout=30, check=False)
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-    return proc.returncode == 0
-
-
-def unpublishable_chart_pins(pinned: dict, tree: dict) -> tuple[list[str], list[str]]:
-    """(violations, notes) for the pins a tag is about to ship.
-
-    A pin is fine when it is the chart in the tree (this release publishes
-    it) or when its tag exists (an earlier release did). Anything else names a
-    chart no registry will hold. A pin behind the tree is reported as a note:
-    right when that line is not part of this release, stale when it is.
-    """
-    bad, notes = [], []
-    for name in WIZARD_CHARTS:
-        pin, cur = pinned.get(name), tree[name]
-        if pin == cur:
-            continue
-        tag = f"{WIZARD_CHART_TAG_LINE[name]}/v{pin}"
-        if isinstance(pin, str) and _EXACT_CHART_VERSION.fullmatch(pin) and _tag_exists(tag):
-            notes.append(f"{name}: pinned {pin} (tag {tag}), tree has {cur} — correct only "
-                         f"if this release does not publish {name}")
-        else:
-            bad.append(f"{name}: pinned {pin!r}, tree has {cur}, and tag {tag} is not in "
-                       f"this checkout (fetch tags if it was published)")
-    return bad, notes
-
-
 def _read_artifact(path) -> str:
     """The text of a file this generator writes and also reads back (#3981).
     A FIFO would block the read and an unreadable or non-UTF-8 one would end
@@ -521,37 +477,6 @@ def _read_artifact(path) -> str:
     except UnicodeDecodeError as exc:  # a ValueError: the crash handler's, before
         raise OutputWriteError(path, OSError(None, f"not UTF-8 ({exc.reason})"),
                                action="read") from exc
-
-
-def carried_wizard_charts() -> dict:
-    """The `charts` block platform-data.json already carries, unchanged.
-
-    It must name exactly WIZARD_CHARTS, each at one exact version: a block
-    that lost a chart or holds a range would reach the customer as a missing
-    or floating `--version`.
-    """
-    how = ("Write it from Chart.yaml with `make platform-data RELEASE_CHARTS=1` "
-           "(release wrap-up), or restore the published versions by hand.")
-    try:
-        existing = json.loads(_read_artifact(OUTPUT_PATH))
-    except FileNotFoundError:
-        raise WizardImagesInconsistent(
-            f"ERROR: {_display_path(OUTPUT_PATH)} does not exist, so there are no "
-            f"released chart versions to carry. {how}") from None
-    except (OSError, ValueError) as e:
-        raise WizardImagesUnreadable(
-            f"ERROR: cannot read {_display_path(OUTPUT_PATH)} for its `charts` block: {e}") from e
-    charts = existing.get("charts") if isinstance(existing, dict) else None
-    if not isinstance(charts, dict) or sorted(charts) != sorted(WIZARD_CHARTS):
-        raise WizardImagesInconsistent(
-            f"ERROR: {_display_path(OUTPUT_PATH)} `charts` is {charts!r}; it must name "
-            f"exactly {sorted(WIZARD_CHARTS)}. {how}")
-    for name, version in charts.items():
-        if not isinstance(version, str) or not _EXACT_CHART_VERSION.fullmatch(version):
-            raise WizardImagesInconsistent(
-                f"ERROR: {_display_path(OUTPUT_PATH)} `charts.{name}` is {version!r}, "
-                f"not one exact X.Y.Z release. {how}")
-    return {name: charts[name] for name in WIZARD_CHARTS}
 
 
 def _builtin_default_keys() -> frozenset:
@@ -680,7 +605,7 @@ def _settle_tenants(at: str) -> tuple[str, dict, dict]:
     return at, tenant_groups, tenant_metadata
 
 
-def build_platform_data(at: str | None = None, release_charts: bool = False) -> dict:
+def build_platform_data(at: str | None = None) -> dict:
     """Build the complete platform-data.json structure."""
     rule_counts = gather_rule_counts()
     scaffold_packs = load_scaffold_rule_packs()
@@ -768,7 +693,7 @@ def build_platform_data(at: str | None = None, release_charts: bool = False) -> 
         "generator": "scripts/tools/generate_platform_data.py",
         "packOrder": order,
         "images": build_wizard_images(),
-        "charts": build_wizard_charts() if release_charts else carried_wizard_charts(),
+        "charts": build_wizard_charts(),
         "rulePacks": rule_packs,
         "declaredKeys": build_declared_keys(scaffold_packs, order),
         "keyTiers": build_key_tiers(registry_keys),
@@ -803,11 +728,6 @@ def main():
                         help="CI mode: exit 1 if output is outdated")
     parser.add_argument("--dry-run", action="store_true",
                         help="Print JSON to stdout without writing file")
-    parser.add_argument("--release-charts", action="store_true",
-                        help="Take `charts` (the wizard's helm --version pins) from "
-                             "each Chart.yaml instead of carrying the block already in "
-                             "the file. Release wrap-up only; with --check, exit 1 "
-                             "unless the pins are the charts in the tree (make pre-tag)")
     args = parser.parse_args()
 
     # `--check` reads the data file once (#3981): a FIFO, a read error or
@@ -821,8 +741,7 @@ def main():
         except ValueError:
             at = None  # the comparison below reports the file itself
     try:
-        data = (build_platform_data(at=at, release_charts=True) if args.release_charts
-                else build_platform_data(at=at))
+        data = build_platform_data(at=at)
     except WizardImagesInconsistent as exc:
         print(str(exc), file=sys.stderr)
         sys.exit(EXIT_VIOLATION)
@@ -875,9 +794,7 @@ def main():
         except ValueError:
             # #3981: here the file is only the output being compared, so
             # text that is not JSON is a file the generator did not write —
-            # outdated (rc 1). Without --release-charts it is also an INPUT
-            # (its `charts` block), and `carried_wizard_charts` has already
-            # refused it as unreadable (rc 2) before this runs.
+            # outdated (rc 1).
             existing = None
         new_stable = encode_json(strip_volatile(data)) + "\n"
         try:
@@ -887,23 +804,6 @@ def main():
             # A hand edit JSON reads but cannot carry (NaN / Infinity): the
             # file is not what the generator writes — outdated, not a crash.
             existing_stable = None
-        if args.release_charts:
-            pinned = existing.get("charts") if isinstance(existing, dict) else None
-            bad, notes = unpublishable_chart_pins(
-                pinned if isinstance(pinned, dict) else {}, data["charts"])
-            for note in notes:
-                print(f"NOTE: wizard chart pin: {note}")
-            if bad:
-                print(f"❌ {_display_path(OUTPUT_PATH)} `charts`: the Deployment "
-                      f"Wizard would pin a chart nothing publishes:\n  "
-                      + "\n  ".join(bad)
-                      + "\nRun `make platform-data RELEASE_CHARTS=1` and copy the versions "
-                        "into CHART_MIRROR in "
-                        "tools/portal/src/interactive/tools/_common/data/charts.js.")
-                sys.exit(EXIT_VIOLATION)
-            # The rest of the file is compared with the block as it stands.
-            data["charts"] = pinned
-            new_stable = encode_json(strip_volatile(data)) + "\n"
         if existing_stable != new_stable:
             print(f"❌ {_display_path(OUTPUT_PATH)} is outdated. "
                   f"Run `make platform-data` to update.")

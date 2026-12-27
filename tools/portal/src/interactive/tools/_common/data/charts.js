@@ -15,11 +15,9 @@ purpose: |
        platform-data.json
     2. inline mirror below — offline / standalone bundle
 
-  These are PUBLISHED chart versions, not the tree's Chart.yaml: a chart's
-  version moves with feature PRs between releases, and `--version` of a
-  chart no registry holds fails outright. The block is rewritten from
-  Chart.yaml only at release wrap-up (`make platform-data
-  RELEASE_CHARTS=1`); `make pre-tag` refuses a pin nothing publishes.
+  In the tree both layers hold the placeholder 0.0.0-dev; a release writes its
+  version over it in every file before building (ADR-504), so a published
+  portal pins the charts published with it.
 
   The inline mirror is hand-maintained; charts-fallback-drift.test.ts
   fails on any divergence from platform-data.json.
@@ -33,8 +31,8 @@ purpose: |
 // why `A || B` is the wrong shape: a partial live map would drop a chart and
 // the install command would lose its pin).
 const CHART_MIRROR = {
-  'threshold-exporter': '2.9.0',
-  'tenant-api': '2.9.8',
+  'threshold-exporter': '0.0.0-dev',
+  'tenant-api': '0.0.0-dev',
 };
 
 const PLATFORM_CHARTS = { ...CHART_MIRROR, ...(window.__PLATFORM_DATA?.charts || {}) };

@@ -317,6 +317,19 @@ def test_dashboard_is_valid_grafana_shape():
     )
 
 
+def test_status_tiles_show_now_and_the_page_refreshes():
+    """A stat tile answers "is it bad right now". As a range query over the
+    default 6h it reads the last step, which can be 2 minutes old, and without
+    a refresh interval an open page never changes at all."""
+    import json
+
+    data = json.loads(_DASHBOARD.read_text(encoding="utf-8"))
+    stale = [p["title"] for p in data["panels"] if p["type"] == "stat"
+             and not all(t.get("instant") is True for t in p["targets"])]
+    assert not stale, f"stat panels without an instant query: {stale}"
+    assert data.get("refresh"), "the dashboard has no refresh interval"
+
+
 def test_metric_names_are_the_reconciler_contract():
     """Pin the exact source-metric names the reconciler emits — a rename on either
     side (_federation_revocation_reconciler.py or this dashboard) breaks the data

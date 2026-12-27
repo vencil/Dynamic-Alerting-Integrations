@@ -56,7 +56,7 @@ class TestHelmChartThresholdExporter:
         invariant it was standing in for is the lockstep.
         """
         version = str(chart_yaml["version"])
-        assert re.fullmatch(r"\d+\.\d+\.\d+", version), version
+        assert re.fullmatch(r"\d+\.\d+\.\d+(-dev)?", version), version
         assert version == str(chart_yaml["appVersion"]).lstrip("v")
 
     def test_values_has_rules_mode(self, values_yaml: dict):

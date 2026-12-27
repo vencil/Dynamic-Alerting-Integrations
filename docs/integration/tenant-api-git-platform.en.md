@@ -19,7 +19,7 @@ For the platform engineer installing tenant-api (the management UI and its API).
 
 The two can use different platforms, for example GitLab for sign-in and GitHub for write-back.
 
-This page follows the tenant-api chart in the repo, which is not released yet; the released 2.9.8 lacks the parameters used here. Until the chart is released you have to build three images yourself, tenant-api, da-tools and recipe-preview; the [chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.en.md) says how.
+This page follows the tenant-api chart in the repo, which is not released yet; the released 2.9.8 lacks the parameters used here. Until it is released, install `./helm/tenant-api` from the repo instead (without `--version`) and supply the images yourself; the [chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.en.md) says how. <!-- image-caveat: v2.9.0 -->
 
 ## Before you start
 
@@ -168,10 +168,10 @@ ingress:
       secretName: portal-tls
 ```
 
-Put all of the above into one `values.yaml` and install from the root of this repo:
+Put all of the above into one `values.yaml` and install:
 
 ```bash
-helm upgrade --install tenant-api ./helm/tenant-api -n tenant-api -f values.yaml
+helm upgrade --install tenant-api oci://ghcr.io/vencil/charts/tenant-api --version 0.0.0-dev -n tenant-api -f values.yaml
 ```
 
 Then check each of these:

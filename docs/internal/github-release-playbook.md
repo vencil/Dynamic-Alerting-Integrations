@@ -8,6 +8,8 @@ lang: zh
 ---
 # GitHub Release 操作手冊
 
+⛔ **現在不能照本頁發版。** 版號已改成建置時才蓋上（[ADR-504](../adr/504-releases-share-one-date-version-that-is-stamped-at-build-time.md)），而 `release.yaml` 與本頁還是逐線推 tag 的舊流程；照舊推 tag 會在版號比對失敗，不會發出任何東西。新流程落地時會改寫本頁。
+
 給要發版的維護者與 AI agent：從收尾 PR、打 tag 到建立 GitHub Release 的完整步驟，以及 `release.yaml` 失敗時怎麼救。
 
 最重要的三件事：
@@ -83,15 +85,7 @@ make sync-counts && make version-check
 - chart 的 `appVersion` 要跟 `version` 一起升。exporter 的 `appVersion` 停在舊版時，chart 會傳舊映像不認得的旗標，pod 一啟動就退出。
 - tenant-api 的 chart 每支 PR 都會自己升，收尾時不必再動。
 
-**3. 更新 portal 部署精靈釘的版本。** 它平常刻意不跟 `Chart.yaml` 走，只在這時重寫：
-
-```bash
-make platform-data RELEASE_CHARTS=1
-```
-
-再把同一組版號抄到 `tools/portal/src/interactive/tools/_common/data/` 的 `charts.js`（`CHART_MIRROR`）與 `images.js`（`IMAGE_MIRROR`）。測試會比對，漏了會紅。
-
-**4. 視情況處理：**
+**3. 視情況處理：**
 
 | 情況 | 要做的事 |
 |---|---|
@@ -128,7 +122,6 @@ make pre-tag
 | `advisory-patched-check` | advisory 寫的修正版號不存在，或修正已發布卻沒回填。`ADVISORY_ACK` 對它無效 |
 | `init-chart-pin-published` | exporter chart 有改，卻只打算發 `tools/v*`。先發 `exporter/v*` |
 | `chart-image-flags` | exporter chart 傳了它釘的映像不認得的旗標。把 `appVersion` 與 `version` 一起升 |
-| `wizard-chart-pins-released` | 部署精靈釘的 chart 版本沒有對應 tag。重做 Step 1 的第 3 項 |
 | `lint-image-caveats` | 文件裡「已發布的映像還是舊行為」的註記過期了。拿掉或改寫 |
 | `changelog-fragments-consumed` | `changelog.d/` 還有片段沒組裝 |
 | `docker-build-all` | 某個自建映像 build 失敗 |

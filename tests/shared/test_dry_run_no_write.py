@@ -475,6 +475,13 @@ def _adr_repo(tmp: Path) -> list[str]:
     return ["move", "ADR-003", "ADR-004", "--dry-run"]
 
 
+def _stamp_repo(tmp: Path) -> list[str]:
+    root = _sb(tmp, "")
+    _git(root, "init", "-q")
+    _git(root, "add", "-A")
+    return ["2027.1.0", "--dry-run"]
+
+
 def _ssot_pilot(tmp: Path) -> list[str]:
     pilot = _sb(tmp, "docs/pilot")
     pilot.mkdir(parents=True, exist_ok=True)
@@ -664,8 +671,6 @@ RECIPES: list[Recipe] = [
       lambda t, s: ["--output-dir", _stale_rule_packs(t), "--dry-run"],
       write_control=True),
 
-    # platform-data.json 自己也是輸入（#2947）：`charts` 平常原樣帶著檔案裡既有的
-    # 那一塊，沒有這個檔就沒有已發布的 chart 版本可帶，rc 1。
     R("generate_platform_data",
       lambda t, s: ["--dry-run"],
       sandbox=("rule-packs", "k8s", "helm",
@@ -730,6 +735,11 @@ RECIPES: list[Recipe] = [
                     "--description", "dry-run gate probe", "--dry-run"],
       sandbox=(".pre-commit-config.yaml",), cwd="repo", write_control=True),
 
+    R("stamp_release",
+      lambda t, s: _stamp_repo(t),
+      sandbox=("helm/tenant-api/Chart.yaml",), cwd="repo",
+      env=lambda t: dict(_GIT_ENV), write_control=True),
+
     # 沒有 write_control：verify_diff 的 `--dry-run` 是預設（列出選集）的顯式
     # 別名，本身沒有守衛；列表模式不寫任何東西。這條釘住的是「列表模式保持
     # 零寫入」，不是某個守衛。`--run`（真的跑 pytest）不在這條的範圍。
@@ -767,7 +777,7 @@ def test_recipe_table_covers_every_dry_run_tool():
 # 隨舊的 ns/op 趨勢監測退役。
 # ops 少一支：generate_tenant_mapping_rules 在 #4291 隨 1:N 映射一起移除。
 # dx 再少一支：sync_tool_registry 在 #4783 移除（registry 成為唯一工具清單）。
-EXPECTED_DRY_RUN_TOOLS_PER_DIR = {"ops": 16, "dx": 13}
+EXPECTED_DRY_RUN_TOOLS_PER_DIR = {"ops": 16, "dx": 14}
 
 
 def test_dry_run_tool_count_per_dir_is_pinned():

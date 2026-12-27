@@ -5,7 +5,7 @@
 ```sh
 docker run --rm -p 8080:80 \
   --add-host tenant-api.monitoring.svc.cluster.local:127.0.0.1 \
-  ghcr.io/vencil/da-portal:v2.9.0
+  ghcr.io/vencil/da-portal:v0.0.0-dev
 ```
 
 `--add-host` 只有 v2.9.0 映像需要，少了它容器會啟動失敗。 <!-- image-caveat: v2.9.0 -->

@@ -1,6 +1,6 @@
 {
  "_generated": "GENERATED from `da-tools init --ci github` (scripts/tools/ops/_init_ci_github.py, _init_pins.py) by gen_cicd_workflow_json.py — DO NOT EDIT. Run `make cicd-workflow-json`.",
- "daToolsImage": "ghcr.io/vencil/da-tools:v2.9.0",
+ "daToolsImage": "ghcr.io/vencil/da-tools:v0.0.0-dev",
  "deployMethods": [
   "helm",
   "kustomize"
@@ -816,7 +816,7 @@
   "          # A chart that predates thresholdConfig.configMaps ignores the list and",
   "          # renders its own ConfigMap with no tenants in it (issue 4477).",
   "          rendered=\"$(helm template threshold-exporter \\",
-  "            oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \\",
+  "            oci://ghcr.io/vencil/charts/threshold-exporter --version 0.0.0-dev \\",
   {
    "helm": [
     "            -n \"$MONITORING_NS\" \\"
@@ -826,12 +826,12 @@
    ]
   },
   "            --set 'thresholdConfig.configMaps={da-probe-shard}')\" || {",
-  "            echo \"::error::could not render chart oci://ghcr.io/vencil/charts/threshold-exporter 2.9.0 to check it mounts thresholdConfig.configMaps; see the helm error above.\"",
+  "            echo \"::error::could not render chart oci://ghcr.io/vencil/charts/threshold-exporter 0.0.0-dev to check it mounts thresholdConfig.configMaps; see the helm error above.\"",
   "            exit 1",
   "          }",
   "          case \"$rendered\" in",
   "            *da-probe-shard*) ;;",
-  "            *) echo \"::error::chart oci://ghcr.io/vencil/charts/threshold-exporter 2.9.0 does not mount thresholdConfig.configMaps, so it would deploy no tenant config. Pin a threshold-exporter chart that includes issue 4477 in the --version of the helm lines, or re-run da-tools init with a matching da-tools release.\"",
+  "            *) echo \"::error::chart oci://ghcr.io/vencil/charts/threshold-exporter 0.0.0-dev does not mount thresholdConfig.configMaps, so it would deploy no tenant config. Pin a threshold-exporter chart that includes issue 4477 in the --version of the helm lines, or re-run da-tools init with a matching da-tools release.\"",
   "               exit 1 ;;",
   "          esac",
   "      - name: Apply the shards (dry-run first)",
@@ -864,7 +864,7 @@
   "          # (`thresholdConfig.configMaps`); the first carries your other",
   "          # chart values and no tenant config.",
   "          helm upgrade --install threshold-exporter \\",
-  "            oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \\",
+  "            oci://ghcr.io/vencil/charts/threshold-exporter --version 0.0.0-dev \\",
   "            -f \"environments/prod/values.yaml\" \\",
   {
    "helm": [

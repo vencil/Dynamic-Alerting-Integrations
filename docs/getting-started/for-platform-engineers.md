@@ -50,14 +50,16 @@ kubectl get configmap -n monitoring | grep prometheus-rules
 
 ### 部署 tenant-api + da-portal（Tenant Manager）
 
-讓租戶在瀏覽器裡改自己的閾值、通知、自訂告警與維護模式，每次儲存都變成一個 PR。安裝前先看 [chart 說明的「安裝前要知道」](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.md)：目前要自行 build 兩個映像，並先建好登入用的 OAuth app 與 `oauth2-proxy-secrets`。
+讓租戶在瀏覽器裡改自己的閾值、通知、自訂告警與維護模式，每次儲存都變成一個 PR。安裝前先看 [chart 說明的「安裝前要知道」](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.md)：目前要自行 build 三個映像，並先建好登入用的 OAuth app 與 `oauth2-proxy-secrets`。
+
+⚠️ 下面的指令適用下一次發布的 chart；已發布的 2.9.8 沒有這些參數。發布前要從 repo 安裝並自行 build 映像，做法見 [chart 的 README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.md)。 <!-- image-caveat: v2.9.0 -->
 
 ```bash
 kubectl create namespace tenant-api
 kubectl label namespace tenant-api pod-security.kubernetes.io/enforce=restricted
 # FORGE_TOKEN：可推分支、開 PR/MR 的 GitHub 或 GitLab token
 kubectl -n tenant-api create secret generic tenant-api-vcs --from-literal=token="$FORGE_TOKEN"
-helm install tenant-api ./helm/tenant-api/ -n tenant-api --create-namespace \
+helm install tenant-api oci://ghcr.io/vencil/charts/tenant-api --version 0.0.0-dev -n tenant-api --create-namespace \
   --set gitRepoUrl=https://github.com/your-org/your-config-repo.git \
   --set writeBack.mode=pr-github \
   --set writeBack.github.repo=your-org/your-config-repo \
@@ -75,7 +77,9 @@ helm install tenant-api ./helm/tenant-api/ -n tenant-api --create-namespace \
 
 ⚠️ 放 conf.d 的 Git repo 不能用 git-lfs、git-crypt 這類 filter，tenant-api 會拒絕啟動（[原因](../api/tenant-api-hardening.md)）。
 
-只需要不用登入的離線工具時，改裝 `helm install da-portal ./helm/da-portal/ -n monitoring`。
+只需要不用登入的離線工具時，改裝 `helm install da-portal oci://ghcr.io/vencil/charts/da-portal --version 0.0.0-dev -n monitoring`。
+
+⚠️ v2.9.0 沒有發布這個 chart。下一次發布前請 clone 本 repo，改用 `./helm/da-portal`，並把 `image.tag` 設成 `v2.9.0`。 <!-- image-caveat: v2.9.0 -->
 
 ## 常見操作
 

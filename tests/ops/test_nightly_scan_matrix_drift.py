@@ -1218,6 +1218,9 @@ def test_every_ref_a_generated_customer_repo_carries_is_scanned() -> None:
     )
 
     matrix_refs = {e["ref"] for e in _matrix_include("scan-delivered")}
+    # An unstamped tree writes the placeholder; the matrix scans the newest
+    # release in its place (ADR-504), as `--scope delivered` reports it.
+    refs = {re.sub(r"^(ghcr\.io/vencil/da-tools):v0\.0\.0-dev$", r"\1:latest", r) for r in refs}
     unscanned = sorted(refs - matrix_refs)
     assert not unscanned, (
         "third-party image ref(s) written into a CUSTOMER's repo are not in the "

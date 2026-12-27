@@ -138,6 +138,8 @@ spec:
               else
                 echo "git-gc-off: /conf.d holds no git repository; gc.auto not set (the generator container needs one, ADR-203 §3)"
               fi
+          env:
+            {{- include "tenant-api.gitSafeDirectoryEnv" . | nindent 12 }}
           volumeMounts:
             - name: conf-dir
               mountPath: /conf.d
@@ -447,6 +449,8 @@ spec:
             - --policy={{ include "tenant-api.generatorPolicyPath" . }}
             {{- end }}
             {{- include "tenant-api.generatorBodyArgs" . | nindent 12 }}
+          env:
+            {{- include "tenant-api.gitSafeDirectoryEnv" . | nindent 12 }}
           volumeMounts:
             - name: generator-sock
               mountPath: {{ include "tenant-api.generatorSocketDir" . }}

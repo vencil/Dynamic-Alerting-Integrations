@@ -23,7 +23,7 @@ smoke-local: ## try-local：跑 smoke（驗 critical firing + /me 200 + 2 tenant
 	@bash try-local/smoke.sh
 
 .PHONY: chaos-tamper
-chaos-tamper: ## try-local：💥 注入 tamper（聯邦撤銷 Act 2 headline 紅燈；約 1 分鐘後重新整理儀表板）
+chaos-tamper: ## try-local：💥 注入 tamper（聯邦撤銷 Act 2 headline 紅燈；約 1 分鐘內變色）
 	@bash try-local/chaos.sh tamper
 
 .PHONY: chaos-heal

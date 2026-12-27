@@ -44,13 +44,11 @@ _spec.loader.exec_module(gate)
 # The known-incapable workloads, as EXEMPTIONS keys (source, entry, TAG).
 _RECONCILER_KEY = ("helm/federation-reconciler",
                    "_federation_revocation_reconciler.py", "v2.9.0")
-# #2902: tenant-api's opt-in generator container (generator.enabled=false by
-# default, because of exactly this).
-_GENERATOR_KEY = ("helm/tenant-api", "generator-service", "v2.9.0")
-# #1040: tenant-api's recipe-preview container, whose image no release built
-# for v2.9.0 (the image joined the tools/v* release after that tag).
-_RECIPE_PREVIEW_KEY = ("helm/tenant-api", "recipe-preview", "v2.9.0")
-_KNOWN_KEYS = (_RECONCILER_KEY, _GENERATOR_KEY, _RECIPE_PREVIEW_KEY)
+_KNOWN_KEYS = (_RECONCILER_KEY,)
+
+# The released charts pin the image built from their own commit (ADR-504), so
+# the tree itself says whether it can run them.
+_TREE_PINNED = (("helm/tenant-api", "generator-service"), ("helm/tenant-api", "recipe-preview"))
 
 # A workload the pinned image CAN run — the positive control. The repo's last
 # capable live pin (a CronJob running `maintenance_scheduler.py`) went with
@@ -83,8 +81,8 @@ class TestLiveRepoIsClean:
         _, errors = live
         assert errors == [], "da-tools pins the gate could not check:\n" + "\n".join(errors)
 
-    def test_both_known_workloads_are_found(self, live):
-        """The two incident workloads are actually in the scanned set.
+    def test_the_known_workloads_are_found(self, live):
+        """The incident workloads are actually in the scanned set.
 
         Guards the failure mode where the gate passes because it found
         NOTHING — in particular the Helm one, whose pin is split across
@@ -93,11 +91,17 @@ class TestLiveRepoIsClean:
         workloads, _ = live
         keys = {w.key for w in workloads}
         assert _RECONCILER_KEY in keys
-        assert _GENERATOR_KEY in keys
-        assert _RECIPE_PREVIEW_KEY in keys
+        assert set(_TREE_PINNED) <= {k[:2] for k in keys}
 
-    def test_only_the_registered_two_are_incapable(self, live):
-        """No THIRD incapable pin has crept in behind the registry."""
+    def test_a_released_chart_needs_no_exemption(self, live):
+        workloads, _ = live
+        tree_pinned = [w for w in workloads if w.key[:2] in _TREE_PINNED]
+        assert tree_pinned
+        assert [m for m in map(gate.evaluate, tree_pinned) if m] == []
+        assert not [k for k in gate.EXEMPTIONS if k[:2] in _TREE_PINNED]
+
+    def test_only_the_registered_one_is_incapable(self, live):
+        """No other incapable pin has crept in behind the registry."""
         workloads, _ = live
         violations, _, _, _ = gate.run_check(workloads, exemptions={})
         assert len(violations) == len(_KNOWN_KEYS), (
@@ -121,7 +125,7 @@ class TestLiveRepoIsClean:
 
         Positive control: without it, "0 violations" could equally mean the
         capability lookup always returns success — and the incapable live
-        pins failing (test_only_the_registered_two_are_incapable) is the
+        pins failing (test_only_the_registered_one_is_incapable) is the
         negative half of the same lookup.
         """
         assert gate.evaluate(_CAPABLE) is None, (
@@ -150,8 +154,7 @@ class TestLiveRepoIsClean:
 
 # ── counterfactual: the gate, not the registry, does the catching ───────────
 @pytest.mark.parametrize("dropped", _KNOWN_KEYS,
-                         ids=["federation-reconciler", "tenant-api-generator",
-                              "tenant-api-recipe-preview"])
+                         ids=["federation-reconciler"])
 def test_de_registering_an_exemption_turns_the_gate_red(live, dropped):
     workloads, _ = live
     reduced = {k: v for k, v in gate.EXEMPTIONS.items() if k != dropped}
@@ -1384,7 +1387,7 @@ def test_no_da_crdecode_is_an_error_not_a_pyyaml_reading(tmp_path, monkeypatch):
 # capable tools tag exists, but it must never let a chart be PUBLISHED whose
 # default install crash-loops. Scoped to one chart so an exemption that
 # belongs to another chart neither blocks this release nor reads as orphaned.
-_TENANT_API_KEYS = (_GENERATOR_KEY, _RECIPE_PREVIEW_KEY)
+_CHART_KEYS = (_RECONCILER_KEY,)
 
 
 def _argv(monkeypatch, *args: str) -> None:
@@ -1413,43 +1416,47 @@ def test_without_the_flag_exemptions_still_license(live):
 
 
 @pytest.mark.needs_helm
-def test_release_gate_on_tenant_api_fails_naming_each_refused_exemption(monkeypatch, capsys):
-    _argv(monkeypatch, "--chart", "helm/tenant-api", "--refuse-exemptions")
+def test_release_gate_on_a_chart_fails_naming_each_refused_exemption(monkeypatch, capsys):
+    _argv(monkeypatch, "--chart", "helm/federation-reconciler", "--refuse-exemptions")
     assert gate.main() == gate.EXIT_VIOLATION
     out = capsys.readouterr().out
-    for source, entry, tag in _TENANT_API_KEYS:
+    for source, entry, tag in _CHART_KEYS:
         assert f"REFUSED EXEMPTION {source} / {entry} @ {tag}" in out, out
-    # Scoped: the reconciler's exemption is another chart's business — it is
-    # neither refused here nor reported as orphaned.
-    assert "federation-reconciler" not in out
     assert "ORPHANED" not in out
     assert "EXEMPT " not in out
 
 
 @pytest.mark.needs_helm
-@pytest.mark.parametrize("dropped", [(_GENERATOR_KEY,), _TENANT_API_KEYS])
+@pytest.mark.parametrize("dropped", [(), _CHART_KEYS])
 def test_refuse_mode_never_advises_registering_an_exemption(monkeypatch, capsys, dropped):
-    # Workloads whose exemption is dropped become ordinary violations (one
-    # beside a refused exemption, or all of them with none refused). Under
+    # A workload whose exemption is dropped becomes an ordinary violation. Under
     # --refuse-exemptions a new exemption would be refused too, so the advice
     # must not point there.
     monkeypatch.setattr(gate, "EXEMPTIONS",
                         {k: v for k, v in gate.EXEMPTIONS.items() if k not in dropped})
-    _argv(monkeypatch, "--chart", "helm/tenant-api", "--refuse-exemptions")
+    _argv(monkeypatch, "--chart", "helm/federation-reconciler", "--refuse-exemptions")
     assert gate.main() == gate.EXIT_VIOLATION
     out = capsys.readouterr().out
-    assert ("REFUSED EXEMPTION" in out) == (len(dropped) < len(_TENANT_API_KEYS)), out
+    assert ("REFUSED EXEMPTION" in out) == (len(dropped) < len(_CHART_KEYS)), out
     assert "register the workload in EXEMPTIONS" not in out, out
     assert "tools/v*" in out
 
 
 @pytest.mark.needs_helm
 def test_chart_scope_alone_still_honours_exemptions(monkeypatch, capsys):
+    _argv(monkeypatch, "--chart", "helm/federation-reconciler")
+    assert gate.main() == gate.EXIT_OK
+    out = capsys.readouterr().out
+    assert out.count("EXEMPT ") == len(_CHART_KEYS)
+
+
+@pytest.mark.needs_helm
+def test_another_charts_exemption_does_not_reach_this_scope(monkeypatch, capsys):
+    """The reconciler's exemption is neither used nor reported as orphaned."""
     _argv(monkeypatch, "--chart", "helm/tenant-api")
     assert gate.main() == gate.EXIT_OK
     out = capsys.readouterr().out
-    assert "federation-reconciler" not in out
-    assert out.count("EXEMPT ") == len(_TENANT_API_KEYS)
+    assert "federation-reconciler" not in out and "ORPHANED" not in out
 
 
 @pytest.mark.needs_helm

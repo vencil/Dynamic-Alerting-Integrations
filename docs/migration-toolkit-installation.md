@@ -25,16 +25,16 @@ lang: zh
 ## 路徑 A：Docker pull from ghcr.io
 
 ```bash
-docker pull ghcr.io/vencil/da-tools:v2.9.0
+docker pull ghcr.io/vencil/da-tools:v0.0.0-dev
 
 # 跑單次命令
-docker run --rm ghcr.io/vencil/da-tools:v2.9.0 --help
-docker run --rm ghcr.io/vencil/da-tools:v2.9.0 guard --help
+docker run --rm ghcr.io/vencil/da-tools:v0.0.0-dev --help
+docker run --rm ghcr.io/vencil/da-tools:v0.0.0-dev guard --help
 
 # 掛 conf.d 進去跑 guard
 docker run --rm \
     -v "$(pwd)/conf.d:/conf.d:ro" \
-    ghcr.io/vencil/da-tools:v2.9.0 \
+    ghcr.io/vencil/da-tools:v0.0.0-dev \
     guard defaults-impact --config-dir /conf.d --required-fields cpu,memory
 ```
 
@@ -55,7 +55,7 @@ docker run --rm \
 
 ```bash
 # 下載 + 驗 hash + 解壓 + 放 PATH
-TAG=tools/v2.9.0    # 版號由 bump_docs.py 在 release 時同步；可換成你要安裝的實際 release tag
+TAG=tools/v0.0.0-dev    # 版號在發版時蓋上；可換成你要安裝的實際 release tag
 OS=linux            # or darwin, windows
 ARCH=amd64          # or arm64
 URL=https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/${TAG}
@@ -68,13 +68,13 @@ awk -v f="da-guard-${OS}-${ARCH}.tar.gz" '$2 == f' SHA256SUMS | sha256sum --chec
 
 tar xzf da-guard-${OS}-${ARCH}.tar.gz
 sudo install -m 0755 da-guard-${OS}-${ARCH} /usr/local/bin/da-guard
-da-guard --version    # 應印出 da-guard v2.9.0
+da-guard --version    # 應印出 da-guard v0.0.0-dev
 ```
 
 ### 安裝範例（Windows）
 
 ```powershell
-$TAG = "tools/v2.9.0"    # Synced by bump_docs.py at release time; replace with the tag you want
+$TAG = "tools/v0.0.0-dev"    # Filled in at release time; replace with the tag you want
 $Url = "https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/$TAG"
 
 $File = "da-guard-windows-amd64.zip"
@@ -98,7 +98,7 @@ Expand-Archive -Path $File -DestinationPath .
 匯出的映像只有 amd64。
 
 ```bash
-TAG=tools/v2.9.0    # 版號由 bump_docs.py 在 release 時同步；可換成你要安裝的實際 release tag
+TAG=tools/v0.0.0-dev    # 版號在發版時蓋上；可換成你要安裝的實際 release tag
 VER=${TAG#tools/v}
 
 # 1.–2. 下載 image tar，驗簽章與 hash（腳本的取得方式見下方 Signature Verification）
@@ -108,7 +108,7 @@ VER=${TAG#tools/v}
 
 # 4. 在 air-gapped 環境裡 import 進本地 docker
 gunzip -c "da-tools-v${VER}/da-tools-image-v${VER}.tar.gz" | docker load
-# 印出: Loaded image: ghcr.io/vencil/da-tools:v2.9.0
+# 印出: Loaded image: ghcr.io/vencil/da-tools:v0.0.0-dev
 
 # 5. 重新 tag 到內網 registry（選用）
 docker tag "ghcr.io/vencil/da-tools:v${VER}" "internal-registry.corp/da-tools:v${VER}"
@@ -145,7 +145,7 @@ curl -fsSLo verify_release.sh \
     https://raw.githubusercontent.com/vencil/Dynamic-Alerting-Integrations/main/scripts/tools/dx/verify_release.sh
 chmod +x verify_release.sh
 
-TAG=tools/v2.9.0; VER=${TAG#tools/v}
+TAG=tools/v0.0.0-dev; VER=${TAG#tools/v}
 
 # 單一 binary archive
 ./verify_release.sh --tag "$TAG" --artefact da-parser-linux-amd64.tar.gz

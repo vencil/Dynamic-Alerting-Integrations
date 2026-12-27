@@ -172,7 +172,7 @@ class TestVersionDisplay:
         version_path = os.path.join(DA_TOOLS_DIR, "VERSION")
         with open(version_path, encoding="utf-8") as f:
             ver = f.read().strip()
-        assert re.match(r'^[0-9]+\.[0-9]+\.[0-9]+$', ver), \
+        assert re.match(r'^[0-9]+\.[0-9]+\.[0-9]+(-dev)?$', ver), \
             f"VERSION '{ver}' 不是合法 semver"
 
     def test_print_version_with_file(self, capsys, tmp_path):
