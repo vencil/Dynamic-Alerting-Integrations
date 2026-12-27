@@ -40,9 +40,10 @@
 {{- $given := false -}}
 {{- range .Values.extraEnv }}{{- if eq (toString .name) "GOMEMLIMIT" }}{{- $given = true -}}{{- end }}{{- end -}}
 {{- $q := toString (((.Values.resources | default dict).limits | default dict).memory | default "") -}}
-{{- if .Values.exporter.goMemLimit -}}
+{{- if $given -}}
+{{- else if .Values.exporter.goMemLimit -}}
 {{- .Values.exporter.goMemLimit -}}
-{{- else if and (not $given) (regexMatch "^[0-9]+(Ki|Mi|Gi|Ti|k|M|G|T)?$" $q) -}}
+{{- else if regexMatch "^[0-9]+(Ki|Mi|Gi|Ti|k|M|G|T)?$" $q -}}
 {{- $unit := dict "" 1 "Ki" 1024 "Mi" 1048576 "Gi" 1073741824 "Ti" 1099511627776 "k" 1000 "M" 1000000 "G" 1000000000 "T" 1000000000000 -}}
 {{- $bytes := mul (regexFind "^[0-9]+" $q | int64) (get $unit (regexReplaceAll "^[0-9]+" $q "") | int64) -}}
 {{- printf "%dMiB" (max 1 (div (mul $bytes 3) 4194304)) -}}

@@ -36,8 +36,11 @@ def _gomemlimit(*args: str) -> list[str]:
     (("--set", "exporter.goMemLimit=100MiB"), ["100MiB"]),
     (("--set", "exporter.goMemLimit=off"), ["off"]),
     (("--set", "extraEnv[0].name=GOMEMLIMIT", "--set", "extraEnv[0].value=90MiB"), ["90MiB"]),
+    (("--set", "exporter.goMemLimit=100MiB", "--set", "extraEnv[0].name=GOMEMLIMIT",
+      "--set", "extraEnv[0].value=90MiB"), ["90MiB"]),
     (("--set", "resources.limits.memory=1.5Gi"), []),
     (("--set", "resources.limits=null"), []),
-], ids=["default", "raised", "decimal", "bytes", "given", "off", "extra-env", "fractional", "no-limit"])
+], ids=["default", "raised", "decimal", "bytes", "given", "off", "extra-env",
+        "given-and-extra-env", "fractional", "no-limit"])
 def test_gomemlimit_follows_the_memory_limit(args, want):
     assert _gomemlimit(*args) == want

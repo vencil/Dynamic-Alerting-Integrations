@@ -122,8 +122,8 @@ spec:
             value: {{ $goMemLimit | quote }}
           {{- end }}
           {{- with .Values.extraEnv }}
-          # #607 escape hatch: rendered AFTER dedicated fields, so a duplicate
-          # key here (e.g. GOMEMLIMIT) wins via K8s env last-one-wins.
+          # #607 escape hatch: a GOMEMLIMIT here replaces the one above, which
+          # is then not rendered.
           {{- toYaml . | nindent 10 }}
           {{- end }}
         {{- end }}
