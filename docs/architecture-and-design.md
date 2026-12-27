@@ -90,9 +90,9 @@ graph LR
 |---|---|---|
 | 所有租戶共用一套規則 | 規則數不隨租戶數增加 | [性能基準](benchmarks.md) |
 | 預設值逐層繼承 | 平台、領域、區域各寫各的預設，租戶只寫例外 | [繼承與合併規格](design/conf-d-inheritance.md) |
-| 每個閾值有三種狀態 | 自訂、用預設、關掉，都是改一行 | [三態邏輯](design/config-driven.md#21-三態邏輯-three-state-logic) |
-| 依時段換閾值 | 夜間批次等時段可以放寬 | [排程式閾值](design/config-driven.md#26-排程式閾值-scheduled-thresholds) |
-| 靜默與維護模式 | 維護時不通知，可設到期自動恢復 | [三態運營模式](design/config-driven.md#27-三態運營模式-operational-modes) |
+| 每個閾值有三種狀態 | 自訂、用預設、關掉，都是改一行 | [值的三種寫法](design/config-driven.md#值的三種寫法) |
+| 依時段換閾值 | 夜間批次等時段可以放寬 | [依時段的閾值](design/thresholds.md#依時段) |
+| 靜默與維護模式 | 維護時不通知，可設到期自動恢復 | [靜默還是維護](design/tenant-reserved-keys.md#靜默還是維護) |
 | 嚴重告警壓過警告 | 同一件事只通知最嚴重的那則，紀錄仍都留著 | [ADR-103](adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md) |
 | 通知對象也寫在設定裡 | 租戶自己決定送到哪；平台可以強制加送一份 | [通知路由](integration/notification-routing.md) |
 | 自訂告警用範本 | 租戶選範本、填參數就有告警，不必寫 PromQL | [自訂告警規格](design/custom-alerts.md) |
@@ -107,7 +107,9 @@ graph LR
 | 想知道 | 看這份 |
 |---|---|
 | **設定** | |
-| YAML 每種寫法的行為 | [Config-Driven 設計](design/config-driven.md) |
+| 設定放哪個檔、誰的值優先、怎麼生效 | [設定怎麼運作](design/config-driven.md) |
+| 閾值的各種寫法 | [閾值怎麼寫](design/thresholds.md) |
+| 靜默、維護與其他租戶設定 | [租戶設定鍵](design/tenant-reserved-keys.md) |
 | 預設值怎麼一層層合併 | [conf.d 繼承與合併規格](design/conf-d-inheritance.md) |
 | 哪些檔案會被拒讀、寫入怎麼驗證 | [conf.d 讀寫規格](design/conf-d-reading-and-writing.md) |
 | 設定怎麼切成 ConfigMap、舊的何時回收 | [conf.d 切片規格](design/conf-d-configmap-shards.md) |

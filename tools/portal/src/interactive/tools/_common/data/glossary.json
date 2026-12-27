@@ -228,8 +228,8 @@
       ],
       "tool": "schema-explorer",
       "def": {
-        "zh": "一個閾值的三種寫法：**填數值**用你的值；**不寫**用平台預設；**寫 `\"disable\"`** 不要這條告警。平台沒有預設值的項目，不寫就等於沒有告警。和「三態運營模式」是兩回事。見 [Config-Driven 設計](https://vencil.github.io/Dynamic-Alerting-Integrations/design/config-driven/) §2.1。",
-        "en": "Three ways to write a threshold: **a number** uses your value; **leaving it out** uses the platform default; **`\"disable\"`** turns that alert off. For an item with no platform default, leaving it out means no alert. Not the same thing as the Three-State Operational Model. See [Config-Driven Design](https://vencil.github.io/Dynamic-Alerting-Integrations/en/design/config-driven/) §2.1."
+        "zh": "一個閾值的三種寫法：**填數值**用你的值；**不寫**用平台預設；**寫 `\"disable\"`** 不要這條告警。平台沒有預設值的項目，不寫就等於沒有告警。和「三態運營模式」是兩回事。見 [設定怎麼運作](https://vencil.github.io/Dynamic-Alerting-Integrations/design/config-driven/#值的三種寫法)。",
+        "en": "Three ways to write a threshold: **a number** uses your value; **leaving it out** uses the platform default; **`\"disable\"`** turns that alert off. For an item with no platform default, leaving it out means no alert. Not the same thing as the Three-State Operational Model. See [how configuration works](https://vencil.github.io/Dynamic-Alerting-Integrations/en/design/config-driven/#three-ways-to-write-a-value)."
       }
     },
     {
@@ -568,8 +568,8 @@
         "Maintenance Mode"
       ],
       "def": {
-        "zh": "一個租戶的三種運作狀態：正常、靜默（照常觸發、不通知）、維護（不觸發）。見 [Config-Driven 設計](https://vencil.github.io/Dynamic-Alerting-Integrations/design/config-driven/) §2.7。",
-        "en": "The three states a tenant can be in: normal, silent (alerts fire, no notification) and maintenance (alerts do not fire). See [Config-Driven Design](https://vencil.github.io/Dynamic-Alerting-Integrations/en/design/config-driven/) §2.7."
+        "zh": "一個租戶的三種運作狀態：正常、靜默（照常觸發、不通知）、維護（不觸發）。見 [靜默還是維護](https://vencil.github.io/Dynamic-Alerting-Integrations/design/tenant-reserved-keys/#靜默還是維護)。",
+        "en": "The three states a tenant can be in: normal, silent (alerts fire, no notification) and maintenance (alerts do not fire). See [silence or maintenance](https://vencil.github.io/Dynamic-Alerting-Integrations/en/design/tenant-reserved-keys/#silence-or-maintenance)."
       }
     },
     {

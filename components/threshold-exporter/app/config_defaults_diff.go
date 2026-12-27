@@ -49,7 +49,7 @@ var scopeRank = map[scrape.BlastScope]int{
 
 // defaultsPathLevel classifies a _defaults.yaml absolute path by its
 // directory depth relative to the conf.d scan root. The convention
-// (matching docs/design/config-driven.md):
+// (matching docs/design/conf-d-inheritance.md):
 //
 //	<root>/_defaults.yaml                              → "global"  (depth 0)
 //	<root>/<domain>/_defaults.yaml                     → "domain"  (depth 1)

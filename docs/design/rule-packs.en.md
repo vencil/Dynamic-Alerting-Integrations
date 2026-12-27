@@ -35,7 +35,7 @@ Turn the exporter's raw metric into one value per tenant, named `tenant:<metric>
     )
 ```
 
-Usage takes `max` (the fullest instance the tenant has); rates take `sum` (the total). `da_cluster` is the cluster: a tenant that runs in several clusters is computed per cluster, see [multi-cluster deployment](../adr/401-multi-cluster-deployment.en.md).
+Choose how to combine instances by what you need to know: `max` for the worst instance (such as usage), `sum` for the total (such as queries per second). `da_cluster` is the cluster: a tenant that runs in several clusters is computed per cluster, see [multi-cluster deployment](../adr/401-multi-cluster-deployment.en.md).
 
 ### 2. Read the threshold
 

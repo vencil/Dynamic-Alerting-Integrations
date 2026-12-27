@@ -105,7 +105,7 @@ lang: zh
 |---|---|---|
 | 症狀導向的告警設計 | ⚙️ | 內建 rule pack（平台按領域打包的告警規則）的設計取向；租戶自訂告警的語意平台不審，適用本文自檢 |
 | 訊號語意由 domain 定義、tenant 只調目標 | ⚙️ | rule pack（domain 語意）＋ tenant YAML（閾值）的[配置分層](design/config-driven.md) |
-| 批次時段不誤報 | ⚙️ | [排程式閾值](design/config-driven.md)——可配置時間窗（如夜間批次）自動切換較寬閾值，「夜間 batch 假告警」的對症解 |
+| 批次時段不誤報 | ⚙️ | [依時段的閾值](design/thresholds.md#依時段)——可配置時間窗（如夜間批次）自動切換較寬閾值，「夜間 batch 假告警」的對症解 |
 | 嚴重度分層、只收最高 | ⚙️ | Severity Dedup（預設啟用，租戶可顯式關閉） |
 | 格式壞／高基數規則不入生產 | ✅ | Schema 驗證 + cardinality guard（擋格式與基數——標籤組合數爆炸會拖垮監控系統本身；不擋語意壞規則） |
 | 飽和訊號降級為 warning／容量規劃 | 📖 | 設計選擇，本文準則；平台的多層嚴重度讓你把它配成 warning |

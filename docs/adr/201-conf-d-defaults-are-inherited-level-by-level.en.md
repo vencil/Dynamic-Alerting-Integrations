@@ -67,7 +67,7 @@ The order is **built-in layer (§11) → root → each level downwards → tenan
 
 Three exceptions:
 
-- **`_metadata` is not inherited from a `_defaults.yaml`**, and does not appear in the effective config. A root platform file's `tenants.<id>._metadata` is not part of this chain: it merges with the tenant file's `_metadata` key by key (the rule is in [config-driven](../design/config-driven.en.md)).
+- **`_metadata` is not inherited from a `_defaults.yaml`**, and does not appear in the effective config. A root platform file's `tenants.<id>._metadata` is not part of this chain: it merges with the tenant file's `_metadata` key by key (the rule is in [The `tenants:` block in a platform file](../design/conf-d-inheritance.en.md#the-tenants-block-in-a-platform-file)).
 - **A subdirectory `_defaults.yaml` does not carry reserved keys** (§4). The routing keys `_routing` and `_routing_*` are the exception: they have their own inheritance chain (§9).
 - **`_custom_alerts` (tenant custom alerts) is not merged across levels**: each tenant takes it from one place only — its own, else its `tenants:` entry in a root platform file, else the profile ([ADR-105](105-custom-alert-engine.en.md) §3).
 

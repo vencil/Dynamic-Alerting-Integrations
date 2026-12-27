@@ -257,7 +257,7 @@ Delete the two `_state_maintenance` lines from `conf.d/staging-pg.yaml`, wait 30
 docker stop da-lab-exporter
 ```
 
-The full comparison is in [Config-driven design §2.7](../design/config-driven.en.md).
+The full comparison is in [silence or maintenance](../design/tenant-reserved-keys.en.md#silence-or-maintenance).
 
 ## Step 8: Block a channel the policy forbids
 

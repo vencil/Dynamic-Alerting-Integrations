@@ -92,7 +92,7 @@ threshold-exporter then emits `user_state_filter{filter="maintenance"} 1` for th
           maintenance: page
 ```
 
-This label is the only place where "does maintenance hold it back" is decided; the generator writes the exclusion into `mute` alerts from the label, and the per-alert list is the "In maintenance" column of the [alert reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.en.md). Recurring maintenance windows (`recurring:` in the tenant's configuration: `weekdays` plus a UTC `window`) take the same path: inside the window the exporter emits the same flag. Details are in the Maintenance Mode part of §2.7 of [Config-Driven Design](../design/config-driven.en.md#27-three-state-operational-modes).
+This label is the only place where "does maintenance hold it back" is decided; the generator writes the exclusion into `mute` alerts from the label, and the per-alert list is the "In maintenance" column of the [alert reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.en.md). Recurring maintenance windows (`recurring:` in the tenant's configuration: `weekdays` plus a UTC `window`) take the same path: inside the window the exporter emits the same flag. For the syntax, see [tenant setting keys](../design/tenant-reserved-keys.en.md#maintenance-alerts-do-not-fire).
 
 ### Example: which alerts a planned MariaDB operation hits
 

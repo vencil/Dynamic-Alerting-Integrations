@@ -64,7 +64,7 @@ lang: en
 | `docs/design/conf-d-configmap-shards.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d Shard Specification |
 | `docs/design/conf-d-inheritance.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d Inheritance and Merge Specification |
 | `docs/design/conf-d-reading-and-writing.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d Reading and Writing Specification |
-| `docs/design/config-driven.md` (.en.md) | Platform Engineers, DevOps | Config-Driven Architecture Design — Three-State Config, Dynamic Routing, Tenant API |
+| `docs/design/config-driven.md` (.en.md) | Platform Engineers, DevOps, Tenants | How Configuration Works: conf.d |
 | `docs/design/custom-alerts.md` (.en.md) | Platform Engineers, SREs, contributors | Custom Alert Specification |
 | `docs/design/high-availability.md` (.en.md) | Platform Engineers, SREs | High Availability Design |
 | `docs/design/multi-cluster-tenants.md` (.en.md) | Platform Engineers, SREs, contributors | Multi-Cluster Tenant Specification |
@@ -75,6 +75,8 @@ lang: en
 | `docs/design/shared-database-partitions.md` (.en.md) | Platform Engineers, SREs, contributors | Shared Database Partition Specification |
 | `docs/design/tenant-log-isolation.md` (.en.md) | Platform Engineers, SREs, contributors | Tenant Log Isolation and Projection Specification |
 | `docs/design/tenant-metrics-federation.md` (.en.md) | Platform Engineers, SREs, contributors | Tenant Metrics Federation Specification |
+| `docs/design/tenant-reserved-keys.md` (.en.md) | Tenants, Platform Engineers | Tenant Setting Keys: Silencing, Maintenance, Dedup and More |
+| `docs/design/thresholds.md` (.en.md) | Tenants, Platform Engineers | Writing Thresholds |
 | `docs/getting-started/decision-matrix.md` (.en.md) | Platform Engineers | Choose How to Deploy |
 | `docs/getting-started/for-decision-makers.md` (.en.md) | decision-maker | Decision-Maker Evaluation Guide |
 | `docs/getting-started/for-domain-experts.md` (.en.md) | Domain Experts (DBA) | Domain Expert (DBA) Guide |
