@@ -62,7 +62,7 @@ TENANT_API_RE = re.compile(r"""(tenant-api(?::v?|['"]:\s*['"]| --version ))"""
 
 #: A line that sets the tag to download from. Up to 2.9.0 the CLI files are
 #: under `tools/v…`; the plain `v2.9.0` Release has none of them.
-CLI_TAG_RE = re.compile(r"^(TAG=)(v)" + re.escape(DEV_VERSION) + r"(?![0-9A-Za-z.-])", re.MULTILINE)
+CLI_TAG_RE = re.compile(r'^(TAG=|\$TAG = ")(v)' + re.escape(DEV_VERSION) + r"(?![0-9A-Za-z.-])", re.MULTILINE)
 
 #: Path prefixes whose files explain or test the placeholder. Nothing under
 #: them ships or is built from.
