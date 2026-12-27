@@ -487,7 +487,7 @@ make lint-egress ARGS="--values <你的 vector values 檔> --allow-host splunk.e
 
 ## 8. 租戶日誌投影
 
-讓租戶在平台上查**自己的**營運日誌（federation 稽核列），又看不到基礎設施拓樸或別的租戶。為什麼這樣設計、隔離靠什麼，見 [ADR-405](../adr/405-tenants-query-their-own-logs-on-the-platform.md)；哪些類別與欄位可見，見 [日誌可見度目錄](log-visibility-2tier-catalogue.md)；租戶端用法見 [租戶取回自己的指標與日誌](../integration/tenant-federation.md#查日誌)。本節只講操作。
+讓租戶在平台上查**自己的**營運日誌（federation 稽核列），又看不到基礎設施拓樸或別的租戶。為什麼這樣設計、隔離靠什麼，見 [ADR-405](../adr/405-tenants-query-their-own-logs-on-the-platform.md)；哪些類別與欄位可見，見 [日誌可見度目錄](log-visibility-2tier-catalogue.md)；租戶端用法見 [租戶取回自己的指標與日誌](../integration/tenant-federation.md)。本節只講操作。
 
 ### 8.1 Fan-out（雙寫，非搬移）拓樸
 
@@ -708,7 +708,7 @@ kubectl get configmap <vector>-projection -n <ns> -o jsonpath='{.data.vector\.ya
 | `rate_limited` | 租戶超過自己的限流 |
 | `bad_request` | `/select/logsql/query` 沒帶合法的 `limit`、筆數超過上限，或 POST body 不是表單格式（剛升級 gateway 後最常見） |
 
-租戶端的正確寫法見 [租戶取回自己的指標與日誌](../integration/tenant-federation.md#查日誌)。
+租戶端的正確寫法見 [租戶取回自己的指標與日誌](../integration/tenant-federation.md)。
 
 #### 8.8.2 這組數字看不到什麼
 
