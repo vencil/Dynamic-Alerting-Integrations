@@ -1,0 +1,21 @@
+# 電商資料庫：自己寫閾值與通知方式。
+# E-commerce database: its own thresholds and notification settings.
+tenants:
+  prod-mariadb:
+    mysql_connection_usage_percent: "85"
+    mysql_connection_usage_percent_critical: "95"
+    mysql_threads_running: "40"
+    container_cpu: "75"
+    container_memory: "80"
+
+    _routing:
+      receiver:
+        type: slack
+        api_url: {secret: {key: slack-api-url}}
+      group_by: [alertname, severity]
+      group_wait: "30s"
+      repeat_interval: "4h"
+
+    _metadata:
+      owner: ecommerce-team
+      tier: production

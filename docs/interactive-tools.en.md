@@ -80,8 +80,6 @@ Work out thresholds, check config and preview alerts in your browser, with nothi
 | [Platform Glossary](assets/jsx-loader.html?component=glossary&lang=en) | Everyone | Search plain-language explanations of the platform's terms |
 <!-- TOOLS_END -->
 
-Deciding whether to adopt the platform? There is also an [ROI Calculator](assets/jsx-loader.html?component=roi-calculator&lang=en).
-
 ## Before you rely on a result
 
 - **Passing a check does not mean the config is live.** The YAML syntax checker looks at syntax and structure only, and differs from the platform on a few edge cases. `da-tools validate-config` and threshold-exporter decide what takes effect.

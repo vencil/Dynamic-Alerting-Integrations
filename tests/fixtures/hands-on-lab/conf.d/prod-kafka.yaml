@@ -1,0 +1,17 @@
+# 事件管道：一個租戶同時用 kafka 與 jvm 兩個 Rule Pack。
+# Event pipeline: one tenant, two Rule Packs (kafka and jvm).
+tenants:
+  prod-kafka:
+    kafka_consumer_lag: "50000"
+    kafka_consumer_lag_critical: "200000"
+    kafka_broker_count: "3"
+    jvm_gc_time_percent: "10"
+    jvm_memory: "85"
+
+    _routing:
+      receiver:
+        type: pagerduty
+        service_key: {secret: {key: pagerduty-service-key}}
+      group_by: [alertname, topic]
+      group_wait: "1m"
+      repeat_interval: "12h"

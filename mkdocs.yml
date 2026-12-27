@@ -6,7 +6,7 @@ repo_url: https://github.com/vencil/Dynamic-Alerting-Integrations
 repo_name: vencil/Dynamic-Alerting-Integrations
 edit_uri: edit/main/
 
-copyright: Copyright &copy; 2025 Vencil. Licensed under Apache 2.0.
+copyright: Copyright &copy; 2025 Vencil. Licensed under MIT.
 
 # Exclude repo-root README symlinks from the MkDocs site build.
 # docs/README-root.md and docs/README-root.en.md are symlinks to the
@@ -447,8 +447,7 @@ nav:
     - GitOps 部署: integration/gitops-deployment.md
     - 部署容量規劃: integration/deployment-sizing.md
     - Prometheus Operator 整合: integration/prometheus-operator-integration.md
-    - GitLab CE SSO: integration/gitlab-ce-sso.md
-    - VCS 整合 (GitHub / GitLab): vcs-integration-guide.md  # trufflehog:ignore — Gitlab detector 誤判 nav 標題
+    - Git 平台登入與寫回: integration/tenant-api-git-platform.md
   - 遷移:
     - 遷移指南: migration-guide.md
     - 遷移引擎: migration-engine.md

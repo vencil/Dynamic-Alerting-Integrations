@@ -1,0 +1,14 @@
+# Config Diff Report
+
+Comparing: `conf.d` → `conf.d.new`
+
+Rendered at: `…` (schedules, silences and maintenance windows are read at this instant, on both sides)
+
+## Threshold Changes
+
+| Metric | Before | After | Change | Affected Alerts | Tenants |
+|--------|--------|-------|--------|-----------------|---------|
+| mysql_connection_usage_percent | 85 | 75 | tighter | MariaDBHighConnections, MariaDBSystemBottleneck | tenant `prod-mariadb` |
+
+---
+Summary: 1 tenant(s) changed, 1 metric change(s)

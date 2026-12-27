@@ -178,7 +178,7 @@ Known limits:
 ## Consequences and known limitations
 
 - ⚠️ **The deployer must load the compiled rules into Prometheus.** `make configmap-assemble` writes the rules and the config from one conf.d, and the reference deployment mounts that ConfigMap; your own Prometheus must mount it too. When the rules are not loaded, thresholds are served, the rules do not exist, and the alerts never fire. Compiling from anything but the conf.d the exporter actually loads gives shapes that do not match, with the same result. `CustomAlertRulesNotLoaded` in the platform pack reports both, but there are cases it does not notice; see ["Loading the rules" in the custom alert specification](../design/custom-alerts.en.md#loading-the-rules).
-- **Changing `mode` or `name` pauses that one alert briefly.** Both are labels on the alert, and the rule uses them only once the exporter's replicas serve the same values. That normally takes a minute or two; if a replica is stuck on the old config the pause lasts, and `CustomAlertReplicasDisagree` fires after 10 minutes of disagreement (see section 3.1 of [VictoriaMetrics integration](../integration/victoriametrics-integration.en.md)).
+- **Changing `mode` or `name` pauses that one alert briefly.** Both are labels on the alert, and the rule uses them only once the exporter's replicas serve the same values. That normally takes a minute or two; if a replica is stuck on the old config the pause lasts, and `CustomAlertReplicasDisagree` fires after 10 minutes of disagreement.
 - **One tenant can have only one alert per shape and severity.** Of duplicates, the exporter serves the first only.
 
 ## Alternatives considered

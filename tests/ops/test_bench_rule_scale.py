@@ -64,6 +64,15 @@ def test_a_document_without_the_block_is_refused(tmp_path, monkeypatch, result):
         bench.rendered(result)
 
 
+def test_the_value_page_refuses_to_claim_a_group_that_overran(result):
+    """for-decision-makers says no evaluation was missed; a run whose typical
+    round outlasts the interval must stop the render, not publish the sentence."""
+    slow = json.loads(json.dumps(result))
+    slow["scenarios"]["all-2"]["slowest_group_ms"] = slow["interval_s"] * 1e3
+    with pytest.raises(bench.BenchError, match="all-2"):
+        bench.value_table(slow, "zh")
+
+
 def test_every_tenant_gets_the_same_series_on_both_pages():
     metrics = {"mysql_up": {}, "kube_pod_status_phase": {"phase": {"Running", "Failed"}}}
     db, k8s, n = bench.exposition(metrics, ["t-0", "t-1"], outage=False)

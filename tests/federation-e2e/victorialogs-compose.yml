@@ -65,5 +65,34 @@ services:
     depends_on:
       mock-logstore:
         condition: service_healthy
+
+  # The metrics gateway beside it (VL15, #5276): the config the metrics stack
+  # ran with, reading the SAME revoked.txt as the logs gateway above, as two
+  # releases in one namespace do. Only VL15 uses it, so its upstream is the echo
+  # server under the name that config forwards to.
+  federation-proxy:
+    image: python:3.14.10-alpine3.25@sha256:d5fe583f72c4f47abe7ba4c360cf54c02173371c090d1fd65d4a50e51e809fba
+    command: ["python", "/app/mock_logstore.py", "8080"]
+    volumes:
+      - ./mock_logstore.py:/app/mock_logstore.py:ro
+    expose:
+      - "8080"
+
+  federation-gateway-metrics:
+    image: envoyproxy/envoy:distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded
+    command: ["-c", "/etc/envoy/envoy.yaml", "--concurrency", "1"]
+    volumes:
+      - ./rendered/envoy.yaml:/etc/envoy/envoy.yaml:ro
+      - ./rendered/revoked_check.lua:/etc/envoy/revoked_check.lua:ro
+      - ./rendered/audit_extract.lua:/etc/envoy/audit_extract.lua:ro
+      - ./rendered/inflight_limit.lua:/etc/envoy/inflight_limit.lua:ro
+      - ./rendered/jwks.json:/etc/jwks/jwks.json:ro
+      - ./rendered/victorialogs/revoked.txt:/etc/revoked/revoked.txt
+      - ./rendered/audit-log:/var/log/federation
+    ports:
+      - "${E2E_VL_METRICS_GATEWAY_PORT:-18083}:8080"
+    depends_on:
+      federation-proxy:
+        condition: service_started
   # `vmauth` (store-side authorization, #1295) is defined entirely by
   # rendered/victorialogs/vmauth.compose.yml — see render_vmauth.py.

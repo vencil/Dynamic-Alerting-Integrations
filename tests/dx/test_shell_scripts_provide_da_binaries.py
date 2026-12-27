@@ -77,7 +77,7 @@ def test_a_script_running_the_generator_ensures_each_reader(script):
 
 def test_control_the_scripts_are_found():
     names = {p.name for p in _scripts_running_the_generator()}
-    assert {"benchmark.sh", "demo-showcase.sh"} <= names
+    assert "benchmark.sh" in names
 
 
 # ── the helper ────────────────────────────────────────────────────────

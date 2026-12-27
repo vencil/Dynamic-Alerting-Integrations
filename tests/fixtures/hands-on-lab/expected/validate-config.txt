@@ -1,0 +1,15 @@
+[PASS] yaml_syntax
+[PASS] yaml_quoting
+[PASS] json_schema
+[PASS] routes
+[PASS] profiles
+[PASS] policy_dsl
+[PASS] tenant_uniqueness
+[PASS] tenant_file_name
+[PASS] root_defaults
+[PASS] guard_errors
+[PASS] no_alert
+[PASS] platform_defaults
+[PASS] tier_inversion
+  Total: 13 checks | 13 pass | 0 warn | 0 fail
+  Result: PASS

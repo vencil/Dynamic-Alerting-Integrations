@@ -76,7 +76,7 @@ lang: en
 | `docs/design/tenant-log-isolation.md` (.en.md) | Platform Engineers, SREs, contributors | Tenant Log Isolation and Projection Specification |
 | `docs/design/tenant-metrics-federation.md` (.en.md) | Platform Engineers, SREs, contributors | Tenant Metrics Federation Specification |
 | `docs/getting-started/decision-matrix.md` (.en.md) | Platform Engineers | Deployment Decision Matrix |
-| `docs/getting-started/for-decision-makers.md` (.en.md) | decision-maker | Decision-Maker / Executive Evaluation Guide |
+| `docs/getting-started/for-decision-makers.md` (.en.md) | decision-maker | Decision-Maker Evaluation Guide |
 | `docs/getting-started/for-domain-experts.md` (.en.md) | Domain Experts (DBA) | Domain Expert (DBA) Quick Start Guide |
 | `docs/getting-started/for-platform-engineers.md` (.en.md) | Platform Engineers | Platform Engineer Quick Start Guide |
 | `docs/getting-started/for-tenants.md` (.en.md) | Tenants | Tenant Quick Start Guide |
@@ -89,14 +89,14 @@ lang: en
 | `docs/integration/byo-prometheus-integration.md` (.en.md) | Platform Engineers, SREs | Connect Your Own Prometheus |
 | `docs/integration/deployment-sizing.md` (.en.md) | Platform Engineers, SREs, DevOps | Deployment Sizing Guide |
 | `docs/integration/federation-integration.md` (.en.md) | Platform Engineers | Several Clusters: Manage Alerts Centrally |
-| `docs/integration/gitlab-ce-sso.md` (.en.md) | Platform Engineers, SREs | GitLab CE SSO Integration Guide |
 | `docs/integration/gitops-deployment.md` (.en.md) | Platform Engineers, DevOps | Manage configuration in Git and deploy it automatically |
 | `docs/integration/infrastructure-and-endpoint-alerts.md` (.en.md) | Platform Engineers, SREs | Disk and Endpoint Alerts |
 | `docs/integration/notification-routing.md` (.en.md) | Platform Engineers, SREs, Tenants | Notification Routing and Receivers |
 | `docs/integration/prometheus-operator-integration.md` (.en.md) | Platform Engineers | Prometheus Operator Integration |
 | `docs/integration/README.md` (.en.md) | Platform Engineers, SREs, DevOps | Integration Guides — Choose by your existing monitoring stack |
+| `docs/integration/tenant-api-git-platform.md` (.en.md) | Platform Engineers, SREs | Sign In with GitHub or GitLab, and Write Changes Back to Git |
 | `docs/integration/tenant-federation.md` (.en.md) | Tenants, SREs | Tenants: Read Back Your Own Metrics and Logs |
-| `docs/integration/victoriametrics-integration.md` (.en.md) | Platform Engineers, SREs, vm-operators | VictoriaMetrics Integration Guide |
+| `docs/integration/victoriametrics-integration.md` (.en.md) | Platform Engineers, SREs, vm-operators | Connect VictoriaMetrics |
 | `docs/interactive-tools.md` (.en.md) | All | Interactive Tools |
 | `docs/migration-engine.md` (.en.md) | Platform Engineers, DevOps | Migration Engine |
 | `docs/migration-guide.md` (.en.md) | Platform Engineers, SREs, DevOps | Migration Guide |
@@ -115,7 +115,6 @@ lang: en
 | `docs/schemas/README.md` | Platform Engineers, Tenants | 設定檔 JSON Schema |
 | `docs/shadow-monitoring-sop.md` (.en.md) | SREs, Platform Engineers | Shadow Comparison and Cutover |
 | `docs/troubleshooting.md` (.en.md) | Platform Engineers, SREs, Tenants | Troubleshooting |
-| `docs/vcs-integration-guide.md` | Platform Engineers | VCS 整合指南 — GitHub / GitLab / 自託管實例 |
 | `docs/internal/doc-map.en.md` | AI Agent | This file (documentation map) |
 | `docs/internal/tool-map.en.md` | AI Agent | Tool map (auto-generated) |
 | `docs/schemas/tenant-config.schema.json` | All | Tenant YAML JSON Schema (VS Code autocomplete) |

@@ -80,8 +80,6 @@ lang: zh
 | [平台術語表](assets/jsx-loader.html?component=glossary&lang=zh) | 所有人 | 搜尋平台名詞的白話解釋 |
 <!-- TOOLS_END -->
 
-評估是否採用平台的決策者，另有[採用效益試算器](assets/jsx-loader.html?component=roi-calculator&lang=zh)。
-
 ## 用之前要知道
 
 - **檢查通過不等於已生效**。YAML 語法檢查器只看語法與結構，少數寫法與平台的判斷不同；設定是否生效，以 `da-tools validate-config` 與 threshold-exporter 為準。

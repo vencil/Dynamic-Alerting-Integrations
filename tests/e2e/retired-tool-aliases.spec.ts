@@ -28,13 +28,6 @@ test.describe('Retired tool aliases @critical', () => {
     await expect(page.getByTestId('cost-total')).toBeVisible();
   });
 
-  test('the old Migration ROI key opens the ROI Calculator on its Migration tab', async ({ page }) => {
-    await loadPortalTool(page, 'migration-roi-calculator');
-    await expect(page).toHaveURL(/component=roi-calculator/);
-    await expect(page).toHaveURL(/tab=migration/);
-    await expect(page.getByRole('tab', { name: /Migration|遷移效益/ })).toHaveAttribute('aria-selected', 'true');
-  });
-
   test('the old Platform Health key opens the Health Dashboard on its Platform view', async ({ page }) => {
     await loadPortalTool(page, 'platform-health');
     await expect(page).toHaveURL(/component=health-dashboard/);
@@ -88,6 +81,12 @@ test.describe('Retired tool aliases @critical', () => {
     await page.goto('../assets/jsx-loader.html?flow=custom&tools=playground,cost-estimator,not-a-tool,component-health&lang=en');
     const steps = page.locator('.flow-step-label');
     await expect(steps).toHaveText(['Tenant YAML Syntax Checker', 'Capacity Planner']);
+  });
+
+  test('a custom flow naming only retired tools says so', async ({ page }) => {
+    await page.goto('../assets/jsx-loader.html?flow=custom&tools=roi-calculator,migration-roi-calculator&lang=en');
+    await expect(page.locator('body')).toContainText('were retired or do not exist');
+    await expect(page.locator('body')).not.toContainText('Failed to load flow');
   });
 
   test('a key retired without replacement says so', async ({ page }) => {

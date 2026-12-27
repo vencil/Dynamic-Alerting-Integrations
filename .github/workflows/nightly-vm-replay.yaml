@@ -141,4 +141,4 @@ jobs:
             ## Triage steps
             1. Check WHICH pin tripped in the run log — a staleness band assert means VM engine timing drifted (image re-pin? engine bump without re-characterizing?); a promtool reference assert means the Prometheus-side fixture drifted; a provisioning step failure means infra, not signal.
             2. Reproduce in a dev container: start a pinned vmsingle (`(. toolchain/victoriametrics.env && docker run -d -p 8428:8428 "victoriametrics/victoria-metrics:v$VICTORIAMETRICS_VERSION@$VICTORIAMETRICS_VMSINGLE_DIGEST" -retentionPeriod=100y)`), provide vmalert + promtool, then `VM_REPLAY_REQUIRE=1 python -m pytest tests/rulepacks/test_vm_replay_staleness.py -v`.
-            3. A REAL timing drift = update the pinned bands AND docs/integration/victoriametrics-integration.md §3.2 together (the doc states the measured deltas).
+            3. A REAL timing drift = update the pinned bands AND docs/integration/victoriametrics-integration.md (和 Prometheus 的差異) if what it says no longer holds.

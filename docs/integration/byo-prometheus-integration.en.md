@@ -348,7 +348,7 @@ Your old alerting rules do not conflict, because the metric names differ. To rep
 The rule packs use only standard PromQL.
 
 - **Thanos**: load the packs into Thanos Ruler and make sure the Querier sees both the tenants' metrics and the thresholds. Against a Querier, `byo-check` cannot read the cluster name and skips that check; run `da-tools federation-check edge` against each Prometheus behind it.
-- **VictoriaMetrics**: load them with vmalert; the scrape configuration is the same. A few cases evaluate differently from Prometheus; see [VictoriaMetrics integration](victoriametrics-integration.en.md).
+- **VictoriaMetrics**: the scrape configuration is the same, and vmalert loads the rules. For its flags, how to verify, and the few results that differ from Prometheus, see [Connect VictoriaMetrics](victoriametrics-integration.en.md).
 
 If several clusters each have a Prometheus, see [Several Clusters: Manage Alerts Centrally](federation-integration.en.md).
 

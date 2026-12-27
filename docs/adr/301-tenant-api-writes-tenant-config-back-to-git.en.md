@@ -105,7 +105,7 @@ PR mode uses one token to clone, push and open PRs. Give it only the least permi
 | GitHub | `contents: write` + `pull_requests: write` |
 | GitLab | `api` scope |
 
-On GitLab the `api` scope grants everything within the token's reach, so use a Project Access Token limited to one project, not a personal token. How to create and configure the token is in the [VCS integration guide](../vcs-integration-guide.md) (Chinese).
+On GitLab the `api` scope grants everything within the token's reach, so use a Project Access Token limited to one project, not a personal token. How to create and configure the token is in the [write-back setup](../integration/tenant-api-git-platform.en.md#3-set-up-write-back).
 
 The token lives in a Kubernetes Secret and the chart injects it as an environment variable; it is not written to the repo URL, a ConfigMap or the disk. Without a token or a target repo, tenant-api refuses to start; an invalid token only logs a warning at startup.
 

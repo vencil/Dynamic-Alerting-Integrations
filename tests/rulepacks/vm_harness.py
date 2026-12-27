@@ -123,9 +123,13 @@ class VMClient:
         assert d.get("status") == "success", f"VM query error: {d}"
         return d["data"]["result"]
 
-    def query_instant(self, expr: str, at_s: int) -> list[dict]:
-        """Instant query VM at absolute time `at_s`; nocache=1 (Gemini trap #2)."""
-        qs = urllib.parse.urlencode({"query": expr, "time": str(at_s), "nocache": "1"})
+    def query_instant(self, expr: str, at_s: int, *, step: str | None = None) -> list[dict]:
+        """Instant query VM at absolute time `at_s`; nocache=1 (Gemini trap #2).
+        `step` is what vmalert sends as ``-datasource.queryStep``."""
+        params = {"query": expr, "time": str(at_s), "nocache": "1"}
+        if step is not None:
+            params["step"] = step
+        qs = urllib.parse.urlencode(params)
         req = urllib.request.Request(f"{self.base_url}/api/v1/query?{qs}")
         with urllib.request.urlopen(req, timeout=15) as r:
             data = json.loads(r.read())

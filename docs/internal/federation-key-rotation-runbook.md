@@ -44,6 +44,8 @@ da-tools fed-key --namespace tenant-api | kubectl apply -f -
 
 ## 2. 計畫性輪替（grace-period overlap）
 
+指標與日誌各裝了一份 gateway 時，本頁每個更新與確認 gateway 的步驟，兩份都要做（日誌那份的 Deployment 是你設的 `fullnameOverride`，例如 `federation-gateway-logs`）。
+
 ⚠️ **gateway 必須先認得新公鑰，tenant-api 才能開始用新私鑰簽。** 順序顛倒，新 token 會一律被回 `401`。所以這裡不能用 `| kubectl apply` 一行做完，私鑰要先存檔、最後才套用。
 
 1. **產新鑰，併入現有 JWKS**：

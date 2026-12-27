@@ -432,7 +432,7 @@ jobs:
 
       - name: Rule-pack vmalert (MetricsQL) parity + deviation-catalog gate
         # vmalert (MetricsQL) deviates from PromQL by design
-        # (docs/integration/victoriametrics-integration.md §3.1): every promtool fixture
+        # (docs/integration/victoriametrics-integration.md): every promtool fixture
         # runs through vmalert-tool and an uncatalogued divergence fails
         # (tests/rulepacks/vm_deviation_catalog.yaml; required since #947). Scope:
         # rule-eval parity, not TSDB staleness (test_vm_replay_staleness.py).

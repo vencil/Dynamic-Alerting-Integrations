@@ -25,7 +25,7 @@ lang: zh
 |---|---|---|
 | `test_vm_alert_parity.py` | 每支 PR | 全部測試資料過 `vmalert-tool unittest`，即正式環境 vmalert 用的引擎。含 `for:` 與告警文字範本。未登記在 `vm_deviation_catalog.yaml` 的差異會失敗 |
 | `test_vm_backend_parity.py`（anchor） | 改 VM 釘版時（CI 的 `VM Anchor Gate`） | 上一支用的記憶體引擎，跟真的 vmsingle 算出一樣的結果。這是引擎版本的性質，所以只在改版時重驗 |
-| `test_vm_replay_staleness.py` | 每晚 | 資料中斷時，VM 與 Prometheus 判定「資料不見了」的時間差。兩者設計上就不同，所以記錄差多少，不要求一致。結論見 [VM 整合指南 §3.2](../integration/victoriametrics-integration.md) |
+| `test_vm_replay_staleness.py` | 每晚 | 資料中斷多久，VM 才判定「資料不見了」。執行中的 vmalert 用預設的 5 分鐘 step，和 Prometheus 一致；重播用 30 秒 step，會早很多，所以只記錄差多少。給使用者的說法見 [VM 整合](../integration/victoriametrics-integration.md) |
 
 ## 誠實 scope（覆蓋邊界）
 

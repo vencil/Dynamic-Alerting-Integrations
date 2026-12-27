@@ -107,16 +107,6 @@
       "count": 11
     }
   },
-  "src/interactive/tools/roi-calculator.jsx": {
-    "da/no-hardcoded-px": {
-      "count": 3
-    }
-  },
-  "src/interactive/tools/roi-calculator/MigrationTab.jsx": {
-    "da/no-hardcoded-px": {
-      "count": 9
-    }
-  },
   "src/interactive/tools/rule-pack-detail.jsx": {
     "da/no-tailwind-palette": {
       "count": 28
