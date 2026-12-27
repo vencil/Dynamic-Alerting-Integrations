@@ -2,7 +2,7 @@
 
 > 回答「這條自訂告警在某個測試值下會不會觸發」。它是 tenant-api pod 裡的一個小服務，用平台同一套編譯器與 `promtool` 判定。
 
-這頁給**部署與維運**的人。租戶用的是 portal 的自訂告警表單，呼叫的是 tenant-api 的 `POST /api/v1/tenants/{id}/recipe-preview`。設計見 [recipe 觸發預覽](../../docs/design/recipe-would-fire-preview.md)。
+這頁給**部署與維運**的人。租戶用的是 portal 的自訂告警表單，呼叫的是 tenant-api 的 `POST /api/v1/tenants/{id}/recipe-preview`。它對使用者答什麼、不答什麼，見[自訂告警規格](../../docs/design/custom-alerts.md#試算會不會觸發)。
 
 ## 部署
 
@@ -14,7 +14,7 @@
 
 ## 它回答什麼、不回答什麼
 
-- **支援** `threshold`（`>`、`>=`、`<`、`<=`、`==`）與 `absence`。其他類型回 `supported: false`。
+- **支援** `threshold`（`>`、`>=`、`<`、`<=`、`==`）與 `absence`。其他類型，以及用了 `selectors_re` 的條目，回 `supported: false`，不會嘗試編譯。portal 會照實顯示還不支援。
 - **輸入是合成的**：`threshold` 用 `scenario.value` 當固定數值；`absence` 不看這個值，一律模擬指標不存在。它不看真實資料，也不模擬 Alertmanager 的靜默與路由，所以「會觸發」不等於「會收到通知」。
 
 ## 端點
@@ -51,6 +51,29 @@
 | `PREVIEW_REQUEST_TIMEOUT` | `60` | 每連線 socket 讀取 timeout 秒數（防 idle／慢速連線占住 thread）|
 | `PREVIEW_CORE_DIR` | (空) | eval core（`_recipe_preview.py` 所在目錄）。image 設成 `/opt/recipe-preview/core/dx`；空或不是目錄就依序試 `app.py` 旁的 `core/dx`、repo 的 `scripts/tools/dx` |
 | `GIT_SHA` | `unknown` | 由 image build 的 `GIT_SHA` build arg 寫入、`/v1/status` 回報，不必手設 |
+
+## 怎麼判定
+
+不自己比大小：閾值的降級、維護期、多副本的處理都在編譯出的規則裡，另寫一份一定會算錯。每次請求做四步：
+
+1. 把這條 recipe 寫成只有一個租戶的暫存 conf.d，由 `da-guard served-values` 判斷 exporter 收不收、會送出什麼閾值。拒收就回 `error` 並附原因。
+2. `da-guard compile-custom-alerts` 編出規則，`promtool check rules` 先檢查。
+3. 同一份假資料寫成兩組相反的斷言，用 `promtool test rules --junit` 執行：`fires` 斷言會觸發；`quiet` 斷言不會觸發，而且規則檔真的有載入。
+4. 看哪一組成立：
+
+| `fires` | `quiet` | 結果 |
+|---|---|---|
+| 成立 | 不成立 | `firing` |
+| 不成立 | 成立 | `inactive` |
+| 其他情形 | | `error` |
+
+要兩組，是因為 promtool 把「沒跑成」也記成斷言失敗；只有一組時，壞掉會被讀成有答案。評估時間一定晚於 `for`（`absence` 還要晚於 `window`），否則越過閾值的告警仍在等待，會被誤判成 `inactive`。
+
+它是獨立的容器，不放進 tenant-api 的映像：評估會開 promtool 子程序，卡住時不影響寫入設定。
+
+## 要多支援一種 recipe
+
+在 `_recipe_preview.py` 的 `SUPPORTED_RECIPES_MVP` 加上它，並在 `build_preview_test` 寫出它需要的假資料：`rate` 要有斜率、比例類要有分子與分母、`forecast` 要有趨勢。造不出可靠的假資料就維持不支援；錯的答案比沒有答案更糟。
 
 ## 開發
 

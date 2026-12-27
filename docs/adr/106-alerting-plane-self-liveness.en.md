@@ -137,16 +137,51 @@ Supporting checks:
 
 | Item | What | Trigger |
 |---|---|---|
-| Resident deployment of the runtime canary | A permanent fake tenant plus an always-firing dead-man's switch (`CustomAlertPipelineCanaryDown`) catching the silent death of an exporter or the compile pipeline that `Watchdog` cannot see; design and CI example in [Runtime Canary Design](../design/runtime-canary.en.md) | Before a major rewrite of rule compilation or multi-tenant routing; or after the first production "alert evaluation silently failed" incident |
+| Resident deployment of the runtime canary | A permanent fake tenant plus an always-firing dead-man's switch (`CustomAlertPipelineCanaryDown`) catching the silent death of an exporter or the compile pipeline that `Watchdog` cannot see; the design is in "How the runtime canary would work" below | Before a major rewrite of rule compilation or multi-tenant routing; or after the first production "alert evaluation silently failed" incident |
 | A platform-built end-to-end synthetic probe | The platform itself emits a synthetic alert through Prometheus → Alertmanager → outside; the interop surface is usually enough | A "rule evaluation silently failed" incident still occurs after the heartbeat and the canary are live |
 | Temporal extrapolation on the backend | Whether `predict_linear` extrapolates correctly on the customer's backend; dense test data cannot show it | No set trigger; still open |
 
 The axis of the trade-off: customers mostly already run a mature monitoring product, and the product being replaced sets the bar for how far to go. So the design and a runnable example needed at evaluation time (cheap) come first, and resident components (expensive) wait for their trigger; capabilities the customer already has are reached through interop, not rebuilt.
 
+### How the runtime canary would work
+
+**What it closes.** A tenant's custom alert fires only after a whole chain works: the conf.d declaration → the exporter serving the threshold → Prometheus scraping it → the compiled rule being loaded and evaluated. `Watchdog` is `vector(1)` and does not go through that chain. A rule that is not loaded is reported by `CustomAlertRulesNotLoaded` (see the [custom alert specification](../design/custom-alerts.en.md#loading-the-rules)). But when a live exporter stops serving custom thresholds, or the metric scrape breaks, the only symptom is "no alerts", which looks the same as everything being healthy. That is the part the canary covers.
+
+**The approach.** Reserve a fake tenant and declare, the same way a real tenant does, an alert that is always true: the platform constantly emits `canary_pipeline_heartbeat` with the value 1, and the threshold is 0. `mode: silent` keeps it from notifying anyone.
+
+```yaml {.quote src="tests/rulepacks/runtime-canary-recipe/platform-canary.yaml"}
+tenants:
+  platform-canary:
+    _custom_alerts:
+    - {recipe: threshold, name: pipeline_heartbeat, metric: canary_pipeline_heartbeat, op: ">", window: 5m, threshold: "0:warning", mode: silent}
+```
+
+A hand-written platform rule fires once that alert's recording rule has been gone for 5 minutes:
+
+```yaml {.quote src="tests/rulepacks/runtime-canary.meta.rules.yaml"}
+  - alert: CustomAlertPipelineCanaryDown
+    expr: absent(custom:threshold__canary_pipeline_heartbeat__gt__w5m__for1m:warning:core{tenant="platform-canary"})
+    for: 5m
+```
+
+**Two design choices:**
+
+- **The declaration goes in conf.d, not straight into a rule.** A rule written directly bypasses the exporter and the compiler, so the canary would keep firing when they break.
+- **It watches the recording rule, not `ALERTS`.** A silent tenant also has `CustomRecipeSilent`, which looks only at the threshold. Matching `ALERTS` by tenant would be satisfied by it, and a lost heartbeat metric would go unnoticed. Nor is `absent()` multiplied by a metric such as `up` to gain labels: when that metric disappears in the same failure, the alert would not fire.
+
+**What it cannot see.** When the rules as a whole fail to load, the canary and the rule watching it disappear together. The same happens when Prometheus stops entirely, which the external timeout for `Watchdog` detects.
+
+**What a permanent deployment still needs:**
+
+- A source that constantly emits `canary_pipeline_heartbeat`. The preferred one is the exporter itself, which adds no component.
+- Someone receiving `CustomAlertPipelineCanaryDown`, and cover from the inhibition check. Today that check protects only `Watchdog`; a rule such as "suppress every critical alert when the cluster is down" would suppress this one too.
+- The reserved tenant kept out of maintenance mode (its recording rule would disappear and trigger a false alert) and out of quotas.
+
+**What can be verified today.** `promtool test rules tests/rulepacks/runtime-canary_test.yaml` checks three things: the canary fires while the heartbeat is present; another tenant on the same rule with an extreme value does not affect the canary's row; and `CustomAlertPipelineCanaryDown` fires after the exporter stops serving the threshold. CI runs it every time, on rules produced by the real compiler.
+
 ## Related
 
 - [The platform's own alerts](../integration/alerting-plane-self-liveness.en.md) — heartbeat setup, TTL, silence and inhibition no-go zones, troubleshooting
 - [High Availability](../design/high-availability.en.md) — data-plane HA (complementary)
-- [Runtime Canary Design](../design/runtime-canary.en.md)
 - [The platform's own alerts](../integration/alerting-plane-self-liveness.en.md#4-check-the-notification-path-with-your-own-synthetic-probe)
 - Implementation: the rule is in `rule-packs/rule-pack-platform.yaml`; the route and receiver are generated by `scripts/tools/ops/_grar_routes.py` and assembled by `scripts/tools/ops/_grar_render.py`, and the inhibition check is in `scripts/tools/ops/_grar_validate.py`; the shipped Alertmanager config is `k8s/03-monitoring/configmap-alertmanager.yaml`, and the placeholder Secret is `k8s/03-monitoring/secret-watchdog-heartbeat.yaml`

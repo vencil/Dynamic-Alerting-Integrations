@@ -183,7 +183,7 @@ def _check_doc(where, entry):
     if not isinstance(doc, dict) or set(doc) != set(DOC_RELS):
         raise RegistryError(f"{where}.doc: must give exactly {', '.join(DOC_RELS)}")
     for lang, text in doc.items():
-        if not isinstance(text, str) or not text.strip() or "\n" in text or "|" in text:
+        if not isinstance(text, str) or not text.strip() or text.splitlines() != [text] or "|" in text:
             raise RegistryError(f"{where}.doc.{lang}: must be one non-empty line without '|'")
 
 

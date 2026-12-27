@@ -75,10 +75,31 @@ def test_a_marker_may_carry_a_note_after_the_version(tmp_path) -> None:
     "⚠️ v2.9.0 映像還沒有這套結束碼。",
     "你手上這顆映像不接受這個旗標。",
     "on the image you have that raises AttributeError",
+    # A particle or a component name between the version and the noun.
+    "v2.9.0 的映像還沒有這個指令。",
+    "v2.9.0 的 da-tools 映像也沒有 `confd-split`。",
+    "v2.9.0 da-tools 映像沒有這個指令。",
+    "v2.9.0 的 `da-tools` 映像沒有這個指令。",
+    "and the v2.9.0 da-tools image has no `confd-split`",
+    "the v2.9.0 `da-tools` image has no such command",
+    "The v2.9.0 images do not have it.",
 ])
 def test_the_caveat_phrasing_without_a_marker_is_reported(tmp_path, line) -> None:
     root = _tree(tmp_path, {"docs/a.md": line + "\n"})
     assert _kinds(root) == [("docs/a.md", 1, "unmarked")]
+
+
+@pytest.mark.parametrize("line", [
+    "這個檔在 v2.9.0 之後的映像才有。",
+    "v2.9.0 及更早的映像缺 `openssl`。",
+    "v2.9.0 da-tools之後的 映像才有。",
+    "This file exists only in images newer than v2.9.0.",
+    "v2.9.0 and older images lack `openssl`.",
+    "image: ghcr.io/vencil/da-tools:v2.9.0",
+])
+def test_wording_that_outlives_the_release_is_not_a_caveat(tmp_path, line) -> None:
+    root = _tree(tmp_path, {"docs/a.md": line + "\n"})
+    assert _kinds(root) == []
 
 
 def test_a_marker_anywhere_in_the_paragraph_covers_it(tmp_path) -> None:

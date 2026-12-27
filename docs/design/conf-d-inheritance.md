@@ -260,7 +260,7 @@ tenants:
 - **子目錄平台檔的 `tenants:` 不讀**，只印 WARN。
 - **「同一個鍵」不看拼法**：新舊名稱（`mysql_threads_running` 與 `mysql_cpu`）算同一個鍵；依 label 的鍵不分 label 的順序與引號種類。同一個檔用兩種拼法寫同一個閾值時，只有一個生效，另一個由 da-guard 以 `value_not_served` 擋下（原因 `spelling_duplicate`）。
 - **`_metadata` 逐欄位合併**：平台檔寫 `environment`、租戶檔寫 `tier`，兩個都在；同一欄位以租戶檔為準。欄位的值整份取代，清單不聯集。`_expected_exporters`、`_custom_alerts` 這類清單也是整份取代。
-- `/effective` 與 `da-guard effective` 以 `platform_overlay` 標出由哪個平台檔提供。`/simulate` 只收 `_defaults.yaml` 那條鏈，所以不含這一層。
+- `/effective` 與 `da-guard effective` 以 `platform_overlay` 標出由哪個平台檔提供；`_metadata` 照樣生效，但不在輸出裡，要查來源得看設定檔。`/simulate` 只收 `_defaults.yaml` 那條鏈，所以不含這一層。
 
 ## Profile 展開
 
@@ -268,10 +268,10 @@ tenants:
 
 - **只補沒寫的**：租戶檔與平台檔 `tenants:` 都沒寫的鍵才補，所以 profile 的優先序在它們之後、`_defaults.yaml` 之前。`_metadata` 不逐欄位補，兩者都沒寫 `_metadata` 時才整份帶入。
 - **同名的 profile 寫在好幾個檔時**逐鍵合併，檔名排序在後面的贏。子目錄與租戶檔裡的 `profiles:` 不讀。
-- **不補的鍵**：根目錄 `optional_overrides:` 列出的鍵（`_critical` 除外）。
+- **不補的鍵**：根目錄 `optional_overrides:` 列出、而且沒有內建閾值的鍵（在 `defaults:` 給了值也一樣）。`_critical` 結尾的鍵不受此限，照樣補。
 - **不能放通知設定**：`_severity_dedup` 與 `_routing` 開頭的鍵寫在 profile 裡是錯誤，見 [`routing_in_unread_location`](../cli-reference.md#guard)。要共用通知設定，用 routing profile（[ADR-104](../adr/104-cross-domain-routing-profiles-and-domain-policies.md)）。
 - 找不到那個名稱時什麼都不補。`/simulate` 只展開根目錄 `_defaults.yaml` 裡的 profile。
-- `/effective` 與 `da-guard effective` 以 `profile_overlay` 標出補了哪些鍵。
+- `/effective` 與 `da-guard effective` 以 `profile_overlay` 標出補了哪些鍵，`_metadata` 同樣不在輸出裡。
 
 ## 實作位置
 
