@@ -663,6 +663,59 @@ def _judge_step7_tenant_metadata(found, err):
     }
 
 
+#: The tenants whose own namespace has a Pod. kube-state-metrics' series name
+#: the namespace, and a tenant is its namespace (ADR-402). A central Prometheus
+#: of several clusters holds no `kube_*`: there the edges' recording answers.
+_TENANTS_WITH_PODS = (
+    'group by(tenant) (label_replace(group by(namespace) (kube_pod_info), '
+    '"tenant", "$1", "namespace", "(.+)")) '
+    'or group by(tenant) (tenant:pod_state_metrics:count)'
+)
+#: Empty when neither source is there: nothing to judge the namespaces by.
+POD_STATE_PRESENT_QUERY = 'group(kube_pod_info) or group(tenant:pod_state_metrics:count)'
+#: Declared tenants with no Pod in the namespace of their own name.
+TENANTS_WITHOUT_NAMESPACE_QUERY = (
+    f'group by(tenant) (tenant_metadata_info) unless on(tenant) ({_TENANTS_WITH_PODS})'
+)
+
+
+def _judge_step8_tenant_namespace(present, err, missing, missing_err):
+    """Judge Step 8: every declared tenant has a Pod in the namespace of its name.
+
+    The Kubernetes pack reads only that namespace, so a tenant whose Pods run
+    under another name has none of its alerts while its database alerts work.
+    A warning, not a failure: a tenant whose database runs outside the cluster
+    has no Pods and misses nothing."""
+    check = "step8_tenant_namespace"
+    if err or missing_err:
+        return _query_failed(check, err or missing_err)
+    if not present:
+        return {
+            "check": check,
+            "status": "skip",
+            "detail": "No kube_pod_info series: kube-state-metrics is not scraped, so the "
+                      "tenants' namespaces are unknown",
+        }
+    tenants = sorted(r.get("metric", {}).get("tenant", "?") for r in (missing or []))
+    if tenants:
+        more = f" (+{len(tenants) - 10} more)" if len(tenants) > 10 else ""
+        return {
+            "check": check,
+            "status": "warn",
+            "detail": f"{len(tenants)} tenant(s) have no Pod in the namespace of the same name: "
+                      f"{', '.join(tenants[:10])}{more}. CPU, memory, disk and Pod-state alerts "
+                      "read only that namespace, so they never fire for these tenants. Give the "
+                      "tenant ID and the namespace one name, or check that the kube-state-metrics "
+                      "scrape keeps the namespace. Ignore this for a tenant whose workload runs "
+                      "outside the cluster.",
+        }
+    return {
+        "check": check,
+        "status": "pass",
+        "detail": "every declared tenant has a Pod in the namespace of its name",
+    }
+
+
 def check_prometheus(args):
     """Verify BYO Prometheus integration (Steps 1-3 + E2E).
 
@@ -843,6 +896,14 @@ def check_prometheus(args):
     # Step 7: a tenant with thresholds and no metadata row.
     found, err = query_prometheus(prom_url, TENANTS_WITHOUT_METADATA_QUERY)
     checks.append(_judge_step7_tenant_metadata(found, err))
+
+    # Step 8 (#5275): a tenant whose ID is not the name of its namespace. The
+    # second query is asked only where Pod state is there to judge by.
+    present, err = query_prometheus(prom_url, POD_STATE_PRESENT_QUERY)
+    missing = missing_err = None
+    if not err and present:
+        missing, missing_err = query_prometheus(prom_url, TENANTS_WITHOUT_NAMESPACE_QUERY)
+    checks.append(_judge_step8_tenant_namespace(present, err, missing, missing_err))
 
     return checks
 

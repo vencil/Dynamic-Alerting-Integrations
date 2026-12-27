@@ -1918,6 +1918,66 @@ class TestStep7TenantMetadata:
         assert r.returncode == 0, r.stdout + r.stderr
 
 
+class TestStep8TenantNamespace:
+    """#5275: the Kubernetes pack reads only the namespace of the tenant's name;
+    a tenant whose Pods run elsewhere has none of its alerts, with no sign."""
+
+    _HERE = [{"metric": {}, "value": [1, "1"]}]
+
+    def test_the_tenants_are_named(self):
+        c = bc._judge_step8_tenant_namespace(
+            self._HERE, None, [{"metric": {"tenant": "shop"}, "value": [1, "1"]}], None)
+        assert c["status"] == "warn" and "shop" in c["detail"]
+
+    def test_none_missing_passes(self):
+        assert bc._judge_step8_tenant_namespace(self._HERE, None, [], None)["status"] == "pass"
+
+    def test_no_pod_state_is_a_skip(self):
+        assert bc._judge_step8_tenant_namespace([], None, None, None)["status"] == "skip"
+
+    @pytest.mark.parametrize("errors", [("boom", None), (None, "boom")])
+    def test_a_query_error_is_a_caller_error(self, errors):
+        c = bc._judge_step8_tenant_namespace(self._HERE, errors[0], None, errors[1])
+        assert (c["status"], c.get("caller_error")) == ("fail", True)
+
+    @pytest.mark.parametrize("present", [True, False])
+    def test_the_run_asks_for_the_tenants_only_where_pod_state_is(self, present):
+        def answer(_url, query, *_a, **_k):
+            return (self._HERE if present and query == bc.POD_STATE_PRESENT_QUERY else []), None
+        with patch.object(bc, "query_prometheus", side_effect=answer) as asked, \
+                patch("urllib.request.urlopen", return_value=_healthy()), \
+                _patch_http(TestClusterIdentityInTheRun._get(_config_answer(_CONFIG_SET))):
+            checks = bc.check_prometheus(_args())
+        (got,) = [c for c in checks if c["check"] == "step8_tenant_namespace"]
+        assert got["status"] == ("pass" if present else "skip")
+        queries = [c.args[1] for c in asked.call_args_list]
+        assert (bc.TENANTS_WITHOUT_NAMESPACE_QUERY in queries) is present
+
+    @pytest.mark.skipif(shutil.which("promtool") is None, reason="promtool not on PATH")
+    @pytest.mark.parametrize("pods", [
+        ['kube_pod_info{namespace="shop", pod="a"}', 'kube_pod_info{namespace="shop", pod="b"}',
+         'kube_pod_info{namespace="pay-read", pod="c"}'],
+        ['tenant:pod_state_metrics:count{tenant="shop", da_cluster="edge-a"}',
+         'tenant:pod_state_metrics:count{tenant="shop", da_cluster="edge-b"}'],
+    ], ids=["one cluster: kube_pod_info", "central: the edges' recording"])
+    def test_the_queries_answer_on_prometheus(self, tmp_path, pods):
+        series = [*pods, 'tenant_metadata_info{tenant="shop", pod="te-0"}',
+                  'tenant_metadata_info{tenant="shop", pod="te-1"}',
+                  'tenant_metadata_info{tenant="pay", pod="te-0"}']
+        (tmp_path / "t.yaml").write_text(json.dumps({"evaluation_interval": "1m", "tests": [{
+            "interval": "1m",
+            "input_series": [{"series": s, "values": "1x5"} for s in series],
+            "promql_expr_test": [
+                {"expr": bc.POD_STATE_PRESENT_QUERY, "eval_time": "3m",
+                 "exp_samples": [{"labels": "{}", "value": 1}]},
+                {"expr": bc.TENANTS_WITHOUT_NAMESPACE_QUERY, "eval_time": "3m",
+                 "exp_samples": [{"labels": '{tenant="pay"}', "value": 1}]}],
+        }]}), encoding="utf-8")
+        r = subprocess.run(["promtool", "test", "rules", "t.yaml"], cwd=tmp_path, timeout=60,
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        assert r.returncode == 0, r.stdout + r.stderr
+
+
 def test_steps_4_and_5_read_the_tenant_as_the_recipe_compiler_does():
     """#4178 review: a series without `tenant` takes it from `namespace`, one
     with a `tenant` keeps it (N:1 BYO: tenant=db-a, namespace=db-a-read) — the

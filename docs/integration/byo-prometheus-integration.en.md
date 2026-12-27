@@ -146,7 +146,7 @@ Services without the label are not scraped. ⚠️ Whoever can change this label
 
 **One database serves several tenants**: tablespace usage of Oracle and DB2 can be handed to other tenants with `_partition_owners`; see [ADR-110](../adr/110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.en.md). All other metrics still count toward the database's owner.
 
-⛔ The mappings above work for database metrics only. Kubernetes alerts such as CPU, memory and disk read only **the namespace named exactly like the tenant ID**: when tenant `shop` runs its Pods in `shop-read`, these alerts never fire and nothing tells you. For a tenant that needs them, give the namespace and the tenant ID the same name; see [ADR-402](../adr/402-tenant-mapping-topologies.en.md).
+⛔ The mappings above work for database metrics only. Kubernetes alerts such as CPU, memory and disk read only **the namespace named exactly like the tenant ID**: when tenant `shop` runs its Pods in `shop-read`, these alerts never fire, and only `da-tools byo-check prometheus` lists such tenants (the v2.9.0 image does not have this check yet) <!-- image-caveat: v2.9.0 -->. For a tenant that needs them, give the namespace and the tenant ID the same name; see [ADR-402](../adr/402-tenant-mapping-topologies.en.md).
 
 ## Step 2: Scrape threshold-exporter
 
@@ -338,6 +338,7 @@ Your old alerting rules do not conflict, because the metric names differ. To rep
 | `reserved_series` fails | A job scraping tenants' exporters lacks the `metric_relabel_configs` from step 1 |
 | `step3c_mysql_max_connections` warns | mysqld_exporter does not send `max_connections`, so the connection usage alerts never fire. Enable `--collect.global_variables` |
 | `step6_infra_tenant_label` warns | The job for cAdvisor or the kubelet writes `tenant`; remove that. These series identify the tenant by `namespace` only |
+| `step8_tenant_namespace` warns | The listed tenants have no Pod in the namespace of the same name, so no Kubernetes alert fires for them; see [other mappings](#other-mappings) |
 | The Prometheus Pod does not start | One of the three required ConfigMaps is missing or in another namespace |
 | Only one row for threshold-exporter | It is still scraped by Service address; see step 2 |
 | Rule evaluation is slow | The cluster has thousands of Pods that belong to no tenant. cAdvisor can be limited to the tenants' namespaces. For kube-state-metrics keep the namespaces of the tenants **and of the platform components** (such as `monitoring`), plus the series without a `namespace` label (such as `kube_node_*`), or the platform's own alerts stop working |
