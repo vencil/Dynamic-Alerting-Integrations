@@ -245,6 +245,20 @@ describe('a refused save', () => {
     expect(save().disabled).toBe(false);
   });
 
+  it('a problem of another tenant is not explained as this form\'s to fix', async () => {
+    const other = { kind: 'receiver_domain_not_allowed', message: 'other-tenant: evil.example is not allowed', related: false, pre_existing: true };
+    stub(() => answer(), () => wire(422, apiFixture('ErrorResponse', {
+      code: 'GENERATOR_FINDINGS', error: 'refused', findings_compared_with_base: true, findings: [other],
+    })));
+    await open();
+    fill(/Routing profile/, 'team-a');
+    fireEvent.click(save());
+    const box = await screen.findByTestId('refusal');
+    expect(box).toHaveTextContent(/not in the tenant you changed/);
+    expect(box).toHaveTextContent(/not in this tenant.*other-tenant: evil\.example is not allowed/);
+    expect(box).not.toHaveTextContent(/Use an allowed one/);
+  });
+
   it('a conflict offers only the latest version: a kept marker may name another credential there', async () => {
     let profile: string | null = null;
     const fn = stub(() => answer({ profile, source_hash: profile ? 'h2' : 'h1' }), () => {

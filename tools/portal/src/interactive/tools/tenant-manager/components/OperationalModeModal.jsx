@@ -74,7 +74,7 @@ function refusalsOf(r) {
   const results = r.data && Array.isArray(r.data.results) ? r.data.results : [];
   return results.filter((op) => op.status === 'error').map((op) => ({
     name: op.tenant_id,
-    reason: apiErrorMessage(classifyApiError(r.status, { code: op.code, error: op.message }), op.message),
+    reason: apiErrorMessage(classifyApiError(r.status, { ...r.data, code: op.code, error: op.message }), op.message),
   }));
 }
 

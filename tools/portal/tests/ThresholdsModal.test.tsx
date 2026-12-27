@@ -185,6 +185,17 @@ describe('ThresholdsModal — save', () => {
     expect(field(UNSET).value).toBe('40');
   });
 
+  it('a batch refused for another tenant\'s problem does not ask for a correction here', async () => {
+    stub(() => ({}), () => wire(422, apiFixture('BatchResponse', {
+      status: 'rejected', summary: '1 failed', findings_compared_with_base: true, unrelated_findings_withheld: 1,
+      results: [{ tenant_id: ID, status: 'error', code: 'GENERATOR_FINDINGS', message: 'refused' }],
+    })));
+    await open();
+    type(UNSET, '40');
+    fireEvent.click(save());
+    await waitFor(() => expect(screen.getByTestId('message').textContent).toMatch(/not in the tenant you changed/));
+  });
+
   it('someone else changed the same key: nothing is sent until the user saves again', async () => {
     let own: Record<string, string> = {};
     const fn = stub(() => ({ own }), () => wire(200, done()));
