@@ -40,7 +40,6 @@ Connect the platform to the environment you already have. Pick the row that matc
 | What you want to do | Read |
 |---|---|
 | Let a tenant pull its own metrics into its own Prometheus, or query the access records the platform keeps about it | [Tenants: read back your own metrics and logs](tenant-federation.en.md) |
-| Turn edits made in the UI into pull or merge requests, applied after review | [VCS integration](../vcs-integration-guide.md) (Chinese only) |
-| Sign in with self-hosted GitLab | [GitLab CE SSO](gitlab-ce-sso.en.md) |
+| Sign in to the management UI with GitHub or GitLab, and turn edits into PRs that take effect after review | [Git platform sign-in and write-back](tenant-api-git-platform.en.md) |
 
 Moving from another monitoring system? Start with the [migration guide](../migration-guide.en.md).

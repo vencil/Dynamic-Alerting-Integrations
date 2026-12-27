@@ -11,7 +11,7 @@
 
 ## 安裝前要知道
 
-- ⛔ **要自行 build 兩個映像**：chart 預設的 v2.9.0 da-tools 映像還不含 pod 必要的產生器服務，pod 會起不來；recipe-preview 則沒有 v2.9.0 映像。[自行 build da-tools](../../components/da-tools/README.md)，用 `generator.image` 指過去；recipe-preview 同樣自行 build，或設 `recipePreview.enabled: false`。 <!-- image-caveat: v2.9.0 -->
+- ⛔ **chart 發布前，要自行 build 三個映像**：這個版本的 tenant-api 映像還沒發布，[從 repo build](../../components/tenant-api/README.md#開發) 後用 `image.repository`、`image.tag` 指過去；chart 預設的 v2.9.0 da-tools 映像還不含 pod 必要的產生器服務，pod 會起不來；recipe-preview 則沒有 v2.9.0 映像。[自行 build da-tools](../../components/da-tools/README.md)，用 `generator.image` 指過去；recipe-preview 同樣自行 build，或設 `recipePreview.enabled: false`。 <!-- image-caveat: v2.9.0 -->
 - **`writeBack.mode` 必填**，不設就 render 失敗。正式環境用 `pr-github` 或 `pr-gitlab`；`direct` 的寫入只留在 pod 裡，不會送到 exporter。
 - **先在 Git 或 Google 等身分提供者建好 OAuth app**，並把 `oauth2-proxy-secrets` 換成真的值；chart 建的是佔位內容。
 - **副本數固定為 1**：tenant-api 以單一寫入者保證 commit 順序。
@@ -23,7 +23,7 @@
 | 參數 | 什麼時候改 |
 |---|---|
 | `gitRepoUrl` | 放 conf.d 的 Git repo；PR 模式必填，要用 `https://` |
-| `confDir.configSubdir` | conf.d 不在 repo 根目錄時 |
+| `confDir.configSubdir` | 設定放在 repo 的子目錄時必填；`da-tools init` 產生的 repo 填 `conf.d` |
 | `writeBack.mode`、`writeBack.token` | 選寫回方式，並指定放 token 的 Secret |
 | `oauth2Proxy.provider`、`oauth2Proxy.redirectUrl` | 換成你的身分提供者與網址 |
 | `rbac` | 指派群組與權限 |

@@ -11,7 +11,7 @@ Deploys tenant-api with its login and management UI. All external traffic goes t
 
 ## Before you install
 
-- ⛔ **Two images must be built by you**: the default v2.9.0 image of da-tools lacks the generator service this pod requires, so the pod never becomes ready; and recipe-preview has no v2.9.0 image at all. [Build da-tools](../../components/da-tools/README.md) and point `generator.image` at it; build recipe-preview too, or set `recipePreview.enabled: false`. <!-- image-caveat: v2.9.0 -->
+- ⛔ **Until the chart is released, three images must be built by you**: this version's tenant-api image is not published yet, so [build it from the repo](../../components/tenant-api/README.md#開發) and set `image.repository` and `image.tag`; the default v2.9.0 image of da-tools lacks the generator service this pod requires, so the pod never becomes ready; and recipe-preview has no v2.9.0 image at all. [Build da-tools](../../components/da-tools/README.md) and point `generator.image` at it; build recipe-preview too, or set `recipePreview.enabled: false`. <!-- image-caveat: v2.9.0 -->
 - **`writeBack.mode` is required**; without it the render fails. Use `pr-github` or `pr-gitlab` in production. With `direct`, a write stays in the pod and never reaches the exporter.
 - **Create an OAuth app with your identity provider first**, and replace the values in `oauth2-proxy-secrets`: the chart creates placeholders.
 - **Exactly one replica**: tenant-api keeps commits in order by being the only writer.
@@ -23,7 +23,7 @@ Deploys tenant-api with its login and management UI. All external traffic goes t
 | Key | When |
 |---|---|
 | `gitRepoUrl` | The Git repo holding conf.d; required in the PR modes, as an `https://` URL |
-| `confDir.configSubdir` | conf.d is not at the root of that repo |
+| `confDir.configSubdir` | Required when the config is in a subdirectory of the repo; `conf.d` for a repo made by `da-tools init` |
 | `writeBack.mode`, `writeBack.token` | How writes are delivered, and the Secret holding the token |
 | `oauth2Proxy.provider`, `oauth2Proxy.redirectUrl` | Your identity provider and address |
 | `rbac` | Groups and their permissions |

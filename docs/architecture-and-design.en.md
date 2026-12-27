@@ -53,7 +53,7 @@ This is the **architecture Hub** for the "Multi-Tenant Dynamic Alerting Platform
 | *Onboarding & migration* | | |
 | [Migration Engine](migration-engine.en.md) | AST migration of an existing PromRule corpus | Platform / DevOps |
 | [Migration Toolkit Install](migration-toolkit-installation.en.md) | Three delivery paths, supply-chain verification | Platform / DevOps |
-| [VCS Integration](vcs-integration-guide.md) | GitOps / forge integration | Platform / DevOps |
+| [Git platform sign-in and write-back](integration/tenant-api-git-platform.en.md) | Sign in with GitHub/GitLab; edits become PRs | Platform / DevOps |
 
 ---
 
