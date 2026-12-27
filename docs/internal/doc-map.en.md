@@ -99,14 +99,15 @@ lang: en
 | `docs/integration/tenant-api-git-platform.md` (.en.md) | Platform Engineers, SREs | Sign In with GitHub or GitLab, and Write Changes Back to Git |
 | `docs/integration/tenant-federation.md` (.en.md) | Tenants, SREs | Tenants: Read Back Your Own Metrics and Logs |
 | `docs/integration/tenant-lifecycle.md` (.en.md) | Platform Engineers | A Tenant from Onboarding to Removal |
+| `docs/integration/upgrade-and-rollback.md` (.en.md) | Platform Engineers, SREs | Upgrade the platform and roll back config |
 | `docs/integration/version-aware-thresholds.md` (.en.md) | Tenants, Platform Engineers, SREs | Set different thresholds per version |
 | `docs/integration/victoriametrics-integration.md` (.en.md) | Platform Engineers, SREs, vm-operators | Connect VictoriaMetrics |
 | `docs/interactive-tools.md` (.en.md) | All | Interactive Tools |
+| `docs/migrate-to-platform-thresholds.md` (.en.md) | Platform Engineers, SREs | Switch to platform thresholds: the steps |
 | `docs/migration-engine.md` (.en.md) | Platform Engineers, DevOps | Migration Engine |
 | `docs/migration-guide.md` (.en.md) | Platform Engineers, SREs, DevOps | Migration Guide |
 | `docs/migration-toolkit-installation.md` (.en.md) | Platform Engineers, SREs, customer-ops | Migration Toolkit Installation |
 | `docs/scenarios/gitops-ci-integration.md` (.en.md) | Platform Engineers, DevOps | GitOps CI/CD integration (merged) |
-| `docs/scenarios/incremental-migration-playbook.md` (.en.md) | Platform Engineers, SREs | Scenario: Incremental Migration Playbook |
 | `docs/scenarios/version-aware-thresholds.md` (.en.md) | Platform Engineers, SREs | Set different thresholds per version (moved) |
 | `docs/schemas/README.md` | Platform Engineers, Tenants | 設定檔 JSON Schema |
 | `docs/shadow-monitoring-sop.md` (.en.md) | SREs, Platform Engineers | Shadow Comparison and Cutover |

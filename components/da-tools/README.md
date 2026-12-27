@@ -103,7 +103,7 @@ docker run --rm --network=host \
 | 產生 Alertmanager 設定 | `generate-routes --output-configmap` | [GitOps 部署](../../docs/integration/gitops-deployment.md) |
 | 接上自己的 Prometheus | `diagnose`、`baseline` | [帶你自己的 Prometheus](../../docs/integration/byo-prometheus-integration.md) |
 | 匯入既有告警規則 | `migrate`，再用 `validate` 比對 | [`migrate`](../../docs/cli-reference.md#migrate)、[影子監控](../../docs/shadow-monitoring-sop.md) |
-| 確認回復到先前的設定 | `tenant-verify` | [緊急回復](../../docs/scenarios/incremental-migration-playbook.md#emergency-rollback-procedures緊急退版程序) |
+| 確認回復到先前的設定 | `tenant-verify` | [整批退回設定](../../docs/integration/upgrade-and-rollback.md#整批退回設定) |
 
 在叢集裡定期跑，用 Kubernetes Job 或 CronJob，把命令放進 `args`：
 

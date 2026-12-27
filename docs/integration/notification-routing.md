@@ -283,7 +283,7 @@ _routing_enforced:
 ```
 
 - 有些告警沒有 `platform_summary`（例如 `MariaDBDown`），所以用 `or` 依序取第一個有值的。
-- 收件者是 webhook 時不用設定，兩份摘要都在送出的 JSON 裡。
+- 收件者是 webhook 時這裡不用設定，兩份摘要都在送出的 JSON 裡；由接收端改讀 `platform_summary`，沒有時才用 `summary`。
 - 這些文字寫在規則包裡，要換措辭就用自己的規則，見[自訂規則治理](../custom-rule-governance.md)。
 
 ## 一個租戶跑在多個叢集

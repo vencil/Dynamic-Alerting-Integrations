@@ -420,12 +420,10 @@ COMMANDS = {
     'compile-custom-alerts': Cmd('compile_custom_alerts.py', 'gitops',
         '把 conf.d 的 _custom_alerts 編譯成規則包（--config-dir、--out；--check 比對既有規則包）',
         "Compile a conf.d's _custom_alerts into a rule pack (--config-dir, --out; --check compares an existing pack)"),
-    # Emergency Rollback Procedures verification primitive. See
-    # docs/scenarios/incremental-migration-playbook.md
-    # §Emergency Rollback Procedures, checklist item 6.
+    # Confirms a config rollback: docs/integration/upgrade-and-rollback.md.
     'tenant-verify': Cmd('tenant_verify.py', 'gitops',
         '列印 tenant 的 effective config + merged_hash；\n`--expect-merged-hash` 與快照比對 (rollback checklist)\n`--all --json` 拍 pre-base snapshot 給 rollback 後 diff',
-        'Print tenant effective config + merged_hash;\n`--expect-merged-hash` compares against a snapshot\n(rollback checklist item 6).\n`--all --json` snapshots pre-base state for diffing\nafter rollback.'),
+        'Print tenant effective config + merged_hash;\n`--expect-merged-hash` compares against a snapshot\n(rollback checklist).\n`--all --json` snapshots pre-base state for diffing\nafter rollback.'),
     # ── Migrate ─────────────────────────────────────────────────────
     # Rule Pack version diff.
     # Mechanical comparison of two Rule Pack YAML versions for upgrade audits.

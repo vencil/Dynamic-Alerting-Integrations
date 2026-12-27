@@ -11,7 +11,7 @@ package main
 //
 // Mixed mode is the *transient* state during a flat→hierarchical
 // migration (per ADR-200 +
-// docs/scenarios/incremental-migration-playbook.md). The platform must:
+// docs/integration/conf-d-directories.md). The platform must:
 //
 //  1. Apply root `_defaults.yaml` to BOTH flat tenants and nested
 //     tenants (root defaults is the only level both share).

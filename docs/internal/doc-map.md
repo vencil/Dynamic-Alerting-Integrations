@@ -99,14 +99,15 @@ lang: zh
 | `docs/integration/tenant-api-git-platform.md` (.en.md) | Platform Engineers, SREs | 用 GitHub 或 GitLab 登入，並把修改寫回 Git |
 | `docs/integration/tenant-federation.md` (.en.md) | Tenants, SREs | 租戶取回自己的指標與日誌 |
 | `docs/integration/tenant-lifecycle.md` (.en.md) | Platform Engineers | 租戶上線到下架 |
+| `docs/integration/upgrade-and-rollback.md` (.en.md) | Platform Engineers, SREs | 升級平台版本與退回設定 |
 | `docs/integration/version-aware-thresholds.md` (.en.md) | Tenants, Platform Engineers, SREs | 依版本設不同的閾值 |
 | `docs/integration/victoriametrics-integration.md` (.en.md) | Platform Engineers, SREs, vm-operators | 接上 VictoriaMetrics |
 | `docs/interactive-tools.md` (.en.md) | All | 互動式工具 |
+| `docs/migrate-to-platform-thresholds.md` (.en.md) | Platform Engineers, SREs | 改用平台閾值：步驟 |
 | `docs/migration-engine.md` (.en.md) | Platform Engineers, DevOps | 遷移引擎 |
 | `docs/migration-guide.md` (.en.md) | Platform Engineers, SREs, DevOps | 遷移指南 |
 | `docs/migration-toolkit-installation.md` (.en.md) | Platform Engineers, SREs, customer-ops | Migration Toolkit 安裝 |
 | `docs/scenarios/gitops-ci-integration.md` (.en.md) | Platform Engineers, DevOps | GitOps CI/CD 整合（已併入） |
-| `docs/scenarios/incremental-migration-playbook.md` (.en.md) | Platform Engineers, SREs | 場景：漸進式遷移 Playbook |
 | `docs/scenarios/version-aware-thresholds.md` (.en.md) | Platform Engineers, SREs | 依版本設不同的閾值（已搬家） |
 | `docs/schemas/README.md` | Platform Engineers, Tenants | 設定檔 JSON Schema |
 | `docs/shadow-monitoring-sop.md` (.en.md) | SREs, Platform Engineers | 影子比對與切換 |

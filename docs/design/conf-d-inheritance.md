@@ -214,7 +214,7 @@ tenants:
 - exporter 送 `da_config_builtin_defaults_info{digest}` 與 `da_config_builtin_default_state{key,state}`（多一種狀態 `withheld`：內建層撤掉了），tenant-api 送 `tenant_api_builtin_defaults_info{digest}`。
 - 平台規則包帶告警 `BuiltinDefaultsDigestMismatch`：exporter 或 tenant-api 的摘要與規則包不同、或沒送摘要，持續 30 分鐘就觸發。同一個 Prometheus 載入兩份摘要不同的平台規則包時，由 `BuiltinDefaultsRulePackDigestsDiffer` 觸發。⚠️ threshold-exporter 的 Helm chart 不出貨規則包，沒有部署平台規則包的環境沒有這兩條告警；CI 裡的 da-guard 不送指標，它與 exporter 的落差也要自己比對摘要。
 
-**升級、刪除複製品與回退的順序**見[漸進遷移 playbook 的〈內建閾值的升級順序〉](../scenarios/incremental-migration-playbook.md#內建閾值的升級順序)；複製品用 [`da-tools migrate-builtin-defaults`](../cli-reference.md#migrate-builtin-defaults) 刪除，它在寫入前核對 exporter 的摘要。
+**升級、刪除複製品與回退的順序**見[內建閾值的升級順序](../integration/upgrade-and-rollback.md#內建閾值的升級順序)；複製品用 [`da-tools migrate-builtin-defaults`](../cli-reference.md#migrate-builtin-defaults) 刪除，它在寫入前核對 exporter 的摘要。
 
 ## 12. 共用值寫在 `_defaults.yaml`，租戶檔只寫差異
 

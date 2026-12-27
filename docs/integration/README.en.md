@@ -29,6 +29,7 @@ Connect the platform to the environment you already have. Pick the row that matc
 |---|---|
 | Keep config in Git and deploy with Argo CD or Flux | [GitOps deployment](gitops-deployment.en.md); with the Prometheus Operator, see [this section](prometheus-operator-integration.en.md#deploy-with-argo-cd-or-flux) for rules and routes |
 | Handle more tenants, or give teams and regions different defaults | [Split conf.d into directories](conf-d-directories.en.md) |
+| Upgrade the platform, or roll back a batch of config changes | [Upgrade the platform and roll back config](upgrade-and-rollback.en.md) |
 | Take on a new tenant, or remove one | [Tenant onboarding to offboarding](tenant-lifecycle.en.md) |
 | Use different CPU and memory thresholds for old and new versions during a rolling upgrade | [Set different thresholds per version](version-aware-thresholds.en.md) |
 | Alert on full disks, unusual disk I/O or unreachable URLs | [Disk and endpoint alerts](infrastructure-and-endpoint-alerts.en.md) |
