@@ -64,7 +64,7 @@ func init() {
 	// so the Go runtime returns idle heap to the OS instead of holding the
 	// high-water mark under sustained reload pressure. Default off — costs one
 	// extra STW GC per reload, only worth it under abnormally high reload
-	// cadence. Pairs with GOMEMLIMIT (set via env). See deployment-sizing.md.
+	// cadence. Pairs with GOMEMLIMIT (set via env). See helm/threshold-exporter/README.en.md.
 	flag.BoolVar(&freeOSMemAfterReload, "free-os-mem-after-reload", false, "Call runtime/debug.FreeOSMemory() after each reload to return idle heap to the OS, at the cost of one more GC per reload; only worth it under sustained frequent reloads")
 }
 
@@ -91,7 +91,7 @@ func main() {
 	// sys_bytes / heap_idle creep. We don't parse or apply it ourselves;
 	// we only surface the effective value so operators can confirm the Pod
 	// template wired it through. "unset" = runtime default (effectively
-	// unlimited). See deployment-sizing.md.
+	// unlimited). See helm/threshold-exporter/README.en.md.
 	goMemLimit := os.Getenv("GOMEMLIMIT")
 	if goMemLimit == "" {
 		goMemLimit = "unset (runtime default)"

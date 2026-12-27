@@ -361,7 +361,7 @@ gh workflow run bench-gate-release.yaml --ref main \
 >
 > **量測條件**：2026-04-25 併入的那次量測，v2.8.0 開發中的程式碼；Dev Container（Ubuntu 22.04.5、Intel Core 7 240H、Go 1.26），每支跑 3 次。8 個 domain × 6 個 region × 3 個環境共 144 個目錄，四層 `_defaults.yaml`。
 >
-> **之後的變化**：掃描函式已換成 `scanDirTree`，冷掃描多做了租戶宣告的解析，下表的掃描數字不能直接和現在的 `BenchmarkScanDirTree_*` 比。同一份程式碼重跑，時間差過 20–50%。要判斷有沒有退化，用 CI 的同機比對，不要拿這張表比。
+> **之後的變化**：掃描函式已換成 `scanDirTree`，冷掃描多做了租戶宣告的解析，下表的掃描數字不能直接和現在的 `BenchmarkScanDirTree_*` 比。reload 現在也比下表快很多（2026-12-26 夜跑同機比對：內容沒變的 reload，耗時約為 exporter v2.9.0 的九分之一）。同一份程式碼重跑，時間差過 20–50%。要判斷有沒有退化，用 CI 的同機比對，不要拿這張表比。
 
 ### 1000 租戶延遲
 
@@ -409,7 +409,24 @@ gh workflow run bench-gate-release.yaml --ref main \
 | 每次 reload 的配置次數 | 約 1,000,000 | 主要是 YAML 解析 |
 | 每次掃描的配置次數 | 約 172,000 | 2000 租戶 338,000、5000 租戶 834,000 |
 
-這是 benchmark 行程的數字，沒有 HTTP 服務；容器的記憶體設定看 [deployment-sizing](../integration/deployment-sizing.md)。
+這是 benchmark 行程的數字，沒有 HTTP 服務，不能拿來設容器上限。容器要看下表。
+
+### 容器記憶體與 CPU
+
+2026-12-27，程式直接放進有記憶體與 CPU 上限的 cgroup 跑約 60 秒，參數照 chart（含 `-config-decode-dir`）。每個租戶一個檔、20 個鍵、送出 36 條 `user_threshold`；除非另外註明，每 10 秒用 gzip 抓一次 `/metrics`。
+
+| 租戶 | 同時抓取數 | 記憶體上限 | `GOMEMLIMIT` | CPU | 結果 | 峰值 | 最慢抓取 |
+|---|---|---|---|---|---|---|---|
+| 500 | 2 | 128Mi | 未設 | 200m | 正常 | 76 MiB | 1.7 s |
+| 1000 | 1 | 128Mi | 未設 | 200m | 正常 | 80 MiB | 2.0 s |
+| 1000 | 2 | 128Mi | 未設 | 200m | **OOMKilled**（未壓縮、每次抓完隔 5 秒） | 128 MiB | — |
+| 1000 | 2 | 256Mi | 192MiB | 200m | 正常 | 143 MiB | 4.0 s |
+| 2500 | 2 | 256Mi | 192MiB | 200m | 沒被終止，但**每次抓取都超過 30 秒**（未壓縮、每次抓完隔 5 秒） | 213 MiB | — |
+| 2500 | 2 | 512Mi | 384MiB | 500m | 正常 | 349 MiB | 3.9 s |
+| 5000 | 2 | 1Gi | 768MiB | 1000m | 正常 | 666 MiB | 4.4 s |
+| 10000 | 2 | 2Gi | 1536MiB | 2000m | 正常 | 1427 MiB | 4.7 s |
+
+給使用者的建議表在 [chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/README.md#要給多少記憶體與-cpu)，改這裡時一起改。
 
 ### 重跑本 baseline 指令
 
@@ -429,7 +446,7 @@ cat /tmp/bench_out/bench.out.txt
 
 ## Memory characteristics under reload pressure (#459)
 
-**結論**：持續頻繁 reload 時，`go_memstats_sys_bytes` 與 `go_memstats_heap_idle_bytes` 會上升，但 `go_memstats_heap_objects` 持平。這是 Go runtime 暫時不把記憶體還給 OS，不是洩漏，預設不用處理。容器大小怎麼設見 [deployment-sizing](../integration/deployment-sizing.md)。
+**結論**：持續頻繁 reload 時，`go_memstats_sys_bytes` 與 `go_memstats_heap_idle_bytes` 會上升，但 `go_memstats_heap_objects` 持平。這是 Go runtime 暫時不把記憶體還給 OS，不是洩漏，預設不用處理。容器大小看上面的[容器記憶體與 CPU](#容器記憶體與-cpu)。
 
 ### 量測數據
 
@@ -556,7 +573,7 @@ gh workflow run bench-e2e-record.yaml -f fixture_kind=synthetic-v2 -f count=30 -
 
 ### 用客戶資料校準
 
-目前沒有客戶資料，下面的基線都沒校準過。拿到匿名樣本後：
+目前沒有客戶資料，對外文件的數字都沒校準過。拿到匿名樣本後：
 
 1. 解到 `tests/e2e-bench/fixture/customer-anon/conf.d/`（已列入 `.gitignore`，不可 commit），規則見該目錄的 README。
 2. 先跑一次 `make bench-e2e`，產生合成資料的結果。
@@ -568,27 +585,24 @@ gh workflow run bench-e2e-record.yaml -f fixture_kind=synthetic-v2 -f count=30 -
    ```
 
    `BASELINE_GLOB` 相對於 `tests/e2e-bench/`，不是 repo 根目錄。寫錯時找不到基準，狀態停在 `pending`。
-4. `passed`：在下表註明已校準。`failed`：在下表註明不採用，修正合成資料的分布後重量；對外文件引用的數字一併檢查。
+4. `passed`：在 benchmarks.md §2 註明「告警觸發的 P95 已校準」；這個比對不看解除與其他百分位。`failed`：修正合成資料的分布後重量，並檢查對外文件引用的數字。
 
-### 基線數字（合成資料，2026-04-26）
+### 更新對外文件的數字
 
-GitHub Actions 上各 30 輪，未校準：
+[benchmarks.md](../benchmarks.md) §1.3（夜跑的設定載入時間）與 §2（端到端）的表格，由 [`latency-bench.json`](../assets/latency-bench.json) 產生，不要手改。CI 的 artifact 只留 90 天，要引用的結果存進這個檔。
 
-| Fixture | Tenants | Run | n | fire P50 | fire P95 | fire P99 | resolve P50 | resolve P95 | resolve P99 | gate |
-|---|---|---|---|---|---|---|---|---|---|---|
-| synthetic-v2 | 1000 | [24951460457](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/runs/24951460457) | 30 | 4748.5 ms | 4953.95 ms | 4977.88 ms | 4766.0 ms | 4974.5 ms | 4985.39 ms | 🟡 pending |
-| synthetic-v2 | 5000 | [24955478536](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/runs/24955478536) | 30 | 4763.5 ms | 4971.55 ms | 4984.07 ms | 3769.5 ms | 3985.2 ms | 3996.71 ms | 🟡 pending |
+1. 下載 `bench-record.yaml` 最近幾晚的 `bench-baseline.txt`，以及 `bench-e2e-record.yaml` 在 1000 與 5000 租戶各一次的 `e2e-*.json`。
+2. 記錄並重畫表格。端到端的結果檔沒有寫租戶數，要自己帶對：
 
-觸發階段 P95 的分段（ms）：
+   ```bash
+   python3 scripts/ops/bench_latency.py record \
+       --nightly <run>:<日期>:<bench-baseline.txt> --nightly … \
+       --e2e 1000:<run>:<e2e-*.json> --e2e 5000:<run>:<e2e-*.json>
+   ```
 
-| 租戶 | A | B | C | D |
-|---|---:|---:|---:|---:|
-| 1000 | 1440.5 | 1000.0 | 3305.0 | 3.0 |
-| 5000 | 3663.55 | 2000.0 | 0.0 | 3.0 |
+3. 對照頁面上的說明還成不成立。只想重畫表格用 `make bench-latency-docs`。
 
-- **1000 到 5000 租戶，觸發 P95 只多 0.4%。** 主導的是 5 秒的抓取間隔，不是 exporter 的掃描時間。
-- **5000 租戶的 C 是 0，不是抓取不花時間。** A、B 變長後，告警在 reload 完成的時間戳之前就已觸發，C 的負值以 0 計。端到端的數字不受影響。
-- 分段各自取 P95，加起來不等於端到端的 P95。
+每次都整份重寫，所以要一次帶齊所有要引用的結果。檔案裡另有觸發階段 P95 的分段（`fire_stage_p95`）；分段各自取 P95，加起來不等於端到端的 P95。端到端的時間主要是等 5 秒的間隔，不是 exporter 的掃描時間。
 
 ### 產生 fixture
 

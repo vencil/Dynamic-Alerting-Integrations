@@ -92,7 +92,7 @@ kubectl -n monitoring get pod <pod> -o jsonpath='{.status.containerStatuses[0].l
 kubectl -n monitoring logs <pod> --previous --tail=50
 ```
 
-`OOMKilled` 就調高記憶體上限，見[部署容量規劃](../integration/deployment-sizing.md)。
+`OOMKilled` 就調高記憶體上限，見[要給多少記憶體與 CPU](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/README.md#要給多少記憶體與-cpu)。
 
 ### CustomAlertReplicasDisagree
 

@@ -69,8 +69,6 @@ da-tools <command> --help
 
 --8<-- "docs/includes/docker-usage-pattern.md"
 
-> 後續範例省略此前綴，僅顯示 `da-tools <command>` 形式。
-
 ---
 
 ## 全局選項
@@ -3790,7 +3788,13 @@ da-tools fed-key --rotate --existing-jwks federation-jwks.json \
 |------|------|--------|------|
 | `PROMETHEUS_URL` | Prometheus 端點 URL | `http://localhost:9090` | 作為 `--prometheus` 的 fallback；容器內 localhost 指向容器自己，需使用正確的網路配置。不是可用的 http(s) URL 時，會查 Prometheus 的執行在開始處以結束碼 2 點名它（見[全局選項](#全局選項)） |
 
---8<-- "docs/includes/prometheus-url-config.md"
+| 環境 | URL |
+|------|-----|
+| 叢集內的 Pod | `http://prometheus.monitoring.svc.cluster.local:9090`（換成你的 Service 名稱與 namespace） |
+| Docker Desktop | `http://host.docker.internal:9090` |
+| Linux 上的 Docker（`--network=host`） | `http://localhost:9090` |
+
+Prometheus 開放到叢集外時，用 HTTPS 並加上驗證。
 
 ---
 

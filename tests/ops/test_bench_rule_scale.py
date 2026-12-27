@@ -39,6 +39,8 @@ def test_the_supported_size_was_measured_at_the_deployed_interval(result, da_rea
     measured = {(r["tenants"], r["outage"]) for r in result["scenarios"].values()}
     assert {(bench.SUPPORTED_TENANTS, False), (bench.SUPPORTED_TENANTS, True)} <= measured
     assert result["interval_s"] == bench.deployed_interval()
+    for path in bench.DOCS.values():  # the short answers name the size in prose
+        assert f"{bench.SUPPORTED_TENANTS:,}" in path.read_text(encoding="utf-8").split("\n---\n")[1]
 
 
 def test_what_the_documents_say_about_the_tables_holds(result):
