@@ -47,7 +47,7 @@ external label 是 Prometheus 在資料離開它時加上的：送往 Alertmanag
 
 **去重。** 兩條抑制規則怎麼配對見[設定驅動設計 §2.8](./config-driven.md#28-severity-dedup嚴重度去重)；同一個 `metric_group` 的 warning 與 critical 叢集範圍不一致時的後果見 [ADR-103](../adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md#後果與已知限制)。`check_metric_group_pairs.py`（pre-commit）對規則包裡每個 `metric_group` 的 warning 與 critical 檢查叢集範圍是否相同，判定與 `check_cluster_identity.py` 是同一套；兩條都不帶是允許的，同一台 Prometheus 評估時它們送出去帶的是同一個值（或都沒有），照樣成對。
 
-**通知。** 預設的分組、內建模板各自看得到什麼、把 `da_cluster` 加進 `group_by` 的寫法與兩項代價，見 [BYO Alertmanager 整合指南](../integration/byo-alertmanager-integration.md#一個租戶跑在多個叢集時的通知)。租戶自助告警（`Custom_*`）走另一條分組固定為 `[tenant, alertname]` 的路由，租戶的 `group_by` 對它們不適用。
+**通知。** 預設的分組、內建模板各自看得到什麼、把 `da_cluster` 加進 `group_by` 的寫法與兩項代價，見 [通知路由與收件者](../integration/notification-routing.md#一個租戶跑在多個叢集)。租戶自助告警（`Custom_*`）走另一條分組固定為 `[tenant, alertname]` 的路由，租戶的 `group_by` 對它們不適用。
 
 預設不改成逐叢集分組的原因有兩個：
 

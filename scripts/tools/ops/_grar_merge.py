@@ -838,8 +838,8 @@ def receiver_type(receiver_obj: object) -> str:
 # The ConfigMap output reads it as `<field>_file: <root>/<secret>/<key>`;
 # <root> defaults to Prometheus Operator's `spec.secrets` mount layout. The
 # Secrets are created by the operator / ExternalSecrets, and mounting each one
-# at <root>/<name>/ is the deployment's contract (BYO integration guide §5:
-# docs/integration/byo-alertmanager-integration.md); the generator cannot see them.
+# at <root>/<name>/ is the deployment's contract (see
+# docs/integration/notification-routing.md); the generator cannot see them.
 DEFAULT_MOUNT_ROOT = "/etc/alertmanager/secrets"
 #: the tenant's own Secret is `da-<tenant>`; a shared Secret may not start so.
 OWN_NAME_PREFIX = "da-"

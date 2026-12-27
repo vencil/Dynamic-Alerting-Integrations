@@ -451,7 +451,7 @@ tenants:
         api_url: {secret: {key: slack-url}}
 ```
 
-A tenant's Secret is always named `da-<tenant>`. For mounting it into Alertmanager, shared Secrets and rotation, see the [BYO Alertmanager guide](../integration/byo-alertmanager-integration.en.md#credentials-in-a-secret-secretref). The Secret can come from a tool such as External Secrets Operator; the platform only looks at the name and the key.
+A tenant's Secret is always named `da-<tenant>`. For mounting it into Alertmanager, shared Secrets and rotation, see [Notification routing](../integration/notification-routing.en.md#keep-credentials-in-a-secret). The Secret can come from a tool such as External Secrets Operator; the platform only looks at the name and the key.
 
 ### TLS Encrypted Communication Guide
 

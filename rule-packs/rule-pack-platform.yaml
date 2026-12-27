@@ -9,7 +9,7 @@
 # positive discriminator an operator wiring `_routing_enforced` can only select
 # them by `severity="critical"` — which reaches only the critical ones. `alert_source="platform"`
 # is the matcher the operator guide tells them to use; see
-# docs/integration/byo-alertmanager-integration.md §11. Enforced by
+# docs/integration/alerting-plane-self-liveness.md step 3. Enforced by
 # tests/ops/test_generate_routes_orchestration.py::TestPlatformAlertSourceContract
 # (the value is RESERVED — non-platform rule trees must not use it).
 #

@@ -186,7 +186,7 @@ Save your existing config as `alertmanager.base.yaml` and keep it in version con
 - It must be a complete config, with at least `route.receiver` and that receiver.
 - ⛔ Do not use the contents of the `alertmanager-<CR name>-generated` Secret: that is the Operator's output.
 - If you use custom templates (`templateFiles`), save each `.tmpl` as a file; they go into the Secret in the next step.
-- To send the `Watchdog` heartbeat to an outside monitor, define a receiver named `watchdog-heartbeat` here; see [Alerting-plane self-liveness](alerting-plane-self-liveness.en.md). The platform's heartbeat route comes first, so kube-prometheus-stack's route that sends `Watchdog` to `null` no longer receives it.
+- To send the `Watchdog` heartbeat to an outside monitor, define a receiver named `watchdog-heartbeat` here; see [The platform's own alerts](alerting-plane-self-liveness.en.md). The platform's heartbeat route comes first, so kube-prometheus-stack's route that sends `Watchdog` to `null` no longer receives it.
 
 ### Generate it and write the Secret
 
@@ -222,7 +222,7 @@ alertmanager:
 
 If you manage the Alertmanager CR yourself, put `configSecret` and `secrets` in its `spec`, and do not set `spec.alertmanagerConfiguration`: it overrides `configSecret`.
 
-`secrets` lists the receivers' credentials, including those your own config uses (such as `watchdog-heartbeat`). They must be in Alertmanager's namespace. Leave one out, and the notifications that use it cannot be sent. For how to write credentials, see [Receiver credentials](byo-alertmanager-integration.en.md#credentials-in-a-secret-secretref). Leave the paths alone: the Operator mounts where `generate-routes` expects by default.
+`secrets` lists the receivers' credentials, including those your own config uses (such as `watchdog-heartbeat`). They must be in Alertmanager's namespace. Leave one out, and the notifications that use it cannot be sent. For how to write credentials, see [Receiver credentials](notification-routing.en.md#keep-credentials-in-a-secret). Leave the paths alone: the Operator mounts where `generate-routes` expects by default.
 
 ### Other teams' AlertmanagerConfig objects
 

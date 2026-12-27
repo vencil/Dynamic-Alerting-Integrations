@@ -1,96 +1,143 @@
 ---
-title: "Alerting-Plane Self-Liveness — Watchdog + External Dead-Man's-Switch (Operator Guide)"
+title: "The Platform's Own Alerts — Heartbeat and Platform Monitoring"
 tags: [operator, alerting, observability, prometheus, alertmanager, watchdog]
-audience: [platform-engineer]
+audience: [platform-engineer, sre]
 version: v2.9.0
 lang: en
 ---
 
-# Alerting-Plane Self-Liveness — Watchdog + External Dead-Man's-Switch (Operator Guide)
+# The Platform's Own Alerts
 
 > **Language / 語言：** [中文](./alerting-plane-self-liveness.md) | **English (Current)**
 
-> **Audience**: the **Operator / SRE who deploys and runs this platform**. This is the setup-and-operations contract that lets "Prometheus / Alertmanager dying" be noticed from the outside — you need an out-of-cluster monitoring point, the configuration below, and discipline about the silence/inhibit no-go zones.
->
-> Design rationale: [ADR-106 Alerting-Plane Self-Liveness](../adr/106-alerting-plane-self-liveness.en.md) (decision 1 heartbeat / decision 2 air-gapped passive probe / decision 3 HA boundary). For tenant-alert receiver / Secret / inhibit configuration, see the [Prometheus Operator integration](prometheus-operator-integration.en.md#4-set-up-the-alert-routes).
+The monitoring platform can break too. This page gets you notified when it does. There are two paths, and **you have to connect both yourself**:
 
-## What it solves
+| What to notice | How | Step |
+|---|---|---|
+| Prometheus or Alertmanager is completely down | The heartbeat stops, and a service **outside the platform** notifies you | [1](#1-set-up-the-external-heartbeat), [2](#2-confirm-you-are-notified-when-the-heartbeat-stops) |
+| An exporter, the management API, federation or another component fails | Platform monitoring alerts, sent where you choose | [3](#3-receive-the-platforms-other-alerts) |
 
-The platform ships a single Prometheus and a single Alertmanager, and **every platform alert is evaluated by that one Prometheus** — so when it dies, alerts **stop silently** and nobody is notified.
+Set up the heartbeat before the other alerts. Done the other way round, you will soon receive a "webhook cannot be delivered" alert.
 
-The fix: a **permanently-firing** `Watchdog` alert (`expr: vector(1)`) routed through a **top-priority, zero-aggregation, fixed-cadence** Alertmanager route to a dead-man's-switch (DMS) **outside** the platform. **The trick is to invert it**: the external service does not "alarm on receipt" — it "**expects a ping every few minutes; if it stops arriving, page a human**." That way, whether Prometheus dies, Alertmanager dies, or the signal can't get out (firewall / certificate), the heartbeat stops and the outside notices.
+For the reasons behind this design, see [ADR-106](../adr/106-alerting-plane-self-liveness.en.md).
 
-| Component | Location |
-|---|---|
-| `Watchdog` rule + `AlertmanagerWebhookNotificationsFailing` internal companion alert | `rule-packs/rule-pack-platform.yaml` (source; `make rulepack-configmaps` generates the deployed `k8s/03-monitoring/configmap-rules-platform.yaml`) |
-| Top-priority route (`routes[0]`) + `watchdog-heartbeat` receiver (`url_file`) | `k8s/03-monitoring/configmap-alertmanager.yaml` (the route is re-injected at index 0 by the platform's `generate_alertmanager_routes.py` on every regeneration, surviving the route-REPLACE) |
-| External DMS URL (embeds a token, **secret**) | `k8s/03-monitoring/secret-watchdog-heartbeat.yaml` → mounted at `/etc/alertmanager/secrets/watchdog-heartbeat/watchdog-heartbeat-url` |
+## 1. Set up the external heartbeat
 
-> ⚠️ **This document covers only the `Watchdog` heartbeat lane.** The same rule pack contains **the rest of the** platform self-monitoring alerts (health of the exporter / tenant-api / federation / projection pipeline). They do **not** ride this lane, and out of the box they land in the notifier-less `default` receiver. Configuring the heartbeat does **not** mean those will reach you — to wire them, see [BYO Alertmanager Integration Guide §11 Delivering Platform Self-Monitoring Alerts](byo-alertmanager-integration.en.md#11-delivering-platform-self-monitoring-alerts) (`_routing_enforced` + `match: ['alert_source="platform"']`).
+The platform has an alert called `Watchdog` that always fires. Alertmanager sends it out every 3 minutes. When the outside service has not heard from it for a while, it notifies you.
 
-## ① Configure the external heartbeat (required)
-
-1. Outside the platform (somewhere that won't die with this cluster), set up a DMS / heartbeat monitor (e.g. Healthchecks.io, Better Stack, a PagerDuty heartbeat, or your own on an independent VM / cluster). Get its ingest URL (it usually embeds a token / UUID).
-2. **Never inline the URL in the ConfigMap** (the embedded token would trip secret-scan and leak). Overwrite the mounted Secret instead:
+1. Prepare a heartbeat monitor **somewhere that does not go down with this cluster**, such as Healthchecks.io, Better Stack, a PagerDuty heartbeat, or a service in another cluster.
+2. Set its timeout to **5 minutes** and turn on a grace period for the first heartbeat. Five minutes is the sending interval plus a 2-minute margin for network jitter and Prometheus restarts.
+3. Put the URL it gives you in a Secret. The URL contains a token, so keep it out of ConfigMaps and Git:
 
    ```bash
-   kubectl create secret generic watchdog-heartbeat \
-     --from-literal=watchdog-heartbeat-url="https://<dms-host>/api/heartbeat/<token>" \
-     -n monitoring --dry-run=client -o yaml | kubectl apply -f -
+   kubectl create secret generic watchdog-heartbeat -n monitoring \
+     --from-literal=watchdog-heartbeat-url="$HEARTBEAT_URL" \
+     --dry-run=client -o yaml | kubectl apply -f -
    ```
 
-   The receiver uses `webhook_configs[].url_file` pointing at this Secret file; the file is **read at send time**, so rotating the URL later **needs no Alertmanager reload**.
-   > Note: after `kubectl apply` updates the Secret, Kubernetes takes roughly **1–2 minutes** to propagate the new value into the Pod's mounted volume file (kubelet sync period + kubelet cache). During that window the heartbeat still goes to the **old** URL — this is normal; **wait for it to take effect, don't mistake it** for a misconfiguration.
-3. **Empty = documented blind spot**: if the Secret stays at the placeholder, the heartbeat can't egress and `AlertmanagerWebhookNotificationsFailing` fires as a "configure me" reminder (the demo / lab default).
+If you deployed with the platform's own `k8s/03-monitoring/`, that is all. To change the URL later, repeat step 3; Alertmanager needs no reload, but the new value takes 1 to 2 minutes to apply.
 
-## ② Sizing the external TTL (the tolerance contract)
+⚠️ Applying the whole `k8s/03-monitoring/` directory again resets the URL to a placeholder, because it contains `secret-watchdog-heartbeat.yaml`. Repeat step 3 afterwards.
 
-The external monitor's timeout (TTL) **must be longer than the route's `repeat_interval` (3m)**, and must absorb all of:
+**With your own Alertmanager**, also mount the Secret at `/etc/alertmanager/secrets/watchdog-heartbeat/`, add this receiver to your config, and [generate the config again](byo-alertmanager-integration.en.md#2-generate-the-merged-config):
 
-- **network jitter**;
-- **rule-evaluation lag under extreme load** (Prometheus pod is alive but its evaluation loop falls badly behind → the heartbeat slips late);
-- the **~60s cold-start blind window after a Prometheus restart** (the first post-restart ping is delayed).
+```yaml
+receivers:
+  - name: watchdog-heartbeat
+    webhook_configs:
+      - url_file: /etc/alertmanager/secrets/watchdog-heartbeat/watchdog-heartbeat-url
+        send_resolved: false
+```
 
-Recommendation: **external TTL = 5m** (= `repeat_interval` 3m + 2m margin), and enable a **first-heartbeat grace period** on the external DMS so a platform restart doesn't false-alarm. If you change `repeat_interval`, scale the external TTL proportionally.
+The generator adds the heartbeat's route and always puts it first, so you do not write it.
 
-## ③ Silence / inhibit no-go zones (⛔ strict)
+### The cluster cannot reach the outside
 
-Alertmanager has **no "inhibition immunity" primitive**; `severity: none` only keeps Watchdog out of existing severity-targeted inhibits — it is **not** universal immunity. The real guarantee comes from two gates:
+When the heartbeat cannot get out, do it the other way round: have a monitoring system **outside** the cluster poll `/-/ready` on Prometheus and Alertmanager. Kubernetes' own probes are no substitute: they only restart the Pod or stop sending it traffic, and never notify anyone.
 
-- **Inhibit side (mechanically enforced, built into the platform)**: no `inhibit_rules` `target_matchers` may match `alertname="Watchdog"` (including negative matching — e.g. `severity!="critical"` also matches Watchdog's `severity: none`). The platform's `generate_alertmanager_routes.py` validates this **fail-closed** over the **full base + generated merged set** on both output paths (GitOps assembly / `--apply` merge); a violation rejects generation.
-  > ⚠️ **Do not** add a "`source = Watchdog` → suppress other alerts" rule: Watchdog fires permanently and has no `equal:`, so it would permanently suppress **all** non-Watchdog alerts that match its target matchers. ⚠️ The mechanical check above only asks whether `target_matchers` match Watchdog, so such a rule with a target like `alertname!="Watchdog"` or `severity="critical"` is **not caught** — only review does.
-- **Silence side (cannot be machine-enforced → discipline)**:
-  - ⛔ **Never** put a Silence on `alertname="Watchdog"`.
-  - ⛔ When a major incident makes you reach for a **global wildcard silence** (`.*` / `alertname=~".*"` to stem an alert storm), you **must explicitly exclude** Watchdog (add a matcher `alertname!="Watchdog"`). Otherwise the external DMS false-alarms "platform dead" exactly when you need it most.
+## 2. Confirm you are notified when the heartbeat stops
 
-## ④ Air-gapped environments (passive health checks)
+Do this once in a test environment:
 
-Fully air-gapped environments (financial intranets, factory edge) can't send the heartbeat out. The fallback is the **reverse**: have an **out-of-cluster** upper-layer monitoring system **actively poll** Prometheus's and Alertmanager's health endpoints on a schedule (both ship `/-/ready` and `/-/healthy`).
+1. Confirm that the outside service receives the heartbeat.
+2. Stop Prometheus: `kubectl scale deploy/prometheus --replicas=0 -n monitoring`
+3. Wait more than 5 minutes. The outside service should notify you.
+4. Restore it with `kubectl scale deploy/prometheus --replicas=1 -n monitoring` and confirm that the heartbeat returns.
 
-⚠️ This is **not** a Kubernetes readiness / liveness probe — a failed built-in probe only restarts the Pod or removes it from the Service, which is **in-cluster** behavior with **no external alerting**, useless when the network or a whole node is gone. This means an **out-of-cluster** monitor actively pulling.
+⛔ **Never silence the heartbeat.** When you silence all alerts, add the condition `alertname!="Watchdog"`, or the outside service will wrongly report the platform as down.
 
-## ⑤ Troubleshooting
+⛔ Do not write an inhibit rule whose source is `Watchdog`. It always fires, so it would mute the matching alerts forever, and the generator does not always catch this.
 
-| Symptom | Likely cause / action |
+## 3. Receive the platform's other alerts
+
+Every platform monitoring alert carries `alert_source="platform"` (except `Watchdog`). Name a receiver in `_defaults.yaml` at the root of `conf.d/`:
+
+```yaml
+_routing_enforced:
+  enabled: true
+  receiver:
+    type: webhook
+    url: https://noc.example.com/platform-alerts
+  match:
+    - 'alert_source="platform"'
+  group_by: ["alertname"]
+```
+
+After you [generate and load the config again](byo-alertmanager-integration.en.md#2-generate-the-merged-config), check where a platform alert goes:
+
+```bash
+kubectl exec -n monitoring deploy/alertmanager -- \
+  amtool config routes test --config.file=/etc/alertmanager/alertmanager.yml \
+  alertname=ThresholdExporterAbsent severity=critical alert_source=platform
+```
+
+If the answer includes `platform-enforced`, it is connected. Any other name alone (`default` in the config shipped with the platform) means it is not.
+
+- There can be only one enforced notification. If you already use it for tenants' critical alerts, write the platform route in your own Alertmanager config, matching `alert_source="platform"`.
+- Do not put `{{tenant}}` in this receiver. Most platform alerts have no tenant and would not be sent.
+- Four platform alerts carry a tenant (`TenantMetricsOverLimit`, `CustomAlertReplicasDisagree`, `FederationRejectionRateAnomaly`, `FederationGatewayBackendErrors`). They already go to that tenant; once connected, the NOC gets a copy too.
+- Start with a channel that wakes nobody and watch it for a week.
+
+### How to write the condition
+
+| To receive | Write | Not |
+|---|---|---|
+| Platform alerts | `alert_source="platform"` | `tenant=""`: a few platform alerts carry a tenant and would be missed |
+| Tenant alerts shipped with the platform | `alert_source="tenant"` | `tenant=~".*"`: alerts without a tenant match too |
+| Everything but the platform's, including rules you wrote | `alert_source!="platform"` | `alert_source=""`: misses the tenant alerts shipped with the platform |
+
+The same goes for silencing a tenant by hand: add `alert_source!="platform"` so that you do not mute platform alerts with it.
+
+### Alerts that fire right after connecting
+
+- `ThresholdExporterAbsent` and `TenantExporterJobAbsent` keep firing until those components are deployed.
+- `ThresholdExporterDown` and `ThresholdExporterAbsent` each send one when every exporter is down. "Critical mutes warning" does not apply to platform alerts.
+
+## 4. Check the notification path with your own synthetic probe
+
+If you already run blackbox_exporter or a probe of your own, you can send a test alert through Alertmanager. Alerts carrying `component="synthetic-probe"` go only to `synthetic-receiver` and notify nobody:
+
+```bash
+curl -sS -X POST http://localhost:9093/api/v2/alerts -H 'Content-Type: application/json' \
+  -d '[{"labels": {"alertname": "SyntheticProbe", "component": "synthetic-probe", "severity": "none"}}]'
+
+amtool alert query --alertmanager.url=http://localhost:9093 --receiver=synthetic-receiver
+```
+
+Seeing `SyntheticProbe` means that Alertmanager receives alerts and routes them correctly. `synthetic-receiver` sends nowhere by default; to check that notifications really get out, point it at your probe's receiving end in your config. The platform does not send these test alerts itself.
+
+## Troubleshooting
+
+The first three rows only hold if Prometheus scrapes Alertmanager's `/metrics`. If it does not, `AlertmanagerWebhookNotificationsFailing` never fires.
+
+| Symptom | Cause and fix |
 |---|---|
-| `AlertmanagerWebhookNotificationsFailing` firing | webhook egress is broken: Secret unset (still the placeholder) / invalid URL / expired token / egress firewall. Check the Secret contents and the network path to the DMS. In a demo this is expected (configure the Secret). |
-| External DMS reports "no heartbeat" but the platform looks fine | Check `AlertmanagerWebhookNotificationsFailing` first: **firing** ⇒ the **heartbeat pipe is broken** (egress), not the platform; **not firing** ⇒ Prometheus / Alertmanager may actually be down (pull `/-/ready` from outside the cluster to confirm), or the external TTL is set too short (see ②). |
-| After regenerating the ConfigMap, Watchdog isn't at `routes[0]` | Shouldn't happen — `generate_alertmanager_routes.py` force-injects it at index 0. If someone hand-edited the base ConfigMap's route order, re-run the generator to correct it. |
-
-> **Known limitation (Day-2 radar)**: `AlertmanagerWebhookNotificationsFailing` watches the **global** failure count for `integration="webhook"`, and Alertmanager's metric has **no `receiver` label** by default — so **any** tenant's custom webhook receiver breaking (URL / certificate) also trips this platform alert. This is accepted for the MVP (fail-safe beats a missed alert), hence `warning` + `for: 15m` to ride out transients. **Trigger**: when the number of tenant webhooks grows enough that the false attribution gets noisy, switch to parsing the Alertmanager log via Vector to extract `receiver="watchdog-heartbeat"`-scoped failures, replacing this global metric.
-
-## ⑥ Verification (manual, staging)
-
-1. Confirm `Watchdog` is permanently Firing on Prometheus `/alerts`, and the external DMS is receiving the heartbeat.
-2. Stop Prometheus: `kubectl scale deploy/prometheus --replicas=0 -n monitoring`.
-3. Wait past the external TTL (~5m) → the external DMS should raise a "heartbeat stopped" alert.
-4. Restore (`--replicas=1`) and confirm the heartbeat recovers and the DMS alert resolves.
-
-> The end-to-end synthetic probe (automated E2E: inject a test alert from outside and verify the full Prometheus → Alertmanager → external path) is an ADR-106 **defer-with-trigger** item; the manual verification here is the interim.
+| `AlertmanagerWebhookNotificationsFailing` is firing | Some webhook cannot be delivered. Most often the heartbeat Secret has not been filled in; it can also be an expired URL or a firewall. The `k8s/03-monitoring/network-policies.yaml` shipped with the platform only allows port 443 and DNS; add SMTP or other ports yourself. The alert cannot tell receivers apart, so any tenant's broken webhook triggers it too; check the Alertmanager log |
+| The outside service reports no heartbeat, and the alert above **is firing** | The heartbeat cannot get out, but the platform is alive. Check the Secret and outbound network |
+| The outside service reports no heartbeat, and the alert above **is not firing** | Prometheus or Alertmanager may really be down. Check `/-/ready` from outside the cluster; if both are fine, check that the outside timeout is not shorter than 5 minutes |
+| Connected, but platform alerts still do not arrive | See [Troubleshooting](../troubleshooting.en.md#platform-alerts-send-no-notification) |
 
 ## Related
 
-- [ADR-106 Alerting-Plane Self-Liveness](../adr/106-alerting-plane-self-liveness.en.md) (design decision)
-- [BYO Alertmanager Integration Guide §11](byo-alertmanager-integration.en.md#11-delivering-platform-self-monitoring-alerts) (how to wire notifications for the **other** platform self-monitoring alerts)
-- [Prometheus Operator integration](prometheus-operator-integration.en.md#4-set-up-the-alert-routes) (tenant-alert receivers / Secrets / inhibit rules)
-- [High-Availability Design](../design/high-availability.en.md) (data-plane HA — complementary, a different plane)
+- [Notification routing and receivers](notification-routing.en.md#platform-enforced-notifications)
+- [High availability design](../design/high-availability.en.md)

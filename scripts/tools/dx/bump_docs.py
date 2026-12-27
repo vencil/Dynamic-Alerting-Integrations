@@ -776,12 +776,6 @@ def _build_platform_rules():
         "pattern": r"\*\*版本\*\*：v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?",
         "replacement": lambda v: f"**版本**：v{v}",
     })
-    rules.append({
-        "file": "docs/integration/byo-alertmanager-integration.md",
-        "desc": "BYO Alertmanager guide version",
-        "pattern": r"\*\*版本\*\*：v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?",
-        "replacement": lambda v: f"**版本**：v{v}",
-    })
 
     # Governance doc version headers
     rules.append({
@@ -801,12 +795,6 @@ def _build_platform_rules():
     rules.append({
         "file": "docs/integration/byo-prometheus-integration.en.md",
         "desc": "BYOP guide (en) version",
-        "pattern": r"\*\*Version\*\*: v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?",
-        "replacement": lambda v: f"**Version**: v{v}",
-    })
-    rules.append({
-        "file": "docs/integration/byo-alertmanager-integration.en.md",
-        "desc": "BYO Alertmanager guide (en) version",
         "pattern": r"\*\*Version\*\*: v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?",
         "replacement": lambda v: f"**Version**: v{v}",
     })

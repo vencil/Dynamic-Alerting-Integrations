@@ -793,7 +793,7 @@ _routing_enforced:
     channel: "#alerts-{{tenant}}"    # → #alerts-db-a, #alerts-db-b, ...
 ```
 
-`generate_alertmanager_routes.py` inserts platform route before tenant routes. Mode A generates a single shared route; Mode B generates N per-tenant routes (each with `tenant="<name>"` matcher + `continue: true`). Disabled by default; Platform Team enables as needed. See [BYO Alertmanager Integration Guide §8](../integration/byo-alertmanager-integration.en.md#8-platform-enforced-routing).
+`generate_alertmanager_routes.py` inserts platform route before tenant routes. Mode A generates a single shared route; Mode B generates N per-tenant routes (each with `tenant="<name>"` matcher + `continue: true`). Disabled by default; Platform Team enables as needed. See [Notification routing](../integration/notification-routing.en.md#platform-enforced-notifications).
 
 ### 2.12 Routing Profiles & Domain Policies (ADR-104)
 

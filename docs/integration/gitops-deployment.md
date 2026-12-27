@@ -412,7 +412,7 @@ da-tools generate-routes --config-dir conf.d/ --output-configmap \
 kubectl apply --server-side -f alertmanager-configmap.yaml
 ```
 
-`alertmanager-base.yaml` 是你自己的完整 Alertmanager 設定，要放在 Git 裡。怎麼準備、怎麼重新載入，見 [BYO Alertmanager 整合](byo-alertmanager-integration.md)。
+`alertmanager-base.yaml` 是你自己的完整 Alertmanager 設定，要放在 Git 裡。怎麼準備、怎麼重新載入，見 [接上你自己的 Alertmanager](byo-alertmanager-integration.md)。
 
 ## 4. 確認已生效
 

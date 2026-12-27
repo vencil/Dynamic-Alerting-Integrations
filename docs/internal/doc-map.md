@@ -84,16 +84,16 @@ lang: zh
 | `docs/governance-security.md` (.en.md) | Platform Engineers, 安全合規 | 治理、稽核與安全合規 |
 | `docs/grafana-dashboards.md` (.en.md) | Platform Engineers, SREs, DevOps | Grafana Dashboard 導覽 |
 | `docs/index.md` (.en.md) | All | Dynamic Alerting Platform — 首頁 |
-| `docs/integration/alerting-plane-self-liveness.md` (.en.md) | Platform Engineers | 告警平面自我存活性 — Watchdog + 外部 Dead-Man's-Switch（Operator 指南） |
-| `docs/integration/byo-alertmanager-integration.md` (.en.md) | Platform Engineers, SREs | BYO Alertmanager 整合指南 |
+| `docs/integration/alerting-plane-self-liveness.md` (.en.md) | Platform Engineers, SREs | 平台自己的告警 — 心跳與平台監控 |
+| `docs/integration/byo-alertmanager-integration.md` (.en.md) | Platform Engineers, SREs | 接上你自己的 Alertmanager |
 | `docs/integration/byo-prometheus-integration.md` (.en.md) | Platform Engineers, SREs | Bring Your Own Prometheus (BYOP) — 現有監控架構整合指南 |
 | `docs/integration/deployment-sizing.md` (.en.md) | Platform Engineers, SREs, DevOps | 部署容量規劃指南 |
 | `docs/integration/federation-integration.md` (.en.md) | Platform Engineers | Federation Integration Guide |
 | `docs/integration/gitlab-ce-sso.md` (.en.md) | Platform Engineers, SREs | GitLab CE SSO 整合指南 |
 | `docs/integration/gitops-deployment.md` (.en.md) | Platform Engineers, DevOps | 用 Git 管理設定並自動部署 |
+| `docs/integration/notification-routing.md` (.en.md) | Platform Engineers, SREs, Tenants | 通知路由與收件者 |
 | `docs/integration/prometheus-operator-integration.md` (.en.md) | Platform Engineers | Prometheus Operator 整合 |
 | `docs/integration/README.md` (.en.md) | Platform Engineers, SREs, DevOps | 整合指南導覽 — 依你現有的監控架構選讀 |
-| `docs/integration/synthetic-probe-interop.md` (.en.md) | Platform Engineers, SREs | 合成探測對接 (Synthetic-Probe Interop) — 用你現有的探測器驗證端到端投遞 |
 | `docs/integration/tenant-federation.md` | Platform Engineers, SREs | Tenant Federation Integration Guide |
 | `docs/integration/tenant-log-query.md` | Platform Engineers, SREs | Tenant Log Query Integration Guide |
 | `docs/integration/victoriametrics-integration.md` (.en.md) | Platform Engineers, SREs, vm-operators | VictoriaMetrics 整合指南 |

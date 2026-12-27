@@ -115,7 +115,7 @@ receivers:
 上面的路由只處理 `Watchdog`，其餘平台自我監控告警走既有機制：
 
 - 除 `Watchdog` 外都帶 `alert_source: platform`，讓沒有 tenant 標籤的平台告警能被正向條件選到；`Watchdog` 刻意不帶，免得心跳被拉進第二條投遞路徑（`TestPlatformAlertSourceContract` 檢查兩個方向）。
-- 出貨預設不投遞：它們落在沒有通知設定的 root `default` receiver。operator 要收，用 `_routing_enforced`（平台級的強制路由）比對 `alert_source="platform"`，見 [BYO Alertmanager 整合指南](../integration/byo-alertmanager-integration.md)第 11 節。
+- 出貨預設不投遞：它們落在沒有通知設定的 root `default` receiver。operator 要收，用 `_routing_enforced`（平台級的強制路由）比對 `alert_source="platform"`，見[平台自己的告警](../integration/alerting-plane-self-liveness.md#3-接收平台的其他告警)。
 
 ## 後果與已知限制
 
@@ -130,7 +130,7 @@ receivers:
 
 - **pint**：CI 以 `alerts/template` 檢查所有 rule pack 來源（含平台 rule pack），攔「聚合砍掉了告警模板用到的標籤，告警永遠不觸發」；設定在 `.pint.hcl`。
 - **後端相容性**：每個 PR 把所有 promtool 測試資料跑過 VictoriaMetrics 的 `vmalert-tool unittest`，未登記在 `tests/rulepacks/vm_deviation_catalog.yaml` 的差異會失敗；另有釘版變更時與每晚的真實後端比對，見 [backend-compat-baseline.md](../internal/backend-compat-baseline.md)。
-- **合成探測的對接面**：帶 `component="synthetic-probe"` 的告警一定落到 `synthetic-receiver`、`continue: false`（`da-tools migrate` 遷移的舊規則告警除外），客戶可用自己的探測器驗證端到端投遞而不呼叫到人，見[合成探測對接](../integration/synthetic-probe-interop.md)。
+- **合成探測的對接面**：帶 `component="synthetic-probe"` 的告警一定落到 `synthetic-receiver`、`continue: false`（`da-tools migrate` 遷移的舊規則告警除外），客戶可用自己的探測器驗證端到端投遞而不呼叫到人，見[平台自己的告警](../integration/alerting-plane-self-liveness.md#4-用你的合成探測驗證通知管線)。
 
 ## 考慮過的替代方案
 
@@ -151,9 +151,8 @@ receivers:
 
 ## 相關
 
-- [Operator 指南：告警平面自我存活性](../integration/alerting-plane-self-liveness.md) — 心跳設定、TTL、靜音與抑制禁區、排障
-- [BYO Alertmanager 整合指南](../integration/byo-alertmanager-integration.md) — 第 11 節，平台自監控告警的投遞
+- [平台自己的告警](../integration/alerting-plane-self-liveness.md) — 心跳設定、TTL、靜音與抑制禁區、排障
 - [高可用性設計](../design/high-availability.md) — 資料平面的高可用（互補）
 - [Runtime Canary 設計](../design/runtime-canary.md)
-- [合成探測對接](../integration/synthetic-probe-interop.md)
+- [平台自己的告警](../integration/alerting-plane-self-liveness.md#4-用你的合成探測驗證通知管線)
 - 實作位置：規則在 `rule-packs/rule-pack-platform.yaml`；路由與 receiver 由 `scripts/tools/ops/_grar_routes.py` 產生、`scripts/tools/ops/_grar_render.py` 組裝，抑制規則的檢查在 `scripts/tools/ops/_grar_validate.py`；出貨的 Alertmanager 設定在 `k8s/03-monitoring/configmap-alertmanager.yaml`，佔位 Secret 在 `k8s/03-monitoring/secret-watchdog-heartbeat.yaml`

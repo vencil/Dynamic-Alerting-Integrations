@@ -180,7 +180,7 @@ groups:
       'Found 1 tenant(s) with routing config: demo-tenant',
       'Found 1 tenant(s) for severity dedup: demo-tenant',
       'Alertmanager\'s config loader (da-read) accepted the alertmanager.yml',
-      'WARN: the root route\'s receiver \'default\' has no integration (no non-empty *_configs) — every alert no child route matches, including the platform\'s own self-monitoring alerts, ends there and notifies no one. Not an error; to deliver platform alerts see docs/integration/byo-alertmanager-integration.en.md §11 "Delivering Platform Self-Monitoring Alerts".',
+      'WARN: the root route\'s receiver \'default\' has no integration (no non-empty *_configs) — every alert no child route matches, including the platform\'s own self-monitoring alerts, ends there and notifies no one. Not an error; to deliver platform alerts see docs/integration/alerting-plane-self-liveness.en.md step 3.',
       'WARN: the built-in base\'s (no --base-config: it is unwired by design, so --strict does not escalate this) \'watchdog-heartbeat\' receiver has no integration (no non-empty *_configs) — the always-firing Watchdog heartbeat reaches no external dead-man\'s switch, so a dead alerting pipeline goes unnoticed. Wire it to one: see docs/integration/alerting-plane-self-liveness.en.md.',
       'Written to alertmanager.yml (1 routes, 1 receivers, 2 inhibit rules)',
     ],

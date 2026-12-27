@@ -256,7 +256,7 @@ kubectl delete -f k8s/03-monitoring/configmap-rules-redis.yaml
 
 ### Step 2.1: Generate Alertmanager Routing
 
-First add `_routing` to the tenant file (full receiver schema: [BYO Alertmanager Integration Guide](../integration/byo-alertmanager-integration.en.md)):
+First add `_routing` to the tenant file (full receiver schema: [Notification routing](../integration/notification-routing.en.md#receivers)):
 
 ```yaml
 # conf.d/redis-prod.yaml
@@ -320,7 +320,7 @@ da-tools generate-routes --config-dir conf.d/ \
   --output-alertmanager --base-config alertmanager.yaml -o alertmanager.merged.yaml
 ```
 
-The resulting `route.routes` is the four platform routes, the parent route above, then `tenant="redis-prod"` → `tenant-redis-prod`; receivers gain `tenant-redis-prod` and the four platform receivers, and inhibit_rules gains redis-prod's critical-suppresses-warning rule. The legacy receivers and inhibit rules stay as written. `alertmanager.yaml` is the source and `alertmanager.merged.yaml` the output; keep them apart: when conf.d changes later, run the command above again on `alertmanager.yaml` (the source). Do not pass `alertmanager.merged.yaml` as `--base-config` — its first line marks it as an output, and it is refused (exit 1), and `-o` naming the source itself is refused too (exit 2). To change the legacy config, edit `alertmanager.yaml` as well and regenerate. ⚠️ While the platform's `watchdog-heartbeat` receiver is wired to nothing, a `watchdog_undelivered` WARN is printed (under `--strict`, exit 1 and nothing written); during dual-run you can accept that WARN, and wire it in the base per [Alerting-plane self-liveness](../integration/alerting-plane-self-liveness.en.md) before the cutover.
+The resulting `route.routes` is the four platform routes, the parent route above, then `tenant="redis-prod"` → `tenant-redis-prod`; receivers gain `tenant-redis-prod` and the four platform receivers, and inhibit_rules gains redis-prod's critical-suppresses-warning rule. The legacy receivers and inhibit rules stay as written. `alertmanager.yaml` is the source and `alertmanager.merged.yaml` the output; keep them apart: when conf.d changes later, run the command above again on `alertmanager.yaml` (the source). Do not pass `alertmanager.merged.yaml` as `--base-config` — its first line marks it as an output, and it is refused (exit 1), and `-o` naming the source itself is refused too (exit 2). To change the legacy config, edit `alertmanager.yaml` as well and regenerate. ⚠️ While the platform's `watchdog-heartbeat` receiver is wired to nothing, a `watchdog_undelivered` WARN is printed (under `--strict`, exit 1 and nothing written); during dual-run you can accept that WARN, and wire it in the base per [The platform's own alerts](../integration/alerting-plane-self-liveness.en.md) before the cutover.
 
 After merging, check the syntax, then test each kind of alert:
 

@@ -38,7 +38,7 @@ _GAR = (Path(__file__).resolve().parents[2] / "scripts" / "tools" / "ops"
 #: count it too.
 _WARN = "root route's receiver"
 _WARN_TAIL = "has no integration (no non-empty *_configs)"
-_DOC = "byo-alertmanager-integration.en.md §11"
+_DOC = "alerting-plane-self-liveness.en.md step 3"
 
 
 @pytest.fixture
