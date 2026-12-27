@@ -371,7 +371,7 @@ nav:
     - 告警動作與冪等: alerting-best-practices.md
     - 設計深潛:
       - Config-Driven 架構設計: design/config-driven.md
-      - Rule Packs 與 Projected Volume 架構: design/rule-packs.md
+      - Rule Pack 怎麼組成: design/rule-packs.md
       - 告警涵蓋範圍與覆蓋率基準: design/alert-coverage.md
       - 高可用性 (HA) 設計: design/high-availability.md
       - conf.d 讀寫規格: design/conf-d-reading-and-writing.md

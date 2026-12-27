@@ -1,6 +1,6 @@
 """Contract tests for the sentinel injection in generate_rule_pack_stats.py.
 
-The generator injects the §3.1 inventory table (#1277) into
+The generator injects the inventory table (#1277) into
 `docs/design/rule-packs.{md,en.md}` in place.
 
 It uses sentinels rather than `--8<--` snippets on purpose: those docs are read on github.com, where pymdownx.snippets does not run and a snippet
@@ -137,11 +137,11 @@ def test_check_is_green_on_shipped_tree():
 
 
 @pytest.mark.parametrize("lang", _LANGS)
-def test_shipped_design_doc_keeps_ownership_outside_the_generated_block(lang):
-    """The illustrative split must survive, but strictly outside the sentinels."""
+def test_shipped_design_doc_block_stays_pure_inventory(lang):
+    """The generated table lists what each pack holds, never who owns it:
+    ownership is `.github/CODEOWNERS`' alone, and a copy here would go stale."""
     doc = gen._design_doc(lang).read_text(encoding="utf-8")
     block = doc.split(gen.DESIGN_SENTINEL_START)[1].split(gen.DESIGN_SENTINEL_END)[0]
     assert "CODEOWNERS" not in block, "the generated block must stay pure inventory"
-    marker = "示意" if lang == "zh" else "illustrative"
-    assert marker in doc, "the illustrative team-split section went missing"
-    assert "CODEOWNERS" in doc, "the doc must point at the real ownership source"
+    header = next(l for l in block.splitlines() if l.startswith("|"))
+    assert not any(w in header.lower() for w in ("owner", "team", "團隊", "負責")), header

@@ -70,7 +70,7 @@ lang: zh
 | `docs/design/multi-cluster-tenants.md` (.en.md) | Platform Engineers, SREs, contributors | 多叢集同租戶規格 |
 | `docs/design/recipe-would-fire-preview.md` (.en.md) | Platform Engineers, Domain Experts (DBA), SREs | Recipe 預覽設計 — 填完當場確認告警會不會觸發 |
 | `docs/design/roadmap-future.md` (.en.md) | Platform Engineers, DevOps, decision-maker | 未來擴展路線 |
-| `docs/design/rule-packs.md` (.en.md) | Platform Engineers, DevOps | Rule Packs 與 Projected Volume 架構 |
+| `docs/design/rule-packs.md` (.en.md) | Platform Engineers, DevOps | Rule Pack 怎麼組成 |
 | `docs/design/runtime-canary.md` (.en.md) | Platform Engineers, SREs | Runtime Canary 設計 — 自訂告警編譯管線的端到端活性保證 |
 | `docs/design/shared-database-partitions.md` (.en.md) | Platform Engineers, SREs, contributors | 共用資料庫分區移轉規格 |
 | `docs/design/tenant-log-isolation.md` (.en.md) | Platform Engineers, SREs, contributors | 租戶日誌隔離與投影規格 |
