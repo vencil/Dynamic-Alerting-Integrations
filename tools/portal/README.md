@@ -49,7 +49,7 @@ registry 是唯一的工具清單，build、首頁與 loader 都讀它。工具�
 
 ## 除錯已出貨的版本
 
-出貨的檔案不含 source map（v2.9.0 以前的版本例外，本來就帶 `.map`）。切到那個版本的 tag 後執行：
+出貨的檔案不含 source map（v2.9.0 與更早的版本例外：本來就帶 `.map`，也沒有下面的旗標）。切到那個版本的 tag 後執行：
 
 ```bash
 cd tools/portal && npm ci && node build.mjs --sourcemap

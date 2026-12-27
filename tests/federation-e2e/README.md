@@ -10,7 +10,7 @@ make federation-e2e
 
 Needs docker and helm. The runner renders the real chart configs with `helm template`, generates a throwaway keypair, brings each stack up, runs pytest, and tears down. It is its own CI job, not part of `make test`.
 
-Exit codes: `0` every scenario passed; `2` a stack's images could not be pulled after three attempts, so none of its scenarios ran — re-run it; anything else is pytest's exit code.
+Exit codes of the runner, `scripts/ops/federation_e2e_run.sh` (`make` turns every failure into 2, so read the code it prints as `Error N`): `0` every scenario passed; `2` a stack's images could not be pulled after three attempts, so none of its scenarios ran — re-run it; anything else is pytest's exit code.
 
 ## The two stacks
 

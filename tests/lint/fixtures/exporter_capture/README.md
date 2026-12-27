@@ -20,7 +20,9 @@
 scripts/ops/exporter_capture_runtime.sh <pack>
 ```
 
-它與 CI 走同一條路徑。從抓取結果只留 rule pack 會讀的指標、辨識狀態的指標與 `*_build_info`，**留下的行不要改**。
+它與 CI 走同一條路徑，但結束時會刪掉抓取結果。要留下來，先把腳本 `cleanup` 裡的 `rm -rf "$WORK" || true` 暫時改成 `echo "$WORK"`，它會印出存放的目錄。
+
+從抓取結果只留 rule pack 會讀的指標、辨識狀態的指標與 `*_build_info`，**留下的行不要改**。
 
 ## 來源
 

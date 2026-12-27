@@ -38,7 +38,7 @@ docker run --rm --network=host \
 - **結束碼**：`0` 沒問題，`1` 檢查發現問題，`2` 用法或環境錯誤、沒有得到結論。少數命令另有其他碼，見 [CLI 參考](../../docs/cli-reference.md)。
 - ⛔ **v2.9.0 映像的 `tenant-verify` 相反**：`2` 是不一致，`1` 是用法錯誤。 <!-- image-caveat: v2.9.0 -->
 
-只需要 `guard` 與 `parser`、又不想跑容器時，可以[下載單一執行檔](../../docs/migration-toolkit-installation.md)；其他命令只在映像裡。
+只需要 `guard` 與 `parser`、又不想跑容器時，可以[下載單一執行檔](../../docs/migration-toolkit-installation.md)；其他命令沒有單一執行檔，不用容器時從 repo 執行 `python3 components/da-tools/app/entrypoint.py <命令>`。
 
 ## 命令
 

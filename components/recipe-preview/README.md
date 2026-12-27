@@ -15,13 +15,13 @@
 ## 它回答什麼、不回答什麼
 
 - **支援** `threshold`（`>`、`>=`、`<`、`<=`、`==`）與 `absence`。其他類型回 `supported: false`。
-- **只判斷閾值邏輯**：輸入是固定的合成數值。它不看真實資料，也不模擬 Alertmanager 的靜默與路由，所以「會觸發」不等於「會收到通知」。
+- **輸入是合成的**：`threshold` 用 `scenario.value` 當固定數值；`absence` 不看這個值，一律模擬指標不存在。它不看真實資料，也不模擬 Alertmanager 的靜默與路由，所以「會觸發」不等於「會收到通知」。
 
 ## 端點
 
 | 方法與路徑 | 說明 |
 |---|---|
-| `POST /v1/preview` | 輸入 `{recipe, tenant, scenario, deadline_ms}`，回 `{alertname, supported, states, warnings}`；`states` 的值是 `firing`、`inactive` 或 `error` |
+| `POST /v1/preview` | 輸入 `{recipe, tenant, scenario, deadline_ms}`，回 `{alertname, supported, states, warnings}`。`states` 是物件陣列，每項的 `state` 是 `firing`、`inactive` 或 `error`；不支援或無法評估時是空的 |
 | `GET /v1/status` | 回 `promtool` 版本與映像的 git SHA |
 
 ```json
