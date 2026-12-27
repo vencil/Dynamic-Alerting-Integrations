@@ -46,5 +46,5 @@ lang: zh
 
 1. 快速判斷適配 → [決策矩陣](decision-matrix.md)
 2. 看實證數字 → [性能基準](../benchmarks.md)
-3. 1 分鐘試跑（免 Kubernetes）→ [在本機試用](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md)
+3. 在筆電上試跑（只需 Docker，免 Kubernetes）→ [在本機試用](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md)
 4. 交給技術團隊評估 → [Platform Engineer 入門](for-platform-engineers.md)

@@ -8,7 +8,7 @@ Dropped from _extended:
 test methods that were duplicates of base (test_card_found / test_card_missing /
 test_audience_mismatch / test_key_present / test_key_missing / test_valid_related /
 test_missing_jsx_file / test_unknown_related_key (related itself is gone, #4449) / test_link_found / test_link_missing /
-test_no_appears_in / test_valid_flow / test_flow_unknown_tool / test_no_flows_file)
+test_valid_flow / test_flow_unknown_tool / test_no_flows_file)
 plus TestParseRegistryExtended entirely (both methods were dups of base
 TestParseRegistry).
 """
@@ -82,12 +82,12 @@ class TestParseRegistry:
             tools:
               - key: my-tool
                 file: interactive/tools/my.jsx
-                appears_in:
+                related_docs:
                   - docs/getting-started/for-tenants.md
                   - docs/scenarios/scaling.md
         """), encoding="utf-8")
         tools = ltc.parse_registry(str(reg))
-        assert tools[0]["appears_in"] == [
+        assert tools[0]["related_docs"] == [
             "docs/getting-started/for-tenants.md",
             "docs/scenarios/scaling.md",
         ]
@@ -218,55 +218,6 @@ def test_the_real_registry_and_portal_carry_no_related() -> None:
     ltc.check_registry_related(ltc.load_text(ltc.REGISTRY_PATH), errors)
     ltc.check_jsx_frontmatter(tools, errors, warnings)
     assert errors == [], errors
-
-
-# ---------------------------------------------------------------------------
-# check_appears_in
-# ---------------------------------------------------------------------------
-class TestCheckAppearsIn:
-    def test_link_found(self, project_root):
-        tmp_path = project_root
-        md_dir = tmp_path / "docs"
-        md_dir.mkdir()
-        (md_dir / "guide.md").write_text(
-            "Use [Planner](interactive/tools/planner.jsx)", encoding="utf-8"
-        )
-        tools = [{"key": "planner", "file": "tools/portal/src/interactive/tools/planner.jsx",
-                  "appears_in": ["docs/guide.md"]}]
-        errors, warnings = [], []
-        ltc.check_appears_in(tools, errors, warnings)
-        assert len(errors) == 0
-
-    def test_link_missing(self, project_root):
-        tmp_path = project_root
-        md_dir = tmp_path / "docs"
-        md_dir.mkdir()
-        (md_dir / "guide.md").write_text("No links here.", encoding="utf-8")
-        tools = [{"key": "planner", "file": "tools/portal/src/interactive/tools/planner.jsx",
-                  "appears_in": ["docs/guide.md"]}]
-        errors, warnings = [], []
-        ltc.check_appears_in(tools, errors, warnings)
-        assert len(errors) == 1
-        assert "no link found" in errors[0]
-
-    def test_no_appears_in(self):
-        tools = [{"key": "solo", "file": "tools/portal/src/interactive/tools/solo.jsx"}]
-        errors, warnings = [], []
-        ltc.check_appears_in(tools, errors, warnings)
-        assert len(errors) == 0
-
-    # ── unique edge case (merged from _extended) ────────────────────────
-
-    def test_nonexistent_md(self, project_root):
-        tmp_path = project_root
-        tools = [{"key": "tool-a",
-                  "file": "tools/portal/src/interactive/tools/tool-a.jsx",
-                  "appears_in": ["docs/nonexistent.md"]}]
-        errors = []
-        warnings = []
-        ltc.check_appears_in(tools, errors, warnings)
-        assert len(errors) == 1
-        assert "non-existent" in errors[0]
 
 
 # ---------------------------------------------------------------------------
@@ -646,7 +597,7 @@ def test_main_runs_the_registry_related_check(tmp_path, monkeypatch, capsys) -> 
     monkeypatch.setattr(ltc, "REGISTRY_PATH", registry)
     for name in ("check_hub_flow_section",
                  "check_loader_flow_infrastructure", "check_jsx_frontmatter",
-                 "check_appears_in", "check_flow_components",
+                 "check_flow_components",
                  "check_markdown_tool_links"):
         monkeypatch.setattr(ltc, name, lambda *a, **k: None)
     monkeypatch.setattr("sys.argv", ["lint_tool_consistency.py"])
@@ -668,7 +619,7 @@ def test_json_mode_writes_nothing_but_the_report(tmp_path, monkeypatch, capsys,
     monkeypatch.setattr(ltc, "REGISTRY_PATH", registry)
     for name in ("check_hub_flow_section",
                  "check_loader_flow_infrastructure", "check_jsx_frontmatter",
-                 "check_appears_in", "check_flow_components",
+                 "check_flow_components",
                  "check_markdown_tool_links"):
         monkeypatch.setattr(ltc, name, lambda *a, **k: None)
     argv = ["lint_tool_consistency.py", "--json"] + (["--fix-hint"] if fix_hint else [])

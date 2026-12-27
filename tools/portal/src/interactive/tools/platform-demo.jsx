@@ -8,6 +8,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { ChevronRight, Play, RotateCcw, Zap } from 'lucide-react';
 import { DEMO_TRANSCRIPTS } from './platform-demo/fixtures/transcripts.js';
 import { CHARS_PER_TICK, transcriptChars, runDurationMs } from './platform-demo/utils/typing.js';
+import { REPO_BASE } from './_common/data/repo-links.js';
 
 const t = window.__t || ((zh, en) => en);
 
@@ -394,22 +395,22 @@ export default function PlatformDemo() {
                   <p className="font-semibold text-green-900">{t('後續步驟:', 'Next Steps:')}</p>
                   <ul className="list-disc list-inside text-green-800 text-sm space-y-1">
                     <li>
-                      <a href="/docs/getting-started/for-platform-engineers.md" className="underline hover:text-green-700">
+                      <a href={`${REPO_BASE}/${t('docs/getting-started/for-platform-engineers.md', 'docs/getting-started/for-platform-engineers.en.md')}`} target="_blank" rel="noopener noreferrer" className="underline hover:text-green-700">
                         {t('部署到您的 Kubernetes 叢集', 'Deploy to your Kubernetes cluster')}
                       </a>
                     </li>
                     <li>
-                      <a href="/docs/cli-reference.md" className="underline hover:text-green-700">
+                      <a href={`${REPO_BASE}/${t('docs/cli-reference.md', 'docs/cli-reference.en.md')}`} target="_blank" rel="noopener noreferrer" className="underline hover:text-green-700">
                         {t('探索完整的 CLI 參考', 'Explore the full CLI reference')}
                       </a>
                     </li>
                     <li>
-                      <a href="/docs/scenarios/" className="underline hover:text-green-700">
-                        {t('嘗試互動式場景', 'Try interactive scenarios')}
+                      <a href={`${REPO_BASE}/try-local/README.md`} target="_blank" rel="noopener noreferrer" className="underline hover:text-green-700">
+                        {t('在本機跑起整套平台', 'Run the whole platform on your machine')}
                       </a>
                     </li>
                     <li>
-                      <a href="/docs/architecture-and-design.md" className="underline hover:text-green-700">
+                      <a href={`${REPO_BASE}/${t('docs/architecture-and-design.md', 'docs/architecture-and-design.en.md')}`} target="_blank" rel="noopener noreferrer" className="underline hover:text-green-700">
                         {t('了解架構', 'Understand the architecture')}
                       </a>
                     </li>

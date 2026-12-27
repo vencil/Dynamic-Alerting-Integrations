@@ -9,9 +9,10 @@ purpose: |
   it links to is a file in the repo.
 ---
 
+import { REPO_BASE } from '../../_common/data/repo-links.js';
+
 const t = window.__t || ((zh, en) => en);
 
-const REPO_BASE = 'https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main';
 const GUIDE = { zh: 'docs/scenarios/tenant-lifecycle.md', en: 'docs/scenarios/tenant-lifecycle.en.md' };
 
 const hintStyle = {

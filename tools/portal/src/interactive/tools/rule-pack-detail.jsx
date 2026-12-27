@@ -6,6 +6,7 @@ lang: en
 
 import React, { useState } from 'react';
 import { RULE_PACK_DATA, PACK_ORDER, CATEGORY_LABELS } from './_common/data/rule-packs.js';
+import { REPO_BASE } from './_common/data/repo-links.js';
 
 const t = window.__t || ((zh, en) => en);
 
@@ -15,7 +16,6 @@ const t = window.__t || ((zh, en) => en);
 // number here comes from the generated platform data (RULE_PACK_DATA); the
 // rules themselves are read where they are generated: ALERT-REFERENCE (every
 // alert, with its trigger and suggested action) and the pack's own YAML.
-const REPO_BASE = 'https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main';
 
 const PACK_KEYS = [
   ...PACK_ORDER.filter(key => RULE_PACK_DATA[key]),

@@ -34,7 +34,6 @@ def _tool(key, audience=("tenant",), phase="configure", **over):
         "tags": {"en": ["yaml"], "zh": ["YAML"]},
         "desc": {"en": "does it", "zh": "做它"},
         "journey_phase": phase,
-        "appears_in": [],
     }
     tool.update(over)
     return tool
