@@ -10,7 +10,7 @@ lang: zh
 
 > **Language / 語言：** **中文 (Current)** | [English](./migration-toolkit-installation.en.md)
 
-給要把工具裝進自己環境、或要驗證檔案來源的平台工程師。每個 [`tools/v*` Release](https://github.com/vencil/Dynamic-Alerting-Integrations/releases) 都提供下面三種形式：
+給要把工具裝進自己環境、或要驗證檔案來源的平台工程師。每個 [Release](https://github.com/vencil/Dynamic-Alerting-Integrations/releases) 都提供下面三種形式。v2.9.0 及更早的檔案掛在 `tools/v2.9.0` 這類 tag 底下，下面的 `TAG` 要改成那樣寫：
 
 | 你的環境 | 用哪種 | 裡面有什麼 |
 |---|---|---|
@@ -55,7 +55,7 @@ docker run --rm \
 
 ```bash
 # 下載 + 驗 hash + 解壓 + 放 PATH
-TAG=tools/v0.0.0-dev    # 版號在發版時蓋上；可換成你要安裝的實際 release tag
+TAG=v0.0.0-dev    # 版號在發版時蓋上；可換成你要安裝的實際 release tag
 OS=linux            # or darwin, windows
 ARCH=amd64          # or arm64
 URL=https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/${TAG}
@@ -74,7 +74,7 @@ da-guard --version    # 應印出 da-guard v0.0.0-dev
 ### 安裝範例（Windows）
 
 ```powershell
-$TAG = "tools/v0.0.0-dev"    # Filled in at release time; replace with the tag you want
+$TAG = "v0.0.0-dev"    # Filled in at release time; replace with the tag you want
 $Url = "https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/$TAG"
 
 $File = "da-guard-windows-amd64.zip"
@@ -98,8 +98,8 @@ Expand-Archive -Path $File -DestinationPath .
 匯出的映像只有 amd64。
 
 ```bash
-TAG=tools/v0.0.0-dev    # 版號在發版時蓋上；可換成你要安裝的實際 release tag
-VER=${TAG#tools/v}
+TAG=v0.0.0-dev    # 版號在發版時蓋上；可換成你要安裝的實際 release tag
+VER=${TAG##*v}
 
 # 1.–2. 下載 image tar，驗簽章與 hash（腳本的取得方式見下方 Signature Verification）
 ./verify_release.sh --tag "$TAG" --artefact "da-tools-image-v${VER}.tar.gz" --download-dir "da-tools-v${VER}"
@@ -127,12 +127,13 @@ docker push "internal-registry.corp/da-tools:v${VER}"
 |---|---|
 | `SHA256SUMS` | Release 上其他每個檔的 hash：binary archive、air-gapped image tar、SBOM |
 | `SHA256SUMS.sigstore.json` | `SHA256SUMS` 的簽章，見下一節 |
+| `release.json` | 這一版的版號、commit，與每個映像、chart 的 digest |
 
 `tools/v2.9.0` 及更早的 `SHA256SUMS` 只列 binary；image tar 的 hash 在 `da-tools-image-v<X.Y.Z>.tar.gz.sha256`。
 
 ## Signature Verification
 
-每個 `tools/v*` Release 都附 **cosign keyless 簽章**（[sigstore](https://www.sigstore.dev/)）與 **SBOM**（SPDX、CycloneDX 兩種格式）。簽章證明檔案是我方 GitHub Actions release workflow 在那個 tag 產出的，不只是「沒被改過」。
+每個 Release 都附 **cosign keyless 簽章**（[sigstore](https://www.sigstore.dev/)）與 **SBOM**（SPDX、CycloneDX 兩種格式）。簽章證明檔案是我方 GitHub Actions release workflow 在 main 上產出的，不只是「沒被改過」。
 
 簽章只有一份：簽的是 `SHA256SUMS`，而它列出 Release 上其他每個檔的 hash。Docker image 另外簽在 registry 上。
 
@@ -145,7 +146,7 @@ curl -fsSLo verify_release.sh \
     https://raw.githubusercontent.com/vencil/Dynamic-Alerting-Integrations/main/scripts/tools/dx/verify_release.sh
 chmod +x verify_release.sh
 
-TAG=tools/v0.0.0-dev; VER=${TAG#tools/v}
+TAG=v0.0.0-dev; VER=${TAG##*v}
 
 # 單一 binary archive
 ./verify_release.sh --tag "$TAG" --artefact da-parser-linux-amd64.tar.gz
@@ -157,28 +158,31 @@ TAG=tools/v0.0.0-dev; VER=${TAG#tools/v}
 ./verify_release.sh --tag "$TAG" --artefact "da-tools-image-v${VER}.cyclonedx.json"
 ```
 
-腳本下載檔案，驗 `SHA256SUMS` 的簽章（簽章身分須為我方 release.yaml 在該 tag 的執行），再比對檔案的 hash。`tools/v2.9.0` 及更早是每個檔各自一組 `.sig` + `.cert`，同一個指令也能驗。
+腳本下載檔案，驗 `SHA256SUMS` 的簽章（簽章身分須為我方 release.yaml 在 main 上的執行），比對檔案的 hash，再確認已簽章的 `release.json` 寫的就是這個 tag。最後一步不能省：每一版的簽章身分都相同，少了它，舊版的檔案也會通過。`tools/v2.9.0` 及更早是每個檔各自一組 `.sig` + `.cert`，同一個指令也能驗。
 
 ### Manual verification（適合 CI，不依賴附的腳本）
 
 **下載的檔案**：
 
 ```bash
-TAG=tools/v<X.Y.Z>
+TAG=v<X.Y.Z>
 ARTEFACT=da-parser-linux-amd64.tar.gz
 URL=https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/$TAG
 
-for f in "$ARTEFACT" SHA256SUMS SHA256SUMS.sigstore.json; do curl -fsSLO "$URL/$f"; done
+for f in "$ARTEFACT" release.json SHA256SUMS SHA256SUMS.sigstore.json; do curl -fsSLO "$URL/$f"; done
 
-# 簽章身分是我方 release workflow + tag；任一參數對不上 = 不是這個 release 簽的。
-# 簽章通過才比對檔案；任一步失敗，或清單沒列這個檔，結束碼都是非零
+# 簽章身分是我方 release workflow；對不上 = 不是我方簽的。
+# 簽章通過才比對檔案與 release.json，再確認 release.json 寫的是這個 tag
+# （簽章身分不含版號）。任一步失敗，或清單沒列這個檔，結束碼都是非零
 cosign verify-blob \
     --certificate-identity \
-        "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/tags/$TAG" \
+        "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/heads/main" \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     --bundle SHA256SUMS.sigstore.json \
     SHA256SUMS && \
-awk -v f="$ARTEFACT" '$2 == f' SHA256SUMS | sha256sum --check -
+awk -v f="$ARTEFACT" '$2 == f || $2 == "release.json"' SHA256SUMS > want.txt && \
+[ "$(wc -l < want.txt)" -eq 2 ] && sha256sum --check want.txt && \
+grep -qF "\"version\": \"${TAG#v}\"" release.json
 ```
 
 `tools/v2.9.0` 及更早沒有 `SHA256SUMS.sigstore.json`，改下載該檔自己的 `.sig` 與 `.cert`：
@@ -195,12 +199,11 @@ cosign verify-blob \
 **Docker image**：
 
 ```bash
-TAG=tools/v<X.Y.Z>
-IMG=ghcr.io/vencil/da-tools:v<X.Y.Z>  # tag 部分對應 tools/v<X.Y.Z> → v<X.Y.Z>
+IMG=ghcr.io/vencil/da-tools@sha256:<digest>   # digest 抄自驗過的 release.json
 
 cosign verify \
     --certificate-identity \
-        "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/tags/$TAG" \
+        "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/heads/main" \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     "$IMG"
 ```
@@ -224,14 +227,16 @@ cosign verify \
 # 能聯外的機器（這一步需要 cosign v3）
 cosign trusted-root create --with-default-services --out trusted_root.json
 
-# air-gapped 環境（TAG 為該 Release 的 tag，ARTEFACT 為要驗的檔名）
+# air-gapped 環境（TAG 為該 Release 的 tag，ARTEFACT 為要驗的檔名；release.json 也要帶進去）
 cosign verify-blob --trusted-root trusted_root.json \
     --certificate-identity \
-        "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/tags/$TAG" \
+        "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/heads/main" \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     --bundle SHA256SUMS.sigstore.json \
     SHA256SUMS && \
-awk -v f="$ARTEFACT" '$2 == f' SHA256SUMS | sha256sum --check -
+awk -v f="$ARTEFACT" '$2 == f || $2 == "release.json"' SHA256SUMS > want.txt && \
+[ "$(wc -l < want.txt)" -eq 2 ] && sha256sum --check want.txt && \
+grep -qF "\"version\": \"${TAG#v}\"" release.json
 ```
 
 信任根會隨 sigstore 換金鑰而更新，每次匯入新 Release 時重新產一份。

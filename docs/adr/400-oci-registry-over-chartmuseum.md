@@ -46,31 +46,19 @@ Helm 3.8 起原生支援 OCI：chart 可以直接推進容器映像倉庫，以 
 
 ### 範例
 
-發佈端是 `release.yaml`：推一個 `exporter/v<版本>` tag，它把 tag 去掉前綴當成版本，打包 chart，先推映像（tag 是 `v<版本>`），再把 chart 推到同一個倉庫的 `charts/` 底下（版本是 `<版本>`，不帶 `v`）。推 chart 前會先查倉庫：同版本不存在才 `helm push`，已存在且內容相同就不推，內容不同則失敗，已發佈的版本不會被覆蓋。da-portal 與 tenant-api 的 chart 走同樣的步驟。
+發佈端是 `release.yaml`（流程見 [ADR-505](505-releases-are-published-from-main-behind-one-approval.md)）：它先打包 chart，再由 `release_publish.py` 推映像（tag 是 `v<版本>`）與 chart（放在同一個倉庫的 `charts/` 底下，版本是 `<版本>`，不帶 `v`）。推之前先查倉庫：同版本不存在才推，已存在且內容相同就不推，內容不同則失敗，已發佈的版本不會被覆蓋。
 
 ```yaml {.quote src=".github/workflows/release.yaml"}
 env:
   REGISTRY: ghcr.io
   IMAGE_OWNER: vencil
 # ...
-      - name: Extract version from tag
-        id: version
-        run: echo "VERSION=${GITHUB_REF_NAME#exporter/v}" >> "$GITHUB_OUTPUT"
-# ...
-      - name: Package Helm chart
+      - name: Package Helm charts
         run: |
-          mkdir -p .build
-          helm package helm/threshold-exporter -d .build/
-# ...
-      - name: Publish image (#3848)
-        id: image_publish
-        env:
-          IMG: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/threshold-exporter
-# ...
-      - name: Publish Helm chart (#3848)
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          CHARTS: oci://${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/charts
+          mkdir -p .build/charts
+          helm package helm/threshold-exporter -d .build/charts
+          helm package helm/da-portal -d .build/charts
+          helm package helm/tenant-api -d .build/charts
 # ...
 ```
 

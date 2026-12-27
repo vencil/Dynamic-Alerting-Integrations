@@ -544,7 +544,7 @@ const t = window.__t || ((zh, en) => en);
 | L0 | GitHub push protection（repo 設定） |
 | L1 | pre-commit `secrets-scan-staged`（本地，可被 `--no-verify` 繞過） |
 | L2 | CI `secret-scan.yml`（一定會跑） |
-| L3 | 發版時驗 image digest（`scripts/ops/verify_release_digest.sh`） |
+| L3 | 發版時簽章映像與 chart 的 digest（`scripts/tools/dx/release_publish.py`） |
 
 ⛔ **L2 紅燈不會擋下合併**：它是 advisory，不是必要檢查（見 [`required-checks.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.github/required-checks.yaml)）。看到紅燈就照第 2 點處理，不要等機制替你擋。
 

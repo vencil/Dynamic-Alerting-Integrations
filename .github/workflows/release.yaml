@@ -1,701 +1,226 @@
-# release.yaml — 發布線清單以本檔 `on.push.tags` 為單一來源；平台 tag `v*` 只作
-# GitHub Release 錨點、不觸發 build。tools/v* 同時建 da-tools 與 recipe-preview（#1040）。
-# ⛔ 宣告 ≠ 已發布（#1352）：哪個 tools tag 建了 recipe-preview，由
-# scripts/tools/lint/check_image_pin_capability.py 解析該 tag 的本檔判定。
-# 前置：Workflow permissions 設 Read and write，或設 GHCR_TOKEN secret。
+# release.yaml — 發布的唯一流程（ADR-505）。在 main 上手動觸發；每週自動演練一次，
+# 演練做到「裝得起來」為止，什麼都不發布。怎麼發版：docs/internal/github-release-playbook.md。
 #
-# ⛔ 先掃再發布（#1278）：build 只推候選 tag `:candidate-<run_id>-<run_attempt>`；
-# release_publish.py image 先確認版號不可變，再對候選 index 每個平台的 digest 跑
-# Trivy（#3898），全過才簽章、把正式 tag 指到同一個 digest；SBOM、helm push、
-# GitHub Release 都在其後。掃描設定不能從本檔調整（toolchain/trivy.env、
-# SCAN_FILTER、各映像自己的 .trivyignore.yaml）。守衛：tests/dx/test_release_publish.py、
-# tests/ops/test_release_scan_before_publish.py；da-tools 發布前另實跑映像
-# （tests/ops/test_release_da_tools_smoke.py）。候選 tag 不清理，理由見
-# docs/internal/github-release-playbook.md §Release-gate 陷阱。
+#   plan ─ build（5 個映像：建置、每個平台掃描）┬ charts（釘 digest、打包）─ install（kind 實裝）┐
+#                                              └ assets（CLI、SBOM、離線映像）──────────────────┴ publish ─ announce
 #
-# ⛔ 已發布的版號不可變（#3848）：寫 registry 與 Release 的唯一入口是
-# scripts/tools/dx/release_publish.py（image / chart / assets），檢查在發布動作裡面。
-# 同一 commit 已發布就什麼都不寫，內容不同就失敗；只有 404 算第一次發布，其餘
-# 錯誤 rc 2。其他步驟不得出現發布指令、每個 build 寫 revision label、同 tag 不並行
-# ——tests/ops/test_release_immutable_wiring.py。
+# ⛔ publish 以前的 job 只寫得出 `candidate-…` tag；正式的 tag、chart、GitHub Release 與
+# 簽章只有 publish 能寫，而它在 `release` environment 裡，要 owner 核准才開始。寫入一律經
+# scripts/tools/dx/release_publish.py，守衛是 tests/ops/test_release_workflow.py。
+# 版號由程式算（release_plan.py），git tag 由發布 Release 時建立：不要自己推 tag。
 
 name: Release
 
 on:
-  push:
-    tags:
-      - "exporter/v*"
-      - "tools/v*"
-      - "portal/v*"
-      - "tenant-api/v*"
+  workflow_dispatch:
+    inputs:
+      rehearsal:
+        description: "演練：建置、掃描、實裝都做，不發布 / Rehearse: do everything but publish"
+        type: boolean
+        default: false
+  schedule:
+    # Weekly rehearsal; off the hour to avoid the top-of-hour queue.
+    - cron: '23 19 * * 6'
 
 env:
   REGISTRY: ghcr.io
   IMAGE_OWNER: vencil
 
-# #3756 ③c (zizmor excessive-permissions): read-only here; each job that
-# pushes to GHCR is granted `packages: write` itself.
 permissions:
   contents: read
 
-# #3848: two runs for one tag (a re-run while the first is still going) would
-# both find the version absent and both publish. Queued, never cancelled: a
-# cancelled release stops half way.
+# One at a time: two releases would compute the same number. Never cancelled.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
-  # Job 1: threshold-exporter image + Helm chart
-  release-exporter:
+  plan:
+    name: Plan
     runs-on: ubuntu-24.04
-    # Release family: a fixed 60 — a retried release costs more than idle minutes.
-    timeout-minutes: 60
-    if: startsWith(github.ref, 'refs/tags/exporter/')
+    timeout-minutes: 20
     permissions:
       contents: read
-      packages: write
+      actions: read   # the `release` environment's protection rules
+      checks: read
+      packages: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      rehearsal: ${{ steps.mode.outputs.rehearsal }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Extract version from tag
-        id: version
-        run: echo "VERSION=${GITHUB_REF_NAME#exporter/v}" >> "$GITHUB_OUTPUT"
-
-      - name: Verify Chart.yaml version matches tag
-        run: |
-          CHART_VER=$(grep '^version:' helm/threshold-exporter/Chart.yaml | awk '{print $2}')
-          if [ "$CHART_VER" != "${{ steps.version.outputs.VERSION }}" ]; then
-            echo "ERROR: Chart.yaml version ($CHART_VER) != tag (${{ steps.version.outputs.VERSION }})"
-            echo "Run: make bump-docs EXPORTER=${{ steps.version.outputs.VERSION }}"
-            exit 1
-          fi
-
-      - name: Log in to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
 
-      # --- Docker image (multi-arch: amd64 + arm64, #463) ---
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      # #1278: push ONLY a candidate tag. The formal `:v<version>` / `:latest`
-      # tags appear later, by promotion of this step's digest, and only if the
-      # scan of every platform in it passes (inside release_publish.py image).
-      - name: Build and push threshold-exporter candidate image
-        id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          # Repo root: the builder runs scripts/ops/go_build.sh (#3425); the
-          # Dockerfile.dockerignore narrows the context.
-          context: .
-          file: components/threshold-exporter/app/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          # #3848: read back before a re-run may skip promotion.
-          labels: |
-            org.opencontainers.image.revision=${{ github.sha }}
-          tags: |
-            ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/threshold-exporter:candidate-${{ github.run_id }}-${{ github.run_attempt }}
-
-      - name: Verify multi-arch manifest (#463)
-        run: bash scripts/ops/verify_multiarch.sh ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/threshold-exporter@${{ steps.build.outputs.digest }}
-
-      # --- Helm chart: package and verify now (publishes nothing); `helm push`
-      # waits until the image digest passed the scan ---
-      - name: Set up Helm
-        uses: ./.github/actions/install-tool
-        with:
-          tool: helm
-
-      # #4477: every flag the chart passes with its defaults must be registered by
-      # the image it pins (else a default install crash-loops); asked again here so a
-      # tag pushed without `make pre-tag` cannot publish it. Needs tags and Go
-      # (da-crdecode reads the render).
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: components/threshold-exporter/app/go.mod
-          cache: true
-          cache-dependency-path: components/threshold-exporter/app/go.sum
-
-      - name: Verify the pinned image registers every default chart flag
-        run: |
-          git fetch --quiet --tags origin
-          make chart-image-flags
-
-      - name: Package Helm chart
-        run: |
-          mkdir -p .build
-          helm package helm/threshold-exporter -d .build/
-
-      # ⛔ #1755: assert what the .tgz CONTAINS before publishing — the only place a
-      # package-time surprise is visible. check_chart_ship_surface.py asserts this step.
-      - name: Verify packaged chart contents (#1755)
-        run: |
-          python3 -X utf8 scripts/tools/lint/check_chart_package_contents.py \
-            --chart helm/threshold-exporter \
-            --tgz .build/threshold-exporter-${{ steps.version.outputs.VERSION }}.tgz
-
-      # For the per-platform scan inside the publish step (#3898); sha256-pinned, the
-      # publish refuses any other trivy version.
-      - name: Install Trivy (pinned, for the publish step's scan)
-        run: bash scripts/ops/install_tool.sh trivy
-
-      # #3848 fail-fast before the image is published; the chart publish re-checks.
-      - name: Check the chart version is not already published (#3848)
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          CHARTS: oci://${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/charts
-          REGISTRY_USERNAME: ${{ github.actor }}
-          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 -X utf8 scripts/tools/dx/check_release_immutable.py chart --tgz ".build/threshold-exporter-${VERSION}.tgz" --registry "$CHARTS"
-
-      # ⛔ #3848: the ONLY step that writes this image's release tags (inside
-      # release_publish.py, so it cannot be stepped around): promote the SCANNED
-      # digest, `latest` first and the version last, each read back. REGISTRY_* are
-      # used only if the anonymous read is refused.
-      - name: Publish image (#3848)
-        id: image_publish
-        env:
-          IMG: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/threshold-exporter
-          DIGEST: ${{ steps.build.outputs.digest }}
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          REVISION: ${{ github.sha }}
-          REGISTRY_USERNAME: ${{ github.actor }}
-          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        run: >-
-          python3 -X utf8 scripts/tools/dx/release_publish.py image --image "$IMG"
-          --digest "$DIGEST" --revision "$REVISION" --tag "v${VERSION}" --tag latest
-
-      # L3 digest verification (#445 AC iii; docs/internal/secret-leak-remediation-sop.md):
-      # the promoted `:v<version>` is queryable; digest kept for the audit trail.
-      - name: Verify image digest (#445 AC iii)
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash scripts/ops/verify_release_digest.sh threshold-exporter helm/threshold-exporter/Chart.yaml
-
-      # ⛔ #3848: the ONLY step that pushes the chart. Absent → `helm push`; the
-      # same files already published → nothing pushed; different → fail.
-      - name: Publish Helm chart (#3848)
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          CHARTS: oci://${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/charts
-          REGISTRY_USERNAME: ${{ github.actor }}
-          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 -X utf8 scripts/tools/dx/release_publish.py chart --tgz ".build/threshold-exporter-${VERSION}.tgz" --registry "$CHARTS"
-
-  # Job 2: da-tools image + da-guard binaries. Delivery formats (C-11): the
-  # image, cross-compiled da-guard archives + SHA256SUMS, and an air-gapped
-  # `docker save` tar (docs/migration-toolkit-installation.md).
-  release-da-tools:
-    runs-on: ubuntu-24.04
-    # Release family: a fixed 60 — a retried release costs more than idle minutes.
-    timeout-minutes: 60
-    if: startsWith(github.ref, 'refs/tags/tools/')
-    permissions:
-      contents: write   # gh release create / upload
-      packages: write   # ghcr push (inherited)
-      # cosign keyless signing (docs/internal/release-signing-runbook.md §Layer 1).
-      id-token: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Extract version from tag
-        id: version
-        run: echo "VERSION=${GITHUB_REF_NAME#tools/v}" >> "$GITHUB_OUTPUT"
-
-      # Fails a forgotten VERSION bump before anything is pushed.
-      - name: Verify VERSION file matches tag
-        run: |
-          FILE_VER=$(tr -d '[:space:]' < components/da-tools/app/VERSION)
-          if [ "$FILE_VER" != "${{ steps.version.outputs.VERSION }}" ]; then
-            echo "ERROR: components/da-tools/app/VERSION ($FILE_VER) != tag (${{ steps.version.outputs.VERSION }})"
-            echo "Run: make bump-docs TOOLS=${{ steps.version.outputs.VERSION }} && commit before re-tagging"
-            exit 1
-          fi
-
-      # #1425: `da-tools init` pins exporter/v<THRESHOLD_EXPORTER_CHART_VERSION>;
-      # that tag must exist (exporter/v* is pushed first) and match the tree's chart.
-      - name: Verify init's pinned chart is the chart in the tree
-        run: |
-          git fetch --quiet --tags --unshallow origin || git fetch --quiet --tags origin
-          python3 scripts/tools/lint/check_init_chart_pin_published.py --require-tag
-
-      - name: Log in to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      # For build.sh's bundled da-guard and the cross-compile below.
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: components/threshold-exporter/app/go.mod
-          cache: true
-          cache-dependency-path: components/threshold-exporter/app/go.sum
-
-      # cosign signs the image and SHA256SUMS; syft writes the SBOM. Pins:
-      # toolchain/cosign.env, toolchain/syft.env.
-      - name: Install cosign
-        run: bash scripts/ops/install_tool.sh cosign
-
-      # Before anything is pushed: signing works only in a tag run, and a pushed
-      # version cannot be redone.
-      - name: Check that signing works
-        run: python3 -X utf8 scripts/tools/dx/release_publish.py signing-check
-
-      - name: Install syft
-        run: bash scripts/ops/install_tool.sh syft
-
-      - name: Assemble da-tools build context
-        run: |
-          cd components/da-tools/app
-          bash build.sh --assemble-only
-
-      # Multi-arch (#463): build.sh above cross-compiled the bundled binaries
-      # per-arch (da-guard.amd64/.arm64 …); the Dockerfile COPYs by TARGETARCH.
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      # #1278: candidate tag only — see release-exporter for the flow.
-      - name: Build and push da-tools candidate image
-        id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: components/da-tools/app
-          platforms: linux/amd64,linux/arm64
-          push: true
-          # #3848: read back before a re-run may skip promotion.
-          labels: |
-            org.opencontainers.image.revision=${{ github.sha }}
-          tags: |
-            ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/da-tools:candidate-${{ github.run_id }}-${{ github.run_attempt }}
-
-      - name: Verify multi-arch manifest (#463)
-        run: bash scripts/ops/verify_multiarch.sh ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/da-tools@${{ steps.build.outputs.digest }}
-
-      # For the publish step's scan (#3898; see release-exporter).
-      - name: Install Trivy (pinned, for the publish step's scan)
-        run: bash scripts/ops/install_tool.sh trivy
-
-      # #3258: EXECUTE the candidate (amd64, same digest) before it is signed or
-      # promoted; nothing else in the release runs it.
-      # tests/ops/test_release_da_tools_smoke.py pins this step's place.
-      - name: Smoke-test candidate image (#3258)
-        env:
-          IMG: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/da-tools
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: |
-          set -euo pipefail
-          [[ "$DIGEST" == sha256:* ]] || { echo "::error::build step produced no digest ('$DIGEST')"; exit 1; }
-          bash scripts/ops/smoke_da_tools_image.sh "${IMG}@${DIGEST}"
-
-      # ⛔ #3848: the ONLY step that writes this image's release tags (see
-      # release-exporter). Signs the scanned digest before any tag is written, so a
-      # formal tag never exists unsigned.
-      - name: Publish image (#3848)
-        id: image_publish
-        env:
-          IMG: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/da-tools
-          DIGEST: ${{ steps.build.outputs.digest }}
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          REVISION: ${{ github.sha }}
-          REGISTRY_USERNAME: ${{ github.actor }}
-          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        run: >-
-          python3 -X utf8 scripts/tools/dx/release_publish.py image --image "$IMG"
-          --digest "$DIGEST" --revision "$REVISION" --tag "v${VERSION}" --tag latest --sign
-
-      # L3 digest verification (#445 AC iii): the image at v${VERSION}
-      # (components/da-tools/app/VERSION) is queryable.
-      - name: Verify image digest (#445 AC iii)
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash scripts/ops/verify_release_digest.sh da-tools
-
-      # SPDX and CycloneDX, from the digest the release tag names (#1278, #3848),
-      # never this run's rebuild.
-      - name: Generate SBOM for Docker image
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          IMG: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/da-tools
-          DIGEST: ${{ steps.image_publish.outputs.digest }}
-        run: |
-          set -euo pipefail
-          [[ "$DIGEST" == sha256:* ]] || { echo "::error::no release digest ('$DIGEST')"; exit 1; }
-          mkdir -p "$RUNNER_TEMP/sbom"
-          syft "${IMG}@${DIGEST}" -o spdx-json="$RUNNER_TEMP/sbom/da-tools-image-v${VERSION}.spdx.json"
-          syft "${IMG}@${DIGEST}" -o cyclonedx-json="$RUNNER_TEMP/sbom/da-tools-image-v${VERSION}.cyclonedx.json"
-          ls -la "$RUNNER_TEMP/sbom/"
-
-      # --- C-11 extras: cross-compiled binaries, air-gapped tar, Release assets ---
-
-      - name: Cross-compile da-guard + da-parser binaries (6 OS/ARCH each)
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/da-guard-bin"
-          # The released Go CLIs (`released` in
-          # components/da-tools/app/go-binaries.txt, the one list, which also
-          # names each one's module and package) use the same matrix + ldflags. The build flags are
-          # scripts/ops/go_build.sh's (#3425), as the da-tools image's.
-          ROWS="$(sh scripts/ops/da_tools_go_binaries.sh --rows)"
-          while read -r BIN MODULE PACKAGE _STAMP RELEASED; do
-            [ "$RELEASED" = yes ] || continue
-            for OS in linux darwin windows; do
-              for ARCH in amd64 arm64; do
-                EXT=""
-                [ "$OS" = "windows" ] && EXT=".exe"
-                OUT="$RUNNER_TEMP/da-guard-bin/${BIN}-${OS}-${ARCH}${EXT}"
-                echo "▸ Building ${BIN} $OS/$ARCH..."
-                sh scripts/ops/go_build.sh -X "main.Version=v${VERSION}" \
-                    --goos "$OS" --goarch "$ARCH" \
-                    "$MODULE" "$PACKAGE" "$OUT" </dev/null
-              done
-            done
-          done <<< "$ROWS"
-          ls -la "$RUNNER_TEMP/da-guard-bin/"
-
-      - name: Package binaries (tarball / zip)
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/da-guard-bin"
-          # Linux + macOS: tar.gz. Windows: zip (Windows users
-          # commonly lack tar/gzip; zip is universal). The raw files of
-          # every released binary (go-binaries.txt) are listed before any
-          # archive is made, so no glob below matches an archive.
-          RELEASED="$(sh "$GITHUB_WORKSPACE/scripts/ops/da_tools_go_binaries.sh" --released)"
-          RAW=()
-          for BIN in $RELEASED; do
-            RAW+=("$BIN"-linux-* "$BIN"-darwin-* "$BIN"-windows-*)
-          done
-          for f in "${RAW[@]}"; do
-            case "$f" in
-              *-windows-*) zip -q "${f%.exe}.zip" "$f" ;;
-              *) tar czf "${f}.tar.gz" "$f" ;;
-            esac
-          done
-          echo "--- Archive listing ---"
-          ls -la
-
-      - name: Save image as gzipped tar (air-gapped customers)
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          DIGEST: ${{ steps.image_publish.outputs.digest }}
-        run: |
-          set -euo pipefail
-          [[ "$DIGEST" == sha256:* ]] || { echo "::error::no release digest ('$DIGEST')"; exit 1; }
-          REPO="${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/da-tools"
-          IMG="${REPO}:v${VERSION}"
-          OUT="$RUNNER_TEMP/da-tools-image-v${VERSION}.tar.gz"
-          # Pull the digest the release tag names (#1278; #3848: the published
-          # one on a re-run), then tag it so `docker load` on the air-gapped
-          # side yields the familiar `da-tools:v<ver>`.
-          docker pull "${REPO}@${DIGEST}"
-          docker tag "${REPO}@${DIGEST}" "$IMG"
-          docker save "$IMG" | gzip > "$OUT"
-          ls -la "$OUT"
-
-      # Writes SHA256SUMS over every file here, signs it and uploads all of it.
-      # ⛔ #3848: assets are never replaced (no --clobber): rebuilt archives differ
-      # in bytes. All present → nothing uploaded; none → all; some → fail (delete the
-      # partial set, re-run). Verification: docs/migration-toolkit-installation.md.
-      - name: Publish GitHub Release assets (#3848)
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ steps.version.outputs.VERSION }}
-        run: >-
-          python3 -X utf8 scripts/tools/dx/release_publish.py assets
-          --tag "$GITHUB_REF_NAME" --title "da-tools v${VERSION} — Migration Toolkit"
-          "$RUNNER_TEMP/da-guard-bin/"*.tar.gz "$RUNNER_TEMP/da-guard-bin/"*.zip
-          "$RUNNER_TEMP/da-tools-image-v${VERSION}.tar.gz"
-          "$RUNNER_TEMP/sbom/"*.json
-
-  # Job 3: da-portal image + Helm chart
-  release-portal:
-    runs-on: ubuntu-24.04
-    # Release family: a fixed 60 — a retried release costs more than idle minutes.
-    timeout-minutes: 60
-    if: startsWith(github.ref, 'refs/tags/portal/')
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Extract version from tag
-        id: version
-        run: echo "VERSION=${GITHUB_REF_NAME#portal/v}" >> "$GITHUB_OUTPUT"
-
-      - name: Verify Chart.yaml version matches tag
-        run: |
-          CHART_VER=$(grep '^version:' helm/da-portal/Chart.yaml | awk '{print $2}')
-          if [ "$CHART_VER" != "${{ steps.version.outputs.VERSION }}" ]; then
-            echo "ERROR: helm/da-portal/Chart.yaml version ($CHART_VER) != tag (${{ steps.version.outputs.VERSION }})"
-            echo "Run: make bump-docs PORTAL=${{ steps.version.outputs.VERSION }}"
-            exit 1
-          fi
-
-      - name: Log in to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      # #1278: candidate tag only — see release-exporter for the flow.
-      - name: Build and push da-portal candidate image
-        id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: components/da-portal/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          # #3848: read back before a re-run may skip promotion.
-          labels: |
-            org.opencontainers.image.revision=${{ github.sha }}
-          tags: |
-            ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/da-portal:candidate-${{ github.run_id }}-${{ github.run_attempt }}
-
-      - name: Verify multi-arch manifest (#463)
-        run: bash scripts/ops/verify_multiarch.sh ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/da-portal@${{ steps.build.outputs.digest }}
-
-      # --- Helm chart (#1352 case A): the documented `oci://…/charts/da-portal`
-      # is published here (check_chart_pull_surface.py); `helm push` waits for the
-      # scan (#1278). ---
-      - name: Set up Helm
-        uses: ./.github/actions/install-tool
-        with:
-          tool: helm
-
-      - name: Package Helm chart
-        run: |
-          mkdir -p .build
-          helm package helm/da-portal -d .build/
-
-      # ⛔ #1755: see release-exporter.
-      - name: Verify packaged chart contents (#1755)
-        run: |
-          python3 -X utf8 scripts/tools/lint/check_chart_package_contents.py \
-            --chart helm/da-portal \
-            --tgz .build/da-portal-${{ steps.version.outputs.VERSION }}.tgz
-
-      # For the publish step's scan (#3898; see release-exporter).
-      - name: Install Trivy (pinned, for the publish step's scan)
-        run: bash scripts/ops/install_tool.sh trivy
-
-      # #3848 fail-fast; see release-exporter.
-      - name: Check the chart version is not already published (#3848)
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          CHARTS: oci://${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/charts
-          REGISTRY_USERNAME: ${{ github.actor }}
-          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 -X utf8 scripts/tools/dx/check_release_immutable.py chart --tgz ".build/da-portal-${VERSION}.tgz" --registry "$CHARTS"
-
-      # ⛔ #3848: the ONLY step that writes this image's release tags (see release-exporter).
-      - name: Publish image (#3848)
-        id: image_publish
-        env:
-          IMG: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/da-portal
-          DIGEST: ${{ steps.build.outputs.digest }}
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          REVISION: ${{ github.sha }}
-          REGISTRY_USERNAME: ${{ github.actor }}
-          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        run: >-
-          python3 -X utf8 scripts/tools/dx/release_publish.py image --image "$IMG"
-          --digest "$DIGEST" --revision "$REVISION" --tag "v${VERSION}" --tag latest
-
-      # L3 digest verification (#445 AC iii), on the formal tag.
-      - name: Verify image digest (#445 AC iii)
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash scripts/ops/verify_release_digest.sh da-portal helm/da-portal/Chart.yaml
-
-      # ⛔ #3848: the ONLY step that pushes the chart (see release-exporter).
-      - name: Publish Helm chart (#3848)
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          CHARTS: oci://${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/charts
-          REGISTRY_USERNAME: ${{ github.actor }}
-          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 -X utf8 scripts/tools/dx/release_publish.py chart --tgz ".build/da-portal-${VERSION}.tgz" --registry "$CHARTS"
-
-  # Job 4: recipe-preview image (#657, #1040), on the tools/v* tag: the
-  # tenant-api chart's recipe-preview container follows generator.image.tag, so
-  # it bundles the same compiler as the generator. No chart, no release line.
-  # ⛔ check_image_pin_capability.py parses this job's `if:` at a pinned tools
-  # tag: keep the job name and the refs/tags/tools/ condition.
-  # promtool from toolchain/promtool.env, as ci.yml's gate (#5052).
-  release-recipe-preview:
-    runs-on: ubuntu-24.04
-    # Release family: a fixed 60 — a retried release costs more than idle minutes.
-    timeout-minutes: 60
-    if: startsWith(github.ref, 'refs/tags/tools/')
-    permissions:
-      contents: read
-      packages: write
-      # cosign keyless. Job-level perms replace the workflow default, so
-      # contents / packages are re-declared.
-      id-token: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Extract version from tag
-        id: version
-        run: echo "VERSION=${GITHUB_REF_NAME#tools/v}" >> "$GITHUB_OUTPUT"
-
-      # Same check as release-da-tools: the tag is the da-tools version.
-      - name: Verify VERSION file matches tag
-        run: |
-          FILE_VER=$(tr -d '[:space:]' < components/da-tools/app/VERSION)
-          if [ "$FILE_VER" != "${{ steps.version.outputs.VERSION }}" ]; then
-            echo "ERROR: components/da-tools/app/VERSION ($FILE_VER) != tag (${{ steps.version.outputs.VERSION }})"
-            echo "Run: make bump-docs TOOLS=${{ steps.version.outputs.VERSION }} && commit before re-tagging"
-            exit 1
-          fi
-
-      - name: Log in to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Install cosign
-        run: bash scripts/ops/install_tool.sh cosign
-
-      # Before anything is pushed: signing works only in a tag run, and a pushed
-      # version cannot be redone.
-      - name: Check that signing works
-        run: python3 -X utf8 scripts/tools/dx/release_publish.py signing-check
-
-      # --- Docker image (multi-arch: amd64 + arm64, #463) ---
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      # #1278: candidate tag only — see release-exporter for the flow.
-      - name: Build and push recipe-preview candidate image
-        id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: components/recipe-preview/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          # GIT_SHA → image ENV → /healthz, so an operator can confirm which
-          # commit's bundled compiler snapshot is running (drift observability).
-          build-args: |
-            GIT_SHA=${{ github.sha }}
-          # OCI provenance in the manifest, readable without pulling the image.
-          labels: |
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=v${{ steps.version.outputs.VERSION }}
-          tags: |
-            ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/recipe-preview:candidate-${{ github.run_id }}-${{ github.run_attempt }}
-
-      - name: Verify multi-arch manifest (#463)
-        run: bash scripts/ops/verify_multiarch.sh ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/recipe-preview@${{ steps.build.outputs.digest }}
-
-      # For the publish step's scan (#3898; see release-exporter).
-      - name: Install Trivy (pinned, for the publish step's scan)
-        run: bash scripts/ops/install_tool.sh trivy
-
-      # ⛔ #3848: the ONLY step that writes this image's release tags (see
-      # release-exporter); signs before any tag is written.
-      - name: Publish image (#3848)
-        id: image_publish
-        env:
-          IMG: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/recipe-preview
-          DIGEST: ${{ steps.build.outputs.digest }}
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          REVISION: ${{ github.sha }}
-          REGISTRY_USERNAME: ${{ github.actor }}
-          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        run: >-
-          python3 -X utf8 scripts/tools/dx/release_publish.py image --image "$IMG"
-          --digest "$DIGEST" --revision "$REVISION" --tag "v${VERSION}" --tag latest --sign
-
-      # L3 digest verification (#445 AC iii).
-      - name: Verify image digest (#445 AC iii)
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash scripts/ops/verify_release_digest.sh recipe-preview
-
-  # Job 5: tenant-api image + Helm chart
-  release-tenant-api:
-    runs-on: ubuntu-24.04
-    # Release family: a fixed 60 — a retried release costs more than idle minutes.
-    timeout-minutes: 60
-    if: startsWith(github.ref, 'refs/tags/tenant-api/')
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Extract version from tag
-        id: version
-        run: echo "VERSION=${GITHUB_REF_NAME#tenant-api/v}" >> "$GITHUB_OUTPUT"
-
-      - name: Verify Chart.yaml version matches tag
-        run: |
-          CHART_VER=$(grep '^version:' helm/tenant-api/Chart.yaml | awk '{print $2}')
-          if [ "$CHART_VER" != "${{ steps.version.outputs.VERSION }}" ]; then
-            echo "ERROR: Chart.yaml version ($CHART_VER) != tag (${{ steps.version.outputs.VERSION }})"
-            exit 1
-          fi
-
-      # #3228: chart, image and tag share one version; a differing appVersion would
-      # ship a chart pointing at another binary.
-      - name: Verify Chart.yaml appVersion matches version and tag
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-        run: |
-          APP_VER=$(grep '^appVersion:' helm/tenant-api/Chart.yaml | awk '{print $2}' | tr -d "\"'")
-          if [ "$APP_VER" != "$VERSION" ]; then
-            echo "ERROR: helm/tenant-api/Chart.yaml appVersion ($APP_VER) != version/tag ($VERSION)"
-            echo "Run: make bump-docs TENANT_API=$VERSION"
-            exit 1
-          fi
-
-      # ⛔ #3228: no release while the chart's DEFAULT pins name a da-tools /
-      # recipe-preview image that cannot run its container. The PR gate honours
-      # registered exemptions; a release refuses them, so this fails BY DESIGN until
-      # the capable tools/v* is out. Before the build, so a refusal leaves nothing
-      # behind. tests/ops/test_release_tenant_api_pin_capability_gate.py
-      - name: Set up Python (image-pin capability gate)
+      - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
 
-      - name: Install PyYAML (image-pin capability gate)
+      - name: Install PyYAML
+        run: pip install pyyaml -c requirements/ci-constraints.txt
+
+      - name: Release or rehearsal
+        id: mode
+        env:
+          REHEARSAL: ${{ github.event_name != 'workflow_dispatch' || inputs.rehearsal }}
+        run: echo "rehearsal=$REHEARSAL" >> "$GITHUB_OUTPUT"
+
+      - name: Check main and compute the version
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REGISTRY_USERNAME: ${{ github.actor }}
+          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          MODE: ${{ steps.mode.outputs.rehearsal == 'true' && '--rehearsal' || '' }}
+        run: python3 -X utf8 scripts/tools/dx/release_plan.py ${MODE:+"$MODE"}
+
+      - name: Tell the approver what to look at
+        if: steps.mode.outputs.rehearsal == 'false'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          {
+            echo "## v${VERSION}"
+            echo
+            echo "核准 publish 之前："
+            echo
+            echo "- [還沒公開的資安公告](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/security/advisories?state=draft)：這一版修好的，發布後要填上修正版號並公開。CI 的權杖讀不到草稿，只能由人看。"
+            echo "- [這一版的變更](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/tree/${GITHUB_SHA}/changelog.d)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build ${{ matrix.image }}
+    needs: [plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write   # candidate tags only
+    strategy:
+      # Held equal to release_publish.IMAGES.
+      matrix:
+        include:
+          - image: threshold-exporter
+            context: .
+            file: components/threshold-exporter/app/Dockerfile
+          - image: da-tools
+            context: components/da-tools/app
+            file: components/da-tools/app/Dockerfile
+          - image: da-portal
+            context: .
+            file: components/da-portal/Dockerfile
+          - image: tenant-api
+            context: .
+            file: components/tenant-api/Dockerfile
+          - image: recipe-preview
+            context: .
+            file: components/recipe-preview/Dockerfile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Stamp the version
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: python3 -X utf8 scripts/tools/dx/stamp_release.py "$VERSION"
+
+      - name: Set up Go (da-tools bundles Go binaries)
+        if: matrix.image == 'da-tools'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: components/threshold-exporter/app/go.mod
+          cache-dependency-path: components/threshold-exporter/app/go.sum
+
+      - name: Assemble the da-tools build context
+        if: matrix.image == 'da-tools'
+        run: cd components/da-tools/app && bash build.sh --assemble-only
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # A candidate tag only: every formal tag is written by publish. Build
+      # arguments an image does not declare are ignored with a warning.
+      - name: Build and push the candidate
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          # Who built it, from what: inside the index, so the signature covers it.
+          provenance: mode=max
+          build-args: |
+            VERSION=v${{ needs.plan.outputs.version }}
+            GIT_SHA=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=v${{ needs.plan.outputs.version }}
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/${{ matrix.image }}:candidate-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Verify the multi-arch manifest (#463)
+        env:
+          IMG: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/${{ matrix.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: bash scripts/ops/verify_multiarch.sh "${IMG}@${DIGEST}"
+
+      # #3258: run every da-tools command once. The other four are run by install.
+      - name: Smoke-test da-tools
+        if: matrix.image == 'da-tools'
+        env:
+          IMG: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/${{ matrix.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: bash scripts/ops/smoke_da_tools_image.sh "${IMG}@${DIGEST}"
+
+      - name: Install Trivy
+        run: bash scripts/ops/install_tool.sh trivy
+
+      # ⛔ The digest file this writes is the only way an image reaches publish,
+      # and it is written only when every platform passed.
+      - name: Scan every platform, then record the digest
+        env:
+          IMAGE: ${{ matrix.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          REGISTRY_USERNAME: ${{ github.actor }}
+          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 -X utf8 scripts/tools/dx/release_publish.py scan --image "$IMAGE" --digest "$DIGEST" --out .build/digests
+
+      - name: Hand over the digest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ matrix.image }}
+          path: .build/digests/${{ matrix.image }}
+          if-no-files-found: error
+          retention-days: 35
+
+  charts:
+    name: Package charts
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+
+      - name: Install PyYAML
         run: pip install pyyaml -c requirements/ci-constraints.txt
 
       - name: Set up Helm
@@ -703,19 +228,124 @@ jobs:
         with:
           tool: helm
 
-      - name: Set up Go (da-crdecode, for the image-pin and rendered-chart checks)
+      - name: Fetch the digests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-*
+          path: .build/digests
+          merge-multiple: true
+
+      - name: Stamp the version and pin the digests
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          python3 -X utf8 scripts/tools/dx/stamp_release.py "$VERSION"
+          python3 -X utf8 scripts/tools/dx/release_publish.py pin-charts --digests .build/digests
+
+      # First-party images by their pinned digest, third-party ones as a default
+      # install names them: a chart must not ship naming an image nobody can pull.
+      - name: Set up Go (da-crdecode reads the renders)
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
-          cache: true
           cache-dependency-path: components/threshold-exporter/app/go.sum
 
-      # The gate reads each pinned tools/vX.Y.Z tag's tree (`git show`); the
-      # default checkout has no tags, and without them the gate exits 2.
-      - name: Verify the chart's da-tools pins can run, exemptions refused (#3228)
+      # Asked without a login, as a customer pulls. A new package on ghcr.io
+      # starts private and stops here until the owner makes it public.
+      - name: Every image a default install runs can be pulled
         run: |
-          git fetch --quiet --tags origin
-          bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_image_pin_capability.py --chart helm/tenant-api --refuse-exemptions
+          bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/ops/check_image_refs_resolve.py --scope rendered --chart helm/threshold-exporter
+          bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/ops/check_image_refs_resolve.py --scope rendered --chart helm/da-portal
+          bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/ops/check_image_refs_resolve.py --scope rendered --chart helm/tenant-api
+
+      # One line per chart: check_chart_ship_surface.py reads these.
+      - name: Package Helm charts
+        run: |
+          mkdir -p .build/charts
+          helm package helm/threshold-exporter -d .build/charts
+          helm package helm/da-portal -d .build/charts
+          helm package helm/tenant-api -d .build/charts
+
+      # ⛔ #1755: what the .tgz CONTAINS — the only place a package-time
+      # surprise is visible.
+      - name: Verify packaged chart contents (#1755)
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          python3 -X utf8 scripts/tools/lint/check_chart_package_contents.py --chart helm/threshold-exporter --tgz ".build/charts/threshold-exporter-${VERSION}.tgz"
+          python3 -X utf8 scripts/tools/lint/check_chart_package_contents.py --chart helm/da-portal --tgz ".build/charts/da-portal-${VERSION}.tgz"
+          python3 -X utf8 scripts/tools/lint/check_chart_package_contents.py --chart helm/tenant-api --tgz ".build/charts/tenant-api-${VERSION}.tgz"
+
+      - name: Hand over the charts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: charts
+          path: .build/charts/*.tgz
+          if-no-files-found: error
+          retention-days: 35
+
+  assets:
+    name: Release files
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read     # the nightly's bench baseline
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Stamp the version
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: python3 -X utf8 scripts/tools/dx/stamp_release.py "$VERSION"
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: components/threshold-exporter/app/go.mod
+          cache-dependency-path: components/threshold-exporter/app/go.sum
+
+      - name: Fetch the digests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-*
+          path: .build/digests
+          merge-multiple: true
+
+      # The released Go CLIs (`released` in components/da-tools/app/go-binaries.txt,
+      # the one list, which also names each one's module and package). The build
+      # flags are scripts/ops/go_build.sh's (#3425), as the da-tools image's.
+      - name: Cross-compile the CLIs (6 OS/ARCH each)
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/bin"
+          mkdir -p "$OUT" .build/assets
+          ROWS="$(sh scripts/ops/da_tools_go_binaries.sh --rows)"
+          while read -r BIN MODULE PACKAGE _STAMP RELEASED; do
+            [ "$RELEASED" = yes ] || continue
+            for OS in linux darwin windows; do
+              for ARCH in amd64 arm64; do
+                NAME="${BIN}-${OS}-${ARCH}"
+                EXE="$NAME"
+                [ "$OS" = windows ] && EXE="$NAME.exe"
+                sh scripts/ops/go_build.sh -X "main.Version=v${VERSION}" \
+                    --goos "$OS" --goarch "$ARCH" \
+                    "$MODULE" "$PACKAGE" "$OUT/$EXE" </dev/null
+                # zip on Windows, where tar and gzip are often absent.
+                if [ "$OS" = windows ]; then
+                  (cd "$OUT" && zip -q "$GITHUB_WORKSPACE/.build/assets/$NAME.zip" "$EXE")
+                else
+                  tar -C "$OUT" -czf ".build/assets/$NAME.tar.gz" "$EXE"
+                fi
+              done
+            done
+          done <<< "$ROWS"
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -724,92 +354,189 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # --- Docker image (multi-arch: amd64 + arm64, #463) ---
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Install syft
+        run: bash scripts/ops/install_tool.sh syft
 
-      # #1278: candidate tag only — see release-exporter for the flow.
-      - name: Build and push tenant-api candidate image
-        id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - name: SBOM of every image
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          IMAGES: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}
+        run: |
+          set -euo pipefail
+          for FILE in .build/digests/*; do
+            NAME="$(basename "$FILE")"
+            syft "${IMAGES}/${NAME}@$(cat "$FILE")" \
+              -o "spdx-json=.build/assets/${NAME}-image-v${VERSION}.spdx.json" \
+              -o "cyclonedx-json=.build/assets/${NAME}-image-v${VERSION}.cyclonedx.json"
+          done
+
+      - name: da-tools image as a file (air-gapped sites)
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          IMG: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/da-tools
+        run: |
+          set -euo pipefail
+          DIGEST="$(cat .build/digests/da-tools)"
+          docker pull "${IMG}@${DIGEST}"
+          # Tagged so that `docker load` yields the familiar name.
+          docker tag "${IMG}@${DIGEST}" "${IMG}:v${VERSION}"
+          docker save "${IMG}:v${VERSION}" | gzip > ".build/assets/da-tools-image-v${VERSION}.tar.gz"
+
+      # The newest nightly's numbers: quieter runners than this one. A release
+      # is not held back for want of them.
+      - name: Benchmark baseline from the last nightly
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          RUN="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/bench-record.yaml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')"
+          if [ -n "$RUN" ] && gh run download "$RUN" -R "$GITHUB_REPOSITORY" --name "bench-baseline-$RUN" --dir "$RUNNER_TEMP/bench"; then
+            cp "$RUNNER_TEMP/bench/bench-baseline.txt" ".build/assets/bench-baseline-v${VERSION}.txt"
+          else
+            echo "::warning::no benchmark baseline to attach (newest successful bench-record run: ${RUN:-none})"
+          fi
+
+      - name: Hand over the files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          context: .
-          file: components/tenant-api/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          # ADR-203 §12: the version `state show` / `config check` print
-          # (Dockerfile ARG VERSION → -X main.version).
-          build-args: |
-            VERSION=v${{ steps.version.outputs.VERSION }}
-          # #3848: read back before a re-run may skip promotion.
-          labels: |
-            org.opencontainers.image.revision=${{ github.sha }}
-          tags: |
-            ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/tenant-api:candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          name: assets
+          path: .build/assets/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 35
 
-      - name: Verify multi-arch manifest (#463)
-        run: bash scripts/ops/verify_multiarch.sh ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/tenant-api@${{ steps.build.outputs.digest }}
+  install:
+    name: Install the charts on kind
+    needs: [plan, charts]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      # --- Helm chart: package and verify now; `helm push` waits for the scan (#1278) ---
-      - name: Package Helm chart
-        run: |
-          mkdir -p .build
-          helm package helm/tenant-api -d .build/
+      - name: Set up Helm
+        uses: ./.github/actions/install-tool
+        with:
+          tool: helm
 
-      # ⛔ #1755: see release-exporter.
-      - name: Verify packaged chart contents (#1755)
-        run: |
-          python3 -X utf8 scripts/tools/lint/check_chart_package_contents.py \
-            --chart helm/tenant-api \
-            --tgz .build/tenant-api-${{ steps.version.outputs.VERSION }}.tgz
+      - name: Set up kind
+        uses: ./.github/actions/install-tool
+        with:
+          tool: kind
 
-      # For the publish step's scan (#3898; see release-exporter).
-      - name: Install Trivy (pinned, for the publish step's scan)
-        run: bash scripts/ops/install_tool.sh trivy
+      - name: Fetch the charts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: charts
+          path: .build/charts
 
-      # #3848 fail-fast; see release-exporter.
-      - name: Check the chart version is not already published (#3848)
+      # The files that will be published, running the scanned digests.
+      - name: Install them and wait until every pod is ready
         env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          CHARTS: oci://${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/charts
-          REGISTRY_USERNAME: ${{ github.actor }}
-          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 -X utf8 scripts/tools/dx/check_release_immutable.py chart --tgz ".build/tenant-api-${VERSION}.tgz" --registry "$CHARTS"
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: bash scripts/ops/smoke_release_charts.sh .build/charts "$VERSION"
 
-      # ⛔ #3848: the ONLY step that writes this image's release tags (see release-exporter).
-      - name: Publish image (#3848)
-        id: image_publish
+  # ⛔ The only job that publishes. `environment` makes it wait for the owner.
+  publish:
+    name: Publish
+    needs: [plan, build, charts, assets, install]
+    if: needs.plan.outputs.rehearsal == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: write   # the GitHub Release and, through it, the git tag
+      packages: write
+      id-token: write   # cosign keyless
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install cosign
+        run: bash scripts/ops/install_tool.sh cosign
+
+      - name: Install Helm
+        run: bash scripts/ops/install_tool.sh helm
+
+      - name: Fetch the digests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-*
+          path: .build/release/digests
+          merge-multiple: true
+
+      - name: Fetch the charts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: charts
+          path: .build/release/charts
+
+      - name: Fetch the files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: assets
+          path: .build/release/assets
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish
         env:
-          IMG: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/tenant-api
-          DIGEST: ${{ steps.build.outputs.digest }}
-          VERSION: ${{ steps.version.outputs.VERSION }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
           REVISION: ${{ github.sha }}
           REGISTRY_USERNAME: ${{ github.actor }}
           REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        run: >-
-          python3 -X utf8 scripts/tools/dx/release_publish.py image --image "$IMG"
-          --digest "$DIGEST" --revision "$REVISION" --tag "v${VERSION}" --tag latest
+        run: python3 -X utf8 scripts/tools/dx/release_publish.py publish --version "$VERSION" --revision "$REVISION" --dir .build/release
 
-      # L3 digest verification (#445 AC iii).
-      - name: Verify image digest (#445 AC iii)
+  # A Release published with the workflow's own token starts no other workflow,
+  # so the two that follow a release are started here.
+  announce:
+    name: Redeploy the docs site and compare benchmarks
+    needs: [plan, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: write
+    steps:
+      - name: Start them
         env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash scripts/ops/verify_release_digest.sh tenant-api helm/tenant-api/Chart.yaml
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.plan.outputs.version }}
+        run: |
+          gh workflow run mkdocs-deploy.yaml -R "$GITHUB_REPOSITORY" --ref main
+          gh workflow run bench-gate-release.yaml -R "$GITHUB_REPOSITORY" --ref main -f current_ref="$TAG"
 
-      # ⛔ #1040: no chart whose DEFAULTS run an image nobody can pull (the
-      # generator and recipe-preview tags follow the da-tools pin). Read from the
-      # render, resolved anonymously; the tenant-api image was promoted above.
-      - name: Verify the chart's default images resolve (#1040)
-        run: bash scripts/ops/with_da_binaries.sh python3 scripts/ops/check_image_refs_resolve.py --scope rendered --chart helm/tenant-api
+  # A rehearsal that fails opens or comments on one tracking issue; only this job
+  # holds `issues: write` (check_scheduled_failure_report.py).
+  report-failure:
+    name: Report a scheduled failure
+    needs: [plan, build, charts, assets, install, publish, announce]
+    if: github.event_name == 'schedule' && !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Fetch the reporter action
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/actions/report-scheduled-failure
+          persist-credentials: false
 
-      # ⛔ #3848: the ONLY step that pushes the chart (see release-exporter).
-      - name: Publish Helm chart (#3848)
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          CHARTS: oci://${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/charts
-          REGISTRY_USERNAME: ${{ github.actor }}
-          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 -X utf8 scripts/tools/dx/release_publish.py chart --tgz ".build/tenant-api-${VERSION}.tgz" --registry "$CHARTS"
+      - uses: ./.github/actions/report-scheduled-failure
+        with:
+          title-prefix: "Weekly release rehearsal failed"
+          body: |
+            `release.yaml` 的每週演練失敗：現在照這樣發布，會停在同一個地方。演練不發布任何東西，不需要善後。
+
+            1. 看失敗的是哪個 job。`Build …` 停在掃描，代表映像有可修的 HIGH／CRITICAL 漏洞；`Install the charts on kind` 停住，代表 chart 照預設值裝不起來，log 最後有每個 Pod 的狀態。
+            2. 修好後手動跑一次 Release，勾選 rehearsal，確認整條走完。

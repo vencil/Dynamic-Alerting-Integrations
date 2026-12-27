@@ -34,7 +34,7 @@ What it checks
 --------------
 For every `ghcr.io/vencil/da-tools:vX.Y.Z` pin reachable from the scan
 surface, resolve the workload's entry point and assert it exists in the
-`tools/vX.Y.Z` tag's tree:
+git tag the image was built from (`git_tag_of`):
 
   entrypoint subcommand   container `args[0]` (e.g. `threshold-govern`)
                           -> must be a key of `COMMAND_MAP` in
@@ -92,7 +92,7 @@ Fail-closed
 -----------
 Five conditions are errors, never a silent pass:
 
-  * the pinned `tools/vX.Y.Z` tag does not resolve locally (shallow clone) —
+  * the pinned image's git tag does not resolve locally (shallow clone) —
     the check cannot be performed, so it must not report success;
   * a da-tools workload's entry point cannot be resolved from its
     `command:` / `args:` — a `command:` key that is PRESENT but unreadable
@@ -137,16 +137,12 @@ extractor) rather than bolting on a second special case.
 
 One image that IS in scope besides da-tools: recipe-preview (#1040)
 --------------------------------------------------------------------
-`ghcr.io/vencil/recipe-preview` has no release line of its own: the same
-`tools/vX.Y.Z` tag that builds da-tools builds it, so its tag is the da-tools
-tag and the tenant-api chart derives one from the other. The question for it
+`ghcr.io/vencil/recipe-preview` is released with da-tools, at the same version,
+and the tenant-api chart derives one tag from the other. The question for it
 is not "does the image contain the program" (it is single-purpose) but "was
-an image built for this tag AT ALL" — a pin to a tools tag cut before the
-image joined that release names an image that was never pushed, and the pod
-sits in ImagePullBackOff. That is a fact about the tag's tree too: the image
-exists for `tools/vX.Y.Z` iff that tag's `.github/workflows/release.yaml` has
-the `release-recipe-preview` job, gated on `refs/tags/tools/` (parsed, not
-grepped). Such a pin is a workload of kind `image`, entry `recipe-preview`,
+an image built for this tag AT ALL": it is published since the date-versioned
+releases (ADR-505), and no `tools/vX.Y.Z` release ever built it, so a pin to
+one leaves the pod in ImagePullBackOff. Such a pin is a workload of kind `image`, entry `recipe-preview`,
 read from literal k8s manifests and from rendered charts (the tenant-api
 chart's image expression reads a tag helper the strip path cannot follow, so
 the strip path leaves it to the render path, which sees the literal).
@@ -158,7 +154,7 @@ Known non-covered surfaces (accepted, not oversights):
     pin that came back would fail LOUDLY (a red CI job), which is the
     opposite of the silent-failure property this gate exists for.
   * digest-pinned images (`image.digest` set) — a digest cannot be mapped
-    back to a `tools/v*` tag; this is reported as an error, not skipped.
+    back to a git tag; this is reported as an error, not skipped.
   * charts that mix a da-tools pin with other images — see
     `collect_helm_workloads`; reported as an error rather than guessed at.
 
@@ -166,16 +162,11 @@ Usage
 -----
   python3 scripts/tools/lint/check_image_pin_capability.py
   python3 scripts/tools/lint/check_image_pin_capability.py \
-      --chart helm/tenant-api --refuse-exemptions      # release gate (#3228)
+      --chart helm/tenant-api
 
   --chart DIR           only that chart (no k8s manifests, no other chart;
                         other charts' EXEMPTIONS are out of scope, not
                         orphaned). A chart that yields no workload is exit 2.
-  --refuse-exemptions   a pin an EXEMPTIONS entry covers is a violation
-                        naming that entry ("REFUSED EXEMPTION"). The PR gate
-                        honours exemptions; release-tenant-api runs this
-                        before `helm push`, so a chart is never PUBLISHED with
-                        a default pin that cannot run.
 
 Exit codes:
   0 = every da-tools pin can run its workload and every recipe-preview pin
@@ -226,19 +217,20 @@ DA_TOOLS_REPO = "ghcr.io/vencil/da-tools"
 # so a `/opt/da-tools/<name>.py` invocation resolves against TOOL_FILES
 # BASENAMES, not against the `ops/…` paths as written in build.sh.
 IMAGE_TOOLS_DIR = "/opt/da-tools/"
-# Image tag vX.Y.Z <-> git tag tools/vX.Y.Z (the da-tools release line).
-TAG_PREFIX = "tools/"
-# Built by the same tools/v* release as da-tools (#1040); see the docstring.
+# A date-versioned image (v2027.1.0, ADR-504) has a git tag of the same name, and
+# so does the tree's placeholder (v0.0.0-dev, read from the working tree). An
+# older image vX.Y.Z was built by git tag tools/vX.Y.Z.
+OLD_TAG_PREFIX = "tools/"
+_ONE_VERSION_RE = re.compile(r"v20\d\d\.\d+\.\d+|v" + re.escape(DEV_VERSION))
 RECIPE_PREVIEW_REPO = "ghcr.io/vencil/recipe-preview"
 RECIPE_PREVIEW_ENTRY = "recipe-preview"
-RELEASE_WORKFLOW = ".github/workflows/release.yaml"
-RECIPE_PREVIEW_JOB = "release-recipe-preview"
-# The ONE shape of that job's `if:` this gate accepts as "runs on a tools tag",
-# compared whole: a substring test accepted `!startsWith(...)` and
-# `false && startsWith(...)`. Any other shape reads as "not built" and fails
-# the pin — loud, and fixed by restoring this expression.
-RECIPE_PREVIEW_IF = f"startsWith(github.ref, 'refs/tags/{TAG_PREFIX}')"
-RECIPE_PREVIEW_TAG_GLOB = f"{TAG_PREFIX}v*"
+
+
+def git_tag_of(image_tag: str, old_prefix: str = OLD_TAG_PREFIX) -> str:
+    """The git tag whose tree image tag *image_tag* was built from."""
+    return image_tag if _ONE_VERSION_RE.fullmatch(image_tag) else old_prefix + image_tag
+
+
 CAPABILITY_SOURCES = {
     "entrypoint": "components/da-tools/app/entrypoint.py",
     "build_sh": "components/da-tools/app/build.sh",
@@ -553,18 +545,11 @@ def tag_exists(git_tag: str) -> bool:
 
 DA_TOOLS_VERSION_FILE = "components/da-tools/app/VERSION"
 
-# Whether a pin on the UNRELEASED da-tools version may be read from the
-# working tree.
-# The release wrap-up bumps every pin to tools/v<VERSION> before that tag
-# exists (bump_docs.py --tools), so without this the gate is red on the very
-# commit that is about to be tagged. The image that tag will build IS this
-# tree's source (pre-commit sees the working tree; in CI it equals HEAD), so
-# reading it is the honest answer — but only for that one version: any
-# other missing tag is still a CapabilityError. `--refuse-exemptions` (the
-# release job, which runs after tools/v* is pushed) turns this off: there the
-# real tag must resolve. Same shape as chart-image-flags reading the current
-# source for an unreleased exporter version equal to Chart.yaml.
-ALLOW_UNRELEASED_FROM_WORKTREE = True
+# A pin on the tree's own version (the 0.0.0-dev placeholder, ADR-504) names no
+# git tag. A release builds that image from this tree and stamps it, so the
+# working tree answers for it — and for that one version only: any other
+# missing tag is still a CapabilityError. The release itself installs the chart
+# with the image it built (release.yaml `install`).
 _unreleased_note_printed: set[str] = set()
 
 
@@ -572,26 +557,25 @@ WORKTREE = "<working tree>"
 
 
 def unreleased_tools_tag() -> str | None:
-    """`tools/v<VERSION>` from the tree's da-tools VERSION file, or None."""
+    """The git tag of the tree's da-tools VERSION file, or None."""
     try:
         version = (REPO_ROOT / DA_TOOLS_VERSION_FILE).read_text(
             encoding="utf-8").strip()
     except OSError:
         return None
-    return f"tools/v{version}" if version else None
+    return git_tag_of(f"v{version}") if version else None
 
 
 def source_ref(git_tag: str) -> str | None:
     """The git ref to read *git_tag*'s sources from, or None if unresolvable."""
     if tag_exists(git_tag):
         return git_tag
-    if ALLOW_UNRELEASED_FROM_WORKTREE and git_tag == unreleased_tools_tag():
+    if git_tag == unreleased_tools_tag():
         if git_tag not in _unreleased_note_printed:
             _unreleased_note_printed.add(git_tag)
             print(f"NOTE: '{git_tag}' is the unreleased da-tools VERSION and "
                   f"is not tagged yet; reading its sources from the working "
-                  f"tree (what that tag will build). --refuse-exemptions "
-                  f"turns this off.", file=sys.stderr)
+                  f"tree (what the next release will build).", file=sys.stderr)
         return WORKTREE
     return None
 
@@ -659,49 +643,15 @@ def capabilities_for_tag(git_tag: str) -> tuple[dict[str, str], set[str]]:
     return command_map, tool_files
 
 
-_builds_recipe_preview_cache: dict[str, bool] = {}
-
-
 def builds_recipe_preview(git_tag: str) -> bool:
-    """Whether the `tools/v*` release at *git_tag* builds the recipe-preview image.
-
-    True iff that tag's release workflow is triggered by `tools/v*` tags
-    (`on.push.tags`) and has the `release-recipe-preview` job whose `if:` is
-    exactly RECIPE_PREVIEW_IF. Read by parsing the YAML, not by grepping it:
-    the job name and the ref prefix both appear in comments of that file.
-    Unreadable or unparseable is a CapabilityError, never a False
-    (fail-closed)."""
-    if git_tag in _builds_recipe_preview_cache:
-        return _builds_recipe_preview_cache[git_tag]
+    """Whether the release at *git_tag* published the recipe-preview image:
+    every date-versioned one does (release_publish.IMAGES), no older one did."""
     if source_ref(git_tag) is None:
         raise CapabilityError(
             f"git tag '{git_tag}' does not resolve in this clone, so whether "
             f"its release built {RECIPE_PREVIEW_REPO} cannot be told.\n"
             f"    Locally: run `git fetch --tags`.")
-    src = show_blob(git_tag, RELEASE_WORKFLOW)
-    if src is None:
-        raise CapabilityError(f"tag '{git_tag}' has no {RELEASE_WORKFLOW} — cannot "
-                              f"tell whether it built {RECIPE_PREVIEW_REPO}.")
-    try:
-        doc = strict_safe_load(src)
-    except yaml.YAMLError as exc:
-        raise CapabilityError(f"{RELEASE_WORKFLOW} at '{git_tag}' is not YAML "
-                              f"({exc.__class__.__name__})") from exc
-    jobs = doc.get("jobs") if isinstance(doc, dict) else None
-    if not isinstance(jobs, dict) or not jobs:
-        raise CapabilityError(f"{RELEASE_WORKFLOW} at '{git_tag}' has no `jobs:` "
-                              f"mapping — the parser is out of step with it.")
-    job = jobs.get(RECIPE_PREVIEW_JOB)
-    condition = job.get("if") if isinstance(job, dict) else None
-    # PyYAML reads the bare key `on` as the boolean True.
-    trigger = doc.get(True, doc.get("on"))
-    push = trigger.get("push") if isinstance(trigger, dict) else None
-    tags = push.get("tags") if isinstance(push, dict) else None
-    built = (isinstance(condition, str)
-             and " ".join(condition.split()) == RECIPE_PREVIEW_IF
-             and isinstance(tags, list) and RECIPE_PREVIEW_TAG_GLOB in tags)
-    _builds_recipe_preview_cache[git_tag] = built
-    return built
+    return not git_tag.startswith(OLD_TAG_PREFIX)
 
 
 # --- manifest walking -------------------------------------------------------
@@ -824,7 +774,7 @@ class Workload:
 
     @property
     def git_tag(self) -> str:
-        return f"{TAG_PREFIX}{self.image_tag}"
+        return git_tag_of(self.image_tag)
 
     @property
     def key(self) -> tuple[str, str, str]:
@@ -884,12 +834,12 @@ def collect_k8s_workloads(errors: list[str]) -> list[Workload]:
                 if digest:
                     errors.append(f"{rel} (container {name}): image is digest-pinned "
                                   f"({digest}); a digest cannot be mapped to a "
-                                  f"{TAG_PREFIX}v* tag, so capability is unverifiable")
+                                  f"release tag, so capability is unverifiable")
                     continue
                 if not tag or not _TAG_RE.match(tag):
                     errors.append(f"{rel} (container {name}): da-tools image tag "
                                   f"{tag!r} is not a vX.Y.Z release tag; this gate "
-                                  f"cannot map it to a {TAG_PREFIX}v* git tag")
+                                  f"cannot map it to a release git tag")
                     continue
                 if repo == RECIPE_PREVIEW_REPO:
                     workloads.append(Workload(rel, f"{rel} (container {name})", tag,
@@ -966,7 +916,7 @@ def collect_helm_workloads(errors: list[str],
         for trail, pin in da_tools_pins:
             if pin.get("digest"):
                 errors.append(f"{trail}.digest is set; a digest cannot be mapped to "
-                              f"a {TAG_PREFIX}v* tag, so capability is unverifiable")
+                              f"a release tag, so capability is unverifiable")
                 broken = True
                 continue
             if "tag" not in pin:
@@ -1188,7 +1138,7 @@ def collect_rendered_workloads(errors: list[str],
                     where = f"{chart_rel} rendered with {label} (container {name})"
                     if digest:
                         errors.append(f"{where}: image is digest-pinned ({digest}); a "
-                                      f"digest cannot be mapped to a {TAG_PREFIX}v* tag")
+                                      f"digest cannot be mapped to a release tag")
                         continue
                     if not tag or not _TAG_RE.fullmatch(tag):
                         errors.append(f"{where}: {repo} image tag {tag!r} is not a "
@@ -1228,9 +1178,8 @@ def evaluate(workload: Workload) -> str | None:
         if builds_recipe_preview(workload.git_tag):
             return None
         return (f"{RECIPE_PREVIEW_REPO}:{workload.image_tag} was never built: "
-                f"{RELEASE_WORKFLOW} at {workload.git_tag} has no "
-                f"`{RECIPE_PREVIEW_JOB}` job run by a `refs/tags/{TAG_PREFIX}` "
-                f"ref (the pod sits in ImagePullBackOff)")
+                f"the release at {workload.git_tag} predates the image "
+                f"(the pod sits in ImagePullBackOff)")
     command_map, tool_files = capabilities_for_tag(workload.git_tag)
     if workload.kind == "subcommand":
         script = command_map.get(workload.entry)
@@ -1251,18 +1200,10 @@ def evaluate(workload: Workload) -> str | None:
     return None
 
 
-def run_check(workloads: list[Workload], exemptions: dict[tuple[str, str, str], str],
-              refuse_exemptions: bool = False):
+def run_check(workloads: list[Workload], exemptions: dict[tuple[str, str, str], str]):
     """Classify *workloads*.
 
     Returns (violations, exempted, stale_exemptions, orphaned_exemptions).
-
-    *refuse_exemptions* (`--refuse-exemptions`, #3228): an incapable workload
-    a registered exemption covers is a VIOLATION that names the entry, not an
-    EXEMPT note. An exemption is a licence to keep a PR green while no capable
-    tag exists; it is not a licence to PUBLISH a chart whose default install
-    cannot run — the release job asks this question, the PR gate does not.
-    Matching (orphaned / stale) is unchanged.
     """
     violations: list[str] = []
     exempted: list[str] = []
@@ -1275,15 +1216,6 @@ def run_check(workloads: list[Workload], exemptions: dict[tuple[str, str, str], 
         if defect is None:
             if workload.key in exemptions:
                 satisfied_keys.add(workload.key)
-            continue
-        if workload.key in exemptions and refuse_exemptions:
-            source, entry, tag = workload.key
-            violations.append(
-                f"REFUSED EXEMPTION {source} / {entry} @ {tag}: {workload.where}: "
-                f"{defect} — the EXEMPTIONS entry is refused under "
-                f"--refuse-exemptions; a release that ships this pin must wait "
-                f"for a tools/v* tag that provides the entry point "
-                f"(registered: {exemptions[workload.key]})")
             continue
         if workload.key in exemptions:
             exempted.append(f"{workload.where}: {defect}\n      registered: "
@@ -1339,20 +1271,7 @@ def main() -> int:
             "recipe-preview workload.",
         ),
     )
-    parser.add_argument(
-        "--refuse-exemptions", action="store_true",
-        help=i18n_text(
-            "已登記豁免的 pin 一律當 violation（release 用：豁免讓 PR 保持綠，"
-            "但不准發布預設安裝跑不起來的 chart）。",
-            "treat every pin a registered exemption covers as a violation "
-            "(for releases: an exemption keeps a PR green, it does not license "
-            "publishing a chart whose default install cannot run).",
-        ),
-    )
     args = parser.parse_args()
-    global ALLOW_UNRELEASED_FROM_WORKTREE
-    if args.refuse_exemptions:
-        ALLOW_UNRELEASED_FROM_WORKTREE = False
 
     only_chart = args.chart
     if only_chart is not None and not _chart_dirs(only_chart):
@@ -1379,9 +1298,8 @@ def main() -> int:
             print(f"  - {error}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
-    # ⛔ The one chart a release asked about yielding NOTHING is not a pass: a
-    # chart that stopped pinning da-tools (or whose containers the gate can no
-    # longer see) would be published unchecked.
+    # ⛔ The one chart asked about yielding NOTHING is not a pass: it stopped
+    # pinning da-tools, or the gate can no longer see its containers.
     if only_chart is not None and not workloads:
         print(f"ERROR: --chart {only_chart}: no da-tools / recipe-preview "
               f"workload found, so nothing was checked (fail-closed — this is "
@@ -1390,7 +1308,7 @@ def main() -> int:
 
     try:
         violations, exempted, stale, orphaned = run_check(
-            workloads, exemptions, refuse_exemptions=args.refuse_exemptions)
+            workloads, exemptions)
     except CapabilityError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
@@ -1407,25 +1325,9 @@ def main() -> int:
             print(f"  - STALE EXEMPTION {note}")
         for note in orphaned:
             print(f"  - ORPHANED EXEMPTION {note}")
-        refused = [v for v in violations if v.startswith("REFUSED EXEMPTION ")]
-        if refused:
+        if violations:
             print(
-                "\nRelease blocked (--refuse-exemptions): do NOT delete or "
-                "re-register the exemption to get past this. Publish the "
-                "tools/v* release that ships the entry point first, move the pin "
-                "to it (bump_docs.py --tools), delete the exemption that then "
-                "matches no workload (this gate reports it as orphaned), "
-                "and re-run this release."
-            )
-        if args.refuse_exemptions and len(refused) < len(violations):
-            print(
-                "\nFix (--refuse-exemptions): bump each pin above to a tools/v* "
-                "tag whose tree contains the entry point. An exemption is "
-                "refused here too, so registering one does not help."
-            )
-        elif len(refused) < len(violations):
-            print(
-                "\nFix: bump the pin to a tools/v* tag whose tree contains the "
+                "\nFix: bump the pin to a release whose tree contains the "
                 "entry point, or — if no released tag does yet — register the "
                 "workload in EXEMPTIONS "
                 "(scripts/tools/lint/check_image_pin_capability.py) with a "

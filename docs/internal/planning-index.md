@@ -13,7 +13,7 @@ lang: zh
 **兩個標記之間的表由程式產生，不要手改。** 要改狀態，改「Source」欄那個檔的 frontmatter，再跑 `make planning-index`；忘了跑，pre-commit 的 `planning-index-check` 會擋。項目怎麼登記、欄位有哪些值見 [ADR-501](../adr/501-one-source-for-planning-items.md)；舊編號查[對照表](planning-id-mapping.md)。
 
 <!-- PLANNING_INDEX_START -->
-### accepted (38)
+### accepted (39)
 
 | ID | Kind | Title | Domain | PR | Source |
 |----|------|-------|--------|------|--------|
@@ -55,6 +55,7 @@ lang: zh
 | `ADR-502` | adr | ADR-502: 夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點 | dx | — | [docs/adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md](../adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md) |
 | `ADR-503` | adr | ADR-503: 刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測 | dx | — | [docs/adr/503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md](../adr/503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md) |
 | `ADR-504` | adr | ADR-504: 所有發布物共用一個日期版號，建置時才蓋上 | — | — | [docs/adr/504-releases-share-one-date-version-that-is-stamped-at-build-time.md](../adr/504-releases-share-one-date-version-that-is-stamped-at-build-time.md) |
+| `ADR-505` | adr | ADR-505: 只從 main 發布，核准一次才寫出正式內容 | — | — | [docs/adr/505-releases-are-published-from-main-behind-one-approval.md](../adr/505-releases-are-published-from-main-behind-one-approval.md) |
 
 
 <!-- PLANNING_INDEX_END -->

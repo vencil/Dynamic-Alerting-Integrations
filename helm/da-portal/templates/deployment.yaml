@@ -30,7 +30,7 @@ spec:
         # login, no reverse proxy; the logged-in portal lives in the
         # tenant-api pod).
         - name: nginx
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default (printf "v%s" .Chart.AppVersion) }}"
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default (printf "v%s" .Chart.AppVersion) }}{{ include "da-portal.releaseDigest" (dict "root" . "image" "da-portal" "repository" .Values.image.repository "tag" (.Values.image.tag | default (printf "v%s" .Chart.AppVersion))) }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           securityContext:
             allowPrivilegeEscalation: false

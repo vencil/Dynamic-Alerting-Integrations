@@ -5,10 +5,10 @@
 # 任何 makefile 的規則（tests/ops/test_lib_makefile.py 的 unsafe_rules）。
 
 .PHONY: pre-tag
-pre-tag: version-check lint-docs lint-image-caveats init-chart-pin-published chart-image-flags playbook-freshness-ll changelog-fragments-consumed changelog-release-date draft-advisory-check advisory-patched-check benchmark-report-warn docker-build-all trivy-scan-all ## ⛔ Pre-tag 品質閘門（所有檢查必須通過才能打 tag；benchmark-report + trivy informational）
+pre-tag: version-check lint-docs lint-image-caveats playbook-freshness-ll changelog-fragments-consumed changelog-release-date draft-advisory-check advisory-patched-check benchmark-report-warn docker-build-all trivy-scan-all ## ⛔ Pre-tag 品質閘門（所有檢查必須通過才能打 tag；benchmark-report + trivy informational）
 	@echo ""
 	@echo "============================================================"
-	@echo "  Pre-tag Gate: version-check ✅  lint-docs ✅  image-caveats ✅  init-chart-pin ✅  chart-image-flags ✅  playbook-freshness (advisory — read its output above; it never blocks)"
+	@echo "  Pre-tag Gate: version-check ✅  lint-docs ✅  image-caveats ✅  playbook-freshness (advisory — read its output above; it never blocks)"
 	@echo "  Changelog fragments assembled ✅  Changelog release date (advisory — read its output above)  Draft-advisory check ✅  Advisory patched versions ✅  Docker build (8 self-built images) ✅  Trivy CVE scan (informational)"
 	@echo "  Bench baseline: .build/bench-baseline.txt (informational, issue #60 Phase 1)"
 	@echo "  Safe to create tags."
@@ -53,17 +53,8 @@ changelog-release-date: ## 提示新版段落日期與 HEAD commit 的 UTC 日�
 # like the `acknowledgeDataMove` precedent; it does not excuse the second.
 # Which repo is asked and how visibility is proven: the script's docstring.
 #
-# ⚠️ HONEST BOUNDARY — this covers the LOCAL path only. `release.yaml`
-# triggers on tag push, and nothing mechanically requires `make pre-tag` to
-# have run first, so `git push origin <tag>` still reaches the release
-# workflow without ever consulting this check. That is a strictly smaller
-# hole than before (the check previously existed only as a skill instruction
-# that fired when an agent invoked it), but it is NOT full enforcement: for
-# that the same query has to run inside release.yaml ahead of any build/push
-# step, which changes release semantics (a tag would then be able to exist
-# with no release behind it) and needs its own decision on what the CI-side
-# equivalent of ADVISORY_ACK should be. Raised by review on #1324; not folded
-# in here because it is a change to the release path, not to this gate.
+# ⚠️ Local only: the token of a workflow cannot see drafts, so release.yaml
+# shows the approver a link to them instead (ADR-505).
 .PHONY: draft-advisory-check
 draft-advisory-check: ## ⛔ 擋住「有未發布 draft advisory 就打 tag」（#1269；ADVISORY_ACK=1 表示看過、這次不發）
 	@python3 scripts/tools/dx/check_advisory_patched_versions.py --drafts
@@ -82,8 +73,8 @@ advisory-patched-check: ## ⛔ 擋住「advisory 的 patched 版號不存在，�
 	@python3 scripts/tools/dx/check_advisory_patched_versions.py
 
 # --- #474 Layer 2: local pre-tag Docker build + Trivy gate ---
-# release.yaml builds 5 of these 7 images at tag push; building them locally in
-# pre-tag catches #472/#473-class build breaks BEFORE the tag, not after.
+# release.yaml builds 5 of these 7 images, and its weekly rehearsal shows
+# whether they build; this is the same on a maintainer's machine.
 # ⚠️ federation-audit-sidecar ships INSIDE a Helm chart and is never published,
 # so release.yaml never builds it at all (#1337); it is built here, by
 # component-docker-build.yaml and by the nightly scan.
@@ -148,9 +139,9 @@ playbook-freshness-ll: ## 檢查 Playbook + LL 條目知識退火狀態（pre-ta
 	@python3 scripts/tools/lint/check_playbook_freshness.py --scan-ll
 
 .PHONY: verify-release
-verify-release: ## 驗證 tools/v* release artefact (sha256 + cosign keyless). 用：make verify-release TAG=tools/v2.8.0 ARTEFACT=da-parser-linux-amd64.tar.gz
+verify-release: ## 驗證 Release 上的一個檔 (sha256 + cosign keyless). 用：make verify-release TAG=v2027.1.0 ARTEFACT=da-parser-linux-amd64.tar.gz
 	@if [ -z "$(TAG)" ] || [ -z "$(ARTEFACT)" ]; then \
-		echo "Usage: make verify-release TAG=tools/v2.8.0 ARTEFACT=da-parser-linux-amd64.tar.gz"; \
+		echo "Usage: make verify-release TAG=v2027.1.0 ARTEFACT=da-parser-linux-amd64.tar.gz"; \
 		echo "       (optional: DOWNLOAD_DIR=./tmp QUIET=1)"; \
 		exit 2; \
 	fi
