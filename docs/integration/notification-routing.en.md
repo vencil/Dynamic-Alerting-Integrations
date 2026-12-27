@@ -18,6 +18,7 @@ Who gets an alert, and how often, is set by `_routing` in `conf.d/`. This page c
 | Send some alerts elsewhere | [Splitting](#send-specific-alerts-elsewhere) |
 | Change the message | [Message templates](#message-templates) |
 | Send tenants' alerts to the NOC too | [Enforced notifications](#platform-enforced-notifications) |
+| Show the NOC and the tenant different wording | [Different wording for the NOC](#different-wording-for-the-noc) |
 | Run a tenant in several clusters | [Several clusters](#a-tenant-in-several-clusters) |
 
 ## Smallest example
@@ -204,8 +205,6 @@ _routing:
 - `overrides` are checked before `routes`, each from top to bottom. **The first match wins**, and the alert does not also go to the default receiver. Put the more specific ones first.
 - Timing and grouping not written here come from the tenant's `_routing`.
 
-To give the NOC and the tenant different wording for the same alert, see [One alert, two audiences](../scenarios/alert-routing-split.en.md).
-
 ## Message templates
 
 `title` and `text` for Slack and Teams, and `text` and `html` for Email, accept [Alertmanager's template syntax](https://prometheus.io/docs/alerting/latest/notifications/):
@@ -266,6 +265,26 @@ To give each tenant a dedicated channel, put `{{tenant}}` in the receiver:
 ```
 
 This creates a route for **every** tenant, including those without `_routing`. Also write `match: ['alert_source="tenant"']`, or a few platform alerts will land in tenant channels.
+
+### Different wording for the NOC
+
+Most rule pack alerts carry two summaries: `summary` is written for the tenant, `platform_summary` for the platform on-call, usually with the tenant's tier (`tier` in `_metadata`). Have the enforced receiver read the latter; the tenant side needs no change:
+
+```yaml
+  receiver:
+    type: slack
+    api_url: {secret: {shared: noc-slack, key: url}}
+    channel: "#noc-alerts"
+    title: '{{ .Status | toUpper }}: {{ .CommonLabels.alertname }}'
+    text: |-
+      {{ range .Alerts -}}
+      {{ with .Labels.da_cluster }}[{{ . }}] {{ end }}{{ .Status | toUpper }} {{ .Labels.severity }}: {{ or .Annotations.platform_summary .Annotations.summary }}
+      {{ end }}
+```
+
+- Some alerts have no `platform_summary` (`MariaDBDown`, for example), so `or` takes the first one that has a value.
+- A webhook receiver needs no setup: both summaries are in the JSON it receives.
+- The wording lives in the rule packs. To change it, use your own rules; see [custom rule governance](../custom-rule-governance.en.md).
 
 ## A tenant in several clusters
 

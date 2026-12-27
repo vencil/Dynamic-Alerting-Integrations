@@ -1030,14 +1030,14 @@ class TestCheckHintsPointSomewhereCustomersCanOpen:
             "a pattern mkdocs.yml really lists was not matched — if the "
             "exclude_docs block changed, update this literal rather than "
             "deleting the assertion; it is this layer's only control")
-        assert not self._is_excluded("scenarios/alert-routing-split.md")
+        assert not self._is_excluded("integration/notification-routing.md")
 
     @pytest.mark.parametrize("rel,expected", [
-        ("docs/scenarios/alert-routing-split.md",
-         "scenarios/alert-routing-split/"),
+        ("docs/integration/notification-routing.md",
+         "integration/notification-routing/"),
         # A deliberately precise pointer must not be coarsened to the page.
-        ("docs/scenarios/alert-routing-split.md#guardrails",
-         "scenarios/alert-routing-split/#guardrails"),
+        ("docs/integration/notification-routing.md#guardrails",
+         "integration/notification-routing/#guardrails"),
         # mkdocs folds index/README onto the directory; keeping the filename
         # yields a 404 that a file-exists check cannot see (measured on the
         # live site: /adr/README/ → 404, /adr/ → 200).

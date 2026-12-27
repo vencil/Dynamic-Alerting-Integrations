@@ -11,7 +11,7 @@ lang: zh
 
 給手上已經有 Prometheus 告警、要搬到這個平台的平台工程師。這頁幫你選路線，每條路線的步驟在各自的頁面。
 
-沒有舊告警要搬，只是接一個新租戶：直接看[租戶上線到下架](scenarios/tenant-lifecycle.md)。
+沒有舊告警要搬，只是接一個新租戶：直接看[租戶上線到下架](integration/tenant-lifecycle.md)。
 
 ## 先選路線
 

@@ -14,7 +14,7 @@ For whoever deploys and runs the platform: try it, deploy it, then day-to-day ta
 | I want to | Look here |
 |---|---|
 | See it run on my own machine first | [try-local](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md); Docker only |
-| Walk through the whole flow on the command line | [Hands-on lab](../scenarios/hands-on-lab.en.md) |
+| Walk through the whole flow on the command line | [Hands-on lab](hands-on-lab.en.md) |
 | Deploy to Kubernetes | [Deploy](#deploy) |
 | Change defaults, routing or Rule Packs | [Common operations](#common-operations) |
 | Check security before production | [Production security](#production-security) |
@@ -128,7 +128,7 @@ A key the tenant writes itself wins over the profile.
 | To | Do this |
 |---|---|
 | Always send the NOC a copy | `_routing_enforced` in `_defaults.yaml`; see [Platform enforced notifications](../integration/notification-routing.en.md#platform-enforced-notifications) |
-| Forbid a channel for some tenants | `_domain_policy.yaml`; example in [Step 8 of the hands-on lab](../scenarios/hands-on-lab.en.md#step-8-block-a-channel-the-policy-forbids) |
+| Forbid a channel for some tenants | `_domain_policy.yaml`; example in [Step 8 of the hands-on lab](hands-on-lab.en.md#step-8-block-a-channel-the-policy-forbids) |
 | Limit the domains webhooks may reach | `allowed_domains` in the policy file; see [Restrict webhook domains](../integration/gitops-deployment.en.md#restrict-webhook-domains). Without it there is no limit |
 
 Notification settings merge in this order: `_routing_defaults` → routing profile → the tenant's `_routing` → `_routing_enforced`. To see where one tenant's result comes from, run `da-tools explain-route --config-dir conf.d --tenant <tenant>`.

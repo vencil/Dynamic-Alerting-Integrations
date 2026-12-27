@@ -14,7 +14,7 @@ lang: zh
 | 我想要 | 看這裡 |
 |---|---|
 | 先在自己電腦上看它運作 | [try-local](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md)，只需要 Docker |
-| 用命令列走一遍完整流程 | [動手實驗](../scenarios/hands-on-lab.md) |
+| 用命令列走一遍完整流程 | [動手實驗](hands-on-lab.md) |
 | 部署到 Kubernetes | [部署](#部署) |
 | 調整預設值、路由、Rule Pack | [常見操作](#常見操作) |
 | 上線前確認安全設定 | [正式環境安全](#正式環境安全) |
@@ -128,7 +128,7 @@ profiles:
 | 要做的事 | 怎麼做 |
 |---|---|
 | 讓 NOC 一定收到一份 | `_defaults.yaml` 的 `_routing_enforced`，見[平台強制通知](../integration/notification-routing.md#平台強制通知) |
-| 禁止某些租戶用某種管道 | `_domain_policy.yaml`，範例見[動手實驗步驟 8](../scenarios/hands-on-lab.md#步驟-8擋下不合規的通知管道) |
+| 禁止某些租戶用某種管道 | `_domain_policy.yaml`，範例見[動手實驗步驟 8](hands-on-lab.md#步驟-8擋下不合規的通知管道) |
 | 限制 webhook 能送往哪些網域 | policy 檔的 `allowed_domains`，見[限制 webhook 網域](../integration/gitops-deployment.md#限制-webhook-網域)。沒設就是不限制 |
 
 通知設定依序合併：`_routing_defaults` → routing profile → 租戶的 `_routing` → `_routing_enforced`。想知道某個租戶的結果從哪來，用 `da-tools explain-route --config-dir conf.d --tenant <租戶>`。
