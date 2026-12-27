@@ -12,7 +12,7 @@ lang: zh
 
 > **受眾**：全角色——下表「給誰」欄標出每個工具的主要使用者。
 
-本平台提供**五個**互動式工具，幫不同角色快速上手。**想直接試** → [Interactive Tools Hub](https://vencil.github.io/Dynamic-Alerting-Integrations/)，或本機 `make portal-run`（見[使用方式](#使用方式)）。
+這些互動式工具幫不同角色快速上手。**想直接試** → [Interactive Tools Hub](https://vencil.github.io/Dynamic-Alerting-Integrations/)，或本機 `make portal-run`（見[使用方式](#使用方式)）。
 
 ## 工具一覽
 
@@ -22,9 +22,8 @@ lang: zh
 | **YAML 語法檢查器** | 租戶 / Domain Expert | 即時檢查 Tenant YAML 的語法與結構（重複鍵、縮排錯誤、`tenants:` 形狀），語法錯誤附行號。以 js-yaml 檢查，與 exporter 使用的 yaml.v3 在少數邊角讀法不同（兩個方向都可能：這裡通過但 exporter 拒收，或反之），也不檢查語意；是否生效以 exporter 為準 | 撰寫或調試 Tenant YAML 時先排除語法錯誤 |
 | **Rule Pack 選擇器** | 平台 / 租戶（導入期） | 依技術棧（MySQL / PostgreSQL / Redis / JVM / Nginx 等）推薦適用 Rule Packs，顯示每個 Pack 的 alert 數與涵蓋指標 | 初次導入時選擇啟用哪些 Rule Packs |
 | **CLI 互動場** | DevOps / 平台 | 選 da-tools 子命令 → 填參數 → 自動產生完整 `docker run` 指令，一鍵複製 | 不熟悉 Docker 指令格式時 |
-| **採用效益試算器** | 決策者 | 輸入組織規模（租戶數、Rule Pack 數、On-call 人數）與現有運維成本，即時算三項效益：Rule 維護 O(N×M)→O(M) 降幅、告警風暴壓制率、Onboard 自動化加速（可匯入 `alert_quality.py --json` 實際數據修正預估）| 平台評估階段，向決策者展示量化 TCO 節省 |
 
-> **原始碼**：五個元件在 `tools/portal/src/`（入門精靈在 `getting-started/`，其餘在 `interactive/tools/`），均為獨立 React functional component，無需額外 state management library。
+> **原始碼**：元件在 `tools/portal/src/`（入門精靈在 `getting-started/`，其餘在 `interactive/tools/`），均為獨立 React functional component，無需額外 state management library。
 
 ## 使用方式
 
