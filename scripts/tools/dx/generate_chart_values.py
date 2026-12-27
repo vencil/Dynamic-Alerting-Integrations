@@ -28,8 +28,11 @@ from yaml.nodes import MappingNode, Node, ScalarNode
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(_THIS_DIR))
+import _lib_exitcodes  # noqa: E402
 from _lib_compat import require_project_root  # noqa: E402
+from _lib_i18n import detect_cli_lang  # noqa: E402
 from _lib_output import OutputWriteError, write_repo_artifacts  # noqa: E402
+from _lib_yaml_strict import strict_compose_all  # noqa: E402
 
 PAGE = "VALUES.md"
 
@@ -110,9 +113,10 @@ def _default(value: Node) -> str:
 
 def rows(source: str) -> "list[tuple[str, int, str, str]]":
     """(key, line, default cell, description) for every row of the table."""
-    root = yaml.compose(source, Loader=yaml.SafeLoader)
-    if not isinstance(root, MappingNode):
-        raise ValueError("is not a mapping")
+    documents = strict_compose_all(source)
+    if len(documents) != 1 or not isinstance(documents[0], MappingNode):
+        raise ValueError("is not one mapping")
+    root = documents[0]
     lines = source.splitlines()
 
     def describe(key: ScalarNode, value: Node) -> str:
@@ -176,11 +180,13 @@ def pages(repo: Path) -> "list[tuple[Path, str]]":
 
 
 def main() -> int:
-    from _lib_exitcodes import ToolArgumentParser  # noqa: PLC0415
-    parser = ToolArgumentParser(
-        description="Generate each Helm chart's VALUES.md from its values.yaml")
-    parser.add_argument("--check", action="store_true",
-                        help="verify the committed pages match; exit 1 on drift")
+    zh = detect_cli_lang() == "zh"
+    parser = _lib_exitcodes.ToolArgumentParser(description=(
+        "由 values.yaml 產生每個 Helm chart 的 VALUES.md" if zh else
+        "Generate each Helm chart's VALUES.md from its values.yaml"))
+    parser.add_argument("--check", action="store_true", help=(
+        "檢查已提交的頁面是否同步；不同步時結束碼 1" if zh else
+        "verify the committed pages match; exit 1 on drift"))
     args = parser.parse_args()
 
     repo = require_project_root(_THIS_DIR)
@@ -207,4 +213,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    _lib_exitcodes.run(main)

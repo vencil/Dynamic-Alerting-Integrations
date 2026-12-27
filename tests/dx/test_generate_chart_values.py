@@ -90,10 +90,22 @@ def test_check_fails_on_drift_and_passes_after_writing(repo, monkeypatch):
     assert _run(monkeypatch, "--check") == 1
 
 
-@pytest.mark.parametrize("bad", ["- a\n", "a: [\n"])
+@pytest.mark.parametrize("bad", ["- a\n", "a: [\n", "", "a: 1\na: 2\n"])
 def test_an_unusable_values_file_is_a_caller_error(repo, monkeypatch, bad):
     (repo / "values.yaml").write_text(bad, encoding="utf-8")
     assert _run(monkeypatch, "--check") == 2
+
+
+def test_a_write_that_cannot_land_is_rc_2_and_writes_nothing(repo, monkeypatch, capsys):
+    """The second chart's page is a directory: the batch is refused whole."""
+    other = repo.parent / "later"
+    other.mkdir()
+    for name in ("Chart.yaml", "values.yaml"):
+        (other / name).write_bytes((repo / name).read_bytes())
+    (other / "VALUES.md").mkdir()
+    assert _run(monkeypatch) == 2
+    assert "VALUES.md" in capsys.readouterr().err
+    assert not (repo / "VALUES.md").exists()
 
 
 def test_every_top_level_key_of_every_chart_is_on_its_page():
