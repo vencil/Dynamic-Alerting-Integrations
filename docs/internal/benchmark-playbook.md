@@ -421,9 +421,12 @@ gh workflow run bench-gate-release.yaml --ref main \
 | 1000 | 1 | 128Mi | 未設 | 200m | 正常 | 80 MiB | 2.0 s |
 | 1000 | 2 | 128Mi | 未設 | 200m | **OOMKilled**（未壓縮、每次抓完隔 5 秒） | 128 MiB | — |
 | 1000 | 2 | 256Mi | 192MiB | 200m | 正常 | 143 MiB | 4.0 s |
+| 1000 | 2 | 256Mi | 192MiB | 200m | 正常（未壓縮、每次抓完隔 5 秒） | 154 MiB | 3.0 s |
 | 2500 | 2 | 256Mi | 192MiB | 200m | 沒被終止，但**每次抓取都超過 30 秒**（未壓縮、每次抓完隔 5 秒） | 213 MiB | — |
 | 2500 | 2 | 512Mi | 384MiB | 500m | 正常 | 349 MiB | 3.9 s |
 | 5000 | 2 | 1Gi | 768MiB | 1000m | 正常 | 666 MiB | 4.4 s |
+| 5000 | 1 | 1Gi | 768MiB | 1000m | 正常 | 416 MiB | 1.8 s |
+| 5000 | 1 | 1Gi | 192MiB | 1000m | 正常，但抓取慢一倍 | 254 MiB | 3.7 s |
 | 10000 | 2 | 2Gi | 1536MiB | 2000m | 正常 | 1427 MiB | 4.7 s |
 
 給使用者的建議表在 [chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/README.md#要給多少記憶體與-cpu)，改這裡時一起改。
@@ -468,7 +471,7 @@ cat /tmp/bench_out/bench.out.txt
 
 | 設定 | 作用 | 預設 | 什麼時候用 |
 |---|---|---|---|
-| `GOMEMLIMIT`（Helm `exporter.goMemLimit`） | heap 的軟上限；接近時 GC 變積極並提早歸還記憶體 | 未設 | **先用這個**，從 `resources.limits.memory` × 0.75 開始 |
+| `GOMEMLIMIT`（Helm `exporter.goMemLimit`） | heap 的軟上限；接近時 GC 變積極並提早歸還記憶體 | chart 取 `resources.limits.memory` 的 75% | 平常不用動；調記憶體上限時會跟著變 |
 | `-free-os-mem-after-reload`（Helm `exporter.freeOsMemAfterReload`） | 每次 reload 後強制 GC 並歸還記憶體 | 關 | 上一項不夠，而且 reload 不頻繁 |
 | `-reload-interval` 調大 | 減少輪詢與 reload 次數 | 30s | 依設定變更的頻率決定；不改 chart 預設 |
 

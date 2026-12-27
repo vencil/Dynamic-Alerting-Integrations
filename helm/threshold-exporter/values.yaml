@@ -47,15 +47,11 @@ exporter:
   listenAddr: ":8080"
   reloadInterval: "30s"    # How often to check config file for changes
 
-  # Two memory settings (default off = unchanged Go runtime behavior). Which
-  # value goes with how many series: README.en.md, "How much memory and CPU".
-
-  # Go soft heap ceiling (GOMEMLIMIT env, Go 1.19+). Empty =
-  # unset (effectively unlimited). When set, the runtime paces GC harder
-  # near the limit and returns idle pages to the OS sooner — the primary
-  # bound on go_memstats_sys_bytes / heap_idle creep. Accepts the Go suffix
-  # form, e.g. "96MiB". Keep it ABOVE steady-state heap_inuse and BELOW the
-  # container memory limit (a good start: ~75% of resources.limits.memory).
+  # Go soft heap ceiling (GOMEMLIMIT env). Empty = 75% of
+  # resources.limits.memory, so raising that limit is enough. Near the ceiling
+  # the runtime collects garbage harder instead of growing into an OOM kill.
+  # Set it only to use another share (Go form, e.g. "384MiB"), or "off" for no
+  # ceiling. A GOMEMLIMIT in extraEnv wins; one in extraEnvFrom does not.
   goMemLimit: ""
   # Call runtime/debug.FreeOSMemory() after each reload
   # (one extra STW GC per reload). Off by default; turn on only if GOMEMLIMIT
@@ -210,7 +206,7 @@ resources:
     memory: 64Mi
   limits:
     cpu: 200m
-    memory: 128Mi
+    memory: 256Mi
 
 # Config validation (#3353): a CronJob that runs `da-tools validate-config` —
 # the rows CI runs, with the same severities (the shared key verdict,

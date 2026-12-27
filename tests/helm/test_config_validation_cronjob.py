@@ -71,7 +71,7 @@ def test_it_judges_the_configmap_the_exporter_mounts(args):
 
 
 @pytest.mark.parametrize("args,memory", [
-    ((), "512Mi"),                                                       # 128Mi × 4
+    ((), "1024Mi"),                                                      # 256Mi × 4
     (("--set", "resources.limits.memory=1Gi"), "4Gi"),
     (("--set", "resources.limits.memory=300M", "--set", "configValidation.memoryFactor=3"), "900M"),
     (("--set", "resources.limits.memory=268435456"), "1073741824"),
