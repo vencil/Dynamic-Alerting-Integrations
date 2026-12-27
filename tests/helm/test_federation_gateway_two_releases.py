@@ -16,17 +16,15 @@ WHAT IS CHECKED on the rendered charts:
 from __future__ import annotations
 
 import re
-import sys
 from pathlib import Path
 
 import _helm
+import _lib_metric_sources as ms
 import pytest
 import yaml
 
 _REPO = Path(__file__).resolve().parents[2]
 _CHART = "helm/federation-gateway"
-sys.path.insert(0, str(_REPO / "scripts" / "tools"))
-import _lib_metric_sources as ms  # noqa: E402
 
 _NAME_LABEL = "app.kubernetes.io/name"
 _LOGS = [
