@@ -164,7 +164,7 @@ tenants:
 
 ⚠️ `enabled` 不要加引號，整個值也不能寫成 `"yes"` 或 `"true"`，那樣**不會**開啟。`expires` 要寫完整的日期、時間與時區。
 
-固定每週維護用 `recurring:`，時間是 UTC，寫法見[運營模式](../design/config-driven.md#27-三態運營模式-operational-modes)。哪些告警在維護期間仍會響，見[告警參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.md)的「維護期間」欄。
+固定每週維護用 `recurring:`，時間是 UTC，寫法見[運營模式](../design/config-driven.md#27-三態運營模式-operational-modes)。哪些告警在維護期間仍會響，見[告警參考](../rule-packs/ALERT-REFERENCE.md)的「維護期間」欄。
 
 ### 在通知裡附上 Runbook 與負責人
 

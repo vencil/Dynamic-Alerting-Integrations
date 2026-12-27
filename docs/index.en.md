@@ -74,7 +74,7 @@ Follow it with real numbers: [The journey of one threshold](adr/threshold-journe
 | Connect the monitoring I have | [Integration guides](integration/README.en.md) |
 | Deploy configuration from Git | [GitOps deployment](integration/gitops-deployment.en.md), [Git platform sign-in and write-back](integration/tenant-api-git-platform.en.md) |
 | Bring existing alert rules in | [Migration guide](migration-guide.en.md) |
-| Look up the alerts there are | [Rule Packs](rule-packs/README.md), [alert reference](rule-packs/ALERT-REFERENCE.md) |
+| Look up the alerts there are | [Rule Packs](rule-packs/README.md), [alert reference](rule-packs/ALERT-REFERENCE.en.md) |
 | Design good alerts | [What to alert on](alerting-design-fundamentals.en.md), [how strict to be](alerting-slo-error-budget.en.md), [what to do when it fires](alerting-best-practices.en.md) |
 | Practise | [Hands-on lab](scenarios/hands-on-lab.en.md), [interactive tools](interactive-tools.en.md) |
 | Manage many tenants | [Managing a thousand tenants](scenarios/manage-at-scale.en.md), [tenant onboarding to offboarding](scenarios/tenant-lifecycle.en.md) |
