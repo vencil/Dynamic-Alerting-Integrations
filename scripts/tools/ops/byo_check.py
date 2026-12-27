@@ -685,7 +685,9 @@ def _judge_step8_tenant_namespace(present, err, missing, missing_err):
     The Kubernetes pack reads only that namespace, so a tenant whose Pods run
     under another name has none of its alerts while its database alerts work.
     A warning, not a failure: a tenant whose database runs outside the cluster
-    has no Pods and misses nothing."""
+    has no Pods and misses nothing. A central Prometheus sees only the edges'
+    matches, not which clusters a tenant should be in, so there the verdict is
+    "in at least one cluster" and each edge has to be asked for its own."""
     check = "step8_tenant_namespace"
     if err or missing_err:
         return _query_failed(check, err or missing_err)
@@ -693,8 +695,9 @@ def _judge_step8_tenant_namespace(present, err, missing, missing_err):
         return {
             "check": check,
             "status": "skip",
-            "detail": "No kube_pod_info series: kube-state-metrics is not scraped, so the "
-                      "tenants' namespaces are unknown",
+            "detail": "No Pod data to judge by: either kube-state-metrics is not scraped, or "
+                      "(a central Prometheus) no edge has a Pod in a namespace named like a "
+                      "tenant. With several clusters, run this check on each edge",
         }
     tenants = sorted(r.get("metric", {}).get("tenant", "?") for r in (missing or []))
     if tenants:
@@ -707,12 +710,13 @@ def _judge_step8_tenant_namespace(present, err, missing, missing_err):
                       "read only that namespace, so they never fire for these tenants. Give the "
                       "tenant ID and the namespace one name, or check that the kube-state-metrics "
                       "scrape keeps the namespace. Ignore this for a tenant whose workload runs "
-                      "outside the cluster.",
+                      "outside the cluster, or (on an edge) in another cluster.",
         }
     return {
         "check": check,
         "status": "pass",
-        "detail": "every declared tenant has a Pod in the namespace of its name",
+        "detail": "every declared tenant has a Pod in the namespace of its name, in at least "
+                  "one cluster (with several clusters, run this check on each edge)",
     }
 
 
