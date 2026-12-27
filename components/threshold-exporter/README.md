@@ -55,6 +55,8 @@ curl -s http://localhost:8080/metrics | grep user_threshold
 curl -s http://localhost:8080/api/v1/config      # exporter 目前解析出來的設定
 ```
 
+記憶體與 CPU 要給多少，見 [chart README](../../helm/threshold-exporter/README.md#要給多少記憶體與-cpu)。
+
 ### 改了設定何時生效
 
 - **用 chart 部署**：切片的名稱跟著內容變，所以改設定後重跑上面三步，Deployment 會滾動重啟、新的 pod 載入新設定。舊切片在沒有 ReplicaSet 用到之後自動刪除。

@@ -135,7 +135,7 @@ lang: zh
 
 **threshold-exporter**：每個租戶送出的 `user_threshold` 序列數約等於它生效的閾值數；用 `count by(tenant) (user_threshold)` 查實際值。
 
-更多部署面的設定見[部署容量規劃](integration/deployment-sizing.md)。
+記憶體與 CPU 要給多少，見 [chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/README.md#要給多少記憶體與-cpu)。
 
 ---
 
