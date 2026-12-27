@@ -10,7 +10,7 @@ lang: zh
 
 > **Language / 語言：** **中文 (Current)** | [English](./incremental-migration-playbook.en.md)
 
-> **v2.9.0** | 相關文件：[`migration-guide.md`](../migration-guide.md)、[影子比對與切換](../shadow-monitoring-sop.md)、[`architecture-and-design.md` §2](../architecture-and-design.md)
+> **v2.9.0** | 相關文件：[`migration-guide.md`](../migration-guide.md)、[影子比對與切換](../shadow-monitoring-sop.md)、[架構與設計](../architecture-and-design.md)
 
 ## 概述
 

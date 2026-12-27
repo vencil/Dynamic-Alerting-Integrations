@@ -10,7 +10,7 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./incremental-migration-playbook.md)
 
-> **v2.9.0** | Related docs: [Migration Guide](../migration-guide.en.md), [Shadow Comparison and Cutover](../shadow-monitoring-sop.en.md), [`architecture-and-design.md` §2](../architecture-and-design.md)
+> **v2.9.0** | Related docs: [Migration Guide](../migration-guide.en.md), [Shadow Comparison and Cutover](../shadow-monitoring-sop.en.md), [Architecture and Design](../architecture-and-design.en.md)
 
 ## Overview
 

@@ -187,7 +187,7 @@
     "scheduledValue": {
       "type": "object",
       "title": "Scheduled Threshold with Time-Window Overrides",
-      "description": "Structured threshold with default and optional time-window overrides (v1.11.0 B4). Allows different thresholds at different UTC times. Supports cross-midnight windows (e.g., 22:00-06:00). See architecture-and-design.md §2.5.",
+      "description": "Structured threshold with default and optional time-window overrides (v1.11.0 B4). Allows different thresholds at different UTC times. Supports cross-midnight windows (e.g., 22:00-06:00). See docs/design/config-driven.md §2.6.",
       "required": ["default"],
       "properties": {
         "default": {
@@ -493,7 +493,7 @@
     "routing": {
       "type": "object",
       "title": "Alert Routing Configuration",
-      "description": "Per-tenant alert routing to custom receivers. Supports one primary receiver, per-alertname/metric_group overrides and label-match sub-routes (routes). Replaces _routing_defaults. Also the shape of one routing profile in _routing_profiles.yaml (routing-profiles.schema.json $refs this definition, ADR-104). See architecture-and-design.md §2.9 and cli-reference.md.",
+      "description": "Per-tenant alert routing to custom receivers. Supports one primary receiver, per-alertname/metric_group overrides and label-match sub-routes (routes). Replaces _routing_defaults. Also the shape of one routing profile in _routing_profiles.yaml (routing-profiles.schema.json $refs this definition, ADR-104). See docs/design/config-driven.md §2.9 and cli-reference.md.",
       "$comment": "#1339 P1 / #2521 — explicit null is accepted on six fields (group_by, group_wait, group_interval, repeat_interval, overrides, routes) and nowhere else in this definition. Rationale, all measured against generate_alertmanager_routes.py with identical fixtures: the routing layers (_routing_defaults → routing profile → this) merge one top-level key at a time (shallow), so a null on one of these replaces the inherited value with nothing — the timing fields and group_by are then omitted from the route, and null overrides / routes render no override / label-match sub-route, exactly like []. The generator and validate-config accept it (#2521 pinned each; da-guard no longer judges routing and tenant-api asks the generator, ADR-203). 'receiver: ~' is deliberately still rejected — it makes the tenant's ENTIRE route disappear ('WARN: missing required receiver, skipping'), so a one-character typo would silently reroute every alert for that tenant to the catch-all. ⚠️ This definition is the tenant's _routing (and a routing profile); a null in a SUBDIRECTORY level's _routing_defaults is a different thing — the generator refuses it (exit 2, routing_defaults_null_below_root), and definitions.routingDefaults keeps refusing it.",
       "properties": {
         "receiver": {
@@ -513,25 +513,25 @@
         "group_wait": {
           "anyOf": [{ "$ref": "#/definitions/duration" }, { "type": "null" }],
           "title": "Group Wait Duration",
-          "description": "Wait time before sending initial notification (duration syntax: definitions/duration, e.g. '30s'). Guardrail: 5s–5m. Explicit null opts out of the inherited value. See architecture-and-design.md §2.9.",
+          "description": "Wait time before sending initial notification (duration syntax: definitions/duration, e.g. '30s'). Guardrail: 5s–5m. Explicit null opts out of the inherited value. See docs/design/config-driven.md §2.9.",
           "examples": ["30s", "1m", "5m"]
         },
         "group_interval": {
           "anyOf": [{ "$ref": "#/definitions/duration" }, { "type": "null" }],
           "title": "Group Interval Duration",
-          "description": "Interval between notifications for same group (duration syntax: definitions/duration, e.g. '5m'). Guardrail: 5s–5m. Explicit null opts out of the inherited value. See architecture-and-design.md §2.9.",
+          "description": "Interval between notifications for same group (duration syntax: definitions/duration, e.g. '5m'). Guardrail: 5s–5m. Explicit null opts out of the inherited value. See docs/design/config-driven.md §2.9.",
           "examples": ["5s", "1m", "5m"]
         },
         "repeat_interval": {
           "anyOf": [{ "$ref": "#/definitions/duration" }, { "type": "null" }],
           "title": "Repeat Interval Duration",
-          "description": "Interval for re-sending unresolved alerts (duration syntax: definitions/duration, e.g. '4h' or '1h30m'). Guardrail: 1m–72h. Explicit null opts out of the inherited value. See architecture-and-design.md §2.9.",
+          "description": "Interval for re-sending unresolved alerts (duration syntax: definitions/duration, e.g. '4h' or '1h30m'). Guardrail: 1m–72h. Explicit null opts out of the inherited value. See docs/design/config-driven.md §2.9.",
           "examples": ["1h", "4h", "24h"]
         },
         "overrides": {
           "type": ["array", "null"],
           "title": "Per-Alertname/Metric-Group Overrides",
-          "description": "List of routing overrides for specific alert names or metric groups. First matching override wins. Replaces the inherited _routing_defaults / profile overrides wholesale (shallow merge). Explicit null opts out of the inherited value (same as []). See architecture-and-design.md §2.9.",
+          "description": "List of routing overrides for specific alert names or metric groups. First matching override wins. Replaces the inherited _routing_defaults / profile overrides wholesale (shallow merge). Explicit null opts out of the inherited value (same as []). See docs/design/config-driven.md §2.9.",
           "items": {
             "$ref": "#/definitions/routingOverride"
           }

@@ -4,8 +4,7 @@
 Discovers `docs/adr/[0-9][0-9][0-9]-*.md` (ZH primary; `.en.md` siblings excluded),
 parses each ADR's frontmatter `title` + `## 狀態` H2 block, and renders a Markdown table
 between the `<!-- ADR_INDEX_START -->` / `<!-- ADR_INDEX_END -->` sentinels in each target:
-`docs/architecture-and-design.md`, `docs/adr/README.md` and `docs/adr/README.en.md` (the
-EN table takes title and link from the `.en.md` sibling when there is one). `--target`
+`docs/adr/README.md` and `docs/adr/README.en.md` (the EN table takes title and link from the `.en.md` sibling when there is one). `--target`
 renders a single ZH target instead.
 
 The table is ordered by number, for looking an ADR up. What to read, and in which
@@ -95,12 +94,11 @@ if hasattr(sys.stdout, "reconfigure"):
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 ADR_DIR = REPO_ROOT / "docs" / "adr"
-TARGET_DOC = REPO_ROOT / "docs" / "architecture-and-design.md"
+TARGET_DOC = ADR_DIR / "README.md"
 MKDOCS_YML = REPO_ROOT / "mkdocs.yml"
 # (path, link prefix, language). Links are relative to the target's own directory.
 DEFAULT_TARGETS = (
-    (TARGET_DOC, "adr/", "zh"),
-    (ADR_DIR / "README.md", "./", "zh"),
+    (TARGET_DOC, "./", "zh"),
     (ADR_DIR / "README.en.md", "./", "en"),
     (MKDOCS_YML, "", "mkdocs"),
 )
@@ -143,7 +141,7 @@ class AdrEntry:
     number: str       # zero-padded "001"
     title: str        # bare title, with "ADR-NNN: " prefix stripped
     status_name: str  # e.g. "Accepted", "Proposed"
-    rel_path: str     # relative to architecture-and-design.md, e.g. "adr/001-...-md"
+    rel_path: str     # relative to docs/, e.g. "adr/001-...-md"
     en_title: str = ""     # title from the `.en.md` sibling, "" when there is none
     en_filename: str = ""  # the `.en.md` sibling's name, "" when there is none
     fm_status: str = ""    # frontmatter `status:` as written, "" when absent
@@ -628,7 +626,7 @@ def read_target_doc(target: Path, flag: "str | None") -> "str | None":
 @exit_on_output_write_error
 def main() -> int:
     ap = ToolArgumentParser(
-        description="Generate the ADR index tables (architecture-and-design.md + docs/adr/README{,.en}.md).",
+        description="Generate the ADR index tables (docs/adr/README{,.en}.md) and the ADR nav in mkdocs.yml.",
     )
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", action="store_true", help="exit 1 if rendered table differs (drift gate)")
@@ -643,7 +641,7 @@ def main() -> int:
         "--target",
         type=Path,
         default=None,
-        help="Render a single ZH target doc instead of the default three",
+        help="Render a single ZH target doc instead of the default targets",
     )
     args = ap.parse_args()
 

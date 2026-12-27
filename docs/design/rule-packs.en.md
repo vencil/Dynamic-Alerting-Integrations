@@ -141,6 +141,6 @@ For each receiver type see [`configmap-alertmanager.yaml`](https://github.com/ve
 
 When a JVM exposes both, only Micrometer is used. If the reading looks wrong:
 
-- **Too high**: Micrometer is too old and counts concurrent phases as pauses. Shenandoah needs 1.7.0 or later, ZGC 1.8.0, generational ZGC 1.12.4 or 1.13.0 (1.11.x does not support it). These versions come from reading Micrometer's source, not from testing each one.
+- **Too high**: Micrometer is too old and counts concurrent phases as pauses. Shenandoah needs 1.7.0 or later, ZGC 1.8.0, generational ZGC 1.12.4 or later (1.12.x), or 1.13.0 or later (1.11.x does not support it). These versions come from reading Micrometer's source, not from testing each one.
 - **Too low on G1**: Micrometer is older than 1.11 and lacks the `gc` label, so Remark and Cleanup pauses are missed.
 - **Too low otherwise**: the exporter adds a label to these metrics, which splits one JVM into several.

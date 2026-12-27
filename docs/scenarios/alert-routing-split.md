@@ -9,7 +9,7 @@ lang: zh
 
 > **Language / 語言：** **中文 (Current)** | [English](./alert-routing-split.en.md)
 
-> **v2.9.0** | 相關文件：[`architecture-and-design.md` §2.9](../architecture-and-design.md)、[`byo-alertmanager-integration.md`](../integration/byo-alertmanager-integration.md)
+> **v2.9.0** | 相關文件：[通知路由](../integration/notification-routing.md)、[`byo-alertmanager-integration.md`](../integration/byo-alertmanager-integration.md)
 
 ## 問題
 

@@ -22,7 +22,7 @@ Pinned contracts
    - Adjacent sentinels (no line between them) are accepted — that is what the
      missing-sentinel message tells you to add.
 
-5. **Targets**: architecture-and-design.md + docs/adr/README.md + README.en.md,
+5. **Targets**: docs/adr/README.md + README.en.md,
    and mkdocs.yml's ADR nav with its English `nav_translations` (#4570).
    The EN table and the EN nav label use the `.en.md` sibling's title, else the
    ZH one.

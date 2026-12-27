@@ -141,6 +141,6 @@ Alertmanager 的模板用 `or` 先取中文，沒有就用英文：
 
 同一個 JVM 兩種都有時，只取 Micrometer。讀數不對時檢查：
 
-- **偏高**：Micrometer 太舊，把並行階段算成暫停。Shenandoah 要 1.7.0 以上，ZGC 要 1.8.0 以上，分代 ZGC 要 1.12.4 或 1.13.0 以上（1.11.x 不支援）。這些版本是讀 Micrometer 原始碼得到的，沒有逐版實測。
+- **偏高**：Micrometer 太舊，把並行階段算成暫停。Shenandoah 要 1.7.0 以上，ZGC 要 1.8.0 以上，分代 ZGC 要 1.12.4 以上（1.12.x）或 1.13.0 以上（1.11.x 不支援）。這些版本是讀 Micrometer 原始碼得到的，沒有逐版實測。
 - **G1 偏低**：Micrometer 比 1.11 舊，少了 `gc` label，算不到 Remark 與 Cleanup 的暫停。
 - **其他情況偏低**：exporter 在這些指標上多加了 label，同一個 JVM 被拆成好幾份。

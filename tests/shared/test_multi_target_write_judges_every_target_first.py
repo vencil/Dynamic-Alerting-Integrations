@@ -281,8 +281,7 @@ _ADR = """# ADR-207: t
 #: text, other files the run reads and leaves unchanged).
 _BATCH2 = {
     "generate_byo_rulepack_table": ("docs/t.zh.md", "docs/t.en.md", "OLD\n", {}),
-    "generate_rule_pack_stats": ("docs/t.zh.md", "docs/t.en.md", "OLD\n", {
-        "docs/design.zh.md": "D\n", "docs/design.en.md": "D\n"}),
+    "generate_rule_pack_stats": ("docs/t.zh.md", "docs/t.en.md", "OLD\n", {}),
     "validate_docs_versions": ("docs/t.zh.md", "docs/t.en.md", "bilingual-1%20pairs\n", {}),
     # `[0-9][0-9][0-9]-*.md`, sorted: the EN file is read (and written) first.
     "gen_adr_checks": ("docs/adr/042-t.en.md", "docs/adr/042-t.md", _ADR, {}),
@@ -314,12 +313,9 @@ if tool == "generate_byo_rulepack_table":
     run = mod.main
 elif tool == "generate_rule_pack_stats":
     mod.gather_stats = lambda: {}
-    mod.generate_markdown_table = lambda stats, lang="zh": "TABLE\n"
     mod.render_design_table = lambda stats, lang="zh": ""
-    mod._arch_doc = lambda lang: work / (first if lang == "zh" else second)
-    mod._design_doc = lambda lang: docs / f"design.{lang}.md"
-    mod._replace_arch_block = lambda cur, body, rel: "NEW\n"
-    mod._replace_block = lambda cur, *a, **k: cur
+    mod._design_doc = lambda lang: work / (first if lang == "zh" else second)
+    mod._replace_block = lambda cur, *a, **k: "NEW\n"
     sys.argv = [tool, "--generate", "--lang", "all"]
     run = mod.main
 elif tool == "validate_docs_versions":
@@ -451,22 +447,19 @@ def test_byo_two_names_of_one_doc_keep_both_languages_edits(tmp_path, monkeypatc
 def test_rule_pack_stats_two_names_of_one_doc_keep_both_languages_edits(tmp_path, monkeypatch):
     mod = importlib.import_module("generate_rule_pack_stats")
     real, link = _two_names_of_one_doc(tmp_path)
-    for lang in ("zh", "en"):
-        (tmp_path / "docs" / f"design.{lang}.md").write_text("D", encoding="utf-8")
     monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(mod, "gather_stats", lambda: {})
-    monkeypatch.setattr(mod, "generate_markdown_table", lambda stats, lang="zh": f"[{lang}]")
-    monkeypatch.setattr(mod, "render_design_table", lambda stats, lang="zh": "")
-    monkeypatch.setattr(mod, "_arch_doc", lambda lang: real if lang == "zh" else link)
-    monkeypatch.setattr(mod, "_design_doc", lambda lang: tmp_path / "docs" / f"design.{lang}.md")
-    monkeypatch.setattr(mod, "_replace_arch_block", lambda cur, body, rel: cur + body)
-    monkeypatch.setattr(mod, "_replace_block", lambda cur, *a, **k: cur)
+    monkeypatch.setattr(mod, "render_design_table", lambda stats, lang="zh": f"[{lang}]")
+    monkeypatch.setattr(mod, "_design_doc", lambda lang: real if lang == "zh" else link)
+    monkeypatch.setattr(mod, "_replace_block", lambda cur, body, *a, **k: cur + body)
     monkeypatch.setattr(sys, "argv", ["x", "--generate", "--lang", "all"])
-    before = (tmp_path / "docs" / "design.zh.md").stat().st_ino
     assert mod.main() is None
     assert real.read_text(encoding="utf-8") == "OLD[zh][en]"
     # An unchanged document is not rewritten (#4250: only what changes).
-    assert (tmp_path / "docs" / "design.zh.md").stat().st_ino == before
+    monkeypatch.setattr(mod, "_replace_block", lambda cur, *a, **k: cur)
+    before = real.stat().st_ino
+    assert mod.main() is None
+    assert real.stat().st_ino == before
 
 
 # --- third batch: the generators that judged every target, but not writable --

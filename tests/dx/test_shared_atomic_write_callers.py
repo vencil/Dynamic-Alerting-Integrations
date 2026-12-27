@@ -85,23 +85,12 @@ def _setup_tool_map(mod, mp, root, target):
     return _argv_runner(mod, mp, ["generate_tool_map.py", "--generate", "--lang", "zh"])
 
 
-def _rule_pack_stats_common(mod, mp, root):
-    aux = root / "aux"
-    aux.mkdir(exist_ok=True)
-    for name in ("arch.md", "design.md"):
-        (aux / name).write_text("UNCHANGED\n", encoding="utf-8")
+def _setup_rule_pack_stats(mod, mp, root, target):
     mp.setattr(mod, "REPO_ROOT", root)
     mp.setattr(mod, "gather_stats", lambda: {})
-    mp.setattr(mod, "generate_markdown_table", lambda stats, lang="zh": NEW)
     mp.setattr(mod, "render_design_table", lambda stats, lang="zh": "")
-    mp.setattr(mod, "_design_doc", lambda lang: aux / "design.md")
-    mp.setattr(mod, "_replace_block", lambda cur, *a, **k: cur)
-
-
-def _setup_rule_pack_stats_inject(mod, mp, root, target):
-    _rule_pack_stats_common(mod, mp, root)
-    mp.setattr(mod, "_arch_doc", lambda lang: target)
-    mp.setattr(mod, "_replace_arch_block", lambda cur, body, rel: NEW)
+    mp.setattr(mod, "_design_doc", lambda lang: target)
+    mp.setattr(mod, "_replace_block", lambda cur, *a, **k: NEW)
     return _argv_runner(mod, mp, ["generate_rule_pack_stats.py", "--generate"])
 
 
@@ -262,7 +251,7 @@ CALLERS: dict[str, Caller] = {
         None, _setup_add_frontmatter),
     "rule_pack_stats_inject": Caller(
         "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py::main",
-        None, _setup_rule_pack_stats_inject),
+        None, _setup_rule_pack_stats),
     "tool_map": Caller(
         "generate_tool_map", "scripts/tools/dx/generate_tool_map.py::main", None,
         _setup_tool_map),

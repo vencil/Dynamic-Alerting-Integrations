@@ -1550,7 +1550,7 @@ groups:
       #     tenants that declared a version threshold (leg 2 above). The
       #     thresholds are aggregated on both sides — `max by(tenant, version,
       #     severity)` for the count, `max by(tenant)` for the gate (presence
-      #     only; `max` is the HA-invariant aggregation, see high-availability.md) — so
+      #     only; `max` is the HA-invariant aggregation, see docs/design/high-availability.md) — so
       #     threshold-exporter replicas, or the same thresholds federated from
       #     several edges with a `da_cluster` each, neither double the value nor
       #     break the match.
@@ -1836,7 +1836,7 @@ groups:
   # node-health's Running filter). `tenant` derived from namespace via label_replace
   # (no scrape writes `tenant` on KSM's series, #4178). Maintenance opt-out
   # mirrors every other pack alert. The declared-signal aggregates user_threshold with
-  # `max by(tenant)` (NOT count): HA-invariant (high-availability.md) — user_threshold doubles under
+  # `max by(tenant)` (NOT count): HA-invariant (docs/design/high-availability.md) — user_threshold doubles under
   # replicaCount=2, max dedupes; only the per-tenant PRESENCE matters here (the value is
   # unused, it just feeds the `and on(tenant)` set join; the alert's own value is the
   # running-pod count of that cluster, which no annotation prints). The pods/volume-stats legs use
