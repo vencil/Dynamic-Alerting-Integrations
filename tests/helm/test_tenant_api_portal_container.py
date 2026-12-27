@@ -7,7 +7,7 @@ its own pod, behind oauth2-proxy's "/" upstream. This guards, on the render:
     its command names it with ``-c`` and the directory is the chart's
     ConfigMap — so the image's own config is never read;
   * that config forwards nothing: no ``*_pass``, no njs, no include but
-    mime.types; it listens on the pod's loopback only;
+    mime.types and the image's security headers; it listens on the pod's loopback only;
   * the container mounts no human socket and no secret, and its image is
     pinned to a release;
   * oauth2-proxy sends the portal "/" at that loopback address.
@@ -69,7 +69,8 @@ def test_portal_runs_the_charts_config_and_it_forwards_nothing(render):
     directives = "\n".join(l.split("#", 1)[0] for l in conf.splitlines())
     assert not _FORWARDING.search(directives), f"the portal's nginx config forwards: {_FORWARDING.search(directives)}"
     includes = re.findall(r"^\s*include\s+([^;]+);", directives, re.M)
-    assert includes == ["/etc/nginx/mime.types"], f"includes {includes}: only mime.types (no conf.d of the image)"
+    assert includes == ["/etc/nginx/mime.types", "/etc/nginx/da-portal/security-headers.conf"], (
+        f"includes {includes}: only mime.types and the image's security headers (no conf.d of the image)")
     listens = re.findall(r"^\s*listen\s+([^;]+);", directives, re.M)
     assert listens == ["127.0.0.1:8081"], f"listen {listens}: the pod's loopback only"
 
