@@ -2,8 +2,7 @@
 """generate_rule_pack_stats.py — Rule Pack 統計單一來源產生器
 
 從 rule-packs/ 的 rule pack 讀取實際規則數量（`_lib_consumer_read.rule_pack_stats`），
-把兩張表寫進 docs/architecture-and-design(.en).md 與 docs/design/rule-packs(.en).md
-的 sentinel 區塊。
+把庫存表寫進 docs/design/rule-packs(.en).md 的 sentinel 區塊。
 
 用法:
   python3 scripts/tools/dx/generate_rule_pack_stats.py              # 印出統計
@@ -26,7 +25,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
-import _lib_pack_catalog  # noqa: E402  (each pack's label and exporter short name)
+import _lib_pack_catalog  # noqa: E402  (each pack's label)
 from _lib_output import (  # noqa: E402  (#2128, #3981, #4250)
     check_repo_artifact, exit_on_output_write_error, write_repo_artifacts)
 from _lib_compat import try_utf8_stdout  # noqa: E402
@@ -43,30 +42,12 @@ REPO_ROOT = SCRIPT_DIR.parent.parent.parent
 # declaration (`_lib_consumer_read.RULE_SOURCES`).
 RULE_PACKS_DIR = REPO_ROOT / _lib_consumer_read.RULE_PACKS.directory
 
-# Bilingual table headers / totals
-LANG_STRINGS = {
-    "zh": {
-        "header": "| 規則包 | Exporter | Recording | Alert |",
-        "sep": "|--------|----------|-----------|-------|",
-        "total": "合計",
-    },
-    "en": {
-        "header": "| Rule Pack | Exporter | Recording | Alert |",
-        "sep": "|-----------|----------|-----------|-------|",
-        "total": "Total",
-    },
-}
-
-
 def _catalog_packs() -> dict:
     """The packs of rule-packs/pack-catalog.yaml, in its order: each one's
-    label and exporter short name, the same source `platform-data.json`
+    label among it, the same source `platform-data.json`
     serialises (#1277: no hand-kept copy of rule-pack metadata here)."""
     return _lib_pack_catalog.load_pack_catalog()["packs"]
 
-
-ARCH_SENTINEL_START = "<!-- RULE_PACK_STATS_START -->"
-ARCH_SENTINEL_END = "<!-- RULE_PACK_STATS_END -->"
 
 # #1277: the §3.1 inventory table in docs/design/rule-packs.{md,en.md}.
 DESIGN_SENTINEL_START = "<!-- RULE_PACK_INVENTORY_START -->"
@@ -152,12 +133,6 @@ def render_design_table(stats: dict, lang: str = "zh") -> str:
     return "\n".join(lines) + "\n"
 
 
-def _arch_doc(lang: str) -> Path:
-    """The doc the table is injected into (#1267)."""
-    name = "architecture-and-design.en.md" if lang == "en" else "architecture-and-design.md"
-    return REPO_ROOT / "docs" / name
-
-
 def _replace_block(content: str, body: str, rel: str, start: str, end: str) -> str:
     """Swap a sentinel block's contents. The end sentinel deliberately does NOT
     absorb a newline: `body` already ends with one, so letting both claim it adds
@@ -173,51 +148,12 @@ def _replace_block(content: str, body: str, rel: str, start: str, end: str) -> s
     return pattern.sub(lambda m: m.group(1) + body + m.group(2), content)
 
 
-def _replace_arch_block(content: str, body: str, rel: str) -> str:
-    """architecture-and-design.{md,en.md} 的統計表區塊。"""
-    return _replace_block(content, body, rel, ARCH_SENTINEL_START, ARCH_SENTINEL_END)
-
-
 def gather_stats() -> dict:
     """The rule-pack counts of rule-packs/: ``_lib_consumer_read.rule_pack_stats``
     (pack_count, recording, alert, total, per_pack). A pack Prometheus' rule
     loader refuses raises `RuleFilesRefused`; a missing binary raises
     `ConsumerReadError`."""
     return _lib_consumer_read.rule_pack_stats(RULE_PACKS_DIR)
-
-
-def generate_markdown_table(stats: dict, lang: str = "zh") -> str:
-    """Generate a Markdown table from Rule Pack stats."""
-    s = LANG_STRINGS[lang]
-    lines = [s["header"], s["sep"]]
-
-    catalog = _catalog_packs()
-    per_pack = stats["per_pack"]
-    # Catalog order (pack-catalog.yaml's packs:); a pack the catalog lacks
-    # comes last, to be refused below.
-    order = ([n for n in catalog if n in per_pack]
-             + sorted(n for n in per_pack if n not in catalog))
-    for name in order:
-        counts = per_pack[name]
-        entry = catalog.get(name)
-        if entry is None:  # a caller error in main (rc 2), not drift
-            raise ValueError(f"Rule Pack {name!r} 有來源規則檔，但 "
-                             "rule-packs/pack-catalog.yaml 沒有它。")
-        lines.append(
-            f"| {name} "
-            f"| {entry['exporter_short']} "
-            f"| {counts['recording']} "
-            f"| {counts['alert']} |"
-        )
-
-    lines.append(
-        f"| **{s['total']}** | "
-        f"| **{stats['recording']}** "
-        f"| **{stats['alert']}** |"
-    )
-    lines.append("")
-
-    return "\n".join(lines)
 
 
 def format_summary(stats: dict) -> str:
@@ -288,8 +224,7 @@ def main():
         # the process's own stdout named as a target would block (or be
         # truncated under) the read below and never reach the write.
         for lang in langs:
-            for target in (_arch_doc(lang), _design_doc(lang)):
-                check_repo_artifact(target)
+            check_repo_artifact(_design_doc(lang))
     plan = []          # (rel, current, updated)
     # #4250 (--generate): one entry per file, `[path, original, text]` — two
     # names of one file (a symlink, a hard link) are one `(st_dev, st_ino)`,
@@ -315,13 +250,6 @@ def main():
 
     try:
         for lang in langs:
-            table = generate_markdown_table(stats, lang=lang)
-            arch = _arch_doc(lang)
-            arch_rel = arch.relative_to(REPO_ROOT).as_posix()
-            a_key, a_cur = _current(arch)
-            _planned(arch_rel, a_key, a_cur,
-                     _replace_arch_block(a_cur, table, arch_rel))
-
             design = _design_doc(lang)
             d_rel = design.relative_to(REPO_ROOT).as_posix()
             d_key, d_cur = _current(design)

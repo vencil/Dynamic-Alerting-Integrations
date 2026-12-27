@@ -231,6 +231,6 @@ If the two differ, no new config has been installed yet. Either kubelet has not 
 ## Related Documentation
 
 - [OpenAPI 3.0 Spec](./threshold-exporter-openapi.yaml) - For machines: path, status codes and media types of each GET endpoint (checked against the handlers by `openapi_spec_parity_test.go`). Explanations and the metric list are on this page and in the README linked above
-- [Threshold Exporter Architecture](../architecture-and-design.en.md#2-core-design-config-driven-architecture) - Detailed design document
+- [Config-Driven Design](../design/config-driven.en.md) - How configuration is written and behaves
 - [Tenant Quick Start](../getting-started/for-tenants.md) - Tenant configuration guide
 - [Platform Engineers Quick Start](../getting-started/for-platform-engineers.md) - Deployment and operations guide

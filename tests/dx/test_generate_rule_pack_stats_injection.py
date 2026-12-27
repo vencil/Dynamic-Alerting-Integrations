@@ -1,12 +1,9 @@
-"""Contract tests for the sentinel injections in generate_rule_pack_stats.py.
+"""Contract tests for the sentinel injection in generate_rule_pack_stats.py.
 
-The generator injects two tables in place:
+The generator injects the §3.1 inventory table (#1277) into
+`docs/design/rule-packs.{md,en.md}` in place.
 
-* `docs/architecture-and-design.{md,en.md}` — the stats table (#1267)
-* `docs/design/rule-packs.{md,en.md}` — the §3.1 inventory table (#1277)
-
-Both injections use sentinels rather than `--8<--` snippets on purpose: those
-docs are read on github.com, where pymdownx.snippets does not run and a snippet
+It uses sentinels rather than `--8<--` snippets on purpose: those docs are read on github.com, where pymdownx.snippets does not run and a snippet
 directive renders as a literal line with no table under it.
 
 What is pinned here, and why each one:
@@ -49,11 +46,8 @@ def stats():
 # --------------------------------------------------------------------------
 # sentinel mechanics
 # --------------------------------------------------------------------------
-@pytest.mark.parametrize("start,end", [
-    (gen.ARCH_SENTINEL_START, gen.ARCH_SENTINEL_END),
-    (gen.DESIGN_SENTINEL_START, gen.DESIGN_SENTINEL_END),
-])
-def test_block_replacement_is_idempotent(start, end):
+def test_block_replacement_is_idempotent():
+    start, end = gen.DESIGN_SENTINEL_START, gen.DESIGN_SENTINEL_END
     empty = f"before\n{start}\n{end}\nafter\n"
     body = "| a |\n|---|\n| 1 |\n"
     once = gen._replace_block(empty, body, "docs/x.md", start, end)
@@ -114,8 +108,7 @@ def test_inventory_totals_match_the_rows(stats, lang):
 
 def test_labels_come_from_the_shared_source_not_a_local_copy(stats):
     """Re-typing the labels here would create the 7th hand-maintained copy:
-    the rows and the exporter column are rule-packs/pack-catalog.yaml's, the
-    same entries platform-data.json serialises."""
+    the rows are rule-packs/pack-catalog.yaml's, the same entries platform-data.json serialises."""
     import _lib_pack_catalog
     catalog = _lib_pack_catalog.load_pack_catalog()["packs"]
     assert gen._catalog_packs() == catalog
@@ -123,15 +116,10 @@ def test_labels_come_from_the_shared_source_not_a_local_copy(stats):
         table = gen.render_design_table(stats, lang=lang)
         for key, entry in catalog.items():
             assert f"| {entry['label']} | `prometheus-rules-{key}` " in table
-        stats_table = gen.generate_markdown_table(stats, lang=lang)
-        for key in stats["per_pack"]:
-            assert f"| {key} | {catalog[key]['exporter_short']} |" in stats_table
 
 
 def test_a_shipped_pack_the_catalog_lacks_is_refused(stats, monkeypatch):
     monkeypatch.setattr(gen, "_catalog_packs", lambda: {})
-    with pytest.raises(ValueError, match="pack-catalog"):
-        gen.generate_markdown_table(stats, lang="en")
     with pytest.raises(ValueError, match="pack-catalog"):
         gen.render_design_table(stats, lang="en")
 
