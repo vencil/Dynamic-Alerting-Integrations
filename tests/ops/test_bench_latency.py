@@ -45,7 +45,7 @@ def test_what_the_documents_say_about_the_tables_holds(result):
     assert large["tenants"] == 5 * small["tenants"]
     for q in bench.QUANTILES:
         assert large["fire"][q] == pytest.approx(small["fire"][q], rel=0.05)
-        assert large["fire"][q] <= 5500
+        assert 4000 <= small["fire"][q] and large["fire"][q] <= 5500
     assert all(r["fixture"].startswith("synthetic") for r in result["e2e"])
 
 

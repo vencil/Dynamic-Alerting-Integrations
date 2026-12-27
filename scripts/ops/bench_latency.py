@@ -10,7 +10,7 @@ the tables from it, and tests/ops/test_bench_latency.py fails when they differ.
 Usage (FILE comes from the run's downloaded artifact):
   bench_latency.py record --nightly RUN:DATE:bench-baseline.txt [--nightly ...]
                           --e2e TENANTS:RUN:e2e-*.json [--e2e ...]
-  bench_latency.py render [--check]     # tables from the recorded runs
+  bench_latency.py render               # tables from the recorded runs
 """
 from __future__ import annotations
 
@@ -24,8 +24,7 @@ from pathlib import Path
 _REPO = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(_REPO / "scripts" / "ops"), str(_REPO / "scripts" / "tools")]
 import _lib_exitcodes  # noqa: E402
-from _lib_exitcodes import (  # noqa: E402
-    EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, ToolArgumentParser)
+from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, ToolArgumentParser  # noqa: E402
 from _lib_output import exit_on_output_write_error, write_repo_artifacts  # noqa: E402
 from bench_rule_scale import DOCS, BenchError, with_block  # noqa: E402
 
@@ -157,8 +156,7 @@ def main() -> int:
     rec = sub.add_parser("record", help="keep these CI runs and render the tables")
     rec.add_argument("--nightly", action="append", required=True, metavar="RUN:DATE:FILE")
     rec.add_argument("--e2e", action="append", required=True, metavar="TENANTS:RUN:FILE")
-    ren = sub.add_parser("render", help="render the tables from the recorded runs")
-    ren.add_argument("--check", action="store_true", help="exit 1 if a table is out of date")
+    sub.add_parser("render", help="render the tables from the recorded runs")
     args = parser.parse_args()
     try:
         writes = []
@@ -172,12 +170,7 @@ def main() -> int:
     except (BenchError, OSError, ValueError, KeyError) as exc:
         print(f"ERROR: {type(exc).__name__}: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
-    stale = [(path, new) for path, old, new in docs if old != new]
-    if args.cmd == "render" and args.check:
-        for path, _new in stale:
-            print(f"{path.name} is out of date: run bench_latency.py render")
-        return EXIT_VIOLATION if stale else EXIT_OK
-    write_repo_artifacts(writes + stale)
+    write_repo_artifacts(writes + [(path, new) for path, old, new in docs if old != new])
     return EXIT_OK
 
 

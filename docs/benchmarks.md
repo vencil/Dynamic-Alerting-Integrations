@@ -158,7 +158,7 @@ flowchart LR
 | 記憶體洩漏（§4） | `make soak-readiness` | [Benchmark Playbook](internal/benchmark-playbook.md#memory-characteristics-under-reload-pressure-459) |
 
 - **不要跨機器比較時間**：同一份程式在不同機器上可以差很多，§1.3 的範圍就是例子。
-- **怎麼防止變慢**：每個 PR 都在同一台機器上和修改前的版本比。明顯變慢時會在 PR 上留言並貼標籤，不會擋下合併。
+- **怎麼防止變慢**：修改 threshold-exporter 程式的 PR，會在同一台機器上和修改前的版本比。明顯變慢時會在 PR 上留言並貼標籤，不會擋下合併。
 - **看自己環境的數字**：exporter 提供掃描與重新載入的指標，見[設定驅動設計](design/config-driven.md)。
 
 重跑步驟與量測上的注意事項見 [Benchmark Playbook](internal/benchmark-playbook.md)。

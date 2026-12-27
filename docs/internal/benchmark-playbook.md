@@ -568,7 +568,7 @@ gh workflow run bench-e2e-record.yaml -f fixture_kind=synthetic-v2 -f count=30 -
    ```
 
    `BASELINE_GLOB` 相對於 `tests/e2e-bench/`，不是 repo 根目錄。寫錯時找不到基準，狀態停在 `pending`。
-4. `passed`：在 benchmarks.md §2 註明已校準。`failed`：修正合成資料的分布後重量，並檢查對外文件引用的數字。
+4. `passed`：在 benchmarks.md §2 註明「告警觸發的 P95 已校準」；這個比對不看解除與其他百分位。`failed`：修正合成資料的分布後重量，並檢查對外文件引用的數字。
 
 ### 更新對外文件的數字
 
