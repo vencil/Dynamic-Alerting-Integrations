@@ -89,9 +89,7 @@ tenants:
 
 ## 連儲存一起換
 
-儲存、規則、通知同時換，任何一處出錯都很難判斷原因。能分開就分開：先換儲存，穩定後再走上面兩條路線之一。
-
-一定要一起換時，見[多系統遷移](scenarios/multi-system-migration-playbook.md)。
+儲存、規則、通知同時換，任何一處出錯都很難判斷原因。能分開就分開：先照[從現有的 Prometheus 換過來](integration/victoriametrics-integration.md#從現有的-prometheus-換過來)換儲存，穩定後再走上面兩條路線之一。
 
 ## 遇到問題
 

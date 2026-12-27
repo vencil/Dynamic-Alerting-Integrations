@@ -1989,7 +1989,7 @@ class TestBilingualNumbersReadsRealCounts:
     def test_promql_alerts_selector_is_not_a_count(self, tmp_path, monkeypatch):
         """`ALERTS{}` is a series selector.
 
-        Shipped text: `docs/scenarios/multi-system-migration-playbook.*`.
+        Shipped text: a since-removed migration playbook.
         ⛔ The exception must hold on BOTH halves — an earlier attempt hung it
         on the English side only and manufactured a one-sided regression.
         """

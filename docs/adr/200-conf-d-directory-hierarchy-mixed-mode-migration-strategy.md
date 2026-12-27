@@ -136,5 +136,5 @@ Run with --apply to move them. (1 files will be moved)
 - [ADR-207](207-configuration-split-into-immutable-configmaps.md) — conf.d 怎麼交付到 Kubernetes
 - [ADR-402: Tenant Mapping Topologies](402-tenant-mapping-topologies.md)
 - [ADR-203](203-conf-d-is-parsed-once.md) — 單一解析器與 effective config
-- [多 domain 的 conf.d 布局](../scenarios/multi-domain-conf-layout.md)
+- [把 conf.d 分成目錄](../integration/conf-d-directories.md)：操作步驟
 - [Benchmark Playbook §Synthetic Fixture Generation](../internal/benchmark-playbook.md#synthetic-fixture-generation-速率對照) — 平面與分層的效能對照

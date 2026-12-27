@@ -111,6 +111,69 @@ vmalert adds an `alertgroup` label to every alert, holding the rule group's name
 
 Every change to the shipped rules is tested on vmalert's engine, and the differences found are listed in [`vm_deviation_catalog.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/rulepacks/vm_deviation_catalog.yaml).
 
+## Move over from your current Prometheus
+
+Replace the storage first, and leave the rules alone until it is stable. If you change both together and the alerts differ, you cannot tell why. Prometheus keeps scraping and notifying the whole time, until step 3 below.
+
+### 1. Send the data to VM as well
+
+| Approach | When | Cost |
+|---|---|---|
+| Deploy vmagent next to Prometheus and scrape the same targets (recommended) | Most cases | Every target is scraped twice |
+| Add `remote_write` to Prometheus, pointing at VM | The targets cannot take a second scrape | Prometheus uses more memory, and you still have to replace it with vmagent before you can shut it down |
+
+Pick one. With both, every sample is written twice.
+
+With `remote_write`, drop what Prometheus computes itself. Otherwise it mixes with what vmalert writes back, in the same series, and the comparison means nothing:
+
+```yaml
+remote_write:
+  - url: http://victoria-metrics:8428/api/v1/write
+    write_relabel_configs:
+      - source_labels: [__name__]
+        regex: 'ALERTS|ALERTS_FOR_STATE|.+:.+'   # alert state, and recording rules (names with a colon)
+        action: drop
+```
+
+Collect for a week, then work out the disk size from VM's `vm_data_size_bytes`; that beats estimating up front. The [official capacity planning](https://docs.victoriametrics.com/victoriametrics/single-server-victoriametrics/#capacity-planning) shows how. Old data does not move by itself. If you need it, import it with the official [vmctl](https://docs.victoriametrics.com/victoriametrics/vmctl/); if not, shut Prometheus down once the old data has expired.
+
+### 2. Run the same rules in vmalert, without notifying
+
+Configure vmalert as in [step 2](#step-2-load-the-rule-packs-with-vmalert), load every rule Prometheus uses today, and replace `-notifier.url` with `-notifier.blackhole`. vmalert then evaluates as usual and writes the alert state to VM, but sends nothing to Alertmanager.
+
+Run this on both sides; the results should match:
+
+```promql
+count by (alertname, tenant) (ALERTS{alertstate="firing"})
+```
+
+If they do not, look in [Differences from Prometheus](#differences-from-prometheus) first. Anything not listed there needs an explanation before you go on. Compare for long enough to include a weekend and your regular batch jobs.
+
+### 3. Switch the notifications
+
+Keep this order; the other way round there is a gap in which nobody is notified:
+
+1. Change vmalert from `-notifier.blackhole` back to `-notifier.url`, and add `-disableAlertgroupLabel`. The alerts from both sides then have the same labels, and Alertmanager merges them instead of notifying twice.
+2. Confirm that Alertmanager receives alerts from vmalert.
+3. Remove `rule_files` from the Prometheus configuration and reload it. It stops evaluating rules but still answers queries. With Prometheus Operator, change `ruleSelector` so that it selects no rules.
+
+To go back, reverse it: restore `rule_files` first, then set vmalert to `-notifier.blackhole`.
+
+### 4. Move whatever queries Prometheus
+
+Add VM as a data source in Grafana and point the dashboards at it. ⚠️ Some dashboards hard-code the data source UID in a variable or an annotation query, where the UI does not show it; search the dashboard JSON itself. Change every other tool that has the Prometheus URL configured, too.
+
+### 5. Shut Prometheus down
+
+Once nobody queries the old data, set the replicas to 0. **Do not run `helm uninstall` yet**:
+
+| Deployed with | Does `helm uninstall` delete the data? |
+|---|---|
+| `prometheus-community/prometheus` (the chart creates the PVC itself) | Yes. With a StorageClass whose `reclaimPolicy` is `Delete`, it cannot be recovered |
+| `kube-prometheus-stack` (Prometheus Operator creates the PVC) | Not by default, unless `persistentVolumeClaimRetentionPolicy.whenDeleted` is set to `Delete` |
+
+With the Operator, set `prometheus.prometheusSpec.replicas: 0`; the Operator reverts a plain `kubectl scale`. ⚠️ If `persistentVolumeClaimRetentionPolicy.whenScaled` is `Delete`, scaling to 0 deletes the data as well, so check that it is still the default, `Retain`.
+
 ## Bring your own rules
 
 The [migration guide](../migration-guide.en.md) has the steps for moving rules. With VM, first check whether your rules use anything only MetricsQL has, because `da-tools migrate` rejects such rules:

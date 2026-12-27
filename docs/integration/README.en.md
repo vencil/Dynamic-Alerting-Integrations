@@ -28,6 +28,7 @@ Connect the platform to the environment you already have. Pick the row that matc
 | What you want to do | Read |
 |---|---|
 | Keep config in Git and deploy with Argo CD or Flux | [GitOps deployment](gitops-deployment.en.md); with the Prometheus Operator, see [this section](prometheus-operator-integration.en.md#deploy-with-argo-cd-or-flux) for rules and routes |
+| Handle more tenants, or give teams and regions different defaults | [Split conf.d into directories](conf-d-directories.en.md) |
 | Alert on full disks, unusual disk I/O or unreachable URLs | [Disk and endpoint alerts](infrastructure-and-endpoint-alerts.en.md) |
 | Set who gets alerts and where credentials go | [Notification routing](notification-routing.en.md) |
 | Decide how much resource threshold-exporter needs | [Chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/README.en.md#how-much-memory-and-cpu) |

@@ -131,5 +131,5 @@ Run with --apply to move them. (1 files will be moved)
 - [ADR-207](207-configuration-split-into-immutable-configmaps.en.md) — how conf.d reaches Kubernetes
 - [ADR-402: Tenant Mapping Topologies](402-tenant-mapping-topologies.en.md)
 - [ADR-203](203-conf-d-is-parsed-once.en.md) — single parser and effective config
-- [Multi-domain conf.d layout](../scenarios/multi-domain-conf-layout.en.md)
+- [Split conf.d into directories](../integration/conf-d-directories.en.md): the steps
 - [Benchmark Playbook §Synthetic Fixture Generation](../internal/benchmark-playbook.md#synthetic-fixture-generation-速率對照) — flat vs. hierarchical performance

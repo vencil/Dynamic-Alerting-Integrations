@@ -81,7 +81,8 @@ from _lib_io import (  # noqa: E402  (#1789)
     write_repo_artifacts,
 )
 
-# Current schema version — keep aligned with docs/schemas/migration-state.md.
+# Current schema version. No tool writes these files yet: this constant and the
+# checks below are the only definition of their shape.
 # Bump when introducing a breaking schema change AND adding a corresponding
 # entry to MIGRATIONS below.
 CURRENT_SCHEMA_VERSION = "1.0"
@@ -126,8 +127,8 @@ def _decode_state(raw: bytes) -> tuple[dict | None, str | None]:
 def normalize_schema_version(value) -> str | None:
     """Coerce a parsed schema_version to canonical string form.
 
-    State files SHOULD declare `"schema_version": "1.0"` (string per
-    docs/schemas/migration-state.md), but a user editing the JSON by hand
+    State files SHOULD declare `"schema_version": "1.0"` (a
+    string), but a user editing the JSON by hand
     might write `"schema_version": 1.0` (numeric). Without coercion, the
     equality check `1.0 == "1.0"` is False and we falsely report drift
     with a confusing "no migration from 1.0 to 1.0" message.
@@ -180,7 +181,7 @@ def _state_dir_path_prefix(state_dir: Path) -> str:
     """Compute the manifest `path` prefix used when listing state files.
 
     Default-case behaviour (`state_dir = Path(".da/state")`) keeps the
-    canonical ".da/state/<file>" shape from migration-state.md. Custom
+    canonical ".da/state/<file>" shape. Custom
     locations (e.g. `--state-dir custom/states/`) preserve the caller-
     provided path so the manifest stays self-consistent.
 

@@ -111,6 +111,69 @@ vmalert 會在每個告警多加一個 `alertgroup` 標籤，值是規則群組�
 
 出貨的規則每次修改都會用 vmalert 的引擎測試，測到的差異登記在 [`vm_deviation_catalog.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/rulepacks/vm_deviation_catalog.yaml)。
 
+## 從現有的 Prometheus 換過來
+
+先換儲存，穩定之後再動規則。同時換的話，告警不一樣時分不出原因。整個過程 Prometheus 照常抓取、照常通知，直到第 3 步。
+
+### 1. 讓 VM 也收到資料
+
+| 做法 | 適合 | 代價 |
+|---|---|---|
+| 另外部署 vmagent，抓同樣的目標（建議） | 一般情況 | 每個目標被抓兩次 |
+| 在 Prometheus 加 `remote_write` 送到 VM | 目標承受不了抓兩次 | Prometheus 多用記憶體；之後仍要換成 vmagent，Prometheus 才能關 |
+
+選一種就好。兩種都開，同一筆資料會寫進兩次。
+
+用 `remote_write` 時，要擋掉 Prometheus 自己算出來的結果。不擋的話，它們會和 vmalert 寫回的結果混在同一條序列，比對就沒有意義：
+
+```yaml
+remote_write:
+  - url: http://victoria-metrics:8428/api/v1/write
+    write_relabel_configs:
+      - source_labels: [__name__]
+        regex: 'ALERTS|ALERTS_FOR_STATE|.+:.+'   # 告警狀態，以及名稱帶冒號的錄製規則
+        action: drop
+```
+
+先收一週，再用 VM 的 `vm_data_size_bytes` 推算磁碟，比事前估算準，算法見[官方的容量規劃](https://docs.victoriametrics.com/victoriametrics/single-server-victoriametrics/#capacity-planning)。舊資料不會自己搬過去；需要的話用官方的 [vmctl](https://docs.victoriametrics.com/victoriametrics/vmctl/) 匯入，不需要就等舊資料過期再關 Prometheus。
+
+### 2. 讓 vmalert 執行同一份規則，但不通知
+
+照[步驟 2](#步驟-2用-vmalert-載入規則包)設定 vmalert，載入 Prometheus 現在用的全部規則，把 `-notifier.url` 換成 `-notifier.blackhole`。它會照常評估，把告警狀態寫進 VM，但不送給 Alertmanager。
+
+在兩邊各執行一次，結果應該相同：
+
+```promql
+count by (alertname, tenant) (ALERTS{alertstate="firing"})
+```
+
+不同的話，先對照[和 Prometheus 的差異](#和-prometheus-的差異)；不在表裡的，要查出原因再往下走。比對期間至少要包含一個週末與平常的批次作業。
+
+### 3. 切換通知
+
+順序不能顛倒，否則中間沒有人會收到告警：
+
+1. vmalert 把 `-notifier.blackhole` 改回 `-notifier.url`，並加上 `-disableAlertgroupLabel`。這樣兩邊的告警標籤相同，Alertmanager 會合成一則，不會通知兩次。
+2. 確認 Alertmanager 收到 vmalert 送的告警。
+3. 從 Prometheus 的設定拿掉 `rule_files` 後重新載入。它不再評估規則，但仍可查詢。用 Prometheus Operator 時，改 `ruleSelector` 讓它選不到任何規則。
+
+要退回就反過來：先放回 `rule_files`，再把 vmalert 改成 `-notifier.blackhole`。
+
+### 4. 把查詢的一方也換過去
+
+Grafana 新增 VM 的資料來源，再把 dashboard 改過去。⚠️ 有些 dashboard 把資料來源的 UID 寫死在變數或註解查詢裡，介面上看不到，要直接搜尋 dashboard 的 JSON。其他設定了 Prometheus 網址的工具也要一起改。
+
+### 5. 關掉 Prometheus
+
+等到沒有人再查舊資料，把副本數設成 0，**先不要 `helm uninstall`**：
+
+| 部署方式 | `helm uninstall` 會不會刪掉資料 |
+|---|---|
+| `prometheus-community/prometheus`（chart 直接建立 PVC） | 會。StorageClass 的 `reclaimPolicy` 是 `Delete` 時救不回來 |
+| `kube-prometheus-stack`（由 Prometheus Operator 建立 PVC） | 預設不會，除非把 `persistentVolumeClaimRetentionPolicy.whenDeleted` 設成 `Delete` |
+
+用 Operator 時，改 `prometheus.prometheusSpec.replicas: 0`；直接 `kubectl scale` 會被 Operator 改回來。⚠️ `persistentVolumeClaimRetentionPolicy.whenScaled` 如果是 `Delete`，縮到 0 也會刪資料，先確認它是預設的 `Retain`。
+
 ## 把你的規則搬進來
 
 規則搬遷的步驟見[遷移指南](../migration-guide.md)。VM 使用者先檢查規則有沒有用到 MetricsQL 專有的寫法，`da-tools migrate` 不接受這種規則：
