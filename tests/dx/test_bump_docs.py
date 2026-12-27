@@ -2489,8 +2489,10 @@ class TestRoundFourSurvivors:
 
     def test_no_doc_carries_the_blockquote_version_header(self):
         """`> **vX.Y.Z** |` 標頭沒有規則會更新：版號只寫在 front matter。"""
-        header = re.compile(r"^> \*\*v\d+\.\d+\.\d+\*\* *\|", re.MULTILINE)
-        assert header.search("> **v2.9.0** | 2026-06-06")
+        header = re.compile(
+            rf"^> \*\*v{bump_docs._SEMVER}\*\* *\|", re.MULTILINE)
+        for version in ("v2.9.0", "v2.9.0-rc1", "v0.0.0-dev"):
+            assert header.search(f"> **{version}** | 2026-06-06"), version
         carriers = sorted(
             f.relative_to(bump_docs.REPO_ROOT).as_posix()
             for f in (bump_docs.REPO_ROOT / "docs").rglob("*.md")

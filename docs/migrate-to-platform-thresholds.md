@@ -101,7 +101,7 @@ da-tools alert-quality --prometheus http://localhost:9090 --tenant shop-cache --
 
 這三件事都成立才切換：
 
-- 舊管道裡每一次真的需要處理的告警，新管道都有對應的一則。工具不會替你比對，要逐次對照。
+- 舊管道裡每一次真的需要處理的告警，新管道都有對應的**平台告警**。新管道也會收到舊告警，那一則不算；平台告警的名稱見[告警參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.md)。工具不會替你比對，要逐次對照。
 - `alert-quality` 沒有 `bad`，或每個 `bad` 都已找到原因並調整閾值。
 - 值班的人確認，只看新告警的內容就能處理。
 
@@ -130,9 +130,12 @@ da-tools alert-quality --prometheus http://localhost:9090 --tenant shop-cache --
 
 ## 退回
 
-順序與切換相反：先把舊規則加回去並確認已載入，再拿掉 `tenant!="shop-cache"` 那一行，重新合併並部署。這樣就回到新舊並行。
+順序與切換相反：先把舊規則加回去並確認已載入，再讓它回到舊路由，重新合併並部署。這樣就回到新舊並行：
 
-想完全退出，再把 `_routing` 拿掉、移除這個服務的規則包。
+- 那一行只排除這個租戶（`tenant!="shop-cache"`）：整行刪掉。
+- 那一行還排除別的租戶（`tenant!~"shop-cache|shop-mysql"`）：只刪掉要退回的名稱，其他留著。
+
+想完全退出，照[租戶下架](integration/tenant-lifecycle.md#下架)做，但舊規則還要用的 exporter 留著。規則包是所有租戶共用的，確定沒有別的租戶在用才移除。
 
 ## 4. 換下一個服務
 

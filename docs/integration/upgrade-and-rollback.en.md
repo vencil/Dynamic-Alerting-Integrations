@@ -44,6 +44,7 @@ Upgrade only when both pass. Exit codes of `guard`:
 Generate once with each image and compare:
 
 ```bash
+rm -f routes-current.yaml routes-new.yaml   # do not compare files left from last time
 # the current version's image
 da-tools generate-routes --config-dir conf.d/ --output-configmap -o routes-current.yaml
 # the new version's image
@@ -51,6 +52,8 @@ da-tools generate-routes --config-dir conf.d/ --output-configmap -o routes-new.y
 
 diff -u routes-current.yaml routes-new.yaml
 ```
+
+Both files must exist. If one is missing, that version produced no output, which does not mean "no change".
 
 ⚠️ The output may contain webhook URLs. In CI, use `diff -q` to see only whether they differ, look at the full diff somewhere with access control, and do not upload the two files as public artifacts.
 
@@ -65,16 +68,17 @@ docker run -d --name exp-new -p 18081:8080 -v "$PWD/conf.d:/conf.d:ro" \
   ghcr.io/vencil/threshold-exporter:<new version> -config-dir /conf.d
 
 thresholds() {
-  curl -sf --retry 30 --retry-delay 1 --retry-all-errors "http://127.0.0.1:$1/metrics" | grep '^user_threshold{' | sort
+  curl -sf --retry 30 --retry-delay 1 --retry-all-errors "http://127.0.0.1:$1/metrics" -o "$2.prom" \
+    || { echo "no answer from the $2 exporter"; return 1; }
+  grep '^user_threshold{' "$2.prom" | sort > "$2.txt"
 }
-thresholds 18080 > current.txt
-thresholds 18081 > new.txt
-diff current.txt new.txt
-
+if thresholds 18080 current && thresholds 18081 new && diff current.txt new.txt; then
+  echo "thresholds unchanged"
+fi
 docker rm -f exp-current exp-new
 ```
 
-Lines starting with `>` are thresholds the new version adds or changes; `<` marks those removed or their value before. An extra threshold does not always mean an extra alert: the matching rule pack and metric must exist too.
+Only `thresholds unchanged` means nothing changed; `no answer from …` means the exporter did not start, so look at `docker logs`. Lines starting with `>` are thresholds the new version adds or changes; `<` marks those removed or their value before. An extra threshold does not always mean an extra alert: the matching rule pack and metric must exist too.
 
 ### 4. Do your silences still match
 
@@ -106,6 +110,8 @@ It lists the keys you currently turn off the old way (`null` at the root, or `op
 - Turn off unwanted thresholds with `disable`: under `defaults:` in the root `_defaults.yaml` for the whole platform, or in a tenant's own file for that tenant only.
 
 ⚠️ **Do not split this step.** An old exporter that reads `disable` at the root drops the whole `_defaults.yaml`, and every tenant loses its default thresholds. The other way round, upgrading first and editing later makes unwanted alerts fire in between.
+
+With shards, as in [GitOps deployment](gitops-deployment.en.md#how-the-split-works), changing the image and the shard list in the same upgrade is enough: old pods that are still running keep reading the old shards. If you mount a ConfigMap yourself, **do not edit the existing one**, because an old pod may read the new content before it is replaced. Put the new config in a ConfigMap with another name and switch to it in the same rollout as the new image.
 
 **Step 3: delete the duplicated defaults only after everything is upgraded.** Keys in `conf.d/` that equal the built-in values can now go. First confirm that the exporter in every cluster is upgraded, and get its digest:
 
@@ -150,7 +156,7 @@ Put back the ones to keep in the same PR. Then check which tenants' config diffe
 git worktree add ../conf-before <good commit>
 da-tools tenant-verify --all --json --conf-d ../conf-before/conf.d > ../before.json
 da-tools tenant-verify --all --json --conf-d conf.d > ../after.json
-diff ../before.json ../after.json
+diff ../before.json ../after.json || true   # differences are expected
 git worktree remove ../conf-before
 ```
 
@@ -158,4 +164,4 @@ If `tenant-verify` exits with anything but 0, fix what it reports first (for exa
 
 **3. Merge, deploy, and confirm it took effect**, as in [GitOps deployment](gitops-deployment.en.md#3-deploy). Finally, check Alertmanager and remove any silences you added while handling this.
 
-To roll back one tenant only, use its file path instead of `conf.d`. When an incident cannot wait for review, see [emergency change](gitops-deployment.en.md#emergency-change).
+To roll back one tenant only, first check whether its file holds other tenants. If not, use that file path instead of `conf.d` above. If it does, do not restore the whole file: edit only this tenant's section back by hand, or the other tenants go back too. When an incident cannot wait for review, see [emergency change](gitops-deployment.en.md#emergency-change).

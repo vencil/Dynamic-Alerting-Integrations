@@ -101,7 +101,7 @@ da-tools alert-quality --prometheus http://localhost:9090 --tenant shop-cache --
 
 Switch only when all three hold:
 
-- Every alert in the old channel that really needed action has a counterpart in the new one. No tool compares them for you; go through them one by one.
+- Every alert in the old channel that really needed action has a matching **platform alert** in the new one. The new channel receives the old alerts too, and those do not count; the platform alert names are in the [alert reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.md). No tool compares them for you; go through them one by one.
 - `alert-quality` shows no `bad`, or you found the cause of each `bad` and adjusted the threshold.
 - The people on call confirm they can act on the new alerts alone.
 
@@ -130,9 +130,12 @@ You do not need `da-tools cutover`; it only switches rules that were moved as th
 
 ## Go back
 
-Reverse the order: add the old rules back and confirm they are loaded, then remove the `tenant!="shop-cache"` line, merge again and deploy. That puts you back to running side by side.
+Reverse the order: add the old rules back and confirm they are loaded, then let the tenant back into the old route, merge again and deploy. That puts you back to running side by side:
 
-To leave entirely, also remove `_routing` and this service's rule pack.
+- The line excludes only this tenant (`tenant!="shop-cache"`): delete the whole line.
+- The line excludes others too (`tenant!~"shop-cache|shop-mysql"`): delete only the name that goes back and keep the rest.
+
+To leave entirely, follow [tenant removal](integration/tenant-lifecycle.en.md#removal), but keep the exporter that the old rules still need. All tenants share the rule packs, so remove one only when no other tenant uses it.
 
 ## 4. Move the next service
 

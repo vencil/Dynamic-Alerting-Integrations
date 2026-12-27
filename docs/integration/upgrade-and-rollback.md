@@ -44,6 +44,7 @@ da-tools generate-routes --config-dir conf.d/ --validate --strict
 用新舊兩版映像各產生一次，再比對：
 
 ```bash
+rm -f routes-current.yaml routes-new.yaml   # 不要比到上次留下的檔
 # 目前版本的映像
 da-tools generate-routes --config-dir conf.d/ --output-configmap -o routes-current.yaml
 # 新版的映像
@@ -51,6 +52,8 @@ da-tools generate-routes --config-dir conf.d/ --output-configmap -o routes-new.y
 
 diff -u routes-current.yaml routes-new.yaml
 ```
+
+兩個檔都要有產生。少一個就是那一版沒有輸出，不算「沒有變」。
 
 ⚠️ 輸出可能含有 webhook 網址。在 CI 裡用 `diff -q` 只看有沒有不同，完整差異到有權限控管的地方看，也不要把這兩個檔上傳成公開的產物。
 
@@ -65,16 +68,17 @@ docker run -d --name exp-new -p 18081:8080 -v "$PWD/conf.d:/conf.d:ro" \
   ghcr.io/vencil/threshold-exporter:<新版本> -config-dir /conf.d
 
 thresholds() {
-  curl -sf --retry 30 --retry-delay 1 --retry-all-errors "http://127.0.0.1:$1/metrics" | grep '^user_threshold{' | sort
+  curl -sf --retry 30 --retry-delay 1 --retry-all-errors "http://127.0.0.1:$1/metrics" -o "$2.prom" \
+    || { echo "no answer from the $2 exporter"; return 1; }
+  grep '^user_threshold{' "$2.prom" | sort > "$2.txt"
 }
-thresholds 18080 > current.txt
-thresholds 18081 > new.txt
-diff current.txt new.txt
-
+if thresholds 18080 current && thresholds 18081 new && diff current.txt new.txt; then
+  echo "thresholds unchanged"
+fi
 docker rm -f exp-current exp-new
 ```
 
-`>` 開頭是新版多出或改變的閾值，`<` 開頭是少掉或改變前的。多出閾值不一定會多出告警，還要對應的規則包與指標都在。
+印出 `thresholds unchanged` 才是沒有變；`no answer from …` 是 exporter 沒有起來，用 `docker logs` 查原因。`>` 開頭是新版多出或改變的閾值，`<` 開頭是少掉或改變前的。多出閾值不一定會多出告警，還要對應的規則包與指標都在。
 
 ### 4. 靜音還對不對得上
 
@@ -106,6 +110,8 @@ da-tools migrate-builtin-defaults --config-dir conf.d
 - 不要的閾值改寫成 `disable`：全平台都不要，寫在根目錄 `_defaults.yaml` 的 `defaults:`；只有某個租戶不要，寫在它的檔案。
 
 ⚠️ **不能拆開做。** 舊版 exporter 讀到根目錄的 `disable`，會丟掉整份 `_defaults.yaml`，所有租戶的預設閾值一起消失。反過來先升級、晚點才改設定，不要的告警會先響。
+
+照 [GitOps 部署](gitops-deployment.md#先懂切片)用切片時，同一次升級換映像與切片清單就可以：還沒換掉的舊 Pod 照讀舊切片。自己掛 ConfigMap 時，**不要直接改原本那一份**，舊 Pod 被換掉之前可能就讀到新內容。把新設定放進另一個名稱的 ConfigMap，和新映像在同一次部署換過去。
 
 **第 3 步：全部升級完，才刪掉重複的預設值。** `conf.d/` 裡和內建值相同的那些鍵可以刪了。先確認每個叢集的 exporter 都已升級，並取得摘要：
 
@@ -150,7 +156,7 @@ git log --oneline <好的 commit>..origin/main -- conf.d
 git worktree add ../conf-before <好的 commit>
 da-tools tenant-verify --all --json --conf-d ../conf-before/conf.d > ../before.json
 da-tools tenant-verify --all --json --conf-d conf.d > ../after.json
-diff ../before.json ../after.json
+diff ../before.json ../after.json || true   # 有差異是正常的
 git worktree remove ../conf-before
 ```
 
@@ -158,4 +164,4 @@ git worktree remove ../conf-before
 
 **3. 合併、部署，再確認生效**，做法見 [GitOps 部署](gitops-deployment.md#3-部署)。最後檢查 Alertmanager，把處理期間加的靜音解除。
 
-只要退回一個租戶時，把 `conf.d` 換成它的檔案路徑。事故中等不了審查，見[緊急修改](gitops-deployment.md#緊急修改)。
+只要退回一個租戶時，先看它的檔案裡有沒有別的租戶。沒有，就把上面的 `conf.d` 換成那個檔案的路徑；有的話不要還原整個檔，只手動改回這個租戶的那一段，否則別的租戶也會跟著退回。事故中等不了審查，見[緊急修改](gitops-deployment.md#緊急修改)。
