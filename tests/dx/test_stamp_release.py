@@ -59,6 +59,38 @@ def test_nothing_that_ships_keeps_the_placeholder(real_plan):
     assert left == [] and unplanned == []
 
 
+_README_NAME = re.compile(r"(?:components|helm)/.*(?:README|QUICKSTART)(?:\.en)?\.md")
+
+
+def _unexplained(text: str) -> bool:
+    """A copyable placeholder with no line sending the reader to Releases."""
+    copyable = any(sr.PLACEHOLDER_RE.search(line) for line in text.splitlines()
+                   if not line.startswith("#"))
+    return copyable and not any("/releases)" in line and "`-dev`" in line
+                                for line in text.splitlines())
+
+
+def test_a_readme_with_the_placeholder_says_where_the_version_comes_from():
+    """The docs site is stamped, these files are not: read on GitHub, a command
+    copied from one names an image the registry does not have."""
+    missing = [rel for rel in sr.tracked_files(REPO_ROOT)
+               if _README_NAME.fullmatch(rel)
+               and _unexplained((REPO_ROOT / rel).read_text(encoding="utf-8"))]
+    assert missing == [], (
+        f"{missing}: say that the version to fill in is on the Releases page and "
+        "that one ending in `-dev` is a placeholder (components/da-tools/README.md does)")
+
+
+def test_the_readme_scan_sees_a_missing_and_a_present_explanation():
+    command = f"docker pull ghcr.io/vencil/da-tools:v{DEV_VERSION}\n"
+    note = "See [Releases](https://github.com/x/y/releases); `-dev` is a placeholder.\n"
+    assert _unexplained(command)
+    assert not _unexplained(command + note)
+    assert not _unexplained(f"# da-tools (v{DEV_VERSION})\n")
+    assert _README_NAME.fullmatch("components/da-tools/app/QUICKSTART.md")
+    assert _README_NAME.fullmatch("helm/da-portal/README.en.md")
+
+
 _FIRST_PARTY = r"(?:threshold-exporter|da-tools|da-portal|tenant-api|recipe-preview)"
 _RELEASED_REF = re.compile(
     r"ghcr\.io/vencil/(?:charts/)?" + _FIRST_PARTY + r"(?::| --version )v?[0-9]+\.[0-9]+\.[0-9]+")

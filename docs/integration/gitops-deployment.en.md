@@ -458,7 +458,11 @@ For charts 2.9.0 and older. Newer charts no longer build configuration from valu
 
 ⛔ Upgrade only once a chart newer than 2.9.0 is published. Chart 2.9.0 ignores the list of shards, and with the old keys gone, every tenant's thresholds disappear.
 
-1. Save the current values, and delete the old keys under `thresholdConfig`. Keep everything else:
+1. Save the current values, then delete these three things and keep everything else:
+
+    - The old keys under `thresholdConfig`.
+    - `ruleLabels`, `receiverTemplate` and `secretRef` under `rules.operator`. The new chart has none of them and refuses the upgrade.
+    - An `image.tag` pinned to the old version. The old image does not know the new chart's flags, so the new pods do not start.
 
     ```bash
     helm get values threshold-exporter -n monitoring -o yaml > release-values.yaml
