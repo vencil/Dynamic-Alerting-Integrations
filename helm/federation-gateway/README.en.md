@@ -5,7 +5,7 @@
 The only entry point for tenants that pull metrics or logs from outside the platform. It verifies the token, checks whether it was revoked, applies rate limits, writes an audit record, then forwards to the backend. It is [Envoy](https://www.envoyproxy.io/) underneath.
 
 - **Every value**: [VALUES.md](VALUES.md)
-- **How tenants use it**: [pulling metrics](../../docs/integration/tenant-federation.md), [querying logs](../../docs/integration/tenant-log-query.md) (both Chinese)
+- **How tenants use it**: [read back their own metrics and logs](../../docs/integration/tenant-federation.en.md)
 - **When it alerts**: [revocation runbook](../../docs/internal/federation-revocation-reconciler-runbook.md), [rotating the signing key](../../docs/internal/federation-key-rotation-runbook.md) (both Chinese)
 - **Design**: [federation architecture](../../docs/design/tenant-metrics-federation.en.md), [ADR-404](../../docs/adr/404-tenants-pull-their-own-metrics-back.en.md)
 

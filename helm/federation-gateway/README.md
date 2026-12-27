@@ -5,7 +5,7 @@
 租戶從平台外拉指標或日誌時的唯一入口：驗證 token、檢查是否已撤銷、限流、寫稽核紀錄，再轉給後端。本體是 [Envoy](https://www.envoyproxy.io/)。
 
 - **全部參數**：[VALUES.md](VALUES.md)
-- **租戶怎麼用**：[拉指標](../../docs/integration/tenant-federation.md)、[查日誌](../../docs/integration/tenant-log-query.md)
+- **租戶怎麼用**：[取回自己的指標與日誌](../../docs/integration/tenant-federation.md)
 - **收到告警怎麼辦**：[撤銷 runbook](../../docs/internal/federation-revocation-reconciler-runbook.md)、[換簽章金鑰](../../docs/internal/federation-key-rotation-runbook.md)
 - **設計**：[聯邦架構](../../docs/design/tenant-metrics-federation.md)、[ADR-404](../../docs/adr/404-tenants-pull-their-own-metrics-back.md)
 

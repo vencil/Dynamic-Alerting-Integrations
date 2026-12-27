@@ -95,8 +95,7 @@ lang: zh
 | `docs/integration/notification-routing.md` (.en.md) | Platform Engineers, SREs, Tenants | 通知路由與收件者 |
 | `docs/integration/prometheus-operator-integration.md` (.en.md) | Platform Engineers | Prometheus Operator 整合 |
 | `docs/integration/README.md` (.en.md) | Platform Engineers, SREs, DevOps | 整合指南導覽 — 依你現有的監控架構選讀 |
-| `docs/integration/tenant-federation.md` | Platform Engineers, SREs | Tenant Federation Integration Guide |
-| `docs/integration/tenant-log-query.md` | Platform Engineers, SREs | Tenant Log Query Integration Guide |
+| `docs/integration/tenant-federation.md` (.en.md) | Tenants, SREs | 租戶取回自己的指標與日誌 |
 | `docs/integration/victoriametrics-integration.md` (.en.md) | Platform Engineers, SREs, vm-operators | VictoriaMetrics 整合指南 |
 | `docs/interactive-tools.md` (.en.md) | All | 互動式工具 |
 | `docs/migration-engine.md` (.en.md) | Platform Engineers, DevOps | 遷移引擎 |

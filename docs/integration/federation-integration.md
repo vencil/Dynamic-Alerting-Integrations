@@ -24,7 +24,7 @@ graph LR
     CP -->|"租戶清單"| EP
 ```
 
-只有一個叢集的話，看[接上你自己的 Prometheus](byo-prometheus-integration.md)。要讓**租戶把自己的指標拉出去**，看[租戶聯邦](tenant-federation.md)，那是相反方向的另一個功能。
+只有一個叢集的話，看[接上你自己的 Prometheus](byo-prometheus-integration.md)。要讓**租戶把自己的指標拉出去**，看[租戶取回自己的指標與日誌](tenant-federation.md)，那是相反方向的另一個功能。
 
 ## 選一種做法
 

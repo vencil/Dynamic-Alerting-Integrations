@@ -337,4 +337,4 @@ tenant-api 的 conf.d 只在開機時複製一次，之後的變更讀不到；�
 - [ADR-406](./406-detecting-a-silently-undone-federation-token-revocation.md)：撤銷紀錄被竄改的偵測，同樣用 Vector 與 VictoriaLogs。
 - [ADR-207](./207-configuration-split-into-immutable-configmaps.md)：conf.d 切成多個不可變 ConfigMap。
 - [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.md)：帳本與可見度選擇所在的 state store：寫入一致性、RBAC、稽核、備份與還原。
-- [`platform-log-aggregation-runbook.md`](../internal/platform-log-aggregation-runbook.md)：Vector／VictoriaLogs 維運；[`log-visibility-2tier-catalogue.md`](../internal/log-visibility-2tier-catalogue.md)：租戶可見的類別與欄位；[`tenant-log-query.md`](../integration/tenant-log-query.md)：租戶上手指南。
+- [`platform-log-aggregation-runbook.md`](../internal/platform-log-aggregation-runbook.md)：Vector／VictoriaLogs 維運；[`log-visibility-2tier-catalogue.md`](../internal/log-visibility-2tier-catalogue.md)：租戶可見的類別與欄位；[`tenant-federation.md`](../integration/tenant-federation.md)：租戶上手指南。
