@@ -82,6 +82,7 @@ lang: zh
 | `docs/getting-started/for-domain-experts.md` (.en.md) | Domain Experts (DBA) | 領域專家（DBA）指南 |
 | `docs/getting-started/for-platform-engineers.md` (.en.md) | Platform Engineers | 平台工程師指南 |
 | `docs/getting-started/for-tenants.md` (.en.md) | Tenants | 租戶指南 |
+| `docs/getting-started/hands-on-lab.md` (.en.md) | Platform Engineers, Tenants | 動手實驗：從零到生產告警 |
 | `docs/glossary.md` (.en.md) | All | 術語表 |
 | `docs/governance-security.md` (.en.md) | Platform Engineers, 安全合規 | 治理、稽核與安全合規 |
 | `docs/grafana-dashboards.md` (.en.md) | Platform Engineers, SREs, DevOps | Grafana Dashboard 導覽 |
@@ -98,17 +99,16 @@ lang: zh
 | `docs/integration/README.md` (.en.md) | Platform Engineers, SREs, DevOps | 整合指南導覽 — 依你現有的監控架構選讀 |
 | `docs/integration/tenant-api-git-platform.md` (.en.md) | Platform Engineers, SREs | 用 GitHub 或 GitLab 登入，並把修改寫回 Git |
 | `docs/integration/tenant-federation.md` (.en.md) | Tenants, SREs | 租戶取回自己的指標與日誌 |
+| `docs/integration/tenant-lifecycle.md` (.en.md) | Platform Engineers | 租戶上線到下架 |
+| `docs/integration/version-aware-thresholds.md` (.en.md) | Tenants, Platform Engineers, SREs | 依版本設不同的閾值 |
 | `docs/integration/victoriametrics-integration.md` (.en.md) | Platform Engineers, SREs, vm-operators | 接上 VictoriaMetrics |
 | `docs/interactive-tools.md` (.en.md) | All | 互動式工具 |
 | `docs/migration-engine.md` (.en.md) | Platform Engineers, DevOps | 遷移引擎 |
 | `docs/migration-guide.md` (.en.md) | Platform Engineers, SREs, DevOps | 遷移指南 |
 | `docs/migration-toolkit-installation.md` (.en.md) | Platform Engineers, SREs, customer-ops | Migration Toolkit 安裝 |
-| `docs/scenarios/alert-routing-split.md` (.en.md) | Platform Engineers | 場景：同一 Alert、不同語義 — Platform/NOC vs Tenant 雙視角通知 |
 | `docs/scenarios/gitops-ci-integration.md` (.en.md) | Platform Engineers, DevOps | GitOps CI/CD 整合（已併入） |
-| `docs/scenarios/hands-on-lab.md` (.en.md) | Platform Engineers, Tenants | 動手實驗：從零到生產告警 |
 | `docs/scenarios/incremental-migration-playbook.md` (.en.md) | Platform Engineers, SREs | 場景：漸進式遷移 Playbook |
-| `docs/scenarios/tenant-lifecycle.md` (.en.md) | Platform Engineers | 租戶上線到下架 |
-| `docs/scenarios/version-aware-thresholds.md` (.en.md) | tenant-admins, Platform Engineers, SREs | Version-Aware Thresholds — 版本感知閾值使用攻略 |
+| `docs/scenarios/version-aware-thresholds.md` (.en.md) | Platform Engineers, SREs | 依版本設不同的閾值（已搬家） |
 | `docs/schemas/README.md` | Platform Engineers, Tenants | 設定檔 JSON Schema |
 | `docs/shadow-monitoring-sop.md` (.en.md) | SREs, Platform Engineers | 影子比對與切換 |
 | `docs/troubleshooting.md` (.en.md) | Platform Engineers, SREs, Tenants | 故障排查 |

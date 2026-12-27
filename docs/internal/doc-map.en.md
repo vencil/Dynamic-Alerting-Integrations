@@ -82,6 +82,7 @@ lang: en
 | `docs/getting-started/for-domain-experts.md` (.en.md) | Domain Experts (DBA) | Domain Expert (DBA) Guide |
 | `docs/getting-started/for-platform-engineers.md` (.en.md) | Platform Engineers | Platform Engineer Guide |
 | `docs/getting-started/for-tenants.md` (.en.md) | Tenants | Tenant Guide |
+| `docs/getting-started/hands-on-lab.md` (.en.md) | Platform Engineers, Tenants | Hands-on Lab: From Zero to Production Alerting |
 | `docs/glossary.md` (.en.md) | All | Glossary |
 | `docs/governance-security.md` (.en.md) | Platform Engineers, Security & Compliance | Governance, Audit & Security Compliance |
 | `docs/grafana-dashboards.md` (.en.md) | Platform Engineers, SREs, DevOps | Grafana Dashboard Guide |
@@ -98,17 +99,16 @@ lang: en
 | `docs/integration/README.md` (.en.md) | Platform Engineers, SREs, DevOps | Integration Guides — Choose by your existing monitoring stack |
 | `docs/integration/tenant-api-git-platform.md` (.en.md) | Platform Engineers, SREs | Sign In with GitHub or GitLab, and Write Changes Back to Git |
 | `docs/integration/tenant-federation.md` (.en.md) | Tenants, SREs | Tenants: Read Back Your Own Metrics and Logs |
+| `docs/integration/tenant-lifecycle.md` (.en.md) | Platform Engineers | A Tenant from Onboarding to Removal |
+| `docs/integration/version-aware-thresholds.md` (.en.md) | Tenants, Platform Engineers, SREs | Set different thresholds per version |
 | `docs/integration/victoriametrics-integration.md` (.en.md) | Platform Engineers, SREs, vm-operators | Connect VictoriaMetrics |
 | `docs/interactive-tools.md` (.en.md) | All | Interactive Tools |
 | `docs/migration-engine.md` (.en.md) | Platform Engineers, DevOps | Migration Engine |
 | `docs/migration-guide.md` (.en.md) | Platform Engineers, SREs, DevOps | Migration Guide |
 | `docs/migration-toolkit-installation.md` (.en.md) | Platform Engineers, SREs, customer-ops | Migration Toolkit Installation |
-| `docs/scenarios/alert-routing-split.md` (.en.md) | Platform Engineers | Scenario: Same Alert, Different Semantics — Platform/NOC vs Tenant Dual-Perspective Notifications |
 | `docs/scenarios/gitops-ci-integration.md` (.en.md) | Platform Engineers, DevOps | GitOps CI/CD integration (merged) |
-| `docs/scenarios/hands-on-lab.md` (.en.md) | Platform Engineers, Tenants | Hands-on Lab: From Zero to Production Alerting |
 | `docs/scenarios/incremental-migration-playbook.md` (.en.md) | Platform Engineers, SREs | Scenario: Incremental Migration Playbook |
-| `docs/scenarios/tenant-lifecycle.md` (.en.md) | Platform Engineers | A Tenant from Onboarding to Removal |
-| `docs/scenarios/version-aware-thresholds.md` (.en.md) | tenant-admins, Platform Engineers, SREs | Version-Aware Thresholds — A Usage Guide |
+| `docs/scenarios/version-aware-thresholds.md` (.en.md) | Platform Engineers, SREs | Set different thresholds per version (moved) |
 | `docs/schemas/README.md` | Platform Engineers, Tenants | 設定檔 JSON Schema |
 | `docs/shadow-monitoring-sop.md` (.en.md) | SREs, Platform Engineers | Shadow Comparison and Cutover |
 | `docs/troubleshooting.md` (.en.md) | Platform Engineers, SREs, Tenants | Troubleshooting |

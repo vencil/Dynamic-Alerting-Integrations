@@ -13,7 +13,7 @@ import { REPO_BASE } from '../../_common/data/repo-links.js';
 
 const t = window.__t || ((zh, en) => en);
 
-const GUIDE = { zh: 'docs/scenarios/tenant-lifecycle.md', en: 'docs/scenarios/tenant-lifecycle.en.md' };
+const GUIDE = { zh: 'docs/integration/tenant-lifecycle.md', en: 'docs/integration/tenant-lifecycle.en.md' };
 
 const hintStyle = {
   marginTop: 'var(--da-space-2)',

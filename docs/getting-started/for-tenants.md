@@ -69,7 +69,7 @@ tenants:
     # 沒寫的鍵：有平台值就用平台值，沒有就不告警
 ```
 
-依時段或依 label 給不同的值，見[閾值的寫法](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#閾值的寫法)；只針對某個版本，見[版本感知閾值](../scenarios/version-aware-thresholds.md)。
+依時段或依 label 給不同的值，見[閾值的寫法](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#閾值的寫法)；只針對某個版本，見[版本感知閾值](../integration/version-aware-thresholds.md)。
 
 > 💡 不確定設多少？用 [Threshold Calculator](../assets/jsx-loader.html?component=threshold-calculator) 從平常的用量推算。
 

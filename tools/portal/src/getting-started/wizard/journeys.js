@@ -55,7 +55,7 @@ const GOALS = {
       label: t("決定告警送到哪裡", "Decide where alerts go"),
       desc: t("Slack、Email、Webhook、PagerDuty，以及值班與租戶分流。", "Slack, Email, Webhook, PagerDuty, and splitting on-call from tenant channels."),
       steps: [
-        { id: "read-routing", doc: "docs/scenarios/alert-routing-split.md", label: t("讀告警路由分流", "Read about alert routing"), why: t("平台值班與租戶各自收到哪些告警。", "Which alerts the platform on-call gets and which go to the tenant.") },
+        { id: "read-routing", doc: "docs/integration/notification-routing.md", label: t("讀告警路由分流", "Read about alert routing"), why: t("平台值班與租戶各自收到哪些告警。", "Which alerts the platform on-call gets and which go to the tenant.") },
         { id: "trace-route", tool: "routing-trace", label: t("模擬一條告警的路由", "Trace where an alert is routed"), why: t("給一筆樣本告警，看哪個 receiver 會收到。", "Give a sample alert and see which receiver gets it.") },
         { id: "preview-message", tool: "notification-previewer", label: t("預覽通知內容", "Preview the notification"), why: t("看告警送到頻道時長什麼樣子。", "See what the alert looks like when it reaches the channel.") },
       ],
@@ -65,7 +65,7 @@ const GOALS = {
       label: t("排維護窗或暫停告警", "Schedule maintenance or silence alerts"),
       desc: t("升級、搬遷期間不想被叫醒。", "Stay quiet during an upgrade or a migration."),
       steps: [
-        { id: "read-lifecycle", doc: "docs/scenarios/tenant-lifecycle.md", label: t("讀租戶生命週期", "Read the tenant lifecycle"), why: t("維護模式、靜默與下線各自怎麼設定。", "How maintenance mode, silences and offboarding are set.") },
+        { id: "read-lifecycle", doc: "docs/integration/tenant-lifecycle.md", label: t("讀租戶生命週期", "Read the tenant lifecycle"), why: t("維護模式、靜默與下線各自怎麼設定。", "How maintenance mode, silences and offboarding are set.") },
         { id: "open-manager", tool: "tenant-manager", label: t("在租戶管理設定維護", "Set maintenance in Tenant Manager"), why: t("登入後檢視自己的租戶並設定維護窗。", "After signing in, review your tenants and set a maintenance window.") },
       ],
     },

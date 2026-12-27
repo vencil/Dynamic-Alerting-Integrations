@@ -76,8 +76,8 @@ Follow it with real numbers: [The journey of one threshold](adr/threshold-journe
 | Bring existing alert rules in | [Migration guide](migration-guide.en.md) |
 | Look up the alerts there are | [Rule Packs](rule-packs/README.md), [alert reference](rule-packs/ALERT-REFERENCE.en.md) |
 | Design good alerts | [What to alert on](alerting-design-fundamentals.en.md), [how strict to be](alerting-slo-error-budget.en.md), [what to do when it fires](alerting-best-practices.en.md) |
-| Practise | [Hands-on lab](scenarios/hands-on-lab.en.md), [interactive tools](interactive-tools.en.md) |
-| Manage many tenants | [splitting conf.d into directories](integration/conf-d-directories.en.md), [tenant onboarding to offboarding](scenarios/tenant-lifecycle.en.md) |
+| Practise | [Hands-on lab](getting-started/hands-on-lab.en.md), [interactive tools](interactive-tools.en.md) |
+| Manage many tenants | [splitting conf.d into directories](integration/conf-d-directories.en.md), [tenant onboarding to offboarding](integration/tenant-lifecycle.en.md) |
 | Look up commands and terms | [CLI reference](cli-reference.en.md), [Glossary](glossary.en.md) |
 | Understand the design and security | [Architecture & Design](architecture-and-design.en.md), [Governance & Security](governance-security.en.md) |
 | Solve a problem | [Troubleshooting](troubleshooting.en.md) |
