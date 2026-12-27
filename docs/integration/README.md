@@ -21,7 +21,7 @@ lang: zh
 | 自己管理 Prometheus 與 Alertmanager | [接上你自己的 Prometheus](byo-prometheus-integration.md)，再看 [接上你自己的 Alertmanager](byo-alertmanager-integration.md) |
 | 用 Prometheus Operator（kube-prometheus-stack） | [Prometheus Operator 整合](prometheus-operator-integration.md) |
 | 用 VictoriaMetrics | [VictoriaMetrics 整合](victoriametrics-integration.md) |
-| 有多個叢集 | [Federation](federation-integration.md) |
+| 有多個叢集 | [多個叢集：集中管理告警](federation-integration.md) |
 
 ## 部署與維運
 

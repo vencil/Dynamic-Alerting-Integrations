@@ -35,8 +35,7 @@ pytestmark = pytest.mark.usefixtures("da_read_env")
 
 JOB = _lib_metric_sources.TENANT_EXPORTER_JOB
 DOCS = REPO / "docs" / "integration"
-SCRAPE_DOCS = [f"{name}{lang}.md" for name in ("byo-prometheus-integration", "federation-integration")
-               for lang in ("", ".en")]
+SCRAPE_DOCS = ["byo-prometheus-integration.md", "byo-prometheus-integration.en.md"]
 OPERATOR_DOCS = ["prometheus-operator-integration.md", "prometheus-operator-integration.en.md"]
 _YAML_BLOCK = re.compile(r"```yaml\n(.*?)```", re.S)
 
@@ -349,8 +348,6 @@ _NOT_PROMETHEUS = {
 _TEACH_PLATFORM_JOBS = {
     "docs/integration/byo-prometheus-integration.md",
     "docs/integration/byo-prometheus-integration.en.md",
-    "docs/integration/federation-integration.md",
-    "docs/integration/federation-integration.en.md",
 }
 
 

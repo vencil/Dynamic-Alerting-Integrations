@@ -663,30 +663,29 @@ def federated_infra_families() -> "tuple[str, ...]":
     return tuple(sorted(p for p, kind, _src in FAMILY_TABLE if kind == "name-filtered"))
 
 
-def federated_infra_selector() -> str:
+def federated_infra_selector(namespaces: str) -> str:
     """The `match[]` selector a central Prometheus federates the
     ``federated_infra_families`` with, beside ``{tenant!=""}``: the tenant
     namespaces' series, whose tenant the recipe compiler derives centrally
-    (docs/integration/federation-integration.md §4, pinned by
+    (docs/integration/federation-integration.md, pinned by
     tests/rulepacks/test_exporter_metric_prefixes.py).
 
-    The namespace pattern is a cardinality PRE-FILTER, not the tenant scope:
+    *namespaces* (a regex, whatever the installation calls them) is a
+    cardinality PRE-FILTER, not the tenant scope:
     a `match[]` selector cannot join another series, so it cannot read the
     tenant set declared in conf.d. The rules do that themselves
     (rule-pack-kubernetes.yaml, `tenant:namespace_declared:info`), so the
-    pattern only has to be a superset of the declared tenants' namespaces —
-    `db-.+` is the lab sample's naming, as in the scrape keep of
-    k8s/03-monitoring/configmap-prometheus.yaml."""
+    pattern only has to be a superset of the declared tenants' namespaces."""
     alt = "|".join(p.rstrip("_") for p in federated_infra_families())
-    return '{__name__=~"(' + alt + ')_.+", namespace=~"db-.+"}'
+    return '{__name__=~"(' + alt + ')_.+", namespace=~"' + namespaces + '"}'
 
 
-def federated_infra_keep_regex() -> str:
+def federated_infra_keep_regex(namespaces: str) -> str:
     """The remote-write keep over ``[tenant, __name__, namespace]`` that sends
     what ``{tenant!=""}`` and ``federated_infra_selector`` select together
     (the same namespace pre-filter)."""
     alt = "|".join(p.rstrip("_") for p in federated_infra_families())
-    return ".+;.*;.*|;(" + alt + ")_.+;db-.+"
+    return ".+;.*;.*|;(" + alt + ")_.+;(" + namespaces + ")"
 
 
 def label_flow(label: str, exprs: "list[str]", records: "dict[str, list[dict]] | None" = None):

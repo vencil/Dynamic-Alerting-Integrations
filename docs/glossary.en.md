@@ -75,7 +75,7 @@ This page lists common terms and abbreviations found throughout the Dynamic Aler
 ## F
 
 **Federation**
-:   Multi-cluster architecture pattern. Scenario A: central threshold-exporter + edge Prometheus instances pulling metrics via federation. See `docs/federation-integration.en.md`.
+:   Alerting for several clusters from one central cluster: edge Prometheus servers scrape the metrics; threshold-exporter and the alerting rules run on central. See the [multi-cluster integration guide](integration/federation-integration.en.md).
 
 ## G
 

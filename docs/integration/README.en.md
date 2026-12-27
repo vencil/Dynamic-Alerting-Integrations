@@ -21,7 +21,7 @@ Connect the platform to the environment you already have. Pick the row that matc
 | You run Prometheus and Alertmanager yourself | [Connect your own Prometheus](byo-prometheus-integration.en.md), then [Connect your own Alertmanager](byo-alertmanager-integration.en.md) |
 | You use the Prometheus Operator (kube-prometheus-stack) | [Prometheus Operator integration](prometheus-operator-integration.en.md) |
 | You use VictoriaMetrics | [VictoriaMetrics integration](victoriametrics-integration.en.md) |
-| You have several clusters | [Federation](federation-integration.en.md) |
+| You have several clusters | [Several clusters: manage alerts centrally](federation-integration.en.md) |
 
 ## Deploy and operate
 

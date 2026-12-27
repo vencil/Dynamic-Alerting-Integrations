@@ -111,9 +111,9 @@ query_interval{instance="oracle-prod-01:9161", namespace="db-shared", query="ora
 
 **哪些 namespace 算租戶，由 conf.d（租戶設定目錄）宣告的租戶決定，不由 namespace 的名稱決定。** threshold-exporter 為每個宣告的租戶輸出一條 `tenant_metadata_info{tenant="<租戶>"}`；Kubernetes 規則包先把它整理成租戶集合 `tenant:namespace_declared:info`（`namespace` 等於租戶 id，不帶 `da_cluster`），每條把 `namespace` 寫成 `tenant` 的規則都以 `and on(namespace)` 與這個集合相交。平台附的抓取設定仍只保留 `db-` 開頭的 namespace，但那只是為了少抓一些序列，不決定租戶身分：宣告了、namespace 卻不是 `db-` 開頭的租戶，在平台附的設定下抓不到它的資料，看門告警 `CustomRecipeDiskInert` 會指出來；沒宣告的 namespace，即使是 `db-` 開頭，Kubernetes 規則包也不判定。這也代表：租戶 id 與 namespace 不同名的租戶，收不到基礎設施告警；N:1 宣告的 namespace（例如 `ns-prod`）規則包不讀。
 
-集合的來源只在 threshold-exporter 所在的那台 Prometheus。多叢集分層評估時（[ADR-401](./401-multi-cluster-deployment.md)、[Federation 整合指南](../integration/federation-integration.md) §8），threshold-exporter 在中央，而 Kubernetes 規則包的 recording rule 在邊緣算，所以邊緣要多一個 federation job 從中央拉 `tenant_metadata_info`（§8.4）；中央從邊緣拉資料時則要排除它，否則同一個租戶會有兩條。`da-tools rule-pack-split` 的報告在 `validation.edge_central_inputs` 列出邊緣規則讀的中央序列。邊緣沒拉到時，Kubernetes 規則包在那個叢集沒有任何租戶，告警全部靜默；中央的 `KubernetesTenantScopeMissing` 會指出「這個叢集有租戶 exporter 在回報，卻沒有送回租戶集合」。
+集合的來源只在 threshold-exporter 所在的那台 Prometheus。多叢集部署時（[ADR-401](./401-multi-cluster-deployment.md)、[多叢集整合指南](../integration/federation-integration.md#步驟-4把-kubernetes-規則包拆到邊緣)），threshold-exporter 在中央，而 Kubernetes 規則包的 recording rule 在邊緣算，所以邊緣要多一個 federation job 從中央拉 `tenant_metadata_info`；中央從邊緣拉資料時則要排除它，否則同一個租戶會有兩條。`da-tools rule-pack-split` 的報告在 `validation.edge_central_inputs` 列出邊緣規則讀的中央序列。邊緣沒拉到時，Kubernetes 規則包在那個叢集沒有任何租戶，告警全部靜默；中央的 `KubernetesTenantScopeMissing` 會指出「這個叢集有租戶 exporter 在回報，卻沒有送回租戶集合」。
 
-多叢集集中評估時，邊緣只送帶 `tenant` 的序列，外加租戶 namespace 裡的 cAdvisor（`container_*`）與 kubelet（`kubelet_*`）序列，自訂告警在中央從 `namespace` 推出租戶（[Federation 整合指南](../integration/federation-integration.md) §4）。kube-state-metrics 的原始序列不送，讀 `kube_*` 的自訂告警在這種部署不會觸發。
+多叢集集中評估時，邊緣只送帶 `tenant` 的序列，外加租戶 namespace 裡的 cAdvisor（`container_*`）與 kubelet（`kubelet_*`）序列，自訂告警在中央從 `namespace` 推出租戶（[多叢集整合指南](../integration/federation-integration.md#步驟-3把資料送到中央)）。kube-state-metrics 的原始序列不送，所以讀 `kube_*` 的自訂告警在這種部署不會觸發，Kubernetes 規則包的 recording rule 也因此一律在邊緣算。
 
 例：kubelet 送出 `kubelet_volume_stats_available_bytes{namespace="db-a", persistentvolumeclaim="data"}` 與同名的 `_capacity_bytes` 時，看門告警讀的 recording rule 得到 `tenant:kubelet_volume_stats:count{tenant="db-a"}`；只帶 `tenant`、沒有 `namespace` 的序列不算任何租戶的（`tests/rulepacks/rule-pack-kubernetes-custom-disk-inert_test.yaml` 的 B 與 B2 兩個案例）。
 
@@ -166,6 +166,6 @@ query_interval{instance="oracle-prod-01:9161", namespace="db-shared", query="ora
 - [ADR-401](./401-multi-cluster-deployment.md) — 多叢集部署：同一個租戶跨叢集時的叢集身分 `da_cluster`
 - [ADR-403](./403-operator-native-integration-path.md) — 規則包以 projected volume 分發
 - [ADR-105](105-custom-alert-engine.md) — 自助告警與基礎設施指標
-- [Federation 整合指南](../integration/federation-integration.md)
+- [多叢集整合指南](../integration/federation-integration.md)
 - [Prometheus Recording Rules](https://prometheus.io/docs/prometheus/latest/configuration/recording_rules/)
 - [Prometheus `metric_relabel_configs`](https://prometheus.io/docs/prometheus/latest/configuration/configuration/#metric_relabel_configs)
