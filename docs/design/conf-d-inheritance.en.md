@@ -59,8 +59,8 @@ Other keys behave differently with `null`:
 The three sources that enter the effective config and `merged_hash`:
 
 - **`defaults:`**: the root `_defaults.yaml` must have it; without it the exporter does not read its thresholds, `/effective` still shows them, and `not_served` marks them `root_defaults_unwrapped`. A subdirectory file without `defaults:` (or with it `null`) is merged whole as defaults; the schema, however, allows only a fixed set of keys at the top level of such a file, so a threshold key written there directly is rejected.
-- **`tenants:` in a root platform file**: marked `layer: platform` in `key_sources`. The order of precedence, that it cannot create a tenant, and that a subdirectory's is not read, are in [config-driven](config-driven.en.md), in the part on platform files' `tenants:` blocks.
-- **`profiles:` in a root platform file** (usually `_profiles.yaml`): enters the effective config when a tenant picks it with `_profile: std`, marked `layer: profile` in `key_sources`. Changing a profile's value moves the `merged_hash` only of the tenants that do not override that key. How it expands is in [config-driven](config-driven.en.md), in the part on profile expansion.
+- **`tenants:` in a root platform file**: marked `layer: platform` in `key_sources`. The order of precedence, that it cannot create a tenant, and that a subdirectory's is not read, are in [The `tenants:` block in a platform file](#the-tenants-block-in-a-platform-file).
+- **`profiles:` in a root platform file** (usually `_profiles.yaml`): enters the effective config when a tenant picks it with `_profile: std`, marked `layer: profile` in `key_sources`. Changing a profile's value moves the `merged_hash` only of the tenants that do not override that key. How it expands is in [Profile expansion](#profile-expansion).
 
 When the root holds both `_defaults.yaml` and `_defaults.yml`, only the former is read; the latter is ignored whole with a WARN.
 
@@ -114,7 +114,7 @@ Changing or removing the root's `pg_locks_count` in the example leaves `merged_h
 
 A snapshot compared with `tenant-verify --expect-merged-hash` is only valid between versions with the same rules; when an upgrade changes the rules, take it again.
 
-**When reloads happen**: the scan interval and debouncing are in [config-driven, "SHA-256 Hot-Reload"](config-driven.en.md#sha-256-hot-reload).
+**When reloads happen**: the scan interval and debouncing are in [how a change takes effect](config-driven.en.md#how-a-change-takes-effect).
 
 A reload can also happen with no file changed: a threshold past its `expires:` is as if not written, and the value inherited from above is served instead (when nothing above gives one, the original value is still served), so at the tree's next `expires:` the exporter merges again. When the new merge never commits (the load is refused, say), the exporter keeps serving the previous version, expired values included; after 5 minutes the alert `ConfigExpiryRebuildOverdue` says so.
 
@@ -129,7 +129,7 @@ otherwise, a _defaults.yaml on the chain, or this tenant's entry in a root platf
                                             or the changed key is covered by a deeper _defaults.yaml)
 ```
 
-The metrics are listed in [config-driven](config-driven.en.md); among them, `da_config_blast_radius_tenants_affected{reason,scope,effect}` is the distribution of tenants affected per reload. Hashes are never used as metric labels, to keep the series count from exploding.
+The metrics are listed in the [threshold-exporter reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/REFERENCE.md); among them, `da_config_blast_radius_tenants_affected{reason,scope,effect}` is the distribution of tenants affected per reload. Hashes are never used as metric labels, to keep the series count from exploding.
 
 ## 9. Routing settings are inherited level by level along directories
 
@@ -250,6 +250,28 @@ tenants:
 - **For a threshold key the question is "what if this line were deleted", not whether two values are equal.** The line is redundant only when, with it deleted and the tenant rebuilt, the threshold rows the exporter serves (value, severity, labels) stay the same from now on; every window of a schedule, and the time after an `expires:`, are compared too. Spellings (`80`, `"80.0"`, `"80:warning"`) and inheritance from subdirectories and profiles are therefore decided as the exporter reads them.
 - **A reserved key is judged only where its value is the line's one effect**: the exporter is its only reader, and the value is a scalar equal to the inherited one (today `_silent_mode` and `_state_*`). Other reserved keys have another reader, or carry an end date or weekly windows, and comparing `/metrics` at the moment of the run would misjudge them.
 - **One cause, one finding**: a line another finding already owns — a refused value, a key no reader reads — is not also reported as redundant.
+
+## The `tenants:` block in a platform file
+
+A root file whose name starts with `_` may carry `tenants:`, which gives existing tenants default values. When the tenant file writes the same key, the tenant file wins.
+
+- **It cannot create a tenant**: a tenant that no tenant file declares is dropped, with a WARN naming the file and the tenant.
+- **When several platform files give the same value**, the one whose file name sorts last wins.
+- **`tenants:` in a subdirectory's platform file is not read**; it only logs a WARN.
+- **"The same key" ignores spelling**: the old and new names (`mysql_cpu` and `mysql_threads_running`) are one key, and a per-label key ignores label order and quote style. When one file writes a threshold in two spellings, only one takes effect and da-guard blocks the other as `value_not_served` (reason `spelling_duplicate`).
+- **`_metadata` merges field by field**: with `environment` in the platform file and `tier` in the tenant file, both stay; for the same field the tenant file wins. A field's value is replaced whole, and lists are not combined. Lists such as `_expected_exporters` and `_custom_alerts` are also replaced whole.
+- `/effective` and `da-guard effective` name the platform file in `platform_overlay`. `/simulate` takes only the `_defaults.yaml` chain, so it leaves this layer out.
+
+## Profile expansion
+
+A tenant that writes `_profile: <name>` gets the values under that name in `profiles:` of a root platform file (usually `_profiles.yaml`).
+
+- **It only fills gaps**: a key is filled only when neither the tenant file nor a platform file's `tenants:` writes it, so a profile ranks after those two and before `_defaults.yaml`. `_metadata` is not filled field by field: the whole block comes in only when neither writes `_metadata`.
+- **When several files define the same profile**, they merge key by key and the file name that sorts last wins. `profiles:` in a subdirectory or a tenant file is not read.
+- **Keys it does not fill**: those listed in the root `optional_overrides:` (except `_critical` keys).
+- **No notification settings**: `_severity_dedup` and keys starting with `_routing` are errors in a profile; see [`routing_in_unread_location`](../cli-reference.en.md#guard). To share notification settings, use a routing profile ([ADR-104](../adr/104-cross-domain-routing-profiles-and-domain-policies.en.md)).
+- A name that is not found fills nothing. `/simulate` expands only profiles in the root `_defaults.yaml`.
+- `/effective` and `da-guard effective` list the filled keys in `profile_overlay`.
 
 ## Implementation
 

@@ -192,7 +192,7 @@
         2,
         5
       ],
-      "why": "The file name, then a blank and any note: the stacked illustrations in config-driven.md are written this way."
+      "why": "The file name, then a blank and any note: docs pages stack illustrations this way."
     },
     {
       "name": "a note glued to the file name is no header",

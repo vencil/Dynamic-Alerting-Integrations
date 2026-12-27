@@ -371,7 +371,9 @@ nav:
     - 告警門檻與錯誤預算: alerting-slo-error-budget.md
     - 告警動作與冪等: alerting-best-practices.md
     - 設計深潛:
-      - Config-Driven 架構設計: design/config-driven.md
+      - 設定怎麼運作（conf.d）: design/config-driven.md
+      - 閾值怎麼寫: design/thresholds.md
+      - 租戶設定鍵: design/tenant-reserved-keys.md
       - Rule Pack 怎麼組成: design/rule-packs.md
       - 告警涵蓋範圍與覆蓋率基準: design/alert-coverage.md
       - 高可用性 (HA) 設計: design/high-availability.md

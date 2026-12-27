@@ -154,7 +154,7 @@ Silent 的抑制來源不是業務告警本身，而是一則表示「這個租�
 
 ### 租戶靜默的範例
 
-輸入：租戶 `db-a` 只想靜默 warning 等級的通知（各個值的意思見 [config-driven §2.7](../design/config-driven.md#27-三態運營模式-operational-modes)）。
+輸入：租戶 `db-a` 只想靜默 warning 等級的通知（各個值的意思見 [租戶設定鍵](../design/tenant-reserved-keys.md#靜默還是維護)）。
 
 ```yaml
 tenants:
@@ -217,7 +217,7 @@ Alertmanager 的抑制規則：
 
 **不涵蓋的範圍**
 
-- **Maintenance 不走抑制規則。** 抑制規則只擋通知，被擋的告警仍會觸發並留在 TSDB；維護模式要讓規則本身不觸發。帶 `maintenance: mute` 標籤的告警規則，expr 尾端有 `unless on(tenant) (user_state_filter{filter="maintenance"} == 1)`，租戶以 `_state_maintenance` 開啟維護時不觸發，TSDB 也沒有紀錄；帶 `maintenance: page` 的告警維護期間照常觸發。三種狀態的行為矩陣、`expires` 自動失效與設定語法見 [config-driven §2.7](../design/config-driven.md#27-三態運營模式-operational-modes)。
+- **Maintenance 不走抑制規則。** 抑制規則只擋通知，被擋的告警仍會觸發並留在 TSDB；維護模式要讓規則本身不觸發。帶 `maintenance: mute` 標籤的告警規則，expr 尾端有 `unless on(tenant) (user_state_filter{filter="maintenance"} == 1)`，租戶以 `_state_maintenance` 開啟維護時不觸發，TSDB 也沒有紀錄；帶 `maintenance: page` 的告警維護期間照常觸發。三種狀態的行為矩陣、`expires` 自動失效與設定語法見 [租戶設定鍵](../design/tenant-reserved-keys.md#靜默還是維護)。
 - **嚴重度去重沒有 sentinel 告警。** 去重本身就是上面那兩條 critical→warning 規則。哪些租戶開著去重，看 `user_severity_dedup` 指標；去重預設開啟，若用告警顯示狀態，每個租戶都會常駐觸發，只增加評估成本。
 
 ## 考慮過的替代方案
@@ -240,8 +240,8 @@ Alertmanager 的抑制規則：
 
 ## 相關
 
-- [Config-Driven 架構設計 §2.7 三態運營模式](../design/config-driven.md#27-三態運營模式-operational-modes) — 三種狀態的行為矩陣、`expires` 自動失效與設定語法
-- [Config-Driven 架構設計 §2.8](../design/config-driven.md#28-severity-dedup嚴重度去重) — 嚴重度去重的行為矩陣與租戶設定
+- [靜默還是維護](../design/tenant-reserved-keys.md#靜默還是維護) — 兩者的差別、`expires` 到期與寫法
+- [嚴重度去重](../design/tenant-reserved-keys.md#嚴重度去重) — 租戶怎麼設定
 - [ADR-403: Operator-Native 整合路徑](./403-operator-native-integration-path.md) — sentinel 告警規則隨 Rule Pack 出貨，交付方式見該 ADR
 - [`generate_alertmanager_routes.py`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/tools/ops/generate_alertmanager_routes.py) — 抑制規則與 sentinel 路由的產生器
 - [`rule-packs/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/README.md) — Rule Pack 總覽

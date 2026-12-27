@@ -47,7 +47,7 @@ updated_at: 2026-12-25
 1. **1:1（預設）**：一個 namespace 是一個租戶。抓取時把 `namespace` 寫成 `tenant`，不需要額外設定。
 2. **N:1**：多個 namespace 屬於同一個租戶。抓取設定用 `relabel_configs` 的 regex 把這幾個 namespace 都標成同一個 `tenant`；`scaffold_tenant.py --namespaces ns1,ns2` 產生這段設定。
 
-同一個 namespace 裡有好幾個租戶、各有自己的 exporter 時，抓取設定從 Service 的 label 或 annotation 寫 `tenant`（[設計文件 §2.3](../design/config-driven.md#23-tenant-namespace-映射模式-tenant-namespace-mapping)）；每個 exporter 仍只屬於一個租戶，等同 1:1。
+同一個 namespace 裡有好幾個租戶、各有自己的 exporter 時，抓取設定從 Service 的 label 或 annotation 寫 `tenant`（[接上你自己的 Prometheus](../integration/byo-prometheus-integration.md#其他對應方式)）；每個 exporter 仍只屬於一個租戶，等同 1:1。
 
 N:1 的一個常見情形是同一個租戶跑在好幾個叢集。這時每台 Prometheus 另外標出自己在哪個叢集，規則逐（租戶、叢集）計算，見 [ADR-401](./401-multi-cluster-deployment.md)「多叢集同租戶」。各叢集的 namespace 都與租戶 id 同名時，下面說的基礎設施告警照常逐叢集判定。
 

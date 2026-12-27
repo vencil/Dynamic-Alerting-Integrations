@@ -35,7 +35,7 @@ parent: architecture-and-design.md
     )
 ```
 
-使用率取 `max`（租戶裡最滿的那一台），速率取 `sum`（整體的量）。`da_cluster` 是叢集：同一個租戶跑在多個叢集時，逐叢集計算，見[多叢集部署](../adr/401-multi-cluster-deployment.md)。
+怎麼合併看你要知道什麼：想知道最差的那一台取 `max`（例如使用率），想知道整體的量取 `sum`（例如每秒查詢數）。`da_cluster` 是叢集：同一個租戶跑在多個叢集時，逐叢集計算，見[多叢集部署](../adr/401-multi-cluster-deployment.md)。
 
 ### 2. 取出閾值
 

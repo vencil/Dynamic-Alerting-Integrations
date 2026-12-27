@@ -45,7 +45,7 @@ A rule that sums "all instances of the tenant" (for example lock waits or deadlo
 
 **The label's value has two sources.** An alert that already carries `da_cluster` from the series it read has that value; one that does not gets the external label of the Prometheus that sends it, i.e. "the cluster of the Prometheus that evaluated this rule". An alert that reads only threshold-exporter series (for example "tenant has no thresholds configured") carries the second kind of value: it is about the whole tenant, and the cluster on the label only says which Prometheus computed it.
 
-**Dedup.** How the two inhibit rules pair alerts is in [Config-Driven Design §2.8](./config-driven.en.md#28-severity-dedup); what happens when the warning and the critical of one `metric_group` differ in cluster scope is in [ADR-103](../adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.en.md#consequences-and-known-limitations). `check_metric_group_pairs.py` (pre-commit) checks that the cluster scope is the same for the warning and critical alerts of every `metric_group` in the rule packs, with the same judgement as `check_cluster_identity.py`; both without the label is allowed — evaluated by one Prometheus, they leave it with the same value (or none) and still pair.
+**Dedup.** How the two inhibit rules pair alerts is in [ADR-103](../adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.en.md#severity-dedup); what happens when the warning and the critical of one `metric_group` differ in cluster scope is in [ADR-103](../adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.en.md#consequences-and-known-limitations). `check_metric_group_pairs.py` (pre-commit) checks that the cluster scope is the same for the warning and critical alerts of every `metric_group` in the rule packs, with the same judgement as `check_cluster_identity.py`; both without the label is allowed — evaluated by one Prometheus, they leave it with the same value (or none) and still pair.
 
 **Notifications.** The default grouping, what each built-in template shows, how to add `da_cluster` to `group_by` and the two costs of doing so are in [Notification routing](../integration/notification-routing.en.md#a-tenant-in-several-clusters). Tenant self-service alerts (`Custom_*`) go through a separate route whose grouping is fixed at `[tenant, alertname]`, and the tenant's `group_by` does not apply to them.
 
@@ -58,7 +58,7 @@ The default is not changed to per-cluster grouping for two reasons:
 
 ### How to declare
 
-The full rules of `_expected_exporters` (the kinds available, layering, refused values, `kind@cluster` and the characters of a cluster id) are in [Config-Driven Design §2.2](./config-driven.en.md#boundary-enforcement-rules). In addition, about clusters: a cluster id is case-sensitive; a cluster whose `da_cluster` value contains other characters (for example `/` or `:`) cannot be declared per cluster today.
+The full rules of `_expected_exporters` (the kinds available, `kind@cluster` and the characters of a cluster id) are in [Declaring exporters](tenant-reserved-keys.en.md#declaring-exporters). In addition, about clusters: a cluster id is case-sensitive; a cluster whose `da_cluster` value contains other characters (for example `/` or `:`) cannot be declared per cluster today.
 
 ### Declaration example
 

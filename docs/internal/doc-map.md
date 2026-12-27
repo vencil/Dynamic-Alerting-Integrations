@@ -65,7 +65,7 @@ lang: zh
 | `docs/design/conf-d-configmap-shards.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d 切片規格 |
 | `docs/design/conf-d-inheritance.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d 繼承與合併規格 |
 | `docs/design/conf-d-reading-and-writing.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d 讀寫規格 |
-| `docs/design/config-driven.md` (.en.md) | Platform Engineers, DevOps | Config-Driven 架構設計 — 三態配置、動態路由、Tenant API |
+| `docs/design/config-driven.md` (.en.md) | Platform Engineers, DevOps, Tenants | 設定怎麼運作：conf.d |
 | `docs/design/custom-alerts.md` (.en.md) | Platform Engineers, SREs, contributors | 自訂告警規格 |
 | `docs/design/high-availability.md` (.en.md) | Platform Engineers, SREs | 高可用性設計 |
 | `docs/design/multi-cluster-tenants.md` (.en.md) | Platform Engineers, SREs, contributors | 多叢集同租戶規格 |
@@ -76,6 +76,8 @@ lang: zh
 | `docs/design/shared-database-partitions.md` (.en.md) | Platform Engineers, SREs, contributors | 共用資料庫分區移轉規格 |
 | `docs/design/tenant-log-isolation.md` (.en.md) | Platform Engineers, SREs, contributors | 租戶日誌隔離與投影規格 |
 | `docs/design/tenant-metrics-federation.md` (.en.md) | Platform Engineers, SREs, contributors | 租戶指標聯邦規格 |
+| `docs/design/tenant-reserved-keys.md` (.en.md) | Tenants, Platform Engineers | 租戶設定鍵：靜默、維護、去重與其他 |
+| `docs/design/thresholds.md` (.en.md) | Tenants, Platform Engineers | 閾值怎麼寫 |
 | `docs/getting-started/decision-matrix.md` (.en.md) | Platform Engineers | 選擇部署方式 |
 | `docs/getting-started/for-decision-makers.md` (.en.md) | decision-maker | 決策者評估指南 |
 | `docs/getting-started/for-domain-experts.md` (.en.md) | Domain Experts (DBA) | 領域專家（DBA）指南 |

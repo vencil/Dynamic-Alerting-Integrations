@@ -148,7 +148,7 @@ The same pattern also silences a single custom alert (`CustomRecipeSilent`, with
 
 ### Tenant silence example
 
-Input: tenant `db-a` wants to silence only warning-level notifications (what each value means is in [config-driven §2.7](../design/config-driven.en.md#27-three-state-operational-modes)).
+Input: tenant `db-a` wants to silence only warning-level notifications (what each value means is in [tenant setting keys](../design/tenant-reserved-keys.en.md#silence-or-maintenance)).
 
 ```yaml
 tenants:
@@ -211,7 +211,7 @@ Result: `db-a`'s warning alerts fire as usual and stay in the TSDB, but their no
 
 **Out of scope**
 
-- **Maintenance does not use inhibit rules.** An inhibit rule only blocks notifications, so an inhibited alert still fires and stays in the TSDB; maintenance mode needs the rule itself not to fire. An alert rule labelled `maintenance: mute` ends its expr with `unless on(tenant) (user_state_filter{filter="maintenance"} == 1)`, so while a tenant has maintenance on via `_state_maintenance` it does not fire and leaves no record in the TSDB; an alert labelled `maintenance: page` fires as usual during maintenance. The behaviour matrix for the three states, `expires` auto-expiry and the setting syntax are in [config-driven §2.7](../design/config-driven.en.md#27-three-state-operational-modes).
+- **Maintenance does not use inhibit rules.** An inhibit rule only blocks notifications, so an inhibited alert still fires and stays in the TSDB; maintenance mode needs the rule itself not to fire. An alert rule labelled `maintenance: mute` ends its expr with `unless on(tenant) (user_state_filter{filter="maintenance"} == 1)`, so while a tenant has maintenance on via `_state_maintenance` it does not fire and leaves no record in the TSDB; an alert labelled `maintenance: page` fires as usual during maintenance. The behaviour matrix for the three states, `expires` auto-expiry and the setting syntax are in [tenant setting keys](../design/tenant-reserved-keys.en.md#silence-or-maintenance).
 - **Severity dedup has no sentinel alert.** The dedup itself is the two critical→warning rules above. Which tenants have it on is shown by the `user_severity_dedup` metric; an alert that fires for every tenant with the default setting would only add evaluation cost.
 
 ## Alternatives considered
@@ -234,8 +234,8 @@ Route a silenced tenant's alerts to a receiver that notifies no one. This needs 
 
 ## Related
 
-- [Config-Driven Architecture §2.7 Three-State Operational Modes](../design/config-driven.en.md#27-three-state-operational-modes) — the behaviour matrix for the three states, `expires` auto-expiry and setting syntax
-- [Config-Driven Architecture §2.8](../design/config-driven.en.md#28-severity-dedup) — the severity-dedup behaviour matrix and tenant settings
+- [Silence or maintenance](../design/tenant-reserved-keys.en.md#silence-or-maintenance) — how the two differ, `expires` and the syntax
+- [Severity dedup](../design/tenant-reserved-keys.en.md#severity-dedup) — how a tenant sets it
 - [ADR-403: Operator-Native Integration Path](./403-operator-native-integration-path.en.md) — sentinel alert rules ship in the Rule Packs, delivered as that ADR describes
 - [`generate_alertmanager_routes.py`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/tools/ops/generate_alertmanager_routes.py) — the generator of the inhibit rules and the sentinel route
 - [`rule-packs/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/README.md) — Rule Pack overview

@@ -240,11 +240,11 @@ lang: zh
     <!-- portal: platform | related: Tenant API | tool: tenant-manager -->
 
 **Three-State Config Logic（三態配置語意）**
-:   一個閾值的三種寫法：**填數值**用你的值；**不寫**用平台預設；**寫 `"disable"`** 不要這條告警。平台沒有預設值的項目，不寫就等於沒有告警。和「三態運營模式」是兩回事。見 [Config-Driven 設計](design/config-driven.md) §2.1。
+:   一個閾值的三種寫法：**填數值**用你的值；**不寫**用平台預設；**寫 `"disable"`** 不要這條告警。平台沒有預設值的項目，不寫就等於沒有告警。和「三態運營模式」是兩回事。見 [設定怎麼運作](design/config-driven.md#值的三種寫法)。
     <!-- portal: config | related: Threshold | tool: schema-explorer -->
 
 **Three-State Operational Model（三態運營模式）**
-:   一個租戶的三種運作狀態：正常、靜默（照常觸發、不通知）、維護（不觸發）。見 [Config-Driven 設計](design/config-driven.md) §2.7。
+:   一個租戶的三種運作狀態：正常、靜默（照常觸發、不通知）、維護（不觸發）。見 [靜默還是維護](design/tenant-reserved-keys.md#靜默還是維護)。
     <!-- portal: ops | related: Silent Mode, Maintenance Mode -->
 
 **Threshold（閾值）**
