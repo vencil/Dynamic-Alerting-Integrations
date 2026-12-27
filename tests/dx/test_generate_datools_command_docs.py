@@ -188,7 +188,7 @@ class TestArgsBlock:
             assert f"| Strict | `{said.lower()}` |" in gen.render_args_block(
                 "x", describe_tables(p), "en")
         else:
-            with pytest.raises(gen.DocShapeError, match="x --no-strict"):
+            with pytest.raises(gen.DocShapeError, match="x --strict"):
                 gen.render_args_block("x", describe_tables(p), "en")
 
     def test_a_default_only_the_help_knows_fills_the_default_cell(self):
