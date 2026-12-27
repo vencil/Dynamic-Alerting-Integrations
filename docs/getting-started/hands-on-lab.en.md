@@ -15,7 +15,7 @@ Take an alerting configuration from scaffold to validation to an Alertmanager co
 - To see the product running first, take [try-local](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md): the UI and a real alert in your browser.
 - Already know the commands? Every step runs on its own; jump to any command from [Step 3](#step-3-validate-the-configuration) on.
 
-> ⚠️ The output on this page comes from the latest source. The current `:latest` image is v2.9.0, which is older: Step 3 lists fewer checks there and reports a few threshold keys as unknown; `--output-alertmanager` (Step 4) and `--strict` (Step 8) arrive with the next release. <!-- image-caveat: v2.9.0 -->
+> ⚠️ The output on this page comes from the latest source. The current `:latest` image is v2.9.0, which is older: Step 1 does not write `da-render.yaml`, `environments/` or `kustomize/base/rendered/`; Step 3 lists fewer checks and reports a few threshold keys as unknown; Step 5 orders the fields differently and Step 6 formats the report differently; `--output-alertmanager` (Step 4) and `--strict` (Step 8) arrive with the next release. <!-- image-caveat: v2.9.0 -->
 
 ## Set up
 
@@ -242,6 +242,7 @@ They take effect at run time. Start threshold-exporter on this configuration and
 docker run --rm -d --name da-lab-exporter --user "$(id -u):$(id -g)" \
   -p 8080:8080 -v "$(pwd)/conf.d:/data/conf.d:ro" \
   ghcr.io/vencil/threshold-exporter:latest --config-dir /data/conf.d
+sleep 3
 
 curl -s localhost:8080/metrics | grep -E '^user_(state_filter\{filter="maintenance"|silent_mode)'
 ```
@@ -251,7 +252,7 @@ user_silent_mode{target_severity="warning",tenant="staging-pg"} 1
 user_state_filter{filter="maintenance",severity="info",tenant="staging-pg"} 1
 ```
 
-Delete the two `_state_maintenance` lines from `conf.d/staging-pg.yaml`, wait 30 seconds and run the `curl` again: the maintenance line is gone, with no restart. Then stop it:
+Delete the two `_state_maintenance` lines from `conf.d/staging-pg.yaml`, wait a minute and run the `curl` again: the maintenance line is gone, with no restart (the exporter checks the configuration every 30 seconds). Then stop it:
 
 ```bash
 docker stop da-lab-exporter
@@ -274,12 +275,11 @@ EOF
 da-tools generate-routes --config-dir conf.d --validate --strict; echo "exit $?"
 ```
 
-The last lines of the output:
+The output has this ERROR line, and ends with the exit code:
 
 ```text {.quote src="tests/fixtures/hands-on-lab/expected/strict.txt"}
   ERROR: domain_policy 'finance', tenant 'prod-oracle': receiver type 'slack' is forbidden — fix: domain forbids ['slack', 'webhook']; switch the tenant's receiver.type to a compliant type or amend the domain policy
-Validation: 5 route(s), 5 receiver(s), 2 inhibit rule(s)
-FAIL: 1 error(s) found (listed above)
+# ...
 exit 1
 ```
 
