@@ -91,6 +91,10 @@ make bench-e2e-aggregate         # 算 P50／P95／P99 與信賴區間
 ```bash
 cd tests/e2e-bench
 
+# 0. The fixture generator reads the platform defaults through da-guard.
+make -C ../.. da-guard-build
+export DA_GUARD_BINARY="$(cd ../.. && pwd)/.build/da-guard"
+
 # 1. Generate a fixture once.
 python3 ../../scripts/tools/dx/generate_tenant_fixture.py \
     --layout synthetic-v2 --count 1000 --with-defaults \
@@ -120,6 +124,9 @@ done
 #    `--abort-on-container-exit driver` waits specifically for *driver*
 #    to exit (it terminates naturally after COUNT+1 cycles), avoiding a
 #    bring-down on receiver/exporter unrelated exits.
+#    Create bench-results/ yourself: Docker would create it owned by root,
+#    and step 5 could not write its report there.
+mkdir -p bench-results
 COUNT=30 docker compose up --build --abort-on-container-exit driver
 
 # 5. Inspect per-run outputs and run aggregator.

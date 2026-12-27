@@ -588,6 +588,26 @@ class TestCheckLoaderFlowInfrastructure:
         assert any(marker in e for e in errors)
 
 
+@pytest.mark.parametrize("component, ok", [
+    ("tenant-manager", True),
+    ("tenant-manager&lang=zh", True),
+    ("../interactive/tools/old-form.jsx", True),
+    ("tenant-manger", False),
+    ("tenant-manger&lang=zh", False),
+    ("../interactive/tools/gone.jsx", False),
+])
+def test_a_markdown_link_names_a_tool_by_key_or_path(project_root, component, ok) -> None:
+    jsx = project_root / "tools/portal/src/interactive/tools/old-form.jsx"
+    jsx.parent.mkdir(parents=True)
+    jsx.write_text("", encoding="utf-8")
+    (project_root / "README.md").write_text(
+        f"[T](http://localhost:8080/assets/jsx-loader.html?component={component})",
+        encoding="utf-8")
+    errors: list[str] = []
+    ltc.check_markdown_tool_links([{"key": "tenant-manager"}], errors, [])
+    assert (not errors) == ok, errors
+
+
 def test_main_runs_the_registry_related_check(tmp_path, monkeypatch, capsys) -> None:
     """The check is wired into the CLI, not only defined: a registry giving a
     tool `related` makes `lint_tool_consistency` exit 1 naming it (#4449)."""
