@@ -7,13 +7,9 @@ and it did not read the tools.
 """
 from __future__ import annotations
 
-import os
-import sys
-
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint"))
-import lint_html_doc_links as lint  # noqa: E402
+import lint_html_doc_links as lint
 
 SITE = lint.site_url()
 BLOB = lint.REPO_BLOB
