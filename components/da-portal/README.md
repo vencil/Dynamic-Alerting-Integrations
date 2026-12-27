@@ -1,4 +1,4 @@
-# da-portal (v2.9.0)
+# da-portal (v0.0.0-dev)
 
 <!-- 標題版號、映像 tag 與 chart 版本由 bump_docs.py 在發版時更新。 -->
 
@@ -25,13 +25,13 @@
 ```bash
 # 只要離線工具：Kubernetes
 helm install da-portal \
-  oci://ghcr.io/vencil/charts/da-portal --version 2.9.0 \
+  oci://ghcr.io/vencil/charts/da-portal --version 0.0.0-dev \
   -n monitoring --create-namespace
 
 # 只要離線工具：Docker
 docker run -p 8080:80 \
   --add-host tenant-api.monitoring.svc.cluster.local:127.0.0.1 \
-  ghcr.io/vencil/da-portal:v2.9.0
+  ghcr.io/vencil/da-portal:v0.0.0-dev
 ```
 
 ⚠️ v2.9.0 有兩點不同：映像啟動時會找 tenant-api，所以上面多了 `--add-host`；chart 必須搭配登入與 tenant-api，只要離線工具請改用 repo 裡的 `./helm/da-portal`。 <!-- image-caveat: v2.9.0 -->
@@ -53,7 +53,7 @@ docker run -p 8080:80 \
 docker run -p 8080:80 \
   --add-host tenant-api.monitoring.svc.cluster.local:127.0.0.1 \
   -v ./my-platform-data.json:/usr/share/nginx/html/assets/platform-data.json \
-  ghcr.io/vencil/da-portal:v2.9.0
+  ghcr.io/vencil/da-portal:v0.0.0-dev
 ```
 
 用 chart 部署時，`customData` 只能換前兩個檔。

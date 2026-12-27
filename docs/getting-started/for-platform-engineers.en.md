@@ -57,7 +57,7 @@ kubectl create namespace tenant-api
 kubectl label namespace tenant-api pod-security.kubernetes.io/enforce=restricted
 # FORGE_TOKEN: a GitHub or GitLab token that can push branches and open PRs/MRs
 kubectl -n tenant-api create secret generic tenant-api-vcs --from-literal=token="$FORGE_TOKEN"
-helm install tenant-api ./helm/tenant-api/ -n tenant-api --create-namespace \
+helm install tenant-api oci://ghcr.io/vencil/charts/tenant-api --version 0.0.0-dev -n tenant-api --create-namespace \
   --set gitRepoUrl=https://github.com/your-org/your-config-repo.git \
   --set writeBack.mode=pr-github \
   --set writeBack.github.repo=your-org/your-config-repo \
@@ -75,7 +75,7 @@ Turn on its Ingress to use it from a browser; the UI is already in the same pod.
 
 ⚠️ The Git repository holding conf.d cannot use filters such as git-lfs or git-crypt; tenant-api refuses to start ([why](../api/tenant-api-hardening.en.md)).
 
-If you only need the offline tools, without login, install `helm install da-portal ./helm/da-portal/ -n monitoring` instead.
+If you only need the offline tools, without login, install `helm install da-portal oci://ghcr.io/vencil/charts/da-portal --version 0.0.0-dev -n monitoring` instead.
 
 ## Common operations
 

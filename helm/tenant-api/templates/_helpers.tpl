@@ -423,8 +423,8 @@ recipe-preview container (ADR-305 §5, #1040): fixed in-pod paths and image.
               boundary is that mount plus the socket's 0600 mode plus a
               same-uid peer (SO_PEERCRED).
   image       the tag follows generator.image.tag unless recipePreview.image.tag
-              is set: one `tools/v*` release builds both images, so the one
-              pin bump_docs.py --tools rewrites moves both. A digest is never
+              is set: both images are built from one commit and released
+              together (ADR-504). A digest is never
               inherited (the images differ).
 */}}
 {{- define "tenant-api.recipePreviewSocketDir" -}}/run/recipe-preview{{- end }}

@@ -39,7 +39,7 @@ kubectl apply --server-side -n monitoring -f .build/threshold-config/configmaps.
 
 # 3. 安裝或升級。values-override.yaml 放你要改的 chart 參數
 helm upgrade --install threshold-exporter \
-  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
+  oci://ghcr.io/vencil/charts/threshold-exporter --version 0.0.0-dev \
   -n monitoring -f values-override.yaml -f .build/threshold-config/values.yaml
 ```
 

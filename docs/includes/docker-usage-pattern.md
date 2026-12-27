@@ -9,7 +9,7 @@ da-tools() {
   docker run --rm -i "${tty[@]}" --network=host \
     --user "$(id -u):$(id -g)" \
     -v "$(pwd):/workspace" -w /workspace \
-    ghcr.io/vencil/da-tools:v2.9.0 "$@"
+    ghcr.io/vencil/da-tools:v0.0.0-dev "$@"
 }
 ```
 
@@ -18,7 +18,7 @@ CI 與 `#!/bin/sh` 腳本讀不到這個函式，請寫完整指令：
 ```bash
 docker run --rm --network=host --user "$(id -u):$(id -g)" \
   -v "$(pwd):/workspace" -w /workspace \
-  ghcr.io/vencil/da-tools:v2.9.0 <command> [flags]
+  ghcr.io/vencil/da-tools:v0.0.0-dev <command> [flags]
 ```
 
 - **在你的 repo 根目錄執行。** 容器只看得到目前的目錄，`conf.d/` 這類相對路徑從這裡算起。

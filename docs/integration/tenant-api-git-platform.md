@@ -168,10 +168,10 @@ ingress:
       secretName: portal-tls
 ```
 
-把以上各段合成一份 `values.yaml`，在本 repo 的根目錄安裝：
+把以上各段合成一份 `values.yaml` 後安裝：
 
 ```bash
-helm upgrade --install tenant-api ./helm/tenant-api -n tenant-api -f values.yaml
+helm upgrade --install tenant-api oci://ghcr.io/vencil/charts/tenant-api --version 0.0.0-dev -n tenant-api -f values.yaml
 ```
 
 裝好後逐項確認：

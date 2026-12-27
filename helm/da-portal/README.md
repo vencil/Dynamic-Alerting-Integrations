@@ -11,7 +11,7 @@
 ## 安裝
 
 ```bash
-helm install da-portal ./helm/da-portal -n monitoring
+helm install da-portal oci://ghcr.io/vencil/charts/da-portal --version 0.0.0-dev -n monitoring
 kubectl -n monitoring port-forward svc/da-portal 8080:80
 ```
 
@@ -23,7 +23,7 @@ ConfigMap 裡的 `.json`、`.yaml`、`.yml` 會取代映像裡直接放在 `/ass
 
 ```bash
 kubectl -n monitoring create configmap da-portal-custom --from-file=platform-data.json
-helm upgrade --install da-portal ./helm/da-portal -n monitoring \
+helm upgrade --install da-portal oci://ghcr.io/vencil/charts/da-portal --version 0.0.0-dev -n monitoring \
   --set customData.enabled=true --set customData.configMapName=da-portal-custom
 ```
 

@@ -23,7 +23,7 @@ lang: zh
 - 運行中的 Prometheus 實例（`http://prometheus:9090`）
 - 運行中的 Alertmanager（`http://alertmanager:9093`）
 - Kubernetes 叢集（Kind、EKS、GKE 均可）
-- `da-tools` 映像已推送至私有 registry 或可公開存取（`ghcr.io/vencil/da-tools:v2.9.0`）
+- `da-tools` 映像已推送至私有 registry 或可公開存取（`ghcr.io/vencil/da-tools:v0.0.0-dev`）
 - 叢集中至少有一個命名空間用於監控（如 `monitoring`、`observability`）
 
 ## 遷移時間表（典型案例）
@@ -172,7 +172,7 @@ tenants:
 da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring --custom-alert-rules configmap
 kubectl apply --server-side -n monitoring -f .build/threshold-config/configmaps.yaml -f .build/threshold-config/custom-alert-rules.yaml
 helm upgrade --install threshold-exporter \
-  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
+  oci://ghcr.io/vencil/charts/threshold-exporter --version 0.0.0-dev \
   -n monitoring -f .build/threshold-config/values.yaml
 ```
 

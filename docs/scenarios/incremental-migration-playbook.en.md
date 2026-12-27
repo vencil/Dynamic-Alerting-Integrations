@@ -23,7 +23,7 @@ Each phase is **independently valuable**—you can stop at any phase without sys
 - Running Prometheus instance (`http://prometheus:9090`)
 - Running Alertmanager (`http://alertmanager:9093`)
 - Kubernetes cluster (Kind, EKS, GKE, etc.)
-- `da-tools` image pushed to private registry or publicly available (`ghcr.io/vencil/da-tools:v2.9.0`)
+- `da-tools` image pushed to private registry or publicly available (`ghcr.io/vencil/da-tools:v0.0.0-dev`)
 - At least one namespace for monitoring (e.g., `monitoring`, `observability`)
 
 ## Migration Timeline (Typical Case)
@@ -172,7 +172,7 @@ tenants:
 da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring --custom-alert-rules configmap
 kubectl apply --server-side -n monitoring -f .build/threshold-config/configmaps.yaml -f .build/threshold-config/custom-alert-rules.yaml
 helm upgrade --install threshold-exporter \
-  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
+  oci://ghcr.io/vencil/charts/threshold-exporter --version 0.0.0-dev \
   -n monitoring -f .build/threshold-config/values.yaml
 ```
 

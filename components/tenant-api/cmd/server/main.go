@@ -6,7 +6,7 @@
 // REFERENCE.md is the same list.
 //
 // @title          Tenant API
-// @version        v2.9.25
+// @version        v0.0.0-dev
 // @description    Multi-tenant configuration management API for the Dynamic Alerting Platform.
 // @description    Provides CRUD over per-tenant alert thresholds, RBAC-scoped writes, and async batch operations.
 // @description    Auth is enforced by the oauth2-proxy sidecar and forwarded via X-Forwarded-Email / X-Forwarded-Groups.

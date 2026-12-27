@@ -11,7 +11,7 @@ Every value: [VALUES.md](VALUES.md).
 ## Install
 
 ```bash
-helm install da-portal ./helm/da-portal -n monitoring
+helm install da-portal oci://ghcr.io/vencil/charts/da-portal --version 0.0.0-dev -n monitoring
 kubectl -n monitoring port-forward svc/da-portal 8080:80
 ```
 
@@ -23,7 +23,7 @@ Open `http://localhost:8080/`. To expose it permanently, add your own Ingress or
 
 ```bash
 kubectl -n monitoring create configmap da-portal-custom --from-file=platform-data.json
-helm upgrade --install da-portal ./helm/da-portal -n monitoring \
+helm upgrade --install da-portal oci://ghcr.io/vencil/charts/da-portal --version 0.0.0-dev -n monitoring \
   --set customData.enabled=true --set customData.configMapName=da-portal-custom
 ```
 

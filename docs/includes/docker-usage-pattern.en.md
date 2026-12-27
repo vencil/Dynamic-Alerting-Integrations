@@ -9,7 +9,7 @@ da-tools() {
   docker run --rm -i "${tty[@]}" --network=host \
     --user "$(id -u):$(id -g)" \
     -v "$(pwd):/workspace" -w /workspace \
-    ghcr.io/vencil/da-tools:v2.9.0 "$@"
+    ghcr.io/vencil/da-tools:v0.0.0-dev "$@"
 }
 ```
 
@@ -18,7 +18,7 @@ CI and `#!/bin/sh` scripts do not see that function; write the full command ther
 ```bash
 docker run --rm --network=host --user "$(id -u):$(id -g)" \
   -v "$(pwd):/workspace" -w /workspace \
-  ghcr.io/vencil/da-tools:v2.9.0 <command> [flags]
+  ghcr.io/vencil/da-tools:v0.0.0-dev <command> [flags]
 ```
 
 - **Run it from the root of your repository.** The container sees only the current directory, and relative paths such as `conf.d/` start there.

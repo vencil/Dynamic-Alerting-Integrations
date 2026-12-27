@@ -137,7 +137,7 @@ def test_values_required_with_explicit_pin() -> None:
     assert "enabled" not in gen
     assert "policy" not in values, "policy.unavailableOpen is removed (#2903, ADR-203 §5)"
     assert gen["image"]["repository"] == "ghcr.io/vencil/da-tools"
-    assert re.fullmatch(r"v\d+\.\d+\.\d+", gen["image"]["tag"])
+    assert re.fullmatch(r"v\d+\.\d+\.\d+(-dev)?", gen["image"]["tag"])
     assert gen["resources"]["requests"] == gen["resources"]["limits"] == {
         "cpu": "1", "memory": "512Mi"}  # ADR-203 §3
 

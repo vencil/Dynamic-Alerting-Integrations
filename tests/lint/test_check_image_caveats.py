@@ -220,7 +220,8 @@ def test_every_real_marker_expires_when_the_version_moves() -> None:
     # tree by test_a_marker_older_than_version_is_stale. What this live
     # control still pins: the bump reports exactly the markers, as stale, and
     # nothing else (e.g. no malformed or unmarked finding appears).
-    bumped = (current[0], current[1] + 1, 0)
+    # An unstamped tree has no version of its own, so take the next release's.
+    bumped = (2027, 1, 0) if current == gate.UNRELEASED else (current[0], current[1] + 1, 0)
     findings = gate.scan(_REPO_ROOT, bumped)
     assert {f["kind"] for f in findings} <= {"stale"}, findings
     assert len(findings) == markers

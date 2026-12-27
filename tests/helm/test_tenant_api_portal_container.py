@@ -84,9 +84,9 @@ def test_portal_container_mounts_no_identity_or_secret(render):
     for n in names:
         assert "secret" not in vols[n], f"portal mounts secret volume {n}"
     assert not c.get("env"), "the portal reads no environment"
-    # Pinned to a release (bump_docs.py --portal rewrites it), never a
+    # Pinned to a release (the release fills it in, ADR-504), never a
     # floating tag; a digest is optional, as for the generator image.
-    assert re.search(r":v\d+\.\d+\.\d+(?:@sha256:[0-9a-f]{64})?$", c["image"]), f"portal image {c['image']} is not pinned to a release"
+    assert re.search(r":v\d+\.\d+\.\d+(?:-dev)?(?:@sha256:[0-9a-f]{64})?$", c["image"]), f"portal image {c['image']} is not pinned to a release"
     assert not c.get("ports"), "the portal exposes no container port: it is reached through oauth2-proxy only"
 
 
