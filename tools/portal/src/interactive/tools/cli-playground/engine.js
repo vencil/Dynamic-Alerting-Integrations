@@ -11,6 +11,18 @@ import { COMMANDS } from './commands.js';
 
 const IMAGE = 'ghcr.io/vencil/da-tools:v2.9.0';
 
+/* Flags the Docker line leaves out. migrate-credentials --write replaces the
+ * credentials in the mounted conf.d with Secret references and writes their
+ * only other copy to --manifests-out. That may not be in a git worktree, so not
+ * in the one directory mounted here: it would go away with the container. */
+const NOT_IN_DOCKER = { 'migrate-credentials': ['--write', '--manifests-out'] };
+
+// The flags of a command that can be used where it runs.
+function usableFlags(selectedCommand, command, isDocker) {
+  const left = (isDocker && NOT_IN_DOCKER[selectedCommand]) || [];
+  return command.flags.filter(f => !left.includes(f.name));
+}
+
 // Build initial state for a command's args/flags
 function initCommandState(cmdKey) {
   const cmd = COMMANDS[cmdKey];
@@ -79,7 +91,7 @@ function buildCommand({ isDocker, network, selectedCommand, command, args, flags
     parts.push(...(arg.list ? shellWords(value) : [shellWord(value)]));
   });
 
-  command.flags.forEach(flag => {
+  usableFlags(selectedCommand, command, isDocker).forEach(flag => {
     let value = flags[flag.name];
     // In a container, localhost is the container: name the Prometheus the
     // chosen network reaches, unless the user did.
@@ -94,4 +106,4 @@ function buildCommand({ isDocker, network, selectedCommand, command, args, flags
   return parts.join(' ');
 }
 
-export { IMAGE, initCommandState, readHashCmd, setFlagValue, buildCommand };
+export { IMAGE, initCommandState, readHashCmd, setFlagValue, usableFlags, buildCommand };

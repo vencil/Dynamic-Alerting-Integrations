@@ -37,6 +37,19 @@ test.describe('CLI Playground @critical', () => {
     await expect(copy).toBeEnabled();
   });
 
+  test('migrate-credentials: Docker offers the plan only, the bare line the apply too', async ({ page }) => {
+    await loadPortalTool(page, 'cli-playground');
+    await page.evaluate(() => { window.location.hash = '#cmd=migrate-credentials'; });
+    await page.reload();
+    const write = page.getByRole('checkbox', { name: '--write' });
+    const note = page.getByTestId('plan-only-note');
+    await expect(note.getByRole('link')).toHaveAttribute('href', /cli-reference(\.en)?\.md#migrate-credentials$/);
+    await expect(write).toHaveCount(0);
+    await page.locator('input[name="cli-run-mode"]').nth(1).check();
+    await expect(write).toBeVisible();
+    await expect(note).toHaveCount(0);
+  });
+
   test('uses portal-safe hrefs (TRK-104 regression guard)', async ({ page }) => {
     await loadPortalTool(page, 'cli-playground');
     await assertNoAbsoluteRootHrefs(page);

@@ -123,6 +123,16 @@ describe('buildCommand', () => {
     expect(demo({ name: 'path' }, '`id`', 'args')).toBe("da-tools demo '`id`'");
   });
 
+  it('docker: migrate-credentials only prints the plan, the bare line can apply it', () => {
+    const line = (isDocker: boolean) => buildCommand({
+      isDocker, network: NETWORK_MODES.linux, selectedCommand: 'migrate-credentials',
+      command: COMMANDS['migrate-credentials'], args: {},
+      flags: { '--config-dir': 'conf.d', '--write': true, '--manifests-out': '/secrets' },
+    });
+    expect(line(true)).toBe(`${DOCKER}migrate-credentials --config-dir conf.d`);
+    expect(line(false)).toBe('da-tools migrate-credentials --config-dir conf.d --write --manifests-out /secrets');
+  });
+
   it('a command with subcommands of its own points at its help', () => {
     expect(COMMANDS['guard'].docsOnly).toBe(true);
     expect(buildCommand({

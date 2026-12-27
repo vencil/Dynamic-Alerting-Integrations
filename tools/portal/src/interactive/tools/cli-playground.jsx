@@ -11,7 +11,7 @@ import { EmptyState } from './_common/components/EmptyState.jsx';
 import { REPO_BASE } from './_common/data/repo-links.js';
 
 import { COMMANDS, NETWORK_MODES } from './cli-playground/commands.js';
-import { IMAGE, initCommandState, readHashCmd, setFlagValue, buildCommand } from './cli-playground/engine.js';
+import { IMAGE, initCommandState, readHashCmd, setFlagValue, usableFlags, buildCommand } from './cli-playground/engine.js';
 import { tenantFieldError } from './cli-playground/tenant-fields.js';
 const t = window.__t || ((zh, en) => en);
 
@@ -135,13 +135,14 @@ export default function CLIPlayground() {
     window.history.replaceState(null, '', '#cmd=' + key);
   };
 
+  const flagFields = usableFlags(selectedCommand, command, isDocker);
   const required = [
     ...command.args.filter(a => a.required).map(field => ({ field, kind: 'args' })),
-    ...command.flags.filter(f => f.required).map(field => ({ field, kind: 'flags' })),
+    ...flagFields.filter(f => f.required).map(field => ({ field, kind: 'flags' })),
   ];
   const optional = [
     ...command.args.filter(a => !a.required).map(field => ({ field, kind: 'args' })),
-    ...command.flags.filter(f => !f.required).map(field => ({ field, kind: 'flags' })),
+    ...flagFields.filter(f => !f.required).map(field => ({ field, kind: 'flags' })),
   ];
   const values = { args, flags };
   const missing = required.some(({ field, kind }) => !values[kind][field.name]);
@@ -201,6 +202,18 @@ export default function CLIPlayground() {
                 <p className="text-sm text-[color:var(--da-color-fg)]">
                   {t('這個命令底下還有子命令，各有自己的參數。先執行上面的 --help 看清單，或打開完整說明。',
                      'This command has subcommands with options of their own. Run the --help line above to list them, or open the full reference.')}
+                </p>
+              </section>
+            )}
+
+            {flagFields.length < command.flags.length && (
+              <section className={CARD} data-testid="plan-only-note">
+                <p className="text-sm text-[color:var(--da-color-fg)]">
+                  {t('這裡的 Docker 指令只列出改寫計畫，不會改檔案。套用時，Secret 檔要寫到另外掛載的目錄，否則會隨容器一起消失；照',
+                     'The Docker line here only prints the plan and changes no file. To apply it, the Secret files need a directory mounted for them, or they are gone with the container: follow the')}{' '}
+                  <a href={`${CLI_REFERENCE}#${selectedCommand}`} target="_blank" rel="noopener noreferrer" className={LINK}>
+                    {t('CLI 參考的套用步驟', 'steps in the CLI reference')}
+                  </a>{t('做。', '.')}
                 </p>
               </section>
             )}
