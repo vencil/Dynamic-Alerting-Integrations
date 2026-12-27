@@ -72,7 +72,7 @@ make portal-image     # 從 repo 根目錄執行；工具在映像 build 時一�
 
 - 工具清單的唯一來源是 [`tool-registry.yaml`](../../docs/assets/tool-registry.yaml)，原始碼在 `tools/portal/src/`。
 - 安全標頭只寫在 [`security-headers.conf`](security-headers.conf)。兩個 chart 帶的是產生出來的副本，改完照檔頭的指令重新產生。
-- 發版：推 `portal/v*` tag。
+- 發版：與其他元件一起、共用一個版號，見 [GitHub Release 操作手冊](../../docs/internal/github-release-playbook.md)。
 
 ## 排障
 

@@ -10,8 +10,7 @@ entry point the workload runs. Each test pins one branch of that contract:
   - counterfactual — de-registering either exemption turns the gate RED, so
     the gate is demonstrably doing the catching, not the registry;
   - a pin on the UNRELEASED da-tools VERSION is read from the working tree,
-    any other missing tag is still an error, and --refuse-exemptions turns
-    the working-tree read off (TestUnreleasedPin);
+    any other missing tag is still an error (TestUnreleasedPin);
   - an exemption licenses ONE TAG: moving a pin to a different, equally
     incapable tag is a violation, not an inherited pass (TestExemptionIsTagScoped);
   - fail-closed — an unfetched tag / an unresolvable workload / an empty
@@ -1109,59 +1108,27 @@ _RP_WORKLOAD = gate.Workload("k8s/x.yaml", "k8s/x.yaml (container c)", "v2.9.0",
 
 def test_v290_release_did_not_build_recipe_preview():
     """Ground truth for the registered recipe-preview pin, read off the tag."""
-    gate._builds_recipe_preview_cache.pop("tools/v2.9.0", None)
     assert gate.builds_recipe_preview("tools/v2.9.0") is False
 
 
-def _fake_release(monkeypatch, text):
-    tag = "tools/v0.0.1"
-    gate._builds_recipe_preview_cache.pop(tag, None)
-    monkeypatch.setattr(gate, "tag_exists", lambda _t: True)
-    monkeypatch.setattr(gate, "show_blob", lambda _t, path: text if path == gate.RELEASE_WORKFLOW else None)
-    return tag
+@pytest.mark.parametrize("image_tag, git_tag", [
+    ("v2.9.0", "tools/v2.9.0"),
+    ("v2027.1.0", "v2027.1.0"),
+    ("v0.0.0-dev", "v0.0.0-dev"),
+])
+def test_the_git_tag_an_image_was_built_from(image_tag, git_tag):
+    assert gate.git_tag_of(image_tag) == git_tag
 
 
-_RP_JOB = ("on:\n  push:\n    tags: [{tags}]\n"
-           "jobs:\n  release-recipe-preview:\n    if: {cond}\n    runs-on: x\n")
-_TOOLS_IF = "startsWith(github.ref, 'refs/tags/tools/')"
-
-
-@pytest.mark.parametrize("cond, tags, built", [
-    (_TOOLS_IF, '"tools/v*"', True),
-    ("startsWith(github.ref, 'refs/tags/recipe-preview/')", '"tools/v*"', False),
-    # Contain the right substring, mean the opposite: compared whole.
-    ("!" + _TOOLS_IF, '"tools/v*"', False),
-    ("false && " + _TOOLS_IF, '"tools/v*"', False),
-    # The job is right but no tools tag ever triggers the workflow.
-    (_TOOLS_IF, '"exporter/v*"', False),
-], ids=["tools-tag", "own-line-only", "negated", "and-false", "not-triggered"])
-def test_builds_recipe_preview_reads_the_job_condition(monkeypatch, cond, tags, built):
-    tag = _fake_release(monkeypatch, _RP_JOB.format(cond=f'"{cond}"', tags=tags))
-    assert gate.builds_recipe_preview(tag) is built
-    gate._builds_recipe_preview_cache.pop(tag, None)
-
-
-def test_a_comment_naming_the_job_is_not_a_job(monkeypatch):
-    """Parsed, not grepped: the name and the ref prefix in a comment build nothing."""
-    tag = _fake_release(monkeypatch, "# release-recipe-preview on refs/tags/tools/\n"
-                                     "jobs:\n  other:\n    if: \"refs/tags/tools/\"\n")
-    assert gate.builds_recipe_preview(tag) is False
-    gate._builds_recipe_preview_cache.pop(tag, None)
-
-
-@pytest.mark.parametrize("text", [None, "jobs: [\n", "name: x\n"], ids=["missing", "not-yaml", "no-jobs"])
-def test_unreadable_release_workflow_is_an_error_not_a_verdict(monkeypatch, text):
-    tag = _fake_release(monkeypatch, text)
+def test_a_date_versioned_release_builds_recipe_preview_and_an_unknown_tag_is_an_error(monkeypatch):
     with pytest.raises(gate.CapabilityError):
-        gate.builds_recipe_preview(tag)
-    gate._builds_recipe_preview_cache.pop(tag, None)
+        gate.builds_recipe_preview("v2027.1.0")
+    monkeypatch.setattr(gate, "tag_exists", lambda t: t == "v2027.1.0")
+    assert gate.builds_recipe_preview("v2027.1.0") is True
 
 
-def test_recipe_preview_pin_verdict_names_the_tag_and_the_job():
-    gate._builds_recipe_preview_cache.pop("tools/v2.9.0", None)
-    defect = gate.evaluate(_RP_WORKLOAD)
-    assert defect is not None
-    assert "tools/v2.9.0" in defect and gate.RECIPE_PREVIEW_JOB in defect
+def test_recipe_preview_pin_verdict_names_the_tag():
+    assert "tools/v2.9.0" in (gate.evaluate(_RP_WORKLOAD) or "")
 
 
 def test_k8s_recipe_preview_pin_is_an_image_workload(tmp_path, monkeypatch):
@@ -1217,7 +1184,6 @@ def test_a_tag_without_tool_files_is_computed_from_its_own_tree(monkeypatch):
     import _shipped_set  # noqa: PLC0415
     tag = gate.unreleased_tools_tag()
     monkeypatch.setattr(gate, "tag_exists", lambda t: False)
-    monkeypatch.setattr(gate, "ALLOW_UNRELEASED_FROM_WORKTREE", True)
     got = gate.shipped_basenames_at(tag, "#!/usr/bin/env bash\n")
     assert got == set(_shipped_set.compute_tree().basenames)
     # …and a tag's build.sh that still lists TOOL_FILES is read from the list.
@@ -1228,7 +1194,7 @@ def test_head_would_satisfy_both_workloads():
     """HEAD already contains both entry points — so the ONLY thing missing is a release.
 
     This is what makes the EXEMPTIONS exit condition ("bump the pin in the
-    next tools/v* release") a real, reachable trigger rather than a wish.
+    next release") a real, reachable trigger rather than a wish.
     """
     entrypoint = (REPO_ROOT / "components" / "da-tools" / "app" / "entrypoint.py")
     build_sh = (REPO_ROOT / "components" / "da-tools" / "app" / "build.sh")
@@ -1381,65 +1347,12 @@ def test_no_da_crdecode_is_an_error_not_a_pyyaml_reading(tmp_path, monkeypatch):
     assert any("values.yaml" in e and "the way Helm reads it" in e for e in errors), errors
 
 
-# ── #3228: the release gate — one chart, exemptions refused ─────────────────
-# release-tenant-api runs `--chart helm/tenant-api --refuse-exemptions` before
-# `helm push`: a registered exemption keeps the PR gate green while no
-# capable tools tag exists, but it must never let a chart be PUBLISHED whose
-# default install crash-loops. Scoped to one chart so an exemption that
-# belongs to another chart neither blocks this release nor reads as orphaned.
+# ── --chart: one chart, whose exemptions alone are in scope (#3228) ─────────
 _CHART_KEYS = (_RECONCILER_KEY,)
 
 
 def _argv(monkeypatch, *args: str) -> None:
     monkeypatch.setattr(sys, "argv", ["check_image_pin_capability.py", *args])
-
-
-def test_refused_exemptions_turn_every_exempted_workload_into_a_violation(live):
-    workloads, _ = live
-    violations, exempted, stale, orphaned = gate.run_check(
-        workloads, gate.EXEMPTIONS, refuse_exemptions=True)
-    assert exempted == []
-    assert stale == [] and orphaned == []
-    assert len(violations) == len(_KNOWN_KEYS), violations
-    for source, entry, tag in _KNOWN_KEYS:
-        hit = [v for v in violations if f"{source} / {entry} @ {tag}" in v]
-        assert len(hit) == 1, (source, entry, tag, violations)
-        assert "refused" in hit[0]
-        assert f"tools/{tag}" in hit[0]
-
-
-def test_without_the_flag_exemptions_still_license(live):
-    workloads, _ = live
-    violations, exempted, _, _ = gate.run_check(workloads, gate.EXEMPTIONS)
-    assert violations == []
-    assert len(exempted) == len(_KNOWN_KEYS)
-
-
-@pytest.mark.needs_helm
-def test_release_gate_on_a_chart_fails_naming_each_refused_exemption(monkeypatch, capsys):
-    _argv(monkeypatch, "--chart", "helm/federation-reconciler", "--refuse-exemptions")
-    assert gate.main() == gate.EXIT_VIOLATION
-    out = capsys.readouterr().out
-    for source, entry, tag in _CHART_KEYS:
-        assert f"REFUSED EXEMPTION {source} / {entry} @ {tag}" in out, out
-    assert "ORPHANED" not in out
-    assert "EXEMPT " not in out
-
-
-@pytest.mark.needs_helm
-@pytest.mark.parametrize("dropped", [(), _CHART_KEYS])
-def test_refuse_mode_never_advises_registering_an_exemption(monkeypatch, capsys, dropped):
-    # A workload whose exemption is dropped becomes an ordinary violation. Under
-    # --refuse-exemptions a new exemption would be refused too, so the advice
-    # must not point there.
-    monkeypatch.setattr(gate, "EXEMPTIONS",
-                        {k: v for k, v in gate.EXEMPTIONS.items() if k not in dropped})
-    _argv(monkeypatch, "--chart", "helm/federation-reconciler", "--refuse-exemptions")
-    assert gate.main() == gate.EXIT_VIOLATION
-    out = capsys.readouterr().out
-    assert ("REFUSED EXEMPTION" in out) == (len(dropped) < len(_CHART_KEYS)), out
-    assert "register the workload in EXEMPTIONS" not in out, out
-    assert "tools/v*" in out
 
 
 @pytest.mark.needs_helm
@@ -1459,14 +1372,6 @@ def test_another_charts_exemption_does_not_reach_this_scope(monkeypatch, capsys)
     assert "federation-reconciler" not in out and "ORPHANED" not in out
 
 
-@pytest.mark.needs_helm
-def test_refusing_exemptions_repo_wide_fails_on_all_of_them(monkeypatch, capsys):
-    _argv(monkeypatch, "--refuse-exemptions")
-    assert gate.main() == gate.EXIT_VIOLATION
-    out = capsys.readouterr().out
-    assert out.count("REFUSED EXEMPTION") == len(_KNOWN_KEYS)
-
-
 @pytest.mark.parametrize("chart", ["helm/no-such-chart", "helm/tenant-api/", "tenant-api"])
 def test_an_unknown_chart_is_a_caller_error(monkeypatch, capsys, chart):
     _argv(monkeypatch, "--chart", chart)
@@ -1477,38 +1382,29 @@ def test_an_unknown_chart_is_a_caller_error(monkeypatch, capsys, chart):
 
 
 def test_a_chart_with_nothing_to_check_is_a_caller_error_not_a_pass(monkeypatch, capsys):
-    """⛔ "0 workloads checked, OK" on the one chart a release asked about is
+    """⛔ "0 workloads checked, OK" on the one chart asked about is
     the silent pass this gate exists to remove (a chart that stopped pinning
     da-tools, or a typo'd scope, would publish unchecked)."""
-    _argv(monkeypatch, "--chart", "helm/da-portal", "--refuse-exemptions")
+    _argv(monkeypatch, "--chart", "helm/da-portal")
     assert gate.main() == gate.EXIT_CALLER_ERROR
     assert "no da-tools" in capsys.readouterr().err
 
 
-# ── the unreleased da-tools VERSION is read from the working tree ───────────
-# The wrap-up bumps every pin to tools/v<VERSION> before that tag exists
-# (bump_docs.py --tools); the gate must judge it by the source that tag will
-# build — and ONLY that version, and never under --refuse-exemptions (the
-# release job runs after tools/v* is pushed, so there the real tag must
-# resolve). A synthetic version keeps these meaningful after the real tag
-# lands (once it does, the live pin takes the ordinary tag path).
-_UNRELEASED = "v99.99.98"
+# ── a pin on the tree's own version is read from the working tree ───────────
 
 
 class TestUnreleasedPin:
-    @pytest.fixture(autouse=True)
-    def _unreleased(self, monkeypatch):
-        monkeypatch.setattr(gate, "unreleased_tools_tag",
-                            lambda: f"{gate.TAG_PREFIX}{_UNRELEASED}")
-        monkeypatch.setattr(gate, "ALLOW_UNRELEASED_FROM_WORKTREE", True)
-        monkeypatch.setattr(gate, "_capability_cache", {})
-        monkeypatch.setattr(gate, "_builds_recipe_preview_cache", {})
+    TAG = f"v{gate.DEV_VERSION}"
 
-    def _workload(self, kind, entry, tag=_UNRELEASED):
+    @pytest.fixture(autouse=True)
+    def _fresh(self, monkeypatch):
+        monkeypatch.setattr(gate, "_capability_cache", {})
+
+    def _workload(self, kind, entry, tag=TAG):
         return gate.Workload("k8s/x.yaml", "k8s/x.yaml (container c)", tag, kind, entry)
 
-    def test_precondition_the_synthetic_tag_does_not_exist(self):
-        assert not gate.tag_exists(f"{gate.TAG_PREFIX}{_UNRELEASED}")
+    def test_precondition_the_tree_names_the_placeholder(self):
+        assert gate.unreleased_tools_tag() == self.TAG and not gate.tag_exists(self.TAG)
 
     def test_judged_by_the_working_tree(self):
         """generator-service is in the tree's COMMAND_MAP (and absent from
@@ -1520,20 +1416,7 @@ class TestUnreleasedPin:
     def test_an_entry_the_tree_lacks_is_still_a_violation(self):
         assert gate.evaluate(self._workload("subcommand", "no-such-subcommand")) is not None
 
-    def test_another_missing_tag_is_still_an_error(self):
+    @pytest.mark.parametrize("tag", ["v99.99.97", "v2099.1.0"])
+    def test_another_missing_tag_is_still_an_error(self, tag):
         with pytest.raises(gate.CapabilityError):
-            gate.evaluate(self._workload("subcommand", "generator-service", "v99.99.97"))
-
-    def test_refuse_exemptions_turns_the_working_tree_read_off(self, monkeypatch):
-        monkeypatch.setattr(gate, "ALLOW_UNRELEASED_FROM_WORKTREE", False)
-        with pytest.raises(gate.CapabilityError) as excinfo:
-            gate.evaluate(self._workload("subcommand", "generator-service"))
-        assert "does not resolve" in str(excinfo.value)
-
-    def test_main_with_refuse_exemptions_sets_the_switch_off(self, monkeypatch):
-        """The CLI flag, not just the module constant, closes the path."""
-        monkeypatch.setattr(sys, "argv", ["check_image_pin_capability.py",
-                                          "--chart", "helm/tenant-api",
-                                          "--refuse-exemptions"])
-        gate.main()
-        assert gate.ALLOW_UNRELEASED_FROM_WORKTREE is False
+            gate.evaluate(self._workload("subcommand", "generator-service", tag))

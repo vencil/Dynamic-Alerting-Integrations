@@ -1,30 +1,17 @@
-"""The da-tools release runs its candidate image before promoting it (#3258).
+"""The da-tools smoke test (#3258): scripts/ops/smoke_da_tools_image.sh.
 
-Two halves, because either one rotting leaves a release that publishes an
-image nobody executed:
+The release runs it on the candidate image before the scan hands the image on
+(tests/ops/test_release_workflow.py). Here the script is driven through a fake
+`docker` on PATH that reports each call and plays back one failure at a time.
+Every branch the script claims to catch must turn it non-zero, and the healthy
+run must reach every COMMAND_MAP key and mount the fixture at each of the three
+file-mode combinations it judges.
 
-  * **Where** — `release.yaml`'s da-tools job has exactly one step that runs
-    `scripts/ops/smoke_da_tools_image.sh` on `${IMG}@${DIGEST}`, where DIGEST
-    is the build step's own digest (the object the publish step scans and
-    promotes), placed before every publishing step — the scan is inside the
-    image publish since #3898, so the smoke runs before it — and
-    nothing on the step can turn its failure into a pass (`if:`,
-    `continue-on-error`, a command after the call). Parsed from the YAML, not
-    grepped, and each refusal is controlled with a synthetic job.
-  * **What** — the script is driven through a fake `docker` on PATH that
-    reports each call and plays back one failure at a time. Every branch the
-    script claims to catch must turn it non-zero, and the healthy run must
-    reach every COMMAND_MAP key and mount the fixture at each of the three
-    file-mode combinations it judges.
-
-What this does NOT show: that a real image passes. That was measured when the
-step was written (a locally built image, plus two broken derivatives: a
-missing tool script and a missing PyYAML), and it is what the release job
-itself measures on every `tools/v*` tag.
+What this does NOT show: that a real image passes. The release job measures
+that on every run, the weekly rehearsal included.
 """
 from __future__ import annotations
 
-import copy
 import json
 import os
 import re
@@ -36,22 +23,11 @@ import textwrap
 from pathlib import Path
 
 import pytest
-from _workflow_steps import load_workflow
 
 ROOT = Path(__file__).resolve().parents[2]
-WORKFLOW = ROOT / ".github" / "workflows" / "release.yaml"
 SCRIPT = ROOT / "scripts" / "ops" / "smoke_da_tools_image.sh"
 ENTRYPOINT = ROOT / "components" / "da-tools" / "app" / "entrypoint.py"
 FIXTURE = ROOT / "tests" / "fixtures" / "da-tools-smoke"
-JOB = "release-da-tools"
-SCRIPT_REL = "scripts/ops/smoke_da_tools_image.sh"
-_CALL = re.compile(r'\s*bash scripts/ops/smoke_da_tools_image\.sh "\$\{IMG\}@\$\{DIGEST\}"\s*')
-
-_PUBLISH = re.compile(
-    r"\bimagetools\s+create\b|\bcosign\s+sign(-blob)?\b|\bsyft\s|"
-    r"\bgh\s+release\s+(create|upload)\b|\bhelm\s+push\b|"
-    r"release_publish\.py\s+(image|chart|assets)\b")  # #3848: the one publisher
-
 BASH = shutil.which("bash")
 # The script stages files at 0644 and 0600 and the fake reads those modes
 # back; NTFS cannot hold that difference, and the uid check needs os.getuid().
@@ -59,116 +35,9 @@ needs_posix_bash = pytest.mark.skipif(
     BASH is None or os.name == "nt", reason="needs bash and POSIX file modes")
 
 
-def _code(script: str) -> list[str]:
-    return [ln for ln in script.splitlines()
-            if ln.strip() and not ln.lstrip().startswith("#")]
-
-
-def _load() -> dict:
-    return load_workflow(WORKFLOW)
-
-
 def _command_map() -> list[str]:
     from _lint_helpers import parse_command_table
     return list(parse_command_table(ENTRYPOINT))
-
-
-# ── where ──────────────────────────────────────────────────────────────────
-
-def check_smoke_gate(doc: dict) -> list[str]:
-    """Every way `doc`'s da-tools job fails to gate promotion on the smoke."""
-    job = (doc.get("jobs") or {}).get(JOB) or {}
-    steps = job.get("steps") or []
-    if job.get("continue-on-error"):
-        return [f"{JOB} has continue-on-error, so no failing step stops the release"]
-    smoke = [i for i, s in enumerate(steps)
-             if any(SCRIPT_REL in ln for ln in _code(str(s.get("run") or "")))]
-    if len(smoke) != 1:
-        return [f"{JOB}: expected one step running {SCRIPT_REL}, found {len(smoke)}"]
-    idx = smoke[0]
-    step = steps[idx]
-    problems = []
-
-    # ⛔ What makes it a GATE rather than a step that runs: its failure has
-    # to fail the job. An `if:` can skip it, `continue-on-error` reports a
-    # failure as success, and a command after the call (or `|| true` on it)
-    # decides the step's rc instead of the smoke.
-    for key in ("if", "continue-on-error"):
-        if key in step:
-            problems.append(f"the smoke step carries `{key}: {step[key]!r}`, "
-                            f"which lets a failing smoke stop gating promotion")
-    lines = _code(str(step.get("run") or ""))
-    if not lines or lines[0].strip() != "set -euo pipefail":
-        problems.append("the smoke step's run: does not start with `set -euo pipefail`")
-    if not lines or not _CALL.fullmatch(lines[-1]):
-        problems.append(
-            f"the smoke step's last command is {lines[-1] if lines else None!r}, "
-            f'not exactly `bash {SCRIPT_REL} "${{IMG}}@${{DIGEST}}"` — anything '
-            f"after it, or appended to it, decides the step's exit code instead")
-
-    builds = [s for s in steps
-              if str(s.get("uses") or "").startswith("docker/build-push-action")]
-    if len(builds) != 1 or not builds[0].get("id"):
-        problems.append(f"{JOB}: expected one build-push step with an id")
-    else:
-        env = step.get("env") or {}
-        want = r"\$\{\{\s*steps\." + re.escape(builds[0]["id"]) + r"\.outputs\.digest\s*\}\}"
-        if not re.fullmatch(want, str(env.get("DIGEST") or "")):
-            problems.append(f"the smoke's DIGEST is {env.get('DIGEST')!r}, not the "
-                            f"build step's digest — it could run something other "
-                            f"than what is promoted")
-        if not str(env.get("IMG") or "").endswith("/da-tools"):
-            problems.append(f"the smoke's IMG is {env.get('IMG')!r}")
-
-    publishing = [i for i, s in enumerate(steps)
-                  if _PUBLISH.search("\n".join(_code(str(s.get("run") or ""))))]
-    if not publishing:
-        problems.append("no publishing step found — the ordering check would be vacuous")
-    early = [steps[i].get("name") for i in publishing if i < idx]
-    if early:
-        problems.append(f"published before the smoke ran: {early}")
-    return problems
-
-
-def test_the_release_gates_promotion_on_the_smoke():
-    assert check_smoke_gate(_load()) == []
-
-
-def _smoke_step(doc: dict) -> dict:
-    (step,) = [s for s in doc["jobs"][JOB]["steps"] if SCRIPT_REL in str(s.get("run") or "")]
-    return step
-
-
-def _mutate_call(doc: dict, suffix: str) -> None:
-    step = _smoke_step(doc)
-    step["run"] = step["run"].rstrip("\n") + suffix + "\n"
-
-
-def _move_after_signing(doc: dict) -> None:
-    steps = doc["jobs"][JOB]["steps"]
-    step = _smoke_step(doc)
-    steps.remove(step)
-    sign = next(i for i, s in enumerate(steps)
-                if "release_publish.py image" in str(s.get("run") or ""))
-    steps.insert(sign + 1, step)
-
-
-@pytest.mark.parametrize("mutate, needle", [
-    (lambda d: _mutate_call(d, " || true"), "last command"),
-    (lambda d: _mutate_call(d, "\necho done"), "last command"),
-    (lambda d: _smoke_step(d).__setitem__("continue-on-error", True), "continue-on-error"),
-    (lambda d: _smoke_step(d).__setitem__("if", "false"), "`if:"),
-    (lambda d: d["jobs"][JOB].__setitem__("continue-on-error", True), "no failing step"),
-    (lambda d: _smoke_step(d)["env"].__setitem__("DIGEST", "${{ steps.other.outputs.digest }}"),
-     "not the build step's digest"),
-    (_move_after_signing, "published before the smoke ran"),
-], ids=["or-true", "command-after", "step-continue-on-error", "step-if",
-        "job-continue-on-error", "other-digest", "after-signing"])
-def test_control_each_way_of_disarming_the_gate_is_refused(mutate, needle):
-    doc = copy.deepcopy(_load())
-    mutate(doc)
-    problems = check_smoke_gate(doc)
-    assert any(needle in p for p in problems), problems
 
 
 def test_the_two_fixture_trees_differ_only_in_the_inherited_defaults():

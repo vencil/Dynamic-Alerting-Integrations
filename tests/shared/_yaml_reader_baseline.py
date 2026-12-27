@@ -90,6 +90,8 @@ ALLOWED = {
         (1, "each chart's values.yaml, for its comments and line numbers; Helm, its Go consumer, gives neither"),
     ('scripts/tools/dx/pr_preflight.py', '_soft_fail_check_names'):
         (1, 'GitHub workflows; read by GitHub Actions, no Go consumer'),
+    ('scripts/tools/dx/release_plan.py', 'required_on_main'):
+        (1, '.github/required-checks.yaml, the list of checks a release waits for; no Go consumer'),
     ('scripts/tools/dx/verify_diff.py', 'load_rules'):
         (1, "verify_diff_rules.yaml, this tool's own rule file"),
     ('scripts/tools/dx/waveform_score.py', 'load_tolerances'):
@@ -115,8 +117,6 @@ ALLOWED = {
     ('scripts/tools/lint/check_image_pin_capability.py', '_StrictLoader'):
         (1, "a Helm template with its Go actions cut out, text this gate makes and no consumer reads; "
             "strict PyYAML refuses the duplicate key two {{ if }}/{{ else }} branches leave"),
-    ('scripts/tools/lint/check_image_pin_capability.py', 'builds_recipe_preview'):
-        (1, '.github/workflows/release.yaml at a pinned tools/v* tag (git show); read by GitHub Actions, no Go consumer'),
     ('scripts/tools/lint/check_image_pin_capability.py', 'load_all_strict'):
         (1, "a Helm template with its Go actions cut out, text this gate makes and no consumer reads; "
             "strict PyYAML refuses the duplicate key two {{ if }}/{{ else }} branches leave"),

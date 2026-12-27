@@ -286,6 +286,7 @@ plugins:
             "ADR-502 夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點": "ADR-502 Nightly performance monitoring uses paired interleaved measurement, not a sliding cross-night anchor"
             "ADR-503 刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測": "ADR-503 Deliberate performance costs go into an in-repo acceptance ledger, which the bench gates check against measurements"
             "ADR-504 所有發布物共用一個日期版號，建置時才蓋上": "ADR-504 Releases share one date version that is stamped at build time"
+            "ADR-505 只從 main 發布，核准一次才寫出正式內容": "ADR-505 Releases are published from main behind one approval"
             # ADR_NAV_EN_END
             總覽: Overview
             互動式工具: Interactive Tools
@@ -462,6 +463,7 @@ nav:
         - "ADR-502 夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點": adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md
         - "ADR-503 刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測": adr/503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md
         - "ADR-504 所有發布物共用一個日期版號，建置時才蓋上": adr/504-releases-share-one-date-version-that-is-stamped-at-build-time.md
+        - "ADR-505 只從 main 發布，核准一次才寫出正式內容": adr/505-releases-are-published-from-main-behind-one-approval.md
       # ADR_NAV_END
   - 整合指南:
     - 整合指南導覽: integration/README.md

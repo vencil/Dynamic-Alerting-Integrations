@@ -36,12 +36,10 @@ The version is the one helm read (`<name>-<version>.tgz`); the history walk
 reads `^version:` the way release.yaml does.
 
 Scope: charts with no `helm push` site (git-only; push sites from
-`check_chart_ship_surface.discover_pushed_charts`). A chart a release line
-pushes is listed and skipped: its version is set at the release wrap
-(`bump_docs.py`), so a per-PR bump would fight that model.
-Those versions are kept unique at publish time instead: release.yaml pushes
-charts only through `release_publish.py chart`, which refuses a version
-already published with other content before it runs `helm push` (#3848).
+`check_chart_ship_surface.discover_pushed_charts`). A published chart is
+listed and skipped: its version is the placeholder in the tree and is stamped
+at release (ADR-504), where `release_publish.py` refuses a version already
+published with other content (#3848).
 
 Base
 ----

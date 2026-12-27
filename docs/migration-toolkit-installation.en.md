@@ -10,7 +10,7 @@ lang: en
 
 > **Language / 語言：** [中文](./migration-toolkit-installation.md) | **English (Current)**
 
-For platform engineers who install the tools in their own environment or need to verify where a file came from. Every [`tools/v*` Release](https://github.com/vencil/Dynamic-Alerting-Integrations/releases) offers three forms:
+For platform engineers who install the tools in their own environment or need to verify where a file came from. Every [Release](https://github.com/vencil/Dynamic-Alerting-Integrations/releases) offers three forms. The files of v2.9.0 and earlier are under tags like `tools/v2.9.0`, so write `TAG` below that way for them:
 
 | Your environment | Use | What it contains |
 |---|---|---|
@@ -55,7 +55,7 @@ Files are named `<tool>-<os>-<arch>.tar.gz`, or `.zip` on Windows; `os` is `linu
 
 ```bash
 # Download + verify hash + extract + place on PATH
-TAG=tools/v0.0.0-dev    # Filled in at release time; replace with the tag you want
+TAG=v0.0.0-dev    # Filled in at release time; replace with the tag you want
 OS=linux            # or darwin, windows
 ARCH=amd64          # or arm64
 URL=https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/${TAG}
@@ -74,7 +74,7 @@ da-guard --version    # should print da-guard v0.0.0-dev
 ### Install (Windows)
 
 ```powershell
-$TAG = "tools/v0.0.0-dev"    # Filled in at release time; replace with the tag you want
+$TAG = "v0.0.0-dev"    # Filled in at release time; replace with the tag you want
 $Url = "https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/$TAG"
 
 $File = "da-guard-windows-amd64.zip"
@@ -98,8 +98,8 @@ Expand-Archive -Path $File -DestinationPath .
 The exported image is amd64 only.
 
 ```bash
-TAG=tools/v0.0.0-dev    # Filled in at release time; replace with the tag you want
-VER=${TAG#tools/v}
+TAG=v0.0.0-dev    # Filled in at release time; replace with the tag you want
+VER=${TAG##*v}
 
 # 1.-2. Download the image tar and verify its signature and hash
 #       (how to get the script: Signature Verification, below)
@@ -129,12 +129,13 @@ Each Release ships:
 |---|---|
 | `SHA256SUMS` | Hash of every other file on the Release: binary archives, the air-gapped image tar, SBOMs |
 | `SHA256SUMS.sigstore.json` | The signature of `SHA256SUMS`, see the next section |
+| `release.json` | The version, the commit, and the digest of every image and chart of this release |
 
 In `tools/v2.9.0` and earlier, `SHA256SUMS` lists the binaries only; the image tar's hash is in `da-tools-image-v<X.Y.Z>.tar.gz.sha256`.
 
 ## Signature Verification
 
-Every `tools/v*` Release ships with a **cosign keyless signature** ([sigstore](https://www.sigstore.dev/)) and an **SBOM** (SPDX and CycloneDX). The signature proves a file came from our GitHub Actions release workflow at that tag, not just that it is unmodified.
+Every Release ships with a **cosign keyless signature** ([sigstore](https://www.sigstore.dev/)) and an **SBOM** (SPDX and CycloneDX). The signature proves a file came from our GitHub Actions release workflow on main, not just that it is unmodified.
 
 There is one signature: it signs `SHA256SUMS`, which lists the hash of every other file on the Release. The Docker image is signed separately, in the registry.
 
@@ -147,7 +148,7 @@ curl -fsSLo verify_release.sh \
     https://raw.githubusercontent.com/vencil/Dynamic-Alerting-Integrations/main/scripts/tools/dx/verify_release.sh
 chmod +x verify_release.sh
 
-TAG=tools/v0.0.0-dev; VER=${TAG#tools/v}
+TAG=v0.0.0-dev; VER=${TAG##*v}
 
 # A single binary archive
 ./verify_release.sh --tag "$TAG" --artefact da-parser-linux-amd64.tar.gz
@@ -159,29 +160,32 @@ TAG=tools/v0.0.0-dev; VER=${TAG#tools/v}
 ./verify_release.sh --tag "$TAG" --artefact "da-tools-image-v${VER}.cyclonedx.json"
 ```
 
-The script downloads the file, verifies the signature of `SHA256SUMS` (the signer must be our release.yaml running at that tag), then compares the file's hash. In `tools/v2.9.0` and earlier each file has its own `.sig` + `.cert`; the same command verifies those too.
+The script downloads the file, verifies the signature of `SHA256SUMS` (the signer must be our release.yaml running on main), compares the file's hash, then checks that the signed `release.json` names this tag. That last step matters: every release is signed by the same identity, so without it an older release's files would pass too. In `tools/v2.9.0` and earlier each file has its own `.sig` + `.cert`; the same command verifies those too.
 
 ### Manual verification (suits CI, does not depend on the supplied script)
 
 **Downloaded files**:
 
 ```bash
-TAG=tools/v<X.Y.Z>
+TAG=v<X.Y.Z>
 ARTEFACT=da-parser-linux-amd64.tar.gz
 URL=https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/$TAG
 
-for f in "$ARTEFACT" SHA256SUMS SHA256SUMS.sigstore.json; do curl -fsSLO "$URL/$f"; done
+for f in "$ARTEFACT" release.json SHA256SUMS SHA256SUMS.sigstore.json; do curl -fsSLO "$URL/$f"; done
 
-# The signer is our release workflow + tag; any mismatch = not signed by THIS release.
-# The file is checked only after the signature passes; any failure, or a file the list
-# does not name, exits non-zero
+# The signer is our release workflow; any mismatch = not signed by us. The
+# file and release.json are compared only once the signature holds, and
+# release.json must then name this tag (the signer's identity holds no
+# version). A failed step, or a file missing from the list, exits non-zero.
 cosign verify-blob \
     --certificate-identity \
-        "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/tags/$TAG" \
+        "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/heads/main" \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     --bundle SHA256SUMS.sigstore.json \
     SHA256SUMS && \
-awk -v f="$ARTEFACT" '$2 == f' SHA256SUMS | sha256sum --check -
+awk -v f="$ARTEFACT" '$2 == f || $2 == "release.json"' SHA256SUMS > want.txt && \
+[ "$(wc -l < want.txt)" -eq 2 ] && sha256sum --check want.txt && \
+grep -qF "\"version\": \"${TAG#v}\"" release.json
 ```
 
 `tools/v2.9.0` and earlier have no `SHA256SUMS.sigstore.json`; download the file's own `.sig` and `.cert` instead:
@@ -198,12 +202,11 @@ cosign verify-blob \
 **Docker image**:
 
 ```bash
-TAG=tools/v<X.Y.Z>
-IMG=ghcr.io/vencil/da-tools:v<X.Y.Z>  # tag part: tools/v<X.Y.Z> → v<X.Y.Z>
+IMG=ghcr.io/vencil/da-tools@sha256:<digest>   # the digest from a verified release.json
 
 cosign verify \
     --certificate-identity \
-        "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/tags/$TAG" \
+        "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/heads/main" \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     "$IMG"
 ```
@@ -227,14 +230,16 @@ The signature file `SHA256SUMS.sigstore.json` carries the certificate and the tr
 # On a machine with internet access (this step needs cosign v3)
 cosign trusted-root create --with-default-services --out trusted_root.json
 
-# In the air-gapped environment (TAG is the Release's tag, ARTEFACT the file to check)
+# In the air-gapped environment (TAG is the Release's tag, ARTEFACT the file to check; bring release.json along)
 cosign verify-blob --trusted-root trusted_root.json \
     --certificate-identity \
-        "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/tags/$TAG" \
+        "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/heads/main" \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     --bundle SHA256SUMS.sigstore.json \
     SHA256SUMS && \
-awk -v f="$ARTEFACT" '$2 == f' SHA256SUMS | sha256sum --check -
+awk -v f="$ARTEFACT" '$2 == f || $2 == "release.json"' SHA256SUMS > want.txt && \
+[ "$(wc -l < want.txt)" -eq 2 ] && sha256sum --check want.txt && \
+grep -qF "\"version\": \"${TAG#v}\"" release.json
 ```
 
 The trust root changes when sigstore rotates its keys: create a new one each time you import a new Release.

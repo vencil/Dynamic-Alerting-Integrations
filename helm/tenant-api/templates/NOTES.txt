@@ -19,7 +19,7 @@ NetworkPolicy only works if your CNI ENFORCES it. Flannel (base) and some manage
   CNI-independent root-cause fix is L7 identity verification (roadmap #5); this
   policy is L4 defense-in-depth.
 
-GENERATOR CONTAINER (ADR-203 §3, required since #2903) — image {{ .Values.generator.image.repository }}:{{ .Values.generator.image.tag }}{{ with .Values.generator.image.digest }}@{{ . }}{{ end }}.
+GENERATOR CONTAINER (ADR-203 §3, required since #2903) — image {{ .Values.generator.image.repository }}:{{ .Values.generator.image.tag }}{{ with .Values.generator.image.digest }}@{{ . }}{{ else }}{{ include "tenant-api.releaseDigest" (dict "root" $ "image" "da-tools" "repository" .Values.generator.image.repository "tag" .Values.generator.image.tag) }}{{ end }}.
   tenant-api asks `da-tools generator-service` (pod-internal Unix socket,
   /conf.d read-only) before every write that changes a conf.d file; only a
   pass is committed. While it does not answer, every such write is refused
@@ -36,7 +36,7 @@ GENERATOR CONTAINER (ADR-203 §3, required since #2903) — image {{ .Values.gen
   {{- end }}
 {{- if .Values.recipePreview.enabled }}
 
-RECIPE-PREVIEW CONTAINER (ADR-305 §5, #1040) — image {{ .Values.recipePreview.image.repository }}:{{ include "tenant-api.recipePreviewTag" . }}{{ with .Values.recipePreview.image.digest }}@{{ . }}{{ end }}.
+RECIPE-PREVIEW CONTAINER (ADR-305 §5, #1040) — image {{ .Values.recipePreview.image.repository }}:{{ include "tenant-api.recipePreviewTag" . }}{{ with .Values.recipePreview.image.digest }}@{{ . }}{{ else }}{{ include "tenant-api.releaseDigest" (dict "root" $ "image" "recipe-preview" "repository" .Values.recipePreview.image.repository "tag" (include "tenant-api.recipePreviewTag" .)) }}{{ end }}.
   Answers POST /api/v1/tenants/{id}/recipe-preview for tenant-api over a
   pod-internal Unix socket; while the running service does not answer, that
   route returns 503 PREVIEW_UNAVAILABLE and nothing else is affected. While

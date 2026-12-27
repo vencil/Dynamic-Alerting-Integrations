@@ -288,8 +288,8 @@ def _build_tools_rules():
     # assignment and the printed line only.
     for f in ("docs/migration-toolkit-installation.md",
               "docs/migration-toolkit-installation.en.md"):
-        for lit, pat in (("TAG=tools/v", r"TAG=tools/v"),
-                         ('$TAG = "tools/v', r'\$TAG = "tools/v'),
+        for lit, pat in (("TAG=v", r"TAG=v"),
+                         ('$TAG = "v', r'\$TAG = "v'),
                          ("da-guard v", r"da-guard v")):
             rules.append({
                 "file": f,

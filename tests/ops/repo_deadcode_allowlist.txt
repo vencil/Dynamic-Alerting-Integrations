@@ -36,7 +36,6 @@ scripts/tools/ops/_federation_revocation_reconciler.py method log_message
 scripts/tools/ops/_registry_lib.py function __getattr__
 tests/_encoding_gate.py attribute longrepr
 tests/_platform_fs.py function require_case_sensitive_names
-tests/dx/test_check_release_immutable.py attribute pax_headers
 tests/dx/test_preflight_marker.py method _another_hook_types_template
 tests/dx/test_preflight_marker.py method _insert_exit_0
 tests/dx/test_preflight_marker.py method _leading_blank_line
@@ -63,7 +62,6 @@ tests/ops/test_notification_tester.py method log_message
 tests/ops/test_notification_tester_render_ledger.py method log_message
 tests/ops/test_policy_opa_bridge.py method log_message
 tests/ops/test_range_query_failure_rc.py method log_message
-tests/ops/test_release_tenant_api_pin_capability_gate.py attribute whitespace_split
 tests/ops/test_shadow_verify.py attribute side_effect
 tests/ops/test_threshold_recommend.py attribute side_effect
 tests/ops/test_trylocal_smoke_checks.py attribute daemon_threads

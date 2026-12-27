@@ -82,7 +82,6 @@ lang: zh
 | `bench_verdict.py` | Turn a benchstat comparison into the bench gate's verdict (shared core). |
 | `bump_docs.py` | 版號一致性管理工具 |
 | `check_advisory_patched_versions.py` | every advisory's `patched_versions` names a version that exists (#1269). |
-| `check_release_immutable.py` | a released version is never published twice with different content (#3848). |
 | `compile_custom_alerts.py` | Compile Custom Alert recipes → rule-packs/recipes/examples/rule-pack-custom-alerts.yaml. |
 | `converge_status.py` | Judge whether a multi-round fix chain is converging, from its ROUNDS.jsonl ledger. |
 | `coverage_delta.py` | Per-file + total coverage delta between two runs. |
@@ -123,7 +122,8 @@ lang: zh
 | `pair_bench_ratio.py` | Turn one night's PAIRED benchmark run into per-benchmark ratios (ADR-502). |
 | `paired_trend_watch.py` | Judge a series of PAIRED nightly runs for a sustained regression (ADR-502). |
 | `pr_preflight.py` | PR Preflight Check — branch 收尾前的自動化檢查。 |
-| `release_publish.py` | the only way release.yaml writes to a registry or a GitHub Release (#3848). |
+| `release_plan.py` | may main be released now, and under which number (ADR-505). |
+| `release_publish.py` | the only thing in release.yaml that publishes (ADR-505). |
 | `render_soak_diff.py` | v2.8.0 readiness harness: chaos soak result renderer. |
 | `renovate_fixup.py` | Finish a Renovate third-party image or Prometheus PR: write the follow-on edits it cannot (#3799). |
 | `reword_chain.py` | 批次改寫 commit chain 的 subject line（preserve tree + author/committer date） |
@@ -159,7 +159,6 @@ lang: zh
 | `check_build_completeness.py` | da-tools 映像出貨集合的完整性檢查。 |
 | `check_changelog_no_tbd.py` | Detect TBD/TODO placeholders in CHANGELOG (Self-review Gap A.c). |
 | `check_changelog_tag_parity.py` | CHANGELOG release headings match the git tags. |
-| `check_chart_image_flags.py` | Chart image-flag gate: the pinned exporter image must register every default chart flag (#4477). |
 | `check_chart_package_contents.py` | assert what a packaged Helm chart .tgz actually contains (#1755). |
 | `check_chart_pull_surface.py` | Every chart we TELL customers to pull must be a chart we actually push. |
 | `check_chart_ship_surface.py` | a shipping chart's root files must be declared SHIP or .helmignore'd (#1755). |
@@ -204,7 +203,6 @@ lang: zh
 | `check_image_caveats.py` | Image-caveat gate — docs that say "the published image is still older" must expire. |
 | `check_image_pin_capability.py` | a pinned da-tools image must actually CONTAIN the program the workload runs. |
 | `check_includes_sync.py` | Check that Chinese and English include snippets stay in sync. |
-| `check_init_chart_pin_published.py` | Init chart-pin gate — the chart `da-tools init` pins must be the chart in the tree. |
 | `check_jsx_i18n.py` | JSX 工具 i18n 完整性 lint |
 | `check_jsx_linecount.py` | Flag portal JSX files grown too large to audit (issue #152). |
 | `check_jsx_loader_compat.py` | Detect JSX-loader-incompatible module syntax (named exports / non-allowlist imports / require() calls). |
