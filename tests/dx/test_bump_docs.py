@@ -1975,7 +1975,7 @@ class TestChangelogReachingGlobsSkipFrozenHistory:
 
     def test_the_invariant_has_teeth(self):
         """前提檢查：真的有 glob 碰得到 CHANGELOG。否則下一條是空跑。"""
-        assert len(self._changelog_reaching_rules()) >= 5, (
+        assert len(self._changelog_reaching_rules()) >= 4, (
             "沒有任何 glob 展開到 docs/CHANGELOG.md——symlink 或 glob 換了形狀，"
             "這組測試已失去意義，請重新確認凍結歷史還有沒有被保護")
 
@@ -2473,55 +2473,32 @@ class TestRoundFourSurvivors:
     def test_the_docs_globs_are_actually_targeted(self):
         """⛔ 上一條替 `tools/portal/` 關上的那個門，`docs/` 這邊還開著。
 
-        實測：把 `doc header blockquote version (> **vX.Y.Z |)` 整條刪掉——
-        它當時驅動 26 個檔案——整份測試維持全綠。既有的下限都太鬆：
-        `test_every_glob_rule_expands_to_at_least_one_file` 是 `>= 5` 對 11、
-        `test_the_invariant_has_teeth` 是 `>= 6` 對 8，刪一條都碰不到。
-        `test_the_portal_jsx_globs_are_actually_targeted` 夠緊，但只守
-        PORTAL_JSX_DIR。
-
-        兩段斷言各擋一半：
-          1. 數量下限（緊貼今天的 7 條；行內 `於 vX.Y.Z` 那條已刪，理由在 bump_docs.py）——刪掉任何一條 docs glob 就紅。
-          2. 那條 blockquote 規則**照形狀**指認（不是照 desc 字串），並要求
-             它改到的檔與 docs/ 裡真的帶這種標頭的檔完全相同。加一條無關的
-             docs glob 來湊數字，過不了這一關。
+        既有的下限都太鬆：`test_every_glob_rule_expands_to_at_least_one_file`
+        與 `test_the_invariant_has_teeth` 刪一條都碰不到，
+        `test_the_portal_jsx_globs_are_actually_targeted` 只守 PORTAL_JSX_DIR。
+        這裡的數量下限緊貼現況，刪掉任何一條 docs glob 就紅。
         """
         rooted = [
             r for rules in bump_docs._build_rules().values() for r in rules
             if r.get("file") == "__glob__" and r.get("glob_dir") == "docs"
         ]
-        assert len(rooted) >= 5, (
+        assert len(rooted) >= 4, (
             "docs/ 樹上的 glob 規則少了——每一條都橫跨 260 個檔案，刪掉一條"
             "不會讓任何既有下限紅，但那批檔案的版號會就地凍結（#1407 的失敗"
             f"模式，只是換一棵樹）。目前 rooted={len(rooted)}")
 
-        # ⛔ 照形狀指認：`> **vX.Y.Z** | …` 這個 doc header blockquote。
-        # 用 desc 字串當 key 的話，改一次措辭這條就變成假綠。
-        probe = "> **v2.9.0** | 2026-06-06"
-        blockquote = [r for r in rooted if re.search(r["pattern"], probe)]
-        assert len(blockquote) == 1, (
-            "找不到（或找到不只一條）驅動 `> **vX.Y.Z** |` doc header 的 "
-            f"docs glob。目前 {[r['desc'] for r in blockquote]}")
-
-        driven = {
-            Path(e["file"]).as_posix()
-            for e in bump_docs._expand_glob_rules([dict(blockquote[0])])
-            if re.search(blockquote[0]["pattern"],
-                         (bump_docs.REPO_ROOT / e["file"]).read_text(
-                             encoding="utf-8"), re.MULTILINE)
-        }
-        # 自己掃一遍 docs/，不經過規則的 glob 與 pattern：帶這種標頭的檔
-        # 必須與規則會改到的檔完全相同。比數量下限嚴，刪文件也不必改數字。
-        header = re.compile(r"^> \*\*v\d+\.\d+\.\d+\*\* *\|", re.MULTILINE)
-        carriers = {
+    def test_no_doc_carries_the_blockquote_version_header(self):
+        """`> **vX.Y.Z** |` 標頭沒有規則會更新：版號只寫在 front matter。"""
+        header = re.compile(
+            rf"^> \*\*v{bump_docs._SEMVER}\*\* *\|", re.MULTILINE)
+        for version in ("v2.9.0", "v2.9.0-rc1", "v0.0.0-dev"):
+            assert header.search(f"> **{version}** | 2026-06-06"), version
+        carriers = sorted(
             f.relative_to(bump_docs.REPO_ROOT).as_posix()
             for f in (bump_docs.REPO_ROOT / "docs").rglob("*.md")
-            if header.search(f.read_text(encoding="utf-8"))
-        }
-        assert carriers, "docs/ 裡已沒有 `> **vX.Y.Z** |` 標頭：連同那條規則一起移除"
-        assert driven == carriers, (
-            f"`{blockquote[0]['desc']}` 漏掉的檔：{sorted(carriers - driven)}；"
-            f"多出來的檔：{sorted(driven - carriers)}")
+            if header.search(f.read_text(encoding="utf-8")))
+        assert not carriers, (
+            f"這些頁的版號標頭不會被 bump_docs 更新，請拿掉：{carriers}")
 
 
 class TestSemverShapeGuard:

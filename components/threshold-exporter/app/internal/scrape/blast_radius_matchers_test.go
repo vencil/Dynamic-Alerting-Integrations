@@ -3,6 +3,7 @@ package scrape
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -116,12 +117,10 @@ func repoRoot(t *testing.T) string {
 	}
 }
 
-// Every reason=, scope= and effect= value a rule pack, rule ConfigMap or doc
-// matches da_config_blast_radius_* on is one the exporter emits
-// (BlastReasons, BlastScopes, BlastEffects): a value outside them matches no
-// series, so the alert or the documented query is silently empty.
-func TestBlastRadiusMatchersUseDeclaredValues(t *testing.T) {
-	t.Parallel()
+// undeclaredBlastValues reports how many label values the text matches
+// da_config_blast_radius_* on, and one message per value that the exporter
+// never emits.
+func undeclaredBlastValues(rel, text string) (checked int, bad []string) {
 	allowed := map[string]map[string]bool{"reason": {}, "scope": {}, "effect": {}}
 	for _, r := range BlastReasons {
 		allowed["reason"][string(r)] = true
@@ -132,34 +131,83 @@ func TestBlastRadiusMatchersUseDeclaredValues(t *testing.T) {
 	for _, e := range BlastEffects() {
 		allowed["effect"][string(e)] = true
 	}
-
-	root := repoRoot(t)
-	checked := 0
 	reported := map[string]bool{}
+	for _, sel := range blastSelector.FindAllStringSubmatch(text, -1) {
+		for _, mt := range blastMatcher.FindAllStringSubmatch(sel[1], -1) {
+			label, op, value := mt[1], mt[2], mt[3]
+			values := []string{value}
+			if op == "=~" || op == "!~" {
+				values = strings.Split(value, "|")
+			}
+			for _, v := range values {
+				checked++
+				if key := sel[0] + "\x00" + v; !allowed[label][v] && !reported[key] {
+					reported[key] = true
+					bad = append(bad, fmt.Sprintf("%s: %s%s%q in %q: %q is not a %s value the exporter emits", rel, label, op, value, sel[0], v, label))
+				}
+			}
+		}
+	}
+	return checked, bad
+}
+
+// Every reason=, scope= and effect= value a rule pack, rule ConfigMap or doc
+// matches da_config_blast_radius_* on is one the exporter emits
+// (BlastReasons, BlastScopes, BlastEffects): a value outside them matches no
+// series, so the alert or the documented query is silently empty.
+//
+// No file has to use such a matcher, so finding none is not a failure; that
+// the scan would see one is TestUndeclaredBlastValuesReadsEachFileForm's job.
+func TestBlastRadiusMatchersUseDeclaredValues(t *testing.T) {
+	t.Parallel()
+	root := repoRoot(t)
+	scanned := map[string]int{"rule-packs": 0, "docs": 0, "k8s": 0}
 	for _, f := range blastValueFiles(t, root) {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
-		rel, _ := filepath.Rel(root, f)
-		for _, sel := range blastSelector.FindAllStringSubmatch(searchableText(t, f, b), -1) {
-			for _, mt := range blastMatcher.FindAllStringSubmatch(sel[1], -1) {
-				label, op, value := mt[1], mt[2], mt[3]
-				values := []string{value}
-				if op == "=~" || op == "!~" {
-					values = strings.Split(value, "|")
-				}
-				for _, v := range values {
-					checked++
-					if key := rel + "\x00" + sel[0] + "\x00" + v; !allowed[label][v] && !reported[key] {
-						reported[key] = true
-						t.Errorf("%s: %s%s%q in %q: %q is not a %s value the exporter emits", rel, label, op, value, sel[0], v, label)
-					}
-				}
-			}
+		rel, err := filepath.Rel(root, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rel = filepath.ToSlash(rel)
+		text := searchableText(t, f, b)
+		if strings.TrimSpace(text) != "" {
+			scanned[strings.SplitN(rel, "/", 2)[0]]++
+		}
+		_, bad := undeclaredBlastValues(rel, text)
+		for _, msg := range bad {
+			t.Error(msg)
 		}
 	}
-	if checked == 0 {
-		t.Fatal("no blast-radius label matcher found; the scan reads nothing (rule-packs/ moved?)")
+	for dir, n := range scanned {
+		if n == 0 {
+			t.Errorf("the scan read nothing under %s/ (moved?)", dir)
+		}
+	}
+}
+
+// The scan finds a matcher in each form a file can hold one, accepts a
+// declared value and reports an undeclared one.
+func TestUndeclaredBlastValuesReadsEachFileForm(t *testing.T) {
+	t.Parallel()
+	good := string(BlastEffects()[0])
+	for _, tc := range []struct{ name, file, body string }{
+		{"markdown", "a.md", "Read `da_config_blast_radius_tenants_affected{effect=\"%s\"}`.\n"},
+		{"rule pack", "a.yaml", "groups:\n- rules:\n  - expr: |\n      da_config_blast_radius_tenants_affected_sum{\n        effect=~\"%s\"}\n"},
+		{"rule ConfigMap", "a.yaml", "data:\n  r.yml: \"groups:\\n- rules:\\n  - expr: da_config_blast_radius_tenants_affected_count{effect=\\\"%s\\\"}\\n\"\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			text := searchableText(t, tc.file, []byte(fmt.Sprintf(tc.body, good)))
+			if checked, bad := undeclaredBlastValues(tc.file, text); checked == 0 || len(bad) != 0 {
+				t.Errorf("declared value %q: checked=%d bad=%v, want it read and accepted", good, checked, bad)
+			}
+			text = searchableText(t, tc.file, []byte(fmt.Sprintf(tc.body, "no-such-effect")))
+			if _, bad := undeclaredBlastValues(tc.file, text); len(bad) == 0 {
+				t.Error("undeclared value was not reported")
+			}
+		})
 	}
 }

@@ -131,9 +131,11 @@ remote_write:
   - url: http://victoria-metrics:8428/api/v1/write
     write_relabel_configs:
       - source_labels: [__name__]
-        regex: 'ALERTS|ALERTS_FOR_STATE|.+:.+'   # alert state, and recording rules (names with a colon)
+        regex: 'ALERTS|ALERTS_FOR_STATE|.+:.+|rule_pack_builtin_defaults_info|custom_recipe_info'
         action: drop
 ```
+
+This pattern drops the alert state, the recording rules the platform ships, and those compiled from custom alerts. If your own recording rules have names without a colon, add each of them.
 
 Collect for a week, then work out the disk size from VM's `vm_data_size_bytes`; that beats estimating up front. The [official capacity planning](https://docs.victoriametrics.com/victoriametrics/single-server-victoriametrics/#capacity-planning) shows how. Old data does not move by itself. If you need it, import it with the official [vmctl](https://docs.victoriametrics.com/victoriametrics/vmctl/); if not, shut Prometheus down once the old data has expired.
 
@@ -141,23 +143,39 @@ Collect for a week, then work out the disk size from VM's `vm_data_size_bytes`; 
 
 Configure vmalert as in [step 2](#step-2-load-the-rule-packs-with-vmalert), load every rule Prometheus uses today, and replace `-notifier.url` with `-notifier.blackhole`. vmalert then evaluates as usual and writes the alert state to VM, but sends nothing to Alertmanager.
 
-Run this on both sides; the results should match:
+Run this on both sides. The alerts listed should match one by one, not just in number. Their labels should match too; vmalert may only have the extra ones you added with `-external.label`:
 
 ```promql
-count by (alertname, tenant) (ALERTS{alertstate="firing"})
+count without (alertgroup) (ALERTS{alertstate="firing"})
 ```
 
 If they do not, look in [Differences from Prometheus](#differences-from-prometheus) first. Anything not listed there needs an explanation before you go on. Compare for long enough to include a weekend and your regular batch jobs.
 
 ### 3. Switch the notifications
 
-Keep this order; the other way round there is a gap in which nobody is notified:
+**First make both sides send the same labels.** Alertmanager merges alerts only when every label matches, and one missing label can also send an alert down a different route. The query in step 2 does not show such a difference, because some labels are added only on sending. Open Status → Configuration in the Prometheus web UI and copy these two parts:
 
-1. Change vmalert from `-notifier.blackhole` back to `-notifier.url`, and add `-disableAlertgroupLabel`. The alerts from both sides then have the same labels, and Alertmanager merges them instead of notifying twice.
-2. Confirm that Alertmanager receives alerts from vmalert.
+| In the Prometheus configuration | In vmalert |
+|---|---|
+| Each entry of `global.external_labels` | One `-external.label=<name>=<value>` per entry |
+| `alerting.alert_relabel_configs` | The `-notifier.config` file below. Without this part you do not need the file |
+
+`-notifier.config` replaces `-notifier.url`, so the file must name Alertmanager as well:
+
+```yaml
+# notifier.yaml
+static_configs:
+  - targets: ["alertmanager:9093"]
+alert_relabel_configs: []   # replace with the part you copied
+```
+
+Then switch in this order; the other way round there is a gap in which nobody is notified:
+
+1. Replace `-notifier.blackhole` with `-notifier.url` (or the `-notifier.config` above) so that vmalert sends to Alertmanager, and add `-disableAlertgroupLabel`.
+2. Confirm that vmalert really delivers: its `vmalert_alerts_sent_total` keeps growing and `vmalert_alerts_send_errors_total` does not. Then look in Alertmanager: each alert should appear once. If one appears twice, the labels still differ; do not go on yet.
 3. Remove `rule_files` from the Prometheus configuration and reload it. It stops evaluating rules but still answers queries. With Prometheus Operator, change `ruleSelector` so that it selects no rules.
 
-To go back, reverse it: restore `rule_files` first, then set vmalert to `-notifier.blackhole`.
+To go back, reverse it: restore `rule_files` and reload first (start Prometheus again if you already shut it down). Wait until its Rules page shows every rule evaluated and the alerts that should fire are firing again, then set vmalert to `-notifier.blackhole`.
 
 ### 4. Move whatever queries Prometheus
 
@@ -165,7 +183,23 @@ Add VM as a data source in Grafana and point the dashboards at it. ⚠️ Some d
 
 ### 5. Shut Prometheus down
 
-Once nobody queries the old data, set the replicas to 0. **Do not run `helm uninstall` yet**:
+**1. Confirm that vmagent scrapes every target.** If you used `remote_write`, deploy vmagent and leave `remote_write` in place for now. Compare the two target lists one by one, including targets that are `down`; equal counts can hide different targets:
+
+```bash
+targets() {
+  curl -sf "http://localhost:$1/api/v1/targets?state=active" -o "$2.json" &&
+  jq -r '.data.activeTargets[] | "\(.labels.job) \(.labels.instance) \(.health)"' "$2.json" > "$2.txt" &&
+  sort -o "$2.txt" "$2.txt" && [ -s "$2.txt" ] || { echo "no target list from $2"; return 1; }
+}
+targets 9090 prometheus && targets 8429 vmagent &&
+  diff prometheus.txt vmagent.txt && echo "same targets"
+```
+
+Go on only when it prints `same targets`. Lines starting with `<` are targets vmagent misses or sees in another state. If vmagent or Prometheus is sharded, combine the lists of all the shards first.
+
+**2. Remove `remote_write`**, if you used it. Not before step 1: a target vmagent misses would lose its data at once, and its alerts with it.
+
+**3. Stop Prometheus.** Once nobody queries the old data, set the replicas to 0. **Do not run `helm uninstall` yet**:
 
 | Deployed with | Does `helm uninstall` delete the data? |
 |---|---|

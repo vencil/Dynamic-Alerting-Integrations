@@ -82,7 +82,7 @@ For every option, see [`init` in the CLI reference](../cli-reference.en.md#init)
 
 The generated files pin the da-tools image (`DA_TOOLS_IMAGE`) and the chart version. They never change by themselves. To upgrade, edit those lines, and set the image in `.pre-commit-config.yaml` to the same version. In kustomize mode, split again afterwards and commit the result.
 
-Do not upgrade with `init --force`; it overwrites the files you edited.
+Before changing the version, do the [checks before upgrading the platform](upgrade-and-rollback.en.md#checks-before-upgrading-the-platform). Do not upgrade with `init --force`; it overwrites the files you edited.
 
 ## 2. Check pull requests
 

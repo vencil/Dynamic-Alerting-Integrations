@@ -82,7 +82,7 @@ kustomize/overlays/prod/                 部署時套用的目錄
 
 產生的檔案固定了 da-tools 映像（`DA_TOOLS_IMAGE`）與 chart 的版本，不會自己變。要升級就改那幾行；`.pre-commit-config.yaml` 裡的映像要改成同一版。kustomize 模式改完後再切一次並提交。
 
-不要用 `init --force` 升級，它會覆蓋你改過的檔案。
+改版本之前，先做[升級平台版本前的檢查](upgrade-and-rollback.md#升級平台版本前的檢查)。不要用 `init --force` 升級，它會覆蓋你改過的檔案。
 
 ## 2. 在 PR 上檢查
 

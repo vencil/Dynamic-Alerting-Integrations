@@ -123,7 +123,7 @@ da-tools validate-config --config-dir conf.d
 | mysql_connection_usage_percent | 80 | 90 | looser | MariaDBHighConnections, MariaDBSystemBottleneck | tenant `shop-mysql` |
 ```
 
-`bank-mysql` 自己寫了值，不受影響，所以不在名單裡。用 `da-tools init` 產生的 CI 會在每支 PR 上附這份報告，見 [GitOps 部署](gitops-deployment.md#2-在-pr-上檢查)。
+`bank-mysql` 自己寫了值，不受影響，所以不在名單裡。用 `da-tools init` 產生的 CI，會在改到設定的 PR 上附這份報告（GitLab 是附在 MR 上的檔案連結），見 [GitOps 部署](gitops-deployment.md#2-在-pr-上檢查)。
 
 ## 相關
 

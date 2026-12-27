@@ -106,7 +106,7 @@ const GOALS = {
       desc: t("已有 PrometheusRule 或規則檔要遷進來。", "You have PrometheusRule objects or rule files to bring over."),
       steps: [
         { id: "install-toolkit", doc: "docs/migration-toolkit-installation.md", label: t("安裝遷移工具", "Install the migration toolkit"), why: t("da-tools 的三種交付形態與驗章方式。", "The three ways da-tools ships and how to verify them.") },
-        { id: "migration-playbook", doc: "docs/scenarios/incremental-migration-playbook.md", label: t("照漸進遷移手冊做", "Follow the incremental migration playbook"), why: t("解析、逐租戶遷移、影子比對到切換。", "Parse, migrate per tenant, shadow-compare, cut over.") },
+        { id: "migration-guide", doc: "docs/migration-guide.md", label: t("選一條遷移路線", "Choose a migration route"), why: t("原樣搬規則，或改用平台附的規則；各有步驟頁。", "Move your rules as they are, or switch to the platform's rules; each has its own steps.") },
         { id: "migration-simulator", tool: "migration-simulator", label: t("先模擬一次遷移", "Simulate a migration first"), why: t("貼一段既有 PromQL，預覽轉成租戶 YAML 的樣子。", "Paste existing PromQL and preview it as tenant YAML.") },
       ],
     },
