@@ -433,7 +433,7 @@ curl -s localhost:8080/metrics | grep 'user_threshold.*tenant="<tenant>"'
 2. 在 `CODEOWNERS` 加上負責的團隊。
 3. 開 PR，合併後部署。
 
-完整流程（含下架）見[租戶生命週期](../scenarios/tenant-lifecycle.md)。租戶能改哪些設定，見[租戶快速入門](../getting-started/for-tenants.md)。
+完整流程（含下架）見[租戶生命週期](tenant-lifecycle.md)。租戶能改哪些設定，見[租戶快速入門](../getting-started/for-tenants.md)。
 
 ### 緊急修改
 

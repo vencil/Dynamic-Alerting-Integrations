@@ -1287,7 +1287,7 @@
     "routingEnforced": {
       "type": "object",
       "title": "Platform-Enforced Routing (v1.13.0+)",
-      "description": "Platform-level routing inserted before tenant routes. Enables dual-perspective alerts: NOC receives platform_summary, tenant receives summary. Inserted with continue: true so tenant routes also fire. See scenarios/alert-routing-split.md.",
+      "description": "Platform-level routing inserted before tenant routes. Enables dual-perspective alerts: NOC receives platform_summary, tenant receives summary. Inserted with continue: true so tenant routes also fire. See integration/notification-routing.md.",
       "properties": {
         "enabled": {
           "type": "boolean",

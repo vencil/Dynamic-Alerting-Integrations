@@ -164,5 +164,5 @@ Tests that hold this behaviour: `tests/rulepacks/rule-pack-kubernetes_test.yaml`
 - [ADR-201: `_defaults.yaml` inheritance](201-conf-d-defaults-are-inherited-level-by-level.en.md) — directory-tree inheritance of thresholds
 - [ADR-105: Custom alert engine](105-custom-alert-engine.en.md) — custom-alert thresholds also travel as `user_threshold`, without a `version`
 - [ADR-205: Unread keys judged by readers](205-keys-no-reader-reads-are-judged-by-measurement.en.md) — how `unread` is decided
-- [Version-aware thresholds guide](../scenarios/version-aware-thresholds.en.md) — declaring, checking, and repairing kube-state-metrics
+- [Set different thresholds per version](../integration/version-aware-thresholds.en.md) — declaring, checking, and repairing kube-state-metrics
 - [#423](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/423) — feature tracking

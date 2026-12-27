@@ -1,4 +1,4 @@
-"""docs/scenarios/hands-on-lab{,.en}.md does what it says (#5165's method).
+"""docs/getting-started/hands-on-lab{,.en}.md does what it says (#5165's method).
 
 The lab is a page of commands with the output each prints. Here the commands
 of the page run in order, in one working directory, against the da-tools of
@@ -27,7 +27,7 @@ import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 LAB = REPO / "tests/fixtures/hands-on-lab"
-PAGES = [REPO / "docs/scenarios" / n for n in ("hands-on-lab.md", "hands-on-lab.en.md")]
+PAGES = [REPO / "docs/getting-started" / n for n in ("hands-on-lab.md", "hands-on-lab.en.md")]
 ENTRYPOINT = REPO / "components/da-tools/app/entrypoint.py"
 _FENCE = re.compile(r"^```(\w+)([^\n]*)\n(.*?)^```$", re.M | re.S)
 _EXPECTED = re.compile(r'src="tests/fixtures/hands-on-lab/expected/([^"]+)"')

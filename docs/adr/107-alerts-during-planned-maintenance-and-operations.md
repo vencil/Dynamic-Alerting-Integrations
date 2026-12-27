@@ -134,7 +134,7 @@ threshold-exporter 因此對這個租戶輸出 `user_state_filter{filter="mainte
 | 路 | 範圍 | 生效 | 結束 |
 |---|---|---|---|
 | `_state_maintenance`（宣告式） | 只擋標 `mute` 的告警；規則不觸發 | 經部署流程 | 可帶 `expires` 自動到期；`recurring:` 週期窗自己開關 |
-| `_silent_mode: critical` | 租戶所有非平台的 critical 照常觸發，只是不通知 | 經部署流程 | `patch-config` 只能寫純量值，不會自動到期，作業結束後以同一條路寫 `_silent_mode disable`；要到期就在租戶檔寫成帶 `expires` 的 mapping（見[租戶生命週期](../scenarios/tenant-lifecycle.md) §2.3） |
+| `_silent_mode: critical` | 租戶所有非平台的 critical 照常觸發，只是不通知 | 經部署流程 | `patch-config` 只能寫純量值，不會自動到期，作業結束後以同一條路寫 `_silent_mode disable`；要到期就在租戶檔寫成帶 `expires` 的 mapping（見[租戶生命週期](../integration/tenant-lifecycle.md) §2.3） |
 | Alertmanager silence | 指定的告警 | 立即 | silence 自己的到期時間 |
 
 **重新評估的觸發條件**：前兩點任一被獨立的理由改掉時，例如 Alertmanager 前面多了一個帶認證的 API gateway，或 silent-mode 的 inhibit 改成分 alertname。即使如此，重開前也必須先解掉第四點的座標重用問題。

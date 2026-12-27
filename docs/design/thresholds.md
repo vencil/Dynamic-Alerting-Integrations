@@ -83,7 +83,7 @@ tenants:
     "container_cpu{version='v2'}": "90"
 ```
 
-⚠️ **先確認規則會用到這個 label。** 平台附的規則包只有 `container_cpu` 與 `container_memory` 會依 `version` 分開比，見[版本感知閾值](../scenarios/version-aware-thresholds.md)。其他規則包以整個租戶為單位比，不管 label；要針對單一實例告警，用[自訂告警](custom-alerts.md)。
+⚠️ **先確認規則會用到這個 label。** 平台附的規則包只有 `container_cpu` 與 `container_memory` 會依 `version` 分開比，見[版本感知閾值](../integration/version-aware-thresholds.md)。其他規則包以整個租戶為單位比，不管 label；要針對單一實例告警，用[自訂告警](custom-alerts.md)。
 
 你自己的規則會讀某個 label 時，平台團隊先在根目錄 `_defaults.yaml` 宣告它，沒宣告的 label 不會送出：
 

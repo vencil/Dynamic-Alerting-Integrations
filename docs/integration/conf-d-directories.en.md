@@ -128,4 +128,4 @@ A change to `_defaults.yaml` affects every tenant below it. Use the same command
 ## Related
 
 - Why it works this way: [ADR-200](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.en.md) (directories), [ADR-201](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md) (inheritance)
-- [Tenant onboarding to offboarding](../scenarios/tenant-lifecycle.en.md)
+- [Tenant onboarding to offboarding](tenant-lifecycle.en.md)

@@ -294,6 +294,6 @@ cd ~ && rm -rf ~/da-lab
 ## 下一步
 
 - 部署到叢集：[GitOps 部署](../integration/gitops-deployment.md)
-- 租戶從加入到下線：[租戶生命週期](tenant-lifecycle.md)
+- 租戶從加入到下線：[租戶生命週期](../integration/tenant-lifecycle.md)
 - 每個命令的完整說明：[CLI 參考](../cli-reference.md)
 - 一個閾值怎麼變成通知：[一個閾值的旅程](../adr/threshold-journey.md)

@@ -791,16 +791,16 @@ DROPPED_SINCE_INVENTORY = {
     ("docs/adr/threshold-journey.en.md", "mysql_connection_usage_percent_critical", 90.0),
     # A `.quote` of tests/fixtures/hands-on-lab/conf.d/prod-mariadb.yaml:
     # tests/dx/test_hands_on_lab.py validates and routes that tree with da-tools.
-    ("docs/scenarios/hands-on-lab.md", "mysql_connection_usage_percent", 85.0),
-    ("docs/scenarios/hands-on-lab.md", "mysql_connection_usage_percent_critical", 95.0),
-    ("docs/scenarios/hands-on-lab.md", "mysql_threads_running", 40.0),
-    ("docs/scenarios/hands-on-lab.md", "container_cpu", 75.0),
-    ("docs/scenarios/hands-on-lab.md", "container_memory", 80.0),
-    ("docs/scenarios/hands-on-lab.en.md", "mysql_connection_usage_percent", 85.0),
-    ("docs/scenarios/hands-on-lab.en.md", "mysql_connection_usage_percent_critical", 95.0),
-    ("docs/scenarios/hands-on-lab.en.md", "mysql_threads_running", 40.0),
-    ("docs/scenarios/hands-on-lab.en.md", "container_cpu", 75.0),
-    ("docs/scenarios/hands-on-lab.en.md", "container_memory", 80.0),
+    ("docs/getting-started/hands-on-lab.md", "mysql_connection_usage_percent", 85.0),
+    ("docs/getting-started/hands-on-lab.md", "mysql_connection_usage_percent_critical", 95.0),
+    ("docs/getting-started/hands-on-lab.md", "mysql_threads_running", 40.0),
+    ("docs/getting-started/hands-on-lab.md", "container_cpu", 75.0),
+    ("docs/getting-started/hands-on-lab.md", "container_memory", 80.0),
+    ("docs/getting-started/hands-on-lab.en.md", "mysql_connection_usage_percent", 85.0),
+    ("docs/getting-started/hands-on-lab.en.md", "mysql_connection_usage_percent_critical", 95.0),
+    ("docs/getting-started/hands-on-lab.en.md", "mysql_threads_running", 40.0),
+    ("docs/getting-started/hands-on-lab.en.md", "container_cpu", 75.0),
+    ("docs/getting-started/hands-on-lab.en.md", "container_memory", 80.0),
 }
 
 

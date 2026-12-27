@@ -130,11 +130,11 @@ TAG_ASSIGNMENTS = {
         'tags': ['getting-started', 'tenant-onboard'],
         'audience': ['tenant']
     },
-    r'scenarios/alert-routing-split': {
+    r'integration/notification-routing': {
         'tags': ['scenario', 'routing', 'dual-perspective'],
         'audience': ['platform-engineer']
     },
-    r'scenarios/tenant-lifecycle': {
+    r'integration/tenant-lifecycle': {
         'tags': ['scenario', 'tenant-lifecycle'],
         'audience': ['all']
     },

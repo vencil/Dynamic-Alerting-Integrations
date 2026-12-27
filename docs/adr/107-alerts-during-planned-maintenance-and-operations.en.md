@@ -128,7 +128,7 @@ Planned operations are therefore silenced through the existing three paths:
 | Path | Scope | Takes effect | Ends |
 |---|---|---|---|
 | `_state_maintenance` (declarative) | only alerts labelled `mute`; the rules do not fire | through the deployment flow | can carry `expires` to end automatically; `recurring:` windows open and close by themselves |
-| `_silent_mode: critical` | all the tenant's non-platform criticals still fire, they just do not notify | through the deployment flow | `patch-config` can only write a scalar, which does not expire, so after the operation write `_silent_mode disable` the same way; to have it expire, write a mapping with `expires` in the tenant file (see [Tenant Lifecycle](../scenarios/tenant-lifecycle.en.md) §2.3) |
+| `_silent_mode: critical` | all the tenant's non-platform criticals still fire, they just do not notify | through the deployment flow | `patch-config` can only write a scalar, which does not expire, so after the operation write `_silent_mode disable` the same way; to have it expire, write a mapping with `expires` in the tenant file (see [Tenant Lifecycle](../integration/tenant-lifecycle.en.md) §2.3) |
 | Alertmanager silence | the alerts named | immediately | at the silence's own end time |
 
 **Trigger for re-evaluation**: either of the first two points changes for an independent reason, for example an authenticated API gateway in front of Alertmanager, or the silent-mode inhibition becoming alertname-aware. Even then, the coordinate-reuse problem in the fourth point must be solved before reopening.

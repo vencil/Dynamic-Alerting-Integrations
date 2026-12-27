@@ -25,7 +25,7 @@ Find your role, then the stage you are at.
 | You are | Evaluating | Adopting | Day to day |
 |---|---|---|---|
 | **Decision-maker** | [One-page guide](docs/getting-started/for-decision-makers.en.md) | [Pick a migration route](docs/migration-guide.en.md) | [Governance and security](docs/governance-security.en.md) |
-| **Platform engineer** | [Choose a deployment path](docs/getting-started/decision-matrix.en.md), [Measured capacity and performance](docs/benchmarks.en.md) | [Getting started](docs/getting-started/for-platform-engineers.en.md), [Connect your monitoring stack](docs/integration/README.en.md) | [Troubleshooting](docs/troubleshooting.en.md), [Tenant lifecycle](docs/scenarios/tenant-lifecycle.en.md) |
+| **Platform engineer** | [Choose a deployment path](docs/getting-started/decision-matrix.en.md), [Measured capacity and performance](docs/benchmarks.en.md) | [Getting started](docs/getting-started/for-platform-engineers.en.md), [Connect your monitoring stack](docs/integration/README.en.md) | [Troubleshooting](docs/troubleshooting.en.md), [Tenant lifecycle](docs/integration/tenant-lifecycle.en.md) |
 | **Domain expert** (DBA, SRE) | [Technologies covered](rule-packs/README.md) (Chinese), [All alerts](rule-packs/ALERT-REFERENCE.en.md) | [Getting started](docs/getting-started/for-domain-experts.en.md) | [Custom rule governance](docs/custom-rule-governance.en.md) |
 | **Tenant** | [How a threshold becomes a notification](docs/adr/threshold-journey.en.md) | [Getting started](docs/getting-started/for-tenants.en.md) | [Tune thresholds, set notifications, enter maintenance](docs/getting-started/for-tenants.en.md#common-operations) |
 

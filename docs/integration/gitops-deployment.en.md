@@ -433,7 +433,7 @@ The last command must show the value you just changed.
 2. Add the owning team to `CODEOWNERS`.
 3. Open a PR, merge it and deploy.
 
-For the whole process, including removal, see [tenant lifecycle](../scenarios/tenant-lifecycle.en.md). For what a tenant can change, see [getting started for tenants](../getting-started/for-tenants.en.md).
+For the whole process, including removal, see [tenant lifecycle](tenant-lifecycle.en.md). For what a tenant can change, see [getting started for tenants](../getting-started/for-tenants.en.md).
 
 ### Emergency change
 

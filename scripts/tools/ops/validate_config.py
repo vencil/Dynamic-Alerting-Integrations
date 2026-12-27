@@ -2605,7 +2605,7 @@ def _docs_url(rel_path: str) -> str:
     """Repo-relative ``docs/**.md`` path → the URL a customer can open.
 
     #1447: these hints used to print the repo-relative path verbatim
-    (``-> See: docs/scenarios/alert-routing-split.md``). The audience for
+    (``-> See: docs/integration/notification-routing.md``). The audience for
     this report is a customer whose repository holds ``conf.d/`` and the
     files ``da-tools init`` wrote — there is no ``docs/`` tree there, so the
     pointer named a file they cannot open. Deriving the URL keeps
@@ -2758,7 +2758,7 @@ CHECKS: "tuple[Check, ...]" = (
         "Check _routing and _routing_defaults for invalid receiver types, "
         "group_by, or timing values. "
         "Run: da-tools explain-route --config-dir <dir> --tenant <id>",
-        "docs/scenarios/alert-routing-split.md",
+        "docs/integration/notification-routing.md",
     ),
     # Deny-list linting on --rule-packs, by the lint policy --lint-policy
     # names (#3797). Only with --rule-packs.

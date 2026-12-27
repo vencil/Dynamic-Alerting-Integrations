@@ -112,7 +112,7 @@ The per-cluster meaning of `Custom_*` alerts; the summary written for tenants is
 "A custom-recipe disk alert is configured but there is no matching data" (`CustomRecipeDiskInert`) is per (tenant, cluster), and "A version-specific threshold is configured but there is no version data" (`VersionAwareThresholdInert`) is per cluster; neither needs a declaration of clusters. When each fires, when it does not, and how to fix it:
 
 - `CustomRecipeDiskInert`: [Disk and endpoint alerts](../integration/infrastructure-and-endpoint-alerts.en.md#when-you-receive-customrecipediskinert). A cluster where the tenant has no running pods does not alert.
-- `VersionAwareThresholdInert`: [version-aware thresholds](../scenarios/version-aware-thresholds.en.md#for-platform-operators-ksm-allowlist-remediation). It looks only at container CPU version thresholds; a tenant that set only memory version thresholds is outside this alert's scope.
+- `VersionAwareThresholdInert`: [version-aware thresholds](../integration/version-aware-thresholds.en.md#for-platform-operators-ksm-allowlist-remediation). It looks only at container CPU version thresholds; a tenant that set only memory version thresholds is outside this alert's scope.
 
 ### False and missed alerts
 

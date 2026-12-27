@@ -586,7 +586,7 @@ data:
     \ 完全未暴露 pod 標籤。請為{{ with $labels.da_cluster }}該叢集的{{ end }} KSM 設定 --metric-labels-allowlist=pods=[app.kubernetes.io/version]。\n\
     \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      platform_runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/scenarios/version-aware-thresholds.md#for-platform-operators-ksm-allowlist-remediation\n\
+    \      platform_runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/version-aware-thresholds.md#for-platform-operators-ksm-allowlist-remediation\n\
     \      platform_summary: kube-state-metrics exposes no pod labels, so version-specific\
     \ CPU thresholds never match — set --metric-labels-allowlist=pods=[app.kubernetes.io/version]\
     \ on it{{ with $labels.da_cluster }} in cluster {{ . }}{{ end }}\n      platform_summary_zh:\

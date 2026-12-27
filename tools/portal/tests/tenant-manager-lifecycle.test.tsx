@@ -22,7 +22,7 @@ describe('TenantManager — adding / removing a tenant points elsewhere', () => 
     expect(hint.textContent).toContain('da-tools scaffold');
     expect(hint.textContent).toContain('da-tools offboard <tenant>');
     const link = within(hint).getByTestId('lifecycle-guide') as HTMLAnchorElement;
-    expect(link.href).toMatch(/\/blob\/main\/docs\/scenarios\/tenant-lifecycle\.en\.md$/);
+    expect(link.href).toMatch(/\/blob\/main\/docs\/integration\/tenant-lifecycle\.en\.md$/);
   });
 
   it('the guide it links to is a file in the repo (and its Chinese twin)', async () => {

@@ -84,4 +84,4 @@ make chaos-heal       # 復原
 - **接上既有的 Prometheus**：[整合指南](../docs/integration/byo-prometheus-integration.md)
 - **管理自己的告警**：[租戶指南](../docs/getting-started/for-tenants.md)
 - **寫規則包**：[領域專家指南](../docs/getting-started/for-domain-experts.md)
-- **動手跑命令列工具**：[da-tools QUICKSTART](../components/da-tools/app/QUICKSTART.md)、[實作課](../docs/scenarios/hands-on-lab.md)
+- **動手跑命令列工具**：[da-tools QUICKSTART](../components/da-tools/app/QUICKSTART.md)、[實作課](../docs/getting-started/hands-on-lab.md)

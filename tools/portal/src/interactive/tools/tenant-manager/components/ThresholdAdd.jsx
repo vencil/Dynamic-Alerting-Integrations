@@ -27,7 +27,7 @@ const warn = 'text-xs text-[color:var(--da-color-warning-text)]';
 
 const LINE = { muted, warn };
 
-const GUIDE = { zh: 'docs/scenarios/version-aware-thresholds.md', en: 'docs/scenarios/version-aware-thresholds.en.md' };
+const GUIDE = { zh: 'docs/integration/version-aware-thresholds.md', en: 'docs/integration/version-aware-thresholds.en.md' };
 
 const BLOCKED = {
   base_off: (key) => t(`不能加：${key} 已關閉，會連同它的其他閾值一起關閉。`, `Cannot add: ${key} is off, which also turns off its other thresholds.`),

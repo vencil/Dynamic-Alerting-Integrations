@@ -83,7 +83,7 @@ tenants:
     "container_cpu{version='v2'}": "90"
 ```
 
-⚠️ **First make sure the rules use that label.** In the shipped rule packs, only `container_cpu` and `container_memory` are compared per `version`; see [version-aware thresholds](../scenarios/version-aware-thresholds.en.md). The other packs compare per tenant and ignore labels; to alert on a single instance, use a [custom alert](custom-alerts.en.md).
+⚠️ **First make sure the rules use that label.** In the shipped rule packs, only `container_cpu` and `container_memory` are compared per `version`; see [version-aware thresholds](../integration/version-aware-thresholds.en.md). The other packs compare per tenant and ignore labels; to alert on a single instance, use a [custom alert](custom-alerts.en.md).
 
 When your own rules read a label, the platform team first declares it in the root `_defaults.yaml`; an undeclared label is not served:
 

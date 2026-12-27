@@ -76,8 +76,8 @@ graph LR
 | 把既有告警規則搬進來 | [遷移指南](migration-guide.md) |
 | 查有哪些告警 | [Rule Packs](rule-packs/README.md)、[告警參考](rule-packs/ALERT-REFERENCE.md) |
 | 設計好的告警 | [該對什麼告警](alerting-design-fundamentals.md)、[該設多嚴](alerting-slo-error-budget.md)、[響了之後做什麼](alerting-best-practices.md) |
-| 動手練習 | [動手實驗](scenarios/hands-on-lab.md)、[互動工具](interactive-tools.md) |
-| 管理很多租戶 | [把 conf.d 分成目錄](integration/conf-d-directories.md)、[租戶上線到下架](scenarios/tenant-lifecycle.md) |
+| 動手練習 | [動手實驗](getting-started/hands-on-lab.md)、[互動工具](interactive-tools.md) |
+| 管理很多租戶 | [把 conf.d 分成目錄](integration/conf-d-directories.md)、[租戶上線到下架](integration/tenant-lifecycle.md) |
 | 查命令與名詞 | [CLI 參考](cli-reference.md)、[術語表](glossary.md) |
 | 了解設計與安全 | [架構與設計](architecture-and-design.md)、[治理與安全](governance-security.md) |
 | 解決問題 | [故障排查](troubleshooting.md) |
