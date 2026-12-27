@@ -23,30 +23,30 @@
 | [`exporter`](values.yaml#L46) |  | Exporter runtime config |
 | [`exporter.listenAddr`](values.yaml#L47) | `:8080` |  |
 | [`exporter.reloadInterval`](values.yaml#L48) | `30s` | How often to check config file for changes |
-| [`exporter.goMemLimit`](values.yaml#L60) | `""` | Go soft heap ceiling (GOMEMLIMIT env, Go 1.19+). |
-| [`exporter.freeOsMemAfterReload`](values.yaml#L65) | `false` | Call runtime/debug.FreeOSMemory() after each reload (one extra STW GC per reload). |
-| [`extraEnv`](values.yaml#L77) | `[]` | Generic env injection —, mirroring helm/vector + helm/victorialogs + helm/chargeback-aggregator so operators have one consistent shape across platform charts. |
-| [`extraEnvFrom`](values.yaml#L78) | `[]` |  |
-| [`thresholdConfig`](values.yaml#L87) |  | The conf.d tree the exporter reads (ADR-207). |
-| [`thresholdConfig.configMaps`](values.yaml#L97) | `[]` | Required: the ConfigMaps the assembler made from the whole conf.d — `da-guard confd-split --config-dir <conf.d> --out-dir DIR` (what `make configmap-assemble` runs) writes DIR/configmaps.yaml (apply it first, server-side) and DIR/values.yaml holding this list (then `helm upgrade -f DIR/values.yaml`). |
-| [`thresholdConfig.pathEncoded`](values.yaml#L112) | `true` | Decode a PATH-ENCODED ConfigMap — one assembled from a conf.d with subdirectories by `make configmap-assemble` or `da-tools init --deploy kustomize`, whose keys carry the paths (`team/db-x.yaml` → `team..db-x.yaml`) beside the `.da-confd-encoding` marker. |
-| [`shardOwner`](values.yaml#L134) |  | Lets Kubernetes' garbage collector remove conf.d shards no exporter mounts any more (ADR-207 §Decision item 7); nobody deletes them by hand. |
-| [`shardOwner.enabled`](values.yaml#L135) | `true` |  |
-| [`shardOwner.apiServerEgress`](values.yaml#L145) | （見 values.yaml） | Egress the init container needs, added to threshold-exporter-egress when networkPolicy.enabled (otherwise that policy allows DNS only and every owner write would time out). |
-| [`shardOwner.resources`](values.yaml#L148) | （見 values.yaml） |  |
-| [`logProjectionReader`](values.yaml#L169) |  | ADR-405 / ADR-207: lets the Vector chart's log-projection generator read this release's conf.d. |
-| [`logProjectionReader.enabled`](values.yaml#L170) | `false` |  |
-| [`logProjectionReader.serviceAccount`](values.yaml#L173) | `vector-log-projection` | The generator's ServiceAccount: helm/vector names it `<chart name>-log-projection`. |
-| [`logProjectionReader.namespace`](values.yaml#L175) | `""` | REQUIRED when enabled: the namespace the Vector chart is installed in. |
-| [`logProjectionReader.indexName`](values.yaml#L177) | `threshold-config-index` | Must equal helm/vector's logProjection.confd.indexName. |
-| [`rules`](values.yaml#L190) |  | Rules deployment mode: configmap (default) or operator (CRD-based). |
-| [`rules.mode`](values.yaml#L191) | `configmap` | configmap \| operator |
-| [`rules.operator`](values.yaml#L193) |  | Operator-mode settings (only used when mode: operator) |
-| [`rules.operator.serviceMonitor`](values.yaml#L195) |  | ServiceMonitor for threshold-exporter scraping |
-| [`rules.operator.serviceMonitor.enabled`](values.yaml#L196) | `true` |  |
-| [`rules.operator.serviceMonitor.interval`](values.yaml#L197) | `15s` |  |
-| [`rules.operator.serviceMonitor.labels`](values.yaml#L204) | （見 values.yaml） | Extra labels so Prometheus's serviceMonitorSelector picks it up. |
-| [`resources`](values.yaml#L207) | （見 values.yaml） |  |
+| [`exporter.goMemLimit`](values.yaml#L59) | `""` | Go soft heap ceiling (GOMEMLIMIT env, Go 1.19+). |
+| [`exporter.freeOsMemAfterReload`](values.yaml#L64) | `false` | Call runtime/debug.FreeOSMemory() after each reload (one extra STW GC per reload). |
+| [`extraEnv`](values.yaml#L76) | `[]` | Generic env injection —, mirroring helm/vector + helm/victorialogs + helm/chargeback-aggregator so operators have one consistent shape across platform charts. |
+| [`extraEnvFrom`](values.yaml#L77) | `[]` |  |
+| [`thresholdConfig`](values.yaml#L86) |  | The conf.d tree the exporter reads (ADR-207). |
+| [`thresholdConfig.configMaps`](values.yaml#L96) | `[]` | Required: the ConfigMaps the assembler made from the whole conf.d — `da-guard confd-split --config-dir <conf.d> --out-dir DIR` (what `make configmap-assemble` runs) writes DIR/configmaps.yaml (apply it first, server-side) and DIR/values.yaml holding this list (then `helm upgrade -f DIR/values.yaml`). |
+| [`thresholdConfig.pathEncoded`](values.yaml#L111) | `true` | Decode a PATH-ENCODED ConfigMap — one assembled from a conf.d with subdirectories by `make configmap-assemble` or `da-tools init --deploy kustomize`, whose keys carry the paths (`team/db-x.yaml` → `team..db-x.yaml`) beside the `.da-confd-encoding` marker. |
+| [`shardOwner`](values.yaml#L133) |  | Lets Kubernetes' garbage collector remove conf.d shards no exporter mounts any more (ADR-207 §Decision item 7); nobody deletes them by hand. |
+| [`shardOwner.enabled`](values.yaml#L134) | `true` |  |
+| [`shardOwner.apiServerEgress`](values.yaml#L144) | （見 values.yaml） | Egress the init container needs, added to threshold-exporter-egress when networkPolicy.enabled (otherwise that policy allows DNS only and every owner write would time out). |
+| [`shardOwner.resources`](values.yaml#L147) | （見 values.yaml） |  |
+| [`logProjectionReader`](values.yaml#L168) |  | ADR-405 / ADR-207: lets the Vector chart's log-projection generator read this release's conf.d. |
+| [`logProjectionReader.enabled`](values.yaml#L169) | `false` |  |
+| [`logProjectionReader.serviceAccount`](values.yaml#L172) | `vector-log-projection` | The generator's ServiceAccount: helm/vector names it `<chart name>-log-projection`. |
+| [`logProjectionReader.namespace`](values.yaml#L174) | `""` | REQUIRED when enabled: the namespace the Vector chart is installed in. |
+| [`logProjectionReader.indexName`](values.yaml#L176) | `threshold-config-index` | Must equal helm/vector's logProjection.confd.indexName. |
+| [`rules`](values.yaml#L189) |  | Rules deployment mode: configmap (default) or operator (CRD-based). |
+| [`rules.mode`](values.yaml#L190) | `configmap` | configmap \| operator |
+| [`rules.operator`](values.yaml#L192) |  | Operator-mode settings (only used when mode: operator) |
+| [`rules.operator.serviceMonitor`](values.yaml#L194) |  | ServiceMonitor for threshold-exporter scraping |
+| [`rules.operator.serviceMonitor.enabled`](values.yaml#L195) | `true` |  |
+| [`rules.operator.serviceMonitor.interval`](values.yaml#L196) | `15s` |  |
+| [`rules.operator.serviceMonitor.labels`](values.yaml#L203) | （見 values.yaml） | Extra labels so Prometheus's serviceMonitorSelector picks it up. |
+| [`resources`](values.yaml#L207) | （見 values.yaml） | Raise for many threshold series or a second Prometheus: README.en.md, "How much memory and CPU". |
 | [`configValidation`](values.yaml#L236) |  | Config validation: a CronJob that runs `da-tools validate-config` — the rows CI runs, with the same severities (the shared key verdict, ADR-205; the yaml\_quoting row) — on the ConfigMap the exporter reads. |
 | [`configValidation.enabled`](values.yaml#L237) | `false` |  |
 | [`configValidation.schedule`](values.yaml#L238) | `*/15 * * * *` |  |

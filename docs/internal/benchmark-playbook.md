@@ -409,7 +409,24 @@ gh workflow run bench-gate-release.yaml --ref main \
 | 每次 reload 的配置次數 | 約 1,000,000 | 主要是 YAML 解析 |
 | 每次掃描的配置次數 | 約 172,000 | 2000 租戶 338,000、5000 租戶 834,000 |
 
-這是 benchmark 行程的數字，沒有 HTTP 服務；容器的記憶體設定看 [deployment-sizing](../integration/deployment-sizing.md)。
+這是 benchmark 行程的數字，沒有 HTTP 服務，不能拿來設容器上限。容器要看下表。
+
+### 容器記憶體與 CPU
+
+2026-12-27，程式直接放進有記憶體與 CPU 上限的 cgroup 跑約 60 秒，參數照 chart（含 `-config-decode-dir`）。每個租戶一個檔、20 個鍵、送出 36 條 `user_threshold`；除非另外註明，每 10 秒用 gzip 抓一次 `/metrics`。
+
+| 租戶 | 同時抓取數 | 記憶體上限 | `GOMEMLIMIT` | CPU | 結果 | 峰值 | 最慢抓取 |
+|---|---|---|---|---|---|---|---|
+| 500 | 2 | 128Mi | 未設 | 200m | 正常 | 76 MiB | 1.7 s |
+| 1000 | 1 | 128Mi | 未設 | 200m | 正常 | 80 MiB | 2.0 s |
+| 1000 | 2 | 128Mi | 未設 | 200m | **OOMKilled**（未壓縮、每次抓完隔 5 秒） | 128 MiB | — |
+| 1000 | 2 | 256Mi | 192MiB | 200m | 正常 | 143 MiB | 4.0 s |
+| 2500 | 2 | 256Mi | 192MiB | 200m | 沒被終止，但**每次抓取都超過 30 秒**（未壓縮、每次抓完隔 5 秒） | 213 MiB | — |
+| 2500 | 2 | 512Mi | 384MiB | 500m | 正常 | 349 MiB | 3.9 s |
+| 5000 | 2 | 1Gi | 768MiB | 1000m | 正常 | 666 MiB | 4.4 s |
+| 10000 | 2 | 2Gi | 1536MiB | 2000m | 正常 | 1427 MiB | 4.7 s |
+
+給使用者的建議表在 [chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/README.md#要給多少記憶體與-cpu)，改這裡時一起改。
 
 ### 重跑本 baseline 指令
 
@@ -429,7 +446,7 @@ cat /tmp/bench_out/bench.out.txt
 
 ## Memory characteristics under reload pressure (#459)
 
-**結論**：持續頻繁 reload 時，`go_memstats_sys_bytes` 與 `go_memstats_heap_idle_bytes` 會上升，但 `go_memstats_heap_objects` 持平。這是 Go runtime 暫時不把記憶體還給 OS，不是洩漏，預設不用處理。容器大小怎麼設見 [deployment-sizing](../integration/deployment-sizing.md)。
+**結論**：持續頻繁 reload 時，`go_memstats_sys_bytes` 與 `go_memstats_heap_idle_bytes` 會上升，但 `go_memstats_heap_objects` 持平。這是 Go runtime 暫時不把記憶體還給 OS，不是洩漏，預設不用處理。容器大小看上面的[容器記憶體與 CPU](#容器記憶體與-cpu)。
 
 ### 量測數據
 

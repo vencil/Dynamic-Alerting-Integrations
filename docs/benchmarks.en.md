@@ -134,7 +134,7 @@ This is the size of the alert path. Writing config through tenant-api has its ow
 
 **threshold-exporter**: a tenant's `user_threshold` series are roughly its effective thresholds; `count by(tenant) (user_threshold)` shows the real number.
 
-For the other deployment settings see [deployment sizing](integration/deployment-sizing.md).
+For how much memory and CPU to give it, see the [chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/README.en.md#how-much-memory-and-cpu).
 
 ---
 
