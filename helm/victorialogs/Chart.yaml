@@ -22,7 +22,8 @@ type: application
 # 0.7.7 — #5081 (Renovate): vmauth v1.158.0 -> v1.159.0 (tag and digest). PATCH: no value keys change.
 # 0.7.8 — #5054: comments and descriptions only (they ship in the package): ADR numbers follow the renumbering by topic. No template logic or value change.
 # 0.7.9 — #5184 (Renovate): VictoriaLogs v1.56.0 -> v1.57.0 (tag, digest and appVersion). PATCH: no value keys change.
-version: 0.7.9
+# 0.7.10 — documentation only: values.yaml comments reworded (VALUES.md is generated from them); *.md files are no longer in the package. No value or template change.
+version: 0.7.10
 # appVersion: pinned VictoriaLogs release — equals values.yaml image.tag (tests/helm/test_third_party_chart_app_version.py)
 appVersion: "v1.57.0"
 keywords:

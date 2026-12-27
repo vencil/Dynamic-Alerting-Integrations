@@ -84,7 +84,8 @@ jwt:
 
 # ── Upstream ─────────────────────────────────────────────────────────
 upstream:
-  # prom-label-proxy mode: the federation-proxy Service (IV-2a).
+  # Where the gateway forwards verified requests; what to name depends on `mode`.
+  # prom-label-proxy mode: the federation-proxy Service.
   # vm-cluster mode: a vmselect host:port.
   # victorialogs mode: the VictoriaLogs Service — e.g.
   #   host: victorialogs.monitoring.svc

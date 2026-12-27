@@ -506,7 +506,7 @@ demux（替每列加上 log_event_id）
 ```
 
 - 租戶副本是**疊加**的，丟掉的列都還在 `0:0`，平台的跨租戶查詢不變。
-- 撤銷證據（`federation_evidence`）在 demux 之前就分出去，結構上到不了任何租戶分區。完整拓樸見 `helm/vector/README.md` §Pipeline。
+- 撤銷證據（`federation_evidence`）在 demux 之前就分出去，結構上到不了任何租戶分區。各類日誌的去向見 `helm/vector/README.md`「收哪些日誌」。
 
 ### 8.2 啟用：`logProjection` 與 conf.d 的 `_log_projection`
 

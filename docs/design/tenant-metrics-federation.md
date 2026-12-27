@@ -20,7 +20,7 @@ parent: architecture-and-design.md
 
 VictoriaMetrics **叢集版**不經 prom-label-proxy：它本身以 URL 路徑上的 `accountID` 分租戶，gateway 的 `vm-cluster` 模式直接把 `/api/v1/` 改寫成 `/select/<tenant_id>/prometheus/api/v1/`（`tenant_id` 取自已驗證的 JWT）。這個模式有兩項限制：`tenant_id` 必須本身就是該租戶的 `accountID`（1 到 4294967295 的十進位整數，沒有名稱對照），像 `db-a` 這樣的租戶 ID 會收到 403；只轉送 `/api/v1/` 底下的路徑，其他路徑一律回 403，`/api/v1/rules`、`/api/v1/alerts`、`/api/v1/notifiers` 也不放行，因為 vmselect 設了 `-vmalert.proxyURL` 時會把它們轉給 vmalert 而不帶帳號。
 
-各模式放行的端點另見 [federation-gateway chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/federation-gateway/README.md#supported-read-apis)（英文）。
+各模式放行的端點另見 [federation-gateway chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/federation-gateway/README.md#可用的查詢-api)。
 
 ## 資料層的租戶標籤
 
@@ -106,7 +106,7 @@ filter 依「便宜的先做」排序：
   - **計數也是每個實例各自進行**：並發上限在 2 個副本時合計 8 個、8 個副本時 32 個。
 - `prom-label-proxy` 模式下，Prometheus 的 `remote_read`（`/api/v1/read`）回 403：prom-label-proxy 無法對它注入標籤。路由前先把路徑正規化（合併重複斜線、解析 `.`／`..`、解碼 `%2F`），`/api/v1//read`、`/api/v1%2Fread` 這類變形也擋得住。
 
-限流計數表的大小、滿了之後的行為與全部 chart 參數，見 [federation-gateway chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/federation-gateway/README.md#rate-limits-are-soft)（英文）。
+限流計數表的大小、滿了之後的行為與全部 chart 參數，見 [federation-gateway chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/federation-gateway/README.md#限流只是近似值)。
 
 ## 代理注入租戶標籤
 

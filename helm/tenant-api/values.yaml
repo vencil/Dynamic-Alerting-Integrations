@@ -15,7 +15,7 @@ replicaCount: 1
 
 image:
   repository: ghcr.io/vencil/tenant-api
-  # tag 留空 → template 自動推導為 v<Chart.appVersion>（= published image）。需覆寫才設此值。
+  # Empty = v<Chart.appVersion>, the image published with this chart.
   tag: ""
   pullPolicy: IfNotPresent
 
@@ -35,7 +35,8 @@ oauth2Proxy:
     #    Renovate (#902 L3) bumps tag + digest together.
     digest: "sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048"
     pullPolicy: IfNotPresent
-  # ADR-305 §2, §10: oauth2-proxy runs with a structured config file
+  # Identity provider: github, gitlab, oidc or another oauth2-proxy provider
+  # (ADR-305 §2, §10). oauth2-proxy runs with a structured config file
   # (--alpha-config) rendered from the values below (provider, header
   # injection, listener); the same file is mounted into tenant-api, which
   # reads from it which header carries email, groups and each claim
@@ -98,8 +99,7 @@ oauth2Proxy:
   # Keys read: OAUTH2_PROXY_COOKIE_SECRET, OAUTH2_PROXY_CLIENT_SECRET.
   secretName: oauth2-proxy-secrets
 
-# tenant-api application settings
-# ADR-305 §5: the portal's static files, served from a container in this pod
+# The portal's static files (ADR-305 §5), served from a container in this pod
 # behind oauth2-proxy's "/" upstream (the API is /api/ → tenant-api's Unix
 # socket). The container listens on the
 # pod's loopback only and runs the chart's nginx config, which forwards
@@ -146,7 +146,7 @@ tenantApi:
   # TENANT_API_GIT_TIMEOUT. Emitted only when set, so a default upgrade is a no-op.
   gitTimeout: ""
 
-  # In-lock base fetch timeout (TRK-318 / ADR-304 §寫入前抓最新). Empty → binary default (5s).
+  # In-lock base fetch timeout (ADR-304 §寫入前抓最新). Empty → binary default (5s).
   # Before each PR write, tenant-api fetches the base branch INSIDE the write lock
   # and cuts the branch from it — otherwise a write between two syncs with the
   # remote branches from a base that a merge has made stale and silently rolls
@@ -156,7 +156,7 @@ tenantApi:
   # (Go duration, e.g. "5s"). Emitted only when set, so a default upgrade is a no-op.
   gitFetchTimeout: ""
 
-  # Write-plane load-shedding queue depth (TRK-320 / ADR-304 §過載卸載). Empty → binary
+  # Write-plane load-shedding queue depth (ADR-304 §過載卸載). Empty → binary
   # default (5). The write plane is a single writer; this bounds how many writes
   # may QUEUE behind the one in-flight write before further writes are shed with a
   # 503 + Retry-After (instead of piling up unbounded goroutines blocked on the
@@ -205,7 +205,7 @@ tenantApi:
     # headroom. Raise only for atypical payloads — a higher cap
     # widens the OOM blast radius of a single POST. (TA_MAX_BODY_BYTES)
     maxBodyBytes: ""
-    # #1722: the BATCH endpoints get a tighter, SEPARATE budget. Their body is
+    # The BATCH endpoints get a tighter, SEPARATE body budget (#1722). Their body is
     # not merely held in memory — WritePRBatch takes the single-writer token
     # first and validates every operation twice inside it, and the group-batch
     # endpoint applies one patch to every member, so an oversize batch delays
@@ -214,7 +214,7 @@ tenantApi:
     # than quoted here; no figure in this file is a source of truth.
     # (TA_MAX_BATCH_BODY_BYTES)
     maxBatchBodyBytes: ""
-    # #1722: pre-parse ceiling on ONE tenant document. yaml.v3 cost grows faster
+    # Pre-parse size ceiling on ONE tenant document (#1722). The yaml.v3 cost grows faster
     # than size in the number of keys in a single mapping, and this parse happens
     # while the write lock is held — so the cap bounds cross-tenant write latency
     # rather than memory. Sizing evidence lives in
@@ -339,6 +339,16 @@ rbac:
         tenants: ["*"]
         permissions: [read]
 
+# tenant-api's own records — groups, saved views, the federation whitelist
+# and subsets, the AccountID registry — live in this ConfigMap, not in conf.d
+# (ADR-300). The chart pre-creates it (kept on uninstall); tenant-api writes its
+# keys. On the first start after upgrading, tenant-api copies any of these
+# records still in conf.d into it; the conf.d copies are not read afterwards.
+state:
+  configMapName: tenant-api-state
+  # The one key this chart templates into it (see configmap-state.yaml).
+  sentinelKey: .chart-managed
+
 # ── Tenant federation (ADR-404 §Token, issue #519) ───────────────────────────
 # Disabled by default. When enabled, tenant-api exposes
 # /api/v1/federation/tokens so a tenant can mint short-lived RS256 JWTs and
@@ -356,16 +366,6 @@ rbac:
 #      --federation-* flags. tenant-api owns store.json at runtime; the chart
 #      never templates THAT key (it templates only its own mount sentinel, see
 #      store.sentinelKey), so `helm upgrade` cannot wipe live tokens.
-# tenant-api's own records — groups, saved views, the federation whitelist
-# and subsets, the AccountID registry — live in this ConfigMap, not in conf.d
-# (ADR-300). The chart pre-creates it (kept on uninstall); tenant-api writes its
-# keys. On the first start after upgrading, tenant-api copies any of these
-# records still in conf.d into it; the conf.d copies are not read afterwards.
-state:
-  configMapName: tenant-api-state
-  # The one key this chart templates into it (see configmap-state.yaml).
-  sentinelKey: .chart-managed
-
 federation:
   enabled: false
 

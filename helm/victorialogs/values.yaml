@@ -42,7 +42,7 @@ listenPort: 9428
 # operators override per environment via Helm values.
 retentionPeriod: "30d"
 
-# ── Layer-1 query guardrails — ADR-405 §儲存後端的查詢上限 / #609 ─────────
+# ── Query limits of the store (ADR-405 §儲存後端的查詢上限) ─────────
 # Tenant log query (ADR-405) puts a NEW read load on this single-pod store
 # (#539 sized it for ingestion only). LogsQL has no Prometheus-style sample
 # cap, so the primary blast-radius primitive is a TIME-RANGE limit plus an
@@ -78,7 +78,7 @@ search:
 # Example: ["-loggerLevel=WARN", "-storage.minFreeDiskSpaceBytes=10GB"]
 extraArgs: []
 
-# ── Consumer authorization — #1295 ──────────────────────────────────────────
+# ── Consumer authorization: who may use which path (#1295) ──────────────────────────────────────────
 # VictoriaLogs has one global Basic Auth credential at most, and anyone who can
 # POST /insert can write rows with any `log_type` — including the federation
 # evidence ADR-406 detects un-revokes from. So the store sits behind a vmauth
@@ -172,6 +172,7 @@ auth:
   # in another namespace needs `namespace` set, or its connections are dropped
   # (the reconciler fails loud; Vector ingest fails silent — alert
   # VectorStoreSinkDroppingEvents).
+
   # Which Secret holds each consumer's password: <consumer name>: <Secret>.
   # A map, not a field on each consumer, so naming the Secrets does not mean
   # restating `consumers` (Helm replaces lists wholesale, merges maps per key):
@@ -234,9 +235,7 @@ persistence:
   accessModes:
     - ReadWriteOnce
 
-# Extra environment variables — #566 Q5, mirroring helm/vector pattern
-# so operators have one consistent shape across the log-aggregation
-# charts. VictoriaLogs accepts a few sensitive env vars (e.g. authKeys
+# Extra environment variables for the VictoriaLogs container. VictoriaLogs accepts a few sensitive env vars (e.g. authKeys
 # for HTTP API protection beyond the NetworkPolicy perimeter); wire
 # them via Secret refs here.
 extraEnv: []

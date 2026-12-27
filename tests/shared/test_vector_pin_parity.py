@@ -10,7 +10,8 @@ that RUNS it (#1293 follow-up).
     of its version or checksum is
     ``tests/shared/test_toolchain_single_source.py``'s business.
   * ``helm/vector`` DEPLOYS an image (``values.yaml`` ``image.tag``, restated by
-    ``Chart.yaml`` ``appVersion``, the chart README and the nightly scan matrix).
+    ``Chart.yaml`` ``appVersion`` and the nightly scan matrix). The chart README
+    names no tag at all: ``tests/helm/test_readme_image_tags.py`` pins that.
 
 VRL is a versioned language — 0.55 rejects error-coalescing on infallible calls
 that earlier releases accepted, and the chart's own VRL carries comments about
@@ -36,7 +37,6 @@ _REPO = Path(__file__).resolve().parents[2]
 _CI_YML = _REPO / ".github" / "workflows" / "ci.yml"
 _VALUES = _REPO / "helm" / "vector" / "values.yaml"
 _CHART = _REPO / "helm" / "vector" / "Chart.yaml"
-_README = _REPO / "helm" / "vector" / "README.md"
 _NIGHTLY = _REPO / ".github" / "workflows" / "nightly-image-scan.yaml"
 
 
@@ -55,7 +55,7 @@ def _ci_version() -> str:
 
 
 def test_files_exist() -> None:
-    for p in (_CI_YML, _VALUES, _CHART, _README, _NIGHTLY):
+    for p in (_CI_YML, _VALUES, _CHART, _NIGHTLY):
         assert p.is_file(), f"missing {p}"
 
 
@@ -148,17 +148,6 @@ def test_chart_appversion_matches_the_deployed_image_tag() -> None:
         f"Chart.yaml appVersion is {app!r} but the pinned Vector release is "
         f"{_ci_version()!r}. appVersion documents the app being deployed — a stale "
         f"value misleads anyone reading the chart for the runtime version."
-    )
-
-
-def test_chart_readme_image_ref_matches() -> None:
-    """The chart README states the image reference in prose; it drifted too."""
-    ref = _one(r"timberio/vector:([^\s`'\"]+)", _README.read_text(encoding="utf-8"),
-               "README timberio/vector image ref")
-    m = re.match(r"^(\d+\.\d+\.\d+)", ref)
-    assert m and m.group(1) == _ci_version(), (
-        f"chart README names timberio/vector:{ref} but the pinned Vector release is "
-        f"{_ci_version()!r}. Prose copies of a version drift silently — update it."
     )
 
 
