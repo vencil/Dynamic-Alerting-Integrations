@@ -192,7 +192,7 @@ Resolved thresholds:
 ## Prometheus 抓取設定
 
 - Helm chart 在 `rules.mode: operator` 時會建立 ServiceMonitor（[`servicemonitor.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/templates/servicemonitor.yaml)）。
-- 自管的 Prometheus 照 [BYOP 整合指南](../integration/byo-prometheus-integration.md)「步驟 2：抓取 threshold-exporter」。
+- 自管的 Prometheus 照 [接上你自己的 Prometheus](../integration/byo-prometheus-integration.md)的步驟 2。
 
 ---
 

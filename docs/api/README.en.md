@@ -192,7 +192,7 @@ A test runs this example: it loads the two yaml files above from an empty direct
 ## Prometheus Scrape Configuration
 
 - With `rules.mode: operator` the Helm chart creates a ServiceMonitor ([`servicemonitor.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/templates/servicemonitor.yaml)).
-- For a Prometheus you run yourself, follow "Step 2: Scrape threshold-exporter" in the [BYOP integration guide](../integration/byo-prometheus-integration.en.md).
+- For a Prometheus you run yourself, follow step 2 of [Connect your own Prometheus](../integration/byo-prometheus-integration.en.md).
 
 ---
 

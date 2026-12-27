@@ -36,7 +36,7 @@ updated_at: 2026-12-25
 
 ### 範例
 
-Prometheus 的探測 job（完整設定見 [BYO Prometheus 整合](../integration/byo-prometheus-integration.md)的「端點探測」一節）：
+Prometheus 的探測 job（完整設定見 [磁碟與端點告警](../integration/infrastructure-and-endpoint-alerts.md#端點探測)）：
 
 ```yaml
 static_configs:

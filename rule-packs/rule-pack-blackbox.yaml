@@ -6,7 +6,7 @@
 #   - https://github.com/prometheus/blackbox_exporter
 #
 # 抓取方式和其他 exporter 不同：Prometheus 對每個端點打一次 blackbox_exporter 的
-# /probe，端點放在 instance。設定範例見 docs/integration/byo-prometheus-integration.md
+# /probe，端點放在 instance。設定範例見 docs/integration/infrastructure-and-endpoint-alerts.md
 # 的「端點探測」一節；設計見 docs/adr/111-endpoint-probes.md。
 # 規則依賴的三個 label：
 #   job="tenant-exporters"  沒有它就不判：你原有的 blackbox job 不會因為裝了本 pack 而告警

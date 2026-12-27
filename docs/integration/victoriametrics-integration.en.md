@@ -94,7 +94,7 @@ Key points:
 - **`-remoteWrite.url` is mandatory**: omit it and vmalert will still fire alerts to AM, but the `ALERTS{}` / `ALERTS_FOR_STATE{}` time-series data **will not be written back to VM Storage**. Consequences: (1) Grafana cannot render alert-state panels; (2) the future `multi-system-migration-playbook.md` Phase 0 Tier B "run `ALERTS{}` live snapshot against Prom/VM" mechanism will have no data to read and will silently fail.
 - **da-parser is not needed** — da-parser is for *inbound* customer rule conversion, not outbound
 
-Details: [`byo-prometheus-integration.md` §Advanced: Integration with Thanos / VictoriaMetrics](byo-prometheus-integration.en.md).
+Details: [`byo-prometheus-integration.md`](byo-prometheus-integration.en.md).
 
 ---
 
@@ -158,8 +158,8 @@ That playbook assumes "mature multi-system ops" and covers Phase 0 three-tier di
 
 | Topic | Document |
 |---|---|
-| **Design philosophy**: non-invasive, Rule Pack pure PromQL | [`byo-prometheus-integration.md` §1](byo-prometheus-integration.en.md) |
-| **vmalert load Rule Pack**: implementation details | [`byo-prometheus-integration.md` §Advanced](byo-prometheus-integration.en.md) |
+| **Design philosophy**: non-invasive, Rule Pack pure PromQL | [`byo-prometheus-integration.md`](byo-prometheus-integration.en.md) |
+| **vmalert load Rule Pack**: implementation details | [`byo-prometheus-integration.md`](byo-prometheus-integration.en.md) |
 | **da-parser MetricsQL handling**: CLI + JSON spec | [`cli-reference.md` §MetricsQL-as-Superset](../cli-reference.en.md) |
 | **Multi-system migration** (Prom→VM + rules + AM simultaneously) | [`multi-system-migration-playbook.md`](../scenarios/multi-system-migration-playbook.md) (**ZH only — [#409](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/409)**) |
 | **Federation design** (platform-internal multi-cluster) | [`federation-integration.md`](federation-integration.en.md) |

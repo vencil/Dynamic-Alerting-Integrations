@@ -733,7 +733,7 @@ data:
     \ }}在該叢集{{ end }}沒有掛載 PersistentVolumeClaim — 請確認您的部署。若您確實使用 PVC，請聯繫平台團隊排查磁碟指標收集。\n\
     \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      platform_runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md\n\
+    \      platform_runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/infrastructure-and-endpoint-alerts.md\n\
     \      platform_summary: '[SRE] {{ $labels.tenant }} disk recipe inert — volume-stats\
     \ absent{{ with $labels.da_cluster }} in cluster {{ . }}{{ end }}. Check in order:\
     \ (1) tenant mounts no PVC (most common, tenant-side); (2) kubelet volume-stats\

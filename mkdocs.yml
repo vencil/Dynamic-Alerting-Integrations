@@ -437,6 +437,7 @@ nav:
   - 整合指南:
     - 整合指南導覽: integration/README.md
     - BYO Prometheus: integration/byo-prometheus-integration.md
+    - 磁碟與端點告警: integration/infrastructure-and-endpoint-alerts.md
     - BYO Alertmanager: integration/byo-alertmanager-integration.md
     - 通知路由與收件者: integration/notification-routing.md
     - 平台自己的告警: integration/alerting-plane-self-liveness.md

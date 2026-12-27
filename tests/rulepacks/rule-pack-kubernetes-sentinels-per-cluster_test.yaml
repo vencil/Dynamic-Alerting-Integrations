@@ -140,7 +140,7 @@ tests:
               platform_summary_zh: "[SRE] 租戶 db-t1 disk recipe inert — volume-stats 缺席（叢集 west）。依序查:(1) 租戶根本沒掛 PVC(最常見、屬租戶端);(2) kubelet volume-stats scrape job 是否存在、序列是否保留 `namespace`;(3) CSI 是否實作 NodeGetVolumeStats(kind 預設 local-path 不實作)。"
               description: "You declared a disk-fill custom alert, but the platform sees no disk (volume) metrics for your workload in cluster west, so the alert can never fire there. This usually means your service mounts no PersistentVolumeClaim in that cluster — check your deployment. If you DO use a PVC, contact the platform team to investigate disk-metric collection."
               description_zh: "您設定了磁碟填滿告警，但平台偵測不到您工作負載在叢集 west 的磁碟(volume)指標，該告警在該叢集永遠不會觸發。這通常表示您的服務在該叢集沒有掛載 PersistentVolumeClaim — 請確認您的部署。若您確實使用 PVC，請聯繫平台團隊排查磁碟指標收集。"
-              platform_runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md"
+              platform_runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/infrastructure-and-endpoint-alerts.md"
               runbook_url: ""
               owner: ""
               tier: ""

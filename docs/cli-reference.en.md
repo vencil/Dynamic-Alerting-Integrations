@@ -3670,6 +3670,15 @@ da-tools byo-check <target> [options]
 | `prometheus` | Connection health, cluster identity (`cluster_identity`: `global.external_labels.da_cluster` has a value in the configuration this Prometheus loaded, [ADR-401](adr/401-multi-cluster-deployment.en.md); no value fails, a configuration that cannot be read is a caller error; an endpoint that answers HTTP 404 — a query layer such as Thanos Querier / VictoriaMetrics — is a skip: check each Prometheus behind it with `federation-check edge`; not measured against a real Thanos / VictoriaMetrics), no `tenant` among the external labels (`external_labels_tenant`, [#4434](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4434): a value fails; not listed when the configuration cannot be read), the jobs scraping tenant exporters drop the series names only the platform serves (`reserved_series`, [#5140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5140): fails when one does not; judged: a job named `tenant-exporters` or whose configuration writes `tenant`, except one whose `metrics_path` ends in `/federate` or `/probe` (with no relabel step writing `__metrics_path__`) or that discovers nodes; check yourself the ones whose `tenant` comes from `labelmap`, `file_sd` or the exporter), tenant label injection (Step 1), threshold-exporter scrape (Step 2), Rule Pack loading (Step 3), recording rules output, vector matching, every tenant with a threshold has `tenant_metadata_info` (`step7_tenant_metadata`: fails when one is missing; no Kubernetes alert of that tenant fires) |
 | `alertmanager` | Connection ready, tenant routing, inhibit_rules, active alerts, silences |
 
+Only a `✗` makes the result fail. A `⚠` does not, so go through those lines yourself. What these `prometheus` checks mean:
+
+| Check | Meaning |
+|---|---|
+| `step1_tenant_label` | The tenants in the `tenant-exporters` job. `warn` when it has no targets, or when a target lacks the `tenant` label |
+| `step3c_mysql_max_connections` | Whether mysqld_exporter sends `max_connections`; if not it is a `warn`, and the connection usage alerts never fire |
+| `step4_disk_recipe_prereq`, `step5_disk_iops_recipe_prereq` | Whether data arrives for the tenants that declared a disk or disk I/O alert. Only tenants with a running Pod in a namespace named like the tenant ID are judged; the others are left out. `skip` when nobody declared one; `warn` when no tenant can be judged, or only some of those have data; `fail` when none has data |
+| `step6_infra_tenant_label` | `warn` when cAdvisor or kubelet series carry a scrape-written `tenant`. Samples only `container_cpu_usage_seconds_total` and `kubelet_volume_stats_capacity_bytes` |
+
 **Examples**
 
 ```bash

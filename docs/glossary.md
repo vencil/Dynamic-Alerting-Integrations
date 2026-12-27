@@ -33,7 +33,7 @@ lang: zh
 :   一個變更可能波及的範圍。`vibe-subagent-review` 對 IaC 變更（Helm values / template / Prometheus rules）採 blast-radius lens，評估 selector / RBAC / ConfigMap 等跨檔連動。
 
 **BYO (Bring Your Own)**
-:   「自帶」模式——讓已有 Prometheus / Alertmanager 的環境整合本平台，無需替換現有基礎設施。見 `docs/byo-prometheus-integration.md`、`docs/byo-alertmanager-integration.md`。
+:   「自帶」模式——讓已有 Prometheus / Alertmanager 的環境整合本平台，無需替換現有基礎設施。見 [接上你自己的 Prometheus](integration/byo-prometheus-integration.md)、[接上你自己的 Alertmanager](integration/byo-alertmanager-integration.md)。
 
 ## C
 

@@ -18,7 +18,7 @@ parent: architecture-and-design.md
 
 ## 1. 叢集身分的來源
 
-設定的寫法（含 prometheus-operator）見 [BYO Prometheus 整合指南](../integration/byo-prometheus-integration.md#步驟-1注入-tenant-標籤)的「叢集身分」。
+設定的寫法見[接上你自己的 Prometheus](../integration/byo-prometheus-integration.md#開始之前)；用 prometheus-operator 時見 [Prometheus Operator 整合](../integration/prometheus-operator-integration.md)。
 
 external label 是 Prometheus 在資料離開它時加上的：送往 Alertmanager 的告警、`/federate`、remote write 都會帶。所以兩個叢集的序列或告警相遇的地方（中央 Prometheus、Alertmanager）看到的資料已經分得出叢集；只評估自己叢集的 Prometheus，序列上沒有這個 label，規則的分組自然等同逐租戶。
 
@@ -90,7 +90,7 @@ redis_up{job="tenant-exporters", tenant="db-a", da_cluster="edge-b"}            
 ## 7. 上線檢查
 
 - `da-tools federation-check edge` 讀實際那台 Prometheus 的設定，`external_labels.da_cluster` 沒有值時 `edge_cluster_identity` 這項檢查失敗。
-- `da-tools byo-check prometheus` 的 `cluster_identity` 檢查同一件事；沒設、讀不到設定、對著查詢層（Thanos Querier、VictoriaMetrics）時各自的結果與結束碼，見 [BYO Prometheus 整合指南](../integration/byo-prometheus-integration.md#端到端驗證-checklist)。
+- `da-tools byo-check prometheus` 的 `cluster_identity` 檢查同一件事；沒設、讀不到設定、對著查詢層（Thanos Querier、VictoriaMetrics）時各自的結果與結束碼，見 [CLI 參考](../cli-reference.md#byo-check)。
 - `da-tools onboard --scrape-config` 分析既有的 `prometheus.yml` 時，沒有值會在 stderr 印出 WARN；`cluster_identity` 的三種判定見 [CLI 參考](../cli-reference.md#onboard)。
 - 本 repo 自己的 Prometheus 設定由 `check_scrape_reachability.py` 檢查同一件事（`CLUSTER-IDENTITY`）。
 
@@ -111,7 +111,7 @@ redis_up{job="tenant-exporters", tenant="db-a", da_cluster="edge-b"}            
 
 「設了自訂 recipe 的磁碟告警卻沒有對應資料」（`CustomRecipeDiskInert`）以（租戶、叢集）為單位，「設了依版本區分的閾值卻沒有版本資料」（`VersionAwareThresholdInert`）以叢集為單位，兩者都不需要宣告叢集。各自在什麼情況下響、什麼情況下不響、怎麼修：
 
-- `CustomRecipeDiskInert`：[BYO Prometheus 整合指南](../integration/byo-prometheus-integration.md#出問題時customrecipediskinert-告警)。租戶沒有 Pod 在跑的叢集不告警。
+- `CustomRecipeDiskInert`：[磁碟與端點告警](../integration/infrastructure-and-endpoint-alerts.md#收到-customrecipediskinert-時)。租戶沒有 Pod 在跑的叢集不告警。
 - `VersionAwareThresholdInert`：[版本感知閾值](../scenarios/version-aware-thresholds.md#for-platform-operators-ksm-allowlist-remediation)。它只看容器 CPU 的版本閾值；只設了 memory 版本閾值的租戶不在這條告警的範圍內。
 
 ### 誤報與漏報

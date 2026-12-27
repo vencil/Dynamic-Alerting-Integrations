@@ -30,7 +30,7 @@ Endpoints reach the rule pack through fixed labels, and the pack judges each end
 
 ### Example
 
-The probe job in Prometheus (full configuration: "Endpoint Probes" in [BYO Prometheus Integration](../integration/byo-prometheus-integration.en.md)):
+The probe job in Prometheus (full configuration: [Disk and Endpoint Alerts](../integration/infrastructure-and-endpoint-alerts.en.md#endpoint-probes)):
 
 ```yaml
 static_configs:

@@ -86,11 +86,12 @@ lang: en
 | `docs/index.md` (.en.md) | All | Dynamic Alerting Platform — Home |
 | `docs/integration/alerting-plane-self-liveness.md` (.en.md) | Platform Engineers, SREs | The Platform's Own Alerts — Heartbeat and Platform Monitoring |
 | `docs/integration/byo-alertmanager-integration.md` (.en.md) | Platform Engineers, SREs | Connect Your Own Alertmanager |
-| `docs/integration/byo-prometheus-integration.md` (.en.md) | Platform Engineers, SREs | Bring Your Own Prometheus (BYOP) — Existing Monitoring Infrastructure Integration Guide |
+| `docs/integration/byo-prometheus-integration.md` (.en.md) | Platform Engineers, SREs | Connect Your Own Prometheus |
 | `docs/integration/deployment-sizing.md` (.en.md) | Platform Engineers, SREs, DevOps | Deployment Sizing Guide |
 | `docs/integration/federation-integration.md` (.en.md) | Platform Engineers | Federation Integration Guide |
 | `docs/integration/gitlab-ce-sso.md` (.en.md) | Platform Engineers, SREs | GitLab CE SSO Integration Guide |
 | `docs/integration/gitops-deployment.md` (.en.md) | Platform Engineers, DevOps | Manage configuration in Git and deploy it automatically |
+| `docs/integration/infrastructure-and-endpoint-alerts.md` (.en.md) | Platform Engineers, SREs | Disk and Endpoint Alerts |
 | `docs/integration/notification-routing.md` (.en.md) | Platform Engineers, SREs, Tenants | Notification Routing and Receivers |
 | `docs/integration/prometheus-operator-integration.md` (.en.md) | Platform Engineers | Prometheus Operator Integration |
 | `docs/integration/README.md` (.en.md) | Platform Engineers, SREs, DevOps | Integration Guides — Choose by your existing monitoring stack |

@@ -180,7 +180,7 @@ helm upgrade --install threshold-exporter \
 
 ### 步驟 1.4：讓資料庫指標帶上 `tenant` 標籤
 
-Rule Pack 以 `on(tenant)` 把指標和閾值配對，所以 Redis exporter 的 scrape job 要用 relabel 注入 `tenant` 標籤，做法見 [BYO Prometheus 整合指南](../integration/byo-prometheus-integration.md)（方案 A：以 namespace 當 tenant）。沒有這一步，Rule Pack 的告警不會觸發。
+Rule Pack 以 `on(tenant)` 把指標和閾值配對，所以 Redis exporter 的 scrape job 要用 relabel 注入 `tenant` 標籤，做法見 [BYO Prometheus 整合指南](../integration/byo-prometheus-integration.md)的步驟 1。沒有這一步，Rule Pack 的告警不會觸發。
 
 ⚠️ relabel 之後，直接寫在這些指標上的**舊規則**，產生的告警也會帶 `tenant="redis-prod"`。這會影響階段 2 的路由，見步驟 2.2。
 

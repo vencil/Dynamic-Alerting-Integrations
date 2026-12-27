@@ -33,7 +33,7 @@ This page lists common terms and abbreviations found throughout the Dynamic Aler
 :   The scope a change can affect. `vibe-subagent-review` applies a blast-radius lens to IaC changes (Helm values / templates / Prometheus rules), assessing cross-file coupling such as selectors / RBAC / ConfigMaps.
 
 **BYO (Bring Your Own)**
-:   Integration mode for environments with existing Prometheus/Alertmanager — integrate this platform without replacing existing infrastructure. See `docs/byo-prometheus-integration.en.md` and `docs/byo-alertmanager-integration.en.md`.
+:   Integration mode for environments with existing Prometheus/Alertmanager — integrate this platform without replacing existing infrastructure. See [Connect Your Own Prometheus](integration/byo-prometheus-integration.en.md) and [Connect Your Own Alertmanager](integration/byo-alertmanager-integration.en.md).
 
 ## C
 

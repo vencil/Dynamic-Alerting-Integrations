@@ -122,9 +122,9 @@ recipe 契約檔 `recipe_contract.json` 的副本都由 `scripts/tools/dx/gen_re
 | 剩餘 bytes 低於某個值 | `threshold` |
 | IOPS、吞吐 | `rate` |
 
-- **粒度**：容量指標 `kubelet_volume_stats_*` 每顆 PVC 一組序列，前提與抓取設定見 BYO Prometheus 整合的[磁碟填滿告警](../integration/byo-prometheus-integration.md#進階磁碟填滿告警disk-fill-recipes需-csi)。I/O 指標 `container_fs_*` 是每個容器一組，它看不到什麼（特定 PVC、NFS 這類網路儲存）見同頁的[磁碟 IOPS／吞吐告警](../integration/byo-prometheus-integration.md#進階磁碟-iops--吞吐告警per-container-disk-io-recipes)。
+- **粒度**：容量指標 `kubelet_volume_stats_*` 每顆 PVC 一組序列，前提與抓取設定見「磁碟與端點告警」的[磁碟快滿](../integration/infrastructure-and-endpoint-alerts.md#磁碟快滿)。I/O 指標 `container_fs_*` 是每個容器一組，它看不到什麼（特定 PVC、NFS 這類網路儲存）見同頁的[磁碟讀寫異常](../integration/infrastructure-and-endpoint-alerts.md#磁碟讀寫異常)。
 - **`group_by`** 只收 `persistentvolumeclaim` 這一個值，`absence` 與 `slo_burn_rate` 不支援。
-- **`CustomRecipeDiskInert`** 在 15 分鐘後觸發並送給租戶。常見原因與怎麼查，見[出問題時](../integration/byo-prometheus-integration.md#出問題時customrecipediskinert-告警)。
+- **`CustomRecipeDiskInert`** 在 15 分鐘後觸發並送給租戶。常見原因與怎麼查，見[出問題時](../integration/infrastructure-and-endpoint-alerts.md#收到-customrecipediskinert-時)。
 - CI 另以 `check_scrape_reachability.py` 確認規則用到的每個指標，都有 repo 裡的抓取設定收進來。
 
 ## 11. SLO burn-rate recipe

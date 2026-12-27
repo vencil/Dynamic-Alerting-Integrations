@@ -18,7 +18,7 @@ Connect the platform to the environment you already have. Pick the row that matc
 
 | Your situation | Read |
 |---|---|
-| You run Prometheus and Alertmanager yourself | [BYO Prometheus](byo-prometheus-integration.en.md), then [Connect your own Alertmanager](byo-alertmanager-integration.en.md) |
+| You run Prometheus and Alertmanager yourself | [Connect your own Prometheus](byo-prometheus-integration.en.md), then [Connect your own Alertmanager](byo-alertmanager-integration.en.md) |
 | You use the Prometheus Operator (kube-prometheus-stack) | [Prometheus Operator integration](prometheus-operator-integration.en.md) |
 | You use VictoriaMetrics | [VictoriaMetrics integration](victoriametrics-integration.en.md) |
 | You have several clusters | [Federation](federation-integration.en.md) |
@@ -28,6 +28,7 @@ Connect the platform to the environment you already have. Pick the row that matc
 | What you want to do | Read |
 |---|---|
 | Keep config in Git and deploy with Argo CD or Flux | [GitOps deployment](gitops-deployment.en.md); with the Prometheus Operator, see [this section](prometheus-operator-integration.en.md#deploy-with-argo-cd-or-flux) for rules and routes |
+| Alert on full disks, unusual disk I/O or unreachable URLs | [Disk and endpoint alerts](infrastructure-and-endpoint-alerts.en.md) |
 | Set who gets alerts and where credentials go | [Notification routing](notification-routing.en.md) |
 | Decide how much resource threshold-exporter needs | [Deployment sizing](deployment-sizing.en.md) |
 | Make sure someone knows when the alerting platform itself is down | [The platform's own alerts](alerting-plane-self-liveness.en.md) |

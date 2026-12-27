@@ -130,7 +130,7 @@ spec:
 
 ### 端點探測（選用）
 
-用 blackbox_exporter 探測租戶的網址時，每個租戶建一個 `Probe`。模組與門檻的設定見 [BYO Prometheus 的端點探測](byo-prometheus-integration.md#進階端點探測blackbox_exporter)。
+用 blackbox_exporter 探測租戶的網址時，每個租戶建一個 `Probe`。模組與門檻的設定見 [BYO Prometheus 的端點探測](infrastructure-and-endpoint-alerts.md#端點探測)。
 
 ```yaml
 apiVersion: monitoring.coreos.com/v1
