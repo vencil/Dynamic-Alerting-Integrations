@@ -50,7 +50,7 @@ parent: config-driven.md
 | | 告警 | 歷史紀錄 | 通知 | 什麼時候用 |
 |---|---|---|---|---|
 | 靜默 `_silent_mode` | 照響 | 有 | 不送 | 已經知道、不想再被通知，但想保留紀錄 |
-| 維護 `_state_maintenance` | 不響 | 沒有 | 不送 | 計畫性作業，這段時間的告警沒有意義 |
+| 維護 `_state_maintenance` | 大多不響，[少數照響](#維護告警不觸發) | 沒響的就沒有 | 只送照響的 | 計畫性作業，這段時間的告警大多沒有意義 |
 
 不改 YAML 也可以在 Portal 的租戶管理器開始與結束，見[租戶指南](../getting-started/for-tenants.md)。
 

@@ -88,7 +88,7 @@ graph LR
 
 - **還沒有公開的客戶案例**。規模與效能數字都來自合成資料的量測，導入前請用自己的資料驗證。
 - **已發布的 v2.9.0 還不夠用**：目前的部署方式需要比它新的映像與 chart，下一版發布前要請工程師從原始碼建置。見 [GitOps 部署](../integration/gitops-deployment.md)與[管理介面安裝前要知道](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.md)。 <!-- image-caveat: v2.9.0 -->
-- **供應鏈證明還沒涵蓋全部元件**：檢查與遷移工具 da-tools 的發布檔附簽章與軟體物料清單（SBOM），[可以自行驗證](../migration-toolkit-installation.md)；threshold-exporter、tenant-api 與 da-portal 的映像目前沒有簽章。
+- **供應鏈證明還沒涵蓋全部元件**：檢查與遷移工具 da-tools 的發布檔附簽章與軟體物料清單（SBOM），[可以自行驗證](../migration-toolkit-installation.md)；threshold-exporter、tenant-api 與 da-portal 的映像目前沒有簽章。 <!-- image-caveat: v2.9.0 -->
 
 設計上的取捨都有[決策紀錄](../adr/README.md)，各版變更見 [CHANGELOG](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/CHANGELOG.md)。
 

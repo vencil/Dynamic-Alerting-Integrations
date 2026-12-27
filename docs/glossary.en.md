@@ -106,7 +106,7 @@ Terms you will meet in the documentation, in alphabetical order. To search or fi
 ## M
 
 **Maintenance Mode**
-:   For planned maintenance (`_state_maintenance`): alerts do not fire at all and leave no record. `expires` ends it automatically. To keep the record and hold back only the notifications, use silent mode.
+:   For planned maintenance (`_state_maintenance`): most alerts do not fire and leave no record; a few, such as a whole cluster being down, still fire and notify. `expires` ends it automatically. To keep the record and hold back only the notifications, use silent mode.
 
 **Migration Toolkit**
 :   The commands that move existing Prometheus alerts onto the platform: `migrate`, `validate`, `cutover` and others. See [Migration Toolkit Installation](migration-toolkit-installation.en.md).
@@ -193,7 +193,7 @@ Terms you will meet in the documentation, in alphabetical order. To search or fi
 :   Three ways to write a threshold: **a number** uses your value; **leaving it out** uses the platform default; **`"disable"`** turns that alert off. For an item with no platform default, leaving it out means no alert. Not the same thing as the Three-State Operational Model. See [how configuration works](design/config-driven.en.md#three-ways-to-write-a-value).
 
 **Three-State Operational Model**
-:   The three states a tenant can be in: normal, silent (alerts fire, no notification) and maintenance (alerts do not fire). See [silence or maintenance](design/tenant-reserved-keys.en.md#silence-or-maintenance).
+:   The three states a tenant can be in: normal, silent (alerts fire, no notification) and maintenance (most alerts do not fire). See [silence or maintenance](design/tenant-reserved-keys.en.md#silence-or-maintenance).
 
 **Threshold**
 :   The number that triggers an alert, such as 80 connections. Each tenant sets its own as a `key: value` line in YAML.

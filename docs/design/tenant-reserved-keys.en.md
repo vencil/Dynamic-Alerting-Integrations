@@ -50,7 +50,7 @@ A `_` key that is not listed has no effect, and the checks refuse it. None of th
 | | Alert | History | Notification | When to use |
 |---|---|---|---|---|
 | Silence `_silent_mode` | fires | kept | not sent | You already know and do not want more messages, but want the record |
-| Maintenance `_state_maintenance` | does not fire | none | not sent | Planned work, when alerts mean nothing |
+| Maintenance `_state_maintenance` | most do not fire, [a few still do](#maintenance-alerts-do-not-fire) | none for those that do not fire | sent only for those that fire | Planned work, when most alerts mean nothing |
 
 You can also start and end both in the Portal's tenant manager without editing YAML; see the [tenant guide](../getting-started/for-tenants.en.md).
 

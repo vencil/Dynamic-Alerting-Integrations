@@ -88,7 +88,7 @@ Also weigh these:
 
 - **There is no public customer case yet.** The scale and performance numbers come from synthetic data; verify with your own data before adopting.
 - **The published v2.9.0 is not enough**: the current way to deploy needs newer images and charts, so until the next release an engineer has to build from source. See [GitOps deployment](../integration/gitops-deployment.en.md) and [the management UI's chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.en.md). <!-- image-caveat: v2.9.0 -->
-- **Supply-chain proof does not cover every component yet**: the release files of da-tools, the checking and migration toolkit, come with signatures and a software bill of materials (SBOM), which you can [verify yourself](../migration-toolkit-installation.en.md); the threshold-exporter, tenant-api and da-portal images are not signed today.
+- **Supply-chain proof does not cover every component yet**: the release files of da-tools, the checking and migration toolkit, come with signatures and a software bill of materials (SBOM), which you can [verify yourself](../migration-toolkit-installation.en.md); the threshold-exporter, tenant-api and da-portal images are not signed today. <!-- image-caveat: v2.9.0 -->
 
 Every design trade-off has a [decision record](../adr/README.en.md); changes per version are in the [CHANGELOG](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/CHANGELOG.md).
 
