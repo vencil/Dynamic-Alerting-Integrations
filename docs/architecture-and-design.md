@@ -92,7 +92,7 @@ graph LR
 | 預設值逐層繼承 | 平台、領域、區域各寫各的預設，租戶只寫例外 | [繼承與合併規格](design/conf-d-inheritance.md) |
 | 每個閾值有三種狀態 | 自訂、用預設、關掉，都是改一行 | [值的三種寫法](design/config-driven.md#值的三種寫法) |
 | 依時段換閾值 | 夜間批次等時段可以放寬 | [依時段的閾值](design/thresholds.md#依時段) |
-| 靜默與維護模式 | 計畫性作業時少收通知，嚴重故障仍會通知；可設到期自動恢復 | [靜默還是維護](design/tenant-reserved-keys.md#靜默還是維護) |
+| 靜默與維護模式 | 作業期間少收通知，可設到期自動恢復；維護模式不會停掉每一條告警 | [靜默還是維護](design/tenant-reserved-keys.md#靜默還是維護) |
 | 嚴重告警壓過警告 | 同一件事只通知最嚴重的那則，紀錄仍都留著 | [ADR-103](adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md) |
 | 通知對象也寫在設定裡 | 租戶自己決定送到哪；平台可以強制加送一份 | [通知路由](integration/notification-routing.md) |
 | 自訂告警用範本 | 租戶選範本、填參數就有告警，不必寫 PromQL | [自訂告警規格](design/custom-alerts.md) |
