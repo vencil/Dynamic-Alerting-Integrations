@@ -34,9 +34,12 @@ function shellWord(value) {
   return /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
-// The words of a field that takes several values, separated by spaces.
+// The words of a field that takes several values, separated by spaces; quotes
+// keep a value with spaces together, as in a shell ('site=New York').
 function shellWords(value) {
-  return value.trim().split(/\s+/).filter(Boolean).map(shellWord);
+  return (value.match(/(?:'[^']*'|"[^"]*"|\S)+/g) || [])
+    .map(word => word.replace(/'([^']*)'|"([^"]*)"/g, (_, single, double) => single ?? double))
+    .map(shellWord);
 }
 
 /* setFlagValue - the flags after `name` is set to `value`. Of a group the tool

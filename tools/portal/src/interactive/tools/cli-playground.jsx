@@ -26,7 +26,7 @@ const HEADING = 'text-sm font-semibold text-[color:var(--da-color-fg)]';
 
 // What a field takes beyond one value, said once next to its help text.
 function fieldNote(field) {
-  if (field.list || field.repeat) return t('可填多個，用空白分開。', 'Takes several values, separated by spaces.');
+  if (field.list || field.repeat) return t('可填多個，用空白分開；值本身有空白就加引號。', 'Takes several values, separated by spaces; quote a value that has a space in it.');
   if (field.oneOf) return t('同組選項只能用一個。', 'Only one option of this group can be used.');
   return '';
 }

@@ -10,6 +10,7 @@ import argparse
 import json
 import re
 import shutil
+import subprocess
 import sys
 
 import pytest
@@ -184,6 +185,7 @@ def test_every_command_is_listed_with_both_languages():
 
 
 def test_a_tool_that_cannot_be_loaded_is_refused(monkeypatch):
-    monkeypatch.setattr(cat.sys, "executable", shutil.which("false"))
+    monkeypatch.setattr(cat.subprocess, "run", lambda argv, **_kw: subprocess.CompletedProcess(
+        argv, 1, stdout=b"", stderr=b"boom\n"))
     with pytest.raises(cat.CatalogError, match="failed"):
         cat._capture_in_child("zh")

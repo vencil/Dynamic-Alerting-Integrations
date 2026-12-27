@@ -109,6 +109,11 @@ describe('buildCommand', () => {
     expect(demo({ name: '--rule-files', list: true }, ' a.yaml  b.yaml ')).toBe('da-tools demo --rule-files a.yaml b.yaml');
     expect(demo({ name: '--tenant', repeat: true }, 'db-a db-b')).toBe('da-tools demo --tenant db-a --tenant db-b');
     expect(demo({ name: 'metrics', list: true }, 'm1 m2', 'args')).toBe('da-tools demo m1 m2');
+    // Quotes keep a value with a space together.
+    expect(demo({ name: '--label', repeat: true }, `'site=New York' env="a b" x=1`))
+      .toBe(`da-tools demo --label 'site=New York' --label 'env=a b' --label x=1`);
+    expect(demo({ name: '--rule-files', list: true }, "'my rules/a.yaml' it's"))
+      .toBe(`da-tools demo --rule-files 'my rules/a.yaml' 'it'\\''s'`);
   });
 
   it('quotes what the shell would read differently', () => {
