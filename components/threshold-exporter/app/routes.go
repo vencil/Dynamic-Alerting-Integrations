@@ -36,6 +36,9 @@ type route struct {
 	// pattern is the ServeMux pattern: "GET /path", or a bare path for a
 	// route that answers every method (the probes and the scrape).
 	pattern string
+	// doc says what the route answers, for the operator who calls it.
+	// REFERENCE.md is generated from it (reference_doc_test.go).
+	doc string
 	// query is the parameters the route takes; nil exactly when queryIgnored.
 	query *strictquery.Spec
 	// queryIgnored: the route reads no query and judges none.
@@ -57,13 +60,23 @@ var noQuery = strictquery.Declare()
 // routes is the table.
 func routes(manager *ConfigManager, collector *ThresholdCollector) []route {
 	return []route{
-		{pattern: "/metrics", queryIgnored: true, serve: takesNoQuery(collector.MetricsHandler())},
-		{pattern: "/health", queryIgnored: true, serve: takesNoQuery(http.HandlerFunc(healthHandler))},
-		{pattern: "/ready", queryIgnored: true, serve: takesNoQuery(readyHandler(manager))},
-		{pattern: "GET /api/v1/config", query: &configViewQuery, serve: configViewHandler(manager)},
+		{pattern: "/metrics",
+			doc:          "Prometheus scrape. When the families cannot be gathered (two keys that produce the same series, for example) the whole scrape is a 500, so `up` drops to 0 and ThresholdExporterDown fires; the log line starting `error gathering metrics:` names the cause.",
+			queryIgnored: true, serve: takesNoQuery(collector.MetricsHandler())},
+		{pattern: "/health",
+			doc:          "Liveness probe: 200 as soon as the process serves HTTP, whatever the config.",
+			queryIgnored: true, serve: takesNoQuery(http.HandlerFunc(healthHandler))},
+		{pattern: "/ready",
+			doc:          "Readiness probe: 200 once a config is loaded, 503 before.",
+			queryIgnored: true, serve: takesNoQuery(readyHandler(manager))},
+		{pattern: "GET /api/v1/config",
+			doc:   "The resolved config and the tenant list as text, for debugging. `at` (RFC 3339) resolves time windows and expiries at that instant instead of now.",
+			query: &configViewQuery, serve: configViewHandler(manager)},
 		// Ephemeral simulate primitive. Stateless — no shared writer to
 		// manager, no disk IO; safe to colocate with the read-only API.
-		{pattern: "POST /api/v1/tenants/simulate", query: &noQuery, takesBody: true, serve: takesNoQuery(simulateHandler())},
+		{pattern: "POST /api/v1/tenants/simulate",
+			doc:   "Merge preview: a JSON body with `tenant_id`, `tenant_yaml` and `defaults_chain_yaml` (root first), the YAML in base64, answers the merged config, its `merged_hash` and the inheritance chain. Nothing is written and the served config does not change. Only those files are read: a profile defined in `_profiles.yaml` and the `tenants:` entries of root platform files are not applied. A tenant file or root `_defaults.yaml` the exporter would skip on load is a 400 whose `error` names it, before the 404 for a `tenant_id` the file does not declare. A YAML syntax error in a `_defaults.yaml` below the root is also a 400, although the exporter only drops that level when it loads. The body is strict JSON: a repeated, unknown or differently cased key, trailing data and bytes that are not UTF-8 are a 400.",
+			query: &noQuery, takesBody: true, serve: takesNoQuery(simulateHandler())},
 	}
 }
 

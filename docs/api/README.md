@@ -28,7 +28,7 @@ Threshold Exporter 是 Multi-Tenant Dynamic Alerting 平台的核心元件，負
 
 ## API Overview
 
-端點清單只列在一處：[threshold-exporter README §3.1 Endpoints](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#31-endpoints)。那張表有測試比對原始碼（`ops_readme_parity_test.go`），這裡不再複製；以下各節是 GET 端點的細節。
+端點清單見由程式產生的[threshold-exporter 參考：HTTP 端點](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/REFERENCE.md#http-端點)，這裡不再複製；以下各節是 GET 端點的細節。
 
 ---
 
@@ -51,7 +51,7 @@ curl -s http://localhost:8080/metrics | head -50
 
 ### 指標清單
 
-每個 metric 的名稱、型別與 label 只列在一處：[threshold-exporter README §3.3 Metrics](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#33-metrics)。那張表有測試逐條比對原始碼（`metrics_readme_parity_test.go`），這裡不再複製。
+每個 metric 的名稱、型別、label 與說明見由程式產生的[threshold-exporter 參考：指標](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/REFERENCE.md#指標)，這裡不再複製。
 
 要看自己環境實際輸出什麼，直接抓：
 

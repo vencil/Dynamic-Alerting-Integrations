@@ -11,7 +11,7 @@ lang: zh
 
 > **v2.9.0** | 適用對象：DBA、資料庫管理員、領域專家
 >
-> 相關文件：[Rule Packs](../rule-packs/README.md) · [Rule Pack 設計](../design/rule-packs.md) · [Custom Rule Governance](../custom-rule-governance.md) · [告警設計入門](../alerting-design-fundamentals.md) · [Architecture](../architecture-and-design.md) §2.4 · [threshold-exporter 配置 / recipe 參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#4-配置參考)
+> 相關文件：[Rule Packs](../rule-packs/README.md) · [Rule Pack 設計](../design/rule-packs.md) · [Custom Rule Governance](../custom-rule-governance.md) · [告警設計入門](../alerting-design-fundamentals.md) · [Architecture](../architecture-and-design.md) §2.4 · [threshold-exporter 配置 / recipe 參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#寫設定)
 
 > 💡 **建議第一步：[`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md) 看告警真的 fire。** Mode 0 核心雙星起 Tenant Manager → 完整 stack 看 Rule Pack 把合成指標判成 critical 紅燈，是理解「閾值 → 告警」鏈最快的方式。
 
@@ -114,7 +114,7 @@ tenants:
 
 - 省略不寫的 key 會套用上層 `_defaults.yaml` 的 `defaults:` 值，沒寫的就用讀取端內建的平台值。⚠️ 沒有平台值的 key（哪些見 `da-tools validate-config` 的 `platform_defaults` 列），省略就是沒有值、不產生 series。
 - 排程式閾值的時間窗一律是 UTC 的 `HH:MM-HH:MM`，可以跨午夜，多個窗口時第一個符合的生效。
-- 維度閾值（例如 `"redis_connected_clients{instance='redis-orders:6379'}": "500:critical"`）與完整語法見 [threshold-exporter 配置參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#4-配置參考) §4.4。
+- 維度閾值（例如 `"redis_connected_clients{instance='redis-orders:6379'}": "500:critical"`）與完整語法見 [threshold-exporter 配置參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#閾值的寫法)。
 - 每個 Rule Pack 的檔頭列出它讀取的閾值 key 與建議起點。平台預設值內建在讀取端，取自 threshold registry；改平台預設值要改 `rule-packs/threshold-registry.yaml`，再跑 `check_threshold_registry.py --regen`。
 
 > 💡 **互動工具** — 想看各 Rule Pack 的規模並跳到它的告警參考？用 [Rule Pack Details](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/rule-pack-detail.jsx)。比較各 Rule Pack 的指標覆蓋？用 [Rule Pack Matrix](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/rule-pack-matrix.jsx)。從 p50/p90/p99 推算建議閾值？用 [Threshold Calculator](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/threshold-calculator.jsx)。
@@ -226,7 +226,7 @@ lint 的對象是 Prometheus 規則檔，不是租戶配置（租戶配置用上
 | Tier 2 — Pre-packaged Scenarios | Domain Expert（DBA） | Rule Pack 裡預先定義的複合場景，租戶只決定啟用與閾值 |
 | Tier 3 — True Custom | Tenant 提出，經 Change Request | 獨立 rule group 的自訂規則，須通過 lint 並帶 `owner` 與 `expiry` |
 
-各層的准入條件與收編流程見 [Custom Rule Governance](../custom-rule-governance.md) §2。租戶不寫 PromQL 也能宣告自己的告警：用 `_custom_alerts` 的 recipe（見 [threshold-exporter 配置參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#4-配置參考) §4.5）。
+各層的准入條件與收編流程見 [Custom Rule Governance](../custom-rule-governance.md) §2。租戶不寫 PromQL 也能宣告自己的告警：用 `_custom_alerts` 的 recipe（見 [threshold-exporter 配置參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#自訂告警-_custom_alerts)）。
 
 ### Policy-as-Code (v2.1.0)
 

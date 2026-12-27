@@ -28,7 +28,7 @@ A test checks this table against the source (`service_spec_readme_parity_test.go
 
 ## API Overview
 
-Endpoints are listed in one place: [threshold-exporter README §3.1 Endpoints](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#31-endpoints). A test checks that table against the source (`ops_readme_parity_test.go`), so it is not copied here; the sections below give the details of the GET endpoints.
+The endpoints are listed in the [threshold-exporter reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/REFERENCE.md#http-端點), which is generated from the source, so the list is not copied here; the sections below give the details of the GET endpoints.
 
 ---
 
@@ -51,7 +51,7 @@ curl -s http://localhost:8080/metrics | head -50
 
 ### Metric List
 
-Each metric's name, type and labels are listed in one place: [threshold-exporter README §3.3 Metrics](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#33-metrics). A test checks that table against the source row by row (`metrics_readme_parity_test.go`), so it is not copied here.
+Each metric's name, type, labels and meaning are in the [threshold-exporter reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/REFERENCE.md#指標), which is generated from the source, so the list is not copied here.
 
 To see what your own deployment serves, fetch it:
 

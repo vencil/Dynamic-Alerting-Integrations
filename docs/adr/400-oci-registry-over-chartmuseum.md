@@ -116,4 +116,4 @@ helm upgrade --install threshold-exporter \
 ## 相關
 
 - [Helm 官方文件：Registries（OCI 支援）](https://helm.sh/docs/topics/registries/)
-- [threshold-exporter README §6 部署](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#6-部署) — 以 OCI chart 安裝的完整指令
+- [threshold-exporter README「部署」](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#部署) — 以 OCI chart 安裝的完整指令

@@ -48,3 +48,7 @@ error-contract: ## 從 tenant-api 的 internal/errcode 與錯誤種類表生成 
 .PHONY: error-contract-check
 error-contract-check: ## 驗證 committed tenant-api-errors.json 與 swagger ErrorResponse 的 Extra 欄位與 internal/errcode、錯誤種類表同步（#3202、#3272 drift gate）
 	@pre-commit run error-contract-check --all-files
+
+.PHONY: exporter-reference
+exporter-reference: ## 從 exporter 的路由、旗標、指標 HELP 重新產生 components/threshold-exporter/REFERENCE.md（同步由 Go 測試檢查）
+	@cd components/threshold-exporter/app && UPDATE_GOLDEN=1 go test -count=1 -run '^TestReferenceDocIsGenerated$$' .

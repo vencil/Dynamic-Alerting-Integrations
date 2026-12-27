@@ -11,7 +11,7 @@ lang: en
 
 > **v2.9.0** | Audience: DBAs, Database Administrators, Domain Experts
 >
-> Related docs: [Rule Packs](../rule-packs/README.md) · [Rule Pack Design](../design/rule-packs.en.md) · [Custom Rule Governance](../custom-rule-governance.en.md) · [Alert Design Fundamentals](../alerting-design-fundamentals.en.md) · [Architecture](../architecture-and-design.en.md) §2.4 · [threshold-exporter config / recipe reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#4-配置參考)
+> Related docs: [Rule Packs](../rule-packs/README.md) · [Rule Pack Design](../design/rule-packs.en.md) · [Custom Rule Governance](../custom-rule-governance.en.md) · [Alert Design Fundamentals](../alerting-design-fundamentals.en.md) · [Architecture](../architecture-and-design.en.md) §2.4 · [threshold-exporter config / recipe reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#寫設定)
 
 > 💡 **Recommended first step: [`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md) to watch an alert actually fire.** Start the Mode 0 core twins, then the full stack to see a Rule Pack turn a synthetic metric into a critical red light — the fastest way to grasp the threshold → alert chain.
 
@@ -114,7 +114,7 @@ tenants:
 
 - A key you leave out takes its value from `defaults:` in an upper `_defaults.yaml`, or else the platform's value built into the readers. ⚠️ Keys with no platform value (listed in the `platform_defaults` row of `da-tools validate-config`): leaving them out means no value and no series.
 - Scheduled-threshold windows are always UTC `HH:MM-HH:MM`, may cross midnight, and with several windows the first match wins.
-- Dimensional thresholds (for example `"redis_connected_clients{instance='redis-orders:6379'}": "500:critical"`) and the full syntax are in the [threshold-exporter config reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#4-配置參考) §4.4.
+- Dimensional thresholds (for example `"redis_connected_clients{instance='redis-orders:6379'}": "500:critical"`) and the full syntax are in the [threshold-exporter config reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#閾值的寫法).
 - Each Rule Pack's file header lists the threshold keys it reads and suggested starting values. The platform defaults are built into the readers from the threshold registry; to change a platform default, edit `rule-packs/threshold-registry.yaml` and run `check_threshold_registry.py --regen`.
 
 > 💡 **Interactive Tools** — Want each Rule Pack's size and a link to its alert reference? Use [Rule Pack Details](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/rule-pack-detail.jsx). Compare metrics across all Rule Packs? Try [Rule Pack Matrix](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/rule-pack-matrix.jsx). Calculate recommended thresholds from p50/p90/p99? Use [Threshold Calculator](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/threshold-calculator.jsx).
@@ -226,7 +226,7 @@ A naming-convention check is not implemented yet, and the policy file has no suc
 | Tier 2 — Pre-packaged Scenarios | Domain Expert (DBA) | Composite scenarios predefined in the Rule Pack; tenants only decide enablement and thresholds |
 | Tier 3 — True Custom | Requested by the tenant, via Change Request | Custom rules in an isolated rule group; must pass lint and carry `owner` and `expiry` |
 
-Admission criteria and the assimilation cycle for each tier are in [Custom Rule Governance](../custom-rule-governance.en.md) §2. Tenants can also declare their own alerts without writing PromQL, through `_custom_alerts` recipes (see the [threshold-exporter config reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#4-配置參考) §4.5).
+Admission criteria and the assimilation cycle for each tier are in [Custom Rule Governance](../custom-rule-governance.en.md) §2. Tenants can also declare their own alerts without writing PromQL, through `_custom_alerts` recipes (see the [threshold-exporter config reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#自訂告警-_custom_alerts)).
 
 ### Policy-as-Code (v2.1.0)
 

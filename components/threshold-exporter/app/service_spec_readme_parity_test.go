@@ -22,8 +22,8 @@ package main
 // type and every parameter it names must match the Content-Type (promhttp
 // appends charset and escaping, which the docs may leave out).
 //
-// NOT COVERED: the prose around the table; the LISTEN_ADDR override (README
-// §3.2 has it). The rest of the openapi file: openapi_spec_parity_test.go.
+// NOT COVERED: the prose around the table; the LISTEN_ADDR override
+// (REFERENCE.md has it). The rest of the openapi file: openapi_spec_parity_test.go.
 
 import (
 	"fmt"

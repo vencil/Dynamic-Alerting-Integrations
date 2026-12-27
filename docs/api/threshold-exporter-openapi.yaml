@@ -3,7 +3,7 @@
 # checked against the running handlers by
 # components/threshold-exporter/app/openapi_spec_parity_test.go, and a field
 # that test does not check (an example, a metric list) fails it — prose lives
-# in README.md next to this file and in components/threshold-exporter/README.md.
+# in README.md next to this file and in components/threshold-exporter/REFERENCE.md.
 openapi: 3.0.0
 info:
   title: Threshold Exporter API
@@ -11,8 +11,8 @@ info:
   version: v1
   description: |
     Read-only endpoints of threshold-exporter. Metric names, types and labels:
-    components/threshold-exporter/README.md §3.3. POST /api/v1/tenants/simulate
-    is not described here; its contract is in that README's §3.1 endpoint table.
+    components/threshold-exporter/REFERENCE.md. POST /api/v1/tenants/simulate is
+    not described here; its contract is in that file's endpoint table.
 
 paths:
   /metrics:

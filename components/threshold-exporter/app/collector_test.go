@@ -70,7 +70,7 @@ func TestCollector_Collect_CustomLabels(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP user_threshold User-defined alerting threshold (config-driven, three-state: custom/default/disable; declared keys have no default: custom or silent)
+		# HELP user_threshold A threshold this exporter serves: the value the alert rules compare a tenant's metric with. Labels: tenant, component, metric and severity, plus one per dimension the key names (label=~ is served as <label>_re); component is custom for a tenant's own custom alerts. The tenant's value wins, else the inherited default is served; a key set to disable has no series, and neither has a key the platform gives no value until the tenant writes one.
 		# TYPE user_threshold gauge
 		user_threshold{component="mysql",env="prod",metric="connections",severity="warning",tenant="db-a"} 100
 	`
@@ -130,7 +130,7 @@ da_config_event{event="threshold_expired",metric_key="mysql_connections",reason=
 	// And the VALUE fail-safes to the platform default (80), NOT the expired
 	// override (2000) — proven at the collector level, not just resolve.
 	expectedThreshold := `
-# HELP user_threshold User-defined alerting threshold (config-driven, three-state: custom/default/disable; declared keys have no default: custom or silent)
+# HELP user_threshold A threshold this exporter serves: the value the alert rules compare a tenant's metric with. Labels: tenant, component, metric and severity, plus one per dimension the key names (label=~ is served as <label>_re); component is custom for a tenant's own custom alerts. The tenant's value wins, else the inherited default is served; a key set to disable has no series, and neither has a key the platform gives no value until the tenant writes one.
 # TYPE user_threshold gauge
 user_threshold{component="mysql",metric="connections",severity="warning",tenant="db-a"} 80
 `
@@ -571,7 +571,7 @@ func TestCollector_RegexLabelOutput(t *testing.T) {
 
 	// Verify the _re suffix label is present in output
 	expected := `
-		# HELP user_threshold User-defined alerting threshold (config-driven, three-state: custom/default/disable; declared keys have no default: custom or silent)
+		# HELP user_threshold A threshold this exporter serves: the value the alert rules compare a tenant's metric with. Labels: tenant, component, metric and severity, plus one per dimension the key names (label=~ is served as <label>_re); component is custom for a tenant's own custom alerts. The tenant's value wins, else the inherited default is served; a key set to disable has no series, and neither has a key the platform gives no value until the tenant writes one.
 		# TYPE user_threshold gauge
 		user_threshold{component="oracle",metric="tablespace",severity="warning",tablespace_re="SYS.*",tenant="db-a"} 95
 	`
@@ -604,7 +604,7 @@ func TestCollector_MixedExactAndRegexLabels(t *testing.T) {
 
 	// Verify specific label values via full comparison
 	expected := `
-		# HELP user_threshold User-defined alerting threshold (config-driven, three-state: custom/default/disable; declared keys have no default: custom or silent)
+		# HELP user_threshold A threshold this exporter serves: the value the alert rules compare a tenant's metric with. Labels: tenant, component, metric and severity, plus one per dimension the key names (label=~ is served as <label>_re); component is custom for a tenant's own custom alerts. The tenant's value wins, else the inherited default is served; a key set to disable has no series, and neither has a key the platform gives no value until the tenant writes one.
 		# TYPE user_threshold gauge
 		user_threshold{component="oracle",env="prod",metric="ts",severity="warning",tablespace_re="TEMP.*",tenant="db-a"} 200
 	`
@@ -633,7 +633,7 @@ func TestCollector_SilentMode_Warning(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP user_silent_mode Silent mode flag (1=active). Alerts fire (TSDB records) but notifications suppressed via Alertmanager inhibit.
+		# HELP user_silent_mode Always 1 while the tenant's silent mode is active, one series per silenced target_severity. The alerts still fire and are recorded; only their notifications are suppressed, by Alertmanager inhibit rules.
 		# TYPE user_silent_mode gauge
 		user_silent_mode{target_severity="warning",tenant="db-a"} 1
 	`
@@ -701,7 +701,7 @@ func TestCollector_SilentMode_NoLeakToThreshold(t *testing.T) {
 	// _silent_mode should NOT appear as a user_threshold metric;
 	// only the default mysql_connections should appear
 	expected := `
-		# HELP user_threshold User-defined alerting threshold (config-driven, three-state: custom/default/disable; declared keys have no default: custom or silent)
+		# HELP user_threshold A threshold this exporter serves: the value the alert rules compare a tenant's metric with. Labels: tenant, component, metric and severity, plus one per dimension the key names (label=~ is served as <label>_re); component is custom for a tenant's own custom alerts. The tenant's value wins, else the inherited default is served; a key set to disable has no series, and neither has a key the platform gives no value until the tenant writes one.
 		# TYPE user_threshold gauge
 		user_threshold{component="mysql",metric="connections",severity="warning",tenant="db-a"} 80
 	`
@@ -725,7 +725,7 @@ func TestCollector_SeverityDedup(t *testing.T) {
 
 	// Default: severity dedup is enabled
 	expected := `
-		# HELP user_severity_dedup Severity dedup flag (1=enabled). Warning notifications suppressed when critical fires for same metric_group.
+		# HELP user_severity_dedup Always 1 for a tenant with severity dedup on: while a critical alert fires, the warning notifications of the same metric_group are suppressed. A tenant that disables it has no series. The generated Alertmanager inhibit rules do the suppressing and do not read this series.
 		# TYPE user_severity_dedup gauge
 		user_severity_dedup{mode="enable",tenant="db-a"} 1
 	`
@@ -750,7 +750,7 @@ func TestCollector_TenantMetadataInfo(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP tenant_metadata_info Tenant metadata labels (info metric, always 1). Unconditional output for alert annotation queries.
+		# HELP tenant_metadata_info The tenant's _metadata as labels. Info metric, always 1; alert annotations query it for the runbook, the owner and the tier.
 		# TYPE tenant_metadata_info gauge
 		tenant_metadata_info{owner="dba-team",runbook_url="https://wiki.example.com/db-a",tenant="db-a",tier="gold"} 1
 	`
@@ -773,7 +773,7 @@ func TestCollector_TenantMetadataInfo_NoMetadata(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP tenant_metadata_info Tenant metadata labels (info metric, always 1). Unconditional output for alert annotation queries.
+		# HELP tenant_metadata_info The tenant's _metadata as labels. Info metric, always 1; alert annotations query it for the runbook, the owner and the tier.
 		# TYPE tenant_metadata_info gauge
 		tenant_metadata_info{owner="",runbook_url="",tenant="db-a",tier=""} 1
 	`
@@ -904,7 +904,7 @@ func TestCollector_StateFilter(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP user_state_filter State-based monitoring filter flag (1=enabled, absent=disabled). Scenario C: state/string matching.
+		# HELP user_state_filter Always 1 while a state filter (alerts on a state such as CrashLoopBackOff rather than on a number) is on for the tenant; no series while it is off.
 		# TYPE user_state_filter gauge
 		user_state_filter{filter="container_crashloop",severity="critical",tenant="db-a"} 1
 	`
@@ -933,7 +933,7 @@ func TestCollector_ConfigInfo_Configmap(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP threshold_exporter_config_info Config source metadata (info metric, always 1). Labels identify deployment mode and git revision.
+		# HELP threshold_exporter_config_info Where the configuration comes from. Info metric, always 1. config_source is git-sync (a .git-revision file lies beside the config, and git_commit is its content), operator (OPERATOR_CRD_SOURCE is set) or configmap; git_commit is empty for the last two.
 		# TYPE threshold_exporter_config_info gauge
 		threshold_exporter_config_info{config_source="configmap",git_commit=""} 1
 	`
@@ -958,7 +958,7 @@ func TestCollector_ConfigInfo_GitSync(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP threshold_exporter_config_info Config source metadata (info metric, always 1). Labels identify deployment mode and git revision.
+		# HELP threshold_exporter_config_info Where the configuration comes from. Info metric, always 1. config_source is git-sync (a .git-revision file lies beside the config, and git_commit is its content), operator (OPERATOR_CRD_SOURCE is set) or configmap; git_commit is empty for the last two.
 		# TYPE threshold_exporter_config_info gauge
 		threshold_exporter_config_info{config_source="git-sync",git_commit="abc123def456"} 1
 	`
@@ -983,7 +983,7 @@ func TestCollector_ConfigInfo_Operator(t *testing.T) {
 	collector := NewThresholdCollector(manager)
 
 	expected := `
-		# HELP threshold_exporter_config_info Config source metadata (info metric, always 1). Labels identify deployment mode and git revision.
+		# HELP threshold_exporter_config_info Where the configuration comes from. Info metric, always 1. config_source is git-sync (a .git-revision file lies beside the config, and git_commit is its content), operator (OPERATOR_CRD_SOURCE is set) or configmap; git_commit is empty for the last two.
 		# TYPE threshold_exporter_config_info gauge
 		threshold_exporter_config_info{config_source="operator",git_commit=""} 1
 	`
