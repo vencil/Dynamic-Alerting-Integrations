@@ -1,0 +1,898 @@
+{
+  "_generated": "GENERATED from docs/glossary.md and docs/glossary.en.md by generate_portal_reference.py — DO NOT EDIT. Run `make portal-reference`.",
+  "categories": {
+    "core": {
+      "zh": "核心概念",
+      "en": "Core"
+    },
+    "config": {
+      "zh": "租戶設定",
+      "en": "Tenant config"
+    },
+    "rules": {
+      "zh": "告警規則",
+      "en": "Rules"
+    },
+    "routing": {
+      "zh": "通知與路由",
+      "en": "Routing"
+    },
+    "ops": {
+      "zh": "維運",
+      "en": "Operations"
+    },
+    "onboarding": {
+      "zh": "導入與遷移",
+      "en": "Onboarding"
+    },
+    "platform": {
+      "zh": "元件與工具",
+      "en": "Components"
+    },
+    "k8s": {
+      "zh": "Kubernetes",
+      "en": "Kubernetes"
+    }
+  },
+  "terms": [
+    {
+      "term": "Domain Expert",
+      "title": {
+        "zh": "Domain Expert（領域專家）",
+        "en": "Domain Expert"
+      },
+      "category": "core",
+      "related": [
+        "Platform Engineer",
+        "Tenant"
+      ],
+      "def": {
+        "zh": "熟悉某個資料庫或服務、決定該告警什麼的人。見 [領域專家指南](https://vencil.github.io/Dynamic-Alerting-Integrations/getting-started/for-domain-experts/)。",
+        "en": "The person who knows a database or service and decides what to alert on. See the [domain expert guide](https://vencil.github.io/Dynamic-Alerting-Integrations/en/getting-started/for-domain-experts/)."
+      }
+    },
+    {
+      "term": "Dynamic Alerting",
+      "title": {
+        "zh": "Dynamic Alerting",
+        "en": "Dynamic Alerting"
+      },
+      "category": "core",
+      "related": [
+        "Multi-Tenant"
+      ],
+      "tool": "platform-demo",
+      "def": {
+        "zh": "本平台的名稱：規則共用、閾值由各租戶用 YAML 設定的多租戶告警平台。",
+        "en": "The name of this platform: multi-tenant alerting where the rules are shared and each tenant sets thresholds in YAML."
+      }
+    },
+    {
+      "term": "Multi-Tenant",
+      "title": {
+        "zh": "Multi-Tenant（多租戶）",
+        "en": "Multi-Tenant"
+      },
+      "category": "core",
+      "related": [
+        "Tenant",
+        "Dynamic Alerting"
+      ],
+      "tool": "multi-tenant-comparison",
+      "def": {
+        "zh": "一套平台同時服務多個團隊，每個團隊有自己的閾值、通知對象與維護時段。",
+        "en": "One platform serves many teams, each with its own thresholds, notification targets and maintenance windows."
+      }
+    },
+    {
+      "term": "Platform Engineer",
+      "title": {
+        "zh": "Platform Engineer（平台工程師）",
+        "en": "Platform Engineer"
+      },
+      "category": "core",
+      "related": [
+        "Domain Expert",
+        "Tenant"
+      ],
+      "def": {
+        "zh": "為所有租戶部署並維運平台的人。見 [平台工程師指南](https://vencil.github.io/Dynamic-Alerting-Integrations/getting-started/for-platform-engineers/)。",
+        "en": "The person who deploys and runs the platform for every tenant. See the [platform engineer guide](https://vencil.github.io/Dynamic-Alerting-Integrations/en/getting-started/for-platform-engineers/)."
+      }
+    },
+    {
+      "term": "Rule Pack",
+      "title": {
+        "zh": "Rule Pack（規則包）",
+        "en": "Rule Pack"
+      },
+      "category": "core",
+      "related": [
+        "Recording Rule",
+        "Alert Rule",
+        "Projected Volume"
+      ],
+      "tool": "rule-pack-selector",
+      "def": {
+        "zh": "針對某種技術（例如 MariaDB、Redis）預先寫好的一組監控與告警規則。挑你需要的啟用，不必會寫 PromQL。完整清單見 [Rule Packs](https://vencil.github.io/Dynamic-Alerting-Integrations/rule-packs/)。",
+        "en": "A ready-made set of monitoring and alert rules for one technology, such as MariaDB or Redis. Enable the ones you need; no PromQL required. The full list is in [Rule Packs](https://vencil.github.io/Dynamic-Alerting-Integrations/rule-packs/)."
+      }
+    },
+    {
+      "term": "Tenant",
+      "title": {
+        "zh": "Tenant（租戶）",
+        "en": "Tenant"
+      },
+      "category": "core",
+      "related": [
+        "Threshold",
+        "Routing",
+        "Multi-Tenant"
+      ],
+      "tool": "tenant-manager",
+      "def": {
+        "zh": "平台上彼此獨立的一個監控對象，通常是一個團隊或一個 namespace，有自己的閾值、通知對象與維護時段。見 [租戶指南](https://vencil.github.io/Dynamic-Alerting-Integrations/getting-started/for-tenants/)。",
+        "en": "One independently monitored unit on the platform, usually a team or a namespace, with its own thresholds, notification targets and maintenance windows. See the [tenant guide](https://vencil.github.io/Dynamic-Alerting-Integrations/en/getting-started/for-tenants/)."
+      }
+    },
+    {
+      "term": "Threshold",
+      "title": {
+        "zh": "Threshold（閾值）",
+        "en": "Threshold"
+      },
+      "category": "core",
+      "related": [
+        "Tenant",
+        "Three-State Config Logic"
+      ],
+      "tool": "threshold-calculator",
+      "def": {
+        "zh": "觸發告警的數值界線，例如連線數 80。每個租戶在 YAML 裡用「鍵: 值」設定自己的。",
+        "en": "The number that triggers an alert, such as 80 connections. Each tenant sets its own as a `key: value` line in YAML."
+      }
+    },
+    {
+      "term": "Cardinality Guard",
+      "title": {
+        "zh": "Cardinality Guard（數量上限）",
+        "en": "Cardinality Guard"
+      },
+      "category": "config",
+      "related": [
+        "Threshold",
+        "threshold-exporter"
+      ],
+      "def": {
+        "zh": "每個租戶最多能送出幾條閾值序列：預設 500，由根目錄 `_defaults.yaml` 的 `max_metrics_per_tenant` 調整。超過的部分丟棄、記 ERROR，並觸發 `TenantMetricsOverLimit` 告警，避免一個租戶寫錯設定拖垮整個 Prometheus。",
+        "en": "How many threshold series one tenant may export: 500 by default, set by `max_metrics_per_tenant` in the root `_defaults.yaml`. Anything over the cap is dropped, an ERROR is logged and the `TenantMetricsOverLimit` alert fires, so one tenant's mistake cannot overload Prometheus."
+      }
+    },
+    {
+      "term": "Directory Scanner",
+      "title": {
+        "zh": "Directory Scanner",
+        "en": "Directory Scanner"
+      },
+      "category": "config",
+      "related": [
+        "threshold-exporter",
+        "Hot-Reload"
+      ],
+      "def": {
+        "zh": "threshold-exporter 讀設定的方式：掃描 `conf.d/` 目錄下的 YAML，所以每個租戶可以有自己的檔案。",
+        "en": "How threshold-exporter reads config: it scans the YAML files under `conf.d/`, so each tenant can have its own file."
+      }
+    },
+    {
+      "term": "Hot-Reload",
+      "title": {
+        "zh": "Hot-Reload（熱重載）",
+        "en": "Hot-Reload"
+      },
+      "category": "config",
+      "related": [
+        "threshold-exporter",
+        "Config Drift"
+      ],
+      "def": {
+        "zh": "改設定不必重啟。threshold-exporter 定時檢查設定檔，內容的 SHA-256 變了就重新載入。",
+        "en": "Config changes need no restart. threshold-exporter checks its config files on a timer and reloads when their SHA-256 hash changes."
+      }
+    },
+    {
+      "term": "N:1 Tenant Mapping",
+      "title": {
+        "zh": "N:1 Tenant Mapping（多對一租戶對應）",
+        "en": "N:1 Tenant Mapping"
+      },
+      "category": "config",
+      "related": [
+        "Tenant"
+      ],
+      "def": {
+        "zh": "把多個 Kubernetes namespace 算成同一個租戶。用 `da-tools scaffold --namespaces` 產生對應的 Prometheus relabel 設定。",
+        "en": "Counting several Kubernetes namespaces as one tenant. `da-tools scaffold --namespaces` generates the matching Prometheus relabel config."
+      }
+    },
+    {
+      "term": "Three-State Config Logic",
+      "title": {
+        "zh": "Three-State Config Logic（三態配置語意）",
+        "en": "Three-State Config Logic"
+      },
+      "category": "config",
+      "related": [
+        "Threshold"
+      ],
+      "tool": "schema-explorer",
+      "def": {
+        "zh": "一個閾值的三種寫法：**填數值**用你的值；**不寫**用平台預設；**寫 `\"disable\"`** 不要這條告警。平台沒有預設值的項目，不寫就等於沒有告警。和「三態運營模式」是兩回事。見 [Config-Driven 設計](https://vencil.github.io/Dynamic-Alerting-Integrations/design/config-driven/) §2.1。",
+        "en": "Three ways to write a threshold: **a number** uses your value; **leaving it out** uses the platform default; **`\"disable\"`** turns that alert off. For an item with no platform default, leaving it out means no alert. Not the same thing as the Three-State Operational Model. See [Config-Driven Design](https://vencil.github.io/Dynamic-Alerting-Integrations/en/design/config-driven/) §2.1."
+      }
+    },
+    {
+      "term": "Alert Rule",
+      "title": {
+        "zh": "Alert Rule（告警規則）",
+        "en": "Alert Rule"
+      },
+      "category": "rules",
+      "related": [
+        "Rule Pack",
+        "Recording Rule",
+        "Threshold"
+      ],
+      "def": {
+        "zh": "條件成立就觸發告警的 Prometheus 規則。Rule Pack 已經寫好，你只在租戶 YAML 填要比對的閾值；平台沒有的告警寫在 `_custom_alerts`。",
+        "en": "A Prometheus rule that fires when its condition holds. Rule Packs ship them ready-made; your tenant YAML only supplies the thresholds they compare against. Alerts the platform lacks go in `_custom_alerts`."
+      }
+    },
+    {
+      "term": "Custom Rule",
+      "title": {
+        "zh": "Custom Rule（自訂規則）",
+        "en": "Custom Rule"
+      },
+      "category": "rules",
+      "related": [
+        "Alert Rule",
+        "Rule Pack"
+      ],
+      "tool": "recipe-builder",
+      "def": {
+        "zh": "平台沒有、由租戶自己定義的告警。先用 `_custom_alerts` 填表式的寫法；真的需要自己寫 PromQL 時，照 [自訂規則治理](https://vencil.github.io/Dynamic-Alerting-Integrations/custom-rule-governance/) 的流程。",
+        "en": "An alert the platform lacks, defined by the tenant. Start with the fill-in-the-form `_custom_alerts`; when you really need your own PromQL, follow [custom rule governance](https://vencil.github.io/Dynamic-Alerting-Integrations/en/custom-rule-governance/)."
+      }
+    },
+    {
+      "term": "group_left",
+      "title": {
+        "zh": "group_left",
+        "en": "group_left"
+      },
+      "category": "rules",
+      "related": [
+        "Recording Rule",
+        "Threshold"
+      ],
+      "def": {
+        "zh": "PromQL 的比對運算子。平台用它把每個租戶的指標對上自己的閾值，所以一條規則就能服務所有租戶。",
+        "en": "A PromQL matching operator. The platform uses it to pair each tenant's metric with that tenant's own threshold, so one rule serves every tenant."
+      }
+    },
+    {
+      "term": "Recording Rule",
+      "title": {
+        "zh": "Recording Rule（錄製規則）",
+        "en": "Recording Rule"
+      },
+      "category": "rules",
+      "related": [
+        "Rule Pack",
+        "Alert Rule"
+      ],
+      "def": {
+        "zh": "Prometheus 先算好並存起來的查詢結果，讓告警比對更快。Rule Pack 已經包含，你不用自己寫。",
+        "en": "A query result Prometheus computes ahead and stores, so alerts evaluate faster. Rule Packs include them; you never write one."
+      }
+    },
+    {
+      "term": "Alertmanager",
+      "title": {
+        "zh": "Alertmanager",
+        "en": "Alertmanager"
+      },
+      "category": "routing",
+      "related": [
+        "Routing",
+        "Inhibit Rule"
+      ],
+      "def": {
+        "zh": "Prometheus 生態系裡負責分送、合併與抑制告警通知的元件。本平台依租戶設定產生它的路由與抑制規則。",
+        "en": "The Prometheus component that routes, groups and suppresses alert notifications. The platform generates its routes and inhibit rules from tenant config."
+      }
+    },
+    {
+      "term": "Domain Policies",
+      "title": {
+        "zh": "Domain Policies（領域政策）",
+        "en": "Domain Policies"
+      },
+      "category": "routing",
+      "related": [
+        "Routing",
+        "Webhook Domain Allowlist"
+      ],
+      "def": {
+        "zh": "平台對某一類租戶的路由限制，例如禁用某種收件者。寫在 `_domain_policy.yaml`，由 `da-tools generate-routes` 檢查。",
+        "en": "Routing limits the platform sets for a group of tenants, such as a forbidden receiver type. Written in `_domain_policy.yaml` and checked by `da-tools generate-routes`."
+      }
+    },
+    {
+      "term": "Dual-Perspective Annotation",
+      "title": {
+        "zh": "Dual-Perspective Annotation（雙視角說明）",
+        "en": "Dual-Perspective Annotation"
+      },
+      "category": "routing",
+      "related": [
+        "Enforced Routing"
+      ],
+      "def": {
+        "zh": "同一條告警帶兩份說明：`platform_summary` 給平台值班看基礎設施脈絡，`summary` 給租戶看對自己服務的影響。",
+        "en": "One alert carries two summaries: `platform_summary` gives the platform on-call the infrastructure context, `summary` tells the tenant what it means for their service."
+      }
+    },
+    {
+      "term": "Dynamic Runbook Injection",
+      "title": {
+        "zh": "Dynamic Runbook Injection（處置手冊自動帶入）",
+        "en": "Dynamic Runbook Injection"
+      },
+      "category": "routing",
+      "related": [
+        "Runbook"
+      ],
+      "def": {
+        "zh": "租戶在 `_metadata` 填 `runbook_url`、負責人與等級，告警說明就會帶上，不必改規則。這些值以 `tenant_metadata_info` 指標提供、不進告警標籤，所以改它不會讓告警變成另一條。",
+        "en": "A tenant puts `runbook_url`, owner and tier in `_metadata` and alert annotations pick them up, with no rule change. The values come from the `tenant_metadata_info` metric and never become alert labels, so changing them does not turn an alert into a different one."
+      }
+    },
+    {
+      "term": "Enforced Routing",
+      "title": {
+        "zh": "Enforced Routing（平台強制通知）",
+        "en": "Enforced Routing"
+      },
+      "category": "routing",
+      "related": [
+        "Routing",
+        "Dual-Perspective Annotation"
+      ],
+      "def": {
+        "zh": "由平台設定（`_routing_enforced`）、租戶關不掉的額外通知，讓平台團隊也收到租戶的告警。見 [平台強制通知](https://vencil.github.io/Dynamic-Alerting-Integrations/integration/notification-routing/#平台強制通知)。",
+        "en": "An extra notification the platform sets (`_routing_enforced`) and a tenant cannot turn off, so the platform team also receives that tenant's alerts. See [Platform enforced notifications](https://vencil.github.io/Dynamic-Alerting-Integrations/en/integration/notification-routing/#platform-enforced-notifications)."
+      }
+    },
+    {
+      "term": "Inhibit Rule",
+      "title": {
+        "zh": "Inhibit Rule（抑制規則）",
+        "en": "Inhibit Rule"
+      },
+      "category": "routing",
+      "related": [
+        "Severity Dedup",
+        "Sentinel Alert"
+      ],
+      "def": {
+        "zh": "Alertmanager 的規則：某條告警正在觸發時，不發另一條的通知。用於嚴重度去重與靜默模式。",
+        "en": "An Alertmanager rule that holds back one alert's notification while another is firing. Used for severity dedup and silent mode."
+      }
+    },
+    {
+      "term": "Receiver",
+      "title": {
+        "zh": "Receiver（收件者）",
+        "en": "Receiver"
+      },
+      "category": "routing",
+      "related": [
+        "Routing"
+      ],
+      "tool": "notification-previewer",
+      "def": {
+        "zh": "告警通知送到哪裡。支援 webhook、email、slack、teams、rocketchat、pagerduty，由租戶在 `_routing.receiver` 設定。",
+        "en": "Where alert notifications go. Supported types: webhook, email, slack, teams, rocketchat, pagerduty. Each tenant sets its own in `_routing.receiver`."
+      }
+    },
+    {
+      "term": "Routing",
+      "title": {
+        "zh": "Routing（通知路由）",
+        "en": "Routing"
+      },
+      "category": "routing",
+      "related": [
+        "Receiver",
+        "Enforced Routing",
+        "Routing Profile"
+      ],
+      "tool": "routing-trace",
+      "def": {
+        "zh": "決定哪條告警送給誰。每個租戶在 `_routing` 設定自己的收件者與合併方式。見 [通知路由與收件者](https://vencil.github.io/Dynamic-Alerting-Integrations/integration/notification-routing/)。",
+        "en": "Decides which alert goes to whom. Each tenant sets its own receiver and grouping in `_routing`. See [Notification Routing](https://vencil.github.io/Dynamic-Alerting-Integrations/en/integration/notification-routing/)."
+      }
+    },
+    {
+      "term": "Routing Profile",
+      "title": {
+        "zh": "Routing Profile（路由設定檔）",
+        "en": "Routing Profile"
+      },
+      "category": "routing",
+      "related": [
+        "Routing",
+        "Domain Policies"
+      ],
+      "def": {
+        "zh": "多個租戶共用的一份路由設定，租戶用名稱引用，不必各寫一次。",
+        "en": "One routing setup shared by several tenants; a tenant refers to it by name instead of repeating it."
+      }
+    },
+    {
+      "term": "Webhook Domain Allowlist",
+      "title": {
+        "zh": "Webhook Domain Allowlist（Webhook 網域白名單）",
+        "en": "Webhook Domain Allowlist"
+      },
+      "category": "routing",
+      "related": [
+        "Receiver",
+        "Domain Policies"
+      ],
+      "def": {
+        "zh": "限制租戶的 webhook 只能送到核准的網域。以 `da-tools generate-routes --policy` 指定，清單空白表示不限制。",
+        "en": "Limits tenant webhooks to approved domains. Passed with `da-tools generate-routes --policy`; an empty list means no limit."
+      }
+    },
+    {
+      "term": "Maintenance Mode",
+      "title": {
+        "zh": "Maintenance Mode（維護模式）",
+        "en": "Maintenance Mode"
+      },
+      "category": "ops",
+      "related": [
+        "Silent Mode",
+        "Recurring Maintenance",
+        "Three-State Operational Model"
+      ],
+      "def": {
+        "zh": "計畫性維護時用（`_state_maintenance`）：告警完全不觸發，也不留紀錄。可用 `expires` 設定自動結束。要保留紀錄、只擋通知，用靜默模式。",
+        "en": "For planned maintenance (`_state_maintenance`): alerts do not fire at all and leave no record. `expires` ends it automatically. To keep the record and hold back only the notifications, use silent mode."
+      }
+    },
+    {
+      "term": "Recurring Maintenance",
+      "title": {
+        "zh": "Recurring Maintenance（週期性維護）",
+        "en": "Recurring Maintenance"
+      },
+      "category": "ops",
+      "related": [
+        "Maintenance Mode"
+      ],
+      "def": {
+        "zh": "每週固定時段自動進入維護模式，寫在 `_state_maintenance.recurring[]`：星期幾加上 UTC 的 `HH:MM-HH:MM`。跨午夜的時段算在開始的那一天。",
+        "en": "Maintenance mode that switches on by itself every week, set in `_state_maintenance.recurring[]`: weekdays plus a UTC `HH:MM-HH:MM` window. A window crossing midnight belongs to the day it starts on."
+      }
+    },
+    {
+      "term": "Runbook",
+      "title": {
+        "zh": "Runbook（處置手冊）",
+        "en": "Runbook"
+      },
+      "category": "ops",
+      "related": [
+        "Dynamic Runbook Injection"
+      ],
+      "tool": "rule-pack-detail",
+      "def": {
+        "zh": "收到告警後該怎麼查、怎麼處理的步驟。每條告警的意義與建議操作見 [告警參考](https://vencil.github.io/Dynamic-Alerting-Integrations/rule-packs/ALERT-REFERENCE/)；自己的手冊用 `_metadata.runbook_url` 帶進通知。",
+        "en": "The steps for investigating and fixing an alert. What each alert means and what to do is in the [Alert Reference](https://vencil.github.io/Dynamic-Alerting-Integrations/en/rule-packs/ALERT-REFERENCE/); link your own runbook into notifications with `_metadata.runbook_url`."
+      }
+    },
+    {
+      "term": "Sentinel Alert",
+      "title": {
+        "zh": "Sentinel Alert（哨兵告警）",
+        "en": "Sentinel Alert"
+      },
+      "category": "ops",
+      "related": [
+        "Silent Mode",
+        "Inhibit Rule"
+      ],
+      "def": {
+        "zh": "平台內部用的開關告警：租戶開著靜默模式時持續觸發，讓 Alertmanager 的抑制規則據此擋下該租戶的通知。它不代表服務出問題，也不會通知任何人。",
+        "en": "An internal on/off alert: it keeps firing while a tenant is in silent mode, and Alertmanager's inhibit rules use it to hold back that tenant's notifications. It does not mean a service is in trouble, and it notifies no one."
+      }
+    },
+    {
+      "term": "Severity Dedup",
+      "title": {
+        "zh": "Severity Dedup（嚴重度去重）",
+        "en": "Severity Dedup"
+      },
+      "category": "ops",
+      "related": [
+        "Inhibit Rule",
+        "Alert Rule"
+      ],
+      "tool": "self-service-portal",
+      "def": {
+        "zh": "同一個問題的 critical 觸發時，不再發 warning 的通知，紀錄仍完整保留。預設開啟；把 `_severity_dedup` 設成 `\"disable\"` 可關閉。",
+        "en": "While a critical alert fires, the warning for the same problem sends no notification; both stay on record. On by default; set `_severity_dedup` to `\"disable\"` to turn it off."
+      }
+    },
+    {
+      "term": "Silent Mode",
+      "title": {
+        "zh": "Silent Mode（靜默模式）",
+        "en": "Silent Mode"
+      },
+      "category": "ops",
+      "related": [
+        "Maintenance Mode",
+        "Sentinel Alert",
+        "Three-State Operational Model"
+      ],
+      "def": {
+        "zh": "已知問題處理期間用（`_silent_mode`）：告警照常觸發並留下紀錄，只是不發通知。可用 `expires` 設定自動結束。",
+        "en": "For a known problem you are working on (`_silent_mode`): alerts still fire and are recorded, but send no notification. `expires` ends it automatically."
+      }
+    },
+    {
+      "term": "Three-State Operational Model",
+      "title": {
+        "zh": "Three-State Operational Model（三態運營模式）",
+        "en": "Three-State Operational Model"
+      },
+      "category": "ops",
+      "related": [
+        "Silent Mode",
+        "Maintenance Mode"
+      ],
+      "def": {
+        "zh": "一個租戶的三種運作狀態：正常、靜默（照常觸發、不通知）、維護（不觸發）。見 [Config-Driven 設計](https://vencil.github.io/Dynamic-Alerting-Integrations/design/config-driven/) §2.7。",
+        "en": "The three states a tenant can be in: normal, silent (alerts fire, no notification) and maintenance (alerts do not fire). See [Config-Driven Design](https://vencil.github.io/Dynamic-Alerting-Integrations/en/design/config-driven/) §2.7."
+      }
+    },
+    {
+      "term": "AST Migration Engine",
+      "title": {
+        "zh": "AST Migration Engine（AST 遷移引擎）",
+        "en": "AST Migration Engine"
+      },
+      "category": "onboarding",
+      "related": [
+        "Migration Toolkit",
+        "Shadow Monitoring"
+      ],
+      "tool": "migration-simulator",
+      "def": {
+        "zh": "`da-tools migrate` 的核心：把既有告警規則原樣搬過來，只在每個查詢加上租戶條件，並標上負責人與到期日。它讀的是 Prometheus 自己的語法樹（AST），不是字串取代。見 [遷移引擎](https://vencil.github.io/Dynamic-Alerting-Integrations/migration-engine/)。",
+        "en": "The core of `da-tools migrate`: it carries your existing alert rules over as written, only adding a tenant condition to each query plus an owner and an expiry. It works on Prometheus' own syntax tree (AST), not on text replacement. See [Migration Engine](https://vencil.github.io/Dynamic-Alerting-Integrations/en/migration-engine/)."
+      }
+    },
+    {
+      "term": "Blast Radius",
+      "title": {
+        "zh": "Blast Radius（影響範圍）",
+        "en": "Blast Radius"
+      },
+      "category": "onboarding",
+      "related": [
+        "Config Drift"
+      ],
+      "def": {
+        "zh": "一個變更會波及多大範圍。改平台預設值之前，用 [`da-tools guard defaults-impact`](https://vencil.github.io/Dynamic-Alerting-Integrations/cli-reference/#guard) 看會影響哪些租戶。",
+        "en": "How far a change reaches. Before editing a platform default, run [`da-tools guard defaults-impact`](https://vencil.github.io/Dynamic-Alerting-Integrations/en/cli-reference/#guard) to see which tenants it affects."
+      }
+    },
+    {
+      "term": "BYO",
+      "title": {
+        "zh": "BYO（Bring Your Own）",
+        "en": "BYO (Bring Your Own)"
+      },
+      "category": "onboarding",
+      "related": [
+        "Prometheus Operator"
+      ],
+      "def": {
+        "zh": "沿用你現有的監控元件，不必換掉。見 [接上你自己的 Prometheus](https://vencil.github.io/Dynamic-Alerting-Integrations/integration/byo-prometheus-integration/)、[接上你自己的 Alertmanager](https://vencil.github.io/Dynamic-Alerting-Integrations/integration/byo-alertmanager-integration/)。",
+        "en": "Keep the monitoring components you already run. See [Connect Your Own Prometheus](https://vencil.github.io/Dynamic-Alerting-Integrations/en/integration/byo-prometheus-integration/) and [Connect Your Own Alertmanager](https://vencil.github.io/Dynamic-Alerting-Integrations/en/integration/byo-alertmanager-integration/)."
+      }
+    },
+    {
+      "term": "Config Drift",
+      "title": {
+        "zh": "Config Drift（設定漂移）",
+        "en": "Config Drift"
+      },
+      "category": "onboarding",
+      "related": [
+        "Hot-Reload"
+      ],
+      "tool": "config-diff",
+      "def": {
+        "zh": "實際執行的設定和 Git 裡的不一致。[`da-tools drift-detect`](https://vencil.github.io/Dynamic-Alerting-Integrations/cli-reference/#drift-detect) 比對多個叢集的設定目錄；[`da-tools config-diff`](https://vencil.github.io/Dynamic-Alerting-Integrations/cli-reference/#config-diff) 列出兩份設定的差異。",
+        "en": "The running config no longer matches Git. [`da-tools drift-detect`](https://vencil.github.io/Dynamic-Alerting-Integrations/en/cli-reference/#drift-detect) compares the config directories of several clusters; [`da-tools config-diff`](https://vencil.github.io/Dynamic-Alerting-Integrations/en/cli-reference/#config-diff) lists what differs between two of them."
+      }
+    },
+    {
+      "term": "Federation",
+      "title": {
+        "zh": "Federation（聯邦抓取）",
+        "en": "Federation"
+      },
+      "category": "onboarding",
+      "related": [
+        "Multi-Tenant"
+      ],
+      "def": {
+        "zh": "多個叢集各有 Prometheus，由中央的 Prometheus 把指標拉過去統一評估。見 [多個叢集：集中管理告警](https://vencil.github.io/Dynamic-Alerting-Integrations/integration/federation-integration/)。",
+        "en": "Several clusters each run Prometheus, and a central one pulls their metrics and evaluates them in one place. See [Federation Integration](https://vencil.github.io/Dynamic-Alerting-Integrations/en/integration/federation-integration/)."
+      }
+    },
+    {
+      "term": "Migration Toolkit",
+      "title": {
+        "zh": "Migration Toolkit（遷移工具組）",
+        "en": "Migration Toolkit"
+      },
+      "category": "onboarding",
+      "related": [
+        "AST Migration Engine",
+        "Shadow Monitoring"
+      ],
+      "def": {
+        "zh": "把既有 Prometheus 告警搬進平台的一組命令：`migrate`、`validate`、`cutover` 等。見 [遷移工具安裝](https://vencil.github.io/Dynamic-Alerting-Integrations/migration-toolkit-installation/)。",
+        "en": "The commands that move existing Prometheus alerts onto the platform: `migrate`, `validate`, `cutover` and others. See [Migration Toolkit Installation](https://vencil.github.io/Dynamic-Alerting-Integrations/en/migration-toolkit-installation/)."
+      }
+    },
+    {
+      "term": "Scaffold",
+      "title": {
+        "zh": "Scaffold（產生新租戶設定）",
+        "en": "Scaffold"
+      },
+      "category": "onboarding",
+      "related": [
+        "da-tools",
+        "Tenant"
+      ],
+      "def": {
+        "zh": "[`da-tools scaffold`](https://vencil.github.io/Dynamic-Alerting-Integrations/cli-reference/#scaffold)：問幾個問題，產生一個新租戶的設定檔。",
+        "en": "[`da-tools scaffold`](https://vencil.github.io/Dynamic-Alerting-Integrations/en/cli-reference/#scaffold): asks a few questions and writes a new tenant's config file."
+      }
+    },
+    {
+      "term": "Shadow Monitoring",
+      "title": {
+        "zh": "Shadow Monitoring（影子比對）",
+        "en": "Shadow Monitoring"
+      },
+      "category": "onboarding",
+      "related": [
+        "Migration Toolkit"
+      ],
+      "def": {
+        "zh": "遷移期間新舊規則同時跑，比對兩邊觸發的告警是否一致，一致了才切換。見 [影子比對與切換](https://vencil.github.io/Dynamic-Alerting-Integrations/shadow-monitoring-sop/)。",
+        "en": "Running the old and new rules side by side during a migration, comparing which alerts fire, and switching only once they agree. See [Shadow Monitoring](https://vencil.github.io/Dynamic-Alerting-Integrations/en/shadow-monitoring-sop/)."
+      }
+    },
+    {
+      "term": "ADR",
+      "title": {
+        "zh": "ADR（Architecture Decision Record）",
+        "en": "ADR (Architecture Decision Record)"
+      },
+      "category": "platform",
+      "related": [],
+      "def": {
+        "zh": "架構決策紀錄：寫下一個設計決定當時的問題、選項與理由。見 [ADR 索引](https://vencil.github.io/Dynamic-Alerting-Integrations/adr/)。",
+        "en": "A record of one design decision: the problem, the options and why this one was picked. See the [ADR index](https://vencil.github.io/Dynamic-Alerting-Integrations/en/adr/)."
+      }
+    },
+    {
+      "term": "Blackbox Exporter",
+      "title": {
+        "zh": "Blackbox Exporter",
+        "en": "Blackbox Exporter"
+      },
+      "category": "platform",
+      "related": [
+        "threshold-exporter"
+      ],
+      "def": {
+        "zh": "從外部探測 HTTP／TCP／ICMP 端點的 Prometheus 工具。本平台用它確認 threshold-exporter 的端點有回應。",
+        "en": "A Prometheus tool that probes HTTP, TCP and ICMP endpoints from outside. The platform uses it to check that threshold-exporter's endpoints answer."
+      }
+    },
+    {
+      "term": "da-tools",
+      "title": {
+        "zh": "da-tools",
+        "en": "da-tools"
+      },
+      "category": "platform",
+      "related": [
+        "Scaffold"
+      ],
+      "tool": "cli-playground",
+      "def": {
+        "zh": "平台的命令列工具，涵蓋接入、驗證、遷移、診斷與閾值調整。以容器映像 `ghcr.io/vencil/da-tools` 發佈，不必 clone repo。見 [CLI 參考](https://vencil.github.io/Dynamic-Alerting-Integrations/cli-reference/)。",
+        "en": "The platform's command-line tool: onboarding, validation, migration, diagnosis and threshold tuning. Shipped as the `ghcr.io/vencil/da-tools` image, so you need no clone. See the [CLI Reference](https://vencil.github.io/Dynamic-Alerting-Integrations/en/cli-reference/)."
+      }
+    },
+    {
+      "term": "Grafana Dashboard",
+      "title": {
+        "zh": "Grafana Dashboard（Grafana 儀表板）",
+        "en": "Grafana Dashboard"
+      },
+      "category": "platform",
+      "related": [],
+      "def": {
+        "zh": "平台附的 Grafana 儀表板，用來看閾值與告警狀態。見 [Grafana Dashboard 導覽](https://vencil.github.io/Dynamic-Alerting-Integrations/grafana-dashboards/)。",
+        "en": "The dashboards that come with the platform, showing thresholds and alert state. See [Grafana Dashboards](https://vencil.github.io/Dynamic-Alerting-Integrations/en/grafana-dashboards/)."
+      }
+    },
+    {
+      "term": "Tenant API",
+      "title": {
+        "zh": "Tenant API",
+        "en": "Tenant API"
+      },
+      "category": "platform",
+      "related": [
+        "Tenant Manager"
+      ],
+      "def": {
+        "zh": "寫入租戶設定的服務（`tenant-api`）。經它做的修改會寫回 Git，或開成 PR 等人審核。見 [tenant-api 說明](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md)。",
+        "en": "The service that writes tenant config (`tenant-api`). Changes made through it are committed to Git or opened as a PR for review. See the [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md)."
+      }
+    },
+    {
+      "term": "Tenant Manager",
+      "title": {
+        "zh": "Tenant Manager（租戶管理器）",
+        "en": "Tenant Manager"
+      },
+      "category": "platform",
+      "related": [
+        "Tenant API"
+      ],
+      "tool": "tenant-manager",
+      "def": {
+        "zh": "在瀏覽器裡查看與修改租戶設定的畫面，存檔時由 Tenant API 寫回 Git。",
+        "en": "The browser page for viewing and changing tenant config; on save, Tenant API writes the change back to Git."
+      }
+    },
+    {
+      "term": "threshold-exporter",
+      "title": {
+        "zh": "threshold-exporter",
+        "en": "threshold-exporter"
+      },
+      "category": "platform",
+      "related": [
+        "Threshold",
+        "Hot-Reload"
+      ],
+      "def": {
+        "zh": "平台的核心元件：讀租戶的 YAML，轉成 Prometheus 能查的閾值指標（`user_threshold`）。",
+        "en": "The platform's core component: it reads tenant YAML and turns it into threshold metrics Prometheus can query (`user_threshold`)."
+      }
+    },
+    {
+      "term": "TSDB",
+      "title": {
+        "zh": "TSDB（Time Series Database）",
+        "en": "TSDB (Time Series Database)"
+      },
+      "category": "platform",
+      "related": [
+        "Recording Rule"
+      ],
+      "def": {
+        "zh": "Prometheus 存放指標與告警紀錄的時間序列資料庫。",
+        "en": "The time series database where Prometheus keeps metrics and the record of alerts."
+      }
+    },
+    {
+      "term": "ConfigMap",
+      "title": {
+        "zh": "ConfigMap",
+        "en": "ConfigMap"
+      },
+      "category": "k8s",
+      "related": [
+        "Projected Volume",
+        "Tenant"
+      ],
+      "def": {
+        "zh": "Kubernetes 存放非機密設定的物件。每個 Rule Pack 是一個 ConfigMap；租戶設定預設共用 `threshold-config`，一個檔案一個 key。",
+        "en": "The Kubernetes object that holds non-secret configuration. Each Rule Pack is one ConfigMap; tenant configs share `threshold-config` by default, one key per file."
+      }
+    },
+    {
+      "term": "OCI Registry",
+      "title": {
+        "zh": "OCI Registry",
+        "en": "OCI Registry"
+      },
+      "category": "k8s",
+      "related": [],
+      "def": {
+        "zh": "存放容器映像與 Helm chart 的標準倉庫。本平台的映像與 chart 都發佈在 `ghcr.io/vencil/`。",
+        "en": "A standard registry for container images and Helm charts. This platform publishes both to `ghcr.io/vencil/`."
+      }
+    },
+    {
+      "term": "Operator CRD",
+      "title": {
+        "zh": "Operator CRD",
+        "en": "Operator CRD"
+      },
+      "category": "k8s",
+      "related": [
+        "Prometheus Operator"
+      ],
+      "tool": "operator-setup-wizard",
+      "def": {
+        "zh": "Prometheus Operator 用來描述監控設定的 Kubernetes 資源。`da-tools operator-generate` 產生 `PrometheusRule` 與 `ServiceMonitor`；告警路由則由 `da-tools generate-routes` 產生，經 Alertmanager 資源的 `spec.configSecret` 載入。",
+        "en": "The Kubernetes resources Prometheus Operator uses to describe monitoring. `da-tools operator-generate` produces `PrometheusRule` and `ServiceMonitor`; alert routing comes from `da-tools generate-routes` and is loaded through the Alertmanager resource's `spec.configSecret`."
+      }
+    },
+    {
+      "term": "Projected Volume",
+      "title": {
+        "zh": "Projected Volume",
+        "en": "Projected Volume"
+      },
+      "category": "k8s",
+      "related": [
+        "ConfigMap",
+        "Rule Pack"
+      ],
+      "def": {
+        "zh": "把多個 ConfigMap 掛到同一個目錄的 Kubernetes 儲存卷。用 manifest 部署時，Rule Pack 就是這樣掛進 Prometheus；用 Prometheus Operator 時改以 `PrometheusRule` 提供。",
+        "en": "A Kubernetes volume that mounts several ConfigMaps into one directory. With the plain-manifest deployment this is how Rule Packs reach Prometheus; with Prometheus Operator they are `PrometheusRule` resources instead."
+      }
+    },
+    {
+      "term": "Prometheus Operator",
+      "title": {
+        "zh": "Prometheus Operator",
+        "en": "Prometheus Operator"
+      },
+      "category": "k8s",
+      "related": [
+        "Operator CRD",
+        "BYO"
+      ],
+      "tool": "operator-setup-wizard",
+      "def": {
+        "zh": "用 Kubernetes 資源管理 Prometheus 與 Alertmanager 的元件。已經在用的環境可以直接整合，見 [Prometheus Operator 整合](https://vencil.github.io/Dynamic-Alerting-Integrations/integration/prometheus-operator-integration/)。",
+        "en": "A component that manages Prometheus and Alertmanager through Kubernetes resources. If you already run it, see [Prometheus Operator Integration](https://vencil.github.io/Dynamic-Alerting-Integrations/en/integration/prometheus-operator-integration/)."
+      }
+    }
+  ]
+}

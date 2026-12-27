@@ -228,18 +228,16 @@ def _build_tools_rules():
     # tests/dx/test_bump_docs.py, which now makes that collapse a test
     # failure instead of silence.
     #
-    # The `.js` sibling is here because the same image pin lives in the
-    # non-JSX helpers under cli-playground/ — repointing only the .jsx
-    # glob would have left an identically stale tag next door.
-    for _ext in ("**/*.jsx", "**/*.js"):
-        rules.append({
-            "file": "__glob__",
-            "glob_dir": PORTAL_JSX_DIR,
-            "glob_pattern": _ext,
-            "desc": f"da-tools image tag in {PORTAL_JSX_DIR}/{_ext}",
-            "pattern": r"ghcr\.io/vencil/da-tools:v?" + _SEMVER,
-            "replacement": lambda v: f"ghcr.io/vencil/da-tools:v{v}",
-        })
+    # One glob for .js and .jsx: the pin sits in the helpers under
+    # cli-playground/ today, and a tool page that gains one is covered too.
+    rules.append({
+        "file": "__glob__",
+        "glob_dir": PORTAL_JSX_DIR,
+        "glob_pattern": "**/*.js*",
+        "desc": f"da-tools image tag in {PORTAL_JSX_DIR}/**/*.js*",
+        "pattern": r"ghcr\.io/vencil/da-tools:v?" + _SEMVER,
+        "replacement": lambda v: f"ghcr.io/vencil/da-tools:v{v}",
+    })
     # #5209: the wizard's default image, in the JSON generated from the CLI
     # (gen_cicd_workflow_json.py). Rewritten here so that `--check` sees it and
     # the VERSION bump needs no second command; test_bump_docs.py holds the
@@ -939,11 +937,6 @@ def _build_platform_rules():
         "pattern": r"(?<=\n)version:\s*v[0-9]+\.[0-9]+[^\n]*(?=\n)",
         "replacement": lambda v: f"version: v{v}",
     })
-
-    # cli-playground/commands.js 已經沒有版號可驅動：它曾有一行模擬輸出
-    # `[✓] Version consistency  vX.Y.Z`，但那整段 validate-config 預覽是捏造的
-    # （真的報告預設不印版本列，要帶 --version-check 才有），#1380 換成實跑輸出後
-    # 這條規則便無目標。別把它加回來，除非該檔又出現需要跟著 release 走的版號。
 
     rules.append({
         "file": "tools/portal/src/interactive/tools/platform-demo.jsx",
@@ -2470,8 +2463,8 @@ def _check_portal_playground_capability(command_map: dict, tool_files: set,
     markdown extractor keyed on "image, then the first bare operand"; the
     portal's pin is not shaped like that:
 
-        cmd += 'ghcr.io/vencil/da-tools:v2.9.0 ';   # engine.js
-        cmd += selectedCommand;                     # a COMMANDS key
+        const IMAGE = 'ghcr.io/vencil/da-tools:v2.9.0';   # engine.js
+        [dockerPrefix(network), selectedCommand]          # a COMMANDS key
 
     The pin lives in the command ASSEMBLER with no literal subcommand beside
     it, so widening the doc extractor's corpus could never reach this. Hence a

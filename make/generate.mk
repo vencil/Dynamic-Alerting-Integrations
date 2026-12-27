@@ -36,6 +36,10 @@ alert-coverage: $(DA_READ_PREREQ) ## 依 docs/assets/alert-coverage.yaml 與委�
 datools-command-docs: ## 依 entrypoint.py 的 STAGES／COMMANDS 重新產生 da-tools README §4 命令表，並依階段重排 cli-reference 的命令章節（#4777）
 	@python3 ./scripts/tools/dx/generate_datools_command_docs.py --generate
 
+.PHONY: portal-reference
+portal-reference: ## 由工具登錄表重新產生互動工具總覽頁的工具表，並由 docs/glossary 產生 Portal 術語表資料
+	@python3 ./scripts/tools/dx/generate_portal_reference.py
+
 .PHONY: platform-data
 platform-data: $(DA_GUARD_PREREQ) $(DA_READ_PREREQ) ## 產生 docs/assets/platform-data.json（含嵌入的 Tenant Metadata；需要 da-guard：DA_GUARD_BINARY，未設就建 .build/da-guard；規則檔經 da-read：DA_READ_BINARY，未設就建 .build/da-read（DA_READ_PREREQ／DA_READ_ENV 已含 da-crdecode）；Helm／k8s 檔經 da-crdecode：DA_CRDECODE_BINARY，未設就建 .build/da-crdecode）
 	@$(DA_GUARD_ENV) $(DA_READ_ENV) python3 ./scripts/tools/dx/generate_platform_data.py $(if $(RELEASE_CHARTS),--release-charts)

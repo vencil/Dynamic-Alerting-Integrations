@@ -54,8 +54,8 @@
       'flows-desc': '分步互動路徑，完成平台上的關鍵任務。追蹤你在平台上的進度。',
       'analytics-label': '你的進度',
       'analytics-empty': '尚無使用紀錄。開始任一引導式流程後即顯示進度分析。',
-      'builder-title': '構建自訂流程',
-      'builder-btn-label': '啟動自訂流程',
+      'builder-title': '自己組一條流程',
+      'builder-btn-label': '開始這條流程',
       'phase-title-deploy': '部署',
       'phase-title-configure': '設定',
       'phase-title-monitor': '監控',
@@ -69,14 +69,14 @@
       'stat-label-tools': '個工具',
       'stat-label-packs': '個 Rule Pack',
       'stat-label-flows': '條引導式流程',
-      'docs-title': '文檔',
-      'link-readme-text': '讀我檔案',
+      'docs-title': '文件',
+      'link-readme-text': '專案說明',
       'link-arch-text': '架構',
       'link-gs-text': '入門指南',
       'link-cli-text': 'CLI 參考',
       'link-adr-text': '架構決策',
       'footer-text': '動態告警平台',
-      'footer-link': '平台設置',
+      'footer-link': '平台部署',
     }
   };
 

@@ -2505,7 +2505,7 @@ class TestRoundFourSurvivors:
             if r.get("file") == "__glob__"
             and r.get("glob_dir") in portal_roots
         ]
-        assert len(rooted) >= 3, (
+        assert len(rooted) >= 2, (
             "portal 那棵樹上的 glob 規則消失了——44 份 JSX front matter 停在 "
             f"舊版號正是 #1407 的成因。目前 rooted={len(rooted)}")
 

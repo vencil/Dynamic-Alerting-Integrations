@@ -62,8 +62,11 @@ describe('CLI Playground — tenant fields', () => {
       for (const f of [...c.args, ...c.flags]) names.add(f.name);
     }
     const tenantish = [...names].filter((n) => /tenant/.test(n));
-    expect(tenantish.sort()).toEqual(['--tenant', '--tenants', 'tenant']);
-    for (const n of tenantish) {
+    // The last two name a label and a file, not a tenant.
+    const notIds = ['--tenant-config', '--tenant-label'];
+    expect(tenantish.sort()).toEqual(['--tenant', ...notIds, '--tenants', 'tenant', 'tenant_id'].sort());
+    for (const n of notIds) expect(tenantFieldError(n, 'Bad_ID'), n).toBeNull();
+    for (const n of tenantish.filter((x) => !notIds.includes(x))) {
       expect(tenantFieldError(n, 'Bad_ID'), n).toBe(TENANT_ID_DESCRIPTION);
       expect(tenantFieldError(n, 'db-a'), n).toBeNull();
       expect(tenantFieldError(n, ''), n).toBeNull();
@@ -77,13 +80,20 @@ describe('CLI Playground — tenant fields', () => {
     expect(tenantFieldError('--tenants', 'db-a,')).toBe(TENANT_ID_DESCRIPTION);
   });
 
+  it('a repeatable field checks each space-separated id', () => {
+    expect(tenantFieldError('--tenant', 'db-a db-b', true)).toBeNull();
+    expect(tenantFieldError('--tenant', 'db-a DB_B', true)).toBe(TENANT_ID_DESCRIPTION);
+    expect(tenantFieldError('--tenant', 'db-a db-b')).toBe(TENANT_ID_DESCRIPTION);
+  });
+
   it('marks the input and says why', () => {
     render(<CLIPlayground />);
-    const input = screen.getByRole('textbox', { name: 'Tenant ID' });
+    const input = screen.getByRole('textbox', { name: 'tenant' });
     fireEvent.change(input, { target: { value: 'Bad_ID' } });
     expect(input.getAttribute('aria-invalid')).toBe('true');
-    const msg = document.getElementById(input.getAttribute('aria-describedby')!)!;
+    const msg = screen.getByRole('alert');
     expect(msg.textContent).toBe(TENANT_ID_DESCRIPTION);
+    expect(input.getAttribute('aria-describedby')!.split(' ')).toContain(msg.id);
     fireEvent.change(input, { target: { value: 'db-a' } });
     expect(input.getAttribute('aria-invalid')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();

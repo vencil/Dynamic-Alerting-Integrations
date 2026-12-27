@@ -7,190 +7,263 @@ lang: zh
 ---
 # 術語表
 
-> **Language / 語言：** | **中文（當前）** | [English](./glossary.en.md)
+> **Language / 語言：** **中文 (Current)** | [English](./glossary.en.md)
 
-本頁列出 Dynamic Alerting 平台文件中常見的專有名詞與縮寫，依字母排序。
+文件裡常見的名詞，依英文字母排序。想搜尋或依分類看，用[平台術語表工具](assets/jsx-loader.html?component=glossary&lang=zh)。
+
+<!-- 每條定義寫成一行；下一行的 portal 註解給 Portal 術語表用，格式見 scripts/tools/dx/generate_portal_reference.py。改完跑 `make portal-reference`。 -->
 
 ---
 
 ## A
 
-**ADR (Architecture Decision Record)**
-:   記錄架構設計決策的標準化文件格式，說明問題背景、方案選項、最終決策與理由。見 `docs/adr/`。
+**ADR（Architecture Decision Record）**
+:   架構決策紀錄：寫下一個設計決定當時的問題、選項與理由。見 [ADR 索引](adr/README.md)。
+    <!-- portal: platform -->
+
+**Alert Rule（告警規則）**
+:   條件成立就觸發告警的 Prometheus 規則。Rule Pack 已經寫好，你只在租戶 YAML 填要比對的閾值；平台沒有的告警寫在 `_custom_alerts`。
+    <!-- portal: rules | related: Rule Pack, Recording Rule, Threshold -->
 
 **Alertmanager**
-:   Prometheus 生態系的告警路由與通知元件。本平台使用其 `inhibit_rules` 實現 Severity Dedup，並透過 `config-reloader` sidecar（prometheus-operator 的 prometheus-config-reloader）自動載入配置變更。
+:   Prometheus 生態系裡負責分送、合併與抑制告警通知的元件。本平台依租戶設定產生它的路由與抑制規則。
+    <!-- portal: routing | related: Routing, Inhibit Rule -->
 
-**AST 遷移引擎 (AST Migration Engine)**
-:   `migrate_rule.py` 的核心——以 Prometheus 自己的語法樹（AST）讀傳統規則，每條規則原樣保留，只在每個 selector 注入租戶 matcher（`da-read promql-pin`），加上 owner／expiry 治理與到期伴隨告警；每條告警都遷移，平台規則讀同一指標的只在報告列成對照。見 [遷移引擎](migration-engine.md)。
+**AST Migration Engine（AST 遷移引擎）**
+:   `da-tools migrate` 的核心：把既有告警規則原樣搬過來，只在每個查詢加上租戶條件，並標上負責人與到期日。它讀的是 Prometheus 自己的語法樹（AST），不是字串取代。見 [遷移引擎](migration-engine.md)。
+    <!-- portal: onboarding | related: Migration Toolkit, Shadow Monitoring | tool: migration-simulator -->
 
 ## B
 
 **Blackbox Exporter**
-:   Prometheus 生態系的外部探針工具，用於 HTTP/TCP/ICMP 端點監控。本平台用於監控 threshold-exporter 的 `/health`、`/ready`、`/metrics` 端點可用性。
+:   從外部探測 HTTP／TCP／ICMP 端點的 Prometheus 工具。本平台用它確認 threshold-exporter 的端點有回應。
+    <!-- portal: platform | related: threshold-exporter -->
 
-**Blast Radius（爆炸半徑）**
-:   一個變更可能波及的範圍。`vibe-subagent-review` 對 IaC 變更（Helm values / template / Prometheus rules）採 blast-radius lens，評估 selector / RBAC / ConfigMap 等跨檔連動。
+**Blast Radius（影響範圍）**
+:   一個變更會波及多大範圍。改平台預設值之前，用 [`da-tools guard defaults-impact`](cli-reference.md#guard) 看會影響哪些租戶。
+    <!-- portal: onboarding | related: Config Drift -->
 
-**BYO (Bring Your Own)**
-:   「自帶」模式——讓已有 Prometheus / Alertmanager 的環境整合本平台，無需替換現有基礎設施。見 [接上你自己的 Prometheus](integration/byo-prometheus-integration.md)、[接上你自己的 Alertmanager](integration/byo-alertmanager-integration.md)。
+**BYO（Bring Your Own）**
+:   沿用你現有的監控元件，不必換掉。見 [接上你自己的 Prometheus](integration/byo-prometheus-integration.md)、[接上你自己的 Alertmanager](integration/byo-alertmanager-integration.md)。
+    <!-- portal: onboarding | related: Prometheus Operator -->
 
 ## C
 
-**Cardinality Guard**
-:   per-tenant 500 指標上限保護機制。超過上限時自動截斷（truncate）並記錄 ERROR 日誌，防止單一租戶的配置錯誤影響整個 TSDB。
+**Cardinality Guard（數量上限）**
+:   每個租戶最多能送出幾條閾值序列：預設 500，由根目錄 `_defaults.yaml` 的 `max_metrics_per_tenant` 調整。超過的部分丟棄、記 ERROR，並觸發 `TenantMetricsOverLimit` 告警，避免一個租戶寫錯設定拖垮整個 Prometheus。
+    <!-- portal: config | related: Threshold, threshold-exporter -->
 
-**ConfigMap Reload**
-:   Kubernetes ConfigMap 變更後的自動重載機制。threshold-exporter 使用 SHA-256 hash 偵測變更，Alertmanager 使用 `config-reloader` sidecar。
+**Config Drift（設定漂移）**
+:   實際執行的設定和 Git 裡的不一致。[`da-tools drift-detect`](cli-reference.md#drift-detect) 比對多個叢集的設定目錄；[`da-tools config-diff`](cli-reference.md#config-diff) 列出兩份設定的差異。
+    <!-- portal: onboarding | related: Hot-Reload | tool: config-diff -->
 
-**Config Drift**
-:   配置飄移——實際執行中的配置與 Git 版本庫中的配置不一致。`config_diff.py` 用於 CI 中偵測此問題。
+**ConfigMap**
+:   Kubernetes 存放非機密設定的物件。每個 Rule Pack 是一個 ConfigMap；租戶設定預設共用 `threshold-config`，一個檔案一個 key。
+    <!-- portal: k8s | related: Projected Volume, Tenant -->
 
-**Conventional Commits**
-:   提交訊息規範（`feat:`, `fix:`, `docs:` 等前綴），搭配 `commitlint` + `release-please` 實現自動化版本管理與 Changelog 生成。
-
-**Custom Rule**
-:   租戶自訂的告警規則（Custom Rule Pack）。經 custom-rule governance 流程治理，見 `docs/custom-rule-governance.md`。
+**Custom Rule（自訂規則）**
+:   平台沒有、由租戶自己定義的告警。先用 `_custom_alerts` 填表式的寫法；真的需要自己寫 PromQL 時，照 [自訂規則治理](custom-rule-governance.md) 的流程。
+    <!-- portal: rules | related: Alert Rule, Rule Pack | tool: recipe-builder -->
 
 ## D
 
 **da-tools**
-:   平台的 CLI 工具容器（`ghcr.io/vencil/da-tools`），封裝所有 Python 工具。`docker pull` 即可使用，無需 clone repo 或安裝依賴。見 `docs/cli-reference.md`。
+:   平台的命令列工具，涵蓋接入、驗證、遷移、診斷與閾值調整。以容器映像 `ghcr.io/vencil/da-tools` 發佈，不必 clone repo。見 [CLI 參考](cli-reference.md)。
+    <!-- portal: platform | related: Scaffold | tool: cli-playground -->
 
 **Directory Scanner**
-:   threshold-exporter 的 `-config-dir` 模式，掃描 `conf.d/` 目錄下所有 YAML 檔案，支援 per-tenant 獨立檔案管理。
-
-**Dynamic Alerting**
-:   本平台的產品名稱——Multi-Tenant Dynamic Alerting 平台。Config-driven、SHA-256 hot-reload、Directory Scanner 的多租戶動態告警方案。
+:   threshold-exporter 讀設定的方式：掃描 `conf.d/` 目錄下的 YAML，所以每個租戶可以有自己的檔案。
+    <!-- portal: config | related: threshold-exporter, Hot-Reload -->
 
 **Domain Expert（領域專家）**
-:   負責定義特定資料庫／中介軟體告警閾值與規則的角色 persona。與 Platform Engineer、Tenant 並列為三大使用者角色之一，見角色指南。
+:   熟悉某個資料庫或服務、決定該告警什麼的人。見 [領域專家指南](getting-started/for-domain-experts.md)。
+    <!-- portal: core | related: Platform Engineer, Tenant -->
 
 **Domain Policies（領域政策）**
-:   `generate_alertmanager_routes.py` 消費的路由政策集合，定義 webhook 域名 allowlist 等護欄。見 Routing Profile。
+:   平台對某一類租戶的路由限制，例如禁用某種收件者。寫在 `_domain_policy.yaml`，由 `da-tools generate-routes` 檢查。
+    <!-- portal: routing | related: Routing, Webhook Domain Allowlist -->
 
-**Dual-Perspective Annotation**
-:   `platform_summary`（NOC 視角）+ `summary`（Tenant 視角）雙重 annotation。搭配 `_routing_enforced` 實現平台與租戶各看各的告警描述。
+**Dual-Perspective Annotation（雙視角說明）**
+:   同一條告警帶兩份說明：`platform_summary` 給平台值班看基礎設施脈絡，`summary` 給租戶看對自己服務的影響。
+    <!-- portal: routing | related: Enforced Routing -->
+
+**Dynamic Alerting**
+:   本平台的名稱：規則共用、閾值由各租戶用 YAML 設定的多租戶告警平台。
+    <!-- portal: core | related: Multi-Tenant | tool: platform-demo -->
+
+**Dynamic Runbook Injection（處置手冊自動帶入）**
+:   租戶在 `_metadata` 填 `runbook_url`、負責人與等級，告警說明就會帶上，不必改規則。這些值以 `tenant_metadata_info` 指標提供、不進告警標籤，所以改它不會讓告警變成另一條。
+    <!-- portal: routing | related: Runbook -->
+
+## E
+
+**Enforced Routing（平台強制通知）**
+:   由平台設定（`_routing_enforced`）、租戶關不掉的額外通知，讓平台團隊也收到租戶的告警。見 [平台強制通知](integration/notification-routing.md#平台強制通知)。
+    <!-- portal: routing | related: Routing, Dual-Perspective Annotation -->
 
 ## F
 
-**Federation**
-:   多個叢集的指標集中到一個中央叢集告警的做法：邊緣 Prometheus 抓指標，中央放 threshold-exporter 與告警規則。見[多叢集整合指南](integration/federation-integration.md)。
+**Federation（聯邦抓取）**
+:   多個叢集各有 Prometheus，由中央的 Prometheus 把指標拉過去統一評估。見 [多個叢集：集中管理告警](integration/federation-integration.md)。
+    <!-- portal: onboarding | related: Multi-Tenant -->
 
 ## G
 
-**`group_left`**
-:   PromQL 向量匹配運算子。本平台的核心機制——用一條 rule 透過 `group_left` 匹配所有租戶的閾值向量，取代 per-tenant 獨立 rule。
+**Grafana Dashboard（Grafana 儀表板）**
+:   平台附的 Grafana 儀表板，用來看閾值與告警狀態。見 [Grafana Dashboard 導覽](grafana-dashboards.md)。
+    <!-- portal: platform -->
 
-**Grafana Dashboard**
-:   本平台提供的 Grafana 儀表板，視覺化 `user_threshold` 系列與告警狀態。見 `docs/grafana-dashboards.md`。
+**`group_left`**
+:   PromQL 的比對運算子。平台用它把每個租戶的指標對上自己的閾值，所以一條規則就能服務所有租戶。
+    <!-- portal: rules | related: Recording Rule, Threshold -->
 
 ## H
 
-**Hot-Reload**
-:   配置熱重載——修改 ConfigMap 後 threshold-exporter 自動偵測 SHA-256 hash 變更並重新載入，無需重啟 Pod。平均重載時間 < 2 秒。
+**Hot-Reload（熱重載）**
+:   改設定不必重啟。threshold-exporter 定時檢查設定檔，內容的 SHA-256 變了就重新載入。
+    <!-- portal: config | related: threshold-exporter, Config Drift -->
 
 ## I
 
-**Inhibit Rule**
-:   Alertmanager 的告警抑制規則。本平台用於：(1) Severity Dedup（critical 抑制 warning）、(2) 三態模式的 Silent/Maintenance 狀態抑制。
+**Inhibit Rule（抑制規則）**
+:   Alertmanager 的規則：某條告警正在觸發時，不發另一條的通知。用於嚴重度去重與靜默模式。
+    <!-- portal: routing | related: Severity Dedup, Sentinel Alert -->
 
 ## M
 
 **Maintenance Mode（維護模式）**
-:   三態之一。`_state_maintenance` 設定後，exporter 輸出 `user_state_filter{filter="maintenance"} 1`，rule pack 以 `unless on(tenant) (…)` 在 PromQL 層消滅該租戶的告警：不觸發、不記錄進 TSDB、不通知。與 Silent Mode（告警照常觸發、只擋通知）不同。支援 `expires` 自動失效與 `recurring[]` 排程式維護窗口。
+:   計畫性維護時用（`_state_maintenance`）：告警完全不觸發，也不留紀錄。可用 `expires` 設定自動結束。要保留紀錄、只擋通知，用靜默模式。
+    <!-- portal: ops | related: Silent Mode, Recurring Maintenance, Three-State Operational Model -->
 
 **Migration Toolkit（遷移工具組）**
-:   協助既有 Prometheus 環境遷入本平台的工具集合（`migrate_rule.py` / `validate_migration.py` / `cutover_tenant.py` 等）。見 `docs/migration-toolkit-installation.md`。
+:   把既有 Prometheus 告警搬進平台的一組命令：`migrate`、`validate`、`cutover` 等。見 [遷移工具安裝](migration-toolkit-installation.md)。
+    <!-- portal: onboarding | related: AST Migration Engine, Shadow Monitoring -->
 
 **Multi-Tenant（多租戶）**
-:   本平台的核心特性——單一 threshold-exporter 透過 `group_left` 同時服務多個邏輯隔離的租戶，每租戶獨立配置、路由與維護窗口。
+:   一套平台同時服務多個團隊，每個團隊有自己的閾值、通知對象與維護時段。
+    <!-- portal: core | related: Tenant, Dynamic Alerting | tool: multi-tenant-comparison -->
 
 ## N
 
-**N:1 Tenant Mapping**
-:   多個 Kubernetes namespace 對應同一個邏輯租戶。透過 `scaffold_tenant.py --namespaces` + Prometheus `relabel_configs` 實現。
+**N:1 Tenant Mapping（多對一租戶對應）**
+:   把多個 Kubernetes namespace 算成同一個租戶。用 `da-tools scaffold --namespaces` 產生對應的 Prometheus relabel 設定。
+    <!-- portal: config | related: Tenant -->
 
 ## O
 
 **OCI Registry**
-:   Open Container Initiative 標準的容器/Helm chart 儲存庫。本平台的 Helm chart 和 Docker images 均發佈至 `ghcr.io/vencil/`。
+:   存放容器映像與 Helm chart 的標準倉庫。本平台的映像與 chart 都發佈在 `ghcr.io/vencil/`。
+    <!-- portal: k8s -->
 
 **Operator CRD**
-:   Prometheus Operator 的 Custom Resource Definition。本平台以 `da-tools operator-generate` 按需產生 `PrometheusRule` 與 `ServiceMonitor` 來整合既有 Operator 環境（repo 不提交產物）；告警路由不用 `AlertmanagerConfig`，而是 `generate-routes` 的輸出經 Alertmanager CR 的 `spec.configSecret` 載入。
+:   Prometheus Operator 用來描述監控設定的 Kubernetes 資源。`da-tools operator-generate` 產生 `PrometheusRule` 與 `ServiceMonitor`；告警路由則由 `da-tools generate-routes` 產生，經 Alertmanager 資源的 `spec.configSecret` 載入。
+    <!-- portal: k8s | related: Prometheus Operator | tool: operator-setup-wizard -->
 
 ## P
 
 **Platform Engineer（平台工程師）**
-:   負責部署、維運平台基礎設施與路由的角色 persona。與 Domain Expert、Tenant 並列三大使用者角色，見角色指南。
-
-**Profile Builder**
-:   已退役的客戶導入 Go library（2026-11-22，[#4228](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4228)）：曾把相似的告警規則聚類，提出 `_defaults.yaml` 與租戶 override 的候選（現行的寫法規則見 [ADR-201 §12](adr/201-conf-d-defaults-are-inherited-level-by-level.md)）。從未接到任何 CLI。導入客戶規則請用逐租戶的 [`migrate`](cli-reference.md#migrate)。
+:   為所有租戶部署並維運平台的人。見 [平台工程師指南](getting-started/for-platform-engineers.md)。
+    <!-- portal: core | related: Domain Expert, Tenant -->
 
 **Projected Volume**
-:   Kubernetes Volume 類型，可將多個 ConfigMap 掛載至同一目錄。本平台用於將所有 Rule Pack ConfigMap 掛載至 Prometheus 的 rules 目錄，除了必載的 liveness、operational、platform 之外，每個設定 `optional: true`。
+:   把多個 ConfigMap 掛到同一個目錄的 Kubernetes 儲存卷。用 manifest 部署時，Rule Pack 就是這樣掛進 Prometheus；用 Prometheus Operator 時改以 `PrometheusRule` 提供。
+    <!-- portal: k8s | related: ConfigMap, Rule Pack -->
 
 **Prometheus Operator**
-:   CNCF 的 Kubernetes operator，以 CRD 管理 Prometheus / Alertmanager。本平台可與既有 Operator 環境整合（見 Operator CRD）。
+:   用 Kubernetes 資源管理 Prometheus 與 Alertmanager 的元件。已經在用的環境可以直接整合，見 [Prometheus Operator 整合](integration/prometheus-operator-integration.md)。
+    <!-- portal: k8s | related: Operator CRD, BYO | tool: operator-setup-wizard -->
 
 ## R
 
-**Recording Rule**
-:   Prometheus 預計算規則，將複雜查詢結果存為新的時間序列。本平台的 Rule Pack 中大量使用，如 `tenant:mysql_connection_usage:percent`。
+**Receiver（收件者）**
+:   告警通知送到哪裡。支援 webhook、email、slack、teams、rocketchat、pagerduty，由租戶在 `_routing.receiver` 設定。
+    <!-- portal: routing | related: Routing | tool: notification-previewer -->
 
-**Rule Pack**
-:   預定義的 Prometheus recording rule + alert rule 套件，包括 MariaDB/MySQL、PostgreSQL、Redis、MongoDB、Elasticsearch、Oracle、DB2、ClickHouse、Kafka、RabbitMQ、JVM、Nginx、Kubernetes、Exporter Liveness、Operational、Platform。
+**Recording Rule（錄製規則）**
+:   Prometheus 先算好並存起來的查詢結果，讓告警比對更快。Rule Pack 已經包含，你不用自己寫。
+    <!-- portal: rules | related: Rule Pack, Alert Rule -->
+
+**Recurring Maintenance（週期性維護）**
+:   每週固定時段自動進入維護模式，寫在 `_state_maintenance.recurring[]`：星期幾加上 UTC 的 `HH:MM-HH:MM`。跨午夜的時段算在開始的那一天。
+    <!-- portal: ops | related: Maintenance Mode -->
+
+**Routing（通知路由）**
+:   決定哪條告警送給誰。每個租戶在 `_routing` 設定自己的收件者與合併方式。見 [通知路由與收件者](integration/notification-routing.md)。
+    <!-- portal: routing | related: Receiver, Enforced Routing, Routing Profile | tool: routing-trace -->
 
 **Routing Profile（路由設定檔）**
-:   定義告警如何路由至各接收端的設定檔，由 `generate_alertmanager_routes.py` 消費，搭配 Domain Policies 的 webhook 域名護欄。
+:   多個租戶共用的一份路由設定，租戶用名稱引用，不必各寫一次。
+    <!-- portal: routing | related: Routing, Domain Policies -->
 
-**Runbook**
-:   告警處置手冊。透過 `_metadata` 注入 `runbook_url`，在告警觸發時自動附帶處置指引連結。
+**Rule Pack（規則包）**
+:   針對某種技術（例如 MariaDB、Redis）預先寫好的一組監控與告警規則。挑你需要的啟用，不必會寫 PromQL。完整清單見 [Rule Packs](rule-packs/README.md)。
+    <!-- portal: core | related: Recording Rule, Alert Rule, Projected Volume | tool: rule-pack-selector -->
+
+**Runbook（處置手冊）**
+:   收到告警後該怎麼查、怎麼處理的步驟。每條告警的意義與建議操作見 [告警參考](rule-packs/ALERT-REFERENCE.md)；自己的手冊用 `_metadata.runbook_url` 帶進通知。
+    <!-- portal: ops | related: Dynamic Runbook Injection | tool: rule-pack-detail -->
 
 ## S
 
-**Scaffold（鷹架）**
-:   `scaffold_tenant.py` / `da-tools scaffold`——互動式或 CLI 模式產生新租戶的 YAML 配置模板。
+**Scaffold（產生新租戶設定）**
+:   [`da-tools scaffold`](cli-reference.md#scaffold)：問幾個問題，產生一個新租戶的設定檔。
+    <!-- portal: onboarding | related: da-tools, Tenant -->
 
-**Sentinel Alert**
-:   哨兵告警模式。exporter 依租戶配置（如 `_silent_mode`）產生 flag metric（如 `user_silent_mode{target_severity="warning"} 1`），對應的 sentinel recording rule 觸發 alert，再由 Alertmanager inhibit rule 抑制目標告警。這是三態模式的核心實現機制。
+**Sentinel Alert（哨兵告警）**
+:   平台內部用的開關告警：租戶開著靜默模式時持續觸發，讓 Alertmanager 的抑制規則據此擋下該租戶的通知。它不代表服務出問題，也不會通知任何人。
+    <!-- portal: ops | related: Silent Mode, Inhibit Rule -->
 
 **Severity Dedup（嚴重度去重）**
-:   同一指標的 critical 與 warning 告警共存時，透過 Alertmanager `inhibit_rules`（非 PromQL）抑制 warning，確保 TSDB 保留完整數據。
+:   同一個問題的 critical 觸發時，不再發 warning 的通知，紀錄仍完整保留。預設開啟；把 `_severity_dedup` 設成 `"disable"` 可關閉。
+    <!-- portal: ops | related: Inhibit Rule, Alert Rule | tool: self-service-portal -->
 
-**Shadow Monitoring**
-:   影子監控——遷移期間同時運行舊規則與新規則，比對數值差異。`validate_migration.py` 偵測 auto-convergence 後，`cutover_tenant.py` 一鍵切換。
+**Shadow Monitoring（影子比對）**
+:   遷移期間新舊規則同時跑，比對兩邊觸發的告警是否一致，一致了才切換。見 [影子比對與切換](shadow-monitoring-sop.md)。
+    <!-- portal: onboarding | related: Migration Toolkit -->
 
 **Silent Mode（靜默模式）**
-:   三態之一。`_silent_mode` 設定後，告警持續評估但通知被抑制。用於已知問題期間避免告警疲勞。支援 `expires` 自動失效。
+:   已知問題處理期間用（`_silent_mode`）：告警照常觸發並留下紀錄，只是不發通知。可用 `expires` 設定自動結束。
+    <!-- portal: ops | related: Maintenance Mode, Sentinel Alert, Three-State Operational Model -->
 
 ## T
 
 **Tenant（租戶）**
-:   本平台的核心概念——一個邏輯上獨立的監控對象（通常對應一個 Kubernetes namespace 或應用團隊）。每個 tenant 有獨立的閾值配置、路由規則、維護窗口。
-
-**Tenant Manager（租戶管理介面）**
-:   da-portal 的 Live Tenant Manager 視圖（try-local Mode 0 雙星之一）——在瀏覽器編輯租戶配置並 Save，觸發 tenant-api 真實 git commit。
+:   平台上彼此獨立的一個監控對象，通常是一個團隊或一個 namespace，有自己的閾值、通知對象與維護時段。見 [租戶指南](getting-started/for-tenants.md)。
+    <!-- portal: core | related: Threshold, Routing, Multi-Tenant | tool: tenant-manager -->
 
 **Tenant API**
-:   本平台的租戶配置寫入 API 元件（`tenant-api`）。提供租戶 CRUD、GitOps write-back、forge PR 整合。
+:   寫入租戶設定的服務（`tenant-api`）。經它做的修改會寫回 Git，或開成 PR 等人審核。見 [tenant-api 說明](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md)。
+    <!-- portal: platform | related: Tenant Manager -->
 
-**threshold-exporter**
-:   本平台的核心元件。讀取 tenant YAML 配置，轉換為 Prometheus metrics（`user_threshold` 系列）。支援 HA 部署（×2），端口 8080。
+**Tenant Manager（租戶管理器）**
+:   在瀏覽器裡查看與修改租戶設定的畫面，存檔時由 Tenant API 寫回 Git。
+    <!-- portal: platform | related: Tenant API | tool: tenant-manager -->
 
 **Three-State Config Logic（三態配置語意）**
-:   指**配置層**的三種取值：Custom Value（自訂值）/ Omitted（省略 → 採 `_defaults.yaml` 的 `defaults:` 值，沒寫則用讀取端內建的平台值）/ Disable（`"disable"` → 不輸出）。⚠️ **三態只適用有平台預設的 key**：沒有平台值的 key（讀取端內建、值為 off）沒有值可繼承，省略＝沒有值＝不輸出，只有「填值 / 不填」兩態。詳見 [Config-Driven 設計](design/config-driven.md) §2.1。⚠️ 與「三態運營模式」是**不同概念**，勿以單詞「三態」混用。
+:   一個閾值的三種寫法：**填數值**用你的值；**不寫**用平台預設；**寫 `"disable"`** 不要這條告警。平台沒有預設值的項目，不寫就等於沒有告警。和「三態運營模式」是兩回事。見 [Config-Driven 設計](design/config-driven.md) §2.1。
+    <!-- portal: config | related: Threshold | tool: schema-explorer -->
 
 **Three-State Operational Model（三態運營模式）**
-:   指**運營層**的三種狀態：Normal / Silent / Maintenance。Silent 透過 Sentinel Alert + Alertmanager Inhibit 擋通知；Maintenance 在 PromQL 層以 `unless` 消滅告警。兩者均支援 `expires` 自動失效。詳見 [Config-Driven 設計](design/config-driven.md) §2.7。
+:   一個租戶的三種運作狀態：正常、靜默（照常觸發、不通知）、維護（不觸發）。見 [Config-Driven 設計](design/config-driven.md) §2.7。
+    <!-- portal: ops | related: Silent Mode, Maintenance Mode -->
 
-**TSDB (Time Series Database)**
-:   Prometheus 的時間序列資料庫。本平台的 Severity Dedup 設計確保 TSDB 永遠保留完整數據（critical + warning），只在通知層面去重。
+**Threshold（閾值）**
+:   觸發告警的數值界線，例如連線數 80。每個租戶在 YAML 裡用「鍵: 值」設定自己的。
+    <!-- portal: core | related: Tenant, Three-State Config Logic | tool: threshold-calculator -->
+
+**threshold-exporter**
+:   平台的核心元件：讀租戶的 YAML，轉成 Prometheus 能查的閾值指標（`user_threshold`）。
+    <!-- portal: platform | related: Threshold, Hot-Reload -->
+
+**TSDB（Time Series Database）**
+:   Prometheus 存放指標與告警紀錄的時間序列資料庫。
+    <!-- portal: platform | related: Recording Rule -->
 
 ## W
 
-**Webhook Domain Allowlist**
-:   `generate_alertmanager_routes.py` 的安全護欄。`--policy` 參數使用 fnmatch 檢查 webhook URL 的域名，空清單 = 不限制。
+**Webhook Domain Allowlist（Webhook 網域白名單）**
+:   限制租戶的 webhook 只能送到核准的網域。以 `da-tools generate-routes --policy` 指定，清單空白表示不限制。
+    <!-- portal: routing | related: Receiver, Domain Policies -->
 
 ---
 
@@ -223,7 +296,7 @@ lang: zh
 
 | 資源 | 用途 |
 |------|------|
-| [Architecture & Design](./architecture-and-design.md) | 核心架構與設計詳解 |
-| [CLI Reference](./cli-reference.md) | da-tools 完整指令參考 |
-| [API Reference](./api/README.md) | threshold-exporter API 端點 |
-| [Alert Reference](rule-packs/ALERT-REFERENCE.md) | 告警含義速查 |
+| [架構與設計](./architecture-and-design.md) | 核心架構與設計詳解 |
+| [CLI 參考](./cli-reference.md) | da-tools 完整指令參考 |
+| [API 參考](./api/README.md) | threshold-exporter 的 API 端點 |
+| [告警參考](rule-packs/ALERT-REFERENCE.md) | 每條告警的意義與建議操作 |

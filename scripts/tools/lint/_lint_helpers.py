@@ -320,8 +320,7 @@ def parse_command_map_keys(path: Path | None = None) -> Set[str]:
 # ⚠️ The upper bound is not cosmetic. `NETWORK_MODES` sits directly below
 # `COMMANDS` in the same file and its keys (`k8s`, `docker-desktop`, `linux`)
 # match the very same shape — scanning the whole file reports those three as
-# subcommands the image does not dispatch. Measured on the tree as it stands:
-# bounded 18 keys, unbounded 21.
+# subcommands the image does not dispatch.
 _PORTAL_COMMANDS_OPEN = "const COMMANDS = {"
 _PORTAL_COMMANDS_CLOSE = "const NETWORK_MODES"
 # ⚠️ `[a-z0-9-]+` (two chars minimum), NOT `*`, deliberately: it is the same
@@ -342,8 +341,9 @@ def parse_portal_playground_commands_text(text: str) -> List[Tuple[str, int]]:
     `Unknown command` (#1836).
 
     ⛔ Deliberately a BOUNDED regex over one top-level object literal, not a
-    JS parser. The day this catalog stops being a literal — generated, merged
-    from another module, reindented — the right answer is to die loudly so a
+    JS parser. The literal is generated (`_cli_catalog.py`, from the CLI's own
+    command table). The day it stops being one — merged from another module,
+    reindented — the right answer is to die loudly so a
     human re-points the extractor, NOT to return fewer keys: a release would
     then print a green tick over a catalog it had silently stopped reading.
     Hence every failure mode here RAISES. Same rule #1534 set for the doc

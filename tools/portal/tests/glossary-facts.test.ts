@@ -1,68 +1,45 @@
 /**
- * Drift gate for the facts glossary.jsx states in prose.
+ * Drift gate for the facts the glossary states in prose.
  *
- * The glossary is hand-written English, so a number or a list in it rots
- * silently: it said "limit of 500 metrics" as if fixed (it is a default) and
- * pointed "Related" chips at terms it did not define (the chip searches for the
- * term and shows "No terms match"). Each check below reads the source of truth
- * from disk instead of restating it.
- *
- * GLOSSARY is not exported (the jsx-loader forbids named exports), so the
- * source is parsed as text.
+ * The text comes from docs/glossary{,.en}.md (generate_portal_reference.py
+ * copies it into glossary.json and refuses a dangling related term or tool),
+ * so what is left to rot is a number or a list inside a sentence: it once said
+ * "limit of 500 metrics" as if fixed (it is a default). Each check below reads
+ * the source of truth from disk instead of restating it.
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import GLOSSARY from '../src/interactive/tools/_common/data/glossary.json';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(__dirname, '../../../');
 const read = (rel: string) => readFileSync(resolve(REPO, rel), 'utf8');
 
-const SRC = read('tools/portal/src/interactive/tools/glossary.jsx');
-const entries = [...SRC.matchAll(/\{ term: '([^']+)',[^\n]*\n/g)].map(m => m[0]);
-const terms = entries.map(e => /term: '([^']+)'/.exec(e)![1]);
 const defOf = (term: string) => {
-  const e = entries.find(x => x.includes(`term: '${term}'`));
+  const e = GLOSSARY.terms.find(x => x.term === term);
   expect(e, `no glossary entry "${term}"`).toBeTruthy();
-  return /def: '((?:[^'\\]|\\.)*)'/.exec(e!)![1];
+  return e!.def;
 };
 
 describe('glossary facts', () => {
-  it('parses the entries (control: an empty scan would pass everything below)', () => {
-    expect(terms.length).toBeGreaterThanOrEqual(20);
-  });
-
-  it('every Related chip names a term the glossary defines', () => {
-    const known = new Set(terms);
-    const dangling = entries.flatMap(e => {
-      const rel = /related: \[([^\]]*)\]/.exec(e);
-      return rel ? [...rel[1].matchAll(/'([^']+)'/g)].map(m => m[1]).filter(r => !known.has(r)) : [];
-    });
-    expect(dangling).toEqual([]);
-  });
-
   it('Receiver lists exactly the receiver types the tenant schema accepts', () => {
     const schema = JSON.parse(read('docs/schemas/tenant-config.schema.json'));
     const fromSchema = schema.definitions.receiver.oneOf
       .map((o: { $ref: string }) => schema.definitions[o.$ref.split('/').pop()!].properties.type.const)
       .sort();
-    const listed = /Supported types: ([^.]+)\./.exec(defOf('Receiver'))![1].split(', ').sort();
     expect(fromSchema.length).toBeGreaterThan(0);
-    expect(listed).toEqual(fromSchema);
+    const { en, zh } = defOf('Receiver');
+    expect(/Supported types: ([^.]+)\./.exec(en)![1].split(', ').sort()).toEqual(fromSchema);
+    expect(/支援 ([^，]+)，/.exec(zh)![1].split('、').sort()).toEqual(fromSchema);
   });
 
   it('Cardinality Guard states the Go default cap', () => {
     const m = /const DefaultMaxMetricsPerTenant = (\d+)/.exec(
       read('components/threshold-exporter/app/pkg/config/types.go'));
     expect(m, 'DefaultMaxMetricsPerTenant not found').toBeTruthy();
-    expect(defOf('Cardinality Guard')).toContain(`${m![1]} by default`);
-  });
-
-  it('every "Try it" link names a tool that exists', () => {
-    const links = [...SRC.matchAll(/component=\.\.\/([\w-]+\.jsx)/g)].map(m => m[1]);
-    expect(links.length).toBeGreaterThan(0);
-    const missing = links.filter(f => !existsSync(resolve(REPO, 'tools/portal/src/interactive/tools', f)));
-    expect(missing).toEqual([]);
+    expect(defOf('Cardinality Guard').en).toContain(`${m![1]} by default`);
+    expect(defOf('Cardinality Guard').zh).toContain(`預設 ${m![1]}`);
   });
 });

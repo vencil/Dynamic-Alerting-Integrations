@@ -46,7 +46,7 @@ inline code span、manifest 的 ``command:``／``args:`` 清單（行尾 YAML �
 再判、清單行不再被 fenced 行載體重判）、shell 真的會執行的 ``sh -c "…"`` 字串（``-c`` 可在其他
 選項之後），以及 cli-reference 的選項表與結束碼表；裸 ``da-tools`` 只在命令位置或 ``docker run``
 的 image 位置才是主語。portal CLI Playground（``cli-playground/{commands,engine}.js``）以 node 求值：
-用頁面自己的 ``buildCommand`` 把每個命令的參數與旗標全部填上後組出字串，連同 preview 首行一起判；
+用頁面自己的 ``buildCommand`` 把每個命令的參數與旗標全部填上後組出字串來判；
 node 經 ``_lib_engine`` 定位與判定，沒有 node、或 node 沒跑出命令清單，一律是硬錯（rc 2，#3611）。
 
 帳本 ``docs/internal/cli-contract-baseline.yaml`` 每列 (file, command, verdict, token, count, ticket)，
@@ -2449,8 +2449,8 @@ _STAT_KEYS = (
 
 class PortalCommand(NamedTuple):
     key: str        # the COMMANDS key (the subcommand the page offers)
-    kind: str       # "bare" / "docker" (built by buildCommand) or "preview"
-    line: int       # 1-based line of the key (or of the preview) in commands.js
+    kind: str       # "bare" / "docker", both built by buildCommand
+    line: int       # 1-based line of the key in commands.js
     cmd: str        # the command line exactly as the page shows it
 
 
@@ -2460,17 +2460,24 @@ const { buildCommand, initCommandState } = await import(%(engine)s);
 const out = [];
 for (const [key, c] of Object.entries(COMMANDS)) {
   // Every arg and flag filled, every checkbox ticked: the widest command the
-  // page can produce for this key, so every flag it offers is judged.
+  // page can produce for this key, so every flag it offers is judged. Of a
+  // group the tool takes only one of (`oneOf`), one member per command line.
   const s = initCommandState(key);
-  for (const a of c.args) s.args[a.name] = 'ARG';
-  for (const f of c.flags) s.flags[f.name] = f.type === 'checkbox' ? true : 'VALUE';
-  for (const isDocker of [false, true]) {
-    out.push({ key, kind: isDocker ? 'docker' : 'bare', cmd: buildCommand({
-      isDocker, network: { network: '--network=host', prometheus: 'http://p:9090' },
-      selectedCommand: key, command: c, args: s.args, flags: s.flags }) });
+  const fill = f => f.type === 'checkbox' ? true : (f.choices ? f.choices[0] : 'VALUE');
+  for (const a of c.args) s.args[a.name] = a.choices ? a.choices[0] : 'ARG';
+  const groups = Map.groupBy(c.flags.filter(f => f.oneOf), f => f.oneOf);
+  const rounds = Math.max(1, ...[...groups.values()].map(g => g.length));
+  for (let n = 0; n < rounds; n++) {
+    for (const f of c.flags) {
+      const g = groups.get(f.oneOf);
+      s.flags[f.name] = !g || g[Math.min(n, g.length - 1)] === f ? fill(f) : '';
+    }
+    for (const isDocker of [false, true]) {
+      out.push({ key, kind: isDocker ? 'docker' : 'bare', cmd: buildCommand({
+        isDocker, network: { network: '--network=host', prometheus: 'http://p:9090' },
+        selectedCommand: key, command: c, args: s.args, flags: s.flags }) });
+    }
   }
-  const first = (c.preview || '').split('\\n')[0];
-  if (first) out.push({ key, kind: 'preview', cmd: first });
 }
 process.stdout.write(JSON.stringify(out));
 """
@@ -2515,13 +2522,8 @@ def portal_commands(src_dir: Path = PORTAL_PLAYGROUND_DIR,
 
     out: list[PortalCommand] = []
     for r in rows:
-        key_line = _line(f"'{r['key']}': {{")
-        line = key_line
-        if r["kind"] == "preview":
-            # The preview opens with a backtick on the key's `preview:` line.
-            line = next((i for i, ln in enumerate(lines[key_line:], key_line + 1)
-                         if ln.lstrip().startswith("preview:")), key_line)
-        out.append(PortalCommand(r["key"], r["kind"], line, r["cmd"]))
+        out.append(PortalCommand(r["key"], r["kind"],
+                                 _line(f"'{r['key']}': {{"), r["cmd"]))
     return out, None
 
 
