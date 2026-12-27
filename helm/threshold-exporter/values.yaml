@@ -47,9 +47,8 @@ exporter:
   listenAddr: ":8080"
   reloadInterval: "30s"    # How often to check config file for changes
 
-  # Two memory settings (default off = unchanged Go runtime behavior).
-  # Reach for these only under abnormally high reload cadence; see
-  # docs/integration/deployment-sizing.md before tuning.
+  # Two memory settings (default off = unchanged Go runtime behavior). Which
+  # value goes with how many series: README.en.md, "How much memory and CPU".
 
   # Go soft heap ceiling (GOMEMLIMIT env, Go 1.19+). Empty =
   # unset (effectively unlimited). When set, the runtime paces GC harder
@@ -204,6 +203,7 @@ rules:
       labels:
         release: kube-prometheus-stack
 
+# Raise for many threshold series or a second Prometheus: README.en.md, "How much memory and CPU".
 resources:
   requests:
     cpu: 50m

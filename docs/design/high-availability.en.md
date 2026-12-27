@@ -92,7 +92,7 @@ kubectl -n monitoring get pod <pod> -o jsonpath='{.status.containerStatuses[0].l
 kubectl -n monitoring logs <pod> --previous --tail=50
 ```
 
-For `OOMKilled`, raise the memory limit; see [Deployment sizing](../integration/deployment-sizing.en.md).
+For `OOMKilled`, raise the memory limit; see [How much memory and CPU](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/README.en.md#how-much-memory-and-cpu).
 
 ### CustomAlertReplicasDisagree
 

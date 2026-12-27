@@ -445,7 +445,6 @@ nav:
     - 多個叢集: integration/federation-integration.md
     - 租戶取回指標與日誌: integration/tenant-federation.md
     - GitOps 部署: integration/gitops-deployment.md
-    - 部署容量規劃: integration/deployment-sizing.md
     - Prometheus Operator 整合: integration/prometheus-operator-integration.md
     - Git 平台登入與寫回: integration/tenant-api-git-platform.md
   - 遷移:

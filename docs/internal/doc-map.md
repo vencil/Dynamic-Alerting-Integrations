@@ -87,7 +87,6 @@ lang: zh
 | `docs/integration/alerting-plane-self-liveness.md` (.en.md) | Platform Engineers, SREs | 平台自己的告警 — 心跳與平台監控 |
 | `docs/integration/byo-alertmanager-integration.md` (.en.md) | Platform Engineers, SREs | 接上你自己的 Alertmanager |
 | `docs/integration/byo-prometheus-integration.md` (.en.md) | Platform Engineers, SREs | 接上你自己的 Prometheus |
-| `docs/integration/deployment-sizing.md` (.en.md) | Platform Engineers, SREs, DevOps | 部署容量規劃指南 |
 | `docs/integration/federation-integration.md` (.en.md) | Platform Engineers | 多個叢集：集中管理告警 |
 | `docs/integration/gitops-deployment.md` (.en.md) | Platform Engineers, DevOps | 用 Git 管理設定並自動部署 |
 | `docs/integration/infrastructure-and-endpoint-alerts.md` (.en.md) | Platform Engineers, SREs | 磁碟與端點告警 |

@@ -69,8 +69,6 @@ da-tools <command> --help
 
 --8<-- "docs/includes/docker-usage-pattern.en.md"
 
-> Subsequent examples omit this prefix and show only `da-tools <command>` form.
-
 ---
 
 ## Global Options
@@ -3805,7 +3803,13 @@ da-tools fed-key --rotate --existing-jwks federation-jwks.json \
 |----------|---------|---------|-------------|
 | `PROMETHEUS_URL` | Prometheus endpoint URL | `http://localhost:9090` | Fallback for `--prometheus`; localhost inside container refers to the container itself, use correct network config. A value that is not a usable http(s) URL is exit 2, named, where a run that queries Prometheus starts (see [Global Options](#global-options)) |
 
---8<-- "docs/includes/prometheus-url-config.en.md"
+| Environment | URL |
+|-------------|-----|
+| A Pod in the cluster | `http://prometheus.monitoring.svc.cluster.local:9090` (use your own Service name and namespace) |
+| Docker Desktop | `http://host.docker.internal:9090` |
+| Docker on Linux (`--network=host`) | `http://localhost:9090` |
+
+If Prometheus is reachable from outside the cluster, use HTTPS with authentication.
 
 ---
 

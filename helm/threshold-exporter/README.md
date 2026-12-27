@@ -23,8 +23,35 @@
 | `rules.operator.serviceMonitor.labels` | kube-prometheus-stack 的 release 不叫 `kube-prometheus-stack` 時 |
 | `networkPolicy.allowExternal` | 只准你的 Prometheus 連進來時設 `false`，並填它的 namespace 與 pod label |
 | `configValidation.enabled` | 有人會繞過 CI 直接改 ConfigMap 時，開啟定期檢查 |
+| `resources`、`exporter.goMemLimit` | 閾值很多，或有兩個 Prometheus 時，見[要給多少記憶體與 CPU](#要給多少記憶體與-cpu) |
 | `startupProbe.failureThreshold` | 設定很大、載入超過 10 分鐘時調高 |
 | `logProjectionReader.enabled` | 要用 [`vector`](../vector/README.md) 把日誌分給租戶時 |
+
+## 要給多少記憶體與 CPU
+
+用量看 exporter 送出多少條閾值序列。在 Prometheus 查：
+
+```promql
+max(count by(instance) (user_threshold))
+```
+
+再查表。記憶體與 CPU 要一起調：CPU 不夠時，記憶體夠也會抓取逾時。
+
+| 序列數 | `resources.limits.memory` | `exporter.goMemLimit` | `resources.limits.cpu` |
+|---|---|---|---|
+| 18,000 以下 | 預設（128Mi） | 不用設 | 預設（200m） |
+| 36,000 | 256Mi | `192MiB` | 200m |
+| 90,000 | 512Mi | `384MiB` | 500m |
+| 180,000 | 1Gi | `768MiB` | 1 |
+| 360,000 | 2Gi | `1536MiB` | 2 |
+
+- 這是兩個 Prometheus 同時抓取時的實測值。測試資料每個租戶有 36 條序列，所以 36,000 條序列大約是 1,000 個租戶。
+- ⚠️ 36,000 條、兩個 Prometheus 時，用預設值會因記憶體不足而重啟（`OOMKilled`）。
+- `goMemLimit` 讓程式在接近上限前先回收記憶體。設成記憶體上限的 75%，不要單獨調低它。
+
+**記憶體慢慢上升不一定是洩漏。** 看 `go_memstats_heap_objects`：持平就是程式暫時留著記憶體沒還給系統；一直上升才要[回報](https://github.com/vencil/Dynamic-Alerting-Integrations/issues)。
+
+**啟動很久**：exporter 載入完所有設定才開始回應，花的秒數是 `da_config_initial_load_duration_seconds`。單一檔案放上千個租戶會特別慢，先拆成多個檔案；看 `da_config_max_tenants_per_file` 找出最大的檔有多少租戶。
 
 ## 它建立什麼
 
