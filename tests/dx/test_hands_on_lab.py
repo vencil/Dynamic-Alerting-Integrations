@@ -53,7 +53,8 @@ def run(commands: str, cwd: Path) -> str:
     script = f'da-tools() {{ "{sys.executable}" "{ENTRYPOINT}" "$@"; }}\n{commands}'
     # A CI step's `da-tools init` finds no git remote or CI variable here.
     env = {k: v for k, v in os.environ.items() if not k.startswith(("GITHUB_", "CI"))}
-    env.update(LC_ALL="C", LANG="C", DA_LANG="en", PYTHONUTF8="1")
+    # Unbuffered: stdout and stderr interleave as they do in a terminal.
+    env.update(LC_ALL="C", LANG="C", DA_LANG="en", PYTHONUTF8="1", PYTHONUNBUFFERED="1")
     r = subprocess.run([_BASH, "-c", script], cwd=cwd, env=env, stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, text=True, encoding="utf-8", timeout=180,
                        check=False)
