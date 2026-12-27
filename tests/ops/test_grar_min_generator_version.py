@@ -92,12 +92,22 @@ def test_cli_refuses_when_older_than_the_policy_asks(tmp_path):
     assert "min_generator_version" in res.stderr and "image tag" in res.stderr
 
 
-def test_cli_runs_when_new_enough(tmp_path):
+def test_cli_runs_when_new_enough(tmp_path, monkeypatch, capsys):
+    """In-process: the tree's own version is a placeholder (ADR-504), which is
+    older than any minimum, so the version of a release is put in its place."""
+    monkeypatch.setattr(gv, "da_tools_version", lambda: "2027.1.0")
     d = cases.build_tree(tmp_path, "clean")
-    base = _run(d, _policy(tmp_path, "allowed_domains: []\n"))
-    res = _run(d, _policy(tmp_path, f'allowed_domains: []\nmin_generator_version: "{OWN}"\n'))
-    assert (res.returncode, res.stdout, res.stderr) == (base.returncode, base.stdout, base.stderr)
-    assert base.returncode == 0
+
+    def run(policy: str):
+        with pytest.raises(SystemExit) as exc:
+            gar.main(["--config-dir", str(d), "--validate", "--strict",
+                      "--policy", _policy(tmp_path, policy)])
+        out = capsys.readouterr()
+        return exc.value.code, out.out, out.err
+
+    base = run("allowed_domains: []\n")
+    assert base[0] == 0
+    assert run('allowed_domains: []\nmin_generator_version: "2027.1.0"\n') == base
 
 
 def test_cli_malformed_value_is_exit_2(tmp_path):

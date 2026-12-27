@@ -9,7 +9,7 @@ purpose: |
 
 import { COMMANDS } from './commands.js';
 
-const IMAGE = 'ghcr.io/vencil/da-tools:v2.9.0';
+const IMAGE = 'ghcr.io/vencil/da-tools:v0.0.0-dev';
 
 /* Flags the Docker line leaves out. migrate-credentials --write replaces the
  * credentials in the mounted conf.d with Secret references and writes their

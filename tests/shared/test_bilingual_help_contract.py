@@ -186,6 +186,7 @@ ENGLISH_ONLY: dict[str, str] = {
     "reword_chain.py": _R_DX,
     "run_chaos_soak.py": _R_DX,
     "scaffold_lint.py": _R_DX,
+    "stamp_release.py": _R_DX,
     "sync_schema.py": _R_DX,
     "tenant_verify.py": _R_DX,
     # #4999: maintainer reads CI job durations against their caps; output is

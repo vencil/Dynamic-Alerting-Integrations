@@ -47,16 +47,16 @@
 | [`rules.operator.serviceMonitor.interval`](values.yaml#L191) | `15s` |  |
 | [`rules.operator.serviceMonitor.labels`](values.yaml#L198) | （見 values.yaml） | Extra labels so Prometheus's serviceMonitorSelector picks it up. |
 | [`resources`](values.yaml#L202) | （見 values.yaml） | Raise for many threshold series or a second Prometheus: README.en.md, "How much memory and CPU". |
-| [`configValidation`](values.yaml#L231) |  | Config validation: a CronJob that runs `da-tools validate-config` — the rows CI runs, with the same severities (the shared key verdict, ADR-205; the yaml\_quoting row) — on the ConfigMap the exporter reads. |
-| [`configValidation.enabled`](values.yaml#L232) | `false` |  |
-| [`configValidation.schedule`](values.yaml#L233) | `*/15 * * * *` |  |
-| [`configValidation.memoryFactor`](values.yaml#L236) | `4` | Measured validate-config peak / exporter load RSS: 2.5× at 500 tenants, 3.2× at 5000 (synthetic-v2). |
-| [`configValidation.activeDeadlineSeconds`](values.yaml#L239) | `1800` | A run past this is killed and counts as failed (5000 tenants took ~3.5 minutes in the measurement above). |
-| [`configValidation.cpuRequest`](values.yaml#L240) | `100m` |  |
-| [`configValidation.image.repository`](values.yaml#L242) | `ghcr.io/vencil/da-tools` |  |
-| [`configValidation.image.tag`](values.yaml#L243) | `v2.9.0` |  |
-| [`configValidation.image.digest`](values.yaml#L245) | `""` | Optional digest pin (supply-chain). |
-| [`configValidation.image.pullPolicy`](values.yaml#L246) | `IfNotPresent` |  |
-| [`startupProbe`](values.yaml#L261) | （見 values.yaml） | startupProbe covers the startup config load. |
-| [`livenessProbe`](values.yaml#L268) | （見 values.yaml） |  |
-| [`readinessProbe`](values.yaml#L275) | （見 values.yaml） |  |
+| [`configValidation`](values.yaml#L226) |  | Config validation: a CronJob that runs `da-tools validate-config` — the rows CI runs, with the same severities (the shared key verdict, ADR-205; the yaml\_quoting row) — on the ConfigMap the exporter reads. |
+| [`configValidation.enabled`](values.yaml#L227) | `false` |  |
+| [`configValidation.schedule`](values.yaml#L228) | `*/15 * * * *` |  |
+| [`configValidation.memoryFactor`](values.yaml#L231) | `4` | Measured validate-config peak / exporter load RSS: 2.5× at 500 tenants, 3.2× at 5000 (synthetic-v2). |
+| [`configValidation.activeDeadlineSeconds`](values.yaml#L234) | `1800` | A run past this is killed and counts as failed (5000 tenants took ~3.5 minutes in the measurement above). |
+| [`configValidation.cpuRequest`](values.yaml#L235) | `100m` |  |
+| [`configValidation.image.repository`](values.yaml#L237) | `ghcr.io/vencil/da-tools` |  |
+| [`configValidation.image.tag`](values.yaml#L238) | `v0.0.0-dev` |  |
+| [`configValidation.image.digest`](values.yaml#L240) | `""` | Optional digest pin (supply-chain). |
+| [`configValidation.image.pullPolicy`](values.yaml#L241) | `IfNotPresent` |  |
+| [`startupProbe`](values.yaml#L256) | （見 values.yaml） | startupProbe covers the startup config load. |
+| [`livenessProbe`](values.yaml#L263) | （見 values.yaml） |  |
+| [`readinessProbe`](values.yaml#L270) | （見 values.yaml） |  |

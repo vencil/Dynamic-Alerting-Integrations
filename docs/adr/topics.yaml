@@ -34,7 +34,7 @@ topics:
     range: [500, 599]
     zh: Portal 與工程流程
     en: Portal and engineering flow
-    issued: 503
+    issued: 504
 
 # 閱讀主線：從哪一篇讀起、接著讀哪一篇，以及為什麼這樣接（單一來源）。
 #
@@ -170,3 +170,4 @@ reading:
       - ADR-501
       - ADR-502
       - ADR-503
+      - ADR-504

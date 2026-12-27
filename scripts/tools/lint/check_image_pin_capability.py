@@ -203,7 +203,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_yaml_strict import strict_safe_load  # noqa: E402  (#4111: duplicate keys refused)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_compat import DEV_VERSION, try_utf8_stdout  # noqa: E402
 from _lint_helpers import (  # noqa: E402
     parse_build_sh_array_text,
     parse_command_map_text as parse_command_map_text_shared,
@@ -270,29 +270,8 @@ EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "(configmap-rules-platform.yaml) is severity:critical / for:10m with "
         "an `or absent(...)` arm, so scaling the Deployment to zero pages "
         "on-call within 10 minutes. EXIT: bump image.tag (and Chart "
-        "appVersion) in the next tools/v* release; then delete this entry "
+        "appVersion) to a release that ships it; then delete this entry "
         "(the gate will demand it).",
-    ("helm/tenant-api", "generator-service", "v2.9.0"):
-        "#2901 added `generator-service` to entrypoint.py COMMAND_MAP after "
-        "tools/v2.9.0 was cut, so the pinned image cannot run the tenant-api "
-        "chart's generator container (#2902). Since #2903 the container is "
-        "required (no generator.enabled switch): with this tag it "
-        "crash-loops, keeps tenant-api out of Ready and every write is "
-        "refused, so values.yaml and NOTES tell the operator to point "
-        "generator.image at an image that ships generator-service until the "
-        "next tools release. EXIT: bump generator.image.tag in the next "
-        "tools/v* release (bump_docs.py --tools does it); then delete this "
-        "entry (the gate will demand it).",
-    ("helm/tenant-api", "recipe-preview", "v2.9.0"):
-        "#1040 moved the recipe-preview image onto the tools/v* release after "
-        "tools/v2.9.0 was cut (its release.yaml built the image only from a "
-        "recipe-preview/v* tag, and none was ever pushed), so "
-        "ghcr.io/vencil/recipe-preview:v2.9.0 does not exist and the "
-        "container, whose tag follows generator.image.tag, cannot be pulled. "
-        "Same release as the generator entry above, same instruction in "
-        "values.yaml. EXIT: the next tools/v* release builds the image and "
-        "bump_docs.py --tools moves generator.image.tag to it; then delete "
-        "this entry (the gate will demand it).",
 }
 
 # --- YAML loading (the strip path only) -------------------------------------
@@ -364,7 +343,9 @@ _PLACEHOLDER = "__helm_template__"
 _IMAGE_RE = re.compile(
     r"^(?P<repo>[^@]+?)(?::(?P<tag>[^:/@]+))?(?:@(?P<digest>[A-Za-z0-9]+:[0-9a-fA-F]+))?$"
 )
-_TAG_RE = re.compile(r"^v\d+\.\d+\.\d+$")
+# The placeholder (ADR-504) is the tree's own version: `unreleased_tools_tag`
+# reads its sources from the working tree.
+_TAG_RE = re.compile(r"^v(?:\d+\.\d+\.\d+|" + re.escape(DEV_VERSION) + r")$")
 
 
 # #2902: the docker reference grammar (distribution/reference), strict. Used

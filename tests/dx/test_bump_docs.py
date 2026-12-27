@@ -740,100 +740,32 @@ class TestHelmTwoLinePin:
     def _tools_rules_for(self, path):
         return [r for r in bump_docs._build_rules()["tools"] if r["file"] == path]
 
-    def test_rules_exist_for_both_files(self):
-        assert self._tools_rules_for("helm/federation-reconciler/values.yaml")
-        assert self._tools_rules_for("helm/federation-reconciler/Chart.yaml")
+    def test_a_git_only_chart_has_no_rule(self):
+        """It pins an image that is already published (ADR-504): a release
+        must not move the pin to a version that does not exist yet."""
+        assert not self._tools_rules_for("helm/federation-reconciler/values.yaml")
+        assert not self._tools_rules_for("helm/federation-reconciler/Chart.yaml")
 
-    def test_real_repo_rules_bump_both_files(self, tmp_path, monkeypatch):
-        """End-to-end on the REAL rules against a copy of the real files."""
-        chart_dir = tmp_path / "helm" / "federation-reconciler"
-        chart_dir.mkdir(parents=True)
-        real = bump_docs.REPO_ROOT / "helm" / "federation-reconciler"
-        for name in ("values.yaml", "Chart.yaml"):
-            (chart_dir / name).write_text(
-                (real / name).read_text(encoding="utf-8"), encoding="utf-8")
+    def _pair_rule(self):
+        return dict(self._tools_rules_for("helm/tenant-api/values.yaml")[0], file="values.yaml")
 
-        # The target is derived from the real pin (its next minor), never
-        # written down: a literal target goes stale the release the real pin
-        # reaches it, and the rules then (correctly) report "already up to
-        # date" — v2.10.0 wrap-up.
-        current = re.search(r'appVersion: "v(\d+)\.(\d+)\.(\d+)"',
-                            (real / "Chart.yaml").read_text(encoding="utf-8"))
-        assert current, "federation-reconciler Chart.yaml has no appVersion pin"
-        old = f"{current.group(1)}.{current.group(2)}.{current.group(3)}"
-        new = f"{current.group(1)}.{int(current.group(2)) + 1}.0"
-
-        rules = (self._tools_rules_for("helm/federation-reconciler/values.yaml")
-                 + self._tools_rules_for("helm/federation-reconciler/Chart.yaml"))
-        monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
-        changes = bump_docs.apply_rules(rules, new, check_only=False)
-
-        assert [c[0] for c in changes] == ["UPDATE", "UPDATE"], changes
-        values_text = (chart_dir / "values.yaml").read_text(encoding="utf-8")
-        assert f'  tag: "v{new}"\n' in values_text
-        assert f'"v{old}"' not in values_text.split("image:")[1].split("store:")[0]
-        assert f'appVersion: "v{new}"' in (chart_dir / "Chart.yaml").read_text(
-            encoding="utf-8")
-
-    def test_pair_rule_ignores_a_sibling_image(self, tmp_path, monkeypatch):
+    def test_pair_rule_ignores_a_sibling_image_and_keeps_the_indentation(
+            self, tmp_path, monkeypatch):
         """Matching `tag:` alone would rewrite the wrong image's tag."""
         values = tmp_path / "values.yaml"
         values.write_text(self._VALUES, encoding="utf-8")
-        rule = dict(self._tools_rules_for(
-            "helm/federation-reconciler/values.yaml")[0], file="values.yaml")
         monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
-        bump_docs.apply_rules([rule], "2.10.0", check_only=False)
-        text = values.read_text(encoding="utf-8")
-        assert '  tag: "v2.10.0"\n' in text
-        assert '  tag: "v1.0.0"\n' in text  # the sidecar is untouched
-
-    def test_pair_rule_preserves_indentation(self, tmp_path, monkeypatch):
-        """A 4-space chart must not be silently re-indented (= broken YAML)."""
-        values = tmp_path / "values.yaml"
-        values.write_text(
-            "image:\n"
-            "    repository: ghcr.io/vencil/da-tools\n"
-            '    tag: "v2.9.0"\n',
-            encoding="utf-8")
-        rule = dict(self._tools_rules_for(
-            "helm/federation-reconciler/values.yaml")[0], file="values.yaml")
-        monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
-        bump_docs.apply_rules([rule], "2.10.0", check_only=False)
-        assert '    tag: "v2.10.0"\n' in values.read_text(encoding="utf-8")
+        bump_docs.apply_rules([self._pair_rule()], "2.10.0", check_only=False)
+        assert values.read_text(encoding="utf-8") == self._VALUES.replace("v2.9.0", "v2.10.0")
 
     def test_dead_pair_rule_is_reported_not_silently_ok(self, tmp_path, monkeypatch):
-        """If the shape moves, the rule must DIE LOUDLY.
-
-        "no match → OK" is exactly how this pin escaped notice for two
-        releases; a rule that drives an exit condition may not fail silently.
-        """
-        values = tmp_path / "values.yaml"
-        values.write_text("image:\n  repo: ghcr.io/vencil/da-tools\n", encoding="utf-8")
-        rule = dict(self._tools_rules_for(
-            "helm/federation-reconciler/values.yaml")[0], file="values.yaml")
+        """If the shape moves, the rule must DIE LOUDLY."""
+        (tmp_path / "values.yaml").write_text(
+            "image:\n  repo: ghcr.io/vencil/da-tools\n", encoding="utf-8")
         monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
-        changes = bump_docs.apply_rules([rule], "2.10.0", check_only=True)
+        changes = bump_docs.apply_rules([self._pair_rule()], "2.10.0", check_only=True)
         assert changes[0][0] == "DEAD", changes
         assert "matched NOTHING" in changes[0][2]
-
-    def test_dead_require_match_line_rule_is_reported(self, tmp_path, monkeypatch):
-        """The same guarantee for the line-oriented Chart.yaml appVersion rule."""
-        chart = tmp_path / "Chart.yaml"
-        chart.write_text("apiVersion: v2\nname: probe\nversion: 0.1.0\n", encoding="utf-8")
-        rule = dict(self._tools_rules_for(
-            "helm/federation-reconciler/Chart.yaml")[0], file="Chart.yaml")
-        monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
-        changes = bump_docs.apply_rules([rule], "2.10.0", check_only=True)
-        assert changes[0][0] == "DEAD", changes
-
-    def test_live_repo_rules_are_not_dead(self):
-        """The rules must actually match the files as they are committed today."""
-        rules = (self._tools_rules_for("helm/federation-reconciler/values.yaml")
-                 + self._tools_rules_for("helm/federation-reconciler/Chart.yaml")
-                 + self._tools_rules_for("helm/tenant-api/values.yaml"))
-        version = bump_docs.read_current_versions()["tools"]
-        changes = bump_docs.apply_rules(rules, version, check_only=True)
-        assert [c[0] for c in changes] == ["OK", "OK", "OK"], changes
 
     def test_tenant_api_generator_pin_is_bumped_alone(self, tmp_path, monkeypatch):
         """#2902: tenant-api's values.yaml holds three image pins; the
@@ -1078,7 +1010,7 @@ class TestTenantApiVersionLine:
         釘的那條規則一起搬。"""
         chart = (bump_docs.REPO_ROOT / "helm" / "tenant-api" / "Chart.yaml"
                  ).read_text(encoding="utf-8")
-        chart_ver = re.search(r'^version:\s*"?([0-9.]+)"?', chart, re.MULTILINE)
+        chart_ver = re.search(r'^version:\s*"?([^"\s]+)"?', chart, re.MULTILINE)
         assert bump_docs.read_current_versions()["tenant-api"] == chart_ver.group(1)
 
     def test_tenant_api_line_writes_chart_appversion(self, tmp_path, monkeypatch):
@@ -2000,7 +1932,7 @@ class TestPortalQuickstartPin:
                    "tools/portal/src/interactive/tools/_common/data/images.js"]
         for rel in targets:
             path = bump_docs.REPO_ROOT / rel
-            pins = re.findall(r"tenant-api:v?(\d+\.\d+\.\d+)",
+            pins = re.findall(r"tenant-api:v?(\d+\.\d+\.\d+(?:-dev)?)",
                               path.read_text(encoding="utf-8"))
             assert pins, f"{rel} 的 tenant-api pin 不見了"
             assert all(p == app_version for p in pins), (

@@ -132,6 +132,7 @@ lang: en
 | `scan_dep_manifests.py` | scan the repo's dependency manifests for known vulnerabilities (#5009). |
 | `scan_image_platforms.py` | the nightly scan of an image we pull, one platform at a time (#4657). |
 | `squash_merge.py` | the one merge path: compose the squash message, check |
+| `stamp_release.py` | write the release version over the placeholder (ADR-504). |
 | `sync_schema.py` | Generate the reserved `_` key lists from the one registry. |
 | `tenant_verify.py` | Verify a tenant's effective config — print merged_hash and source_hash. |
 | `toolchain_fixup.py` | Finish a Renovate toolchain PR: recompute each bumped pin's sha256 and its mirrors (#5052). |

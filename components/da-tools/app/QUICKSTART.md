@@ -7,7 +7,7 @@
 在 `components/da-tools/app/` 執行：
 
 ```sh
-docker run --rm -v "$(pwd)/examples:/work:ro" ghcr.io/vencil/da-tools:v2.9.0 \
+docker run --rm -v "$(pwd)/examples:/work:ro" ghcr.io/vencil/da-tools:v0.0.0-dev \
   guard defaults-impact --config-dir /work/cardinality-demo/conf.d --cardinality-limit 50
 ```
 
@@ -41,5 +41,5 @@ echo $?      # 1，放在 CI 裡就會擋下合併
 ## 接下來
 
 - 用在自己的設定、放進 CI：[da-tools README](../README.md)
-- 全部命令：`docker run --rm ghcr.io/vencil/da-tools:v2.9.0 --help --all`
+- 全部命令：`docker run --rm ghcr.io/vencil/da-tools:v0.0.0-dev --help --all`
 - 起一整套來看：[try-local](../../../try-local/README.md)

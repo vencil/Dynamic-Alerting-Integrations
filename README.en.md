@@ -44,7 +44,7 @@ docker compose up -d
 
 The first run builds the images from source and takes a while. About 1 minute after the build:
 
-- <http://localhost:8080>: the management UI. Change a threshold and save it, and you get a Git commit.
+- [Tenant Manager](http://localhost:8080/assets/jsx-loader.html?component=tenant-manager): the management UI. Change a threshold and save it, and you get a Git commit.
 - <http://localhost:9090/alerts>: an alert that is firing.
 
 What to look at, how to clean up and troubleshooting: [try-local](try-local/README.md). [![try-local nightly smoke](https://img.shields.io/github/actions/workflow/status/vencil/Dynamic-Alerting-Integrations/try-local-smoke.yaml?branch=main&label=try-local%20nightly&cacheSeconds=3600)](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/workflows/try-local-smoke.yaml)

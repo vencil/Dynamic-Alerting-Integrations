@@ -14,7 +14,7 @@ import {
 } from '../src/interactive/tools/cli-playground/engine.js';
 
 const DOCKER = 'docker run --rm --network=host --user "$(id -u):$(id -g)" ' +
-  '-v "$(pwd):/workspace" -w /workspace ghcr.io/vencil/da-tools:v2.9.0 ';
+  '-v "$(pwd):/workspace" -w /workspace ghcr.io/vencil/da-tools:v0.0.0-dev ';
 
 // buildCommand for a made-up command `demo` with one field filled.
 const demo = (field: any, value: any, kind = 'flags', isDocker = false) => buildCommand({
