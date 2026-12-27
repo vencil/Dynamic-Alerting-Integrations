@@ -80,7 +80,7 @@ graph LR
     MERGE --> ROUTE
 ```
 
-- **Adoption**: skip this if you have no old rules. Moved rules are loaded by the Prometheus that scrapes the raw metrics, run next to the old ones for comparison, and then take over. See the [Migration Guide](migration-guide.en.md).
+- **Adoption**: skip this if you have no old rules to move. Moved rules are loaded by the Prometheus that scrapes the raw metrics, run next to the old ones for comparison, and then take over. See the [Migration Guide](migration-guide.en.md).
 - **Every configuration change**: CI checks the configuration before it is merged and lists the tenants it affects. See [managing configuration in Git](integration/gitops-deployment.en.md).
 - **Deployment**: with the chart, a configuration change restarts the exporter instead of reloading in place. A new pod has to read the configuration and start serving before an old one leaves. See [ADR-207](adr/207-configuration-split-into-immutable-configmaps.en.md).
 
@@ -92,13 +92,13 @@ graph LR
 | Defaults are inherited level by level | Platform, domain and region each write their own defaults; a tenant writes only its exceptions | [Inheritance and merge specification](design/conf-d-inheritance.en.md) |
 | Every threshold has three states | Custom, default or off, each a one-line change | [Three ways to write a value](design/config-driven.en.md#three-ways-to-write-a-value) |
 | Thresholds can follow a schedule | Relax them during nightly batches, for example | [Thresholds by time of day](design/thresholds.en.md#by-time-of-day) |
-| Silent and maintenance modes | No notifications during maintenance, with an optional expiry that restores them | [Silence or maintenance](design/tenant-reserved-keys.en.md#silence-or-maintenance) |
+| Silent and maintenance modes | Fewer notifications during planned work, with an optional expiry that ends the mode; maintenance mode does not stop every alert | [Silence or maintenance](design/tenant-reserved-keys.en.md#silence-or-maintenance) |
 | Critical alerts suppress warnings | One problem sends only its most severe notification; both alerts stay on record | [ADR-103](adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.en.md) |
 | Receivers are configuration too | Tenants decide where notifications go; the platform can require an extra copy | [Notification routing](integration/notification-routing.en.md) |
 | Custom alerts come from recipes | Tenants pick a recipe and fill in parameters, no PromQL | [Custom alert specification](design/custom-alerts.en.md) |
 | Each rule pack is its own file | Teams change their own packs without conflicts | [Rule pack design](design/rule-packs.en.md) |
 | The exporter runs two replicas | A replica keeps serving during updates | [High availability](design/high-availability.en.md) |
-| Edits in the UI go back to Git | Every change can be reviewed, traced and reverted | [Governance and security](governance-security.en.md) |
+| Tenant configuration edited in the UI goes back to Git | Every configuration change can be reviewed, traced and reverted | [Governance and security](governance-security.en.md) |
 
 Why each decision was made, what was rejected and what it costs is in the [Architecture Decision Records](adr/README.en.md). Where the project is heading is in the [roadmap](design/roadmap-future.en.md).
 
@@ -119,7 +119,8 @@ Why each decision was made, what was rejected and what it costs is in the [Archi
 | The conditions and parameters of each custom alert recipe | [Custom Alert Specification](design/custom-alerts.en.md) |
 | How to check on the spot whether a custom alert would fire | [Trying whether it would fire](design/custom-alerts.en.md#trying-whether-it-would-fire) |
 | How to tell the custom alert pipeline is alive (not deployed permanently yet) | [The runtime canary in ADR-106](adr/106-alerting-plane-self-liveness.en.md#how-the-runtime-canary-would-work) |
-| How to choose a threshold | [Alert Design Fundamentals](alerting-design-fundamentals.en.md), [SLOs and Error Budgets](alerting-slo-error-budget.en.md), [Actions and Idempotency](alerting-best-practices.en.md) |
+| How to choose a threshold | [Alert Design Fundamentals](alerting-design-fundamentals.en.md), [SLOs and Error Budgets](alerting-slo-error-budget.en.md) |
+| What to watch for when an alert triggers an automated action | [Actions and Idempotency](alerting-best-practices.en.md) |
 | **Several clusters, shared resources** | |
 | One tenant running in several clusters | [Multi-Cluster Tenant Specification](design/multi-cluster-tenants.en.md) |
 | Several tenants sharing one database | [Shared Database Partition Specification](design/shared-database-partitions.en.md) |

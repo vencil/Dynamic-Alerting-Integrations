@@ -32,7 +32,7 @@
 #      portal answering: its tool list loads too.
 #   5. A save of one tenant from check 3 → 200, then its original bytes back.
 #      Checks 1-4 pass while every save is refused, and saving is what the
-#      demo is for.
+#      demo is for. The host's own user can read the commits it made.
 #   5b. The same tenant put into maintenance → Prometheus sees the exporter's
 #      user_state_filter{filter="maintenance"}; ended → the series is gone and
 #      the file is the original again. Refused when the seed's _defaults.yaml
@@ -48,7 +48,7 @@
 #      verdict. Two verdicts, not one, so a service that answers `firing` to
 #      everything cannot pass.
 #
-# Requires: curl, jq. Honors port overrides from a sibling .env.
+# Requires: curl, git, jq. Honors port overrides from a sibling .env.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -207,6 +207,7 @@ save "${original}# smoke"$'\n'
 [ "$code" = "200" ] || fail "saving tenant ${tenant} returned HTTP ${code} (want 200; body: ${body})"
 save "$original"
 [ "$code" = "200" ] || fail "putting tenant ${tenant}'s own bytes back returned HTTP ${code} (body: ${body}); its file still ends in '# smoke': git checkout try-local/seed/conf.d"
+git -C "${SCRIPT_DIR}/seed/conf.d" log -1 --oneline >/dev/null || fail "git on the host cannot read the commits of a save (README, step 2)"
 echo "[smoke] OK: saving a tenant commits it"
 
 # 5b. Maintenance on, seen by Prometheus, off again, the file as it was.
