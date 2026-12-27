@@ -50,7 +50,7 @@ kubectl get configmap -n monitoring | grep prometheus-rules
 
 ### 部署 tenant-api + da-portal（Tenant Manager）
 
-讓租戶在瀏覽器裡改自己的閾值、通知、自訂告警與維護模式，每次儲存都變成一個 PR。安裝前先看 [chart 說明的「安裝前要知道」](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.md)：目前要自行 build 兩個映像，並先建好登入用的 OAuth app 與 `oauth2-proxy-secrets`。
+讓租戶在瀏覽器裡改自己的閾值、通知、自訂告警與維護模式，每次儲存都變成一個 PR。安裝前先看 [chart 說明的「安裝前要知道」](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.md)：目前要自行 build 三個映像，並先建好登入用的 OAuth app 與 `oauth2-proxy-secrets`。
 
 ```bash
 kubectl create namespace tenant-api
