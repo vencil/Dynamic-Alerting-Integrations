@@ -640,141 +640,12 @@ class TestWizardChartVersions:
         monkeypatch.setattr(mod, "WIZARD_CHARTS", ("x",))
         assert mod.build_wizard_charts() == {"x": "1.2.3"}
 
-    # ── An ordinary run carries the published pins; it does not follow the tree ──
-
-    def _file(self, tmp_path, monkeypatch, charts):
-        mod = _load_module()
-        out = tmp_path / "platform-data.json"
-        if charts is not None:
-            out.write_text(charts if isinstance(charts, str) else
-                           __import__("json").dumps({"charts": charts}), encoding="utf-8")
-        monkeypatch.setattr(mod, "OUTPUT_PATH", out)
-        return mod
-
-    def test_the_real_file_names_the_wizard_charts_at_exact_versions(self):
+    @pytest.mark.usefixtures("da_crdecode_env")
+    def test_the_real_file_pins_the_charts_of_the_tree(self):
         mod = _load_module()
         on_disk = yaml.safe_load(
             (_REPO_ROOT / "docs" / "assets" / "platform-data.json").read_text(encoding="utf-8"))
-        assert on_disk["charts"] == mod.carried_wizard_charts()
-        assert set(on_disk["charts"]) == set(mod.WIZARD_CHARTS)
-
-    def test_an_ordinary_build_carries_the_block_and_never_reads_chart_yaml(
-            self, tmp_path, monkeypatch):
-        """The regression this guards: a tenant-api PR bumps Chart.yaml to a
-        version no registry holds, `make platform-data` runs, and the wizard
-        starts handing out `--version <unpublished>`."""
-        mod = self._file(tmp_path, monkeypatch, {"threshold-exporter": "1.0.0", "tenant-api": "1.0.1"})
-
-        def _boom():
-            raise AssertionError("an ordinary run derived charts from Chart.yaml")
-        monkeypatch.setattr(mod, "build_wizard_charts", _boom)
-        monkeypatch.setattr(mod, "build_wizard_images", lambda: {})
-        monkeypatch.setattr(mod, "_load_tenant_metadata", lambda at: ({}, {}))
-        data = mod.build_platform_data(at="2026-01-01T00:00:00Z")
-        assert data["charts"] == {"threshold-exporter": "1.0.0", "tenant-api": "1.0.1"}
-
-    def test_a_release_build_takes_the_block_from_chart_yaml(self, tmp_path, monkeypatch):
-        mod = self._file(tmp_path, monkeypatch, {"threshold-exporter": "1.0.0", "tenant-api": "1.0.1"})
-        monkeypatch.setattr(mod, "build_wizard_charts", lambda: {"threshold-exporter": "3.0.0", "tenant-api": "3.0.0"})
-        monkeypatch.setattr(mod, "build_wizard_images", lambda: {})
-        monkeypatch.setattr(mod, "_load_tenant_metadata", lambda at: ({}, {}))
-        data = mod.build_platform_data(at="2026-01-01T00:00:00Z", release_charts=True)
-        assert data["charts"] == {"threshold-exporter": "3.0.0", "tenant-api": "3.0.0"}
-
-    @pytest.mark.parametrize("charts, match", [
-        (None, "does not exist"),
-        ({"threshold-exporter": "1.0.0"}, "must name exactly"),
-        ({"threshold-exporter": "1.0.0", "tenant-api": "1.0.1", "extra": "1.0.0"}, "must name exactly"),
-        ({"threshold-exporter": "1.0.0", "tenant-api": "^1.0.1"}, "not one exact"),
-        ({"threshold-exporter": "1.0.0", "tenant-api": 1.0}, "not one exact"),
-        ("[]", "must name exactly"),
-    ])
-    def test_a_block_that_cannot_be_carried_is_a_finding(self, tmp_path, monkeypatch, charts, match):
-        mod = self._file(tmp_path, monkeypatch, charts)
-        with pytest.raises(mod.WizardImagesInconsistent, match=match):
-            mod.carried_wizard_charts()
-
-    def test_a_file_that_is_not_json_is_no_verdict(self, tmp_path, monkeypatch):
-        mod = self._file(tmp_path, monkeypatch, "{not json")
-        with pytest.raises(mod.WizardImagesUnreadable, match="cannot read"):
-            mod.carried_wizard_charts()
-
-    # ── pre-tag: a pin must be the tree's chart or a chart with a tag ──
-
-    _TREE = {"threshold-exporter": "3.0.0", "tenant-api": "3.0.0"}
-
-    def test_pins_equal_to_the_tree_pass_without_asking_git(self, monkeypatch):
-        mod = _load_module()
-        monkeypatch.setattr(mod, "_tag_exists", lambda tag: pytest.fail(f"asked git for {tag}"))
-        assert mod.unpublishable_chart_pins(dict(self._TREE), self._TREE) == ([], [])
-
-    def test_a_pin_behind_the_tree_with_a_tag_is_a_note_naming_the_line_tag(self, monkeypatch):
-        mod = _load_module()
-        asked = []
-        monkeypatch.setattr(mod, "_tag_exists", lambda tag: asked.append(tag) or True)
-        bad, notes = mod.unpublishable_chart_pins(
-            {"threshold-exporter": "2.9.0", "tenant-api": "2.9.8"}, self._TREE)
-        assert bad == [] and len(notes) == 2
-        assert asked == ["exporter/v2.9.0", "tenant-api/v2.9.8"]
-
-    @pytest.mark.parametrize("pin", ["2.9.25", None, "^2.9.0", 2.9])
-    def test_a_pin_with_no_tag_that_is_not_the_tree_is_refused(self, monkeypatch, pin):
-        mod = _load_module()
-        monkeypatch.setattr(mod, "_tag_exists", lambda tag: False)
-        bad, _notes = mod.unpublishable_chart_pins(
-            {"threshold-exporter": "3.0.0", "tenant-api": pin}, self._TREE)
-        assert len(bad) == 1 and bad[0].startswith("tenant-api:")
-
-    def test_a_malformed_pin_is_refused_even_if_git_would_say_yes(self, monkeypatch):
-        mod = _load_module()
-        monkeypatch.setattr(mod, "_tag_exists", lambda tag: True)
-        bad, _notes = mod.unpublishable_chart_pins(
-            {"threshold-exporter": "3.0.0", "tenant-api": "^2.9.0"}, self._TREE)
-        assert len(bad) == 1
-
-    def test_tag_exists_reads_this_checkouts_tags(self, tmp_path, monkeypatch):
-        import subprocess
-        mod = _load_module()
-        env = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null",
-               "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
-               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
-               "PATH": __import__("os").environ["PATH"]}
-        for cmd in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "x"],
-                    ["tag", "tenant-api/v1.2.3"]):
-            subprocess.run(["git", "-C", str(tmp_path), *cmd], check=True, env=env, timeout=60)
-        monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
-        assert mod._tag_exists("tenant-api/v1.2.3") is True
-        assert mod._tag_exists("tenant-api/v1.2.4") is False
-        monkeypatch.setattr(mod, "REPO_ROOT", tmp_path / "not-a-repo")
-        assert mod._tag_exists("tenant-api/v1.2.3") is False
-
-    @pytest.mark.usefixtures("da_crdecode_env")
-    @pytest.mark.parametrize("pins, tags, rc", [
-        ("tree", False, 0), ("behind", True, 0), ("behind", False, 1)])
-    def test_check_release_charts_is_the_pre_tag_verdict(
-            self, monkeypatch, capsys, cli_argv, pins, tags, rc):
-        """End to end through main(): the real file, with its `charts` swapped."""
-        import json
-        mod = _load_module()
-        real = json.loads(mod.OUTPUT_PATH.read_text(encoding="utf-8"))
-        tree = mod.build_wizard_charts()
-        real["charts"] = tree if pins == "tree" else {n: "0.0.1" for n in tree}
-        text = json.dumps(real)
-        orig = Path.read_text
-        monkeypatch.setattr(Path, "read_text", lambda self, *a, **k: (
-            text if self == mod.OUTPUT_PATH else orig(self, *a, **k)))
-        monkeypatch.setattr(mod, "_tag_exists", lambda tag: tags)
-        cli_argv("generate_platform_data", "--check", "--release-charts")
-        if rc:
-            with pytest.raises(SystemExit) as ei:
-                mod.main()
-            assert ei.value.code == rc
-            assert "nothing publishes" in capsys.readouterr().out
-        else:
-            mod.main()
-            out = capsys.readouterr().out
-            assert "is up to date" in out
-            assert ("NOTE: wizard chart pin" in out) == (pins == "behind")
+        assert on_disk["charts"] == mod.build_wizard_charts()
 
     @pytest.mark.usefixtures("da_crdecode_env")
     @pytest.mark.parametrize("line, match", [
@@ -803,7 +674,7 @@ class TestWizardChartVersions:
 
         def _boom():
             raise mod.WizardImagesInconsistent("ERROR: synthetic chart")
-        monkeypatch.setattr(mod, "carried_wizard_charts", _boom)
+        monkeypatch.setattr(mod, "build_wizard_charts", _boom)
         cli_argv("generate_platform_data", "--dry-run")
         with pytest.raises(SystemExit) as ei:
             mod.main()
@@ -905,21 +776,6 @@ def test_check_on_a_fallback_that_is_not_utf8_is_rc2_one_line(tmp_path, monkeypa
         " — internal path, this is a bug or an unreadable workspace"], err
 
 
-@pytest.mark.parametrize("text", ["garbage", "[1]"])
-def test_release_check_on_a_data_file_that_is_not_the_generators_is_outdated(
-        text, tmp_path, monkeypatch, capsys, cli_argv):
-    """`--check --release-charts` on text that is not JSON, or JSON that is
-    not an object: rc 1 (a file the generator did not write), where it ended
-    in the crash handler (JSONDecodeError / TypeError)."""
-    mod = _load_module()
-    out, _fallback = _outputs_in(tmp_path, monkeypatch, mod)
-    out.write_text(text, encoding="utf-8")
-    cli_argv("generate_platform_data", "--check", "--release-charts")
-    with pytest.raises(SystemExit) as exc:
-        mod.main()
-    assert exc.value.code == 1, capsys.readouterr()
-
-
 def test_a_read_error_on_an_artifact_is_the_read_direction_error(tmp_path, monkeypatch):
     """An OSError on the read (EACCES cannot be denied to root, so it is
     raised) is OutputWriteError(action="read"): rc 2 at `main`. A missing
@@ -937,11 +793,10 @@ def test_a_read_error_on_an_artifact_is_the_read_direction_error(tmp_path, monke
     assert exc.value.action == "read" and exc.value.path == str(target)
 
 
-@pytest.mark.parametrize("argv", [[], ["--dry-run"]])
-def test_a_data_file_that_is_a_fifo_is_rc2_not_a_hang_when_writing(argv, tmp_path, monkeypatch,
+def test_a_data_file_that_is_a_fifo_is_rc2_not_a_hang_when_writing(tmp_path, monkeypatch,
                                                                     capsys, cli_argv):
-    """Writing and `--dry-run` read the data file for its `charts` block:
-    a FIFO there blocked forever."""
+    """A write reads the data file it is about to replace: a FIFO there
+    blocked forever."""
     import os
     import signal
     if not hasattr(os, "mkfifo") or not hasattr(signal, "SIGALRM"):
@@ -950,7 +805,7 @@ def test_a_data_file_that_is_a_fifo_is_rc2_not_a_hang_when_writing(argv, tmp_pat
     out, fallback = _outputs_in(tmp_path, monkeypatch, mod)
     out.unlink()
     os.mkfifo(out)
-    cli_argv("generate_platform_data", *argv)
+    cli_argv("generate_platform_data")
 
     def hung(signum, frame):
         raise AssertionError("blocked on the FIFO")
@@ -964,7 +819,7 @@ def test_a_data_file_that_is_a_fifo_is_rc2_not_a_hang_when_writing(argv, tmp_pat
         signal.signal(signal.SIGALRM, prev)
     err = capsys.readouterr().err
     assert exc.value.code == 2, err
-    assert f"cannot read {out}: not a regular file" in err and len(err.strip().splitlines()) == 1, err
+    assert f"cannot write {out}: not a regular file" in err and len(err.strip().splitlines()) == 1, err
     assert not fallback.exists()
 
 
@@ -1070,7 +925,7 @@ class TestTheStampsDoNotMoveWithoutACause:
         monkeypatch.setattr(mod, "_settle_tenants",
                             lambda at: calls.append(at) or (self.OLD, {}, {}))
         monkeypatch.setattr(mod, "now_at", lambda: self.NOW)
-        monkeypatch.setattr(mod, "carried_wizard_charts", lambda: {})
+        monkeypatch.setattr(mod, "build_wizard_charts", lambda: {})
         monkeypatch.setattr(mod, "_load_tenant_metadata", lambda at=None: ({}, {}))
         assert mod.build_platform_data()["generated"] == self.OLD
         assert calls == [self.NOW]

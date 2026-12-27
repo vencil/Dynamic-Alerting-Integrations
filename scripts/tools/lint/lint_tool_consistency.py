@@ -423,7 +423,7 @@ def check_markdown_tool_links(tools: list, errors: list, warnings: list):
 
     Checks:
     1. Base URL matches mkdocs.yml site_url
-    2. component= path references a JSX file that exists
+    2. component= names a registered tool, or a JSX file that exists
     """
     # Read site_url from mkdocs.yml
     mkdocs_path = PROJECT_ROOT / "mkdocs.yml"
@@ -445,6 +445,8 @@ def check_markdown_tool_links(tools: list, errors: list, warnings: list):
         # Keep keys in legacy "interactive/tools/X.jsx" form so md links don't
         # need to know about the restructure.
         valid_jsx.add(f.relative_to(portal_src).as_posix())
+
+    tool_keys = {t["key"] for t in tools}
 
     # Pre-filter: only scan files that contain jsx-loader (fast grep)
     needle = b"jsx-loader.html?component="
@@ -488,6 +490,12 @@ def check_markdown_tool_links(tools: list, errors: list, warnings: list):
                             f"not in site_url '{site_url}')"
                         )
                         stale_urls.add(repo_slug)
+
+            # component= names a tool by its registry key (what the loader
+            # looks up), or by a .jsx path (the older form).
+            component_param = component_param.split("&", 1)[0]
+            if component_param in tool_keys:
+                continue
 
             # Check component= references a valid JSX file
             # component param is relative to jsx-loader.html (in assets/)

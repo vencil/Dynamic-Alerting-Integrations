@@ -68,7 +68,7 @@ _BUILTIN_ENTRY_RE = re.compile(r'\{"([^"]+)", [-0-9.eE+]+\}')
 INIT_PY = Path("scripts/tools/ops/_init_pins.py")
 CHART_DIR = "helm/threshold-exporter"
 _PIN_RE = re.compile(
-    r"^THRESHOLD_EXPORTER_CHART_VERSION = '(\d+\.\d+\.\d+)'$", re.MULTILINE)
+    r"^THRESHOLD_EXPORTER_CHART_VERSION = '(\d+\.\d+\.\d+(?:-dev)?)'$", re.MULTILINE)
 
 
 class CallerError(Exception):

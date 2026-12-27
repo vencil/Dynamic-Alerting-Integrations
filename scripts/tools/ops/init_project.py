@@ -37,7 +37,7 @@ _THIS_DIR = Path(__file__).resolve().parent
 # _lib_compat already sets errors="backslashreplace", so not a crash) (#489).
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
-from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_compat import DEV_VERSION, try_utf8_stdout  # noqa: E402
 from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
 sys.path.insert(0, str(_THIS_DIR))  # Docker flat layout
 sys.path.insert(0, str(_THIS_DIR.parent))  # Repo subdir layout
@@ -62,6 +62,7 @@ import _lib_parse_cache  # noqa: E402  (ADR-203 §2, #2906)
 #   _init_summary / _init_dry_run   what a run (or a preview) prints
 import _init_lang  # noqa: E402
 from _init_pins import (  # noqa: E402
+    THRESHOLD_EXPORTER_CHART_VERSION,
     DA_TOOLS_IMAGE, _DA_TOOLS_REPOSITORY, _DA_TOOLS_VERSION_PROBLEMS,
 )
 from _init_ci_common import RULES_CONFIGMAP, RULES_NONE  # noqa: E402
@@ -617,6 +618,12 @@ def main():
         sys.exit(EXIT_CALLER_ERROR)
     _print_summary(created, output_dir, config, pre_existing, plan,
                    existing=existing, stale=stale)
+    if THRESHOLD_EXPORTER_CHART_VERSION == DEV_VERSION:
+        # ADR-504: only a source checkout gets here; a release is stamped.
+        print(f'WARNING: this da-tools is an unreleased source tree ({DEV_VERSION}): '
+              'no registry holds the chart version it writes, nor its default image. '
+              'Run init from a released da-tools image for a project you will deploy.',
+              file=sys.stderr)
 
 
 if __name__ == "__main__":

@@ -56,14 +56,14 @@ ROOT_FILES = ("README.md", "README.en.md", "mkdocs.yml")
 # ============================================================================
 
 # da-tools image tag pattern
-DA_TOOLS_TAG_PATTERN = r"da-tools:v?([0-9]+\.[0-9]+\.[0-9]+)"
+DA_TOOLS_TAG_PATTERN = r"da-tools:v?([0-9]+\.[0-9]+\.[0-9]+(?:-dev)?)"
 
 # Exporter version patterns: (regex, description)
 EXPORTER_VERSION_PATTERNS: List[Tuple[str, str]] = [
-    (r"threshold-exporter:v?([0-9]+\.[0-9]+\.[0-9]+)", "image tag"),
-    (r"charts/threshold-exporter --version ([0-9]+\.[0-9]+\.[0-9]+)",
+    (r"threshold-exporter:v?([0-9]+\.[0-9]+\.[0-9]+(?:-dev)?)", "image tag"),
+    (r"charts/threshold-exporter --version ([0-9]+\.[0-9]+\.[0-9]+(?:-dev)?)",
      "OCI chart version"),
-    (r"charts/threshold-exporter:([0-9]+\.[0-9]+\.[0-9]+)",
+    (r"charts/threshold-exporter:([0-9]+\.[0-9]+\.[0-9]+(?:-dev)?)",
      "OCI chart inline version"),
 ]
 
@@ -359,15 +359,15 @@ AUTO_FIX_PATTERNS: Dict[str, Dict[str, Any]] = {
 
 # `tools/v<X.Y.Z>` in TAG= vars, `releases/download/.../tools/vX/` URLs, etc.
 # Compare to the current da-tools (tools-line) version.
-TOOLS_RELEASE_TAG_PATTERN = r"tools/v([0-9]+\.[0-9]+\.[0-9]+)"
+TOOLS_RELEASE_TAG_PATTERN = r"tools/v([0-9]+\.[0-9]+\.[0-9]+(?:-dev)?)"
 
 # `da-guard|da-tools|da-parser <whitespace> v<X.Y.Z>` — the expected
 # output of a `--version` invocation. Compare to the tools-line version.
-DA_BINARY_VERSION_OUTPUT_PATTERN = r"da-(?:guard|tools|parser)\s+v([0-9]+\.[0-9]+\.[0-9]+)"
+DA_BINARY_VERSION_OUTPUT_PATTERN = r"da-(?:guard|tools|parser)\s+v([0-9]+\.[0-9]+\.[0-9]+(?:-dev)?)"
 
 # helm `--set image.tag=v<X.Y.Z>` (threshold-exporter charts in docs). Compare
 # to the exporter-line version.
-SET_IMAGE_TAG_PATTERN = r"--set\s+image\.tag=v([0-9]+\.[0-9]+\.[0-9]+)"
+SET_IMAGE_TAG_PATTERN = r"--set\s+image\.tag=v([0-9]+\.[0-9]+\.[0-9]+(?:-dev)?)"
 
 # Per-line historical markers: a line that legitimately cites a PAST version
 # (e.g. "older releases (≤ tools/v2.7.0)…"). These must NOT be flagged. Narrow
@@ -377,6 +377,10 @@ VERSION_HISTORICAL_LINE_MARKERS: Tuple[str, ...] = (
     "older release",
     "早期版本",
 )
+
+# "`tools/v2.9.0` and earlier": a past version named as a bound. The words must
+# follow the version itself; elsewhere on the line they say nothing about it.
+VERSION_BOUND_PATTERN = r"v[0-9]+\.[0-9]+\.[0-9]+`?\s*(?:及更早|(?:and|or) earlier)"
 
 # Explicit per-line opt-out (repo noqa convention). Put it in a comment on the
 # offending line to suppress a release-tag-currency finding with a rationale.

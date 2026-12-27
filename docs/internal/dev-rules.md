@@ -108,19 +108,17 @@ lang: zh
 
 **由誰擋**：reviewer convention，沒有自動掃描。
 
-### 7. 版號治理：各發布線的 tag
+### 7. 版號治理：原始碼只寫佔位版號
 
 **規則**：
 
-1. `make version-check`：檢查各版號線是否一致
-2. `make bump-docs`：更新文件內的版號字串
-3. 每條線各自打 tag。線的清單以 [`release.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.github/workflows/release.yaml) 的 `on.push.tags` 為準，另加平台 tag `v*`
+1. 自家映像與發布的 chart（清單見 [ADR-504](../adr/504-releases-share-one-date-version-that-is-stamped-at-build-time.md)）在原始碼裡一律寫 `0.0.0-dev`，⛔ 不寫真版號。安裝指令寫 `--version 0.0.0-dev`、映像寫 `:v0.0.0-dev`，發布時由 `stamp_release.py` 換掉
+2. 從 git 安裝的 chart 沒有發布動作，改內容就要自己升 `version`，引用自家映像時釘已發布的版號
+3. 版號格式 `YYYY.M.N`，由發布流程算出，不手寫
 
-⛔ **元件 tag 的版號＝該元件 `Chart.yaml` 的 `version`**，不是平台版號。exporter 與 portal 的 chart 跟平台同步升，所以剛好同版；tenant-api 的 chart 每個 PR 都升，走在平台前面，就用它自己的版號發（例如 chart 2.9.7 → `tenant-api/v2.9.7`）。不要把它壓回平台版，那是降級。
+**為什麼**：真版號散在幾十個檔裡，每次發布要全部改一遍，漏一處就叫使用者安裝不存在的版本。
 
-**為什麼**：元件獨立發版，小修一個元件不必升整個平台。
-
-**由誰擋**：`release.yaml` 每個元件 job 開頭比對 chart `version` 與 tag，不同就失敗。完整步驟見 [github-release-playbook.md](github-release-playbook.md)。
+**由誰擋**：`tests/dx/test_stamp_release.py`（一定要被蓋到的檔案、樹裡不得出現自家映像或 chart 的真版號）；從 git 安裝的 chart 由 `chart-version-bump` 與 `git-only-first-party-pins` 擋。
 
 ### 8. Sentinel Alert 模式
 

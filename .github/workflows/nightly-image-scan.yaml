@@ -300,12 +300,12 @@ jobs:
           - name: delivered-helm # GITLAB_HELM_IMAGE (_init_pins.py)
             ref: "alpine/helm:4.3.3@sha256:7a67b35df96f2ebc295072d4748a82853224c8ea70eed5aaddc107482d0589ba"
           # ⛔ The PUBLISHED tool image: the one delivered ref in every generated project
-          # (and on developer workstations via `.pre-commit-config.da.yaml`). A release
-          # tag since ADR-203 §6, derived from the da-tools VERSION file (bump_docs
-          # --tools moves it; the drift guard reds on disagreement). ⚠️ Not the `da-tools`
-          # leg of `scan`: that one rebuilds main; this one is what customers pull.
+          # (and on developer workstations via `.pre-commit-config.da.yaml`). The tree
+          # carries no released version (ADR-504), so this is `:latest`, which each
+          # release moves to itself; `--scope delivered` reports the same ref. ⚠️ Not the
+          # `da-tools` leg of `scan`: that one rebuilds main; this is what customers pull.
           - name: delivered-da-tools # DA_TOOLS_IMAGE (_init_pins.py)
-            ref: "ghcr.io/vencil/da-tools:v2.9.0"
+            ref: "ghcr.io/vencil/da-tools:latest"
     steps:
       # Two of the refs are Docker Hub (alpine/kubectl, alpine/helm).
       - name: Docker Hub login (no-op without creds)

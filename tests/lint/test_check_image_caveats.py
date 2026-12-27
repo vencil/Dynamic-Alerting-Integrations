@@ -189,6 +189,19 @@ def test_an_unusable_version_file_is_not_read_as_a_version(tmp_path, version) ->
     assert gate.read_tools_version(root) is None
 
 
+def test_an_unstamped_tree_is_judged_by_the_last_release(tmp_path, monkeypatch) -> None:
+    root = _tree(tmp_path, {
+        "docs/old.md": "x <!-- image-caveat: v2.8.0 -->\n",
+        "docs/now.md": "x <!-- image-caveat: v2.9.0 -->\n",
+        "docs/ahead.md": "x <!-- image-caveat: v9.9.9 -->\n"})
+    (root / "components/da-tools/app/VERSION").write_text(gate.DEV_VERSION + "\n", encoding="utf-8")
+    monkeypatch.setattr(gate, "last_release", lambda _root: "2.9.0")
+    current = gate.read_tools_version(root)
+    assert current == (2, 9, 0)
+    assert {(f["file"], f["kind"]) for f in gate.scan(root, current)} == {
+        ("docs/old.md", "stale"), ("docs/ahead.md", "malformed")}
+
+
 def test_main_exits_2_without_a_version(tmp_path, monkeypatch, capsys) -> None:
     root = _tree(tmp_path, {"docs/a.md": "x\n"})
     (root / "components/da-tools/app/VERSION").unlink()
