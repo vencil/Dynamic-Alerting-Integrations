@@ -3663,6 +3663,7 @@ da-tools byo-check <target> [options]
 | `step3c_mysql_max_connections` | mysqld_exporter 有沒有送出 `max_connections`；沒有就 `warn`，連線使用率告警不會響 |
 | `step4_disk_recipe_prereq`、`step5_disk_iops_recipe_prereq` | 宣告了磁碟或磁碟讀寫告警的租戶，資料有沒有進來。只看有 Pod 在跑、且 namespace 與租戶 ID 同名的租戶，其他的不列入。沒人宣告是 `skip`；一個可看的租戶都沒有、或其中只有部分有資料是 `warn`；全部沒資料是 `fail` |
 | `step6_infra_tenant_label` | cAdvisor 或 kubelet 的序列被寫上 `tenant` 就 `warn`。只抽查 `container_cpu_usage_seconds_total` 與 `kubelet_volume_stats_capacity_bytes` |
+| `step8_tenant_namespace` | 有宣告的租戶，在同名的 namespace 裡有沒有 Pod。沒有就 `warn` 並列出租戶：CPU、記憶體、磁碟與 Pod 狀態告警對它們不會響。工作負載不在叢集裡的租戶可以忽略。查不到 Pod 資料是 `skip`。多叢集時在中央只看得出「至少一個叢集相符」，要在每個邊緣各跑一次 |
 
 **範例**
 
