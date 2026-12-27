@@ -1014,8 +1014,8 @@ data:
     \ job, da_cluster) (\\n    label_replace(\\n      kube_pod_container_info{container=\\\
     \"audit-metrics\\\", pod=~\\\".+-[^-]+-[^-]+\\\"},\\n      \\\"job\\\", \\\"$1\\\
     \", \\\"pod\\\", \\\"(.+)-[^-]+-[^-]+\\\"\\n    )\\n  )\\n  unless on (namespace,\
-    \ job, da_cluster)\\n  max by (namespace, job, da_cluster) (max_over_time(up[10m])\
-    \ > 0)\\n)\\nor on ()\\n(\\n  absent_over_time(tenant_federation_requests_total[10m])\\\
+    \ job, da_cluster)\\n  max by (namespace, job, da_cluster) (max_over_time(up{job=~\\\
+    \"federation-gateway(-.+)?\\\"}[10m]) > 0)\\n)\\nor on ()\\n(\\n  absent_over_time(tenant_federation_requests_total[10m])\\\
     n  and on() count(kube_pod_container_info{container=\\\"audit-metrics\\\"}) >\
     \ 0\\n)\\n\"\n    for: 5m\n    labels:\n      alert_source: platform\n      severity:\
     \ critical\n    annotations:\n      description: 'No `tenant_federation_requests_total`\

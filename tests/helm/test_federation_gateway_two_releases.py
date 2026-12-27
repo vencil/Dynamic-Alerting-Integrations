@@ -15,6 +15,8 @@ WHAT IS CHECKED on the rendered charts:
 """
 from __future__ import annotations
 
+import re
+import sys
 from pathlib import Path
 
 import _helm
@@ -23,6 +25,9 @@ import yaml
 
 _REPO = Path(__file__).resolve().parents[2]
 _CHART = "helm/federation-gateway"
+sys.path.insert(0, str(_REPO / "scripts" / "tools"))
+import _lib_metric_sources as ms  # noqa: E402
+
 _NAME_LABEL = "app.kubernetes.io/name"
 _LOGS = [
     "--set", "fullnameOverride=federation-gateway-logs",
@@ -95,6 +100,17 @@ def test_vector_accepts_the_audit_rows_of_both() -> None:
     for docs in (_render("fed-metrics"), _render("fed-logs", *_LOGS)):
         replicaset = _one(docs, "Deployment")["metadata"]["name"] + "-7d9f8c6b5"
         assert replicaset.startswith(prefix), (replicaset, prefix)
+
+
+def test_the_platform_alert_job_pattern_covers_every_service_name() -> None:
+    """FederationAuditPipelineSilent reads the gateways' `up` by this pattern."""
+    pattern = ms.CHART_JOB_PATTERNS[_CHART]
+    rules = (_REPO / "rule-packs/rule-pack-platform.yaml").read_text(encoding="utf-8")
+    assert f'up{{job=~"{pattern}"}}' in rules
+    longest = ["--set", "fullnameOverride=federation-gateway-" + "a" * 27]
+    for args in ([], _LOGS, longest):
+        service = _one(_render("fed", *args), "Service")["metadata"]["name"]
+        assert re.fullmatch(pattern, service), service
 
 
 def test_the_default_names_are_the_old_ones() -> None:

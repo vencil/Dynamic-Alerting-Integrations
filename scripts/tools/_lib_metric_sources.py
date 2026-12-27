@@ -260,6 +260,14 @@ CHART_SERVICEMONITOR_JOBS: dict[str, frozenset] = {
     FEDERATION_RECONCILER_CHART: frozenset({"federation-reconciler"}),
 }
 
+#: Charts whose Service name the installer may extend, with the one `job=~`
+#: pattern that covers every name the chart accepts. A second federation-gateway
+#: release sets fullnameOverride (#5276); its template refuses other names.
+#: Pinned by tests/helm/test_federation_gateway_two_releases.py.
+CHART_JOB_PATTERNS: dict[str, str] = {
+    FEDERATION_GATEWAY_CHART: "federation-gateway(-.+)?",
+}
+
 #: The scrape job every tenant rule pack selects (`up{job="tenant-exporters"}`),
 #: and the one name for it (#3720). The repo's raw config is that job
 #: (k8s/03-monitoring/configmap-prometheus.yaml); the BYO, Operator and
@@ -746,6 +754,8 @@ def operator_unportable(tree: dict, produced: "dict[str, list[str]] | None" = No
         if metric == "up":
             have = operator_jobs()
             for job in jobs:
+                if job is not None and job[0] == "=~" and job[1] in CHART_JOB_PATTERNS.values():
+                    continue
                 if job is None or job[0] != "=" or job[1] not in have:
                     shown = "no job matcher" if job is None else f'job{job[0]}"{job[1]}"'
                     reasons.append(
