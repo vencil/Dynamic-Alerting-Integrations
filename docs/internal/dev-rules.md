@@ -325,7 +325,7 @@ wm, err := parseWriteMode(raw) // "pr-guthub"、"PR"、"" 都回 error，由呼�
 
 ## 互動工具變更 SOP
 
-專案有 **37 個 JSX 互動工具**（數字由 `make sync-counts` 依 registry 寫回）。各檔用途：
+專案有 **36 個 JSX 互動工具**（數字由 `make sync-counts` 依 registry 寫回）。各檔用途：
 
 | 檔案 | 用途 |
 |------|------|
