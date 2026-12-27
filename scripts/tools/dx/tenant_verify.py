@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Verify a tenant's effective config — print merged_hash and source_hash.
 
-Use case: the Emergency Rollback Procedures verification checklist (item 6
-in `docs/scenarios/incremental-migration-playbook.md` §Emergency Rollback
-Procedures). After a rollback wave, the operator needs to confirm
-each tenant's `merged_hash` returned to the pre-Base-PR snapshot. This
+Use case: after a batch of conf.d changes is rolled back
+(`docs/integration/upgrade-and-rollback.md`), the operator needs to confirm
+each tenant's `merged_hash` returned to its value before the change. This
 tool prints `source_hash` + `merged_hash` for one tenant (or all tenants),
 optionally comparing against a reference value and returning exit 1 if
 they diverge.
@@ -64,8 +63,8 @@ import _lib_parse_cache  # noqa: E402
 # Exit-code contract: the #452 0/1/2 SSOT (scripts/tools/_lib_exitcodes.py).
 # Until #3393 this tool inverted 1 and 2; the codes are load-bearing in a
 # shipped customer contract — the docs/cli-reference.md §tenant-verify
-# "Exit codes" table and the Emergency Rollback runbook
-# (docs/scenarios/incremental-migration-playbook.md checklist item 6:
+# "Exit codes" table and the rollback steps
+# (docs/integration/upgrade-and-rollback.md:
 # exit 1 = mismatch → rollback decision; exit 2 = nothing verified → fix
 # and re-run, never roll back on it). Change neither without that doc and
 # runbook.
@@ -126,13 +125,13 @@ def verify_one(scanner,tenant_id: str, expect_merged_hash: str | None) -> tuple[
     or, when there is no merged_hash to verify (#1549: da-guard missing or
     failing, or not resolving this tenant), { "tenant_id": ...,
       "error": "merged_hash_unavailable", "detail": ... } with exit 2 —
-    nothing was compared, so not 1, which rollback checklist item 6 reads
+    nothing was compared, so not 1, which the rollback steps read
     as a mismatch (#3393).
 
     #2093: a tenant declared by more than one conf.d file is refused
     BEFORE any hash is computed. The scanner keeps one declaration for its
     library callers, and which one depends on filename order — so hashing
-    it let rollback checklist item 6 pass (rc 0, `[OK]`) whenever the
+    it let the rollback check pass (rc 0, `[OK]`) whenever the
     stray file sorted first, and fail as a plain MISMATCH when it sorted
     last. `files` is the scanner's duplicate list (sorted, conf.d-relative
     POSIX paths), the same predicate describe_tenant refuses on (#2049).
@@ -200,8 +199,8 @@ def _print_human(info: dict) -> None:
     if "error" in info:
         print(f"  status:      ERROR — {info['error']}")
         if info["error"] == "duplicate":
-            # Every carrier, not just the one the scan kept: rollback
-            # checklist item 6 runs without --json (#2093).
+            # Every carrier, not just the one the scan kept: the
+            # rollback check runs without --json (#2093).
             for f in info["files"]:
                 print(f"  declared in: {f}")
             print("  fix:         keep the tenant in exactly one file "

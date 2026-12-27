@@ -2821,17 +2821,17 @@ exporter 不送出的條目不會產生規則，每一條都在 stderr 點名，
 
 #### tenant-verify
 
-印一個 tenant 的 effective config + `merged_hash`（v2.8.0）。設計用來支援 `docs/scenarios/incremental-migration-playbook.md` §Emergency Rollback Procedures 第 6 項驗證 checklist：rollback 後 tenant `merged_hash` 必須回到 Base PR merge 前快照。重用 `describe_tenant.py` 的 `ConfDScanner`，繼承鏈、`source_hash` 與 `merged_hash` 全部讀自 `da-guard effective`（與 tenant-api `/effective`、exporter 同一個值，不在 Python 端自算，[#1549](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1549)、[#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)），所以需要 da-guard（`$DA_GUARD_BINARY` 或 PATH 上的 `da-guard`；da-tools 映像已內建）。本工具是薄 CLI ergonomics 層（簡潔輸出 + exit code）。⚠️ 快照只能拿同一套 `merged_hash` 規則的版本比對：da-tools／exporter 升級到「每個閾值只算一個值」的版本後（[ADR-201](adr/201-conf-d-defaults-are-inherited-level-by-level.md) §7），同一個閾值在不同層用新舊兩種名稱寫、或排程疊在下層 mapping 上的租戶，`merged_hash` 會變；升級前拍的快照要在升級後、下一次改設定前重拍。同一目錄有不止一個 defaults 載體時，沒被選上、任何一層都不讀的那份在 stderr 以一行 `WARN: <檔> is ignored on every plane (#1674)` 點名，與 `describe_tenant.py` 同一句，結束碼不變（[#3230](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3230)）。
+印一個 tenant 的 effective config + `merged_hash`（v2.8.0）。用來確認[整批退回設定](integration/upgrade-and-rollback.md#整批退回設定)後，tenant 的 `merged_hash` 回到變更前的值。重用 `describe_tenant.py` 的 `ConfDScanner`，繼承鏈、`source_hash` 與 `merged_hash` 全部讀自 `da-guard effective`（與 tenant-api `/effective`、exporter 同一個值，不在 Python 端自算，[#1549](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1549)、[#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)），所以需要 da-guard（`$DA_GUARD_BINARY` 或 PATH 上的 `da-guard`；da-tools 映像已內建）。本工具是薄 CLI ergonomics 層（簡潔輸出 + exit code）。⚠️ 快照只能拿同一套 `merged_hash` 規則的版本比對：da-tools／exporter 升級到「每個閾值只算一個值」的版本後（[ADR-201](adr/201-conf-d-defaults-are-inherited-level-by-level.md) §7），同一個閾值在不同層用新舊兩種名稱寫、或排程疊在下層 mapping 上的租戶，`merged_hash` 會變；升級前拍的快照要在升級後、下一次改設定前重拍。同一目錄有不止一個 defaults 載體時，沒被選上、任何一層都不讀的那份在 stderr 以一行 `WARN: <檔> is ignored on every plane (#1674)` 點名，與 `describe_tenant.py` 同一句，結束碼不變（[#3230](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3230)）。
 
 conf.d 上有 da-guard 驗證會點名的路徑時，本工具在讀任何值之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)；沒有驗證任何東西，不是驗證不一致）。
 
-> ⚠️ **結束碼自 [#3393](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3393) 起改為與其他工具相同的 0／1／2（breaking）**：`1` = 驗證失敗（不一致、tenant 不存在、重複宣告），`2` = 呼叫端或環境錯誤、crash（什麼都沒驗）。之前兩者對調。照舊版 Emergency Rollback checklist 第 6 項（「exit 2 = 不一致」）寫的腳本或 runbook 必須更新，否則會把新的 `1`（不一致）當成「不是 2」而跳過回滾判斷。
+> ⚠️ **結束碼自 [#3393](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3393) 起改為與其他工具相同的 0／1／2（breaking）**：`1` = 驗證失敗（不一致、tenant 不存在、重複宣告），`2` = 呼叫端或環境錯誤、crash（什麼都沒驗）。之前兩者對調。照舊意義（「exit 2 = 不一致」）寫的腳本或 runbook 必須更新，否則會把新的 `1`（不一致）當成「不是 2」而跳過回滾判斷。
 
 ```bash
 # 印單一 tenant 的 effective config + merged_hash
 da-tools tenant-verify db-fin-a --conf-d conf.d/
 
-# 拍 pre-Base-PR 快照（rollback 前存起來）
+# 拍變更前的快照（退回後拿來比對）
 da-tools tenant-verify --all --conf-d conf.d/ --json > pre-base.json
 
 # rollback 後比對：exit 0 = 通過，exit 1 = 不一致，exit 2 = 沒有驗證（修正指令或環境後重跑）
@@ -2854,12 +2854,12 @@ da-tools tenant-verify db-fin-a --conf-d conf.d/ \
 | Code | 意義 |
 |---|---|
 | 0 | tenant 存在且只由一個檔宣告；若有 `--expect-merged-hash` 則一致。`--all`：沒有任何 tenant 被重複宣告 |
-| 1 | 驗證失敗：tenant 不存在、`--expect-merged-hash` 不一致，或**重複宣告**（同一 tenant 出現在兩個以上的檔）（incremental migration playbook checklist 第 6 項的回滾判斷訊號）。`--all`：有任何 tenant 被重複宣告 |
+| 1 | 驗證失敗：tenant 不存在、`--expect-merged-hash` 不一致，或**重複宣告**（同一 tenant 出現在兩個以上的檔）。`--all`：有任何 tenant 被重複宣告 |
 | 2 | 沒有驗證任何東西（修正後重跑，不得據此回滾）：缺 tenant_id、conf-d 找不到或不是目錄、`--all` 與 `--expect-merged-hash` 並用、argparse 擋下的參數錯（未知旗標、多餘參數），或 da-guard 找不到、失敗或拒收整棵樹（stderr 指名原因），或沒有 `merged_hash` 可比：exporter 因另一個 tenant 被重複宣告而拒收整棵樹（條目為 `"error": "merged_hash_unavailable"`，`detail` 帶原因，[#1549](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1549)、[#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)），或樹中有 exporter 解析不了或讀不到的檔（[共用的拒絕](#confd-refusal)）。未捕捉的例外（`Traceback` 加一行 `ERROR: unexpected internal error`，[#3090](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3090)）與 stdout 寫不進去也是 2。帶 `--json` 時，只有 `--all` 的部分答案（有些 tenant 有 `merged_hash`、有些列成 `merged_hash_unavailable`）在 stdout 輸出一份文件；其餘的 `2`（包括單一 tenant 的 `merged_hash_unavailable`，⚠️ Breaking，[#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)）stdout 是空的、原因在 stderr（[#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558) 起；之前是共用的 `caller_error` envelope，見 [§全局選項](#全局選項)的分派層結束碼表） |
 
 [#3393](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3393) 前 `1` 與 `2` 的意義對調（`2` = 驗證失敗、`1` = 呼叫端錯誤與 crash），`--json` 下的呼叫端錯誤 stdout 是空的。
 
-**重複宣告**（[#2093](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2093)）：同一 tenant 由多個檔宣告時，本工具不計算任何 hash——掃描器只會留其中一份、留哪份取決於檔名排序，照算會讓第 6 項在多餘檔排前面時假通過。單一 tenant 模式（不論有沒有帶 `--expect-merged-hash`）回 exit 1，JSON 為 `{"tenant_id": ..., "error": "duplicate", "files": [...], "detail": ...}`（`files` 為排序後、相對 conf.d 的路徑），human 輸出逐行列出 `declared in: <檔>`。`--all` 把該 tenant 列成同形的 error 條目（沒有 `merged_hash`），其餘 tenant 照常列出，最後 exit 1；human 輸出的 `# total:` 行把已驗證、重複宣告（未驗證）與沒有 `merged_hash`（未驗證）三類分開計數。⚠️ da-guard 對有重複宣告的樹整棵拒收，所以其餘 tenant 也沒有 `merged_hash`（列成 `merged_hash_unavailable` 條目、不計入已驗證）。處置：刪除多餘的宣告、讓 tenant 只留在一個檔，再重跑（`validate-config` 的 `tenant_uniqueness` 報的是同一件事）。
+**重複宣告**（[#2093](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2093)）：同一 tenant 由多個檔宣告時，本工具不計算任何 hash——掃描器只會留其中一份、留哪份取決於檔名排序，照算會讓比對在多餘檔排前面時假通過。單一 tenant 模式（不論有沒有帶 `--expect-merged-hash`）回 exit 1，JSON 為 `{"tenant_id": ..., "error": "duplicate", "files": [...], "detail": ...}`（`files` 為排序後、相對 conf.d 的路徑），human 輸出逐行列出 `declared in: <檔>`。`--all` 把該 tenant 列成同形的 error 條目（沒有 `merged_hash`），其餘 tenant 照常列出，最後 exit 1；human 輸出的 `# total:` 行把已驗證、重複宣告（未驗證）與沒有 `merged_hash`（未驗證）三類分開計數。⚠️ da-guard 對有重複宣告的樹整棵拒收，所以其餘 tenant 也沒有 `merged_hash`（列成 `merged_hash_unavailable` 條目、不計入已驗證）。處置：刪除多餘的宣告、讓 tenant 只留在一個檔，再重跑（`validate-config` 的 `tenant_uniqueness` 報的是同一件事）。
 
 ---
 
@@ -3503,7 +3503,7 @@ docker run --rm \
 
 判斷都來自讀取端，本指令不自己算：內建表與每個鍵在樹裡的狀態取自 `da-guard effective`；一個值算不算複製品，是把刪除套到樹的暫存複本上、比對 `da-guard served-values` 前後送出的列——刪掉會讓任何租戶送出的東西改變的值（例如蓋過子目錄值的租戶值）不刪，逐一點名。
 
-兩種寫入都要 exporter 帶著內建表：刪掉複製品後，沒有內建表的 exporter 對那些鍵什麼都不送；已發布、沒有內建表的 exporter 讀到根層 `"disable"`，會丟掉整份根 `_defaults.yaml`，每個租戶的根層預設列一起消失。所以 `--apply` 要用 `--exporter-digest` 給每個讀這棵樹的 exporter 的內建表摘要（它的 `da_config_builtin_defaults_info{digest}`），沒給或任何一個與本指令的不同，就什麼都不寫。改寫要和升級 exporter 放在同一個變更裡做，刪除要等全部升級完（見漸進遷移 playbook 的[升級平台版本前的檢查](scenarios/incremental-migration-playbook.md#升級平台版本前的檢查)）。
+兩種寫入都要 exporter 帶著內建表：刪掉複製品後，沒有內建表的 exporter 對那些鍵什麼都不送；已發布、沒有內建表的 exporter 讀到根層 `"disable"`，會丟掉整份根 `_defaults.yaml`，每個租戶的根層預設列一起消失。所以 `--apply` 要用 `--exporter-digest` 給每個讀這棵樹的 exporter 的內建表摘要（它的 `da_config_builtin_defaults_info{digest}`），沒給或任何一個與本指令的不同，就什麼都不寫。改寫要和升級 exporter 放在同一個變更裡做，刪除要等全部升級完（見[內建閾值的升級順序](integration/upgrade-and-rollback.md#內建閾值的升級順序)）。
 
 寫入的檔會被 `da-guard write` 重排版面（縮排、行尾註解前的空格、空行），值與註解不變；套用前先在版本控制裡看 diff。
 

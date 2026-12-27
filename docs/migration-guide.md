@@ -83,7 +83,7 @@ tenants:
 
 ⚠️ **單位可能不同，不能照抄數字。** 舊規則寫「超過 100 條連線」，平台的鍵卻是「用掉幾 % 的連線上限」；上限是 125 時，100 條等於 80。每條告警比的是什麼，見[告警參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.md)。
 
-步驟見[漸進式遷移](scenarios/incremental-migration-playbook.md)：先挑一個服務試做，新舊並行，確認後再切換，之後逐個擴展。平台沒有的指標，由平台團隊[加進規則包](getting-started/for-domain-experts.md)，或由租戶寫成[自訂告警](getting-started/for-tenants.md)。
+步驟見[改用平台閾值的步驟](migrate-to-platform-thresholds.md)：先挑一個服務試做，新舊並行，確認後再切換，之後逐個擴展。平台沒有的指標，由平台團隊[加進規則包](getting-started/for-domain-experts.md)，或由租戶寫成[自訂告警](getting-started/for-tenants.md)。
 
 `da-tools cutover` 只用於原樣搬規則，這條路線用不到。
 

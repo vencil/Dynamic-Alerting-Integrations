@@ -1,11 +1,9 @@
 """Tests for scripts/tools/dx/tenant_verify.py.
 
-Use case context: B-4 Emergency Rollback Procedures verification
-checklist (item 6 in `docs/scenarios/incremental-migration-playbook.md`
-§Emergency Rollback Procedures). After a rollback wave, the
+Use case: `docs/integration/upgrade-and-rollback.md`. After a rollback, the
 operator runs `da-tools tenant-verify <id> --expect-merged-hash <h>` for
 each affected tenant and expects exit code 0 if the merged_hash returned
-to the pre-Base-PR snapshot, exit code 1 if it did not (or the tenant is
+to the value before the change, exit code 1 if it did not (or the tenant is
 missing or declared twice), and exit code 2 when nothing was verified (a
 caller / environment error, never a rollback signal; #3393 — until then
 1 and 2 were swapped).
@@ -247,7 +245,7 @@ def test_main_expect_mismatch_exit_code_1(verify_module, conf_d, monkeypatch, cl
 # ── #2093: one tenant declared by two files ─────────────────────────────
 #
 # The scanner keeps ONE of the two declarations, chosen by filename order.
-# Before the fix, rollback checklist item 6 hashed that one: rc 0 `[OK]`
+# Before the fix, the rollback check hashed that one: rc 0 `[OK]`
 # when the stray file sorted BEFORE the real one, a plain MISMATCH when it
 # sorted after. Both orders are pinned so neither can pass by accident,
 # and the "must ring" controls (single declaration, a clean tenant in the

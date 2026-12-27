@@ -141,7 +141,7 @@ This decision was carried out in steps, and code comments cite the rule a step s
 
 ### 8. Knowing the impact before upgrading
 
-When upgrading from an old version that read conf.d with PyYAML, every value the two parsers read differently changes: an unquoted `yes`, for example, goes from a boolean to a string. Before upgrading, do two things on your own tree: use the new da-guard to see which files will be refused, then render once with the old and once with the new version and compare. The steps are in the [incremental migration playbook](../scenarios/incremental-migration-playbook.en.md), "Checks before upgrading the platform"; what they show is in [the conf.d reading and writing specification §8](../design/conf-d-reading-and-writing.en.md#8-knowing-the-impact-before-upgrading).
+When upgrading from an old version that read conf.d with PyYAML, every value the two parsers read differently changes: an unquoted `yes`, for example, goes from a boolean to a string. Before upgrading, do two things on your own tree: use the new da-guard to see which files will be refused, then render once with the old and once with the new version and compare. The steps are in [checks before upgrading the platform](../integration/upgrade-and-rollback.en.md#checks-before-upgrading-the-platform); what they show is in [the conf.d reading and writing specification §8](../design/conf-d-reading-and-writing.en.md#8-knowing-the-impact-before-upgrading).
 
 There is no audit command that simulates the old reading: it would have to imitate a parser in Python once more, and the two checks above already answer what a customer asks.
 
