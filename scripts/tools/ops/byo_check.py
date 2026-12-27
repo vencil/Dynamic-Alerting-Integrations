@@ -212,27 +212,37 @@ def _judge_external_tenant(config_yaml):
             "detail": f"external_labels.{_lib_metric_sources.TENANT_LABEL} is not set"}
 
 
-def _judge_step1_tenant_label(results, err):
-    """Judge Step 1 (tenant label injection) from the final query result.
+#: Step 1 (#5267): the job the rule packs select, by its exact name. A looser
+#: match also takes threshold-exporter's own targets, and the check then passes
+#: with no tenant exporter scraped.
+TENANT_EXPORTER_TARGETS_QUERY = (
+    f'count by(tenant) (up{{job="{_lib_metric_sources.TENANT_EXPORTER_JOB}"}})')
 
-    The orchestrator runs the fallback query before calling this, so `results`/`err`
-    are already the post-fallback values.
-    """
+
+def _judge_step1_tenant_label(results, err):
+    """Judge Step 1: the tenants' exporters are scraped, each with `tenant`."""
+    check = "step1_tenant_label"
+    job = _lib_metric_sources.TENANT_EXPORTER_JOB
     if err:
-        return _query_failed("step1_tenant_label", err)
-    elif results:
-        tenants = sorted(r.get("metric", {}).get("tenant", "?") for r in results)
+        return _query_failed(check, err)
+    if not results:
         return {
-            "check": "step1_tenant_label",
-            "status": "pass",
-            "detail": f"tenant label found on {len(tenants)} tenant(s): {', '.join(tenants[:10])}",
-        }
-    else:
-        return {
-            "check": "step1_tenant_label",
+            "check": check,
             "status": "warn",
-            "detail": "No targets with tenant label found (check relabel_configs)",
+            "detail": f'No targets in job "{job}": no tenant exporter is scraped, or its '
+                      "job has another name. The rule packs read this job only, so "
+                      "database alerts never fire (check relabel_configs)",
         }
+    tenants = sorted(filter(None, (r.get("metric", {}).get("tenant") for r in results)))
+    found = f"tenant label found on {len(tenants)} tenant(s): {', '.join(tenants[:10])}"
+    if len(tenants) < len(results):
+        return {
+            "check": check,
+            "status": "warn",
+            "detail": f'Some targets in job "{job}" have no tenant label, so their alerts '
+                      "never fire (check relabel_configs)" + (f"; {found}" if tenants else ""),
+        }
+    return {"check": check, "status": "pass", "detail": found}
 
 
 def _judge_step2_threshold_exporter_scrape(results, err):
@@ -691,20 +701,9 @@ def check_prometheus(args):
         # Same condition: a config that was not read is reported once, above.
         checks.append(_lib_metric_sources.judge_reserved_series("reserved_series", config_yaml))
 
-    # Step 1: tenant label injection (fallback query stays here in the orchestrator)
-    results, err = query_prometheus(
-        prom_url, 'count by(tenant) (up{job=~".*exporter.*|.*tenant.*"})'
-    )
-    primary_err = err
-    if err:
-        # Fallback: check any metric with tenant label
-        results, err = query_prometheus(prom_url, "count by(tenant) (up{tenant!=\"\"})")
-    c = _judge_step1_tenant_label(results, err)
-    if primary_err and not err:
-        # #3133: the fallback answered, but the primary query's error still
-        # reaches the report rather than vanishing behind it.
-        c["detail"] += f" (primary query failed: {primary_err[:60]})"
-    checks.append(c)
+    # Step 1: the tenants' exporters, with their tenant label
+    results, err = query_prometheus(prom_url, TENANT_EXPORTER_TARGETS_QUERY)
+    checks.append(_judge_step1_tenant_label(results, err))
 
     # Step 2: threshold-exporter scrape
     results, err = query_prometheus(prom_url, THRESHOLD_EXPORTER_UP_QUERY)

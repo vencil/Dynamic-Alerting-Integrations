@@ -638,6 +638,14 @@ class TestJudgeStep1TenantLabel:
         # only the first 10 (sorted) tenant ids appear in the joined tail
         assert c["detail"].count("db-") == 10
 
+    @pytest.mark.parametrize("labelled", [(), ("db-a",)], ids=["none", "some"])
+    def test_a_target_without_the_label_warns(self, labelled):
+        rows = [{"metric": {}, "value": [1, "1"]}] + _tenants(*labelled)
+        c = bc._judge_step1_tenant_label(rows, None)
+        assert c["status"] == "warn"
+        assert "have no tenant label" in c["detail"]
+        assert ("db-a" in c["detail"]) == bool(labelled)
+
     def test_empty_results_warn(self):
         c = bc._judge_step1_tenant_label([], None)
         assert c["status"] == "warn"
@@ -1522,19 +1530,24 @@ class TestEveryCountIsReadByTheLib:
         assert (checks[check]["status"], checks[check].get("caller_error")) == ("fail", True)
 
 
-class TestStep1PrimaryError:
-    def test_the_primary_error_reaches_the_report_when_the_fallback_answers(self):
-        """#3133: the fallback's answer no longer hides the primary's error."""
-        primary = 'count by(tenant) (up{job=~".*exporter.*|.*tenant.*"})'
-        checks = TestAnswersReadByTheLib()._prometheus(
-            lambda q: (None, "HTTP 503") if q == primary else _vector("1"))
-        c = checks["step1_tenant_label"]
-        assert c["status"] == "pass"
-        assert c["detail"].endswith(" (primary query failed: HTTP 503)")
+class TestStep1ReadsTheTenantExporterJob:
+    """#5267: Step 1 passed on threshold-exporter's own targets."""
 
-    def test_no_note_when_the_primary_answers(self):
-        checks = TestAnswersReadByTheLib()._prometheus(lambda q: _vector("1"))
-        assert "primary query failed" not in checks["step1_tenant_label"]["detail"]
+    def test_only_threshold_exporter_scraped_is_a_warn(self):
+        """A Prometheus whose only targets are threshold-exporter's: a query
+        for the tenants' job answers nothing, any looser one answers a row."""
+        checks = TestAnswersReadByTheLib()._prometheus(
+            lambda q: _vector() if 'job="tenant-exporters"' in q else _vector("2"))
+        c = checks["step1_tenant_label"]
+        assert c["status"] == "warn"
+        assert 'No targets in job "tenant-exporters"' in c["detail"]
+
+    def test_a_failed_query_is_a_caller_error(self):
+        checks = TestAnswersReadByTheLib()._prometheus(
+            lambda q: (None, "HTTP 503") if q == bc.TENANT_EXPORTER_TARGETS_QUERY
+            else _vector("1"))
+        c = checks["step1_tenant_label"]
+        assert (c["status"], c.get("caller_error")) == ("fail", True)
 
 
 # ---------------------------------------------------------------------------
