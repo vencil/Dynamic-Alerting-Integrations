@@ -268,7 +268,7 @@ gh api "$R/releases/latest" --jq '.tag_name, .assets[].name'
 
 比對 chart 版號與 tag → build 並推候選 tag（`candidate-<run_id>-<run_attempt>`）→ 確認兩種 CPU 架構都在 → 對每個平台跑 Trivy → 簽章（da-tools、recipe-preview）→ 指向 `latest` 與正式版號 → 驗 digest → 發布 chart 與下載檔。
 
-任一步失敗就停。被 Trivy 擋下時，正式 tag、chart、簽章、Release 都不會出現。
+任一步失敗就停。被 Trivy 擋下時，正式 tag、chart、簽章、Release 都不會出現。簽章步驟失敗時照 [Release Signing Runbook](release-signing-runbook.md) 處理。
 
 ### 失敗了怎麼辦
 

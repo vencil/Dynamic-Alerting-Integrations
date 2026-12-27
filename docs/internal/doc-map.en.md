@@ -69,7 +69,7 @@ lang: en
 | `docs/design/high-availability.md` (.en.md) | Platform Engineers, SREs | High Availability Design |
 | `docs/design/multi-cluster-tenants.md` (.en.md) | Platform Engineers, SREs, contributors | Multi-Cluster Tenant Specification |
 | `docs/design/recipe-would-fire-preview.md` (.en.md) | Platform Engineers, Domain Experts (DBA), SREs | Recipe Would-Fire Preview Design — confirm an alert fires, right in the form |
-| `docs/design/roadmap-future.md` (.en.md) | Platform Engineers, DevOps | Future Roadmap — K8s Operator, Design System, Auto-Discovery, and More |
+| `docs/design/roadmap-future.md` (.en.md) | Platform Engineers, DevOps, decision-maker | Future Roadmap |
 | `docs/design/rule-packs.md` (.en.md) | Platform Engineers, DevOps | How a Rule Pack Is Built |
 | `docs/design/runtime-canary.md` (.en.md) | Platform Engineers, SREs | Runtime Canary Design — end-to-end liveness for the custom-alert compile pipeline |
 | `docs/design/shared-database-partitions.md` (.en.md) | Platform Engineers, SREs, contributors | Shared Database Partition Specification |

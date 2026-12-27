@@ -40,9 +40,11 @@ release-wrap-up 情境（**非**一般 dev）：「release 收尾 / 進入 phase
 - **architecture-and-design.md / .en.md**（系統總覽）：只在元件、資料流或核心設計改變時更新圖與表。⛔ 不寫版本歷程、路線圖、規則數或 ADR 清單，各自的正本是 CHANGELOG、`docs/design/roadmap-future.md`、`docs/design/rule-packs.md`、`docs/adr/README.md`
 - **區分受眾**：README =「前 30 秒 value prop」；arch-and-design =「幾分鐘看懂架構，再連到細節」，別兩處鏡像同內容
 
-### 2. Roadmap v.next = **link milestone 不複製 issue list**（Rule 3）
+### 2. Roadmap 只留還沒做的方向（Rule 3）
 
-issue triage 每天動、docs 月級更新——靜態 issue list 幾天就說謊。roadmap 拆三段：(1) vX.Y.0 delivered 靜態成就；(2) v.next 方向 + **單一 live milestone link** + 3-5 focus bullet；(3) 長期願景。docs = SSOT for「打算做什麼」，milestone = SSOT for「正在做什麼」，不同抽象層故不漂移。
+`docs/design/roadmap-future.md`（中英）是一張方向表：方向、做了會有什麼、什麼時候動手。發版時只做兩件事：這一版做完的方向**整列刪掉**（交付紀錄在 CHANGELOG）；新決定延後的方向補一列，動手條件照 ADR 或 issue 寫。
+
+⛔ 不寫已交付的成就、版本演進表、版號或 issue 清單：版本內容的正本是 CHANGELOG，進行中的工作以 GitHub milestone 為準，頁面只連到 milestones 列表。
 
 ### 3. 未發布的 draft security advisory 檢查（Rule 4）
 
