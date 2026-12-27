@@ -313,6 +313,8 @@ class TestRegistryShape:
          "keys._silent_mode.doc.en: must be one non-empty line without '|'"),
         (lambda r: r["keys"]["_silent_mode"]["doc"].update({"en": "a\rb"}),
          "keys._silent_mode.doc.en: must be one non-empty line without '|'"),
+        (lambda r: r["keys"]["_silent_mode"]["doc"].update({"en": "a\n"}),
+         "keys._silent_mode.doc.en: must be one non-empty line without '|'"),
     ])
     def test_refused(self, tmp_path, mutate, needle):
         reg = _registry()
