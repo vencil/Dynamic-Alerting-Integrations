@@ -23,7 +23,9 @@ publishes, and the one `bump_docs.py --tools` moves at release:
     remove the caveat or rewrite it as history.
   * marker version > VERSION, or not a version at all -> MALFORMED.
   * a block that uses the phrasing these caveats are written in
-    (`v<X.Y.Z> 映像` / `v<X.Y.Z> image`, `你手上這顆映像`, `the image you have`)
+    (`v<X.Y.Z> 映像` / `v<X.Y.Z> image`, `你手上這顆映像`, `the image you have`;
+    「的」 and one component name may stand between the version and the noun, as in
+    `v<X.Y.Z> 的 da-tools 映像` / `v<X.Y.Z> da-tools image`)
     with no marker in it -> UNMARKED: a new caveat that would otherwise be
     invisible to the first check. A block is a paragraph (a run of non-blank
     lines), except that each table row is its own block and a fenced code
@@ -70,11 +72,15 @@ _SEMVER = r"(\d+)\.(\d+)\.(\d+)"
 # typo is reported as MALFORMED rather than silently not being a marker.
 MARKER_RE = re.compile(r"<!--\s*image-caveat:\s*(?P<body>.*?)-->")
 _MARKER_VERSION_RE = re.compile(r"^v?" + _SEMVER + r"(?:\s|$)")
-# The phrasings the existing caveats are written in. Deliberately narrow:
-# measured on the tree this gate was introduced with, every line these match
-# was a genuine caveat (51 of 51), so the check starts with no exceptions.
+# The phrasings the existing caveats are written in. Deliberately narrow, so
+# the check needs no exceptions: only 「的」 and ONE word (a component name) may
+# stand between the version and the noun. Wording that stays true after the
+# next release — "images newer than v2.9.0", 「v2.9.0 之後的映像」,
+# 「v2.9.0 及更早的映像」, "v2.9.0 and older images" — must not match.
+# Spaces are `*`: a backticked component name is blanked out before matching.
 CAVEAT_PHRASE_RE = re.compile(
-    r"v\d+\.\d+\.\d+ ?(?:映像|image\b)|你手上(?:這顆|的)映像|the image you have"
+    r"v\d+\.\d+\.\d+ *(?:的 *)?(?:[A-Za-z][\w-]* +)?(?:映像|images?\b)"
+    r"|你手上(?:這顆|的)映像|the image you have"
 )
 _FENCE_RE = re.compile(r"^\s*(```|~~~)")
 # Text inside backticks is quoted, not said: a marker there is SHOWN to the
