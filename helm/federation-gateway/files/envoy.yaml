@@ -162,7 +162,7 @@ static_resources:
                           direct_response:
                             status: 503
                             body:
-                              inline_string: "federation gateway: emergency global block active — all federation traffic is suspended\n"
+                              inline_string: "federation gateway: emergency global block active — all traffic through this gateway is suspended\n"
                         {{- end }}
                         {{- if eq .Values.mode "prom-label-proxy" }}
                         # Prometheus remote_read (/api/v1/read) is Snappy-framed

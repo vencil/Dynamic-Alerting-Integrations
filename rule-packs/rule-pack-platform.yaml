@@ -2492,7 +2492,10 @@ groups:
       # metrics and a logs gateway can run side by side (#5276) and both emit
       # this metric, so the absence arm alone stays quiet while either lives.
       # The gateway's name is its Deployment name, read back from the pod name
-      # and equal to the Service name in `job`. It asks for a scrape, not for
+      # and equal to the Service name in `job`; the name pattern is the one the
+      # chart enforces, so another workload's `audit-metrics` container is not
+      # taken for a gateway. A gateway whose pods are all gone is not named: that
+      # cannot be told from one uninstalled or with auditLog off. The arm asks for a scrape, not for
       # rows: a logs gateway nobody has queried since its last rollout exposes
       # no rows and is healthy. The second arm is the original one, for when
       # scrapes work and no gateway has a row; `or on ()` drops it while the
@@ -2502,7 +2505,7 @@ groups:
           (
             max by (namespace, job, da_cluster) (
               label_replace(
-                kube_pod_container_info{container="audit-metrics", pod=~".+-[^-]+-[^-]+"},
+                kube_pod_container_info{container="audit-metrics", pod=~"federation-gateway(-.+)?-[^-]+-[^-]+"},
                 "job", "$1", "pod", "(.+)-[^-]+-[^-]+"
               )
             )

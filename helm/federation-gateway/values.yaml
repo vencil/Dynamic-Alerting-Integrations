@@ -48,7 +48,8 @@ mode: prom-label-proxy
 # storage meltdown) to shed all federation load at once, instead of
 # revoking tenants' tokens one by one. Takes effect after the GitOps
 # sync + pod reload (~3 min); for an instant cut see the chart README
-# ("Emergency global block").
+# ("Block everything in an emergency"). Blocks this release only: with
+# a metrics and a logs gateway installed, set it on both.
 emergencyGlobalBlock: false
 
 replicaCount: 2

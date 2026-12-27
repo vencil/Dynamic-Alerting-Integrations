@@ -115,9 +115,9 @@ tests:
   - interval: 1m
     name: gateway-audit-deployed-not-scraped-fires
     input_series:
-    - series: kube_pod_container_info{namespace="da-system", pod="federation-gateway-7d9f8c6b5-abcde", container="audit-metrics", job="kube-state-metrics"}
+    - series: kube_pod_container_info{da_cluster="east", namespace="da-system", pod="federation-gateway-7d9f8c6b5-abcde", container="audit-metrics", job="kube-state-metrics"}
       values: 1+0x30
-    - series: kube_pod_container_info{namespace="da-system", pod="federation-gateway-7d9f8c6b5-abcde", container="envoy", job="kube-state-metrics"}
+    - series: kube_pod_container_info{da_cluster="east", namespace="da-system", pod="federation-gateway-7d9f8c6b5-abcde", container="envoy", job="kube-state-metrics"}
       values: 1+0x30
     alert_rule_test:
     - eval_time: 16m
@@ -127,6 +127,7 @@ tests:
           severity: critical
           alert_source: platform
           namespace: da-system
+          da_cluster: east
           job: federation-gateway
         exp_annotations:
           summary: Federation audit pipeline of da-system/federation-gateway has produced zero rows for 10m
@@ -186,17 +187,25 @@ tests:
   # Two gateways in one namespace (#5276): the metrics gateway's scrape target is
   # gone while the logs gateway keeps counting → the dead one is named. The
   # absence arm alone would stay quiet here.
+  # The cluster is written out here and in the not-scraped case above:
+  # the alert's first arm carries da_cluster and its second does not, so
+  # test_cluster_metamorphic.py cannot derive it. The same-named gateway in
+  # "west" is healthy and must not hide the one in "east".
   - interval: 1m
     name: metrics-gateway-dead-logs-gateway-alive-fires-for-the-dead-one
     input_series:
-    - series: kube_pod_container_info{namespace="da-system", pod="federation-gateway-7d9f8c6b5-abcde", container="audit-metrics", job="kube-state-metrics"}
+    - series: kube_pod_container_info{da_cluster="east", namespace="da-system", pod="federation-gateway-7d9f8c6b5-abcde", container="audit-metrics", job="kube-state-metrics"}
       values: 1+0x30
-    - series: kube_pod_container_info{namespace="da-system", pod="federation-gateway-logs-5c6d7f8b9-fghij", container="audit-metrics", job="kube-state-metrics"}
+    - series: kube_pod_container_info{da_cluster="east", namespace="da-system", pod="federation-gateway-logs-5c6d7f8b9-fghij", container="audit-metrics", job="kube-state-metrics"}
       values: 1+0x30
-    - series: up{namespace="da-system", job="federation-gateway-logs", pod="federation-gateway-logs-5c6d7f8b9-fghij"}
+    - series: up{da_cluster="east", namespace="da-system", job="federation-gateway-logs", pod="federation-gateway-logs-5c6d7f8b9-fghij"}
       values: 1+0x30
-    - series: tenant_federation_requests_total{tenant="tenant-x", status="ok", namespace="da-system", job="federation-gateway-logs"}
+    - series: tenant_federation_requests_total{da_cluster="east", tenant="tenant-x", status="ok", namespace="da-system", job="federation-gateway-logs"}
       values: 0+5x30
+    - series: kube_pod_container_info{da_cluster="west", namespace="da-system", pod="federation-gateway-9c8b7d6f4-pqrst", container="audit-metrics", job="kube-state-metrics"}
+      values: 1+0x30
+    - series: up{da_cluster="west", namespace="da-system", job="federation-gateway", pod="federation-gateway-9c8b7d6f4-pqrst"}
+      values: 1+0x30
     alert_rule_test:
     - eval_time: 16m
       alertname: FederationAuditPipelineSilent
@@ -205,6 +214,7 @@ tests:
           severity: critical
           alert_source: platform
           namespace: da-system
+          da_cluster: east
           job: federation-gateway
         exp_annotations:
           summary: Federation audit pipeline of da-system/federation-gateway has produced zero rows for 10m
@@ -229,6 +239,24 @@ tests:
     - series: up{namespace="da-system", job="federation-gateway", pod="federation-gateway-7d9f8c6b5-abcde"}
       values: 1+0x30
     - series: up{namespace="da-system", job="federation-gateway-logs", pod="federation-gateway-logs-5c6d7f8b9-fghij"}
+      values: 1+0x30
+    - series: tenant_federation_requests_total{tenant="tenant-x", status="ok", namespace="da-system", job="federation-gateway"}
+      values: 0+5x30
+    alert_rule_test:
+    - eval_time: 20m
+      alertname: FederationAuditPipelineSilent
+      exp_alerts: []
+
+  # A workload that is no gateway but has a container named audit-metrics, next to
+  # a healthy gateway → silent: only pods named the way the chart names them count.
+  - interval: 1m
+    name: unrelated-audit-metrics-container-no-alert
+    input_series:
+    - series: kube_pod_container_info{namespace="tenant-ns", pod="billing-api-6b7c8d9f5-klmno", container="audit-metrics", job="kube-state-metrics"}
+      values: 1+0x30
+    - series: kube_pod_container_info{namespace="da-system", pod="federation-gateway-7d9f8c6b5-abcde", container="audit-metrics", job="kube-state-metrics"}
+      values: 1+0x30
+    - series: up{namespace="da-system", job="federation-gateway", pod="federation-gateway-7d9f8c6b5-abcde"}
       values: 1+0x30
     - series: tenant_federation_requests_total{tenant="tenant-x", status="ok", namespace="da-system", job="federation-gateway"}
       values: 0+5x30

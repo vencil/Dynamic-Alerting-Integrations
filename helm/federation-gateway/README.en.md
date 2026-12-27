@@ -103,6 +103,8 @@ All three limits are counted **by each gateway replica on its own**, so N replic
 
 Set `emergencyGlobalBlock: true` and run `helm upgrade`: every request an earlier check did not refuse gets a 503, the backend receives nothing, and the pods do not crash-loop. It takes about 3 minutes. If you cannot wait, scale the Deployment to 0; that cuts running requests, and you have to scale it back afterwards.
 
+⚠️ The switch blocks only its own release. With a metrics and a logs gateway installed, set it on both (or scale both to 0), and send a request to each to confirm the 503.
+
 ## Audit and metrics
 
 - Every request writes one JSON line to stdout: tenant, token id, query, status, duration. The token itself is never logged. To keep the records, ship them to the log store with [`vector`](../vector/README.en.md).

@@ -103,6 +103,8 @@ helm install federation-gateway-logs ./helm/federation-gateway -n monitoring \
 
 設 `emergencyGlobalBlock: true` 並 `helm upgrade`，沒被前面檢查擋下的請求都回 503，後端不再收到流量，pod 不會重啟循環。約 3 分鐘生效。等不及就把 Deployment 縮到 0，但會中斷進行中的請求，事後要記得改回來。
 
+⚠️ 這個開關只擋它所在的那一份。同時裝了指標與日誌兩份時，兩個 release 都要設（或都縮到 0），並各送一個請求確認回 503。
+
 ## 稽核與指標
 
 - 每個請求在 stdout 寫一行 JSON：租戶、token 編號、查詢內容、狀態碼、耗時。token 本身不會被記下來。要長期保存，用 [`vector`](../vector/README.md) 送到日誌庫。

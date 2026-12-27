@@ -1012,19 +1012,20 @@ data:
     \      summary: Federation backend errors for {{ $labels.tenant }} behind {{ $labels.job\
     \ }}\n  - alert: FederationAuditPipelineSilent\n    expr: \"(\\n  max by (namespace,\
     \ job, da_cluster) (\\n    label_replace(\\n      kube_pod_container_info{container=\\\
-    \"audit-metrics\\\", pod=~\\\".+-[^-]+-[^-]+\\\"},\\n      \\\"job\\\", \\\"$1\\\
-    \", \\\"pod\\\", \\\"(.+)-[^-]+-[^-]+\\\"\\n    )\\n  )\\n  unless on (namespace,\
-    \ job, da_cluster)\\n  max by (namespace, job, da_cluster) (max_over_time(up{job=~\\\
-    \"federation-gateway(-.+)?\\\"}[10m]) > 0)\\n)\\nor on ()\\n(\\n  absent_over_time(tenant_federation_requests_total[10m])\\\
-    n  and on() count(kube_pod_container_info{container=\\\"audit-metrics\\\"}) >\
-    \ 0\\n)\\n\"\n    for: 5m\n    labels:\n      alert_source: platform\n      severity:\
-    \ critical\n    annotations:\n      description: 'No `tenant_federation_requests_total`\
-    \ samples in the last\n\n        10m{{ if $labels.job }} from {{ $labels.namespace\
-    \ }}/{{ $labels.job }}{{ end }} — federation gateway audit pipeline is broken.\
-    \ Check\n\n        (a) gateway pods Running, (b) audit-metrics sidecar logs, (c)\
-    \ the\n\n        Prometheus scrape target. If both gateway + sidecar are\n\n \
-    \       healthy the silence may indicate genuine zero traffic\n\n        (suppress\
-    \ the alert during planned maintenance).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md\n\
+    \"audit-metrics\\\", pod=~\\\"federation-gateway(-.+)?-[^-]+-[^-]+\\\"},\\n  \
+    \    \\\"job\\\", \\\"$1\\\", \\\"pod\\\", \\\"(.+)-[^-]+-[^-]+\\\"\\n    )\\\
+    n  )\\n  unless on (namespace, job, da_cluster)\\n  max by (namespace, job, da_cluster)\
+    \ (max_over_time(up{job=~\\\"federation-gateway(-.+)?\\\"}[10m]) > 0)\\n)\\nor\
+    \ on ()\\n(\\n  absent_over_time(tenant_federation_requests_total[10m])\\n  and\
+    \ on() count(kube_pod_container_info{container=\\\"audit-metrics\\\"}) > 0\\n)\\\
+    n\"\n    for: 5m\n    labels:\n      alert_source: platform\n      severity: critical\n\
+    \    annotations:\n      description: 'No `tenant_federation_requests_total` samples\
+    \ in the last\n\n        10m{{ if $labels.job }} from {{ $labels.namespace }}/{{\
+    \ $labels.job }}{{ end }} — federation gateway audit pipeline is broken. Check\n\
+    \n        (a) gateway pods Running, (b) audit-metrics sidecar logs, (c) the\n\n\
+    \        Prometheus scrape target. If both gateway + sidecar are\n\n        healthy\
+    \ the silence may indicate genuine zero traffic\n\n        (suppress the alert\
+    \ during planned maintenance).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md\n\
     \      summary: Federation audit pipeline{{ if $labels.job }} of {{ $labels.namespace\
     \ }}/{{ $labels.job }}{{ end }} has produced zero rows for 10m\n  - alert: VectorBufferEventsDropped\n\
     \    expr: \"sum by (component_id) (\\n  rate(vector_buffer_discarded_events_total[5m])\\\
