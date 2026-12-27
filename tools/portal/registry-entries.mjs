@@ -20,7 +20,7 @@ export const MOUNT_FILE = resolve(PORTAL, 'entries', 'mount-tool.jsx');
 /** A generated entry's namespace in esbuild (a virtual module). */
 export const ENTRY_NS = 'portal-entry';
 
-/** The registry fields the pages read; build-only ones (file, shell, appears_in, ...) are not shipped. */
+/** The registry fields the pages read; build-only ones (file, shell) are not shipped. */
 export const PUBLIC_FIELDS = ['key', 'title', 'desc', 'audience', 'icon', 'tags', 'journey_phase'];
 
 /** The registry's top-level sections the Hub reads besides tools (check_hub_registry.py checks them). */

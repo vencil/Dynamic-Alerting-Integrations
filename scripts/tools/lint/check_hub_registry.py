@@ -62,12 +62,11 @@ REGISTRY = REPO_ROOT / "docs" / "assets" / "tool-registry.yaml"
 HUB_HTML = REPO_ROOT / "docs" / "interactive" / "index.html"
 
 TOP_LEVEL_KEYS = {"tools", "icons", "roles"}
-# A tool's fields, each with a reader: the build (key, file, shell), the Hub
-# and loader (title, desc, audience, icon, tags, journey_phase) and
-# lint_tool_consistency.py (appears_in).
+# A tool's fields, each with a reader: the build (key, file, shell) or the Hub
+# and loader (title, desc, audience, icon, tags, journey_phase).
 TOOL_FIELDS = {
     "key", "title", "file", "audience", "icon", "tags", "desc",
-    "journey_phase", "appears_in", "shell",
+    "journey_phase", "shell",
 }
 PUBLIC_PHASES = ("deploy", "configure", "monitor", "troubleshoot", "reference")
 INTERNAL_PHASE = "internal"

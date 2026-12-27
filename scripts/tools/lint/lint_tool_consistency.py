@@ -7,18 +7,17 @@ dist/tool-registry.json，所以 Hub 卡片與 bundle 清單不再有手抄副�
   1. JSX 檔（registry `file:`，相對 repo 根）存在且有 frontmatter；registry
      與 frontmatter 都不得帶 `related`
      （#4449：兩份都沒有讀者，portal build 剝掉整段 frontmatter、Hub 不讀它）
-  2. Markdown appears_in — 列出的 .md 檔案確實包含該工具連結
-  3. flows.json 結構 — step 的 `tool` 是 registry key（即有 bundle）、不帶
+  2. flows.json 結構 — step 的 `tool` 是 registry key（即有 bundle）、不帶
      多餘的 `component`；flow/step 雙語欄位（en/zh）、condition/validation
      形狀（loader 的 filterSteps/__checkFlowGate 對畸形輸入寬容跳過，
      缺洞 ship 出去是空白 UI 而非可見錯誤）
-  4. Hub index.html guided-flow section + jsx-loader flow infrastructure —
+  3. Hub index.html guided-flow section + jsx-loader flow infrastructure —
      flow cards / analytics / builder / 進度 key / loader 流程函式與
      CSS class 標記（自退役的 manual-stage flow-e2e-check smoke
      script 移入；loader 的 render/load 路徑另有 Playwright
      portal-error-boundary.spec.ts 真實載入 ?flow=onboarding 做功能驗證，
      persistence / custom-flow / gate 標記則只有這裡的靜態 tripwire）
-  5. Markdown jsx-loader 連結 — base URL 符合 mkdocs.yml site_url、
+  4. Markdown jsx-loader 連結 — base URL 符合 mkdocs.yml site_url、
      component= 指向存在的 JSX
 
 Usage:
@@ -204,40 +203,6 @@ def check_jsx_frontmatter(tools: list, errors: list, warnings: list):
                 f"[jsx] Tool '{key}' frontmatter has `related`, which the "
                 "portal build strips and nothing reads (#4449); remove it"
             )
-
-
-def check_appears_in(tools: list, errors: list, warnings: list):
-    """Verify that appears_in markdown files actually contain a link to the tool."""
-    # Cache file contents to avoid repeated reads
-    _file_cache: dict = {}
-
-    for tool in tools:
-        key = tool["key"]
-        appears_in = tool.get("appears_in", [])
-        if not appears_in:
-            continue
-
-        # A doc links a tool as jsx-loader.html?component=<key> (or the
-        # older ../interactive/tools/<key>.jsx): the key is in both.
-        link_patterns = [key]
-
-        for md_rel in appears_in:
-            md_path = PROJECT_ROOT / md_rel
-            if not md_path.exists():
-                errors.append(
-                    f"[appears_in] Tool '{key}' references non-existent file: {md_rel}"
-                )
-                continue
-
-            if md_rel not in _file_cache:
-                _file_cache[md_rel] = load_text(md_path)
-            md_content = _file_cache[md_rel]
-            found = any(pat in md_content for pat in link_patterns)
-            if not found:
-                errors.append(
-                    f"[appears_in] Tool '{key}' listed in {md_rel} "
-                    f"but no link found in that file"
-                )
 
 
 def check_flow_components(tools: list, errors: list, warnings: list):
@@ -586,7 +551,6 @@ def main():
     check_loader_flow_infrastructure(loader_html, errors)
     check_registry_related(load_text(REGISTRY_PATH), errors)
     check_jsx_frontmatter(tools, errors, warnings)
-    check_appears_in(tools, errors, warnings)
     check_flow_components(tools, errors, warnings)
     check_markdown_tool_links(tools, errors, warnings)
 
@@ -625,8 +589,6 @@ def main():
                     print(f"  → Delete the `related` key: nothing reads it (#4449)")
                 elif "[jsx]" in e:
                     print(f"  → Fix the tool's `file:` in docs/assets/tool-registry.yaml or restore the JSX file")
-                elif "[appears_in]" in e:
-                    print(f"  → Add tool link to the markdown file, or remove from appears_in")
                 elif "[flow]" in e:
                     print(f"  → Fix flows.json: a step names its tool by registry key in `tool`")
                 elif "[md_link]" in e and "wrong base URL" in e:

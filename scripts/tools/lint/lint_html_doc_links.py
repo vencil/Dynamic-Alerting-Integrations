@@ -21,10 +21,9 @@ This linter catches that class of bug in raw ``.html`` files under ``docs/``.
 
 Rules enforced
 --------------
-For every ``href=`` / ``src=`` attribute in ``docs/**/*.html``, and in the
-page scripts a page loads (``tools/portal/src/pages/*.js``, read off its
-``<script src>`` tags by ``_lib_portal_pages``): the Hub's and the loader's
-code builds links too, and it is no longer inline (#4984).
+For every ``href=`` / ``src=`` attribute in ``docs/**/*.html`` and in the
+portal source (``tools/portal/src/**/*.{js,jsx}``: the page scripts and the
+tools, which run in ``/assets/jsx-loader.html``):
 
 - **R1** — Forbid ``../../`` (two-level parent). From any file under
   ``docs/interactive/`` or ``docs/getting-started/``, two levels up exits the
@@ -40,6 +39,17 @@ code builds links too, and it is no longer inline (#4984).
 - **R4** — Forbid links to top-level repo files that are not MkDocs pages
   (``README.md``, ``CLAUDE.md``, ``LICENSE``). They should point to the
   external GitHub URL instead.
+
+- **R5** — A documentation page is linked by its full site URL
+  (``mkdocs.yml`` ``site_url``), not by a relative path: the da-portal image
+  serves the same files without the documentation site, and nginx there
+  answers a missing path with the Hub.
+
+And for every URL written in those files, in an attribute or not:
+
+- **R6** — A documentation-site URL or a ``blob/main`` URL of this repo
+  (also as ``${REPO_BASE}/<path>``) names something that exists. A path that
+  is computed (``rule-pack-${pack}.yaml``) is not checked.
 
 Whitelist
 ---------
@@ -82,6 +92,14 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DOCS_ROOT = PROJECT_ROOT / "docs"
+
+PORTAL_SRC = PROJECT_ROOT / "tools" / "portal" / "src"
+REPO_BLOB = "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/"
+_SITE_URL_RE = re.compile(r"^site_url:\s*(\S+)\s*$", re.MULTILINE)
+# The rest of a URL: up to a quote, a space, or what closes the markup.
+_URL_TAIL = r"([^\s\"'`<>)）]*)"
+# Relative targets that are files the portal ships, not documentation pages.
+_SHIPPED_RE = re.compile(r"(?:^|/)(?:assets|interactive|img)/|^\.?/?$|\.\w+$")
 
 # Attribute extractor: href="..." or src="..." (single or double quote)
 _ATTR_RE = re.compile(r"""(?:href|src)\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
@@ -158,6 +176,13 @@ def _check_target(target: str) -> list[tuple[str, str]]:
     # R4: linking to repo-only top-level files
     # Match basenames that appear at the tail of the path.
     basename = clean.rstrip("/").split("/")[-1]
+    if not issues and "${" not in clean and not _SHIPPED_RE.search(clean):
+        issues.append((
+            "R5",
+            "The da-portal image serves this file without the documentation site. "
+            "Link the page by its full site URL (mkdocs.yml site_url).",
+        ))
+
     if basename in _REPO_ONLY_FILES:
         issues.append((
             "R4",
@@ -168,7 +193,65 @@ def _check_target(target: str) -> list[tuple[str, str]]:
     return issues
 
 
-def scan_file(path: Path) -> list[Violation]:
+def site_url() -> str:
+    """The documentation site's base URL, from mkdocs.yml, ending in ``/``."""
+    m = _SITE_URL_RE.search((PROJECT_ROOT / "mkdocs.yml").read_text(encoding="utf-8"))
+    if not m:
+        raise PortalPagesError("mkdocs.yml has no `site_url:`")
+    return m.group(1).rstrip("/") + "/"
+
+
+def _site_page_exists(page: str) -> bool:
+    """True if the documentation site serves *page* (a path under site_url)."""
+    lang = ""
+    if page == "en" or page.startswith("en/"):
+        lang, page = ".en", page[3:]
+    if page.startswith("assets/dist/"):  # build output, not in git (#3738)
+        return True
+    root = DOCS_ROOT
+    if page.startswith("rule-packs/"):  # scripts/mkdocs/rule_packs_bridge.py
+        root = PROJECT_ROOT
+    stem = page.strip("/")
+    if not stem:
+        return (root / f"index{lang}.md").is_file()
+    if not page.endswith("/") and Path(stem).suffix:
+        return (root / stem).is_file()
+    return any((root / c).is_file() for c in (
+        f"{stem}{lang}.md", f"{stem}/index{lang}.md",
+        f"{stem}/README{lang}.md", f"{stem}/index.html"))
+
+
+def _check_urls(text_line: str, site: str) -> list[tuple[str, str, str]]:
+    """R6: (rule, target, hint) for each URL that names nothing."""
+    out: list[tuple[str, str, str]] = []
+
+    def found(prefix: str) -> list[str]:
+        # A bare base (`REPO_BASE = '…/blob/main'`) has no path to check.
+        return re.findall(re.escape(prefix) + _URL_TAIL, text_line)
+
+    for tail in found(site):
+        page = re.split(r"[?#]", tail, maxsplit=1)[0]
+        if "${" not in page and not _site_page_exists(page):
+            out.append(("R6", site + tail, "The documentation site has no such page."))
+    for prefix in (REPO_BLOB, "${REPO_BASE}/"):
+        for tail in found(prefix):
+            path = re.split(r"[?#]", tail, maxsplit=1)[0]
+            if path and "${" not in path and not (PROJECT_ROOT / path).exists():
+                out.append(("R6", prefix + tail, "The repo has no such file."))
+    # `${REPO_BASE}/${t('docs/x.md', 'docs/x.en.md')}`: both languages' paths.
+    for args in re.findall(r"\$\{REPO_BASE\}/\$\{t\(([^)]*)\)\}", text_line):
+        for path in re.findall(r"""["']([^"']+)["']""", args):
+            if not (PROJECT_ROOT / path.split("#", 1)[0]).exists():
+                out.append(("R6", path, "The repo has no such file."))
+    return out
+
+
+def collect_portal_sources() -> list[Path]:
+    """Every .js / .jsx file of the portal source."""
+    return sorted(p for ext in ("*.js", "*.jsx") for p in PORTAL_SRC.rglob(ext))
+
+
+def scan_file(path: Path, site: str = "") -> list[Violation]:
     """Scan a single HTML file and return any violations found."""
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
@@ -191,6 +274,10 @@ def scan_file(path: Path) -> list[Violation]:
                         hint=hint,
                     )
                 )
+        if site:
+            violations.extend(
+                Violation(path=rel, line=lineno, rule=rule_id, target=target, hint=hint)
+                for rule_id, target, hint in _check_urls(line, site))
 
     return violations
 
@@ -220,7 +307,7 @@ def main() -> int:
     """CLI entry point: scan raw HTML docs for link-pattern violations."""
     try_utf8_stdout()
     parser = ToolArgumentParser(
-        description="Lint raw HTML files under docs/ for MkDocs-incompatible link patterns."
+        description="Lint links in raw HTML under docs/ and in the portal source."
     )
     parser.add_argument("--ci", action="store_true", help="Exit 1 on violations")
     parser.add_argument(
@@ -233,8 +320,10 @@ def main() -> int:
         print("✓ No HTML files found under docs/")
         return EXIT_OK
     try:
-        files += sorted({s for f in files for s in page_scripts(f)})
-    except PortalPagesError as e:
+        site = site_url()
+        scripts = {s for f in files for s in page_scripts(f)}
+        files += sorted(scripts | set(collect_portal_sources()))
+    except (OSError, PortalPagesError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
@@ -242,10 +331,10 @@ def main() -> int:
     for f in files:
         if args.verbose:
             print(f"  scan {f.relative_to(PROJECT_ROOT)}")
-        all_violations.extend(scan_file(f))
+        all_violations.extend(scan_file(f, site))
 
     if not all_violations:
-        print(f"✓ {len(files)} HTML file(s) and page script(s) — no link-pattern violations")
+        print(f"✓ {len(files)} HTML and portal source file(s) — no link violations")
         return EXIT_OK
 
     # Group violations by file for cleaner reporting

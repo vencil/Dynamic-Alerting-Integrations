@@ -24,6 +24,7 @@ purpose: |
 ---
 
 import { silentByDefaultPacks } from "../../interactive/tools/_common/data/rule-packs.js";
+import { REPO_BASE } from '../../interactive/tools/_common/data/repo-links.js';
 
 const t = window.__t || ((zh, en) => en);
 
@@ -171,7 +172,6 @@ const GOALS = {
   ],
 };
 
-const REPO_BASE = "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main";
 const LOADER = "../assets/jsx-loader.html?component=";
 
 // Where a next step points: a tool opens in the loader (never `<key>.html`,

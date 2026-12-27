@@ -924,8 +924,8 @@ def _build_platform_rules():
     rules.append({
         "file": "docs/interactive/index.html",
         "desc": "interactive index.html footer version",
-        "pattern": r"Dynamic Alerting Platform — <a href=\"\.\./CHANGELOG/\">v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?</a>",
-        "replacement": lambda v: f"Dynamic Alerting Platform — <a href=\"../CHANGELOG/\">v{v}</a>",
+        "pattern": r"Dynamic Alerting Platform — <a href=\"https://vencil\.github\.io/Dynamic-Alerting-Integrations/CHANGELOG/\">v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?</a>",
+        "replacement": lambda v: f"Dynamic Alerting Platform — <a href=\"https://vencil.github.io/Dynamic-Alerting-Integrations/CHANGELOG/\">v{v}</a>",
     })
 
     # Interactive JSX front matter and version consistency
