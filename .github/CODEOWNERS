@@ -33,8 +33,7 @@
 #      **把 write 權發給那些帳號**，或在 org 底下真的存在同名 team。
 #
 # 目前唯一的協作者是 @vencil，所以 active 指派全部是他。**團隊切分的示意
-# 保留在下方分區標題與 docs/design/rule-packs.md §3.1 的示意區塊**——那是
-# 架構說明，不是擁有權宣告，兩者刻意分開。
+# 保留在下方分區標題**——那是舉例，不是擁有權宣告。
 #
 # 導入到有 organization 的環境時：把 @vencil 換成 @<org>/<team>，並確認該
 # team 對本 repo 有 **write** 權限（沒有 write 就不會被指派）。

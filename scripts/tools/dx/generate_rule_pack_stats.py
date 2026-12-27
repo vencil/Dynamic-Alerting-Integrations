@@ -68,7 +68,7 @@ def _catalog_packs() -> dict:
 ARCH_SENTINEL_START = "<!-- RULE_PACK_STATS_START -->"
 ARCH_SENTINEL_END = "<!-- RULE_PACK_STATS_END -->"
 
-# #1277: the §3.1 inventory table in docs/design/rule-packs.{md,en.md}.
+# #1277: the inventory table in docs/design/rule-packs.{md,en.md}.
 DESIGN_SENTINEL_START = "<!-- RULE_PACK_INVENTORY_START -->"
 DESIGN_SENTINEL_END = "<!-- RULE_PACK_INVENTORY_END -->"
 
@@ -89,13 +89,13 @@ DESIGN_LANG = {
 
 
 def _design_doc(lang: str) -> Path:
-    """docs/design/rule-packs.{md,en.md} — the §3.1 inventory table (#1277)."""
+    """docs/design/rule-packs.{md,en.md} — the inventory table (#1277)."""
     name = "rule-packs.en.md" if lang == "en" else "rule-packs.md"
     return REPO_ROOT / "docs" / "design" / name
 
 
 def render_design_table(stats: dict, lang: str = "zh") -> str:
-    """§3.1 的庫存表：顯示名 / ConfigMap 名 / 兩個規則數，全部可推導。
+    """庫存表：顯示名 / ConfigMap 名 / 兩個規則數，全部可推導。
 
     ⚠️ 這張表**不含**「擁有團隊」欄（#1277）。那一欄自 2026-04-06 引入後值從未
     變動過（期間 kubernetes 規則數 7→30 也沒人回頭看過歸誰），而它給的
@@ -106,8 +106,7 @@ def render_design_table(stats: dict, lang: str = "zh") -> str:
     「DBA / K8s Infra / Search」，前者甚至是硬寫在 generate_rule_pack_readme.py
     裡每次重生成的；`Messaging` / `Analytics` 更是 pack **category** 的正式
     顯示名。零命中的只有 AppDev / AppData。
-    治理面的擁有權正本是 CODEOWNERS；本表只放「查得證的事實」，示意性的團隊
-    切分改放在表格下方明確標示的區塊，讓讀者分得出哪些是庫存、哪些是舉例。
+    治理面的擁有權正本是 CODEOWNERS；本表只放「查得證的事實」。
 
     來源刻意是 rule-packs/pack-catalog.yaml（顯示名與順序）＋ `gather_stats()`，
     而不是已生成的 platform-data.json——避免「生成物依賴另一個生成物」的重生
