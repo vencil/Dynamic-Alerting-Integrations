@@ -159,6 +159,15 @@ describe('OperationalModeModal — answers', () => {
     expect(sent(fetchFn, 1).map((op: any) => op.tenant_id)).toEqual(['t-a']);
   });
 
+  it('a batch refused for another tenant\'s problem says so', async () => {
+    open('silent', [{ name: 't-a' }], () => wire(422, apiFixture('BatchResponse', {
+      status: 'rejected', summary: '1 failed', findings_compared_with_base: true, unrelated_findings_withheld: 1,
+      results: [{ tenant_id: 't-a', status: 'error', code: 'GENERATOR_FINDINGS', message: 'refused' }],
+    })));
+    fireEvent.click(submit());
+    expect(await screen.findByTestId('mode-error')).toHaveTextContent(/not in the tenant you changed/);
+  });
+
   it('a tenant refused in an earlier round is not sent again with the rest', async () => {
     const refusals = ['t-a', 't-b'];
     const { fetchFn } = open('silent', [{ name: 't-a' }, { name: 't-b' }, { name: 't-c' }], () => {

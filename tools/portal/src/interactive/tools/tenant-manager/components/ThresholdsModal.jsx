@@ -277,7 +277,7 @@ function refusedMessage(r) {
   // A refused batch (422) carries the reason on its one operation.
   const op = r.data && Array.isArray(r.data.results) ? r.data.results[0] : null;
   if (!op) return r.message;
-  return apiErrorMessage(classifyApiError(r.status, { code: op.code, error: op.message }), op.message);
+  return apiErrorMessage(classifyApiError(r.status, { ...r.data, code: op.code, error: op.message }), op.message);
 }
 
 function ThresholdsModal({ tenantId, onClose }) {

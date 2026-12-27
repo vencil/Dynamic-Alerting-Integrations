@@ -99,7 +99,9 @@ const MODES = [
 ];
 
 function Refusal({ refusal }) {
-  // Findings about this write first; those already there block it all the same.
+  // Findings about this write first; those already there block it all the
+  // same. The advice is for whoever can act on it here, so a finding about
+  // another tenant shows the generator's own message alone.
   const found = [...refusal.findings].sort((a, b) => Number(Boolean(a.pre_existing)) - Number(Boolean(b.pre_existing)));
   return (
     <div role="alert" className={BOX.error} data-testid="refusal">
@@ -108,7 +110,7 @@ function Refusal({ refusal }) {
         <ul className="list-disc pl-5 mt-1">
           {found.map((f, i) => (
             <li key={i} data-kind={f.kind}>
-              {f.pre_existing && t('（儲存前就存在）', '(there before this save) ')}{refusalText(f.kind)}
+              {f.pre_existing && t('（儲存前就存在）', '(there before this save) ')}{f.related === false ? t('（不在這個租戶）', '(not in this tenant)') : refusalText(f.kind)}
               <span className={`block ${muted} break-words`}>{f.message}</span>
             </li>
           ))}
@@ -124,9 +126,9 @@ function refusalOf(r) {
   }
   const data = r.data || {};
   const findings = r.code === ERROR_CODES.GENERATOR_FINDINGS && Array.isArray(data.findings) ? data.findings : [];
-  if (findings.length) return { findings, text: t('沒有儲存，因為：', 'Not saved, because:') };
+  if (findings.some((f) => f.related !== false)) return { findings, text: t('沒有儲存，因為：', 'Not saved, because:') };
   const violations = (data.violations || []).map((v) => v.reason).filter(Boolean).join(' ');
-  return { findings: [], text: [r.message, violations].filter(Boolean).join(' ') };
+  return { findings, text: [r.message, violations].filter(Boolean).join(' ') };
 }
 
 function RoutingModal({ tenantId, onClose }) {

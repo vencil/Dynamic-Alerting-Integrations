@@ -92,13 +92,31 @@ function parseRetryAfter(value) {
 }
 
 /**
+ * The route generator judges the whole config repository, so a write can be
+ * refused for a problem of another tenant or of the platform. True when that
+ * is all there is: every finding says it does not concern this write, or
+ * those findings were withheld from this caller.
+ */
+function refusedForOthers(code, body) {
+  if (code !== ERROR_CODES.GENERATOR_FINDINGS) return false;
+  const findings = Array.isArray(body.findings) ? body.findings : [];
+  if (findings.some((f) => f.related !== false)) return false;
+  return findings.length > 0 || body.unrelated_findings_withheld > 0;
+}
+
+const REFUSED_FOR_OTHERS = {
+  zh: '沒有儲存：設定庫裡有別的問題，不在你這次修改的租戶裡。請平台管理者先修正，再存一次。',
+  en: 'Not saved: the config repository has a problem that is not in the tenant you changed. Ask the platform operator to fix it, then save again.',
+};
+
+/**
  * Classifies a tenant-api error answer.
  *
  * @param {number} status       HTTP status of the answer.
  * @param {object} body         Parsed JSON body (may be null / non-object).
  * @param {object} [opts]
  * @param {string} [opts.retryAfter]  The Retry-After header, when the caller has it.
- * @returns {{remedy: string, retryAfterS: (number|null), known: boolean, code: (string|null)}}
+ * @returns {{remedy: string, retryAfterS: (number|null), known: boolean, code: (string|null), forOthers: (boolean|undefined)}}
  *   remedy is one of the contract's remedies, or 'unknown' when the code is
  *   missing or not in the contract. retryAfterS: body.retry_after_s, else the
  *   Retry-After header, else the contract's default for the code, else null.
@@ -121,6 +139,7 @@ function classifyApiError(status, body, opts) {
   if (!entry) {
     return { remedy: UNKNOWN_REMEDY, retryAfterS, known: false, code };
   }
+  if (refusedForOthers(code, b)) return { remedy: 'fix_in_repo', retryAfterS, known: true, code, forOthers: true };
   return { remedy: entry.remedy, retryAfterS, known: true, code };
 }
 
@@ -145,6 +164,7 @@ function apiErrorMessage(classified, serverError) {
   if (classified.remedy === UNKNOWN_REMEDY) {
     return extra || remedyMessage(UNKNOWN_REMEDY);
   }
+  if (classified.forOthers) return tr(REFUSED_FOR_OTHERS);
   let msg = remedyMessage(classified.remedy);
   if (classified.remedy === 'retry_after' && typeof classified.retryAfterS === 'number') {
     msg += ' ' + tr({ zh: `（約 ${classified.retryAfterS} 秒後）`, en: `(about ${classified.retryAfterS}s)` });

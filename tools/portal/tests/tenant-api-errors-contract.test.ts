@@ -83,6 +83,19 @@ describe('classifyApiError', () => {
     expect(classifyApiError(409, { code: 'CONFLICT' }).remedy).toBe('refresh_retry');
   });
 
+  it('a write refused only for problems elsewhere is not the writer\'s to correct', () => {
+    const verdict = (body: object) => classifyApiError(422, { code: 'GENERATOR_FINDINGS', ...body });
+    const mine = { kind: 'k', message: 'm', related: true };
+    const other = { kind: 'k', message: 'm', related: false };
+    for (const body of [{ findings: [other] }, { findings: [], unrelated_findings_withheld: 1 }, { unrelated_findings_withheld: 2 }]) {
+      expect(verdict(body).remedy, JSON.stringify(body)).toBe('fix_in_repo');
+      expect(apiErrorMessage(verdict(body), 'server text')).toMatch(/not in the tenant you changed/);
+    }
+    for (const body of [{ findings: [other, mine] }, { findings: [mine], unrelated_findings_withheld: 1 }, { findings: [] }, {}]) {
+      expect(verdict(body).remedy, JSON.stringify(body)).toBe('fix_request');
+    }
+  });
+
   it('a missing or unknown code is unknown — never refresh_retry, whatever the status', () => {
     for (const body of [{}, { error: 'x' }, { error: 'x', code: 'NOT_A_REAL_CODE' }, null, 'text/plain body']) {
       const c = classifyApiError(409, body as any);
