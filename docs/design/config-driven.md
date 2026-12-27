@@ -861,7 +861,7 @@ da-tools cardinality-forecast --prometheus http://prometheus:9090 --warn-days 30
 da-tools diagnose <tenant> --config-dir conf.d/
 ```
 
-> threshold-exporter 的 config reload 延遲基線 (1000-tenant cold 112 ms / steady reload 1.30 ms) 見 [benchmarks.md §1 規模](../benchmarks.md#1-規模能撐多少租戶)；engineering-reference 完整 `Resolve_*` 系列見 [Benchmark Playbook §Engineering Reference Benchmarks](../internal/benchmark-playbook.md#engineering-reference-benchmarks)。漸進式遷移指南見 [incremental-migration-playbook](../scenarios/incremental-migration-playbook.md)。
+> threshold-exporter 載入設定的時間見 [benchmarks.md §1.3](../benchmarks.md#13-載入設定要多久)；engineering-reference 完整 `Resolve_*` 系列見 [Benchmark Playbook §Engineering Reference Benchmarks](../internal/benchmark-playbook.md#engineering-reference-benchmarks)。漸進式遷移指南見 [incremental-migration-playbook](../scenarios/incremental-migration-playbook.md)。
 
 ### 2.14 Tenant Management API Architecture (ADR-301)
 
