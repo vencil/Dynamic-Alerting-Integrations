@@ -81,7 +81,7 @@ tenants:
     _silent_mode: {target: all, expires: "2099-12-31T23:59:59Z"}
 ```
 
-`expires` 要寫完整的時間與時區。寫錯時**整個靜音不會生效**，部署後用 `diagnose` 確認 `operational_mode` 是 `silent:all`。維護與每週固定時段的寫法見 [Config-Driven 架構設計 §2.7](../design/config-driven.md#27-三態運營模式-operational-modes)。
+`expires` 要寫完整的時間與時區。寫錯時**整個靜音不會生效**，部署後用 `diagnose` 確認 `operational_mode` 是 `silent:all`。維護與每週固定時段的寫法見 [租戶設定鍵](../design/tenant-reserved-keys.md#維護告警不觸發)。
 
 ## 下架
 

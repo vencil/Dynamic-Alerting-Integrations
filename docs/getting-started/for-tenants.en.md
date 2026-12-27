@@ -164,7 +164,7 @@ tenants:
 
 ⚠️ Do not quote the value of `enabled`, and do not write the whole value as `"yes"` or `"true"`: that does **not** turn it on. `expires` needs the full date, time and time zone.
 
-For a fixed weekly window use `recurring:`, in UTC; see [operational modes](../design/config-driven.en.md#27-three-state-operational-modes). Which alerts still fire during maintenance is in the maintenance column of the [alert reference](../rule-packs/ALERT-REFERENCE.en.md).
+For a fixed weekly window use `recurring:`, in UTC; see [tenant setting keys](../design/tenant-reserved-keys.en.md#maintenance-alerts-do-not-fire). Which alerts still fire during maintenance is in the maintenance column of the [alert reference](../rule-packs/ALERT-REFERENCE.en.md).
 
 ### Adding a runbook and an owner to notifications
 

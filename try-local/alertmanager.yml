@@ -42,7 +42,7 @@ inhibit_rules:
     equal: ['tenant']
   # Severity Dedup: when a critical fires, suppress the paired warning for the
   # same tenant + metric_group — the direct critical→warning form the platform
-  # actually deploys (docs/design/config-driven.md §2.8; k8s renders the same two
+  # actually deploys (ADR-103; k8s renders the same two
   # rules for every tenant via generate_alertmanager_routes.py, #3899 — these,
   # plus a tenant!~ list of the tenants set to "disable").
   #

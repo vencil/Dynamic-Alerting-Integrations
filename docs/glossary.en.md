@@ -190,10 +190,10 @@ Terms you will meet in the documentation, in alphabetical order. To search or fi
 :   The browser page for viewing and changing tenant config; on save, Tenant API writes the change back to Git.
 
 **Three-State Config Logic**
-:   Three ways to write a threshold: **a number** uses your value; **leaving it out** uses the platform default; **`"disable"`** turns that alert off. For an item with no platform default, leaving it out means no alert. Not the same thing as the Three-State Operational Model. See [Config-Driven Design](design/config-driven.en.md) §2.1.
+:   Three ways to write a threshold: **a number** uses your value; **leaving it out** uses the platform default; **`"disable"`** turns that alert off. For an item with no platform default, leaving it out means no alert. Not the same thing as the Three-State Operational Model. See [how configuration works](design/config-driven.en.md#three-ways-to-write-a-value).
 
 **Three-State Operational Model**
-:   The three states a tenant can be in: normal, silent (alerts fire, no notification) and maintenance (alerts do not fire). See [Config-Driven Design](design/config-driven.en.md) §2.7.
+:   The three states a tenant can be in: normal, silent (alerts fire, no notification) and maintenance (alerts do not fire). See [silence or maintenance](design/tenant-reserved-keys.en.md#silence-or-maintenance).
 
 **Threshold**
 :   The number that triggers an alert, such as 80 connections. Each tenant sets its own as a `key: value` line in YAML.

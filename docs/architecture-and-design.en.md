@@ -90,9 +90,9 @@ graph LR
 |---|---|---|
 | All tenants share one set of rules | The number of rules does not grow with tenants | [Benchmarks](benchmarks.en.md) |
 | Defaults are inherited level by level | Platform, domain and region each write their own defaults; a tenant writes only its exceptions | [Inheritance and merge specification](design/conf-d-inheritance.en.md) |
-| Every threshold has three states | Custom, default or off, each a one-line change | [Three-state logic](design/config-driven.en.md#21-three-state-logic) |
-| Thresholds can follow a schedule | Relax them during nightly batches, for example | [Scheduled thresholds](design/config-driven.en.md#26-scheduled-thresholds) |
-| Silent and maintenance modes | No notifications during maintenance, with an optional expiry that restores them | [Operational modes](design/config-driven.en.md#27-three-state-operational-modes) |
+| Every threshold has three states | Custom, default or off, each a one-line change | [Three ways to write a value](design/config-driven.en.md#three-ways-to-write-a-value) |
+| Thresholds can follow a schedule | Relax them during nightly batches, for example | [Thresholds by time of day](design/thresholds.en.md#by-time-of-day) |
+| Silent and maintenance modes | No notifications during maintenance, with an optional expiry that restores them | [Silence or maintenance](design/tenant-reserved-keys.en.md#silence-or-maintenance) |
 | Critical alerts suppress warnings | One problem sends only its most severe notification; both alerts stay on record | [ADR-103](adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.en.md) |
 | Receivers are configuration too | Tenants decide where notifications go; the platform can require an extra copy | [Notification routing](integration/notification-routing.en.md) |
 | Custom alerts come from recipes | Tenants pick a recipe and fill in parameters, no PromQL | [Custom alert specification](design/custom-alerts.en.md) |
@@ -107,7 +107,9 @@ Why each decision was made, what was rejected and what it costs is in the [Archi
 | You want to know | Read |
 |---|---|
 | **Configuration** | |
-| How each way of writing the YAML behaves | [Config-Driven Design](design/config-driven.en.md) |
+| Which file holds what, whose value wins, how a change takes effect | [How configuration works](design/config-driven.en.md) |
+| Every way to write a threshold | [Writing thresholds](design/thresholds.en.md) |
+| Silence, maintenance and other tenant settings | [Tenant setting keys](design/tenant-reserved-keys.en.md) |
 | How defaults are merged level by level | [conf.d Inheritance and Merge Specification](design/conf-d-inheritance.en.md) |
 | Which files are refused, how writes are validated | [conf.d Reading and Writing Specification](design/conf-d-reading-and-writing.en.md) |
 | How configuration is split into ConfigMaps, when old ones are collected | [conf.d Shard Specification](design/conf-d-configmap-shards.en.md) |

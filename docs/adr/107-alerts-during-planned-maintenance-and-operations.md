@@ -98,7 +98,7 @@ threshold-exporter 因此對這個租戶輸出 `user_state_filter{filter="mainte
           maintenance: page
 ```
 
-這組標籤是「維護期間擋不擋」唯一寫下決定的地方；`mute` 告警的排除條件由產生器依標籤寫入，逐條清單見[告警參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.md)的「維護期間」欄。週期維護窗（租戶設定的 `recurring:`，`weekdays` 加 UTC 的 `window`）走同一條路：exporter 在窗內輸出同一個旗標。細節見[設定驅動設計](../design/config-driven.md#27-三態運營模式-operational-modes) §2.7 的 Maintenance Mode 段。
+這組標籤是「維護期間擋不擋」唯一寫下決定的地方；`mute` 告警的排除條件由產生器依標籤寫入，逐條清單見[告警參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.md)的「維護期間」欄。週期維護窗（租戶設定的 `recurring:`，`weekdays` 加 UTC 的 `window`）走同一條路：exporter 在窗內輸出同一個旗標。寫法見[租戶設定鍵](../design/tenant-reserved-keys.md#維護告警不觸發)。
 
 ### 範例：一次 MariaDB 計畫性作業會打中哪些告警
 

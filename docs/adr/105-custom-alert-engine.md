@@ -171,7 +171,7 @@ SLO（服務水準目標）burn rate 是錯誤預算的消耗速度：1 代表�
 - **`objective` 取代 `threshold`**：exporter 算好閾值才送出，所以改 objective 不會產生新規則。
 - **`min_events` 是低流量防護**：少量請求裡錯一兩個不該叫醒人。它在 shape 裡，改它會多一組規則。
 - **建議用 profile 共用**：租戶要不同的 objective 就得寫自己的清單，花掉 2 個名額，並整份取代 profile 的清單。
-- **基礎設施整體故障**：告警帶 `slo_burn: "true"`，可以當 inhibit 的目標。這時該不該靜音是組織決策，平台只提供範本（[設定驅動設計](../design/config-driven.md) 2.7 節），不預設啟用。
+- **基礎設施整體故障**：告警帶 `slo_burn: "true"`，可以當 inhibit 的目標。這時該不該靜音是組織決策，平台只提供範本（[recipe 說明](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/README.md#slo_burn_rate-要知道的事)），不預設啟用。
 
 宣告範例、兩檔的窗口與閾值、參數見[自訂告警規格 §11](../design/custom-alerts.md#11-slo-burn-rate-recipe)。
 

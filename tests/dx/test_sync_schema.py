@@ -24,7 +24,8 @@ import sync_schema as ss
 
 _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _TOOL = os.path.join(_REPO, "scripts", "tools", "dx", "sync_schema.py")
-_TARGETS = (ss.PY_REL, ss.GO_REL, ss.TENANT_SCHEMA_REL, ss.PLATFORM_SCHEMA_REL, ss.PORTAL_REL)
+_TARGETS = (ss.PY_REL, ss.GO_REL, ss.TENANT_SCHEMA_REL, ss.PLATFORM_SCHEMA_REL, ss.PORTAL_REL,
+            *ss.DOC_RELS.values())
 
 pytestmark = pytest.mark.skipif(
     not os.path.isfile(os.path.join(_REPO, ss.REGISTRY_REL)),
@@ -84,6 +85,8 @@ class TestCheckAndUpdate:
         (ss.TENANT_SCHEMA_REL, "_routing_profile|_severity_dedup", "_routing_profile"),
         (ss.PLATFORM_SCHEMA_REL, '"^_state_"', '"^_stat_"'),
         (ss.PORTAL_REL, '"_silent_mode"', '"_silent_mod"'),
+        (ss.DOC_RELS["zh"], "| `_silent_mode` |", "| `_silent_mod` |"),
+        (ss.DOC_RELS["en"], "| `_silent_mode` |", "| `_silent_mod` |"),
     ])
     def test_a_hand_edit_is_stale_and_update_restores_it(self, tmp_path, rel, old, new):
         root = _copy_tree(tmp_path)
@@ -162,6 +165,8 @@ class TestANewKeyReachesEveryCopy:
         platform = json.loads(_read(root, ss.PLATFORM_SCHEMA_REL))
         assert platform["properties"]["_probe_key"] == {"description": "probe"}
         assert "_probe_key" in json.loads(_read(root, ss.PORTAL_REL))["reserved_keys"]
+        for lang, rel in ss.DOC_RELS.items():
+            assert f"| `_probe_key` | probe | {ss.DOC_WORDS[lang][False]} |" in _read(root, rel)
 
     def test_a_platform_top_key_is_not_a_tenant_key(self, tmp_path):
         root = self._with(tmp_path, "_probe_top", {
@@ -176,6 +181,9 @@ class TestANewKeyReachesEveryCopy:
         assert not re.search(tenant["propertyNames"]["pattern"], "_probe_top")
         assert "_probe_top" in json.loads(_read(root, ss.PLATFORM_SCHEMA_REL))["properties"]
         assert "_probe_top" not in json.loads(_read(root, ss.PORTAL_REL))["reserved_keys"]
+        for lang, rel in ss.DOC_RELS.items():
+            text = _read(root, rel)
+            assert text.index("| `_probe_top` | probe |") > text.index(ss.DOC_WORDS[lang]["platform"])
 
     def test_removing_a_key_removes_it_and_keeps_every_other_byte(self, tmp_path):
         reg = _registry()
@@ -289,7 +297,7 @@ class TestRegistryShape:
         (lambda r: r["keys"]["_metadata"].update({"batch": {"unset": True}}),
          "keys._metadata.batch.unset: _metadata decides the tenant's scope"),
         (lambda r: r["prefixes"]["_state_"].update({"batch": {"unset": True}}),
-         "prefixes._state_: allowed fields are read_by, description, note, value"),
+         "prefixes._state_: allowed fields are read_by, description, doc, note, value"),
         # #3620: a prefix's value carries `check` alone, under the keys' rule.
         (lambda r: r["prefixes"]["_state_"].update({"value": {"shape": "scalar"}}),
          "prefixes._state_.value: a prefix's value carries check alone"),
@@ -299,6 +307,10 @@ class TestRegistryShape:
          "prefixes._state_.value: a prefix's value carries check alone"),
         (lambda r: r["prefixes"]["_state_"].update({"value": {"check": ""}}),
          "prefixes._state_.value.check: must be a non-empty string"),
+        (lambda r: r["keys"]["_silent_mode"]["doc"].pop("en"),
+         "keys._silent_mode.doc: must give exactly zh, en"),
+        (lambda r: r["keys"]["_silent_mode"]["doc"].update({"en": "a | b"}),
+         "keys._silent_mode.doc.en: must be one non-empty line without '|'"),
     ])
     def test_refused(self, tmp_path, mutate, needle):
         reg = _registry()
@@ -314,6 +326,14 @@ class TestRegistryShape:
         (root / ss.REGISTRY_REL).write_text("{", encoding="utf-8")
         p = _cli("--root", str(root), "--check")
         assert p.returncode == 2 and "cannot read" in p.stderr
+
+
+def test_every_committed_key_has_a_purpose_in_both_languages():
+    """Without `doc` the page falls back to the registry's English description,
+    so a new key would put an untranslated paragraph into the Chinese table."""
+    reg = _registry()
+    entries = {**reg["keys"], **{p: e for p, e in reg["prefixes"].items() if e["read_by"]}}
+    assert [k for k, e in entries.items() if "doc" not in e] == []
 
 
 class TestValueAndBatchDerivations:

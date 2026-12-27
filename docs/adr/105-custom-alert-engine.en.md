@@ -165,7 +165,7 @@ The burn rate of an SLO (service level objective) is how fast the error budget i
 - **`objective` replaces `threshold`**: the exporter works out the thresholds before serving them, so changing the objective creates no new rule.
 - **`min_events` protects low traffic**: one or two failures among a handful of requests should wake nobody. It is part of the shape, so changing it adds a set of rules.
 - **Sharing through a profile is recommended**: a tenant that wants a different objective must write its own list, which uses 2 rows of its cap and replaces the profile's list entirely.
-- **Infrastructure-wide outages**: the alerts carry `slo_burn: "true"`, which an inhibit rule can target. Whether to mute them then is an organisational decision; the platform provides a template only (section 2.7 of [config-driven design](../design/config-driven.en.md)) and does not enable it.
+- **Infrastructure-wide outages**: the alerts carry `slo_burn: "true"`, which an inhibit rule can target. Whether to mute them then is an organisational decision; the platform provides a template only (the [recipe notes](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/README.md#slo_burn_rate-要知道的事)) and does not enable it.
 
 An example declaration, the windows and thresholds of the two tiers, and the parameters are in [§11 of the custom alert specification](../design/custom-alerts.en.md#11-slo-burn-rate-recipe).
 

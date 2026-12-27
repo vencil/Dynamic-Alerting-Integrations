@@ -81,7 +81,7 @@ tenants:
     _silent_mode: {target: all, expires: "2099-12-31T23:59:59Z"}
 ```
 
-`expires` needs a full time with a time zone. If it is wrong, **the silence does not take effect at all**; after deploying, check with `diagnose` that `operational_mode` is `silent:all`. For maintenance and weekly windows, see [Config-driven design §2.7](../design/config-driven.en.md#27-three-state-operational-modes).
+`expires` needs a full time with a time zone. If it is wrong, **the silence does not take effect at all**; after deploying, check with `diagnose` that `operational_mode` is `silent:all`. For maintenance and weekly windows, see [tenant setting keys](../design/tenant-reserved-keys.en.md#maintenance-alerts-do-not-fire).
 
 ## Removal
 

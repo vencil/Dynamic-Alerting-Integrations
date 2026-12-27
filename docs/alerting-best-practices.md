@@ -145,8 +145,8 @@ Runtime 護欄有個共同的結構性弱點：**它們是反應式的**。Circu
 |---|---|---|---|---|
 | 1 | Symptom-based 告警優先 | 決策 | ⚙️ | 內建 rule pack 的設計取向；僅覆蓋平台內建規則——租戶自訂告警的語意平台不審，適用 [§2](#2-actionable的完整定義冪等光譜) 三問自檢 |
 | 2 | 格式壞／高基數規則不入生產 | 決策 | ✅ | Schema 驗證 + cardinality guard；擋的是格式與基數，不是語意壞規則 |
-| 3 | 嚴重度分層、只收最高 | 通知 | ⚙️ | [Severity Dedup](design/config-driven.md)（inhibit 規則自動生成）；預設啟用，租戶可顯式關閉 |
-| 4 | 維護窗零干擾、自動恢復不遺忘 | 通知 | ⚙️ | [三態運營模式](design/config-driven.md)；「不遺忘」靠選用的 `expires` 欄位——設了才自動失效 |
+| 3 | 嚴重度分層、只收最高 | 通知 | ⚙️ | [Severity Dedup](design/tenant-reserved-keys.md#嚴重度去重)（inhibit 規則自動生成）；預設啟用，租戶可顯式關閉 |
+| 4 | 維護窗零干擾、自動恢復不遺忘 | 通知 | ⚙️ | [靜默與維護](design/tenant-reserved-keys.md#靜默還是維護)；「不遺忘」靠選用的 `expires` 欄位——設了才自動失效 |
 | 5 | 已知問題抑制通知但留紀錄 | 通知 | ✅ | Sentinel alert → inhibit；抑制是選用，但「留紀錄」是結構保證——抑制發生在通知層，TSDB 評估不中斷 |
 | 6 | 路由配置強制正確、投遞失敗可觀測 | 通知 | ✅ | Enforced Routing + Timing Guardrails；投遞側 [watchdog + webhook egress 失敗告警](integration/alerting-plane-self-liveness.md)（其他通知通道的投遞失敗不在告警覆蓋內）。**不宣稱「必達」**——強制的是配置正確與 webhook 失敗可見 |
 | 7 | 通知級節流 | 通知→動作邊界 | ⚙️ | 分組與重送間隔順帶粗粒度節流了 webhook 觸發頻率；這是通知冪等的外溢，**不是**動作冪等閘 |
