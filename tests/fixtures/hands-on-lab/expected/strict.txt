@@ -1,0 +1,7 @@
+Config files: 8 read, 0 skipped
+Found 5 tenant(s) with routing config: prod-kafka, prod-mariadb, prod-oracle, prod-redis, staging-pg
+Found 5 tenant(s) for severity dedup: prod-kafka, prod-mariadb, prod-oracle, prod-redis, staging-pg
+  ERROR: domain_policy 'finance', tenant 'prod-oracle': receiver type 'slack' is forbidden — fix: domain forbids ['slack', 'webhook']; switch the tenant's receiver.type to a compliant type or amend the domain policy
+Validation: 5 route(s), 5 receiver(s), 2 inhibit rule(s)
+FAIL: 1 error(s) found (listed above)
+exit 1

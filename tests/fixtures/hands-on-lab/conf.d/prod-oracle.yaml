@@ -1,0 +1,15 @@
+# 金融資料庫：引用 routing profile，並受 _domain_policy.yaml 約束。
+# Finance database: a routing profile, under _domain_policy.yaml.
+tenants:
+  prod-oracle:
+    oracle_sessions_active: "100"
+    oracle_sessions_active_critical: "150"
+    oracle_tablespace_used_percent: "75"
+    oracle_tablespace_used_percent_critical: "85"
+
+    _routing_profile: domain-finance-tier1
+
+    _metadata:
+      owner: finance-dba-team
+      domain: finance
+      tags: [sox-compliant]

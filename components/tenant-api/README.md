@@ -6,7 +6,7 @@
 
 | 我要… | 看哪裡 |
 |---|---|
-| 在本機跑起來試 | [QUICKSTART](QUICKSTART.md)（Linux），或含介面與 exporter 的 [try-local](../../try-local/README.md) |
+| 在本機跑起來試 | [QUICKSTART](QUICKSTART.md) |
 | 裝到 Kubernetes | [平台工程師指南：部署 tenant-api](../../docs/getting-started/for-platform-engineers.md#部署-tenant-api--da-portaltenant-manager) |
 | 設定誰能看、誰能改 | [RBAC](RBAC.md) |
 | 用程式呼叫 | 本頁[讀寫租戶設定](#讀寫租戶設定)，全部端點見 [REFERENCE](REFERENCE.md#http-端點) |

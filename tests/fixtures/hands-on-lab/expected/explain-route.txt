@@ -1,0 +1,52 @@
+NOTICE: no --policy given: the deployment policy's webhook domain allowlist (allowed_domains) is not applied, so a receiver it refuses is treated as allowed here. Pass the deployment policy file with --policy.
+╔══ Tenant: prod-redis ══╗
+  Routing Profile: team-sre-apac
+
+── Layer 1: _routing_defaults ──
+   Source: _defaults.yaml / _routing_defaults key
+   group_by:
+   - alertname
+   - tenant
+   group_interval: 5m
+   group_wait: 30s
+   receiver:
+     type: webhook
+     url: https://your-webhook-endpoint.example.com/alerts
+   repeat_interval: 4h
+
+── Layer 2: routing_profiles ──
+   Source: _routing_profiles.yaml → team-sre-apac
+   group_by:
+   - tenant
+   - alertname
+   - severity
+   group_wait: 30s
+   receiver:
+     api_url:
+       secret:
+         key: slack-api-url
+     type: slack
+   repeat_interval: 4h
+
+── Layer 3: tenant _routing ──
+   Source: prod-redis.yaml → _routing
+   (empty)
+
+── Layer 4: _routing_enforced ──
+   Source: _defaults.yaml → _routing_enforced
+   (empty)
+
+── Final merged result: ──
+   group_by:
+   - tenant
+   - alertname
+   - severity
+   group_interval: 5m
+   group_wait: 30s
+   receiver:
+     api_url:
+       secret:
+         key: slack-api-url
+     type: slack
+   repeat_interval: 4h
+
