@@ -68,4 +68,4 @@ extraEnv:
 
 - **`streamFields`**：有資料之後再改，舊資料會用不同的索引方式存放，要重新建立索引。
 - **`source.extraLabelSelector`**：拿掉 tenant-api 會切斷撤銷證據，並觸發 `FederationRevocationEvidenceChannelDown`。
-- **`metrics.enabled: false`**：會讓日誌管線的告警全部失效。
+- **`metrics.enabled: false`**：靠 Vector 指標的告警（例如 `VectorStoreSinkDroppingEvents`）不會再觸發；開了 `logProjection` 時則直接 render 失敗。

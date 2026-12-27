@@ -19,7 +19,7 @@ kubectl -n monitoring port-forward svc/da-portal 8080:80
 
 ## 換成自己的資料
 
-ConfigMap 裡的檔案會取代映像裡 `/assets/` 的同名檔；沒放的檔照用映像的。
+ConfigMap 裡的 `.json`、`.yaml`、`.yml` 會取代映像裡直接放在 `/assets/` 下的同名檔；沒放的檔照用映像的。其他格式（例如 CSS）與子目錄裡的檔換不掉。
 
 ```bash
 kubectl -n monitoring create configmap da-portal-custom --from-file=platform-data.json
@@ -33,5 +33,5 @@ helm upgrade --install da-portal ./helm/da-portal -n monitoring \
 |---|---|
 | 工具顯示示範資料或離線提示 | 正常，這個 chart 沒有 API |
 | 連不到 | 來源的 namespace 不在 `networkPolicy.allowedNamespaces` |
-| 換了 ConfigMap 但畫面沒變 | 檔名要和 `/assets/` 底下的一樣 |
+| 換了 ConfigMap 但畫面沒變 | 檔名要和 `/assets/` 底下的一樣，而且只能是 `.json`、`.yaml`、`.yml` |
 | `helm upgrade` 說參數不存在 | 舊版的登入相關參數（`oauth2Proxy`、`ingress` 等）已移除，改用 `tenant-api` |

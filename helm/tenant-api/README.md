@@ -16,7 +16,7 @@
 - **先在 Git 或 Google 等身分提供者建好 OAuth app**，並把 `oauth2-proxy-secrets` 換成真的值；chart 建的是佔位內容。
 - **副本數固定為 1**：tenant-api 以單一寫入者保證 commit 順序。
 - **NetworkPolicy 不能關**，關掉會 render 失敗。
-- **拼錯的參數會讓安裝失敗**，不會被忽略（`values.schema.json`）。
+- **拼錯的參數不一定會被擋下**：最上層與 `writeBack`、`rbac`、`oauth2Proxy`、`confDir` 等區塊的錯字會讓安裝失敗，`tenantApi`、`federation`、`ingress` 等區塊裡的錯字則會被忽略（範圍見 `values.schema.json`）。
 
 ## 最常改的參數
 

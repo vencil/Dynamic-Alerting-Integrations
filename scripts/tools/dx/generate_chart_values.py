@@ -64,6 +64,8 @@ def _comment_above(lines: "list[str]", key: ScalarNode) -> "list[str]":
 def _comment_beside(lines: "list[str]", key: ScalarNode, value: Node) -> str:
     """The comment after a value on the key's own line, else empty."""
     line = key.start_mark.line
+    if value.start_mark.line == line != value.end_mark.line and getattr(value, "style", None) not in ("|", ">"):
+        return ""  # the rest of the line is the value's own text: a "#" in it may be quoted
     same_line = value.end_mark.line == line and value.start_mark.line == line
     start = value.end_mark.column if same_line else key.end_mark.column
     m = re.search(r"(?:^|\s)#\s*(.*)$", lines[line][start:])

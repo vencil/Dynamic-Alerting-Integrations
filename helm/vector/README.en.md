@@ -68,4 +68,4 @@ extraEnv:
 
 - **`streamFields`**: changing it once data exists stores old and new rows under different indexes and needs a re-index.
 - **`source.extraLabelSelector`**: dropping tenant-api cuts the revocation evidence and raises `FederationRevocationEvidenceChannelDown`.
-- **`metrics.enabled: false`**: silences every alert on the log pipeline.
+- **`metrics.enabled: false`**: alerts that read Vector's metrics, such as `VectorStoreSinkDroppingEvents`, stop firing; with `logProjection` on, the render fails instead.

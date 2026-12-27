@@ -37,7 +37,7 @@ EOF
 helm install victorialogs ./helm/victorialogs -n monitoring -f secrets.yaml
 ```
 
-A missing Secret fails the render, which names it. Give each client the same password through its chart's `victorialogs.auth.existingSecret`.
+Leaving a client out of `auth.existingSecrets` fails the render, which names it. A first install does not check that the Secrets exist: if one does not, the pod cannot start. Upgrades check first. Give each client the same password through its chart's `victorialogs.auth.existingSecret`.
 
 To only look at the render: `helm template ./helm/victorialogs --set persistence.enabled=false --set auth.mode=observe`.
 

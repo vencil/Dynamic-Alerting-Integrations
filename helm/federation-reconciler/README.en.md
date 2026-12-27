@@ -30,7 +30,7 @@ It is running when `federation_revocation_last_reconcile_timestamp_seconds` on `
 
 | Key | When |
 |---|---|
-| `victorialogs.url` | The log store is in another namespace; change `networkPolicy.victorialogsNamespaceLabel` with it |
+| `victorialogs.url` | The log store is in another namespace; change `networkPolicy.victorialogsNamespaceLabel` with it, and add `from.namespace` to `federation-reconciler` in the `auth.consumers` of [`victorialogs`](../victorialogs/README.en.md), or the connection is blocked |
 | `networkPolicy.scrapeNamespaceLabel` | Prometheus is not in `monitoring` |
 | `serviceMonitor.enabled` | You run the Prometheus Operator |
 | `preflight.mode` | `enforce` to refuse to start when the list is not mounted |

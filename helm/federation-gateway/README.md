@@ -17,7 +17,7 @@
 | `vm-cluster` | VictoriaMetrics cluster。租戶 id 必須是 1 到 4294967295 的數字 | — |
 | `victorialogs` | 平台的 [`victorialogs`](../victorialogs/README.md)，給租戶查日誌 | 要設 `jwt.audience: tenant-federation-logs` |
 
-要同時開放指標與日誌，就裝兩個 release。
+⚠️ 一套 tenant-api 目前只能配一個 gateway，指標與日誌要擇一。資源名稱固定，同一個 namespace 裝不下第二份；裝到別的 namespace，那一份拿不到撤銷清單，已撤銷的 token 仍然能用。
 
 ## 安裝
 

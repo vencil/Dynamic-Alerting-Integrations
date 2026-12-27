@@ -30,7 +30,7 @@ Do not add `--wait`: the volume is only bound at the first run. To run it once r
 |---|---|
 | `schedule`, `windowHours` | Another run time or reporting window |
 | `output.retentionDays`, `output.pvcSize` | Keep reports longer |
-| `victorialogs.url` | The log store is in another namespace; change `networkPolicy.victorialogsNamespaceLabel` with it |
+| `victorialogs.url` | The log store is in another namespace; change `networkPolicy.victorialogsNamespaceLabel` with it, and add `from.namespace` to `chargeback-aggregator` in the `auth.consumers` of [`victorialogs`](../victorialogs/README.en.md), or the connection is blocked |
 
 ## Limits
 

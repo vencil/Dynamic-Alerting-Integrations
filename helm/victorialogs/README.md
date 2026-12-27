@@ -37,7 +37,7 @@ EOF
 helm install victorialogs ./helm/victorialogs -n monitoring -f secrets.yaml
 ```
 
-少一個 Secret 就會 render 失敗，並列出缺哪個。連線方那邊也要設同一組密碼，見各 chart 的 `victorialogs.auth.existingSecret`。
+`auth.existingSecrets` 少填一個連線方就會 render 失敗，並列出缺哪個。首次安裝不檢查 Secret 是否真的存在，沒建的話 pod 會起不來；升級時才會先檢查。連線方那邊也要設同一組密碼，見各 chart 的 `victorialogs.auth.existingSecret`。
 
 只想看 render 結果：`helm template ./helm/victorialogs --set persistence.enabled=false --set auth.mode=observe`。
 

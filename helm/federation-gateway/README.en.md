@@ -17,7 +17,7 @@ The only entry point for tenants that pull metrics or logs from outside the plat
 | `vm-cluster` | A VictoriaMetrics cluster. Tenant ids must be numbers from 1 to 4294967295 | — |
 | `victorialogs` | The platform's [`victorialogs`](../victorialogs/README.en.md), for tenants querying their logs | `jwt.audience: tenant-federation-logs` |
 
-To offer both metrics and logs, install two releases.
+⚠️ One tenant-api currently serves one gateway, so choose metrics or logs. Resource names are fixed, so a second copy does not fit in the same namespace; in another namespace it gets no revocation list, and revoked tokens keep working there.
 
 ## Install
 

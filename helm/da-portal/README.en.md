@@ -19,7 +19,7 @@ Open `http://localhost:8080/`. To expose it permanently, add your own Ingress or
 
 ## Use your own data
 
-Files in a ConfigMap replace the image's files of the same name under `/assets/`; the rest still come from the image.
+`.json`, `.yaml` and `.yml` files in a ConfigMap replace the image's files of the same name directly under `/assets/`; the rest still come from the image. Other formats (CSS, for example) and files in subdirectories cannot be replaced.
 
 ```bash
 kubectl -n monitoring create configmap da-portal-custom --from-file=platform-data.json
@@ -33,5 +33,5 @@ helm upgrade --install da-portal ./helm/da-portal -n monitoring \
 |---|---|
 | Tools show demo data or an offline notice | Expected: this chart has no API |
 | Cannot connect | The caller's namespace is not in `networkPolicy.allowedNamespaces` |
-| A new ConfigMap changes nothing | File names must match the ones under `/assets/` |
+| A new ConfigMap changes nothing | File names must match the ones under `/assets/`, and only `.json`, `.yaml` and `.yml` count |
 | `helm upgrade` says a value does not exist | The login-related values of older versions (`oauth2Proxy`, `ingress`, …) are gone; use `tenant-api` |

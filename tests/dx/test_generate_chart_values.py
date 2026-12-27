@@ -62,6 +62,16 @@ def test_a_key_without_a_value_shows_null_not_an_empty_code_span():
     assert _by_key("a:\nb: \"\"\n")["b"][1] == '`""`'
 
 
+@pytest.mark.parametrize("source, text", [
+    ('k: "Use # here\n  and on"\n', ""),
+    ('k: {a: "x # y",\n  b: 1}\n', ""),
+    ("k: # note\n  value\n", "note"),
+    ("k: | # note\n  a # b\n", "note"),
+])
+def test_only_a_comment_on_the_keys_line_is_a_comment(source, text):
+    assert _by_key(source)["k"][2] == text
+
+
 def test_a_long_default_is_cut():
     row = _by_key(f"k: {'x' * 80}\n")["k"]
     assert row[1].endswith("…`") and len(row[1]) < 60

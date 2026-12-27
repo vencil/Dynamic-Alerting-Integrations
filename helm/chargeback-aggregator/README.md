@@ -30,7 +30,7 @@ helm install chargeback ./helm/chargeback-aggregator -n monitoring \
 |---|---|
 | `schedule`、`windowHours` | 改執行時間或統計區間 |
 | `output.retentionDays`、`output.pvcSize` | 報表要留更久時 |
-| `victorialogs.url` | 日誌庫在別的 namespace 時；`networkPolicy.victorialogsNamespaceLabel` 要一起改 |
+| `victorialogs.url` | 日誌庫在別的 namespace 時；`networkPolicy.victorialogsNamespaceLabel` 要一起改，[`victorialogs`](../victorialogs/README.md) 那邊的 `auth.consumers` 也要替 `chargeback-aggregator` 補上 `from.namespace`，否則連線會被擋 |
 
 ## 限制
 

@@ -30,7 +30,7 @@ helm install federation-reconciler ./helm/federation-reconciler -n monitoring \
 
 | 參數 | 什麼時候改 |
 |---|---|
-| `victorialogs.url` | 日誌庫裝在別的 namespace 時；`networkPolicy.victorialogsNamespaceLabel` 要一起改 |
+| `victorialogs.url` | 日誌庫裝在別的 namespace 時；`networkPolicy.victorialogsNamespaceLabel` 要一起改，[`victorialogs`](../victorialogs/README.md) 那邊的 `auth.consumers` 也要替 `federation-reconciler` 補上 `from.namespace`，否則連線會被擋 |
 | `networkPolicy.scrapeNamespaceLabel` | Prometheus 不在 `monitoring` 時 |
 | `serviceMonitor.enabled` | 用 Prometheus Operator 時 |
 | `preflight.mode` | 掛載錯誤時要拒絕啟動，就設 `enforce` |
