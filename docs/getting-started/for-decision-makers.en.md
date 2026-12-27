@@ -29,9 +29,9 @@ graph LR
         C1["Tenant C"] --> R3["Rules C"]
     end
     subgraph after["This platform"]
-        A2["Tenant A's numbers"] --> R["One set of rules"]
-        B2["Tenant B's numbers"] --> R
-        C2["Tenant C's numbers"] --> R
+        A2["Numbers of tenant A"] --> R["One set of rules"]
+        B2["Numbers of tenant B"] --> R
+        C2["Numbers of tenant C"] --> R
     end
     R2 ~~~ B2
 ```
