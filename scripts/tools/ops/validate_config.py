@@ -2784,7 +2784,7 @@ CHECKS: "tuple[Check, ...]" = (
         "in a `_` file at the conf.d ROOT (e.g. `_profiles.yaml`): the exporter "
         "ignores `profiles:` in a sub-directory file and binds no `_profile` "
         "inherited from a `_defaults.yaml`.",
-        "docs/design/config-driven.md",
+        "docs/design/conf-d-inheritance.md",
     ),
     # `bump_docs.py --check` version consistency. Only with --version-check.
     Check(

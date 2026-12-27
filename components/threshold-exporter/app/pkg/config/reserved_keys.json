@@ -1,5 +1,5 @@
 {
-  "$comment": "The one list of top-level `_` keys in conf.d (ADR-205 §2). scripts/tools/dx/sync_schema.py --update GENERATES from it: the Python constants in scripts/tools/_lib_constants.py, pkg/config/reserved_keys_gen.go, and the `_` keys of docs/schemas/tenant-config.schema.json and platform-defaults.schema.json; --check fails CI when any of them is stale. Nothing reads this file at run time. `read_by` is what each reader reads, by layer, as measured: tests/shared/test_reserved_key_probes.py writes each key into each layer and fails when a reader declared here does not change its output, or when the exporter serves a key it is not declared to read. Sub-keys (`_routing.*`, `_metadata.*`, `_custom_alerts[].*`) are not listed: the code that reads them is their list. `value` is the value's shape as its readers parse it (`scalar`, `mapping`, `list`, `scalar_or_mapping`; required for a key read in a tenant's config), optionally `check` (the name of the exporter-side function that judges the value, bound in pkg/config/reserved_values.go) and `refers_to` (the layer the value names an entry of). A prefix may carry `value` with `check` alone: it judges every key under the prefix the registry does not list itself (#3620: `_state_`). Allowed words and sub-keys are not listed here either: the reader's parser is their list. `batch.unset` lets a tenant-api batch op remove the key; a retired key can always be removed.",
+  "$comment": "The one list of top-level `_` keys in conf.d (ADR-205 §2). scripts/tools/dx/sync_schema.py --update GENERATES from it: the Python constants in scripts/tools/_lib_constants.py, pkg/config/reserved_keys_gen.go, the key tables of docs/design/tenant-reserved-keys.md, and the `_` keys of docs/schemas/tenant-config.schema.json and platform-defaults.schema.json; --check fails CI when any of them is stale. Nothing reads this file at run time. `read_by` is what each reader reads, by layer, as measured: tests/shared/test_reserved_key_probes.py writes each key into each layer and fails when a reader declared here does not change its output, or when the exporter serves a key it is not declared to read. Sub-keys (`_routing.*`, `_metadata.*`, `_custom_alerts[].*`) are not listed: the code that reads them is their list. `value` is the value's shape as its readers parse it (`scalar`, `mapping`, `list`, `scalar_or_mapping`; required for a key read in a tenant's config), optionally `check` (the name of the exporter-side function that judges the value, bound in pkg/config/reserved_values.go) and `refers_to` (the layer the value names an entry of). `doc` is the one-line purpose, in both languages, that the key tables of docs/design/tenant-reserved-keys.md are generated from. A prefix may carry `value` with `check` alone: it judges every key under the prefix the registry does not list itself (#3620: `_state_`). Allowed words and sub-keys are not listed here either: the reader's parser is their list. `batch.unset` lets a tenant-api batch op remove the key; a retired key can always be removed.",
   "layers": {
     "tenant": "a tenant's entry in its own tenant file",
     "platform_tenants": "a tenant's entry under `tenants:` in a root `_` file (the platform's per-tenant default; the tenant file wins)",
@@ -18,6 +18,7 @@
     "_silent_mode": {
       "read_by": {"exporter": ["tenant", "platform_tenants", "profile"]},
       "description": "Suppress notifications for some severities while alerts still fire.",
+      "doc": {"zh": "暫停通知，告警照響、照留紀錄。見[靜默](#靜默不通知但留紀錄)", "en": "Stop notifications while alerts still fire and are recorded. See [Silencing](#silencing-no-notification-but-still-recorded)"},
       "value": {"shape": "scalar_or_mapping", "check": "silent_mode"}
     },
     "_severity_dedup": {
@@ -26,45 +27,53 @@
         "generator": ["tenant", "platform_tenants"]
       },
       "description": "Whether a firing critical suppresses its warning twin.",
+      "doc": {"zh": "critical 響起時，不再通知同一指標的 warning。見[嚴重度去重](#嚴重度去重)", "en": "When a critical fires, do not also notify the warning for the same metric. See [Severity dedup](#severity-dedup)"},
       "value": {"shape": "scalar", "check": "severity_dedup"}
     },
     "_metadata": {
       "read_by": {"exporter": ["tenant", "platform_tenants", "profile"]},
       "description": "Tenant metadata (owner, tier, runbook_url, ...) served as tenant_metadata_info.",
+      "doc": {"zh": "負責人、等級、runbook 網址、環境等資料。見[租戶資料](#租戶資料)", "en": "Owner, tier, runbook URL, environment and similar facts. See [Tenant metadata](#tenant-metadata)"},
       "note": "The route generator does not read it (#3043): nothing it renders uses the tenant metadata.",
       "value": {"shape": "mapping", "check": "metadata"}
     },
     "_expected_exporters": {
       "read_by": {"exporter": ["tenant", "platform_tenants", "profile"]},
       "description": "The exporters the tenant runs: a list of entries, each an exporter kind (a rule pack that has a presence metric) or `kind@cluster`. Served as tenant_expected_exporter{tenant, pack} for a kind alone (an exporter of that kind answering in any cluster is enough) and tenant_expected_exporter{tenant, pack, expected_cluster} for `kind@cluster` (one must answer in that cluster); declaring turns TenantExporterAbsent on for it.",
+      "doc": {"zh": "這個租戶有哪些 exporter；消失時會告警。見[宣告有哪些 exporter](#宣告有哪些-exporter)", "en": "Which exporters this tenant runs; an alert fires when one disappears. See [Declaring exporters](#declaring-exporters)"},
       "note": "Replaces `_metadata.db_type` (#4097). The allowed kinds are the packs of rule-packs/threshold-registry.yaml with `presence:`. A cluster is the `da_cluster` of the Prometheus the exporter's series come through (ADR-401); one kind is written alone or per cluster, not both.",
       "value": {"shape": "list", "check": "expected_exporters"}
     },
     "_partition_owners": {
       "read_by": {"exporter": ["tenant", "platform_tenants"]},
       "description": "The partitions of a shared database this tenant (the one its exporter's series belong to) hands to other tenants: a list of {db_name, label, value, tenant}, db_name being the database's own name as its exporter's series carry it and the partition label (tablespace) matched by its exact value. Served as da_partition_owner{tenant, db_name, tablespace, partition_tenant}; the Oracle and DB2 tablespace rules move the matching series of every instance of that database to partition_tenant (ADR-110).",
+      "doc": {"zh": "把共用資料庫的 tablespace 交給別的租戶。見[共用資料庫分區移轉](shared-database-partitions.md)", "en": "Hand tablespaces of a shared database to other tenants. See [shared-database partitions](shared-database-partitions.en.md)"},
       "note": "Written by the owner, never by the partition's tenant (#4391). A partition is declared once; the tenant must be one the conf.d tree declares, other than the owner. Not read in a profile (ADR-110): a profile would hand the same partitions away for every tenant bound to it, each emitting rows for a database it may not scrape.",
       "value": {"shape": "list", "check": "partition_owners"}
     },
     "_profile": {
       "read_by": {"exporter": ["tenant", "platform_tenants"]},
       "description": "The threshold profile in `_profiles.yaml` the tenant inherits from.",
+      "doc": {"zh": "套用一組共用的閾值。見[Profile 展開](conf-d-inheritance.md#profile-展開)", "en": "Apply a shared set of thresholds. See [Profile expansion](conf-d-inheritance.en.md#profile-expansion)"},
       "value": {"shape": "scalar", "refers_to": "profile"}
     },
     "_routing": {
       "read_by": {"generator": ["tenant", "platform_tenants"]},
       "description": "The tenant's Alertmanager route and receiver.",
+      "doc": {"zh": "通知送給誰、多久送一次。見[通知路由與收件者](../integration/notification-routing.md)", "en": "Who gets notified and how often. See [Notification routing](../integration/notification-routing.en.md)"},
       "value": {"shape": "scalar_or_mapping"},
       "batch": {"unset": true}
     },
     "_routing_profile": {
       "read_by": {"generator": ["tenant", "platform_tenants"]},
       "description": "A routing profile in `_routing_profiles.yaml` the tenant's route starts from.",
+      "doc": {"zh": "套用一組共用的通知設定。見[ADR-104](../adr/104-cross-domain-routing-profiles-and-domain-policies.md)", "en": "Apply a shared set of notification settings. See [ADR-104](../adr/104-cross-domain-routing-profiles-and-domain-policies.en.md)"},
       "value": {"shape": "scalar"}
     },
     "_routing_migrated": {
       "read_by": {"generator": ["tenant", "platform_tenants"]},
       "description": "Where the tenant's migrated alerts (component=\"migrated\", what migrate-rule writes) go: `shadow`, the default, keeps them in a receiver that notifies no one; `active` routes them like the tenant's other alerts (#4277).",
+      "doc": {"zh": "從舊規則遷移來的告警要不要通知：`shadow`（預設，不通知）或 `active`", "en": "Whether alerts migrated from old rules notify: `shadow` (default, they do not) or `active`"},
       "value": {"shape": "scalar"}
     },
     "_custom_alerts": {
@@ -73,27 +82,32 @@
         "custom_alert_compiler": ["tenant", "platform_tenants", "profile"]
       },
       "description": "Tenant-authored alert recipes compiled into Prometheus rules.",
+      "doc": {"zh": "租戶自己的告警。見[自訂告警規格](custom-alerts.md)", "en": "The tenant's own alerts. See [custom alerts](custom-alerts.en.md)"},
       "note": "The compiler compiles the exporter's own reading of the list (da-guard served-values), so the two read the same layers (#3042).",
       "value": {"shape": "list"}
     },
     "_routing_defaults": {
       "read_by": {"generator": ["platform_top"]},
       "description": "The route every tenant without its own `_routing` gets.",
+      "doc": {"zh": "沒寫 `_routing` 的租戶用的通知設定；子目錄的 `_defaults.yaml` 也可以寫", "en": "Notification settings for tenants without their own `_routing`; a subdirectory's `_defaults.yaml` may carry it too"},
       "value": {"shape": "mapping"}
     },
     "_routing_enforced": {
       "read_by": {"generator": ["platform_top"]},
       "description": "The platform-enforced (NOC) route rendered for every tenant.",
+      "doc": {"zh": "租戶關不掉的平台通知。見[平台強制通知](../integration/notification-routing.md#平台強制通知)", "en": "Platform notifications a tenant cannot turn off. See [Platform-enforced notifications](../integration/notification-routing.en.md#platform-enforced-notifications)"},
       "value": {"shape": "mapping"}
     },
     "_log_projection": {
       "read_by": {"log_projection": ["tenant", "platform_tenants", "profile"]},
       "description": "Whether Vector copies the tenant's own platform logs into its log partition (ADR-405): `enable`, or `disable` (the default). Only a tenant that also holds an AccountID in tenant-api's ledger is projected.",
+      "doc": {"zh": "是否把這個租戶的平台日誌複製到它自己的分區：`enable` 或 `disable`（預設）。見[租戶日誌隔離](tenant-log-isolation.md)", "en": "Whether to copy this tenant's platform logs into its own partition: `enable` or `disable` (default). See [tenant log isolation](tenant-log-isolation.en.md)"},
       "value": {"shape": "scalar", "check": "log_projection"}
     },
     "_policies": {
       "read_by": {"policy_engine": ["platform_top"]},
       "description": "Policy-as-Code rules; read from the root `_defaults.yaml` only.",
+      "doc": {"zh": "用規則檢查租戶設定，由 `da-tools evaluate-policy` 執行", "en": "Rules that check tenant configuration, run by `da-tools evaluate-policy`"},
       "value": {"shape": "list"}
     }
   },
@@ -101,6 +115,7 @@
     "_state_": {
       "read_by": {"exporter": ["tenant", "platform_tenants", "profile"]},
       "description": "`_state_<filter>`: turns a state filter declared under the root `state_filters:` on or off.",
+      "doc": {"zh": "開關一個狀態篩選；最常用的是 `_state_maintenance`（維護）。見[維護](#維護告警不觸發)", "en": "Turn a state filter on or off; the usual one is `_state_maintenance`. See [Maintenance](#maintenance-alerts-do-not-fire)"},
       "value": {"check": "state_filter"}
     },
     "_routing": {

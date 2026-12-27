@@ -63,7 +63,7 @@ lang: zh
 - 文件與生成器 header 不要無條件寫「省略＝用預設」。
 - ⛔ 不要為了補齊三態，把這類 key 寫進出貨的根層 `defaults:`——那會替每個租戶啟用一個平台選的數字。`check_threshold_reachability.py` 會擋。
 
-細節見 [config-driven.md](../design/config-driven.md) §2.1。
+細節見[設定怎麼運作](../design/config-driven.md)的〈值的三種寫法〉。
 
 ### 4. Doc-as-Code：CHANGELOG / README 同步更新
 

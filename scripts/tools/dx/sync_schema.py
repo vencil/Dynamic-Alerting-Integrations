@@ -22,6 +22,8 @@ keys with their hints. Every other copy is GENERATED from it:
              closes the `_` namespace, #3016 R3) and of
              docs/schemas/platform-defaults.schema.json (top-level
              properties and patternProperties)
+  - Docs   : the two key tables between the GENERATED markers in
+             docs/design/tenant-reserved-keys.md and its .en.md
 
 A schema property's BODY is hand-written and kept; only which `_` keys exist
 is generated (a new key gets a stub carrying the registry's description, a
@@ -69,6 +71,9 @@ GO_REL = "components/threshold-exporter/app/pkg/config/reserved_keys_gen.go"
 TENANT_SCHEMA_REL = "docs/schemas/tenant-config.schema.json"
 PLATFORM_SCHEMA_REL = "docs/schemas/platform-defaults.schema.json"
 PORTAL_REL = "tools/portal/src/interactive/tools/_common/data/reserved-keys.json"
+#: The docs page holding the generated key tables, per language.
+DOC_RELS = {"zh": "docs/design/tenant-reserved-keys.md",
+            "en": "docs/design/tenant-reserved-keys.en.md"}
 #: The targets written whole (no hand-written part to keep): a missing one is
 #: generated, not an error.
 WHOLE_FILE_TARGETS = frozenset({GO_REL, PORTAL_REL})
@@ -89,6 +94,8 @@ METADATA_KEY = "_metadata"
 
 PY_BEGIN = "# BEGIN GENERATED reserved keys"
 PY_END = "# END GENERATED reserved keys"
+DOC_BEGIN = "<!-- BEGIN GENERATED reserved keys: scripts/tools/dx/sync_schema.py --update; DO NOT EDIT -->"
+DOC_END = "<!-- END GENERATED reserved keys -->"
 
 
 class RegistryError(ValueError):
@@ -130,11 +137,12 @@ def check_registry(reg, path="registry"):
             where = f"{section}.{name}"
             if not name.startswith("_") or name != name.strip():
                 raise RegistryError(f"{where}: a name must start with '_'")
-            allowed = ("read_by", "description", "note") + (("value", "batch") if section == "keys" else ("value",))
+            allowed = ("read_by", "description", "doc", "note") + (("value", "batch") if section == "keys" else ("value",))
             if not isinstance(entry, dict) or not set(entry) <= set(allowed):
                 raise RegistryError(f"{where}: allowed fields are {', '.join(allowed)}")
             if not isinstance(entry.get("description"), str) or not entry["description"]:
                 raise RegistryError(f"{where}: description must be a non-empty string")
+            _check_doc(where, entry)
             read_by = entry.get("read_by")
             if not isinstance(read_by, dict):
                 raise RegistryError(f"{where}: read_by must be an object")
@@ -165,6 +173,18 @@ def check_registry(reg, path="registry"):
             raise RegistryError(f"keys.{name}.batch.unset: {name} decides the tenant's scope, "
                                 "so a batch cannot remove it")
     return reg
+
+
+def _check_doc(where, entry):
+    """`doc`, when given: a one-line purpose per language, usable as a table cell."""
+    if "doc" not in entry:
+        return
+    doc = entry["doc"]
+    if not isinstance(doc, dict) or set(doc) != set(DOC_RELS):
+        raise RegistryError(f"{where}.doc: must give exactly {', '.join(DOC_RELS)}")
+    for lang, text in doc.items():
+        if not isinstance(text, str) or not text.strip() or "\n" in text or "|" in text:
+            raise RegistryError(f"{where}.doc.{lang}: must be one non-empty line without '|'")
 
 
 def _check_value(where, entry):
@@ -279,7 +299,23 @@ def derive(reg):
                                 if "check" in e.get("value", {})},
         "batch_unsettable": batch_unsettable_keys(reg),
         "scope_metadata_keys": scope_metadata_keys(reg),
+        "doc_rows": _doc_rows(reg),
     }
+
+
+def _doc_rows(reg):
+    """What the docs tables list: the keys a tenant's config may carry (a
+    prefix as `_state_<filter>`) and the platform-only ones, as
+    ``(name, readable in a profile, {lang: purpose})``."""
+    rows = {"tenant": [], "platform": []}
+    entries = list(reg["keys"].items()) + [
+        (f"{p}<filter>", e) for p, e in reg["prefixes"].items() if e["read_by"]]
+    for name, entry in sorted(entries):
+        layers = _layers(entry)
+        purpose = entry.get("doc") or dict.fromkeys(DOC_RELS, entry["description"])
+        kind = "tenant" if layers & TENANT_LAYERS else "platform"
+        rows[kind].append((name, "profile" in layers, purpose))
+    return rows
 
 
 # ---------------------------------------------------------------- Python
@@ -619,6 +655,32 @@ def render_platform_schema(text, d):
         text = _drop_member(text, ms, extra[0])
 
 
+# ---------------------------------------------------------------- docs
+
+DOC_WORDS = {
+    "zh": {"tenant": "租戶可以寫的鍵：", "platform": "只有平台能寫的鍵（根目錄 `_defaults.yaml` 的最上層）：",
+           "key": "鍵", "use": "用途", "profile": "可以放進 profile", True: "可以", False: "不行"},
+    "en": {"tenant": "Keys a tenant may write:",
+           "platform": "Keys only the platform writes (top level of the root `_defaults.yaml`):",
+           "key": "Key", "use": "What it does", "profile": "Allowed in a profile", True: "yes", False: "no"},
+}
+
+
+def render_doc(text, d, lang):
+    """*text* with the two key tables between the markers replaced."""
+    if text.count(DOC_BEGIN) != 1 or text.count(DOC_END) != 1:
+        raise RegistryError(f"{DOC_RELS[lang]}: expected one {DOC_BEGIN!r} and one {DOC_END!r} line")
+    w = DOC_WORDS[lang]
+    out = [DOC_BEGIN, "", w["tenant"], "", f"| {w['key']} | {w['use']} | {w['profile']} |", "|---|---|---|"]
+    out += [f"| `{n}` | {doc[lang]} | {w[prof]} |" for n, prof, doc in d["doc_rows"]["tenant"]]
+    out += ["", w["platform"], "", f"| {w['key']} | {w['use']} |", "|---|---|"]
+    out += [f"| `{n}` | {doc[lang]} |" for n, _prof, doc in d["doc_rows"]["platform"]]
+    head, rest = text.split(DOC_BEGIN)
+    if DOC_END not in rest:
+        raise RegistryError(f"{DOC_RELS[lang]}: {DOC_END!r} comes before {DOC_BEGIN!r}")
+    return head + "\n".join(out) + "\n\n" + DOC_END + rest.split(DOC_END)[1]
+
+
 # ---------------------------------------------------------------- main
 
 def targets(root, d):
@@ -629,6 +691,7 @@ def targets(root, d):
         (TENANT_SCHEMA_REL, lambda t: render_tenant_schema(t, d)),
         (PLATFORM_SCHEMA_REL, lambda t: render_platform_schema(t, d)),
         (PORTAL_REL, lambda _t: render_portal(d)),
+        *((rel, lambda t, lang=lang: render_doc(t, d, lang)) for lang, rel in DOC_RELS.items()),
     ]
 
 

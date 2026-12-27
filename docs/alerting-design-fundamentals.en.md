@@ -105,7 +105,7 @@ Everything up to this point is general guidance. The table below maps it to this
 |---|---|---|
 | Symptom-based alert design | ⚙️ | The design orientation of the built-in rule packs (the platform's per-domain bundles of alerting rules); the platform does not review the semantics of tenant custom alerts — apply this article's self-check |
 | Domain defines signal semantics, tenants only tune targets | ⚙️ | The [configuration layering](design/config-driven.en.md) of rule packs (domain semantics) + tenant YAML (thresholds) |
-| No false alarms during batch windows | ⚙️ | [Scheduled thresholds](design/config-driven.en.md) — configurable time windows (e.g. nightly batch) automatically switch to looser thresholds; the targeted cure for "nightly-batch false alarms" |
+| No false alarms during batch windows | ⚙️ | [Thresholds by time of day](design/thresholds.en.md#by-time-of-day) — configurable time windows (e.g. nightly batch) automatically switch to looser thresholds; the targeted cure for "nightly-batch false alarms" |
 | Severity tiering, deliver only the highest | ⚙️ | Severity Dedup (enabled by default; tenants can explicitly disable it) |
 | Malformed / high-cardinality rules never reach production | ✅ | Schema validation + cardinality guard (blocks format and cardinality — a label-combination explosion can drag down the monitoring system itself; does not block semantically bad rules) |
 | Saturation signals downgraded to warning / capacity planning | 📖 | A design choice — this article's guideline; the platform's multi-tier severity lets you configure them as warning |

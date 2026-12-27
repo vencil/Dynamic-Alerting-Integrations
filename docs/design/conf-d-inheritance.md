@@ -59,8 +59,8 @@ parent: architecture-and-design.md
 進最終設定與 `merged_hash` 的三種來源：
 
 - **`defaults:`**：根目錄的 `_defaults.yaml` 一定要有它，沒有時 exporter 不讀其中的閾值，`/effective` 照樣顯示，`not_served` 標 `root_defaults_unwrapped`。子目錄的檔沒有 `defaults:`（或寫成 `null`）時，整份文件都當成預設值併入；但 schema 只允許這種檔的頂層出現固定的鍵，直接寫閾值鍵會被擋下。
-- **根目錄平台檔的 `tenants:`**：`key_sources` 標 `layer: platform`。勝出順序、不能建立租戶、子目錄不讀，見 [config-driven](config-driven.md) 的〈平台檔的 `tenants:` 區塊〉。
-- **根目錄平台檔的 `profiles:`**（通常寫在 `_profiles.yaml`）：租戶寫 `_profile: std` 選用時進入最終設定，`key_sources` 標 `layer: profile`。改 profile 的值，只動到沒把那個鍵蓋掉的租戶的 `merged_hash`。展開規則見 [config-driven](config-driven.md) 的〈Profile 展開〉。
+- **根目錄平台檔的 `tenants:`**：`key_sources` 標 `layer: platform`。勝出順序、不能建立租戶、子目錄不讀，見[平台檔的 `tenants:` 區塊](#平台檔的-tenants-區塊)。
+- **根目錄平台檔的 `profiles:`**（通常寫在 `_profiles.yaml`）：租戶寫 `_profile: std` 選用時進入最終設定，`key_sources` 標 `layer: profile`。改 profile 的值，只動到沒把那個鍵蓋掉的租戶的 `merged_hash`。展開規則見[Profile 展開](#profile-展開)。
 
 根目錄同時有 `_defaults.yaml` 與 `_defaults.yml` 時只讀前者，後者整份被忽略並記 WARN。
 
@@ -114,7 +114,7 @@ $ da-guard effective --config-dir conf.d | jq -jcS '.tenants["fin-db-001"].effec
 
 以 `tenant-verify --expect-merged-hash` 比對的快照，只能拿同一套規則的版本比對；升級改了規則就要重新記下。
 
-**重新載入的時機**：掃描間隔與去抖動見 [config-driven 的〈SHA-256 熱重新加載〉](config-driven.md#sha-256-熱重新加載-hot-reload)。
+**重新載入的時機**：掃描間隔與去抖動見[改了設定怎麼生效](config-driven.md#改了設定怎麼生效)。
 
 檔案沒變也可能重新載入：過了 `expires:` 的閾值等於沒寫，改送上層的值（上層都沒有給值時照送原值），所以到了樹裡下一個 `expires:` 的時刻，exporter 會重新合併。重新合併一直沒提交時（例如載入被拒），exporter 照送上一版，已過期的值也照送；超過 5 分鐘由告警 `ConfigExpiryRebuildOverdue` 通知。
 
@@ -129,7 +129,7 @@ $ da-guard effective --config-dir conf.d | jq -jcS '.tenants["fin-db-001"].effec
                                          或變動的鍵已被較深一層的 _defaults.yaml 蓋掉）
 ```
 
-各項指標見 [config-driven](config-driven.md)；其中 `da_config_blast_radius_tenants_affected{reason,scope,effect}` 是每次重新載入受影響租戶數的分布。雜湊不當 metric label 用，避免 series 數量爆增。
+各項指標見 [threshold-exporter 的指標參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/REFERENCE.md#指標)；其中 `da_config_blast_radius_tenants_affected{reason,scope,effect}` 是每次重新載入受影響租戶數的分布。雜湊不當 metric label 用，避免 series 數量爆增。
 
 ## 9. 路由設定沿目錄逐層繼承
 
@@ -250,6 +250,28 @@ tenants:
 - **閾值鍵問的是「刪掉這行會怎樣」，不比較兩個值。** 刪掉這一行、重建這個租戶之後，exporter 送出的閾值列（值、severity、label）從現在起都不變，才算多餘；排程的每個時段與 `expires:` 到期之後也比。寫法（`80`、`"80.0"`、`"80:warning"`）、子目錄與 profile 的繼承因此都照 exporter 的讀法決定。
 - **保留鍵只在它的值是這一行唯一的作用時才判**：exporter 是唯一讀者，且值是與繼承值相同的純量（目前是 `_silent_mode` 與 `_state_*`）。其他保留鍵另有讀者，或帶結束日期、每週時段，比對執行當下的 `/metrics` 會判錯。
 - **一個原因只報一條 finding**：值被拒收、鍵沒有讀取端讀等，已由別的 finding 負責的行不再報多餘。
+
+## 平台檔的 `tenants:` 區塊
+
+根目錄 `_` 開頭的檔可以寫 `tenants:`，替既有的租戶給預設值。租戶檔寫了同一個鍵就以租戶檔為準。
+
+- **不能建立租戶**：沒有任何租戶檔宣告的租戶會被略過，並印 WARN 指出檔案與租戶。
+- **好幾個平台檔給同一個值時**，檔名排序在後面的贏。
+- **子目錄平台檔的 `tenants:` 不讀**，只印 WARN。
+- **「同一個鍵」不看拼法**：新舊名稱（`mysql_threads_running` 與 `mysql_cpu`）算同一個鍵；依 label 的鍵不分 label 的順序與引號種類。同一個檔用兩種拼法寫同一個閾值時，只有一個生效，另一個由 da-guard 以 `value_not_served` 擋下（原因 `spelling_duplicate`）。
+- **`_metadata` 逐欄位合併**：平台檔寫 `environment`、租戶檔寫 `tier`，兩個都在；同一欄位以租戶檔為準。欄位的值整份取代，清單不聯集。`_expected_exporters`、`_custom_alerts` 這類清單也是整份取代。
+- `/effective` 與 `da-guard effective` 以 `platform_overlay` 標出由哪個平台檔提供。`/simulate` 只收 `_defaults.yaml` 那條鏈，所以不含這一層。
+
+## Profile 展開
+
+租戶寫 `_profile: <名稱>`，就套用根目錄平台檔（通常是 `_profiles.yaml`）裡 `profiles:` 的那一組值。
+
+- **只補沒寫的**：租戶檔與平台檔 `tenants:` 都沒寫的鍵才補，所以 profile 的優先序在它們之後、`_defaults.yaml` 之前。`_metadata` 不逐欄位補，兩者都沒寫 `_metadata` 時才整份帶入。
+- **同名的 profile 寫在好幾個檔時**逐鍵合併，檔名排序在後面的贏。子目錄與租戶檔裡的 `profiles:` 不讀。
+- **不補的鍵**：根目錄 `optional_overrides:` 列出的鍵（`_critical` 除外）。
+- **不能放通知設定**：`_severity_dedup` 與 `_routing` 開頭的鍵寫在 profile 裡是錯誤，見 [`routing_in_unread_location`](../cli-reference.md#guard)。要共用通知設定，用 routing profile（[ADR-104](../adr/104-cross-domain-routing-profiles-and-domain-policies.md)）。
+- 找不到那個名稱時什麼都不補。`/simulate` 只展開根目錄 `_defaults.yaml` 裡的 profile。
+- `/effective` 與 `da-guard effective` 以 `profile_overlay` 標出補了哪些鍵。
 
 ## 實作位置
 

@@ -24,7 +24,7 @@ A rolling upgrade runs the old and the new version at the same time, and tenants
 
 Two existing constraints shape the design: tenants only write numbers in YAML, never PromQL (Prometheus' query language); and `user_threshold`, the Prometheus metric threshold-exporter serves thresholds as, could already carry extra dimension labels.
 
-The scheduled thresholds of [config-driven design](../design/config-driven.en.md) section 2.6 are a separate mechanism; one tenant can use both:
+[Thresholds by time of day](../design/thresholds.en.md#by-time-of-day) are a separate mechanism; one tenant can use both:
 
 | | Scheduled threshold | Version-aware threshold |
 |---|---|---|

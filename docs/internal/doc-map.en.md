@@ -64,17 +64,19 @@ lang: en
 | `docs/design/conf-d-configmap-shards.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d Shard Specification |
 | `docs/design/conf-d-inheritance.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d Inheritance and Merge Specification |
 | `docs/design/conf-d-reading-and-writing.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d Reading and Writing Specification |
-| `docs/design/config-driven.md` (.en.md) | Platform Engineers, DevOps | Config-Driven Architecture Design — Three-State Config, Dynamic Routing, Tenant API |
+| `docs/design/config-driven.md` (.en.md) | Platform Engineers, DevOps, Tenants | How Configuration Works: conf.d |
 | `docs/design/custom-alerts.md` (.en.md) | Platform Engineers, SREs, contributors | Custom Alert Specification |
 | `docs/design/high-availability.md` (.en.md) | Platform Engineers, SREs | High Availability Design |
 | `docs/design/multi-cluster-tenants.md` (.en.md) | Platform Engineers, SREs, contributors | Multi-Cluster Tenant Specification |
 | `docs/design/recipe-would-fire-preview.md` (.en.md) | Platform Engineers, Domain Experts (DBA), SREs | Recipe Would-Fire Preview Design — confirm an alert fires, right in the form |
-| `docs/design/roadmap-future.md` (.en.md) | Platform Engineers, DevOps | Future Roadmap — K8s Operator, Design System, Auto-Discovery, and More |
+| `docs/design/roadmap-future.md` (.en.md) | Platform Engineers, DevOps, decision-maker | Future Roadmap |
 | `docs/design/rule-packs.md` (.en.md) | Platform Engineers, DevOps | How a Rule Pack Is Built |
 | `docs/design/runtime-canary.md` (.en.md) | Platform Engineers, SREs | Runtime Canary Design — end-to-end liveness for the custom-alert compile pipeline |
 | `docs/design/shared-database-partitions.md` (.en.md) | Platform Engineers, SREs, contributors | Shared Database Partition Specification |
 | `docs/design/tenant-log-isolation.md` (.en.md) | Platform Engineers, SREs, contributors | Tenant Log Isolation and Projection Specification |
 | `docs/design/tenant-metrics-federation.md` (.en.md) | Platform Engineers, SREs, contributors | Tenant Metrics Federation Specification |
+| `docs/design/tenant-reserved-keys.md` (.en.md) | Tenants, Platform Engineers | Tenant Setting Keys: Silencing, Maintenance, Dedup and More |
+| `docs/design/thresholds.md` (.en.md) | Tenants, Platform Engineers | Writing Thresholds |
 | `docs/getting-started/decision-matrix.md` (.en.md) | Platform Engineers | Choose How to Deploy |
 | `docs/getting-started/for-decision-makers.md` (.en.md) | decision-maker | Decision-Maker Evaluation Guide |
 | `docs/getting-started/for-domain-experts.md` (.en.md) | Domain Experts (DBA) | Domain Expert (DBA) Guide |

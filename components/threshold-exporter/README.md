@@ -126,7 +126,7 @@ tenants:
 | `_custom_alerts` | 租戶自己的告警 | 見下一節 |
 | `_routing` | 通知對象；exporter 不讀，由路由產生器處理 | [Alertmanager 整合](../../docs/integration/byo-alertmanager-integration.md) |
 
-每個鍵的完整語意見[設定驅動設計](../../docs/design/config-driven.md)。可以直接參考的範例：[單一資料庫](config/conf.d/db-a.yaml)、[多種資料庫與路由](config/conf.d/examples/)。
+每個鍵的完整說明見[租戶設定鍵](../../docs/design/tenant-reserved-keys.md)，閾值的各種寫法見[閾值怎麼寫](../../docs/design/thresholds.md)。可以直接參考的範例：[單一資料庫](config/conf.d/db-a.yaml)、[多種資料庫與路由](config/conf.d/examples/)。
 
 ### 自訂告警 `_custom_alerts`
 

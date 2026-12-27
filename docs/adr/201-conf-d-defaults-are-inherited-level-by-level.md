@@ -73,7 +73,7 @@ conf.d/
 
 三個例外：
 
-- **`_metadata` 不從 `_defaults.yaml` 繼承**，也不出現在最終設定裡。根目錄平台檔的 `tenants.<id>._metadata` 不屬於這條鏈，它與租戶檔的 `_metadata` 逐鍵合併（規則見 [config-driven](../design/config-driven.md)）。
+- **`_metadata` 不從 `_defaults.yaml` 繼承**，也不出現在最終設定裡。根目錄平台檔的 `tenants.<id>._metadata` 不屬於這條鏈，它與租戶檔的 `_metadata` 逐鍵合併（規則見 [平台檔的 `tenants:` 區塊](../design/conf-d-inheritance.md#平台檔的-tenants-區塊)）。
 - **子目錄 `_defaults.yaml` 不帶保留鍵**（§4）。路由鍵 `_routing`、`_routing_*` 除外，它們有自己的繼承鏈（§9）。
 - **`_custom_alerts`（租戶自訂告警）不跨層合併**：每個租戶只取一處，租戶自己的，否則根目錄平台檔的 `tenants:` 條目，否則 profile（[ADR-105](105-custom-alert-engine.md) §3）。
 

@@ -257,7 +257,7 @@ user_state_filter{filter="maintenance",severity="info",tenant="staging-pg"} 1
 docker stop da-lab-exporter
 ```
 
-完整的行為對照見[設定驅動設計 §2.7](../design/config-driven.md)。
+完整的行為對照見[靜默還是維護](../design/tenant-reserved-keys.md#靜默還是維護)。
 
 ## 步驟 8：擋下不合規的通知管道
 

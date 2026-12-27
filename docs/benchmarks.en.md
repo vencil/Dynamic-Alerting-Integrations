@@ -159,6 +159,6 @@ For the data and the settings you can change, see the [Benchmark Playbook](inter
 
 - **Do not compare times across machines**: the same code can take very different times; the ranges in §1.3 show it.
 - **How slowdowns are caught**: a PR that changes the threshold-exporter code is compared with the version before it on the same machine. A clear slowdown gets a comment and a label on the PR; it does not block the merge.
-- **Numbers for your own environment**: the exporter has metrics for scans and reloads, see [config-driven design](design/config-driven.en.md).
+- **Numbers for your own environment**: the exporter has metrics for scans and reloads, see the [exporter README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#監看-exporter).
 
 For how to measure again and what to watch out for, see the [Benchmark Playbook](internal/benchmark-playbook.md).

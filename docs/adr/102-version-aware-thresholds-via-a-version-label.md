@@ -30,7 +30,7 @@ updated_at: 2026-12-25
 
 設計受兩條既有約束：租戶只在 YAML 填數字，不寫 PromQL（Prometheus 的查詢語言）；threshold-exporter 把閾值送成的 Prometheus 指標 `user_threshold`，本來就能帶額外的維度標籤。
 
-[設定驅動設計](../design/config-driven.md) 2.6 節的排程式閾值是另一個獨立機制，兩者可以用在同一個租戶：
+[依時段的閾值](../design/thresholds.md#依時段)是另一個獨立機制，兩者可以用在同一個租戶：
 
 | | 排程式閾值 | 版本感知閾值 |
 |---|---|---|

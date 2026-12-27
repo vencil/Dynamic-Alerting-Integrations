@@ -254,7 +254,7 @@ groups:
       # 那個 kind 響 critical（Rule A 按 kind 判斷）。仍漏的只有
       # 「同一個 kind 兩個 Service、其中一個全掛」：只剩本規則的 warning。
       # 嚴重度 warning＋maintenance: mute：副本級（同租戶仍有健康 target）可被維護
-      # 靜音；租戶整體缺席（Rule A）是 page（docs/design/config-driven.md）。
+      # 靜音；租戶整體缺席（Rule A）是 page（ADR-107）。
       # for:10m 吸收滾動重啟（舊 pod 終止期間 up=0）。
       # Scope: 只看值（up==0）。副本 pod 被刪、series 缺席不在此（Rule A 照舊管全部
       # 缺席；DB workload 的副本數差額由 TenantHAReplicasDegraded 從 K8s 層看）。

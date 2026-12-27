@@ -42,7 +42,7 @@ Two topologies are supported:
 1. **1:1 (default)**: one namespace is one tenant. The scrape writes `namespace` into `tenant`; no extra configuration.
 2. **N:1**: several namespaces belong to one tenant. A `relabel_configs` regex in the scrape configuration labels all of them with the same `tenant`; `scaffold_tenant.py --namespaces ns1,ns2` produces that snippet.
 
-When one namespace holds several tenants, each with its own exporter, the scrape configuration writes `tenant` from a Service label or annotation ([design document §2.3](../design/config-driven.en.md#23-tenant-namespace-mapping)); each exporter still belongs to one tenant, which is 1:1.
+When one namespace holds several tenants, each with its own exporter, the scrape configuration writes `tenant` from a Service label or annotation ([connecting your own Prometheus](../integration/byo-prometheus-integration.en.md#other-mappings)); each exporter still belongs to one tenant, which is 1:1.
 
 A common case of N:1 is one tenant running in several clusters. Each Prometheus then also says which cluster it is in, and rules are computed per (tenant, cluster); see "One tenant in several clusters" in [ADR-401](./401-multi-cluster-deployment.en.md). When the namespace has the tenant id as its name in every cluster, the infrastructure alerts described below are judged per cluster as usual.
 
