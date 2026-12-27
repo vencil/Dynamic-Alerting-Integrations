@@ -75,11 +75,11 @@ lang: zh
 | `docs/design/shared-database-partitions.md` (.en.md) | Platform Engineers, SREs, contributors | 共用資料庫分區移轉規格 |
 | `docs/design/tenant-log-isolation.md` (.en.md) | Platform Engineers, SREs, contributors | 租戶日誌隔離與投影規格 |
 | `docs/design/tenant-metrics-federation.md` (.en.md) | Platform Engineers, SREs, contributors | 租戶指標聯邦規格 |
-| `docs/getting-started/decision-matrix.md` (.en.md) | Platform Engineers | Deployment Decision Matrix |
+| `docs/getting-started/decision-matrix.md` (.en.md) | Platform Engineers | 選擇部署方式 |
 | `docs/getting-started/for-decision-makers.md` (.en.md) | decision-maker | 決策者評估指南 |
-| `docs/getting-started/for-domain-experts.md` (.en.md) | Domain Experts (DBA) | Domain Expert (DBA) 快速入門指南 |
-| `docs/getting-started/for-platform-engineers.md` (.en.md) | Platform Engineers | Platform Engineer 快速入門指南 |
-| `docs/getting-started/for-tenants.md` (.en.md) | Tenants | Tenant 快速入門指南 |
+| `docs/getting-started/for-domain-experts.md` (.en.md) | Domain Experts (DBA) | 領域專家（DBA）指南 |
+| `docs/getting-started/for-platform-engineers.md` (.en.md) | Platform Engineers | 平台工程師指南 |
+| `docs/getting-started/for-tenants.md` (.en.md) | Tenants | 租戶指南 |
 | `docs/glossary.md` (.en.md) | All | 術語表 |
 | `docs/governance-security.md` (.en.md) | Platform Engineers, 安全合規 | 治理、稽核與安全合規 |
 | `docs/grafana-dashboards.md` (.en.md) | Platform Engineers, SREs, DevOps | Grafana Dashboard 導覽 |

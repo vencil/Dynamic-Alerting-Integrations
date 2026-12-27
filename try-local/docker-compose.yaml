@@ -1,48 +1,31 @@
-# try-local — a one-command showcase of the Dynamic Alerting platform.
+# try-local: the whole platform on one machine. How to use it: README.md
 #
 #   cd try-local && cp .env.example .env && docker compose up -d
+#   docker compose up oauth2-proxy    # only Tenant Manager, no monitoring
 #
-# What you get (full stack):
-#   - oauth2-proxy   :8080  the front door: / → da-portal (live Tenant Manager,
-#                           2 demo tenants + a saved view), /api/ → tenant-api's
-#                           Unix socket; no login asked (ADR-305 §3)
-#   - da-portal             the portal's static files, behind oauth2-proxy only
-#   - tenant-api     :8083  file-based config API (commit-on-write, dev-bypass
-#                           auth); the API is only behind oauth2-proxy — this
-#                           port answers /health, /ready and /metrics only
-#   - generator             the generator container's service: tenant-api asks
-#                           it before every write (#2903; built from source)
-#   - recipe-preview        would-fire preview (#657), asked by tenant-api over
-#                           a shared Unix socket (ADR-305 §5; no port) —
-#                           POST :8080/api/v1/tenants/<id>/recipe-preview
-#   - prometheus     :9090  /alerts shows the headline critical FIRING
-#   - alertmanager   :9093  the firing alert, routed to a null receiver
-#   - grafana        :3000  the REAL federation-revocation security dashboard,
-#                           fed by a synthetic mock (Act 2 — see README)
-#   - threshold-exporter    config-driven user_threshold metrics (internal)
-#   - pushgateway    :9091  holds the synthetic DB metric the seed pushed
+#   oauth2-proxy       :8080  the entry: / → da-portal, /api/ → tenant-api
+#   tenant-api         :8083  /health, /ready and /metrics only
+#   prometheus         :9090
+#   pushgateway        :9091
+#   alertmanager       :9093
+#   grafana            :3000
+#   no port: da-portal, threshold-exporter, generator, recipe-preview and the
+#   seeds. tenant-api reaches generator and recipe-preview over Unix sockets.
 #
-# Mode 0 (core twins) — just the live Tenant Manager, no monitoring:
-#   docker compose up oauth2-proxy
-# (pulls in only da-portal, tenant-api, the fast seed-git one-shot and the
-# generator service, which tenant-api needs to write; the monitoring stays down)
-#
-# Ports are overridable via .env (see .env.example). Every platform component
-# builds from this checkout; the rest are pinned upstream images.
+# Ports are set in .env. Platform components build from this checkout; the rest
+# are upstream images pinned to a version. Every port binds to loopback only,
+# because nothing here asks for a login.
 name: da-try-local
 
 services:
   # ── Self-built component images (ghcr.io/vencil/*) ───────────────────────
   threshold-exporter:
-    # Built from this checkout (#4260), because it reads ./seed/conf.d — and
-    # that tree follows THIS checkout's config format. A released image read it
-    # from a different version: once #4203 dropped the registry's threshold keys
-    # from the seed (the exporter's built-in layer now supplies them), the
-    # pinned v2.8.0 image skipped both tenant files as unparseable, served no
-    # threshold, and the headline critical alert never fired — the nightly
-    # smoke went red for a week with every container healthy.
-    # ⛔ Do not switch back to `image:` without also pinning ./seed/conf.d to
-    # that release's format; tests/ops/test_trylocal_compose_pins.py holds it.
+    # Built from this checkout because it reads ./seed/conf.d, whose format
+    # follows this checkout.
+    # ⛔ Do not switch to `image:` unless ./seed/conf.d is also pinned to that
+    # release's format: an older exporter skips files it cannot parse, serves no
+    # threshold, and every container still looks healthy (#4260).
+    # Guard: tests/ops/test_trylocal_compose_pins.py
     build:
       context: ..
       dockerfile: components/threshold-exporter/app/Dockerfile
@@ -55,121 +38,98 @@ services:
     expose:
       - "8080"
     restart: unless-stopped
-    # Distroless image (no shell/wget) → no compose healthcheck; Prometheus's
-    # scrape success is the effective health signal.
+    # The image has no shell, so no healthcheck; a successful Prometheus scrape
+    # is the health signal.
 
   tenant-api:
-    # Built from this checkout, for the host's native arch. A published image
-    # would also run (`--dev-bypass-auth` ships from tenant-api/v2.9.7 onward),
-    # but then the demo would not show this checkout's API.
+    # Built from this checkout so the demo shows this checkout's API.
     build:
       context: ..
       dockerfile: components/tenant-api/Dockerfile
     image: da-try-local/tenant-api:source
-    # #2885: seeds the demo saved view into the state volume (never over a
-    # record already there), then execs tenant-api. Overriding the entrypoint
-    # clears the image's CMD; TA_ADDR / TA_CONFIG_DIR below carry the same
-    # settings.
+    # Adds the demo saved view to the state volume if it is not there, then
+    # starts tenant-api. Overriding the entrypoint clears the image's CMD, so
+    # TA_ADDR and TA_CONFIG_DIR below carry those settings.
     entrypoint: ["/bin/sh", "/seed/state-seed.sh"]
-    # #2903: the generator's uid (10001, try-local/generator/Dockerfile) — the
-    # generator service answers only a peer of its own uid. seed-git hands
-    # the state volume to this uid.
+    # Same uid as the generator service, which answers only its own uid.
     user: "10001:10001"
     environment:
       TA_CONFIG_DIR: /conf.d
       TA_RBAC_PATH: /conf.d/_rbac.yaml
       TA_WRITE_MODE: direct
       TA_ADDR: ":8080"
-      # tenant-api's own records (groups, saved views, federation settings,
-      # AccountID registry) live outside the conf.d git tree (#2856). A named
-      # volume keeps them across `docker compose down` / `up`.
+      # tenant-api's own records (groups, saved views, ...). The named volume
+      # keeps them across `docker compose down` / `up`.
       TA_STATE_STORE: dir
       TA_STATE_DIR: /state
-      # ADR-305 §2: the API is served only on this Unix socket, behind the
-      # oauth2-proxy service below (same socket volume); the TCP port answers
-      # /health, /ready and /metrics only. tenant-api reads which headers
-      # carry identity from the same config file oauth2-proxy runs with.
+      # The API is served only on this socket, behind oauth2-proxy (ADR-305 §2).
+      # tenant-api reads which headers carry identity from oauth2-proxy's own
+      # config file.
       TA_HUMAN_SOCKET: /run/ta-human/human.sock
       TA_OAUTH2_PROXY_CONFIG: /etc/oauth2-proxy/oauth2-proxy.yaml
-      # LOCAL-DEV-ONLY auth bypass (ADR-303, ADR-305 §3). oauth2-proxy runs
-      # with every path exempt from login, so no request carries an identity;
-      # the bypass injects the demo identity on the socket plane. Panics if
-      # ever run inside Kubernetes; SAST forbids this var in deploy manifests.
-      # try-local/ is intentionally NOT scanned by L4.
+      # ⛔ Local development only (ADR-303): gives every request that carries no
+      # identity the demo admin. tenant-api refuses to run with it inside
+      # Kubernetes, and SAST forbids it in deploy manifests.
       TA_DEV_BYPASS_AUTH: "true"
       TA_DEV_BYPASS_EMAIL: dev@local
       TA_DEV_BYPASS_GROUPS: demo-admins
-      # commit-on-write runs `git` inside the container against the bind-mounted
-      # /conf.d, which git rejects as "dubious ownership" (host uid != container
-      # uid). Mark it safe via env-config (git 2.31+; no file mount needed).
+      # /conf.d belongs to the host's uid, which git rejects as "dubious
+      # ownership"; mark it safe.
       GIT_CONFIG_COUNT: "1"
       GIT_CONFIG_KEY_0: safe.directory
       GIT_CONFIG_VALUE_0: "*"
-      # #2903 (ADR-203 §3): every write that changes conf.d asks the generator
-      # service below first; tenant-api refuses to start without its socket.
+      # Asked before every write to conf.d (ADR-203 §3); tenant-api does not
+      # start without it.
       TA_GENERATOR_SOCKET: /run/da-generator/generator.sock
-      # ADR-305 §5: the recipe-preview service below, on a socket in the
-      # shared `preview-sock` volume; asked only after tenant-api authorizes.
+      # Asked only after tenant-api has authorized the caller (ADR-305 §5).
       TA_RECIPE_PREVIEW_SOCKET: /run/recipe-preview/preview.sock
     volumes:
       - ./seed/conf.d:/conf.d:rw
       - tenant-api-state:/state
-      # Client ends (tenant-api dials both sockets): read-only, as in the
-      # chart. tests/helm/test_trylocal_socket_topology_parity.py holds the
-      # whole socket topology to the chart's.
+      # tenant-api only dials these two sockets, so read-only, as in the chart.
+      # Guard: tests/helm/test_trylocal_socket_topology_parity.py
       - generator-sock:/run/da-generator:ro
       - preview-sock:/run/recipe-preview:ro
-      # Demo state records + state-seed.sh (#2885). Directory mount, not
-      # single-file (the WSL2 single-file bind-mount landmine).
+      # Mount directories, not single files: single-file mounts break on WSL2.
       - ./seed:/seed:ro
-      # ADR-305 §2: the oauth2-proxy config (directory mount, not single-file:
-      # the WSL2 single-file bind-mount landmine) and the API's socket.
       - ./oauth2-proxy:/etc/oauth2-proxy:ro
       - human-sock:/run/ta-human
     ports:
-      # Probes and metrics only (ADR-305 §3: /health, /ready, /metrics; any
-      # other path is 404, an identity header is 400). The API is :8080 on
-      # the oauth2-proxy service.
+      # Any other path is 404. The API is on :8080, through oauth2-proxy.
       - "127.0.0.1:${EXPOSE_API_PROBE_PORT:-8083}:8080"
     depends_on:
       seed-git:
         condition: service_completed_successfully
-      # healthy = the generator's socket answers (the image's HEALTHCHECK).
       generator:
         condition: service_healthy
     restart: unless-stopped
 
   oauth2-proxy:
-    # ADR-305 §2, §3: the only way to the API. Same image and the same kind of
-    # structured config file (--alpha-config) as the tenant-api Helm chart; the
-    # file routes /api/ to tenant-api's Unix socket (shared `human-sock`
-    # volume) and everything else to da-portal. Dev topology: every path
-    # is exempt from login, so nothing is authenticated and no identity header
-    # is injected (client copies are stripped); tenant-api's dev bypass
-    # supplies the demo identity.
+    # The only way to the API (ADR-305 §2, §3). Its config sends /api/ to
+    # tenant-api's socket and everything else to da-portal. Every path is exempt
+    # from login: it strips identity headers a client sends and adds none, and
+    # tenant-api's bypass supplies the demo identity.
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
-    # tenant-api's uid: the socket is 0660, owner tenant-api (uid 10001).
+    # tenant-api's uid, which owns the 0660 socket.
     user: "10001:10001"
     command:
       - --alpha-config=/etc/oauth2-proxy/oauth2-proxy.yaml
-      # Every request exempt from login: by source address (all of them),
-      # not --skip-auth-route, which oauth2-proxy refuses for a path it finds
-      # ambiguous (control character, `;`, `//`) and answers with its sign-in
-      # page. Same flags as the contract test (tests/contract/).
+      # Exempt every request by source address, not with --skip-auth-route:
+      # that refuses paths it finds ambiguous (control character, `;`, `//`)
+      # and answers with a sign-in page.
       - --trusted-ip=0.0.0.0/0
       - --trusted-ip=::/0
       - --email-domain=*
-      # A fixed demo value (32 bytes): no session is ever created.
+      # A fixed demo value: no session is ever created.
       - --cookie-secret=try-local-not-a-secret-32-bytes!
       - --cookie-secure=false
     volumes:
       - ./oauth2-proxy:/etc/oauth2-proxy:ro
-      # It only dials the socket: read-only, as in the chart.
+      # It only dials the socket, so read-only, as in the chart.
       - human-sock:/run/ta-human:ro
     ports:
-      # Loopback-only: dev-bypass injects an ADMIN identity for every request,
-      # so exposing this on 0.0.0.0 would hand anyone on the LAN write/commit
-      # access. try-local is local-only by design.
+      # ⛔ Loopback only: every request here is an admin, so 0.0.0.0 would let
+      # anyone on the LAN write and commit.
       - "127.0.0.1:${EXPOSE_API_PORT:-8080}:8080"
     depends_on:
       tenant-api:
@@ -177,35 +137,25 @@ services:
       da-portal:
         condition: service_started
     networks:
-      # ONLY the `api` network, shared with da-portal and nothing else: the
-      # dev bypass trusts a loopback Host (ADR-303 layer 5), and a service
-      # that can reach this proxy and forward a Host of its choosing (an
-      # anonymous-Admin Grafana did, through a datasource with a custom Host
-      # header) would hand any web page the dev identity.
-      # tests/ops/test_trylocal_rebinding.py holds this.
+      # ⛔ Only `api`, shared with da-portal and nothing else. The bypass
+      # trusts a loopback Host (ADR-303 layer 5), so any service that can
+      # reach this proxy and forward a Host of its choosing (a Grafana
+      # datasource can) would hand a web page the demo admin.
+      # Guard: tests/ops/test_trylocal_rebinding.py
       - api
     restart: unless-stopped
 
   generator:
-    # #2903 (ADR-203 §3): the generator container's service. tenant-api asks it
-    # before every write that changes conf.d, over a Unix socket on the shared
-    # `generator-sock` volume, and refuses to start without it. Built from
-    # try-local/generator/Dockerfile (Python + PyYAML, git, da-guard,
-    # da-crdecode, da-read, uid 10001 — the runtime the da-tools image gives
-    # it; the context is the repo root because those three are built from
-    # this checkout's Go, #3530); the
-    # service itself is the CHECKOUT's
-    # scripts/tools, mounted read-only (tools/v2.9.0 has no generator-service
-    # yet). tenant-api runs as the same uid (`user:` there) — the service
-    # answers only its own uid. It reads the config repo from git objects
-    # only, read-only.
+    # Checks every write to conf.d for tenant-api (ADR-203 §3). The image holds
+    # the runtime; the service itself is this checkout's scripts/tools, mounted
+    # below. It reads the config repo read-only, from git objects. The build
+    # context is the repo root because its Go tools build from this checkout.
     build:
       context: ..
       dockerfile: try-local/generator/Dockerfile
     image: da-try-local/generator:source
-    # The image's own uid, said here too: the socket topology test
-    # (tests/helm/test_trylocal_socket_topology_parity.py) reads the uid of
-    # each end from this file, not from an image.
+    # The image's own uid, repeated because
+    # tests/helm/test_trylocal_socket_topology_parity.py reads it here.
     user: "10001:10001"
     command:
       - --socket=/run/da-generator/generator.sock
@@ -213,44 +163,39 @@ services:
       - --config-subdir=.
       - --work-dir=/tmp/da-generator
     environment:
-      # The bind-mounted repo is owned by the host's uid (see tenant-api).
+      # Same reason as in tenant-api.
       GIT_CONFIG_COUNT: "1"
       GIT_CONFIG_KEY_0: safe.directory
       GIT_CONFIG_VALUE_0: "*"
     volumes:
       - ./seed/conf.d:/conf.d:ro
-      # The checkout's own layout, so the tools find docs/schemas/ (the tenant
-      # schema, which every judgement reads) the way they do in a checkout.
+      # Same layout as a checkout, so the tools find docs/schemas/.
       - ../scripts/tools:/opt/da-tools/scripts/tools:ro
       - ../docs/schemas:/opt/da-tools/docs/schemas:ro
       - generator-sock:/run/da-generator
     depends_on:
-      # seed-git turns off git's automatic gc on the repo this reads.
+      # seed-git turns off automatic gc on the repo this reads.
       seed-git:
         condition: service_completed_successfully
     restart: unless-stopped
 
   da-portal:
-    # Built from this checkout: the README teaches what this checkout's Tenant
-    # Manager does, and a released image may not have it yet. Static files only
-    # (ADR-305 §5), so it publishes no port: opened directly it has no API and
-    # Tenant Manager shows demo data. oauth2-proxy serves it on :8080.
+    # Built from this checkout because README.md describes this checkout's
+    # Tenant Manager. Static files only and no port: opened directly it would
+    # have no API and show demo data.
     build:
       context: ..
       dockerfile: components/da-portal/Dockerfile
     image: da-try-local/da-portal:source
-    # Only on `api` (see the oauth2-proxy service): nothing else in the stack
-    # shares a network with oauth2-proxy.
+    # See oauth2-proxy: nothing else may join this network.
     networks:
       - api
     restart: unless-stopped
 
   recipe-preview:
-    # Would-fire preview service (#657). Built from source like tenant-api.
-    # ADR-305 §5: no port and no identity — it listens only on a Unix socket
-    # in the `preview-sock` volume shared with tenant-api, answers only a
-    # peer of its own uid (tenant-api's, 10001), and tenant-api authorizes
-    # the caller before it asks. Reach it through the API:
+    # Shows when a custom alert would have fired. It has no port and no
+    # identity: it answers only tenant-api's uid, which authorizes the caller
+    # first (ADR-305 §5). Through the API:
     #   POST :8080/api/v1/tenants/<id>/recipe-preview
     build:
       context: ..
@@ -269,20 +214,20 @@ services:
     ports:
       - "127.0.0.1:${EXPOSE_PUSHGATEWAY_PORT:-9091}:9091"
     restart: unless-stopped
-    # No shell in the image → no CMD healthcheck. Dependents use
-    # service_started; the seed's curl --retry-connrefused covers listen lag.
+    # The image has no shell, so no healthcheck; the seed's curl retries until
+    # it listens.
 
   prometheus:
     image: prom/prometheus:v3.17.0
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
-      # No --web.enable-lifecycle: it opens POST /-/quit and /-/reload with no
-      # authentication, and a page re-pointed at 127.0.0.1 by DNS rebinding
-      # can send them. Reload with `docker compose kill -s SIGHUP prometheus`.
+      # ⛔ No --web.enable-lifecycle: it opens /-/quit and /-/reload without
+      # authentication, and a web page can reach them by DNS rebinding.
+      # Reload with `docker compose kill -s SIGHUP prometheus`.
       - "--storage.tsdb.retention.time=1h"
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      # Rule packs from the repo's single source of truth (mounted read-only).
+      # The rule packs of this checkout, not a copy.
       - ../rule-packs:/etc/prometheus/rules:ro
     ports:
       - "127.0.0.1:${EXPOSE_PROM_PORT:-9090}:9090"
@@ -318,61 +263,39 @@ services:
     restart: unless-stopped
 
   grafana:
-    # The federation-revocation SECURITY dashboard, live on your laptop. In the
-    # DEFAULT stack (not profile-gated) so trial users actually see it — this is
-    # "Act 2" after the MariaDB red light (see README). Pinned to the SAME image
-    # tag as the k8s Deployment (k8s/03-monitoring/deployment-grafana.yaml) so
-    # the dashboards look the same here; the plugin settings differ (this one
-    # keeps Grafana's default preinstalled apps).
+    # Same image tag as k8s/03-monitoring/deployment-grafana.yaml, so the
+    # dashboards look the same. Unlike there, it keeps Grafana's default
+    # preinstalled apps.
     image: grafana/grafana:13.4.1
     environment:
-      # Anonymous VIEWER + no login form: a one-command laptop demo shouldn't
-      # ask for a password, and the demo only reads dashboards. Not Admin: a
-      # loopback port does not stop a page re-pointed at 127.0.0.1 by DNS
-      # rebinding, and an anonymous Admin can create a datasource that
-      # forwards any request with a Host of its choosing. The k8s Deployment
-      # uses real admin credentials + oauth. NOT for any exposed deployment.
+      # ⛔ Viewer, not Admin: a web page can reach a loopback port by DNS
+      # rebinding, and an anonymous Admin can create a datasource that forwards
+      # any Host. For this demo only; the k8s Deployment has real credentials.
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
-      # Any Host but localhost is redirected to it (Grafana: "Prevents DNS
-      # rebinding attacks"), so a rebinding page cannot read Grafana at all.
-      # ROOT_URL carries the published port: without it the redirect targets
-      # the container's :3000. /api/health is exempt, so the healthcheck below
-      # is unaffected; 127.0.0.1:<port> redirects to localhost:<port>.
+      # Redirect any Host but localhost, so a rebinding page cannot read
+      # Grafana. ROOT_URL carries the published port; without it the redirect
+      # goes to :3000. /api/health is exempt.
       GF_SERVER_DOMAIN: localhost
       GF_SERVER_ENFORCE_DOMAIN: "true"
       GF_SERVER_ROOT_URL: http://localhost:${EXPOSE_GRAFANA_PORT:-3000}/
-      # Land trial users on the demo-notice dashboard FIRST (it frames the data
-      # as synthetic before they read the real panels), then they click through
-      # to the federation board. Path is inside the mounted provisioning dir.
+      # Open the page that says the data is synthetic first.
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/trylocal-home.json
     volumes:
-      # Provisioning: datasource (Prometheus, isDefault → resolves the SOT
-      # dashboard's ${DS_PROMETHEUS} var) + the dashboard file-provider.
       - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./grafana/provisioning/dashboards/dashboards.yaml:/etc/grafana/provisioning/dashboards/dashboards.yaml:ro
-      # The demo-notice home dashboard (try-local only).
       - ./grafana/dashboards/trylocal-home.json:/etc/grafana/provisioning/dashboards/trylocal-home.json:ro
-      # THE REAL PROD DASHBOARD, bind-mounted READ-ONLY straight from the k8s
-      # source of truth — single source, zero drift, and it stays the actual
-      # production artifact (we never fork/edit it for the demo; honesty comes
-      # from the notice dashboard + datasource name + README, not from touching
-      # this JSON).
+      # The production dashboard itself, not a copy. Do not edit it for the demo.
       - ../k8s/03-monitoring/federation-revocation-dashboard.json:/etc/grafana/provisioning/dashboards/federation-revocation-dashboard.json:ro
     ports:
-      # Loopback-only (same posture as the rest of the stack): anonymous
-      # access is enabled above, so LAN exposure would hand anyone on the
-      # network the dashboards. Local-only by design.
+      # ⛔ Loopback only: anonymous access is on.
       - "127.0.0.1:${EXPOSE_GRAFANA_PORT:-3000}:3000"
     depends_on:
-      # Grafana's datasource points at the prometheus service; start it first.
       prometheus:
         condition: service_started
     healthcheck:
-      # /api/health is Grafana's documented readiness endpoint (same one the k8s
-      # readinessProbe uses). The image bundles wget (verified). Retries*interval
-      # allows for first-boot plugin/provisioning load.
+      # Enough retries for the first start, which loads plugins.
       test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
       interval: 5s
       timeout: 3s
@@ -381,28 +304,17 @@ services:
 
   # ── Seed one-shots (run to completion, then exit) ────────────────────────
   seed-git:
-    # git-init the config repo so commit-on-write has a repo. No monitoring
-    # dependency → Mode 0 stays minimal. Directory mount (not single-file) to
-    # avoid the WSL2 single-file bind-mount landmine.
-    # Release tag, deliberately WITHOUT a digest (#1337 ①). The deploy surface
-    # pins this same image by digest (helm/tenant-api/values.yaml gitInit.image
-    # and the nightly scan matrix) —
-    # ⛔ do not copy that here. Those two are covered by Renovate's
-    # managerFilePatterns and move together; `try-local/**` matches none of them,
-    # so a digest here would be the one copy nothing ever bumps. Since alpine/git
-    # is rebuilt weekly and its CVE remediation is precisely a digest refresh
-    # (see .github/workflows/nightly-image-scan.yaml), a frozen digest would keep
-    # the demo on a known-vulnerable layer permanently and — unlike a tag — it
-    # could not self-heal. The tag being mutable is the lesser evil here; on the
-    # deploy surface, where we DO own the bump loop, the trade goes the other way.
+    # Makes seed/conf.d a git repo, so tenant-api can commit to it.
+    # ⛔ Tag only, no digest: Renovate does not cover try-local, so a digest
+    # would never be bumped and would freeze the demo on a vulnerable layer
+    # (alpine/git is rebuilt weekly under the same tag). The images we deploy
+    # do pin a digest, because Renovate bumps those.
     image: alpine/git:v2.56.1
     entrypoint: ["/bin/sh"]
     command: ["/seed/git-init.sh"]
     environment:
       CONF_DIR: /seed/conf.d
-      # #2903: tenant-api runs as the generator's uid; the state volume it
-      # writes (created owned by the tenant-api image's own user) is handed
-      # to that uid here (as root).
+      # Hands the state volume to the uid tenant-api runs as.
       APP_UID: "10001"
       CHOWN_DIRS: /state
     volumes:
@@ -411,7 +323,7 @@ services:
     restart: "no"
 
   seed-metrics:
-    # Push the synthetic high-connections metric so the headline critical fires.
+    # Pushes the high connection count that fires the main critical alert.
     image: curlimages/curl:8.24.0
     entrypoint: ["/bin/sh"]
     command: ["/seed/push-metrics.sh"]
@@ -426,15 +338,9 @@ services:
 
   # ── Continuous seed (loops; NOT a one-shot) ──────────────────────────────
   mock-reconciler:
-    # Stands in for the federation-revocation reconciler (which needs K8s +
-    # VictoriaLogs). Loops every ~15s re-pushing the 6 platform-global metrics
-    # with last_reconcile_ts=NOW each iteration. WHY a loop, not a one-shot like
-    # seed-metrics: pushgateway does not honor injected timestamps, so a static
-    # last_reconcile_ts would make `time()-ts` climb and the Grafana freshness
-    # panel flip to a FALSE red "Stale" within ~30m — re-pushing ts=now keeps it
-    # a live green sawtooth. (Full rationale in push-federation-metrics.sh.)
-    # restart: unless-stopped so the freshness signal survives a pushgateway
-    # bounce (re-push repopulates the memory-only gateway).
+    # Stands in for the federation-revocation reconciler, which needs K8s and
+    # VictoriaLogs. It loops because the dashboard shows "Stale" once the last
+    # timestamp is old; see push-federation-metrics.sh.
     image: curlimages/curl:8.24.0
     entrypoint: ["/bin/sh"]
     command: ["/seed/push-federation-metrics.sh"]
@@ -450,30 +356,23 @@ services:
 
 networks:
   # oauth2-proxy and da-portal only (tests/ops/test_trylocal_rebinding.py).
-  # Not `internal: true`: Docker publishes no port from an internal-only
-  # network, and oauth2-proxy publishes :8080 to 127.0.0.1.
+  # Not `internal: true`: Docker publishes no port from an internal network.
   api: {}
 
 volumes:
-  # tenant-api state store (#2856); see the tenant-api service above.
   tenant-api-state:
-  # The generator's socket directory (#2903), shared with tenant-api; tmpfs
-  # like the chart's memory emptyDir, owned by the uid both run as.
+  # Socket directories. tmpfs like the chart's memory emptyDir, owned by the
+  # uid both ends run as.
   generator-sock:
     driver_opts:
       type: tmpfs
       device: tmpfs
       o: "uid=10001,gid=10001,mode=0770"
-  # recipe-preview's socket directory (ADR-305 §5), shared with tenant-api;
-  # owned by the uid both run as.
   preview-sock:
     driver_opts:
       type: tmpfs
       device: tmpfs
       o: "uid=10001,gid=10001,mode=0770"
-  # The API's Unix socket directory (ADR-305 §2), shared by tenant-api (binds
-  # the socket) and oauth2-proxy (dials it). tmpfs like the Helm chart's
-  # memory emptyDir, owned by the uid both run as.
   human-sock:
     driver_opts:
       type: tmpfs

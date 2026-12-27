@@ -1,39 +1,37 @@
 ---
-title: "Domain Expert (DBA) 快速入門指南"
+title: "領域專家（DBA）指南"
 tags: [getting-started, domain-config]
 audience: [domain-expert]
 version: v2.9.0
 lang: zh
 ---
-# Domain Expert (DBA) 快速入門指南
+# 領域專家（DBA）指南
 
 > **Language / 語言：** **中文 (Current)** | [English](./for-domain-experts.en.md)
 
-> **v2.9.0** | 適用對象：DBA、資料庫管理員、領域專家
->
-> 相關文件：[Rule Packs](../rule-packs/README.md) · [Rule Pack 設計](../design/rule-packs.md) · [Custom Rule Governance](../custom-rule-governance.md) · [告警設計入門](../alerting-design-fundamentals.md) · [Architecture](../architecture-and-design.md) §2.4 · [threshold-exporter 配置 / recipe 參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#寫設定)
+給決定「什麼情況該告警」的人：看懂平台附的告警規則、調整它、為新的指標或資料庫加規則。
 
-> 💡 **建議第一步：[`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md) 看告警真的 fire。** Mode 0 核心雙星起 Tenant Manager → 完整 stack 看 Rule Pack 把合成指標判成 critical 紅燈，是理解「閾值 → 告警」鏈最快的方式。
+| 我想要 | 看這裡 |
+|---|---|
+| 先看告警真的觸發 | [try-local](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md) |
+| 看懂一個 Rule Pack | [Rule Pack 的三個部分](#rule-pack-的三個部分) |
+| 查有哪些告警 | [告警參考](../rule-packs/ALERT-REFERENCE.md) |
+| 加指標、加資料庫 | [常見操作](#常見操作) |
+| 把既有規則搬進來 | [遷移指南](../migration-guide.md) |
+| 決定該對什麼告警 | [告警設計入門](../alerting-design-fundamentals.md) |
 
-## 你的上手路徑
+## 誰負責什麼
 
-1. **先把整套跑起來**（看大圖像）→ [try-local](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md)，看 Rule Pack 把合成指標判成紅燈。
-2. **深入你的 CLI** → [da-tools QUICKSTART](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-tools/app/QUICKSTART.md)；想動手跑完整工作流再走 [Hands-on Lab](../scenarios/hands-on-lab.md)。
-3. **治理你的 Rule Pack** → 本指南下方的 Rule Pack 結構與 [Custom Rule Governance](../custom-rule-governance.md)。
+Rule Pack 是平台附的 Prometheus 規則，每種資料庫一個檔（例如 `rule-packs/rule-pack-mariadb.yaml`）。
 
-## 你需要知道的三件事
+- **你**負責規則：PromQL、每個閾值的意思與建議值。
+- **租戶**負責數字：在自己的檔案裡填閾值，不碰規則。
 
-**1. Rule Pack 是平台出貨的 Prometheus 規則。** 每種資料庫一個 `rule-packs/rule-pack-<db>.yaml`（例如 `rule-pack-mariadb.yaml`），內容就是標準的 Prometheus rule group。租戶不改 Rule Pack，只在自己的 `conf.d/<tenant>.yaml` 設閾值；DBA 負責的是 Rule Pack 裡的 PromQL，以及每個閾值 key 的語意。
+## Rule Pack 的三個部分
 
-**2. Rule Pack 分三部分。** 正規化 recording rule 把 exporter 的原始指標整理成 `tenant:<指標>:<函式>`；閾值正規化 recording rule 把 threshold-exporter 發射的 `user_threshold` 整理成 `tenant:alert_threshold:<key>`；alert rule 比較兩者，並排除維護模式中的租戶。
+以 MariaDB 連線使用率為例。
 
-**3. 租戶自訂的規則有治理機制。** `lint_custom_rules.py` 檢查禁用的函式與 PromQL 樣式、必備的 `tenant` label、range vector 長度與 rule group 的 `interval` 上限；缺 `owner`／`expiry` label 會出 WARN。
-
-## Rule Pack 結構
-
-以下片段逐字節錄自 `rule-packs/rule-pack-mariadb.yaml`，每段只取其中幾條規則。完整的結構說明見 [Rule Pack 設計](../design/rule-packs.md) §3.2。
-
-### 第一部分：正規化 recording rule
+### 1. 把原始指標整理成每個租戶一個值
 
 ```yaml {.quote src="rule-packs/rule-pack-mariadb.yaml"}
 - record: tenant:mysql_connection_usage:percent
@@ -47,9 +45,9 @@ lang: zh
   expr: sum by(tenant, da_cluster) (rate(mysql_global_status_slow_queries[5m]))
 ```
 
-命名一律是 `tenant:<指標>:<函式>`。聚合方式依語意選：連線使用率（佔 max_connections 的 %）取 `max`（租戶裡最滿的那一台），速率取 `sum`（整個叢集的總量）。
+名稱固定是 `tenant:<指標>:<函式>`。使用率取 `max`（最滿的那一台），速率取 `sum`（整個叢集的總量）。
 
-### 第二部分：閾值正規化 recording rule
+### 2. 取出租戶的閾值
 
 ```yaml {.quote src="rule-packs/rule-pack-mariadb.yaml"}
 - record: tenant:alert_threshold:mysql_connection_usage_percent
@@ -59,9 +57,12 @@ lang: zh
   expr: max by(tenant) (user_threshold{component="mysql", metric="connection_usage_percent", severity="critical"})
 ```
 
-threshold-exporter 發射租戶閾值時，會在 key 的第一個 `_` 拆開：租戶檔的 `mysql_connection_usage_percent` 會變成 `user_threshold{component="mysql", metric="connection_usage_percent"}`，`mysql_connection_usage_percent_critical` 則是同一組 label 加上 `severity="critical"`。所以 selector 必須寫拆開後的 `component` 與 `metric`，寫成 `metric="mysql_connection_usage_percent"` 會永遠查不到值。用 `max by(tenant)` 而不是 `sum`，是為了避免 exporter 跑多副本時閾值被加倍。
+租戶檔的 `mysql_connection_usage_percent` 會在第一個 `_` 拆開，變成 `component="mysql"` 與 `metric="connection_usage_percent"`；`_critical` 結尾則是同一組加上 `severity="critical"`。
 
-### 第三部分：alert rule
+- ⚠️ 要寫拆開後的 `component` 與 `metric`。寫成 `metric="mysql_connection_usage_percent"` 永遠查不到值。
+- 用 `max by(tenant)`，不要用 `sum`：exporter 跑兩個副本時，`sum` 會讓閾值變兩倍。
+
+### 3. 兩者相比，超過就告警
 
 ```yaml {.quote src="rule-packs/rule-pack-mariadb.yaml"}
 - alert: MariaDBHighConnections
@@ -89,148 +90,75 @@ threshold-exporter 發射租戶閾值時，會在 key 的第一個 `_` 拆開：
     runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
 ```
 
-- `> on(tenant) group_left tenant:alert_threshold:<key>`：每個租戶跟自己的閾值比。租戶把 key 設成 `"disable"` 時，閾值 series 不存在，這條告警就不會觸發。
-- `maintenance: mute` 與 expr 尾端的 `unless on(tenant) (user_state_filter{filter="maintenance"} == 1)`：維護模式中的租戶不告警。label 是必填的決定（`mute` 或 `page`），尾端那兩行由 `scripts/tools/dx/generate_rulepack_derived.py` 依 label 寫入，不要手寫。
-- annotation 裡的 `` {{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` …) }}…{{ end }} ``：讀出租戶 `_metadata` 的 runbook、owner、tier（`tenant_metadata_info` 這個指標）。metadata 只放在 annotation、不 join 進告警 label：threshold-exporter 跑多個副本，兩個副本換版的一兩分鐘內內容可能不同，放在 label 會讓告警身分跟著變、`for:` 重來。沒有設 `_metadata` 的租戶照樣告警，這幾個 annotation 是空字串。樣板只有一種寫法，`check_metadata_annotations.py` 會擋下其他寫法與 `$labels.tier` 之類的參照。
-- `summary`／`summary_zh` 是給租戶看的；`platform_summary`／`platform_summary_zh` 是 NOC 視角的摘要，用在平台強制路由（`_routing_enforced`）送出的通知。沒有 `*_zh` 的 annotation 會退回英文。
+- 租戶把閾值設成 `"disable"` 或沒有值時，沒有東西可以比，告警就不會觸發。
+- `maintenance` 必填：`mute` 表示維護期間不響，`page` 表示照響。`expr` 最後的 `unless` 由工具依它寫入，不要手寫。
+- `annotations` 裡很長的那段樣板，是在查租戶填的 Runbook、負責人與等級，請照抄。
+- `summary` 寫給租戶看，`platform_summary` 寫給 NOC 看。
 
-### 閾值從哪裡來
+為什麼這樣設計見 [Rule Pack 設計](../design/rule-packs.md)。
 
-Rule Pack 本身不帶閾值。閾值是租戶在 conf.d 設的，平台預設值在 `_defaults.yaml` 的 `defaults:`：
-
-```yaml
-# conf.d/my-tenant.yaml
-tenants:
-  my-tenant:
-    mysql_connection_usage_percent: "70"              # warning 閾值
-    mysql_connection_usage_percent_critical: "90"     # critical 閾值（_critical 後綴）
-    mysql_replication_lag: "disable"     # 關閉這個告警
-    mysql_threads_running:               # 排程式閾值：UTC 時段內改用另一個值
-      default: "30"
-      overrides:
-        - window: "01:00-09:00"
-          value: "50"
-```
-
-- 省略不寫的 key 會套用上層 `_defaults.yaml` 的 `defaults:` 值，沒寫的就用讀取端內建的平台值。⚠️ 沒有平台值的 key（哪些見 `da-tools validate-config` 的 `platform_defaults` 列），省略就是沒有值、不產生 series。
-- 排程式閾值的時間窗一律是 UTC 的 `HH:MM-HH:MM`，可以跨午夜，多個窗口時第一個符合的生效。
-- 維度閾值（例如 `"redis_connected_clients{instance='redis-orders:6379'}": "500:critical"`）與完整語法見 [threshold-exporter 配置參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#閾值的寫法)。
-- 每個 Rule Pack 的檔頭列出它讀取的閾值 key 與建議起點。平台預設值內建在讀取端，取自 threshold registry；改平台預設值要改 `rule-packs/threshold-registry.yaml`，再跑 `check_threshold_registry.py --regen`。
-
-> 💡 **互動工具** — 想看各 Rule Pack 的規模並跳到它的告警參考？用 [Rule Pack Details](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/rule-pack-detail.jsx)。比較各 Rule Pack 的指標覆蓋？用 [Rule Pack Matrix](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/rule-pack-matrix.jsx)。從 p50/p90/p99 推算建議閾值？用 [Threshold Calculator](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/threshold-calculator.jsx)。
+> 💡 [Rule Pack Matrix](../assets/jsx-loader.html?component=rule-pack-matrix) 比較各包涵蓋的指標，[PromQL Tester](../assets/jsx-loader.html?component=promql-tester) 查運算式對應的規則。
 
 ## 常見操作
 
-### 調整既有告警的閾值
+### 調整平台的預設閾值
 
-不用改 Rule Pack：在租戶檔設對應的 key（見上一節），再驗證整個 conf.d：
+改 `rule-packs/threshold-registry.yaml`，再重新產生：
 
 ```bash
-python3 scripts/tools/ops/validate_config.py --config-dir conf.d/
+make rulepack-regen
 ```
 
-> 直接跑 `validate_config.py` 需要 da-guard：先 `make da-guard-build` 並設 `DA_GUARD_BINARY=.build/da-guard`（da-tools 映像已內建）；詳見 [validate-config 的前置需求](../cli-reference.md#validate-config)。
+只有某個租戶要不同的值，就改那個租戶的檔案，見[租戶指南](for-tenants.md#調整閾值)。不確定該設多少，用歷史資料試算：
+
+```bash
+da-tools backtest --tenant my-tenant --metric mysql_connection_usage_percent \
+  --old-value 80 --new-value 90 --lookback 7d --prometheus http://localhost:9090
+```
 
 ### 新增指標到現有 Rule Pack
 
-一個新告警要三部分一起加，外加閾值 key 的宣告：
-
-1. **正規化 recording rule**：在 `<db>-normalization` group 加一條 `tenant:<指標>:<函式>`。
-2. **閾值正規化 recording rule**：在 `<db>-threshold-normalization` group 加 `tenant:alert_threshold:<key>`，selector 用拆開後的 `component` 與 `metric`（見上方第二部分）。要有 critical 等級就再加一條 `severity="critical"` 的 `<key>_critical`。
-3. **alert rule**：照第三部分的形狀寫，保留 `unless … maintenance` 與 `tenant_metadata_info` 兩段。
-4. **宣告閾值 key**：在 `rule-packs/threshold-registry.yaml` 的 `keys:` 加一筆，`arming` 寫 `default`（平台給值，讀取端內建）或 `operator`（沒有平台值，由部署或租戶自己設值）；新的 pack 也要在同檔 `packs:` 登記。然後重生（`scaffold_tenant.RULE_PACKS` 與各處生成段跟著更新）：
-
-```bash
-python3 scripts/tools/lint/check_threshold_registry.py --regen
-```
-
-沒有宣告的 key，租戶設了也不會發射，validate-config 的 `routes` 那列會報 `unread … (no_row)`。送 PR 前，下面兩道檢查要是綠的：「每個告警讀的 key 都有宣告」與「registry 和各處生成段沒有漂移」：
+1. 在 `<db>-normalization` 加一條，整理原始指標。
+2. 在 `<db>-threshold-normalization` 加一條，取出閾值。要有 critical 就再加一條 `<鍵>_critical`。
+3. 照第三部分的形狀寫告警。
+4. 在 `rule-packs/threshold-registry.yaml` 的 `keys:` 宣告閾值。`arming: default` 表示平台給值，`operator` 表示由租戶自己填。
+5. 重新產生並檢查：
 
 ```bash
-python3 scripts/tools/lint/check_threshold_reachability.py --ci
-python3 scripts/tools/lint/check_threshold_registry.py --ci
+make rulepack-regen
+python3 scripts/tools/lint/check_threshold_reachability.py --ci   # 每個告警讀的閾值都有宣告
+python3 scripts/tools/lint/check_threshold_registry.py --ci       # 產生的檔案都是最新的
 ```
 
-改了 Rule Pack 或 threshold registry 之後，用 `make rulepack-regen` 一次重生所有生成物（ConfigMap 副本、Rule Pack 統計、平台數據等）。各生成物有自己的 pre-commit 檢查擋漂移，只重生其中一樣，其他幾道仍會紅。
+⚠️ 沒有宣告的閾值，租戶填了也不會生效。
 
-### 建立新的 Rule Pack（新資料庫類型）
+### 建立新的 Rule Pack
 
-照 [Rule Packs](../rule-packs/README.md)「自訂 Rule Pack」一節的三部分模板，新增 `rule-packs/rule-pack-<db>.yaml`。每個 Rule Pack 有自己的 ConfigMap（`k8s/03-monitoring/configmap-rules-<db>.yaml`），透過 Projected Volume 掛進 Prometheus；閾值 key 一樣要在 threshold registry 宣告。設計考量（為什麼每個 pack 獨立、為什麼全部預載）見 [Rule Pack 設計](../design/rule-packs.md) §3。
+先看 [recipe](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/README.md) 能不能滿足，它不用寫規則。不行再照 [Rule Packs 的範本](../rule-packs/README.md)新增 `rule-packs/rule-pack-<db>.yaml`，在 `threshold-registry.yaml` 的 `packs:` 登記，然後做上面的第 4、5 步。
 
-向 Platform Team 提交 pull request，他們會審查並整合到平台中。
-
-## 遷移工作流
-
-### 從既有規則遷移
+### 搬入既有規則
 
 ```bash
-# 1. 反向分析既有的 Prometheus 規則檔
-python3 scripts/tools/ops/onboard_platform.py \
-  --rule-files rules/ \
-  -o onboard_output/
-
-# 2. 原樣遷移一個租戶的規則（注入租戶隔離 + owner／expiry）
-python3 scripts/tools/ops/migrate_rule.py rules/alert.yml \
-  --tenant db-a --owner team-db --expiry 2027-03-31 -o migration_output/
-
-# 3. 影子比對：migrated 告警先送到 shadow receiver，與舊規則並行觀察
+da-tools onboard --rule-files rules/ -o onboard_output/          # 分析現有規則
+da-tools migrate rules/alert.yml --tenant db-a \
+  --owner team-db --expiry 2027-03-31 -o migration_output/       # 原樣搬，只加上租戶隔離
 ```
 
-- **步驟 1**：`--rule-files` 吃檔或目錄（可多個，目錄遞迴取 `*.yaml`／`*.yml`），不展開 glob（v2.9.0 映像仍把值當成一個 glob、只收一個值，給目錄什麼檔都選不到（WARN、結束碼 1）；用那個映像時給加引號的 glob（`'rules/*.yaml'`）或單一檔 <!-- image-caveat: v2.9.0 -->）。只給規則檔時，輸出是規則分析；`onboard-hints.json` 只有在另外給 `--alertmanager-config`、而且從中找到租戶時才會寫出。
-- **步驟 2**：輸出不是 Rule Pack 檔，也不是閾值設定：規則原樣保留，每個 selector 注入租戶 matcher，告警加 `tenant`、`da_migrated: "true"` label 與 `owner`、`expiry` annotation（序列自己的 `component` 原樣保留），另附到期伴隨告警 `MigratedRulesExpiring`（不帶 `da_migrated`，影子期也送得到）。寫出 `.migration/migrated/<tenant>/rules.yml`（由抓取原始指標的那台 Prometheus 載入：單一 Prometheus，或 federation 架構下的 edge）、`.migration/mapping/<tenant>.yaml`（selector 注入前後對照）與 `migration-report-<tenant>.txt`。叢集層級或平台自己的序列（`kube_node_*`、`up`）選不出一個租戶，整批拒絕、結束碼 2；原式子沒帶 `da_cluster` 的 `by(...)`／`on(...)` 只在報告標出。每條告警都遷移；平台 rule pack 讀同一個原始指標的告警只在報告列成對照（[#4481](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4481)）。細節見 [CLI Reference — migrate](../cli-reference.md#migrate)。⚠️ v2.9.0 映像的 migrate 仍是舊的轉換引擎（`custom_` key、平台 recording／alert rule、租戶 conf.d 檔） <!-- image-caveat: v2.9.0 -->
-- **步驟 3**：`validate_migration.py --mapping migration_output/.migration/mapping/<tenant>.yaml` 讀步驟 2 寫的對照：先數每組 `legacy`／`pinned` selector 的序列（legacy 有、注入後是 0 是結束碼 2；兩邊都是 0 是不可驗，結束碼 1），再比對 legacy 與 migrated 規則各自響的告警集合；不可驗的不放行。細節見 [CLI Reference — validate](../cli-reference.md#validate)，完整流程見 [影子比對與切換](../shadow-monitoring-sop.md)。
+搬完先和舊規則並行比對，一致後再切換，步驟見[影子比對與切換](../shadow-monitoring-sop.md)。
 
-### 回測閾值變更
+⚠️ v2.9.0 的映像，`--rule-files` 不接受目錄，要寫成加引號的 `'rules/*.yaml'`。 <!-- image-caveat: v2.9.0 -->
 
-在 CI 環境中回測：
+### 檢查租戶自己寫的規則
 
 ```bash
-python3 scripts/tools/ops/backtest_threshold.py \
-  --tenant my-tenant \
-  --metric mysql_connection_usage_percent \
-  --old-value 80 \
-  --new-value 90 \
-  --lookback 7d \
-  --prometheus https://prometheus:9090
+da-tools lint rule-packs/custom/ --policy .github/custom-rule-policy.yaml --ci
 ```
 
-輸出：用過去 7 天的歷史資料，比較新舊閾值下的告警觸發情況，並給出風險評估。回測的對象是租戶閾值（conf.d 的 key），不讀 Rule Pack 檔。要回測整個 PR 的閾值變更，把 PR 的 base 另外 checkout 出來（例如 `git worktree add /tmp/base "$(git merge-base origin/main HEAD)"`；`HEAD~1` 只在 PR 只有一個 commit 時才是 base），再用 `--config-dir <PR 的 conf.d> --baseline <base 的 conf.d>`。
+它擋下太耗資源的寫法、會弄丟 `tenant` label 的運算式，以及沒寫 `owner` 或 `expiry` 的告警。沒加 `--ci` 時，有錯也會回 0。規則分哪三層、各層怎麼核准，見[自訂規則治理](../custom-rule-governance.md)。
 
-## Custom Rule 治理
+### 要求所有租戶遵守某些規定
 
-### Lint Custom Rules
-
-```bash
-# rule-packs/custom/ 在第一條 Tier 3 規則提交時建立
-python3 scripts/tools/ops/lint_custom_rules.py rule-packs/custom/ \
-  --policy .github/custom-rule-policy.yaml \
-  --ci
-```
-
-lint 的對象是 Prometheus 規則檔，不是租戶配置（租戶配置用上面的 `validate_config.py`）。沒帶 `--ci` 時，就算有 ERROR 也會以 0 結束。
-
-檢查項目（內建 policy 的值見 [custom-rule-governance §4.1](../custom-rule-governance.md#41-deny-list-規則)，可用 `--policy` 覆寫）：
-- 禁用函式：`denied_functions`
-- 結果保留的 label：`preserved_labels`（`without(tenant)`、`sum by (a)`、不分組的 `sum(…)` 等丟掉 tenant 的寫法會被擋，依 Prometheus 語法樹判定）
-- 必備 label：`required_labels`
-- range vector 上限 `max_range_duration`、rule group 的 `interval` 上限 `max_evaluation_interval`
-- 租戶規則檔的每條 alert 缺 `owner` 或 `expiry` annotation 時出 ERROR（寫在 labels 也是；expiry 寫成 `YYYY-MM-DD`）
-
-規則命名慣例的檢查尚未實作，policy 檔也沒有這一項。基數的防護由平台的 Cardinality Guard 負責，趨勢預測見下方的 Cardinality Forecasting。
-
-### 三層治理模型
-
-| 層級 | 誰負責 | 內容 |
-|------|--------|------|
-| Tier 1 — Standard | Tenant 自助 | 在 conf.d 調閾值、三態、`_critical`、路由，不碰 PromQL |
-| Tier 2 — Pre-packaged Scenarios | Domain Expert（DBA） | Rule Pack 裡預先定義的複合場景，租戶只決定啟用與閾值 |
-| Tier 3 — True Custom | Tenant 提出，經 Change Request | 獨立 rule group 的自訂規則，須通過 lint 並帶 `owner` 與 `expiry` |
-
-各層的准入條件與收編流程見 [Custom Rule Governance](../custom-rule-governance.md) §2。租戶不寫 PromQL 也能宣告自己的告警：用 `_custom_alerts` 的 recipe（見 [threshold-exporter 配置參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#自訂告警-_custom_alerts)）。
-
-### Policy-as-Code (v2.1.0)
-
-在 `_defaults.yaml` 中宣告 `_policies` DSL，自動驗證所有 tenant 配置：
+在 `_defaults.yaml` 寫 `_policies`：
 
 ```yaml
 _policies:
@@ -245,77 +173,16 @@ _policies:
     severity: warning
 ```
 
-執行：`da-tools evaluate-policy --config-dir conf.d/ --ci`。運算子寫在 `operator:`，沒寫時預設 `required`；可用的運算子、`when` 條件式與萬用字元目標見 [CLI 參考 evaluate-policy](../cli-reference.md#evaluate-policy)。`severity: warning` 的違規只報告，`--ci` 不會因此失敗。`_routing` 讀的是路由產生器解析後的結果（含 `_routing_defaults`），所以 `require-routing` 只抓得到最後完全沒有路由的租戶。
-
-### Cross-Domain Routing Profiles & Domain Policies (v2.1.0 ADR-104)
-
-當多個租戶共享相同的告警路由配置時，可使用 **Routing Profiles** 避免重複。在 `_routing_profiles.yaml` 中定義命名配置，租戶透過 `_routing_profile` 引用：
-
-```yaml
-# _routing_profiles.yaml
-routing_profiles:
-  team-dba-global:
-    receiver:
-      type: pagerduty
-      service_key: {secret: {key: pagerduty-service-key}}
-    group_by: [alertname, tenant, severity]
-    repeat_interval: 1h
-
-# db-finance.yaml
-tenants:
-  db-finance:
-    _routing_profile: "team-dba-global"   # 引用 profile
-    mysql_connection_usage_percent: "60"
-```
-
-四層合併順序：`_routing_defaults` → `routing_profiles[ref]` → tenant `_routing` → `_routing_enforced`。租戶的 `_routing` 可覆蓋 profile 中的個別欄位。
-
-**Domain Policies** 在路由解析後進行合規驗證。在 `_domain_policy.yaml` 中定義約束條件：
-
-```yaml
-# _domain_policy.yaml
-domain_policies:
-  finance:
-    tenants: [db-finance, db-audit]
-    constraints:
-      forbidden_receiver_types: [slack, webhook]
-      max_repeat_interval: 1h
-```
-
-執行：`da-tools generate-routes --config-dir conf.d/ --validate`（routing profile 引用 + domain policy 約束都會驗；引用不存在的 profile 一律擋；domain policy 違規預設只出 WARN，加 `--strict` 則轉 ERROR 並以非零 exit code 失敗——CI 跑的是 `--validate --strict`，domain policy 違規會擋下 PR）。偵錯工具：`da-tools explain-route --config-dir conf.d/ --tenant <tenant-id>`。
-
-### Cardinality Forecasting (v2.1.0)
-
-主動監控 per-tenant 基數成長趨勢，防止 Cardinality Guard 觸頂截斷：
-
 ```bash
-da-tools cardinality-forecast --prometheus http://localhost:9090 --warn-days 7
+da-tools evaluate-policy --config-dir conf.d --ci
 ```
+
+`severity: warning` 只回報，不會讓 `--ci` 失敗。可用的運算子與條件見 [CLI 參考](../cli-reference.md#evaluate-policy)。
 
 ## 常見問題
 
-**Q: 我可以修改 Rule Pack 中的 PromQL 表達式嗎？**
-A: 不直接修改 Rule Pack YAML（會被下次更新覆蓋）。改用 custom rule 或向 Platform Team 提交 PR。如果表達式有 bug，報告 issue。
+**可以直接改平台附的規則嗎？** 用 PR 改 `rule-packs/`。只改自己部署的那一份，下次更新會被蓋掉。
 
-**Q: 如何新增自訂閾值但保留其他預設值？**
-A: 在 tenant YAML 中覆蓋特定 key：
+**想讓幾個租戶共用一組閾值？** 用 profile，見[平台工程師指南](for-platform-engineers.md#讓多個租戶共用設定)。
 
-```yaml
-tenants:
-  my-tenant:
-    mysql_connection_usage_percent: "70"      # 自訂此項
-    # 其他項目省略，會用平台值（或 _defaults.yaml 的 defaults: 覆寫）
-    # ⚠️ 但沒有平台值的 key 沒有預設可繼承，
-    #    省略＝沒有值＝不產生 series（不是「用預設」）
-```
-
-**Q: 支援排程式閾值嗎？**
-A: 支援，但它是租戶配置的功能，不寫在 Rule Pack 裡。在租戶檔把 key 寫成 `default` 加 `overrides` 的結構，時間窗是 UTC（範例見上方「閾值從哪裡來」）。
-
-**Q: 我想測試新的告警規則，但不想立即發送通知？**
-A: 使用 shadow monitoring。新規則與舊規則並行，用 `da-tools validate` 比對兩邊響的告警，一致之後再切換（見 [影子比對與切換](../shadow-monitoring-sop.md)）。
-
-**Q: 如何在多個資料庫間共享閾值邏輯？**
-A: 兩種做法。只是要讓多個 tenant 共用同一組閾值值，用 profile：在 `_profiles.yaml` 的 `profiles:` 下定義，例如 `mysql-standard: {mysql_connection_usage_percent: "90"}`，再在各租戶寫 `_profile: mysql-standard`；租戶自己寫的 key 優先於 profile（`mysql-standard` 是範例名稱，平台沒有內建這個 profile）。若要共用的是 PromQL 本身，就得另寫一個 Rule Pack，步驟與上方「建立新的 Rule Pack」相同：它要有自己的 ConfigMap、加進 Prometheus 的 Projected Volume（Prometheus 只載入掛進 `/etc/prometheus/rules/` 的檔），閾值 key 也要在 threshold registry 宣告。
-
-> 💡 **互動工具** — 查看所有合法 YAML key 和型別？用 [Schema Explorer](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/schema-explorer.jsx)。測試 PromQL 表達式對應的 Recording Rule？用 [PromQL Tester](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/promql-tester.jsx)。遷移既有規則？用 [Migration Simulator](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/migration-simulator.jsx)。查看平台術語？用 [Glossary](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/glossary.jsx)。在瀏覽器中觀看平台如何處理多租戶配置？[Platform Demo](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/platform-demo.jsx) 展示完整流程。所有工具見 [Interactive Tools Hub](https://vencil.github.io/Dynamic-Alerting-Integrations/)。企業內網環境可用 `da-portal` Docker image 自建：`docker run -p 8080:80 ghcr.io/vencil/da-portal`（[部署說明](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/README.md)）。
+**閾值可以依時段改變嗎？** 可以，由租戶在自己的檔案設定，見[閾值的寫法](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#閾值的寫法)。

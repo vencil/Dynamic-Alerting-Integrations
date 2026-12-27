@@ -1,9 +1,7 @@
-# cache-demo — the "design-concept" tenant (the secondary signal).
-# It carries silent_mode, so TenantSilentWarning (severity=none) fires without a
-# real breach. That alert notifies nobody: it is the inhibit source that mutes
-# this tenant's warnings (see try-local/alertmanager.yml). Severity dedup is
-# observable on db-demo (connections warning+critical).
-# It is also the 2nd tenant the portal Tenant Manager lists.
+# cache-demo — the second tenant in Tenant Manager, in silent mode.
+#
+# TenantSilentWarning (severity=none) fires and notifies nobody: Alertmanager
+# uses it to mute this tenant's warnings (see try-local/alertmanager.yml).
 tenants:
   cache-demo:
     redis_connected_clients: "5000"
