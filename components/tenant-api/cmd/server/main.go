@@ -3,7 +3,7 @@
 // Architecture: ADR-301 — commit-on-write GitOps + oauth2-proxy sidecar auth.
 //
 // Usage: `tenant-api --help` lists every flag with its environment variable;
-// the README's 環境變數 table is the same list.
+// REFERENCE.md is the same list.
 //
 // @title          Tenant API
 // @version        v2.9.25

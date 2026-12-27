@@ -442,7 +442,7 @@ func TestDryRunAndWriteAgreeOnDocumentSize(t *testing.T) {
 //
 // The Go constants are the only copy of the defaults: helm's values.yaml leaves
 // both keys empty (an empty key is not passed, and the binary's default
-// applies), and the two README tables quote the numbers, checked here.
+// applies); REFERENCE.md is generated from the settings table.
 //
 // ⛔ IT FAILS WHEN ITS INPUTS MOVE, IT DOES NOT SKIP. An earlier version skipped
 // when helm's values.yaml could not be read, so an ordinary chart reshuffle
@@ -481,69 +481,6 @@ func TestShippedConfigLiteralsMatchTheCode(t *testing.T) {
 			t.Errorf("helm values tenantApi.server.%s must be the empty string (the binary's default "+
 				"applies), not a copy of the default", key)
 		}
-	}
-	defaultDocBytes := gitops.DefaultMaxTenantDocBytes
-
-	// README — BOTH tables. The limits table quotes KiB, the env-var table quotes
-	// bytes; an earlier version's regexp only matched the latter, so the former
-	// could sit stale 60 lines above with everything green.
-	readmePath := filepath.Join(root, "components", "tenant-api", "README.md")
-	readme, err := os.ReadFile(readmePath)
-	if err != nil {
-		t.Fatalf("cannot read %s (%v) — see above: a guard that skips on a missing "+
-			"input guards nothing", readmePath, err)
-	}
-	for _, tc := range []struct {
-		knob string
-		want int64
-	}{
-		{"TA_MAX_BATCH_BODY_BYTES", DefaultMaxBatchBodyBytes},
-		{"TA_MAX_TENANT_DOC_BYTES", defaultDocBytes},
-	} {
-		assertReadmeDocumentsBytes(t, string(readme), tc.knob, tc.want)
-	}
-}
-
-// assertReadmeDocumentsBytes checks every README line naming knob: each must
-// quote the value either as a byte count or as a KiB figure, and none may quote
-// a different one.
-//
-// ⛔ IT ASSERTS THAT AT LEAST ONE LINE WAS FOUND. A regexp that silently matches
-// nothing is the documentation equivalent of a skip, and that is what let one of
-// the two tables rot.
-func assertReadmeDocumentsBytes(t *testing.T, readme, knob string, want int64) {
-	t.Helper()
-	wantKiB := want / 1024
-	found := 0
-	for _, line := range strings.Split(readme, "\n") {
-		if !strings.Contains(line, knob) {
-			continue
-		}
-		nums := regexp.MustCompile(`\d+`).FindAllString(line, -1)
-		var quoted []string
-		ok := false
-		for _, n := range nums {
-			v, err := strconv.ParseInt(n, 10, 64)
-			if err != nil {
-				continue
-			}
-			// A row may legitimately carry other integers (a KiB figure beside the
-			// byte count). Accept the line if EITHER representation appears.
-			if v == want || (v == wantKiB && strings.Contains(line, "KiB")) {
-				ok = true
-			}
-			quoted = append(quoted, n)
-		}
-		if !ok {
-			t.Errorf("README line documenting %s quotes %v, none of which is the "+
-				"code's default %d (or %d KiB): %s", knob, quoted, want, wantKiB,
-				strings.TrimSpace(line))
-		}
-		found++
-	}
-	if found == 0 {
-		t.Errorf("README documents %s nowhere — either the knob is undocumented or "+
-			"the tables changed shape and this guard is matching nothing", knob)
 	}
 }
 

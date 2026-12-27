@@ -132,7 +132,7 @@ curl -s $H -X PUT localhost:8080/api/v1/tenants/db-a -H "X-DA-Base-Hash: $HASH" 
   --data-binary $'tenants:\n  db-a:\n    mysql_connection_usage_percent: "90"\n'
 ```
 
-> 其他整合面:批次 `POST /api/v1/tenants/batch`(`?async=true` 走 task 池,`/api/v1/tasks/{id}` polling)、聯邦 token 簽發 `POST /api/v1/federation/tokens`。完整端點與權限見 **[README §API 參考](README.md#api-參考)**。
+> 其他整合面:批次 `POST /api/v1/tenants/batch`(`?async=true` 走 task 池,`/api/v1/tasks/{id}` polling)、聯邦 token 簽發 `POST /api/v1/federation/tokens`。完整端點與權限見 **[REFERENCE](REFERENCE.md#http-端點)**。
 
 ---
 
@@ -145,6 +145,6 @@ tenant-api 的旗艦能力是**寫回成 git**:portal 改一個閾值 → tenant
 ## 下一步
 
 - ← **先玩整套**:[`try-local/`](../../try-local/)(portal 改 config → tenant-api commit → exporter 熱重載 → 告警紅燈)
-- 📖 **完整 API / 設定參考**:[`README.md`](README.md)
+- 📖 **完整 API / 設定參考**:[`README.md`](README.md)、[`REFERENCE.md`](REFERENCE.md)
 - → **上 production**:[平台工程師指南 §部署 tenant-api](../../docs/getting-started/for-platform-engineers.md)(oauth2-proxy、PR/MR 寫回、HA)
 - 🧑‍💼 **你是想自助改告警的租戶?** → [租戶指南](../../docs/getting-started/for-tenants.md)(用 portal,免寫 PromQL)

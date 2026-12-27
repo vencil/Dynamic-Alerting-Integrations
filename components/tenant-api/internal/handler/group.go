@@ -594,6 +594,7 @@ func anyMemberWritable(d *Deps, p *rbac.VerifiedPrincipal, members []string) boo
 // removes every member at once.
 //
 // @Summary     Delete a group
+// @Description Deletes the group; its member tenants are not changed. Requires write permission on every member.
 // @Tags        groups
 // @Produce     json
 // @Param       id path string true "Group ID"

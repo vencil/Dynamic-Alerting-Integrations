@@ -4,10 +4,10 @@ tenant_api_up 1
 # HELP tenant_api_uptime_seconds Seconds since tenant-api started.
 # TYPE tenant_api_uptime_seconds gauge
 tenant_api_uptime_seconds 0.0
-# HELP tenant_api_requests_total Total API requests.
+# HELP tenant_api_requests_total API requests served.
 # TYPE tenant_api_requests_total counter
 tenant_api_requests_total 42
-# HELP tenant_api_errors_total Total API errors.
+# HELP tenant_api_errors_total API requests answered with a status of 400 or above.
 # TYPE tenant_api_errors_total counter
 tenant_api_errors_total 7
 # HELP tenant_api_writes_total Write attempts to the config repository by result: one per git commit or PR/MR attempt (a batch counts once). ok = 2xx, conflict = 409, error = server-side failure: 5xx/429, the forge refusing tenant-api's own token (403), a batch committed but not finished cleanly (409 committed: true; its commit is written). Requests refused as invalid or forbidden, and failures after the client went away, are not counted.
@@ -15,10 +15,10 @@ tenant_api_errors_total 7
 tenant_api_writes_total{result="ok"} 3
 tenant_api_writes_total{result="conflict"} 1
 tenant_api_writes_total{result="error"} 2
-# HELP tenant_api_rate_limit_rejections_total Total requests denied by the per-caller rate limiter.
+# HELP tenant_api_rate_limit_rejections_total Requests denied by the per-caller rate limiter; stays 0 when it is off.
 # TYPE tenant_api_rate_limit_rejections_total counter
 tenant_api_rate_limit_rejections_total 0
-# HELP tenant_api_rate_limit_active_callers Number of callers with at least one request inside the rolling window.
+# HELP tenant_api_rate_limit_active_callers Callers with at least one request inside the rolling window; 0 when the rate limiter is off. TenantApiReadHANeeded reads its 7-day average.
 # TYPE tenant_api_rate_limit_active_callers gauge
 tenant_api_rate_limit_active_callers 0
 # HELP tenant_api_federation_orphaned_tokens Live federation token records whose tenant is no longer in conf.d.
@@ -66,7 +66,7 @@ tenant_api_policy_available 0
 # HELP tenant_api_async_task_panics_total Async batch tasks whose work panicked; each was marked failed and the worker went on. Should stay 0 (the tenant-api log has the panic and stack per task id).
 # TYPE tenant_api_async_task_panics_total counter
 tenant_api_async_task_panics_total 0
-# HELP tenant_api_builtin_defaults_info The built-in defaults table this tenant-api was compiled with (#3832): the default-armed thresholds and their platform values its write check and /effective lay under the root _defaults.yaml. Info metric, always 1; digest names the table. The threshold-exporter serves its own as da_config_builtin_defaults_info; the platform rule pack fires BuiltinDefaultsDigestMismatch while it differs from the pack's.
+# HELP tenant_api_builtin_defaults_info The built-in defaults table this tenant-api was compiled with: the default-armed thresholds and their platform values its write check and /effective lay under the root _defaults.yaml. Info metric, always 1; digest names the table. The threshold-exporter serves its own as da_config_builtin_defaults_info; the platform rule pack fires BuiltinDefaultsDigestMismatch while it differs from the pack's.
 # TYPE tenant_api_builtin_defaults_info gauge
 tenant_api_builtin_defaults_info{digest="<digest>"} 1
 # HELP tenant_api_dev_auth_bypass_active 1 if --dev-bypass-auth is enabled (LOCAL DEV ONLY; must be 0 in production).

@@ -129,7 +129,7 @@ tenant-api 會定期找出「租戶已不在 conf.d、東西卻還在」的情�
 2. 檔案壞了 ⇒ 修好檔案，下一輪就恢復。
 3. 真的退租 ⇒ 從步驟 1 補做。
 
-各指標的精確定義見 [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md)。
+各指標的精確定義見 [tenant-api 參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md)。
 
 ## 已退租租戶還在打 gateway
 

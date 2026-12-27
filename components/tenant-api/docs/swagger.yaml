@@ -2410,6 +2410,8 @@ paths:
       - federation
   /api/v1/federation/policy:
     get:
+      description: Returns the metrics tenants may federate, as the platform set them.
+        A tenant's own subset is chosen from this list.
       produces:
       - application/json
       responses:
@@ -2423,6 +2425,10 @@ paths:
     put:
       consumes:
       - application/json
+      description: |-
+        Replaces the whole whitelist (`[]` clears it). Metrics it adds are checked against Prometheus when one is configured:
+        a metric whose series lack the tenant label is always refused; one with no recent samples or a label name that looks
+        like personal data is refused unless force is true and reason is given, which the audit log records.
       parameters:
       - in: body
         name: body
@@ -2660,6 +2666,8 @@ paths:
       - groups
   /api/v1/groups/{id}:
     delete:
+      description: Deletes the group; its member tenants are not changed. Requires
+        write permission on every member.
       parameters:
       - description: Group ID
         in: path
@@ -3842,6 +3850,8 @@ paths:
       - tenants
   /api/v1/tenants/{id}/federation:
     get:
+      description: 'Returns the metrics the tenant federates: its stored subset, less
+        any metric no longer on the platform whitelist. Empty when none was stored.'
       parameters:
       - description: Tenant ID
         in: path
@@ -3873,6 +3883,8 @@ paths:
     put:
       consumes:
       - application/json
+      description: Replaces the whole subset. Every metric must be on the platform
+        whitelist, otherwise nothing is stored (400).
       parameters:
       - description: Tenant ID
         in: path
@@ -3960,6 +3972,8 @@ paths:
     put:
       consumes:
       - application/json
+      description: 'Replaces the selection. The body has the one key fields: a list
+        of fields the platform offers for selection, or null for the platform default.'
       parameters:
       - description: Tenant ID
         in: path
@@ -4640,6 +4654,9 @@ paths:
       - views
   /api/v1/views/{id}:
     delete:
+      description: |-
+        Deletes the view.
+        Requires write on "*" from a rule with no org-scope.
       parameters:
       - description: View ID
         in: path
@@ -4687,6 +4704,9 @@ paths:
       tags:
       - views
     get:
+      description: |-
+        Returns one saved filter view.
+        Requires read on "*" from a rule with no org-scope.
       parameters:
       - description: View ID
         in: path
@@ -4718,6 +4738,9 @@ paths:
     put:
       consumes:
       - application/json
+      description: |-
+        Creates the view, or replaces it whole when the id exists, and records the caller's email as its creator.
+        Requires write on "*" from a rule with no org-scope.
       parameters:
       - description: View ID
         in: path

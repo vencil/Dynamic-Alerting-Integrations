@@ -99,6 +99,7 @@ func GetTenantLogVisibility(d *handler.Deps) http.HandlerFunc {
 // null and silently widen the selection back to every curated field.
 //
 // @Summary     Replace a tenant's log visibility selection
+// @Description Replaces the selection. The body has the one key fields: a list of fields the platform offers for selection, or null for the platform default.
 // @Tags        federation
 // @Produce     json
 // @Param       id   path string           true "Tenant ID"

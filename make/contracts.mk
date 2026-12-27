@@ -1,6 +1,6 @@
-# ============================================================
+# =====================================================
 # make/contracts.mk — committed 契約產物（recipe、tenant-id、am-duration、錯誤碼）與 drift 檢查
-# ============================================================
+# =====================================================
 # 由根 Makefile 依序 include（順序的理由見那裡）。⛔ 不要在這裡加會重建
 # 任何 makefile 的規則（tests/ops/test_lib_makefile.py 的 unsafe_rules）。
 
@@ -52,3 +52,7 @@ error-contract-check: ## 驗證 committed tenant-api-errors.json 與 swagger Err
 .PHONY: exporter-reference
 exporter-reference: ## 從 exporter 的路由、旗標、指標 HELP 重新產生 components/threshold-exporter/REFERENCE.md（同步由 Go 測試檢查）
 	@cd components/threshold-exporter/app && UPDATE_GOLDEN=1 go test -count=1 -run '^TestReferenceDocIsGenerated$$' .
+
+.PHONY: tenant-api-reference
+tenant-api-reference: ## 從 tenant-api 的路由、swagger、設定宣告表、指標 HELP 重新產生 components/tenant-api/REFERENCE.md（同步由 Go 測試檢查）
+	@cd components/tenant-api && UPDATE_GOLDEN=1 go test -count=1 -run '^TestReferenceDocIsGenerated$$' ./cmd/server

@@ -13,8 +13,8 @@ package main
 //   - the variables read without a flag: envSource.envOnly, which refuses a
 //     name the table does not declare;
 //   - the names checkTAEnv accepts (knownTAEnv);
-//   - the parity tests: README.md's environment table (env_readme_parity_test.go),
-//     and the Helm chart test, which reads the Env/Flag pairs of this file
+//   - REFERENCE.md's settings table (reference_doc_test.go), and the Helm chart
+//     test, which reads the Env/Flag pairs of this file
 //     (tests/helm/_render_baseline.py).
 //
 // Code under internal/ reads no TA_* variable: main resolves the values here
@@ -83,15 +83,15 @@ var settings = []setting{
 	{Env: "TA_GIT_DIR", Flag: "git-dir", Type: typeString,
 		Usage: "Git repository root for commit-on-write (defaults to config-dir)"},
 	{Env: "TA_STATE_STORE", Flag: "state-store", Type: typeString,
-		Usage: "Where tenant-api keeps its own records: configmap (Kubernetes) or dir (single host). Required (#2856)."},
+		Usage: "Required. Where tenant-api keeps its own records (groups, saved views, federation settings, the AccountID registry): configmap (Kubernetes) or dir (one host, for development)."},
 	{Env: "TA_STATE_CONFIGMAP", Flag: "state-configmap", Type: typeString, Default: "tenant-api-state",
 		Usage: "Name of the state ConfigMap (--state-store=configmap). The Helm chart pre-creates it."},
 	{Env: "TA_STATE_NAMESPACE", Flag: "state-namespace", Type: typeString,
 		Usage: "Namespace of the state ConfigMap. Empty uses the pod's own namespace."},
 	{Env: "TA_STATE_DIR", Flag: "state-dir", Type: typeString,
-		Usage: "State directory (--state-store=dir). Must be outside --config-dir."},
+		Usage: "State directory (--state-store=dir). Must be outside --config-dir. Another program that edits its files must hold an exclusive flock on the .lock file in it."},
 	{Env: "TA_RBAC_PATH", Flag: "rbac", Type: typeOpenString,
-		Usage: "Path to _rbac.yaml. Without one — or with one that has no rules — every request is denied (ADR-305 §7: no open mode). An empty value is refused (#2491)"},
+		Usage: "Path to _rbac.yaml. Without one — or with one that has no rules — every request is denied (ADR-305 §7: no open mode). An empty value refuses the start"},
 	{Env: "TA_ADDR", Flag: "addr", Type: typeString, Default: ":8080",
 		Usage: "HTTP listen address"},
 	{Env: "", Flag: "reload-interval", Type: typeDuration, Default: "30s", Range: rangePositive,
@@ -99,9 +99,9 @@ var settings = []setting{
 	{Env: "TA_RECIPE_PREVIEW_SOCKET", Flag: "recipe-preview-socket", Type: typeString,
 		Usage: "ADR-305 §5: Unix socket of the recipe-preview container in this pod, which answers would-fire previews (POST /api/v1/tenants/{id}/recipe-preview) after tenant-api has authorized the caller. Empty = that route answers 503 PREVIEW_NOT_CONFIGURED"},
 	{Env: "TA_GENERATOR_SOCKET", Flag: "generator-socket", Type: typeString,
-		Usage: "#2903 (ADR-203 §3): Unix socket of the generator container (`da-tools generator-service`), which judges every content-changing conf.d write before it is committed. Required: tenant-api refuses to start without it"},
+		Usage: "Unix socket of the generator container (`da-tools generator-service`), which judges every content-changing conf.d write before it is committed (ADR-203 §3). Required: tenant-api refuses to start without it. The generator must run as the same uid"},
 	{Env: "TA_DEPLOY_POLICY", Flag: "deploy-policy", Type: typeString,
-		Usage: "#2903 (ADR-203 §4/§5): read-only path of the deployment policy file the generator container judges with (its --policy). tenant-api hashes it to check that the generator judged with the same file. Empty = the generator runs without one (both sides must agree)"},
+		Usage: "Path of the deployment policy file the generator container judges with (its --policy). tenant-api hashes it to check that the generator judged with the same file. Empty = the generator runs without one (both sides must agree)"},
 	{Env: "TA_HUMAN_SOCKET", Flag: "human-socket", Type: typeString,
 		Usage: "ADR-305 §2: path of the pod-internal Unix domain socket the API is served on, behind the same pod's oauth2-proxy. Required: tenant-api refuses to start without it. The TCP --addr listener serves only /health, /ready and /metrics"},
 	{Env: "TA_LOG_LEVEL", Flag: "", Type: typeString, Default: "info",
@@ -113,9 +113,9 @@ var settings = []setting{
 	{Env: "TA_MAX_BODY_BYTES", Flag: "", Type: typeInt, Default: strconv.FormatInt(handler.DefaultMaxBodyBytes, 10), Range: rangePositive,
 		Usage: "Request body cap of the non-batch endpoints (bytes)"},
 	{Env: "TA_MAX_BATCH_BODY_BYTES", Flag: "", Type: typeInt, Default: strconv.FormatInt(handler.DefaultMaxBatchBodyBytes, 10), Range: rangePositive,
-		Usage: "Request body cap of the batch endpoints (bytes)"},
+		Usage: "Request body cap of the two batch endpoints, POST /tenants/batch and POST /groups/{id}/batch (bytes)"},
 	{Env: "TA_MAX_TENANT_DOC_BYTES", Flag: "", Type: typeInt, Default: strconv.FormatInt(gitops.DefaultMaxTenantDocBytes, 10), Range: rangePositive,
-		Usage: "Pre-parse ceiling of one tenant document on the write path (bytes)"},
+		Usage: "Largest tenant file a write may produce (bytes); for a partial write this is the merged file, not the patch"},
 	{Env: "TA_READ_TIMEOUT", Flag: "read-timeout", Type: typeDuration, Default: "15s", Range: rangeNonNegative,
 		Usage: "HTTP server read timeout"},
 	{Env: "TA_WRITE_TIMEOUT", Flag: "write-timeout", Type: typeDuration, Default: "30s", Range: rangeNonNegative,
@@ -125,7 +125,7 @@ var settings = []setting{
 
 	// ── write-back ──
 	{Env: "TA_WRITE_MODE", Flag: "write-mode", Type: typeOpenString, Default: "direct",
-		Usage: "Write-back mode: 'direct' (commit-on-write), 'pr-github' (GitHub PR), 'pr-gitlab' (GitLab MR)"},
+		Usage: "Write-back mode: 'direct' (commit-on-write), 'pr-github' (GitHub PR), 'pr-gitlab' (GitLab MR). Any other value refuses the start"},
 	{Env: "TA_WRITES_NOT_DELIVERED", Flag: "", Type: typeBool, Default: "false",
 		Usage: "Nothing carries this server's writes to threshold-exporter (the Helm chart's direct mode): GET /api/v1/me says so and the portal does not offer changes that would never take effect"},
 	{Env: "TA_WRITE_QUEUE_DEPTH", Flag: "", Type: typeInt, Default: strconv.Itoa(gitops.DefaultWriteQueueDepth), Range: rangeNonNegative, Max: gitops.MaxWriteQueueDepth,
@@ -135,7 +135,7 @@ var settings = []setting{
 	{Env: "TENANT_API_GIT_TIMEOUT", Flag: "", Type: typeDuration, Default: gitops.DefaultGitTimeout.String(), Range: rangePositive,
 		Usage: "Deadline of one git command"},
 	{Env: "TA_GIT_FETCH_TIMEOUT", Flag: "", Type: typeDuration, Default: gitops.DefaultGitFetchTimeout.String(), Range: rangePositive,
-		Usage: "Deadline of the in-lock base fetch before a PR write"},
+		Usage: "Deadline of the fetch of the base branch before a PR write; past it the write answers 503"},
 	{Env: "TA_GITHUB_TOKEN", Flag: "", Type: typeString,
 		Usage: "GitHub token (required for pr-github mode)"},
 	{Env: "TA_GITHUB_REPO", Flag: "github-repo", Type: typeString,
@@ -155,7 +155,7 @@ var settings = []setting{
 
 	// ── federation ──
 	{Env: "TA_FEDERATION_KEY", Flag: "federation-key", Type: typeString,
-		Usage: "Path to the RS256 private key (PEM) for signing federation tokens. Empty disables the federation endpoint."},
+		Usage: "Path to the RS256 private key (PEM) for signing federation tokens. Empty: the token endpoints are not registered."},
 	{Env: "TA_FEDERATION_STORE", Flag: "federation-store", Type: typeString, Default: "tenant-federation-store",
 		Usage: "Name of the ConfigMap holding the federation token record store (ADR-404 §Token). The Helm chart pre-creates it."},
 	{Env: "TA_FEDERATION_NAMESPACE", Flag: "federation-namespace", Type: typeString,
@@ -181,7 +181,7 @@ var settings = []setting{
 
 	// ── local development only (ADR-303) ──
 	{Env: "TA_DEV_BYPASS_AUTH", Flag: "dev-bypass-auth", Type: typeBool, Default: "false",
-		Usage: "LOCAL DEV ONLY: inject a dev identity when no oauth2-proxy header is present (default off; panics if run in Kubernetes)"},
+		Usage: "LOCAL DEV ONLY: give a request on the Unix socket that has no identity, and whose Host is a localhost name, a dev identity. Panics when run in Kubernetes"},
 	{Env: "TA_DEV_BYPASS_EMAIL", Flag: "dev-bypass-email", Type: typeString, Default: "dev@local",
 		Usage: "Identity email injected by --dev-bypass-auth"},
 	{Env: "TA_DEV_BYPASS_GROUPS", Flag: "dev-bypass-groups", Type: typeString, Default: "demo-admins",

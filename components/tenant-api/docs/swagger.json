@@ -207,6 +207,7 @@
         },
         "/api/v1/federation/policy": {
             "get": {
+                "description": "Returns the metrics tenants may federate, as the platform set them. A tenant's own subset is chosen from this list.",
                 "produces": [
                     "application/json"
                 ],
@@ -224,6 +225,7 @@
                 }
             },
             "put": {
+                "description": "Replaces the whole whitelist (`[]` clears it). Metrics it adds are checked against Prometheus when one is configured:\na metric whose series lack the tenant label is always refused; one with no recent samples or a label name that looks\nlike personal data is refused unless force is true and reason is given, which the audit log records.",
                 "consumes": [
                     "application/json"
                 ],
@@ -681,6 +683,7 @@
                 }
             },
             "delete": {
+                "description": "Deletes the group; its member tenants are not changed. Requires write permission on every member.",
                 "produces": [
                     "application/json"
                 ],
@@ -1750,6 +1753,7 @@
         },
         "/api/v1/tenants/{id}/federation": {
             "get": {
+                "description": "Returns the metrics the tenant federates: its stored subset, less any metric no longer on the platform whitelist. Empty when none was stored.",
                 "produces": [
                     "application/json"
                 ],
@@ -1794,6 +1798,7 @@
                 }
             },
             "put": {
+                "description": "Replaces the whole subset. Every metric must be on the platform whitelist, otherwise nothing is stored (400).",
                 "consumes": [
                     "application/json"
                 ],
@@ -1921,6 +1926,7 @@
                 }
             },
             "put": {
+                "description": "Replaces the selection. The body has the one key fields: a list of fields the platform offers for selection, or null for the platform default.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2437,6 +2443,7 @@
         },
         "/api/v1/views/{id}": {
             "get": {
+                "description": "Returns one saved filter view.\nRequires read on \"*\" from a rule with no org-scope.",
                 "produces": [
                     "application/json"
                 ],
@@ -2481,6 +2488,7 @@
                 }
             },
             "put": {
+                "description": "Creates the view, or replaces it whole when the id exists, and records the caller's email as its creator.\nRequires write on \"*\" from a rule with no org-scope.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2563,6 +2571,7 @@
                 }
             },
             "delete": {
+                "description": "Deletes the view.\nRequires write on \"*\" from a rule with no org-scope.",
                 "produces": [
                     "application/json"
                 ],
