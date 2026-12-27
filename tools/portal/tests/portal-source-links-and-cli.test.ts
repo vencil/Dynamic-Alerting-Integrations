@@ -85,7 +85,9 @@ export function commandKeys(entrypointText: string): Set<string> {
   return new Set([...block.matchAll(/^ {4}'([a-z][a-z0-9-]+)':\s*Cmd\(/gm)].map((m) => m[1]));
 }
 
-const CLI_MENTION = /da-tools(?::[^\s'"`\\]+)?[ \t]+([a-z][a-z0-9]*(?:-[a-z0-9]+)*)(?=([ \t]+[-<./a-zA-Z0-9]|\\|$|['"`\n]))?/gm;
+// The tag part takes the characters an image tag (or its placeholder) has, so
+// a tag that ends a clause ("…:v2.9.0，即 …") does not reach into the prose.
+const CLI_MENTION = /da-tools(?::[\w.${}<>-]+)?[ \t]+([a-z][a-z0-9]*(?:-[a-z0-9]+)*)(?=([ \t]+[-<./a-zA-Z0-9]|\\|$|['"`\n]))?/gm;
 
 /** `da-tools <cmd>` mentions naming a command the dispatcher does not have. */
 export function unknownCommands(text: string, commands: Set<string>, file = '<text>'): Hit[] {
@@ -125,6 +127,8 @@ describe('readers see what they claim to read', () => {
     expect(unknownCommands("'or feed da-tools alert-create.'", COMMANDS)).toHaveLength(1);
     expect(unknownCommands('da-tools frobnicate --config-dir conf.d', COMMANDS)).toHaveLength(1);
     expect(unknownCommands('da-tools:v2.9.0 guard defaults-impact --config-dir x', COMMANDS)).toHaveLength(0);
+    expect(unknownCommands('da-tools:${TAG} frobnicate --config-dir x', COMMANDS)).toHaveLength(1);
+    expect(unknownCommands('da-tools:v2.9.0，即這一版的 da-tools', COMMANDS)).toHaveLength(0);
     expect(unknownCommands("this da-tools release's version tag", COMMANDS)).toHaveLength(0);
     expect(unknownCommands('da-tools image', COMMANDS)).toHaveLength(0);
   });

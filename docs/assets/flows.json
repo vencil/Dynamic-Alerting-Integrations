@@ -132,14 +132,6 @@
             "en": "Animated replay of metric scenarios — see alerts fire, dedup, and resolve over time.",
             "zh": "指標情境的動畫重播 — 觀看告警觸發、去重和隨時間解決的過程。"
           }
-        },
-        {
-          "tool": "runbook-viewer",
-          "title": { "en": "Diagnose & Fix", "zh": "診斷與修復" },
-          "hint": {
-            "en": "Interactive runbooks: what the alert means, how to diagnose, fix, and verify resolution.",
-            "zh": "互動 Runbook：告警含義、診斷方法、修復步驟和驗證解決。"
-          }
         }
       ]
     }

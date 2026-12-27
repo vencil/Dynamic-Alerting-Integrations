@@ -460,6 +460,7 @@ JSON_CALLS: dict[str, int] = {
     "_lib_io.py": 1,
     "_lib_parse_cache.py": 1,
     "_lib_parse_tree.py": 5,
+    "dx/_cli_catalog.py": 1,  # a one-line JavaScript literal inside commands.js, not a document
     "dx/_recipe_preview.py": 1,
     "dx/gen_agent_adapters.py": 1,
     "dx/gen_am_duration_json.py": 1,

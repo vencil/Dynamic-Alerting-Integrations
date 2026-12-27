@@ -126,6 +126,10 @@ ALLOWED = {
         (1, "the observed-map (scripts/tools/metric_observed_map.yaml), the repo's own threshold "
             "data read only by Python tools; the rule files and Grafana ConfigMaps this lint also "
             "reads go through da-read / da-crdecode"),
+    ('scripts/tools/dx/_cli_catalog.py', '_capture_in_child'):
+        (1, "JSON, not YAML: what this module's own child process prints"),
+    ('scripts/tools/dx/generate_portal_reference.py', 'load_registry'):
+        (1, "docs/assets/tool-registry.yaml, the repo's own tool catalogue"),
     ('scripts/tools/lint/check_portal_audience_enum.py', '_check_registry'):
         (1, "docs/assets/tool-registry.yaml, the repo's own tool catalogue"),
     ('scripts/tools/lint/check_hub_registry.py', 'main'):

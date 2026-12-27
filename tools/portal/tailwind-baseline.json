@@ -13,7 +13,6 @@
     "tools/portal/src/interactive/tools/config-lint.jsx": 1,
     "tools/portal/src/interactive/tools/health-dashboard.jsx": 1,
     "tools/portal/src/interactive/tools/migration-simulator.jsx": 1,
-    "tools/portal/src/interactive/tools/runbook-viewer.jsx": 1,
     "tools/portal/src/interactive/tools/threshold-heatmap.jsx": 1
   }
 }

@@ -15,7 +15,7 @@
     playground: '✏️', 'config-lint': '✅',
     'template-gallery': '📁', 'threshold-calculator': '🎯',
     'rule-pack-detail': '📖', 'self-service-portal': '⚡',
-    'alert-timeline': '⏱️', 'runbook-viewer': '🔧'
+    'alert-timeline': '⏱️'
   };
   function getProgress(key) {
     try {

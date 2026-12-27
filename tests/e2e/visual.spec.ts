@@ -142,7 +142,7 @@ test.describe('Visual regression baselines @visual', () => {
   // ─── Reference ───
   test('glossary: categorized list', async ({ page }) => {
     await loadPortalTool(page, 'glossary');
-    await page.locator('text=/Rule Pack|Tenant/').first().waitFor({ timeout: 10000 });
+    await page.getByRole('button', { name: /Rule Pack|Tenant/ }).first().waitFor({ timeout: 10000 });
     await expect(page).toHaveScreenshot('glossary-list.png', {
       fullPage: true, maxDiffPixelRatio: 0.02, animations: 'disabled',
     });

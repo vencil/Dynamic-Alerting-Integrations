@@ -9,188 +9,205 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](glossary.md)
 
-This page lists common terms and abbreviations found throughout the Dynamic Alerting platform documentation, sorted alphabetically.
+Terms you will meet in the documentation, in alphabetical order. To search or filter by category, open the [Platform Glossary tool](assets/jsx-loader.html?component=glossary&lang=en).
 
 ---
 
 ## A
 
 **ADR (Architecture Decision Record)**
-:   A standardized document format for recording architectural design decisions, including problem context, options considered, final decision, and rationale. See `docs/adr/`.
+:   A record of one design decision: the problem, the options and why this one was picked. See the [ADR index](adr/README.en.md).
+
+**Alert Rule**
+:   A Prometheus rule that fires when its condition holds. Rule Packs ship them ready-made; your tenant YAML only supplies the thresholds they compare against. Alerts the platform lacks go in `_custom_alerts`.
 
 **Alertmanager**
-:   The alert routing and notification component in the Prometheus ecosystem. This platform uses its `inhibit_rules` for Severity Dedup and a `config-reloader` sidecar (prometheus-operator's prometheus-config-reloader) for automatic configuration reloading.
+:   The Prometheus component that routes, groups and suppresses alert notifications. The platform generates its routes and inhibit rules from tenant config.
 
 **AST Migration Engine**
-:   The core of `migrate_rule.py` — reads legacy rules on Prometheus' own Abstract Syntax Tree (AST), keeps every rule as written and only injects a tenant matcher into each selector (`da-read promql-pin`), adding owner / expiry governance and an expiry companion alert; every alert is migrated, and platform rules reading the same metric are only listed in the report. See [Migration Engine](migration-engine.en.md).
+:   The core of `da-tools migrate`: it carries your existing alert rules over as written, only adding a tenant condition to each query plus an owner and an expiry. It works on Prometheus' own syntax tree (AST), not on text replacement. See [Migration Engine](migration-engine.en.md).
 
 ## B
 
 **Blackbox Exporter**
-:   An external probing tool in the Prometheus ecosystem for HTTP/TCP/ICMP endpoint monitoring. This platform uses it to monitor threshold-exporter's `/health`, `/ready`, and `/metrics` endpoint availability.
+:   A Prometheus tool that probes HTTP, TCP and ICMP endpoints from outside. The platform uses it to check that threshold-exporter's endpoints answer.
 
 **Blast Radius**
-:   The scope a change can affect. `vibe-subagent-review` applies a blast-radius lens to IaC changes (Helm values / templates / Prometheus rules), assessing cross-file coupling such as selectors / RBAC / ConfigMaps.
+:   How far a change reaches. Before editing a platform default, run [`da-tools guard defaults-impact`](cli-reference.en.md#guard) to see which tenants it affects.
 
 **BYO (Bring Your Own)**
-:   Integration mode for environments with existing Prometheus/Alertmanager — integrate this platform without replacing existing infrastructure. See [Connect Your Own Prometheus](integration/byo-prometheus-integration.en.md) and [Connect Your Own Alertmanager](integration/byo-alertmanager-integration.en.md).
+:   Keep the monitoring components you already run. See [Connect Your Own Prometheus](integration/byo-prometheus-integration.en.md) and [Connect Your Own Alertmanager](integration/byo-alertmanager-integration.en.md).
 
 ## C
 
 **Cardinality Guard**
-:   Per-tenant 500-metric upper limit protection. Automatically truncates when exceeded and logs ERROR, preventing a single tenant's misconfiguration from impacting the entire TSDB.
-
-**ConfigMap Reload**
-:   Automatic reload mechanism after Kubernetes ConfigMap changes. threshold-exporter uses SHA-256 hash detection; Alertmanager uses a `config-reloader` sidecar.
+:   How many threshold series one tenant may export: 500 by default, set by `max_metrics_per_tenant` in the root `_defaults.yaml`. Anything over the cap is dropped, an ERROR is logged and the `TenantMetricsOverLimit` alert fires, so one tenant's mistake cannot overload Prometheus.
 
 **Config Drift**
-:   Configuration drift — inconsistency between the running configuration and the Git repository version. `config_diff.py` detects this in CI pipelines.
+:   The running config no longer matches Git. [`da-tools drift-detect`](cli-reference.en.md#drift-detect) compares the config directories of several clusters; [`da-tools config-diff`](cli-reference.en.md#config-diff) lists what differs between two of them.
 
-**Conventional Commits**
-:   A commit message convention (`feat:`, `fix:`, `docs:` prefixes) used with `commitlint` + `release-please` for automated version management and changelog generation.
+**ConfigMap**
+:   The Kubernetes object that holds non-secret configuration. Each Rule Pack is one ConfigMap; tenant configs share `threshold-config` by default, one key per file.
 
 **Custom Rule**
-:   A tenant-authored alert rule (the Custom Rule Pack). Governed by the custom-rule governance flow; see `docs/custom-rule-governance.en.md`.
+:   An alert the platform lacks, defined by the tenant. Start with the fill-in-the-form `_custom_alerts`; when you really need your own PromQL, follow [custom rule governance](custom-rule-governance.en.md).
 
 ## D
 
 **da-tools**
-:   The platform's CLI tool container (`ghcr.io/vencil/da-tools`), packaging all Python tools. Use via `docker pull` — no need to clone the repo or install dependencies. See `docs/cli-reference.en.md`.
+:   The platform's command-line tool: onboarding, validation, migration, diagnosis and threshold tuning. Shipped as the `ghcr.io/vencil/da-tools` image, so you need no clone. See the [CLI Reference](cli-reference.en.md).
 
 **Directory Scanner**
-:   threshold-exporter's `-config-dir` mode that scans all YAML files in the `conf.d/` directory, supporting per-tenant independent file management.
-
-**Dynamic Alerting**
-:   The product name — the Multi-Tenant Dynamic Alerting platform. A config-driven, SHA-256 hot-reload, Directory-Scanner multi-tenant dynamic alerting solution.
+:   How threshold-exporter reads config: it scans the YAML files under `conf.d/`, so each tenant can have its own file.
 
 **Domain Expert**
-:   The persona responsible for defining alert thresholds and rules for a specific database/middleware. One of the three primary user roles alongside Platform Engineer and Tenant; see the role guides.
+:   The person who knows a database or service and decides what to alert on. See the [domain expert guide](getting-started/for-domain-experts.en.md).
 
 **Domain Policies**
-:   The routing-policy set consumed by `generate_alertmanager_routes.py`, defining guardrails such as the webhook domain allowlist. See Routing Profile.
+:   Routing limits the platform sets for a group of tenants, such as a forbidden receiver type. Written in `_domain_policy.yaml` and checked by `da-tools generate-routes`.
 
 **Dual-Perspective Annotation**
-:   `platform_summary` (NOC perspective) + `summary` (Tenant perspective) dual annotations. Combined with `_routing_enforced` so platform and tenant teams see their own alert descriptions.
+:   One alert carries two summaries: `platform_summary` gives the platform on-call the infrastructure context, `summary` tells the tenant what it means for their service.
+
+**Dynamic Alerting**
+:   The name of this platform: multi-tenant alerting where the rules are shared and each tenant sets thresholds in YAML.
+
+**Dynamic Runbook Injection**
+:   A tenant puts `runbook_url`, owner and tier in `_metadata` and alert annotations pick them up, with no rule change. The values come from the `tenant_metadata_info` metric and never become alert labels, so changing them does not turn an alert into a different one.
+
+## E
+
+**Enforced Routing**
+:   An extra notification the platform sets (`_routing_enforced`) and a tenant cannot turn off, so the platform team also receives that tenant's alerts. See [Platform enforced notifications](integration/notification-routing.en.md#platform-enforced-notifications).
 
 ## F
 
 **Federation**
-:   Alerting for several clusters from one central cluster: edge Prometheus servers scrape the metrics; threshold-exporter and the alerting rules run on central. See the [multi-cluster integration guide](integration/federation-integration.en.md).
+:   Several clusters each run Prometheus, and a central one pulls their metrics and evaluates them in one place. See [Federation Integration](integration/federation-integration.en.md).
 
 ## G
 
-**`group_left`**
-:   A PromQL vector matching operator. The platform's core mechanism — uses a single rule with `group_left` to match all tenants' threshold vectors, replacing per-tenant individual rules.
-
 **Grafana Dashboard**
-:   The platform's bundled Grafana dashboards, visualizing the `user_threshold` series and alert states. See `docs/grafana-dashboards.en.md`.
+:   The dashboards that come with the platform, showing thresholds and alert state. See [Grafana Dashboards](grafana-dashboards.en.md).
+
+**`group_left`**
+:   A PromQL matching operator. The platform uses it to pair each tenant's metric with that tenant's own threshold, so one rule serves every tenant.
 
 ## H
 
 **Hot-Reload**
-:   Configuration hot-reload — after ConfigMap changes, threshold-exporter automatically detects SHA-256 hash changes and reloads without Pod restart. Average reload time < 2 seconds.
+:   Config changes need no restart. threshold-exporter checks its config files on a timer and reloads when their SHA-256 hash changes.
 
 ## I
 
 **Inhibit Rule**
-:   Alertmanager's alert suppression rules. This platform uses them for: (1) Severity Dedup (critical inhibits warning), (2) three-state model Silent/Maintenance suppression.
+:   An Alertmanager rule that holds back one alert's notification while another is firing. Used for severity dedup and silent mode.
 
 ## M
 
 **Maintenance Mode**
-:   One of three operational states. When `_state_maintenance` is set, the exporter exposes `user_state_filter{filter="maintenance"} 1` and the rule packs drop that tenant's alerts in PromQL with `unless on(tenant) (…)`: they do not fire, are not recorded in the TSDB, and send no notification. Unlike Silent Mode, where alerts still fire and only notifications are held back. Supports `expires` auto-expiry and `recurring[]` scheduled maintenance windows.
+:   For planned maintenance (`_state_maintenance`): alerts do not fire at all and leave no record. `expires` ends it automatically. To keep the record and hold back only the notifications, use silent mode.
 
 **Migration Toolkit**
-:   The toolset that helps existing Prometheus environments migrate onto this platform (`migrate_rule.py` / `validate_migration.py` / `cutover_tenant.py`, etc.). See `docs/migration-toolkit-installation.md`.
+:   The commands that move existing Prometheus alerts onto the platform: `migrate`, `validate`, `cutover` and others. See [Migration Toolkit Installation](migration-toolkit-installation.en.md).
 
 **Multi-Tenant**
-:   The platform's core trait — a single threshold-exporter serves many logically isolated tenants via `group_left`, each with independent configuration, routing, and maintenance windows.
+:   One platform serves many teams, each with its own thresholds, notification targets and maintenance windows.
 
 ## N
 
 **N:1 Tenant Mapping**
-:   Multiple Kubernetes namespaces mapping to a single logical tenant. Implemented via `scaffold_tenant.py --namespaces` + Prometheus `relabel_configs`.
+:   Counting several Kubernetes namespaces as one tenant. `da-tools scaffold --namespaces` generates the matching Prometheus relabel config.
 
 ## O
 
 **OCI Registry**
-:   Open Container Initiative standard container/Helm chart repository. This platform's Helm charts and Docker images are published to `ghcr.io/vencil/`.
+:   A standard registry for container images and Helm charts. This platform publishes both to `ghcr.io/vencil/`.
 
 **Operator CRD**
-:   Prometheus Operator Custom Resource Definitions. The platform integrates with existing Operator environments by generating `PrometheusRule` and `ServiceMonitor` on demand with `da-tools operator-generate` (the repo commits no generated copy); alert routing does not use `AlertmanagerConfig` — the `generate-routes` output is loaded through the Alertmanager CR's `spec.configSecret`.
+:   The Kubernetes resources Prometheus Operator uses to describe monitoring. `da-tools operator-generate` produces `PrometheusRule` and `ServiceMonitor`; alert routing comes from `da-tools generate-routes` and is loaded through the Alertmanager resource's `spec.configSecret`.
 
 ## P
 
 **Platform Engineer**
-:   The persona responsible for deploying and operating the platform infrastructure and routing. One of the three primary user roles alongside Domain Expert and Tenant; see the role guides.
-
-**Profile Builder**
-:   A retired customer-import Go library (2026-11-22, [#4228](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4228)) that clustered similar alert rules and proposed `_defaults.yaml` and tenant-override candidates (the rule in force today: [ADR-201 §12](adr/201-conf-d-defaults-are-inherited-level-by-level.en.md)). It was never wired to a CLI. To import customer rules, use the per-tenant [`migrate`](cli-reference.en.md#migrate).
+:   The person who deploys and runs the platform for every tenant. See the [platform engineer guide](getting-started/for-platform-engineers.en.md).
 
 **Projected Volume**
-:   A Kubernetes Volume type that mounts multiple ConfigMaps into a single directory. This platform uses it to mount every Rule Pack ConfigMap into Prometheus's rules directory, each set to `optional: true` except the required liveness, operational and platform packs.
+:   A Kubernetes volume that mounts several ConfigMaps into one directory. With the plain-manifest deployment this is how Rule Packs reach Prometheus; with Prometheus Operator they are `PrometheusRule` resources instead.
 
 **Prometheus Operator**
-:   The CNCF Kubernetes operator that manages Prometheus / Alertmanager via CRDs. The platform can integrate with an existing Operator environment (see Operator CRD).
+:   A component that manages Prometheus and Alertmanager through Kubernetes resources. If you already run it, see [Prometheus Operator Integration](integration/prometheus-operator-integration.en.md).
 
 ## R
 
-**Recording Rule**
-:   Prometheus pre-computation rules that store complex query results as new time series. Extensively used in this platform's Rule Packs, e.g., `tenant:mysql_connection_usage:percent`.
+**Receiver**
+:   Where alert notifications go. Supported types: webhook, email, slack, teams, rocketchat, pagerduty. Each tenant sets its own in `_routing.receiver`.
 
-**Rule Pack**
-:   Predefined bundles of Prometheus recording rules + alert rules: MariaDB/MySQL, PostgreSQL, Redis, MongoDB, Elasticsearch, Oracle, DB2, ClickHouse, Kafka, RabbitMQ, JVM, Nginx, Kubernetes, Exporter Liveness, Operational, Platform.
+**Recording Rule**
+:   A query result Prometheus computes ahead and stores, so alerts evaluate faster. Rule Packs include them; you never write one.
+
+**Recurring Maintenance**
+:   Maintenance mode that switches on by itself every week, set in `_state_maintenance.recurring[]`: weekdays plus a UTC `HH:MM-HH:MM` window. A window crossing midnight belongs to the day it starts on.
+
+**Routing**
+:   Decides which alert goes to whom. Each tenant sets its own receiver and grouping in `_routing`. See [Notification Routing](integration/notification-routing.en.md).
 
 **Routing Profile**
-:   A profile defining how alerts route to receivers, consumed by `generate_alertmanager_routes.py`, paired with the Domain Policies webhook-domain guardrails.
+:   One routing setup shared by several tenants; a tenant refers to it by name instead of repeating it.
+
+**Rule Pack**
+:   A ready-made set of monitoring and alert rules for one technology, such as MariaDB or Redis. Enable the ones you need; no PromQL required. The full list is in [Rule Packs](rule-packs/README.md).
 
 **Runbook**
-:   Alert remediation handbook. Injected via `_metadata` as `runbook_url`, automatically attached to alerts when triggered.
+:   The steps for investigating and fixing an alert. What each alert means and what to do is in the [Alert Reference](rule-packs/ALERT-REFERENCE.en.md); link your own runbook into notifications with `_metadata.runbook_url`.
 
 ## S
 
 **Scaffold**
-:   `scaffold_tenant.py` / `da-tools scaffold` — interactively or via CLI generates new tenant YAML configuration templates.
+:   [`da-tools scaffold`](cli-reference.en.md#scaffold): asks a few questions and writes a new tenant's config file.
 
 **Sentinel Alert**
-:   Sentinel alert pattern. Driven by tenant config (e.g., `_silent_mode`), the exporter produces a flag metric (e.g., `user_silent_mode{target_severity="warning"} 1`), a corresponding sentinel recording rule triggers an alert, and Alertmanager inhibit rules suppress target alerts. This is the core mechanism for the three-state model.
+:   An internal on/off alert: it keeps firing while a tenant is in silent mode, and Alertmanager's inhibit rules use it to hold back that tenant's notifications. It does not mean a service is in trouble, and it notifies no one.
 
-**Severity Dedup (Severity Deduplication)**
-:   When critical and warning alerts coexist for the same metric, Alertmanager `inhibit_rules` (not PromQL) suppress warnings, ensuring TSDB retains complete data.
+**Severity Dedup**
+:   While a critical alert fires, the warning for the same problem sends no notification; both stay on record. On by default; set `_severity_dedup` to `"disable"` to turn it off.
 
 **Shadow Monitoring**
-:   Running old and new rules simultaneously during migration to compare metric values. `validate_migration.py` detects auto-convergence, then `cutover_tenant.py` performs one-click cutover.
+:   Running the old and new rules side by side during a migration, comparing which alerts fire, and switching only once they agree. See [Shadow Monitoring](shadow-monitoring-sop.en.md).
 
 **Silent Mode**
-:   One of three operational states. When `_silent_mode` is set, alerts continue to be evaluated but notifications are suppressed. Used during known issues to avoid alert fatigue. Supports `expires` auto-expiry.
+:   For a known problem you are working on (`_silent_mode`): alerts still fire and are recorded, but send no notification. `expires` ends it automatically.
 
 ## T
 
 **Tenant**
-:   The platform's core concept — a logically independent monitoring subject (typically corresponding to a Kubernetes namespace or application team). Each tenant has independent threshold configurations, routing rules, and maintenance windows.
-
-**Tenant Manager**
-:   da-portal's Live Tenant Manager view (one of the two try-local Mode 0 stars) — edit tenant configuration in the browser and Save, triggering a real git commit through tenant-api.
+:   One independently monitored unit on the platform, usually a team or a namespace, with its own thresholds, notification targets and maintenance windows. See the [tenant guide](getting-started/for-tenants.en.md).
 
 **Tenant API**
-:   The platform's tenant configuration write API component (`tenant-api`). Provides tenant CRUD, GitOps write-back, and forge PR integration.
+:   The service that writes tenant config (`tenant-api`). Changes made through it are committed to Git or opened as a PR for review. See the [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md).
 
-**threshold-exporter**
-:   The platform's core component. Reads tenant YAML configurations and converts them to Prometheus metrics (`user_threshold` series). Supports HA deployment (×2), port 8080.
+**Tenant Manager**
+:   The browser page for viewing and changing tenant config; on save, Tenant API writes the change back to Git.
 
 **Three-State Config Logic**
-:   The three **config-layer** values: Custom Value / Omitted (→ falls back to the `defaults:` value in `_defaults.yaml`, or else the platform's value built into the readers) / Disable (`"disable"` → no output). ⚠️ **Three states only apply to keys that have a platform default**: a key with no platform value (built into the readers, valued off) has nothing to inherit, so omitting it means no value and no output — only "set it" or "leave it silent". See [Config-Driven Design](design/config-driven.en.md) §2.1. ⚠️ A **distinct concept** from "Three-State Operational Model" below — don't conflate them under the bare word "three-state".
+:   Three ways to write a threshold: **a number** uses your value; **leaving it out** uses the platform default; **`"disable"`** turns that alert off. For an item with no platform default, leaving it out means no alert. Not the same thing as the Three-State Operational Model. See [Config-Driven Design](design/config-driven.en.md) §2.1.
 
 **Three-State Operational Model**
-:   The three **operational-layer** states: Normal / Silent / Maintenance. Silent holds back notifications via Sentinel Alert + Alertmanager Inhibit; Maintenance drops alerts in PromQL with `unless`. Both support `expires` auto-expiry. See [Config-Driven Design](design/config-driven.en.md) §2.7.
+:   The three states a tenant can be in: normal, silent (alerts fire, no notification) and maintenance (alerts do not fire). See [Config-Driven Design](design/config-driven.en.md) §2.7.
+
+**Threshold**
+:   The number that triggers an alert, such as 80 connections. Each tenant sets its own as a `key: value` line in YAML.
+
+**threshold-exporter**
+:   The platform's core component: it reads tenant YAML and turns it into threshold metrics Prometheus can query (`user_threshold`).
 
 **TSDB (Time Series Database)**
-:   Prometheus's time series database. This platform's Severity Dedup design ensures TSDB always retains complete data (critical + warning); deduplication occurs only at the notification layer.
+:   The time series database where Prometheus keeps metrics and the record of alerts.
 
 ## W
 
 **Webhook Domain Allowlist**
-:   Security guardrail in `generate_alertmanager_routes.py`. The `--policy` parameter uses fnmatch to validate webhook URL domains; empty list = no restrictions.
+:   Limits tenant webhooks to approved domains. Passed with `da-tools generate-routes --config-dir conf.d --policy <file>`; an empty list means no limit.
 
 ---
 
@@ -225,7 +242,7 @@ This page lists common terms and abbreviations found throughout the Dynamic Aler
 
 | Resource | Purpose |
 |----------|---------|
-| [Architecture & Design] | Core architecture and design details |
-| [CLI Reference] | Complete da-tools command reference |
-| [API Reference] | threshold-exporter API endpoints |
+| [Architecture & Design](./architecture-and-design.en.md) | Core architecture and design details |
+| [CLI Reference](./cli-reference.en.md) | Complete da-tools command reference |
+| [API Reference](./api/README.en.md) | threshold-exporter API endpoints |
 | [Alert Reference](rule-packs/ALERT-REFERENCE.en.md) | Alert meanings quick reference |

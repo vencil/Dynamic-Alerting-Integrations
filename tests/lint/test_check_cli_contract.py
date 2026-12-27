@@ -2038,10 +2038,6 @@ class TestPortalCarrier:
         assert _open(r.findings) == [("V1", "widget", "--nope")]
         assert r.findings[0].line == 7
 
-    def test_a_preview_prompt_is_judged(self, tmp_path):
-        r = _scan(tmp_path, portal=[_pc("widget", "$ da-tools widget --nope", kind="preview")])
-        assert _open(r.findings) == [("V1", "widget", "--nope")]
-
     def test_a_missing_playground_is_fatal_not_silent(self, tmp_path):
         r = mod.scan(parsers=PARSERS, command_map=COMMAND_MAP, docs=[],
                      reference_docs=(_reference(tmp_path),), injected=INJECTED,
@@ -2118,16 +2114,17 @@ class TestPortalCarrier:
             assert {"bare", "docker"} <= kinds, (k, kinds)
         src = (_PLAYGROUND / "commands.js").read_text(encoding="utf-8").splitlines()
         for r in rows:
-            assert r.line >= 1 and f"'{r.key}'" in src[r.line - 1] or r.kind == "preview"
+            assert r.line >= 1 and f"'{r.key}'" in src[r.line - 1]
         assert any(r.kind == "docker" and "ghcr.io/vencil/da-tools:" in r.cmd for r in rows)
 
     @_needs_node
-    def test_every_offered_flag_and_preview_reaches_the_judge(self, tmp_path):
+    def test_every_offered_flag_reaches_the_judge(self, tmp_path):
         """⛔ A clean catalog cannot tell a driver that judges every flag from one
         that judges some: both report nothing. Measured: a driver that left the
-        checkboxes unticked, or dropped the preview line, stayed green on every
-        other test. So list the catalog independently of the gate's driver and
-        require each offered flag in the bare line and each preview as a row."""
+        checkboxes unticked stayed green on every other test. So list the
+        catalog independently of the gate's driver and require each offered
+        flag in one of the command's bare lines (flags the tool takes only one
+        of are on separate lines)."""
         stripped = mod._JS_FRONTMATTER.sub(
             lambda m: "\n" * m.group(0).count("\n"),
             (_PLAYGROUND / "commands.js").read_text(encoding="utf-8"), count=1)
@@ -2138,21 +2135,21 @@ class TestPortalCarrier:
              "globalThis.window = {};\n"
              f"const {{ COMMANDS }} = await import({json.dumps(module.as_uri())});\n"
              "process.stdout.write(JSON.stringify(Object.fromEntries("
-             "Object.entries(COMMANDS).map(([k, c]) => [k, {flags: c.flags.map(f => f.name),"
-             " preview: (c.preview || '').split('\\n')[0]}]))));"],
+             "Object.entries(COMMANDS).map(([k, c]) => [k, c.flags.map(f => f.name)]))));"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         assert listing.returncode == 0, listing.stderr
         catalog = json.loads(listing.stdout)
         rows, _ = mod.portal_commands(_PLAYGROUND)
-        bare = {r.key: r.cmd.split() for r in rows if r.kind == "bare"}
-        previews = {r.key: r.cmd for r in rows if r.kind == "preview"}
+        bare: dict[str, list[list[str]]] = {}
+        for r in rows:
+            if r.kind == "bare":
+                bare.setdefault(r.key, []).append(r.cmd.split())
         assert set(bare) == set(catalog)
-        for key, spec in catalog.items():
-            missing = [f for f in spec["flags"] if f not in bare[key]]
+        for key, flags in catalog.items():
+            missing = [f for f in flags if not any(f in line for line in bare[key])]
             assert not missing, f"{key}: flags never judged {missing}"
-            if spec["preview"]:
-                assert previews.get(key) == spec["preview"], key
-        assert any(spec["preview"] for spec in catalog.values())
+        # The exclusive groups are what the separate lines are for.
+        assert any(len(lines) > 1 for lines in bare.values())
 
 
 @pytest.fixture(scope="module")
