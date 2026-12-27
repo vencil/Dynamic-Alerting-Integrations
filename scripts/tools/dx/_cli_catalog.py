@@ -125,9 +125,9 @@ def describe_tables(parser: argparse.ArgumentParser, sub: str = "") -> list:
             "nargs": action.nargs if isinstance(action.nargs, str) else None,
             "help": text,
             "required": bool(action.required and action.option_strings),
-            "default": (None if default is None or default == [] or default is False
+            "default": (default if isinstance(default, bool)
+                        else None if default is None or default == []
                         or default == argparse.SUPPRESS
-                        else True if default is True
                         else ",".join(map(str, default)) if isinstance(default, (list, tuple))
                         else str(default)),
         }

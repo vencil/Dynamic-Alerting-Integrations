@@ -177,6 +177,20 @@ class TestArgsBlock:
         with pytest.raises(gen.DocShapeError, match="'7d'.*'30d'"):
             gen.render_args_block("x", describe_tables(p), lang)
 
+    @pytest.mark.parametrize("default, said, ok", [
+        (True, "true", True), (True, "True", True), (False, "false", True),
+        (True, "false", False), (False, "true", False)])
+    def test_a_switch_default_is_checked_against_the_help(self, default, said, ok):
+        p = argparse.ArgumentParser()
+        p.add_argument("--strict", action=argparse.BooleanOptionalAction, default=default,
+                       help=f"Strict (default: {said})")
+        if ok:
+            assert f"| Strict | `{said.lower()}` |" in gen.render_args_block(
+                "x", describe_tables(p), "en")
+        else:
+            with pytest.raises(gen.DocShapeError, match="x --no-strict"):
+                gen.render_args_block("x", describe_tables(p), "en")
+
     def test_a_default_only_the_help_knows_fills_the_default_cell(self):
         p = argparse.ArgumentParser()
         p.add_argument("--prometheus", metavar="URL", help="URL（預設：$PROMETHEUS_URL）")

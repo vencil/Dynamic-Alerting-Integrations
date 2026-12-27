@@ -323,6 +323,8 @@ def _split_help(row: dict, where: str, lang: str) -> tuple:
         said = (m.group(1) or m.group(2)).strip()
         text = (text[:m.start()] + text[m.end():]).strip()
         actual = row["default"]
+        if isinstance(actual, bool):
+            actual, said = str(actual).lower(), said.lower()
         if actual is not None and said != actual:
             raise DocShapeError(
                 f"{where}（{lang}）：--help 說預設是 {said!r}，parser 的預設值是 {actual!r}")
@@ -335,7 +337,7 @@ def _split_help(row: dict, where: str, lang: str) -> tuple:
     elif row["default"] is True:
         default = words["always"]
     else:
-        default = words["none"] if row["default"] is None else _plain_default(row["default"])
+        default = words["none"] if row["default"] in (None, False) else _plain_default(row["default"])
     return _markdown(text), default
 
 
