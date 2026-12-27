@@ -15,6 +15,10 @@
 
 ## 怎麼執行
 
+版號請填 [Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases) 上的；原始碼裡 `-dev` 結尾的是佔位值，映像庫沒有。
+
+⚠️ 目前請填 v2.9.0；v2.9.1 沒有發布映像。 <!-- image-caveat: v2.9.0 -->
+
 讀檔案的命令，把 conf.d 掛進容器：
 
 ```bash

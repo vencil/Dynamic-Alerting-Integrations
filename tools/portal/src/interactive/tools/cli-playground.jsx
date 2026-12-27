@@ -8,6 +8,7 @@ import React, { useState } from 'react';
 import { Copy } from 'lucide-react';
 import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
 import { EmptyState } from './_common/components/EmptyState.jsx';
+import { DevVersionNote } from './_common/components/DevVersionNote.jsx';
 import { REPO_BASE } from './_common/data/repo-links.js';
 
 import { COMMANDS, NETWORK_MODES } from './cli-playground/commands.js';
@@ -185,6 +186,7 @@ export default function CLIPlayground() {
                   <Copy size={16} aria-hidden="true" />
                 </button>
               </div>
+              <DevVersionNote text={builtCommand} />
               <p role="status" className="mt-2 text-xs text-[color:var(--da-color-muted)]">
                 {copied ? t('已複製', 'Copied') : missing ? t('填完必填欄位（*）就能複製。', 'Fill in the required fields (*) to copy.') : ''}
               </p>
