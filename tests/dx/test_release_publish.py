@@ -233,6 +233,32 @@ def test_no_trivy_on_path_is_rc_2(env, monkeypatch, capsys):
     assert rc == 2 and cmds.calls == [] and "trivy is not available" in out.err
 
 
+@pytest.mark.parametrize("blocked", ["directory", "digest"])
+def test_an_out_that_cannot_be_written_is_rc_2_one_line(env, monkeypatch, capsys, blocked):
+    reg, digest, cmds = _publishable()
+    _use(monkeypatch, reg, cmds)
+    if blocked == "directory":
+        env.write_text("a file", encoding="utf-8")
+    else:
+        (env / IMAGE).mkdir(parents=True)
+    rc = rp.main(["scan", "--image", IMAGE, "--digest", digest, "--out", str(env)])
+    err = capsys.readouterr().err.strip().splitlines()
+    assert rc == 2 and len(err) == 1 and "--out" in err[0], err
+
+
+def test_a_chart_that_cannot_be_written_is_rc_2_one_line(monkeypatch, tmp_path, capsys):
+    from _lib_output import OutputWriteError
+
+    def refused(items):
+        raise OutputWriteError(items[0][0], OSError(30, "Read-only file system"))
+    monkeypatch.setattr(rp, "write_repo_artifacts", refused)
+    for name in rp.IMAGES:
+        (tmp_path / name).write_text("sha256:" + "a" * 64 + "\n", encoding="utf-8")
+    rc = rp.main(["pin-charts", "--digests", str(tmp_path)])
+    err = capsys.readouterr().err.strip().splitlines()
+    assert rc == 2 and len(err) == 1 and "Chart.yaml" in err[0]
+
+
 def test_a_trivy_other_than_the_pinned_one_scans_nothing(env, monkeypatch, capsys):
     reg, digest, cmds = _publishable(version="0.69.3")
     rc, out = _scan_run(monkeypatch, capsys, reg, digest, cmds, env)

@@ -86,7 +86,7 @@ from _lib_exitcodes import (  # noqa: E402
     encode_json,
 )
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_compat import try_utf8_stdout, workflow_command  # noqa: E402
 from _github_repo import GITHUB_REPO  # noqa: E402
 from _lib_i18n import i18n_text  # noqa: E402
 import _lib_engine  # noqa: E402
@@ -608,7 +608,7 @@ def _publish_release(version: str, revision: str, notes: Path, files: List[Path]
     shown = _json(_run(["gh", "api", f"repos/{GITHUB_REPO}/releases/tags/{tag}"], timeout=120),
                   "gh api releases/tags")
     if not (isinstance(shown, dict) and shown.get("immutable") is True):
-        print(f"::warning::Release {tag} is not immutable: turn on Settings → General → "
+        workflow_command("warning", f"Release {tag} is not immutable: turn on Settings → General → "
               "Releases → immutable releases")
 
 
@@ -663,7 +663,7 @@ def publish(version: str, revision: str, directory: Path, timeout: float) -> str
                 _tag_image(name, "latest", digests[name])
         _publish_release(version, revision, notes, [*assets, manifest, sums, bundle], move_latest)
     for ref in not_public(version, timeout):
-        print(f"::warning::{ref} is not readable without a login: make its package public "
+        workflow_command("warning", f"{ref} is not readable without a login: make its package public "
               "(a new GHCR package starts private)")
     return f"released v{version} from {revision}"
 
@@ -700,10 +700,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         else:
             message = publish(args.version, args.revision, args.dir, args.timeout)
     except Violation as exc:
-        print(f"::error::{exc}", file=sys.stderr)
+        workflow_command("error", exc, file=sys.stderr)
         return EXIT_VIOLATION
     except (CallerError, registry.NoAnswer, OSError) as exc:
-        print(f"::error::{exc}", file=sys.stderr)
+        workflow_command("error", exc, file=sys.stderr)
         return EXIT_CALLER_ERROR
     print(message)
     return EXIT_OK

@@ -39,7 +39,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 import _lib_exitcodes  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, ToolArgumentParser)
-from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_compat import try_utf8_stdout, workflow_command  # noqa: E402
 from _lib_i18n import i18n_text  # noqa: E402
 from _lib_output import exit_on_output_write_error, write_operator_output  # noqa: E402
 from _lib_yaml_strict import strict_safe_load  # noqa: E402
@@ -151,20 +151,20 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
     sha, ref = os.environ.get("GITHUB_SHA", ""), os.environ.get("GITHUB_REF", "")
     if not sha:
-        print("::error::$GITHUB_SHA is not set", file=sys.stderr)
+        workflow_command("error", "$GITHUB_SHA is not set", file=sys.stderr)
         return EXIT_CALLER_ERROR
     if ref != rp.RELEASE_REF:
-        print(f"::error::a release runs on {rp.RELEASE_REF}, not {ref!r}", file=sys.stderr)
+        workflow_command("error", f"a release runs on {rp.RELEASE_REF}, not {ref!r}", file=sys.stderr)
         return EXIT_VIOLATION
     try:
         problems = environment_problems() + head_problems(sha) + check_problems(sha) + caveat_problems(REPO_ROOT)
         for problem in problems:
-            print(f"::{'warning' if args.rehearsal else 'error'}::{problem}")
+            workflow_command("warning" if args.rehearsal else "error", problem)
         if problems and not args.rehearsal:
             return EXIT_VIOLATION
         version = next_version(datetime.datetime.now(datetime.timezone.utc).date(), args.timeout)
     except (rp.CallerError, rp.registry.NoAnswer, OSError) as exc:
-        print(f"::error::{exc}", file=sys.stderr)
+        workflow_command("error", exc, file=sys.stderr)
         return EXIT_CALLER_ERROR
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
