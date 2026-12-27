@@ -1,19 +1,12 @@
-# RBAC for the try-local demo (group → tenants → permissions).
+# Who may do what in the demo (group → tenants → permissions).
 #
-# There is no login here: tenant-api's local-dev auth bypass hands it an
-# identity whose groups come from TA_DEV_BYPASS_GROUPS in
-# try-local/docker-compose.yaml (ADR-305 §3). Group names match by exact
-# string: a group with no rule here (a typo in either file) sees no tenant
-# at all. Every group listed there also needs to be a platform admin —
-# tenants:["*"] (the literal "*"), admin, and no org-scope / environments /
-# domains — or the platform-level views (groups, tenant labels) are refused.
+# There is no login: tenant-api takes the demo identity's groups from
+# TA_DEV_BYPASS_GROUPS in try-local/docker-compose.yaml. The names must match
+# exactly; a group with no rule here sees no tenant.
 #
-# tests/ops/test_trylocal_rbac_bypass_groups.py holds the two files together;
-# rename a group in one and that test names the other.
-#
-# The wildcard also makes GET /api/v1/tenants list BOTH seed tenants, which is
-# what the portal Tenant Manager renders. (Note: /api/v1/me therefore reports
-# accessible_tenants:["*"] — see try-local/README.md.)
+# Keep tenants ["*"] and admin, with no org-scope, environments or domains:
+# the platform-level views (groups, tenant labels) need a platform admin.
+# Guard: tests/ops/test_trylocal_rbac_bypass_groups.py
 groups:
   - name: demo-admins
     tenants: ["*"]

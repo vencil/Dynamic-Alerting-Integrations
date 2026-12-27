@@ -358,11 +358,11 @@ extra_javascript:
 nav:
   - 首頁: index.md
   - 快速入門:
-    - Platform Engineers: getting-started/for-platform-engineers.md
-    - Domain Experts: getting-started/for-domain-experts.md
-    - Tenants: getting-started/for-tenants.md
-    - 決策者評估指南: getting-started/for-decision-makers.md
-    - 部署決策矩陣: getting-started/decision-matrix.md
+    - 租戶: getting-started/for-tenants.md
+    - 平台工程師: getting-started/for-platform-engineers.md
+    - 領域專家（DBA）: getting-started/for-domain-experts.md
+    - 決策者: getting-started/for-decision-makers.md
+    - 選擇部署方式: getting-started/decision-matrix.md
   - 核心架構:
     - 架構與設計: architecture-and-design.md
     - 性能基準: benchmarks.md
