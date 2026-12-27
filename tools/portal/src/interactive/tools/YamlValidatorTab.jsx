@@ -16,9 +16,9 @@ import {
 import { parseTenantYaml } from './_common/validation/yaml-parser.js';
 import { generateSampleYaml, validateConfig } from './_common/sim/alert-engine.js';
 import { MetricAutocomplete, RulePackSelector } from './portal-shared.jsx';
+import { REPO_BASE } from './_common/data/repo-links.js';
 
 const t = window.__t || ((zh, en) => en);
-const REPO_BASE = "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main";
 
 /**
  * Insert a metric line into the user's YAML, with its measured counter-example

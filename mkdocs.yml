@@ -442,12 +442,11 @@ nav:
     - 通知路由與收件者: integration/notification-routing.md
     - 平台自己的告警: integration/alerting-plane-self-liveness.md
     - VictoriaMetrics 整合: integration/victoriametrics-integration.md
-    - Federation: integration/federation-integration.md
-    - Tenant Federation: integration/tenant-federation.md
+    - 多個叢集: integration/federation-integration.md
+    - 租戶取回指標與日誌: integration/tenant-federation.md
     - GitOps 部署: integration/gitops-deployment.md
     - 部署容量規劃: integration/deployment-sizing.md
     - Prometheus Operator 整合: integration/prometheus-operator-integration.md
-    - Tenant Log Query: integration/tenant-log-query.md
     - GitLab CE SSO: integration/gitlab-ce-sso.md
     - VCS 整合 (GitHub / GitLab): vcs-integration-guide.md  # trufflehog:ignore — Gitlab detector 誤判 nav 標題
   - 遷移:

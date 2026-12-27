@@ -13,7 +13,7 @@ lang: en
 >
 > Related docs: [Architecture](../architecture-and-design.md) · [Benchmarks](../architecture-and-design.md) · [GitOps deployment](../integration/gitops-deployment.md) · [Rule Packs](../rule-packs/README.md) · [Prometheus Operator Integration](../integration/prometheus-operator-integration.en.md) · [Deployment Decision Matrix](decision-matrix.md)
 
-> 💡 **Recommended first step: run the whole stack locally.** [`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md) is a one-command docker compose (no K8s) — see the threshold-exporter → Prometheus → real-alert chain in ~1 minute before planning your K8s deployment.
+> 💡 **Recommended first step: run the whole stack locally.** [`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md) starts with docker compose (no K8s; the first run builds the images) — see the threshold-exporter → Prometheus → real-alert chain about 3 minutes after the build, before planning your K8s deployment.
 
 ## Your Onboarding Path
 

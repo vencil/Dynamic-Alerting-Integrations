@@ -17,6 +17,7 @@ purpose: |
 
 import React, { useId, useState } from 'react';
 import { addBlockedReason, versionKey, versionProblem } from '../utils/threshold-rows.js';
+import { REPO_BASE } from '../../_common/data/repo-links.js';
 
 const t = window.__t || ((zh, en) => en);
 
@@ -26,7 +27,6 @@ const warn = 'text-xs text-[color:var(--da-color-warning-text)]';
 
 const LINE = { muted, warn };
 
-const REPO_BASE = 'https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main';
 const GUIDE = { zh: 'docs/scenarios/version-aware-thresholds.md', en: 'docs/scenarios/version-aware-thresholds.en.md' };
 
 const BLOCKED = {

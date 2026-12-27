@@ -929,7 +929,9 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/lint_html_doc_links.py --ci
         language: python
         pass_filenames: false
-        files: ^(docs/.*\.html|tools/portal/src/pages/.*\.js|scripts/tools/_lib_portal_pages\.py)$
+        # Any file under docs/ or rule-packs/, and any Markdown: deleting a
+        # link's target breaks the link.
+        files: ^((docs|rule-packs)/.*|.*\.md|mkdocs\.yml|tools/portal/src/.*\.jsx?|scripts/tools/(_lib_portal_pages|lint/lint_html_doc_links)\.py)$
 
       - id: head-blob-hygiene
         name: HEAD blob hygiene (NUL bytes / truncated structured files)

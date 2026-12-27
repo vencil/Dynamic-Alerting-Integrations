@@ -22,9 +22,6 @@ tools:
       next, with your progress kept
     zh: 選角色與目標，取得接下來該開的一到三個工具或文件，並記下進度
   journey_phase: deploy
-  appears_in:
-  - docs/getting-started/for-tenants.md
-  - docs/getting-started/for-platform-engineers.md
 - key: playground
   title:
     en: Tenant YAML Syntax Checker
@@ -46,8 +43,6 @@ tools:
   desc:
     en: Check YAML syntax & structure
     zh: 檢查 YAML 語法與結構
-  appears_in:
-  - docs/getting-started/for-tenants.md
   journey_phase: configure
 - key: rule-pack-selector
   title:
@@ -70,9 +65,6 @@ tools:
   desc:
     en: Pick your Rule Packs
     zh: 選擇你的 Rule Pack
-  appears_in:
-  - docs/getting-started/for-platform-engineers.md
-  - docs/getting-started/for-tenants.md
   journey_phase: deploy
 - key: cli-playground
   title:
@@ -94,7 +86,6 @@ tools:
   desc:
     en: Build da-tools commands
     zh: 建構 da-tools 指令
-  appears_in: []
   journey_phase: troubleshoot
 - key: rule-pack-detail
   title:
@@ -115,8 +106,6 @@ tools:
   desc:
     en: Rule pack sizes, linked to the alert reference
     zh: Rule Pack 規模，連到告警參考
-  appears_in:
-  - docs/getting-started/for-domain-experts.md
   journey_phase: configure
 - key: threshold-calculator
   title:
@@ -139,9 +128,6 @@ tools:
   desc:
     en: Compute thresholds from percentiles
     zh: 從百分位計算閾值
-  appears_in:
-  - docs/getting-started/for-domain-experts.md
-  - docs/getting-started/for-tenants.md
   journey_phase: configure
 - key: template-gallery
   title:
@@ -164,7 +150,6 @@ tools:
   desc:
     en: Templates for every Rule Pack, with scenario and quick-start modes
     zh: 每個 Rule Pack 都有模板，含場景模板與快速入門
-  appears_in: []
   journey_phase: configure
 - key: routing-trace
   title:
@@ -191,9 +176,6 @@ tools:
       child routes / trace result); first-match-wins, equality matchers
     zh: 4 步 Alertmanager 路由樹模擬器（樣本告警 / 預設路由 / 子路由 / 追蹤結果）；first-match-wins，
       equality matchers only
-  appears_in:
-  - docs/design/config-driven.md
-  - docs/scenarios/alert-routing-split.md
   journey_phase: configure
 - key: simulate-preview
   title:
@@ -221,7 +203,6 @@ tools:
       — proxy that path to threshold-exporter yourself to use it
     zh: 經 POST /api/v1/tenants/simulate 預覽合併後的 tenant 配置（effective_config + merged_hash）；exporter 載入時會拒收的內容回 400 並點名該檔；出貨部署回「此部署不提供」，需自行把該路徑代理到
       threshold-exporter 才能使用
-  appears_in: []
   journey_phase: configure
 - key: alert-builder
   title:
@@ -249,7 +230,6 @@ tools:
       copy snippet into rule-packs/ or feed da-tools alert-create
     zh: 4 步 PrometheusRule 建構（identity / expression / severity / review YAML）；產出 snippet
       可貼進 rule-packs/ 或餵 da-tools alert-create
-  appears_in: []
   journey_phase: configure
 - key: recipe-builder
   title:
@@ -277,7 +257,6 @@ tools:
       metric discovery, plain-English summary); emits the _custom_alerts YAML
     zh: 免 PromQL 表單授權租戶自訂告警 recipe（live 指標發現、白話摘要）；
       產出 _custom_alerts YAML 片段
-  appears_in: []
   journey_phase: configure
 - key: cicd-setup-wizard
   title:
@@ -304,8 +283,6 @@ tools:
     en: Interactive 4-step wizard to generate da-tools init command and CI/CD pipeline
       configs
     zh: 互動式四步精靈，產生 da-tools init 命令和 CI/CD 管線配置
-  appears_in:
-  - docs/integration/gitops-deployment.md
   journey_phase: deploy
 - key: notification-previewer
   title:
@@ -332,7 +309,6 @@ tools:
   desc:
     en: Preview alert notifications for Slack, Email, PagerDuty, Teams, Webhook
     zh: 預覽 Slack、Email、PagerDuty、Teams、Webhook 的告警通知
-  appears_in: []
   journey_phase: configure
 - key: migration-simulator
   title:
@@ -354,8 +330,6 @@ tools:
   desc:
     en: PromQL to YAML preview
     zh: PromQL 轉 YAML 預覽
-  appears_in:
-  - docs/getting-started/for-domain-experts.md
   journey_phase: troubleshoot
 - key: config-diff
   title:
@@ -377,9 +351,6 @@ tools:
   desc:
     en: Compare YAML configs
     zh: 比較 YAML 配置
-  appears_in:
-  - docs/getting-started/for-platform-engineers.md
-  - docs/scenarios/alert-routing-split.md
   journey_phase: configure
 - key: glossary
   title:
@@ -403,8 +374,6 @@ tools:
   desc:
     en: Platform terminology
     zh: 平台術語
-  appears_in:
-  - docs/getting-started/for-domain-experts.md
   journey_phase: reference
 - key: health-dashboard
   title:
@@ -427,7 +396,6 @@ tools:
   desc:
     en: Simulated health, per tenant and platform-wide (components, Rule Packs, reloads)
     zh: 模擬健康狀態：單一租戶，或整個平台（元件、Rule Pack、重載）
-  appears_in:
   journey_phase: monitor
 - key: rule-pack-matrix
   title:
@@ -450,8 +418,6 @@ tools:
   desc:
     en: Compare every Rule Pack side by side
     zh: 並排比較所有 Rule Pack
-  appears_in:
-  - docs/getting-started/for-domain-experts.md
   journey_phase: deploy
 - key: alert-timeline
   title:
@@ -474,7 +440,6 @@ tools:
   desc:
     en: Animated alert replay
     zh: 動畫告警重播
-  appears_in: []
   journey_phase: troubleshoot
 - key: alert-noise-analyzer
   title:
@@ -501,7 +466,6 @@ tools:
   desc:
     en: Analyze alert noise and find optimization opportunities
     zh: 分析告警噪音，找出優化機會
-  appears_in: []
   journey_phase: monitor
 - key: schema-explorer
   title:
@@ -524,8 +488,6 @@ tools:
   desc:
     en: Browse tenant-file YAML keys
     zh: 瀏覽租戶檔 YAML 鍵
-  appears_in:
-  - docs/getting-started/for-domain-experts.md
   journey_phase: configure
 - key: capacity-planner
   title:
@@ -547,9 +509,6 @@ tools:
   desc:
     en: Estimate resources
     zh: 估算資源
-  appears_in:
-  - docs/architecture-and-design.md
-  - docs/getting-started/for-platform-engineers.md
   journey_phase: deploy
 - key: runbook-viewer
   title:
@@ -572,7 +531,6 @@ tools:
   desc:
     en: Diagnose → Fix → Verify
     zh: 診斷 → 修復 → 驗證
-  appears_in: []
   journey_phase: troubleshoot
 - key: dependency-graph
   title:
@@ -595,9 +553,6 @@ tools:
   desc:
     en: Rule Pack dependencies
     zh: Rule Pack 依賴關係
-  appears_in:
-  - docs/architecture-and-design.md
-  - docs/getting-started/for-platform-engineers.md
   journey_phase: deploy
 - key: config-lint
   title:
@@ -620,9 +575,6 @@ tools:
   desc:
     en: Best-practice validation
     zh: 最佳實踐驗證
-  appears_in:
-  - docs/getting-started/for-platform-engineers.md
-  - docs/scenarios/alert-routing-split.md
   journey_phase: configure
 - key: promql-tester
   title:
@@ -645,9 +597,6 @@ tools:
   desc:
     en: Test queries & find rules
     zh: 測試查詢並找到規則
-  appears_in:
-  - docs/architecture-and-design.md
-  - docs/getting-started/for-domain-experts.md
   journey_phase: troubleshoot
 - key: platform-demo
   title:
@@ -669,10 +618,6 @@ tools:
   desc:
     en: Interactive platform workflow walkthrough (real da-tools commands, recorded output, no cluster)
     zh: 互動式平台工作流導覽（真實 da-tools 指令、預錄輸出、無需叢集）
-  appears_in:
-  - docs/getting-started/for-domain-experts.md
-  - docs/getting-started/for-platform-engineers.md
-  - docs/getting-started/for-tenants.md
   journey_phase: monitor
 - key: self-service-portal
   title:
@@ -700,8 +645,6 @@ tools:
   desc:
     en: Validate configs, multi-metric alert preview, routing trace with inhibit rules
     zh: 驗證配置、多指標告警預覽、路由追蹤含 inhibit 規則
-  appears_in:
-  - docs/getting-started/for-tenants.md
   journey_phase: configure
 - key: multi-tenant-comparison
   title:
@@ -728,7 +671,6 @@ tools:
   desc:
     en: Compare thresholds across tenants, detect outliers
     zh: 跨租戶閾值比較，偵測離群值
-  appears_in: []
   journey_phase: monitor
 - key: tenant-manager
   title:
@@ -759,8 +701,6 @@ tools:
     en: See every tenant, change its alert thresholds, manage groups and batch
       operations
     zh: 查看所有租戶、修改告警閾值、管理群組與批次操作
-  appears_in:
-  - docs/getting-started/for-tenants.md
   journey_phase: configure
 - key: access-report-dryrun
   title:
@@ -785,7 +725,6 @@ tools:
   desc:
     en: What-if diff of a candidate _rbac.yaml's access report for one tenant (audit-only)
     zh: 對單一租戶試算候選 _rbac.yaml 的存取報告差異（僅稽核）
-  appears_in: []
   journey_phase: configure
 - key: deployment-wizard
   title:
@@ -811,7 +750,6 @@ tools:
     en: Generate Helm values for Tier 1/2 deployment
     zh: 產生 Tier 1/2 部署 Helm values
   journey_phase: deploy
-  appears_in: []
 - key: rbac-setup-wizard
   title:
     en: RBAC Setup Wizard
@@ -838,7 +776,6 @@ tools:
     en: Configure role-based access control
     zh: 設置角色型存取控制
   journey_phase: deploy
-  appears_in: []
 - key: operator-setup-wizard
   title:
     en: Operator Setup Wizard
@@ -865,7 +802,6 @@ tools:
     en: Interactive wizard for Prometheus Operator integration setup
     zh: Prometheus Operator 整合設定互動精靈
   journey_phase: deploy
-  appears_in: []
 - key: release-notes-generator
   title:
     en: Release Notes Generator
@@ -891,7 +827,6 @@ tools:
     en: Automate release notes from commits
     zh: 自動從提交產生發布說明
   journey_phase: internal
-  appears_in: []
 - key: threshold-heatmap
   title:
     en: Threshold Heatmap
@@ -919,7 +854,6 @@ tools:
     en: Visualize threshold distribution across metrics
     zh: 視覺化指標中的閾值分佈
   journey_phase: monitor
-  appears_in: []
 # Hub 卡片的圖示：每個工具的 icon: 必須是這裡的鍵（check_hub_registry.py
 # 擋未知值），配色在 docs/interactive/index.html 的 .card-icon.<鍵>。
 icons:

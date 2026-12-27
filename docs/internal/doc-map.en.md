@@ -88,15 +88,14 @@ lang: en
 | `docs/integration/byo-alertmanager-integration.md` (.en.md) | Platform Engineers, SREs | Connect Your Own Alertmanager |
 | `docs/integration/byo-prometheus-integration.md` (.en.md) | Platform Engineers, SREs | Connect Your Own Prometheus |
 | `docs/integration/deployment-sizing.md` (.en.md) | Platform Engineers, SREs, DevOps | Deployment Sizing Guide |
-| `docs/integration/federation-integration.md` (.en.md) | Platform Engineers | Federation Integration Guide |
+| `docs/integration/federation-integration.md` (.en.md) | Platform Engineers | Several Clusters: Manage Alerts Centrally |
 | `docs/integration/gitlab-ce-sso.md` (.en.md) | Platform Engineers, SREs | GitLab CE SSO Integration Guide |
 | `docs/integration/gitops-deployment.md` (.en.md) | Platform Engineers, DevOps | Manage configuration in Git and deploy it automatically |
 | `docs/integration/infrastructure-and-endpoint-alerts.md` (.en.md) | Platform Engineers, SREs | Disk and Endpoint Alerts |
 | `docs/integration/notification-routing.md` (.en.md) | Platform Engineers, SREs, Tenants | Notification Routing and Receivers |
 | `docs/integration/prometheus-operator-integration.md` (.en.md) | Platform Engineers | Prometheus Operator Integration |
 | `docs/integration/README.md` (.en.md) | Platform Engineers, SREs, DevOps | Integration Guides — Choose by your existing monitoring stack |
-| `docs/integration/tenant-federation.md` | Platform Engineers, SREs | Tenant Federation Integration Guide |
-| `docs/integration/tenant-log-query.md` | Platform Engineers, SREs | Tenant Log Query Integration Guide |
+| `docs/integration/tenant-federation.md` (.en.md) | Tenants, SREs | Tenants: Read Back Your Own Metrics and Logs |
 | `docs/integration/victoriametrics-integration.md` (.en.md) | Platform Engineers, SREs, vm-operators | VictoriaMetrics Integration Guide |
 | `docs/interactive-tools.md` (.en.md) | All | Interactive Tools |
 | `docs/migration-engine.md` (.en.md) | Platform Engineers, DevOps | Migration Engine |

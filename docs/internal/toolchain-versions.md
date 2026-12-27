@@ -101,7 +101,7 @@ Renovate 每週跑一次（設定在 `renovate.json`，每條規則的理由寫�
 | kind、kind-node-image | 一起升：kind 版本決定能選哪些 node image。每個 `kind create cluster` 都要帶 `--image "${KIND_NODE_IMAGE}"` |
 | victoriametrics | 有兩個 tarball 與一個映像 digest，`toolchain-fixup` 不會算，照檔頭手動改 |
 | opa | 手動改版號，再跑 `make toolchain-fixup TOOLS=opa` |
-| prometheus-floor（`toolchain/prometheus-floor.env`） | 不是我們出貨的版本，是客戶自帶 Prometheus 時能載入 rule pack 的最舊版本。改它要同步 `byo-prometheus-integration` 與 `federation-integration` 中英版的「Prometheus ≥ X.Y」 |
+| prometheus-floor（`toolchain/prometheus-floor.env`） | 不是我們出貨的版本，是客戶自帶 Prometheus 時能載入 rule pack 的最舊版本。改它要同步 `byo-prometheus-integration` 與 `prometheus-operator-integration` 中英版的「Prometheus ≥ X.Y」 |
 
 **守衛**：`tests/shared/test_toolchain_single_source.py` 不准 `toolchain/` 以外的檔寫 pin 的 checksum 或字面版號，並比對 `_lib_toolchain.MIRRORS` 列的副本（devcontainer feature 選項、actionlint 的 pre-commit `rev` 這類讀不了檔的地方）。
 

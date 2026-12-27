@@ -975,7 +975,7 @@ tools:
 - key: tool
   file: tools/portal/src/main.jsx
   shell: plain-@s
-  appears_in: [docs/x.md, '@a']
+  unpublished: [docs/x.md, '@a']
   title: {en: 'Tool @t', zh: '工具'}
   desc:
     en: >-
@@ -1025,7 +1025,7 @@ def test_a_codename_in_a_published_registry_field_is_caught(tmp_path, monkeypatc
 
 @pytest.mark.parametrize("mark", ["@c", "@s", "@a"])
 def test_what_the_build_does_not_publish_is_not_read(tmp_path, monkeypatch, capsys, mark):
-    """A comment, ``shell:`` and ``appears_in:`` never leave the build: a
+    """A comment, ``shell:`` and an unknown field never leave the build: a
     codename there is not a leak (nor is the ``file:`` path)."""
     _require_bundler()
     _use_fixture(monkeypatch, _portal_fixture(tmp_path, registry=_reg(mark)))

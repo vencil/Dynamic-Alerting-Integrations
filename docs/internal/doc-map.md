@@ -88,15 +88,14 @@ lang: zh
 | `docs/integration/byo-alertmanager-integration.md` (.en.md) | Platform Engineers, SREs | 接上你自己的 Alertmanager |
 | `docs/integration/byo-prometheus-integration.md` (.en.md) | Platform Engineers, SREs | 接上你自己的 Prometheus |
 | `docs/integration/deployment-sizing.md` (.en.md) | Platform Engineers, SREs, DevOps | 部署容量規劃指南 |
-| `docs/integration/federation-integration.md` (.en.md) | Platform Engineers | Federation Integration Guide |
+| `docs/integration/federation-integration.md` (.en.md) | Platform Engineers | 多個叢集：集中管理告警 |
 | `docs/integration/gitlab-ce-sso.md` (.en.md) | Platform Engineers, SREs | GitLab CE SSO 整合指南 |
 | `docs/integration/gitops-deployment.md` (.en.md) | Platform Engineers, DevOps | 用 Git 管理設定並自動部署 |
 | `docs/integration/infrastructure-and-endpoint-alerts.md` (.en.md) | Platform Engineers, SREs | 磁碟與端點告警 |
 | `docs/integration/notification-routing.md` (.en.md) | Platform Engineers, SREs, Tenants | 通知路由與收件者 |
 | `docs/integration/prometheus-operator-integration.md` (.en.md) | Platform Engineers | Prometheus Operator 整合 |
 | `docs/integration/README.md` (.en.md) | Platform Engineers, SREs, DevOps | 整合指南導覽 — 依你現有的監控架構選讀 |
-| `docs/integration/tenant-federation.md` | Platform Engineers, SREs | Tenant Federation Integration Guide |
-| `docs/integration/tenant-log-query.md` | Platform Engineers, SREs | Tenant Log Query Integration Guide |
+| `docs/integration/tenant-federation.md` (.en.md) | Tenants, SREs | 租戶取回自己的指標與日誌 |
 | `docs/integration/victoriametrics-integration.md` (.en.md) | Platform Engineers, SREs, vm-operators | VictoriaMetrics 整合指南 |
 | `docs/interactive-tools.md` (.en.md) | All | 互動式工具 |
 | `docs/migration-engine.md` (.en.md) | Platform Engineers, DevOps | 遷移引擎 |

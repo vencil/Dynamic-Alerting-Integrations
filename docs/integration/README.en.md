@@ -21,7 +21,7 @@ Connect the platform to the environment you already have. Pick the row that matc
 | You run Prometheus and Alertmanager yourself | [Connect your own Prometheus](byo-prometheus-integration.en.md), then [Connect your own Alertmanager](byo-alertmanager-integration.en.md) |
 | You use the Prometheus Operator (kube-prometheus-stack) | [Prometheus Operator integration](prometheus-operator-integration.en.md) |
 | You use VictoriaMetrics | [VictoriaMetrics integration](victoriametrics-integration.en.md) |
-| You have several clusters | [Federation](federation-integration.en.md) |
+| You have several clusters | [Several clusters: manage alerts centrally](federation-integration.en.md) |
 
 ## Deploy and operate
 
@@ -39,8 +39,7 @@ Connect the platform to the environment you already have. Pick the row that matc
 
 | What you want to do | Read |
 |---|---|
-| Let a tenant pull its own metrics into its own Prometheus | [Tenant federation](tenant-federation.md) (Chinese only) |
-| Let a tenant query the platform's records about it (not its application logs) | [Tenant log query](tenant-log-query.md) (Chinese only) |
+| Let a tenant pull its own metrics into its own Prometheus, or query the access records the platform keeps about it | [Tenants: read back your own metrics and logs](tenant-federation.en.md) |
 | Turn edits made in the UI into pull or merge requests, applied after review | [VCS integration](../vcs-integration-guide.md) (Chinese only) |
 | Sign in with self-hosted GitLab | [GitLab CE SSO](gitlab-ce-sso.en.md) |
 
