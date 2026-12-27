@@ -165,7 +165,7 @@ tenants:
     redis_replication_lag: "30"
 ```
 
-⚠️ 已發布的 chart 2.9.0 還不認得 `thresholdConfig.configMaps`，會忽略清單（見 [GitOps 部署](../integration/gitops-deployment.md#從舊版-chart-搬到切片) 的 ⛔），v2.9.0 的 da-tools 映像也沒有 `confd-split`：這套步驟隨下一版 exporter／chart 發布。
+⚠️ 已發布的 chart 2.9.0 還不認得 `thresholdConfig.configMaps`，會忽略清單（見 [GitOps 部署](../integration/gitops-deployment.md#從舊版-chart-搬到切片) 的 ⛔），v2.9.0 的 da-tools 映像也沒有 `confd-split`：這套步驟隨下一版 exporter／chart 發布。 <!-- image-caveat: v2.9.0 -->
 
 ```bash
 # --out-dir 不能放在 conf.d 裡面
@@ -669,7 +669,7 @@ fi
 以 `docker run` 執行時，暫存目錄要掛進容器，輸出檔才寫得到它。兩次都用 `--output-configmap`（不帶 `--base-config`，組在內建 base 上）：新版不帶模式旗標是結束碼 2，而這個模式新舊兩版都有，比的是同一種輸出。
 
 - **新版拒收這棵樹**：`generate-routes` 以非 0 結束、不寫輸出檔，沒有東西可比。範例讓 job 在這裡失敗，原因要回頭看檢查一（新版 da-guard 的結束碼與它點名的檔）。目前版本就拒收時，`set -e` 讓 job 在第一條指令失敗。
-- **沒有輸出檔**：樹上沒有租戶時，目前版本（v2.9.0）以 0 結束、不寫輸出檔，新版則照樣寫出合併結果（只有內建 base 與平台路由）。只有一版有輸出視為有差異，訊息說明是哪一版沒有——拿這兩版比對這種樹時，這是預期中的結果。
+- **沒有輸出檔**：樹上沒有租戶時，目前版本（v2.9.0）以 0 結束、不寫輸出檔，新版則照樣寫出合併結果（只有內建 base 與平台路由）。只有一版有輸出視為有差異，訊息說明是哪一版沒有——拿這兩版比對這種樹時，這是預期中的結果。 <!-- image-caveat: v2.9.0 -->
 - **有差異**：範例只以 `diff -q` 判斷有沒有差異，並讓 job 失敗，不把完整差異印進 CI 日誌，因為輸出含租戶 `_routing.receiver` 的 webhook URL（例如 Slack 的 `api_url`），印出來就等於把它們寫進日誌。要看完整差異，請在本機或有權限控管的環境，以兩版映像跑同樣兩條 `generate-routes` 後再 `diff -u`。輸出檔同樣含這些 URL，不要上傳成公開的 CI artifact。
 
 比對看得到渲染結果哪裡變了，但不會指出是哪一項讀法改變造成的；要歸因，回頭看那一處的原文（例如 `send_resolved: yes` 在新版是字串、會被拒收，要寫成 `true`）。
