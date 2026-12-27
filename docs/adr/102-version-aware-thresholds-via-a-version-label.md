@@ -170,5 +170,5 @@ cAdvisor（kubelet 內建的容器指標來源）的 CPU 指標不帶版本。ku
 - [ADR-201: `_defaults.yaml` 繼承](201-conf-d-defaults-are-inherited-level-by-level.md) — 閾值的目錄樹繼承
 - [ADR-105: 自訂告警引擎](105-custom-alert-engine.md) — 自訂告警的閾值也走 `user_threshold`，但不帶 `version`
 - [ADR-205: 沒有讀取端讀的鍵](205-keys-no-reader-reads-are-judged-by-measurement.md) — `unread` 的判定
-- [版本感知閾值使用攻略](../scenarios/version-aware-thresholds.md) — 宣告、自查與 kube-state-metrics 的修復步驟
+- [依版本設不同的閾值](../integration/version-aware-thresholds.md) — 宣告、自查與 kube-state-metrics 的修復步驟
 - [#423](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/423) — 功能追蹤

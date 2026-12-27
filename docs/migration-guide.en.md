@@ -11,7 +11,7 @@ lang: en
 
 For platform engineers who already have Prometheus alerts and want to bring them to this platform. This page helps you pick a route; the steps of each route are on their own pages.
 
-No old alerts to bring over, just a new tenant to take on: go straight to [tenant lifecycle](scenarios/tenant-lifecycle.en.md).
+No old alerts to bring over, just a new tenant to take on: go straight to [tenant lifecycle](integration/tenant-lifecycle.en.md).
 
 ## Pick a route
 

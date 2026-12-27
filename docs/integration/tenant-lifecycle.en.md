@@ -47,7 +47,7 @@ da-tools threshold-recommend --tenant db-product-01 --config-dir conf.d/ --prome
 da-tools validate-config --config-dir conf.d/
 ```
 
-When it passes, open a PR, merge and deploy as usual. See the [GitOps deployment guide](../integration/gitops-deployment.en.md) for how conf.d reaches the cluster.
+When it passes, open a PR, merge and deploy as usual. See the [GitOps deployment guide](gitops-deployment.en.md) for how conf.d reaches the cluster.
 
 **4. Confirm it works**
 

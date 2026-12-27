@@ -18,6 +18,7 @@ lang: zh
 | 某些告警送到別處 | [分流](#分流特定告警) |
 | 改通知內容 | [訊息模板](#訊息模板) |
 | NOC 也收到租戶的告警 | [平台強制通知](#平台強制通知) |
+| NOC 與租戶看到不同的說明 | [讓 NOC 看到不同的說明](#讓-noc-看到不同的說明) |
 | 租戶跑在多個叢集 | [多叢集](#一個租戶跑在多個叢集) |
 
 ## 最小範例
@@ -204,8 +205,6 @@ _routing:
 - 先比對 `overrides` 再比對 `routes`，各自由上往下，**第一個符合的生效**，不會再送到預設收件者。比較特定的寫前面。
 - 沒寫的時間與分組沿用租戶 `_routing` 的值。
 
-想讓 NOC 與租戶對同一條告警看到不同的說明，見[同一告警、不同語義](../scenarios/alert-routing-split.md)。
-
 ## 訊息模板
 
 Slack 與 Teams 的 `title`、`text`，以及 Email 的 `text`、`html`，可以用 [Alertmanager 的模板語法](https://prometheus.io/docs/alerting/latest/notifications/)：
@@ -266,6 +265,26 @@ _routing_enforced:
 ```
 
 它會為**每一個**租戶產生一條路由，包含沒有設定 `_routing` 的。請同時寫 `match: ['alert_source="tenant"']`，否則有幾條平台告警也會進到租戶通道。
+
+### 讓 NOC 看到不同的說明
+
+規則包的多數告警帶兩份摘要：`summary` 寫給租戶，`platform_summary` 寫給平台值班，多半附上租戶的等級（`_metadata` 的 `tier`）。強制通知的收件者改讀後者，租戶那邊不用改：
+
+```yaml
+  receiver:
+    type: slack
+    api_url: {secret: {shared: noc-slack, key: url}}
+    channel: "#noc-alerts"
+    title: '{{ .Status | toUpper }}: {{ .CommonLabels.alertname }}'
+    text: |-
+      {{ range .Alerts -}}
+      {{ with .Labels.da_cluster }}[{{ . }}] {{ end }}{{ .Status | toUpper }} {{ .Labels.severity }}: {{ or .Annotations.platform_summary_zh .Annotations.platform_summary .Annotations.summary_zh .Annotations.summary }}
+      {{ end }}
+```
+
+- 有些告警沒有 `platform_summary`（例如 `MariaDBDown`），所以用 `or` 依序取第一個有值的。
+- 收件者是 webhook 時不用設定，兩份摘要都在送出的 JSON 裡。
+- 這些文字寫在規則包裡，要換措辭就用自己的規則，見[自訂規則治理](../custom-rule-governance.md)。
 
 ## 一個租戶跑在多個叢集
 

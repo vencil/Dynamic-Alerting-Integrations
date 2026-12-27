@@ -25,7 +25,7 @@ lang: zh
 | 你是 | 評估 | 導入 | 日常使用 |
 |---|---|---|---|
 | **決策者** | [一頁評估指南](docs/getting-started/for-decision-makers.md) | [選遷移路線](docs/migration-guide.md) | [治理與安全](docs/governance-security.md) |
-| **平台工程師** | [部署方式怎麼選](docs/getting-started/decision-matrix.md)、[容量與效能實測](docs/benchmarks.md) | [上手指南](docs/getting-started/for-platform-engineers.md)、[接上現有監控](docs/integration/README.md) | [故障排查](docs/troubleshooting.md)、[租戶上線到下架](docs/scenarios/tenant-lifecycle.md) |
+| **平台工程師** | [部署方式怎麼選](docs/getting-started/decision-matrix.md)、[容量與效能實測](docs/benchmarks.md) | [上手指南](docs/getting-started/for-platform-engineers.md)、[接上現有監控](docs/integration/README.md) | [故障排查](docs/troubleshooting.md)、[租戶上線到下架](docs/integration/tenant-lifecycle.md) |
 | **領域專家**（DBA、SRE） | [已涵蓋的技術](rule-packs/README.md)、[全部告警](rule-packs/ALERT-REFERENCE.md) | [上手指南](docs/getting-started/for-domain-experts.md) | [客製規則的治理](docs/custom-rule-governance.md) |
 | **租戶** | [一個閾值如何變成通知](docs/adr/threshold-journey.md) | [上手指南](docs/getting-started/for-tenants.md) | [調閾值、設通知、開維護模式](docs/getting-started/for-tenants.md#常見操作) |
 

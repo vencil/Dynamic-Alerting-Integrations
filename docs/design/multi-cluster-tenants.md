@@ -112,7 +112,7 @@ redis_up{job="tenant-exporters", tenant="db-a", da_cluster="edge-b"}            
 「設了自訂 recipe 的磁碟告警卻沒有對應資料」（`CustomRecipeDiskInert`）以（租戶、叢集）為單位，「設了依版本區分的閾值卻沒有版本資料」（`VersionAwareThresholdInert`）以叢集為單位，兩者都不需要宣告叢集。各自在什麼情況下響、什麼情況下不響、怎麼修：
 
 - `CustomRecipeDiskInert`：[磁碟與端點告警](../integration/infrastructure-and-endpoint-alerts.md#收到-customrecipediskinert-時)。租戶沒有 Pod 在跑的叢集不告警。
-- `VersionAwareThresholdInert`：[版本感知閾值](../scenarios/version-aware-thresholds.md#for-platform-operators-ksm-allowlist-remediation)。它只看容器 CPU 的版本閾值；只設了 memory 版本閾值的租戶不在這條告警的範圍內。
+- `VersionAwareThresholdInert`：[版本感知閾值](../integration/version-aware-thresholds.md#for-platform-operators-ksm-allowlist-remediation)。它只看容器 CPU 的版本閾值；只設了 memory 版本閾值的租戶不在這條告警的範圍內。
 
 ### 誤報與漏報
 
