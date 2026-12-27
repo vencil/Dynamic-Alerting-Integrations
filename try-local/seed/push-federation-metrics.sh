@@ -16,10 +16,12 @@
 # trial users see the SHAPE of a healthy security posture without needing K8s +
 # VictoriaLogs.
 #
-# The 6 metrics + healthy resting values (calm-green): see the table in
-# try-local/README.md「第二幕」. All are platform-global with ZERO labels, so the
-# SOT dashboard (k8s/03-monitoring/federation-revocation-dashboard.json, mounted
-# read-only) queries them by name only. Pushed to job=demo-seed so the series is
+# It pushes every metric the dashboard reads, at its healthy value: a panel
+# without data can show red ("Evidence channel" did).
+# Guard: tests/ops/test_trylocal_demo_metrics.py
+# All are platform-global with ZERO labels, so the SOT dashboard
+# (k8s/03-monitoring/federation-revocation-dashboard.json, mounted read-only)
+# queries them by name only. Pushed to job=demo-seed so the series is
 # obviously synthetic in Prometheus (honor_labels keeps that job label).
 #
 # EARNED-RED CHAOS via a MODE FLAG (Falco event-generator pattern: the USER
@@ -135,6 +137,21 @@ federation_revocation_reconcile_errors_total ${_stale_errors}
 # HELP federation_gateway_revocation_load_errors Gateway revoked-set read failures (fail-open). 0=OK.
 # TYPE federation_gateway_revocation_load_errors gauge
 federation_gateway_revocation_load_errors ${gateway}
+# HELP federation_revocation_channel_up 1 = the tenant-api heartbeat was seen in the window.
+# TYPE federation_revocation_channel_up gauge
+federation_revocation_channel_up 1
+# HELP federation_revocation_heartbeats_seen Heartbeat rows in the 30m window (one every 5m).
+# TYPE federation_revocation_heartbeats_seen gauge
+federation_revocation_heartbeats_seen 6
+# HELP federation_revocation_live_set_rejected_lines Contract-violating lines in the revoked-set file. 0=OK.
+# TYPE federation_revocation_live_set_rejected_lines gauge
+federation_revocation_live_set_rejected_lines 0
+# HELP federation_gateway_revoked_set_reload_rejected Gateway reload-refusal warnings in the window. 0=OK.
+# TYPE federation_gateway_revoked_set_reload_rejected gauge
+federation_gateway_revoked_set_reload_rejected 0
+# HELP federation_gateway_revoked_set_missing Gateway "file is absent" warnings in the window. 0=OK.
+# TYPE federation_gateway_revoked_set_missing gauge
+federation_gateway_revoked_set_missing 0
 EOF
 
   # --retry-connrefused rides out pushgateway listen lag on first boot (it has
