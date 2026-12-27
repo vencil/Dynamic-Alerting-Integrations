@@ -439,6 +439,15 @@ def value_table(result: dict, lang: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def with_block(name: str, text: str, start_mark: str, end_mark: str, body: str) -> str:
+    """*text* of document *name* with *body* between the two marks."""
+    head, start, rest = text.partition(start_mark + "\n")
+    _old, end, tail = rest.partition(end_mark)
+    if not (start and end):
+        raise BenchError(f"{name} has no {start_mark} … {end_mark} block")
+    return head + start + "\n" + body + "\n" + end + tail
+
+
 def rendered(result: dict) -> list[tuple[Path, str, str]]:
     """(document, its text now, its text with this result's tables)."""
     out = []
@@ -446,11 +455,8 @@ def rendered(result: dict) -> list[tuple[Path, str, str]]:
             (DOCS, START, END, tables), (VALUE_DOCS, VALUE_START, VALUE_END, value_table)):
         for lang, path in docs.items():
             text = path.read_text(encoding="utf-8")
-            head, start, rest = text.partition(start_mark + "\n")
-            _old, end, tail = rest.partition(end_mark)
-            if not (start and end):
-                raise BenchError(f"{path.name} has no {start_mark} … {end_mark} block")
-            out.append((path, text, head + start + "\n" + render(result, lang) + "\n" + end + tail))
+            out.append((path, text, with_block(
+                path.name, text, start_mark, end_mark, render(result, lang))))
     return out
 
 
