@@ -15,7 +15,7 @@ lang: zh
 - 想先看產品跑起來的樣子：走 [try-local](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md)，用瀏覽器看畫面與真實告警。
 - 已經熟悉命令：每一步都可以單獨執行，直接跳到[步驟 3](#步驟-3驗證設定)之後的指令即可。
 
-> ⚠️ 本頁輸出以最新原始碼為準。目前的 `:latest` 映像是 v2.9.0，比本頁舊：步驟 3 列出的檢查較少，還會把幾個閾值鍵列為不認得；步驟 4 的 `--output-alertmanager` 與步驟 8 的 `--strict` 要等下一版才有。 <!-- image-caveat: v2.9.0 -->
+> ⚠️ 本頁輸出以最新原始碼為準。目前的 `:latest` 映像是 v2.9.0，比本頁舊：步驟 1 少產生 `da-render.yaml`、`environments/` 與 `kustomize/base/rendered/`；步驟 3 列出的檢查較少，還會把幾個閾值鍵列為不認得；步驟 5 的欄位順序與步驟 6 的報告格式不同；步驟 4 的 `--output-alertmanager` 與步驟 8 的 `--strict` 要等下一版才有。 <!-- image-caveat: v2.9.0 -->
 
 ## 準備
 
@@ -242,6 +242,7 @@ Summary: 1 tenant(s) changed, 1 metric change(s)
 docker run --rm -d --name da-lab-exporter --user "$(id -u):$(id -g)" \
   -p 8080:8080 -v "$(pwd)/conf.d:/data/conf.d:ro" \
   ghcr.io/vencil/threshold-exporter:latest --config-dir /data/conf.d
+sleep 3
 
 curl -s localhost:8080/metrics | grep -E '^user_(state_filter\{filter="maintenance"|silent_mode)'
 ```
@@ -251,7 +252,7 @@ user_silent_mode{target_severity="warning",tenant="staging-pg"} 1
 user_state_filter{filter="maintenance",severity="info",tenant="staging-pg"} 1
 ```
 
-刪掉 `conf.d/staging-pg.yaml` 裡 `_state_maintenance` 那兩行，等 30 秒再執行一次 `curl`：維護那一行消失，不用重啟。做完後停掉它：
+刪掉 `conf.d/staging-pg.yaml` 裡 `_state_maintenance` 那兩行，等一分鐘再執行一次 `curl`：維護那一行消失，不用重啟（exporter 每 30 秒檢查一次設定）。做完後停掉它：
 
 ```bash
 docker stop da-lab-exporter
@@ -274,12 +275,11 @@ EOF
 da-tools generate-routes --config-dir conf.d --validate --strict; echo "exit $?"
 ```
 
-輸出的最後幾行：
+輸出裡會有這一行 ERROR，最後一行是結束碼：
 
 ```text {.quote src="tests/fixtures/hands-on-lab/expected/strict.txt"}
   ERROR: domain_policy 'finance', tenant 'prod-oracle': receiver type 'slack' is forbidden — fix: domain forbids ['slack', 'webhook']; switch the tenant's receiver.type to a compliant type or amend the domain policy
-Validation: 5 route(s), 5 receiver(s), 2 inhibit rule(s)
-FAIL: 1 error(s) found (listed above)
+# ...
 exit 1
 ```
 

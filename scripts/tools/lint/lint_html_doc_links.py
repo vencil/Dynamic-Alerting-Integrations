@@ -48,8 +48,9 @@ tools, which run in ``/assets/jsx-loader.html``):
 And for every URL written in those files, in an attribute or not:
 
 - **R6** — A documentation-site URL or a ``blob/main`` URL of this repo
-  (also as ``${REPO_BASE}/<path>``) names something that exists. A path that
-  is computed (``rule-pack-${pack}.yaml``) is not checked.
+  (also as ``${REPO_BASE}/<path>``) names something that exists, and so does
+  a ``docs/….md`` path written as text. A path that is computed
+  (``rule-pack-${pack}.yaml``) is not checked.
 
 Whitelist
 ---------
@@ -102,6 +103,8 @@ _URL_TAIL = r"([^\s\"'`<>)）]*)"
 _SHIPPED_RE = re.compile(r"(?:^|/)(?:assets|interactive|img)/|^\.?/?$|\.\w+$")
 
 # Attribute extractor: href="..." or src="..." (single or double quote)
+#: A repo path to a document that is not the tail of a URL or a longer path.
+_DOC_PATH_RE = re.compile(r"(?<![\w./}-])docs/[\w./-]+\.md\b")
 _ATTR_RE = re.compile(r"""(?:href|src)\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
 
 # Top-level repo files not published by MkDocs (README.md excluded via
@@ -239,10 +242,10 @@ def _check_urls(text_line: str, site: str) -> list[tuple[str, str, str]]:
             if path and "${" not in path and not (PROJECT_ROOT / path).exists():
                 out.append(("R6", prefix + tail, "The repo has no such file."))
     # `${REPO_BASE}/${t('docs/x.md', 'docs/x.en.md')}`: both languages' paths.
-    for args in re.findall(r"\$\{REPO_BASE\}/\$\{t\(([^)]*)\)\}", text_line):
-        for path in re.findall(r"""["']([^"']+)["']""", args):
-            if not (PROJECT_ROOT / path.split("#", 1)[0]).exists():
-                out.append(("R6", path, "The repo has no such file."))
+    # A path in a string: `t()` arguments, link tables, text shown to the reader.
+    for path in _DOC_PATH_RE.findall(text_line):
+        if not (PROJECT_ROOT / path).exists():
+            out.append(("R6", path, "The repo has no such file."))
     return out
 
 

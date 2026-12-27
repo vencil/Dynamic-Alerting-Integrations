@@ -28,6 +28,7 @@ import { useState, useCallback } from "react";  // TRK-233 ESM import
 // natively (TD-030z retired the old jsx-loader import transform).
 import { generateOperatorCommand, generateMigrationCommand, generateRoutingCommands } from '../utils/generators.js';
 import { useCopyToClipboard } from '../../_common/hooks/useCopyToClipboard.js';
+import { REPO_BASE } from '../../_common/data/repo-links.js';
 
 const t = window.__t || ((zh, en) => en);
 
@@ -267,7 +268,11 @@ function StepReview({ config }) {
           <li>{t('在生產環境中執行之前，務必在 staging 環境測試', 'Always test in staging before running in production')}</li>
           <li>{t('備份現有的 rule 配置', 'Back up existing rule configurations')}</li>
           <li>{t('檢查 RBAC 和 Secret 訪問權限', 'Verify RBAC and Secret access permissions')}</li>
-          <li>{t('詳見: docs/adr/operator-integration.md', 'See: docs/adr/operator-integration.md')}</li>
+          <li>
+            <a href={`${REPO_BASE}/${t('docs/integration/prometheus-operator-integration.md', 'docs/integration/prometheus-operator-integration.en.md')}`} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'underline' }}>
+              {t('詳見：Prometheus Operator 整合', 'See: Prometheus Operator Integration')}
+            </a>
+          </li>
         </ul>
       </div>
     </div>

@@ -10,6 +10,7 @@ import { OSW_STEPS as STEPS, OSW_OPERATOR_VERSIONS as OPERATOR_VERSIONS, OSW_CLU
 import { StepReview } from './operator-setup-wizard/components/StepReview.jsx';
 import { canLeaveStep, initialConfig } from './operator-setup-wizard/utils/step-checks.js';
 import { useWizard } from './_common/hooks/useWizard.js';
+import { REPO_BASE } from './_common/data/repo-links.js';
 import { useConfirm } from './_common/shell/shell-context.js';
 import { WizardShell } from './_common/components/WizardShell.jsx';
 
@@ -67,7 +68,9 @@ function StepEnvironment({ config, onChange, helpOpen, setHelpOpen }) {
             <li>{t('kube-prometheus-stack 安裝狀態決定遷移路徑', 'kube-prometheus-stack installation status determines migration path')}</li>
           </ul>
           <p style={{ marginTop: 'var(--da-space-3)', fontSize: 'var(--da-font-size-xs)', color: 'var(--da-color-muted)' }}>
-            {t('詳見: docs/adr/operator-integration.md', 'See: docs/adr/operator-integration.md')}
+            <a href={`${REPO_BASE}/${t('docs/integration/prometheus-operator-integration.md', 'docs/integration/prometheus-operator-integration.en.md')}`} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'underline' }}>
+              {t('詳見：Prometheus Operator 整合', 'See: Prometheus Operator Integration')}
+            </a>
           </p>
         </div>
       )}

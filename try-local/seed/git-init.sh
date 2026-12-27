@@ -47,3 +47,8 @@ fi
 # user: it commits into .git and replaces the YAML files beside it, so the
 # whole bind mount must be writable by it. Local-dev only.
 chmod -R a+rwX "$CONF_DIR"
+
+# .git was created by root here. git on the host refuses a repository another
+# user owns ("dubious ownership"), and the README has you read its log, so
+# .git gets the owner the directory has.
+chown -R "$(stat -c %u:%g .)" .git

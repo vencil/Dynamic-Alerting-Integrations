@@ -45,6 +45,7 @@ git -C try-local/seed/conf.d log --oneline
 
 ```sh
 make clean-local && git checkout try-local/seed/conf.d
+rm -f current.json new.yaml
 ```
 
 ⚠️ 這個環境不用登入，每個人都是管理員，只能在本機用。正式環境由 oauth2-proxy 登入，見 [ADR-303](../../docs/adr/303-dev-auth-bypass.md)。

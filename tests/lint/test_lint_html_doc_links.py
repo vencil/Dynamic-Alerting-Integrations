@@ -30,6 +30,8 @@ def _rules(line: str) -> list[str]:
     (f'<a href="{BLOB}docs/no-such-page.md">', "R6"),
     ("<a href={`${REPO_BASE}/docs/no-such-page.md`}>", "R6"),
     ("<a href={`${REPO_BASE}/${t('docs/glossary.md', 'docs/no-such.en.md')}`}>", "R6"),
+    ("<li>{t('詳見: docs/no-such.md', 'See: the guide')}</li>", "R6"),
+    ("  doc: 'docs/no-such.md',", "R6"),
 ])
 def test_a_dead_link_is_refused(line: str, rule: str) -> None:
     assert _rules(line) == [rule]
