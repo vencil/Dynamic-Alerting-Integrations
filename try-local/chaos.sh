@@ -34,8 +34,8 @@ usage() {
 usage: $(basename "$0") <scenario>
 
 Inject a synthetic fault into the federation-revocation demo (Act 2). The
-mock-reconciler applies it on its next push (~${PUSH_INTERVAL}s), lighting the
-matching Grafana panel(s) at http://localhost:3000.
+mock-reconciler applies it on its next push (~${PUSH_INTERVAL}s). About a minute
+later, reload http://localhost:3000 to see the matching panel(s) light up.
 
 scenarios:
   tamper     🔴 Tamper status → CRITICAL. A revoked-but-live token reappeared
@@ -64,29 +64,29 @@ case "${scenario}" in
   tamper)
     printf 'tamper\n' > "${MODE_FILE}"
     echo "💥 Injected: TAMPER (revoked-but-live token reappeared)."
-    echo "   Watch flip 🔴 within ~${PUSH_INTERVAL}s at http://localhost:3000 :"
-    echo "     • Tamper status stat        →  🔴 CRITICAL (was ✓ Clean)"
+    echo "   In about a minute, reload http://localhost:3000 :"
+    echo "     • Tamper status stat        →  🔴 Tamper (was ✓ Clean)"
     echo "     • Tamper suspected timeseries →  steps from 0 to 1"
     echo "   Freshness / coverage / gateway stay green — only tamper screams."
     ;;
   stale)
     printf 'stale\n' > "${MODE_FILE}"
     echo "💥 Injected: STALE (reconciler stopped succeeding)."
-    echo "   Watch flip within ~${PUSH_INTERVAL}s at http://localhost:3000 :"
+    echo "   In about a minute, reload http://localhost:3000 :"
     echo "     • Reconciler freshness       →  🔴 Stale (last pass ~2000s ago > 1800s)"
     echo "     • Fail-closed rate()         →  climbs above 0 (errors accumulating)"
     ;;
   drift)
     printf 'drift\n' > "${MODE_FILE}"
     echo "💥 Injected: DRIFT (revocation-log schema drift; rows failing to parse)."
-    echo "   Watch flip within ~${PUSH_INTERVAL}s at http://localhost:3000 :"
+    echo "   In about a minute, reload http://localhost:3000 :"
     echo "     • Coverage integrity         →  🟡 (events_dropped = 3)"
     echo "     • Erosion ratio + dropped timeseries →  🟡 nonzero"
     ;;
   failopen)
     printf 'failopen\n' > "${MODE_FILE}"
     echo "💥 Injected: FAIL-OPEN (gateway couldn't read the revoked set → keeps the previous set; newer revocations not in force)."
-    echo "   Watch flip within ~${PUSH_INTERVAL}s at http://localhost:3000 :"
+    echo "   In about a minute, reload http://localhost:3000 :"
     echo "     • Gateway fail-open          →  🟡 (was ✓ OK)"
     echo "   Degraded, not breached — distinct from tamper. Rest stays green."
     ;;
@@ -95,7 +95,7 @@ case "${scenario}" in
     # (no error if you heal when already healthy).
     rm -f "${MODE_FILE}"
     echo "✅ Healed: flag removed → back to calm-green."
-    echo "   The next reconciler push (~${PUSH_INTERVAL}s) restores all panels to green."
+    echo "   In about a minute, reload the dashboard: all panels are green again."
     echo "   (stale's fail-closed counter stays pinned so rate() settles to 0 cleanly.)"
     ;;
   -h|--help|help)
