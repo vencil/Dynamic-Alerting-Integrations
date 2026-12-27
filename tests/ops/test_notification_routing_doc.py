@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import os
 import re
-import sys
 
 import pytest
 
+from _lib_constants import GUARDRAILS, PLATFORM_DEFAULTS
+
 _REPO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-sys.path.insert(0, os.path.join(_REPO, "scripts", "tools"))
-from _lib_constants import GUARDRAILS, PLATFORM_DEFAULTS  # noqa: E402
 
 
 @pytest.mark.parametrize("page", ["notification-routing.md", "notification-routing.en.md"])
