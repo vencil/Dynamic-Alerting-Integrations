@@ -9,9 +9,11 @@ lang: zh
 
 All notable changes to the **Dynamic Alerting Integrations** project will be documented in this file.
 
+本檔記到 v2.9.1。之後改用日期版號，每一版的變更看 [GitHub Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases)：不相容的變更在說明開頭，全文是附檔 `CHANGES.md`。
+
 ## [Unreleased]
 
-<!-- ⛔ 本區已凍結（#2102）：還沒發布的變更一律寫成 changelog.d/ 片段檔（格式見 changelog.d/README.md），在這裡新增條目會被 changelog-format 擋下。凍結前累積的條目已在 A1 濃縮成 changelog.d/legacy-*.md。預覽：`python3 scripts/tools/dx/generate_changelog.py --assemble`；release 收尾時組裝、濃縮成正式 `## [vX.Y.Z]` heading。 -->
+<!-- ⛔ 本區已凍結（#2102）：還沒發布的變更一律寫成 changelog.d/ 片段檔（格式見 changelog.d/README.md），在這裡新增條目會被 changelog-format 擋下。發版時由 release_notes.py 組成 GitHub Release 的說明，不再寫進本檔。 -->
 
 ## [v2.9.1] — 安全 hotfix：header-trust NetworkPolicy 硬化 (GHSA-3g2h-rf85-5rrv) (2026-07-02)
 

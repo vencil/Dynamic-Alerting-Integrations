@@ -122,6 +122,7 @@ lang: en
 | `pair_bench_ratio.py` | Turn one night's PAIRED benchmark run into per-benchmark ratios (ADR-502). |
 | `paired_trend_watch.py` | Judge a series of PAIRED nightly runs for a sustained regression (ADR-502). |
 | `pr_preflight.py` | PR Preflight Check — branch 收尾前的自動化檢查。 |
+| `release_notes.py` | what changed since the previous release (ADR-505). |
 | `release_plan.py` | may main be released now, and under which number (ADR-505). |
 | `release_publish.py` | the only thing in release.yaml that publishes (ADR-505). |
 | `render_soak_diff.py` | v2.8.0 readiness harness: chaos soak result renderer. |

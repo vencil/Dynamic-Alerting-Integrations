@@ -2,6 +2,7 @@
 section: Changed
 topic: ci
 issues: [4224]
+breaking: false
 created: 2026-12-02T03:00:00+00:00
 ---
 - **⚠️ breaking：commit 訊息規則只剩一個引擎，Self-Review-Pass-2 改為會擋 merge（[#4224](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4224)）**：必要檢查 `commitlint` 不再跑 Node commitlint，改跑 `scripts/tools/dx/pr_preflight.py`，也就是本地 commit-msg hook 與 preflight 原本就用的那一支。兩套引擎原本對同一批訊息判定不一致。現在：

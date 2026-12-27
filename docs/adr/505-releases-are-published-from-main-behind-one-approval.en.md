@@ -43,7 +43,7 @@ A release produces 5 images, 3 charts and a set of downloads (the scope is in [A
 
 | Stage | What it does | What it writes |
 |---|---|---|
-| `plan` | Checks that this is main, that every required check is green, that the approval setting is still there and that no doc carries an outdated "the image does not do this yet" note; computes the version | Nothing |
+| `plan` | Checks that this is main, that every required check is green, that the approval setting is still there and that no doc carries an outdated "the image does not do this yet" note; computes the version and puts the release notes together | Nothing |
 | `build` | Stamps the version, builds the 5 images, scans every platform for vulnerabilities | Candidate tags |
 | `charts` | Writes the digests that passed the scan into the three charts and packages them; checks that every image a default install uses can be pulled without a login | Nothing |
 | `assets` | Command-line tools, software bills of materials, the image file for offline sites | Nothing |
@@ -59,6 +59,10 @@ After a failure half way, `publish` can be re-run in the same run and recognizes
 The only way for an image to reach `publish` is the digest the scan step writes down once every platform has passed; the digest the build step reports is not taken.
 
 A published chart keeps these digests in the annotations of `Chart.yaml`. When the user has set no digest, the image location is the official one and the tag is that version's default, the Pod pulls by digest, so a tag changed later does not affect it. With another tag or the user's own mirror it does not apply, because the digest there may differ.
+
+### Release notes
+
+The notes are put together from the fragment files (`changelog.d/`) that every change adds; nobody writes a second text at release time. The changes of a release are the fragments the previous release's commit does not have, so nothing has to be moved or deleted afterwards. A change that makes users act when they upgrade is marked `breaking: true` by its author and comes first in the notes, and that part is what the approver sees before approving. Every change in full is in the attached `CHANGES.md`, signed with the other files.
 
 ### Verification
 
@@ -92,6 +96,7 @@ The Pod that chart renders:
 - **The approval stops a mistaken release, not a malicious writer.** GitHub's package permission does not distinguish tags, so whoever can push a branch can write a workflow that overwrites a tag in the registry. Such content has no signature by `release.yaml` on main, and no digest in a chart points at it; but somebody who uses only the tag and verifies nothing is not protected.
 - **The approval and "a published release cannot be changed" are repo settings, not code.** `plan` checks the approval setting every time and stops without it; a GitHub Release that is not immutable only gets a warning.
 - **Unchanged components have to pass too.** A fixable high-severity vulnerability in any one image holds back the whole release.
+- **"Breaking" is the author's judgement.** A fragment that mentions breaking or removes something without setting `breaking` is refused; one that says nothing about it is not caught.
 - **Numbers can have gaps.** A number voided half way is skipped.
 - **The first release of an image stops at `charts`.** GitHub makes a new package private, and it has to be made public by hand first.
 - **If main's workflow files change while a run waits for approval, a new run is needed.** GitHub does not let the flow's token create a Release for such a commit; `publish` checks this before it writes anything, so it does not stop half way.
@@ -106,11 +111,12 @@ The Pod that chart renders:
 | Publishing on every merge | Users cannot tell which version is worth an upgrade, and somebody has to decide when a security advisory becomes public |
 | One flow per kind of thing, each publishing by itself | See the background: a failure leaves versions outside that do not fit each other |
 | A long-lived signing key | It has to be kept, rotated and handled when it leaks; a short-lived identity leaves nothing to leak |
+| A person condensing the changes into notes at release time | Rewritten every time, and nothing notices what was left out |
 | Listing digests only in the release notes, with charts still using tags | Whoever installs with the defaults gets no protection |
 
 ## Related
 
-- Flow: `.github/workflows/release.yaml`; the publisher is `scripts/tools/dx/release_publish.py`, the checks and the version `scripts/tools/dx/release_plan.py`
+- Flow: `.github/workflows/release.yaml`; the publisher is `scripts/tools/dx/release_publish.py`, the checks and the version `scripts/tools/dx/release_plan.py`, the notes `scripts/tools/dx/release_notes.py`
 - Tests: `tests/ops/test_release_workflow.py` (who can publish, whether a gate can be bypassed), `tests/dx/test_release_publish.py` (re-running after an interruption), `tests/helm/test_release_digest_pin.py` (the table above)
 - [ADR-504](504-releases-share-one-date-version-that-is-stamped-at-build-time.en.md): the version and what is released together
 - [ADR-400](400-oci-registry-over-chartmuseum.en.md): where images and charts are published

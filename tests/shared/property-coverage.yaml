@@ -356,8 +356,13 @@ modules:
       lint_fragment: "I/O (reads the fragment) + body shape; covered by tests/dx/test_changelog_fragments.py"
       fragment_paths: "I/O (globs changelog.d/); covered by the live-tree test"
       assemble_fragments: "I/O + ordering; section/topic/created order and mixed-offset order pinned in tests/dx/test_changelog_fragments.py"
-      check_fragments_consumed: "I/O (git tree + worktree) + exit code for make pre-tag; leftover / README-only / uncommitted-deletion / no-git cases pinned in tests/dx/test_changelog_fragments.py"
-      _committed_fragments: "git ls-tree wrapper; covered through check_fragments_consumed tests on a real temp repo"
+      is_breaking: "one key lookup; no logic"
+      entry_of: "one iter_entries call on a clean body; no logic"
+      headline: "regex over the bold lead; cases pinned in tests/dx/test_release_notes.py"
+      absolute_links: "one regex substitution; cases pinned in tests/dx/test_release_notes.py"
+      in_order: "one sorted() key; order pinned in tests/dx/test_changelog_fragments.py"
+      breaking_of: "filter + one sorted() key; order pinned in tests/dx/test_release_notes.py"
+      assemble: "ordering and headings; pinned in tests/dx/test_changelog_fragments.py and test_release_notes.py"
 
   scripts/tools/dx/axe_lite_static.py:
     covered:
