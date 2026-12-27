@@ -1,0 +1,15 @@
+# 會話快取：通知方式引用平台的 routing profile，不自己寫。
+# Session cache: notifications come from a platform routing profile.
+tenants:
+  prod-redis:
+    redis_memory_used_bytes: "3221225472"
+    redis_memory_used_bytes_critical: "4294967296"
+    redis_connected_clients: "3000"
+    container_cpu: "70"
+    container_memory: "80"
+
+    _routing_profile: team-sre-apac
+
+    _metadata:
+      owner: sre-apac
+      tier: production

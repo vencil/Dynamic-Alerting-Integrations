@@ -668,44 +668,14 @@ def _build_platform_rules():
     Only the `於 v` rule carried the flag, because that is the one shape that
     had already burned us (PR #503, where the stop-gap was to reword 於→在 to
     dodge the regex). Three more live patterns were widened onto that file
-    since — `**文件版本：**`, `**Document version:**`, and `**最後更新**：`
-    (the last had been inert only because of a `(?=\\s*\\|)` lookahead, which
-    was removed) — none of which had the flag. There are zero live instances
+    since (one is left: `**最後更新**：`, which had been inert only because of
+    a `(?=\\s*\\|)` lookahead, since removed) — none of which had the flag. There are zero live instances
     inside frozen entries today, so nothing is corrupted; the flag is the
     control, and `test_every_changelog_reaching_glob_skips_frozen_history`
     now derives the required set from the glob expansions themselves rather
     than from a hand-kept list, so a NEW docs glob cannot be added without it.
     """
     rules = []
-
-    # Doc footers: **文件版本：** vX.Y.Z or **Document version:** vX.Y.Z
-    #
-    # These were pinned to docs/architecture-and-design{,.en}.md, where the
-    # footer no longer exists (that doc now carries its version only in front
-    # matter). But the SHAPE is alive elsewhere — the docs/scenarios/ guide
-    # hands-on-lab.md still ends with it, and it
-    # sat at v2.7.0 unnoticed. So the fix is not "delete", it is "widen to the
-    # tree": a glob finds the footer wherever it lives and cannot be
-    # invalidated by one file dropping it. Same treatment as the sibling
-    # **最後更新**： footer rule below.
-    rules.append({
-        "file": "__glob__",
-        "glob_dir": "docs",
-        "glob_pattern": "**/*.md",
-        "desc": "doc footer **文件版本：** vX.Y.Z",
-        "pattern": r"\*\*文件版本：\*\*\s*v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?",
-        "replacement": lambda v: f"**文件版本：** v{v}",
-        "skip_released_changelog": True,
-    })
-    rules.append({
-        "file": "__glob__",
-        "glob_dir": "docs",
-        "glob_pattern": "**/*.md",
-        "desc": "doc footer **Document version:** vX.Y.Z",
-        "pattern": r"\*\*Document version:\*\*\s*v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?",
-        "replacement": lambda v: f"**Document version:** v{v}",
-        "skip_released_changelog": True,
-    })
 
     # ⚠️ Two architecture-and-design header rules were deleted here, both
     # genuinely obsolete rather than broken:
@@ -846,12 +816,8 @@ def _build_platform_rules():
     # version. So the rule matched nothing, anywhere, for its whole life, and
     # that footer sat at v2.6.0 while the platform shipped 2.9.0.
     #
-    # ⛔ Note for the next person tempted to widen a rule instead of testing
-    # it: the sibling `**文件版本：**` rule above was widened into a glob in
-    # this same branch, with a comment saying it got "the same treatment as the
-    # **最後更新** footer rule below". The treatment being copied was a rule
-    # that had never matched anything. Copying a pattern is not evidence the
-    # pattern works — GLOB-DEAD in apply_rules() is.
+    # ⛔ Copying a pattern is not evidence the pattern works — GLOB-DEAD in
+    # apply_rules() is.
     rules.append({
         "file": "__glob__",
         "glob_dir": "docs",

@@ -2021,10 +2021,9 @@ class TestChangelogReachingGlobsSkipFrozenHistory:
     的 `## [vX.Y.Z]` 區段是凍結歷史：裡面的版號是「那一版做了什麼」的事實，
     不是指向現行版本的指標，改掉就是竄改歷史，而且會被報成一般的 UPDATE。
 
-    原本只有 `於 v` 那條帶旗標（因為 PR #503 燒過）。這個 branch 又把三個活的
-    pattern 廣播到同一批檔案上（`**文件版本：**` / `**Document version:**` /
-    `**最後更新**：`，最後一條先前只是因為 `(?=\\s*\\|)` lookahead 才沒作用，
-    而那個 lookahead 在本 branch 被拿掉了），三條都沒有旗標。
+    原本只有 `於 v` 那條帶旗標（因為 PR #503 燒過）。這個 branch 又把活的
+    pattern 廣播到同一批檔案上（現存的是 `**最後更新**：`，它先前只是因為 `(?=\\s*\\|)` lookahead 才沒作用，
+    而那個 lookahead 在本 branch 被拿掉了），都沒有旗標。
 
     這裡的不變式**從 glob 展開結果推導**，不維護白名單——新加一條 docs glob
     而忘記旗標時，這條會自己紅。
@@ -2044,7 +2043,7 @@ class TestChangelogReachingGlobsSkipFrozenHistory:
 
     def test_the_invariant_has_teeth(self):
         """前提檢查：真的有 glob 碰得到 CHANGELOG。否則下一條是空跑。"""
-        assert len(self._changelog_reaching_rules()) >= 6, (
+        assert len(self._changelog_reaching_rules()) >= 5, (
             "沒有任何 glob 展開到 docs/CHANGELOG.md——symlink 或 glob 換了形狀，"
             "這組測試已失去意義，請重新確認凍結歷史還有沒有被保護")
 
@@ -2059,16 +2058,12 @@ class TestChangelogReachingGlobsSkipFrozenHistory:
             + "\n  ".join(offenders))
 
     @pytest.mark.parametrize("desc,line,body,frozen_line", [
-        ("doc footer **文件版本：** vX.Y.Z", "platform",
-         "**文件版本：** v0.1.0", "**文件版本：** v0.1.0"),
-        ("doc footer **Document version:** vX.Y.Z", "platform",
-         "**Document version:** v0.1.0", "**Document version:** v0.1.0"),
         ("doc footer **最後更新**：vX.Y.Z pattern", "platform",
          "**最後更新**：v0.1.0", "**最後更新**：v0.1.0"),
     ])
     def test_footer_inside_frozen_entry_is_not_rewritten(
             self, desc, line, body, frozen_line, tmp_path, monkeypatch):
-        """本 branch 新加的三個 pattern：在凍結區段裡插一行頁尾，bump 後必須原封不動。
+        """頁尾 pattern：在凍結區段裡插一行頁尾，bump 後必須原封不動。
 
         （這正是 review 用來示範的手法：把頁尾插進 `## [v0.1.0]` 之後再跑
         `--platform`，舊版會改寫它並報 UPDATE。）
@@ -2101,12 +2096,12 @@ class TestChangelogReachingGlobsSkipFrozenHistory:
     def test_live_section_of_changelog_still_bumped(self, tmp_path, monkeypatch):
         """反面：旗標不可以連 `## [Unreleased]` 上方的活內容一起跳過。"""
         rule = [r for r in bump_docs._build_rules()["platform"]
-                if r.get("desc") == "doc footer **文件版本：** vX.Y.Z"][0]
+                if r.get("desc") == "doc footer **最後更新**：vX.Y.Z pattern"][0]
         docs = tmp_path / "docs"
         docs.mkdir()
         changelog = docs / "CHANGELOG.md"
         changelog.write_text(
-            "# Changelog\n\n**文件版本：** v0.1.0\n\n"
+            "# Changelog\n\n**最後更新**：v0.1.0\n\n"
             "## [Unreleased]\n\n- 待發佈。\n\n"
             "## [v0.1.0] — synthetic (2026-01-01)\n\n- 條目。\n",
             encoding="utf-8")
@@ -2115,7 +2110,7 @@ class TestChangelogReachingGlobsSkipFrozenHistory:
         monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
 
         bump_docs.apply_rules([dict(rule)], "0.2.0", check_only=False)
-        assert "**文件版本：** v0.2.0" in changelog.read_text(encoding="utf-8")
+        assert "**最後更新**：v0.2.0" in changelog.read_text(encoding="utf-8")
 
 
 class TestPerLineScopeGuard:
@@ -2563,7 +2558,7 @@ class TestRoundFourSurvivors:
             r for rules in bump_docs._build_rules().values() for r in rules
             if r.get("file") == "__glob__" and r.get("glob_dir") == "docs"
         ]
-        assert len(rooted) >= 7, (
+        assert len(rooted) >= 5, (
             "docs/ 樹上的 glob 規則少了——每一條都橫跨 260 個檔案，刪掉一條"
             "不會讓任何既有下限紅，但那批檔案的版號會就地凍結（#1407 的失敗"
             f"模式，只是換一棵樹）。目前 rooted={len(rooted)}")
@@ -2996,8 +2991,7 @@ class TestBareCheckAndGlobGroupIntegrity:
         """⛔ GLOB-DEAD 是 group 層級的診斷，而 group 的**身分鍵**沒有被釘住。
 
         實測：把 `_glob_id()` 改成 `return "glob"`（每條 glob 收斂成同一個
-        group），在真的 repo 上把 `doc footer **Document version:**` 這條
-        glob 的 pattern 弄死——
+        group），在真的 repo 上把一條頁尾 glob 的 pattern 弄死——
 
             HEAD          : rc=1，1 ❌ GLOB-DEAD
             _glob_id 塌掉  : rc=0，0 ❌ GLOB-DEAD

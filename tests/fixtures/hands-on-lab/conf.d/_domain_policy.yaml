@@ -1,0 +1,9 @@
+# 業務領域的合規約束，由平台維護；tenants 列出受約束的租戶。
+# Compliance rules of a business domain, kept by the platform; tenants: lists who they bind.
+domain_policies:
+  finance:
+    description: "金融資料庫的通知合規要求"
+    tenants: [prod-oracle]
+    constraints:
+      forbidden_receiver_types: [slack, webhook]
+      max_repeat_interval: 1h

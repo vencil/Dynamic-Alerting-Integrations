@@ -17,10 +17,11 @@ import (
 	"github.com/prometheus/common/expfmt"
 )
 
-func TestThresholdJourneyMetrics(t *testing.T) {
-	dir := filepath.Join("..", "..", "..", "tests", "fixtures", "threshold-journey")
+// servedLines loads confDir and returns the lines of /metrics.
+func servedLines(t *testing.T, confDir string) []string {
+	t.Helper()
 	fresh, _ := freshMetrics(t)
-	m := NewConfigManager(filepath.Join(dir, "conf.d"), WithMetrics(fresh))
+	m := NewConfigManager(confDir, WithMetrics(fresh))
 	if err := m.Load(); err != nil {
 		t.Fatal(err)
 	}
@@ -36,8 +37,13 @@ func TestThresholdJourneyMetrics(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	return strings.Split(out.String(), "\n")
+}
+
+func TestThresholdJourneyMetrics(t *testing.T) {
+	dir := filepath.Join("..", "..", "..", "tests", "fixtures", "threshold-journey")
 	var got []string
-	for _, line := range strings.Split(out.String(), "\n") {
+	for _, line := range servedLines(t, filepath.Join(dir, "conf.d")) {
 		if strings.HasPrefix(line, "user_threshold{") && strings.Contains(line, `metric="connection_usage_percent"`) {
 			got = append(got, line)
 		}
