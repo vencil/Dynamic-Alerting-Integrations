@@ -74,6 +74,8 @@ count(max without(instance, pod) (user_threshold))
 
 `client_aborted`（使用者自己取消）與 `backend_error`（平台自己的故障）都不算「拒絕」。後端故障在 Federation Audit 看 Backend Errors，在 Tenant Log Query 看依狀態分的流量圖。
 
+指標與日誌兩個 gateway 並存時，Federation Audit 的圖是兩者合計，最下面的明細表以 Gateway 欄分開。
+
 ## 面板沒有資料
 
 1. Grafana 的 datasource 頁按 **Test**，確認連得到 Prometheus。

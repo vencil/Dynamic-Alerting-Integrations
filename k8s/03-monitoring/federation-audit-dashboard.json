@@ -9,7 +9,7 @@
   "panels": [
     {
       "title": "Federation Requests /s (5m)",
-      "description": "Total federation request rate across all tenants",
+      "description": "Total federation request rate across all tenants and gateways (metrics and logs)",
       "type": "stat",
       "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
       "targets": [{
@@ -190,11 +190,11 @@
     },
     {
       "title": "Per-Tenant Request Breakdown",
-      "description": "Federation request rate per tenant and status (10m rate). One row per tenant+status.",
+      "description": "Federation request rate per tenant and status (10m rate). One row per gateway+tenant+status; the gateway is its Service name, so a metrics and a logs gateway show apart.",
       "type": "table",
       "gridPos": { "h": 8, "w": 24, "x": 0, "y": 20 },
       "targets": [{
-        "expr": "sum by(tenant, status) (rate(tenant_federation_requests_total[10m]))",
+        "expr": "sum by(job, tenant, status) (rate(tenant_federation_requests_total[10m]))",
         "legendFormat": "",
         "format": "table",
         "instant": true
@@ -203,8 +203,9 @@
         {
           "id": "organize",
           "options": {
-            "excludeByName": { "Time": true, "__name__": true, "job": true, "instance": true },
+            "excludeByName": { "Time": true, "__name__": true, "instance": true },
             "renameByName": {
+              "job": "Gateway",
               "tenant": "Tenant",
               "status": "Status",
               "Value": "Req/sec (10m)"

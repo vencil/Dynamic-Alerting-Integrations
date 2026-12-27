@@ -6,6 +6,33 @@ Expand the name of the chart.
 {{- end }}
 
 {{/*
+Name of every object this release creates (#5276). fullnameOverride lets a
+second release live in the same namespace; only object names follow it.
+app.kubernetes.io/name stays the chart name, because helm/federation-proxy,
+helm/victorialogs and helm/vector find the gateway by that label.
+
+The prefix is required: helm/vector (audit.gatewayPodOwnerPrefix) takes audit
+rows only from a workload named `federation-gateway-…` and files the rest as
+suspicious_audit. The length keeps the pod name `<name>-<hash>-<id>` whole
+(Kubernetes cuts the generated prefix at 58 characters), which
+FederationAuditPipelineSilent reads the gateway's name back from.
+*/}}
+{{- define "federation-gateway.fullname" -}}
+{{- $n := .Values.fullnameOverride | default "" }}
+{{- if $n }}
+{{- if not (regexMatch "^federation-gateway(-[a-z0-9]+)+$" (toString $n)) }}
+{{- fail (printf "federation-gateway: fullnameOverride must be \"federation-gateway-\" followed by lowercase letters, digits and single dashes (for example federation-gateway-logs), got %q — helm/vector drops the audit rows of a gateway named otherwise from the tenant's log copy" (toString $n)) }}
+{{- end }}
+{{- if gt (len (toString $n)) 46 }}
+{{- fail (printf "federation-gateway: fullnameOverride must be at most 46 characters, got %d (%q) — a longer Deployment name is cut in its pods' names" (len (toString $n)) (toString $n)) }}
+{{- end }}
+{{- $n }}
+{{- else }}
+{{- include "federation-gateway.name" . }}
+{{- end }}
+{{- end }}
+
+{{/*
 Common labels
 */}}
 {{- define "federation-gateway.labels" -}}

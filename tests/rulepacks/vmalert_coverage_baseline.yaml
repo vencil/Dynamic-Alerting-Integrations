@@ -51,8 +51,6 @@ uncovered:
   - TenantSilentCritical
   - TenantSilentWarning
   rule-pack-platform.yaml:
-  - FederationGatewayBackendErrors
-  - FederationRejectionRateAnomaly
   - PrometheusRuleEvaluationFailing
   - ThresholdExporterAbsent
   - ThresholdExporterDown

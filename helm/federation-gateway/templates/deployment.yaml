@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "federation-gateway.name" . }}
+  name: {{ include "federation-gateway.fullname" . }}
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "federation-gateway.labels" . | nindent 4 }}
@@ -29,7 +29,7 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
-      serviceAccountName: {{ include "federation-gateway.name" . }}
+      serviceAccountName: {{ include "federation-gateway.fullname" . }}
       # Envoy never calls the Kubernetes API — drop the token.
       automountServiceAccountToken: false
       # Must exceed preStopSleepSeconds + the 30s max federation query so an
@@ -279,10 +279,10 @@ spec:
       volumes:
         - name: envoy-config
           configMap:
-            name: {{ include "federation-gateway.name" . }}-envoy
+            name: {{ include "federation-gateway.fullname" . }}-envoy
         - name: jwks
           configMap:
-            name: {{ include "federation-gateway.name" . }}-jwks
+            name: {{ include "federation-gateway.fullname" . }}-jwks
         - name: revoked
           configMap:
             # The tenant-federation-store ConfigMap is created by tenant-api
@@ -328,11 +328,11 @@ spec:
             sizeLimit: {{ .Values.auditLog.volumeSizeLimit }}
         - name: audit-metrics-config
           configMap:
-            name: {{ include "federation-gateway.name" . }}-audit-metrics
+            name: {{ include "federation-gateway.fullname" . }}-audit-metrics
         - name: audit-metrics-data
           emptyDir:
             sizeLimit: {{ .Values.auditLog.metrics.dataSizeLimit }}
         - name: logrotate-config
           configMap:
-            name: {{ include "federation-gateway.name" . }}-logrotate
+            name: {{ include "federation-gateway.fullname" . }}-logrotate
         {{- end }}

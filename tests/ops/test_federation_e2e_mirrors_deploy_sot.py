@@ -142,9 +142,12 @@ def test_every_compose_service_is_classified() -> None:
 LOGS_COMPOSE = COMPOSE.with_name("victorialogs-compose.yml")
 LOGS_MIRRORED = {
     "federation-gateway-logs": lambda: _chart_image(GATEWAY_CHART_VALUES),
+    "federation-gateway-metrics": lambda: _chart_image(GATEWAY_CHART_VALUES),
 }
 # `mock-logstore` is a python stand-in for VictoriaLogs, not a deployed image.
-LOGS_NO_DEPLOY_COUNTERPART = {"mock-logstore"}
+# `federation-proxy` here is the same echo server under the name the metrics
+# gateway's config forwards to (VL15); the metrics stack runs the real proxy.
+LOGS_NO_DEPLOY_COUNTERPART = {"mock-logstore", "federation-proxy"}
 
 
 def _logs_compose_services() -> dict:

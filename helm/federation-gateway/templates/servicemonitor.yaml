@@ -18,7 +18,7 @@ Pinned by tests/helm/test_platform_servicemonitors.py.
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
-  name: {{ include "federation-gateway.name" . }}
+  name: {{ include "federation-gateway.fullname" . }}
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "federation-gateway.labels" . | nindent 4 }}
