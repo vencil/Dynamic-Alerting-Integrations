@@ -75,11 +75,11 @@ lang: en
 | `docs/design/shared-database-partitions.md` (.en.md) | Platform Engineers, SREs, contributors | Shared Database Partition Specification |
 | `docs/design/tenant-log-isolation.md` (.en.md) | Platform Engineers, SREs, contributors | Tenant Log Isolation and Projection Specification |
 | `docs/design/tenant-metrics-federation.md` (.en.md) | Platform Engineers, SREs, contributors | Tenant Metrics Federation Specification |
-| `docs/getting-started/decision-matrix.md` (.en.md) | Platform Engineers | Deployment Decision Matrix |
+| `docs/getting-started/decision-matrix.md` (.en.md) | Platform Engineers | Choose How to Deploy |
 | `docs/getting-started/for-decision-makers.md` (.en.md) | decision-maker | Decision-Maker / Executive Evaluation Guide |
-| `docs/getting-started/for-domain-experts.md` (.en.md) | Domain Experts (DBA) | Domain Expert (DBA) Quick Start Guide |
-| `docs/getting-started/for-platform-engineers.md` (.en.md) | Platform Engineers | Platform Engineer Quick Start Guide |
-| `docs/getting-started/for-tenants.md` (.en.md) | Tenants | Tenant Quick Start Guide |
+| `docs/getting-started/for-domain-experts.md` (.en.md) | Domain Experts (DBA) | Domain Expert (DBA) Guide |
+| `docs/getting-started/for-platform-engineers.md` (.en.md) | Platform Engineers | Platform Engineer Guide |
+| `docs/getting-started/for-tenants.md` (.en.md) | Tenants | Tenant Guide |
 | `docs/glossary.md` (.en.md) | All | Glossary |
 | `docs/governance-security.md` (.en.md) | Platform Engineers, Security & Compliance | Governance, Audit & Security Compliance |
 | `docs/grafana-dashboards.md` (.en.md) | Platform Engineers, SREs, DevOps | Grafana Dashboard Guide |

@@ -6,7 +6,6 @@ audience: [all]
 version: v2.9.0
 lang: zh
 ---
-
 # Dynamic Alerting Platform
 
 > **Language / 語言：** **中文 (Current)** | [English](./index.en.md)
@@ -15,84 +14,70 @@ lang: zh
 
 <!-- Language switcher is provided by mkdocs-static-i18n header. -->
 
-Config-driven 多租戶告警平台，基於 Prometheus `group_left` 向量匹配。規則數量固定為 O(M)，不隨租戶數增長——租戶只寫 YAML，不碰 PromQL。
-
 > **一套告警規則管所有租戶：新增租戶只加一個 YAML 檔，不加規則。**
 
----
+給 Prometheus 使用者的多租戶告警平台。平台維護規則，租戶只填數字，不碰 PromQL。
 
-## 一鍵試用（不需 Kubernetes）
-
-一行指令把整套平台跑在筆電上，~1 分鐘看到真實告警紅燈 —— `⏱️ <1 min · 🟢 只需 Docker`。完整 walkthrough：[`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md)。
-
-```mermaid
-graph LR
-    A([Tenant]) -->|UI 操作| B(da-portal)
-    B -->|Payload| C(tenant-api)
-    C -->|Git Commit| D[(Text / YAML Configs)]
-    E([Platform Engineer]) -->|維運 / 部署| C
-    E -->|部署| F(threshold-exporter)
-    D --> F
-    G([Domain Expert]) -->|CI 攔截| H(da-tools)
-    H -. 驗證 .-> D
-```
-
-> **協作閉環**：Tenant 透過 `da-portal` 發起變更 → Platform Engineer 以 Git / 純文字安全落地 → Domain Expert 用 `da-tools` 在 CI 守監控預算（cardinality budget）。
-
-想試哪個？**Tenant → da-portal** · **Platform Engineer → tenant-api + threshold-exporter** · **Domain Expert → da-tools**
+**先看它運作**：[在本機試用](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md)，只需要 Docker，會看到一個告警真的觸發。
 
 ---
 
-## 按角色快速入門
+## 依角色開始
 
 <div class="grid cards" markdown>
 
-- **:material-rocket: Platform Engineer**
+- **:material-account-multiple: 租戶**
 
-    部署與運維平台。[**開始 →**](getting-started/for-platform-engineers.md)
+    調閾值、設通知、開維護模式。[**開始 →**](getting-started/for-tenants.md)
 
-    HA 架構、Helm 整合、Prometheus/Alertmanager 路由。
+- **:material-rocket: 平台工程師**
 
-- **:material-database: Domain Expert**
+    部署、接上監控、日常維運。[**開始 →**](getting-started/for-platform-engineers.md)
 
-    定義監控標準。[**開始 →**](getting-started/for-domain-experts.md)
+- **:material-database: 領域專家（DBA）**
 
-    Rule Pack、基線探索、客製化治理。
+    看懂、調整、新增告警規則。[**開始 →**](getting-started/for-domain-experts.md)
 
-- **:material-account-multiple: Tenant**
+- **:material-chart-line: 決策者**
 
-    導入並配置閾值。[**開始 →**](getting-started/for-tenants.md)
-
-    `da-tools scaffold`、YAML 配置、零 PromQL。
+    解決什麼問題、適不適合你。[**開始 →**](getting-started/for-decision-makers.md)
 
 </div>
 
-不確定角色？試試 [Getting Started Wizard](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../getting-started/wizard.jsx)。
+不確定從哪開始？用[入門精靈](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../getting-started/wizard.jsx)回答兩個問題。
 
 ---
 
-## 為什麼不一樣
+## 它怎麼運作
 
-傳統做法每個租戶一套規則（100 租戶 × 50 規則 = 5,000 條表達式）；本平台以 Prometheus `group_left` 向量匹配，**單一規則覆蓋所有租戶、規則數固定不隨租戶數增長**，租戶只宣告 YAML 閾值、零 PromQL。
+```mermaid
+graph LR
+    T([租戶]) -->|填閾值| C[(conf.d<br/>YAML／Git)]
+    C --> E[threshold-exporter]
+    E -->|閾值指標| P[Prometheus]
+    R([領域專家]) -->|維護規則| K[Rule Pack]
+    K --> P
+    P -->|告警| A[Alertmanager]
+    A -->|通知| T
+```
 
-- **運作原理與 before/after 對比** → [架構與設計](architecture-and-design.md)
-- **效能數據**（規則評估時間、記憶體、告警延遲的實測）→ [基準測試](benchmarks.md)
-- **完整核心指標表、平台能力與設計決策（ADR）** → [架構與設計](architecture-and-design.md) · [GitHub README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/README.md#平台能力)
+傳統做法每個租戶一套規則，100 個租戶各 50 條就是 5,000 條。這裡每條規則用 Prometheus 的 `group_left` 一次比對所有租戶的閾值，所以規則數量不隨租戶增加。
+
+用實際數字走一遍：[一個閾值的旅程](adr/threshold-journey.md)。實測效能：[基準測試](benchmarks.md)。
 
 ---
 
-## 文件導覽
+## 依目的找文件
 
-| 文件 | 適用角色 | 主題 |
-|------|---------|------|
-| [架構與設計](architecture-and-design.md) | Platform Engineer | 核心設計、HA、Rule Pack |
-| [遷移指南](migration-guide.md) | DevOps, Tenant | 導入流程、AST 引擎 |
-| [治理與安全](governance-security.md) | 合規、主管 | 三層治理模型、審計 |
-| [基準測試](benchmarks.md) | Platform Engineer | 效能數據與方法論 |
-| 告警最佳實務系列 | SRE, Domain Expert, Tenant | [設計入門](alerting-design-fundamentals.md)（該對什麼告警） · [SLO 與錯誤預算](alerting-slo-error-budget.md)（該設多嚴） · [動作與冪等](alerting-best-practices.md)（響了之後的動作及格嗎） |
-| 整合指南 | Platform Engineer | [BYO Prometheus](integration/byo-prometheus-integration.md) · [接上你自己的 Alertmanager](integration/byo-alertmanager-integration.md) · [多個叢集](integration/federation-integration.md) · [GitOps 部署](integration/gitops-deployment.md) · [Git 平台登入與寫回](integration/tenant-api-git-platform.md) |
-| [Rule Packs](rule-packs/README.md) | All | 規則包一覽 + [Alert 速查](rule-packs/ALERT-REFERENCE.md) |
-| [場景指南](scenarios/) | All | 9 個實戰場景 |
-| [疑難排解](troubleshooting.md) | All | 常見問題與解法 |
-
-完整文件對照表：[doc-map.md](internal/doc-map.md) · 工具表：[tool-map.md](internal/tool-map.md)
+| 我想要 | 看這裡 |
+|---|---|
+| 接上既有的監控 | [整合指南](integration/README.md) |
+| 從 Git 自動部署設定 | [GitOps 部署](integration/gitops-deployment.md)、[Git 平台登入與寫回](integration/tenant-api-git-platform.md) |
+| 把既有告警規則搬進來 | [遷移指南](migration-guide.md) |
+| 查有哪些告警 | [Rule Packs](rule-packs/README.md)、[告警參考](rule-packs/ALERT-REFERENCE.md) |
+| 設計好的告警 | [該對什麼告警](alerting-design-fundamentals.md)、[該設多嚴](alerting-slo-error-budget.md)、[響了之後做什麼](alerting-best-practices.md) |
+| 動手練習 | [動手實驗](scenarios/hands-on-lab.md)、[互動工具](interactive-tools.md) |
+| 管理很多租戶 | [千租戶規模管理](scenarios/manage-at-scale.md)、[租戶上線到下架](scenarios/tenant-lifecycle.md) |
+| 查命令與名詞 | [CLI 參考](cli-reference.md)、[術語表](glossary.md) |
+| 了解設計與安全 | [架構與設計](architecture-and-design.md)、[治理與安全](governance-security.md) |
+| 解決問題 | [故障排查](troubleshooting.md) |

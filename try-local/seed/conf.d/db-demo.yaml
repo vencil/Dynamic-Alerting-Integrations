@@ -1,24 +1,14 @@
-# db-demo — the headline tenant. The seed one-shot pushes a synthetic
-# mysql_global_status_threads_connected{tenant="db-demo"}=190 and
-# mysql_global_variables_max_connections=200 to pushgateway; 95 % of
-# max_connections > the critical threshold (90) below → rule-pack-mariadb's
-# MariaDBHighConnectionsCritical fires (severity=critical). This is the red
-# light visible in Prometheus :9090/alerts and Alertmanager :9093.
+# db-demo — the tenant whose critical alert fires.
 #
-# The fire-chain (verified against rule-pack-mariadb.yaml + resolve.go):
-#   user_threshold{tenant=db-demo,metric=connection_usage_percent,severity=warning}=50
-#   user_threshold{tenant=db-demo,metric=connection_usage_percent,severity=critical}=90
-#   tenant_metadata_info{tenant=db-demo,...}=1   (from _metadata, group_left join)
+# seed-metrics pushes 190 connections out of 200, which is 95% and above the
+# critical threshold below, so MariaDBHighConnectionsCritical fires. See it in
+# Prometheus :9090/alerts and Alertmanager :9093.
 tenants:
   db-demo:
-    mysql_connection_usage_percent: "50"           # warning threshold (% of max_connections)
-    mysql_connection_usage_percent_critical: "90"  # critical threshold → headline alert
-    # Running-threads saturation warning (gauge: concurrent threads executing, a
-    # USE-method proxy — NOT host CPU%). Dormant by design: push-metrics.sh seeds no
-    # mysql_global_status_threads_running, so MariaDBHighThreadsRunning stays quiet and the
-    # single connections-critical red light remains the headline. The platform ships no
-    # value for this key (a healthy value scales with the host's CPU count, #3778), so
-    # this tenant line alone is served. 40 = sized for this host.
+    mysql_connection_usage_percent: "50"           # warning, % of max_connections
+    mysql_connection_usage_percent_critical: "90"  # critical
+    # Stays quiet: the demo pushes no running-threads metric. The platform ships
+    # no value for this key, because a good one depends on the host's CPU count.
     mysql_threads_running: "40"
     _metadata:
       owner: "platform-db-team"
@@ -27,16 +17,10 @@ tenants:
       environment: "production"
       domain: "ecommerce"
     _expected_exporters: [mariadb]
-    # Minimal tenant routing (#2315), so this seed is also a routing fixture:
-    # validate.yaml runs `generate_alertmanager_routes.py --validate --strict
-    # --policy .github/deployment-policy.yaml` over this tree, and without a
-    # `_routing` block that gate would check zero routes here.
-    # ⚠️ The try-local Alertmanager does NOT load generated routes — it runs
-    # the static try-local/alertmanager.yml (receiver 'null', nothing sent),
-    # so this URL is never dialled. It is an RFC 2606 `example.com` host on
-    # purpose: that CI gate's policy allowlist is `*.example.com` + the named
-    # SaaS hosts, and an in-stack address (`http://alertmanager:9093/`) is
-    # refused by it as "not in allowed_domains".
+    # Never dialled: this Alertmanager runs the static try-local/alertmanager.yml,
+    # not generated routes. It is here so that validate.yaml has a route to check,
+    # and the host is example.com because that check's allowlist
+    # (.github/deployment-policy.yaml) admits it.
     _routing:
       receiver:
         type: webhook

@@ -6,93 +6,78 @@ audience: [all]
 version: v2.9.0
 lang: en
 ---
-
 # Dynamic Alerting Platform
 
 > **Language / 語言：** **English (Current)** | [中文](./index.md)
 
-<!-- This is the MkDocs site homepage (EN). For the GitHub repo README, see ../README.en.md -->
+<!-- MkDocs site home. For the GitHub repo README see ../README.en.md -->
 
 <!-- Language switcher is provided by mkdocs-static-i18n header. -->
 
-Config-driven multi-tenant alerting for Prometheus. Rule count stays fixed at O(M) regardless of tenant count — tenants write YAML, not PromQL.
-
 > **One set of alert rules for every tenant: a new tenant adds one YAML file, not more rules.**
 
----
+A multi-tenant alerting platform for Prometheus users. The platform maintains the rules; tenants fill in numbers and never touch PromQL.
 
-## Try It Locally (No Kubernetes)
-
-One command spins up the whole platform on your laptop — watch a real alert fire in ~1 minute. `⏱️ <1 min · 🟢 Docker only`. Full walkthrough: [`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md).
-
-```mermaid
-graph LR
-    A([Tenant]) -->|UI actions| B(da-portal)
-    B -->|Payload| C(tenant-api)
-    C -->|Git commit| D[(Text / YAML Configs)]
-    E([Platform Engineer]) -->|operate / deploy| C
-    E -->|deploy| F(threshold-exporter)
-    D --> F
-    G([Domain Expert]) -->|CI gate| H(da-tools)
-    H -. validate .-> D
-```
-
-> **Collaboration loop:** Tenants raise changes via `da-portal` → Platform Engineers land them safely as Git / plain text → Domain Experts guard the monitoring budget (cardinality) with `da-tools` in CI.
-
-Which one to try? **Tenant → da-portal** · **Platform Engineer → tenant-api + threshold-exporter** · **Domain Expert → da-tools**
+**See it run first**: [try it on your machine](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md). It needs only Docker, and you will see an alert really fire.
 
 ---
 
-## Quick Start by Role
+## Start from your role
 
 <div class="grid cards" markdown>
 
-- **:material-rocket: Platform Engineers**
+- **:material-account-multiple: Tenant**
 
-    Deploy & operate the platform. [**Get Started →**](getting-started/for-platform-engineers.en.md)
+    Tune thresholds, set notifications, enter maintenance. [**Start →**](getting-started/for-tenants.en.md)
 
-    HA architecture, Helm integration, Prometheus/Alertmanager routing.
+- **:material-rocket: Platform engineer**
 
-- **:material-database: Domain Experts**
+    Deploy, connect monitoring, run it day to day. [**Start →**](getting-started/for-platform-engineers.en.md)
 
-    Define monitoring standards. [**Get Started →**](getting-started/for-domain-experts.en.md)
+- **:material-database: Domain expert (DBA)**
 
-    Rule packs, baseline discovery, custom governance.
+    Read, tune and add alert rules. [**Start →**](getting-started/for-domain-experts.en.md)
 
-- **:material-account-multiple: Tenants**
+- **:material-chart-line: Decision maker**
 
-    Onboard & configure thresholds. [**Get Started →**](getting-started/for-tenants.en.md)
-
-    `da-tools scaffold`, YAML config, zero PromQL.
+    What it solves, and whether it fits you. [**Start →**](getting-started/for-decision-makers.en.md)
 
 </div>
 
-Not sure which role? Try the [Getting Started Wizard](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../getting-started/wizard.jsx).
+Not sure where to start? Answer two questions in the [Getting Started Wizard](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../getting-started/wizard.jsx).
 
 ---
 
-## Why It's Different
+## How it works
 
-The traditional approach needs one rule set per tenant (100 tenants × 50 rules = 5,000 expressions). This platform uses Prometheus `group_left` vector matching, so **a single rule covers every tenant and the rule count stays fixed regardless of tenant count** — tenants declare YAML thresholds only, zero PromQL.
+```mermaid
+graph LR
+    T([Tenant]) -->|sets thresholds| C[(conf.d<br/>YAML in Git)]
+    C --> E[threshold-exporter]
+    E -->|threshold metrics| P[Prometheus]
+    R([Domain expert]) -->|maintains rules| K[Rule Pack]
+    K --> P
+    P -->|alerts| A[Alertmanager]
+    A -->|notifications| T
+```
 
-- **How it works & before/after comparison** → [Architecture & Design](architecture-and-design.en.md)
-- **Performance data** (measured rule evaluation time, memory and alert latency) → [Benchmarks](benchmarks.en.md)
-- **Full metrics table, platform capabilities & design decisions (ADRs)** → [Architecture & Design](architecture-and-design.en.md) · [GitHub README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/README.en.md#platform-capabilities)
+Traditionally each tenant has its own rules: 100 tenants with 50 each make 5,000. Here each rule uses Prometheus's `group_left` to compare every tenant with its own threshold at once, so the number of rules does not grow with the number of tenants.
+
+Follow it with real numbers: [The journey of one threshold](adr/threshold-journey.en.md). Measured performance: [Benchmarks](benchmarks.en.md).
 
 ---
 
-## Documentation Map
+## Find a document by goal
 
-| Document | For | Topic |
-|----------|-----|-------|
-| [Architecture & Design](architecture-and-design.en.md) | Platform Engineers | Core design, HA, Rule Packs |
-| [Migration Guide](migration-guide.en.md) | DevOps, Tenants | Onboarding flow, AST engine |
-| [Governance & Security](governance-security.en.md) | Compliance, Leads | Three-layer governance, audit |
-| [Benchmarks](benchmarks.en.md) | Platform Engineers | Performance data & methodology |
-| Alerting best-practices series | SREs, Domain Experts, Tenants | [Design fundamentals](alerting-design-fundamentals.en.md) (what to alert on) · [SLOs & error budgets](alerting-slo-error-budget.en.md) (how strict) · [Actions & idempotency](alerting-best-practices.en.md) (is the action itself sound?) |
-| Integration guides | Platform Engineers | [BYO Prometheus](integration/byo-prometheus-integration.en.md) · [Connect your own Alertmanager](integration/byo-alertmanager-integration.en.md) · [Several clusters](integration/federation-integration.en.md) · [GitOps deployment](integration/gitops-deployment.en.md) · [Git platform sign-in and write-back](integration/tenant-api-git-platform.en.md) |
-| [Rule Packs](rule-packs/README.md) | All | Pack overview + [Alert Reference](rule-packs/ALERT-REFERENCE.md) |
-| [Scenarios](scenarios/) | All | 9 hands-on scenarios |
-| [Troubleshooting](troubleshooting.en.md) | All | Common issues & solutions |
-
-Full doc map: [doc-map.md](internal/doc-map.en.md) · Tool map: [tool-map.md](internal/tool-map.en.md)
+| I want to | Look here |
+|---|---|
+| Connect the monitoring I have | [Integration guides](integration/README.en.md) |
+| Deploy configuration from Git | [GitOps deployment](integration/gitops-deployment.en.md), [Git platform sign-in and write-back](integration/tenant-api-git-platform.en.md) |
+| Bring existing alert rules in | [Migration guide](migration-guide.en.md) |
+| Look up the alerts there are | [Rule Packs](rule-packs/README.md), [alert reference](rule-packs/ALERT-REFERENCE.md) |
+| Design good alerts | [What to alert on](alerting-design-fundamentals.en.md), [how strict to be](alerting-slo-error-budget.en.md), [what to do when it fires](alerting-best-practices.en.md) |
+| Practise | [Hands-on lab](scenarios/hands-on-lab.en.md), [interactive tools](interactive-tools.en.md) |
+| Manage many tenants | [Managing a thousand tenants](scenarios/manage-at-scale.en.md), [tenant onboarding to offboarding](scenarios/tenant-lifecycle.en.md) |
+| Look up commands and terms | [CLI reference](cli-reference.en.md), [Glossary](glossary.en.md) |
+| Understand the design and security | [Architecture & Design](architecture-and-design.en.md), [Governance & Security](governance-security.en.md) |
+| Solve a problem | [Troubleshooting](troubleshooting.en.md) |

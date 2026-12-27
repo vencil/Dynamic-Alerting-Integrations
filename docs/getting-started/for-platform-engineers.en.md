@@ -1,107 +1,61 @@
 ---
-title: "Platform Engineer Quick Start Guide"
+title: "Platform Engineer Guide"
 tags: [getting-started, platform-setup]
 audience: [platform-engineer]
 version: v2.9.0
 lang: en
 ---
-# Platform Engineer Quick Start Guide
+# Platform Engineer Guide
 
 > **Language / 語言：** **English (Current)** | [中文](./for-platform-engineers.md)
 
-> **v2.9.0** | Audience: Platform Engineers, SREs, Infrastructure Managers
->
-> Related docs: [Architecture](../architecture-and-design.md) · [Benchmarks](../architecture-and-design.md) · [GitOps deployment](../integration/gitops-deployment.md) · [Rule Packs](../rule-packs/README.md) · [Prometheus Operator Integration](../integration/prometheus-operator-integration.en.md) · [Deployment Decision Matrix](decision-matrix.md)
+For whoever deploys and runs the platform: try it, deploy it, then day-to-day tasks and the security checks before production.
 
-> 💡 **Recommended first step: run the whole stack locally.** [`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md) starts with docker compose (no K8s; the first run builds the images) — see the threshold-exporter → Prometheus → real-alert chain about 3 minutes after the build, before planning your K8s deployment.
+| I want to | Look here |
+|---|---|
+| See it run on my own machine first | [try-local](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md); Docker only |
+| Walk through the whole flow on the command line | [Hands-on lab](../scenarios/hands-on-lab.en.md) |
+| Deploy to Kubernetes | [Deploy](#deploy) |
+| Change defaults, routing or Rule Packs | [Common operations](#common-operations) |
+| Check security before production | [Production security](#production-security) |
 
-## Your Onboarding Path
+## Three things to know first
 
-1. **Run the whole stack first** (big picture) → [try-local](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md).
-2. **Go deeper on your core components** → [threshold-exporter QUICKSTART](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/QUICKSTART.md) · [tenant-api QUICKSTART](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/QUICKSTART.md).
-3. **Go to production** → the deployment paths below + [helm/](https://github.com/vencil/Dynamic-Alerting-Integrations/tree/main/helm).
+1. **threshold-exporter turns configuration into metrics.** It reads the YAML in `conf.d/` and exports each tenant's thresholds. It normally runs as two replicas.
+2. **Rule Packs are ready-made alert rules.** There is one per database or service; each compares a real metric with the tenant's threshold. The number of rules does not grow with the number of tenants.
+3. **Configuration is layered.** `_defaults.yaml` holds the platform defaults, `_profiles.yaml` holds shared templates, and a tenant file only says what is different. The layer closest to the tenant wins.
 
-## Three Things You Need to Know
+The whole way from configuration to notification is in [The journey of one threshold](../adr/threshold-journey.en.md).
 
-**1. threshold-exporter is the core.** It reads YAML config, emits Prometheus metrics, and supports SHA-256 hot-reload. Two replicas run HA on port 8080.
+## Deploy
 
-**2. Rule Packs are self-contained units.** Each Rule Pack mounts via Projected Volume into Prometheus, each covering a database or service type (MariaDB, PostgreSQL, Redis, etc.). Use the `optional: true` mechanism to safely uninstall unwanted Rule Packs.
+Four steps, in order:
 
-**3. Everything is config-driven.** `_defaults.yaml` controls global platform behavior, tenant YAML overrides defaults, and `_profiles.yaml` provides inheritance chains. No hardcoding, no secrets.
+| Step | How |
+|---|---|
+| 1. Choose how to deploy | Operator if you already run kube-prometheus-stack, ConfigMap otherwise; if unsure, [compare the two](decision-matrix.en.md) |
+| 2. Deploy the configuration and threshold-exporter | [GitOps deployment](../integration/gitops-deployment.en.md): `da-tools init` generates the files and the CI. For the bare commands see its [Helm section](../integration/gitops-deployment.en.md#helm) |
+| 3. Connect monitoring | [Your own Prometheus](../integration/byo-prometheus-integration.en.md), [your own Alertmanager](../integration/byo-alertmanager-integration.en.md), or the [Prometheus Operator](../integration/prometheus-operator-integration.en.md) |
+| 4. Deploy the UI (optional) | [Next section](#deploy-tenant-api--da-portal-tenant-manager) |
 
-## Deployment Path Selection
+> 💡 Not sure which Rule Packs you need, or how much capacity? Use the [Rule Pack Selector](../assets/jsx-loader.html?component=rule-pack-selector) and the [Capacity Planner](../assets/jsx-loader.html?component=capacity-planner).
 
-The platform supports two deployment paths. Not sure which to choose? See the [Deployment Decision Matrix](decision-matrix.md).
-
-| Path | Use Case | Guide |
-|------|----------|-------|
-| **Path A: ConfigMap** | Any Prometheus environment, non-K8s | This guide (below) |
-| **Path B: Operator CRD** | kube-prometheus-stack installed | [Operator Integration Guide](../integration/prometheus-operator-integration.md) |
-
-## Deploy to Kubernetes (Helm)
-
-> **Prerequisites**: a K8s cluster + `helm` + `kubectl` (examples use the `monitoring` namespace).
->
-> All 3 component charts default their image to `ghcr.io/vencil/<chart>:v<appVersion>` (published & pullable — the same invariant the release pipeline's digest verification [#445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/445) enforces). A plain `helm install ./helm/<chart>/` just works; add `--set image.tag=...` only to pin a specific version.
-
-Minimal viable platform config:
-
-```yaml
-# conf.d/_defaults.yaml
-defaults:
-  # ⚠️ Values are NUMBERS (a quoted "80" reads as 80 too; one that is no number is refused for its key alone, #3250)
-  mysql_connection_usage_percent: 80  # connection usage (% of max_connections)
-  mysql_threads_running: 30  # threads_running saturation (concurrent threads, NOT host CPU%; renamed from mysql_cpu, #1231). The platform ships no default — set it per host (#3778): a healthy value depends on the CPU core count, 30 is only an example
-  mysql_replication_lag: 30  # seconds — async replication lag
-  # Other default thresholds... (keys MUST be names the threshold-registry knows,
-  # or you get a dead series no rule pack consumes — and nothing will tell you)
-```
-
-### Deploy threshold-exporter ×2 HA
+If you have no monitoring yet and just want this repository's reference deployment:
 
 ```bash
-# threshold-exporter ships as a Helm chart at helm/threshold-exporter/.
-# The image default resolves to ghcr.io/vencil/threshold-exporter:v<appVersion> (published & pullable).
-# The chart renders no conf.d ConfigMap (ADR-207): split conf.d into immutable ConfigMap shards and
-# apply them, then hand helm the values.yaml listing them; --out-dir must not be inside conf.d.
-da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring --custom-alert-rules configmap
-kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -   # no error if it exists
-kubectl apply --server-side -n monitoring -f .build/threshold-config/configmaps.yaml -f .build/threshold-config/custom-alert-rules.yaml
-helm upgrade --install threshold-exporter ./helm/threshold-exporter/ \
-  -n monitoring -f .build/threshold-config/values.yaml
-# Verify replicas are running
-kubectl get pod -n monitoring | grep threshold-exporter
-```
-
-> Re-run these three steps whenever conf.d changes: new shard names are a new pod template, so the exporter picks up the new config through a rolling restart (not an in-place hot reload); old shards are garbage-collected. Full steps, the CI form and exit codes: [GitOps deployment](../integration/gitops-deployment.en.md#helm); migrating from an older chart's `thresholdConfig.tenants` / `defaults` values: see [moving from an older chart to shards](../integration/gitops-deployment.en.md#moving-from-an-older-chart-to-shards). ⚠️ The published chart 2.9.0 still renders the ConfigMap itself, and the v2.9.0 da-tools image has no `confd-split`; this flow ships with the next exporter/chart release.
-
-> For local kind development with a `kind load`-ed local image: `make component-deploy COMP=threshold-exporter ENV=local` assembles this repo's whole dev conf.d (`components/threshold-exporter/config/conf.d`, `examples/` included; pass `CONFDIR=<another complete tree>` to deploy something else) into shards, server-side applies them, then runs `helm upgrade` with `helm/threshold-exporter/values-local.yaml` (pins `:dev` + `pullPolicy: Never`) plus the shard list.
-
-> If you bring your own GitOps (Argo CD / Flux), point the Application/Kustomization at the chart path — no raw manifests required. The charts published to a registry are `oci://ghcr.io/vencil/charts/threshold-exporter` and `oci://ghcr.io/vencil/charts/tenant-api`; the others install from a repository checkout. Air-gapped environments follow [migration-toolkit-installation.md](../migration-toolkit-installation.en.md) Path C.
-
-### Mount Rule Packs
-
-```bash
-# Deploy the monitoring stack (Prometheus + rule-pack ConfigMaps). The *.json
-# files in k8s/03-monitoring/ are Grafana dashboards, NOT k8s manifests, so apply
-# only *.yaml (a plain `kubectl apply -f k8s/03-monitoring/` errors on the .json files):
+# Apply only *.yaml; the *.json files next to them are Grafana dashboards, not K8s manifests
 for f in k8s/03-monitoring/*.yaml; do kubectl apply -f "$f"; done
-# Prometheus Deployment mounts the rule-pack ConfigMaps via a Projected Volume
-# Confirm volume section in k8s/03-monitoring/deployment-prometheus.yaml
 kubectl get configmap -n monitoring | grep prometheus-rules
 ```
 
 ### Deploy tenant-api + da-portal (Tenant Manager)
 
-> What these components **are** (RBAC / PR write-back / audit) is in [§Self-Service Portal (tenant-api)](#self-service-portal-tenant-api) below.
-
-**tenant-api** (file-based config API, commit-on-write):
+This lets tenants change their own thresholds, notifications, custom alerts and maintenance mode in a browser; each save becomes a pull request. First read ["Before you install" in the chart's README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.en.md): for now you build two images yourself, and the OAuth app and `oauth2-proxy-secrets` for login must exist beforehand.
 
 ```bash
-# FORGE_TOKEN: a GitHub/GitLab token that can push branches and open PRs/MRs
 kubectl create namespace tenant-api
-# Pod Security: tenant-api's pods meet restricted; have the namespace enforce it
 kubectl label namespace tenant-api pod-security.kubernetes.io/enforce=restricted
+# FORGE_TOKEN: a GitHub or GitLab token that can push branches and open PRs/MRs
 kubectl -n tenant-api create secret generic tenant-api-vcs --from-literal=token="$FORGE_TOKEN"
 helm install tenant-api ./helm/tenant-api/ -n tenant-api --create-namespace \
   --set gitRepoUrl=https://github.com/your-org/your-config-repo.git \
@@ -110,412 +64,126 @@ helm install tenant-api ./helm/tenant-api/ -n tenant-api --create-namespace \
   --set writeBack.token.secretName=tenant-api-vcs
 ```
 
-Requires:
-- **Identity**: the chart always ships an oauth2-proxy sidecar (provider github by default; there is no switch to turn it off); pre-create `oauth2-proxy-secrets` (see the chart's `secret-oauth2proxy.yaml` template). Production injects `X-Forwarded-Email` via oauth2-proxy; `--dev-bypass-auth` is local-dev only ([ADR-303](../adr/303-dev-auth-bypass.en.md); the flag is in the published image, but it panics when started inside Kubernetes and is forbidden in deployment manifests). Without `X-Forwarded-Email`, `/api/v1/me` returns 401; with an `_rbac.yaml`, anyone no rule grants read gets 403 on the data endpoints (`/me` requires an identity only and answers 200 with empty grants); a caller with only single-tenant or prefix grants (such as `["db-a-*"]`) gets in and its lists show only its own tenants ([#2520](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2520); such callers used to get 403). Saved views are still only for callers whose rules list `tenants: ["*"]` with no `org-scope` ([#3160](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3160)).
-- **conf.d source**: `gitRepoUrl` points at a git repo holding conf.d (an init container clones it); leave empty for an empty conf.d. `_rbac.yaml` is mounted at `/etc/rbac` from a ConfigMap. The repo must not rely on a git filter / diff / merge driver (git-lfs and git-crypt both do): tenant-api refuses to start while the git config it runs under names one, and refuses writes and previews when one appears later; the repo's hooks still run ([#3175](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3175); see [tenant-api hardening §3.11](../api/tenant-api-hardening.en.md)).
-- **Pod Security**: except Vector, every chart's pods meet the Kubernetes Pod Security Standards `restricted` profile, judged in CI by the upstream admission code ([#1018](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1018)), so their namespaces can enforce `restricted`. Before enforcing, check the other workloads in the same namespace with `kubectl label --dry-run=server --overwrite ns <ns> pod-security.kubernetes.io/enforce=restricted` (node-exporter, for example, needs hostNetwork/hostPath and would be rejected). Exceptions: Vector (reads node logs as root; its `Chart.yaml` declares `privileged`) goes in a namespace of its own that enforces `privileged`. Add `pod-security.kubernetes.io/enforce-version=v1.<your cluster minor>` so a cluster upgrade does not tighten the rules under you.
-- **Write-back (required)**: `writeBack.mode` has no default; the chart does not render until it is set ([#2855](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2855)). `pr-github` / `pr-gitlab` open one PR/MR per write; after merge your GitOps pipeline builds the ConfigMap shards the exporter reads ([ADR-207](../adr/207-configuration-split-into-immutable-configmaps.en.md); [ADR-301](../adr/301-tenant-api-writes-tenant-config-back-to-git.en.md)). They need `gitRepoUrl` and a Secret holding the forge token (`writeBack.token.secretName`), which authenticates both clone and push; the token never appears in a URL or ConfigMap. `direct` keeps writes in the pod's own `/conf.d` only: never pushed, never delivered to the exporter, and lost on restart with the default emptyDir `confDir` — for a trial install only, and it also needs `writeBack.directAcknowledgeNotDelivered=true`. The single-writer invariant needs `replicaCount=1`.
-- **Backing up and restoring the state store**: groups, saved views, federation settings and the AccountID registry live in the `tenant-api-state` ConfigMap ([ADR-300](../adr/300-runtime-state-lives-in-a-configmap-state-store.en.md)); `kubectl -n tenant-api get configmap tenant-api-state -o yaml > backup.yaml` is a complete snapshot. ⛔ **Do not put a backup back with `kubectl apply`**: an AccountID allocated after the backup would be handed to the next tenant again (a cross-tenant log leak). Restore only through `tenant-api state restore`, which merges the registry and never overwrites it ([#2884](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2884); usage in the [tenant-api operations page](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/OPERATIONS.md#state-store-的備份與還原)).
-- **Generator container (required)**: the pod always has a da-tools container running `da-tools generator-service` ([ADR-203 §3](../adr/203-conf-d-is-parsed-once.en.md)). It reads the same conf.d repository read-only; before committing any write that changes conf.d, tenant-api asks it, over a Unix socket only the two mount, whether the whole conf.d passes `generate-routes --validate --strict` with the write applied, and writes only on a pass ([#2903](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2903); responses in [tenant-api hardening §3.9](../api/tenant-api-hardening.en.md)). It needs a git repository (`gitRepoUrl`, or an existing repository in a `confDir.type=pvc` volume — for a repository already on a node, put it on a PV and name the PVC bound to it in `confDir.pvc.existingClaim`), or the chart does not render; its resource request equals its limit (512Mi / 1 CPU by default). The deployment policy file (`allowed_domains`) lives in a ConfigMap you manage, named with `generator.policy.existingConfigMap` / `generator.policy.key`; the chart ships no policy content. The same file is mounted into tenant-api, which checks the generator judged with it. While the container or the policy file is unavailable, writes answer 503 and reads keep working (`tenant_api_policy_available` is 0, alert `TenantApiPolicyUnavailable`). ⚠️ The chart's default `tools/v2.9.0` image has no such subcommand: point `generator.image` at a da-tools image that has it (the default is raised with the next tools release), or the container crash-loops and keeps tenant-api out of Ready. When `generator.image.digest` is set, the digest is what runs: changing only the tag changes nothing — update or clear the digest too, and make both name an image that ships `generator-service`.
+Turn on its Ingress to use it from a browser; the UI is already in the same pod. Then decide:
 
-**Tenant Manager UI**: already in the tenant-api pod. The chart's portal container runs the da-portal image behind the same oauth2-proxy, which sends `/api/` to tenant-api and everything else to the portal ([ADR-305 §5](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.en.md)); there is no second chart to install — enable tenant-api's Ingress to reach it from a browser.
+| Decide | Look here |
+|---|---|
+| Who can see and change which tenants | [RBAC](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/RBAC.md) |
+| Whether a write becomes a PR or a direct commit | [How writes are delivered](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#寫入怎麼送出去); use PR mode in production |
+| Which notification domains are allowed | Put the policy file in a ConfigMap you manage and name it in `generator.policy.existingConfigMap` |
+| Backup and restore | [OPERATIONS](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/OPERATIONS.md#state-store-的備份與還原). ⛔ Never restore a backup with `kubectl apply` |
 
-`helm/da-portal` is now a static-only deployment (no login, forwards nothing) for environments that only need the offline tools: `helm install da-portal ./helm/da-portal/ -n monitoring`.
+⚠️ The Git repository holding conf.d cannot use filters such as git-lfs or git-crypt; tenant-api refuses to start ([why](../api/tenant-api-hardening.en.md)).
 
-> For a one-command local trial (no oauth2-proxy / git repo; dev-bypass + tenant-api built from source) see [try-local](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md).
+If you only need the offline tools, without login, install `helm install da-portal ./helm/da-portal/ -n monitoring` instead.
 
-## Common Operations
+## Common operations
 
-### Managing Global Defaults
+### Set the platform defaults
 
 ```yaml
 # conf.d/_defaults.yaml
 defaults:
-  # ⚠️ Values are NUMBERS (or "disable") — one that does not read as a number
-  #    (e.g. abc) gets no default row for its key, and da-guard reports
-  #    root_default_refused; a mapping or a list drops the WHOLE file and
-  #    every default in it (#3250).
-  mysql_connection_usage_percent: 80
-  container_cpu: 70
-  container_memory: 80
-  # A complete dimensional key (metric{label="v"}) may go here too; it is served once top-level dimensions: declares its labels (see migration-guide)
-  # Omit a rule-pack key -> the platform's value built into the readers (a key with no platform value is served once a tenant sets it; #3924).
-  # A number = every tenant uses it; <key>: "disable" = the family off for the whole tree;
-  # <key>_critical: 95 = every tenant's critical default (served while the base has a value; a tenant overrides it)
+  mysql_connection_usage_percent: 80   # 80 for every tenant that sets nothing itself
+  mysql_replication_lag: 60            # in seconds
 
-# ↓ top-level key, a sibling of `defaults:` — NOT nested under it
-_routing_defaults:
-  group_wait: "30s"
-  group_interval: "5m"
-  repeat_interval: "12h"
-```
-
-Validate defaults syntax:
-
-```bash
-python3 scripts/tools/ops/validate_config.py --config-dir conf.d/
-```
-
-> Running `validate_config.py` directly needs da-guard: run `make da-guard-build` and set `DA_GUARD_BINARY=.build/da-guard` first (the da-tools image ships it); see [validate-config's prerequisite](../cli-reference.en.md#validate-config).
-
-### Managing Rule Packs
-
-List mounted Rule Packs:
-
-```bash
-kubectl get configmap -n monitoring | grep prometheus-rules
-# Possible output: prometheus-rules-mariadb, prometheus-rules-postgresql, prometheus-rules-redis...
-```
-
-Remove unwanted Rule Pack (edit Prometheus Deployment):
-
-```bash
-kubectl edit deployment prometheus -n monitoring
-# Remove corresponding configMapRef from volumes.projected.sources
-# Or set Projected Volume optional: true for safe uninstallation
-```
-
-### Setting Up Platform Enforced Routing (_routing_enforced)
-
-Enable dual-channel notifications (NOC + Tenant):
-
-```yaml
-# conf.d/_defaults.yaml — _routing_enforced is a TOP-LEVEL key, not under defaults:
-_routing_enforced:
-  enabled: true                 # ⚠️ omitted = false; the whole block is silently ignored
+_routing_defaults:                     # a sibling of defaults:, not inside it
   receiver:
-    type: "slack"
-    api_url: {secret: {shared: noc-slack, key: api-url}}  # shared Secret: the alias is listed in the deployment policy's shared_secrets
-    channel: "#noc-alerts"
-  # ⚠️ match MUST be a list of matcher strings. Omitting it yields a route with
-  #    NO matchers, and with the hardcoded continue: true that double-sends every
-  #    alert from every tenant to this receiver (a match-all firehose). Written
-  #    as a map (or a single string), the generator renders no such route and
-  #    `--validate` exits 1 (#2989).
-  match:
-    - 'severity="critical"'
-  group_wait: "10s"
-  repeat_interval: "2h"
-```
-
-NOC receives notifications using `platform_summary` annotation, focused on capacity planning and escalation decisions. Tenants still receive their own `summary` unaffected.
-
-### Setting Up Routing Defaults (_routing_defaults)
-
-```yaml
-# conf.d/_defaults.yaml — _routing_defaults is a TOP-LEVEL key, not under defaults:
-_routing_defaults:
-  receiver:
-    type: "slack"
+    type: slack
     api_url: {secret: {key: slack-api-url}}
-    channel: "#{{tenant}}-team"
+    channel: "#{{tenant}}-team"        # {{tenant}} becomes the tenant's name
   group_wait: "30s"
   repeat_interval: "4h"
 ```
 
-The `{{tenant}}` placeholder expands to each tenant's name. Tenant YAML's `_routing` can override this default.
+- A key you leave out uses the platform's built-in value. A key with no built-in value alerts only once the tenant sets one.
+- To turn a threshold off platform-wide, write `"disable"` in place of the number. A subdirectory or tenant that gives a value turns it back on.
+- ⚠️ Never put `_routing` under `defaults:`. The exporter drops the whole `defaults:` block, and every platform threshold with it; `validate-config` stops you.
 
-⚠️ Do not write `_routing` under `defaults:` in the root `_defaults.yaml`: the route generator does not read it there, and the exporter, unable to decode it, drops the whole `defaults:` block (every platform threshold). The `root_defaults` row of `da-tools validate-config` rejects that shape (#2291).
+The full merge rules are in the [inheritance and merge specification](../design/conf-d-inheritance.en.md).
 
-### Configuring Tenant Profiles
+### Share settings between tenants
+
+| To share | Write it in | A tenant refers to it with |
+|---|---|---|
+| Thresholds | `profiles:` in `_profiles.yaml` | `_profile: <name>` |
+| Notification settings | `routing_profiles:` in `_routing_profiles.yaml` | `_routing_profile: <name>` |
 
 ```yaml
 # conf.d/_profiles.yaml
 profiles:
   standard-db:
     mysql_connection_usage_percent: "80"
-    mysql_threads_running: "30"
     container_memory: "85"
-  high-load-db:
-    mysql_connection_usage_percent: "60"     # Stricter
-    mysql_threads_running: "45" # looser on purpose: threads_running is a saturation signal — a high-load DB's normal concurrency is higher
-    container_memory: "80"
 ```
 
-Tenants inherit via `_profile`:
+A key the tenant writes itself wins over the profile.
 
-```yaml
-# conf.d/my-tenant.yaml
-tenants:
-  my-tenant:
-    _profile: "standard-db"
-    mysql_connection_usage_percent: "70"     # Overrides profile value
-```
+### Control where notifications go
 
-### Configuring Routing Profiles & Domain Policies (v2.1.0 ADR-104)
+| To | Do this |
+|---|---|
+| Always send the NOC a copy | `_routing_enforced` in `_defaults.yaml`; see [Platform enforced notifications](../integration/notification-routing.en.md#platform-enforced-notifications) |
+| Forbid a channel for some tenants | `_domain_policy.yaml`; example in [Step 8 of the hands-on lab](../scenarios/hands-on-lab.en.md#step-8-block-a-channel-the-policy-forbids) |
+| Limit the domains webhooks may reach | `allowed_domains` in the policy file; see [Restrict webhook domains](../integration/gitops-deployment.en.md#restrict-webhook-domains). Without it there is no limit |
 
-When multiple tenants share the same routing configuration, create `_routing_profiles.yaml` to define named routing profiles:
+Notification settings merge in this order: `_routing_defaults` → routing profile → the tenant's `_routing` → `_routing_enforced`. To see where one tenant's result comes from, run `da-tools explain-route --config-dir conf.d --tenant <tenant>`.
 
-```yaml
-# conf.d/_routing_profiles.yaml
-routing_profiles:
-  team-sre-apac:
-    receiver:
-      type: slack
-      api_url: {secret: {key: slack-api-url}}
-    group_wait: 30s
-    repeat_interval: 4h
-  team-dba-global:
-    receiver:
-      type: pagerduty
-      service_key: {secret: {key: pagerduty-service-key}}
-    repeat_interval: 1h
-```
+### Turn a Rule Pack off
 
-Tenants reference profiles via `_routing_profile`. Four-layer merge order: `_routing_defaults` → profile → tenant `_routing` → `_routing_enforced`.
+Delete its ConfigMap; see [Rule Packs](../rule-packs/README.md). `liveness`, `operational` and `platform` cannot be turned off.
 
-**Domain Policies** define business-domain compliance constraints in `_domain_policy.yaml` (e.g., finance domain forbids Slack):
+### Check the configuration
 
-```yaml
-# conf.d/_domain_policy.yaml
-domain_policies:
-  finance:
-    tenants: [db-finance, db-audit]
-    constraints:
-      forbidden_receiver_types: [slack, webhook]
-      max_repeat_interval: 1h
-```
+| To find out | Command |
+|---|---|
+| Whether the configuration has mistakes | `da-tools validate-config --config-dir conf.d` |
+| Whether routes can be generated and follow the policy | `da-tools generate-routes --config-dir conf.d --validate --strict` |
+| Who a change affects | `da-tools config-diff --old-dir conf.d.baseline --new-dir conf.d` |
+| Which alerts are noisy or ignored | `da-tools alert-quality --prometheus http://localhost:9090` |
+| Whether tenants follow your rules (`_policies`) | `da-tools evaluate-policy --config-dir conf.d` |
+| Whether the number of series will reach the limit | `da-tools cardinality-forecast --prometheus http://localhost:9090` |
 
-Validate: `da-tools generate-routes --config-dir conf.d/ --validate` (covers `_routing_profile` references + domain policy constraints. Domain-policy violations are WARN by default — add `--strict` to escalate them to ERROR with a non-zero exit code. A reference to an unknown routing profile exits non-zero with or without `--strict`. CI's validate-config job runs `--validate --strict`, making domain-policy violations blocking. ⚠️ `--strict` landed **after** v2.9.0 and **the shipped image rejects it on both subcommands**: `generate-routes --validate --strict` and `validate-config --strict` both measured `rc=2`, `unrecognized arguments: --strict`, zero bytes on stdout. Until the image is refreshed this paragraph describes the source running in CI, not what you can run locally). Debug: `da-tools explain-route --config-dir conf.d/ --tenant <tenant-id>`. JSON Schema available in `docs/schemas/` for VS Code validation.
+In CI, add `--ci` to the last three so that a failure returns non-zero. How to run `da-tools`, and every flag, is in the [CLI reference](../cli-reference.en.md).
 
-### Setting Up Webhook Domain Allowlist
+⚠️ `--strict` needs an image newer than v2.9.0; v2.9.0 does not know the flag. <!-- image-caveat: v2.9.0 -->
 
-Restrict webhook receiver target domains. `--policy` takes **a path to a policy YAML**, not a domain:
+## Production security
 
-```yaml
-# policy.yaml
-allowed_domains:
-  - "*.example.com"
-  - "hooks.slack.com"
-```
+All security settings are in [Governance & Security](../governance-security.en.md). These are the ones you do yourself:
 
-```bash
-python3 scripts/tools/ops/generate_alertmanager_routes.py \
-  --config-dir conf.d/ \
-  --policy policy.yaml \
-  --validate
-```
+- **Keep port-forward on localhost.** `127.0.0.1` is the default; do not add `--address 0.0.0.0`.
+- **Replace the Grafana password.** `secret-grafana.yaml` in the repository is a development placeholder.
 
-Entries under `allowed_domains` are fnmatch patterns and support wildcards. ⚠️ An empty list (or omitting `--policy`) means no restriction — **production environments should always configure an allowlist** to prevent tenants from routing alerts to unauthorized external endpoints.
+  ```bash
+  kubectl create secret generic grafana-credentials \
+    --from-literal=admin-user=admin \
+    --from-literal=admin-password="$(openssl rand -base64 24)" \
+    -n monitoring --dry-run=client -o yaml | kubectl apply -f -
+  ```
 
-⛔ **The command in this section was wrong before v2.9.0**: it passed domains as the value of `--policy`, which takes a path. The old form is read as "that file does not exist", and before #1556 the tool exited **0** on that silently — the allowlist never ran, while the output still said `OK: all configs valid`. Since the fix, the same form exits **2**. ⛔ Do not go green by dropping `--policy`; that switches the check off.
+- **Block the management ports of Prometheus and Alertmanager with a NetworkPolicy.** `/-/reload` needs no authentication on either, and with `--web.enable-lifecycle` Prometheus can also be shut down through `/-/quit`. Use ClusterIP Services, not NodePort or LoadBalancer. The config-reloader in the same pod uses loopback and is unaffected.
+- **Limit who can reach threshold-exporter.** It speaks plain HTTP without authentication and lists tenant names and thresholds. Set `networkPolicy.allowExternal: false`; see [Limit who can reach the exporter](../integration/byo-prometheus-integration.en.md#limit-who-can-reach-the-exporter).
+- **Keep credentials in Secrets.** Slack URLs, PagerDuty keys and the like do not go into `conf.d/`; see [Keep credentials in a Secret](../integration/notification-routing.en.md#keep-credentials-in-a-secret).
+- **Pod Security.** Every chart except Vector meets `restricted`, so its namespace can enforce it. First check the other workloads in the namespace with `kubectl label --dry-run=server --overwrite ns <ns> pod-security.kubernetes.io/enforce=restricted`. Vector reads the node's logs; give it a `privileged` namespace of its own.
 
-## Validation Tools
+### When transport encryption is required
 
-### One-Stop Configuration Validation
+Traffic between the platform's components is HTTP. Use a service mesh's mTLS and make it mandatory (in Istio, `STRICT` PeerAuthentication; the default `PERMISSIVE` still accepts plain text). Two things to watch:
 
-```bash
-python3 scripts/tools/ops/validate_config.py \
-  --config-dir conf.d/
-```
+- After `STRICT`, a Prometheus outside the mesh can no longer scrape the exporter. Bring it into the mesh first.
+- The charts' egress NetworkPolicy allows DNS only, so the sidecar cannot get its certificate. Add a NetworkPolicy that allows the control plane (in Istio, istiod on TCP 15012); the chart does not need to change.
 
-> Running `validate_config.py` directly needs da-guard: run `make da-guard-build` and set `DA_GUARD_BINARY=.build/da-guard` first (the da-tools image ships it); see [validate-config's prerequisite](../cli-reference.en.md#validate-config).
-
-Schema validation runs by default, no flag needed; some checks only appear with a flag (for example `--policy`, `--rule-packs`, `--version-check`). For what each row checks and which need a flag, see [CLI reference validate-config](../cli-reference.en.md#validate-config).
-
-### Alert Quality Scoring (v2.1.0)
-
-```bash
-# Scan all tenants for alert quality (Noise / Stale / Latency)
-da-tools alert-quality --prometheus http://localhost:9090
-
-# CI gate: exit 1 if score below 60
-da-tools alert-quality --prometheus http://localhost:9090 --ci --min-score 60
-```
-
-### Policy-as-Code Validation (v2.1.0)
-
-```bash
-# Evaluate all tenants against _policies DSL in _defaults.yaml
-da-tools evaluate-policy --config-dir conf.d/
-
-# CI gate: exit 1 on error violations
-da-tools evaluate-policy --config-dir conf.d/ --ci
-```
-
-### Cardinality Forecasting (v2.1.0)
-
-```bash
-# Predict per-tenant cardinality growth trend and days-to-limit
-da-tools cardinality-forecast --prometheus http://localhost:9090
-
-# CI gate: exit 1 on critical risk
-da-tools cardinality-forecast --prometheus http://localhost:9090 --ci
-```
-
-### Configuration Difference Analysis
-
-```bash
-python3 scripts/tools/ops/config_diff.py \
-  --old-dir conf.d.baseline \
-  --new-dir conf.d/ \
-  --format json
-```
-
-Output: added tenants, removed tenants, changed defaults, changed profiles. Use for GitOps PR review.
-
-### Version Consistency Check
-
-```bash
-make version-check
-python3 scripts/tools/dx/bump_docs.py --check
-```
-
-Ensure versions in the README, doc front matter and `mkdocs.yml` are synchronized; the platform version's source of truth is `extra.platform_version` in `mkdocs.yml`.
-
-## Performance Monitoring
-
-### Run Benchmarks
-
-`--under-load` deploys synthetic tenants into the cluster. Before running it: set `CONFDIR` to the conf.d tree the cluster's Deployment serves now (the default is the repo's development tree; if they differ, the inject step refuses and changes nothing in the cluster), have `helm` and `kubectl` on PATH, and build `da-guard` (`make benchmark` points at `.build/da-guard`; run `make da-guard-build` if it is missing).
-
-```bash
-make benchmark ARGS="--under-load --routing-bench --alertmanager-bench --reload-bench --json"
-```
-
-Output metrics:
-- Idle memory footprint
-- Scaling curve (QPS vs memory/latency)
-- Routing throughput
-- Alertmanager response time
-- ConfigMap reload latency
-
-Results saved as JSON for CI comparison.
-
-### Platform Rule Pack Self-Monitoring
-
-The platform itself provides Rule Pack alerts (e.g., exporter offline, Alertmanager delay > 1m):
-
-```bash
-curl -s http://localhost:9090/api/v1/alerts | jq '.data.alerts[] | select(.labels.alert_source=="platform") | .labels.alertname'
-```
-
-## Production Security Hardening
-
-### Lifecycle Endpoint Protection
-
-Prometheus's `--web.enable-lifecycle` exposes `/-/reload` and `/-/quit` **without any authentication** — anyone who can reach the port can shut Prometheus down via `POST /-/quit`. Alertmanager is different on both counts: it has no such flag, its `/-/reload` is always on and cannot be disabled, and it has **no `/-/quit` at all** (v0.33.1 returns 404). So on Alertmanager the exposure is repeated reloads, not remote shutdown.
-
-Recommended approach:
-
-```yaml
-# NetworkPolicy: keep other pods off the lifecycle endpoints. (An in-pod sidecar
-# reaches them over loopback and is unaffected — NetworkPolicy is pod-to-pod.)
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: prometheus-lifecycle-restrict
-  namespace: monitoring
-spec:
-  podSelector:
-    matchLabels:
-      app: prometheus
-  ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              app: prometheus  # sidecar within same pod
-      ports:
-        - port: 9090
-```
-
-Alternatively, deploy an auth proxy (e.g., oauth2-proxy) to protect `/-/` paths.
-
-### Grafana Default Password
-
-This project's `deployment-grafana.yaml` uses `admin:admin` as initial password, **for development environments only**. Before production deployment, you **must** set a strong password via K8s Secret, and consider integrating auth proxy or SSO.
-
-### Webhook Domain Allowlist
-
-An empty `allowed_domains:` list in the policy YAML that `generate_alertmanager_routes.py --policy <policy.yaml>` points at (or omitting `--policy`) means no restriction. **Production environments should always configure an allowlist** to prevent tenants from routing alert notifications to unauthorized external endpoints.
-
-### Port-forward Security
-
-Local `kubectl port-forward` binds to `127.0.0.1` (localhost only) by default. **Never use `--address 0.0.0.0`** — this exposes Prometheus/Alertmanager/Grafana to all network interfaces, allowing anyone with network access to the machine to reach these services directly.
-
-### Notification credentials
-
-Keep credentials such as Slack tokens and webhook URLs in a K8s Secret; the tenant file only says which key of which Secret to use. Alertmanager does not expand environment variables in its config file, so do not pass credentials that way.
-
-```bash
-kubectl create secret generic da-db-a -n monitoring \
-  --from-literal=slack-url='https://hooks.slack.com/services/T.../B.../xxx'
-```
-
-```yaml {.confd}
-tenants:
-  db-a:
-    _routing:
-      receiver:
-        type: slack
-        api_url: {secret: {key: slack-url}}
-```
-
-A tenant's Secret is always named `da-<tenant>`. For mounting it into Alertmanager, shared Secrets and rotation, see [Notification routing](../integration/notification-routing.en.md#keep-credentials-in-a-secret). The Secret can come from a tool such as External Secrets Operator; the platform only looks at the name and the key.
-
-### TLS Encrypted Communication Guide
-
-threshold-exporter speaks HTTP only; it has no TLS flags. Its endpoints need no authentication: `/metrics` and `/api/v1/config` list tenant names and thresholds, and `/api/v1/tenants/simulate` takes POSTed trial runs. To protect it:
-
-- **Restrict the source inside the cluster**: the chart's NetworkPolicy restricts the port but not the source by default; set `networkPolicy.allowExternal: false` and fill in your scraper's namespace and pod labels to admit only your Prometheus (see [Limit who can reach the exporter](../integration/byo-prometheus-integration.en.md#limit-who-can-reach-the-exporter)).
-- **Your organization requires encryption in transit**: use a service mesh's mTLS and make it mandatory (in Istio, PeerAuthentication STRICT). Connections between platform components are all HTTP, and the mesh covers them all at once; TLS at the outside entry point is yours to configure on the Ingress (for example the tenant-api chart's `ingress.tls`, empty by default). Watch for:
-  - Istio's default PERMISSIVE mode accepts both plaintext and mTLS, so a client outside the mesh can still scrape the exporter in plaintext; under STRICT such a client (for example a Prometheus outside the mesh) cannot connect until it joins the mesh.
-  - The chart's egress NetworkPolicy allows only DNS, and it also applies to a sidecar in the same pod. With a sidecar mesh, add a second egress NetworkPolicy that allows the control plane (in Istio, istiod on TCP 15012), or the sidecar gets no certificate and the pod never becomes ready. NetworkPolicies are additive, so one extra policy is enough; the chart needs no change.
-
-**Alertmanager webhook client TLS:**
-
-```yaml
-# Add TLS to webhook_configs in alertmanager.yml
-receivers:
-  - name: "secure-webhook"
-    webhook_configs:
-      - url: "https://internal-webhook.example.com/alert"
-        http_config:
-          tls_config:
-            ca_file: /etc/alertmanager/tls/ca.crt
-```
-
-This belongs in the platform's own base Alertmanager config. A receiver written in conf.d cannot carry `ca_file` or any other `*_file` / `*_ref` key: the route generator refuses it ([#3257](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3257)).
-
-### Config Reload Endpoint Security
-
-Prometheus's `/-/reload` and Alertmanager's `/-/reload` are HTTP POST endpoints for triggering configuration reload. This project runs a `config-reloader` sidecar on **both** sides to call those endpoints automatically: the Alertmanager one watches the routing config (#1243), the Prometheus one watches the Rule Pack directory `/etc/prometheus/rules` (added in #1246). The Prometheus side does **not** cover `prometheus.yml` — it is mounted with `subPath`, K8s does not propagate ConfigMap updates into a subPath mount, so changing it still requires a pod restart.
-
-**Security implications:** These endpoints require no authentication. If an attacker can reach the Prometheus/Alertmanager port, they can repeatedly trigger reloads causing performance impact; on Prometheus with `--web.enable-lifecycle` they can also shut the service down via `/-/quit` (Alertmanager has no such endpoint).
-
-**Production recommendation:** Use the NetworkPolicy from the "Lifecycle Endpoint Protection" section above to restrict access. Ensure Prometheus and Alertmanager use ClusterIP Services (not NodePort/LoadBalancer), reachable only within the cluster.
-
-## Self-Service Portal (tenant-api)
-
-> **How to deploy** it is in [§Deploy tenant-api + da-portal](#deploy-tenant-api--da-portal-tenant-manager) above.
-
-The platform provides a Web UI (tenant-manager) for Domain Experts to self-manage part of the tenant configuration: thresholds, notification routing, custom alerts and maintenance / silent mode are changed in the UI. A routing written to the files takes effect once you generate Alertmanager's configuration again and load it.
-
-- **tenant-api**: Go HTTP server with oauth2-proxy authentication, commit-on-write preserving full Git audit trail
-- **RBAC**: `_rbac.yaml` controls which teams can manage which tenants
-- **Group Management**: custom groups (kept in tenant-api's state store, not in conf.d) + batch operations
-- **PR Mode**: High-security environments enable it with the Helm value `writeBack.mode: pr-github` or `pr-gitlab` (the tenant-api `--write-mode` flag / `TA_WRITE_MODE` env var; not a conf.d setting) — UI operations create GitHub PR / GitLab MR, requiring reviewer approval before taking effect
-
-See [ADR-301](../adr/301-tenant-api-writes-tenant-config-back-to-git.en.md) (the two modes of writing back to Git).
+TLS at the entry point is yours to set on the Ingress, such as `ingress.tls` in the tenant-api chart.
 
 ## FAQ
 
-**Q: How do I add a new Rule Pack?**
-A: Create a new YAML file in `rule-packs/` directory and mount the corresponding ConfigMap in Prometheus's Projected Volume config. See the Rule Pack README for templates.
+**How do I add a Rule Pack?** See the [Domain Expert Guide](for-domain-experts.en.md#create-a-new-rule-pack).
 
-**Q: How do I force NOC to receive all notifications?**
-A: Set `_routing_enforced` in `_defaults.yaml`. Notifications go to the NOC channel and each tenant's receiver independently.
+**May I edit the rules in a Rule Pack?** Not directly; the next update overwrites them. Use the tenant's `_routing.overrides` to change routing, and a [custom alert](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#自訂告警-_custom_alerts) or a [custom rule](../custom-rule-governance.en.md) for a new alert.
 
-**Q: Why does the webhook allowlist reject my domain?**
-A: Check whether your webhook URL matches an fnmatch pattern under `allowed_domains:` in the policy YAML that `--policy` points at. `*` also matches dots, so `*.example.com` does match `webhook.internal.example.com`; but it does not match `example.com` itself (which needs its own entry), nor a trailing-dot `a.example.com.`. A receiver that does not match gets a WARN and is skipped; only `--validate` exits 1.
+**How do I know a new tenant will not be noisy?** Look at `config-diff`, then replay history with `da-tools backtest`. When moving from an older system, use a [shadow comparison](../shadow-monitoring-sop.en.md).
 
-**Q: How do I validate that a new tenant's config won't cause alert noise?**
-A: First use `validate_config.py` to check syntax and schema, then `config_diff.py` to see blast radius, finally test in a shadow monitoring environment (see shadow-monitoring-sop.md).
+**Why was a webhook domain refused?** `*.example.com` matches `webhook.internal.example.com` but not `example.com` itself; list that separately.
 
-**Q: What is Rule Pack optional: true?**
-A: A Kubernetes Projected Volume feature. With `optional: true`, if the ConfigMap doesn't exist, Prometheus still starts (volume mount is empty). Use for safe Rule Pack uninstallation. The required liveness, operational and platform packs are deliberately not `optional`: without them Prometheus does not start, instead of silently losing Silent Mode and the exporter liveness alerts.
-
-**Q: Do I need to customize rules within a Rule Pack?**
-A: Don't modify Rule Packs directly. Use `_routing.overrides[]` in tenant YAML to override routing for single rules, or add custom rules via custom rule governance (lint_custom_rules.py).
-
-> 💡 **Interactive Tools** — Validate configs with [Config Lint](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/config-lint.jsx). Compare config changes with [Config Diff](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/config-diff.jsx). View Rule Pack dependencies with [Dependency Graph](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/dependency-graph.jsx). Not sure what to do next? The [Getting Started wizard](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../getting-started/wizard.jsx) asks your role and goal and keeps your progress. See all tools at [Interactive Tools Hub](https://vencil.github.io/Dynamic-Alerting-Integrations/). For enterprise intranet deployment, use the `da-portal` Docker image: `docker run -p 8080:80 ghcr.io/vencil/da-portal` ([deployment guide](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/README.md)).
+For configuration that has no effect or alerts that do not fire, see [Troubleshooting](../troubleshooting.en.md).

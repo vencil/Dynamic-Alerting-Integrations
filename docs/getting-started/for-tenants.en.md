@@ -1,37 +1,33 @@
 ---
-title: "Tenant Quick Start Guide"
+title: "Tenant Guide"
 tags: [getting-started, tenant-onboard]
 audience: [tenant]
 version: v2.9.0
 lang: en
 ---
-# Tenant Quick Start Guide
+# Tenant Guide
 
 > **Language / 語言：** **English (Current)** | [中文](./for-tenants.md)
 
-> **v2.9.0** | Audience: Tenant administrators, DBAs, SREs
->
-> Related docs: [Migration Guide](../migration-guide.en.md) · [Architecture](../architecture-and-design.en.md) §2 · [Rule Packs](../rule-packs/README.md) · [Alert Design Fundamentals](../alerting-design-fundamentals.en.md)
+For teams using the platform: tune alert thresholds, choose where notifications go, and pause alerts during maintenance. No PromQL needed.
 
-> 💡 **Want to play first?** [`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md) spins up a self-service sandbox in one command (Tenant Manager UI + 2 demo tenants) — try threshold edits and Saved Views without waiting for your Platform Team to deploy.
+| I want to | Look here |
+|---|---|
+| Try it first | [try-local](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md) opens a Tenant Manager on your own machine |
+| Know which alerts already protect me | [What the platform sets for you](#what-the-platform-sets-for-you) |
+| Tune thresholds, set notifications, enter maintenance | [Common operations](#common-operations) |
+| Know how a number becomes a notification | [The journey of one threshold](../adr/threshold-journey.en.md) |
 
-## Your Onboarding Path
+## Two ways to make a change
 
-1. **Run the whole stack first** (big picture) → [try-local](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md): `docker compose up oauth2-proxy`, open the Tenant Manager in your browser.
-2. **Go deeper on your main interface** → [da-portal QUICKSTART](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/QUICKSTART.md) (in-browser threshold calculator, custom-alert management / Saved Views).
-3. **Configure your tenant for real** → the "30-Second Quick Setup" and common operations below.
+- **Tenant Manager**: in the browser. The easiest way, if your platform team has deployed it.
+- **YAML**: edit `conf.d/<your tenant>.yaml` and open a pull request.
 
-## Three Things You Need to Know
+Both change the same file. When the platform uses PR mode, saving in the UI also opens a pull request, and the change takes effect once it is merged.
 
-**1. Your monitoring is already active.** The platform ships with Rule Packs covering MariaDB, PostgreSQL, Redis, MongoDB, Elasticsearch, Kafka, and more. As long as your exporter is running, alert rules are in effect.
+## What the platform sets for you
 
-**2. You only manage one YAML file (or use the Web UI).** All of your own customization lives in `conf.d/<tenant>.yaml` — thresholds, notification routing, maintenance windows, everything. If your Platform Team has deployed da-portal, you can change thresholds, notification routing, custom alerts and maintenance / silent mode directly in the browser with the [Tenant Manager](../assets/jsx-loader.html?component=tenant-manager).
-
-**3. Keys that have a default may not need changing.** Unless your business scenario requires stricter or more relaxed thresholds, the defaults in `_defaults.yaml` are sufficient; but some keys deliberately have no platform default and stay silent until you set them — see the ⚠️ below.
-
-## 30-Second Quick Setup
-
-The minimal viable tenant config is just two lines:
+This is enough to start; everything else uses the platform's defaults:
 
 ```yaml
 # conf.d/my-tenant.yaml
@@ -39,76 +35,54 @@ tenants:
   my-tenant: {}
 ```
 
-This gives your tenant **whatever default thresholds the platform currently supplies**, with no custom routing (alerts go to Alertmanager's default receiver).
+As long as your exporter is running, the matching alert rules are already loaded. But **not every threshold has a default**. A few common ones are built into the readers (so you do not see them in a file); the rest fall into two groups:
 
-⚠️ **"Default thresholds" is not "all thresholds" — and "you can set it" is not "the alert is live."** The platform gives a value for only a handful of keys, built into the readers (the root `_defaults.yaml` need not write them again). Every other key falls into one of **two** groups, and neither needs the platform operator to act first:
+- **Keys the platform ships no value for** (44 today): they alert only once you set them. **Until then they never fire, and nothing tells you**, because the right value depends on your environment; `mysql_threads_running`, for example, depends on the host's CPU cores.
+- **`<key>_critical`** (37 today): adds a critical alert. You can write it without writing the plain key. The "Add critical" button in Tenant Manager shows which keys have one.
 
-- **Keys the platform ships no value for** (44 today) — the readers' built-in layer declares them, valued off: put a value in your own `conf.d/<tenant>.yaml` and it takes effect, with no entry under `defaults:` or `optional_overrides:` in the root `_defaults.yaml` ([#4163](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4163)). But the platform deliberately asserts no default for them, so **leaving one unset is silent, and by default there is no error message either** (you can subscribe to a notice: see `<Pack>ThresholdNotConfigured` below) — that is the design, not a missing default: thresholds like Oracle's PGA share of `PGA_AGGREGATE_LIMIT`, DB2 deadlocks per 5 minutes or MariaDB's `mysql_threads_running` (a healthy running-thread count depends on the host's CPU core count, #3778) can only be calibrated against your own baseline, and a platform-chosen number can be wrong in **either direction** — it may fire on your normal operation, or sit so loose that a real fault never trips it. ⚠️ Do not read this as "the platform's numbers run low": every counter-example measured so far is a false alarm, but no measured miss is not the same as no miss. Keys the platform's own reference library has actually measured a counter-example for are annotated per key in that rule pack's header (`rule-packs/rule-pack-<pack>.yaml`) (`⚠ 參考庫實測反例`); no annotation means nothing was measured.
-- **`<base>_critical` keys** (37 today) — **you can set these today**, without writing the base first: the built-in layer gives the base the platform's value or off, and a `<base>_critical` written alone is served as a critical alert row, though the warning alert still never fires when the base has no value (the platform gives none either). Only these keys have a critical alert: a `_critical` written for any other key the platform knows is accepted but **never fires** (which keys have one: the Tenant Manager offers *Add critical* for them, and the rule pack's header lists their `<base>_critical`). With the base written as `"90:critical"`, `<base>_critical` cannot be added: both are the same threshold, and the write is refused.
+To see which protections you are missing:
 
-When you leave a key of the first group unset: no threshold series ⇒ the rule matches nothing ⇒ empty result — that is the config-driven join itself.
+```bash
+da-tools diagnose my-tenant --config-dir conf.d --show-inheritance
+```
 
-**To learn which alerts are silent for this reason, subscribe to the notice** ([#1175](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1175); off by default). It needs `unset_thresholds` under `state_filters:` in the root `_defaults.yaml`: the conf.d that `scaffold-tenant` and `da-tools init` generate ships it, but a conf.d prepared any other way needs the platform to add it to the root first, or a tenant's subscription has no effect. Then write `_state_unset_thresholds: "enable"` in your tenant file (not needed if the platform set `unset_thresholds` to `default_state: "enable"` under `state_filters:`; write `"disable"` to opt out). Then, for a key the platform ships no value for and that serves you no threshold, while that pack's exporter is answering for you, an info alert `<Pack>ThresholdNotConfigured` (for example `RedisThresholdNotConfigured`) fires after 30 minutes, with the key in its `key` label; write a threshold to arm it, with no declaration by the platform first. Write `"disable"` for a key whose alert you do not want, which ends that notice. A value that is written but never served (a typo, a value that does not read) does not count as set; a `<key>_critical` alone does. It does not fire in maintenance mode.
+`resolved` lists the keys that have a value; `declared` lists the ones with none, which do not alert. The Thresholds screen in Tenant Manager also shows how many protections are not on.
 
-The subscription also brings `ContainerMemoryLimitMissing` ([#5137](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5137)), which lists your running containers that have no memory limit (counted per container name, at most 10 names; for the full list query `tenant:containers_without_memory_limit:count{tenant="<your-tenant>"}`). `PodContainerHighMemory` compares usage with `resources.limits.memory`; without a limit (or with a limit of 0) there is nothing to divide by, so it **never fires**, and `ContainerOOMKilled` can only follow the event; eviction from a node that runs out of memory has no alert of its own. Set a limit and the container is covered. A limit set only on the pod (`spec.resources`) is not seen, so such a container is listed too, and it has no memory-usage alert either. A tenant that wrote `"disable"` for `container_memory` does not get this notice; `_state_unset_thresholds: "disable"` ends it together with `<Pack>ThresholdNotConfigured`.
+For a regular reminder, write `_state_unset_thresholds: "enable"` in your tenant file: you get an info alert when a key has no value or a container has no memory limit. Write `"disable"` for a key you do not need and its reminder stops.
 
-**Unsure which group a key is in? Do not eyeball it** — the command under *Self-Service Verification › View Inheritance Chain* below prints the answer already split into sections.
+If no reminder arrives, ask the platform team whether `state_filters:` in `_defaults.yaml` has `unset_thresholds`; what `da-tools init` and `da-tools scaffold` generate already does. None is sent during maintenance mode.
 
-`_defaults.yaml` normally sits in the **same `conf.d/` directory** you edit `<tenant>.yaml` in (CODEOWNERS restricts who may **change** it, not who may **read** it), so in most setups you can read it and run that command yourself. Only when your organisation keeps the platform file in a source you cannot reach (for example, in another repository) do you need to ask your platform operator for it — **the whole root `_defaults.yaml`** (its `defaults:` holds only the platform side's overrides and opt-outs; the rule-pack thresholds are built into the readers, not written in the file).
+## Common operations
 
-## Common Operations
+### Adjusting thresholds
 
-### Adjusting Thresholds
+**Tenant Manager**: press Thresholds on the tenant's card, edit, then Save. Only the keys you changed are touched.
 
-**In the Tenant Manager**: click *Thresholds* on the tenant's card. It lists every threshold of the exporters you declare (`_expected_exporters`) and says how many protections are not enabled. A threshold you have not written yet is added beside its base key: *Add critical* for the critical tier, and for `container_cpu` and `container_memory` *Add version threshold*, which applies to one app version (see [version-aware thresholds](../scenarios/version-aware-thresholds.en.md)). *Save* touches only the keys you changed; if the platform uses PR mode, it opens a PR and the change takes effect once that is merged.
-
-**In YAML**:
+**YAML**:
 
 ```yaml
 tenants:
   my-tenant:
-    mysql_connection_usage_percent: "70"           # Connection usage warning threshold (% of max_connections, default: 80)
-    mysql_connection_usage_percent_critical: "95"  # Connection usage critical threshold (%)
-    container_cpu: "60"           # Container CPU warning threshold (default: 80)
+    mysql_connection_usage_percent: "70"           # warning at 70%
+    mysql_connection_usage_percent_critical: "95"  # critical at 95%
+    container_memory: "disable"                    # turn this alert off
+    # a key you leave out uses the platform's value; if there is none, it does not alert
 ```
 
-Tri-state design (**for keys that have a platform default**): each metric can be **custom value**, **omitted** (use default), or `"disable"` (suppress alert).
+For a value per time of day or per label, see [how to write a threshold](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#閾值的寫法); for one version only, see [version-aware thresholds](../scenarios/version-aware-thresholds.en.md).
 
-⚠️ Group 1 above (keys the platform ships no value for) has no platform default to fall back to, so **omitting one means no value and therefore no series** — not "use the default". That tier really has only two states: set it, or leave it silent.
+> 💡 Not sure what number to use? The [Threshold Calculator](../assets/jsx-loader.html?component=threshold-calculator) works one out from your usual load.
 
-> 💡 **Interactive Tools** — Want to check your YAML syntax and structure in real-time (syntax only — the exporter is the authority on what values mean)? Try [YAML Playground](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/playground.jsx). Unsure how to set thresholds? Use [Threshold Calculator](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/threshold-calculator.jsx) to derive values from p50/p90/p99.
+### Adding custom alerts (no PromQL)
 
-```yaml
-tenants:
-  my-tenant:
-    mysql_connection_usage_percent: "70"       # Custom
-    # mysql_replication_lag omitted → uses _defaults.yaml value
-    container_memory: "disable"   # Suppress this alert
-```
-
-### Adding Custom Alerts (no PromQL)
-
-Beyond the platform's built-in alerts, you can add your own. **The easiest way: use the Self-Service Portal's Recipe Builder** — pick a recipe (threshold / rate / ratio / forecast …), fill in the parameters, and it generates the config for you, with no PromQL to write.
-
-Advanced users can also declare them directly under `_custom_alerts` in `conf.d/<tenant>.yaml`; see [threshold-exporter §Custom Alerts](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#自訂告警-_custom_alerts).
-
-> **Three footguns to know**:
-> 1. Your metric **must carry a `tenant` label** (platform rules join `on(tenant)`), or the rule **silently never fires** — multi-tenant scrapes usually inject it via relabel.
-> 2. The `absence` recipe **fires immediately** for a metric that **never appeared** (the safety guard isn't shipped yet); on first onboarding, make the metric appear at least once.
-> 3. `threshold` / `rate` aggregate with `max`/`sum` into one value per tenant (one per cluster when the tenant spans several clusters), which **drops sub-labels** like `device` / `instance` (the alert says "the worst one", not which one).
-
-> **When your tenant spans several clusters**: each cluster is computed and compared against the threshold on its own, and the alert carries `da_cluster` to say which cluster it is. Recipes that sum or divide — `rate`, `ratio`, `slo_burn_rate` — therefore **no longer combine the clusters** (behaviour change: a case where only the clusters added together exceed the threshold no longer alerts). `absence` is the one exception: the metric counts as present when any cluster has it. Thresholds are still one set for the whole tenant. See [ADR-401 "One tenant in several clusters"](../adr/401-multi-cluster-deployment.en.md).
-
-#### Example: a RabbitMQ Queue Without Consumers
-
-The platform ships no alert for this: some queues have no consumer on purpose (dead-letter queues, for example), and only you know which ones must have one. Name the queue:
+When the platform has no alert for something, add your own: pick a template (a recipe) and fill in its parameters. **The easiest way is the Recipe Builder in the [Self-Service Portal](../assets/jsx-loader.html?component=self-service-portal)**, which produces YAML like this:
 
 ```yaml
 tenants:
   my-tenant:
     _custom_alerts:
       - recipe: threshold
-        name: orders_queue_no_consumer
+        name: orders_queue_no_consumer      # the queue has no consumer
         metric: rabbitmq_queue_consumers
         selectors: {vhost: "/", queue: orders}
         op: "<"
@@ -116,111 +90,83 @@ tenants:
         threshold: "1:critical"
         for: 5m
       - recipe: absence
-        name: orders_queue_gone
+        name: orders_queue_gone             # the queue is gone, or its name is mistyped
         metric: rabbitmq_queue_consumers
         selectors: {vhost: "/", queue: orders}
         window: 5m
-        threshold: "1:critical"
+        threshold: "1:critical"             # absence uses only the severity
 ```
 
-- RabbitMQ must run with `prometheus.return_per_object_metrics = true`; without it the metric has no `queue` label.
-- Give both `vhost` and `queue`: queues in different vhosts can share a name, and with `queue` alone they are judged as one, so losing one of them goes unnoticed.
-- The first alert does not fire when a name is misspelled or the queue is deleted; the second one, `absence`, catches that, and also fires when the metric stops being reported. Its `threshold` only carries the severity.
-- You are notified only once `_routing` is set (next section).
+⚠️ Four easy mistakes:
 
-### Setting Up Alert Notification Routing
+- The metric must carry a `tenant` label. Without it the alert never fires, and nothing tells you.
+- `absence` fires at once for a metric that has never existed. Make sure the metric has appeared before you add it.
+- The result is one value per tenant (one per cluster if you run in several), so the notification does not name the instance. Use `selectors` to watch a particular one.
+- Without `_routing`, nobody receives custom alerts.
 
-**In the Tenant Manager**: click *Notify* on the tenant's card. Each item shows what it inherits from the platform; press *Customize* only on those you change. A stored credential only reads *Set*; a new one is given as a Secret's key; only a webhook URL may be written directly. *Save* only writes the file: the routing takes effect once Alertmanager's configuration is generated again and loaded, and in PR mode the PR has to be merged first.
+The metric above has a `queue` label only when RabbitMQ sets `prometheus.return_per_object_metrics = true`. The templates and their parameters are in the [recipe reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/README.md).
 
-**Editing the YAML**:
+### Choosing where notifications go
+
+**Tenant Manager**: press Notifications on the tenant's card, then Customize on what you want to change.
+
+**YAML**:
 
 ```yaml
 tenants:
   my-tenant:
     _routing:
       receiver:
-        type: "slack"
+        type: slack            # or webhook, email, teams, rocketchat, pagerduty
         api_url: {secret: {key: slack-api-url}}
         channel: "#my-team-alerts"
-      group_wait: "30s"
       repeat_interval: "4h"
 ```
 
-Supported receiver types: `webhook`, `email`, `slack`, `teams`, `rocketchat`, `pagerduty`.
+URLs and other credentials live in a Secret, not in the file. For each channel's fields, how to create the Secret, and sending some alerts elsewhere, see [Notification routing and receivers](../integration/notification-routing.en.md).
 
-### Using Profile Inheritance
+⚠️ The change takes effect once the platform has regenerated and loaded the Alertmanager config.
 
-If multiple tenants share similar configs, use Profiles to avoid repetition:
+### Using the platform's shared settings
 
-```yaml
-# conf.d/my-tenant.yaml
-tenants:
-  my-tenant:
-    _profile: "standard-db"      # Inherit from _profiles.yaml
-    mysql_connection_usage_percent: "50"       # This overrides the profile value
-```
-
-Inheritance order: `_defaults.yaml` → `_profiles.yaml` → tenant overrides. Tenant values always win.
-
-### Using Routing Profiles (v2.1.0)
-
-If your Platform Team has defined shared routing profiles (`_routing_profiles.yaml`), you can reference them via `_routing_profile` instead of writing full `_routing` config:
+If your platform team keeps shared settings, refer to them by name. A key you write yourself wins:
 
 ```yaml
 tenants:
   my-tenant:
-    _routing_profile: "team-sre-apac"   # Use shared routing profile
-    _routing:
-      repeat_interval: "2h"             # Override individual fields from profile
+    _profile: "standard-db"               # shared thresholds
+    _routing_profile: "team-sre-apac"     # shared notification settings
+    mysql_connection_usage_percent: "50"  # overrides the profile
 ```
 
-Four-layer merge order: `_routing_defaults` → profile → tenant `_routing` → `_routing_enforced`. Your `_routing` fields always take precedence over profile values. Debug tool: `da-tools explain-route --config-dir conf.d/ --tenant my-tenant`.
+### Pausing alerts during maintenance
 
-### Entering Maintenance Mode
+| | Does the alert fire? | Is a notification sent? | Good for |
+|---|---|---|---|
+| **Maintenance mode** `_state_maintenance` | No (some, such as database down, still do) | No | Planned maintenance |
+| **Silent mode** `_silent_mode` | Yes, and it stays on record | No | Known noise you still want recorded |
 
-You can do this without YAML: select tenants in the portal's Tenant Manager and press "Maintenance mode" or "Silent mode" to start (an end time is required), end early, or remove an expired setting. To write the YAML yourself:
+**Tenant Manager**: select the tenant, press Maintenance mode or Silent mode, and give an end time.
+
+**YAML**:
 
 ```yaml
 tenants:
   my-tenant:
     _state_maintenance:
       enabled: true
-      expires: "2099-03-15T06:00:00Z"   # Auto-recover
+      expires: "2099-03-15T06:00:00Z"   # ends by itself
       reason: "Planned DB migration"
-```
-
-In maintenance mode, alerts labelled `maintenance: mute` don't fire (PromQL-level suppression; threshold and custom alerts are all `mute`); cluster-survival, exporter-absent and single-instance critical down alerts (such as `OracleDatabaseDown`) are `page` and keep firing — per alert see the *In maintenance* column of the [alert reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.en.md); for the scope see [config-driven §2.7](../design/config-driven.en.md#27-three-state-operational-modes). Automatically resumes after expiry.
-
-The switch is `enabled: true` (a YAML boolean) or `target: enable`; to turn it off write `enabled: false` / `target: disable`, or `disable` as the whole value. A scalar is read only as `enable` or `disable` (and its aliases) — values such as `"yes"`, `"true"` or `"1"` do **not** turn maintenance mode on: the exporter logs a WARN and tenant-api refuses them. An object with `recurring:` and no switch turns maintenance mode on inside each window only (the threshold-exporter evaluates the windows; `mute` alerts do not fire inside them, [#3639](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3639)). With no switch but an `expires`, maintenance mode is on from now until `expires`, and inside the windows too (`expires` does not limit them). A window is written `- weekdays: [sun]` plus `window: "02:00-06:00"`; the old `cron` + `duration` form is refused: the whole value is not read and maintenance is **not on**. The full reading is in [config-driven §2.7](../design/config-driven.en.md#27-three-state-operational-modes) ([#3620](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3620)).
-
-> **Timezone:** The `expires` field uses RFC 3339 format (with timezone). Scheduled thresholds' `window` and recurring maintenance's `weekdays` / `window` both use **UTC timezone**; a recurring window that crosses midnight belongs to the day it starts on.
-
-### The PostgreSQL Primary Is Not in This Cluster
-
-`PostgreSQLNoPrimary` (critical) fires when every PostgreSQL server that answers in a cluster is a standby. If that is your design (the primary is in another cluster, or somewhere the platform does not monitor), turn on this switch:
-
-```yaml
-tenants:
-  my-tenant:
-    _state_pg_primary_elsewhere: "enable"
-```
-
-The switch covers the whole tenant: with it on, none of your clusters is checked for a primary. The root `_defaults.yaml` must list `pg_primary_elsewhere` under `state_filters:`; a conf.d written by `scaffold-tenant` or `da-tools init` has it, and for an existing one ask the platform team to add it. The alert needs postgres_exporter v0.13.0 or later (older versions do not serve the replication role).
-
-### Silencing Specific Severities
-
-```yaml
-tenants:
-  my-tenant:
     _silent_mode:
-      target: "warning"                  # Silence only warnings
+      target: "warning"                 # warning, critical or all
       expires: "2099-03-13T12:00:00Z"
-      reason: "Known noisy alert during migration"
 ```
 
-In silent mode, alerts still fire (TSDB records them), but Alertmanager won't send notifications.
+⚠️ Do not quote the value of `enabled`, and do not write the whole value as `"yes"` or `"true"`: that does **not** turn it on. `expires` needs the full date, time and time zone.
 
-### Injecting Runbook / Owner / Tier
+For a fixed weekly window use `recurring:`, in UTC; see [operational modes](../design/config-driven.en.md#27-three-state-operational-modes). Which alerts still fire during maintenance is in the maintenance column of the [alert reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.en.md).
+
+### Adding a runbook and an owner to notifications
 
 ```yaml
 tenants:
@@ -231,87 +177,31 @@ tenants:
       tier: "tier-1"
 ```
 
-Every tenant alert (thresholds, down, exporter-absent, sentinels, custom alerts) carries these three values in its annotations, so they appear in notifications; without `_metadata` the three values are empty strings and the alert still fires.
+### The PostgreSQL primary is not in this cluster
 
-## What Your Notifications Look Like
+`PostgreSQLNoPrimary` is critical when a cluster has only standbys. If that is by design, write `_state_pg_primary_elsewhere: "enable"` to turn the check off; it applies to all of your clusters. The platform's `state_filters:` must have `pg_primary_elsewhere`; if it does not, ask the platform team to add it.
 
-Alert notifications use `summary` and `description` written for you (the Tenant), telling you:
-
-- **What's wrong** (e.g., "High connections on my-tenant")
-- **Specific values** (e.g., "150 threads connected")
-- **What you can do** (in description or runbook)
-
-> If your Platform team enabled `_routing_enforced`, they receive a parallel platform-perspective summary (`platform_summary`) focused on capacity planning and escalation decisions. You don't need to worry about this — your notifications are unaffected.
-
-> 💡 **Interactive Tools** — Want to see which alerts you'll receive? Use the Alert Preview tab of the [Self-Service Portal](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/self-service-portal.jsx). Not sure which Rule Pack to use? Try [Rule Pack Selector](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/rule-pack-selector.jsx).
-
-## Self-Service Verification
-
-### Validate Configuration
+## Check before you submit
 
 ```bash
-# One-stop validation (YAML syntax + schema + routes + profiles)
-python3 scripts/tools/ops/validate_config.py --config-dir conf.d/
+da-tools validate-config --config-dir conf.d                             # any mistakes?
+da-tools config-diff --old-dir conf.d.baseline --new-dir conf.d          # which alerts are affected?
+da-tools explain-route --config-dir conf.d --tenant my-tenant            # where will notifications go?
+da-tools alert-quality --prometheus http://localhost:9090 --tenant my-tenant   # which alerts are noisy?
 ```
 
-> Running `validate_config.py` directly needs da-guard: run `make da-guard-build` and set `DA_GUARD_BINARY=.build/da-guard` first (the da-tools image ships it); see [validate-config's prerequisite](../cli-reference.en.md#validate-config).
+How to run `da-tools` is in the [CLI reference](../cli-reference.en.md). To create your first tenant file, answer a few questions in `da-tools scaffold`.
 
-### View Inheritance Chain
-
-```bash
-# See the final resolved thresholds for your tenant
-python3 scripts/tools/ops/diagnose.py my-tenant \
-  --config-dir conf.d/ --show-inheritance
-```
-
-> This needs da-guard too (`DA_GUARD_BINARY`, as above): the values are what the exporter serves (`/metrics`), not a Python reading; see [diagnose](../cli-reference.en.md#diagnose).
-
-The output has two sections, matching the two groups described under *30-Second Quick Setup*:
-
-- **`resolved`** — keys this tenant **already has a value for** (whether it came from a platform default, a profile, or your own file).
-- **`declared`** — keys the platform **recognises but assigns no value to** and that you have no value for yet (group 1: those the root lists under `optional_overrides:`, plus those the built-in layer declares, valued off). These **take effect the moment you set one, and stay silent if you do not** (with no error message by default; subscribe to `_state_unset_thresholds`, above, for a notice) — so this section is effectively the list of *protections you are currently going without*.
-
-⚠️ Group 2 (`<base>_critical`) appears in **neither** section until you set one: `_critical` keys do not enter the declared list, so they are absent from `declared`, and with no value they are absent from `resolved`. There is nothing to work out for that group: every key that has a critical alert can be set today (group 2 under *30-second setup* above).
-
-### Preview Change Impact
-
-```bash
-# Compare before/after blast radius
-python3 scripts/tools/ops/config_diff.py \
-  --old-dir conf.d.baseline --new-dir conf.d/
-```
-
-### Check Alert Quality (v2.1.0)
-
-```bash
-# Check your tenant's alert quality for noise (flapping) / stale (idle) issues
-da-tools alert-quality --prometheus http://localhost:9090 --tenant <your-tenant-id>
-```
-
-Output: per-tenant quality score (0–100) and specific issue list.
-
-## Generate Config (Interactive)
-
-First time onboarding? Use the scaffold tool:
-
-```bash
-python3 scripts/tools/ops/scaffold_tenant.py
-```
-
-It asks a few questions (DB type, notification method), then generates a complete YAML file.
+> 💡 To check just the syntax in a browser, use the [YAML Playground](../assets/jsx-loader.html?component=playground).
 
 ## FAQ
 
-**Q: How long until my YAML changes take effect?**
-A: Deployed with the Helm chart, your merged change is split into new ConfigMap shards and rolled out with `helm upgrade` by the platform's GitOps pipeline; the exporter picks it up through a rolling restart, with nothing for you to do, and how long it takes depends on that pipeline. When the exporter reads a directory whose content changes in place, it checks the SHA-256 hash every 15 seconds and hot-reloads a change, no restart needed.
+**How long until a change takes effect?** The platform's deployment picks it up after the merge; you do nothing. How long that takes depends on the platform, so ask your platform team.
 
-**Q: Can I use only some Rule Packs?**
-A: Rule Packs without matching exporter metrics simply don't fire alerts (no data = no trigger). To fully remove one, the Projected Volume `optional: true` mechanism allows safe uninstallation (except the required liveness, operational and platform packs).
+**Will alerts for databases I do not use bother me?** No. Without that exporter there is no data, and the alert does not fire.
 
-**Q: What's the difference between _profile and direct settings?**
-A: Profiles are fill-in only — they apply only when the tenant hasn't set that key. Your direct settings always take precedence.
+**Which keys can I set?** `diagnose --show-inheritance` above lists them. Units and suggested starting values are at the top of each Rule Pack file, or in the [Schema Explorer](../assets/jsx-loader.html?component=schema-explorer).
 
-**Q: How do I find available metric keys?**
-A: Run the command under *Self-Service Verification › View Inheritance Chain* above — its `resolved` / `declared` sections are the answer, and that section also explains why a `<base>_critical` key shows up in neither of them. Per-key units and suggested starting points live in the header comments of each Rule Pack YAML.
+**Who is the text in a notification written for?** You: what is wrong, the number, and what to do. The platform team may get a version of its own at the same time; it does not affect yours.
 
-> 💡 **First time going live?** Start with the [interactive getting-started wizard](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../getting-started/wizard.jsx): pick "Tenant" and your goal, and it lists the tools and documents to open next and remembers the steps you tick off. Want to see the complete platform in action? [Platform Demo](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/platform-demo.jsx) demonstrates real scenarios. See all tools at [Interactive Tools Hub](https://vencil.github.io/Dynamic-Alerting-Integrations/). For enterprise intranet deployment, use the `da-portal` Docker image: `docker run -p 8080:80 ghcr.io/vencil/da-portal` ([deployment guide](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/README.md)).
+If an alert should have fired and did not, see [Troubleshooting](../troubleshooting.en.md#an-alert-does-not-fire).
