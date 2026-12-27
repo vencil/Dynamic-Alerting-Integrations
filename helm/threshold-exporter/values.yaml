@@ -223,11 +223,6 @@ resources:
 # memoryFactor (templates/_helpers.tpl), so raising the exporter for more
 # tenants raises this with it; a factor too small fails the Job (OOM), and
 # the same alert fires.
-#
-# ⚠️ The image's validate-config is the one of its tools/v* tag: v2.9.0's
-# predates yaml_quoting, the shared key verdict, guard_errors
-# and json_schema, so with it this judges far less than CI on main does.
-# Bump `image.tag` to the next tools/v* release (bump_docs.py --tools does it).
 configValidation:
   enabled: false
   schedule: "*/15 * * * *"
@@ -240,7 +235,7 @@ configValidation:
   cpuRequest: 100m
   image:
     repository: ghcr.io/vencil/da-tools
-    tag: "v2.9.0"
+    tag: "v0.0.0-dev"
     # Optional digest pin (supply-chain). Empty = tag only.
     digest: ""
     pullPolicy: IfNotPresent

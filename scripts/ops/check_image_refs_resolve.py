@@ -63,6 +63,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import site
 import sys
 import sysconfig
@@ -71,7 +72,7 @@ from pathlib import Path
 # #3579: the run() exit (_lib_exitcodes, with _lib_compat) lives in scripts/tools/.
 # Appended, so a copy beside this file (one directory holding all three) wins.
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), os.pardir, "tools"))
-from _lib_compat import workflow_command  # noqa: E402  (#4626)
+from _lib_compat import DEV_VERSION, workflow_command  # noqa: E402  (#4626)
 
 # A registry that gave no answer about a ref. Distinct from EXIT_VIOLATION (1):
 # "the check could not run" is not "the refs are bad", and a reader of a CI log
@@ -339,6 +340,9 @@ def delivered_refs(root: Path) -> set[str]:
     # unscanned for months (#1337).
     da_tools = getattr(mod, "DA_TOOLS_IMAGE", "")
     da_tools = da_tools.strip() if isinstance(da_tools, str) else ""
+    # ADR-504: the tree names the placeholder, which no registry holds. What a
+    # customer has today is the newest release, and that is what `latest` names.
+    da_tools = re.sub(rf":v{re.escape(DEV_VERSION)}$", ":latest", da_tools)
     empty = [name for name, value in
              (("_GITLAB_APPLY_IMAGES", apply_refs),
               ("_GITLAB_HELM_SHARD_IMAGE", shard_ref),

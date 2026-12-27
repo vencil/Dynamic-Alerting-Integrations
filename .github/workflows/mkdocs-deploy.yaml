@@ -89,6 +89,19 @@ jobs:
       # and the merge.) Node major = .nvmrc's
       # (docs/internal/toolchain-versions.md; test_toolchain_pin_parity.py).
       # Pinned before `mkdocs build` by tests/ops/test_portal_dist_consumers_build.py.
+      # The tree holds a version placeholder (ADR-504); the site must name a
+      # release its reader can install. Before the bundles are built: the
+      # portal carries versions too.
+      - name: Fill in the last released version
+        run: |
+          # A fetch whose pattern matches nothing fails, and no date tag exists
+          # before the first such release. A separate assignment, so that an
+          # unreachable remote still fails the step.
+          tags="$(git ls-remote --tags origin 'v20*')"
+          if [ -n "$tags" ]; then
+            git fetch --quiet --depth=1 origin 'refs/tags/v20*:refs/tags/v20*'
+          fi
+          python3 scripts/tools/dx/stamp_release.py --last-release
       - name: Set up Node.js 24
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

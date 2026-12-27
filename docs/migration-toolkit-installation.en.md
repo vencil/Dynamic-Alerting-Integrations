@@ -25,16 +25,16 @@ To upgrade, repeat the same steps with the new version. Before crossing a major 
 ## Path A: Docker pull from ghcr.io
 
 ```bash
-docker pull ghcr.io/vencil/da-tools:v2.9.0
+docker pull ghcr.io/vencil/da-tools:v0.0.0-dev
 
 # Run a one-shot command
-docker run --rm ghcr.io/vencil/da-tools:v2.9.0 --help
-docker run --rm ghcr.io/vencil/da-tools:v2.9.0 guard --help
+docker run --rm ghcr.io/vencil/da-tools:v0.0.0-dev --help
+docker run --rm ghcr.io/vencil/da-tools:v0.0.0-dev guard --help
 
 # Mount conf.d in to run guard
 docker run --rm \
     -v "$(pwd)/conf.d:/conf.d:ro" \
-    ghcr.io/vencil/da-tools:v2.9.0 \
+    ghcr.io/vencil/da-tools:v0.0.0-dev \
     guard defaults-impact --config-dir /conf.d --required-fields cpu,memory
 ```
 
@@ -55,7 +55,7 @@ Files are named `<tool>-<os>-<arch>.tar.gz`, or `.zip` on Windows; `os` is `linu
 
 ```bash
 # Download + verify hash + extract + place on PATH
-TAG=tools/v2.9.0    # Synced by bump_docs.py at release time; replace with the tag you want
+TAG=tools/v0.0.0-dev    # Filled in at release time; replace with the tag you want
 OS=linux            # or darwin, windows
 ARCH=amd64          # or arm64
 URL=https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/${TAG}
@@ -68,13 +68,13 @@ awk -v f="da-guard-${OS}-${ARCH}.tar.gz" '$2 == f' SHA256SUMS | sha256sum --chec
 
 tar xzf da-guard-${OS}-${ARCH}.tar.gz
 sudo install -m 0755 da-guard-${OS}-${ARCH} /usr/local/bin/da-guard
-da-guard --version    # should print da-guard v2.9.0
+da-guard --version    # should print da-guard v0.0.0-dev
 ```
 
 ### Install (Windows)
 
 ```powershell
-$TAG = "tools/v2.9.0"    # Synced by bump_docs.py at release time; replace with the tag you want
+$TAG = "tools/v0.0.0-dev"    # Filled in at release time; replace with the tag you want
 $Url = "https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/$TAG"
 
 $File = "da-guard-windows-amd64.zip"
@@ -98,7 +98,7 @@ Expand-Archive -Path $File -DestinationPath .
 The exported image is amd64 only.
 
 ```bash
-TAG=tools/v2.9.0    # Synced by bump_docs.py at release time; replace with the tag you want
+TAG=tools/v0.0.0-dev    # Filled in at release time; replace with the tag you want
 VER=${TAG#tools/v}
 
 # 1.-2. Download the image tar and verify its signature and hash
@@ -110,7 +110,7 @@ VER=${TAG#tools/v}
 
 # 4. Inside the air-gapped environment, load into local Docker
 gunzip -c "da-tools-v${VER}/da-tools-image-v${VER}.tar.gz" | docker load
-# Prints: Loaded image: ghcr.io/vencil/da-tools:v2.9.0
+# Prints: Loaded image: ghcr.io/vencil/da-tools:v0.0.0-dev
 
 # 5. Re-tag to your internal registry (optional)
 docker tag "ghcr.io/vencil/da-tools:v${VER}" "internal-registry.corp/da-tools:v${VER}"
@@ -147,7 +147,7 @@ curl -fsSLo verify_release.sh \
     https://raw.githubusercontent.com/vencil/Dynamic-Alerting-Integrations/main/scripts/tools/dx/verify_release.sh
 chmod +x verify_release.sh
 
-TAG=tools/v2.9.0; VER=${TAG#tools/v}
+TAG=tools/v0.0.0-dev; VER=${TAG#tools/v}
 
 # A single binary archive
 ./verify_release.sh --tag "$TAG" --artefact da-parser-linux-amd64.tar.gz

@@ -19,7 +19,7 @@ lang: zh
 
 兩個接點可以用不同的平台，例如用 GitLab 登入、寫回 GitHub。
 
-本頁依 repo 裡的 tenant-api chart 撰寫，它還沒發布；已發布的 2.9.8 沒有這裡用到的參數。chart 發布前，tenant-api、da-tools、recipe-preview 三個映像都要自行 build，做法見 [chart 的 README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.md)。
+本頁依 repo 裡的 tenant-api chart 撰寫，它還沒發布；已發布的 2.9.8 沒有這裡用到的參數。發布前，下面的安裝指令要改用 repo 裡的 `./helm/tenant-api`（不帶 `--version`），並自行準備映像，做法見 [chart 的 README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.md)。 <!-- image-caveat: v2.9.0 -->
 
 ## 開始前
 
@@ -168,10 +168,10 @@ ingress:
       secretName: portal-tls
 ```
 
-把以上各段合成一份 `values.yaml`，在本 repo 的根目錄安裝：
+把以上各段合成一份 `values.yaml` 後安裝：
 
 ```bash
-helm upgrade --install tenant-api ./helm/tenant-api -n tenant-api -f values.yaml
+helm upgrade --install tenant-api oci://ghcr.io/vencil/charts/tenant-api --version 0.0.0-dev -n tenant-api -f values.yaml
 ```
 
 裝好後逐項確認：

@@ -333,50 +333,11 @@ def _build_tools_rules():
     # `da-tools init --ci gitlab` 產生，不是 checked-in 範本。規則指向不存在的
     # 檔案時 apply_rules() 只會回 SKIP，過去所有 gate 都不看 SKIP，於是這條
     # 規則靜靜死了五個版本（#1407）。B 段已讓 missing 變成 failing signal。
-    #
-    # ⛔ nightly-image-scan.yaml since issue 2900: its scan-delivered matrix
-    # mirrors `da-tools init`'s default image, which is now `:v<VERSION>`
-    # derived from the VERSION file this same rule set bumps. Without this rule
-    # the release bump moves the generator and leaves the matrix behind, and
-    # the nightly matrix-drift guard goes red on the release PR.
-    for f in [".github/workflows/nightly-image-scan.yaml"]:
-        rules.append({
-            "file": f,
-            "desc": f"da-tools image tag in {f}",
-            "pattern": r"ghcr\.io/vencil/da-tools:v?" + _SEMVER,
-            "replacement": lambda v: f"ghcr.io/vencil/da-tools:v{v}",
-        })
 
-    # helm/federation-reconciler — the chart RUNS a da-tools image, so its pin
-    # is on the da-tools release line, not the chart's own `version:`.
-    #
-    # This pin was invisible to bump_docs for two releases: a Helm values pin is
-    # `repository:` + `tag:` on TWO lines, and every rule here is line-oriented.
-    # The consequence was not merely a stale doc — it was structural: the
-    # image-pin capability gate (
-    # scripts/tools/lint/check_image_pin_capability.py) exempts this chart *because* v2.9.0 lacks
-    # the reconciler script, and that exemption's exit condition is "the pin
-    # gets bumped". With nothing mechanically bumping the pin, the exemption
-    # could never go stale, so a critical ADR-406 control would stay broken
-    # with the gate green forever. These two rules ARE that exit driver.
-    #
-    # Both are `require_match`: if the shape moves, they must die LOUDLY.
-    rules.append({
-        "file": "helm/federation-reconciler/values.yaml",
-        "desc": "da-tools image tag in helm/federation-reconciler/values.yaml (two-line repository/tag pin)",
-        "pair_anchor": r"^[ \t]*repository:[ \t]*ghcr\.io/vencil/da-tools[ \t]*$",
-        "pair_key": "tag",
-        "pattern": r'"v?' + _SEMVER + r'"',
-        "replacement": lambda v: f'"v{v}"',
-        "require_match": True,
-    })
-    rules.append({
-        "file": "helm/federation-reconciler/Chart.yaml",
-        "desc": "federation-reconciler Chart.yaml appVersion (the da-tools image it ships)",
-        "pattern": r'^appVersion:\s*"v?' + _SEMVER + '"',
-        "replacement": lambda v: f'appVersion: "v{v}"',
-        "require_match": True,
-    })
+    # helm/federation-reconciler has no rule: it is installed from git, not
+    # released with the platform, so its da-tools pin names a release that is
+    # already published (ADR-504; check_git_only_first_party_pins.py).
+
     # helm/tenant-api's generator container (#2902) runs the da-tools image
     # too, pinned the same two-line way under `generator.image`. Same reason as
     # above: check_image_pin_capability.py exempts it at v2.9.0 (no
@@ -697,14 +658,6 @@ def _build_platform_rules():
         "desc": "governance doc (en) version header",
         "pattern": r"\*\*Version\*\*: v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?",
         "replacement": lambda v: f"**Version**: v{v}",
-    })
-
-    # threshold-exporter README title
-    rules.append({
-        "file": "components/threshold-exporter/README.md",
-        "desc": "threshold-exporter README title version",
-        "pattern": r"# Threshold Exporter \(v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?\)",
-        "replacement": lambda v: f"# Threshold Exporter (v{v})",
     })
 
     # NOTE: Chart.yaml version 已移至 _build_exporter_rules()

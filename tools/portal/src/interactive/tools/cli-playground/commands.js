@@ -119,7 +119,7 @@ const COMMANDS = {
       { name: "--force", help: t("在已初始化的目錄重跑：會「重寫所有產生的檔案」，含 conf.d/_defaults.yaml 與每一份 conf.d/<tenant>.yaml（手動調整會遺失）。", "Re-run in an initialised directory: REWRITES every generated file, including conf.d/_defaults.yaml and each conf.d/<tenant>.yaml (hand edits are lost)."), type: "checkbox" },
       { name: "--dry-run", help: t("顯示會產生的檔案但不寫入，並標出既有檔是否為 init 產生、產生後是否被改過。", "Show what files would be created without writing, and for each existing one whether init wrote it and whether it was edited since."), type: "checkbox" },
       { name: "--namespace", help: t("Kubernetes monitoring namespace (預設: monitoring)", "Kubernetes monitoring namespace (default: monitoring)") },
-      { name: "--da-tools-image", help: t("da-tools Docker image (預設: ghcr.io/vencil/da-tools:v2.9.0，即產生專案時這一版的 da-tools)", "da-tools Docker image (default: ghcr.io/vencil/da-tools:v2.9.0, the da-tools release running this init)") },
+      { name: "--da-tools-image", help: t("da-tools Docker image (預設: ghcr.io/vencil/da-tools:v0.0.0-dev，即產生專案時這一版的 da-tools)", "da-tools Docker image (default: ghcr.io/vencil/da-tools:v0.0.0-dev, the da-tools release running this init)") },
       { name: "--config-source", help: t("配置來源: 目前只支援 configmap (預設)；git (GitOps Native Mode) 暫不支援，見 issue 1349", "Config source: only configmap (default) is supported; git (GitOps Native Mode) is temporarily unsupported, see issue 1349"), choices: ["configmap", "git"] },
     ],
   },

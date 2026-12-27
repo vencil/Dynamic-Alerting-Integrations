@@ -69,8 +69,8 @@ CONTAINER = "threshold-exporter"
 IMAGE_REPO = "ghcr.io/vencil/threshold-exporter"
 TAG_PREFIX = "exporter/"
 APP_DIR = "components/threshold-exporter/app"
-_TAG_RE = re.compile(r"^v(\d+\.\d+\.\d+)$")
-_CHART_VERSION_RE = re.compile(r"""^version:\s*["']?(\d+\.\d+\.\d+)["']?\s*$""", re.MULTILINE)
+_TAG_RE = re.compile(r"^v(\d+\.\d+\.\d+(?:-dev)?)$")
+_CHART_VERSION_RE = re.compile(r"""^version:\s*["']?(\d+\.\d+\.\d+(?:-dev)?)["']?\s*$""", re.MULTILINE)
 #: The flag package's package-level registration functions — each adds a
 #: flag to `flag.CommandLine`, the set the exporter's `flag.Parse()` reads.
 #: ⛔ An allowlist, not "any `flag.<Capital>(`": `flag.Lookup("x")` /
