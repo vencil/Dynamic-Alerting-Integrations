@@ -484,36 +484,21 @@ class TestExemptions:
         assert not cdl.in_exemption_scope("components/x/README.md")
 
 
-class TestBridgedPagesResolveFromTheSite:
-    """rule-packs/README.md is served at docs/rule-packs/README.md, so its
-    `../index.md` means docs/index.md — a rule, not an exemption (#5021)."""
+class TestBridgedPagesResolveLikeAnyFile:
+    """rule-packs/README.md is read on GitHub too, so its links are repo paths;
+    the mkdocs bridge rewrites them for the site copy."""
 
-    def test_site_relative_link_from_a_bridged_page_resolves(self, tmp_path):
-        checker = _make_checker(tmp_path)
+    def test_a_site_relative_link_is_broken_and_a_repo_path_is_not(self, tmp_path):
+        (tmp_path / "docs").mkdir(exist_ok=True)
         (tmp_path / "docs" / "index.md").write_text("# i\n", encoding="utf-8")
         (tmp_path / "rule-packs").mkdir()
         page = tmp_path / "rule-packs" / "README.md"
-        page.write_text("[h](../index.md)\n", encoding="utf-8")
-        checker = _make_checker(tmp_path)  # bridged set is read at construction
-        target, ok = checker._resolve_link_path(page, "../index.md")
-        assert ok and target == (tmp_path / "docs" / "index.md").resolve()
-
-    def test_sibling_link_from_a_bridged_page_maps_back_to_rule_packs(self, tmp_path):
-        (tmp_path / "rule-packs").mkdir()
-        page = tmp_path / "rule-packs" / "ALERT-REFERENCE.md"
-        page.write_text("x\n", encoding="utf-8")
-        (tmp_path / "rule-packs" / "ALERT-REFERENCE.en.md").write_text("x\n", encoding="utf-8")
-        checker = _make_checker(tmp_path)
-        target, _ = checker._resolve_link_path(page, "./ALERT-REFERENCE.en.md")
-        assert target == tmp_path / "rule-packs" / "ALERT-REFERENCE.en.md"
-
-    def test_unbridged_file_keeps_filesystem_resolution(self, tmp_path):
-        (tmp_path / "rule-packs").mkdir()
-        page = tmp_path / "rule-packs" / "NOTES.md"
         page.write_text("x\n", encoding="utf-8")
         checker = _make_checker(tmp_path)
-        target, _ = checker._resolve_link_path(page, "../index.md")
-        assert target == (tmp_path / "index.md").resolve()
+        good, _ = checker._resolve_link_path(page, "../docs/index.md")
+        assert good == (tmp_path / "docs" / "index.md").resolve()
+        bad, _ = checker._resolve_link_path(page, "../index.md")
+        assert bad == (tmp_path / "index.md").resolve() and not bad.exists()
 
 
 # ---------------------------------------------------------------------------

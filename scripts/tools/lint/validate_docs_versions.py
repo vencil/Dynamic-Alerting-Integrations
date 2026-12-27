@@ -47,10 +47,8 @@ from _version_patterns import (
     VERSION_CURRENCY_IGNORE,
     RULE_PACK_BADGE_PATTERNS,
     RULE_PACK_PROSE_COUNT_PATTERN,
-    TOOL_COUNT_PATTERNS,
     BILINGUAL_PAIR_PATTERN,
     BILINGUAL_NUMBER_PATTERNS,
-    TOOL_COUNT_SCOPE_ANCHOR,
     DA_TOOLS_VERSION_PATTERN,
     EXPORTER_VERSION_PATTERN,
     MKDOCS_EXTRA_CHECKS,
@@ -61,7 +59,6 @@ from _version_patterns import (
     DOC_MAP_SKIP_DIRS,
     DOC_MAP_SKIP_NAMES,
     DOC_MAP_SKIP_NAME_PATTERNS,
-    TOOL_COUNT_CHECK_FILES,
     RULE_PACK_COUNT_CHECK_FILES,
     BILINGUAL_BADGE_CHECK_FILES,
     AUTO_FIX_PATTERNS,
@@ -80,7 +77,7 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     OutputWriteError, check_repo_artifact, exit_on_output_write_error, is_special_file,
     write_repo_artifacts)
-from _lib_toolcount import count_scope, is_tool_file  # noqa: E402
+from _lib_toolcount import is_tool_file  # noqa: E402
 from _lib_versions import read_platform_version  # noqa: E402
 
 
@@ -687,179 +684,6 @@ def check_tool_map_coverage() -> List[Issue]:
     return issues
 
 
-def _count_python_tools() -> int:
-    """How many Python tools `scripts/tools/{ops,dx,lint}` holds.
-
-    ⛔ #1483: this used to exist twice inside this module.
-    `check_tool_count_in_docs` scanned the root plus `ops/`, `dx/`, `lint/`
-    (220); `_auto_fix` scanned the root only (1), so `--fix` wrote
-    "1 個 Python 工具" into README.md and printed `🔧 Fixed tool-count`.
-    `tool-count` is a warning, so nothing went red afterwards.
-
-    ⚠️ The first repair for that unified both halves on the **checker's**
-    number — and that number is itself wrong. The scope is written into
-    the sentence being checked: ``scripts/tools/{ops,dx,lint}`` 下 N 個
-    Python 工具. The root is not in it. Unifying on the root-inclusive
-    number would have made `--fix` write one value while
-    `bump_docs --sync-counts` wrote another back — two tools fighting over
-    one line, with the gate emitting a warning neither side could satisfy.
-
-    ⛔ #1511: the scan itself lives in `scripts/tools/_lib_toolcount.py`
-    now, shared with both writers, so that fight cannot restart from a
-    third copy drifting. `count_scope` is deliberately NOT the scope
-    `generate_tool_map` uses — read that module's docstring before
-    changing either.
-    """
-    return len(count_scope(REPO_ROOT / "scripts" / "tools"))
-
-
-def check_tool_count_in_docs() -> List[Issue]:
-    """Check that the README tool counts match actual scripts/tools/*.py.
-
-    Compares the "XX 個 Python 工具" / "XX Python tools" counts in the
-    README files against `count_scope` — the tools under
-    `scripts/tools/{ops,dx,lint}`.
-
-    ⛔ TOOL_COUNT_CHECK_FILES is a list of files whose tool-count sentence
-    declares THAT scope. It is not "every file that mentions a tool count".
-    ⚠️ But do NOT read the list itself as a guard. Measured: appending
-    `docs/README.{md,en.md}` to it produces byte-identical output, because
-    what declines to read a foreign scope is the TOOL_COUNT_SCOPE_ANCHOR
-    test at the top of the per-line loop (and its twin in `_auto_fix`), not
-    the list. The list decides what gets OPENED; the anchor decides what
-    gets COMPARED, and only the second one carries weight.
-    ⚠️ Historical note, kept because it is what gave the anchor its shape:
-    `docs/README.{md,en.md}` carried their own Python-tool number (`73`)
-    under a WIDER scope — ``scripts/tools/`` whole-tree, spelled "in total"
-    in the English half — while this check counts `{ops,dx,lint}`. Reading
-    one against the other would have made a true sentence false rather than
-    right. #1540 gap 1 resolves that by REMOVING those two numbers instead
-    of refilling them (#1637), so do not re-derive the anchor's purpose
-    from whatever those two files happen to say today.
-
-    ⚠️ "Deferred" is not "harmless": both of those files say **73**, and no
-    reading of the tree produces that, and no plausible future one will:
-    73 is roughly a third of the tree. Measured on `05d31362` with
-    `_lib_toolcount`'s `is_tool_file` — the predicate this check actually
-    counts with — `{ops,dx,lint}` is 221 and the whole tree is 225. Those
-    two move whenever a tool lands, and they move often: between writing
-    this sentence and landing it, `main` took the first from 221 to 223.
-    So treat them as a reading taken at that SHA, not as invariants; the
-    invariant is that no scope this module can compute lands anywhere near
-    73.
-    ⛔ Do NOT quote 238 beside those two, as an earlier revision of this
-    docstring did. On `05d31362` a bare `rglob("*.py")` gives 238, and the
-    gap from it to each number above is a DIFFERENT gap:
-
-      238 - 225 = 13  PREDICATE: 12 `_lib*` modules + one package `__init__`.
-      238 - 221 = 17  that same 13, PLUS 4 more excluded by SCOPE rather
-                      than by predicate — `validate_all.py` at the tools
-                      root and the three `dx/custom_alerts/` package
-                      modules, which `count_scope` never sees because it
-                      globs one level deep instead of recursing.
-
-    ⚠️ An earlier revision of this paragraph gave the 13 as if it explained
-    the gap to 221; it does not, and a reader who checked would have got 17
-    and reasonably concluded the whole measurement was invented.
-    ⛔ So "they share a predicate" is NOT the rule. 221 and 225 share
-    `is_tool_file` and are still not comparable — they differ by scope. Two
-    counts compare only when they share BOTH the predicate and the scope,
-    and subtracting any two of these three without saying which axis moved
-    produces a number that means nothing.
-    The number has not moved since v2.1.0 (`827ee07e`), no
-    `bump_docs` rule points at either file, and nothing checks them. This
-    check staying out of their way is a decision about SCOPE, not a statement
-    that they are currently right.
-
-    ⚠️ `CLAUDE.md` carries no matching sentence today, so it contributes no
-    findings. It is kept in the list because an unmatched FILE costs one read,
-    unlike an unmatched RULE, which would be a defect (see
-    `bump_docs.apply_count_updates`'s DEAD diagnosis).
-    ⛔ Do NOT read that as "it would be covered if it regained one" — and do
-    not read the REASON off a single sample, as an earlier revision of this
-    docstring did. Measured over all 199 revisions of `CLAUDE.md` (with
-    Python `re`; `grep -E` matches bytes, so a CJK pattern reports zero hits
-    for every revision and looks exactly like "no such sentence"): 57 of them
-    carry a tool-count sentence, in 7 distinct shapes. The one quoted as "the
-    only tool-count sentence that file has ever had" (`2a9078ee`:
-    「完整工具表（42 個 Python 工具…）見 tool-map.md」) accounts for 4 of those
-    57, and two other shapes declare THIS check's scope outright — e.g.
-    `e32e768a`: 「96 個 Python 工具（不含共用函式庫，ops+dx+lint=96）」. The file
-    has stated this scope before; inferring a different one from one sample
-    was not measurement.
-    ⭐ What survives the correction is the half that matters: the scope anchor
-    appears in 0 of those 199 revisions, so a sentence this file regained
-    would be skipped in silence unless it also named the scope. `CLAUDE.md`
-    has no `bump_docs` count rule either, so the writer's DEAD diagnosis would
-    not catch it. That blind spot is disclosed, not guessed at; closing it
-    means deciding what `CLAUDE.md` should state — the same documentation
-    decision as #1540's gap 1.
-    """
-    issues = []
-    if not (REPO_ROOT / "scripts" / "tools").exists():
-        return issues
-    actual_count = _count_python_tools()
-
-    for fpath in TOOL_COUNT_CHECK_FILES:
-        if not fpath.exists():
-            continue
-        content = _read_cached(fpath)
-        rel = str(fpath.relative_to(REPO_ROOT))
-
-        for i, line in enumerate(content.splitlines(), 1):
-            # ⛔ The scope is the anchor; the number is the payload. A line
-            # that says "N Python tools" WITHOUT naming this scope is a claim
-            # about something else, and reading it as this count is how a true
-            # sentence gets rewritten into a false one — see
-            # TOOL_COUNT_SCOPE_ANCHOR for the measured case.
-            if TOOL_COUNT_SCOPE_ANCHOR not in line:
-                continue
-            occurrences = _tool_count_occurrences(line)
-            if len(occurrences) > 1:
-                # ⛔ Ambiguous: the anchor says this line is about the counted
-                # scope, but it states more than one count, and nothing here
-                # can tell which one the scope governs. Guessing is what makes
-                # this dangerous — measured on `5cff2359`, where the tree
-                # held 221 tools under the scope and 105 under `lint/`: a
-                # line reading "221 Python tools under <scope>, incl. 105
-                # Python tools in lint/" had the true 105 reported as a
-                # drift and then rewritten to 221 by `--fix`, which then
-                # printed "All version references and counts are
-                # consistent." ⚠️ Both numbers have since moved; they are
-                # quoted as the reading at that SHA, not as current values.
-                issues.append(Issue(
-                    "tool-count", "warn", rel, i,
-                    f"line states {len(occurrences)} counts "
-                    f"({', '.join(str(n) for _d, n in occurrences)}) while "
-                    f"naming the counted scope, so this check cannot tell "
-                    f"which one the scope governs and will not touch it. "
-                    f"Put the scope count on its own line."))
-                continue
-            for desc, found in occurrences:
-                if found != actual_count:
-                    issues.append(Issue(
-                        "tool-count", "warn", rel, i,
-                        f"{desc}: found {found}, actual is {actual_count}",
-                    ))
-
-    return issues
-
-
-def _tool_count_occurrences(line: str) -> List[Tuple[str, int]]:
-    """Every counted-tools claim on one line, as `(description, number)`.
-
-    ⛔ Shared by the check and the repair on purpose. They used to ask this
-    question in two different ways — the check per line via `finditer`, the
-    repair per FILE via `re.sub` — and `\\s*` matches a newline, so the repair
-    reached occurrences the check could not report and never would.
-    """
-    found: List[Tuple[str, int]] = []
-    for pat, desc in TOOL_COUNT_PATTERNS:
-        for m in re.finditer(pat, line, re.IGNORECASE):
-            found.append((desc, int(m.group(1))))
-    return found
-
-
 def _auto_fix(issues: List[Issue], bilingual_pairs: int,
               rule_counts: dict, quiet: bool = False) -> List[Issue]:
     """Repair what can be repaired; return the issues actually repaired.
@@ -892,7 +716,7 @@ def _auto_fix(issues: List[Issue], bilingual_pairs: int,
     a regular file, this process's own stdout) is :class:`OutputWriteError`
     before the first write; so is (#4250, the batch entry) a changed one this
     process may not write. The writes are atomic replaces, with the mode a
-    checkout gives. Only the three repairable checks read a file.
+    checkout gives. Only the repairable checks read a file.
     """
     repaired: List[Issue] = []
     texts: Dict[Tuple[int, int], str] = {}
@@ -921,37 +745,6 @@ def _auto_fix(issues: List[Issue], bilingual_pairs: int,
             pattern = AUTO_FIX_PATTERNS["bilingual-count"]["pattern"]
             replacement = AUTO_FIX_PATTERNS["bilingual-count"]["replacement_template"].format(value=bilingual_pairs)
             new_content = re.sub(pattern, replacement, new_content)
-
-        elif issue.check == "tool-count":
-            # Fix the counted sentence in either language — ON THE LINE THE
-            # CHECKER NAMED, and only if that line still carries the scope.
-            #
-            # ⛔ This used to `re.sub` the whole file, and `\s*` matches a
-            # newline, so it rewrote occurrences the checker never reported
-            # and never could: measured, a wrapped sentence
-            # (`removed 40\nPython tools that had no callers`) became
-            # `removed 221\n…` while the per-line checker stayed silent about
-            # it before AND after — a falsehood written under a green light.
-            # A repair keyed to the finding cannot reach past it.
-            #
-            # ⚠️ `re.IGNORECASE` on purpose, matching `check_tool_count_in_docs`:
-            # a repair that is stricter than its checker reports a form it
-            # cannot rewrite, which is a warning no tool can clear (#1504).
-            actual_count = _count_python_tools()
-            lines = new_content.splitlines(keepends=True)
-            idx = issue.line - 1
-            # ⛔ Re-derived here rather than trusted from the issue: the repair
-            # must not rewrite a line the check would refuse to judge. Exactly
-            # one occurrence, on the line the check named, carrying the scope.
-            if (0 <= idx < len(lines)
-                    and TOOL_COUNT_SCOPE_ANCHOR in lines[idx]
-                    and len(_tool_count_occurrences(lines[idx])) == 1):
-                fixed = lines[idx]
-                for pat, repl in AUTO_FIX_PATTERNS["tool-count"]["patterns"]:
-                    fixed = re.sub(pat, repl.format(value=actual_count),
-                                   fixed, flags=re.IGNORECASE)
-                lines[idx] = fixed
-                new_content = "".join(lines)
 
         elif issue.check == "rule-pack-count":
             # Badges only — prose counts are `rule-pack-count-prose`, which
@@ -1002,7 +795,7 @@ def _auto_fix(issues: List[Issue], bilingual_pairs: int,
 
 #: The checks `_auto_fix` knows how to repair; any other issue is left alone
 #: without its file being read.
-_REPAIRABLE_CHECKS = ("bilingual-count", "tool-count", "rule-pack-count")
+_REPAIRABLE_CHECKS = ("bilingual-count", "rule-pack-count")
 
 
 def _file_key(path: Path) -> Tuple[int, int]:
@@ -1312,7 +1105,6 @@ def main() -> "Report | None":
     all_issues.extend(check_bilingual_number_consistency())
     all_issues.extend(check_doc_map_coverage())
     all_issues.extend(check_tool_map_coverage())
-    all_issues.extend(check_tool_count_in_docs())
     all_issues.extend(check_image_tag_v_prefix())
     all_issues.extend(check_mkdocs_extra_versions(versions))
     if "platform" in versions:

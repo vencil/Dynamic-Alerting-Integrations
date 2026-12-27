@@ -117,13 +117,10 @@ def generate_readme_content(rows: List[Dict], total_records: int, total_alerts: 
     lines.append(f"> **所有 {pack_count} 個 Rule Pack 已透過 Projected Volume 架構預載入 Prometheus 中** (分散於 `configmap-rules-*.yaml`)。")
     lines.append("> 未部署 exporter 的 pack 不會產生 metrics，因此 alert 不會誤觸發 (near-zero cost)。")
     lines.append(">")
-    # Site-relative paths: scripts/mkdocs/rule_packs_bridge.py copies this
-    # file to docs/rule-packs/README.md at build time, so `../X.md` resolves
-    # to docs/X.md. check_doc_links.py resolves a bridged page's links from
-    # that site location too (#5021), so they need no exemption. Do NOT
-    # "fix" to ../README.md / ../docs/X.md — that breaks `mkdocs build
-    # --strict` (→ docs/docs/X.md, which does not exist).
-    lines.append("> **其他文件：** [Home](../index.md) (概覽) · [Migration Guide](../migration-guide.md) (遷移指南) · [Architecture & Design](../architecture-and-design.md) (技術深度)")
+    # Repo paths, so they work when the file is read on GitHub.
+    # scripts/mkdocs/rule_packs_bridge.py turns `../docs/X.md` into `../X.md`
+    # when it copies this page to docs/rule-packs/ for the site.
+    lines.append("> **其他文件：** [Home](../docs/index.md) (概覽) · [Migration Guide](../docs/migration-guide.md) (遷移指南) · [Architecture & Design](../docs/architecture-and-design.md) (技術深度)")
     lines.append("")
     lines.append("## 支援的整合 (Supported Integrations)")
     lines.append("")
@@ -150,7 +147,7 @@ def generate_readme_content(rows: List[Dict], total_records: int, total_alerts: 
     required_list = "、".join(f"`{n}`" for n in required)
     lines.append("## 交付到 Prometheus")
     lines.append("")
-    lines.append("此目錄的 `rule-pack-<pack>.yaml` 是各 pack 唯一的來源，部署用的檔案都由它產生、不要手改。為什麼分兩條路徑、為什麼每個 pack 各自一份，見 [ADR-403](../adr/403-operator-native-integration-path.md)。")
+    lines.append("此目錄的 `rule-pack-<pack>.yaml` 是各 pack 唯一的來源，部署用的檔案都由它產生、不要手改。為什麼分兩條路徑、為什麼每個 pack 各自一份，見 [ADR-403](../docs/adr/403-operator-native-integration-path.md)。")
     lines.append("")
     lines.append("| 部署方式 | 交付物 | 怎麼產生 |")
     lines.append("|---|---|---|")

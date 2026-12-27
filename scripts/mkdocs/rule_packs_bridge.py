@@ -31,7 +31,8 @@ This hook runs for every mkdocs invocation (local wrapper, docs-ci, and the raw
 The copy is read back (by mkdocs), so its writes are the artifact class's
 (#3981): the directory through ``ensure_dir``, the pages through
 ``write_repo_artifacts`` — every page judged writable before the first is
-written, bytes as read, ``0644``, the source's mtime. What is at ``docs/rule-packs`` and is not a
+written, ``0644``, the source's mtime; only the links into ``docs/`` are
+rewritten (``site_text``). What is at ``docs/rule-packs`` and is not a
 directory — the retired ``docs/rule-packs -> ../rule-packs`` symlink, or a
 file a Windows checkout made of it — is this hook's own stale output and is
 unlinked (a symlink's target is never touched): it used to end the build with
@@ -51,6 +52,12 @@ from _lib_output import ensure_dir, write_repo_artifacts  # noqa: E402  (#3981)
 # Markdown docs surfaced into the site. ALERT-REFERENCE.en.md is the i18n EN pair
 # of ALERT-REFERENCE.md (docs_structure: suffix); README.md is ZH-only today.
 RULE_PACK_DOCS = ("README.md", "ALERT-REFERENCE.md", "ALERT-REFERENCE.en.md")
+
+
+def site_text(source: bytes) -> bytes:
+    """The page as served from docs/rule-packs/: a link the source writes as a
+    repo path (``../docs/X.md``) becomes ``../X.md``. Nothing else changes."""
+    return source.replace(b"](../docs/", b"](../")
 
 
 def _dest_dir(config):
@@ -77,7 +84,7 @@ def on_pre_build(config):
     ensure_dir(dest)
     _SEEDED = dest
     names = [name for name in RULE_PACK_DOCS if (src / name).is_file()]
-    write_repo_artifacts([(dest / name, (src / name).read_bytes()) for name in names])
+    write_repo_artifacts([(dest / name, site_text((src / name).read_bytes())) for name in names])
     for name in names:
         # The source's mtime, as copy2 kept it: a `--dirty` build rebuilds a
         # page only when its source is newer than its copy.
