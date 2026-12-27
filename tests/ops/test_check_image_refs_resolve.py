@@ -327,8 +327,8 @@ def test_a_release_resolves_every_image_the_charts_run() -> None:
     assert "release_publish.py pin-charts" in "".join(runs[:at])
     assert "helm package" in "".join(runs[at:])
     for chart in release_publish.CHARTS:
-        assert (f"bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/ops/"
-                f"check_image_refs_resolve.py --scope rendered --chart helm/{chart}\n") in runs[at]
+        assert (f"bash scripts/ops/with_da_binaries.sh python3 -X utf8 "
+                f"scripts/ops/check_image_refs_resolve.py --scope rendered --chart helm/{chart}\n") in runs[at]
 
 
 def test_rendered_scope_renders_every_deployment_shape_on_the_render_base(monkeypatch) -> None:
