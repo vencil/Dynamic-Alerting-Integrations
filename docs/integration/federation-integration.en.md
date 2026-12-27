@@ -177,7 +177,7 @@ scrape_configs:
 
 Edge clusters only need to deploy the corresponding exporter; threshold-exporter is not needed:
 
-Which exporter each pack uses, and where its documentation is: the [exporter table of the Rule Packs](../rule-packs/README.md#exporter-文件連結). Oracle and DB2 use query-exporter with the queries in `rule-packs/exporters/oracle.yaml` and `rule-packs/exporters/db2.yaml`.
+Which exporter each pack uses, and where its documentation is: the [exporter table of the Rule Packs](../rule-packs/README.md#有哪些-rule-pack). Oracle and DB2 use query-exporter with the queries in `rule-packs/exporters/oracle.yaml` and `rule-packs/exporters/db2.yaml`.
 
 > RabbitMQ also needs `prometheus.return_per_object_metrics = true` in `rabbitmq.conf`: without it the plugin sums the queue metrics per node and the queue-level rules have no data.
 

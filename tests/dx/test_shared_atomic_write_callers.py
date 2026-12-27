@@ -139,8 +139,7 @@ def _setup_planning_index(mod, mp, root, target):
 
 def _setup_rule_pack_readme(mod, mp, root, target):
     mp.setattr(mod, "generate_table_rows", lambda d: ([], 0, 0))
-    mp.setattr(mod, "count_preloaded_packs", lambda d: 0)
-    mp.setattr(mod, "generate_readme_content", lambda rows, records, alerts, packs: NEW)
+    mp.setattr(mod, "generate_readme_content", lambda rows, records, alerts: NEW)
     mp.setattr(mod, "_readme_path", lambda d: target)
     return _argv_runner(mod, mp, ["generate_rule_pack_readme.py", "--update",
                                   "--rule-packs-dir", str(root)])

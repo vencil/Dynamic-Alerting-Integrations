@@ -2,16 +2,16 @@
 """generate_datools_command_docs.py — da-tools 命令依旅程階段分組的文件產生器（#4777）
 
 Lint class & scope (lint-policy.md §3): drift-guard (map↔source)，作用域為
-`components/da-tools/README.md` §4 的命令表，以及
+`components/da-tools/README.md` 的命令表，以及
 `docs/cli-reference{,.en}.md` 「命令詳解／Command Reference」各命令章節的分組與順序。
 
 命令的分組只有一個來源：`components/da-tools/app/entrypoint.py` 的 `STAGES`
 （旅程階段，依序）與每列 `Cmd` 的 `stage`。`--help` 由同一張表渲染；本工具把
 同一個分組寫進兩份文件，讓三處不再各自維護一套分類：
 
-  * README §4：sentinel 之間整段由本工具產生——核心命令表（`CORE_COMMANDS`，
-    與 `--help` 第一頁同一份）、總覽表（階段、在這階段做什麼、
-    命令）與每個階段一張「命令／用途」表；用途就是該命令的 zh help 行。
+  * README「命令」一節：sentinel 之間整段由本工具產生——核心命令表
+    （`CORE_COMMANDS`，與 `--help` 第一頁同一份；用途就是該命令的 zh help 行）
+    與全部命令的總覽表（階段、在這階段做什麼、命令）。
   * cli-reference 開頭的核心命令表：同樣由 `CORE_COMMANDS` 產生。
   * cli-reference：各命令的 `#### <cmd>` 章節內文仍由人寫，本工具只決定它們放在
     哪個 `### <階段>` 底下、以什麼順序排列（階段依 STAGES，命令依 COMMANDS）。
@@ -60,8 +60,6 @@ SENTINEL_END = "<!-- DATOOLS_STAGES_END -->"
 CORE_START = "<!-- DATOOLS_CORE_START -->"
 CORE_END = "<!-- DATOOLS_CORE_END -->"
 
-#: README §4's own section number: the map is 4.0, the stages 4.1 onward.
-README_SECTION = 4
 #: From components/da-tools/README.md to docs/cli-reference.md.
 README_TO_CLI_REF = "../../docs/cli-reference.md"
 
@@ -105,7 +103,7 @@ def _cmd_link(name: str) -> str:
 
 
 def render_readme_block(table, stages, core) -> str:
-    """The README §4 block between the sentinels (ends with a newline)."""
+    """The README command block between the sentinels (ends with a newline)."""
     grouped = commands_by_stage(table, stages)
     out = [
         "<!-- 由 scripts/tools/dx/generate_datools_command_docs.py 從 "
@@ -121,18 +119,16 @@ def render_readme_block(table, stages, core) -> str:
         out += [f"| {_cmd_link(c)} | {_cell(table[c]['zh'])} |" for c in cmds]
     out += [
         "",
-        f"### {README_SECTION}.0 Journey Map（全部命令）",
+        "### 全部命令",
+        "",
+        "每個命令一行的用途見 `da-tools --help --all`；點命令名看完整說明。",
         "",
         "| 階段 | 你想做什麼 | 用哪些命令 |",
         "|------|------------|------------|",
     ]
     for stage, (name, zh, _en) in stages.items():
-        cmds = "、".join(f"`{c}`" for c in grouped[stage])
+        cmds = "、".join(_cmd_link(c) for c in grouped[stage])
         out.append(f"| **{name}** | {_cell(zh)} | {cmds} |")
-    for i, (stage, (name, zh, _en)) in enumerate(stages.items(), 1):
-        out += ["", f"### {README_SECTION}.{i} {name}", "", f"{zh}。", "",
-                "| 命令 | 用途 |", "|------|------|"]
-        out += [f"| {_cmd_link(c)} | {_cell(table[c]['zh'])} |" for c in grouped[stage]]
     return "\n".join(out) + "\n"
 
 
@@ -256,7 +252,7 @@ def render_all(table, stages, core, texts: dict) -> dict:
 def main() -> int:
     """CLI 入口。回傳 0（無 drift／已寫入）、1（drift，`--check`）、2（caller error）。"""
     ap = ToolArgumentParser(
-        description="依 entrypoint.py 的 STAGES／COMMANDS 產生 da-tools README §4 命令表，"
+        description="依 entrypoint.py 的 STAGES／COMMANDS 產生 da-tools README 命令表，"
                     "並依階段排列 cli-reference 的命令章節。")
     ap.add_argument("--check", action="store_true", help="CI 模式：有 drift 就 exit 1，不寫檔")
     ap.add_argument("--generate", action="store_true", help="就地寫入三份文件")

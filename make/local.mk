@@ -11,7 +11,7 @@
 # #3738：互動工具載入 docs/assets/dist/，先從 source 重建再伺服。
 serve-docs: portal-build ## 啟動本地文件伺服器（含互動工具）
 	@echo "Starting local docs server at http://localhost:8080"
-	@echo "Interactive Tools Hub: http://localhost:8080/docs/interactive/"
+	@echo "Interactive Tools Hub: http://localhost:8080/interactive/"
 	@echo "Press Ctrl+C to stop."
 	@cd docs && python3 -m http.server 8080 --bind 127.0.0.1
 

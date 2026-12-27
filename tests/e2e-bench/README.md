@@ -1,186 +1,38 @@
-# E2E alert fire-through harness
+# tests/e2e-bench — 端到端告警延遲
 
-Local-only harness measuring end-to-end alert latency through the full
-stack: tenant config write → exporter scan/reload → Prometheus scrape +
-evaluation → Alertmanager dispatch → webhook receiver.
+> 量「改了 `conf.d` 到收到通知」要多久。用 docker compose 起一套完整的 stack，由 driver 反覆觸發告警並記時。
 
-How to read the results, the five time anchors, and the recorded baselines are in the
-[Benchmark Playbook §端到端告警延遲](../../docs/internal/benchmark-playbook.md#端到端告警延遲).
-This file covers running the stack by hand and changing the harness.
+怎麼讀結果、五個時間點的定義與歷次基準，見 [Benchmark Playbook](../../docs/internal/benchmark-playbook.md#端到端告警延遲)。這頁只講怎麼執行和修改這套工具。
 
-The harness produces per-run JSON with the 5-anchor breakdown; an
-aggregator (`aggregate.py`) computes P50/P95/P99 + bootstrap 95% CI
-and applies the ±30% calibration gate against a customer-anon baseline.
+## 執行
 
-## Why local-only (not CI on every PR)
-
-Cold start (compose up + healthcheck + 30 runs ×
-2 phases + teardown) is ~5–8 minutes wall-clock. Running on every PR
-would dominate CI cost without producing actionable signal. The
-`bench-e2e-record.yaml` workflow (monthly schedule plus manual dispatch,
-on `main`) is the canonical CI invocation; for ad-hoc maintainer runs use `make bench-e2e`.
-
-## Quick start (≥ 30-tenant fixture, ~5 min wall-clock)
-
-**Easiest** — from repo root:
+在 repo 根目錄：
 
 ```bash
-make bench-e2e                   # 30 runs × synthetic-v2 (default)
-make bench-e2e COUNT=10          # quick sanity
-make bench-e2e E2E_FIXTURE_KIND=customer-anon   # if customer fixture staged
-make bench-e2e-aggregate         # aggregate the per-run JSONs
+make bench-e2e                   # 30 輪，約 5 到 8 分鐘
+make bench-e2e COUNT=10          # 快速試跑
+make bench-e2e-aggregate         # 算 P50／P95／P99 與信賴區間
 ```
 
-[`scripts/ops/bench_e2e_run.sh`](../../scripts/ops/bench_e2e_run.sh)
-wraps the entire fixture-stage → compose-up → run → cleanup sequence
-with EXIT-trap teardown (failure mid-script doesn't leave a dangling
-stack). The Makefile target shells out to it.
+結果與各服務的 log 都在 `bench-results/`。執行完會自動清掉 stack。
 
-**Manual** (when you need to inspect intermediate state):
+每支 PR 不跑這個測試，因為太久。[`bench-e2e-record.yaml`](../../.github/workflows/bench-e2e-record.yaml) 每月在 `main` 跑一次，也能手動執行。
 
-```bash
-cd tests/e2e-bench
+## 測試資料
 
-# 1. Generate a fixture once.
-python3 ../../scripts/tools/dx/generate_tenant_fixture.py \
-    --layout synthetic-v2 --count 1000 --with-defaults \
-    --output fixture/synthetic-v2/conf.d --seed 42
+用 `E2E_FIXTURE_KIND` 選：
 
-# 2. Stage the chosen fixture into the run-time `active` dir.
-mkdir -p fixture/active/conf.d
-cp -r fixture/synthetic-v2/conf.d/* fixture/active/conf.d/
-# The generator writes its files 0600; the exporter container reads them
-# as another uid, so make them readable (the fixture is synthetic).
-chmod -R a+rX fixture/active/conf.d
+| 種類 | 內容 |
+|---|---|
+| `synthetic-v2`（預設） | 產生的資料，租戶大小不均，較接近真實 |
+| `synthetic-v1` | 產生的資料，租戶大小一致；只用來和早期的結果比 |
+| `customer-anon` | 去識別化的客戶資料，不在 git 裡。取得方式見 [說明](fixture/customer-anon/README.md) |
 
-# 3. Pre-create the bench-run-{i} placeholder files (driver
-#    mutates these mid-run; pre-creating avoids fsnotify
-#    create-vs-modify event-path divergence).
-for i in $(seq 0 30); do
-    cat > "fixture/active/conf.d/bench-run-${i}.yaml" <<EOF
-tenants:
-  bench-run-${i}:
-    bench_trigger: "100"
-EOF
-done
+`gate_status` 只對 `customer-anon` 有意義：它的 P95 與最近一次 `synthetic-v2` 相差 30% 以內是 `passed`；超過是 `failed`，表示合成資料不能代表真實情況；沒有設 `BASELINE_GLOB`，或沒有量到觸發，是 `pending`。跑合成資料時一律是 `pending`，這是正常的。結論寫在彙總的 `e2e-*.json`。
 
-# 4. Run the harness. COUNT=N means 1 warm-up run + N measurement runs.
-#    `--abort-on-container-exit driver` waits specifically for *driver*
-#    to exit (it terminates naturally after COUNT+1 cycles), avoiding a
-#    bring-down on receiver/exporter unrelated exits.
-COUNT=30 docker compose up --build --abort-on-container-exit driver
+## 每輪的輸出
 
-# 5. Inspect per-run outputs and run aggregator.
-ls bench-results/
-cat bench-results/per-run-0001.json | jq
-python3 aggregate.py
-cat bench-results/e2e-*.json | jq
-
-# 6. Cleanup.
-docker compose down -v
-```
-
-## Windows host direct run (Docker Desktop gRPC-FUSE)
-
-Running the harness directly on a Windows host (no dev container) works,
-but the default bind mounts are a trap: `fixture/active/conf.d` is
-mounted through Docker Desktop's gRPC-FUSE layer, which costs ~0.6s per
-file on first read. The exporter's initial scan of a 1000-tenant fixture
-then takes **~11 minutes**, far past the driver's pre-flight deadline
-(`wait_for_services`, default 60s) — the driver aborts with
-`upstream exporter not ready` before the stack ever becomes usable.
-
-Two knobs fix this:
-
-1. **Named-volume fixture** —
-   [`docker-compose.volume-override.yml`](docker-compose.volume-override.yml)
-   replaces the fixture bind mount (exporter read side + driver write
-   side) with a pre-populated named volume, moving fixture I/O to
-   native speed inside the Docker Desktop VM.
-2. **`WAIT_SERVICES_TIMEOUT_S`** — env-tunable pre-flight deadline
-   (default 60, same as before; CI unaffected). Even with the named
-   volume, first build + cold image pulls on a laptop justify headroom.
-
-Sequence (after staging the fixture into `fixture/active/conf.d/` per
-Quick start steps 1–3). Pick the variant for your shell — the two traps
-are MSYS path mangling (Git Bash rewrites `/src`-style container paths
-unless `MSYS_NO_PATHCONV=1`) and PowerShell not supporting inline
-`VAR=x cmd` env prefixes.
-
-**Git Bash**:
-
-```bash
-cd tests/e2e-bench
-
-# One-time: create + pre-populate the named volume from the staged
-# fixture. MSYS_NO_PATHCONV=1 stops MSYS from rewriting the /dst and
-# /src container paths; `pwd -W` yields a C:/... host path Docker
-# accepts verbatim.
-docker volume create e2ebench-fixture
-MSYS_NO_PATHCONV=1 docker run --rm \
-    -v e2ebench-fixture:/dst \
-    -v "$(pwd -W)/fixture/active/conf.d:/src" \
-    alpine sh -c 'cp -r /src/. /dst/'
-
-# Run with the override + a generous pre-flight budget.
-WAIT_SERVICES_TIMEOUT_S=900 COUNT=30 docker compose \
-    -f docker-compose.yml -f docker-compose.volume-override.yml \
-    up --build --abort-on-container-exit driver
-
-# Aggregate + cleanup. (`py` — the Windows launcher; `python3` on a
-# Windows host is often just the Microsoft Store alias.)
-py aggregate.py
-docker compose -f docker-compose.yml -f docker-compose.volume-override.yml down -v
-docker volume rm e2ebench-fixture
-```
-
-**PowerShell**:
-
-```powershell
-cd tests\e2e-bench
-
-# One-time: create + pre-populate the named volume from the staged fixture.
-docker volume create e2ebench-fixture
-docker run --rm -v e2ebench-fixture:/dst -v "${PWD}\fixture\active\conf.d:/src" alpine sh -c 'cp -r /src/. /dst/'
-
-# Run with the override + a generous pre-flight budget (no inline
-# VAR=x prefix in PowerShell — set $env: first).
-$env:WAIT_SERVICES_TIMEOUT_S = '900'; $env:COUNT = '30'
-docker compose -f docker-compose.yml -f docker-compose.volume-override.yml up --build --abort-on-container-exit driver
-
-# Aggregate + cleanup.
-py aggregate.py
-docker compose -f docker-compose.yml -f docker-compose.volume-override.yml down -v
-docker volume rm e2ebench-fixture
-```
-
-Caveats:
-
-- The named volume is a **snapshot** of the staged fixture — restage
-  (re-run the `docker run … cp` step) after regenerating or switching
-  fixture kinds, or the exporter scans stale tenants.
-- `aggregate.py` is safe on legacy cp950/cp936 consoles (UTF-8 stdout
-  guard); no code page fiddling needed.
-- Bind-mount mode still works on Windows for tiny fixtures (tens of
-  tenants) — the FUSE cost only dominates at 1000-tenant scale.
-
-## Fixture kinds
-
-Three kinds, controlled by `E2E_FIXTURE_KIND` env (default `synthetic-v2`):
-
-| Kind | Source | Use |
-|---|---|---|
-| `synthetic-v1` | `--layout hierarchical` (uniform) | Earlier-baseline reuse for delta comparisons |
-| `synthetic-v2` | `--layout synthetic-v2` (Zipf+power-law) | Main baseline (default) |
-| `customer-anon` | Out-of-band customer delivery (gitignored) | Calibration gate ±30% comparator |
-
-See `fixture/customer-anon/README.md` for the customer sample arrival
-protocol.
-
-## Per-run output schema
-
-Each run writes `bench-results/per-run-{run_id:04d}.json` containing
-the 5-anchor breakdown for both fire and resolve phases:
+`bench-results/per-run-<編號>.json`：
 
 ```json
 {
@@ -211,107 +63,126 @@ the 5-anchor breakdown for both fire and resolve phases:
 }
 ```
 
-`stage_ms` value `-1` = stage skipped or upstream anchor missing.
-The resolve phase has `stage_ab_skipped=true` because
-it doesn't mutate the fixture (no scan/reload), so A/B
-are not measurable in the strict sense.
+`stage_ms` 的 `-1` 表示沒有量到。解除告警時不改設定，所以 A、B 兩段一定是 `-1`。
 
-`gate_status` is `"pending"` in **per-run** output by design — the
-calibration verdict is computed by `aggregate.py` against the customer
-baseline, not per-run. The aggregate JSON's `gate_status` is the real
-verdict (`passed` / `failed` / `pending`); see
-[`aggregate.py::determine_gate_status`](aggregate.py) for the matrix.
+## 失敗時
 
-## Components
-
-| Service | Image / Build | Role |
-|---|---|---|
-| `threshold-exporter` | `build: ../../components/threshold-exporter/app` | Watches `fixture/active/conf.d/`, emits `user_threshold` + `da_config_last_{scan,reload}_complete_unixtime_seconds` gauges (T1/T2 anchors) |
-| `prometheus` | `prom/prometheus:v3.16.0` | Scrapes exporter + pushgateway; evaluates `actual_metric_value > user_threshold` rule |
-| `pushgateway` | `prom/pushgateway:v1.11.5` | Receives driver-injected `actual_metric_value{tenant=bench-run-N}` |
-| `alertmanager` | `prom/alertmanager:v0.34.2` | Routes firing/resolved alerts to receiver (`send_resolved: true`) |
-| `receiver` | `build: ./receiver` | Custom Go ring-buffer webhook target; `/posts?since=...&tenant_id=...` query API |
-| `driver` | `build: ./driver` | Python orchestrator; runs **inside** compose so all timestamps share the host kernel clock (no skew) |
-
-## Run isolation contract
-
-Each driver run uses tenant `bench-run-{i}` (i in 0..COUNT). All metrics
-and alerts carry that label. Alertmanager `group_by: [tenant]` keeps
-each run in its own group → no cross-run dedup interference. Pushgateway
-metrics are explicitly DELETEd in the driver's `finally:` block to
-prevent stale state from bleeding into the next run.
-
-## Constraints to keep when changing the harness
-
-- The driver stays inside compose. T0/T4 and the services' timestamps must
-  come from one kernel clock.
-- Stage C is not split into scrape and evaluation. The two run on
-  independent 5s grids, so the split would only report their random phase
-  difference.
-- Alertmanager keeps `group_wait: 0s` and `send_resolved: true`; batching
-  delay is not part of the measurement, and the resolve phase needs the
-  second webhook.
-- The receiver has no authentication. Do not publish its port on the host
-  network or a shared runner.
-- Kubernetes Service discovery, rolling restarts, RBAC and NetworkPolicy are
-  not exercised here.
-
-## Calibration gate
-
-`aggregate.py` reads the most recent `synthetic-v2` aggregate JSON and
-compares the current run's P95 against it within ±30%. The gate writes
-one of three statuses to the aggregate output:
-
-| Status | Meaning |
+| 看到 | 怎麼查 |
 |---|---|
-| `passed` | P95 within ±30% of customer baseline |
-| `failed` | P95 outside ±30% — investigate before merging |
-| `pending` | No comparison done: a synthetic fixture, or no synthetic baseline to compare with |
+| driver 停在 `polling exporter gauge` | exporter 沒完成第一次掃描，看它的 log 有沒有解析錯誤 |
+| 所有 `T3_unix_ns` 都是 0 | 告警規則沒有觸發，在 compose 網路內查 Prometheus 的 `/api/v1/alerts`（port 沒有開到主機） |
+| receiver 沒收到任何通知 | 看 Alertmanager 的 log 有沒有送出失敗 |
+| `upstream exporter not ready` | 啟動太慢，調高 `WAIT_SERVICES_TIMEOUT_S`（預設 60 秒）；Windows 見下方 |
 
-The ±30% envelope
-absorbs CI runner-noise without admitting genuine regressions.
+## 修改時要守住的條件
 
-## CI
+- **driver 要在 compose 裡執行**，所有時間點才會來自同一個時鐘。
+- **不要把 C 段拆成抓取與評估**。兩者各自每 5 秒一次、互不同步，拆開只會量到隨機的時間差。
+- **Alertmanager 維持 `group_wait: 0s` 與 `send_resolved: true`**。合併等待不屬於要量的延遲，解除階段也需要第二次通知。
+- **每輪用自己的租戶 `bench-run-<編號>`**，結束時刪掉推到 Pushgateway 的指標，避免影響下一輪。
+- **receiver 沒有認證**，不要把它的 port 開到外部網路。
 
-Two GitHub Actions workflows touch this harness:
+這套工具不涵蓋 Kubernetes 的部分：Service discovery、滾動更新、RBAC、NetworkPolicy。
 
-- **[`bench-e2e-record.yaml`](../../.github/workflows/bench-e2e-record.yaml)**
-  — manually-dispatched (`workflow_dispatch`) plus a monthly `schedule`
-  (rot prevention: a 2.8-month manual-dispatch gap once outlived the
-  artifact retention, leaving no live baseline); runs `make bench-e2e`
-  and uploads aggregate JSON as a workflow artifact (90-day retention).
-  Inputs: `fixture_kind` / `count`; scheduled runs use the defaults.
-  Use to refresh baselines or to capture a new measurement on `main`.
-- **[`release-attach-bench-baseline.yaml`](../../.github/workflows/release-attach-bench-baseline.yaml)**
-  — attaches the latest `bench-baseline.txt` artifact to GitHub Releases
-  on tag push.
+## 手動執行每一步
 
-There is no per-PR bench job (cost rationale above).
+要停在中間檢查時用：
 
-## Failure modes & debugging
+```bash
+cd tests/e2e-bench
 
-`docker compose logs <service>` works while the stack is up, including a stack
-you started by hand. `make bench-e2e` saves each service's log to
-`bench-results/<service>.log` before it tears the stack down; read those after
-it ends.
+# 1. Generate a fixture once.
+python3 ../../scripts/tools/dx/generate_tenant_fixture.py \
+    --layout synthetic-v2 --count 1000 --with-defaults \
+    --extra-defaults bench_trigger=50 \
+    --output fixture/synthetic-v2/conf.d --seed 42
 
-- **Driver run hangs at "polling exporter gauge"**: exporter never
-  completed its first scan. Check `docker compose logs threshold-exporter`
-  for fixture parse errors.
-- **All `T3_unix_ns: 0`**: alert rule didn't match. Inspect Prometheus
-  UI at `http://localhost:9090/alerts` while harness is paused, or
-  query `actual_metric_value > on(tenant) group_left(component, metric) user_threshold{component="bench", metric="trigger"}`
-  manually.
-- **Receiver gets 0 posts**: Alertmanager → receiver route broken.
-  Check `docker compose logs alertmanager` for webhook delivery errors;
-  verify `http://localhost:9093/#/status` shows the receiver as healthy.
-- **`gate_status: pending`**: customer-anon fixture not staged, no
-  synthetic baseline to compare with, or no valid fire measurement. Either
-  stage one (see `fixture/customer-anon/README.md`) or accept pending
-  status for synthetic-only runs.
+# 2. Stage the chosen fixture into the run-time `active` dir.
+mkdir -p fixture/active/conf.d
+cp -r fixture/synthetic-v2/conf.d/* fixture/active/conf.d/
+# The generator writes its files 0600; the exporter container reads them
+# as another uid, so make them readable (the fixture is synthetic).
+chmod -R a+rX fixture/active/conf.d
 
-## Cross-refs
+# 3. Pre-create the bench-run-{i} placeholder files (driver
+#    mutates these mid-run; pre-creating avoids fsnotify
+#    create-vs-modify event-path divergence). The value must differ
+#    from the 100 the driver writes, or no reload happens.
+for i in $(seq 0 30); do
+    cat > "fixture/active/conf.d/bench-run-${i}.yaml" <<EOF
+tenants:
+  bench-run-${i}:
+    bench_trigger: "1"
+EOF
+done
 
-- Ops cookbook: [`docs/internal/benchmark-playbook.md`](../../docs/internal/benchmark-playbook.md#端到端告警延遲) §端到端告警延遲
-- Aggregate logic: [`aggregate.py`](aggregate.py) (calibration gate matrix)
-- Driver: [`driver/driver.py`](driver/driver.py)
+# 4. Run the harness. COUNT=N means 1 warm-up run + N measurement runs.
+#    `--abort-on-container-exit driver` waits specifically for *driver*
+#    to exit (it terminates naturally after COUNT+1 cycles), avoiding a
+#    bring-down on receiver/exporter unrelated exits.
+COUNT=30 docker compose up --build --abort-on-container-exit driver
+
+# 5. Inspect per-run outputs and run aggregator.
+ls bench-results/
+cat bench-results/per-run-0001.json | jq
+python3 aggregate.py
+cat bench-results/e2e-*.json | jq
+
+# 6. Cleanup.
+docker compose down -v
+```
+
+## Windows host direct run
+
+直接在 Windows 執行（不經 dev container）時，設定檔透過 Docker Desktop 掛載會非常慢，1000 個租戶的第一次掃描約要 11 分鐘。解法是把資料複製進 named volume（[`docker-compose.volume-override.yml`](docker-compose.volume-override.yml)）。
+
+先做上一節的步驟 1 到 3，再依你的 shell 執行。
+
+**Git Bash**：
+
+```bash
+cd tests/e2e-bench
+
+# One-time: create + pre-populate the named volume from the staged
+# fixture. MSYS_NO_PATHCONV=1 stops MSYS from rewriting the /dst and
+# /src container paths; `pwd -W` yields a C:/... host path Docker
+# accepts verbatim.
+docker volume create e2ebench-fixture
+MSYS_NO_PATHCONV=1 docker run --rm \
+    -v e2ebench-fixture:/dst \
+    -v "$(pwd -W)/fixture/active/conf.d:/src" \
+    alpine sh -c 'cp -r /src/. /dst/'
+
+# Run with the override + a generous pre-flight budget.
+WAIT_SERVICES_TIMEOUT_S=900 COUNT=30 docker compose \
+    -f docker-compose.yml -f docker-compose.volume-override.yml \
+    up --build --abort-on-container-exit driver
+
+# Aggregate + cleanup. (`py` — the Windows launcher; `python3` on a
+# Windows host is often just the Microsoft Store alias.)
+py aggregate.py
+docker compose -f docker-compose.yml -f docker-compose.volume-override.yml down -v
+docker volume rm e2ebench-fixture
+```
+
+**PowerShell**：
+
+```powershell
+cd tests\e2e-bench
+
+# One-time: create + pre-populate the named volume from the staged fixture.
+docker volume create e2ebench-fixture
+docker run --rm -v e2ebench-fixture:/dst -v "${PWD}\fixture\active\conf.d:/src" alpine sh -c 'cp -r /src/. /dst/'
+
+# Run with the override + a generous pre-flight budget (no inline
+# VAR=x prefix in PowerShell — set $env: first).
+$env:WAIT_SERVICES_TIMEOUT_S = '900'; $env:COUNT = '30'
+docker compose -f docker-compose.yml -f docker-compose.volume-override.yml up --build --abort-on-container-exit driver
+
+# Aggregate + cleanup.
+py aggregate.py
+docker compose -f docker-compose.yml -f docker-compose.volume-override.yml down -v
+docker volume rm e2ebench-fixture
+```
+
+named volume 是當下的複本。重新產生或更換測試資料後，要再執行一次複製那一步。

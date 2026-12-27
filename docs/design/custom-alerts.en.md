@@ -56,7 +56,7 @@ In the same example tree, `pay-a` writes only `_profile: finance` and serves `pa
 
 Why the rule count follows the number of shapes, and the guardrails, are in [ADR-105 §4](../adr/105-custom-alert-engine.en.md#4-vectorized-compilation-rule-count-grows-with-the-number-of-shapes). The compiler groups the declarations by shape and generates one set of rules per shape:
 
-- **What makes up the shape**: recipe, metric, op, window, quantile, denominator, selectors, plus the parameters written into the rule such as `for`, `horizon` and `min_events`; the full list is in the "安全與向量化" (safety and vectorization) section of the [recipe library README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/README.md), in Chinese.
+- **What makes up the shape**: recipe, metric, op, window, quantile, denominator, selectors, plus the parameters written into the rule such as `for`, `horizon` and `min_events`; the full list is in the "哪些宣告會共用一條規則" (which declarations share a rule) section of the [recipe library README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/README.md), in Chinese.
 - **Label filters** can only be written in the two maps `selectors` (`=`) and `selectors_re` (`=~`), which the compiler assembles: it validates the keys and escapes the values, which blocks PromQL injection.
 
 The compiled rules also have these properties:

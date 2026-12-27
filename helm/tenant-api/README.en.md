@@ -16,7 +16,7 @@ Deploys tenant-api with its login and management UI. All external traffic goes t
 - **Create an OAuth app with your identity provider first**, and replace the values in `oauth2-proxy-secrets`: the chart creates placeholders.
 - **Exactly one replica**: tenant-api keeps commits in order by being the only writer.
 - **The NetworkPolicy cannot be turned off**; doing so fails the render.
-- **Not every misspelled key is caught**: at the top level and in blocks such as `writeBack`, `rbac`, `oauth2Proxy` and `confDir` it fails the install; inside others, such as `tenantApi`, `federation` and `ingress`, it is ignored (`values.schema.json` has the exact scope).
+- **Not every misspelled key is caught**: at the top level and in blocks such as `writeBack`, `rbac`, `oauth2Proxy` and `confDir` it fails the install; inside others, such as `tenantApi`, `ingress` and `resources`, it is ignored (`values.schema.json` has the exact scope).
 
 ## Values you are most likely to change
 
