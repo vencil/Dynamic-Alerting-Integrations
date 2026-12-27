@@ -96,7 +96,7 @@ lang: en
 | `docs/integration/README.md` (.en.md) | Platform Engineers, SREs, DevOps | Integration Guides — Choose by your existing monitoring stack |
 | `docs/integration/tenant-api-git-platform.md` (.en.md) | Platform Engineers, SREs | Sign In with GitHub or GitLab, and Write Changes Back to Git |
 | `docs/integration/tenant-federation.md` (.en.md) | Tenants, SREs | Tenants: Read Back Your Own Metrics and Logs |
-| `docs/integration/victoriametrics-integration.md` (.en.md) | Platform Engineers, SREs, vm-operators | VictoriaMetrics Integration Guide |
+| `docs/integration/victoriametrics-integration.md` (.en.md) | Platform Engineers, SREs, vm-operators | Connect VictoriaMetrics |
 | `docs/interactive-tools.md` (.en.md) | All | Interactive Tools |
 | `docs/migration-engine.md` (.en.md) | Platform Engineers, DevOps | Migration Engine |
 | `docs/migration-guide.md` (.en.md) | Platform Engineers, SREs, DevOps | Migration Guide |

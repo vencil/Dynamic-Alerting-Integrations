@@ -16,13 +16,14 @@ divergence against a Prometheus reference (promtool).
 
 Why characterize, not enforce parity
 -------------------------------------
-MetricsQL derives staleness from the sample INTERVAL (≈1–2 scrape intervals); Prometheus
-uses a fixed 5m lookback. They diverge BY DESIGN across gaps, so parity is the wrong bar.
-The value is a *pinned characterization*: a soak dual-run WILL see VM fire/resolve
-staleness-driven alerts off from Prometheus, and this bench is the machine-checked
-explanation of by how much and in which direction (see
-docs/integration/victoriametrics-integration.md §3.2). A material drift in VM's staleness
-timing (e.g. an engine-version bump) fails these pins.
+MetricsQL derives staleness from the sample INTERVAL and the query's step; Prometheus uses
+a fixed 5m lookback. ``-replay`` steps by the group interval (30s here), so TC1 / TC2 show
+VM giving a series up after 1–2 scrapes. ⚠️ A RUNNING vmalert does not: it queries with
+``-datasource.queryStep``, 5m by default, and then looks back 5m like Prometheus
+(``test_a_running_vmalert_looks_back_5m_by_default``; measured live on v1.146.0 too). So
+TC1 / TC2 are what a customer who shortens that flag gets, and the page tells them not to
+(docs/integration/victoriametrics-integration.md, 〈和 Prometheus 的差異〉). A material drift
+in VM's staleness timing (e.g. an engine-version bump) fails these pins.
 
 ⚠️ The magnitude is INTERVAL-COUPLED, not a universal constant (Gemini #968): because VM
 staleness tracks the sample interval, the VM-vs-Prometheus delta shrinks as the scrape
@@ -80,11 +81,13 @@ a per-PR CI job — run it in a dev-container with a pinned vmsingle, or on a VM
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 from vm_harness import (  # shared #968 harness — see vm_harness.py module docstring
     STEP,
@@ -121,7 +124,7 @@ pytestmark = pytest.mark.skipif(
     not _REQUIRE and _missing is not None,
     reason=f"{_missing} (on-demand replay bench; start a pinned vmsingle -retentionPeriod=100y, "
            f"provide vmalert + promtool, or VM_REPLAY_REQUIRE=1 to force — see "
-           f"docs/integration/victoriametrics-integration.md §3.2)",
+           f"docs/internal/backend-compat-baseline.md)",
 )
 
 
@@ -287,6 +290,46 @@ def test_tc1_threshold_gap_for_reset(tmp_path):
     assert vm_fire[0] - PROM_FIRE >= 240, (
         f"expected VM to fire >=240s LATER than Prometheus across the gap; got VM @+{vm_fire[0]}s "
         f"vs Prometheus ~+{PROM_FIRE}s")
+
+
+# ===========================================================================
+# what a running vmalert does (it does not replay), and the page that says so
+# ===========================================================================
+def test_a_running_vmalert_looks_back_5m_by_default():
+    """The step vmalert sends decides how long VM keeps a silent series: 5m (the flag's
+    default) behaves like Prometheus' lookback, a shortened one does not."""
+    _require_deps_or_fail()
+    m = "live_step_probe"
+    sel = f'{m}{{run_id="{_RUN}"}}'
+    last = T0 + 3 * CASE_GAP + 300
+    _VM.import_prometheus([f'{m}{{run_id="{_RUN}"}} 1 {(last - t) * 1000}' for t in range(300, -1, -STEP)])
+    _VM.flush()
+
+    def absent(after: int, step: str) -> bool:
+        return bool(_VM.query_instant(f"absent({sel})", last + after, step=step))
+    assert [absent(t, "5m") for t in (60, 270, 330)] == [False, False, True]
+    assert [absent(t, "30s") for t in (15, 60)] == [False, True]
+    flags = subprocess.run([_VMALERT, "-help"], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=30)
+    help_text = flags.stdout + flags.stderr
+    assert re.search(r"-datasource\.queryStep duration\n.*\(default 5m0s\)", help_text), (
+        "vmalert's default step is no longer 5m — the page's advice to keep it is wrong")
+
+
+@pytest.mark.parametrize("page", ["victoriametrics-integration.md", "victoriametrics-integration.en.md"])
+def test_the_pages_vmalert_settings_are_accepted(page, tmp_path):
+    """The flags and the rule group a customer copies from the page load in vmalert."""
+    _require_deps_or_fail()
+    text = (Path(__file__).resolve().parents[2] / "docs" / "integration" / page).read_text(encoding="utf-8")
+    blocks = [yaml.safe_load(b) for b in re.findall(r"```yaml\n(.*?)```", text, re.S)]
+    args = next(b["args"] for b in blocks if "args" in b)
+    groups = next(b for b in blocks if "groups" in b)
+    rules = tmp_path / "page_rules.yml"
+    rules.write_text(yaml.safe_dump(groups), encoding="utf-8")
+    args = [f"-rule={rules}" if a.startswith("-rule=") else a for a in args]
+    r = subprocess.run([_VMALERT, *args, "-dryRun"], capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", timeout=30)
+    assert r.returncode == 0, r.stderr[-1500:]
 
 
 # ===========================================================================

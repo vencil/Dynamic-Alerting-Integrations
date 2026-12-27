@@ -1635,7 +1635,7 @@ class TestJudgeClusterIdentity:
             "check": "cluster_identity",
             "status": "skip",
             "detail": "Not checked: this endpoint does not serve /api/v1/status/config "
-                      "(HTTP 404) — a query layer such as Thanos Querier or VictoriaMetrics; "
+                      "(HTTP 404) — a query layer such as Thanos Querier; "
                       "check each Prometheus behind it with "
                       "`da-tools federation-check edge --prometheus <url>`",
         }
@@ -1684,6 +1684,8 @@ class TestClusterIdentityInTheRun:
                 return {"status": "success", "data": {"groups": [
                     {"name": "mariadb-alerts", "rules": [{"name": "r", "lastError": ""}]}]}}, None
             q = up.parse_qs(up.urlsplit(url).query).get("query", [""])[0]
+            if q == bc.METRICSQL_PROBE:  # what a Prometheus says to MetricsQL
+                return {"status": "error", "errorType": "bad_data", "error": "parse error"}, None
             # no disk / IOPS recipe declared, no MariaDB: those steps skip
             if "kubelet_volume_stats" in q or "container_fs" in q or "mysql_global" in q:
                 return _vector()
@@ -1837,6 +1839,33 @@ class TestClusterIdentityOverHttp:
         assert (c["status"], c.get("caller_error")) == ("fail", True), c
         assert c["detail"].startswith("Config not read (/api/v1/status/config): "), c
         assert rc == 2
+
+    @pytest.mark.parametrize("config_outcome", [
+        b'{"status":"success","data":{"yaml":""}}', 400], ids=["single-node", "vmselect"])
+    @pytest.mark.parametrize("clusters,status,rc", [
+        (["cluster-a"], "pass", 0), (["cluster-a", None], "fail", 1),
+        (["cluster-a", "cluster-b"], "warn", 0), ([], "warn", 0)],
+        ids=["labelled", "some-unlabelled", "two-clusters", "no-up-series"])
+    def test_victoriametrics_is_judged_by_its_series(self, config_outcome, clusters, status, rc, capsys):
+        """The answers are those of the v1.146.0 binaries' config endpoint."""
+        import io
+        import json
+        import urllib.parse as up
+        base = self._urlopen(config_outcome)
+
+        def urlopen(req, **kw):
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            q = up.parse_qs(up.urlsplit(url).query).get("query", [""])[0]
+            rows = {bc.METRICSQL_PROBE: [{}],
+                    bc.CLUSTERS_ON_SERIES_QUERY: [{"da_cluster": c} if c else {} for c in clusters]}.get(q)
+            if rows is None:
+                return base(req, **kw)
+            return io.BytesIO(json.dumps({"status": "success", "data": {"resultType": "vector", "result": [
+                {"metric": m, "value": [1, "1"]} for m in rows]}}).encode())
+        with patch.object(self, "_urlopen", return_value=urlopen):
+            got_rc, _doc, by = self._main(config_outcome, capsys)
+        assert (by["cluster_identity"]["status"], got_rc) == (status, rc), by["cluster_identity"]
+        assert not {"external_labels_tenant", "reserved_series"} & set(by)
 
     def test_a_404_on_another_endpoint_is_not_this_skip(self):
         """Only the config endpoint's own 404: the lib says which status."""

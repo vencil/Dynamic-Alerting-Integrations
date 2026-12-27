@@ -152,8 +152,9 @@ def _judge_cluster_identity(config_yaml, err, endpoint_absent=False):
     either.
 
     `endpoint_absent`: the server answered HTTP 404 for the endpoint — it is
-    not a Prometheus but a query layer in front of some (Thanos Querier,
-    VictoriaMetrics), which has no configuration of its own to show. There is
+    not a Prometheus but a query layer in front of some (Thanos Querier),
+    which has no configuration of its own to show (VictoriaMetrics answers
+    otherwise: `_judge_victoriametrics_identity`). There is
     nothing to read here and no way for the operator to make it readable, so
     the check is a skip that says so and where to look instead; every other
     failure stays a caller error.
@@ -163,7 +164,7 @@ def _judge_cluster_identity(config_yaml, err, endpoint_absent=False):
             "check": "cluster_identity",
             "status": "skip",
             "detail": "Not checked: this endpoint does not serve /api/v1/status/config "
-                      "(HTTP 404) — a query layer such as Thanos Querier or VictoriaMetrics; "
+                      "(HTTP 404) — a query layer such as Thanos Querier; "
                       "check each Prometheus behind it with "
                       "`da-tools federation-check edge --prometheus <url>`",
         }
@@ -192,6 +193,48 @@ def _judge_cluster_identity(config_yaml, err, endpoint_absent=False):
         "status": "fail",
         "detail": CLUSTER_IDENTITY_UNSET,
     }
+
+
+#: A MetricsQL-only expression: VictoriaMetrics answers 1, a Prometheus or a
+#: Thanos Querier rejects it. This tells what the endpoint is by what it does.
+METRICSQL_PROBE = "WITH (x = 1) x"
+CLUSTERS_ON_SERIES_QUERY = f"count by({CLUSTER_IDENTITY_LABEL}) (up)"
+
+
+def _is_victoriametrics(prom_url, config_yaml, http_status):
+    """True when the config endpoint answered as VictoriaMetrics' does
+    (single-node: 200 with an empty `yaml`; vmselect: HTTP 400) and the server
+    evaluates MetricsQL. After any other answer it is not asked."""
+    if config_yaml != "" and http_status != 400:
+        return False
+    results, err = query_prometheus(prom_url, METRICSQL_PROBE)
+    return not err and [vector_sample(r) for r in results] == [1]
+
+
+def _judge_victoriametrics_identity(results, err):
+    """Judge `cluster_identity` on VictoriaMetrics. It has no scrape config of
+    its own, but vmagent writes its external labels on every series it sends,
+    so the stored series say which cluster they are from."""
+    check = "cluster_identity"
+    if err:
+        return _query_failed(check, err)
+    if not results:
+        return {"check": check, "status": "warn",
+                "detail": "VictoriaMetrics has no `up` series: nothing is scraped into it yet, so "
+                          f"{CLUSTER_IDENTITY_LABEL} could not be checked"}
+    clusters = [r.get("metric", {}).get(CLUSTER_IDENTITY_LABEL, "") for r in results]
+    if not all(clusters):
+        return {"check": check, "status": "fail",
+                "detail": f"Some `up` series in VictoriaMetrics have no {CLUSTER_IDENTITY_LABEL} — add it "
+                          "under global.external_labels in vmagent's -promscrape.config (ADR-401)"}
+    if len(clusters) > 1:
+        return {"check": check, "status": "warn",
+                "detail": f"VictoriaMetrics holds {len(clusters)} clusters ({', '.join(sorted(clusters)[:10])}): "
+                          f"vmalert must not set -external.label={CLUSTER_IDENTITY_LABEL}=..., it overwrites "
+                          "the label and alerts then name the wrong cluster"}
+    return {"check": check, "status": "pass",
+            "detail": f"VictoriaMetrics: every `up` series has {CLUSTER_IDENTITY_LABEL} "
+                      f"({clusters[0]})"}
 
 
 def _judge_external_tenant(config_yaml):
@@ -744,14 +787,19 @@ def check_prometheus(args):
 
     # Cluster identity: the running config's external labels, before the
     # steps (it is a fact about this Prometheus, not about a tenant's data).
-    config_absent = False
+    config_status = None
     try:
         config_yaml, config_err = prometheus_status_config(prom_url), None
     except QueryError as exc:
         config_yaml, config_err = None, str(exc)
         # The status the server answered with, not a reading of the message.
-        config_absent = exc.http_status == 404
-    checks.append(_judge_cluster_identity(config_yaml, config_err, config_absent))
+        config_status = exc.http_status
+    if _is_victoriametrics(prom_url, config_yaml, config_status):
+        config_yaml = None
+        checks.append(_judge_victoriametrics_identity(
+            *query_prometheus(prom_url, CLUSTERS_ON_SERIES_QUERY)))
+    else:
+        checks.append(_judge_cluster_identity(config_yaml, config_err, config_status == 404))
     tenant_check = _judge_external_tenant(config_yaml)
     if tenant_check is not None:
         checks.append(tenant_check)

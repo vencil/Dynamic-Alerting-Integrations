@@ -96,7 +96,7 @@ lang: zh
 | `docs/integration/README.md` (.en.md) | Platform Engineers, SREs, DevOps | 整合指南導覽 — 依你現有的監控架構選讀 |
 | `docs/integration/tenant-api-git-platform.md` (.en.md) | Platform Engineers, SREs | 用 GitHub 或 GitLab 登入，並把修改寫回 Git |
 | `docs/integration/tenant-federation.md` (.en.md) | Tenants, SREs | 租戶取回自己的指標與日誌 |
-| `docs/integration/victoriametrics-integration.md` (.en.md) | Platform Engineers, SREs, vm-operators | VictoriaMetrics 整合指南 |
+| `docs/integration/victoriametrics-integration.md` (.en.md) | Platform Engineers, SREs, vm-operators | 接上 VictoriaMetrics |
 | `docs/interactive-tools.md` (.en.md) | All | 互動式工具 |
 | `docs/migration-engine.md` (.en.md) | Platform Engineers, DevOps | 遷移引擎 |
 | `docs/migration-guide.md` (.en.md) | Platform Engineers, SREs, DevOps | 遷移指南 |

@@ -90,7 +90,7 @@ Three minutes later there is one alert: `TenantExporterAbsent{tenant="db-a", pac
 ## 7. Onboarding checks
 
 - `da-tools federation-check edge` reads the configuration of the actual Prometheus, and its `edge_cluster_identity` check fails when `external_labels.da_cluster` has no value.
-- `cluster_identity` in `da-tools byo-check prometheus` checks the same thing; its results and exit codes when the label is unset, the configuration cannot be read, or the target is a query layer (Thanos Querier, VictoriaMetrics) are in the [CLI reference](../cli-reference.en.md#byo-check).
+- `cluster_identity` in `da-tools byo-check prometheus` checks the same thing; its results and exit codes when the label is unset, the configuration cannot be read, or the target is a Thanos Querier or VictoriaMetrics are in the [CLI reference](../cli-reference.en.md#byo-check).
 - `da-tools onboard --scrape-config`, analysing an existing `prometheus.yml`, prints a WARN on stderr when there is no value; the three verdicts of `cluster_identity` are in the [CLI reference](../cli-reference.en.md#onboard).
 - This repository's own Prometheus configuration is checked for the same thing by `check_scrape_reachability.py` (`CLUSTER-IDENTITY`).
 

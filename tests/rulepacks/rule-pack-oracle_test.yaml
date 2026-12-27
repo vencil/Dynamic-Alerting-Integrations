@@ -268,7 +268,7 @@ tests:
       # divergence axis is avoided by construction instead of catalogued. Soak
       # expectation: at a REAL cold-start (new tenant / exporter restart / counter
       # reset) VM's first fire leads Prometheus by up to one window — expected engine
-      # math, NOT a false positive; see docs/integration/victoriametrics-integration.md §3.1.
+      # math, NOT a false positive; see docs/integration/victoriametrics-integration.md.
       - series: 'oracledb_wait_time_seconds_total{tenant="db-a"}'
         values: '0+30x48'
       - series: 'oracledb_wait_time_seconds_total{tenant="db-b"}'

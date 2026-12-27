@@ -409,7 +409,7 @@ groups:
       # lands inside the window can read about 5% above the raw count at a 15s
       # scrape (300/285; more at longer scrape intervals), so a raw count a few
       # below 30 can already fire. VictoriaMetrics does not extrapolate and
-      # compares the raw count (docs/integration/victoriametrics-integration.md §3.1).
+      # compares the raw count (docs/integration/victoriametrics-integration.md).
       - alert: PostgreSQLHighDeadlocks
         expr: |
           (

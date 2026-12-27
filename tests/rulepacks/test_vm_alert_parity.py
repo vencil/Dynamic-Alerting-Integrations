@@ -3,7 +3,7 @@ VictoriaMetrics' ``vmalert-tool unittest`` (the MetricsQL engine vmalert runs in
 production) and require parity with Prometheus (promtool) EXCEPT for divergences that are
 explicitly catalogued in ``vm_deviation_catalog.yaml``.
 
-Why this exists (see docs/integration/victoriametrics-integration.md known-limitations):
+Why this exists (see docs/integration/victoriametrics-integration.md):
 MetricsQL deviates from PromQL *by design* (rate / increase / changes at series cold-start,
 etc.; VM explicitly does not target 100% PromQL compatibility). A fixture that is green on
 promtool can therefore diverge on vmalert, so VM-backend tenants need the production engine

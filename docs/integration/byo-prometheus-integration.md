@@ -346,7 +346,7 @@ curl -s http://localhost:9090/api/v1/query \
 規則包只用標準 PromQL。
 
 - **Thanos**：把規則包載入 Thanos Ruler，並確認 Querier 同時查得到租戶指標與閾值。`byo-check` 對著 Querier 時讀不到叢集名稱而略過那一項，請用 `da-tools federation-check edge` 檢查後面的每台 Prometheus。
-- **VictoriaMetrics**：用 vmalert 載入，抓取設定相同。少數情況的計算結果和 Prometheus 不同，見 [VictoriaMetrics 整合](victoriametrics-integration.md)。
+- **VictoriaMetrics**：抓取設定相同，規則用 vmalert 載入。參數、驗證方式，以及少數和 Prometheus 不同的結果，見 [接上 VictoriaMetrics](victoriametrics-integration.md)。
 
 多個叢集各有 Prometheus 時，見[多個叢集：集中管理告警](federation-integration.md)。
 

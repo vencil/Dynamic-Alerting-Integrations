@@ -70,7 +70,7 @@ deviations:
       A fully-down cluster is still paged by the critical liveness layer (#875), so the
       redundancy-lost warning being late is low severity.
     disposition: accept-document
-    ref: docs/integration/victoriametrics-integration.md （§3.1 MetricsQL 已知限制）
+    ref: docs/integration/victoriametrics-integration.md （〈和 Prometheus 的差異〉）
 
   - fixture: tenant-log-query-platform_test.yaml
     failures:
