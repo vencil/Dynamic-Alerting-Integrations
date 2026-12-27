@@ -83,6 +83,12 @@ test.describe('Retired tool aliases @critical', () => {
     await expect(steps).toHaveText(['Tenant YAML Syntax Checker', 'Capacity Planner']);
   });
 
+  test('a custom flow naming only retired tools says so', async ({ page }) => {
+    await page.goto('../assets/jsx-loader.html?flow=custom&tools=roi-calculator,migration-roi-calculator&lang=en');
+    await expect(page.locator('body')).toContainText('were retired or do not exist');
+    await expect(page.locator('body')).not.toContainText('Failed to load flow');
+  });
+
   test('a key retired without replacement says so', async ({ page }) => {
     await page.goto('../assets/jsx-loader.html?component=component-health');
     await expect(page.locator('body')).toContainText('was retired and has no replacement');

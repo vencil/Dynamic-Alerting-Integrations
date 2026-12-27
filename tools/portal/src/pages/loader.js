@@ -150,6 +150,11 @@ window.addEventListener('pageshow', function(e) {
         // A copy with the conditionally filtered steps: nothing is written to
         // the object the URL picked.
         var flow = Object.assign({}, found, { steps: filterSteps(found.steps) });
+        // ?flow=custom&tools= naming only retired or unknown keys.
+        if (!flow.steps.length) {
+          showError('This flow has no tool to open: the tools it names were retired or do not exist. See the Interactive Tools Hub for the current tools.');
+          return null;
+        }
 
         if (flowStep < 0) flowStep = 0;
         if (flowStep >= flow.steps.length) flowStep = flow.steps.length - 1;

@@ -365,7 +365,7 @@ TEXT = {
         "value": "| 100 個租戶，同樣的告警 | 每個租戶複製一套 | 一套共用（本平台） |",
         "value_rules": "要維護的規則", "value_eval": "算完一輪", "value_mem": "Prometheus 記憶體",
         "value_how": "合成資料的實測（{date}），不是客戶環境的數字。最大測到 {largest} 個租戶，"
-                     "每一組規則都在 {interval} 秒的評估間隔內算完，資料庫全部停機時也是。",
+                     "規則每 {interval} 秒評估一次，沒有漏掉任何一次，資料庫全部停機時也是。",
     },
     "en": {
         "scale": "| Scenario | Rules | Evaluation time | Slowest group | Prometheus memory |",
@@ -384,8 +384,8 @@ TEXT = {
         "value_rules": "Rules to maintain", "value_eval": "One evaluation round",
         "value_mem": "Prometheus memory",
         "value_how": "Measured on synthetic data ({date}), not in a customer environment. The largest "
-                     "run had {largest} tenants: every rule group finished within the {interval} s "
-                     "evaluation interval, also with every database down.",
+                     "run had {largest} tenants: with an evaluation every {interval} s, none was missed, "
+                     "also with every database down.",
     },
 }
 
@@ -419,13 +419,16 @@ def tables(result: dict, lang: str) -> str:
 
 
 def value_table(result: dict, lang: str) -> str:
-    """The shared-versus-copied comparison, for a reader who decides, not operates."""
+    """The shared-versus-copied comparison, for a reader who decides, not operates.
+
+    "None was missed" is what measure() enforces; slowest_group_ms is a median,
+    so it can contradict that sentence but not prove a bound on every round."""
     t, rows = TEXT[lang], result["scenarios"]
     shared, copied = rows["shared-100"], rows["copied-100"]
     late = [n for n, r in rows.items() if r["slowest_group_ms"] >= result["interval_s"] * 1e3]
     if late:
         raise BenchError(f"a rule group overran the evaluation interval in {', '.join(late)}: "
-                         "the decision-maker page may not say every group finishes in time")
+                         "the decision-maker page may not say no evaluation was missed")
     lines = [t["value"], "|---|---:|---:|"]
     lines += [f"| {t[label]} | {copied[key]:,.0f}{unit} | {shared[key]:,.0f}{unit} |"
               for label, key, unit in (("value_rules", "rules", ""), ("value_eval", "eval_ms", " ms"),

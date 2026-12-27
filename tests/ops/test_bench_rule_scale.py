@@ -65,8 +65,8 @@ def test_a_document_without_the_block_is_refused(tmp_path, monkeypatch, result):
 
 
 def test_the_value_page_refuses_to_claim_a_group_that_overran(result):
-    """for-decision-makers says every group finishes within the interval; a run
-    where one did not must stop the render, not publish the sentence."""
+    """for-decision-makers says no evaluation was missed; a run whose typical
+    round outlasts the interval must stop the render, not publish the sentence."""
     slow = json.loads(json.dumps(result))
     slow["scenarios"]["all-2"]["slowest_group_ms"] = slow["interval_s"] * 1e3
     with pytest.raises(bench.BenchError, match="all-2"):

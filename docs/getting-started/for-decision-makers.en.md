@@ -56,7 +56,7 @@ graph LR
 | One evaluation round | 696 ms | 41 ms |
 | Prometheus memory | 234 MiB | 189 MiB |
 
-Measured on synthetic data (2026-12-26), not in a customer environment. The largest run had 2,500 tenants: every rule group finished within the 15 s evaluation interval, also with every database down.
+Measured on synthetic data (2026-12-26), not in a customer environment. The largest run had 2,500 tenants: with an evaluation every 15 s, none was missed, also with every database down.
 
 <!-- RULE_SCALE_VALUE_END -->
 
