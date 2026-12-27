@@ -13,7 +13,7 @@ docker compose up -d
 | 開這個 | 你會看到 |
 |---|---|
 | <http://localhost:9090/alerts>（Prometheus） | `MariaDBHighConnectionsCritical` 正在觸發 |
-| [Tenant Manager](http://localhost:8080/assets/jsx-loader.html?component=tenant-manager) | 兩個示範租戶。按「閾值」改值並儲存，會產生一個真實的 Git commit |
+| [Tenant Manager](http://localhost:8080/assets/jsx-loader.html?component=tenant-manager&lang=zh) | 兩個示範租戶。按「閾值」改值並儲存，會產生一個真實的 Git commit |
 | <http://localhost:9093>（Alertmanager） | 同一個告警，以及被它壓下的 warning |
 | <http://localhost:3000>（Grafana） | 聯邦撤銷的安全儀表板，見[第二幕](#第二幕看偵測抓到竄改) |
 
@@ -42,7 +42,7 @@ Tenant Manager 只管設定，不顯示觸發中的告警；告警狀態看 Prom
 租戶拿 token 拉回自己的指標；token 撤銷後，若有人偷偷把撤銷紀錄刪掉，它就會復活。這個儀表板顯示平台怎麼抓到這件事（[設計](../docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md)）。
 
 ```bash
-make chaos-tamper     # 模擬撤銷紀錄被刪；約 1 分鐘後重新整理儀表板，Tamper status 變紅
+make chaos-tamper     # 模擬撤銷紀錄被刪；約 1 分鐘內 Tamper status 變紅，不用重新整理
 make chaos-heal       # 復原
 ```
 

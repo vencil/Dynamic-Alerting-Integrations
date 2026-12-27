@@ -34,11 +34,11 @@ usage() {
 usage: $(basename "$0") <scenario>
 
 Inject a synthetic fault into the federation-revocation demo (Act 2). The
-mock-reconciler applies it on its next push (~${PUSH_INTERVAL}s). About a minute
-later, reload http://localhost:3000 to see the matching panel(s) light up.
+mock-reconciler applies it on its next push (~${PUSH_INTERVAL}s). The
+matching panel(s) at http://localhost:3000 light up within about a minute.
 
 scenarios:
-  tamper     🔴 Tamper status → CRITICAL. A revoked-but-live token reappeared
+  tamper     🔴 Tamper status → Tamper. A revoked-but-live token reappeared
              (the headline un-revoke). Everything else stays green.
   stale      🔴 Reconciler freshness → STALE (last pass ~2000s ago, >1800s
              threshold) + fail-closed rate() climbs. The reconciler stopped.
@@ -64,7 +64,7 @@ case "${scenario}" in
   tamper)
     printf 'tamper\n' > "${MODE_FILE}"
     echo "💥 Injected: TAMPER (revoked-but-live token reappeared)."
-    echo "   In about a minute, reload http://localhost:3000 :"
+    echo "   Within about a minute, at http://localhost:3000 :"
     echo "     • Tamper status stat        →  🔴 Tamper (was ✓ Clean)"
     echo "     • Tamper suspected timeseries →  steps from 0 to 1"
     echo "   Freshness / coverage / gateway stay green — only tamper screams."
@@ -72,21 +72,21 @@ case "${scenario}" in
   stale)
     printf 'stale\n' > "${MODE_FILE}"
     echo "💥 Injected: STALE (reconciler stopped succeeding)."
-    echo "   In about a minute, reload http://localhost:3000 :"
+    echo "   Within about a minute, at http://localhost:3000 :"
     echo "     • Reconciler freshness       →  🔴 Stale (last pass ~2000s ago > 1800s)"
     echo "     • Fail-closed rate()         →  climbs above 0 (errors accumulating)"
     ;;
   drift)
     printf 'drift\n' > "${MODE_FILE}"
     echo "💥 Injected: DRIFT (revocation-log schema drift; rows failing to parse)."
-    echo "   In about a minute, reload http://localhost:3000 :"
+    echo "   Within about a minute, at http://localhost:3000 :"
     echo "     • Coverage integrity         →  🟡 (events_dropped = 3)"
     echo "     • Erosion ratio + dropped timeseries →  🟡 nonzero"
     ;;
   failopen)
     printf 'failopen\n' > "${MODE_FILE}"
     echo "💥 Injected: FAIL-OPEN (gateway couldn't read the revoked set → keeps the previous set; newer revocations not in force)."
-    echo "   In about a minute, reload http://localhost:3000 :"
+    echo "   Within about a minute, at http://localhost:3000 :"
     echo "     • Gateway fail-open          →  🟡 (was ✓ OK)"
     echo "   Degraded, not breached — distinct from tamper. Rest stays green."
     ;;
@@ -95,7 +95,7 @@ case "${scenario}" in
     # (no error if you heal when already healthy).
     rm -f "${MODE_FILE}"
     echo "✅ Healed: flag removed → back to calm-green."
-    echo "   In about a minute, reload the dashboard: all panels are green again."
+    echo "   Within about a minute all panels are green again."
     echo "   (stale's fail-closed counter stays pinned so rate() settles to 0 cleanly.)"
     ;;
   -h|--help|help)
