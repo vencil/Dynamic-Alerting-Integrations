@@ -27,24 +27,29 @@ lang: zh
 
 ## 拿到 token
 
-需要這個租戶的 **admin** 權限，而且只能在 portal 操作，沒有可以寫進腳本的簽發方式。v2.9.0 的 portal 映像還沒有這個畫面。<!-- image-caveat: v2.9.0 -->
+需要這個租戶的 **admin** 權限，而且只能在 portal 操作，目前不支援用腳本簽發。v2.9.0 的 portal 映像還沒有這個畫面。<!-- image-caveat: v2.9.0 -->
 
 1. 登入 portal，開 **Tenant Manager**，只勾選自己的租戶。
 2. 按 **Federation token**，選類型 `metrics` 或 `logs`，說明填用途（例如 `grafana-prod`），按 **簽發**。
-3. 複製 token 存好。⛔ **它只顯示這一次。**
+3. 複製 token 存好，再按 **我已保存**。⛔ **token 只顯示這一次。**
 
-把 token 存成檔案，讓用到它的程式讀得到、其他人讀不到。以下用 `/etc/prometheus/federation-token`：
+看不到 **Federation token** 按鈕時，先確認已登入，而且剛好只勾了一個租戶。視窗顯示「沒有啟用 federation token」時，請平台團隊開啟。
+
+把 token 存成檔案，擁有者改成執行 Prometheus 的帳號，其他人就讀不到。以下假設帳號是 `prometheus`：
 
 ```sh
 umask 077
 printf '%s' '<token>' > /etc/prometheus/federation-token
+chown prometheus /etc/prometheus/federation-token
 ```
+
+下面的 `curl` 範例也讀這個檔，要用讀得到它的帳號執行。
 
 token 一律放在 `Authorization: Bearer` 標頭。放在網址裡不會被讀取。
 
 ### 每 4 小時要換一次
 
-token 預設 4 小時到期，不會自動延長。同一個視窗裡按 **輪替**，會簽一把同類型的新 token，再讓你決定何時撤銷舊的。把新 token 寫進同一個檔案即可，Prometheus 不必重新載入。
+token 預設 4 小時到期，不會自動延長。到期前在同一個視窗按 **輪替**，會簽一把同類型的新 token；按 **我已保存** 之後，再決定何時撤銷舊的。已經過期的不能輪替，直接簽發新的。把新 token 寫進同一個檔案即可，Prometheus 不必重新載入。
 
 需要長時間無人看管地拉資料時，請平台團隊把效期調長。
 
@@ -96,19 +101,21 @@ token 過期時抓取會失敗，所以替 `up{job="platform-federation"} == 0` 
 新增 Prometheus data source：
 
 - **URL**：`$FED_GW`
-- **Custom HTTP Headers**：`Authorization`，值是 `Bearer <token>`
+- **HTTP headers**（舊版叫 Custom HTTP Headers）：加一組 `Authorization`，值是 `Bearer <token>`
 
-換 token 時這裡要手動更新。**Save & test** 可能顯示錯誤，因為 Grafana 會探測一個沒有開放的端點；以 Explore 查不查得到資料為準。
+換 token 時這裡要手動更新。**Save & test** 若顯示錯誤，先到 Explore 查一次：Grafana 可能探測了沒有開放的端點，查得到資料就是正常的。
 
 ### 可用的 API
 
 `/api/v1/query`、`/api/v1/query_range`、`/api/v1/series`、`/api/v1/labels`、`/api/v1/label/<name>/values`、`/federate`。
 
-不支援 `remote_read`。平台後端是 VictoriaMetrics 叢集版時相反：不支援 `/federate`，可以用 `remote_read`。
+不支援 `remote_read`。平台後端是 VictoriaMetrics 叢集版時，`/federate` 也不能用，只能查詢。
 
 ## 查日誌
 
-查得到的是**平台替你的租戶記下的存取紀錄**：誰用哪把 token、查了什麼、結果如何。不包含自己應用程式的日誌。
+查得到的是**平台替你的租戶記下的存取紀錄**：用了哪把 token、查了什麼、結果如何。不包含自己應用程式的日誌。
+
+查之前，先請平台團隊替你的租戶開啟（`_log_projection: enable`）。紀錄從開啟那一刻才開始累積，不會補以前的，所以剛開啟時查到空結果是正常的。
 
 ```sh
 curl -s "$FED_GW/select/logsql/query" \
@@ -121,8 +128,6 @@ curl -s "$FED_GW/select/logsql/query" \
 
 - **帶時間範圍**（`_time:1h`）。沒有範圍或超過 7 天會被拒絕。
 - **`/select/logsql/query` 要帶 `limit`**，1 到 1000。筆數不夠時縮小時間範圍，分批查。
-
-剛開通時查到空結果是正常的：紀錄從開通那一刻開始累積，不會補以前的。
 
 ### 可用的端點
 
@@ -138,7 +143,9 @@ curl -s "$FED_GW/select/logsql/query" \
 
 | 欄位 | 內容 |
 |---|---|
-| `tenant_id`、`log_type`、`timestamp` | 租戶、紀錄類型、時間 |
+| `_time` | 時間 |
+| `_msg` | 同一筆紀錄的文字版 |
+| `tenant_id`、`log_type` | 租戶、紀錄類型 |
 | `log_event_id` | 這筆紀錄的編號。**回報問題時附上它**，平台團隊可以查到完整紀錄 |
 | `status`、`response_flags`、`duration_ms` | 回應碼、gateway 的回應註記、花了多久 |
 | `method`、`path`、`query` | 請求的內容 |
@@ -150,11 +157,11 @@ curl -s "$FED_GW/select/logsql/query" \
 
 ## 限額
 
-每個 gateway 實例各算各的，平台可能調整過。
+平台可能調整過這些值。前兩項是每個 gateway 實例各算各的。
 
 | 項目 | 預設值 |
 |---|---|
-| 查詢次數 | 每把 token 每分鐘 15 次，允許連發 10 次；整個租戶合計每分鐘 60 次 |
+| 查詢次數 | 每把 token 每分鐘 15 次，允許連發 10 次；整個租戶合計每分鐘 60 次，允許連發 20 次 |
 | 同時進行的查詢 | 每把 token 4 個；都走同一條連線時只有 2 個 |
 | 有效的 token | 每個租戶 16 把 |
 | 簽發 token | 每個租戶每分鐘 5 次 |
@@ -168,20 +175,23 @@ curl -s "$FED_GW/select/logsql/query" \
 | `401` | token 過期、不完整，或不是這個平台簽的 | 重新簽發 |
 | `403`，內文有 `Audiences in Jwt are not allowed` | token 類型不對：拿 `metrics` 的 token 查日誌，或相反 | 簽發正確類型的 token |
 | `403`，其他 | token 已撤銷，或路徑沒有開放 | 重新簽發，或改用上面列出的 API |
+| `404` | 指標的路徑沒有開放 | 改用上面列出的 API |
 | `429`，內文是 `too many concurrent queries for this token` | 同時進行的查詢太多 | 等手上的查詢跑完再送 |
-| `429`，其他 | 查詢太頻繁 | 等 `x-ratelimit-reset` 標頭寫的秒數再試，或拉長抓取間隔 |
-| `422` | 一次查太多指標資料 | 縮短時間範圍，分段查 |
+| `429`，其他 | 查詢太頻繁 | 等一分鐘再試，或拉長抓取間隔 |
+| `422` | 指標查詢執行失敗，常見原因是一次查太多資料 | 看內文；資料太多就縮短時間範圍，分段查 |
 | `400`，內文以 `federation gateway:` 開頭 | 日誌查詢的 `limit` 沒帶、重複或超過上限 | 帶一個合法的 `limit` |
 | `400`，內文有 `parse error` 或 `cannot parse` | 查詢語法錯誤 | 修正查詢 |
+| 內文有 `too big time range` | 日誌查詢沒帶時間範圍，或超過 7 天 | 用 `_time:` 縮小範圍 |
 | `413` | 請求內容超過 1 MiB | 拆成較小的查詢 |
 | `415` | 日誌查詢的 POST 不是表單格式 | 用 `application/x-www-form-urlencoded`，或把參數放在網址 |
+| `503`、`504` | 平台忙碌、查詢跑太久，或入口暫時關閉 | 縮小查詢後再試；一直如此就聯絡平台團隊 |
 
 `422` 與 `429` 不要立刻重試，那只會一直失敗。
 
 **回 `200` 但沒有資料**：
 
 - 指標：它可能沒有 `tenant` 標籤，或那段時間沒有資料。先用上面的 `count by (tenant)` 確認有哪些。
-- 日誌：先放寬時間範圍。仍然是空的，請平台團隊確認這個租戶已開啟日誌查詢（`_log_projection: enable`）。
+- 日誌：先放寬時間範圍。仍然是空的，請平台團隊確認這個租戶已開啟日誌查詢。
 
 ## 相關文件
 

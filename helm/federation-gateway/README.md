@@ -57,7 +57,7 @@ helm install federation-gateway ./helm/federation-gateway -n monitoring \
 | 模式 | 可以用 | 明確拒絕（403） |
 |---|---|---|
 | `prom-label-proxy` | `/api/v1/query`、`query_range`、`series`、`labels`、`label/<name>/values`，以及 `/federate` | `/api/v1/read`（remote_read） |
-| `vm-cluster` | `/api/v1/…`，含 remote_read | `/api/v1/rules`、`alerts`、`notifiers`，以及 `/federate` |
+| `vm-cluster` | `/api/v1/…`（VictoriaMetrics 本身不支援 remote_read） | `/api/v1/rules`、`alerts`、`notifiers`，以及 `/federate` |
 | `victorialogs` | `victorialogs.allowedEndpoints` 列出的 LogsQL 查詢端點 | `/select/logsql/tail`、`/insert/*`、`/select/tenant_ids` |
 
 `victorialogs` 模式另有筆數上限 `victorialogs.maxQueryLimit`（預設 1000）：`/select/logsql/query` 一定要帶 `limit`，否則回 400；`field_values` 與 `stream_field_values` 沒帶時自動補上。

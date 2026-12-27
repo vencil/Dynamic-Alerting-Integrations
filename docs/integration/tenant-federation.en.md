@@ -27,24 +27,29 @@ This feature is not generally available yet, and a platform can currently offer 
 
 ## Get a token
 
-You need the **admin** permission on the tenant. Tokens are issued in the portal only; there is no way to issue one from a script. The v2.9.0 portal image does not have this screen yet. <!-- image-caveat: v2.9.0 -->
+You need the **admin** permission on the tenant. Tokens are issued in the portal only; issuing one from a script is not supported. The v2.9.0 portal image does not have this screen yet. <!-- image-caveat: v2.9.0 -->
 
 1. Sign in to the portal, open **Tenant Manager** and select only your tenant.
 2. Click **Federation tokens**, choose the type `metrics` or `logs`, describe its use (for example `grafana-prod`), and click **Issue**.
-3. Copy the token and keep it. ⛔ **It is shown only this once.**
+3. Copy the token, keep it, then click **I have saved it**. ⛔ **The token is shown only this once.**
 
-Save the token to a file that only the programs needing it can read. The examples use `/etc/prometheus/federation-token`:
+If there is no **Federation tokens** button, check that you are signed in and that exactly one tenant is selected. If the window says federation tokens are not enabled, ask the platform team to turn them on.
+
+Save the token to a file owned by the account that runs Prometheus, so nobody else can read it. This assumes the account is `prometheus`:
 
 ```sh
 umask 077
 printf '%s' '<token>' > /etc/prometheus/federation-token
+chown prometheus /etc/prometheus/federation-token
 ```
+
+The `curl` examples below read this file too; run them as an account that can.
 
 The token always goes in the `Authorization: Bearer` header. A token in the URL is not read.
 
 ### Replace it every 4 hours
 
-A token expires after 4 hours by default and is never extended. **Rotate** in the same window issues a new token of the same type, then lets you choose when to revoke the old one. Write the new token to the same file; Prometheus needs no reload.
+A token expires after 4 hours by default and is never extended. Before it expires, click **Rotate** in the same window to issue a new token of the same type; after **I have saved it**, choose when to revoke the old one. An expired token cannot be rotated: issue a new one. Write the new token to the same file; Prometheus needs no reload.
 
 To pull data unattended for longer, ask the platform team to raise the lifetime.
 
@@ -96,19 +101,21 @@ The scrape fails once the token expires, so set an alert on `up{job="platform-fe
 Add a Prometheus data source:
 
 - **URL**: `$FED_GW`
-- **Custom HTTP Headers**: `Authorization`, with the value `Bearer <token>`
+- **HTTP headers** (Custom HTTP Headers in older versions): add `Authorization` with the value `Bearer <token>`
 
-A new token has to be entered here by hand. **Save & test** may show an error, because Grafana probes an endpoint that is not open. What counts is whether Explore returns data.
+A new token has to be entered here by hand. If **Save & test** shows an error, run a query in Explore first: Grafana may have probed an endpoint that is not open, and if the query returns data all is well.
 
 ### Available APIs
 
 `/api/v1/query`, `/api/v1/query_range`, `/api/v1/series`, `/api/v1/labels`, `/api/v1/label/<name>/values`, `/federate`.
 
-`remote_read` is not supported. When the platform runs the cluster version of VictoriaMetrics it is the other way round: no `/federate`, but `remote_read` works.
+`remote_read` is not supported. When the platform runs the cluster version of VictoriaMetrics, `/federate` is not available either; you can only query.
 
 ## Query logs
 
 What you can query is **the access records the platform keeps for your tenant**: which token was used, what was queried and how it ended. Your own applications' logs are not included.
+
+First ask the platform team to turn this on for your tenant (`_log_projection: enable`). Records start at that moment and earlier ones are not added, so an empty result right afterwards is normal.
 
 ```sh
 curl -s "$FED_GW/select/logsql/query" \
@@ -121,8 +128,6 @@ The query language is [LogsQL](https://docs.victoriametrics.com/victorialogs/log
 
 - **Give a time range** (`_time:1h`). A query with no range, or one over 7 days, is refused.
 - **`/select/logsql/query` needs a `limit`**, 1 to 1000. When that is not enough, narrow the time range and query in batches.
-
-An empty result right after the feature is turned on is normal: records start at that moment, and earlier ones are not added.
 
 ### Available endpoints
 
@@ -138,7 +143,9 @@ In Grafana's VictoriaLogs data source, neither a template variable's limit nor t
 
 | Field | Content |
 |---|---|
-| `tenant_id`, `log_type`, `timestamp` | Tenant, record type, time |
+| `_time` | Time |
+| `_msg` | The same record as text |
+| `tenant_id`, `log_type` | Tenant, record type |
 | `log_event_id` | The number of this record. **Include it when you report a problem**: the platform team can find the full record with it |
 | `status`, `response_flags`, `duration_ms` | Response code, the gateway's response flags, how long it took |
 | `method`, `path`, `query` | The request |
@@ -150,11 +157,11 @@ To stop keeping a field such as `query`, tenant-api has [an API](https://github.
 
 ## Limits
 
-Each gateway instance counts on its own, and the platform may have changed these.
+The platform may have changed these. Each gateway instance counts the first two on its own.
 
 | Item | Default |
 |---|---|
-| Queries | 15 a minute for each token, with bursts of up to 10; 60 a minute for the whole tenant |
+| Queries | 15 a minute for each token, with bursts of up to 10; 60 a minute for the whole tenant, with bursts of up to 20 |
 | Queries at the same time | 4 for each token; only 2 when they all share one connection |
 | Valid tokens | 16 for each tenant |
 | Issuing tokens | 5 a minute for each tenant |
@@ -168,20 +175,23 @@ A Grafana dashboard with many panels hits the limits most easily. Give Grafana, 
 | `401` | The token expired, is incomplete, or was not issued by this platform | Issue a new one |
 | `403` with `Audiences in Jwt are not allowed` | Wrong token type: a `metrics` token used for logs, or the reverse | Issue a token of the right type |
 | `403`, otherwise | The token was revoked, or the path is not open | Issue a new one, or use the APIs listed above |
+| `404` | The metrics path is not open | Use the APIs listed above |
 | `429` with `too many concurrent queries for this token` | Too many queries at the same time | Wait for the running ones to finish |
-| `429`, otherwise | Too many queries | Wait the seconds given in the `x-ratelimit-reset` header, or scrape less often |
-| `422` | One query read too much metric data | Shorten the time range and query in pieces |
+| `429`, otherwise | Too many queries | Wait a minute, or scrape less often |
+| `422` | The metric query failed to run, most often because it read too much data | Read the body; if it is too much data, shorten the time range and query in pieces |
 | `400` starting with `federation gateway:` | The `limit` of a log query is missing, repeated or too large | Give one valid `limit` |
 | `400` with `parse error` or `cannot parse` | The query syntax is wrong | Correct the query |
+| `too big time range` in the body | The log query has no time range, or one over 7 days | Narrow it with `_time:` |
 | `413` | The request body is over 1 MiB | Split the query |
 | `415` | The POST of a log query is not a form | Use `application/x-www-form-urlencoded`, or put the parameters in the URL |
+| `503`, `504` | The platform is busy, the query ran too long, or access is closed for now | Narrow the query and try again; if it persists, contact the platform team |
 
 Do not retry a `422` or `429` at once; it only keeps failing.
 
 **A `200` with no data**:
 
 - Metrics: the metric may have no `tenant` label, or no data in that period. Use the `count by (tenant)` query above to see what is there.
-- Logs: widen the time range first. If it is still empty, ask the platform team whether log queries are on for this tenant (`_log_projection: enable`).
+- Logs: widen the time range first. If it is still empty, ask the platform team whether log queries are on for this tenant.
 
 ## Related
 

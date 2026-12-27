@@ -57,7 +57,7 @@ In `vm-cluster` and `victorialogs` mode every path not listed gets a 403.
 | Mode | Allowed | Explicitly refused (403) |
 |---|---|---|
 | `prom-label-proxy` | `/api/v1/query`, `query_range`, `series`, `labels`, `label/<name>/values`, and `/federate` | `/api/v1/read` (remote_read) |
-| `vm-cluster` | `/api/v1/…`, remote_read included | `/api/v1/rules`, `alerts`, `notifiers`, and `/federate` |
+| `vm-cluster` | `/api/v1/…` (VictoriaMetrics itself does not support remote_read) | `/api/v1/rules`, `alerts`, `notifiers`, and `/federate` |
 | `victorialogs` | The LogsQL query endpoints in `victorialogs.allowedEndpoints` | `/select/logsql/tail`, `/insert/*`, `/select/tenant_ids` |
 
 `victorialogs` mode also caps the row count at `victorialogs.maxQueryLimit` (1000 by default): `/select/logsql/query` must carry a `limit` or gets a 400; `field_values` and `stream_field_values` have it filled in when missing.
