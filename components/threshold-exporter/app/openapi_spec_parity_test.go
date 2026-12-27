@@ -4,8 +4,8 @@ package main
 // against the running handlers; its old metric list, examples and
 // unused schemas had drifted with nothing reading them.
 //
-//   - paths: every route of routes() (the table buildMux registers, read as
-//     ops_readme_parity_test.go does) is in the file, except the ones in
+//   - paths: every route of routes() (the table buildMux registers, read by
+//     opsSourceRoutes) is in the file, except the ones in
 //     openapiNotDescribed; every path in the file is registered.
 //   - operations and status codes: each declared (method, path, status) has an
 //     entry in openapiScenarios, which sends a request to buildMux behind a
@@ -28,7 +28,7 @@ package main
 //
 // NOT COVERED: methods a route accepts but the file does not declare (the
 // probes and /metrics answer any method); the /metrics body
-// (metrics_readme_parity_test.go).
+// (REFERENCE.md, reference_doc_test.go).
 
 import (
 	"fmt"
@@ -90,7 +90,7 @@ type oaSpec struct {
 // openapiNotDescribed: routes buildMux registers that the file leaves out,
 // and where their contract is instead.
 var openapiNotDescribed = map[string]string{
-	"/api/v1/tenants/simulate": "components/threshold-exporter/README.md §3.1",
+	"/api/v1/tenants/simulate": "components/threshold-exporter/REFERENCE.md",
 }
 
 // openapiScenarios: "<operation> <path> <status>" as the file declares it →

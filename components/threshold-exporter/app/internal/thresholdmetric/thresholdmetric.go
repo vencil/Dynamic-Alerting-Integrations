@@ -95,11 +95,10 @@ func Emit(ch chan<- prometheus.Metric, resolved []config.ResolvedThreshold, repo
 func newDesc(labelNames []string) *prometheus.Desc {
 	return prometheus.NewDesc(
 		"user_threshold",
-		// ⚠️ The three states hold for keys the platform gives a default;
-		// a declared key (optional_overrides) has none, so it is
-		// custom-or-silent — saying otherwise here would be the same
-		// untrue claim #1321 removed from the tenant-facing files.
-		"User-defined alerting threshold (config-driven, three-state: custom/default/disable; declared keys have no default: custom or silent)",
+		// ⚠️ "else the default" holds only for keys the platform gives a
+		// value; a declared key (optional_overrides) has none, so the HELP
+		// says it has no series until the tenant writes one (#1321).
+		"A threshold this exporter serves: the value the alert rules compare a tenant's metric with. Labels: tenant, component, metric and severity, plus one per dimension the key names (label=~ is served as <label>_re); component is custom for a tenant's own custom alerts. The tenant's value wins, else the inherited default is served; a key set to disable has no series, and neither has a key the platform gives no value until the tenant writes one.",
 		labelNames,
 		nil,
 	)

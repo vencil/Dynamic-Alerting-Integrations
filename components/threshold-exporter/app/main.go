@@ -42,12 +42,12 @@ var (
 )
 
 func init() {
-	flag.StringVar(&configPath, "config", "", "Path to single threshold config file (legacy mode)")
-	flag.StringVar(&configDir, "config-dir", "", "Path to threshold config directory (multi-file mode)")
+	flag.StringVar(&configPath, "config", "", "Path to a single config file (legacy mode); -config-dir wins when both are set")
+	flag.StringVar(&configDir, "config-dir", "", "Path to the conf.d directory (recommended). With neither -config-dir nor -config: "+defaultConfigDir+" when that directory exists, else "+defaultConfigFile)
 	// The -config-dir mount is a path-encoded ConfigMap (keys carry
 	// the conf.d paths, pkg/confdmount); decode it into this directory and
 	// load that. Chart value thresholdConfig.pathEncoded.
-	flag.StringVar(&configDecodeDir, "config-decode-dir", "", "Decode the path-encoded ConfigMap mounted at -config-dir into this directory (empty or made by the decoder) and load the tree from there")
+	flag.StringVar(&configDecodeDir, "config-decode-dir", "", "Decode the path-encoded ConfigMap mounted at -config-dir into this directory (empty or made by the decoder, never a symlink) and load the tree from there; a mount without the encoding marker is copied as is. Unset, a mount that carries the marker is refused and the last good config stays. Chart value thresholdConfig.pathEncoded")
 	flag.StringVar(&listenAddr, "listen", ":8080", "HTTP listen address")
 	// ADR-207 §Decision item 7: the shard-owner init container's status file
 	// (shard_owner_status.go); the chart passes it when shard-owner is on.
@@ -55,17 +55,17 @@ func init() {
 	// The chart's shard-owner init container (shard_owner.go).
 	flag.StringVar(&ownShardsList, "own-shards", "", "Run as the shard-owner init container: make -own-shards-as an owner of these ConfigMaps (space separated), write the outcome to -shard-owner-status and exit 0")
 	flag.StringVar(&ownShardsAs, "own-shards-as", "", "The ReplicaSet -own-shards adds as an owner")
-	flag.DurationVar(&reloadInterval, "reload-interval", 30*time.Second, "Config reload interval")
+	flag.DurationVar(&reloadInterval, "reload-interval", 30*time.Second, "How often the config is checked for changes")
 	// ADR-200/ADR-201: coalesce bursts of file changes into a single
 	// hierarchical reload. Set to 0 to disable (synchronous reload per
 	// detected diff).
-	flag.DurationVar(&scanDebounce, "scan-debounce", DefaultDebounceWindow, "Debounce window for hierarchical conf.d reload (0 disables)")
+	flag.DurationVar(&scanDebounce, "scan-debounce", DefaultDebounceWindow, "Window that merges a burst of conf.d changes into one reload (0: reload on every detected change)")
 	// #459 opt-in lever: call runtime/debug.FreeOSMemory() after each reload
 	// so the Go runtime returns idle heap to the OS instead of holding the
 	// high-water mark under sustained reload pressure. Default off — costs one
 	// extra STW GC per reload, only worth it under abnormally high reload
 	// cadence. Pairs with GOMEMLIMIT (set via env). See deployment-sizing.md.
-	flag.BoolVar(&freeOSMemAfterReload, "free-os-mem-after-reload", false, "Call runtime/debug.FreeOSMemory() after each reload to return idle heap to the OS (#459 mitigation lever; default off)")
+	flag.BoolVar(&freeOSMemAfterReload, "free-os-mem-after-reload", false, "Call runtime/debug.FreeOSMemory() after each reload to return idle heap to the OS, at the cost of one more GC per reload; only worth it under sustained frequent reloads")
 }
 
 // shutdownTimeout caps how long the graceful HTTP shutdown will wait

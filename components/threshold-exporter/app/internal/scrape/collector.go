@@ -349,7 +349,7 @@ func (c *Collector) collectSloObjectives(ch chan<- prometheus.Metric, objectives
 func (c *Collector) collectStateFilters(ch chan<- prometheus.Metric, stateFilters []config.ResolvedStateFilter) {
 	stateDesc := prometheus.NewDesc(
 		"user_state_filter",
-		"State-based monitoring filter flag (1=enabled, absent=disabled). Scenario C: state/string matching.",
+		"Always 1 while a state filter (alerts on a state such as CrashLoopBackOff rather than on a number) is on for the tenant; no series while it is off.",
 		[]string{"tenant", "filter", "severity"},
 		nil,
 	)
@@ -414,7 +414,7 @@ func emitConfigEvent(ch chan<- prometheus.Metric, tenant, event, reason, targetS
 func (c *Collector) collectSilentModes(ch chan<- prometheus.Metric, ops config.OperationalStates) {
 	silentDesc := prometheus.NewDesc(
 		"user_silent_mode",
-		"Silent mode flag (1=active). Alerts fire (TSDB records) but notifications suppressed via Alertmanager inhibit.",
+		"Always 1 while the tenant's silent mode is active, one series per silenced target_severity. The alerts still fire and are recorded; only their notifications are suppressed, by Alertmanager inhibit rules.",
 		[]string{"tenant", "target_severity"},
 		nil,
 	)
@@ -486,7 +486,7 @@ func (c *Collector) collectThresholdExpiries(ch chan<- prometheus.Metric, expiri
 func (c *Collector) collectSeverityDedup(ch chan<- prometheus.Metric, dedup []config.ResolvedSeverityDedup) {
 	dedupDesc := prometheus.NewDesc(
 		"user_severity_dedup",
-		"Severity dedup flag (1=enabled). Warning notifications suppressed when critical fires for same metric_group.",
+		"Always 1 for a tenant with severity dedup on: while a critical alert fires, the warning notifications of the same metric_group are suppressed. A tenant that disables it has no series. The generated Alertmanager inhibit rules do the suppressing and do not read this series.",
 		[]string{"tenant", "mode"},
 		nil,
 	)
@@ -505,7 +505,7 @@ func (c *Collector) collectSeverityDedup(ch chan<- prometheus.Metric, dedup []co
 func (c *Collector) collectConfigInfo(ch chan<- prometheus.Metric) {
 	configInfoDesc := prometheus.NewDesc(
 		"threshold_exporter_config_info",
-		"Config source metadata (info metric, always 1). Labels identify deployment mode and git revision.",
+		"Where the configuration comes from. Info metric, always 1. config_source is git-sync (a .git-revision file lies beside the config, and git_commit is its content), operator (OPERATOR_CRD_SOURCE is set) or configmap; git_commit is empty for the last two.",
 		[]string{"config_source", "git_commit"},
 		nil,
 	)
@@ -522,7 +522,7 @@ func (c *Collector) collectConfigInfo(ch chan<- prometheus.Metric) {
 func (c *Collector) collectMetadata(ch chan<- prometheus.Metric, metadata []config.ResolvedMetadata) {
 	metadataDesc := prometheus.NewDesc(
 		"tenant_metadata_info",
-		"Tenant metadata labels (info metric, always 1). Unconditional output for alert annotation queries.",
+		"The tenant's _metadata as labels. Info metric, always 1; alert annotations query it for the runbook, the owner and the tier.",
 		[]string{"tenant", "runbook_url", "owner", "tier"},
 		nil,
 	)
@@ -555,7 +555,7 @@ func (c *Collector) collectUnsetThresholds(ch chan<- prometheus.Metric, unset []
 	desc := prometheus.NewDesc(
 		"user_threshold_unset",
 		"Always 1: a threshold key the platform ships no value for that serves this tenant no threshold and that it "+
-			"does not disable; only tenants whose state filter unset_thresholds is on. The alert reading it stays "+
+			"does not disable; only tenants whose state filter unset_thresholds is on (off by default; `_state_unset_thresholds: enable` turns it on). The alert reading it stays "+
 			"silent until the tenant writes a threshold or disable. Each rule pack raises <Pack>ThresholdNotConfigured (info, "+
 			"e.g. RedisThresholdNotConfigured) for its keys while its exporter reports for the tenant.",
 		[]string{"tenant", "pack", "key"},
@@ -624,9 +624,9 @@ func (c *Collector) collectTenantExpectedExporter(ch chan<- prometheus.Metric, e
 		"{tenant, pack, expected_cluster} for kind@cluster (one must answer in that cluster). " +
 		"LHS of the TenantExporterAbsent anti-join: it fires for each declared (tenant, pack) no live exporter of that kind reports for. " +
 		"One series per entry; a tenant that declares nothing has none."
-	// The label set is the entry's: built here, so the README parity test
-	// (metrics_readme_parity_test.go) reads the family as one whose labels
-	// are decided at scrape time and checks its name.
+	// The label set is the entry's: built here, so the reference page's
+	// generator (reference_doc_test.go) reads the family as one whose labels
+	// are decided at scrape time and points at this HELP.
 	desc := func(labels []string) *prometheus.Desc {
 		return prometheus.NewDesc("tenant_expected_exporter", help, labels, nil)
 	}
