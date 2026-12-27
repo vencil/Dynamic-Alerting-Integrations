@@ -135,7 +135,9 @@ tests:
             No `tenant_federation_requests_total` samples in the last
             10m from da-system/federation-gateway — federation gateway audit pipeline is broken. Check
             (a) gateway pods Running, (b) audit-metrics sidecar logs, (c) the
-            Prometheus scrape target. If both gateway + sidecar are
+            Prometheus scrape target, (d) that the scrape job is named
+            after the gateway's Service: `job` is how this alert finds a
+            gateway. If both gateway + sidecar are
             healthy the silence may indicate genuine zero traffic
             (suppress the alert during planned maintenance).
           runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md
@@ -179,7 +181,9 @@ tests:
             No `tenant_federation_requests_total` samples in the last
             10m — federation gateway audit pipeline is broken. Check
             (a) gateway pods Running, (b) audit-metrics sidecar logs, (c) the
-            Prometheus scrape target. If both gateway + sidecar are
+            Prometheus scrape target, (d) that the scrape job is named
+            after the gateway's Service: `job` is how this alert finds a
+            gateway. If both gateway + sidecar are
             healthy the silence may indicate genuine zero traffic
             (suppress the alert during planned maintenance).
           runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md
@@ -222,7 +226,9 @@ tests:
             No `tenant_federation_requests_total` samples in the last
             10m from da-system/federation-gateway — federation gateway audit pipeline is broken. Check
             (a) gateway pods Running, (b) audit-metrics sidecar logs, (c) the
-            Prometheus scrape target. If both gateway + sidecar are
+            Prometheus scrape target, (d) that the scrape job is named
+            after the gateway's Service: `job` is how this alert finds a
+            gateway. If both gateway + sidecar are
             healthy the silence may indicate genuine zero traffic
             (suppress the alert during planned maintenance).
           runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md

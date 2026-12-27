@@ -1023,9 +1023,11 @@ data:
     \ in the last\n\n        10m{{ if $labels.job }} from {{ $labels.namespace }}/{{\
     \ $labels.job }}{{ end }} — federation gateway audit pipeline is broken. Check\n\
     \n        (a) gateway pods Running, (b) audit-metrics sidecar logs, (c) the\n\n\
-    \        Prometheus scrape target. If both gateway + sidecar are\n\n        healthy\
-    \ the silence may indicate genuine zero traffic\n\n        (suppress the alert\
-    \ during planned maintenance).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md\n\
+    \        Prometheus scrape target, (d) that the scrape job is named\n\n      \
+    \  after the gateway''s Service: `job` is how this alert finds a\n\n        gateway.\
+    \ If both gateway + sidecar are\n\n        healthy the silence may indicate genuine\
+    \ zero traffic\n\n        (suppress the alert during planned maintenance).\n\n\
+    \        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md\n\
     \      summary: Federation audit pipeline{{ if $labels.job }} of {{ $labels.namespace\
     \ }}/{{ $labels.job }}{{ end }} has produced zero rows for 10m\n  - alert: VectorBufferEventsDropped\n\
     \    expr: \"sum by (component_id) (\\n  rate(vector_buffer_discarded_events_total[5m])\\\
