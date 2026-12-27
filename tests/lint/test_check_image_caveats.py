@@ -92,6 +92,7 @@ def test_the_caveat_phrasing_without_a_marker_is_reported(tmp_path, line) -> Non
 @pytest.mark.parametrize("line", [
     "這個檔在 v2.9.0 之後的映像才有。",
     "v2.9.0 及更早的映像缺 `openssl`。",
+    "v2.9.0 da-tools之後的 映像才有。",
     "This file exists only in images newer than v2.9.0.",
     "v2.9.0 and older images lack `openssl`.",
     "image: ghcr.io/vencil/da-tools:v2.9.0",

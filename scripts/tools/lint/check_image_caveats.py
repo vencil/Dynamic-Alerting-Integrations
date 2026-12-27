@@ -77,9 +77,10 @@ _MARKER_VERSION_RE = re.compile(r"^v?" + _SEMVER + r"(?:\s|$)")
 # stand between the version and the noun. Wording that stays true after the
 # next release — "images newer than v2.9.0", 「v2.9.0 之後的映像」,
 # 「v2.9.0 及更早的映像」, "v2.9.0 and older images" — must not match.
+# The word is spelled out in ASCII because `\w` also matches 「之後的」.
 # Spaces are `*`: a backticked component name is blanked out before matching.
 CAVEAT_PHRASE_RE = re.compile(
-    r"v\d+\.\d+\.\d+ *(?:的 *)?(?:[A-Za-z][\w-]* +)?(?:映像|images?\b)"
+    r"v\d+\.\d+\.\d+ *(?:的 *)?(?:[A-Za-z][A-Za-z0-9_-]* +)?(?:映像|images?\b)"
     r"|你手上(?:這顆|的)映像|the image you have"
 )
 _FENCE_RE = re.compile(r"^\s*(```|~~~)")
