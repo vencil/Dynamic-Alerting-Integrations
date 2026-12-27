@@ -2819,7 +2819,7 @@ CHECKS: "tuple[Check, ...]" = (
         "other file's settings into it before removing anything — the "
         "exporter refuses the whole config dir while a tenant is declared "
         "twice.",
-        "docs/scenarios/multi-domain-conf-layout.md",
+        "docs/integration/conf-d-directories.md",
     ),
     # A tenant file's name (stem) is the one tenant id it declares:
     # tenant-api takes the id from the name, the exporter from `tenants:`, so

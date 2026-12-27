@@ -89,9 +89,7 @@ For the steps see [incremental migration](scenarios/incremental-migration-playbo
 
 ## Replace the storage too
 
-When storage, rules and notifications change together, it is hard to tell which one caused a fault. Separate them if you can: replace the storage first, and take one of the two routes above once it is stable.
-
-If they must change together, see [multi-system migration](scenarios/multi-system-migration-playbook.en.md).
+When storage, rules and notifications change together, it is hard to tell which one caused a fault. Separate them if you can: replace the storage first, following [Move over from your current Prometheus](integration/victoriametrics-integration.en.md#move-over-from-your-current-prometheus), and take one of the two routes above once it is stable.
 
 ## When something goes wrong
 

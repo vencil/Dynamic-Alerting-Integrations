@@ -333,15 +333,6 @@ def test_metric_relabelling_that_leaves_namespace_alone_keeps_the_contract():
 sys.path.insert(0, str(REPO / "tests"))
 from _tree import repo_files  # noqa: E402
 
-#: Docs whose `scrape_configs:` snippet is not a prometheus.yml, so Prometheus'
-#: loader refuses it — exit-locked: an entry whose snippets all load is an error.
-_NOT_PROMETHEUS = {
-    # a vmagent config (`remoteWrite`) whose job is the `...` placeholder
-    "docs/scenarios/multi-system-migration-playbook.md",
-    "docs/scenarios/multi-system-migration-playbook.en.md",
-}
-
-
 #: The docs that teach a scrape job for a platform component — exit-locked, so
 #: a snippet that stops naming its target (and with it stops being judged)
 #: turns this red instead of dropping out silently.
@@ -404,9 +395,7 @@ def _teaches_a_platform_job(job: dict) -> bool:
 
 def test_every_documented_platform_job_keeps_the_platform_contract():
     configs, refused = _documented_scrape_configs()
-    assert refused == _NOT_PROMETHEUS, (
-        "a docs/ scrape_configs snippet Prometheus refuses must be ledgered in "
-        "_NOT_PROMETHEUS, and an entry that loads must leave it", refused ^ _NOT_PROMETHEUS)
+    assert refused == set(), "a docs/ scrape_configs snippet Prometheus' loader refuses"
     teaching = {doc for doc, jobs in configs if any(map(_teaches_a_platform_job, jobs))}
     assert teaching == _TEACH_PLATFORM_JOBS, (
         "the docs teaching a platform scrape job changed — a snippet that no longer names "
