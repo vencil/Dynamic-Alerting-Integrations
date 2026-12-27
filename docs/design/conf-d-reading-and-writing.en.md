@@ -173,7 +173,7 @@ The decision of ADR-203 was carried out in steps, and code comments cite the rul
 | 10 | The edit primitives are in the shared package `pkg/confedit`; every Python tool that writes conf.d sends only "what to change" to `da-guard write` |
 | 11 | No Python code rewrites conf.d with PyYAML. YAML examples in the docs are judged by one inventory (`scripts/tools/_lib_doc_yaml_inventory.py`); the author declares a fence's reader with an attribute (`{.confd}`, `{.k8s}`, `{.alertmanager}`, for example), as the [doc template](../internal/doc-template.md) describes |
 | 12 | YAML outside conf.d follows its consumer, with lints holding the boundary (§12) |
-| 13 | There is no Python loader imitating yaml.v3 and no migration audit command; the pre-upgrade checks are in the incremental migration playbook (§8) |
+| 13 | There is no Python loader imitating yaml.v3 and no migration audit command; what to check before upgrading is in §8 |
 
 ## 8. Knowing the impact before upgrading
 
@@ -182,7 +182,7 @@ When upgrading from an old version that read conf.d with PyYAML, every value PyY
 - Unquoted `yes` / `no` / `on` / `off` were booleans and are now strings.
 - Spellings such as a key tagged `!!merge` or the non-specific tag `!` (`! "x"`) make the whole file unreadable (the list in §2); the exporter does not serve such files.
 
-Before upgrading, do two things on your own tree with the new tools; how is in the [incremental migration playbook](../scenarios/incremental-migration-playbook.en.md), "Checks before upgrading the platform":
+Before upgrading, do two things on your own tree with the new tools; how is in [checks before upgrading the platform](../integration/upgrade-and-rollback.en.md#checks-before-upgrading-the-platform):
 
 - **What the new version refuses**: validate your conf.d with the new da-guard. The files it exits 3 on are the ones the new exporter does not serve and the generator and tenant-api refuse (all three use one judgement).
 - **Where the output differs**: render the same tree once with the old and once with the new da-tools image and compare the rendered output. It shows where the result changed, not which change of reading caused it.

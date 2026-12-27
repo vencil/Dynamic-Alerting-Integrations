@@ -83,7 +83,7 @@ tenants:
 
 ⚠️ **The unit may differ, so do not copy numbers across.** The old rule says "more than 100 connections", while the platform key is "percent of the connection limit in use"; with a limit of 125, 100 connections is 80. For what each alert compares, see the [alert reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.md).
 
-For the steps see [incremental migration](scenarios/incremental-migration-playbook.en.md): try one service, run old and new side by side, switch once confirmed, then extend to the rest. For metrics the platform does not have, the platform team [adds them to a rule pack](getting-started/for-domain-experts.en.md), or the tenant writes a [custom alert](getting-started/for-tenants.en.md).
+For the steps see [Switch to platform thresholds: the steps](migrate-to-platform-thresholds.en.md): try one service, run old and new side by side, switch once confirmed, then extend to the rest. For metrics the platform does not have, the platform team [adds them to a rule pack](getting-started/for-domain-experts.en.md), or the tenant writes a [custom alert](getting-started/for-tenants.en.md).
 
 `da-tools cutover` is only for bringing rules over as they are; this route does not use it.
 

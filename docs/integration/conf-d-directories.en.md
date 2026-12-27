@@ -123,7 +123,7 @@ A change to `_defaults.yaml` affects every tenant below it. Use the same command
 | mysql_connection_usage_percent | 80 | 90 | looser | MariaDBHighConnections, MariaDBSystemBottleneck | tenant `shop-mysql` |
 ```
 
-`bank-mysql` writes its own value and is not affected, so it is not listed. The CI that `da-tools init` generates attaches this report to every PR; see [GitOps deployment](gitops-deployment.en.md#2-check-pull-requests).
+`bank-mysql` writes its own value and is not affected, so it is not listed. The CI that `da-tools init` generates posts this report on PRs that change the configuration (GitLab links it from the MR as an artifact); see [GitOps deployment](gitops-deployment.en.md#2-check-pull-requests).
 
 ## Related
 

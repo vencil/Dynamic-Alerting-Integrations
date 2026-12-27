@@ -214,7 +214,7 @@ tenants:
 - The exporter serves `da_config_builtin_defaults_info{digest}` and `da_config_builtin_default_state{key,state}` (with one more state, `withheld`: the built-in layer is withheld); tenant-api serves `tenant_api_builtin_defaults_info{digest}`.
 - The platform rule pack ships the alert `BuiltinDefaultsDigestMismatch`: it fires once an exporter or tenant-api has served a digest other than the rule pack's, or none at all, for 30 minutes. When one Prometheus loads two copies of the platform rule pack with different digests, `BuiltinDefaultsRulePackDigestsDiffer` fires. ⚠️ The threshold-exporter Helm chart ships no rule pack, so an environment that does not deploy the platform rule pack has neither alert; da-guard in CI serves no metric, so its skew from the exporter has to be checked by comparing digests yourself as well.
 
-**The order for upgrading, deleting copies and rolling back** is in [the incremental migration playbook, "Upgrade order for the built-in thresholds"](../scenarios/incremental-migration-playbook.en.md#upgrade-order-for-the-built-in-thresholds); [`da-tools migrate-builtin-defaults`](../cli-reference.en.md#migrate-builtin-defaults) deletes the copies, and checks the exporter's digest before it writes.
+**The order for upgrading, deleting copies and rolling back** is in [Upgrade order for the built-in thresholds](../integration/upgrade-and-rollback.en.md#upgrade-order-for-the-built-in-thresholds); [`da-tools migrate-builtin-defaults`](../cli-reference.en.md#migrate-builtin-defaults) deletes the copies, and checks the exporter's digest before it writes.
 
 ## 12. Shared values go in `_defaults.yaml`; a tenant file holds only differences
 

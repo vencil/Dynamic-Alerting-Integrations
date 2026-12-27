@@ -571,21 +571,6 @@ def _build_exporter_rules():
             "pattern": r"\btag: " + _SEMVER,
             "replacement": lambda v: f"tag: {v}",
         },
-        # #4477: the playbook's helm example deploys conf.d shards, which only
-        # a chart after 2.9.0 mounts; a pin left behind installs a chart
-        # that ignores them.
-        {
-            "file": "docs/scenarios/incremental-migration-playbook.md",
-            "desc": "OCI chart --version in incremental migration playbook",
-            "pattern": r"oci://ghcr\.io/vencil/charts/threshold-exporter --version " + _SEMVER,
-            "replacement": lambda v: f"oci://ghcr.io/vencil/charts/threshold-exporter --version {v}",
-        },
-        {
-            "file": "docs/scenarios/incremental-migration-playbook.en.md",
-            "desc": "OCI chart --version in incremental migration playbook (en)",
-            "pattern": r"oci://ghcr\.io/vencil/charts/threshold-exporter --version " + _SEMVER,
-            "replacement": lambda v: f"oci://ghcr.io/vencil/charts/threshold-exporter --version {v}",
-        },
         # ⚠️ Deleted: OCI chart inline version in docs/index.md. That page was
         # rewritten into a router ("想試哪個？…") and contains no `oci://`
         # reference at all now.
@@ -713,16 +698,10 @@ def _build_platform_rules():
             "replacement": lambda v: f"version: v{v}",
         })
 
-    # Doc header blockquote pattern: `> **vX.Y.Z |` (common in doc headers)
-    rules.append({
-        "file": "__glob__",
-        "glob_dir": "docs",
-        "glob_pattern": "**/*.md",
-        "desc": "doc header blockquote version (> **vX.Y.Z |)",
-        "pattern": r"> \*\*v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?\*\*\s*\|",
-        "replacement": lambda v: f"> **v{v}** |",
-        "skip_released_changelog": True,
-    })
+    # ⚠️ Deleted: the glob for the doc header `> **vX.Y.Z** |`. The last pages
+    # that carried it are gone; the front matter `version:` holds the version.
+    # test_no_doc_carries_the_blockquote_version_header keeps it from coming
+    # back, since nothing would bump it.
 
     # ⚠️ Deleted: `inline doc header version (bold blockquote, no pipe)`,
     # pattern `> \*\*vX.Y.Z\*\*\s*$`. It expanded to 260 files and matched in
@@ -730,11 +709,9 @@ def _build_platform_rules():
     # property instead of a per-file one.
     #
     # Checked before deleting: the shape it describes (a blockquote whose
-    # ENTIRE content is a bold version) exists nowhere in docs/**. The live
-    # shape, `> **vX.Y.Z** |`, is the sibling glob's above.
-    # So this is obsolete, not broken: there is no file it would drive if the
-    # pattern were "fixed", and widening it to `> **vX.Y.Z**` + anything would
-    # just double-cover what that glob already owns.
+    # ENTIRE content is a bold version) exists nowhere in docs/**. So this
+    # is obsolete, not broken: there is no file it would drive if the pattern
+    # were "fixed".
 
     # ⚠️ Deleted: the glob for inline text `於 vX.Y.Z`. Its last match in docs/**
     # was a fact about one release ("does not apply to the v2.9.0 image"),

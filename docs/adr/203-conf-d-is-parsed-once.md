@@ -147,7 +147,7 @@ tenants:
 
 ### 8. 升級前怎麼知道影響
 
-從以 PyYAML 讀 conf.d 的舊版升級時，凡是兩個解析器讀法不同的值都會改變，例如未加引號的 `yes` 從布林變成字串。升級前在自己的樹上做兩件事：以新版 da-guard 看哪些檔會被拒收，再以新舊兩版各渲染一次、比對結果。步驟見[漸進遷移 playbook](../scenarios/incremental-migration-playbook.md) 的「升級平台版本前的檢查」，兩項檢查各看得出什麼見 [conf.d 讀寫規格 §8](../design/conf-d-reading-and-writing.md#8-升級前怎麼知道影響)。
+從以 PyYAML 讀 conf.d 的舊版升級時，凡是兩個解析器讀法不同的值都會改變，例如未加引號的 `yes` 從布林變成字串。升級前在自己的樹上做兩件事：以新版 da-guard 看哪些檔會被拒收，再以新舊兩版各渲染一次、比對結果。步驟見[升級平台版本前的檢查](../integration/upgrade-and-rollback.md#升級平台版本前的檢查)，兩項檢查各看得出什麼見 [conf.d 讀寫規格 §8](../design/conf-d-reading-and-writing.md#8-升級前怎麼知道影響)。
 
 不另提供「模擬舊讀法」的稽核指令：它得在 Python 裡再模仿一次解析器，而上面兩件事已回答客戶要問的。
 

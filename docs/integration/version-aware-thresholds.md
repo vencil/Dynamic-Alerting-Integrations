@@ -102,7 +102,7 @@ kubectl -n monitoring get deploy kube-state-metrics -o jsonpath='{.spec.template
 --metric-labels-allowlist=pods=[app.kubernetes.io/version]
 ```
 
-**3. 在 Prometheus 確認**。至少一個 Pod 帶有版本標籤時，有結果就完成了：
+**3. 在要修的那個叢集的 Prometheus 確認**。至少一個 Pod 帶有版本標籤時，有結果就完成了。用彙整多個叢集的 Prometheus 時，要在 `{}` 裡加上 `da_cluster="<叢集>"`，否則別的叢集有標籤也會有結果：
 
 ```promql
 count(kube_pod_labels{label_app_kubernetes_io_version!=""})

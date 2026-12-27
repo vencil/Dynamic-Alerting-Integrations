@@ -131,9 +131,11 @@ remote_write:
   - url: http://victoria-metrics:8428/api/v1/write
     write_relabel_configs:
       - source_labels: [__name__]
-        regex: 'ALERTS|ALERTS_FOR_STATE|.+:.+'   # 告警狀態，以及名稱帶冒號的錄製規則
+        regex: 'ALERTS|ALERTS_FOR_STATE|.+:.+|rule_pack_builtin_defaults_info|custom_recipe_info'
         action: drop
 ```
+
+這個式子擋掉告警狀態、平台附的錄製規則，以及自訂告警編譯出來的錄製規則。你自己的錄製規則名稱沒有冒號時，要一條條加進去。
 
 先收一週，再用 VM 的 `vm_data_size_bytes` 推算磁碟，比事前估算準，算法見[官方的容量規劃](https://docs.victoriametrics.com/victoriametrics/single-server-victoriametrics/#capacity-planning)。舊資料不會自己搬過去；需要的話用官方的 [vmctl](https://docs.victoriametrics.com/victoriametrics/vmctl/) 匯入，不需要就等舊資料過期再關 Prometheus。
 
@@ -141,23 +143,39 @@ remote_write:
 
 照[步驟 2](#步驟-2用-vmalert-載入規則包)設定 vmalert，載入 Prometheus 現在用的全部規則，把 `-notifier.url` 換成 `-notifier.blackhole`。它會照常評估，把告警狀態寫進 VM，但不送給 Alertmanager。
 
-在兩邊各執行一次，結果應該相同：
+在兩邊各執行一次，列出的告警應該一條條相同，不能只比數量。標籤也要相同，只有你用 `-external.label` 加的可以是 vmalert 多出來的：
 
 ```promql
-count by (alertname, tenant) (ALERTS{alertstate="firing"})
+count without (alertgroup) (ALERTS{alertstate="firing"})
 ```
 
 不同的話，先對照[和 Prometheus 的差異](#和-prometheus-的差異)；不在表裡的，要查出原因再往下走。比對期間至少要包含一個週末與平常的批次作業。
 
 ### 3. 切換通知
 
-順序不能顛倒，否則中間沒有人會收到告警：
+**先讓兩邊送出的標籤相同。** Alertmanager 要標籤完全相同才會合成一則；少一個標籤，也可能走到別的路由。第 2 步的查詢看不出這個差異，因為有些標籤是送出時才加的。打開 Prometheus 網頁的 Status → Configuration，照抄這兩段：
 
-1. vmalert 把 `-notifier.blackhole` 改回 `-notifier.url`，並加上 `-disableAlertgroupLabel`。這樣兩邊的告警標籤相同，Alertmanager 會合成一則，不會通知兩次。
-2. 確認 Alertmanager 收到 vmalert 送的告警。
+| Prometheus 的設定 | vmalert 的寫法 |
+|---|---|
+| `global.external_labels` 的每一項 | 各加一個 `-external.label=<名稱>=<值>` |
+| `alerting.alert_relabel_configs` | 寫進下面的 `-notifier.config` 檔。沒有這一段就不用這個檔 |
+
+`-notifier.config` 會取代 `-notifier.url`，所以 Alertmanager 的位址也要寫在檔裡：
+
+```yaml
+# notifier.yaml
+static_configs:
+  - targets: ["alertmanager:9093"]
+alert_relabel_configs: []   # 換成你照抄的那一段
+```
+
+再照這個順序切換。順序不能顛倒，否則中間沒有人會收到告警：
+
+1. vmalert 拿掉 `-notifier.blackhole`，改用 `-notifier.url`（或上面的 `-notifier.config`）送給 Alertmanager，並加上 `-disableAlertgroupLabel`。
+2. 確認 vmalert 真的送到了：它的 `vmalert_alerts_sent_total` 持續增加，`vmalert_alerts_send_errors_total` 沒有增加。再到 Alertmanager 看，同一個告警應該只有一則；出現兩則，就是標籤還不同，先不要往下做。
 3. 從 Prometheus 的設定拿掉 `rule_files` 後重新載入。它不再評估規則，但仍可查詢。用 Prometheus Operator 時，改 `ruleSelector` 讓它選不到任何規則。
 
-要退回就反過來：先放回 `rule_files`，再把 vmalert 改成 `-notifier.blackhole`。
+要退回就反過來：先放回 `rule_files` 並重新載入（Prometheus 已經關掉的話要先開回來），等它的 Rules 頁面顯示規則都評估過、該響的告警也都回到 firing，再把 vmalert 改成 `-notifier.blackhole`。
 
 ### 4. 把查詢的一方也換過去
 
@@ -165,7 +183,23 @@ Grafana 新增 VM 的資料來源，再把 dashboard 改過去。⚠️ 有些 d
 
 ### 5. 關掉 Prometheus
 
-等到沒有人再查舊資料，把副本數設成 0，**先不要 `helm uninstall`**：
+**1. 確認 vmagent 抓到全部的目標。** 原本用 `remote_write` 的，先部署 vmagent，`remote_write` 先留著。用兩邊的目標清單逐一比對，包含目前是 `down` 的；只比數量，看不出是不是同一批目標：
+
+```bash
+targets() {
+  curl -sf "http://localhost:$1/api/v1/targets?state=active" -o "$2.json" &&
+  jq -r '.data.activeTargets[] | "\(.labels.job) \(.labels.instance) \(.health)"' "$2.json" > "$2.txt" &&
+  sort -o "$2.txt" "$2.txt" && [ -s "$2.txt" ] || { echo "no target list from $2"; return 1; }
+}
+targets 9090 prometheus && targets 8429 vmagent &&
+  diff prometheus.txt vmagent.txt && echo "same targets"
+```
+
+印出 `same targets` 才往下做。`<` 開頭是 vmagent 漏掉或狀態不同的目標。vmagent 或 Prometheus 有分片時，要把每一份的清單合起來比。
+
+**2. 拿掉 `remote_write`**（有用的話）。順序不能顛倒：先拿掉的話，vmagent 漏抓的目標會立刻沒有資料，它的告警也跟著失效。
+
+**3. 停掉 Prometheus。** 等到沒有人再查舊資料，把副本數設成 0，**先不要 `helm uninstall`**：
 
 | 部署方式 | `helm uninstall` 會不會刪掉資料 |
 |---|---|

@@ -571,7 +571,7 @@ const COMMANDS = {
     ],
   },
   'tenant-verify': {
-    description: t("列印 tenant 的 effective config + merged_hash； `--expect-merged-hash` 與快照比對 (rollback checklist) `--all --json` 拍 pre-base snapshot 給 rollback 後 diff", "Print tenant effective config + merged_hash; `--expect-merged-hash` compares against a snapshot (rollback checklist item 6). `--all --json` snapshots pre-base state for diffing after rollback."),
+    description: t("列印 tenant 的 effective config + merged_hash； `--expect-merged-hash` 與快照比對 (rollback checklist) `--all --json` 拍 pre-base snapshot 給 rollback 後 diff", "Print tenant effective config + merged_hash; `--expect-merged-hash` compares against a snapshot (rollback checklist). `--all --json` snapshots pre-base state for diffing after rollback."),
     category: t("GitOps — 產生合併後的 Alertmanager 設定、快照比對", "GitOps — Generate the merged Alertmanager config, snapshot and compare"),
     args: [
       { name: "tenant_id", help: "Tenant ID to verify." },

@@ -283,7 +283,7 @@ Most rule pack alerts carry two summaries: `summary` is written for the tenant, 
 ```
 
 - Some alerts have no `platform_summary` (`MariaDBDown`, for example), so `or` takes the first one that has a value.
-- A webhook receiver needs no setup: both summaries are in the JSON it receives.
+- A webhook receiver needs no setup here: both summaries are in the JSON. Have the receiving side read `platform_summary`, and `summary` only when it is missing.
 - The wording lives in the rule packs. To change it, use your own rules; see [custom rule governance](../custom-rule-governance.en.md).
 
 ## A tenant in several clusters

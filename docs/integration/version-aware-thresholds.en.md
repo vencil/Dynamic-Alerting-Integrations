@@ -102,7 +102,7 @@ kubectl -n monitoring get deploy kube-state-metrics -o jsonpath='{.spec.template
 --metric-labels-allowlist=pods=[app.kubernetes.io/version]
 ```
 
-**3. Confirm in Prometheus**. As long as at least one Pod carries the version label, any result means you are done:
+**3. Confirm in the Prometheus of the cluster you are fixing**. As long as at least one Pod carries the version label, any result means you are done. In a Prometheus that aggregates several clusters, add `da_cluster="<cluster>"` inside the `{}`; otherwise labels from another cluster also give a result:
 
 ```promql
 count(kube_pod_labels{label_app_kubernetes_io_version!=""})

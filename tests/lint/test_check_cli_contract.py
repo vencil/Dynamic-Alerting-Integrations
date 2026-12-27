@@ -1435,7 +1435,7 @@ class TestV5ParseArgs:
         "out-$(date +%F).json", "$(pwd)/out.json", "--config-dir=$(pwd)/conf.d"])
     def test_a_substitution_the_argv_never_sees_still_counts(self, tmp_path, target):
         """`> out-$(date).json`：重導向連目標丟掉，argv 只剩殘段 `.json`（量過
-        incremental-migration-playbook 的 alert-quality 那行，實跑不會 rc=2）；
+        這種寫法，實跑不會 rc=2）；
         `--config-dir=$(pwd)/conf.d` 的 `$(…)` 黏在旗標上，不是獨立一個字。"""
         line = (f"da-tools widget db-a {target}" if target.startswith("--")
                 else f"da-tools widget db-a > {target}")
