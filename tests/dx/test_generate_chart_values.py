@@ -57,6 +57,11 @@ def test_text_that_looks_like_markup_is_escaped():
     assert "Use \\<name> or `a\\|b` here" in text
 
 
+def test_a_key_without_a_value_shows_null_not_an_empty_code_span():
+    assert _by_key("a:\nb: \"\"\n")["a"][1] == "`null`"
+    assert _by_key("a:\nb: \"\"\n")["b"][1] == '`""`'
+
+
 def test_a_long_default_is_cut():
     row = _by_key(f"k: {'x' * 80}\n")["k"]
     assert row[1].endswith("…`") and len(row[1]) < 60

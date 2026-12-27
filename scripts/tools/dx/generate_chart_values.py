@@ -98,8 +98,8 @@ def _default(value: Node) -> str:
             return "`{}`" if isinstance(value, MappingNode) else "`[]`"
         return "（見 values.yaml）"
     text = value.value
-    if value.tag == "tag:yaml.org,2002:str" and not text:
-        return '`""`'
+    if not text:
+        return '`""`' if value.tag == "tag:yaml.org,2002:str" else "`null`"
     if "\n" in text:
         return "（見 values.yaml）"
     if len(text) > _DEFAULT_MAX:
