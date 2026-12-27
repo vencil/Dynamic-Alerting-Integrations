@@ -4305,7 +4305,8 @@ _EXPECTED_GL_APPLY: dict[str, dict[str, list[str]]] = {
             'exit 1',
             'fi',
             *_rules_flag_too_old("ERROR: ", " >&2"),
-            'exit "$rc"',
+            '[ "$rc" -eq 0 ] || exit "$rc"',
+            'chmod -R a+rX ".build/threshold-config"',
         ],
         "apply-shards": [
             'kubectl apply --server-side --force-conflicts --dry-run=server -f ".build/threshold-config/configmaps.yaml" -f ".build/threshold-config/custom-alert-rules.yaml"',

@@ -123,6 +123,28 @@ def test_an_image_without_confd_split_is_red_and_named(helm_repo, tmp_path):
     assert "example/da-tools:old) is too old" in run.stderr, run.stderr
 
 
+def test_the_split_artifacts_are_readable_by_another_user(helm_repo, dispatcher):
+    """GitLab restores an artifact with the owner and mode it was saved with, and
+    `confd-split` writes 0600: a kubectl or helm image that runs as another
+    non-root user could not open the files (measured with GitLab's own
+    archiver, #4869)."""
+    doc = _gitlab(helm_repo)
+    job = doc["split-config"]
+    (item,) = job["script"]
+    env_ns = f'MONITORING_NS="{doc["variables"]["MONITORING_NS"]}"\n'
+    run = _run_item(helm_repo, env_ns + item, dispatcher, doc["variables"]["CONFIG_DIR"])
+    assert run.returncode == 0, run.stdout + run.stderr
+    (out,) = job["artifacts"]["paths"]
+    root = helm_repo / out
+    files = [p for p in root.rglob("*") if p.is_file()]
+    assert {"configmaps.yaml", "values.yaml"} <= {p.name for p in files}
+    closed = [f"{p}: {stat.filemode(p.stat().st_mode)}" for p in files
+              if not p.stat().st_mode & stat.S_IROTH]
+    closed += [f"{d}: {stat.filemode(d.stat().st_mode)}" for d in (root, root.parent)
+               if d.stat().st_mode & 0o005 != 0o005]
+    assert not closed, closed
+
+
 def test_both_validate_jobs_split_under_either_deploy(tmp_path, helm_repo, da_guard_env):
     kust = tmp_path / "k"
     _init(kust, "kustomize")

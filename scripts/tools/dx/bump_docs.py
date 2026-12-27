@@ -265,15 +265,7 @@ def _build_tools_rules():
     # docker wrapper — flags, env, argument order — and the version is
     # incidental to it; keeping the two in step is the same service this tool
     # performs for every README that quotes a pinned image.
-    #
-    # ⛔ QUICKSTART.md is here because the #1534 check GRADES it: it is in
-    # `check_doc_datools_cmds._EXTRA_DOC_FILES`, so the subcommand it teaches is
-    # judged against the tag being cut — while nothing was repointing its pin.
-    # A doc that is graded against vNEW but frozen at vOLD is the worst of both:
-    # the customer copies a stale image, and the grade it passes is about a
-    # different one. Graded and bumped have to be the same set.
     for f in ["components/da-tools/README.md",
-              "components/da-tools/app/QUICKSTART.md",
               "tools/portal/tests/cli-playground-engine.test.ts"]:
         rules.append({
             "file": f,
@@ -907,27 +899,6 @@ def _build_portal_rules():
         "desc": "da-portal image tag in README",
         "pattern": r"ghcr\.io/vencil/da-portal:v?" + _SEMVER,
         "replacement": lambda v: f"ghcr.io/vencil/da-portal:v{v}",
-    })
-
-    # da-portal image tag in QUICKSTART.md.
-    #
-    # components/da-portal/README.md had a rule; QUICKSTART.md — the file
-    # whose 「馬上試（≤ 2 分鐘）」 block is the copy-paste command a first-time
-    # reader actually runs — did not, so it sat at v2.8.0 while every other
-    # `da-portal:` pin in the repo was already v2.9.0. A stale pin here is
-    # worse than a stale doc footer: the reader runs the OLD portal and
-    # judges the product by it.
-    #
-    # `require_match` is explicit (not just the hand-written default)
-    # because this rule exists precisely BECAUSE the string was uncovered:
-    # if the 馬上試 block is rewritten, it must die loudly rather than
-    # quietly go back to being uncovered.
-    rules.append({
-        "file": "components/da-portal/QUICKSTART.md",
-        "desc": "da-portal image tag in QUICKSTART",
-        "pattern": r"ghcr\.io/vencil/da-portal:v?" + _SEMVER,
-        "replacement": lambda v: f"ghcr.io/vencil/da-portal:v{v}",
-        "require_match": True,
     })
 
     return rules

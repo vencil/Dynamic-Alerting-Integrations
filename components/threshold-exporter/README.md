@@ -41,6 +41,8 @@ helm upgrade --install threshold-exporter \
   -n monitoring -f values-override.yaml -f .build/threshold-config/values.yaml
 ```
 
+`--version` 請填 [Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases) 上的版號；原始碼裡 `-dev` 結尾的是佔位值，裝不起來。
+
 ⚠️ 已發布的 chart 2.9.0 仍自己產生 ConfigMap、不認得切片清單，v2.9.0 的 da-tools 映像也沒有 `confd-split`。上面的流程隨下一版發布。 <!-- image-caveat: v2.9.0 -->
 
 從舊版 chart 搬過來，或要接 GitOps，見 [GitOps 部署指南](../../docs/integration/gitops-deployment.md)。

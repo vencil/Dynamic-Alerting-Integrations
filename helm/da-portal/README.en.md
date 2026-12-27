@@ -15,6 +15,8 @@ helm install da-portal oci://ghcr.io/vencil/charts/da-portal --version 0.0.0-dev
 kubectl -n monitoring port-forward svc/da-portal 8080:80
 ```
 
+For `--version`, use a version from [Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases); one ending in `-dev` is the placeholder in the source tree and cannot be installed.
+
 ⚠️ v2.9.0 did not publish this chart. Until the next release, clone this repo, use `./helm/da-portal` instead, and set `image.tag` to `v2.9.0`. <!-- image-caveat: v2.9.0 -->
 
 Open `http://localhost:8080/`. To expose it permanently, add your own Ingress or LoadBalancer and list that controller's namespace in `networkPolicy.allowedNamespaces`.
