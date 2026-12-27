@@ -3,16 +3,14 @@ from __future__ import annotations
 
 import re
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
+import stamp_release as sr
+from _lib_compat import DEV_VERSION, SEMVER_PATTERN
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "dx"))
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
-import stamp_release as sr  # noqa: E402
-from _lib_compat import DEV_VERSION, SEMVER_PATTERN  # noqa: E402
 
 VERSION = "2027.1.0"
 
