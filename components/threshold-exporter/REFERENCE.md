@@ -14,7 +14,7 @@
 | 不限 | `/health` | 不讀 | Liveness probe: 200 as soon as the process serves HTTP, whatever the config. |
 | 不限 | `/ready` | 不讀 | Readiness probe: 200 once a config is loaded, 503 before. |
 | GET | `/api/v1/config` | `at` | The resolved config and the tenant list as text, for debugging. `at` (RFC 3339) resolves time windows and expiries at that instant instead of now. |
-| POST | `/api/v1/tenants/simulate` | 不接受 | Merge preview: a JSON body with `tenant_id`, `tenant_yaml` and `defaults_chain_yaml` (root first), the YAML in base64, answers the merged config, its `merged_hash` and the inheritance chain. Nothing is written and the served config does not change. Only those files are read: a profile defined in `_profiles.yaml` and the `tenants:` entries of root platform files are not applied. A tenant file or root `_defaults.yaml` the exporter would skip on load is a 400 whose `error` names it, before the 404 for a `tenant_id` the file does not declare. The body is strict JSON: a repeated, unknown or differently cased key, trailing data and bytes that are not UTF-8 are a 400. |
+| POST | `/api/v1/tenants/simulate` | 不接受 | Merge preview: a JSON body with `tenant_id`, `tenant_yaml` and `defaults_chain_yaml` (root first), the YAML in base64, answers the merged config, its `merged_hash` and the inheritance chain. Nothing is written and the served config does not change. Only those files are read: a profile defined in `_profiles.yaml` and the `tenants:` entries of root platform files are not applied. A tenant file or root `_defaults.yaml` the exporter would skip on load is a 400 whose `error` names it, before the 404 for a `tenant_id` the file does not declare. A YAML syntax error in a `_defaults.yaml` below the root is also a 400, although the exporter only drops that level when it loads. The body is strict JSON: a repeated, unknown or differently cased key, trailing data and bytes that are not UTF-8 are a 400. |
 
 - 有寫方法的端點：其他方法回 405 並帶 `Allow`（`GET` 也接受 `HEAD`）；沒列出的查詢參數、同名參數出現兩次、空值或格式不對回 400。
 - 只有 `POST` 端點收請求本文；其他端點收到非空的本文回 400。
@@ -40,7 +40,7 @@
 
 ## 指標
 
-`/metrics` 另外送出 Go runtime（`go_*`）、行程（`process_*`）與 scrape handler（`promhttp_*`）的標準指標，不列在這裡。
+`/metrics` 另外送出 Go runtime（`go_*`）與 scrape handler（`promhttp_*`）的標準指標，不列在這裡。
 
 | 指標 | 型別 | label |
 |---|---|---|

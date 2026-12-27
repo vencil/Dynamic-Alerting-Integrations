@@ -105,11 +105,12 @@ tenants:
         - window: "22:00-06:00"
           value: "90"
     "redis_connected_clients{instance='redis-orders:6379'}": "500:critical"   # 依 label，鍵要加引號
+    "oracle_tablespace_used_percent{tablespace=~'SYS.*'}": "95"               # 依 label，用 regex
 ```
 
 依 label 給值時注意：
 
-- label 要先在根目錄 `_defaults.yaml` 的 `dimensions:` 為該鍵宣告，否則不產生閾值。用 regex（`tablespace=~'SYS.*'`）時，宣告的名稱是 `tablespace_re`。
+- label 要先在根目錄 `_defaults.yaml` 的 `dimensions:` 為該鍵宣告，否則不產生閾值。用 regex 時，宣告的名稱要加 `_re`，上例是 `tablespace_re`。
 - ⚠️ 平台附的規則包以整個租戶的最大值來比，所以這種鍵改到的是整個租戶的門檻；要針對單一實例告警，請用[自訂告警](#自訂告警-_custom_alerts)。
 
 ### 租戶的其他設定
@@ -157,6 +158,8 @@ tenants:
 | 租戶的閾值被截斷 | `da_tenant_metrics_over_limit`（每租戶預設上限 500，由 `max_metrics_per_tenant` 調整） | `TenantMetricsOverLimit` |
 | 某個值沒有照寫的送出 | `da_config_values_not_served{reason}`；`da-guard effective` 指出是哪個檔 | 無，要的話自己加 |
 | pod 載入的是不是這一版設定 | `da_config_info{config_hash}` 與 `da-guard parse-tree` 的 `config_hash` 相同 | — |
+
+`config_hash` 只在讀到相同位元組時才相同。設定檔用 CRLF 換行時，pod 掛的是已轉成 LF 的切片，兩邊的值會不同；請用 LF 的版本來比。
 
 探針：`/health` 是 liveness，`/ready` 是 readiness（設定載入後才回 200）。
 

@@ -192,7 +192,7 @@ func referenceMetrics(t *testing.T, b *strings.Builder) {
 	if len(names) < 20 {
 		t.Fatalf("read too little: %d families", len(names))
 	}
-	b.WriteString("\n## 指標\n\n`/metrics` 另外送出 Go runtime（`go_*`）、行程（`process_*`）與 scrape handler（`promhttp_*`）的標準指標，不列在這裡。\n\n| 指標 | 型別 | label |\n|---|---|---|\n")
+	b.WriteString("\n## 指標\n\n`/metrics` 另外送出 Go runtime（`go_*`）與 scrape handler（`promhttp_*`）的標準指標，不列在這裡。\n\n| 指標 | 型別 | label |\n|---|---|---|\n")
 	for _, name := range names {
 		m := src[name]
 		if m.Type == "" {
