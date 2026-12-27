@@ -1,50 +1,99 @@
 ---
-title: "Decision-Maker / Executive Evaluation Guide"
+title: "Decision-Maker Evaluation Guide"
 tags: [getting-started, evaluation]
 audience: [decision-maker]
 version: v2.9.0
 lang: en
 ---
-# Decision-Maker / Executive Evaluation Guide
+# Decision-Maker Evaluation Guide
 
 > **Language / 語言：** [中文](./for-decision-makers.md) | **English (Current)**
 
-> One page: what business problem it solves, the value it brings, whether it fits you, how mature it is, and where to go next. Technical detail lives in the role guides — this page is decision information only.
+For whoever decides whether to adopt: what it solves, what you gain, what it costs, whether it fits you and how mature it is today. No technical background needed.
 
-## What business problem it solves
+## What it solves
 
-Scaling multi-tenant monitoring the traditional way means "hand-writing a rule set per tenant" — 100 tenants ≈ thousands of rules. Consequences:
+When many teams share one monitoring system, the usual approach is to copy a set of alert rules for each team (a "tenant" below). As tenants grow:
 
-- **Labor cost**: the platform team becomes the alerting bottleneck — every new alert / adjustment queues up waiting for someone to write PromQL.
-- **Risk**: rules drift as they multiply, producing noise or blind spots, and on-call fatigue.
-- **Scaling wall**: as tenant count grows, rule maintenance and Prometheus resource cost grow linearly.
+- **The platform team becomes the bottleneck**: even changing one number waits for someone to edit a rule.
+- **The copies drift apart**: the same alert exists many times, a fix reaches one copy and misses another, and some get noisy while others stay silent.
+- **Cost follows the tenant count**: each new tenant brings another full set of rules to maintain and evaluate.
 
-## The value it brings (each with evidence)
+This platform separates the rules from the numbers: there is one set of rules, and each tenant writes only its own numbers.
 
-| Dimension | Value | Evidence |
+```mermaid
+graph LR
+    subgraph before["One copy each"]
+        A1["Tenant A"] --> R1["Rules A"]
+        B1["Tenant B"] --> R2["Rules B"]
+        C1["Tenant C"] --> R3["Rules C"]
+    end
+    subgraph after["This platform"]
+        A2["Tenant A's numbers"] --> R["One set of rules"]
+        B2["Tenant B's numbers"] --> R
+        C2["Tenant C's numbers"] --> R
+    end
+    R2 ~~~ B2
+```
+
+## What you gain
+
+| You care about | You get | Evidence |
 |---|---|---|
-| **Cost** | One rule set for every tenant, none added per tenant; the same alerts evaluate faster than per-tenant copies | [Benchmarks](../benchmarks.en.md) |
-| **Speed** | For metrics a rule pack covers, a new tenant is one YAML file and no rule writing | [Tenant guide](for-tenants.en.md) |
-| **De-bottleneck** | Tenants define their own alerts (no PromQL); the platform team steps out of the everyday-alert loop | [Tenant guide](for-tenants.en.md) · [ADR-105](../adr/105-custom-alert-engine.en.md) |
-| **Reliability** | 1000-tenant proof + readiness soak (no memory leak); end-to-end alert latency near-flat from 1000→5000 tenants | [Benchmarks](../benchmarks.en.md) |
-| **Trust** | Every delivery path is cosign keyless signed + SBOM, offline-verifiable (finance / government / defense) | [Migration Toolkit](../migration-toolkit-installation.en.md) |
+| Maintenance cost | A new tenant adds no rules; one rule change reaches every tenant | [Measured below](#what-one-set-of-rules-saves) |
+| Time to onboard | For services a rule pack covers, a new tenant gets alerts by adding one settings file | [Technologies covered](../rule-packs/README.md) |
+| The platform team's time | Tenants change their own numbers and add alerts from templates without learning a query language; the platform team reviews and deploys | [What tenants can do](for-tenants.en.md#common-operations) |
+| Audit | Every settings change is a Git record: who changed what, and a way back | [Governance and security](../governance-security.en.md) |
+| A way out | MIT license; the rules are standard Prometheus rules and the settings are YAML files in your own Git | [Rule pack sources](https://github.com/vencil/Dynamic-Alerting-Integrations/tree/main/rule-packs) |
 
-> **Estimate your own upside**: enter your tenants, rule packs and current hours in the [ROI Calculator](../assets/jsx-loader.html?component=roi-calculator) to see the maintenance time saved. The result is a model estimate, not a customer measurement.
+### What one set of rules saves
 
-## Who it's for
+<!-- RULE_SCALE_VALUE_START -->
 
-- **A fit if**: multi-tenant (database / service) monitoring, you want fully Git-tracked GitOps, you want tenant self-service without losing control, scaling across teams or clusters.
-- **Not a fit if**: single-tenant or very small scale (O(M) advantage is marginal when rules are few), not on the Prometheus ecosystem.
+| 100 tenants, the same alerts | One copy per tenant | One shared set (this platform) |
+|---|---:|---:|
+| Rules to maintain | 11,300 | 113 |
+| One evaluation round | 696 ms | 41 ms |
+| Prometheus memory | 234 MiB | 189 MiB |
 
-## Maturity & trust
+Measured on synthetic data (2026-12-26), not in a customer environment. The largest run had 2,500 tenants: every rule group finished within the 15 s evaluation interval, also with every database down.
 
-- **Production-ready**: rule engine, tenant self-service alerts, GitOps write plane — 1000-tenant proven, multiple CI gates, supply-chain provenance.
-- **Deployable but not yet GA**: Tenant Federation (cross-cluster) is a deployable foundation; some capabilities (e.g. read/write HA) remain on the roadmap.
-- **Open governance**: every architecture trade-off is recorded as an ADR with rationale and rejected alternatives; version history in the [CHANGELOG](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/CHANGELOG.md).
+<!-- RULE_SCALE_VALUE_END -->
+
+For the measurement conditions and other sizes, see [Benchmarks](../benchmarks.en.md).
+
+## What it costs
+
+- **Prerequisite**: you already run Prometheus or a compatible system, and every piece of monitoring data shows which tenant it belongs to.
+- **One more service to operate**: the platform adds a service to your cluster that hands the tenants' numbers to Prometheus. To give tenants a web interface, you also install the management UI and API.
+- **Existing rules have to move**: you can bring them in unchanged, compare old and new side by side, then decide whether to switch to the platform's rules. See the [Migration Guide](../migration-guide.en.md).
+- **Deployment has to follow Git**: a settings change takes effect after review, merge and deployment, not the moment someone presses save.
+
+## Does it fit you
+
+| A good fit | Not a good fit |
+|---|---|
+| You manage alerts for many tenants or teams | You have one tenant, or few rules |
+| You want tenant self-service with review and a record | Your monitoring is outside the Prometheus ecosystem |
+| Your settings live in Git, or will | You need a change to take effect instantly |
+
+## Maturity
+
+| Status | Capability |
+|---|---|
+| Ready for production | Rule engine, tenants' own alerts, settings written through Git |
+| Deployable, not formally released | Tenant federation: tenants pull their own metrics back into their own monitoring ([details](../integration/tenant-federation.md)) |
+
+Also weigh these:
+
+- **There is no public customer case yet.** The scale and performance numbers come from synthetic data; verify with your own data before adopting.
+- **The published v2.9.0 is not enough**: the current way to deploy needs newer images and charts, so until the next release an engineer has to build from source. See [GitOps deployment](../integration/gitops-deployment.en.md) and [the management UI's chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.en.md). <!-- image-caveat: v2.9.0 -->
+- **Supply-chain proof covers da-tools only**: the release files of this checking and migration toolkit come with signatures and a software bill of materials (SBOM), which you can [verify yourself](../migration-toolkit-installation.en.md); the other components' images are not signed today.
+
+Every design trade-off has a [decision record](../adr/README.en.md); changes per version are in the [CHANGELOG](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/CHANGELOG.md).
 
 ## Next steps
 
-1. Quickly check fit → [Decision Matrix](decision-matrix.en.md)
-2. See the proof numbers → [Benchmarks](../benchmarks.en.md)
-3. Try it in 1 minute (no Kubernetes) → [Try it locally](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md)
-4. Hand off to the technical team → [Platform Engineer guide](for-platform-engineers.en.md)
+1. **See it run**: ask an engineer to [try it locally](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md); it needs only Docker.
+2. **Hand it to the technical team**: [Platform Engineer guide](for-platform-engineers.en.md), [choosing a deployment path](decision-matrix.en.md).
+3. **You already have alert rules**: [choose a migration route](../migration-guide.en.md).

@@ -28,13 +28,6 @@ test.describe('Retired tool aliases @critical', () => {
     await expect(page.getByTestId('cost-total')).toBeVisible();
   });
 
-  test('the old Migration ROI key opens the ROI Calculator on its Migration tab', async ({ page }) => {
-    await loadPortalTool(page, 'migration-roi-calculator');
-    await expect(page).toHaveURL(/component=roi-calculator/);
-    await expect(page).toHaveURL(/tab=migration/);
-    await expect(page.getByRole('tab', { name: /Migration|遷移效益/ })).toHaveAttribute('aria-selected', 'true');
-  });
-
   test('the old Platform Health key opens the Health Dashboard on its Platform view', async ({ page }) => {
     await loadPortalTool(page, 'platform-health');
     await expect(page).toHaveURL(/component=health-dashboard/);

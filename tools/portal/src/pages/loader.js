@@ -75,7 +75,8 @@ window.addEventListener('pageshow', function(e) {
   var TOOL_ALIASES = {
     'alert-simulator': 'self-service-portal',
     'cost-estimator': 'capacity-planner?tab=cost',
-    'migration-roi-calculator': 'roi-calculator?tab=migration',
+    'roi-calculator': null,
+    'migration-roi-calculator': null,
     'platform-health': 'health-dashboard?tab=platform',
     'component-health': null,
     'master-onboarding': 'wizard?role=platform',

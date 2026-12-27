@@ -48,6 +48,10 @@ from generator_service import SUPPORTED_TENANTS  # noqa: E402
 RESULT = _REPO / "docs" / "assets" / "rule-scale-bench.json"
 DOCS = {"zh": _REPO / "docs" / "benchmarks.md", "en": _REPO / "docs" / "benchmarks.en.md"}
 START, END = "<!-- RULE_SCALE_BENCH_START -->", "<!-- RULE_SCALE_BENCH_END -->"
+# The decision-maker page shows only what one shared rule set saves.
+_ROLE = _REPO / "docs" / "getting-started"
+VALUE_DOCS = {"zh": _ROLE / "for-decision-makers.md", "en": _ROLE / "for-decision-makers.en.md"}
+VALUE_START, VALUE_END = "<!-- RULE_SCALE_VALUE_START -->", "<!-- RULE_SCALE_VALUE_END -->"
 
 # The packs every synthetic tenant sends metrics for. The DB ones are also what
 # the shared-versus-copied comparison loads.
@@ -358,6 +362,10 @@ TEXT = {
                "每個租戶都有 MariaDB、Redis、PostgreSQL 與 Kubernetes 的監控資料，共 {series} 條序列"
                "（只含規則會讀的指標，真實 exporter 通常送得更多）。"
                "評估時間是所有規則群組耗時的總和；群組會並行，實際等待時間較短。",
+        "value": "| 100 個租戶，同樣的告警 | 每個租戶複製一套 | 一套共用（本平台） |",
+        "value_rules": "要維護的規則", "value_eval": "算完一輪", "value_mem": "Prometheus 記憶體",
+        "value_how": "合成資料的實測（{date}），不是客戶環境的數字。最大測到 {largest} 個租戶，"
+                     "每一組規則都在 {interval} 秒的評估間隔內算完，資料庫全部停機時也是。",
     },
     "en": {
         "scale": "| Scenario | Rules | Evaluation time | Slowest group | Prometheus memory |",
@@ -372,6 +380,12 @@ TEXT = {
                "metrics, {series} series in all (only the metrics the rules read; real exporters "
                "usually send more). Evaluation time is the sum over all rule groups; groups run in parallel, "
                "so the wall-clock time is shorter.",
+        "value": "| 100 tenants, the same alerts | One copy per tenant | One shared set (this platform) |",
+        "value_rules": "Rules to maintain", "value_eval": "One evaluation round",
+        "value_mem": "Prometheus memory",
+        "value_how": "Measured on synthetic data ({date}), not in a customer environment. The largest "
+                     "run had {largest} tenants: every rule group finished within the {interval} s "
+                     "evaluation interval, also with every database down.",
     },
 }
 
@@ -404,16 +418,36 @@ def tables(result: dict, lang: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def value_table(result: dict, lang: str) -> str:
+    """The shared-versus-copied comparison, for a reader who decides, not operates."""
+    t, rows = TEXT[lang], result["scenarios"]
+    shared, copied = rows["shared-100"], rows["copied-100"]
+    late = [n for n, r in rows.items() if r["slowest_group_ms"] >= result["interval_s"] * 1e3]
+    if late:
+        raise BenchError(f"a rule group overran the evaluation interval in {', '.join(late)}: "
+                         "the decision-maker page may not say every group finishes in time")
+    lines = [t["value"], "|---|---:|---:|"]
+    lines += [f"| {t[label]} | {copied[key]:,.0f}{unit} | {shared[key]:,.0f}{unit} |"
+              for label, key, unit in (("value_rules", "rules", ""), ("value_eval", "eval_ms", " ms"),
+                                       ("value_mem", "prometheus_rss_mib", " MiB"))]
+    lines += ["", t["value_how"].format(
+        date=result["measured_on"], interval=result["interval_s"],
+        largest=f"{max(r['tenants'] for r in rows.values()):,}")]
+    return "\n".join(lines) + "\n"
+
+
 def rendered(result: dict) -> list[tuple[Path, str, str]]:
     """(document, its text now, its text with this result's tables)."""
     out = []
-    for lang, path in DOCS.items():
-        text = path.read_text(encoding="utf-8")
-        head, start, rest = text.partition(START + "\n")
-        _old, end, tail = rest.partition(END)
-        if not (start and end):
-            raise BenchError(f"{path.name} has no {START} … {END} block")
-        out.append((path, text, head + start + "\n" + tables(result, lang) + "\n" + end + tail))
+    for docs, start_mark, end_mark, render in (
+            (DOCS, START, END, tables), (VALUE_DOCS, VALUE_START, VALUE_END, value_table)):
+        for lang, path in docs.items():
+            text = path.read_text(encoding="utf-8")
+            head, start, rest = text.partition(start_mark + "\n")
+            _old, end, tail = rest.partition(end_mark)
+            if not (start and end):
+                raise BenchError(f"{path.name} has no {start_mark} … {end_mark} block")
+            out.append((path, text, head + start + "\n" + render(result, lang) + "\n" + end + tail))
     return out
 
 

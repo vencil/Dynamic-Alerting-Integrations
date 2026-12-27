@@ -76,7 +76,7 @@ lang: en
 | `docs/design/tenant-log-isolation.md` (.en.md) | Platform Engineers, SREs, contributors | Tenant Log Isolation and Projection Specification |
 | `docs/design/tenant-metrics-federation.md` (.en.md) | Platform Engineers, SREs, contributors | Tenant Metrics Federation Specification |
 | `docs/getting-started/decision-matrix.md` (.en.md) | Platform Engineers | Deployment Decision Matrix |
-| `docs/getting-started/for-decision-makers.md` (.en.md) | decision-maker | Decision-Maker / Executive Evaluation Guide |
+| `docs/getting-started/for-decision-makers.md` (.en.md) | decision-maker | Decision-Maker Evaluation Guide |
 | `docs/getting-started/for-domain-experts.md` (.en.md) | Domain Experts (DBA) | Domain Expert (DBA) Quick Start Guide |
 | `docs/getting-started/for-platform-engineers.md` (.en.md) | Platform Engineers | Platform Engineer Quick Start Guide |
 | `docs/getting-started/for-tenants.md` (.en.md) | Tenants | Tenant Quick Start Guide |

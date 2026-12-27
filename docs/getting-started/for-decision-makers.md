@@ -1,50 +1,99 @@
 ---
-title: "決策者 / 主管評估指南"
+title: "決策者評估指南"
 tags: [getting-started, evaluation]
 audience: [decision-maker]
 version: v2.9.0
 lang: zh
 ---
-# 決策者 / 主管評估指南
+# 決策者評估指南
 
 > **Language / 語言：** **中文 (Current)** | [English](./for-decision-makers.en.md)
 
-> 一頁看懂：解決什麼商業問題、帶來什麼價值、適不適合你、成熟度如何、下一步去哪。技術細節在各角色指南，這裡只給決策資訊。
+這頁給要決定是否導入的人：它解決什麼、換到什麼、要付出什麼、適不適合你、現在有多成熟。不需要技術背景。
 
-## 解決什麼商業問題
+## 解決什麼問題
 
-多租戶監控規模化時，傳統做法是「每個租戶手寫一套告警規則」——100 個租戶 ≈ 數千條規則。後果：
+很多團隊共用一套監控時，常見做法是每個團隊（以下稱「租戶」）各複製一份告警規則。租戶一多：
 
-- **人力成本**：平台團隊變成告警瓶頸，每個新告警 / 調整都排隊等人寫 PromQL。
-- **風險**：規則一多就漂移，產生噪音或盲區，on-call 疲勞。
-- **擴張卡關**：租戶數一上去，規則維護與 Prometheus 資源成本線性爆炸。
+- **平台團隊變成瓶頸**：調一個數字也要排隊等人改規則。
+- **規則各自走樣**：同一種告警有很多份，改了這份漏了那份，有的太吵、有的不響。
+- **成本跟著租戶數長**：多一個租戶就多一整套規則要維護、要計算。
 
-## 帶來的價值（每條附證據）
+這個平台把「規則」和「數字」分開：規則只有一套，租戶只寫自己的數字。
 
-| 面向 | 價值 | 證據 |
+```mermaid
+graph LR
+    subgraph before["各自複製"]
+        A1["租戶 A"] --> R1["規則 A"]
+        B1["租戶 B"] --> R2["規則 B"]
+        C1["租戶 C"] --> R3["規則 C"]
+    end
+    subgraph after["本平台"]
+        A2["租戶 A 的數字"] --> R["一套規則"]
+        B2["租戶 B 的數字"] --> R
+        C2["租戶 C 的數字"] --> R
+    end
+    R2 ~~~ B2
+```
+
+## 換到什麼
+
+| 你在意的 | 得到的 | 依據 |
 |---|---|---|
-| **成本** | 一套規則管所有租戶，新增租戶不加規則；同樣的告警，評估比逐租戶複製規則更快 | [性能基準](../benchmarks.md) |
-| **速度** | 規則包已涵蓋的指標，新租戶只需一個 YAML 檔，不必寫規則 | [Tenant 指南](for-tenants.md) |
-| **去瓶頸** | 租戶自助定義自己的告警（免 PromQL），平台團隊退出日常告警迴路 | [Tenant 指南](for-tenants.md) · [ADR-105](../adr/105-custom-alert-engine.md) |
-| **可靠** | 千租戶實證 + readiness soak（無記憶體洩漏）；端到端告警延遲在 1000→5000 租戶近乎持平 | [性能基準](../benchmarks.md) |
-| **信任** | 每條交付路徑 cosign keyless 簽 + SBOM，可離線驗（金融 / 政府 / 軍工） | [Migration Toolkit](../migration-toolkit-installation.md) |
+| 維護成本 | 新增租戶不必新增規則；改一次規則，所有租戶一起生效 | [下方實測](#一套規則差多少) |
+| 上線速度 | 規則包已涵蓋的服務，新租戶加一個設定檔就有告警 | [已涵蓋的技術](../rule-packs/README.md) |
+| 平台團隊的時間 | 租戶自己調數字、用範本加告警，不必會寫查詢語法；平台團隊負責審核與部署 | [租戶能做的事](for-tenants.md#常見操作) |
+| 稽核 | 每次設定變更都是一筆 Git 紀錄，查得到誰改了什麼，也能還原 | [治理與安全](../governance-security.md) |
+| 退路 | MIT 授權；規則是標準的 Prometheus 規則，設定是你自己 Git 裡的 YAML 檔 | [規則包原始檔](https://github.com/vencil/Dynamic-Alerting-Integrations/tree/main/rule-packs) |
 
-> **想估自己的效益**：用[採用效益試算器](../assets/jsx-loader.html?component=roi-calculator)填入租戶數、規則包數與現有工時，當場算出省下的維護工時。結果是模型推估，不是客戶實測。
+### 一套規則差多少
 
-## 這適合誰
+<!-- RULE_SCALE_VALUE_START -->
 
-- **適合**：多租戶（資料庫 / 服務）監控、想要 GitOps 全程可追蹤、想讓租戶自助又不失控、跨團隊或跨叢集規模化。
-- **不適合**：單租戶或極小規模（規則少時 O(M) 優勢不明顯）、不在 Prometheus 生態。
+| 100 個租戶，同樣的告警 | 每個租戶複製一套 | 一套共用（本平台） |
+|---|---:|---:|
+| 要維護的規則 | 11,300 | 113 |
+| 算完一輪 | 696 ms | 41 ms |
+| Prometheus 記憶體 | 234 MiB | 189 MiB |
 
-## 成熟度與信任
+合成資料的實測（2026-12-26），不是客戶環境的數字。最大測到 2,500 個租戶，每一組規則都在 15 秒的評估間隔內算完，資料庫全部停機時也是。
 
-- **生產就緒**：規則引擎、租戶自助告警、GitOps 寫入平面 —— 千租戶實證、CI 多道閘門、supply-chain provenance。
-- **可部署但非 GA**：Tenant Federation（跨叢集）為可部署基礎，部分能力（如讀寫高可用）仍在路線圖。
-- **開放治理**：每個架構取捨都有 ADR 記錄理由與否決的替代方案；版本歷程見 [CHANGELOG](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/CHANGELOG.md)。
+<!-- RULE_SCALE_VALUE_END -->
+
+量測條件與更多規模見[性能基準](../benchmarks.md)。
+
+## 要付出什麼
+
+- **前提**：已經在用 Prometheus 或相容系統，而且每筆監控資料分得出屬於哪個租戶。
+- **多一個服務要維運**：平台會在你的叢集裡加一個服務，負責把租戶的數字交給 Prometheus。要給租戶網頁介面時，再加裝管理介面與 API。
+- **既有規則要搬**：可以先原樣搬進來、新舊並行比對，再決定要不要改用平台的規則。見[遷移指南](../migration-guide.md)。
+- **部署流程要接上 Git**：改設定要經過審核、合併、部署才生效，不是按下儲存就立刻改變。
+
+## 適合你嗎
+
+| 適合 | 不太適合 |
+|---|---|
+| 要替很多租戶或團隊管理告警 | 只有一個租戶，或規則很少 |
+| 希望租戶自助，又要留下審核與紀錄 | 監控不在 Prometheus 生態 |
+| 設定已經或打算走 Git | 需要設定一改就立刻生效 |
+
+## 成熟度
+
+| 狀態 | 能力 |
+|---|---|
+| 可用於生產 | 規則引擎、租戶自訂告警、經 Git 的設定寫入 |
+| 可部署，還沒正式發布 | 租戶聯邦：讓租戶把自己的指標拉回自己的監控系統（[說明](../integration/tenant-federation.md)） |
+
+評估時請一併考慮：
+
+- **還沒有公開的客戶案例**。規模與效能數字都來自合成資料的量測，導入前請用自己的資料驗證。
+- **已發布的 v2.9.0 還不夠用**：目前的部署方式需要比它新的映像與 chart，下一版發布前要請工程師從原始碼建置。見 [GitOps 部署](../integration/gitops-deployment.md)與[管理介面安裝前要知道](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.md)。 <!-- image-caveat: v2.9.0 -->
+- **供應鏈證明只涵蓋 da-tools**：這套檢查與遷移工具的發布檔附簽章與軟體物料清單（SBOM），[可以自行驗證](../migration-toolkit-installation.md)；其他元件的映像目前沒有簽章。
+
+設計上的取捨都有[決策紀錄](../adr/README.md)，各版變更見 [CHANGELOG](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/CHANGELOG.md)。
 
 ## 下一步
 
-1. 快速判斷適配 → [決策矩陣](decision-matrix.md)
-2. 看實證數字 → [性能基準](../benchmarks.md)
-3. 1 分鐘試跑（免 Kubernetes）→ [在本機試用](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md)
-4. 交給技術團隊評估 → [Platform Engineer 入門](for-platform-engineers.md)
+1. **看它動起來**：請工程師[在本機試用](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md)，只需要 Docker。
+2. **交給技術團隊評估**：[平台工程師上手指南](for-platform-engineers.md)、[部署方式怎麼選](decision-matrix.md)。
+3. **已有告警規則**：[選一條遷移路線](../migration-guide.md#先選路線)。

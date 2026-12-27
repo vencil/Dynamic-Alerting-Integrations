@@ -2,7 +2,7 @@ import React, { useState, useCallback } from 'react';
 
 /**
  * TabBar / TabPanel / useTabParam — the tab strip of a tool that holds more
- * than one view (capacity-planner, roi-calculator, health-dashboard).
+ * than one view (capacity-planner, health-dashboard).
  *
  * The active tab lives in the URL as `?tab=<id>` (the default tab is left out),
  * so a link can open a given tab — jsx-loader's TOOL_ALIASES sends an old,
