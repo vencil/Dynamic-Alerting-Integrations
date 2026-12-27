@@ -60,7 +60,7 @@ tests:
                 (its anti-join LHS is empty), so this catastrophic fallback is the
                 only signal. Check Prometheus /targets for the tenant-exporters job
                 and the threshold-exporter Deployment.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/federation-integration.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md"
               summary: "Entire tenant-exporters scrape job is absent — per-tenant liveness is BLIND"
 
   - interval: 30s
@@ -184,7 +184,7 @@ tests:
                 (its anti-join LHS is empty), so this catastrophic fallback is the
                 only signal. Check Prometheus /targets for the tenant-exporters job
                 and the threshold-exporter Deployment.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/federation-integration.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md"
               summary: "Entire tenant-exporters scrape job is absent — per-tenant liveness is BLIND"
 
   - interval: 30s
@@ -667,5 +667,5 @@ tests:
                 (its anti-join LHS is empty), so this catastrophic fallback is the
                 only signal. Check Prometheus /targets for the tenant-exporters job
                 and the threshold-exporter Deployment.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/federation-integration.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md"
               summary: "Entire tenant-exporters scrape job is absent — per-tenant liveness is BLIND"

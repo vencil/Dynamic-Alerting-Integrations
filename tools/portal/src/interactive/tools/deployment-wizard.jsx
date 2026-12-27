@@ -14,6 +14,7 @@ import { DEPLOY_STEPS as STEPS, DEPLOY_TIERS as TIERS, DEPLOY_ENVIRONMENTS as EN
 import { deployGenerateHelmReleases as generateHelmReleases } from './deployment-wizard/utils/generators.js';
 import { SELECTABLE_PACKS as RULE_PACKS } from './_common/data/pack-catalog.js';
 import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
+import { REPO_BASE } from './_common/data/repo-links.js';
 
 const t = window.__t || ((zh, en) => en);
 
@@ -434,7 +435,7 @@ export default function DeploymentWizard() {
                       <span className="font-bold text-[color:var(--da-color-accent)]">7.</span>
                       <span>
                         {t('查看 ', 'Review ')}
-                        <a href="../../getting-started/" className="text-[color:var(--da-color-accent)] underline hover:text-[color:var(--da-color-accent-hover)]">
+                        <a href={`${REPO_BASE}/${t('docs/getting-started/for-platform-engineers.md', 'docs/getting-started/for-platform-engineers.en.md')}`} target="_blank" rel="noopener noreferrer" className="text-[color:var(--da-color-accent)] underline hover:text-[color:var(--da-color-accent-hover)]">
                           {t('完整入門指南', 'complete getting-started guide')}
                         </a>
                         {t(' 深入了解多租戶告警配置', ' to learn more about multi-tenant alerting')}

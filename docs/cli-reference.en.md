@@ -3386,7 +3386,7 @@ split-output/
 
 When a group name lacks a `-normalization` / `-threshold-normalization` / `-alerts` suffix, the tool routes its rules one by one by data locality (recording rules to edge, alerts to central) and prints a WARN line.
 
-When edge rules read a threshold-exporter series that exists only on central (for example the kubernetes pack's tenant set reads `tenant_metadata_info`), the tool prints one `NOTE: edge must federate from central (<file>): <series>` line per file, and the `--json` report lists the same in `validation.edge_central_inputs`; a last line prints a `match[]` that covers all of them; add these series to the edge's federation job ([Federation Integration Guide](integration/federation-integration.en.md) §8.4).
+When edge rules read a threshold-exporter series that exists only on central (for example the kubernetes pack's tenant set reads `tenant_metadata_info`), the tool prints one `NOTE: edge must federate from central (<file>): <series>` line per file, and the `--json` report lists the same in `validation.edge_central_inputs`; a last line prints a `match[]` that covers all of them; add these series to the edge's federation job ([multi-cluster integration guide](integration/federation-integration.en.md#series-the-edges-pull-from-central)).
 
 **Examples**
 
@@ -3678,6 +3678,7 @@ Only a `✗` makes the result fail. A `⚠` does not, so go through those lines 
 | `step3c_mysql_max_connections` | Whether mysqld_exporter sends `max_connections`; if not it is a `warn`, and the connection usage alerts never fire |
 | `step4_disk_recipe_prereq`, `step5_disk_iops_recipe_prereq` | Whether data arrives for the tenants that declared a disk or disk I/O alert. Only tenants with a running Pod in a namespace named like the tenant ID are judged; the others are left out. `skip` when nobody declared one; `warn` when no tenant can be judged, or only some of those have data; `fail` when none has data |
 | `step6_infra_tenant_label` | `warn` when cAdvisor or kubelet series carry a scrape-written `tenant`. Samples only `container_cpu_usage_seconds_total` and `kubelet_volume_stats_capacity_bytes` |
+| `step8_tenant_namespace` | Whether each declared tenant has a Pod in the namespace of the same name. If not, `warn` with the tenants listed: CPU, memory, disk and Pod state alerts never fire for them. Ignore it for a tenant whose workload runs outside the cluster. `skip` when there is no Pod data. With several clusters, the central one can only tell "matches in at least one cluster": run it on each edge |
 
 **Examples**
 
@@ -3699,7 +3700,7 @@ da-tools byo-check all --json
 
 #### federation-check
 
-Multi-cluster federation integration verification (automates federation-integration.md §6 manual steps).
+Multi-cluster federation integration verification (the checks of the [multi-cluster integration guide](integration/federation-integration.en.md#verify)).
 
 **Purpose**: Verify edge cluster external_labels and federate endpoint, central cluster edge metrics reception and recording rules, end-to-end cross-cluster alert state.
 
@@ -3730,7 +3731,7 @@ da-tools federation-check <target> [options]
 |------|--------|
 | `edge` | Prometheus health, external_labels (with cluster label), the jobs scraping tenant exporters drop the series names only the platform serves (`edge_reserved_series`; judged: a job named `tenant-exporters` or whose configuration writes `tenant`, except one whose `metrics_path` ends in `/federate` or `/probe` (with no relabel step writing `__metrics_path__`) or that discovers nodes; check yourself the ones whose `tenant` comes from `labelmap`, `file_sd` or the exporter), tenant label, federate endpoint |
 | `central` | Prometheus health, edge metrics reception, threshold-exporter, recording rules, alert rules |
-| `e2e` | All edge checks + `edge_central_inputs` per edge (which series that exist only on central the recording rules loaded on that edge read, and whether every tenant central has for them is on the edge; [Federation Integration Guide](integration/federation-integration.en.md) §8.4) + central checks + cross-cluster vector matching |
+| `e2e` | All edge checks + `edge_central_inputs` per edge (which series that exist only on central the recording rules loaded on that edge read, and whether every tenant central has for them is on the edge; [multi-cluster integration guide](integration/federation-integration.en.md#series-the-edges-pull-from-central)) + central checks + cross-cluster vector matching |
 
 **Examples**
 

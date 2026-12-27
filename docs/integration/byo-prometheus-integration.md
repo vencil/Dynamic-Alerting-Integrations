@@ -146,7 +146,7 @@ curl -s http://localhost:9090/api/v1/query --data-urlencode 'query=up{job="tenan
 
 **一個資料庫給多個租戶用**：Oracle 與 DB2 的 tablespace 使用率可以用 `_partition_owners` 交給其他租戶，見 [ADR-110](../adr/110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md)。其他指標仍全部算在資料庫擁有者頭上。
 
-⛔ 上面這幾種做法只對資料庫指標有效。CPU、記憶體、磁碟這類 Kubernetes 告警只看**與租戶 ID 同名的 namespace**：租戶 `shop` 的 Pod 跑在 `shop-read` 時，這些告警永遠不會響，也沒有任何提示。需要它們的租戶，請讓 namespace 與租戶 ID 同名，見 [ADR-402](../adr/402-tenant-mapping-topologies.md)。
+⛔ 上面這幾種做法只對資料庫指標有效。CPU、記憶體、磁碟這類 Kubernetes 告警只看**與租戶 ID 同名的 namespace**：租戶 `shop` 的 Pod 跑在 `shop-read` 時，這些告警永遠不會響，只有 `da-tools byo-check prometheus` 會列出這種租戶（v2.9.0 映像還沒有這一項）<!-- image-caveat: v2.9.0 -->。需要它們的租戶，請讓 namespace 與租戶 ID 同名，見 [ADR-402](../adr/402-tenant-mapping-topologies.md)。
 
 ## 步驟 2：抓 threshold-exporter
 
@@ -336,6 +336,7 @@ curl -s http://localhost:9090/api/v1/query \
 | `reserved_series` 失敗 | 有抓租戶 exporter 的 job 少了步驟 1 的 `metric_relabel_configs` |
 | `step3c_mysql_max_connections` 警告 | mysqld_exporter 沒送出 `max_connections`，連線使用率告警不會響。啟用 `--collect.global_variables` |
 | `step6_infra_tenant_label` 警告 | 抓 cAdvisor 或 kubelet 的 job 寫了 `tenant`，請拿掉。這些序列只靠 `namespace` 認租戶 |
+| `step8_tenant_namespace` 警告 | 列出的租戶在同名的 namespace 裡沒有 Pod，Kubernetes 告警不會響，見[其他對應方式](#其他對應方式) |
 | Prometheus Pod 起不來 | 三個必掛的 ConfigMap 有缺，或不在同一個 namespace |
 | threshold-exporter 只有一列 | 還在用 Service 位址抓，見步驟 2 |
 | 規則計算很慢 | 叢集裡有數千個非租戶的 Pod。cAdvisor 可以只留租戶的 namespace。kube-state-metrics 要留租戶**與平台元件**的 namespace（例如 `monitoring`），以及沒有 `namespace` 標籤的序列（例如 `kube_node_*`），否則平台自己的告警會失效 |
@@ -347,7 +348,7 @@ curl -s http://localhost:9090/api/v1/query \
 - **Thanos**：把規則包載入 Thanos Ruler，並確認 Querier 同時查得到租戶指標與閾值。`byo-check` 對著 Querier 時讀不到叢集名稱而略過那一項，請用 `da-tools federation-check edge` 檢查後面的每台 Prometheus。
 - **VictoriaMetrics**：用 vmalert 載入，抓取設定相同。少數情況的計算結果和 Prometheus 不同，見 [VictoriaMetrics 整合](victoriametrics-integration.md)。
 
-多個叢集各有 Prometheus 時，見 [Federation 整合](federation-integration.md)。
+多個叢集各有 Prometheus 時，見[多個叢集：集中管理告警](federation-integration.md)。
 
 ## 規則包清單
 

@@ -46,5 +46,5 @@ Scaling multi-tenant monitoring the traditional way means "hand-writing a rule s
 
 1. Quickly check fit → [Decision Matrix](decision-matrix.en.md)
 2. See the proof numbers → [Benchmarks](../benchmarks.en.md)
-3. Try it in 1 minute (no Kubernetes) → [Try it locally](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md)
+3. Try it on a laptop (Docker only, no Kubernetes) → [Try it locally](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md)
 4. Hand off to the technical team → [Platform Engineer guide](for-platform-engineers.en.md)

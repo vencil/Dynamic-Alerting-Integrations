@@ -797,7 +797,7 @@ data:
     \ fire\n\n        (its anti-join LHS is empty), so this catastrophic fallback\
     \ is the\n\n        only signal. Check Prometheus /targets for the tenant-exporters\
     \ job\n\n        and the threshold-exporter Deployment.\n\n        '\n      runbook_url:\
-    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/federation-integration.md\n\
+    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md\n\
     \      summary: Entire tenant-exporters scrape job is absent — per-tenant liveness\
     \ is BLIND\n  - alert: MassExporterOutage\n    expr: \"(\\n  count without (tenant)\
     \ (count without (pack) (\\n    max without (instance, pod, expected_cluster,\

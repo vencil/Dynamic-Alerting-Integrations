@@ -200,17 +200,32 @@ def test_the_recipe_compilers_namespace_keyed_table_is_generated():
 
 
 @pytest.mark.parametrize("doc", ["federation-integration.md", "federation-integration.en.md"])
-def test_the_federation_guide_sends_the_infrastructure_series_recipes_read(doc):
+def test_the_multi_cluster_guide_sends_the_infrastructure_series_recipes_read(doc):
     """#4178: cAdvisor's and the kubelet's series carry the tenant only as
-    `namespace`, so `{tenant!=""}` alone leaves them at the edge and a centrally
-    evaluated disk / IOPS recipe never fires. Every central federation job of
-    the guide pulls them with the one selector, and the remote-write keep sends
-    them; both are built from the scrape gate's name-filtered families."""
+    `namespace`, so selecting on `tenant` alone leaves them at the edge and a
+    centrally evaluated disk / IOPS recipe never fires. The guide's central job
+    pulls them with the one selector, and the remote-write keep sends them;
+    both are built from the scrape gate's name-filtered families."""
     text = (ROOT / "docs" / "integration" / doc).read_text(encoding="utf-8")
-    pulls = text.count("- '{tenant!=\"\"}'")
-    assert pulls >= 2
-    central = text.split("## 8.")[0]  # §8 (edge evaluation) federates recordings only
-    sel = f"- '{ms.federated_infra_selector()}'"
-    assert central.count(sel) == central.count("- '{tenant!=\"\"}'"), (central.count(sel), pulls)
-    assert f'regex: "{ms.federated_infra_keep_regex()}"' in central
+    selector = re.search(r"- '(\{__name__=~\"\([^']*, namespace=~\"([^\"]+)\"\})'", text)
+    assert selector, f"{doc}: no selector of the tenant namespaces' infrastructure series"
+    namespaces = selector.group(2)
+    assert selector.group(1) == ms.federated_infra_selector(namespaces)
+    assert f'regex: "{ms.federated_infra_keep_regex(namespaces)}"' in text
     assert ms.federated_infra_families() == ("container_", "kubelet_")
+
+
+@pytest.mark.parametrize("doc", ["federation-integration.md", "federation-integration.en.md"])
+def test_the_multi_cluster_guide_runs_the_kubernetes_recordings_on_the_edges(doc):
+    """No edge sends `kube_*`, so the Kubernetes pack evaluated whole on central
+    computes no CPU, memory or restart value: its alerts never fire. The guide
+    splits that pack onto the edges, and what the edges send (a series with
+    `tenant`) leaves out the names only central's threshold-exporter serves."""
+    text = (ROOT / "docs" / "integration" / doc).read_text(encoding="utf-8")
+    assert "kube_" not in ms.federated_infra_families()
+    assert "--rule-packs-dir k8s-pack/" in text
+    assert "k8s-split/edge-rules/rule-pack-kubernetes.yaml" in text
+    assert "k8s-split/central-rules/rule-pack-kubernetes.yaml" in text
+    from_central = "da_partition_owner|tenant_metadata_info|user_state_filter|user_threshold"
+    assert "- '{tenant!=\"\", __name__!~\"" + from_central + "\"}'" in text
+    assert f'regex: "{from_central}"\n        action: drop' in text

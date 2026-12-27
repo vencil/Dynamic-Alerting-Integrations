@@ -126,7 +126,7 @@ def extract_recording_outputs(rules: List[Dict[str, Any]]) -> Set[str]:
 # self-produced / federated-external input).
 #
 # ⚠ FEDERATION-ALIGNED SCOPE (ADR-401 pull-aggregate). The federation match[]
-# selector is `{tenant!=""}` (docs/…/federation-integration.md §fed) — the central
+# selector is `{tenant!=""}` (docs/integration/federation-integration.md) — the central
 # cluster federates ONLY series that CARRY A TENANT LABEL. That draws the decisive
 # line for "may a central rule read this raw series":
 #   • PER-TENANT exporter raw (one exporter per tenant; the scrape relabel stamps
@@ -293,7 +293,7 @@ KNOWN_CENTRAL_RAW_EXEMPTIONS: Dict[str, Dict[str, str]] = {}
 # scoped recording against an empty set and stays silent, so the split names
 # these inputs per file (report `validation.edge_central_inputs`, a NOTE line
 # in the text output) for the operator to add to the edge's federation job
-# (docs/integration/federation-integration.md §8). Read off the same parse
+# (docs/integration/federation-integration.md). Read off the same parse
 # tree and the same "threshold-exporter serves it" predicate as the central
 # check above, so a new pack reading such a series on the edge is listed
 # without editing this file.

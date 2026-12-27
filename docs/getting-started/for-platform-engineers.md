@@ -13,7 +13,7 @@ lang: zh
 >
 > 相關文件：[Architecture](../architecture-and-design.md) · [Benchmarks](../architecture-and-design.md) · [GitOps deployment](../integration/gitops-deployment.md) · [Rule Packs](../rule-packs/README.md) · [Prometheus Operator 整合](../integration/prometheus-operator-integration.md) · [Deployment Decision Matrix](decision-matrix.md)
 
-> 💡 **建議第一步：先在本機把整套跑起來。** [`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md) 一鍵 docker compose（不需 K8s），~1 分鐘看到 threshold-exporter → Prometheus → 真實告警的完整鏈路，再規劃怎麼上 K8s。
+> 💡 **建議第一步：先在本機把整套跑起來。** [`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md) 用 docker compose 啟動（不需 K8s，第一次要先 build），build 完約 3 分鐘看到 threshold-exporter → Prometheus → 真實告警的完整鏈路，再規劃怎麼上 K8s。
 
 ## 你的上手路徑
 

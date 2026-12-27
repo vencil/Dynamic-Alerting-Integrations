@@ -34,8 +34,6 @@ _TOOLCHAIN_DOC = _REPO / "docs" / "internal" / "toolchain-versions.md"
 _DOCS_STATING_THE_FLOOR = (
     "docs/integration/byo-prometheus-integration.md",
     "docs/integration/byo-prometheus-integration.en.md",
-    "docs/integration/federation-integration.md",
-    "docs/integration/federation-integration.en.md",
     "docs/integration/prometheus-operator-integration.md",
     "docs/integration/prometheus-operator-integration.en.md",
 )

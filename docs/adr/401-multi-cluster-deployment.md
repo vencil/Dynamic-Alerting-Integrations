@@ -77,9 +77,11 @@ Rule Pack 可以整包放在中央評估，也可以拆成兩份：邊緣 Promet
 
 不論哪一種，Rule Pack 的告警都在中央評估。
 
+Kubernetes 規則包是例外，兩種做法都要拆：它的 recording rule 讀 kube-state-metrics 的 `kube_*` 序列，這些序列數量多、不送到中央，整包放在中央時 CPU、記憶體這類告警不會響。
+
 ### 拆分 Rule Pack 的範例
 
-中央 Prometheus 的抓取設定（抓本地的 threshold-exporter、以 `/federate` 從各邊緣拉帶 `tenant` 的序列，或改用 `remote_write`）寫在 [Federation 整合指南](../integration/federation-integration.md) §4.1 與 §4.2，本文不另抄一份。
+中央 Prometheus 的抓取設定（抓本地的 threshold-exporter、以 `/federate` 從各邊緣拉帶 `tenant` 的序列，或改用 `remote_write`）寫在[多叢集整合指南](../integration/federation-integration.md#步驟-3把資料送到中央)，本文不另抄一份。
 
 把 Rule Pack 拆成邊緣與中央兩份。輸入目錄 `my-packs/` 只放 `rule-pack-mariadb.yaml`，它有四個 group：
 
@@ -112,7 +114,7 @@ da-tools rule-pack-split --rule-packs-dir my-packs/ --output-dir split-output/
 #### 契約
 
 1. **叢集身分的來源。** 每台 Prometheus 在 `global.external_labels` 設 `da_cluster: <叢集 ID>`，一台一行，抓取 job 不必寫任何東西；單一叢集的部署也要設，值固定即可。Prometheus 在資料離開它時才加上這個 label，所以兩個叢集的資料相遇的地方分得出叢集，只評估自己叢集的 Prometheus 上則等同逐租戶（[細節](../design/multi-cluster-tenants.md#1-叢集身分的來源)）。
-2. **叢集 ID。** 在整個平台內唯一，每個叢集一個、不隨時間改變；同一個叢集裡的 Prometheus 副本（HA 對）用同一個值。已經照 [Federation 整合指南](../integration/federation-integration.md) 設了 `external_labels.cluster` 的部署，`da_cluster` 用同一個值、與它並列。
+2. **叢集 ID。** 在整個平台內唯一，每個叢集一個、不隨時間改變；同一個叢集裡的 Prometheus 副本（HA 對）用同一個值。已經照 [多叢集整合指南](../integration/federation-integration.md) 設了 `external_labels.cluster` 的部署，`da_cluster` 用同一個值、與它並列。
 3. **閾值仍是租戶一份。** 閾值、維護狀態、租戶 metadata 由 threshold-exporter 送出，一個租戶一組，不分叢集；規則一律先以 `by(tenant)` 收成一份，再套到該租戶的每個叢集。前提是各叢集送上來的閾值內容一致（[不一致時](../design/multi-cluster-tenants.md#3-閾值收成一份)）。
 4. **規則的寫法。** 輸入是租戶 exporter 序列的聚合，`by(...)` 只要含 `tenant`、`instance`、`pod`、`namespace`、`node` 任一個，就必須同時含 `da_cluster`；兩邊都是這類序列的配對（`on(...)`）也一樣。pre-commit 檢查這一點，刻意跨叢集看的規則要在規則正上方宣告理由（[寫法](../design/multi-cluster-tenants.md#4-規則的寫法)）。
 5. **告警帶 `da_cluster`。** 送到 Alertmanager 的告警都有這個 label：規則算出來就帶著的，是序列所屬的叢集；沒有的，送出時補上評估它的那台 Prometheus 的叢集。Alertmanager 的 warning／critical 去重（[ADR-103](./103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md)）把它納入，兩個叢集的同名告警互不壓制，所以同一個 `metric_group` 裡的 warning 與 critical 必須有相同的叢集範圍；通知的分組（`group_by`）預設不變（[細節](../design/multi-cluster-tenants.md#5-告警上的叢集去重與通知)）。
@@ -166,7 +168,7 @@ max by(tenant, da_cluster, instance) (db_up == 1)
 ### 中央 Exporter 架構
 
 - 閾值只有一份部署要管：exporter 以多副本做高可用，邊緣的 Prometheus 之間沒有相依，也不需要協調邏輯。
-- 邊緣評估時，邊緣的 recording rule 若讀 threshold-exporter 送出的序列，邊緣要從中央聯邦拉這些序列；`da-tools rule-pack-split` 的報告在 `validation.edge_central_inputs` 列出來。例如 Kubernetes 規則包的租戶集合（[ADR-402](./402-tenant-mapping-topologies.md)「基礎設施指標的租戶歸屬」）與租戶自助告警的閾值；每個規則包要拉哪些，見[聯邦整合指南](../integration/federation-integration.md) §8.4。
+- 邊緣評估時，邊緣的 recording rule 若讀 threshold-exporter 送出的序列，邊緣要從中央聯邦拉這些序列；`da-tools rule-pack-split` 的報告在 `validation.edge_central_inputs` 列出來。例如 Kubernetes 規則包的租戶集合（[ADR-402](./402-tenant-mapping-topologies.md)「基礎設施指標的租戶歸屬」）與租戶自助告警的閾值；每個規則包要拉哪些，見[多叢集整合指南](../integration/federation-integration.md#邊緣要從中央拉的序列)。
 - 若之後「每個邊緣叢集各放一個 exporter」的需求很大，要面對部分重新設計。
 
 ### 多叢集同租戶的已知限制
@@ -200,7 +202,7 @@ max by(tenant, da_cluster, instance) (db_up == 1)
 
 - **沿用 `cluster` 這個名字。** RabbitMQ、Elasticsearch 的 exporter 自己就輸出 `cluster`（該服務自己的叢集名），而 Prometheus 遇到同名 label 有兩種行為，兩種都會出錯。預設情況下保留抓取設定寫的值、把 exporter 的改名為 `exported_cluster`，讀 exporter 那個 `cluster` 的規則就讀到平台的叢集 ID。設了 `honor_labels: true` 時（中央從邊緣拉資料的 federation job 就是）保留 exporter 的值，叢集身分被換成服務自己的叢集名。所以用平台專屬的名字。
 - **在每個抓取 job 用 relabel 寫入 `da_cluster`。** 好處是規則評估時序列上就有值。但要寫的地方有四處（租戶 exporter、容器指標、volume 指標、Pod 狀態指標），其中一處還得限定在單一 Service 上；只寫了一部分時，需要把兩種來源配對的容器告警會配不上而靜默。要在部署前擋下這種設定，檢查工具就得靜態推算 relabel 的結果，等於重做一遍 Prometheus 的行為，補不完。而規則真正需要叢集身分的地方只有兩個叢集的資料相遇之處，那裡的資料已經帶著 external label。
-- **只在已經帶 `instance` 這類 label 的地方加 `da_cluster`，租戶層級的聚合維持跨叢集一份。** 要改的地方少得多。但規則分層部署時（本文的邊緣評估、[Federation 整合指南](../integration/federation-integration.md) §8），租戶層級的 recording rule 是在各邊緣叢集算的：兩個邊緣各送一條同名序列到中央，結果與「全部在中央評估」時不同。逐叢集是兩種部署方式下結果一致的最粗粒度。比值類的規則也無法把各邊緣的比值再合成整個租戶的比值。
+- **只在已經帶 `instance` 這類 label 的地方加 `da_cluster`，租戶層級的聚合維持跨叢集一份。** 要改的地方少得多。但規則分層部署時（本文的邊緣評估、[多叢集整合指南](../integration/federation-integration.md#邊緣評估)），租戶層級的 recording rule 是在各邊緣叢集算的：兩個邊緣各送一條同名序列到中央，結果與「全部在中央評估」時不同。逐叢集是兩種部署方式下結果一致的最粗粒度。比值類的規則也無法把各邊緣的比值再合成整個租戶的比值。
 - **不支援，並擋下跨叢集的租戶。** 要擋也得先有叢集身分；而 DR 對與多地部署正是 N:1 列出的典型場景。
 
 ## 實作位置
@@ -217,5 +219,5 @@ max by(tenant, da_cluster, instance) (db_up == 1)
 - [ADR-402](./402-tenant-mapping-topologies.md) — 租戶與 namespace 的映射（1:1、N:1）；基礎設施指標的租戶歸屬
 - [ADR-403](./403-operator-native-integration-path.md) — Rule Pack 怎麼掛進 Prometheus（ConfigMap 或 Operator）
 - [ADR-302](./302-multi-tenant-grouping-architecture.md) — `_expected_exporters`
-- [Federation 整合指南](../integration/federation-integration.md) — 詳細的整合步驟
+- [多叢集整合指南](../integration/federation-integration.md) — 詳細的整合步驟
 - [接上你自己的 Alertmanager](../integration/byo-alertmanager-integration.md)

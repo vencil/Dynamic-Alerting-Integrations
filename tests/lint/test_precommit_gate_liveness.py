@@ -128,7 +128,8 @@ CASES = [
          lambda r: _replace_once(r, "docs/interactive/index.html", "</body>",
                                  '<a href="../../zzprobe.md">x</a>\n</body>'),
          lambda r: _replace_once(r, "docs/interactive/index.html", "</body>",
-                                 '<a href="../adr/">x</a>\n</body>')),
+                                 '<a href="https://vencil.github.io/'
+                                 'Dynamic-Alerting-Integrations/adr/">x</a>\n</body>')),
     Case("open-encoding-audit",
          lambda r: _write(r, "scripts/tools/zz_liveness_probe_enc.py",
                           "def f(p):\n    return open(p).read()\n"),

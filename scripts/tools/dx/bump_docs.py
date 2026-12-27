@@ -731,20 +731,6 @@ def _build_platform_rules():
         "replacement": lambda v: f"**Version**: v{v}",
     })
 
-    # Federation integration guide version header
-    rules.append({
-        "file": "docs/integration/federation-integration.md",
-        "desc": "federation-integration.md version header",
-        "pattern": r"> \*\*v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?\*\*",
-        "replacement": lambda v: f"> **v{v}**",
-    })
-    rules.append({
-        "file": "docs/integration/federation-integration.en.md",
-        "desc": "federation-integration.en.md version header",
-        "pattern": r"> \*\*v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?\*\*",
-        "replacement": lambda v: f"> **v{v}**",
-    })
-
     # threshold-exporter README title
     rules.append({
         "file": "components/threshold-exporter/README.md",
@@ -831,15 +817,11 @@ def _build_platform_rules():
     # property instead of a per-file one.
     #
     # Checked before deleting: the shape it describes (a blockquote whose
-    # ENTIRE content is a bold version) exists nowhere in docs/**. The two
-    # live shapes are both covered elsewhere:
-    #   `> **vX.Y.Z** |`    the sibling glob below/above — 26 matches.
-    #   `> **vX.Y.Z** — …`  docs/integration/federation-integration{,.en}.md,
-    #                       which have their own hand-written rules (and those
-    #                       are require_match ON, i.e. stronger than a glob).
+    # ENTIRE content is a bold version) exists nowhere in docs/**. The live
+    # shape, `> **vX.Y.Z** |`, is the sibling glob's above.
     # So this is obsolete, not broken: there is no file it would drive if the
     # pattern were "fixed", and widening it to `> **vX.Y.Z**` + anything would
-    # just double-cover what those three rules already own.
+    # just double-cover what that glob already owns.
 
     # ⚠️ Deleted: the glob for inline text `於 vX.Y.Z`. Its last match in docs/**
     # was a fact about one release ("does not apply to the v2.9.0 image"),
@@ -942,8 +924,8 @@ def _build_platform_rules():
     rules.append({
         "file": "docs/interactive/index.html",
         "desc": "interactive index.html footer version",
-        "pattern": r"Dynamic Alerting Platform — <a href=\"\.\./CHANGELOG/\">v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?</a>",
-        "replacement": lambda v: f"Dynamic Alerting Platform — <a href=\"../CHANGELOG/\">v{v}</a>",
+        "pattern": r"Dynamic Alerting Platform — <a href=\"https://vencil\.github\.io/Dynamic-Alerting-Integrations/CHANGELOG/\">v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?</a>",
+        "replacement": lambda v: f"Dynamic Alerting Platform — <a href=\"https://vencil.github.io/Dynamic-Alerting-Integrations/CHANGELOG/\">v{v}</a>",
     })
 
     # Interactive JSX front matter and version consistency
