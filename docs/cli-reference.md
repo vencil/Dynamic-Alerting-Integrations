@@ -3655,6 +3655,15 @@ da-tools byo-check <target> [options]
 | `prometheus` | 連線健康、叢集身分（`cluster_identity`：這台 Prometheus 載入的設定裡 `global.external_labels.da_cluster` 有值，[ADR-401](adr/401-multi-cluster-deployment.md)；沒有值就失敗，設定讀不到是呼叫端錯誤；端點回 HTTP 404、也就是查詢層如 Thanos Querier／VictoriaMetrics 時列為 skip，改用 `federation-check edge` 檢查後面的每台 Prometheus，未對真的 Thanos／VictoriaMetrics 量過）、external labels 沒有 `tenant`（`external_labels_tenant`，[#4434](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4434)：有值就失敗；設定讀不到時不列這一項）、抓租戶 exporter 的 job 有丟掉平台專用的序列名稱（`reserved_series`，[#5140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5140)：沒丟就失敗；判斷名為 `tenant-exporters` 或在設定裡寫明 `tenant` 的 job，但不含 `metrics_path` 結尾是 `/federate`、`/probe`（relabel 沒有改寫 `__metrics_path__` 時）與以 node 探索的；`tenant` 由 `labelmap`、`file_sd` 或 exporter 帶進來的要自己確認）、tenant label injection（Step 1）、threshold-exporter scrape（Step 2）、Rule Pack 載入（Step 3）、Recording rules 產出、vector matching、有閾值的租戶都有 `tenant_metadata_info`（`step7_tenant_metadata`：缺了就失敗，那個租戶的 Kubernetes 告警不會響） |
 | `alertmanager` | 連線就緒、tenant routing、inhibit_rules、active alerts、silences |
 
+只有 `✗` 會讓結果失敗，`⚠` 不會，要自己逐項看。`prometheus` 的這幾項意思如下：
+
+| 檢查項 | 意思 |
+|---|---|
+| `step1_tenant_label` | `tenant-exporters` job 裡的租戶。沒有任何抓取對象，或有對象沒帶 `tenant` 標籤，就 `warn` |
+| `step3c_mysql_max_connections` | mysqld_exporter 有沒有送出 `max_connections`；沒有就 `warn`，連線使用率告警不會響 |
+| `step4_disk_recipe_prereq`、`step5_disk_iops_recipe_prereq` | 宣告了磁碟或磁碟讀寫告警的租戶，資料有沒有進來。沒人宣告是 `skip`；查不到宣告的租戶有 Pod 在跑、或只有部分租戶有資料是 `warn`；全部沒資料是 `fail` |
+| `step6_infra_tenant_label` | cAdvisor 或 kubelet 的序列被寫上 `tenant` 就 `warn` |
+
 **範例**
 
 ```bash

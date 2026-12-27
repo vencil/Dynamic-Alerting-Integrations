@@ -180,7 +180,7 @@ Re-run the three steps on every conf.d change; the new shards make the exporter 
 
 ### Step 1.4: Put a `tenant` Label on the Database Metrics
 
-Rule Packs join metrics to thresholds with `on(tenant)`, so the Redis exporter's scrape job must inject a `tenant` label through relabeling; see the [BYO Prometheus Integration Guide](../integration/byo-prometheus-integration.en.md) (option A: namespace as tenant). Without this step the Rule Pack alerts cannot fire.
+Rule Packs join metrics to thresholds with `on(tenant)`, so the Redis exporter's scrape job must inject a `tenant` label through relabeling; see step 1 of the [BYO Prometheus Integration Guide](../integration/byo-prometheus-integration.en.md). Without this step the Rule Pack alerts cannot fire.
 
 ⚠️ After the relabel, alerts from **legacy rules** written directly on these metrics also carry `tenant="redis-prod"`. This affects Phase 2 routing; see Step 2.2.
 

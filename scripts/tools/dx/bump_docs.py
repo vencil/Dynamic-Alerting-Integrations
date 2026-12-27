@@ -769,14 +769,6 @@ def _build_platform_rules():
     # Both docs still get their version bumped, via the front-matter glob
     # below (`version: v2.9.0` in their YAML header), so nothing lost cover.
 
-    # BYO guides version headers
-    rules.append({
-        "file": "docs/integration/byo-prometheus-integration.md",
-        "desc": "BYOP guide version",
-        "pattern": r"\*\*版本\*\*：v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?",
-        "replacement": lambda v: f"**版本**：v{v}",
-    })
-
     # Governance doc version headers
     rules.append({
         "file": "docs/custom-rule-governance.md",
@@ -787,14 +779,6 @@ def _build_platform_rules():
     rules.append({
         "file": "docs/custom-rule-governance.en.md",
         "desc": "governance doc (en) version header",
-        "pattern": r"\*\*Version\*\*: v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?",
-        "replacement": lambda v: f"**Version**: v{v}",
-    })
-
-    # English doc version headers (BYO guides)
-    rules.append({
-        "file": "docs/integration/byo-prometheus-integration.en.md",
-        "desc": "BYOP guide (en) version",
         "pattern": r"\*\*Version\*\*: v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?",
         "replacement": lambda v: f"**Version**: v{v}",
     })

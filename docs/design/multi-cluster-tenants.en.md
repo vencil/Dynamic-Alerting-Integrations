@@ -18,7 +18,7 @@ Section numbers match the items of ADR-401's Contract: where a code comment says
 
 ## 1. Where the cluster identity comes from
 
-How to set it (prometheus-operator included) is under "Cluster identity" in the [BYO Prometheus integration guide](../integration/byo-prometheus-integration.en.md#step-1-inject-the-tenant-label).
+For how to set it, see [Connect your own Prometheus](../integration/byo-prometheus-integration.en.md#before-you-start); with prometheus-operator, see [Prometheus Operator integration](../integration/prometheus-operator-integration.en.md).
 
 Prometheus attaches external labels to data as it leaves: alerts sent to Alertmanager, `/federate` and remote write all carry them. So wherever two clusters' series or alerts meet (a central Prometheus, Alertmanager) they are already told apart; a Prometheus that evaluates only its own cluster has no such label on its series, and the rules' groupings read as per tenant.
 
@@ -90,7 +90,7 @@ Three minutes later there is one alert: `TenantExporterAbsent{tenant="db-a", pac
 ## 7. Onboarding checks
 
 - `da-tools federation-check edge` reads the configuration of the actual Prometheus, and its `edge_cluster_identity` check fails when `external_labels.da_cluster` has no value.
-- `cluster_identity` in `da-tools byo-check prometheus` checks the same thing; its results and exit codes when the label is unset, the configuration cannot be read, or the target is a query layer (Thanos Querier, VictoriaMetrics) are in the [BYO Prometheus integration guide](../integration/byo-prometheus-integration.en.md#end-to-end-verification-checklist).
+- `cluster_identity` in `da-tools byo-check prometheus` checks the same thing; its results and exit codes when the label is unset, the configuration cannot be read, or the target is a query layer (Thanos Querier, VictoriaMetrics) are in the [CLI reference](../cli-reference.en.md#byo-check).
 - `da-tools onboard --scrape-config`, analysing an existing `prometheus.yml`, prints a WARN on stderr when there is no value; the three verdicts of `cluster_identity` are in the [CLI reference](../cli-reference.en.md#onboard).
 - This repository's own Prometheus configuration is checked for the same thing by `check_scrape_reachability.py` (`CLUSTER-IDENTITY`).
 
@@ -111,7 +111,7 @@ The per-cluster meaning of `Custom_*` alerts; the summary written for tenants is
 
 "A custom-recipe disk alert is configured but there is no matching data" (`CustomRecipeDiskInert`) is per (tenant, cluster), and "A version-specific threshold is configured but there is no version data" (`VersionAwareThresholdInert`) is per cluster; neither needs a declaration of clusters. When each fires, when it does not, and how to fix it:
 
-- `CustomRecipeDiskInert`: the [BYO Prometheus integration guide](../integration/byo-prometheus-integration.en.md#when-it-breaks-the-customrecipediskinert-alert). A cluster where the tenant has no running pods does not alert.
+- `CustomRecipeDiskInert`: [Disk and endpoint alerts](../integration/infrastructure-and-endpoint-alerts.en.md#when-you-receive-customrecipediskinert). A cluster where the tenant has no running pods does not alert.
 - `VersionAwareThresholdInert`: [version-aware thresholds](../scenarios/version-aware-thresholds.en.md#for-platform-operators-ksm-allowlist-remediation). It looks only at container CPU version thresholds; a tenant that set only memory version thresholds is outside this alert's scope.
 
 ### False and missed alerts

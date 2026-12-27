@@ -130,7 +130,7 @@ The platform's own alerts read these components' metrics. For each chart you ins
 
 ### Endpoint probes (optional)
 
-To probe tenants' URLs with blackbox_exporter, create one `Probe` per tenant. For the modules and thresholds, see [Endpoint probes in BYO Prometheus](byo-prometheus-integration.en.md#advanced-endpoint-probes-blackbox_exporter).
+To probe tenants' URLs with blackbox_exporter, create one `Probe` per tenant. For the modules and thresholds, see [Endpoint probes in BYO Prometheus](infrastructure-and-endpoint-alerts.en.md#endpoint-probes).
 
 ```yaml
 apiVersion: monitoring.coreos.com/v1

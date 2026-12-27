@@ -46,7 +46,7 @@ VictoriaMetrics 是真實客戶 timeline 的需求（v2.8.0 落地）。但 VM �
 |---|---|---|---|
 | **vmagent** | scrape source；client 自管 | ✅ 完整 | 跟原生 Prom 一樣，threshold-exporter `/metrics` endpoint 任何 scraper 都能讀 |
 | **vmsingle / vmcluster (vmstorage + vmselect + vminsert)** | metric storage backend；threshold-exporter remote_write 對象 | ✅ 完整 | 本平台**不替換**你的 VM；非侵入式整合（[`byo-prometheus-integration.md`](byo-prometheus-integration.md) §1 設計原則對 VM 同樣適用）|
-| **vmalert** | rule evaluator；可 load 我們的 Rule Pack | ✅ 完整 | 本平台 Rule Pack 純標準 PromQL，vmalert 直接 evaluate（[`byo-prometheus-integration.md` L358](byo-prometheus-integration.md)）。**⚠️ range 函數 cold-start 語義與 Prom 有偏差，見下方 §3.1。** |
+| **vmalert** | rule evaluator；可 load 我們的 Rule Pack | ✅ 完整 | 本平台 Rule Pack 純標準 PromQL，vmalert 直接 evaluate（[`byo-prometheus-integration.md`](byo-prometheus-integration.md)）。**⚠️ range 函數 cold-start 語義與 Prom 有偏差，見下方 §3.1。** |
 | **vmauth** | auth proxy；多 tenant 隔離前線 | ⚠️ 文件薄 | tenant-federation ADR（[issue #380](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/380)）會用到 vmauth 做 forced label injection；目前 federation 範圍以 platform-internal 為主 |
 | **MetricsQL extensions** | non-portable function 偵測 | ✅ 完整 | `da-parser` `vm_only_functions.yaml` allowlist + freshness CI gate（細節見 [`cli-reference.md`](../cli-reference.md) §MetricsQL-as-Superset PromRule parser） |
 
@@ -94,7 +94,7 @@ vmalert \
 - **`-remoteWrite.url` 必填**：缺它 vmalert 仍會 fire alert 到 AM，但 `ALERTS{}` / `ALERTS_FOR_STATE{}` 時序資料**不會寫回 VM Storage**。後果：(1) Grafana 畫不出告警狀態 panel；(2) 未來 `multi-system-migration-playbook.md` Phase 0 Tier B「對 Prom/VM 跑 ALERTS{} live snapshot」會抓不到資料、機制失效。
 - **不需要 da-parser**——da-parser 是 customer rule **入站**轉換，不是 outbound
 
-詳情：[`byo-prometheus-integration.md` §進階：與 Thanos / VictoriaMetrics 整合](byo-prometheus-integration.md)。
+詳情：[`byo-prometheus-integration.md`](byo-prometheus-integration.md)。
 
 ---
 
@@ -157,8 +157,8 @@ conf.d/ 樹（GitOps merge）
 
 | 主題 | 文件 |
 |---|---|
-| **設計理念**：non-invasive、Rule Pack 純 PromQL | [`byo-prometheus-integration.md` §1](byo-prometheus-integration.md) |
-| **vmalert load Rule Pack**：實作細節 | [`byo-prometheus-integration.md` §進階](byo-prometheus-integration.md) |
+| **設計理念**：non-invasive、Rule Pack 純 PromQL | [`byo-prometheus-integration.md`](byo-prometheus-integration.md) |
+| **vmalert load Rule Pack**：實作細節 | [`byo-prometheus-integration.md`](byo-prometheus-integration.md) |
 | **da-parser MetricsQL handling**：CLI + JSON spec | [`cli-reference.md` §MetricsQL-as-Superset](../cli-reference.md) |
 | **多系統遷移**（Prom→VM + rules + AM 同時）| [`multi-system-migration-playbook.md`](../scenarios/multi-system-migration-playbook.md) |
 | **Federation 設計**（platform-internal 多 cluster）| [`federation-integration.md`](federation-integration.md) |

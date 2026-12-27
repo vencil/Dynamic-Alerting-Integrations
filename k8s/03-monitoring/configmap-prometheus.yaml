@@ -349,7 +349,7 @@ data:
           # tests/lint/test_check_scrape_reachability.py.
           # ⚠ container_fs = cgroup blkio: NETWORK storage (NFS/EFS) bypasses blkio →
           # 0 series (byo_check container_fs step fails loud); per-CONTAINER, NOT
-          # per-PVC (cAdvisor #3588). See byo-prometheus-integration.md disk-IOPS §.
+          # per-PVC (cAdvisor #3588). See infrastructure-and-endpoint-alerts.md.
 
       # -------------------------------------------------------
       # Scenario C: kubelet volume-stats (per-PVC disk capacity) — #692 P0③
