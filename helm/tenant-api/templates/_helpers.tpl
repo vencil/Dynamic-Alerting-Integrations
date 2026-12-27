@@ -631,14 +631,14 @@ oauth2-proxy's "/" upstream. A constant: nothing else names it.
 {{/*
 The whole nginx configuration the portal container loads (`nginx -c`): it
 serves the image's static files and nothing else. ⛔ No proxy_pass or any
-other *_pass, no njs, no include but mime.types (ADR-305 §5, §9 item 3:
+other *_pass, no njs, no include but mime.types and the
+image's security headers (ADR-305 §5, §9 item 3:
 tests/helm/test_tenant_api_portal_container.py). The image's own
 /etc/nginx/nginx.conf and conf.d are never read. Runs as the pod's non-root
 uid on a read-only root filesystem: pid and temp paths under /tmp.
 
-⛔ The `portal-shared` blocks are generated from components/da-portal/nginx.conf
-(security-headers: from components/da-portal/security-headers.conf): edit them
-there, then
+⛔ The `portal-shared` blocks are generated from components/da-portal/nginx.conf:
+edit them there, then
 `REGEN_PORTAL_NGINX=1 python3 -m pytest tests/shared/test_portal_nginx_single_source.py -q`.
 */}}
 {{- define "tenant-api.portalNginxConfig" -}}
@@ -667,21 +667,11 @@ http {
         server_name _;
         root /usr/share/nginx/html;
 
-        # >>> portal-shared: security-headers
         # ── Security headers ──────────────────────────────────────
-        # Generated from components/da-portal/security-headers.conf (the image's own
-        # headers) with 'unsafe-inline' kept in script-src and style-src: this
-        # chart may run an image whose pages still carry inline script and style.
-        # Sent on every response. ⛔ No location may carry its own add_header:
-        # nginx then drops every server-level add_header for that response
-        # (tests/shared/test_portal_cache_policy.py reads them per URL).
-        add_header X-Frame-Options "DENY" always;
-        add_header X-Content-Type-Options "nosniff" always;
-        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
-        add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'" always;
-        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-        # <<< portal-shared: security-headers
+        # The image's own file (components/da-portal/security-headers.conf),
+        # included, not copied. An image without it (v2.9.0 and earlier) makes
+        # nginx refuse to start.
+        include /etc/nginx/da-portal/security-headers.conf;
 
         # /api/ is oauth2-proxy's other upstream and never reaches this
         # container; if it ever did, a 404 says so instead of the SPA page.

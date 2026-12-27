@@ -79,7 +79,7 @@ Turn on its Ingress to use it from a browser; the UI is already in the same pod.
 
 If you only need the offline tools, without login, install `helm install da-portal oci://ghcr.io/vencil/charts/da-portal --version 0.0.0-dev -n monitoring` instead.
 
-⚠️ v2.9.0 did not publish this chart. Until the next release, clone this repo, use `./helm/da-portal` instead, and set `image.tag` to `v2.9.0`. <!-- image-caveat: v2.9.0 -->
+⚠️ v2.9.0 did not publish this chart. Until the next release, clone this repo, use `./helm/da-portal` instead, [build the image yourself](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/README.md#自己-build), push it to a registry the cluster can pull from, and point `image.repository` and `image.tag` at it. The chart in the repo cannot run the v2.9.0 image: nginx refuses to start. <!-- image-caveat: v2.9.0 -->
 
 ## Common operations
 
