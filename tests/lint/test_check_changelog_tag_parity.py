@@ -40,6 +40,11 @@ def test_the_gate_reads_the_main_file_and_the_archive():
     assert ctp.CHANGELOGS == ("CHANGELOG.md", "CHANGELOG-archive.md")
 
 
+def test_a_date_version_needs_no_heading():
+    """Its changes are in the GitHub Release (ADR-504, ADR-505)."""
+    assert ctp.final_tags(["v2.9.1", "v2027.1.0"]) == {V("2.9.1")}
+
+
 def test_final_tags_drop_prereleases_and_line_tags():
     names = ["v2.0.0", "v2.0.0-preview.2", "v2.1.0", "tools/v2.1.0", "exporter/v1.0.0", " v2.2.0 "]
     assert ctp.final_tags(names) == {V("2.0.0"), V("2.1.0"), V("2.2.0")}

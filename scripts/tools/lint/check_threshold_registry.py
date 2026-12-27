@@ -118,12 +118,9 @@ def _state_filter_names() -> set[str]:
 
 
 #: Where a change to the built-in table is announced (#3832): the unreleased
-#: changelog fragments, and the released CHANGELOG they are assembled into.
+#: changelog fragments, and the CHANGELOG of the releases before them.
 CHANGELOG_FRAGMENTS_DIR = os.path.join(PROJECT_ROOT, "changelog.d")
 CHANGELOG_PATH = os.path.join(PROJECT_ROOT, "CHANGELOG.md")
-
-#: The marker a breaking changelog fragment carries (changelog.d/README.md).
-BREAKING_MARKER = "⚠️ breaking"
 
 
 def _changelog_tool():
@@ -147,10 +144,9 @@ def check_builtin_digest_announced(
     changes what every reader of conf.d serves with no diff in the
     deployer's repo, so it is BREAKING (#3832, decision 5). Announced means:
     a changelog fragment under *fragments_dir* (a directory named
-    ``changelog.d``, as the changelog tool lists it; not its README) carrying
-    BREAKING_MARKER names the table's digest, or the released CHANGELOG at
-    *changelog_path* names it (a fragment's text is assembled there at
-    release, the digest with it). The digest binds the announcement to the
+    ``changelog.d``, as the changelog tool lists it; not its README) with
+    ``breaking: true`` names the table's digest, or the released CHANGELOG at
+    *changelog_path* names it. The digest binds the announcement to the
     exact table: the next change moves it, and the fragment naming the old
     one no longer counts."""
     digest = registry_lib.builtin_layer_digest(doc)
@@ -160,9 +156,10 @@ def check_builtin_digest_announced(
         # (generate_changelog.fragment_paths: the directory's `*.md`, its
         # README excluded) — this module lists no directory of its own.
         from pathlib import Path
-        for path in _changelog_tool().fragment_paths(Path(fdir).parent):
+        tool = _changelog_tool()
+        for path in tool.fragment_paths(Path(fdir).parent):
             text = path.read_text(encoding="utf-8")
-            if digest in text and BREAKING_MARKER in text.lower():
+            if digest in text and tool.is_breaking(tool.parse_fragment(text)[0] or {}):
                 return None
     cpath = changelog_path or CHANGELOG_PATH
     if cpath and os.path.isfile(cpath):
@@ -170,8 +167,8 @@ def check_builtin_digest_announced(
             if digest in fh.read():
                 return None
     return (f"the built-in defaults table (digest {digest}) is announced nowhere: "
-            f"a change to it is breaking, so a changelog.d/ fragment marked "
-            f"`{BREAKING_MARKER}` must name the digest {digest} (the released "
+            f"a change to it is breaking, so a changelog.d/ fragment with "
+            f"`breaking: true` must name the digest {digest} (the released "
             "CHANGELOG.md naming it counts too)")
 
 
@@ -336,7 +333,7 @@ def run_check(
         errors.append(f"stale-surface: {msg}")
 
     # 3e. a change to the built-in table is breaking (#3832): its digest is
-    #     named by a `⚠️ breaking` changelog fragment or the released
+    #     named by a `breaking: true` changelog fragment or the released
     #     CHANGELOG.
     msg = check_builtin_digest_announced(
         doc, *(changelog_paths or (None, None)))
