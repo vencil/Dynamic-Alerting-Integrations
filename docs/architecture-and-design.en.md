@@ -92,7 +92,7 @@ graph LR
 | Defaults are inherited level by level | Platform, domain and region each write their own defaults; a tenant writes only its exceptions | [Inheritance and merge specification](design/conf-d-inheritance.en.md) |
 | Every threshold has three states | Custom, default or off, each a one-line change | [Three ways to write a value](design/config-driven.en.md#three-ways-to-write-a-value) |
 | Thresholds can follow a schedule | Relax them during nightly batches, for example | [Thresholds by time of day](design/thresholds.en.md#by-time-of-day) |
-| Silent and maintenance modes | Fewer notifications during planned work, while serious failures still notify; an optional expiry ends it | [Silence or maintenance](design/tenant-reserved-keys.en.md#silence-or-maintenance) |
+| Silent and maintenance modes | Fewer notifications during planned work, while serious failures still notify; an optional expiry ends the mode | [Silence or maintenance](design/tenant-reserved-keys.en.md#silence-or-maintenance) |
 | Critical alerts suppress warnings | One problem sends only its most severe notification; both alerts stay on record | [ADR-103](adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.en.md) |
 | Receivers are configuration too | Tenants decide where notifications go; the platform can require an extra copy | [Notification routing](integration/notification-routing.en.md) |
 | Custom alerts come from recipes | Tenants pick a recipe and fill in parameters, no PromQL | [Custom alert specification](design/custom-alerts.en.md) |
