@@ -185,3 +185,17 @@ def test_the_copy_keeps_the_source_mtime(tmp_path):
     bridge.on_pre_build(config)
     assert (tmp_path / "docs" / "rule-packs" / "README.md").stat().st_mtime_ns == \
         src.stat().st_mtime_ns
+
+
+def test_repo_links_into_docs_become_site_links(tmp_path):
+    """The source's links work on GitHub (`../docs/X.md`); served from
+    docs/rule-packs/ the same page needs `../X.md`. Sibling links and prose
+    that merely names the path stay as they are."""
+    bridge = _bridge()
+    config = _tree(tmp_path)
+    src = tmp_path / "rule-packs" / "README.md"
+    src.write_text("[h](../docs/index.md#a) [s](./ALERT-REFERENCE.md) `../docs/x`\n",
+                   encoding="utf-8")
+    bridge.on_pre_build(config)
+    got = (tmp_path / "docs" / "rule-packs" / "README.md").read_text(encoding="utf-8")
+    assert got == "[h](../index.md#a) [s](./ALERT-REFERENCE.md) `../docs/x`\n"

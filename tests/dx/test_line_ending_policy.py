@@ -387,12 +387,6 @@ class TestSyncCountsEmitsLF:
     """
 
     def _build_fixture_repo(self, root: Path) -> Path:
-        # _count_python_tools() 需要真的看到 *.py 才會 > 0 並產生規則
-        dx_dir = root / "scripts" / "tools" / "dx"
-        dx_dir.mkdir(parents=True)
-        for name in ("alpha.py", "beta.py", "gamma.py"):
-            (dx_dir / name).write_text("# stub\n", encoding="utf-8", newline="\n")
-
         # 重現 owner 回報的那條規則：pre-commit hook breakdown
         (root / ".pre-commit-config.yaml").write_text(
             "repos:\n"

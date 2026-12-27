@@ -91,7 +91,7 @@ def _unlisted_tool_subdirs(tools_dir: Path, listed) -> list:
     """Subdirectories that hold tools but are not in the counted scope.
 
     A directory carrying an `__init__.py` is a package — library code the
-    "N 個 Python 工具" count has never included — so it is not reported.
+    tool scan has never included — so it is not reported.
     """
     out = []
     for sub in sorted(p for p in tools_dir.iterdir() if p.is_dir()):
@@ -1326,10 +1326,10 @@ class TestFixDoesNotTurnTheGateOff:
         the reason the exit code is not derived from check ids. Without this
         control the change could simply have made `--ci --fix` always fail.
         """
-        repaired = [mod.Issue("tool-count", "error", "README.md", 0,
+        repaired = [mod.Issue("bilingual-count", "error", "README.md", 0,
                               "count drift that --fix repairs")]
         monkeypatch.setattr(mod, "_auto_fix", lambda *a, **k: list(repaired))
-        monkeypatch.setattr(mod, "check_tool_count_in_docs",
+        monkeypatch.setattr(mod, "check_bilingual_badge",
                             lambda *a, **k: list(repaired))
         monkeypatch.setattr(mod, "check_e2e_and_jsx_versions",
                             lambda *a, **k: [])
@@ -1346,7 +1346,7 @@ class TestFixDoesNotTurnTheGateOff:
         # other unrepaired error — blind review demonstrated that by adding
         # one ordinary doc and turning this control red for an unrelated
         # reason.
-        assert "tool-count" not in out.split("still standing")[-1], (
+        assert "bilingual-count" not in out.split("still standing")[-1], (
             "a repaired issue must not be listed as still standing:\n%s" % out)
 
     def test_auto_fix_reports_only_what_it_really_repaired(
@@ -1399,82 +1399,6 @@ class TestFixDoesNotTurnTheGateOff:
         assert "bilingual-96%20pairs" in text, (
             "the first repair was reverted by the second:\n%s" % text)
         assert "rule%20packs-16-" in text, text
-
-    def test_the_repair_and_the_check_count_tools_the_same_way(self):
-        """⛔ One implementation of "how many Python tools", and the right one.
-
-        Measured before this change: the check scanned root + ops/dx/lint
-        (220) while the repair scanned the root only (1), so `--fix` wrote
-        "1 個 Python 工具" into README.md and printed that it had fixed it.
-        `tool-count` is a warning, so nothing went red afterwards.
-
-        ⚠️ The first repair unified both halves on the checker's number,
-        which is itself wrong — see `_count_python_tools`. `n > 100` was
-        the original assertion here and it could not tell the candidates
-        apart: every one of them passes it. This compares against the
-        scope the counted sentence states instead, re-derived here rather
-        than read back from the module under test.
-        """
-        n = mod._count_python_tools()
-        tools_dir = mod.REPO_ROOT / "scripts" / "tools"
-
-        def _keep(f):
-            return not f.name.startswith(_toolcount.HELPER_PREFIX)
-
-        documented = sum(1 for s in ("ops", "dx", "lint")
-                         for f in (tools_dir / s).glob("*.py") if _keep(f))
-        root_only = sum(1 for f in tools_dir.glob("*.py") if _keep(f))
-        deep = sum(1 for f in tools_dir.rglob("*.py")
-                   if "__pycache__" not in f.parts and _keep(f))
-
-        assert n == documented, (
-            "the counter no longer matches ``scripts/tools/{ops,dx,lint}``, "
-            "the scope the counted sentence states: %d vs %d" % (n, documented))
-        # Must-fire controls: without these the equality above would also
-        # hold for a tree where the root and the nested packages are empty,
-        # and the assertion would prove nothing.
-        assert root_only, (
-            "no countable .py at scripts/tools/ root, so 'the root is "
-            "excluded' is vacuous here — re-derive this test")
-        assert deep > documented, (
-            "no countable .py below the three subdirectories, so 'rglob "
-            "would over-count' is vacuous here — re-derive this test")
-
-        issues = mod.check_tool_count_in_docs()
-        for i in issues:
-            assert "actual is %d" % n in i.message, (
-                "check and repair disagree about the count: %s" % i.message)
-
-    def test_the_checker_and_the_writer_agree_about_the_count(self):
-        """⛔ The number is produced by one module and checked by another.
-
-        `bump_docs._count_python_tools` writes it into README.md and
-        README.en.md; this module checks it. When they disagree the gate
-        emits a warning that neither `--fix` nor `bump_docs --sync-counts`
-        can settle — they rewrite the same line to different values.
-
-        ⚠️ Since #1511 both sides call `_lib_toolcount.count_scope`, so on
-        the repo's own tree this can only fail if someone reintroduces a
-        private scanner. It stays because that is exactly the regression
-        worth catching; the predicate itself is exercised against a
-        synthetic tree in tests/shared/test_lib_toolcount.py.
-
-        ⛔ `generate_tool_map.gather_tools` is deliberately NOT compared
-        here. It scans a wider scope — the same three subdirectories plus
-        the repo root, which `check_tool_map_coverage` requires it to list
-        — and has never produced this number. The ticket's own table said
-        it did; it never has.
-        """
-        spec = importlib.util.spec_from_file_location(
-            "bump_docs_for_count_check",
-            REPO_ROOT / "scripts" / "tools" / "dx" / "bump_docs.py")
-        bump = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(bump)
-        writer_total = bump._count_python_tools()[0]
-        assert mod._count_python_tools() == writer_total, (
-            "the gate checks %d but bump_docs writes %d, so the warning it "
-            "raises cannot be repaired by either tool"
-            % (mod._count_python_tools(), writer_total))
 
     def test_a_new_tool_subdirectory_cannot_be_dropped_in_silence(self):
         """⛔ The tuple is the documented scope, so drift must be loud.
@@ -1766,304 +1690,6 @@ class TestTheHookFiresOnEverythingTheGateReads:
         assert pattern.search("components/da-tools/app/VERSION")
         assert pattern.search("mkdocs.yml")
         assert pattern.search("tests/e2e/package.json")
-
-
-class TestToolCountReadsBothLanguages:
-    """#1540 — the English half had a writer and no reader.
-
-    `TOOL_COUNT_PATTERNS` demanded a particular word right after the noun
-    (`tools(` / `tools in`) while `README.en.md` says "tools **under**". Both
-    patterns therefore scored 0 hits across all three TOOL_COUNT_CHECK_FILES,
-    measured on `5b7f6c35`, while `bump_docs`' `readme-en-python-tools` rule
-    kept writing the number. Rewriting it to 999 gave 0 findings.
-
-    ⚠️ Not rc=0 — `tool-count` is a warning, so the exit code was never the
-    signal here. An earlier revision of this docstring cited it as if it were.
-    """
-
-    @staticmethod
-    def _tree(tmp_path, monkeypatch, tools=3, docs=()):
-        """A repo with *tools* countable tools and the given doc bodies."""
-        for i in range(tools):
-            d = tmp_path / "scripts" / "tools" / "ops"
-            d.mkdir(parents=True, exist_ok=True)
-            _write(d / f"t{i}.py", "")
-        names = []
-        for name, body in docs:
-            _write(tmp_path / name, body)
-            names.append(tmp_path / name)
-        monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
-        monkeypatch.setattr(mod, "TOOL_COUNT_CHECK_FILES", names)
-        return names
-
-    # The declared scope, spelled exactly as the shipped sentences spell it.
-    SCOPE = "`scripts/tools/{ops,dx,lint}`"
-
-    def test_the_english_sentence_is_read_at_all(self, tmp_path, monkeypatch):
-        """⛔ Must-fire on the defect, in the exact shipped phrasing."""
-        self._tree(tmp_path, monkeypatch, tools=3, docs=[
-            ("README.en.md",
-             f"| Shell entrypoints + 999 Python tools under {self.SCOPE} |\n")])
-        found = mod.check_tool_count_in_docs()
-        assert [i.check for i in found] == ["tool-count"], (
-            "the English count sentence is still unread: %s" % found)
-        assert "999" in found[0].message and "3" in found[0].message
-
-    def test_any_preposition_at_all(self, tmp_path, monkeypatch):
-        """⛔ The property is preposition-INDEPENDENCE, not a longer list.
-
-        One of these words is deliberately absurd. A repair that merely added
-        `under` to the two existing spellings would pass the shipped phrasing
-        and fail here — which is the whole point of including a preposition
-        nobody would ever enumerate.
-        """
-        for prep in ("under", "in", "(", "across", "beneath", "zzqx"):
-            body = f"+ 999 Python tools {prep} {self.SCOPE}\n"
-            names = self._tree(tmp_path, monkeypatch, tools=3,
-                               docs=[("README.en.md", body)])
-            # ⛔ `_read_cached` keys `_CONTENT_CACHE` by Path and never
-            # invalidates on write, and every iteration writes the SAME
-            # path. Without this, iterations 2-6 read the body written by
-            # iteration 1 and only `under` is ever exercised -- measured:
-            # a predicate narrowed back to enumerating `under` left this
-            # test green.
-            mod._CONTENT_CACHE.clear()
-            assert mod.check_tool_count_in_docs(), (
-                "not caught with preposition %r — the check is enumerating "
-                "spellings again: %s" % (prep, body))
-            for p in names:
-                p.unlink()
-
-    def test_the_chinese_half_still_works(self, tmp_path, monkeypatch):
-        """⚠️ Control: the language that already worked must keep working."""
-        self._tree(tmp_path, monkeypatch, tools=3, docs=[
-            ("README.md", f"{self.SCOPE} 下 999 個 Python 工具\n")])
-        assert [i.check for i in mod.check_tool_count_in_docs()] == ["tool-count"]
-
-    def test_a_correct_count_is_not_flagged_in_either_language(
-            self, tmp_path, monkeypatch):
-        """⚠️ Must-not-fire control against a check that just always fires."""
-        self._tree(tmp_path, monkeypatch, tools=3, docs=[
-            ("README.md", f"{self.SCOPE} 下 3 個 Python 工具\n"),
-            ("README.en.md", f"+ 3 Python tools under {self.SCOPE}\n")])
-        assert mod.check_tool_count_in_docs() == []
-
-    @pytest.mark.parametrize("lang,body", [
-        ("en", "The try-local/ showcase bundle ships 2 Python tools of its own.\n"),
-        ("zh", "try-local 另外附 2 個 Python 工具。\n"),
-    ])
-    def test_a_count_about_another_scope_is_none_of_its_business(
-            self, tmp_path, monkeypatch, lang, body):
-        """⛔ Must-not-fire: a true sentence about a DIFFERENT scope.
-
-        Blind review measured what happens without the scope anchor: this
-        exact sentence produced `found 2, actual is 221`, `--fix` rewrote it
-        to `ships 221 Python tools of its own`, and the run finished with
-        `✅ All version references and counts are consistent.` A repair that
-        turns a true sentence false, reporting success.
-
-        ⚠️ Both languages, because the Chinese half had the same hazard on
-        `origin/main` — the anchor is what closes it, not the English repair.
-        """
-        name = "README.en.md" if lang == "en" else "README.md"
-        good = (f"+ 3 Python tools under {self.SCOPE}\n" if lang == "en"
-                else f"{self.SCOPE} 下 3 個 Python 工具\n")
-        names = self._tree(tmp_path, monkeypatch, tools=3,
-                           docs=[(name, good + body)])
-        assert mod.check_tool_count_in_docs() == [], (
-            "a sentence that never names the counted scope was read as this "
-            "count")
-        mod._auto_fix([mod.Issue("tool-count", "warn", name, 1, "x")],
-                      96, {"pack_count": 16, "alert": 161})
-        assert body.strip() in names[0].read_text(encoding="utf-8"), (
-            "the repair rewrote a sentence about another scope")
-
-    def test_two_counts_on_the_anchored_line_is_refused_not_guessed(
-            self, tmp_path, monkeypatch):
-        """⛔ The anchor narrowed file→line; it does NOT narrow within a line.
-
-        Measured on the shipped `README.en.md` before this: adding a TRUE
-        clause to the counted row —
-
-            + 221 Python tools under `<scope>`, incl. 105 Python tools in lint/
-
-        — got `found 105, actual is 221` reported and then rewritten to 221 by
-        `--fix`, which finished with "✅ All version references and counts are
-        consistent." The clause was true; the tool made it false and called
-        that success. Nothing on the line says which count the scope governs,
-        so the check refuses to judge and the repair refuses to touch it.
-        """
-        body = (f"+ 999 Python tools under {self.SCOPE}, "
-                f"incl. 105 Python tools in lint/\n")
-        names = self._tree(tmp_path, monkeypatch, tools=3,
-                           docs=[("README.en.md", body)])
-        found = mod.check_tool_count_in_docs()
-        assert len(found) == 1, ("expected exactly one ambiguity finding, got "
-                                 "%s" % [i.message for i in found])
-        assert "line states 2 counts" in found[0].message, found[0].message
-        assert "999" in found[0].message and "105" in found[0].message
-
-        mod._auto_fix(found, 96, {"pack_count": 16, "alert": 161})
-        assert names[0].read_text(encoding="utf-8") == body, (
-            "the repair rewrote a line the check refused to judge:\n%s"
-            % names[0].read_text(encoding="utf-8"))
-
-    def test_the_repair_refuses_even_when_handed_an_ambiguous_line(
-            self, tmp_path, monkeypatch):
-        """⚠️ The repair re-derives; it does not trust the issue it is given.
-
-        A stale or hand-made `Issue` pointing at an ambiguous line must not be
-        a way in — the two halves used to ask the question differently, which
-        is the whole defect above.
-        """
-        body = (f"+ 999 Python tools under {self.SCOPE}, "
-                f"incl. 105 Python tools in lint/\n")
-        names = self._tree(tmp_path, monkeypatch, tools=3,
-                           docs=[("README.en.md", body)])
-        issue = mod.Issue("tool-count", "warn", "README.en.md", 1,
-                          "Python tool count (en): found 999, actual is 3")
-        assert mod._auto_fix([issue], 96, {"pack_count": 16, "alert": 161}) == []
-        assert names[0].read_text(encoding="utf-8") == body
-
-    def test_a_single_count_on_the_anchored_line_still_repairs(
-            self, tmp_path, monkeypatch):
-        """⚠️ Paired control: fail-closed must not become fail-always.
-
-        Without this, refusing every anchored line would satisfy the two
-        assertions above and silently retire the whole check.
-        """
-        names = self._tree(tmp_path, monkeypatch, tools=3, docs=[
-            ("README.en.md", f"+ 999 Python tools under {self.SCOPE}\n")])
-        found = mod.check_tool_count_in_docs()
-        assert [i.check for i in found] == ["tool-count"], found
-        assert "line states" not in found[0].message, found[0].message
-        assert mod._auto_fix(found, 96, {"pack_count": 16, "alert": 161}) == found
-        assert "3 Python tools under" in names[0].read_text(encoding="utf-8")
-
-    def test_the_repair_cannot_reach_past_the_line_it_was_given(
-            self, tmp_path, monkeypatch):
-        """⛔ Whole-file `re.sub` + `\\s*` matching a newline = invisible lies.
-
-        Measured before the repair was keyed to the finding: a wrapped
-        sentence (`removed 40\\nPython tools that had no callers`) was
-        rewritten to `removed 221\\n…` while the per-line checker never
-        reported it — before or after. The falsehood lands under a green
-        light and no future run can find it.
-        """
-        wrapped = "During the v2.6 cleanup we removed 40\nPython tools.\n"
-        names = self._tree(tmp_path, monkeypatch, tools=3, docs=[
-            ("README.en.md",
-             f"+ 999 Python tools under {self.SCOPE}\n" + wrapped)])
-        found = mod.check_tool_count_in_docs()
-        assert len(found) == 1 and found[0].line == 1, found
-        mod._auto_fix(found, 96, {"pack_count": 16, "alert": 161})
-        text = names[0].read_text(encoding="utf-8")
-        assert f"+ 3 Python tools under {self.SCOPE}" in text, text
-        assert "removed 40\nPython tools." in text, (
-            "the repair reached a wrapped occurrence the checker cannot see")
-
-    def test_the_repair_reaches_the_english_half_too(self, tmp_path,
-                                                     monkeypatch):
-        """⛔ A reader without a writer is a finding that can never be cleared.
-
-        `AUTO_FIX_PATTERNS["tool-count"]` was Chinese-only, so once the
-        English number became visible it would have been reported every run
-        and repaired never — the shape #1504 named: checker and repair
-        disagreeing produces a warning no tool can satisfy.
-        """
-        names = self._tree(tmp_path, monkeypatch, tools=3, docs=[
-            ("README.en.md", f"+ 999 Python tools under {self.SCOPE}\n")])
-        issue = mod.Issue("tool-count", "warn", "README.en.md", 1, "x")
-        assert mod._auto_fix([issue], 96, {"pack_count": 16, "alert": 161}) == [issue]
-        assert "3 Python tools under" in names[0].read_text(encoding="utf-8")
-        assert mod.check_tool_count_in_docs() == [], (
-            "repaired, yet the checker still reports it")
-
-    def test_checker_and_repair_agree_on_case(self, tmp_path, monkeypatch):
-        """⛔ The checker matches case-insensitively; the repair must too.
-
-        Mutation target: dropping `flags=re.IGNORECASE` from the repair. The
-        checker would still report `python tools`, the repair would decline to
-        touch it, and the finding would stand forever.
-        """
-        names = self._tree(tmp_path, monkeypatch, tools=3, docs=[
-            ("README.en.md", f"+ 999 python tools under {self.SCOPE}\n")])
-        assert mod.check_tool_count_in_docs(), "checker missed the lowercase form"
-        mod._auto_fix([mod.Issue("tool-count", "warn", "README.en.md", 1, "x")],
-                      96, {"pack_count": 16, "alert": 161})
-        assert "3 python tools under" in names[0].read_text(encoding="utf-8"), (
-            "the repair is stricter than its checker — an unclearable warning")
-
-    def test_both_readers_are_alive_on_the_shipped_files(self):
-        """⛔ The one assertion here that touches the files this is about.
-
-        #1540's defect was that the English pattern scored ZERO hits on the
-        SHIPPED files while looking perfectly reasonable. Every other test in
-        this class that calls this checker goes through `_tree`, which
-        monkeypatches BOTH `REPO_ROOT` and `TOOL_COUNT_CHECK_FILES`, so none
-        of them can see that failure return
-        (⚠️ an earlier revision said "every other test in this class", which
-        is not true: `test_the_sibling_doc_file_count_repair_is_line_scoped_too`
-        and `test_the_checker_is_looser_than_the_writer_on_purpose` build no
-        tree — measured, neither of them calls `check_tool_count_in_docs` at
-        all, so they are not exceptions to the blindness, they are outside it)
-        — measured: setting that list to `[]` leaves the whole module green
-        while the checker reads nothing at all (measured on `ed43e772`,
-        where the run was 107 passed), and the same mutation is killed by
-        this test. ⚠️ Do not re-quote a module test count here: an earlier
-        revision said "116 tests today" when the module collected 99. The
-        claim that carries weight is the SHAPE — the mutation survives
-        everywhere else and dies here — not the tally.
-
-        ⚠️ Deliberately asserts that each pattern READS something, not what
-        the number is. A drifted count is already `bump_docs
-        --sync-counts --check`'s red and this check's warning; a dead reader
-        is silent everywhere, and that is what this is for.
-        """
-        alive = {}
-        for fpath in mod.TOOL_COUNT_CHECK_FILES:
-            if not fpath.exists():
-                continue
-            for line in fpath.read_text(encoding="utf-8").splitlines():
-                if mod.TOOL_COUNT_SCOPE_ANCHOR not in line:
-                    continue
-                for pat, desc in mod.TOOL_COUNT_PATTERNS:
-                    if re.search(pat, line, re.IGNORECASE):
-                        alive.setdefault(desc, set()).add(fpath.name)
-        assert set(alive) == {d for _, d in mod.TOOL_COUNT_PATTERNS}, (
-            "a tool-count pattern reads nothing in any shipped file — that is "
-            "the #1540 failure itself, and it is silent everywhere else.\n"
-            "⚠️ Check TOOL_COUNT_SCOPE_ANCHOR before the patterns: if the "
-            "sentence no longer names the scope verbatim, no pattern change "
-            "makes this green, and widening this to `assert alive` would drop "
-            "one language for good.\n"
-            "alive: %s" % {k: sorted(v) for k, v in alive.items()})
-
-    def test_the_checker_is_looser_than_the_writer_on_purpose(self):
-        """⚠️ Pins an asymmetry blind review flagged, as intentional.
-
-        The checker tolerates any preposition; `bump_docs`' writer rule pins
-        `Python tools under` verbatim. Measured: changing `under` to `across`
-        in README.en.md leaves `validate_docs_versions --ci` silent (the
-        number is still right) and turns `bump_docs --sync-counts --check`
-        rc=1 with a DEAD diagnosis naming the pattern to fix.
-
-        That is the correct split — a rewrite rule has to know exactly what to
-        replace, a checker has to see every phrasing — and it is pinned here
-        so nobody "fixes" the asymmetry by narrowing the checker back down.
-        ⚠️ It also means a rephrasing is caught only by the writer's gate,
-        which is CI-only (`validate.yaml`'s `version-check`), not local.
-        """
-        import bump_docs  # noqa: E402  (path via conftest)
-        rule = {r["id"]: r for r in bump_docs._build_count_rules()}[
-            "readme-en-python-tools"]
-        assert "Python tools under" in rule["pattern"], (
-            "the writer rule no longer pins the preposition; if that is "
-            "deliberate, this test and its rationale need rewriting: %s"
-            % rule["pattern"])
-        assert not any("under" in pat for pat, _ in mod.TOOL_COUNT_PATTERNS), (
-            "the checker has grown a preposition requirement — that is the "
-            "#1540 defect returning: %s" % mod.TOOL_COUNT_PATTERNS)
 
 
 class TestFixDoesNotSwitchOffJson:
@@ -2575,7 +2201,6 @@ class TestEveryCheckStillReadsSomething:
     NEVER = "0.0.0-never"
 
     def _sentinel_calls(self, monkeypatch):
-        monkeypatch.setattr(mod, "_count_python_tools", lambda *a, **k: -1)
         versions = {key: self.NEVER for _, key in mod.MKDOCS_EXTRA_CHECKS}
         return {
             "check_da_tools_version": lambda: mod.check_da_tools_version(self.NEVER),
@@ -2586,7 +2211,6 @@ class TestEveryCheckStillReadsSomething:
             "check_rule_pack_counts":
                 lambda: mod.check_rule_pack_counts({"pack_count": -1, "alert": -1}),
             "check_bilingual_badge": lambda: mod.check_bilingual_badge(-1),
-            "check_tool_count_in_docs": mod.check_tool_count_in_docs,
             "check_mkdocs_extra_versions":
                 lambda: mod.check_mkdocs_extra_versions(versions),
             "check_e2e_and_jsx_versions":
