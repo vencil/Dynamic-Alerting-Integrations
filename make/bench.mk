@@ -25,6 +25,10 @@ bench-rule-scale: $(DA_READ_PREREQ) ## 實測規則評估成本隨租戶數的�
 	@$(DA_READ_ENV) python3 scripts/ops/bench_rule_scale.py record \
 		--prometheus "$${PROMETHEUS_BINARY:-prometheus}" --exporter .build/threshold-exporter $(ARGS)
 
+.PHONY: bench-latency-docs
+bench-latency-docs: ## 由已記錄的 CI 結果重生 docs/benchmarks 的載入與端到端表格；換數字用 ARGS="record --nightly … --e2e …"（見 benchmark-playbook）
+	@python3 scripts/ops/bench_latency.py $(or $(ARGS),render)
+
 .PHONY: go-bench
 go-bench: ## Go micro-benchmark (-count=5, 含 1000T incremental reload，需 ~3min)
 	cd components/threshold-exporter/app && go test -bench=. -benchmem -count=5 -run="^$$" -timeout=15m ./...
