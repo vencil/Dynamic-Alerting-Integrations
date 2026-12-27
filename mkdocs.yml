@@ -384,8 +384,6 @@ nav:
       - 租戶指標聯邦規格: design/tenant-metrics-federation.md
       - 多叢集同租戶規格: design/multi-cluster-tenants.md
       - conf.d 繼承與合併規格: design/conf-d-inheritance.md
-      - Runtime Canary 設計: design/runtime-canary.md
-      - Recipe 預覽設計: design/recipe-would-fire-preview.md
       - 未來擴展路線: design/roadmap-future.md
     - 架構決策 (ADR):
       - 總覽: adr/README.md

@@ -148,7 +148,7 @@ recipe 的狀態決定租戶能不能繼續用：
 
 ### 9. Recipe 規則只有一份：Go 實作與 recipe 契約檔
 
-tenant-api 的寫入檢查、exporter 送出閾值、CI 編譯規則、recipe-preview（以近期資料試算一條 recipe 會不會觸發的服務），判斷「合不合法、算哪個 shape、產生什麼 PromQL」都用同一份 Go 程式（`components/threshold-exporter/app/pkg/config/`），不靠多份實作加比對測試：比對只能抽樣，抽不到的地方會各自演變。portal 的表單在瀏覽器裡只做即時提示，合不合法以 tenant-api 為準。
+tenant-api 的寫入檢查、exporter 送出閾值、CI 編譯規則、recipe-preview（用一個測試值試算 recipe 會不會觸發的服務），判斷「合不合法、算哪個 shape、產生什麼 PromQL」都用同一份 Go 程式（`components/threshold-exporter/app/pkg/config/`），不靠多份實作加比對測試：比對只能抽樣，抽不到的地方會各自演變。portal 的表單在瀏覽器裡只做即時提示，合不合法以 tenant-api 為準。
 
 規則裡的**資料**（各 recipe 的欄位、列舉、預設值、格式、值域、生命週期狀態、每租戶上限、參數說明）寫在同一個目錄的 recipe 契約檔 `recipe_contract.json`，編譯時嵌進執行檔。其他地方的副本都由它產生，比對到差異就紅，清單見[自訂告警規格 §9](../design/custom-alerts.md#9-recipe-契約檔的產生物)。
 
@@ -171,7 +171,7 @@ SLO（服務水準目標）burn rate 是錯誤預算的消耗速度：1 代表�
 - **`objective` 取代 `threshold`**：exporter 算好閾值才送出，所以改 objective 不會產生新規則。
 - **`min_events` 是低流量防護**：少量請求裡錯一兩個不該叫醒人。它在 shape 裡，改它會多一組規則。
 - **建議用 profile 共用**：租戶要不同的 objective 就得寫自己的清單，花掉 2 個名額，並整份取代 profile 的清單。
-- **基礎設施整體故障**：告警帶 `slo_burn: "true"`，可以當 inhibit 的目標。這時該不該靜音是組織決策，平台只提供範本（[recipe 說明](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/README.md#slo_burn_rate-要知道的事)），不預設啟用。
+- **基礎設施整體故障**：告警帶 `slo_burn: "true"`，可以當 inhibit 的目標。這時該不該靜音是組織決策，平台只提供範本（見規格 §11），不預設啟用。
 
 宣告範例、兩檔的窗口與閾值、參數見[自訂告警規格 §11](../design/custom-alerts.md#11-slo-burn-rate-recipe)。
 
@@ -205,5 +205,5 @@ SLO（服務水準目標）burn rate 是錯誤預算的消耗速度：1 代表�
 - [自訂告警規格](../design/custom-alerts.md) — 宣告、驗證、各 recipe 的參數與門檻、產生物與實作位置
 - [ADR-100](100-gauge-ratio-recipe.md)、[ADR-101](101-change-recipe.md) — `gauge_ratio` 與 `change` recipe 的決策
 - [ADR-204](204-config-diff-compares-rendered-output.md) — conf.d 變更的影響
-- [Recipe 預覽設計](../design/recipe-would-fire-preview.md) — recipe-preview 服務
+- [試算一條告警會不會觸發](../design/custom-alerts.md#試算會不會觸發) — recipe-preview 答什麼、不答什麼
 - [#741](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/741) — 自訂告警；[#692](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/692) — 磁碟告警；[#1092](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1092) — SLO burn-rate

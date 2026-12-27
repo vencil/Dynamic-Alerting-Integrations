@@ -6,7 +6,7 @@ fire?" by going through the SAME authoritative engine the platform uses —
 the exporter's judgment and rules (da-guard served-values and
 compile-custom-alerts, over a one-tenant conf.d holding the recipe) +
 `promtool` — never re-implementing eval or the recipe rules (the
-two-eval-homes rule; see docs/design/recipe-would-fire-preview.md).
+two-eval-homes rule; see components/recipe-preview/README.md).
 
 MVP scope: `threshold` (ops >, >=, <, <=, ==; a flat constant series at the
 scenario value) and `absence` (the metric is simply NOT emitted → it is absent
@@ -19,13 +19,13 @@ absent series can't stand in for them:
     guaranteed to match an arbitrary regex, so a preview could silently report
     a false "inactive". Refusing is honest; lying is not.
 
-Eval mechanism (§5.2): `promtool test rules` is an ASSERT tool, so the same
+Eval mechanism: `promtool test rules` is an ASSERT tool, so the same
 synthetic input is written as two groups asserting OPPOSITE answers (`fires`:
 the alert fires; `quiet`: it does not, and the pack loaded) and the verdict is
 which one held, read from the JUnit report — see `_FIRES` / `_VERDICT` (#3611).
 A compile error must NOT be mislabeled as firing, so we gate with the
 exporter's verdict on the recipe + `promtool check rules` BEFORE the test
-(§5.2 layering).
+(layered gating).
 """
 import json
 import math
@@ -51,7 +51,7 @@ import _lib_engine as engine  # noqa: E402  (#3611: a promtool run counts only o
 # is presence-based — fires where a DECLARING tenant's metric had no sample over
 # the window — so a "don't emit the metric" series reproduces it exactly. The
 # remaining (rate/ratio/forecast/p99_latency) stay deferred (need a populated
-# lookback). Per-type gating (§7): an unsupported type returns supported:false
+# lookback). Per-type gating: an unsupported type returns supported:false
 # WITHOUT a compile, so it is never mislabeled firing/error.
 # Per-type branches (here + build_preview_test + the validation gates + reason
 # rendering) are deliberately NOT a registry abstraction — revisit only when a

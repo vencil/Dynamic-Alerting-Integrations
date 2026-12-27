@@ -117,8 +117,8 @@ graph LR
 | 有哪些規則包、各有幾條規則 | [規則包設計](design/rule-packs.md) |
 | 哪些故障會響、哪些還不會 | [告警涵蓋範圍](design/alert-coverage.md) |
 | 每種自訂告警範本的條件與參數 | [自訂告警規格](design/custom-alerts.md) |
-| 填完自訂告警，怎麼當場試算會不會響 | [Recipe 預覽設計](design/recipe-would-fire-preview.md) |
-| 怎麼確認自訂告警的編譯流程還活著（尚未常駐部署） | [Runtime Canary 設計](design/runtime-canary.md) |
+| 填完自訂告警，怎麼當場試算會不會響 | [自訂告警規格的試算一節](design/custom-alerts.md#試算會不會觸發) |
+| 怎麼確認自訂告警的編譯流程還活著（尚未常駐部署） | [ADR-106 的 runtime canary 一節](adr/106-alerting-plane-self-liveness.md#runtime-canary-怎麼做) |
 | 閾值該怎麼訂 | [告警設計入門](alerting-design-fundamentals.md)、[SLO 與錯誤預算](alerting-slo-error-budget.md)、[告警動作與冪等](alerting-best-practices.md) |
 | **多叢集與多租戶** | |
 | 同一個租戶跑在多個叢集 | [多叢集同租戶規格](design/multi-cluster-tenants.md) |

@@ -142,7 +142,7 @@ How to follow a retirement is in [§8 of the custom alert specification](../desi
 
 ### 9. One copy of the recipe rules: the Go implementation and the recipe contract file
 
-tenant-api's write check, the exporter serving thresholds, CI compiling rules, and recipe-preview (the service that tries a recipe on recent data to see whether it would fire) all decide "is it valid, which shape is it, what PromQL does it produce" with one Go code (`components/threshold-exporter/app/pkg/config/`), rather than several implementations plus a comparison test: a comparison can only sample, and what it misses drifts apart. The portal's form only gives instant hints in the browser; tenant-api decides what is valid.
+tenant-api's write check, the exporter serving thresholds, CI compiling rules, and recipe-preview (the service that tries a recipe on a test value to see whether it would fire) all decide "is it valid, which shape is it, what PromQL does it produce" with one Go code (`components/threshold-exporter/app/pkg/config/`), rather than several implementations plus a comparison test: a comparison can only sample, and what it misses drifts apart. The portal's form only gives instant hints in the browser; tenant-api decides what is valid.
 
 The **data** in the rules (each recipe's fields, enums, defaults, formats, ranges, lifecycle status, the per-tenant cap, parameter descriptions) is in the recipe contract file `recipe_contract.json` in the same directory, embedded into the binary at build time. Every copy elsewhere is generated from it, and any difference turns the check red; the list is in [§9 of the custom alert specification](../design/custom-alerts.en.md#9-files-generated-from-the-recipe-contract).
 
@@ -165,7 +165,7 @@ The burn rate of an SLO (service level objective) is how fast the error budget i
 - **`objective` replaces `threshold`**: the exporter works out the thresholds before serving them, so changing the objective creates no new rule.
 - **`min_events` protects low traffic**: one or two failures among a handful of requests should wake nobody. It is part of the shape, so changing it adds a set of rules.
 - **Sharing through a profile is recommended**: a tenant that wants a different objective must write its own list, which uses 2 rows of its cap and replaces the profile's list entirely.
-- **Infrastructure-wide outages**: the alerts carry `slo_burn: "true"`, which an inhibit rule can target. Whether to mute them then is an organisational decision; the platform provides a template only (the [recipe notes](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/README.md#slo_burn_rate-要知道的事)) and does not enable it.
+- **Infrastructure-wide outages**: the alerts carry `slo_burn: "true"`, which an inhibit rule can target. Whether to mute them then is an organisational decision; the platform provides a template only (in §11 of the specification) and does not enable it.
 
 An example declaration, the windows and thresholds of the two tiers, and the parameters are in [§11 of the custom alert specification](../design/custom-alerts.en.md#11-slo-burn-rate-recipe).
 
@@ -199,5 +199,5 @@ Known limits:
 - [Custom Alert Specification](../design/custom-alerts.en.md) — declaring, validation, each recipe's parameters and gates, generated files and the implementation
 - [ADR-100](100-gauge-ratio-recipe.en.md), [ADR-101](101-change-recipe.en.md) — the decisions on the `gauge_ratio` and `change` recipes
 - [ADR-204](204-config-diff-compares-rendered-output.en.md) — the effect of a conf.d change
-- [Recipe preview design](../design/recipe-would-fire-preview.en.md) — the recipe-preview service
+- [Trying whether an alert would fire](../design/custom-alerts.en.md#trying-whether-it-would-fire) — what recipe-preview answers and what it does not
 - [#741](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/741) — custom alerts; [#692](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/692) — disk alerts; [#1092](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1092) — SLO burn rate

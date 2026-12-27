@@ -71,6 +71,15 @@ profiles:
 - **寫入時（tenant-api）**：驗格式、列舉、保留標籤、值域與每租戶上限。無效回 400 並列出違規。
 - **CI**：以 `da-guard compile-custom-alerts` 對整棵樹產生規則，再以 promtool 測試。編譯器拒絕覆寫時會列出那些規則；什麼情況會被拒、怎麼處理，見 [CLI 參考的 compile-custom-alerts](../cli-reference.md#compile-custom-alerts)。
 
+### 試算會不會觸發
+
+portal 的自訂告警表單可以填一個測試值，當場看這條告警會不會觸發，不必先存檔。後面是 `POST /api/v1/tenants/{id}/recipe-preview`：tenant-api 檢查讀取權限後，由同一個 pod 裡的 recipe-preview 用同一套編譯器與 promtool 判定。
+
+- **支援 `threshold` 與 `absence`**。`absence` 不看測試值，一律模擬指標不存在。其他 recipe、以及用了 `selectors_re` 的條目，回 `supported: false`，不代表寫錯。
+- **它回答的是「這個值會不會越過閾值」**，不是「我會不會收到通知」：輸入是一條固定不變的假資料，不看真實指標，也不算靜默與路由。
+
+部署、設定與判定方式見 [recipe-preview README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/recipe-preview/README.md)。
+
 ## 7. Forecast recipe
 
 **兩種模式**：
@@ -151,6 +160,18 @@ recipe 契約檔 `recipe_contract.json` 的副本都由 `scripts/tools/dx/gen_re
 - **多叢集時逐叢集判斷**：錯誤率與壞事件數按 `da_cluster`（叢集身分的標籤）分開算，各條件要在同一個叢集同時成立。
 - **維護期間只停告警，不停量測**：錯誤率與壞事件數照常記錄。
 - **嚴重度去重**：兩檔帶同一個 `metric_group`，同時觸發時 critical 壓下 warning 的通知。
+- **大範圍故障時想少收通知**：這兩條告警帶標籤 `slo_burn="true"`，可以在 Alertmanager 設定抑制。平台不預設啟用，因為故障期間該不該安靜由各團隊決定：
+
+    ```yaml
+    inhibit_rules:
+      - source_matchers:
+          - alertname="MassExporterOutage"   # 換成代表整體故障的告警
+          - da_migrated=""
+        target_matchers:
+          - slo_burn="true"
+    ```
+
+    它只擋通知，錯誤預算照常計算。沒有寫 `equal`，所以會擋下**所有租戶**的這類通知。要加進本 repo 的 `try-local/alertmanager.yml` 或 `k8s/` 的 Alertmanager 設定，會被 `tests/alertmanager-inhibit` 擋下：那兩份的抑制規則都必須限定在同一個租戶。
 
 ## 規則載入
 
