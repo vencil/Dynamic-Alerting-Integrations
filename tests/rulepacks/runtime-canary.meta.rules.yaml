@@ -1,6 +1,6 @@
 # ============================================================
 # Runtime-Canary DEMO — the HAND-AUTHORED half (ADR-106 design-readiness;
-# NOT the prod pack, NOT deployed: see docs/design/runtime-canary.md).
+# NOT the prod pack, NOT deployed: see that ADR).
 #
 # The canary's custom-alert rules are NOT here: they are the compiler's output
 # for tests/rulepacks/runtime-canary-recipe/, written whole to
@@ -30,4 +30,4 @@ groups:
       summary_zh: "自訂告警編譯管線 canary 已停止 — exporter -> 編譯器 -> Prometheus -> 路由 鏈可能已靜默損壞；租戶自訂告警可能正在無聲失效。"
       description: "The always-firing platform-canary custom alert is no longer firing. Investigate the custom-alert pipeline end-to-end: threshold-exporter user_threshold emission, compile_custom_alerts drift, Prometheus rule load, scrape health."
       description_zh: "常駐必觸發的 platform-canary 自訂告警已不再觸發。請端到端檢查自訂告警管線：threshold-exporter 的 user_threshold 發送、compile_custom_alerts 漂移、Prometheus 規則載入、scrape 健康度。"
-      runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/runtime-canary.md"
+      runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/106-alerting-plane-self-liveness.md"

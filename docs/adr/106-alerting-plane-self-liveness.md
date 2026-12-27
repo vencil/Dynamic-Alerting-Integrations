@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: observability
 created_at: 2026-06-14
-updated_at: 2026-12-25
+updated_at: 2026-12-27
 ---
 
 # ADR-106: 告警平面自我存活性 — 讓告警系統能偵測自己的死亡
@@ -143,16 +143,51 @@ receivers:
 
 | 項目 | 內容 | 觸發條件 |
 |---|---|---|
-| runtime canary 的常駐部署 | 常駐假租戶加一條必觸發的 dead-man's switch（`CustomAlertPipelineCanaryDown`），抓 `Watchdog` 看不到的 exporter／編譯管線靜默死亡；設計與 CI 範例見 [Runtime Canary 設計](../design/runtime-canary.md) | 重大的規則編譯或多租戶路由改寫之前；或正式環境第一次發生「告警評估悄悄失敗」之後 |
+| runtime canary 的常駐部署 | 常駐假租戶加一條必觸發的 dead-man's switch（`CustomAlertPipelineCanaryDown`），抓 `Watchdog` 看不到的 exporter／編譯管線靜默死亡；設計見下面的〈Runtime canary 怎麼做〉 | 重大的規則編譯或多租戶路由改寫之前；或正式環境第一次發生「告警評估悄悄失敗」之後 |
 | 平台自建的端到端合成探測 | 平台主動發合成告警走完 Prometheus → Alertmanager → 外部；客戶多半用對接面就夠 | 心跳與 canary 上線後仍發生「規則評估悄悄失敗」 |
 | 後端的時間外插語意 | `predict_linear` 在客戶後端上外插是否正確；密集的測試資料驗不出 | 沒有明確觸發條件，仍開 |
 
 取捨的軸：客戶多半已在用成熟的監控產品，該做到哪由被取代的產品設標準。所以先做評估階段拿得出來的設計與可跑範例（便宜），常駐元件（昂貴）等觸發條件；客戶已有的能力走對接，不重造。
 
+### Runtime canary 怎麼做
+
+**補什麼。** 租戶的自訂告警要經過一條鏈才會響：conf.d 的宣告 → exporter 送出閾值 → Prometheus 抓取 → 編譯出的規則載入並評估。`Watchdog` 是 `vector(1)`，不經過這條鏈。規則沒載入由 `CustomAlertRulesNotLoaded` 告警（見[自訂告警規格](../design/custom-alerts.md#規則載入)）；exporter 還活著卻不再送出自訂閾值、或指標抓取中斷時，症狀只是「沒有告警」，和一切健康長得一樣。canary 補的是這一段。
+
+**做法。** 保留一個假租戶，用和真實租戶相同的方式宣告一條永遠成立的告警：平台固定送出值為 1 的 `canary_pipeline_heartbeat`，門檻是 0。`mode: silent` 讓它不通知任何人。
+
+```yaml {.quote src="tests/rulepacks/runtime-canary-recipe/platform-canary.yaml"}
+tenants:
+  platform-canary:
+    _custom_alerts:
+    - {recipe: threshold, name: pipeline_heartbeat, metric: canary_pipeline_heartbeat, op: ">", window: 5m, threshold: "0:warning", mode: silent}
+```
+
+另有一條手寫的平台規則，在這條告警的錄製規則消失 5 分鐘後觸發：
+
+```yaml {.quote src="tests/rulepacks/runtime-canary.meta.rules.yaml"}
+  - alert: CustomAlertPipelineCanaryDown
+    expr: absent(custom:threshold__canary_pipeline_heartbeat__gt__w5m__for1m:warning:core{tenant="platform-canary"})
+    for: 5m
+```
+
+**兩個設計選擇：**
+
+- **宣告放 conf.d，不直接寫規則。** 直接寫規則會繞過 exporter 與編譯器，它們壞了 canary 還是會響。
+- **看錄製規則在不在，不看 `ALERTS`。** 靜默租戶另有一條只看閾值的 `CustomRecipeSilent`，以租戶比對 `ALERTS` 會被它滿足，心跳指標斷了也不會發現。也不把 `absent()` 乘上 `up` 之類的指標來補標籤：那個指標一起消失時，告警就不響了。
+
+**它看不到什麼。** 規則整份載不進來時，canary 與盯它的規則會一起消失；Prometheus 整個停掉也一樣，後者由 `Watchdog` 的外部逾時發現。
+
+**常駐部署前要補的：**
+
+- 固定送出 `canary_pipeline_heartbeat` 的來源。首選由 exporter 自己送，不必多一個元件。
+- `CustomAlertPipelineCanaryDown` 要有人收，並納入抑制規則的檢查。現在的檢查只保護 `Watchdog`；一條「叢集掛掉就抑制所有 critical」的規則會把它一起壓掉。
+- 保留租戶不能進維護模式（錄製規則會消失、誤觸發），也不該占用配額。
+
+**現在就能驗證。** `promtool test rules tests/rulepacks/runtime-canary_test.yaml` 檢查三件事：心跳在時 canary 觸發；同一條規則的另一個租戶帶極端值，不影響 canary 那一列；exporter 停送閾值後 `CustomAlertPipelineCanaryDown` 觸發。CI 每次都跑，規則由真的編譯器產生。
+
 ## 相關
 
 - [平台自己的告警](../integration/alerting-plane-self-liveness.md) — 心跳設定、TTL、靜音與抑制禁區、排障
 - [高可用性設計](../design/high-availability.md) — 資料平面的高可用（互補）
-- [Runtime Canary 設計](../design/runtime-canary.md)
 - [平台自己的告警](../integration/alerting-plane-self-liveness.md#4-用你的合成探測驗證通知管線)
 - 實作位置：規則在 `rule-packs/rule-pack-platform.yaml`；路由與 receiver 由 `scripts/tools/ops/_grar_routes.py` 產生、`scripts/tools/ops/_grar_render.py` 組裝，抑制規則的檢查在 `scripts/tools/ops/_grar_validate.py`；出貨的 Alertmanager 設定在 `k8s/03-monitoring/configmap-alertmanager.yaml`，佔位 Secret 在 `k8s/03-monitoring/secret-watchdog-heartbeat.yaml`

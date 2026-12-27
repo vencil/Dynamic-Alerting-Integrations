@@ -260,7 +260,7 @@ A root file whose name starts with `_` may carry `tenants:`, which gives existin
 - **`tenants:` in a subdirectory's platform file is not read**; it only logs a WARN.
 - **"The same key" ignores spelling**: the old and new names (`mysql_cpu` and `mysql_threads_running`) are one key, and a per-label key ignores label order and quote style. When one file writes a threshold in two spellings, only one takes effect and da-guard blocks the other as `value_not_served` (reason `spelling_duplicate`).
 - **`_metadata` merges field by field**: with `environment` in the platform file and `tier` in the tenant file, both stay; for the same field the tenant file wins. A field's value is replaced whole, and lists are not combined. Lists such as `_expected_exporters` and `_custom_alerts` are also replaced whole.
-- `/effective` and `da-guard effective` name the platform file in `platform_overlay`. `/simulate` takes only the `_defaults.yaml` chain, so it leaves this layer out.
+- `/effective` and `da-guard effective` name the platform file in `platform_overlay`. `_metadata` still takes effect but is not in the output, so to find where it came from, read the config files. `/simulate` takes only the `_defaults.yaml` chain, so it leaves this layer out.
 
 ## Profile expansion
 
@@ -268,10 +268,10 @@ A tenant that writes `_profile: <name>` gets the values under that name in `prof
 
 - **It only fills gaps**: a key is filled only when neither the tenant file nor a platform file's `tenants:` writes it, so a profile ranks after those two and before `_defaults.yaml`. `_metadata` is not filled field by field: the whole block comes in only when neither writes `_metadata`.
 - **When several files define the same profile**, they merge key by key and the file name that sorts last wins. `profiles:` in a subdirectory or a tenant file is not read.
-- **Keys it does not fill**: those listed in the root `optional_overrides:` (except `_critical` keys).
+- **Keys it does not fill**: those listed in the root `optional_overrides:` that have no built-in threshold (a value under `defaults:` does not change this). Keys ending in `_critical` are filled regardless.
 - **No notification settings**: `_severity_dedup` and keys starting with `_routing` are errors in a profile; see [`routing_in_unread_location`](../cli-reference.en.md#guard). To share notification settings, use a routing profile ([ADR-104](../adr/104-cross-domain-routing-profiles-and-domain-policies.en.md)).
 - A name that is not found fills nothing. `/simulate` expands only profiles in the root `_defaults.yaml`.
-- `/effective` and `da-guard effective` list the filled keys in `profile_overlay`.
+- `/effective` and `da-guard effective` list the filled keys in `profile_overlay`; `_metadata` is not in the output here either.
 
 ## Implementation
 

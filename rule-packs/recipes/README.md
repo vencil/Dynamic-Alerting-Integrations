@@ -77,18 +77,7 @@ da-tools compile-custom-alerts --config-dir <conf.d> --out <規則檔>
 一條宣告產生兩條告警：燒得快的是 critical，燒得慢的是 warning。嚴重度固定，所以不填 `threshold`。計算方式見 [SLO 與錯誤預算](../../docs/alerting-slo-error-budget.md)。
 
 - **流量很低的服務不會觸發**：預設要每分鐘超過 2 個錯誤。持續低於這個量的服務，即使全部失敗也不會響；調低 `min_events`，並盡量讓所有租戶用同一個值。
-- **大範圍故障時想少收通知**：這兩條告警帶標籤 `slo_burn="true"`，可以在 Alertmanager 設定抑制。平台不預設啟用，因為故障期間該不該安靜由各團隊決定。範例：
-
-  ```yaml
-  inhibit_rules:
-    - source_matchers:
-        - alertname="MassExporterOutage"   # 換成代表整體故障的告警
-        - da_migrated=""
-      target_matchers:
-        - slo_burn="true"
-  ```
-
-  它只擋通知，錯誤預算照常計算。沒有寫 `equal`，所以會擋下**所有租戶**的這類通知。
+- **大範圍故障時想少收通知**：這兩條告警帶標籤 `slo_burn="true"`，可以在 Alertmanager 設定抑制，平台不預設啟用。範例與影響範圍見[自訂告警規格 §11](../../docs/design/custom-alerts.md#11-slo-burn-rate-recipe)。
 - **想知道哪些告警太吵**：見[告警吵度回顧](../../docs/alerting-best-practices.md#61-告警吵度回顧三條-documented-queries)。
 
 ### 延遲與新鮮度的 SLO

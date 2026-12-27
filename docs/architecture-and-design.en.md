@@ -117,8 +117,8 @@ Why each decision was made, what was rejected and what it costs is in the [Archi
 | Which rule packs exist and how many rules each has | [Rule Pack Design](design/rule-packs.en.md) |
 | Which failures alert and which do not yet | [Alert Coverage](design/alert-coverage.en.md) |
 | The conditions and parameters of each custom alert recipe | [Custom Alert Specification](design/custom-alerts.en.md) |
-| How to check on the spot whether a custom alert would fire | [Recipe Preview Design](design/recipe-would-fire-preview.en.md) |
-| How to tell the custom alert pipeline is alive (not deployed permanently yet) | [Runtime Canary Design](design/runtime-canary.en.md) |
+| How to check on the spot whether a custom alert would fire | [Trying whether it would fire](design/custom-alerts.en.md#trying-whether-it-would-fire) |
+| How to tell the custom alert pipeline is alive (not deployed permanently yet) | [The runtime canary in ADR-106](adr/106-alerting-plane-self-liveness.en.md#how-the-runtime-canary-would-work) |
 | How to choose a threshold | [Alert Design Fundamentals](alerting-design-fundamentals.en.md), [SLOs and Error Budgets](alerting-slo-error-budget.en.md), [Actions and Idempotency](alerting-best-practices.en.md) |
 | **Several clusters, shared resources** | |
 | One tenant running in several clusters | [Multi-Cluster Tenant Specification](design/multi-cluster-tenants.en.md) |

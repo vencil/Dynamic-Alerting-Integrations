@@ -26,7 +26,7 @@ Numbers are decimal, such as `70`, `-1.5` or `1e3`, and are quoted in tenant fil
 
 | You want | Write |
 |---|---|
-| Warning only | `<key>: "70"` |
+| Warning only | `<key>: "70"`; when the platform defaults have `<key>_critical`, also add `<key>_critical: "disable"` |
 | Both levels | `<key>: "70"` plus `<key>_critical: "90"` |
 | Critical only | `<key>: "90:critical"`, and no `<key>_critical` |
 | Critical off | `<key>_critical: "disable"` |

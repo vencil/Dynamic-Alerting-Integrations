@@ -75,7 +75,7 @@ class RateLimiter:
     RATE_LIMIT_PER_MIN * N (and is non-deterministic per request). That's an
     accepted MVP trade-off — this is a blast-radius guard, not billing — but a
     Platform Engineer scaling it out must know. try-local-first / low-QPS; bounds
-    the per-tenant abuse surface (§6) without a new dependency.
+    the per-tenant abuse surface without a new dependency.
     """
 
     def __init__(self, per_min, max_keys=10000):
@@ -357,7 +357,7 @@ _PROMTOOL_VERSION = _detect_promtool_version()
 
 # Build provenance — the release/CI build stamps the image's GIT_SHA (Dockerfile
 # ARG→ENV); /healthz echoes it so an operator can confirm WHICH commit's bundled
-# compiler snapshot is running (drift observability, design §6 #5). "unknown" for
+# compiler snapshot is running (drift observability). "unknown" for
 # local/un-stamped builds.
 _GIT_SHA = os.environ.get("GIT_SHA", "unknown")
 

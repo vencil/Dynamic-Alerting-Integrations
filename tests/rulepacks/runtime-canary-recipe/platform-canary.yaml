@@ -1,4 +1,4 @@
-# Runtime-Canary recipe (ADR-106 design-readiness; docs/design/runtime-canary.md).
+# Runtime-Canary recipe (ADR-106, not deployed).
 # The ONE place the canary's custom alert is declared (#3679). Its compiled rules
 # (../runtime-canary.compiled.rules.yaml) are written from this file by
 # `make runtime-canary-compile` and checked by `make runtime-canary-compile-check`

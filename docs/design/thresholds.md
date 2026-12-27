@@ -26,7 +26,7 @@ tenants:
 
 | 想要 | 寫法 |
 |---|---|
-| 只要 warning | `<鍵>: "70"` |
+| 只要 warning | `<鍵>: "70"`；平台的預設值有 `<鍵>_critical` 時，再加 `<鍵>_critical: "disable"` |
 | 兩級都要 | `<鍵>: "70"` 加 `<鍵>_critical: "90"` |
 | 只要 critical | `<鍵>: "90:critical"`，並且不寫 `<鍵>_critical` |
 | 只關 critical | `<鍵>_critical: "disable"` |

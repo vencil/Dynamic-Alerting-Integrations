@@ -2,7 +2,7 @@
 #
 # Build context = repo ROOT (the eval core lives under scripts/tools/, da-guard
 # under components/threshold-exporter/app). The image bundles a SHA-pinned
-# promtool because the firing/inactive verdict is version-bound (§6 #5), and
+# promtool because the firing/inactive verdict is version-bound, and
 # da-guard, which judges the recipe and compiles its rules (#3229) — the same
 # Go the exporter serves with. Runs as non-root and serves POST /v1/preview on
 # the Unix socket PREVIEW_SOCKET names — no port (ADR-305 §5); tenant-api asks
@@ -50,7 +50,7 @@ COPY requirements/ci-constraints.txt /tmp/ci-constraints.txt
 RUN pip install --no-cache-dir -c /tmp/ci-constraints.txt PyYAML \
  && python -m pip uninstall -y pip
 
-# promtool, SHA-256 pinned PER ARCH (§6 #5 + the #849/#851 supply-chain policy:
+# promtool, SHA-256 pinned PER ARCH (the #849/#851 supply-chain policy:
 # verify every downloaded release binary before use), from toolchain/promtool.env
 # — the pin every CI promtool installs from (#5052), so the image runs the
 # promtool CI validated: the firing/inactive verdict format is version-bound.
@@ -88,7 +88,7 @@ LABEL org.opencontainers.image.title="recipe-preview" \
 # Build provenance — the release/CI build stamps the git SHA so /v1/status reports
 # exactly which source built this image. recipe-preview bundles a byte-identical
 # snapshot of the platform compiler; GIT_SHA lets an operator confirm WHICH
-# commit's compiler is running (drift observability, design §6 #5). Local /
+# commit's compiler is running (drift observability). Local /
 # un-stamped builds report "unknown".
 ARG GIT_SHA=unknown
 ENV GIT_SHA=${GIT_SHA}
