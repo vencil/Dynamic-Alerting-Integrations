@@ -38,10 +38,12 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       securityContext:
-        # No runAsUser pin: the da-tools image already runs as its non-root
-        # `nonroot` user (uid 10001); pinning a different uid (e.g. 65532) would
-        # mismatch the image's file ownership. runAsNonRoot asserts non-root.
+        # The da-tools image's `nonroot` user, by number: its Dockerfile names
+        # the user, and kubelet cannot check a name against runAsNonRoot — the
+        # container would stay in CreateContainerConfigError.
         runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
       {{- if ne .Values.preflight.mode "off" }}
@@ -66,9 +68,7 @@ spec:
           imagePullPolicy: {{ .Values.preflight.image.pullPolicy }}
           securityContext:
             # ⛔ runAsUser is set HERE rather than inherited. busybox's image
-            # USER is root, and this pod asserts runAsNonRoot with NO uid pin
-            # (the da-tools image supplies its own uid 10001), so an inherited
-            # context rejects this container with CreateContainerConfigError.
+            # USER is root, and the pod's uid belongs to the da-tools image.
             # The projected ConfigMap is world-readable, so the uid is arbitrary.
             runAsNonRoot: true
             runAsUser: 65532

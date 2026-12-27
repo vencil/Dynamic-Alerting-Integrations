@@ -275,14 +275,14 @@ Grafana 的 plugin 是否真的送出 basic auth 沒有自動驗證，要在這�
 
 JWT 驗證失敗的請求**沒有 tenant_id**（還沒讀 claim 就被拒），`stats by (tenant_id)` 不會算到它們，要用 `token_id` 或 `path` 找。
 
-從 CLI 跑同樣的 query：
+從 CLI 跑同樣的 query。要自己帶時間範圍（`_time:1h`）：沒帶或超過 7 天，日誌庫回 400（Grafana 會自動帶）：
 
 ```sh
 # 經 vmauth 容器打 pod 內 loopback 上的 VictoriaLogs 本體
 # （127.0.0.1:<auth.backendPort>，預設 9429）：不經 vmauth、不需帳密，能 exec
 # 進 pod 才碰得到。victorialogs 容器的映像沒有 shell 也沒有 wget。
 kubectl exec -n monitoring deploy/victorialogs -c vmauth -- \
-  wget -qO- 'http://127.0.0.1:9429/select/logsql/query?query=log_type:federation_audit&limit=10'
+  wget -qO- 'http://127.0.0.1:9429/select/logsql/query?query=_time:1h%20log_type:federation_audit&limit=10'
 ```
 
 ## 3. Stream field 與 data field
@@ -585,9 +585,10 @@ tenants:
 2. 在 `0:0` 反查，拿回完整的節點與 pod：
 
 ```sh
+# 時間範圍必填，最多 7 天；更早的列用 start、end 參數指定那一段
 # 不帶 AccountID header 就是查 0:0；可見 pod_node / pod_name / 完整稽核列
 kubectl exec -n monitoring deploy/victorialogs -c vmauth -- \
-  wget -qO- 'http://127.0.0.1:9429/select/logsql/query?query=log_event_id:"<那個 id>"&limit=5'
+  wget -qO- 'http://127.0.0.1:9429/select/logsql/query?query=_time:7d%20log_event_id:"<那個 id>"&limit=5'
 ```
 
 `log_event_id` 由平台產生並覆寫來源自帶的值，不能從 `tenantProjectionKeepFields` 拿掉，否則就反查不了。
