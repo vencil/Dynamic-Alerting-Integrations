@@ -47,7 +47,7 @@ describe('DevVersionNote', () => {
     expect(note()).toBeNull();
   });
 
-  it('is on the CI/CD wizard until the image is one that exists', () => {
+  it('is on the CI/CD wizard while the image or the shown pipeline names the placeholder', () => {
     render(<CICDSetupWizard />);
     [0, 1, 2].forEach(() => click(/Next/));
     fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: 'db-a' } });
@@ -57,6 +57,8 @@ describe('DevVersionNote', () => {
     expect(note()).not.toBeNull();
     fireEvent.change(screen.getByLabelText('da-tools image'), { target: { value: 'ghcr.io/vencil/da-tools:latest' } });
     expect(note()).toBeNull();
+    click(/Show pipeline preview/);
+    expect(note()).not.toBeNull();
   });
 
   it('is on the deployment wizard output', () => {

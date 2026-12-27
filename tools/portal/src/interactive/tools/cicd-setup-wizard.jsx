@@ -271,6 +271,7 @@ function StepReview({ config, onChange }) {
   const initCmd = generateInitCommand(config);
   const dockerCmd = generateDockerCommand(config);
   const fileTree = generateFileTree(config);
+  const pipeline = showPipeline && (config.ci === 'github' || config.ci === 'both') ? generateGitHubActionsPreview(config) : '';
 
   const isComplete = config.ci && config.deploy && config.packs.length > 0 && config.tenants.length > 0;
 
@@ -342,7 +343,7 @@ function StepReview({ config, onChange }) {
             </p>
           </div>
 
-          <DevVersionNote text={`${initCmd}\n${dockerCmd}`} />
+          <DevVersionNote text={`${initCmd}\n${dockerCmd}\n${pipeline}`} />
 
           {/* da-tools init command */}
           <div className="mb-4">
@@ -396,11 +397,11 @@ function StepReview({ config, onChange }) {
               ? t('▾ 收起 Pipeline 預覽', '▾ Hide pipeline preview')
               : t('▸ 展開 Pipeline 預覽', '▸ Show pipeline preview')}
           </button>
-          {showPipeline && (config.ci === 'github' || config.ci === 'both') && (
+          {pipeline && (
             <div className="mb-4">
               <span className="text-xs font-medium text-[color:var(--da-color-muted)]">.github/workflows/dynamic-alerting.yaml</span>
               <pre className="mt-1 bg-[color:var(--da-color-hero-bg)] text-[color:var(--da-color-hero-fg)] p-4 rounded-lg text-xs font-mono overflow-x-auto max-h-64 overflow-y-auto">
-                {generateGitHubActionsPreview(config)}
+                {pipeline}
               </pre>
             </div>
           )}
