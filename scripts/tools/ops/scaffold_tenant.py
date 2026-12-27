@@ -842,7 +842,7 @@ def generate_report(tenant_name: str, selected_dbs: list[str], output_dir: str, 
     lines.append("# 部署/更新 threshold-exporter (Rule Packs 已內建，無需額外 -f)")
     lines.append("# 上面兩個檔放進你的 conf.d 後：組裝成不可變的 ConfigMap 切片（ADR-207），")
     lines.append("# 先套用切片，再以切片清單安裝。chart 的版本釘法與 CI 寫法見")
-    lines.append(f"#    {DOCS_SITE_BASE}scenarios/gitops-ci-integration/")
+    lines.append(f"#    {DOCS_SITE_BASE}integration/gitops-deployment/")
     lines.append("da-tools guard confd-split --config-dir <你的 conf.d> --out-dir shards --custom-alert-rules configmap")
     lines.append("kubectl apply --server-side -n monitoring -f shards/configmaps.yaml -f shards/custom-alert-rules.yaml")
     lines.append("helm upgrade --install threshold-exporter "

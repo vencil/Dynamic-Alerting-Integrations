@@ -129,14 +129,14 @@ _CASES = [
      lambda c: ["--config-dir", str(c)],
      ["--policy-dsl", _MISSING]),
     # #1616: the SIXTH carrier. `--base-config` feeds the ConfigMap that
-    # docs/integration/gitops-deployment.md Method C tells customers to
+    # docs/integration/gitops-deployment.md tells customers to
     # `kubectl apply` / let ArgoCD sync, and a typo'd path produced output
     # BYTE-FOR-BYTE identical to omitting the flag (measured with `cmp -s`) at
     # exit 0 with an empty stderr — so the operator's `global:` (SMTP
     # smarthost, Slack webhook) was silently replaced by a built-in
     # placeholder and notifications went nowhere. `--output-configmap` is in
     # the base argv because it is a mode that reads the flag (#1211 gap 2:
-    # `--output-alertmanager` reads it too; the ConfigMap is the one Method C
+    # `--output-alertmanager` reads it too; the ConfigMap is the one that page
     # applies).
     # ⚠️ NOT "the only carrier whose artifact reaches a cluster" — an earlier
     # revision said that and it is false: `generate-routes --policy` changes

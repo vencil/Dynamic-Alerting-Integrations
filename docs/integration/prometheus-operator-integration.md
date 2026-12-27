@@ -71,7 +71,7 @@ rules:
         release: kube-prometheus-stack       # 改成你的 Helm release 名稱
 ```
 
-租戶設定（`conf.d/`）一樣放在 ConfigMap，見 [GitOps 部署](gitops-deployment.md#3-configmap-assembly)。⚠️ 那一頁產生的規則與路由 ConfigMap，Operator 不會讀；規則與路由請照下面的第 3、4 步。
+租戶設定（`conf.d/`）一樣放在 ConfigMap，見 [GitOps 部署](gitops-deployment.md#不用-init自己切設定)。⚠️ 那一頁產生的規則與路由 ConfigMap，Operator 不會讀；規則與路由請照下面的第 3、4 步。
 
 ### 租戶的資料庫 exporter
 

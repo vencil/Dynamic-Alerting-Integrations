@@ -44,7 +44,7 @@ lang: zh
 da-tools generate-routes --config-dir conf.d --apply --namespace monitoring
 ```
 
-用 GitOps 或 Prometheus Operator 時不要加 `--apply`，做法見 [GitOps 部署指南](integration/gitops-deployment.md)與 [Prometheus Operator 整合](integration/prometheus-operator-integration.md#4-設定告警路由)。影子路由由工具產生，不要自己手寫。
+用 GitOps 或 Prometheus Operator 時不要加 `--apply`，做法見 [GitOps 部署](integration/gitops-deployment.md)與 [Prometheus Operator 整合](integration/prometheus-operator-integration.md#4-設定告警路由)。影子路由由工具產生，不要自己手寫。
 
 確認兩件事都生效：
 

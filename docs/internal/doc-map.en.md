@@ -90,7 +90,7 @@ lang: en
 | `docs/integration/deployment-sizing.md` (.en.md) | Platform Engineers, SREs, DevOps | Deployment Sizing Guide |
 | `docs/integration/federation-integration.md` (.en.md) | Platform Engineers | Federation Integration Guide |
 | `docs/integration/gitlab-ce-sso.md` (.en.md) | Platform Engineers, SREs | GitLab CE SSO Integration Guide |
-| `docs/integration/gitops-deployment.md` (.en.md) | Platform Engineers, DevOps | GitOps Deployment Guide |
+| `docs/integration/gitops-deployment.md` (.en.md) | Platform Engineers, DevOps | Manage configuration in Git and deploy it automatically |
 | `docs/integration/prometheus-operator-integration.md` (.en.md) | Platform Engineers | Prometheus Operator Integration |
 | `docs/integration/README.md` (.en.md) | Platform Engineers, SREs, DevOps | Integration Guides — Choose by your existing monitoring stack |
 | `docs/integration/synthetic-probe-interop.md` (.en.md) | Platform Engineers, SREs | Synthetic-Probe Interop — verify end-to-end delivery with your own prober |
@@ -103,7 +103,7 @@ lang: en
 | `docs/migration-toolkit-installation.md` (.en.md) | Platform Engineers, SREs, customer-ops | Migration Toolkit Installation |
 | `docs/scenarios/alert-routing-split.md` (.en.md) | Platform Engineers | Scenario: Same Alert, Different Semantics — Platform/NOC vs Tenant Dual-Perspective Notifications |
 | `docs/scenarios/flat-to-conf-d-cutover-decision.md` (.en.md) | platform-ops, sre | Flat → conf.d/ Cutover Decision Guide |
-| `docs/scenarios/gitops-ci-integration.md` (.en.md) | Platform Engineers | Scenario: GitOps CI/CD Integration Guide |
+| `docs/scenarios/gitops-ci-integration.md` (.en.md) | Platform Engineers, DevOps | GitOps CI/CD integration (merged) |
 | `docs/scenarios/hands-on-lab.md` (.en.md) | Platform Engineers, Tenants | Hands-on Lab: From Zero to Production Alerting |
 | `docs/scenarios/incremental-migration-playbook.md` (.en.md) | Platform Engineers, SREs | Scenario: Incremental Migration Playbook |
 | `docs/scenarios/manage-at-scale.md` (.en.md) | Platform Engineers, operator, DevOps | Scenario: Managing at Scale — Thousand-Tenant Operations |

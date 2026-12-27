@@ -9,7 +9,7 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](governance-security.md)
 
-> Related docs: [Architecture](architecture-and-design.en.md) · [GitOps Deployment](integration/gitops-deployment.md) · [Custom Rule Governance](custom-rule-governance.en.md)
+> Related docs: [Architecture](architecture-and-design.en.md) · [GitOps deployment](integration/gitops-deployment.md) · [Custom Rule Governance](custom-rule-governance.en.md)
 
 ---
 
@@ -57,7 +57,7 @@ conf.d/db-a.yaml                     @<org>/team-db-a
 rule-packs/                          @<org>/dba-team
 ```
 
-See [GitOps Deployment Guide](integration/gitops-deployment.en.md) for tenant self-service scope.
+For what a tenant can change, see [getting started for tenants](getting-started/for-tenants.en.md).
 
 ### API RBAC (v2.5.0+)
 
@@ -268,6 +268,6 @@ Every portal response carries X-Frame-Options (DENY), X-Content-Type-Options (no
 |----------|-----------|
 | [Governance, Audit & Security Compliance](./governance-security.md) | Full Chinese version |
 | [Rule Lifecycle Governance (§7 cross-tier view)](./custom-rule-governance.en.md) | Born→aging→sick→retired governance + maturity limits (read before a migration evaluation) |
-| [GitOps Deployment](integration/gitops-deployment.en.md) | Deployment security, RBAC |
+| [GitOps deployment](integration/gitops-deployment.en.md) | Deployment security, RBAC |
 | [Testing Playbook](./internal/testing-playbook.md) | SAST test execution |
 | [Cross-Tenant ConfigMap Hardening](./cross-tenant-configmap-hardening.en.md) | operator RBAC narrowing baseline + off-cluster audit (PCI Req 7/10 · SOC 2 CC6/CC7) |

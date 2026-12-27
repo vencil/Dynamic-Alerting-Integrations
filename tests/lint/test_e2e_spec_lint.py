@@ -1263,7 +1263,7 @@ def test_hook_files_pattern_selects_specs_and_its_own_inputs() -> None:
         "make/lint.mk",  # where the lint-e2e target lives (#5021 PR-6b)
         "tests/e2e/playwright.config.ts",
         "tests/e2e/fixtures/axe-helper.ts",
-        "docs/scenarios/gitops-ci-integration.md",
+        "docs/integration/gitops-deployment.md",
     ):
         assert not pattern.search(path), (
             f"{path!r} should NOT be selected — every extra match is a work "

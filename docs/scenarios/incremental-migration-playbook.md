@@ -151,7 +151,7 @@ cp scaffold_output/.scaffold/conf.d/redis-prod.yaml conf.d/
 
 ### 步驟 1.3：部署 threshold-exporter
 
-chart 以 OCI 發布（[ADR-400](../adr/400-oci-registry-over-chartmuseum.md)）。租戶設定留在 `conf.d/`，chart 不渲染 ConfigMap：先以 `da-tools guard confd-split` 把 conf.d 切成不可變的 ConfigMap 切片（[ADR-207](../adr/207-configuration-split-into-immutable-configmaps.md)）並 server-side 套用，再帶著切片清單 `helm upgrade`；一個 exporter 服務所有租戶。完整步驟見 [GitOps 部署 §3](../integration/gitops-deployment.md#3-configmap-assembly)。
+chart 以 OCI 發布（[ADR-400](../adr/400-oci-registry-over-chartmuseum.md)）。租戶設定留在 `conf.d/`，chart 不渲染 ConfigMap：先以 `da-tools guard confd-split` 把 conf.d 切成不可變的 ConfigMap 切片（[ADR-207](../adr/207-configuration-split-into-immutable-configmaps.md)）並 server-side 套用，再帶著切片清單 `helm upgrade`；一個 exporter 服務所有租戶。完整步驟見 [GitOps 部署](../integration/gitops-deployment.md#helm)。
 
 ⚠️ 規則包的閾值都內建在 exporter 裡，根層 `_defaults.yaml` 不必替 redis 補任何鍵（[#3924](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3924)）。redis 的鍵都沒有平台值：租戶給了值才送，沒給的鍵不送、對應的告警不響。哪些鍵沒有平台值，看 `da-tools validate-config --config-dir conf.d` 的 `platform_defaults` 列。
 
@@ -165,7 +165,7 @@ tenants:
     redis_replication_lag: "30"
 ```
 
-⚠️ 已發布的 chart 2.9.0 還不認得 `thresholdConfig.configMaps`，會忽略清單（見 [GitOps CI 整合 §3.2](gitops-ci-integration.md#32-helm) 的 ⛔），v2.9.0 的 da-tools 映像也沒有 `confd-split`：這套步驟隨下一版 exporter／chart 發布。
+⚠️ 已發布的 chart 2.9.0 還不認得 `thresholdConfig.configMaps`，會忽略清單（見 [GitOps 部署](../integration/gitops-deployment.md#從舊版-chart-搬到切片) 的 ⛔），v2.9.0 的 da-tools 映像也沒有 `confd-split`：這套步驟隨下一版 exporter／chart 發布。
 
 ```bash
 # --out-dir 不能放在 conf.d 裡面

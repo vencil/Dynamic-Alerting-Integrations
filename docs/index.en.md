@@ -90,7 +90,7 @@ The traditional approach needs one rule set per tenant (100 tenants × 50 rules 
 | [Governance & Security](governance-security.en.md) | Compliance, Leads | Three-layer governance, audit |
 | [Benchmarks](benchmarks.en.md) | Platform Engineers | Performance data & methodology |
 | Alerting best-practices series | SREs, Domain Experts, Tenants | [Design fundamentals](alerting-design-fundamentals.en.md) (what to alert on) · [SLOs & error budgets](alerting-slo-error-budget.en.md) (how strict) · [Actions & idempotency](alerting-best-practices.en.md) (is the action itself sound?) |
-| Integration guides | Platform Engineers | [BYO Prometheus](integration/byo-prometheus-integration.en.md) · [BYO Alertmanager](integration/byo-alertmanager-integration.en.md) · [Federation](integration/federation-integration.en.md) · [GitOps](integration/gitops-deployment.en.md) · [VCS](vcs-integration-guide.md) |
+| Integration guides | Platform Engineers | [BYO Prometheus](integration/byo-prometheus-integration.en.md) · [BYO Alertmanager](integration/byo-alertmanager-integration.en.md) · [Federation](integration/federation-integration.en.md) · [GitOps deployment](integration/gitops-deployment.en.md) · [VCS](vcs-integration-guide.md) |
 | [Rule Packs](rule-packs/README.md) | All | Pack overview + [Alert Reference](rule-packs/ALERT-REFERENCE.md) |
 | [Scenarios](scenarios/) | All | 9 hands-on scenarios |
 | [Troubleshooting](troubleshooting.en.md) | All | Common issues & solutions |

@@ -71,7 +71,7 @@ rules:
         release: kube-prometheus-stack       # your Helm release name
 ```
 
-Tenant config (`conf.d/`) still goes into ConfigMaps; see [GitOps deployment](gitops-deployment.en.md#3-configmap-assembly). ⚠️ The Operator does not read the rule and route ConfigMaps that page produces; for rules and routes, follow steps 3 and 4 below.
+Tenant config (`conf.d/`) still goes into ConfigMaps; see [GitOps deployment](gitops-deployment.en.md#split-the-configuration-without-init). ⚠️ The Operator does not read the rule and route ConfigMaps that page produces; for rules and routes, follow steps 3 and 4 below.
 
 ### The tenants' database exporters
 

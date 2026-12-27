@@ -24,7 +24,7 @@ As the platform grows from dozens to hundreds or even thousands of tenants, oper
 
 - Completed `conf.d/` hierarchical structure migration (see [multi-domain-conf-layout](multi-domain-conf-layout.en.md)) or at least partial domain hierarchy (mixed mode)
 - Tools installed: `da-tools config-diff` (`scripts/tools/ops/config_diff.py`), `scripts/tools/dx/describe_tenant.py`, `scripts/tools/dx/migrate_conf_d.py`. Both read `da-guard` (`$DA_GUARD_BINARY` or `da-guard` on PATH; the da-tools image ships it, and `make da-guard-build` builds it to `.build/da-guard` in this repo): every value `describe_tenant.py` writes (the effective config, the chain, `merged_hash`) is read from `da-guard effective`, and without da-guard it exits 2 with no output ([#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)); `config-diff` compares the two trees as `da-guard served-values` and the route generator render them ([ADR-204](../adr/204-config-diff-compares-rendered-output.en.md))
-- Reports on PRs: the CI `da-tools init` generates runs config-diff on a PR and posts the report (see [GitOps CI integration](gitops-ci-integration.en.md))
+- Reports on PRs: the CI `da-tools init` generates runs config-diff on a PR and posts the report (see [GitOps deployment](../integration/gitops-deployment.en.md))
 
 ## Scenario 1: Assess the Impact Before Changing Domain Defaults
 
@@ -185,7 +185,7 @@ The differences come from region-level defaults (US-East vs EU-West).
 
 ### Trigger Conditions
 
-The workflow `da-tools init` generates (GitHub Actions / GitLab) runs config-diff when a PR changes `conf.d/`; the GitHub one posts the report as a PR comment, the GitLab one prints it in the job log and uploads it as an artifact. Step details, how the exit code is handled and the GitLab differences are in [GitOps CI integration](gitops-ci-integration.en.md).
+The workflow `da-tools init` generates (GitHub Actions / GitLab) runs config-diff when a PR changes `conf.d/`; the GitHub one posts the report as a PR comment, the GitLab one prints it in the job log and uploads it as an artifact. For the setup, see [GitOps deployment](../integration/gitops-deployment.en.md); for handling the exit code, the [CLI reference](../cli-reference.en.md#config-diff).
 
 ### Flow
 

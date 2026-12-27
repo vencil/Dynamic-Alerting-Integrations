@@ -372,5 +372,5 @@ python scripts/tools/dx/describe_tenant.py --all --format json --output audit.js
 
 This directory layout comes with no automatic checks. What catches mistakes is `da-tools validate-config`, wired into your own CI or pre-commit:
 
-- What it actually validates, and what only warns without blocking: see [GitOps CI Integration §2.2](gitops-ci-integration.en.md#22-stage-1-validate)
-- Run it locally on every `conf.d/` change: see [§4 Pre-commit Hooks](gitops-ci-integration.en.md#4-shift-left-pre-commit-hooks)
+- What it actually validates, and what only warns without blocking: see [GitOps deployment](../integration/gitops-deployment.en.md#2-check-pull-requests)
+- Run it locally on every `conf.d/` change: see [GitOps deployment](../integration/gitops-deployment.en.md#check-before-each-commit)

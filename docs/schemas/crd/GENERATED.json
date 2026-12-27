@@ -1,7 +1,7 @@
 {
   "sources": {
     "argo-cd": {
-      "fetched": "2026-12-23",
+      "fetched": "2026-12-26",
       "outputs": [
         "docs/schemas/crd/argoproj.io/Application_v1alpha1.json"
       ],
@@ -10,7 +10,7 @@
       "url": "https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.0/manifests/crds/application-crd.yaml"
     },
     "cert-manager": {
-      "fetched": "2026-12-23",
+      "fetched": "2026-12-26",
       "outputs": [
         "docs/schemas/crd/cert-manager.io/Certificate_v1.json",
         "docs/schemas/crd/cert-manager.io/ClusterIssuer_v1.json"
@@ -20,7 +20,7 @@
       "url": "https://github.com/cert-manager/cert-manager/releases/download/v1.19.1/cert-manager.crds.yaml"
     },
     "external-secrets": {
-      "fetched": "2026-12-23",
+      "fetched": "2026-12-26",
       "outputs": [
         "docs/schemas/crd/external-secrets.io/ExternalSecret_v1beta1.json",
         "docs/schemas/crd/external-secrets.io/SecretStore_v1beta1.json"
@@ -29,8 +29,17 @@
       "sha256": "6dbddd8019cc7b9ea375e2888216b7b120579fac30e593820c87986ed8b33793",
       "url": "https://raw.githubusercontent.com/external-secrets/external-secrets/v0.20.1/deploy/crds/bundle.yaml"
     },
+    "flux-helm-controller": {
+      "fetched": "2026-12-26",
+      "outputs": [
+        "docs/schemas/crd/helm.toolkit.fluxcd.io/HelmRelease_v2.json"
+      ],
+      "ref": "v1.4.0",
+      "sha256": "96d8f931a7a0732f3b169f540af2b2af5ec3b37d3478c8beee70be21416a7259",
+      "url": "https://raw.githubusercontent.com/fluxcd/helm-controller/v1.4.0/config/crd/bases/helm.toolkit.fluxcd.io_helmreleases.yaml"
+    },
     "flux-kustomize-controller": {
-      "fetched": "2026-12-23",
+      "fetched": "2026-12-26",
       "outputs": [
         "docs/schemas/crd/kustomize.toolkit.fluxcd.io/Kustomization_v1.json"
       ],
@@ -39,7 +48,7 @@
       "url": "https://raw.githubusercontent.com/fluxcd/kustomize-controller/v1.7.0/config/crd/bases/kustomize.toolkit.fluxcd.io_kustomizations.yaml"
     },
     "flux-source-controller": {
-      "fetched": "2026-12-23",
+      "fetched": "2026-12-26",
       "outputs": [
         "docs/schemas/crd/source.toolkit.fluxcd.io/GitRepository_v1.json"
       ],
@@ -47,8 +56,17 @@
       "sha256": "2a30ef3e41278a09aecdb038b7bc6b12916d22698542356a53a4f019ad66f02b",
       "url": "https://raw.githubusercontent.com/fluxcd/source-controller/v1.7.0/config/crd/bases/source.toolkit.fluxcd.io_gitrepositories.yaml"
     },
+    "flux-source-controller-oci": {
+      "fetched": "2026-12-26",
+      "outputs": [
+        "docs/schemas/crd/source.toolkit.fluxcd.io/OCIRepository_v1.json"
+      ],
+      "ref": "v1.7.0",
+      "sha256": "bce4bf685d7549b1c35e8ffb843be37ebe851a5940f267c2aa1c7e1134758475",
+      "url": "https://raw.githubusercontent.com/fluxcd/source-controller/v1.7.0/config/crd/bases/source.toolkit.fluxcd.io_ocirepositories.yaml"
+    },
     "prometheus-operator-alertmanager": {
-      "fetched": "2026-12-23",
+      "fetched": "2026-12-26",
       "outputs": [
         "docs/schemas/crd/monitoring.coreos.com/Alertmanager_v1.json"
       ],
@@ -57,7 +75,7 @@
       "url": "https://raw.githubusercontent.com/prometheus-operator/prometheus-operator/v0.86.0/example/prometheus-operator-crd-full/monitoring.coreos.com_alertmanagers.yaml"
     },
     "prometheus-operator-alertmanagerconfig": {
-      "fetched": "2026-12-23",
+      "fetched": "2026-12-26",
       "outputs": [
         "docs/schemas/crd/monitoring.coreos.com/AlertmanagerConfig_v1beta1.json"
       ],
@@ -66,7 +84,7 @@
       "url": "https://raw.githubusercontent.com/prometheus-operator/prometheus-operator/v0.86.0/example/prometheus-operator-crd-full/monitoring.coreos.com_alertmanagerconfigs.yaml"
     },
     "prometheus-operator-probe": {
-      "fetched": "2026-12-23",
+      "fetched": "2026-12-26",
       "outputs": [
         "docs/schemas/crd/monitoring.coreos.com/Probe_v1.json"
       ],
@@ -75,7 +93,7 @@
       "url": "https://raw.githubusercontent.com/prometheus-operator/prometheus-operator/v0.86.0/example/prometheus-operator-crd-full/monitoring.coreos.com_probes.yaml"
     },
     "prometheus-operator-prometheusrule": {
-      "fetched": "2026-12-23",
+      "fetched": "2026-12-26",
       "outputs": [
         "docs/schemas/crd/monitoring.coreos.com/PrometheusRule_v1.json"
       ],
@@ -84,7 +102,7 @@
       "url": "https://raw.githubusercontent.com/prometheus-operator/prometheus-operator/v0.86.0/example/prometheus-operator-crd-full/monitoring.coreos.com_prometheusrules.yaml"
     },
     "prometheus-operator-servicemonitor": {
-      "fetched": "2026-12-23",
+      "fetched": "2026-12-26",
       "outputs": [
         "docs/schemas/crd/monitoring.coreos.com/ServiceMonitor_v1.json"
       ],
