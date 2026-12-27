@@ -1196,7 +1196,7 @@ tests:
   #    reading the plain difference (delta) would see a negative number.
   #    ⚠️ Counts stay below 10 on purpose: Prometheus extrapolates a burst
   #    inside the window by ~300/285, VictoriaMetrics does not
-  #    (docs/integration/victoriametrics-integration.md §3.1), and `%.0f`
+  #    (docs/integration/victoriametrics-integration.md), and `%.0f`
   #    renders both the same only while that factor stays under half an event. ──
   - interval: 15s
     input_series:

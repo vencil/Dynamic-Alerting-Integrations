@@ -30,7 +30,7 @@
 # ⚠️ Why the two burst tenants start from 0: Prometheus extrapolates increase()
 # to the window edges, so a burst of 60 on a counter already at 1000 reads
 # 60 × 300/285 ≈ 63, while VictoriaMetrics reads 60
-# (docs/integration/victoriametrics-integration.md §3.1). A counter whose first
+# (docs/integration/victoriametrics-integration.md). A counter whose first
 # sample in the window is 0 is not extrapolated backwards (it cannot have been
 # below zero), so both engines render "60". The must-not-fire tenants sit on a
 # non-zero counter on purpose: there the extrapolated value (20 → ~21, 24 → ~25)

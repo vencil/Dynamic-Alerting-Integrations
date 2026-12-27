@@ -184,7 +184,7 @@ SLO（服務水準目標）burn rate 是錯誤預算的消耗速度：1 代表�
 ## 後果與已知限制
 
 - ⚠️ **編出的規則要由部署者載入 Prometheus。** `make configmap-assemble` 把規則與設定從同一棵 conf.d 一起產出，參考部署已掛載這個 ConfigMap；自己的 Prometheus 要自行掛載。沒載入時閾值照送、規則不存在，告警永遠不觸發；編譯的來源不是 exporter 實際載入的 conf.d 時，shape 對不上，結果相同。平台 pack 的 `CustomAlertRulesNotLoaded` 會報這兩種情況，但有發現不了的情形，見[自訂告警規格〈規則載入〉](../design/custom-alerts.md#規則載入)。
-- **改 `mode` 或 `name` 時，那一條告警會短暫暫停。** 這兩個值是告警的標籤，exporter 的幾個副本要送出一致的值，規則才採用。正常約一兩分鐘；有副本卡在舊設定時會一直暫停，`CustomAlertReplicasDisagree` 在不一致持續 10 分鐘後觸發（見 [VictoriaMetrics 整合](../integration/victoriametrics-integration.md) 的 3.1 節）。
+- **改 `mode` 或 `name` 時，那一條告警會短暫暫停。** 這兩個值是告警的標籤，exporter 的幾個副本要送出一致的值，規則才採用。正常約一兩分鐘；有副本卡在舊設定時會一直暫停，`CustomAlertReplicasDisagree` 在不一致持續 10 分鐘後觸發。
 - **同一個租戶、同一個 shape、同一個嚴重度只能有一條。** 重複時 exporter 只送第一條。
 
 ## 考慮過的替代方案

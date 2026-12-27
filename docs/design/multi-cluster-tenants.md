@@ -90,7 +90,7 @@ redis_up{job="tenant-exporters", tenant="db-a", da_cluster="edge-b"}            
 ## 7. 上線檢查
 
 - `da-tools federation-check edge` 讀實際那台 Prometheus 的設定，`external_labels.da_cluster` 沒有值時 `edge_cluster_identity` 這項檢查失敗。
-- `da-tools byo-check prometheus` 的 `cluster_identity` 檢查同一件事；沒設、讀不到設定、對著查詢層（Thanos Querier、VictoriaMetrics）時各自的結果與結束碼，見 [CLI 參考](../cli-reference.md#byo-check)。
+- `da-tools byo-check prometheus` 的 `cluster_identity` 檢查同一件事；沒設、讀不到設定、對著 Thanos Querier 或 VictoriaMetrics 時各自的結果與結束碼，見 [CLI 參考](../cli-reference.md#byo-check)。
 - `da-tools onboard --scrape-config` 分析既有的 `prometheus.yml` 時，沒有值會在 stderr 印出 WARN；`cluster_identity` 的三種判定見 [CLI 參考](../cli-reference.md#onboard)。
 - 本 repo 自己的 Prometheus 設定由 `check_scrape_reachability.py` 檢查同一件事（`CLUSTER-IDENTITY`）。
 
