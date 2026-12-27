@@ -55,7 +55,7 @@ lang: zh
 | *導入與遷移* | | |
 | [遷移引擎](migration-engine.md) | 既有 PromRule corpus 的 AST 遷移 | Platform / DevOps |
 | [Migration Toolkit 安裝](migration-toolkit-installation.md) | 三條交付路徑、supply-chain 驗證 | Platform / DevOps |
-| [VCS 整合](vcs-integration-guide.md) | GitOps / forge 整合 | Platform / DevOps |
+| [Git 平台登入與寫回](integration/tenant-api-git-platform.md) | 用 GitHub／GitLab 登入，把修改變成 PR | Platform / DevOps |
 
 ---
 

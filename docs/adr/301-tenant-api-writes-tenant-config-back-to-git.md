@@ -111,7 +111,7 @@ PR 模式用同一個 token 做 clone、push 與開 PR。只給目標 repo 所�
 | GitHub | `contents: write` ＋ `pull_requests: write` |
 | GitLab | `api` scope |
 
-GitLab 的 `api` scope 等同該 token 範圍內的全部權限，所以用只涵蓋單一專案的 Project Access Token，不要用個人的 token。申請與設定步驟見 [VCS 整合指南](../vcs-integration-guide.md)。
+GitLab 的 `api` scope 等同該 token 範圍內的全部權限，所以用只涵蓋單一專案的 Project Access Token，不要用個人的 token。申請與設定步驟見 [把修改寫回 Git](../integration/tenant-api-git-platform.md#3-設定寫回)。
 
 token 放在 Kubernetes Secret，由 chart 注入成環境變數，不寫進 repo URL、ConfigMap 或磁碟。缺 token 或目標 repo 時 tenant-api 拒絕啟動；token 無效則只在啟動時記一筆警告。
 
