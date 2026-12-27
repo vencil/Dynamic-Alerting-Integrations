@@ -356,7 +356,10 @@ def _build_gitlab_apply_stage(
           set -e
           cat "$err" >&2
     {too_old}
-          exit "$rc"
+          [ "$rc" -eq 0 ] || exit "$rc"
+          # confd-split writes 0600, and an artifact is restored with the owner and
+          # mode it had here: apply-shards and apply may run as another user.
+          chmod -R a+rX "{shard_out}"
       artifacts:
         paths:
           - {shard_out}/
