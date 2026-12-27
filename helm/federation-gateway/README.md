@@ -5,7 +5,7 @@
 租戶從平台外拉指標或日誌時的唯一入口：驗證 token、檢查是否已撤銷、限流、寫稽核紀錄，再轉給後端。本體是 [Envoy](https://www.envoyproxy.io/)。
 
 - **全部參數**：[VALUES.md](VALUES.md)
-- **租戶怎麼用**：[拉指標](../../docs/integration/tenant-federation.md)、[查日誌](../../docs/integration/tenant-log-query.md)
+- **租戶怎麼用**：[取回自己的指標與日誌](../../docs/integration/tenant-federation.md)
 - **收到告警怎麼辦**：[撤銷 runbook](../../docs/internal/federation-revocation-reconciler-runbook.md)、[換簽章金鑰](../../docs/internal/federation-key-rotation-runbook.md)
 - **設計**：[聯邦架構](../../docs/design/tenant-metrics-federation.md)、[ADR-404](../../docs/adr/404-tenants-pull-their-own-metrics-back.md)
 
@@ -82,7 +82,7 @@ helm install federation-gateway-logs ./helm/federation-gateway -n monitoring \
 | 模式 | 可以用 | 明確拒絕（403） |
 |---|---|---|
 | `prom-label-proxy` | `/api/v1/query`、`query_range`、`series`、`labels`、`label/<name>/values`，以及 `/federate` | `/api/v1/read`（remote_read） |
-| `vm-cluster` | `/api/v1/…`，含 remote_read | `/api/v1/rules`、`alerts`、`notifiers`，以及 `/federate` |
+| `vm-cluster` | `/api/v1/…`（VictoriaMetrics 本身不支援 remote_read） | `/api/v1/rules`、`alerts`、`notifiers`，以及 `/federate` |
 | `victorialogs` | `victorialogs.allowedEndpoints` 列出的 LogsQL 查詢端點 | `/select/logsql/tail`、`/insert/*`、`/select/tenant_ids` |
 
 `victorialogs` 模式另有筆數上限 `victorialogs.maxQueryLimit`（預設 1000）：`/select/logsql/query` 一定要帶 `limit`，否則回 400；`field_values` 與 `stream_field_values` 沒帶時自動補上。

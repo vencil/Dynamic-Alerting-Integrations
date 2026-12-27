@@ -260,5 +260,5 @@ So prom-label-proxy is used throughout; VictoriaMetrics cluster is handled by th
 - [ADR-405](405-tenants-query-their-own-logs-on-the-platform.en.md): tenants query their own logs on the platform, reusing this ADR's gateway and tokens.
 - [ADR-406](406-detecting-a-silently-undone-federation-token-revocation.en.md): detecting tampering with revocation records.
 - [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.en.md): why the whitelist and subsets live in a ConfigMap, and how they are written and restored; token records live in separate ConfigMaps and are not part of that backup.
-- [`tenant-federation.md`](../integration/tenant-federation.md): tenant onboarding guide; [`victoriametrics-integration.md`](../integration/victoriametrics-integration.md): VictoriaMetrics integration.
+- [`tenant-federation.en.md`](../integration/tenant-federation.en.md): tenant onboarding guide; [`victoriametrics-integration.md`](../integration/victoriametrics-integration.md): VictoriaMetrics integration.
 - [`tenant-offboarding-runbook.md`](../internal/tenant-offboarding-runbook.md): clearing federation tokens and subset records when a tenant leaves.

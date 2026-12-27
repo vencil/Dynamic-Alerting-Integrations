@@ -1,13 +1,14 @@
 """test_tenant_log_query_allowlist_doc.py — the log-query endpoint list in the docs matches the chart
 
-docs/integration/tenant-log-query.md §4.1 tells tenants which VictoriaLogs
+docs/integration/tenant-federation{,.en}.md tells tenants which VictoriaLogs
 endpoints the federation gateway forwards. The list that decides it is
 ``victorialogs.allowedEndpoints`` in helm/federation-gateway/values.yaml; the
-doc is a copy, so this test compares the two both ways:
+doc is a copy, so this test compares the two both ways, in each language:
 
-  - the ``| 可用`` row: every backticked name after ``/select/logsql/`` 下的
-    is ``/select/logsql/<name>``, and the set equals allowedEndpoints;
-  - the ``| **不支援**`` row: every backticked ``/select/...`` path in it is
+  - the ``| 可用`` / ``| Available`` row: every backticked name after the prefix
+    ``/select/logsql/`` is ``/select/logsql/<name>``, and the set equals
+    allowedEndpoints;
+  - the ``| **不支援**`` / ``| **Not supported**`` row: every backticked ``/select/...`` path in it is
     not in allowedEndpoints.
 
 A render layer (helm CLI) checks what values.yaml's comment says about the
@@ -27,8 +28,14 @@ import _helm
 
 _CHART = "helm/federation-gateway"
 _VALUES = "helm/federation-gateway/values.yaml"
-_DOC = "docs/integration/tenant-log-query.md"
 _PREFIX = "/select/logsql/"
+#: doc -> (start of the allowed row, what precedes its names, start of the refused row)
+_DOCS = {
+    "docs/integration/tenant-federation.md":
+        ("| 可用", f"`{_PREFIX}` 下的", "| **不支援**"),
+    "docs/integration/tenant-federation.en.md":
+        ("| Available", f"Under `{_PREFIX}`:", "| **Not supported**"),
+}
 
 _needs_helm = pytest.mark.needs_helm
 
@@ -46,34 +53,38 @@ def allowed(repo_root: Path) -> list[str]:
     return eps
 
 
-def _doc_row(repo_root: Path, start: str) -> str:
-    rows = [ln for ln in (repo_root / _DOC).read_text(encoding="utf-8").splitlines()
+def _doc_row(repo_root: Path, doc: str, start: str) -> str:
+    rows = [ln for ln in (repo_root / doc).read_text(encoding="utf-8").splitlines()
             if ln.startswith(start)]
-    assert len(rows) == 1, f"{_DOC}: expected one row starting {start!r}, found {len(rows)}"
+    assert len(rows) == 1, f"{doc}: expected one row starting {start!r}, found {len(rows)}"
     return rows[0]
 
 
-def test_doc_lists_exactly_the_allowed_endpoints(repo_root: Path, allowed: list[str]):
-    row = _doc_row(repo_root, "| 可用")
-    marker = f"`{_PREFIX}` 下的"
-    assert marker in row, f"{_DOC}: the 可用 row must name the endpoints after {marker!r}"
+@pytest.mark.parametrize("doc", _DOCS)
+def test_doc_lists_exactly_the_allowed_endpoints(repo_root: Path, allowed: list[str], doc: str):
+    start, marker, _ = _DOCS[doc]
+    row = _doc_row(repo_root, doc, start)
+    assert marker in row, f"{doc}: the {start!r} row must name the endpoints after {marker!r}"
     names = re.findall(r"`([^`]+)`", row.split(marker, 1)[1])
-    assert names, f"{_DOC}: no backticked endpoint names in the 可用 row"
+    assert names, f"{doc}: no backticked endpoint names in the {start!r} row"
     bad = [n for n in names if not re.fullmatch(r"[a-z_]+", n)]
-    assert not bad, f"{_DOC}: 可用 row entries must be bare names under {_PREFIX}, got {bad}"
-    doc = {_PREFIX + n for n in names}
-    assert len(doc) == len(names), f"{_DOC}: the 可用 row repeats a name"
-    assert doc == set(allowed), (
-        f"{_DOC} 可用 row vs {_VALUES} allowedEndpoints — "
-        f"only in doc: {sorted(doc - set(allowed))}, only in values: {sorted(set(allowed) - doc)}"
+    assert not bad, f"{doc}: {start!r} row entries must be bare names under {_PREFIX}, got {bad}"
+    listed = {_PREFIX + n for n in names}
+    assert len(listed) == len(names), f"{doc}: the {start!r} row repeats a name"
+    assert listed == set(allowed), (
+        f"{doc} {start!r} row vs {_VALUES} allowedEndpoints — "
+        f"only in doc: {sorted(listed - set(allowed))}, "
+        f"only in values: {sorted(set(allowed) - listed)}"
     )
 
 
-def test_doc_unsupported_paths_are_not_allowed(repo_root: Path, allowed: list[str]):
-    row = _doc_row(repo_root, "| **不支援**")
-    paths = re.findall(r"`(/select/[^`]+)`", row)
-    assert paths, f"{_DOC}: the 不支援 row names no /select/ path"
-    assert not set(paths) & set(allowed), f"{_DOC}: 不支援 lists allowed endpoints {sorted(set(paths) & set(allowed))}"
+@pytest.mark.parametrize("doc", _DOCS)
+def test_doc_unsupported_paths_are_not_allowed(repo_root: Path, allowed: list[str], doc: str):
+    start = _DOCS[doc][2]
+    paths = re.findall(r"`(/select/[^`]+)`", _doc_row(repo_root, doc, start))
+    assert paths, f"{doc}: the {start!r} row names no /select/ path"
+    assert not set(paths) & set(allowed), (
+        f"{doc}: {start!r} lists allowed endpoints {sorted(set(paths) & set(allowed))}")
 
 
 @_needs_helm

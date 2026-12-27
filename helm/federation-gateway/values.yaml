@@ -139,7 +139,7 @@ victorialogs:
   # and squats a concurrency slot; audit-log queries do not need it.
   # Matched exactly, with an optional trailing slash: a sub-path
   # (`/select/logsql/query/foo`) and a sibling (`/select/logsql/query_other`)
-  # both get the 403. docs/integration/tenant-log-query.md §4.1 lists the
+  # both get the 403. docs/integration/tenant-federation.md lists the
   # same endpoints; tests/helm/test_tenant_log_query_allowlist_doc.py
   # compares the two.
   allowedEndpoints:

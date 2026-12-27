@@ -487,7 +487,7 @@ make lint-egress ARGS="--values <你的 vector values 檔> --allow-host splunk.e
 
 ## 8. 租戶日誌投影
 
-讓租戶在平台上查**自己的**營運日誌（federation 稽核列），又看不到基礎設施拓樸或別的租戶。為什麼這樣設計、隔離靠什麼，見 [ADR-405](../adr/405-tenants-query-their-own-logs-on-the-platform.md)；哪些類別與欄位可見，見 [日誌可見度目錄](log-visibility-2tier-catalogue.md)；租戶端用法見 [租戶日誌查詢指南](../integration/tenant-log-query.md)。本節只講操作。
+讓租戶在平台上查**自己的**營運日誌（federation 稽核列），又看不到基礎設施拓樸或別的租戶。為什麼這樣設計、隔離靠什麼，見 [ADR-405](../adr/405-tenants-query-their-own-logs-on-the-platform.md)；哪些類別與欄位可見，見 [日誌可見度目錄](log-visibility-2tier-catalogue.md)；租戶端用法見 [租戶取回自己的指標與日誌](../integration/tenant-federation.md)。本節只講操作。
 
 ### 8.1 Fan-out（雙寫，非搬移）拓樸
 
@@ -540,6 +540,10 @@ tenants:
   tenant-alpha:
     _log_projection: enable
 ```
+
+**AccountID 怎麼來**：租戶第一次簽發 `logs` token 時自動配發。要一次補齊既有租戶，由平台管理員呼叫 [`POST /api/v1/federation/accounts/backfill`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md#post-apiv1federationaccountsbackfill)，可以重跑。已有租戶的平台第一次啟用時，要先[建立帳本](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/OPERATIONS.md#已有租戶的平台第一次啟用-federation)。
+
+**旗標只認 `enable` 與 `disable`**：`Enable`、`true` 這類寫法不會投影，計入 `da_log_projection_unprojected_tenants{reason="flag_unread"}`。
 
 **怎麼生效**：產生器（Deployment `<vector>-log-projection`）每 `logProjection.generator.interval`（預設 30s）讀帳本、租戶的可見度選擇與 conf.d，把 Vector 設定寫進 ConfigMap `<vector>-projection`；每個 Vector Pod 掛載它並自動重載。所以開關一個租戶不需要 `helm upgrade`，約需「產生器間隔＋kubelet 同步（約 1 分鐘）＋ `logProjection.watchPollIntervalSeconds`（預設 15 秒）」。
 
@@ -704,7 +708,7 @@ kubectl get configmap <vector>-projection -n <ns> -o jsonpath='{.data.vector\.ya
 | `rate_limited` | 租戶超過自己的限流 |
 | `bad_request` | `/select/logsql/query` 沒帶合法的 `limit`、筆數超過上限，或 POST body 不是表單格式（剛升級 gateway 後最常見） |
 
-租戶端的正確寫法見 [租戶日誌查詢指南](../integration/tenant-log-query.md)。
+租戶端的正確寫法見 [租戶取回自己的指標與日誌](../integration/tenant-federation.md)。
 
 #### 8.8.2 這組數字看不到什麼
 

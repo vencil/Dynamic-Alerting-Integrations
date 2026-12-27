@@ -12,7 +12,7 @@ parent: architecture-and-design.en.md
 
 > ← [Back to the main document](../architecture-and-design.en.md)
 
-The details of issuing tokens, admitting metrics to the whitelist, the gateway, the proxy and the audit when tenants pull their own metrics back from the platform: fields, values, verdict tables, error codes and alert thresholds. **What was decided and why** is in [ADR-404](../adr/404-tenants-pull-their-own-metrics-back.en.md); the caps and response codes a tenant runs into are in the [tenant onboarding guide](../integration/tenant-federation.md) (Chinese).
+The details of issuing tokens, admitting metrics to the whitelist, the gateway, the proxy and the audit when tenants pull their own metrics back from the platform: fields, values, verdict tables, error codes and alert thresholds. **What was decided and why** is in [ADR-404](../adr/404-tenants-pull-their-own-metrics-back.en.md); the caps and response codes a tenant runs into are in the [tenant onboarding guide](../integration/tenant-federation.en.md).
 
 Section names match ADR-404: where a code comment says "ADR-404 §Token", the decision is in the ADR's §Token and the details are under Token here. Isolation versus governance, and how the three layers of resource protection divide the work, are in the ADR only.
 
