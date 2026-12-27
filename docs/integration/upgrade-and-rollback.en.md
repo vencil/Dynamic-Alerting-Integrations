@@ -148,9 +148,10 @@ Put back the ones to keep in the same PR. Then check which tenants' config diffe
 
 ```bash
 git worktree add ../conf-before <good commit>
-da-tools tenant-verify --all --json --conf-d ../conf-before/conf.d > before.json
-da-tools tenant-verify --all --json --conf-d conf.d > after.json
-diff before.json after.json
+da-tools tenant-verify --all --json --conf-d ../conf-before/conf.d > ../before.json
+da-tools tenant-verify --all --json --conf-d conf.d > ../after.json
+diff ../before.json ../after.json
+git worktree remove ../conf-before
 ```
 
 If `tenant-verify` exits with anything but 0, fix what it reports first (for example, one tenant written in two files); see [`tenant-verify`](../cli-reference.en.md#tenant-verify).

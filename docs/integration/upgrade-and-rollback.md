@@ -148,9 +148,10 @@ git log --oneline <好的 commit>..origin/main -- conf.d
 
 ```bash
 git worktree add ../conf-before <好的 commit>
-da-tools tenant-verify --all --json --conf-d ../conf-before/conf.d > before.json
-da-tools tenant-verify --all --json --conf-d conf.d > after.json
-diff before.json after.json
+da-tools tenant-verify --all --json --conf-d ../conf-before/conf.d > ../before.json
+da-tools tenant-verify --all --json --conf-d conf.d > ../after.json
+diff ../before.json ../after.json
+git worktree remove ../conf-before
 ```
 
 `tenant-verify` 的結束碼不是 0 時，先照訊息修好（例如同一個租戶寫在兩個檔），見 [`tenant-verify`](../cli-reference.md#tenant-verify)。
