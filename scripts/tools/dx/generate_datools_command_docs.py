@@ -17,6 +17,11 @@ Lint class & scope (lint-policy.md §3): drift-guard (map↔source)，作用域�
     哪個 `### <階段>` 底下、以什麼順序排列（階段依 STAGES，命令依 COMMANDS）。
     緊接在某命令章節之後、標題不是命令名的 `####`（例如「Rollback 程序」）跟著
     前一個命令一起移動。
+  * cli-reference：命令章節裡 `DATOOLS_ARGS` sentinel 之間的參數表與選項表，由該
+    命令真正的 argparse parser 產生，說明取自它的 `--help`（zh／en 各一份）。要改說明
+    就改工具的 `help=`，不要改表。括號寫的 `（預設：X）`／`(default: X)` 移到「預設值」欄，
+    而且必須等於 parser 的預設值。章節沒有這對 sentinel 就維持手寫；`guard`、`parser`
+    是 Go 程式，沒有 argparse parser，不能放。
 
 表以 ast 讀取（`_lint_helpers.parse_command_table_text`／
 `parse_command_stages_text`），不 import entrypoint。
@@ -35,6 +40,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), "..", "lint"))
+from _cli_catalog import CatalogError, capture_in_child  # noqa: E402
 from _lib_output import (  # noqa: E402  (#2128, #3981, #4250)
     check_repo_artifact, exit_on_output_write_error, write_repo_artifacts)
 from _lib_compat import try_utf8_stdout  # noqa: E402
@@ -62,6 +68,10 @@ CORE_END = "<!-- DATOOLS_CORE_END -->"
 
 #: From components/da-tools/README.md to docs/cli-reference.md.
 README_TO_CLI_REF = "../../docs/cli-reference.md"
+
+#: The argument and option tables of one command, in its cli-reference section.
+ARGS_START = "<!-- DATOOLS_ARGS_START -->"
+ARGS_END = "<!-- DATOOLS_ARGS_END -->"
 
 _FENCE = re.compile(r"^\s*(```|~~~)")
 
@@ -248,6 +258,175 @@ def render_all(table, stages, core, texts: dict) -> dict:
     }
 
 
+# ---------------------------------------------------------------------------
+# Argument and option tables, from each command's own parser
+# ---------------------------------------------------------------------------
+_WORDS = {
+    "zh": {"args": "參數", "opts": "選項", "desc": "說明", "default": "預設值",
+           "required": "必填", "none": "—", "sub": "：", "always": "一律開啟"},
+    "en": {"args": "Arguments", "opts": "Options", "desc": "Description",
+           "default": "Default", "required": "required", "none": "—", "sub": ": ",
+           "always": "always on"},
+}
+_TABLE_HEAD = {
+    "zh": {"args": "| 參數 | 說明 |", "opts": "| 選項 | 說明 | 預設值 |"},
+    "en": {"args": "| Parameter | Description |",
+           "opts": "| Option | Description | Default |"},
+}
+
+#: `（預設：X）` / `(default: X)` in a help string.
+_HELP_DEFAULT = re.compile(
+    r"\s*(?:（預設\s*[:：]\s*([^（）]+)）|\(default:\s*([^()]+)\))")
+
+#: What a help string's bare words are wrapped in backticks for: an option, an
+#: environment variable, a URL, a YAML/JSON file name, a URL path, a snake_case name.
+_CODE = re.compile(
+    r"`[^`]+`"
+    r"|(?<![\w-])--?[A-Za-z][\w-]*"
+    r"|\$[A-Z][A-Z0-9_]*"
+    r"|https?://[^\s，。；、）)]+"
+    r"|(?<![\w/])/?[\w.*-]+(?:/[\w.*-]+)*\.(?:ya?ml|json|csv|md)\b"
+    r"|(?<![\w/])/[\w-]+(?:/[\w-]+)+"
+    r"|(?<![A-Za-z0-9_])_?[a-z0-9]+(?:_[a-z0-9]+)+|(?<![A-Za-z0-9_])_[a-z0-9]+", re.ASCII)
+
+
+def _markdown(text: str) -> str:
+    """One help text as a table cell: code words in backticks, the rest escaped."""
+    text = " ".join(text.split())
+    out, at = [], 0
+    for m in _CODE.finditer(text):
+        out.append(_escape(text[at:m.start()]))
+        word = m.group(0)
+        out.append(word.replace("|", "\\|") if word.startswith("`")
+                   else f"`{word}`")
+        at = m.end()
+    return "".join(out + [_escape(text[at:])])
+
+
+def _escape(text: str) -> str:
+    return re.sub(r"([|*_])", r"\\\1", text).replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _plain_default(text: str) -> str:
+    """A default as shown: a bare value is code, a phrase is a phrase."""
+    if re.fullmatch(r"[A-Za-z0-9_./:@=,+-]+", text):
+        return f"`{text}`"
+    return _markdown(text)
+
+
+def _split_help(row: dict, where: str, lang: str) -> tuple:
+    """(description, default cell) of one option row."""
+    words = _WORDS[lang]
+    text, said = row["help"], None
+    m = _HELP_DEFAULT.search(text)
+    if m:
+        said = (m.group(1) or m.group(2)).strip()
+        text = (text[:m.start()] + text[m.end():]).strip()
+        actual = row["default"]
+        if actual is not None and said != actual:
+            raise DocShapeError(
+                f"{where}（{lang}）：--help 說預設是 {said!r}，parser 的預設值是 {actual!r}")
+    if not text:
+        raise DocShapeError(f"{where}（{lang}）：沒有 help 文字")
+    if row["required"]:
+        default = words["required"]
+    elif said is not None:
+        default = _plain_default(said)
+    elif row["default"] is True:
+        default = words["always"]
+    else:
+        default = words["none"] if row["default"] is None else _plain_default(row["default"])
+    return _markdown(text), default
+
+
+def _signature(row: dict) -> str:
+    """The first cell: `-o, --output <FILE>`, `--format {a\\|b}`, `<tenant>`."""
+    value = row["value"]
+    if value is not None:
+        value = ("{%s}" % value.replace("|", "\\|")) if row["choices"] else f"<{value}>"
+        if row["nargs"] == "+":
+            value += "..."
+        elif row["nargs"] == "*":
+            value = f"[{value}...]"
+        elif row["nargs"] == "?":
+            value = f"[{value}]"
+    return "`" + " ".join(filter(None, [", ".join(row["flags"]), value])) + "`"
+
+
+def render_args_block(command: str, parsers: list, lang: str) -> str:
+    """The tables of *command* between the sentinels."""
+    words, head, out = _WORDS[lang], _TABLE_HEAD[lang], [""]
+    for part in parsers:
+        name = f"{words['sub']}`{part['sub']}`" if part["sub"] else ""
+        if part["args"]:
+            out += [f"**{words['args']}{name}**", "", head["args"], "|------|------|"]
+            out += [f"| {_signature(r)} | "
+                    f"{_split_help(dict(r, default=None), command + ' ' + r['value'], lang)[0]} |"
+                    for r in part["args"]]
+            out.append("")
+        if part["opts"]:
+            out += [f"**{words['opts']}{name}**", "", head["opts"], "|------|------|--------|"]
+            for r in part["opts"]:
+                text, default = _split_help(r, f"{command} {r['flags'][-1]}", lang)
+                out.append(f"| {_signature(r)} | {text} | {default} |")
+            out.append("")
+    return "\n".join(out) + "\n"
+
+
+def args_commands(content: str, table, doc: Path) -> list:
+    """The commands whose section in *content* has the ARGS sentinels."""
+    shown = doc.relative_to(REPO_ROOT).as_posix()
+    found, current, open_, fenced = [], None, False, False
+    for line in content.split("\n"):
+        if _FENCE.match(line):
+            fenced = not fenced
+        if fenced:
+            continue
+        heading = re.match(r"^#{2,4} (.+?)\s*$", line)
+        if heading or line == ARGS_START:
+            if open_:
+                raise DocShapeError(f"{shown}: `{current}` 的 {ARGS_START} 沒有對應的 {ARGS_END}")
+        if heading:
+            current = heading.group(1) if line.startswith("#### ") else None
+        elif line == ARGS_START:
+            if current not in table or current in found:
+                raise DocShapeError(
+                    f"{shown}: {ARGS_START} 必須在命令章節裡，每個命令最多一個（現在在 {current!r}）")
+            found.append(current)
+            open_ = True
+        elif line == ARGS_END:
+            if not open_:
+                raise DocShapeError(f"{shown}: {ARGS_END} 前面沒有 {ARGS_START}")
+            open_ = False
+    if open_:
+        raise DocShapeError(f"{shown}: `{current}` 的 {ARGS_START} 沒有對應的 {ARGS_END}")
+    return found
+
+
+def fill_args_blocks(content: str, commands: list, parsers: dict, lang: str) -> str:
+    """*content* with each ARGS block (in document order: *commands*) rendered."""
+    names = iter(commands)
+    pattern = re.compile(r"^(" + re.escape(ARGS_START) + r"\n).*?^(" + re.escape(ARGS_END) + r")$",
+                         re.DOTALL | re.MULTILINE)
+
+    def _fill(m):
+        name = next(names)
+        return m.group(1) + render_args_block(name, parsers[name], lang) + m.group(2)
+    return pattern.sub(_fill, content)
+
+
+def render_args(texts: dict, table) -> dict:
+    """*texts* with every cli-reference's ARGS blocks rendered; the two
+    languages must have them for the same commands."""
+    found = {lang: args_commands(texts[doc], table, doc) for lang, doc in CLI_REF.items()}
+    if set(found["zh"]) != set(found["en"]):
+        only = sorted(set(found["zh"]) ^ set(found["en"]))
+        raise DocShapeError(f"只有一種語言的 cli-reference 有 {ARGS_START}：{', '.join(only)}")
+    return {**texts, **{
+        doc: fill_args_blocks(texts[doc], found[lang], capture_in_child(lang, "tables"), lang)
+        for lang, doc in CLI_REF.items()}}
+
+
 @exit_on_output_write_error
 def main() -> int:
     """CLI 入口。回傳 0（無 drift／已寫入）、1（drift，`--check`）、2（caller error）。"""
@@ -274,8 +453,8 @@ def main() -> int:
             for doc in docs:
                 check_repo_artifact(doc)
         texts = {doc: doc.read_text(encoding="utf-8") for doc in docs}
-        rendered = render_all(table, stages, core, texts)
-    except (OSError, UnicodeDecodeError, DocShapeError) as exc:
+        rendered = render_args(render_all(table, stages, core, texts), table)
+    except (OSError, UnicodeDecodeError, DocShapeError, CatalogError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
 
@@ -288,11 +467,11 @@ def main() -> int:
         rel = doc.relative_to(REPO_ROOT).as_posix()
         same = rendered[doc] == texts[doc]
         if args.check and not same:
-            print(f"❌ {rel} 的命令分組已過期。請跑 `python3 "
+            print(f"❌ {rel} 的命令分組或參數表已過期。請跑 `python3 "
                   f"scripts/tools/dx/generate_datools_command_docs.py --generate`。")
             drift = True
         elif args.check:
-            print(f"✅ {rel} 的命令分組是最新的。")
+            print(f"✅ {rel} 的命令分組與參數表是最新的。")
         else:
             print(f"✅ {rel}：{'無變更' if same else '已更新'}")
     return EXIT_VIOLATION if drift else 0

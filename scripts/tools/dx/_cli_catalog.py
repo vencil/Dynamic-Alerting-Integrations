@@ -5,6 +5,8 @@
 輸出是 `tools/portal/src/interactive/tools/cli-playground/commands.js` 兩行
 sentinel 之間的 `COMMANDS`。由 `generate_portal_reference.py` 寫入與檢查。
 
+`generate_datools_command_docs.py` 也從這裡取 cli-reference 選項表的資料（`tables`）。
+
 說明的語言在工具載入時就定了，所以每種語言各用一個子行程讀（本檔的 `__main__`）。
 """
 from __future__ import annotations
@@ -92,8 +94,54 @@ def describe(parser: argparse.ArgumentParser) -> dict:
     return {"args": args, "flags": flags}
 
 
-def capture(lang: str) -> dict:
-    """{command: describe(...)}, help texts in *lang*. Runs in the child."""
+def describe_tables(parser: argparse.ArgumentParser, sub: str = "") -> list:
+    """*parser* and its sub-parsers as cli-reference's tables need them, one entry
+    per (sub-)command: ``{"sub", "args", "opts"}``. ``help=SUPPRESS`` and ``--help`` are left out."""
+    args, opts, children = [], [], []
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            for name, child in action.choices.items():
+                children += describe_tables(child, f"{sub} {name}".strip())
+            continue
+        if action.help == argparse.SUPPRESS or isinstance(action, argparse._HelpAction):
+            continue
+        text = action.help or ""
+        if "%" in text:
+            text = text % dict(vars(action), prog=parser.prog)
+        value = None
+        if action.nargs != 0:
+            if action.metavar:
+                value = (action.metavar if isinstance(action.metavar, str)
+                         else " ".join(action.metavar))
+            elif action.choices is not None:
+                value = "|".join(str(c) for c in action.choices)
+            else:
+                value = action.dest.upper() if action.option_strings else action.dest
+        default = action.default
+        row = {
+            "flags": sorted(action.option_strings, key=lambda s: (s.startswith("--"), s)),
+            "value": value,
+            "choices": action.choices is not None and not action.metavar,
+            "nargs": action.nargs if isinstance(action.nargs, str) else None,
+            "help": text,
+            "required": bool(action.required and action.option_strings),
+            "default": (None if default is None or default == [] or default is False
+                        or default == argparse.SUPPRESS
+                        else True if default is True
+                        else ",".join(map(str, default)) if isinstance(default, (list, tuple))
+                        else str(default)),
+        }
+        (opts if action.option_strings else args).append(row)
+    own = [{"sub": sub, "args": args, "opts": opts}] if args or opts else []
+    return own + children
+
+
+#: What the child hands back per command: the page's fields, or the tables'.
+_SHAPES = {"page": describe, "tables": describe_tables}
+
+
+def capture(lang: str, shape: str = "page") -> dict:
+    """{command: its parser in *shape*}, help texts in *lang*. Runs in the child."""
     from check_cli_contract import _resolve
     from check_cli_default_drift import capture_argparser
     from _lint_helpers import parse_command_map
@@ -107,12 +155,13 @@ def capture(lang: str) -> dict:
             raise CatalogError(f"{command}: {crash}")
         # No parser: a front for a Go binary (guard, parser) with subcommands
         # of its own, so the page can only point at its documentation.
-        out[command] = describe(parser) if parser is not None else {}
+        out[command] = _SHAPES[shape](parser) if parser is not None else {}
     return out
 
 
-def _capture_in_child(lang: str) -> dict:
-    result = subprocess.run([sys.executable, "-X", "utf8", str(Path(__file__).resolve()), lang],
+def capture_in_child(lang: str, shape: str = "page") -> dict:
+    """`capture` run in a process of its own, one per language."""
+    result = subprocess.run([sys.executable, "-X", "utf8", str(Path(__file__).resolve()), lang, shape],
                             capture_output=True, timeout=120,
                             env={**os.environ, "DA_LANG": lang})
     if result.returncode != 0:
@@ -175,14 +224,14 @@ def replace_catalog(content: str) -> str:
     if content.count(COMMANDS_START) != 1 or content.count(COMMANDS_END) != 1:
         raise CatalogError(f"commands.js: expected one {COMMANDS_START} … {COMMANDS_END} pair")
     block = render_commands(ENTRYPOINT_PATH.read_text(encoding="utf-8"),
-                            _capture_in_child("zh"), _capture_in_child("en"))
+                            capture_in_child("zh"), capture_in_child("en"))
     before, rest = content.split(COMMANDS_START)
     head, _old = rest.split("\n", 1)
     return f"{before}{COMMANDS_START}{head}\n{block}{COMMANDS_END}{rest.split(COMMANDS_END)[1]}"
 
 
 def main() -> _lib_exitcodes.Report:
-    return _lib_exitcodes.Report(capture(sys.argv[1]))
+    return _lib_exitcodes.Report(capture(*sys.argv[1:]))
 
 
 if __name__ == "__main__":

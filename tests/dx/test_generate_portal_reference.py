@@ -188,4 +188,4 @@ def test_a_tool_that_cannot_be_loaded_is_refused(monkeypatch):
     monkeypatch.setattr(cat.subprocess, "run", lambda argv, **_kw: subprocess.CompletedProcess(
         argv, 1, stdout=b"", stderr=b"boom\n"))
     with pytest.raises(cat.CatalogError, match="failed"):
-        cat._capture_in_child("zh")
+        cat.capture_in_child("zh")

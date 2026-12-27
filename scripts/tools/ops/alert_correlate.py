@@ -50,24 +50,30 @@ _HELP = {
         "en": "Alert correlation analysis: time-window clustering + cross-tenant scoring + root cause inference",
     },
     "window": {
-        "zh": "時間窗口大小 (預設 5m)",
-        "en": "Time window size (default 5m)",
+        "zh": "多近的告警算同一群，例如 5m；要帶單位（預設：5m）",
+        "en": "How close in time alerts must be to form one group, e.g. 5m; a unit is required (default: 5m)",
     },
     "min_score": {
-        "zh": "最低關聯分數閾值 (預設 0.3)",
-        "en": "Minimum correlation score threshold (default 0.3)",
+        "zh": "關聯分數低於這個值就不列為相關（預設：0.3）",
+        "en": "Alerts scoring below this are not listed as related (default: 0.3)",
     },
     "input": {
-        "zh": "從 JSON 檔案讀取 alerts (替代 Prometheus/Alertmanager API)",
-        "en": "Read alerts from JSON file (instead of Prometheus/Alertmanager API)",
+        "zh": "改從 JSON 檔讀告警，不查線上：告警陣列，或存下來的 Prometheus /api/v1/alerts 回應",
+        "en": "Read alerts from a JSON file instead of querying: a list of alerts, or a saved Prometheus /api/v1/alerts response",
     },
     "lookback": {
-        "zh": "回顧期間：只分析這段時間內開始的告警 (預設 24h；只套用於即時查詢，--input 不套用)",
-        "en": "Only analyze alerts that started within this period (default 24h; live queries only, not --input)",
+        "zh": "只看這段時間內開始的告警；用 --input 時不套用（預設：24h）",
+        "en": "Only look at alerts that started within this period; not applied with --input (default: 24h)",
     },
     "alertmanager": {
-        "zh": "Alertmanager URL（未給時僅在 --prometheus 的 port 為 9090 時推測同主機 :9093）",
-        "en": "Alertmanager URL (when omitted, guessed as port 9093 on the same host only if --prometheus uses port 9090)",
+        "zh": "Alertmanager URL。沒給時，--prometheus 的埠是 9090 就試同主機的 9093，否則改讀 Prometheus 的告警",
+        "en": "Alertmanager URL. Without it, port 9093 on the same host is tried when --prometheus uses port 9090; otherwise the alerts are read from Prometheus",
+    },
+    "json": {"zh": "輸出 JSON", "en": "Print JSON"},
+    "markdown": {"zh": "輸出 Markdown", "en": "Print Markdown"},
+    "ci": {
+        "zh": "CI 模式：有含 critical 告警的群組就以結束碼 1 結束",
+        "en": "CI mode: exit 1 when a group contains a critical alert",
     },
 }
 
@@ -561,23 +567,23 @@ def build_parser() -> argparse.ArgumentParser:
               %(prog)s --prometheus http://localhost:9090 --min-score 0.5 --ci
         """),
     )
-    add_prometheus_arg(parser, help_text="Prometheus URL (default: $PROMETHEUS_URL)")
-    _lib_input.add_input(parser, "--input", "-i", decode=INPUT_DOCUMENT,
+    add_prometheus_arg(parser)
+    _lib_input.add_input(parser, "--input", "-i", decode=INPUT_DOCUMENT, metavar="FILE",
                          help=h["input"])
-    parser.add_argument("--window", default="5m",
+    parser.add_argument("--window", default="5m", metavar="DURATION",
                         help=h["window"])
-    parser.add_argument("--lookback", default="24h",
+    parser.add_argument("--lookback", default="24h", metavar="DURATION",
                         help=h["lookback"])
     from _lib_validation import url_type
-    parser.add_argument("--alertmanager", type=url_type(empty="refuse"),
+    parser.add_argument("--alertmanager", type=url_type(empty="refuse"), metavar="URL",
                         default=None, help=h["alertmanager"])
-    parser.add_argument("--min-score", type=float, default=MIN_CORRELATION_SCORE,
+    parser.add_argument("--min-score", type=float, default=MIN_CORRELATION_SCORE, metavar="SCORE",
                         help=h["min_score"])
-    add_json_arg(parser, "Output as JSON")
+    add_json_arg(parser, h["json"])
     parser.add_argument("--markdown", action="store_true",
-                        help="Output as Markdown")
+                        help=h["markdown"])
     parser.add_argument("--ci", action="store_true",
-                        help="CI mode: exit 1 if critical clusters found")
+                        help=h["ci"])
     return parser
 
 

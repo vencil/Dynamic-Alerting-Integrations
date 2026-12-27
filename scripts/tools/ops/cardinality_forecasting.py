@@ -553,45 +553,36 @@ def duration_arg(value: str) -> str:
 
 def build_parser(lang: str = "en") -> argparse.ArgumentParser:
     """建構 CLI 解析器。"""
-    if lang == "zh":
-        parser = ToolArgumentParser(
-            description="基數預測工具 — 分析 per-tenant time series 成長趨勢，預測觸頂時間。",
-        )
-        add_prometheus_arg(parser, help_text="Prometheus 端點 URL"
-                           "（預設: $PROMETHEUS_URL，否則 http://localhost:9090）")
-        parser.add_argument("--lookback", default=DEFAULT_LOOKBACK, type=duration_arg,
-                            help=f"回看時間範圍，如 5m / 4h / 30d（預設: {DEFAULT_LOOKBACK}）；"
-                                 "不符合格式 ⇒ 結束碼 2")
-        parser.add_argument("--limit", type=int, default=DEFAULT_CARDINALITY_LIMIT,
-                            help=f"基數上限（預設: {DEFAULT_CARDINALITY_LIMIT}）")
-        parser.add_argument("--warn-days", type=int, default=DEFAULT_WARN_DAYS,
-                            help=f"預警天數（預設: {DEFAULT_WARN_DAYS}）")
-        parser.add_argument("--tenant", help="僅分析指定 tenant")
-        add_json_arg(parser, "輸出 JSON 格式", dest="json_output")
-        parser.add_argument("--markdown", action="store_true",
-                            help="輸出 Markdown 格式")
-        parser.add_argument("--ci", action="store_true",
-                            help="CI 模式：有 critical 風險時 exit 1")
-    else:
-        parser = ToolArgumentParser(
-            description="Cardinality forecasting — analyze per-tenant time series growth and predict limit breach.",
-        )
-        add_prometheus_arg(parser, help_text="Prometheus endpoint URL "
-                           "(default: $PROMETHEUS_URL, else http://localhost:9090)")
-        parser.add_argument("--lookback", default=DEFAULT_LOOKBACK, type=duration_arg,
-                            help=f"Lookback period such as 5m / 4h / 30d (default: "
-                                 f"{DEFAULT_LOOKBACK}); any other shape exits 2")
-        parser.add_argument("--limit", type=int, default=DEFAULT_CARDINALITY_LIMIT,
-                            help=f"Cardinality limit (default: {DEFAULT_CARDINALITY_LIMIT})")
-        parser.add_argument("--warn-days", type=int, default=DEFAULT_WARN_DAYS,
-                            help=f"Warning days before limit (default: {DEFAULT_WARN_DAYS})")
-        parser.add_argument("--tenant", help="Analyze specific tenant only")
-        add_json_arg(parser, "Output in JSON format", dest="json_output")
-        parser.add_argument("--markdown", action="store_true",
-                            help="Output in Markdown format")
-        parser.add_argument("--ci", action="store_true",
-                            help="CI mode: exit 1 if any critical risk found")
+    def h(zh: str, en: str) -> str:
+        return zh if lang == "zh" else en
 
+    parser = ToolArgumentParser(
+        description=h("基數預測工具 — 分析 per-tenant time series 成長趨勢，預測觸頂時間。",
+                      "Cardinality forecasting — analyze per-tenant time series growth and "
+                      "predict limit breach."),
+    )
+    add_prometheus_arg(parser)
+    parser.add_argument("--lookback", default=DEFAULT_LOOKBACK, type=duration_arg,
+                        metavar="DURATION",
+                        help=h(f"往回看多久來估成長趨勢，例如 4h、30d；要帶單位（預設：{DEFAULT_LOOKBACK}）",
+                               "How far back to read when estimating growth, e.g. 4h, 30d; a "
+                               f"unit is required (default: {DEFAULT_LOOKBACK})"))
+    parser.add_argument("--limit", type=int, default=DEFAULT_CARDINALITY_LIMIT, metavar="N",
+                        help=h(f"每個租戶的時序數上限（預設：{DEFAULT_CARDINALITY_LIMIT}）",
+                               "Time series limit per tenant "
+                               f"(default: {DEFAULT_CARDINALITY_LIMIT})"))
+    parser.add_argument("--warn-days", type=int, default=DEFAULT_WARN_DAYS, metavar="N",
+                        help=h(f"預測在幾天內觸頂就算 critical（預設：{DEFAULT_WARN_DAYS}）",
+                               "Predicted to reach the limit within this many days is "
+                               f"critical (default: {DEFAULT_WARN_DAYS})"))
+    parser.add_argument("--tenant", metavar="TENANT",
+                        help=h("只看這個租戶", "Only this tenant"))
+    add_json_arg(parser, h("輸出 JSON", "Print JSON"), dest="json_output")
+    parser.add_argument("--markdown", action="store_true",
+                        help=h("輸出 Markdown", "Print Markdown"))
+    parser.add_argument("--ci", action="store_true",
+                        help=h("CI 模式：有 critical 風險就以結束碼 1 結束",
+                               "CI mode: exit 1 on any critical risk"))
     return parser
 
 

@@ -27,13 +27,13 @@ allowlist below lands in the BILINGUAL bucket by default and must therefore
 either really implement bilingual help or add itself (with a reason) to an
 allowlist — there is no silent escape (``test_partition_is_exact``).
 
-* BILINGUAL (derived complement, 37 — all pass; repair queue empty) — the
+* BILINGUAL (derived complement — all pass; repair queue empty) — the
   behavioral assertions above run per tool.
-* ``ENGLISH_ONLY`` (142) — dx convention: non-customer-facing internal tools
+* ``ENGLISH_ONLY`` — dx convention: non-customer-facing internal tools
   may ship English-only help. RATCHET: shrink-only — the gate runs each one
   under ``DA_LANG=zh`` and turns RED the moment its help gains CJK, forcing
   the entry OUT of the allowlist and INTO the bilingual contract.
-* ``CHINESE_ONLY_HELP`` (28) — help text is Chinese(-mixed) with NO
+* ``CHINESE_ONLY_HELP`` — help text is Chinese(-mixed) with NO
   ``detect_cli_lang`` wiring at all: single-language by construction, legal
   under the ZH-primary SSOT policy (dev-rules §9b) for internal tooling.
   RATCHET: the gate asserts the wiring stays absent — the moment one of
@@ -46,7 +46,7 @@ allowlist — there is no silent escape (``test_partition_is_exact``).
 COST DESIGN (why not a blind full-matrix sweep)
 -----------------------------------------------
 Subprocess budget = 2×|BILINGUAL| + 1×|ENGLISH_ONLY| + 1×|CHINESE_ONLY|
-= 2×37 + 141 + 28 = 243 (vs 376 already spent by test_tool_exit_codes).
+(cheaper than what test_tool_exit_codes already spends).
 The allowlists are known-conclusion sets: one zh-help run suffices to verify
 "still no CJK" / "still has CJK" — an en-side run there would prove nothing
 this gate asserts. The CHINESE_ONLY wiring ratchet is a source-text check
@@ -120,7 +120,6 @@ ENGLISH_ONLY: dict[str, str] = {
     "analyze_rule_pack_gaps.py": _R_OPS,
     "assemble_config_dir.py": _R_OPS,
     "backtest_threshold.py": _R_OPS,
-    "batch_diagnose.py": _R_OPS,
     "blind_spot_discovery.py": _R_OPS,
     "byo_check.py": _R_OPS,
     "config_diff.py": _R_OPS,
@@ -300,7 +299,6 @@ _R_ZH = ("Chinese-only help, no detect_cli_lang wiring — internal tool under "
 CHINESE_ONLY_HELP: dict[str, str] = {
     # ── scripts/tools/ops ──────────────────────────────────────────────
     "baseline_discovery.py": _R_ZH,
-    "check_alert.py": _R_ZH,
     "deprecate_rule.py": _R_ZH,
     "migrate_rule.py": _R_ZH,
     "offboard_tenant.py": _R_ZH,
