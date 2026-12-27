@@ -328,20 +328,6 @@ def _build_tools_rules():
         "replacement": lambda v: f"# da-tools (v{v})",
     })
 
-    # da-tools README version strategy table
-    rules.append({
-        "file": "components/da-tools/README.md",
-        "desc": "da-tools version strategy table (da-tools row)",
-        "pattern": r"\| \*\*da-tools\*\* \| \*\*v?" + _SEMVER + r"\*\*",
-        "replacement": lambda v: f"| **da-tools** | **v{v}**",
-    })
-    rules.append({
-        "file": "components/da-tools/README.md",
-        "desc": "da-tools version strategy table (git tag)",
-        "pattern": r"\*\*`tools/v" + _SEMVER + r"`\*\*",
-        "replacement": lambda v: f"**`tools/v{v}`**",
-    })
-
     # CI workflow and K8s manifest image tags
     #
     # 這裡只列「repo 內真的存在」的檔案。`.gitlab/ci/config-diff.gitlab-ci.yml`
@@ -512,32 +498,6 @@ def _build_tenant_api_rules():
         "require_match": True,
     })
 
-    # da-tools README versioning table — the tenant-api row.
-    #
-    # Every OTHER row of that five-row table already had a dedicated rule
-    # (平台文件 / threshold-exporter / da-tools / da-portal). The tenant-api
-    # row was the only one without, so it sat at v2.8.0 while this line's
-    # SSOT said 2.9.20.
-    #
-    # It tracks Chart.yaml `version:`, this line's SSOT (== appVersion since
-    # #3228). The image-runtime pins elsewhere get NO rule here, each for its
-    # own reason: docs/assets/platform-data.json is GENERATED from the chart's
-    # appVersion by generate_platform_data.py (a rule here would fight the
-    # generator), and the portal's images.js mirror is held to
-    # platform-data.json by images-fallback-drift.test.ts. After a bump,
-    # `make platform-data` and that mirror carry the new value.
-    #
-    # Version and tag sit on one line and are always equal, so one rule owns
-    # both — the same shape as the 平台文件 row in _build_platform_rules().
-    rules.append({
-        "file": "components/da-tools/README.md",
-        "desc": "tenant-api version + git tag in da-tools strategy table",
-        "pattern": (r"\| tenant-api \| v" + _SEMVER
-                    + r" \| `tenant-api/v" + _SEMVER + "`"),
-        "replacement": lambda v: f"| tenant-api | v{v} | `tenant-api/v{v}`",
-        "require_match": True,
-    })
-
     # The OpenAPI document's `info.version`: the `@version` annotation swag
     # reads in cmd/server/main.go, and the two documents it writes from it.
     # The generated pair gets its own rules so that a bump leaves the
@@ -675,18 +635,6 @@ def _build_exporter_rules():
             "pattern": r"oci://ghcr\.io/vencil/charts/threshold-exporter --version " + _SEMVER,
             "replacement": lambda v: f"oci://ghcr.io/vencil/charts/threshold-exporter --version {v}",
         },
-        {
-            "file": "components/da-tools/README.md",
-            "desc": "exporter version in da-tools strategy table",
-            "pattern": r"\| threshold-exporter \| v" + _SEMVER,
-            "replacement": lambda v: f"| threshold-exporter | v{v}",
-        },
-        {
-            "file": "components/da-tools/README.md",
-            "desc": "exporter git tag in da-tools strategy table",
-            "pattern": r"`exporter/v" + _SEMVER + "`",
-            "replacement": lambda v: f"`exporter/v{v}`",
-        },
         # ⚠️ Deleted: OCI chart inline version in docs/index.md. That page was
         # rewritten into a router ("想試哪個？…") and contains no `oci://`
         # reference at all now.
@@ -798,16 +746,6 @@ def _build_platform_rules():
     # SSOT is now mkdocs.yml `extra.platform_version`
     # (_lib_versions.PLATFORM_VERSION_DOC), which the mkdocs rule below writes;
     # the agent files carry no version, so a release edits no AI file.
-
-    # ⚠️ Deleted: `平台版本（vX.Y.Z+）` in components/da-tools/README.md. That
-    # sentence is gone from the README; the file's platform version now lives
-    # only in the versioning-strategy table, which the next rule drives.
-    rules.append({
-        "file": "components/da-tools/README.md",
-        "desc": "da-tools version strategy table (platform row + git tag)",
-        "pattern": r"\| 平台文件 \| v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)? \| `v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?`",
-        "replacement": lambda v: f"| 平台文件 | v{v} | `v{v}`",
-    })
 
     # Front matter `version: vX.Y.Z`.
     #
@@ -1024,8 +962,7 @@ def _build_portal_rules():
     NOT covered by bump_docs.py at all — no `portal` line existed — which
     is why its README title and helm `--version` silently drifted to a
     stale v2.7.0 after the v2.8.0 release (`--check` had no rule to catch
-    it). Covers Chart.yaml, the README title / OCI chart ref / image tag,
-    and the da-portal row of the da-tools README versioning table.
+    it). Covers Chart.yaml and the README title / OCI chart ref / image tag.
 
     Returns list of rule dicts for the 'portal' version line.
     """
@@ -1102,20 +1039,6 @@ def _build_portal_rules():
         "pattern": r"ghcr\.io/vencil/da-portal:v?" + _SEMVER,
         "replacement": lambda v: f"ghcr.io/vencil/da-portal:v{v}",
         "require_match": True,
-    })
-
-    # da-tools README versioning table — da-portal row (version + git tag)
-    rules.append({
-        "file": "components/da-tools/README.md",
-        "desc": "da-portal version in da-tools strategy table",
-        "pattern": r"\| da-portal \| v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?",
-        "replacement": lambda v: f"| da-portal | v{v}",
-    })
-    rules.append({
-        "file": "components/da-tools/README.md",
-        "desc": "da-portal git tag in da-tools strategy table",
-        "pattern": r"`portal/v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?`",
-        "replacement": lambda v: f"`portal/v{v}`",
     })
 
     return rules

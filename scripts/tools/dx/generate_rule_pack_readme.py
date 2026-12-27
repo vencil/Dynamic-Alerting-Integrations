@@ -3,8 +3,8 @@
 """
 Generate rule-packs/README.md from actual YAML rule pack files.
 
-This tool auto-generates the Rule Pack table by scanning YAML files,
-extracting rule counts, and generating markdown documentation.
+The pack table is derived: rule counts from the YAML files, names and exporter
+links from pack-catalog.yaml. The prose lives in README_TEMPLATE below.
 
 Usage:
     python3 generate_rule_pack_readme.py                  # Dry-run (stdout)
@@ -28,7 +28,6 @@ from _lib_io import (  # noqa: E402  (#3981: the committed README is a repo arti
     exit_on_output_write_error, write_repo_artifact)
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 import _lib_pack_catalog  # noqa: E402  (required packs are not optional)
-from validate_docs_versions import count_rule_packs  # noqa: E402
 # The metadata annotation templates' one spelling (#3483): the example below must
 # match what check_metadata_annotations enforces on the real packs.
 from check_metadata_annotations import METADATA_ANNOTATIONS  # noqa: E402
@@ -70,199 +69,149 @@ def generate_table_rows(rule_packs_dir: Path) -> Tuple[List[Dict], int, int]:
     for yaml_file, rule_file in zip(yaml_files, rule_files):
         # Extract name from filename: rule-pack-mariadb.yaml -> MariaDB
         pack_name = _lib_consumer_read.RULE_PACKS.member(yaml_file)
-        display_name = pack_name.replace("-", " ").title()
-
-        # Special cases for acronyms
-        display_name = display_name.replace("Jvm", "JVM").replace("Db2", "DB2")
-
         records, alerts = _lib_consumer_read.rule_counts(rule_file.groups)
-        total = records + alerts
-
         total_records += records
         total_alerts += alerts
 
         rows.append({
-            "name": display_name,
+            "pack": pack_name,
             "file": yaml_file.name,
             "records": records,
             "alerts": alerts,
-            "total": total,
         })
 
     return rows, total_records, total_alerts
 
 
-def generate_readme_content(rows: List[Dict], total_records: int, total_alerts: int,
-                            pack_count: int) -> str:
+# The page, prose included. Only the names in single braces are derived;
+# literal braces are doubled.
+README_TEMPLATE = """---
+title: "Rule Packs — 預先寫好的 Prometheus 規則"
+tags: [overview, introduction]
+audience: [all]
+version: {version}
+lang: zh
+---
+# Rule Packs — 預先寫好的 Prometheus 規則
+
+> 一個 Rule Pack 是一種服務（MariaDB、Kafka、Kubernetes…）的整套告警規則。租戶只填閾值，不用寫 PromQL。
+
+| 你想要 | 看這裡 |
+|---|---|
+| 查每條告警的意思與處理方式 | [告警參考](ALERT-REFERENCE.md) |
+| 設定閾值 | [租戶入門](../docs/getting-started/for-tenants.md) |
+| 填表自訂告警 | [recipe 說明](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/README.md) |
+| 知道這些規則怎麼運作 | [Rule Pack 設計](../docs/design/rule-packs.md) |
+
+## 有哪些 Rule Pack
+
+{table}
+
+- **Oracle、DB2**：query-exporter 要跑的查詢在 `exporters/oracle.yaml`、`exporters/db2.yaml`。
+- **ClickHouse**：用內建的 `/metrics`，不是 clickhouse_exporter（指標名不同）。
+- **RabbitMQ**：用內建 plugin，需開 `prometheus.return_per_object_metrics = true`；不支援已停止維護的 kbudde/rabbitmq_exporter。
+
+參考部署會載入全部的 pack。沒有對應 exporter 的 pack 算不出資料，所以不會觸發；之後裝上 exporter、設好閾值就生效，不必改 Prometheus 設定。
+
+## 部署
+
+本目錄的 `rule-pack-<pack>.yaml` 是唯一的來源，部署用的檔案都由它產生，不要手改。
+
+| 部署方式 | 交付物 | 怎麼產生 |
+|---|---|---|
+| ConfigMap（`k8s/03-monitoring/` 的參考部署） | 每個 pack 一個 ConfigMap `prometheus-rules-<pack>`，檔案是 `k8s/03-monitoring/configmap-rules-<pack>.yaml` | `make rulepack-configmaps` |
+| Prometheus Operator | 每個 pack 一份 PrometheusRule `da-rule-pack-<pack>` | `da-tools operator-generate` |
+
+為什麼分兩條路徑、每個 pack 各自一份，見 [ADR-403](../docs/adr/403-operator-native-integration-path.md)。
+
+用 ConfigMap 時要知道：
+
+- **檔案怎麼分**：不含告警的 group 進 `<pack>-recording.yml`，含告警的進 `<pack>-alert.yml`，都掛在 `/etc/prometheus/rules/`。
+- **更新不必重啟**：config-reloader 看到檔案變了就重新載入。主設定 `prometheus.yml` 以 `subPath` 掛載，改它才要重啟 Pod。
+- **語法錯誤會影響全部**：任何一個規則檔有錯時，Prometheus 起不來；已在執行的則拒絕整批更新，所有 pack 停在上一次成功載入的版本。
+- **新增 pack**：在 `deployment-prometheus.yaml` 的 `rules` volume 加一個來源；漏掛由 `check_configmap_mount_completeness.py` 擋下。
+- **租戶自訂告警**：不在本 repo 出貨，由 `make configmap-assemble` 從你的 conf.d 編成 ConfigMap `prometheus-rules-custom-alerts`。
+
+## 停用一個 pack
+
+刪掉它的 ConfigMap 即可，Prometheus 照常執行。這會影響**所有租戶**；只想關某個租戶的告警，改那個租戶的閾值設定。
+
+```bash
+kubectl delete cm prometheus-rules-mongodb -n monitoring               # 停用
+kubectl apply -f k8s/03-monitoring/configmap-rules-mongodb.yaml        # 恢復
+```
+
+⛔ {required} 不能停用：少了它們，靜默模式與 exporter 失聯這類告警會無聲消失，所以缺了其中任何一個，Prometheus 的 Pod 就起不來。
+
+## 自己寫一個 Rule Pack
+
+先看 [recipe](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/README.md) 能不能滿足；不行再照這個結構寫。三段依序是：把原始指標整理成每租戶一個值、取出閾值、比較兩者。不讀租戶閾值的 pack 沒有第二段。
+
+```yaml
+groups:
+  - name: <db>-normalization
+    rules:
+      - record: tenant:<metric>:<function>   # sum/max/rate5m
+        expr: ...
+
+  - name: <db>-threshold-normalization
+    rules:
+      - record: tenant:alert_threshold:<metric>
+        expr: max by(tenant) (user_threshold{{component="<component>", metric="<metric>", severity="warning"}})
+
+  - name: <db>-alerts
+    rules:
+      - alert: <AlertName>
+        expr: |
+          (
+            tenant:<metric>:<function> > on(tenant) group_left tenant:alert_threshold:<metric>
+          )
+          unless on(tenant)
+          (user_state_filter{{filter="maintenance"}} == 1)
+        labels:
+          severity: warning
+          maintenance: mute   # 必填：mute｜page；上面的維護條件由 generate_rulepack_derived.py 依它寫入
+        annotations:
+{annotations}
+```
+
+- **`annotations` 照抄**：它在告警觸發時查出租戶的 runbook、負責人與等級。租戶沒填 `_metadata` 時是空字串，告警照常觸發。不要改成 `{{{{ $labels.runbook_url }}}}` 之類的寫法，告警上沒有這些 label；路由請依 `tenant`，不要依這三項。
+- **不要把 `tenant_metadata_info` join 進 `expr`**：那會讓它們變成告警身分的一部分，改一次 metadata 就會讓 `for:` 重新計時（[#3483](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3483)）。
+- **`absent()` 只用在一定存在的目標**：指標不存在時它就會觸發。要監看租戶的 exporter，用 `liveness` pack 的 `TenantExporterAbsent`，它只看在 `_expected_exporters` 宣告過的租戶。
+"""
+
+
+def render_pack_table(rows: List[Dict], total_records: int, total_alerts: int) -> str:
+    """One row per pack: catalog label and exporter links, counted rules.
+
+    A pack the catalog does not name (a detached --rule-packs-dir) is listed
+    under its own name.
     """
-    Generate the full README.md content with header, table, and footer.
+    catalog = _lib_pack_catalog.load_pack_catalog()["packs"]
+    order = {name: i for i, name in enumerate(catalog)}
+    lines = ["| Rule Pack | 資料來源 | 規則檔 | Recording | Alert |",
+             "|---|---|---|---|---|"]
+    for row in sorted(rows, key=lambda r: (order.get(r["pack"], len(order)), r["pack"])):
+        entry = catalog.get(row["pack"], {})
+        docs = entry.get("exporter_docs") or {}
+        source = "、".join(f"[{n}]({u})" for n, u in docs.items()) or entry.get("exporter_short", "")
+        lines.append(f"| {entry.get('label', row['pack'])} | {source} | `{row['file']}` "
+                     f"| {row['records']} | {row['alerts']} |")
+    lines.append(f"| **合計** | | | **{total_records}** | **{total_alerts}** |")
+    return "\n".join(lines)
 
-    `pack_count` is the prose pack-count (number of preloaded platform rule
-    packs; see the derivation in main()). It is derived by the caller rather
-    than hardcoded so the header / "Dynamic Runbook Injection" prose can't go
-    stale as packs are added.
-    """
-    # Build table header
-    lines = []
-    lines.append("---")
-    lines.append('title: "Rule Packs — 模組化 Prometheus 規則"')
-    lines.append("tags: [overview, introduction]")
-    lines.append("audience: [all]")
-    lines.append(f"version: {read_platform_version()}")
-    lines.append("lang: zh")
-    lines.append("---")
-    lines.append("# Rule Packs — 模組化 Prometheus 規則")
-    lines.append("")
-    lines.append("> 讀租戶閾值的 Rule Pack 由三件套組成：Normalization Recording Rules + Threshold Normalization + Alert Rules；不讀租戶閾值的 pack 沒有 Threshold Normalization。")
-    lines.append(f"> **所有 {pack_count} 個 Rule Pack 已透過 Projected Volume 架構預載入 Prometheus 中** (分散於 `configmap-rules-*.yaml`)。")
-    lines.append("> 未部署 exporter 的 pack 不會產生 metrics，因此 alert 不會誤觸發 (near-zero cost)。")
-    lines.append(">")
-    # Repo paths, so they work when the file is read on GitHub.
-    # scripts/mkdocs/rule_packs_bridge.py turns `../docs/X.md` into `../X.md`
-    # when it copies this page to docs/rule-packs/ for the site.
-    lines.append("> **其他文件：** [Home](../docs/index.md) (概覽) · [Migration Guide](../docs/migration-guide.md) (遷移指南) · [Architecture & Design](../docs/architecture-and-design.md) (技術深度)")
-    lines.append("")
-    lines.append("## 支援的整合 (Supported Integrations)")
-    lines.append("")
 
-    # Table header
-    lines.append("| Rule Pack | File | Recording Rules | Alert Rules | Total |")
-    lines.append("|-----------|------|-----------------|-------------|-------|")
-
-    # Table rows
-    for row in rows:
-        lines.append(
-            f"| {row['name']} | {row['file']} | {row['records']} | {row['alerts']} | {row['total']} |"
-        )
-
-    # Summary row
-    lines.append(f"| **TOTAL** | | **{total_records}** | **{total_alerts}** | **{total_records + total_alerts}** |")
-    lines.append("")
-
-    # Delivery section: how a pack reaches Prometheus on each path. The WHY
-    # (path split, per-pack ConfigMaps, optional) is ADR-403's; this README
-    # keeps the operational side (#5054).
+def generate_readme_content(rows: List[Dict], total_records: int, total_alerts: int) -> str:
+    """The full README.md: `README_TEMPLATE` with its derived parts filled in."""
     required = [name for name, entry in _lib_pack_catalog.load_pack_catalog()["packs"].items()
                 if entry["required"]]
-    required_list = "、".join(f"`{n}`" for n in required)
-    lines.append("## 交付到 Prometheus")
-    lines.append("")
-    lines.append("此目錄的 `rule-pack-<pack>.yaml` 是各 pack 唯一的來源，部署用的檔案都由它產生、不要手改。為什麼分兩條路徑、為什麼每個 pack 各自一份，見 [ADR-403](../docs/adr/403-operator-native-integration-path.md)。")
-    lines.append("")
-    lines.append("| 部署方式 | 交付物 | 怎麼產生 |")
-    lines.append("|---|---|---|")
-    lines.append("| ConfigMap 路徑（`k8s/03-monitoring/` 的參考部署） | 每個 pack 一個 ConfigMap `prometheus-rules-<pack>`，檔案是 `k8s/03-monitoring/configmap-rules-<pack>.yaml` | `make rulepack-configmaps`（`make rulepack-regen` 也會跑） |")
-    lines.append("| Prometheus Operator 路徑 | 每個 pack 一份 PrometheusRule `da-rule-pack-<pack>` | `da-tools operator-generate` |")
-    lines.append("")
-    lines.append("### ConfigMap 路徑：檔案對應與掛載")
-    lines.append("")
-    lines.append("產生器把一個 pack 的 group 分進 ConfigMap 的兩個 key：不含告警的 group 進 `<pack>-recording.yml`，含告警的 group 進 `<pack>-alert.yml`。每個 group 都含告警的 pack（例如 `platform`）只有 `<pack>-alert.yml`。")
-    lines.append("")
-    lines.append("`k8s/03-monitoring/deployment-prometheus.yaml` 用一個名為 `rules` 的 projected volume（Kubernetes 把多個 ConfigMap 合併掛到同一個目錄的 volume）逐一列出這些 ConfigMap 與它們的 key，掛在 `/etc/prometheus/rules/`；Prometheus 以 `rule_files: [\"/etc/prometheus/rules/*.yml\"]` 讀取。新增 pack 時要在這個 volume 裡加一個來源。`check_configmap_mount_completeness.py`（pre-commit）守住：每個 `configmap-rules-*.yaml` 都在 volume 裡、volume 裡沒有多的來源、它的每個 key 都有投影、投影的 key 都存在、必載的 pack 沒設 `optional: true`。")
-    lines.append("")
-    lines.append("同一個 Pod 裡的 config-reloader sidecar 監看規則目錄，檔案內容一變就呼叫 Prometheus 的 `/-/reload`，所以套用或刪除 rule ConfigMap 不必重啟 Prometheus。主設定 `prometheus.yml` 以 `subPath` 掛載，Kubernetes 不會把 ConfigMap 的更新傳進以 `subPath` 掛載的檔案，改它仍要重啟 Pod。")
-    lines.append("")
-    lines.append("租戶自訂告警的規則不在本 repo 出貨：`make configmap-assemble` 從部署的 conf.d 編譯出 ConfigMap `prometheus-rules-custom-alerts`（`custom-alert-rules.yaml`），這個 volume 以 `optional: true` 掛載它。")
-    lines.append("")
-    lines.append("### 為什麼全部預載？")
-    lines.append("")
-    lines.append("- **成本**: 沒有對應 metric 的 recording rule 會回傳空結果集，告警也就不會觸發。")
-    lines.append("- **簡化**: 新增 exporter 後只需配置 `_defaults.yaml` + tenant YAML，不需修改 Prometheus 設定。")
-    # No per-pack enumeration here (#3682): a hand-written list of which packs
-    # use absent() goes stale the moment a pack changes.
-    lines.append("- **安全**: 唯一的風險是 `absent()`：它在 metric 不存在時就觸發，所以只適合監看一定會被 scrape 的目標（例如 platform pack 監看 threshold-exporter 自己）。租戶 exporter 的存活不用 `absent()`，改由 `TenantExporterAbsent` 逐租戶判斷，只納管在 `_expected_exporters` 宣告了 exporter kind 的租戶；條目寫成 `kind@cluster` 時逐叢集判斷——只在 exporter 的存在序列帶 `da_cluster` 的地方成立；序列沒有 `da_cluster` 時，該租戶這一種只要有一個 exporter 在回應，它宣告的每個叢集都算存在（見 liveness pack 的檔頭）。")
-    lines.append("")
-    lines.append("### 動態卸載 (optional: true)")
-    lines.append("")
-    lines.append("必載以外的 pack 在 projected volume 裡設 `optional: true`：ConfigMap 不存在時 Pod 照常啟動，規則目錄只是少了那幾個檔。")
-    lines.append("")
-    lines.append("- **卸載不崩潰**: 刪除這些 Rule Pack 的 ConfigMap（`kubectl delete cm prometheus-rules-<type> -n monitoring`）後，Prometheus **不會 Crash**，只是對應的規則消失。卸載作用在整個 Prometheus，所有租戶一起少掉這個 pack。")
-    lines.append("- **必載的不能卸載**: " + required_list
-                 + " 在 `pack-catalog.yaml` 標為 `required`，掛載時**不設** `optional`："
-                 "少了它們，Silent Mode 與租戶 exporter 存活這類告警會無聲消失，所以 ConfigMap 不在時 Pod 起不來，"
-                 "而不是靜默缺規則。")
-    lines.append("- **只管 ConfigMap 在不在**: 任何一個 pack 的規則檔有語法錯誤時，Prometheus 啟動會失敗；執行中的 reload 則整批拒絕，所有 pack 都停在上一次成功載入的版本。")
-    lines.append("- **適用場景**: 大型客戶可能有自己的規則體系，需要關閉平台的黃金標準 Rule Pack，改用 `custom_` 前綴的遷移規則或完全自訂的規則。")
-    lines.append("- **重新載入**: 重新 `kubectl apply` 對應的 ConfigMap YAML 即可恢復，config-reloader 會觸發重載。")
-    lines.append("")
-    lines.append("```bash")
-    lines.append("# 卸載 MongoDB Rule Pack（不影響其他 pack 和 Prometheus 運行）")
-    lines.append("kubectl delete cm prometheus-rules-mongodb -n monitoring")
-    lines.append("")
-    lines.append("# 驗證 Prometheus 正常")
-    lines.append("kubectl logs -n monitoring deploy/prometheus -c prometheus --tail=5")
-    lines.append("")
-    lines.append("# 恢復")
-    lines.append("kubectl apply -f k8s/03-monitoring/configmap-rules-mongodb.yaml")
-    lines.append("```")
-    lines.append("")
-    lines.append("## 自訂 Rule Pack")
-    lines.append("")
-    lines.append("每個 Rule Pack 遵循統一結構：")
-    lines.append("")
-    lines.append("```yaml")
-    lines.append("groups:")
-    lines.append("  # 1. Normalization Recording Rules")
-    lines.append("  - name: <db>-normalization")
-    lines.append("    rules:")
-    lines.append("      - record: tenant:<metric>:<function>   # sum/max/rate5m")
-    lines.append("        expr: ...")
-    lines.append("")
-    lines.append("  # 2. Threshold Normalization")
-    lines.append("  - name: <db>-threshold-normalization")
-    lines.append("    rules:")
-    lines.append("      - record: tenant:alert_threshold:<metric>")
-    lines.append("        expr: max by(tenant) (user_threshold{component=\"<component>\", metric=\"<metric>\", severity=\"warning\"})")
-    lines.append("")
-    lines.append("  # 3. Alert Rules (使用 group_left + unless maintenance；metadata 只在 annotations)")
-    lines.append("  - name: <db>-alerts")
-    lines.append("    rules:")
-    lines.append("      - alert: <AlertName>")
-    lines.append("        expr: |")
-    lines.append("          (")
-    lines.append("            tenant:<metric>:<function> > on(tenant) group_left tenant:alert_threshold:<metric>")
-    lines.append("          )")
-    lines.append("          unless on(tenant)")
-    lines.append("          (user_state_filter{filter=\"maintenance\"} == 1)")
-    lines.append("        labels:")
-    lines.append("          severity: warning")
-    lines.append("          maintenance: mute   # 必填：mute｜page；上面兩行維護條件由 generate_rulepack_derived.py 依它寫入")
-    lines.append("        annotations:")
-    for label, tpl in METADATA_ANNOTATIONS.items():
-        lines.append(f"          {label}: \"{tpl}\"")
-    lines.append("```")
-    lines.append("")
-    lines.append("### Dynamic Runbook Injection")
-    lines.append("")
-    lines.append("租戶 metadata（runbook_url、owner、tier）來自 threshold-exporter 依租戶 `_metadata` 輸出的 `tenant_metadata_info`（值永遠為 1）。告警**不 join** 這個指標，而是在 annotations 裡用上面那個查詢樣板讀出來（`check_metadata_annotations.py` 鎖定唯一寫法，並擋下任何 metadata join）。租戶沒有 `_metadata` 時樣板輸出空字串，告警照常觸發。")
-    lines.append("")
-    lines.append("為什麼不 join（[#3483](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3483)）：join 會把 metadata 變成告警 label、也就是告警身分的一部分。threshold-exporter 跑多個副本、各自 reload（每隔 reloadInterval 檢查、ConfigMap 由各節點 kubelet 各自同步），改 metadata 後一兩分鐘內兩個副本會送出不同的值；join 每次評估可能挑到不同的那筆（VictoriaMetrics 的 `topk` 平手時就會），label 一變告警身分就變、`for:` 重來，該租戶在空窗內不觸發。放在 annotation 裡，空窗內頂多顯示其中一個副本的值，告警身分與觸發都不受影響。")
-    lines.append("")
-    lines.append("內建 Rule Pack 帶 metadata 的告警都用這個樣板；**自訂 Rule Pack 也請照用**，不要用 `{{ $labels.runbook_url }}` 之類的 label 參照——告警上已沒有這些 label。依 runbook_url／owner／tier label 路由的 Alertmanager 設定要改成依 tenant 路由。")
-    lines.append("")
-    lines.append("## Exporter 文件連結")
-    lines.append("")
-    lines.append("| Rule Pack | Exporter |")
-    lines.append("|-----------|----------|")
-    for pack in _lib_pack_catalog.load_pack_catalog()["packs"].values():
-        if pack["exporter_docs"]:
-            links = "、".join(f"[{name}]({url})" for name, url in pack["exporter_docs"].items())
-            lines.append(f"| {pack['label']} | {links} |")
-    lines.append("")
-    lines.append("- **Oracle、DB2**：query-exporter 要跑的查詢在 `exporters/oracle.yaml`、`exporters/db2.yaml`。")
-    lines.append("- **ClickHouse**：內建 /metrics，沒有獨立 exporter（本 pack 讀的指標名不是 clickhouse_exporter 的）。")
-    lines.append("- **RabbitMQ**：內建 plugin，沒有獨立 exporter，需開 `prometheus.return_per_object_metrics = true`（kbudde/rabbitmq_exporter 已 EOL，不支援）。")
-
-    return "\n".join(lines) + "\n"
-
-
-def count_preloaded_packs(rule_packs_dir: Path) -> int:
-    """Prose pack-count: the platform's preloaded rule packs.
-
-    ⛔ Delegates to `validate_docs_versions.count_rule_packs`, the same
-    counter the README badge is written and checked with (#1451).
-    """
-    return count_rule_packs(rule_packs_dir)["pack_count"]
+    return README_TEMPLATE.format(
+        version=read_platform_version(),
+        table=render_pack_table(rows, total_records, total_alerts),
+        required="、".join(f"`{n}`" for n in required),
+        annotations="\n".join(f'          {label}: "{tpl}"'
+                              for label, tpl in METADATA_ANNOTATIONS.items()),
+    )
 
 
 def _readme_path(rule_packs_dir: Path) -> Path:
@@ -305,7 +254,6 @@ def main():
 
     try:
         rows, total_records, total_alerts = generate_table_rows(args.rule_packs_dir)
-        pack_count = count_preloaded_packs(args.rule_packs_dir)
     except FileNotFoundError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
@@ -313,7 +261,7 @@ def main():
         print(f"Error: rule files: {_lib_consumer_read.error_text(e)}", file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
 
-    generated_content = generate_readme_content(rows, total_records, total_alerts, pack_count)
+    generated_content = generate_readme_content(rows, total_records, total_alerts)
     readme_path = _readme_path(args.rule_packs_dir)
 
     if args.check:

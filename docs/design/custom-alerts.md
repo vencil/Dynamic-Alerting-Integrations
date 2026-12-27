@@ -56,7 +56,7 @@ profiles:
 
 為什麼規則數隨 shape 數成長、有哪些護欄，見 [ADR-105 §4](../adr/105-custom-alert-engine.md#4-向量化編譯規則數隨-shape-數成長)。編譯器依 shape 把宣告分組，每個 shape 產生一組規則：
 
-- **shape 的組成**：recipe、metric、op、window、quantile、denominator、selectors，以及 `for`、`horizon`、`min_events` 等會寫進規則的參數；完整清單見 [recipe 庫 README 的〈安全與向量化〉](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/README.md)。
+- **shape 的組成**：recipe、metric、op、window、quantile、denominator、selectors，以及 `for`、`horizon`、`min_events` 等會寫進規則的參數；完整清單見 [recipe 庫 README 的〈哪些宣告會共用一條規則〉](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/README.md)。
 - **label 過濾條件**只能寫在 `selectors`（`=`）與 `selectors_re`（`=~`）兩個 map，由編譯器組裝：檢查 key、跳脫 value，擋下 PromQL 注入。
 
 編出的規則還有這幾個性質：

@@ -1,7 +1,7 @@
 """Contract tests for scripts/tools/dx/generate_datools_command_docs.py (#4777).
 
 The command grouping lives in one place — entrypoint.py's STAGES and each
-Cmd's stage — and this generator writes it into README §4 and the order of
+Cmd's stage — and this generator writes it into README and the order of
 cli-reference's command sections. These tests pin the rewrite (content is
 moved, never lost or invented), its refusals, and that --check goes red on a
 hand edit and green after --generate.
@@ -114,11 +114,12 @@ class TestReorder:
 
 class TestReadmeBlock:
     def test_map_and_tables(self):
-        core = {"t": ("租戶", "Tenant", ("a-cmd",))}
+        core = {"t": ("租戶", "Tenant", ("a-cmd", "b-cmd"))}
         block = gen.render_readme_block(TABLE, STAGES, core)
         assert "**租戶**\n\n| 命令 | 用途 |\n|------|------|\n| [`a-cmd`]" in block
-        assert "| **One** | 第一階段 | `b-cmd`、`c-cmd` |" in block
-        assert "### 4.2 Two" in block
+        ref = "../../docs/cli-reference.md"
+        assert f"| **One** | 第一階段 | [`b-cmd`]({ref}#b-cmd)、[`c-cmd`]({ref}#c-cmd) |" in block
+        assert "| **Two** |" in block
         # Multi-line help joins; a pipe is escaped so the row keeps its cells.
         assert "| [`a-cmd`](../../docs/cli-reference.md#a-cmd) | 甲 第二行 |" in block
         assert "乙 \\| 管" in block

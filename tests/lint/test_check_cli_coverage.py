@@ -441,6 +441,14 @@ class TestParseComponentReadme:
         result = cc.parse_component_readme_commands(p)
         assert result == {"parser"}
 
+    def test_every_linked_command_of_a_row_counts(self, tmp_path):
+        link = "[`{0}`](../../docs/cli-reference.md#{0})".format
+        p = tmp_path / "r.md"
+        p.write_text(
+            f"| **Tune** | tune | {link('baseline')}、{link('patch-config')} `--flag` |\n"
+            f"{link('prose-only')}\n", encoding="utf-8")
+        assert cc.parse_component_readme_commands(p) == {"baseline", "patch-config"}
+
     def test_header_separator_excluded(self, tmp_path):
         content = textwrap.dedent("""\
             | 命令 | 用途 |

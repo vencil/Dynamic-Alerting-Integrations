@@ -329,15 +329,12 @@ helm push .build/<chart>-<x.y.z>.tgz oci://ghcr.io/vencil/charts
 
 ## try-local 升版
 
-元件映像升版後，[`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md) 展示環境要跟上。
+[`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md) 的平台元件從原始碼 build，沒有 tag 要改。元件映像升版後起一次驗證（需要 `curl` 與 `jq`）：
 
-1. 把 `try-local/.env.example` 的 `TOOLS_TAG` 改成新版。其他平台元件從原始碼 build，沒有 tag 要改。
-2. 起一次驗證（需要 `curl` 與 `jq`）：
-
-   ```bash
-   cd try-local && cp .env.example .env && docker compose up -d
-   bash smoke.sh
-   ```
+```bash
+cd try-local && cp .env.example .env && docker compose up -d
+bash smoke.sh
+```
 
 ### Nightly smoke 失敗排查
 

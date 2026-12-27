@@ -107,7 +107,7 @@ case "${scenario}" in
     ;;
 esac
 
-# Honest reminder, always. The data is synthetic — see README Act 2.
+# Honest reminder, always. The data is synthetic — see README「第二幕」.
 if [ "${scenario}" != "heal" ]; then
   echo "   Reset any time:  make chaos-heal   (or: bash $(basename "$0") heal)"
   echo "   (Synthetic demo data — the dashboard + thresholds are the real prod SOT.)"
