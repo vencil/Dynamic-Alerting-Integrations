@@ -11,7 +11,7 @@ lang: zh
 
 > **v2.9.0** | 適用對象：Platform Engineers、SRE、基礎設施管理員
 >
-> 相關文件：[Architecture](../architecture-and-design.md) · [Benchmarks](../architecture-and-design.md) · [GitOps Deployment](../integration/gitops-deployment.md) · [Rule Packs](../rule-packs/README.md) · [Prometheus Operator 整合](../integration/prometheus-operator-integration.md) · [Deployment Decision Matrix](decision-matrix.md)
+> 相關文件：[Architecture](../architecture-and-design.md) · [Benchmarks](../architecture-and-design.md) · [GitOps deployment](../integration/gitops-deployment.md) · [Rule Packs](../rule-packs/README.md) · [Prometheus Operator 整合](../integration/prometheus-operator-integration.md) · [Deployment Decision Matrix](decision-matrix.md)
 
 > 💡 **建議第一步：先在本機把整套跑起來。** [`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md) 一鍵 docker compose（不需 K8s），~1 分鐘看到 threshold-exporter → Prometheus → 真實告警的完整鏈路，再規劃怎麼上 K8s。
 
@@ -73,7 +73,7 @@ helm upgrade --install threshold-exporter ./helm/threshold-exporter/ \
 kubectl get pod -n monitoring | grep threshold-exporter
 ```
 
-> conf.d 改了就重跑這三步：新的切片名稱就是新的 pod 模板，exporter 以 rolling restart 換上新設定（不是就地熱重載）；舊切片由垃圾回收移除。完整步驟、CI 寫法與退出碼見 [GitOps 部署 §3](../integration/gitops-deployment.md#3-configmap-assembly)；從舊版 chart 的 `thresholdConfig.tenants`／`defaults` 等 values 遷移見[從舊版 chart 搬到切片](../integration/gitops-deployment.md#從舊版-chart-搬到切片)。⚠️ 已發布的 chart 2.9.0 仍自己渲染 ConfigMap、v2.9.0 的 da-tools 映像也沒有 `confd-split`；這套流程隨下一版 exporter／chart 發布。
+> conf.d 改了就重跑這三步：新的切片名稱就是新的 pod 模板，exporter 以 rolling restart 換上新設定（不是就地熱重載）；舊切片由垃圾回收移除。完整步驟、CI 寫法與退出碼見 [GitOps 部署](../integration/gitops-deployment.md#helm)；從舊版 chart 的 `thresholdConfig.tenants`／`defaults` 等 values 遷移見[從舊版 chart 搬到切片](../integration/gitops-deployment.md#從舊版-chart-搬到切片)。⚠️ 已發布的 chart 2.9.0 仍自己渲染 ConfigMap、v2.9.0 的 da-tools 映像也沒有 `confd-split`；這套流程隨下一版 exporter／chart 發布。
 
 > 本機 kind 開發要用 `kind load` 載入的本地 image：`make component-deploy COMP=threshold-exporter ENV=local` 會把本 repo 的整棵開發範例 conf.d（`components/threshold-exporter/config/conf.d`，含 `examples/`；要部署別的內容帶 `CONFDIR=<另一棵完整的樹>`）組成切片、server-side 套用，再以 `helm/threshold-exporter/values-local.yaml`（pin `:dev` + `pullPolicy: Never`）加切片清單 `helm upgrade`。
 
@@ -461,7 +461,7 @@ Prometheus 的 `/-/reload` 和 Alertmanager 的 `/-/reload` 是用於觸發設�
 
 > **部署方式**見上方 [§部署 tenant-api + da-portal](#部署-tenant-api--da-portaltenant-manager)。
 
-平台提供 Web UI（tenant-manager）讓 Domain Expert 自助管理部分 tenant 配置：閾值、自訂告警、維護／靜默模式直接在 UI 改；路由仍改 YAML（或由自動化呼叫 tenant-api 寫入）。
+平台提供 Web UI（tenant-manager）讓 Domain Expert 自助管理部分 tenant 配置：閾值、通知路由、自訂告警、維護／靜默模式直接在 UI 改。路由寫進設定檔後，要由你重新產生 Alertmanager 設定並載入才生效。
 
 - **tenant-api**：Go HTTP server，透過 oauth2-proxy 認證，commit-on-write 保留完整 Git 審計軌跡
 - **RBAC**：`_rbac.yaml` 控制哪些 team 可管理哪些 tenant

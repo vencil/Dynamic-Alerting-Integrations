@@ -12,7 +12,7 @@ lang: en
 
 > **Audience**: the **Operator / SRE who deploys and runs this platform**. This is the setup-and-operations contract that lets "Prometheus / Alertmanager dying" be noticed from the outside — you need an out-of-cluster monitoring point, the configuration below, and discipline about the silence/inhibit no-go zones.
 >
-> Design rationale: [ADR-106 Alerting-Plane Self-Liveness](../adr/106-alerting-plane-self-liveness.en.md) (decision 1 heartbeat / decision 2 air-gapped passive probe / decision 3 HA boundary). For tenant-alert receiver / Secret / inhibit configuration, see the [Operator Alertmanager Integration Guide](operator-alertmanager-integration.en.md).
+> Design rationale: [ADR-106 Alerting-Plane Self-Liveness](../adr/106-alerting-plane-self-liveness.en.md) (decision 1 heartbeat / decision 2 air-gapped passive probe / decision 3 HA boundary). For tenant-alert receiver / Secret / inhibit configuration, see the [Prometheus Operator integration](prometheus-operator-integration.en.md#4-set-up-the-alert-routes).
 
 ## What it solves
 
@@ -92,5 +92,5 @@ Fully air-gapped environments (financial intranets, factory edge) can't send the
 
 - [ADR-106 Alerting-Plane Self-Liveness](../adr/106-alerting-plane-self-liveness.en.md) (design decision)
 - [BYO Alertmanager Integration Guide §11](byo-alertmanager-integration.en.md#11-delivering-platform-self-monitoring-alerts) (how to wire notifications for the **other** platform self-monitoring alerts)
-- [Operator Alertmanager Integration Guide](operator-alertmanager-integration.en.md) (tenant-alert receivers / Secrets / inhibit rules)
+- [Prometheus Operator integration](prometheus-operator-integration.en.md#4-set-up-the-alert-routes) (tenant-alert receivers / Secrets / inhibit rules)
 - [High-Availability Design](../design/high-availability.en.md) (data-plane HA — complementary, a different plane)

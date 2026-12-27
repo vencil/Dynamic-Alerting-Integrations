@@ -130,4 +130,4 @@ relabel_configs:
 
 - [ADR-103: 通知層抑制](./103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md) — 嚴重度去重以租戶為單位，所以憑證的兩條告警不加入去重
 - [告警覆蓋率基準](../design/alert-coverage.md) — 各技術的失效模式與對應告警
-- [Prometheus Operator 整合](../integration/operator-prometheus-integration.md) — 用 `Probe` 資源設定同一件事
+- [Prometheus Operator 整合](../integration/prometheus-operator-integration.md) — 用 `Probe` 資源設定同一件事

@@ -1,0 +1,260 @@
+{
+  "_generated": "GENERATED from docs/schemas/tenant-config.schema.json by tests/helpers/routing-form.ts — DO NOT EDIT. Run `npx vitest run tests/routing-form-data.test.ts -u` in tools/portal.",
+  "receivers": {
+    "webhook": {
+      "required": [
+        "url"
+      ],
+      "exactlyOneOf": [],
+      "fields": [
+        {
+          "name": "url",
+          "credential": true,
+          "kind": "secret",
+          "plaintext": true,
+          "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://(([A-Za-z0-9._~!$&'()*+,;=:-]|%[0-9A-Fa-f]{2})+@)?(([A-Za-z0-9._~!$&'()*+,;=<>\"-]|[^\\x00-\\x7f]|%(25|[89A-Fa-f][0-9A-Fa-f]))+|\\[[0-9A-Fa-f:.]+\\])(:[0-9]*)?(/([^\\x00-\\x20\\x7f%?#]|%[0-9A-Fa-f]{2})*)?(\\?[^\\x00-\\x20\\x7f#]*)?(#([^\\x00-\\x20\\x7f%]|%[0-9A-Fa-f]{2})*)?$",
+          "example": "https://webhook.example.com/alerts"
+        },
+        {
+          "name": "send_resolved",
+          "kind": "bool",
+          "default": true
+        },
+        {
+          "name": "http_config",
+          "credential": true,
+          "kind": "opaque"
+        }
+      ]
+    },
+    "email": {
+      "required": [
+        "from",
+        "smarthost",
+        "to"
+      ],
+      "exactlyOneOf": [],
+      "fields": [
+        {
+          "name": "to",
+          "kind": "list",
+          "example": "dba-team@example.com"
+        },
+        {
+          "name": "smarthost",
+          "kind": "text",
+          "pattern": "^([^\\x00-\\x20\\x7f:/?#@\\[\\]\\\\]+|\\[[0-9A-Fa-f:.]+\\]):[0-9]+$",
+          "example": "smtp.example.com:587"
+        },
+        {
+          "name": "from",
+          "kind": "text",
+          "example": "alerts@example.com"
+        },
+        {
+          "name": "auth_username",
+          "kind": "text",
+          "example": "alerts-user"
+        },
+        {
+          "name": "auth_password",
+          "credential": true,
+          "kind": "secret"
+        },
+        {
+          "name": "require_tls",
+          "kind": "bool",
+          "default": true
+        },
+        {
+          "name": "html",
+          "kind": "text"
+        },
+        {
+          "name": "text",
+          "kind": "text"
+        },
+        {
+          "name": "headers",
+          "credential": true,
+          "kind": "map"
+        },
+        {
+          "name": "send_resolved",
+          "kind": "bool",
+          "default": false
+        }
+      ]
+    },
+    "slack": {
+      "required": [
+        "api_url"
+      ],
+      "exactlyOneOf": [],
+      "fields": [
+        {
+          "name": "api_url",
+          "credential": true,
+          "kind": "secret"
+        },
+        {
+          "name": "channel",
+          "kind": "text",
+          "example": "#alerts"
+        },
+        {
+          "name": "title",
+          "kind": "text"
+        },
+        {
+          "name": "text",
+          "kind": "text"
+        },
+        {
+          "name": "title_link",
+          "kind": "text"
+        },
+        {
+          "name": "icon_emoji",
+          "kind": "text",
+          "example": ":rotating_light:"
+        },
+        {
+          "name": "send_resolved",
+          "kind": "bool",
+          "default": false
+        }
+      ]
+    },
+    "teams": {
+      "required": [
+        "webhook_url"
+      ],
+      "exactlyOneOf": [],
+      "fields": [
+        {
+          "name": "webhook_url",
+          "credential": true,
+          "kind": "secret"
+        },
+        {
+          "name": "title",
+          "kind": "text"
+        },
+        {
+          "name": "text",
+          "kind": "text"
+        },
+        {
+          "name": "send_resolved",
+          "kind": "bool",
+          "default": true
+        }
+      ]
+    },
+    "rocketchat": {
+      "required": [
+        "url"
+      ],
+      "exactlyOneOf": [],
+      "fields": [
+        {
+          "name": "url",
+          "credential": true,
+          "kind": "secret"
+        },
+        {
+          "name": "channel",
+          "kind": "text",
+          "example": "#alerts"
+        },
+        {
+          "name": "username",
+          "kind": "text",
+          "example": "alert-bot"
+        },
+        {
+          "name": "icon_url",
+          "kind": "text"
+        },
+        {
+          "name": "send_resolved",
+          "kind": "bool",
+          "default": true
+        }
+      ]
+    },
+    "pagerduty": {
+      "required": [],
+      "exactlyOneOf": [
+        [
+          "service_key",
+          "routing_key"
+        ]
+      ],
+      "fields": [
+        {
+          "name": "service_key",
+          "credential": true,
+          "kind": "secret"
+        },
+        {
+          "name": "routing_key",
+          "credential": true,
+          "kind": "secret"
+        },
+        {
+          "name": "severity",
+          "kind": "text",
+          "example": "critical"
+        },
+        {
+          "name": "description",
+          "kind": "text"
+        },
+        {
+          "name": "client",
+          "kind": "text"
+        },
+        {
+          "name": "client_url",
+          "kind": "text"
+        },
+        {
+          "name": "send_resolved",
+          "kind": "bool",
+          "default": true
+        }
+      ]
+    }
+  },
+  "secretKeyPattern": "^[-._a-zA-Z0-9]+$",
+  "sharedAliasPattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+  "labelPattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+  "routingKeys": [
+    "receiver",
+    "group_by",
+    "group_wait",
+    "group_interval",
+    "repeat_interval",
+    "overrides",
+    "routes"
+  ],
+  "overrideKeys": [
+    "alertname",
+    "metric_group",
+    "receiver",
+    "group_by",
+    "group_wait",
+    "group_interval",
+    "repeat_interval"
+  ],
+  "routeKeys": [
+    "match",
+    "receiver",
+    "group_by",
+    "group_wait",
+    "group_interval",
+    "repeat_interval"
+  ]
+}

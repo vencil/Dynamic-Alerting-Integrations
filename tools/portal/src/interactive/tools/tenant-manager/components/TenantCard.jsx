@@ -162,6 +162,7 @@ function TenantCard({
   modeColors,
   onToggleSelect,
   onEditThresholds,
+  onEditRouting,
 }) {
   return (
     <article
@@ -213,7 +214,7 @@ function TenantCard({
 
       {!data.config_error && <TenantMetadataRows data={data} modeColors={modeColors} />}
 
-      {/* The threshold editor, then tools opened with this tenant filled in, in a new tab. */}
+      {/* The threshold and routing editors, then tools opened with this tenant filled in, in a new tab. */}
       <div style={styles.cardToolsRow}>
         {onEditThresholds && !data.config_error && (
           <button
@@ -224,6 +225,17 @@ function TenantCard({
             style={{ ...styles.cardToolLink, background: 'none' }}
           >
             🎚️ {t('閾值', 'Thresholds')}
+          </button>
+        )}
+        {onEditRouting && !data.config_error && (
+          <button
+            type="button"
+            onClick={() => onEditRouting(name)}
+            title={t('查看與修改這個租戶的告警送到哪裡', 'View and change where this tenant\'s alerts go')}
+            data-testid={`tenant-card-${name}-routing`}
+            style={{ ...styles.cardToolLink, background: 'none' }}
+          >
+            📮 {t('通知', 'Notify')}
           </button>
         )}
         <a

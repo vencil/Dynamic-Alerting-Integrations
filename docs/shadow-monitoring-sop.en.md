@@ -44,7 +44,7 @@ Then regenerate the routes once, so that migrated alerts go to the shadow receiv
 da-tools generate-routes --config-dir conf.d --apply --namespace monitoring
 ```
 
-With GitOps or the Prometheus Operator, leave out `--apply`; see the [GitOps deployment guide](integration/gitops-deployment.en.md) and [Operator Alertmanager integration](integration/operator-alertmanager-integration.en.md). The tool generates the shadow route; do not write it by hand.
+With GitOps or the Prometheus Operator, leave out `--apply`; see the [GitOps deployment guide](integration/gitops-deployment.en.md) and [Prometheus Operator integration](integration/prometheus-operator-integration.en.md#4-set-up-the-alert-routes). The tool generates the shadow route; do not write it by hand.
 
 Confirm that both took effect:
 
@@ -133,7 +133,7 @@ da-tools cutover --tenant db-a --config-dir conf.d \
 
 It writes `_routing_migrated: active` into the tenant's file and stops the comparison Job named `shadow-monitor`, if there is one. **It does not apply the routes, and it does not remove the old rules.** You do that next, in this order:
 
-1. Regenerate and apply the routes; `cutover` prints the command. With GitOps, commit first. ⚠️ With the Prometheus Operator, do not use the printed command; update the Secret as in [Operator Alertmanager integration](integration/operator-alertmanager-integration.en.md).
+1. Regenerate and apply the routes; `cutover` prints the command. With GitOps, commit first. ⚠️ With the Prometheus Operator, do not use the printed command; update the Secret as in [Prometheus Operator integration](integration/prometheus-operator-integration.en.md#4-set-up-the-alert-routes).
 2. Confirm that a migrated alert reaches the tenant's receiver.
 3. Remove **this tenant's** old rules from wherever you keep them. If tenants not yet cut over share the same file, take out this tenant's part only. If one rule covers every tenant, exclude this one with `tenant!="db-a"` in its condition, and delete the rule when all tenants have been cut over.
 

@@ -305,7 +305,7 @@ tools:
       configs
     zh: 互動式四步精靈，產生 da-tools init 命令和 CI/CD 管線配置
   appears_in:
-  - docs/scenarios/gitops-ci-integration.md
+  - docs/integration/gitops-deployment.md
   journey_phase: deploy
 - key: notification-previewer
   title:

@@ -280,7 +280,7 @@ class TestBuildMigrationChecklist:
         # #3572: the routing phase is generate-routes → configSecret, no CRD apply
         assert "da-tools generate-routes --config-dir conf.d --output-alertmanager" in checklist
         assert "alertmanager.alertmanagerSpec.configSecret" in checklist
-        assert "operator-alertmanager-integration/" in checklist
+        assert "prometheus-operator-integration/" in checklist
         assert "*-tenant-*.yaml" not in checklist
 
 

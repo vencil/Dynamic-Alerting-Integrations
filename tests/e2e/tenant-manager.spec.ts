@@ -363,3 +363,45 @@ test.describe('Tenant Manager — alert thresholds @critical', () => {
     expect(writes).toEqual([{ operations: [{ tenant_id: ID, patch: { container_cpu_critical: '95', [V2]: '60' }, unset: [] }] }]);
   });
 });
+
+// The routing form, from the card to the write tenant-api receives. In a real
+// browser: contrast, layout and focus are what the Vitest suite cannot see.
+test.describe('Tenant Manager — notification routing @critical', () => {
+  const ID = 'api-tenant-alpha';
+  const PLATFORM = { receiver: { type: 'slack', api_url: '<masked>', channel: '#platform' }, group_wait: '30s' };
+
+  test('see the platform\'s routing, send it to a webhook instead, save', async ({ page }) => {
+    let own: Record<string, unknown> | null = null;
+    const writes: unknown[] = [];
+    await mockTenantApi(page, { tenants: THREE, me: { body: WRITER_ME } });
+    await page.route(`**/api/v1/tenants/${ID}/routing`, async (route) => {
+      if (route.request().method() === 'PUT') {
+        writes.push(route.request().postDataJSON());
+        own = { receiver: { type: 'webhook', url: { kept: '/receiver/url' } } };
+        await fulfillApi(route, 'PartialWriteResponse', { body: { status: 'ok', tenant_id: ID } });
+        return;
+      }
+      await fulfillApi(route, 'TenantRouting', { body: {
+        tenant_id: ID, managed_by: 'api', source_hash: 'h', profile: null, routing: own,
+        effective: { final: { ...PLATFORM, ...own }, inherited: PLATFORM, profiles: [] },
+      } });
+    });
+    await loadTenantManager(page);
+
+    await page.getByTestId(`tenant-card-${ID}-routing`).click();
+    const dialog = page.getByRole('dialog', { name: new RegExp(ID) });
+    await expect(dialog.getByTestId('merged')).toContainText('slack · #platform');
+    await dialog.getByRole('radio', { name: 'Customize' }).check();
+    const receiver = dialog.getByTestId('routing-receiver');
+    await receiver.getByRole('button', { name: 'Customize Receiver' }).click();
+    await receiver.getByLabel('Send to').selectOption('webhook');
+    await receiver.getByLabel('URL *', { exact: true }).fill('https://hooks.example.com/alerts');
+    const a11y = await checkA11y(page);
+    expect(a11y.violations, formatA11yViolations(a11y.violations)).toEqual([]);
+
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog.getByTestId('saved')).toContainText('takes effect once');
+    expect(writes).toEqual([{ profile: null, routing: { receiver: { type: 'webhook', url: 'https://hooks.example.com/alerts' } } }]);
+    await expect(dialog.getByTestId('stored-url')).toContainText('not shown');
+  });
+});

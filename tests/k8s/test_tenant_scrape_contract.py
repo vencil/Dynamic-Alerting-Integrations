@@ -37,7 +37,7 @@ JOB = _lib_metric_sources.TENANT_EXPORTER_JOB
 DOCS = REPO / "docs" / "integration"
 SCRAPE_DOCS = [f"{name}{lang}.md" for name in ("byo-prometheus-integration", "federation-integration")
                for lang in ("", ".en")]
-OPERATOR_DOCS = ["operator-prometheus-integration.md", "operator-prometheus-integration.en.md"]
+OPERATOR_DOCS = ["prometheus-operator-integration.md", "prometheus-operator-integration.en.md"]
 _YAML_BLOCK = re.compile(r"```yaml\n(.*?)```", re.S)
 
 
@@ -70,7 +70,8 @@ def test_every_documented_scrape_config_keeps_the_contract(doc):
     assert gate.tenant_scrape_contract(jobs, every_tenant_job=True) == [], doc
 
 
-_IDENTITY_DOCS = [(DOCS / f"{name}{lang}.md") for name in ("byo-prometheus-integration", "federation-integration")
+_IDENTITY_DOCS = [(DOCS / f"{name}{lang}.md") for name in ("byo-prometheus-integration", "federation-integration",
+                                                              "prometheus-operator-integration")
                   for lang in ("", ".en")]
 _ANY_YAML_BLOCK = re.compile(r"```yaml\n(.*?)```", re.S)
 

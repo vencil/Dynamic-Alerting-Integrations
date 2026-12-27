@@ -121,7 +121,7 @@ def _ci_trigger_paths_block(
 _POLICY_VAR = 'DA_TOOLS_POLICY'
 _POLICY_DOCS_URL = (
     'https://vencil.github.io/Dynamic-Alerting-Integrations/'
-    'scenarios/gitops-ci-integration/#deployment-policy'
+    'integration/gitops-deployment/#deployment-policy'
 )
 
 #: The da-tools dispatcher's words when its da-guard predates confd-split.

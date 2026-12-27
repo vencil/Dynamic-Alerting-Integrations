@@ -67,7 +67,7 @@ lang: zh
 - 需要 CRD-level 的 RBAC 控制
 - Enterprise 環境要求 Secret 不以明文存在 YAML
 
-→ 開始：[Operator Prometheus 整合指南](../integration/operator-prometheus-integration.md)
+→ 開始：[Prometheus Operator 整合](../integration/prometheus-operator-integration.md)
 
 ---
 
@@ -83,4 +83,4 @@ lang: zh
 |------|------|
 | [Platform Engineer 入門](for-platform-engineers.md) | 完整入門指南 |
 | [ADR-403](../adr/403-operator-native-integration-path.md) | 雙路徑架構決策 |
-| [Operator 整合手冊（Hub）](../integration/prometheus-operator-integration.md) | Operator 路徑導航 |
+| [Prometheus Operator 整合](../integration/prometheus-operator-integration.md) | 用 Operator 載入規則與路由 |

@@ -171,9 +171,7 @@ kube-prometheus-stack 用 `alertmanager.alertmanagerSpec.configSecret: alertmana
 | [ADR-401](401-multi-cluster-deployment.md) | Federation 場景的 CRD 部署要考慮 edge／central 分層 |
 | [ADR-104](104-cross-domain-routing-profiles-and-domain-policies.md) | 路由 profile，由 `generate-routes` 展開 |
 | [Rule Packs](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/README.md) | Rule Pack 清單、ConfigMap 的檔案對應、卸載與恢復步驟 |
-| [Operator Prometheus 整合](../integration/operator-prometheus-integration.md) | kube-prometheus-stack 的 values 與 selector 設定 |
-| [Operator Alertmanager 整合](../integration/operator-alertmanager-integration.md) | configSecret 的完整步驟 |
-| [Operator 整合手冊](../integration/prometheus-operator-integration.md) | Operator 路徑總覽 |
+| [Prometheus Operator 整合](../integration/prometheus-operator-integration.md) | 操作步驟：selector、規則、configSecret、GitOps |
 | [CLI 參考 §generate-routes](../cli-reference.md#generate-routes) | 合併規則與結束碼 |
 | [kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack) | 上游 Helm chart |
 | [Prometheus Operator API](https://prometheus-operator.dev/docs/api-reference/api/) | CRD API 文件 |

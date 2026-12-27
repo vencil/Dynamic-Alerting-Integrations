@@ -47,7 +47,7 @@ da-tools threshold-recommend --tenant db-product-01 --config-dir conf.d/ --prome
 da-tools validate-config --config-dir conf.d/
 ```
 
-通過後照平常的流程開 PR、合併、部署。conf.d 怎麼送上叢集見 [GitOps 部署指南](../integration/gitops-deployment.md)。
+通過後照平常的流程開 PR、合併、部署。conf.d 怎麼送上叢集見 [GitOps 部署](../integration/gitops-deployment.md)。
 
 **4. 確認生效**
 

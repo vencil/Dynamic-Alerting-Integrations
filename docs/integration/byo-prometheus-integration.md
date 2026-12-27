@@ -646,7 +646,7 @@ scrape_configs:
 - 端點清單由管理 Prometheus 設定的人維護，不要讓租戶自己填 `target`：blackbox_exporter 會去連它收到的任何位址，包含叢集內部的服務。也不要把它的 `/probe` 對外公開。
 - 會驗證憑證的模組（預設）才測得出「憑證無效」。內部 CA 簽的憑證，在模組的 `tls_config.ca_file` 指定那個 CA。
 
-用 Prometheus Operator 時，改用 `Probe` 資源，見 [Prometheus Operator 整合](operator-prometheus-integration.md)。
+用 Prometheus Operator 時，改用 `Probe` 資源，見 [Prometheus Operator 整合](prometheus-operator-integration.md)。
 
 ### 步驟 B：租戶宣告並設定門檻
 
@@ -680,7 +680,7 @@ curl -s http://localhost:9090/api/v1/query \
 
 ## Prometheus Operator Integration
 
-> 使用 Prometheus Operator (kube-prometheus-stack)？請參閱 [Prometheus Operator 整合手冊](prometheus-operator-integration.md)，包含完整的 CRD 產出工具、驗證流程與 GitOps 整合指引。
+> 使用 Prometheus Operator (kube-prometheus-stack)？改看 [Prometheus Operator 整合](prometheus-operator-integration.md)。
 
 ---
 

@@ -901,7 +901,7 @@ def _print_summary(created: list[str], output_dir: str, config: dict,
     confd_rel = shlex.quote(_as_typed_here(output_dir, 'conf.d/'))
     print()
     if is_zh:
-        print("  📖 完整指南: https://vencil.github.io/Dynamic-Alerting-Integrations/scenarios/gitops-ci-integration/")
+        print("  📖 完整指南: https://vencil.github.io/Dynamic-Alerting-Integrations/integration/gitops-deployment/")
         print(f"  🛠️  驗證: da-tools validate-config --config-dir {confd_rel}")
         # #1447: `da-tools` is the entry point *inside the image*; there is no
         # binary of that name to install, so a bare copy-paste ends in
@@ -910,7 +910,7 @@ def _print_summary(created: list[str], output_dir: str, config: dict,
         print("     （`da-tools` 是映像裡的進入點，不是可安裝的執行檔；"
               "本機執行請加上指南裡的 docker run 前綴）")
     else:
-        print("  📖 Full guide: https://vencil.github.io/Dynamic-Alerting-Integrations/scenarios/gitops-ci-integration/")
+        print("  📖 Full guide: https://vencil.github.io/Dynamic-Alerting-Integrations/integration/gitops-deployment/")
         print(f"  🛠️  Validate: da-tools validate-config --config-dir {confd_rel}")
         print("     (`da-tools` is the entry point inside the image, not an "
               "installable binary — prefix it with the docker run line from "

@@ -124,4 +124,4 @@ If you already run blackbox_exporter, your existing job has another name, so ins
 
 - [ADR-103: Notification-layer inhibition](./103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.en.md) — severity deduplication works per tenant, which is why the two certificate alerts do not take part
 - [Alert coverage baseline](../design/alert-coverage.en.md) — failure modes per technology and the alerts that cover them
-- [Prometheus Operator Integration](../integration/operator-prometheus-integration.en.md) — the same setup with a `Probe` resource
+- [Prometheus Operator Integration](../integration/prometheus-operator-integration.en.md) — the same setup with a `Probe` resource

@@ -46,7 +46,7 @@ data:
     \ read from a Secret file\n\n        that is not mounted fails here (run operator-check\n\
     \n        --secret-mounts, or check your own mounts), as do an unreachable\n\n\
     \        endpoint and a rejected credential.\n\n        '\n      runbook_url:\
-    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/operator-alertmanager-integration.md\n\
+    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/prometheus-operator-integration.md#alertmanagernotificationsfailing\n\
     \      summary: Alertmanager {{ $labels.integration }} notifications are failing\n\
     \  - alert: CronJobLastRunFailed\n    expr: \"(\\n  max by (owner_name, namespace,\
     \ da_cluster) (\\n    (\\n      max by (job_name, namespace, da_cluster) (\\n\

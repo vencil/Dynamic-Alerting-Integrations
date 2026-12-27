@@ -46,7 +46,7 @@ jq '{config_hash, parse_failed, unreadable}' effective.json
 
 **有 Pod 的值不同**：新設定還沒進到那個 Pod。
 
-1. Helm 部署的設定不會自己更新。改完 conf.d 要重新產生 ConfigMap 並執行 `helm upgrade`，pod 會跟著換一批；步驟見 [GitOps 部署指南](integration/gitops-deployment.md)。用 `kubectl -n monitoring rollout status deployment/threshold-exporter` 看是否換完。
+1. Helm 部署的設定不會自己更新。改完 conf.d 要重新產生 ConfigMap 並執行 `helm upgrade`，pod 會跟著換一批；步驟見 [GitOps 部署](integration/gitops-deployment.md)。用 `kubectl -n monitoring rollout status deployment/threshold-exporter` 看是否換完。
 2. 換不完，多半是新 pod 讀不了設定、起不來，舊 pod 還在服務。看沒有 Ready 的那個 pod 說了什麼：
 
    ```bash
@@ -166,7 +166,7 @@ kubectl get prometheusrules -n monitoring --show-labels
 | 規則所在的 namespace 不在 `ruleNamespaceSelector` 內 | 產生時用 `--namespace` 放到有被選到的 namespace |
 | `kubectl api-versions` 沒有 `monitoring.coreos.com/v1` | 安裝或升級 Prometheus Operator 的 CRD |
 
-`da-tools operator-check` 查得到 CRD 與規則數量，**查不到 label 對不上**，要靠上面兩條指令對照。要退回 ConfigMap 模式，見 [Operator GitOps 部署的 Rollback](integration/operator-gitops-deployment.md#rollback)。
+`da-tools operator-check` 查得到 CRD 與規則數量，**查不到 label 對不上**，要靠上面兩條指令對照。要退回 ConfigMap 模式，見 [退回 ConfigMap 模式](integration/prometheus-operator-integration.md#退回-configmap-模式)。
 
 ## CronJobLastRunFailed
 

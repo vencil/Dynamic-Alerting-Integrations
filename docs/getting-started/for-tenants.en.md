@@ -25,7 +25,7 @@ lang: en
 
 **1. Your monitoring is already active.** The platform ships with Rule Packs covering MariaDB, PostgreSQL, Redis, MongoDB, Elasticsearch, Kafka, and more. As long as your exporter is running, alert rules are in effect.
 
-**2. You only manage one YAML file (or use the Web UI).** All of your own customization lives in `conf.d/<tenant>.yaml` — thresholds, notification routing, maintenance windows, everything. If your Platform Team has deployed da-portal, you can change thresholds, custom alerts and maintenance / silent mode directly in the browser with the [Tenant Manager](../assets/jsx-loader.html?component=tenant-manager); routing is still edited in YAML.
+**2. You only manage one YAML file (or use the Web UI).** All of your own customization lives in `conf.d/<tenant>.yaml` — thresholds, notification routing, maintenance windows, everything. If your Platform Team has deployed da-portal, you can change thresholds, notification routing, custom alerts and maintenance / silent mode directly in the browser with the [Tenant Manager](../assets/jsx-loader.html?component=tenant-manager).
 
 **3. Keys that have a default may not need changing.** Unless your business scenario requires stricter or more relaxed thresholds, the defaults in `_defaults.yaml` are sufficient; but some keys deliberately have no platform default and stay silent until you set them — see the ⚠️ below.
 
@@ -54,7 +54,7 @@ The subscription also brings `ContainerMemoryLimitMissing` ([#5137](https://gith
 
 **Unsure which group a key is in? Do not eyeball it** — the command under *Self-Service Verification › View Inheritance Chain* below prints the answer already split into sections.
 
-`_defaults.yaml` normally sits in the **same `conf.d/` directory** you edit `<tenant>.yaml` in (CODEOWNERS restricts who may **change** it, not who may **read** it), so in most setups you can read it and run that command yourself. Only when your organisation keeps the platform file in a source you cannot reach (a multi-team sharded layout, see the [GitOps CI/CD Integration Guide](../scenarios/gitops-ci-integration.en.md)) do you need to ask your platform operator for it — **the whole root `_defaults.yaml`** (its `defaults:` holds only the platform side's overrides and opt-outs; the rule-pack thresholds are built into the readers, not written in the file).
+`_defaults.yaml` normally sits in the **same `conf.d/` directory** you edit `<tenant>.yaml` in (CODEOWNERS restricts who may **change** it, not who may **read** it), so in most setups you can read it and run that command yourself. Only when your organisation keeps the platform file in a source you cannot reach (for example, in another repository) do you need to ask your platform operator for it — **the whole root `_defaults.yaml`** (its `defaults:` holds only the platform side's overrides and opt-outs; the rule-pack thresholds are built into the readers, not written in the file).
 
 ## Common Operations
 
@@ -129,6 +129,10 @@ tenants:
 - You are notified only once `_routing` is set (next section).
 
 ### Setting Up Alert Notification Routing
+
+**In the Tenant Manager**: click *Notify* on the tenant's card. Each item shows what it inherits from the platform; press *Customize* only on those you change. A stored credential only reads *Set*; a new one is given as a Secret's key; only a webhook URL may be written directly. *Save* only writes the file: the routing takes effect once Alertmanager's configuration is generated again and loaded, and in PR mode the PR has to be merged first.
+
+**Editing the YAML**:
 
 ```yaml
 tenants:

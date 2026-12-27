@@ -644,7 +644,7 @@ def _output_dir_arg(value: str) -> Path:
 
 # #3572: where the checklist sends the reader for Alertmanager routing under
 # the Operator — a published page (#1447: the reader's repository has no docs/).
-_ROUTING_DOC_URL = f"{DOCS_SITE_BASE}integration/operator-alertmanager-integration/"
+_ROUTING_DOC_URL = f"{DOCS_SITE_BASE}integration/prometheus-operator-integration/"
 
 
 def build_migration_checklist(

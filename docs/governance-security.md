@@ -9,7 +9,7 @@ lang: zh
 
 > **Language / 語言：** | **中文（當前）** | [English](./governance-security.en.md)
 
-> 相關文件：[Architecture](architecture-and-design.md) · [GitOps Deployment](integration/gitops-deployment.md) · [Custom Rule Governance](custom-rule-governance.md)
+> 相關文件：[Architecture](architecture-and-design.md) · [GitOps 部署](integration/gitops-deployment.md) · [Custom Rule Governance](custom-rule-governance.md)
 
 ---
 
@@ -57,7 +57,7 @@ conf.d/db-a.yaml                     @<org>/team-db-a
 rule-packs/                          @<org>/dba-team
 ```
 
-詳見 [GitOps 部署指南](integration/gitops-deployment.md) 的 tenant 自助設定範圍。
+租戶能改哪些設定，見[租戶快速入門](getting-started/for-tenants.md)。
 
 ### API RBAC (v2.5.0+)
 
@@ -268,6 +268,6 @@ portal 的每個回應都帶 X-Frame-Options (DENY)、X-Content-Type-Options (no
 |------|--------|
 | [Custom Rule Governance](./custom-rule-governance.md) | 規則治理模型 |
 | [規則生命週期治理（§7 全 tier 視圖）](./custom-rule-governance.md) | 規則生→老→病→死的橫切治理 + 成熟度限制（遷入評估必讀） |
-| [GitOps Deployment](integration/gitops-deployment.md) | 部署安全、RBAC |
+| [GitOps 部署](integration/gitops-deployment.md) | 部署安全、RBAC |
 | [Testing Playbook](./internal/testing-playbook.md) | SAST 測試執行 |
 | [跨租戶 ConfigMap 硬化](./cross-tenant-configmap-hardening.md) | operator RBAC 收斂基線 + off-cluster 稽核（PCI Req 7/10 · SOC 2 CC6/CC7）|

@@ -227,6 +227,20 @@ def test_policies_are_the_owners_decision():
     assert {s.policy for s in CREDENTIAL_PLAINTEXT_SITES} <= PLAINTEXT_POLICIES
 
 
+def test_schema_marks_the_fields_a_receiver_may_write_in_the_clear():
+    """Portal 的路由表單從 schema 讀「哪個憑證欄位可以直接填」：`x-credential-plaintext`
+    標在恰好那些收參照、也收明文的欄位上，值是該列的政策。"""
+    defs = _load()["definitions"]
+    marked = {}
+    for branch in defs["receiver"]["oneOf"]:
+        d = defs[branch["$ref"][len(_PREFIX):]]
+        for name, node in d["properties"].items():
+            if "x-credential-plaintext" in node:
+                marked[(d["properties"]["type"]["const"], (name,))] = node["x-credential-plaintext"]
+    assert marked == {(s.rtype, s.path): s.plaintext for s in CREDENTIAL_REF_SITES
+                      if s.plaintext != PLAINTEXT_REFUSED}
+
+
 # ── 判定：逐列正反例 ────────────────────────────────────────────────────
 
 _CANARY = "zz-canary-0f3b"

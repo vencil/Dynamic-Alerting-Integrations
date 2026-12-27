@@ -648,7 +648,7 @@ scrape_configs:
 - Whoever maintains the Prometheus configuration maintains the endpoint list. Do not let tenants fill in `target`: blackbox_exporter connects to any address it is given, services inside the cluster included. Do not expose its `/probe` publicly either.
 - Only a module that verifies certificates (the default) can tell that a certificate is not valid. For certificates signed by an internal CA, name that CA in the module's `tls_config.ca_file`.
 
-With Prometheus Operator, use a `Probe` resource instead; see [Prometheus Operator Integration](operator-prometheus-integration.en.md).
+With Prometheus Operator, use a `Probe` resource instead; see [Prometheus Operator Integration](prometheus-operator-integration.en.md).
 
 ### Step B: Declare the Tenant and Its Thresholds
 
@@ -682,7 +682,7 @@ The platform's rule packs use only standard PromQL, so Thanos Ruler and vmalert 
 
 ## Prometheus Operator Integration
 
-> Using Prometheus Operator (kube-prometheus-stack)? See the [Prometheus Operator Integration Guide](prometheus-operator-integration.en.md) for complete CRD generation tools, validation procedures, and GitOps integration guidance.
+> Using Prometheus Operator (kube-prometheus-stack)? Follow [Prometheus Operator integration](prometheus-operator-integration.en.md) instead.
 
 ---
 

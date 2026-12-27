@@ -24,7 +24,7 @@ lang: zh
 
 - 已完成 `conf.d/` 階層式結構遷移（參考 [multi-domain-conf-layout](multi-domain-conf-layout.md)）或至少部分域名使用階層式結構（混合模式）
 - 已安裝工具：`da-tools config-diff`（`scripts/tools/ops/config_diff.py`）、`scripts/tools/dx/describe_tenant.py`、`scripts/tools/dx/migrate_conf_d.py`。兩支都讀 `da-guard`（`$DA_GUARD_BINARY` 或 PATH 上的 `da-guard`，da-tools 映像已內建；repo 內 `make da-guard-build` 建到 `.build/da-guard`）：`describe_tenant.py` 輸出的每個值（有效設定、繼承鏈、`merged_hash`）都讀自 `da-guard effective`，沒有 da-guard 時結束碼 2、不輸出（[#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)）；`config-diff` 比較兩棵樹經 `da-guard served-values` 與路由產生器渲染後的結果（[ADR-204](../adr/204-config-diff-compares-rendered-output.md)）
-- PR 上的自動報告：`da-tools init` 產生的 CI 會在 PR 上跑 config-diff 並貼出報告（見 [GitOps CI 整合](gitops-ci-integration.md)）
+- PR 上的自動報告：`da-tools init` 產生的 CI 會在 PR 上跑 config-diff 並貼出報告（見 [GitOps 部署](../integration/gitops-deployment.md)）
 
 ## 情景 1：變更域預設值前評估影響範圍
 
@@ -182,7 +182,7 @@ python scripts/tools/dx/describe_tenant.py tenant-fin-001 --diff tenant-fin-080 
 
 ### 觸發條件
 
-`da-tools init` 產生的 workflow（GitHub Actions／GitLab）在 PR 修改 `conf.d/` 時執行 config-diff，GitHub 那一份把報告貼成 PR comment，GitLab 那一份印在 job log 並以 artifact 上傳。步驟細節、結束碼的處理與 GitLab 的差異見 [GitOps CI 整合](gitops-ci-integration.md)。
+`da-tools init` 產生的 workflow（GitHub Actions／GitLab）在 PR 修改 `conf.d/` 時執行 config-diff，GitHub 那一份把報告貼成 PR comment，GitLab 那一份印在 job log 並以 artifact 上傳。產生與設定方式見 [GitOps 部署](../integration/gitops-deployment.md)，結束碼的處理見 [CLI 參考](../cli-reference.md#config-diff)。
 
 ### 流程
 

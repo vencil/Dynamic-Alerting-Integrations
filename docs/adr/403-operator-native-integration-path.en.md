@@ -166,9 +166,7 @@ kube-prometheus-stack points at it with `alertmanager.alertmanagerSpec.configSec
 | [ADR-401](401-multi-cluster-deployment.en.md) | CRD deployment in federation has to account for the edge / central split |
 | [ADR-104](104-cross-domain-routing-profiles-and-domain-policies.en.md) | Routing profiles, expanded by `generate-routes` |
 | [Rule Packs](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/README.md) | The Rule Pack list, the ConfigMap file mapping, unload and restore steps |
-| [Operator Prometheus integration](../integration/operator-prometheus-integration.en.md) | kube-prometheus-stack values and selector settings |
-| [Operator Alertmanager integration](../integration/operator-alertmanager-integration.en.md) | The full configSecret procedure |
-| [Operator integration handbook](../integration/prometheus-operator-integration.en.md) | Operator path overview |
+| [Prometheus Operator integration](../integration/prometheus-operator-integration.en.md) | The procedure: selectors, rules, configSecret, GitOps |
 | [CLI reference §generate-routes](../cli-reference.en.md#generate-routes) | Merge rules and exit codes |
 | [kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack) | Upstream Helm chart |
 | [Prometheus Operator API](https://prometheus-operator.dev/docs/api-reference/api/) | CRD API documentation |

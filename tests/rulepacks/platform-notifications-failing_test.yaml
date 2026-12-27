@@ -57,7 +57,7 @@ tests:
                 that is not mounted fails here (run operator-check
                 --secret-mounts, or check your own mounts), as do an unreachable
                 endpoint and a rejected credential.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/operator-alertmanager-integration.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/prometheus-operator-integration.md#alertmanagernotificationsfailing"
       - eval_time: 7m
         alertname: AlertmanagerNotificationsFailing
         exp_alerts:
@@ -78,7 +78,7 @@ tests:
                 that is not mounted fails here (run operator-check
                 --secret-mounts, or check your own mounts), as do an unreachable
                 endpoint and a rejected credential.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/operator-alertmanager-integration.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/prometheus-operator-integration.md#alertmanagernotificationsfailing"
       - eval_time: 25m
         alertname: AlertmanagerNotificationsFailing
         exp_alerts:
@@ -99,7 +99,7 @@ tests:
                 that is not mounted fails here (run operator-check
                 --secret-mounts, or check your own mounts), as do an unreachable
                 endpoint and a rejected credential.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/operator-alertmanager-integration.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/prometheus-operator-integration.md#alertmanagernotificationsfailing"
 
   # 2) Email: 0.6% clientError + 0.6% serverError of 1000 attempts a minute —
   #    each reason under 1%, the integration at 1.2%.
@@ -133,7 +133,7 @@ tests:
                 that is not mounted fails here (run operator-check
                 --secret-mounts, or check your own mounts), as do an unreachable
                 endpoint and a rejected credential.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/operator-alertmanager-integration.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/prometheus-operator-integration.md#alertmanagernotificationsfailing"
 
   # 3) Same kind of failure, before the 5m hold: pending, not firing.
   - interval: 1m
@@ -203,7 +203,7 @@ tests:
                 that is not mounted fails here (run operator-check
                 --secret-mounts, or check your own mounts), as do an unreachable
                 endpoint and a rejected credential.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/operator-alertmanager-integration.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/prometheus-operator-integration.md#alertmanagernotificationsfailing"
 
   # 6b) 0.5% of the attempts fail (1 of 200 per minute): under the 1% line.
   - interval: 1m
@@ -254,4 +254,4 @@ tests:
                 that is not mounted fails here (run operator-check
                 --secret-mounts, or check your own mounts), as do an unreachable
                 endpoint and a rejected credential.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/operator-alertmanager-integration.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/prometheus-operator-integration.md#alertmanagernotificationsfailing"
