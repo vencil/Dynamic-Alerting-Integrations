@@ -132,7 +132,7 @@ lang: zh
 ## M
 
 **Maintenance Mode（維護模式）**
-:   計畫性維護時用（`_state_maintenance`）：告警完全不觸發，也不留紀錄。可用 `expires` 設定自動結束。要保留紀錄、只擋通知，用靜默模式。
+:   計畫性維護時用（`_state_maintenance`）：大多數告警不觸發，也不留紀錄；整座叢集停擺這類少數告警照常觸發並通知。可用 `expires` 設定自動結束。要保留紀錄、只擋通知，用靜默模式。
     <!-- portal: ops | related: Silent Mode, Recurring Maintenance, Three-State Operational Model -->
 
 **Migration Toolkit（遷移工具組）**
@@ -244,7 +244,7 @@ lang: zh
     <!-- portal: config | related: Threshold | tool: schema-explorer -->
 
 **Three-State Operational Model（三態運營模式）**
-:   一個租戶的三種運作狀態：正常、靜默（照常觸發、不通知）、維護（不觸發）。見 [靜默還是維護](design/tenant-reserved-keys.md#靜默還是維護)。
+:   一個租戶的三種運作狀態：正常、靜默（照常觸發、不通知）、維護（大多不觸發）。見 [靜默還是維護](design/tenant-reserved-keys.md#靜默還是維護)。
     <!-- portal: ops | related: Silent Mode, Maintenance Mode -->
 
 **Threshold（閾值）**

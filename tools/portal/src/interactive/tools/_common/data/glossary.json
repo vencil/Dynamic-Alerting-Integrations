@@ -471,8 +471,8 @@
         "Three-State Operational Model"
       ],
       "def": {
-        "zh": "計畫性維護時用（`_state_maintenance`）：告警完全不觸發，也不留紀錄。可用 `expires` 設定自動結束。要保留紀錄、只擋通知，用靜默模式。",
-        "en": "For planned maintenance (`_state_maintenance`): alerts do not fire at all and leave no record. `expires` ends it automatically. To keep the record and hold back only the notifications, use silent mode."
+        "zh": "計畫性維護時用（`_state_maintenance`）：大多數告警不觸發，也不留紀錄；整座叢集停擺這類少數告警照常觸發並通知。可用 `expires` 設定自動結束。要保留紀錄、只擋通知，用靜默模式。",
+        "en": "For planned maintenance (`_state_maintenance`): most alerts do not fire and leave no record; a few, such as a whole cluster being down, still fire and notify. `expires` ends it automatically. To keep the record and hold back only the notifications, use silent mode."
       }
     },
     {
@@ -568,8 +568,8 @@
         "Maintenance Mode"
       ],
       "def": {
-        "zh": "一個租戶的三種運作狀態：正常、靜默（照常觸發、不通知）、維護（不觸發）。見 [靜默還是維護](https://vencil.github.io/Dynamic-Alerting-Integrations/design/tenant-reserved-keys/#靜默還是維護)。",
-        "en": "The three states a tenant can be in: normal, silent (alerts fire, no notification) and maintenance (alerts do not fire). See [silence or maintenance](https://vencil.github.io/Dynamic-Alerting-Integrations/en/design/tenant-reserved-keys/#silence-or-maintenance)."
+        "zh": "一個租戶的三種運作狀態：正常、靜默（照常觸發、不通知）、維護（大多不觸發）。見 [靜默還是維護](https://vencil.github.io/Dynamic-Alerting-Integrations/design/tenant-reserved-keys/#靜默還是維護)。",
+        "en": "The three states a tenant can be in: normal, silent (alerts fire, no notification) and maintenance (most alerts do not fire). See [silence or maintenance](https://vencil.github.io/Dynamic-Alerting-Integrations/en/design/tenant-reserved-keys/#silence-or-maintenance)."
       }
     },
     {
