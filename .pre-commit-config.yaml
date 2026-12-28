@@ -383,16 +383,19 @@ repos:
         files: (?:^(rule-packs/|k8s/03-monitoring/.*\.ya?ml|docs/integration/byo-prometheus-integration(\.en)?\.md|scripts/tools/dx/generate_byo_rulepack_table\.py))|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
         additional_dependencies: [*pyyaml]
       - id: datools-command-docs-check
-        name: da-tools command docs follow STAGES/COMMANDS (#4777)
+        name: da-tools command docs follow STAGES/COMMANDS and --help (#4777)
         # README §4's command tables and the stage grouping/order of
         # cli-reference's command sections are generated from entrypoint.py's
         # STAGES/COMMANDS, the same table `da-tools --help` renders. The docs
         # are in `files:` so a hand edit is rejected too, the generator so a
-        # render change re-checks them.
+        # render change re-checks them. The option tables come from each tool's
+        # own parser, so every tool and the libraries they import are in too;
+        # pyyaml is the one non-stdlib import those scripts need.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_datools_command_docs.py --check
         language: python
+        additional_dependencies: [*pyyaml]
         pass_filenames: false
-        files: ^(components/da-tools/app/entrypoint\.py|components/da-tools/README\.md|docs/cli-reference(\.en)?\.md|scripts/tools/dx/generate_datools_command_docs\.py|scripts/tools/lint/_lint_helpers\.py)$
+        files: ^(components/da-tools/app/entrypoint\.py|components/da-tools/README\.md|docs/cli-reference(\.en)?\.md|scripts/tools/.*\.py)$
 
       - id: portal-reference-check
         name: Interactive tools table, portal glossary and CLI Playground follow their sources

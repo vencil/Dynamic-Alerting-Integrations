@@ -82,24 +82,24 @@ _HELP = {
         'en': "Quick health check for a tenant's MariaDB and monitoring stack"
     },
     'tenant': {
-        'zh': '租戶 ID (例如 db-a)',
-        'en': 'Tenant ID (e.g. db-a)'
-    },
-    'prometheus': {
-        'zh': 'Prometheus Query API URL (預設: $PROMETHEUS_URL，否則 http://localhost:9090; 叢集內建議用 http://prometheus.monitoring.svc.cluster.local:9090)',
-        'en': 'Prometheus Query API URL (default: $PROMETHEUS_URL, else http://localhost:9090; for in-cluster, use http://prometheus.monitoring.svc.cluster.local:9090)'
+        'zh': '租戶 ID',
+        'en': 'Tenant ID'
     },
     'config_dir': {
-        'zh': '租戶配置目錄路徑 (conf.d/)，用於設定檔查詢',
-        'en': 'Path to tenant config directory (conf.d/) for profile lookup'
+        'zh': '租戶配置目錄。給了才會列出租戶綁的 profile 與每個值的來源',
+        'en': 'Tenant config directory. Only with it does the output show the profile the tenant is bound to and where each value comes from'
     },
     'show_inheritance': {
-        'zh': '顯示詳細的三層繼承鏈解析 (需要 --config-dir)',
-        'en': 'Show detailed three-layer inheritance chain resolution (requires --config-dir)'
+        'zh': '只印每個值的來源，不做健康檢查（需要 --config-dir）',
+        'en': 'Print only where each value comes from, without the health check (requires --config-dir)'
     },
     'cluster': {
-        'zh': '目前 kubectl context 是哪個叢集（da_cluster 值）。跨多個叢集的租戶只有指定它才做 Pod 檢查；mariadb 租戶的值要是它 exporter 序列或宣告裡的叢集，否則結束碼 2',
-        'en': 'The cluster (da_cluster value) the current kubectl context is. A tenant in several clusters gets a Pod check only with it; for a mariadb tenant the value must be a cluster of its exporter series or declaration, else exit 2'
+        'zh': '目前的 kubectl context 是哪個叢集（da_cluster 的值）。租戶跨多個叢集時，給了它才檢查 Pod；值必須是該租戶用到的叢集',
+        'en': 'Which cluster the current kubectl context is (its da_cluster value). For a tenant in several clusters, Pods are checked only when it is given; the value must be a cluster the tenant uses'
+    },
+    'json': {
+        'zh': '輸出 JSON。本來就只輸出 JSON，這個旗標只為相容而保留',
+        'en': 'Print JSON. The output is JSON either way; the flag is kept for compatibility'
     }
 }
 
@@ -1180,11 +1180,12 @@ def main() -> Report:
         description=_h('description'),
     )
     parser.add_argument("tenant", help=_h('tenant'))
-    add_prometheus_arg(parser, help_text=_h('prometheus'))
+    add_prometheus_arg(parser)
     # #3751: an empty conf.d is refused naming the flag (it was da-guard's
     # "no .yaml files found in <path>", rc 2, the flag unnamed).
     _lib_input.add_input(parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
-                         empty=_lib_input.EMPTY_REFUSED, help=_h('config_dir'))
+                         empty=_lib_input.EMPTY_REFUSED, metavar="PATH",
+                         help=_h('config_dir'))
     parser.add_argument("--show-inheritance", action="store_true",
                         help=_h('show_inheritance'))
     parser.add_argument("--cluster", metavar="DA_CLUSTER", default=None, help=_h('cluster'))
@@ -1193,7 +1194,7 @@ def main() -> Report:
     # the default, accepted explicitly so the documented
     # `da-tools diagnose ... --json | jq` idiom works and matches the
     # convention required of new subcommands (see dev-rules.md).
-    add_json_arg(parser, "Emit machine-readable JSON to stdout (default).", default=True)
+    add_json_arg(parser, _h('json'), default=True)
     args = parser.parse_args()
     # One reader of --config-dir for the run: the one `declared_trees` judged.
     with _lib_parse_cache.session():

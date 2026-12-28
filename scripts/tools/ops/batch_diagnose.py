@@ -54,6 +54,7 @@ from _lib_kubectl import KubectlError, kubectl_get  # noqa: E402  (#3349)
 from diagnose import CommandTimeoutError, DEADLINE_GRACE_S  # noqa: E402  (#2968)
 from diagnose import deadline as diagnose_deadline  # noqa: E402  (#2968)
 from diagnose import Answers, answering, prefetch_answers  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402
 from _lib_validation import positive_int, positive_seconds  # noqa: E402
 from _lib_io import write_operator_output_or_die  # noqa: E402  (#3107 ③b)
@@ -573,49 +574,56 @@ def batch_exit_code(results, environment_errors=()) -> int:
 def main():
     """CLI entry point: Post-cutover multi-tenant health report."""
     parser = ToolArgumentParser(
-        description="Post-cutover multi-tenant health report",
+        description=i18n_text("一次對所有租戶做健康檢查，產出一份報告",
+                              "Post-cutover multi-tenant health report"),
     )
     parser.add_argument(
-        "--tenants",
-        help="Comma-separated tenant IDs, each one the ConfigMap must declare "
-             "(default: every tenant it declares)",
+        "--tenants", metavar="LIST",
+        help=i18n_text("只檢查這些租戶，以逗號分隔；每個都必須在 ConfigMap 裡（預設：全部租戶）",
+                       "Check only these tenants, comma-separated; each must be in the "
+                       "ConfigMap (default: every tenant)"),
     )
-    add_prometheus_arg(
-        parser,
-        help_text="Prometheus Query API URL "
-                  "(default: $PROMETHEUS_URL, else http://localhost:9090)",
+    add_prometheus_arg(parser)
+    parser.add_argument(
+        "--workers", type=positive_int, default=5, metavar="N",
+        help=i18n_text("同時檢查幾個租戶（預設：5）",
+                       "How many tenants to check at once (default: 5)"),
     )
     parser.add_argument(
-        "--workers", type=positive_int, default=5,
-        help="Max parallel diagnose workers (default: 5)",
+        "--timeout", type=positive_seconds, default=DEFAULT_TIMEOUT_S, metavar="SEC",
+        help=i18n_text(
+            f"每個租戶最多檢查幾秒，可帶小數；逾時的租戶記為 error（預設：{DEFAULT_TIMEOUT_S}）",
+            "Seconds allowed per tenant, fractions allowed; a tenant that runs out of "
+            f"time is reported as an error (default: {DEFAULT_TIMEOUT_S})"),
     )
     parser.add_argument(
-        "--timeout", type=positive_seconds, default=DEFAULT_TIMEOUT_S,
-        help=(f"Per-tenant timeout in seconds (> 0, fractions allowed; default: "
-              f"{DEFAULT_TIMEOUT_S}); a tenant still being checked then is reported "
-              "as an error"),
+        "--namespace", default="monitoring", metavar="NS",
+        help=i18n_text("threshold-exporter 所在的 namespace（預設：monitoring）",
+                       "Namespace threshold-exporter runs in (default: monitoring)"),
     )
     parser.add_argument(
-        "--namespace", default="monitoring",
-        help="K8s namespace of threshold-exporter and its conf.d ConfigMaps (default: monitoring)",
+        "--deployment", default="threshold-exporter", metavar="NAME",
+        help=i18n_text(
+            "threshold-exporter 的 Deployment 名稱；讀的是它掛載的 ConfigMap（預設：threshold-exporter）",
+            "Name of threshold-exporter's Deployment; the ConfigMaps it mounts are what "
+            "is read (default: threshold-exporter)"),
     )
     parser.add_argument(
-        "--deployment", default="threshold-exporter",
-        help=("threshold-exporter's Deployment: the ConfigMaps its `config` volume "
-              "mounts are the tree read (default: threshold-exporter)"),
-    )
-    parser.add_argument(
-        "--output", "-o",
+        "--output", "-o", metavar="FILE",
         # #3107 ③b: the report (or --json) owns stdout, so `-` is refused.
         type=operator_file_type(stdout="this tool prints its report there "
                                        "(--json prints this JSON document)"),
-        help="Write JSON report to file",
+        help=i18n_text("另外把 JSON 報告寫到這個檔；螢幕照樣印報告，不接受 `-`",
+                       "Also write the JSON report to this file; the report is still "
+                       "printed, and `-` is refused"),
     )
     parser.add_argument(
         "--dry-run", action="store_true",
-        help="List tenants without running health checks",
+        help=i18n_text("只列出會檢查哪些租戶，不檢查",
+                       "List the tenants that would be checked, without checking them"),
     )
-    add_json_arg(parser, "Output JSON only (no text report)")
+    add_json_arg(parser, i18n_text("只印 JSON，不印文字報告",
+                                   "Print JSON only, no text report"))
     args = parser.parse_args()
 
     # #1525: both modes read the tree; --tenants picks among its tenants.

@@ -1734,352 +1734,358 @@ da-tools shadow-verify all --mapping mapping.yaml --report-csv report.csv --json
 
 #### check-alert
 
-Query the state of a specific alert for a tenant.
-
-**Purpose**: BYOP integration validation, debugging alert state.
-
-**Syntax**
+Shows whether one alert is `firing`, `pending` or `inactive` for one tenant. Useful for confirming that an alert fires after connecting your own Prometheus.
 
 ```bash
 da-tools check-alert <alert_name> <tenant> [options]
 ```
 
-**Required Parameters**
+<!-- DATOOLS_ARGS_START -->
 
-| Parameter | Description | Example |
-|-----------|-------------|---------|
-| `<alert_name>` | Alert name | `MariaDBHighConnections` |
-| `<tenant>` | Tenant ID | `db-a` |
+**Arguments**
+
+| Parameter | Description |
+|------|------|
+| `<alert_name>` | Alert name, e.g. MariaDBHighConnections |
+| `<tenant>` | Tenant ID |
 
 **Options**
 
 | Option | Description | Default |
-|--------|-------------|---------|
-| `--prometheus <URL>` | Prometheus Query API URL. When the flag is not given, the tool reads (and checks) `$PROMETHEUS_URL` only when it queries Prometheus | `$PROMETHEUS_URL`, else `http://localhost:9090` |
-| `--json` | JSON output. Output is always JSON; the flag is accepted for compatibility | true |
+|------|------|--------|
+| `--prometheus <URL>` | Prometheus Query API URL | `$PROMETHEUS_URL`, else `http://localhost:9090` |
+| `--json` | Print JSON. The output is JSON either way; the flag is kept for compatibility | always on |
+
+<!-- DATOOLS_ARGS_END -->
 
 **Output**
-
-JSON format containing alert state (firing / pending / inactive). When Prometheus cannot be read: exit code `2`, stdout empty, the cause on stderr only (⚠️ Breaking, [#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617): it was `{"error": …}`).
 
 ```json
 {
   "alert": "MariaDBHighConnections",
   "tenant": "db-a",
   "state": "firing",
-  "details": [
-    {
-      "state": "firing",
-      "activeAt": "2026-03-12T10:30:00Z"
-    }
-  ]
+  "details": [{"state": "firing", "activeAt": "2026-03-12T10:30:00Z"}]
 }
 ```
 
-**Examples**
+**Example**
 
 ```bash
 da-tools check-alert MariaDBHighConnections db-a
 ```
 
-**Exit Codes**
+**Exit codes**
 
 | Code | Description |
 |------|-------------|
-| `0` | Success (any state) |
-| `1` | Only an uncaught exception (traceback) returns 1 — the command has no violation exit (inactive / pending / firing are all 0) | <!-- datools-cmd-ignore: only a traceback gives 1, no exit to trace -->
-| `2` | Caller error: Prometheus API unreachable, errored or answered in the wrong shape (stdout carries an `{"error": ...}` JSON), or arguments argparse rejects. A wrong shape is no `data`, `alerts` not an array, or a label value that is not a string; no `data` used to be reported as `inactive` at rc 0 ([#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)) |
+| `0` | The state was read, whichever it is |
+| `2` | Bad argument, or Prometheus is unreachable or answered in an unexpected format; the reason is on stderr and stdout is empty |
 
 ---
 
 #### diagnose
 
-Health check for a single tenant: the MariaDB Pod's status, the exporter's `mysql_up`, the operational mode (maintenance / silent), and, when `--config-dir` is given, the profile and inheritance chain.
-
-When `--config-dir` is given and that conf.d holds a path da-guard validation names, this tool refuses with `2` before any check, each path named (the [shared refusal](#confd-refusal), [#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)).
-
-**Purpose**: Quick single-tenant check after cutover or while troubleshooting. ⚠️ The Pod and exporter checks are written for MariaDB. The Pod check looks for `app=mariadb` Pods in the namespaces the tenant's exporters were scraped from (see "Which namespace the Pods are in" below); it needs `kubectl` and cluster access, and the da-tools image does not ship `kubectl`. The exporter check queries `min by(tenant, namespace, pod, da_cluster) (mysql_up{job="tenant-exporters",tenant="<tenant>"})`, judged per cluster (see "Tenants in several clusters" below). The tool first reads the exporter kinds the tenant declares from Prometheus via `tenant_expected_exporter{tenant="<tenant>"}` (its `pack` label); that series exists only when the tenant declares `_expected_exporters`. Both checks run only when the declared kinds include `mariadb`. For any other kind, or a tenant that declares none, they are listed under `skipped` with a reason and `status` is `unchecked`: neither `healthy` nor `error`. A MariaDB tenant that declares nothing therefore skips them too; declare `mariadb` in `_expected_exporters` to have them checked. ⚠️ The v2.9.0 image still has the old behavior: it ignores what the tenant declares, and every non-MariaDB tenant comes back `status: error` (`Pod not found`). <!-- image-caveat: v2.9.0 -->
-
-**Syntax**
+A quick check of one tenant: whether its MariaDB Pods are running, whether its exporter reports up, and whether it is in maintenance or silent mode. With `--config-dir` it also lists the profile the tenant is bound to and which layer each value comes from.
 
 ```bash
 da-tools diagnose <tenant> [options]
 ```
 
-**Required Parameters**
+<!-- DATOOLS_ARGS_START -->
 
-| Parameter | Description | Example |
-|-----------|-------------|---------|
-| `<tenant>` | Tenant ID | `db-a` |
+**Arguments**
+
+| Parameter | Description |
+|------|------|
+| `<tenant>` | Tenant ID |
 
 **Options**
 
 | Option | Description | Default |
-|--------|-------------|---------|
-| `--config-dir <PATH>` | Tenant config directory; profile and inheritance chain are looked up only when given. When given it must be a directory whose tree has the tenant, else exit `2` (see the exit codes) | (none) |
-| `--show-inheritance` | Print only the full inheritance-chain resolution (requires `--config-dir`) | false |
-| `--cluster <DA_CLUSTER>` | The cluster (`da_cluster` value) the current kubectl context is. A tenant in several clusters gets a Pod check only with it; for a `mariadb` tenant the value must be a cluster of its series or declaration, else exit code `2` (see "Tenants in several clusters" below) | (none) |
-| `--json` | JSON output. Output is always JSON; the flag is accepted for compatibility | true |
-| `--prometheus <URL>` | Prometheus Query API URL. When the flag is not given, the tool reads (and checks) `$PROMETHEUS_URL` only when it queries Prometheus | `$PROMETHEUS_URL`, else `http://localhost:9090` |
+|------|------|--------|
+| `--prometheus <URL>` | Prometheus Query API URL | `$PROMETHEUS_URL`, else `http://localhost:9090` |
+| `--config-dir <PATH>` | Tenant config directory. Only with it does the output show the profile the tenant is bound to and where each value comes from | — |
+| `--show-inheritance` | Print only where each value comes from, without the health check (requires `--config-dir`) | — |
+| `--cluster <DA_CLUSTER>` | Which cluster the current kubectl context is (its `da_cluster` value). For a tenant in several clusters, Pods are checked only when it is given; the value must be a cluster the tenant uses | — |
+| `--json` | Print JSON. The output is JSON either way; the flag is kept for compatibility | always on |
 
-**Which namespace the Pods are in** ([#4763](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4763)): there is no option to choose a namespace. It comes from the `namespace` label on the rows of the exporter check's query; the `tenant-exporters` job must write the target's namespace into `namespace` (scrape contract `TENANT-NAMESPACE`). So every namespace of an N:1 tenant is checked. When the exporter is a sidecar, the Pods its `pod` label names are the MariaDB Pods looked at, and other tenants' Pods in the same namespace are left out; when `pod` matches no `app=mariadb` Pod (the exporter is its own Deployment) or there is no `pod` label, every `app=mariadb` Pod is looked at only in the namespace named after the tenant, where they are all the tenant's; in any other namespace (which may be shared) another tenant's Pod never stands in, that namespace counts as having no Pod, and no log is read from its `deploy/mariadb` (so the scrape contract requires `pod` too: `TENANT-POD`). With several Pods, one that is not Running is reported by its phase, whatever another namespace lacks; when all are Running, every namespace the exporters were scraped from must have Pods: one with Pods does not hide another without (`Pod not found`); only the namespace named after the tenant, when merely assumed (below), may have none. For a tenant in several clusters see "Tenants in several clusters" below: with `--cluster`, only the namespaces and Pods that cluster's series name are looked at, and another cluster's are neither checked nor matched by name; without it, no Pod check is made ([#4884](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4884), [#4891](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4891)). When the query returns no series (no exporter scraped right now, or the query got no answer), the namespace named after the tenant is checked, as before; when a series has no `namespace` label (a scrape config written before the contract), that namespace is checked too. Only these two cases add it: a `pod` that matches nothing does not, so with series labelled `namespace=shared` only `shared` is looked in. When the namespaces are anything other than the one named after the tenant, or a series had no `namespace`, an output with issues gains `pod_namespaces`: `{"namespaces": [...], "from": "scrape"}`; in the second case `from` is `tenant name (no namespace label on the exporter's series)`. ⚠️ The v2.9.0 image still has the old behavior: it always looks in the namespace named after the tenant. <!-- image-caveat: v2.9.0 -->
+<!-- DATOOLS_ARGS_END -->
+
+**Which tenants get the Pod and exporter checks**
+
+Both checks are written for MariaDB and run only when the tenant's `_expected_exporters` declares `mariadb`. Any other tenant gets `status: unchecked`, with the skipped checks and the reason listed in `skipped`.
+
+| Check | What it looks at | What it needs |
+|-------|------------------|---------------|
+| Pod | Whether every `app=mariadb` Pod is running in the namespaces the tenant's exporters are in | `kubectl` and cluster access; the da-tools image does not include `kubectl` |
+| exporter | Whether `mysql_up` of the `tenant-exporters` job is 1, judged per cluster | Prometheus |
+
+⚠️ The v2.9.0 image ignores what the tenant declares and always returns `status: error` for a non-MariaDB tenant; it also looks only in the namespace named after the tenant and does not tell clusters apart. <!-- image-caveat: v2.9.0 -->
+
+**A tenant in several clusters**
+
+The Pod check only sees the cluster of the current kubectl context, so use `--cluster` to say which one that is. Without it the Pod check is skipped and `pod_check` says so. The exporter check is unaffected; each cluster's result is in `exporter_clusters`.
 
 **Output**
 
-One JSON document (two-space indent; one line before [#3216](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3216), and the examples below are still written on one line for brevity). When healthy it has just two fields:
+With nothing wrong:
 
 ```json
 {"status": "healthy", "tenant": "db-a"}
 ```
 
-When something is wrong it lists `issues` and recent error logs:
+With a problem, `issues` lists the reasons and `recent_logs` holds recent error logs:
 
 ```json
-{"status": "error", "tenant": "db-a", "issues": ["Pod not found", "Prometheus query failed (http://localhost:9090)"], "recent_logs": []}
+{"status": "error", "tenant": "db-a", "issues": ["Exporter absent in edge-a"], "recent_logs": [], "exporter_clusters": [{"cluster": "edge-a", "declared": true, "state": "absent"}, {"cluster": "edge-b", "declared": true, "state": "up"}]}
 ```
 
-When an issue was found but the `kubectl logs` call that fetches the logs does not answer in time, `recent_logs` is empty and an extra `recent_logs_error` says why; the exit code follows the issue itself ([#2968](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2968)). A tenant in maintenance or silent mode gets an extra `operational_mode`, which is `unknown` when a mode query was not answered ([#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)); with `--config-dir` you also get `profile` (when set) and `inheritance_chain`. When the Pod and exporter checks are skipped there is an extra `skipped`:
+Other fields appear only when they apply:
 
-```json
-{"status": "unchecked", "tenant": "db-b", "skipped": [{"check": "pod", "reason": "expected exporters=postgresql; the Pod and exporter checks are written for MariaDB (app=mariadb, mysql_up)"}, {"check": "exporter", "reason": "expected exporters=postgresql; the Pod and exporter checks are written for MariaDB (app=mariadb, mysql_up)"}]}
-```
+| Field | When it appears |
+|-------|-----------------|
+| `operational_mode` | The tenant is in maintenance or silent mode; `unknown` when that could not be read |
+| `profile`, `inheritance_chain` | `--config-dir` was given; `profile` only when the tenant sets one |
+| `skipped` | The Pod and exporter checks were skipped |
+| `pod_namespaces` | Pods were not looked for only in the namespace named after the tenant |
+| `recent_logs_error` | Reading the logs timed out |
 
-**Tenants in several clusters** ([ADR-401](adr/401-multi-cluster-deployment.en.md), [#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200)): the exporter check is judged per cluster, the cluster being the `da_cluster` of each `mysql_up` series. It covers the `mariadb` kind only, by the rule the `TenantExporterAbsent` alert applies to `mysql_up`:
-
-- A series whose value is not 1: `issues` lists `Exporter reports DOWN in <cluster>, … (mysql_up!=1)`, naming the clusters; a series without `da_cluster` (the Prometheus that scrapes the exporters, queried directly) still reads `Exporter reports DOWN (mysql_up!=1)`.
-- When the tenant declares per cluster (`mariadb@<cluster>`), a declared cluster with no series carrying that `da_cluster` is listed as `Exporter absent in <cluster>`, exit code `1`. A series without `da_cluster` counts as present for every declared cluster. With `mariadb` alone (no cluster declared) nothing changes: a series from any one cluster is presence.
-- With a per-cluster declaration, or series from more than one cluster, the output has an extra `exporter_clusters` with one `{"cluster", "declared", "state"}` entry per cluster: `state` is `up`, `down`, `absent`, or `unlabelled` (a declared cluster with no series of its own, counted as present by the series without `da_cluster`); that series' own entry has `cluster: null`.
-- The Pod check sees only the cluster of `kubectl`'s current context, and which cluster that is the tool does not guess from the context's name (each kubeconfig names its contexts as it likes; nothing ties them to `da_cluster`): `--cluster <da_cluster>` tells it. When the tenant is demonstrably in several clusters — two or more distinct clusters declared, or series carrying `da_cluster` from two or more clusters — no Pod check is made and no log is read without `--cluster`: the output has an extra `pod_check`: `{"scope": "current kubectl context only", "cluster": null, "phase": null, "clusters": [...], "note": …}`, not listed in `issues` and not changing the exit code. With `--cluster`, only the series carrying that `da_cluster` (or none) decide which namespaces and Pods are looked at; `pod_check` is `{"scope": …, "cluster": "<value>", "phase": …}`, and where the other clusters have exporters is listed in `not_looked_at` (`[{"da_cluster": …, "namespace": …}]`); a missing Pod is `Pod not found` and one not Running `Pod status is …`, as in one cluster. The value of `--cluster` must be a cluster the tenant's series carry or its declaration names, else exit code `2` with stdout empty (one line on stderr), so a typo never reads as "no Pod here". The value is checked only for a `mariadb` tenant (the one kind with a Pod check), and only when the tenant's clusters can be read: with the exporter query failed and no cluster declared there is nothing to check it against, and it is taken as given (the exit code is `2` anyway, for the failed query). With one declared cluster, series from one cluster only, or series without `da_cluster`, the check runs as before without `--cluster`, and there is no `pod_check`. ⚠️ Before (from [#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200) to #4884) a tenant in several clusters still got a Pod check whose missing Pod was not reported, and Pods were matched by name across clusters, so a same-named Pod in the current context could be taken as the tenant's. `batch-diagnose` has no `--cluster`: its text report adds a line under such a tenant: `` note: tenant in several clusters: Pod check not made (run `diagnose --cluster <da_cluster>` against that cluster's kubectl context) ``; and its suggestion for an exporter issue that names clusters (`Exporter absent in …`, `Exporter reports DOWN in …`) says to run the command against that cluster's kubectl context, one suggestion per cluster.
-
-```json
-{"status": "error", "tenant": "db-a", "issues": ["Exporter absent in edge-a"], "recent_logs": [], "pod_check": {"scope": "current kubectl context only", "cluster": "edge-b", "phase": "Running"}, "exporter_clusters": [{"cluster": "edge-a", "declared": true, "state": "absent"}, {"cluster": "edge-b", "declared": true, "state": "up"}]}
-```
-
-Maintenance and silent mode are one per tenant; several federated copies of those series do not change the verdict. ⚠️ The v2.9.0 image still has the old behavior: it queries `mysql_up{instance="<tenant>"}`, not per cluster, and does not read per-cluster declarations. <!-- image-caveat: v2.9.0 -->
-
-**Inheritance chain (`--config-dir`)**: whether the tenant exists, the profile it is bound to and the layer each key comes from are `da-guard effective`'s answer (tenant-api's `/effective`), and every value is what the exporter serves (`da-guard served-values`, i.e. `/metrics`), no longer a Python re-reading of the YAML ([#2526](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2526), [#2547](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2547)). The whole tree is read (tenants in sub-directories and every level's `_defaults.yaml` count). `--show-inheritance`'s `resolved` holds the values `/metrics` serves (a key it serves no row for, e.g. switched off or not declared at the root, shows its `/effective` value); `chain` is where each value was written and what was written. When the two differ (e.g. an unparseable `2024-02-30` served as the default, an expired `expires:`) the output does not say why; `da-guard served-values`' stderr does. Each `chain` layer lists only the keys it wins with (an overridden default is not listed), and a root platform file's `tenants:` entry is a layer of its own, `platform`. `profile_name` is the profile the exporter actually binds: `null` for a reference to a profile that does not exist, said on stderr. `declared` is still the root `_defaults.yaml`'s `optional_overrides:` (names as written). A tenant not in the tree exits 2 (one stderr line `ERROR: no tenant …`, stdout empty under `--json`), as tenant-api's `/effective` answers 404 for an unknown tenant ([#1524](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1524); it used to print `{"error": ...}` at exit 0). ⚠️ The v2.9.0 image still has the old behaviour: a `--config-dir` that does not exist, is not a directory, or has no such tenant exits 0. <!-- image-caveat: v2.9.0 --> Needs da-guard (shipped in the image; `make da-guard-build` in a checkout); when it is missing, a file the exporter drops or cannot read, or da-guard fails (served-values refusing the tree, or the two outputs disagreeing on the tenants, included), no partial answer is given: exit 2 with da-guard's stderr. ⚠️ The v2.9.0 image still reads conf.d in Python and needs no da-guard. <!-- image-caveat: v2.9.0 -->
+**Where each value comes from**: in `inheritance_chain`, `resolved` is the value the exporter actually serves and `chain` is the layer each value is written in. When they differ, go by `resolved`.
 
 **Examples**
 
 ```bash
+# Health check, plus where the settings come from
 da-tools diagnose db-a --config-dir ./conf.d
+
+# Only where the settings come from
+da-tools diagnose db-a --config-dir ./conf.d --show-inheritance
+
+# A tenant in several clusters; the current kubectl context is edge-b
+da-tools diagnose db-a --cluster edge-b
 ```
 
-**Exit Codes**
+**Exit codes**
 
 | Code | Description |
 |------|-------------|
-| `0` | `status: healthy`, or `status: unchecked` (the Pod and exporter checks were skipped and nothing else was wrong) |
-| `1` | `status: error`: the Pod is missing or not Running, `mysql_up` is not 1, or a declared cluster has no exporter reporting (`Exporter absent in <cluster>`) |
-| `2` | Caller error: bad arguments (missing tenant, or `--show-inheritance` without `--config-dir`); a failed Prometheus query, the maintenance / silent mode queries included (those used to read as `normal` at exit code `0`; `operational_mode` is then `unknown`, [#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)) (the output is still the `status: error` JSON, `issues` contains `Prometheus query failed`, and the code is 2 even alongside other issues); the Pod check needs to run but `kubectl` is not in the environment, or `kubectl` does not answer in time (120s limit per call; either way one line on stderr, [#2968](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2968)); a `--config-dir` that does not exist, is not a directory (`''` included) or cannot be entered, refused before any query ([#1524](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1524); it used to exit 0, the check output identical to no `--config-dir`); a tree without the tenant; or, with `--config-dir`, da-guard is missing, a file the exporter drops or cannot read, or da-guard fails (one `ERROR:` line plus da-guard's stderr). What stdout carries depends on the case: a missing tenant is rejected by argparse and leaves stdout empty; a failed Prometheus query prints the `status: error` JSON above; the rest (`--show-inheritance` without `--config-dir`, an unusable `--config-dir`, a tree without the tenant, `kubectl` missing or not answering, the da-guard ones) leave stdout empty, the cause on stderr only ([#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558); between [#3115](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3115) and #3558 they printed one `"status": "caller_error"` envelope) |
+| `0` | `status` is `healthy` or `unchecked` |
+| `1` | `status` is `error`: a Pod is missing or not running, the exporter reports a problem, or a declared cluster has no exporter |
+| `2` | The check could not be completed: bad argument, a failed Prometheus query, `kubectl` missing or not answering, a `--cluster` the tenant is not in, or a `--config-dir` that cannot be read or does not contain the tenant (see the [shared refusal](#confd-refusal)) |
 
-⚠️ The v2.9.0 image does not have these exit codes yet: it returns `0` whether `status` is `healthy` or `error`, and ends with a Python traceback (rc=1) when `kubectl` is missing. On v2.9.0, read the output's `status`. <!-- image-caveat: v2.9.0 -->
+When a Prometheus query fails, stdout still holds a `status: error` JSON document. For every other exit code `2` stdout is empty and the reason is on stderr.
+
+⚠️ The v2.9.0 image does not use these exit codes: it returns `0` even with a problem. Read `status` in the output. <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### batch-diagnose
 
-Run parallel health checks on all tenants.
-
-**Purpose**: Post-migration regular health checks; quick platform-wide status scan.
-
-**Where the tenants and their chains come from** ([#1525](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1525)): both modes read the ConfigMaps that threshold-exporter's Deployment (`--deployment`) in `--namespace` mounts as conf.d through its `config` volume — one ConfigMap, or the immutable shards of [ADR-207](adr/207-configuration-split-into-immutable-configmaps.en.md) (`data` and `binaryData` alike). The list is the one the pod template mounts, not a label: old shards waiting for garbage collection carry the same label, and reading by label would read their old values too ([#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)). It needs `get` on that Deployment and on those ConfigMaps; a key two of them carry, or a volume that is not a ConfigMap or projected ConfigMaps (`items:` remapping, `optional`), is exit 2, named. They are written out as one temporary tree (a path-encoded mount — the chart's default `thresholdConfig.pathEncoded` — is decoded into the tree the exporter serves by the decoder the exporter runs, `da-guard confd-decode`; when the Deployment passes no `-config-decode-dir` (`thresholdConfig.pathEncoded=false`) yet the mount carries the marker, the exporter refuses it and so does this tool, named, rc 2) and read it once with da-guard: the tenants are the ones the exporter serves (the ids the files' `tenants:` declare, not the ConfigMap key names), and every tenant whose check ran to the end carries `inheritance_chain` (as `diagnose --config-dir` does; a tenant that timed out or whose check raised does not). A key with a hidden name, which the exporter does not read, is skipped and named on stderr. A tree the exporter cannot load (a broken file, one tenant declared in two files, …) ends the batch with exit 2 before any tenant is checked. Needs da-guard (shipped in the image). The report follows what the Deployment mounts now, not what the exporter has loaded: after an update to a single ConfigMap the exporter reloads only once the kubelet syncs it (about a minute); when the shard list changes, only once the rollout has replaced the pods. ⚠️ The v2.9.0 image still derives tenants from key names, attaches no chain, and does not read the ConfigMap with `--tenants`. <!-- image-caveat: v2.9.0 -->
-
-**Syntax**
+Runs [`diagnose`](#diagnose) for every tenant and produces one report. Useful as a regular health check after a migration.
 
 ```bash
 da-tools batch-diagnose [options]
 ```
 
-**Required Parameters**
-
-None (auto-discover tenants).
+<!-- DATOOLS_ARGS_START -->
 
 **Options**
 
 | Option | Description | Default |
-|--------|-------------|---------|
-| `--tenants <LIST>` | Comma-separated tenant list; each must be a tenant the ConfigMap declares, else exit 2 (each one named on stderr, stdout empty under `--json`); if omitted, every tenant the ConfigMap declares | (all) |
-| `--workers <N>` | Number of parallel diagnosis threads | `5` |
-| `--timeout <SEC>` | Deadline in seconds for one tenant's check: a tenant still being checked then is recorded as `error` (`timed out after …s`) and the batch stops waiting for it. Must be above 0, fractions allowed. The default outlasts diagnose's up to four Prometheus queries (10s limit each), so a stuck Prometheus is still reported as such ([#2954](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2954)). The deadline reaches every call inside the check: `kubectl` is stopped slightly before it (`min(0.5s, --timeout/4)`), so no process is left behind after the batch ends (not guaranteed with a very short `--timeout`, below about 0.5s, or on a heavily loaded machine), and past the deadline no `kubectl` is started and no Prometheus query is sent ([#2968](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2968)) | `60` |
-| `-o, --output <FILE>` | Also write the JSON report to a file; the report still goes to stdout. `-`, an empty value and the file this run's stdout already writes (e.g. `/dev/stdout`) are exit 2 (stdout already carries the report; for a file named `-`, pass `./-`); mode `0600`, set only on a regular file the caller owns ([#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)) | (none) |
-| `--json` | Print only JSON on stdout, no text report | false |
-| `--dry-run` | Only list tenants, don't run checks | false |
-| `--namespace <NS>` | Namespace of threshold-exporter and its conf.d ConfigMaps | `monitoring` |
-| `--deployment <NAME>` | threshold-exporter's Deployment: the ConfigMaps its `config` volume mounts are read | `threshold-exporter` |
-| `--prometheus <URL>` | Prometheus Query API URL. When the flag is not given, the tool reads (and checks) `$PROMETHEUS_URL` only when it queries Prometheus | `$PROMETHEUS_URL`, else `http://localhost:9090` |
+|------|------|--------|
+| `--tenants <LIST>` | Check only these tenants, comma-separated; each must be in the ConfigMap | every tenant |
+| `--prometheus <URL>` | Prometheus Query API URL | `$PROMETHEUS_URL`, else `http://localhost:9090` |
+| `--workers <N>` | How many tenants to check at once | `5` |
+| `--timeout <SEC>` | Seconds allowed per tenant, fractions allowed; a tenant that runs out of time is reported as an error | `60` |
+| `--namespace <NS>` | Namespace threshold-exporter runs in | `monitoring` |
+| `--deployment <NAME>` | Name of threshold-exporter's Deployment; the ConfigMaps it mounts are what is read | `threshold-exporter` |
+| `-o, --output <FILE>` | Also write the JSON report to this file; the report is still printed, and `-` is refused | — |
+| `--dry-run` | List the tenants that would be checked, without checking them | — |
+| `--json` | Print JSON only, no text report | — |
 
-**Output**
+<!-- DATOOLS_ARGS_END -->
 
-Unified JSON report with summary of all tenant checks. `unchecked` tenants are counted in `unchecked_count`, in neither `healthy_count` nor `issue_count`; `health_score` is computed over checked tenants only and is `null` when every tenant is `unchecked`. The text report lists them in a separate `Unchecked Tenants` section with the skip reason. ⚠️ The v2.9.0 image has no `unchecked` status or field. <!-- image-caveat: v2.9.0 -->
+**Where the tenants come from**: the ConfigMaps that threshold-exporter's Deployment currently mounts, so the report reflects the cluster, not the files you have locally. You need permission to `get` that Deployment and the ConfigMaps it mounts. Right after a ConfigMap change, the exporter can take about a minute to load it.
+
+**Output**: each tenant's result plus a summary. `unchecked` tenants are counted separately and do not affect `health_score`; when every tenant is `unchecked`, `health_score` is `null`.
 
 **Examples**
 
 ```bash
-da-tools batch-diagnose --workers 10
+# See which tenants would be checked
+da-tools batch-diagnose --dry-run
+
+# Check three tenants and save the JSON as well
 da-tools batch-diagnose --tenants db-a,db-b,db-c --output report.json
 ```
 
-**Exit Codes**
+**Exit codes**
 
 | Code | Description |
 |------|-------------|
-| `0` | Every tenant is `healthy` or `unchecked` (including `--dry-run`) |
-| `1` | One or more tenant checks failed (see each tenant's `status` and `issues` in the output) |
-| `2` | Caller error: bad arguments (including `--workers` below 1 and `--timeout` not above 0), a failed Prometheus query, a missing `kubectl`, a `kubectl` that does not answer in time, or a check not finished within `--timeout` for any tenant (takes precedence over `1`, as `diagnose` alone does), or the output path given to `-o/--output` cannot be written (#1641); the ConfigMap cannot be read (kubectl gives no answer or the ConfigMap does not exist), has a key that is not a mountable file name or `binaryData` that is not base64, holds a tree the exporter cannot load (the shared refusal or a failed da-guard served-values), or `--tenants` names a tenant it does not declare — each stops before any tenant is checked, the cause only in the stderr `ERROR:` line, stdout empty under `--json` ([#1525](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1525)) |
+| `0` | Every tenant is `healthy` or `unchecked`; also `--dry-run` |
+| `1` | At least one tenant has a problem |
+| `2` | The check could not be completed: bad argument, ConfigMaps that cannot be read or hold settings that cannot be loaded, a tenant in `--tenants` that does not exist, a failed Prometheus query, no `kubectl`, a tenant that timed out, or a report file that cannot be written. It takes precedence over `1` |
 
-⚠️ The v2.9.0 image does not have these exit codes yet: a failed tenant check and a failed Prometheus query both return `0`. On v2.9.0, read each tenant's `status` in the output. <!-- image-caveat: v2.9.0 -->
+For a tenant in several clusters this command skips the Pod check; run `diagnose --cluster` for that tenant instead.
+
+⚠️ The v2.9.0 image does not use these exit codes (it returns `0` even with a problem) and has no `unchecked` status. Read each tenant's `status`. <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### alert-quality
 
-Analyze the Prometheus `ALERTS` history to identify problem alerts. Quality metrics Noise / Stale / Latency, 3 grades (GOOD / WARN / BAD), per-tenant weighted scoring. ⚠️ **Behaviour change ([#3212](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3212))**: the Suppression dimension and the `--alertmanager` flag are gone — it was never measured right (Alertmanager v2's `filter` matches labels, so `alertstate=suppressed` always answered empty; the numerator was a count of current alerts, the denominator the number of samples over `--period`), and no source answers a per-tenant suppression ratio over a period. A call with `--alertmanager` now exits `2` instead of `0` (an unknown flag to argparse); each alert in the JSON loses `suppressed_count`, `suppression_ratio` and `suppression_grade`; scores do not change (against a real Alertmanager the dimension was always GOOD).
-
-**Usage**
+Finds poor-quality alerts in Prometheus's alert history: too noisy, silent for too long, or resolving almost at once. Each alert is graded GOOD, WARN or BAD, and the grades make up a score per tenant.
 
 ```bash
-da-tools alert-quality --prometheus <URL> [--period <DURATION>] [--tenant <NAME>] [--json] [--markdown] [--ci] [--min-score <N>]
+da-tools alert-quality [options]
 ```
 
-**Parameters**
+<!-- DATOOLS_ARGS_START -->
 
-| Parameter | Description | Default |
-|-----------|-------------|---------|
-| `--prometheus` | Prometheus URL. When not given, `$PROMETHEUS_URL`, else `http://localhost:9090` (it used to be required, ⚠️ Breaking, [#3528](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3528)) | `$PROMETHEUS_URL`, else `http://localhost:9090` |
-| `--period` | Analysis period | `30d` |
-| `--tenant` | Filter to specific tenant | all |
-| `--json` | JSON output | - |
-| `--markdown` | Markdown output | - |
-| `--ci` | CI mode: exit 1 if any BAD alert | - |
-| `--min-score` | CI minimum score threshold | `0` |
+**Options**
+
+| Option | Description | Default |
+|------|------|--------|
+| `--prometheus <URL>` | Prometheus Query API URL | `$PROMETHEUS_URL`, else `http://localhost:9090` |
+| `--period <DURATION>` | How far back to read alert history | `30d` |
+| `--tenant <TENANT>` | Only this tenant | — |
+| `--json` | Print JSON | — |
+| `--markdown` | Print Markdown | — |
+| `--ci` | CI mode: exit 1 on any BAD alert, or a score below `--min-score` | — |
+| `--min-score <SCORE>` | Lowest score `--ci` accepts | `0` |
+
+<!-- DATOOLS_ARGS_END -->
+
+**How alerts are graded**
+
+| Measure | WARN | BAD |
+|---------|------|-----|
+| Times fired (scaled to 30 days) | 10 or more | 20 or more |
+| Time since it last fired | 14 days or more | — |
+| Average time to resolve | More than 24 hours | Less than 5 minutes |
+
+One BAD, or two or more WARN, makes the alert BAD. A tenant's score is the average over its alerts: GOOD is 100, WARN 50, BAD 0.
 
 **Examples**
 
 ```bash
-# Basic quality report
-da-tools alert-quality --prometheus http://prometheus:9090
-
-# Specific tenant, Markdown output
+# One tenant, as Markdown
 da-tools alert-quality --prometheus http://prometheus:9090 --tenant db-a --markdown
 
-# CI gate (fail below score 60)
+# CI: fail on any BAD alert or a score below 60
 da-tools alert-quality --prometheus http://prometheus:9090 --ci --min-score 60
 ```
 
-**Exit Codes**
+**Exit codes**
 
 | Code | Description |
 |------|-------------|
-| `0` | Success (CI mode: all alerts meet quality threshold) |
-| `1` | CI mode: BAD alerts found or score below threshold |
-| `2` | Caller error: `--period` unparsable, `--tenant` containing characters other than alphanumerics / underscore / hyphen, or arguments argparse rejects (an unusable `--prometheus` included); and a failed Prometheus `ALERTS` query (unreachable, non-2xx HTTP, `status` other than success, or an unparsable response — HTTP 200 but not JSON or not an object, e.g. a proxy returning HTML; with or without `--ci`, #3065 — it used to count as no data, rc 0; or `success` in a shape that is not a matrix, e.g. no `data` or a row without `values` or `histograms`, [#3074](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3074) — no `data` / a row without `values` or `histograms` used to be rc 0). No report is printed then and stderr carries `Error: Prometheus query failed: <raw>`; With `--json` stdout is empty and the raw text is on stderr only (⚠️ Breaking, [#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617): it printed `{"status": "caller_error", "reason": "prometheus_query_error", ...}` with the other keys zeroed). Tell them apart with `da-tools alert-quality --prometheus <URL> --json \| jq '.status // "ok"'` |
-
-**Sample values** ([#3213](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3213)): every `ALERTS` sample is read once, by the lib. A value it cannot read (for example `"abc"`, or not a string) is a malformed answer, exit code `2` (`prometheus_query_error`). `+Inf` / `-Inf` / `NaN` are no state and are left out of the grades; how many were dropped is in `summary.non_finite_samples_dropped` of `--json` (and the same field on each alert) and on one line of the text report.
+| `0` | The report was produced; with `--ci`, the bar was met |
+| `1` | With `--ci`: there is a BAD alert, or the score is below `--min-score` |
+| `2` | Bad argument or a failed Prometheus query; no report is printed and the reason is on stderr |
 
 ---
 
 #### alert-correlate
 
-Analyze Alertmanager alerts using time-window clustering, compute correlation scores, and infer root causes. Supports both online (Prometheus API) and offline (JSON file) modes.
-
-**Usage**
+Groups alerts that are close in time, scores how related they are, and suggests which one is the root cause. It can query live alerts or analyze a saved JSON file.
 
 ```bash
-da-tools alert-correlate --prometheus <URL> [--alertmanager <URL>] [--window <DURATION>] [--lookback <DURATION>] [--min-score <FLOAT>] [--json] [--markdown] [--ci]
-da-tools alert-correlate --input <FILE> [--window <DURATION>] [--min-score <FLOAT>] [--json]
+da-tools alert-correlate [options]
 ```
 
-**Arguments**
+<!-- DATOOLS_ARGS_START -->
 
-| Argument | Description | Default |
-|----------|-------------|---------|
-| `--prometheus <URL>` | Prometheus endpoint (online mode) | `$PROMETHEUS_URL` |
-| `--alertmanager <URL>` | Alertmanager endpoint. When given it is read, and not reading it is exit 2; when omitted, port `9093` on the same host is guessed only if `--prometheus` uses port `9090` exactly (only the port changes); with no guess Prometheus's `/api/v1/alerts` is read directly, with one `NOTICE` line on stderr | — |
-| `-i, --input <FILE>` | Alert JSON file (offline mode): an array of alerts, `{"data": [...]}`, or a Prometheus `/api/v1/alerts` answer saved as is (`{"data": {"alerts": [...]}}`) | — |
-| `--window <DURATION>` | Time window size (Prometheus duration, e.g. `5m`). ⚠️ A bare number does **not** parse (`10` → `None`); the unit is required | `5m` |
-| `--lookback <DURATION>` | Only analyze alerts that started within this period (online mode only; not applied to `--input`). Unparsable or ≤ 0 ⇒ exit 2 | `24h` |
-| `--min-score <FLOAT>` | Minimum correlation score threshold | `0.3` |
-| `--json` | JSON output | — |
-| `--markdown` | Markdown report output | — |
-| `--ci` | CI mode (exit 1 if critical clusters found) | — |
+**Options**
+
+| Option | Description | Default |
+|------|------|--------|
+| `--prometheus <URL>` | Prometheus Query API URL | `$PROMETHEUS_URL`, else `http://localhost:9090` |
+| `-i, --input <FILE>` | Read alerts from a JSON file instead of querying: a list of alerts, or a saved Prometheus `/api/v1/alerts` response | — |
+| `--window <DURATION>` | How close in time alerts must be to form one group, e.g. 5m; a unit is required | `5m` |
+| `--lookback <DURATION>` | Only look at alerts that started within this period; not applied with `--input` | `24h` |
+| `--alertmanager <URL>` | Alertmanager URL. Without it, port 9093 on the same host is tried when `--prometheus` uses port 9090; otherwise the alerts are read from Prometheus | — |
+| `--min-score <SCORE>` | Alerts scoring below this are not listed as related | `0.3` |
+| `--json` | Print JSON | — |
+| `--markdown` | Print Markdown | — |
+| `--ci` | CI mode: exit 1 when a group contains a critical alert | — |
+
+<!-- DATOOLS_ARGS_END -->
+
+**How the score is made up**: overlap in time 40%, same namespace 30%, same alert name prefix 20%, same severity 10%.
 
 **Examples**
 
 ```bash
-# Basic usage — query current Prometheus alerts
+# Analyze the current alerts
 da-tools alert-correlate --prometheus http://prometheus:9090
 
-# Offline analysis from JSON file
-da-tools alert-correlate --input alerts.json --window 15
-
-# CI gate — fail if critical alert clusters found
-da-tools alert-correlate --prometheus http://prometheus:9090 --ci
+# Analyze a saved file; alerts within 15 minutes form one group
+da-tools alert-correlate --input alerts.json --window 15m
 ```
 
-**Exit Codes**
+**Exit codes**
 
 | Code | Description |
 |------|-------------|
-| `0` | Success (CI mode: no critical alert clusters) |
-| `1` | CI mode: a cluster containing a critical alert found (a cluster needs at least 2 alerts; a single critical alert gives 0) |
-| `2` | Caller error: `--window` / `--lookback` unparsable or ≤ 0, or arguments argparse rejects. Prometheus's alerts not read (unreachable, errored or answered in the wrong shape) is 2 as well — it used to print a WARN and go on with zero alerts at rc 0 ([#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)). An `--alertmanager` that does not answer is 2 as well. Without it, the Alertmanager URL is guessed as port `9093` on the same host only when `--prometheus` uses port `9090`; when the guess does not answer, one `NOTICE` line goes to stderr and Prometheus is read instead (it used to replace `:9090` with `:9093` anywhere in the URL string, so a URL without `:9090` took Prometheus itself for Alertmanager). An `--input` that does not exist, is not a regular file, cannot be opened, or whose content cannot be read (not UTF-8, not valid JSON, a top level that is neither a list of alerts nor an Alertmanager answer object; a `data` that is neither an array of alerts nor an object with an `alerts` array, or an entry that is not an object — it used to crash with `AttributeError`) is one stderr line naming the flag and the path (e.g. `ERROR: --input /x/a.json: the top level is not a list or a mapping (got a number)`), stdout empty under `--json`. ⚠️ **Behaviour change** ([#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)): a scalar top level used to print `WARN: No alerts found` at rc 0 |
+| `0` | The analysis finished; with `--ci`, no group contains a critical alert |
+| `1` | With `--ci`: a group contains a critical alert. A group has at least two alerts, so a critical alert on its own does not count |
+| `2` | Bad argument, Prometheus or the given `--alertmanager` cannot be read, or the `--input` file cannot be read |
 
 ---
 
 #### cardinality-forecast
 
-Analyze per-tenant time series cardinality growth and predict limit breach. Uses pure Python linear regression (no numpy dependency).
-
-**Usage**
+Uses past growth to predict when each tenant's number of time series will reach the limit.
 
 ```bash
-da-tools cardinality-forecast --prometheus <URL> [--lookback <DURATION>] [--limit <N>] [--warn-days <N>] [--tenant <NAME>] [--json] [--markdown] [--ci]
+da-tools cardinality-forecast [options]
 ```
 
-**Parameters**
+<!-- DATOOLS_ARGS_START -->
 
-| Parameter | Description | Default |
-|-----------|-------------|---------|
-| `--prometheus` | Prometheus URL. When not given, `$PROMETHEUS_URL`, else `http://localhost:9090` (it used to be required, ⚠️ Breaking, [#3528](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3528)) | `$PROMETHEUS_URL`, else `http://localhost:9090` |
-| `--lookback` | Lookback period, `<number><d\|h\|m\|s>` (e.g. `30d` / `4h`). A value that does not match that shape or is not positive (including a bare `30`, the empty string, `0s`) ⇒ exit code 2 listing the accepted shape (#1625; it used to be silently treated as `30d`) | `30d` |
-| `--limit` | Cardinality limit | `500` |
-| `--warn-days` | Warning days before limit | `7` |
-| `--tenant` | Filter to specific tenant | all |
-| `--json` | JSON output | - |
-| `--markdown` | Markdown output | - |
-| `--ci` | CI mode: exit 1 if any critical risk found | - |
+**Options**
+
+| Option | Description | Default |
+|------|------|--------|
+| `--prometheus <URL>` | Prometheus Query API URL | `$PROMETHEUS_URL`, else `http://localhost:9090` |
+| `--lookback <DURATION>` | How far back to read when estimating growth, e.g. 4h, 30d; a unit is required | `30d` |
+| `--limit <N>` | Time series limit per tenant | `500` |
+| `--warn-days <N>` | Predicted to reach the limit within this many days is critical | `7` |
+| `--tenant <TENANT>` | Only this tenant | — |
+| `--json` | Print JSON | — |
+| `--markdown` | Print Markdown | — |
+| `--ci` | CI mode: exit 1 on any critical risk | — |
+
+<!-- DATOOLS_ARGS_END -->
+
+**Risk levels**
+
+| Level | Condition |
+|-------|-----------|
+| `critical` | At the limit already, or predicted to reach it within `--warn-days` days |
+| `warning` | Predicted to reach it within three times `--warn-days`, or already at 80% of the limit |
+| `safe` | Anything else |
 
 **Examples**
 
 ```bash
-# Basic forecast report
-da-tools cardinality-forecast --prometheus http://prometheus:9090
-
-# Custom limit and warning days
+# Your own limit and warning period
 da-tools cardinality-forecast --prometheus http://prometheus:9090 --limit 1000 --warn-days 14
 
-# CI gate
+# CI: fail on any critical risk
 da-tools cardinality-forecast --prometheus http://prometheus:9090 --ci
 ```
 
-**Risk Levels**
-
-| Level | Condition |
-|-------|-----------|
-| `critical` | Predicted to hit limit within `--warn-days` |
-| `warning` | Growing trend but not yet reaching warning threshold |
-| `safe` | Stable or declining trend |
-
-**Exit Codes**
+**Exit codes**
 
 | Code | Description |
 |------|-------------|
-| `0` | Success (CI mode: no critical risk) |
-| `1` | CI mode: critical risk found |
-| `2` | Caller error: bad arguments, or no cardinality data obtained. The stderr tells the two cases apart (with `--json` stdout is empty for both, ⚠️ Breaking, [#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617): a `reason` used to): a failed Prometheus query (unreachable, non-2xx HTTP, `status` other than success, or an unparsable response — HTTP 200 but not JSON or not an object, e.g. a proxy returning HTML; or `success` in a shape that is not a matrix, e.g. no `data` or a row without `values` or `histograms`, [#3074](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3074) — no `data` used to be reported as `no_cardinality_data` (rc 2) and a row without `values` or `histograms` skipped (rc 0)) ⇒ one stderr line `Error: Prometheus query failed: <raw>` (#3065); a successful query with no `user_threshold` series ⇒ one stderr line saying no cardinality data was retrieved. `da-tools cardinality-forecast --prometheus <URL> --json \| jq -r '.reason // "ok"'` |
-
-**Sample values** ([#3213](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3213)): every sample is read once, by the lib. A value it cannot read is a malformed answer, exit code `2` (`prometheus_query_error`). `+Inf` / `-Inf` / `NaN` are left out of the regression, and so is a sample whose timestamp is not finite (a server writing `Infinity` / `NaN` there; [#3159](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3159), it used to make the slope, R² and days to the limit NaN); how many were dropped is in `summary.non_finite_samples_dropped` of `--json` and in the text report. A tenant whose sample values are all non-finite is not listed; when that holds for every tenant the run is `no_cardinality_data` (`2`). A tenant with finite values whose timestamps are all non-finite is still listed, with `data_points` `0`. Finite values or timestamps so large that the regression itself overflows still give NaN results: the text report prints them, and `--json` exits `2` with stdout empty and one stderr line naming the value it cannot encode (`ERROR: the --json document cannot be written as JSON: <key>: nan is not a JSON number`).
+| `0` | The report was produced; with `--ci`, there is no critical risk |
+| `1` | With `--ci`: there is a critical risk |
+| `2` | Bad argument, a failed Prometheus query, or no cardinality data at all; the reason is on stderr |
 
 ### Tune — Observe baselines, recommend thresholds, edit conf.d
 

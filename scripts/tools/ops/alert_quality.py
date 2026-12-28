@@ -34,7 +34,7 @@ from typing import Any, Optional
 # ---------------------------------------------------------------------------
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from _lib_io import safe_label  # noqa: E402
-from _lib_i18n import detect_cli_lang  # noqa: E402
+from _lib_i18n import detect_cli_lang, i18n_text  # noqa: E402
 from _lib_validation import parse_duration_seconds  # noqa: E402
 from _lib_prometheus import QueryError, prometheus_range  # noqa: E402
 # #3213: a sample is read once, by the lib (+Inf / -Inf / NaN included).
@@ -55,7 +55,6 @@ from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (A
 from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402  (#3528)
 
 #: #3528: optional since the dispatcher stopped appending it.
-HELP_PROMETHEUS = "Prometheus URL (default: $PROMETHEUS_URL, else http://localhost:9090)"
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -610,31 +609,27 @@ def generate_markdown(report: QualityReport) -> str:
 # ---------------------------------------------------------------------------
 def build_parser() -> argparse.ArgumentParser:
     """建立 CLI 參數解析器。"""
-    lang = detect_cli_lang()
-
-    if lang == "zh":
-        parser = ToolArgumentParser(
-            description="警報品質評估 — 分析 Prometheus ALERTS 歷史以識別問題警報",
-        )
-        add_prometheus_arg(parser, help_text=HELP_PROMETHEUS)
-        parser.add_argument("--period", default="30d", help="分析期間（預設: 30d）")
-        parser.add_argument("--tenant", help="篩選特定租戶")
-        add_json_arg(parser, "JSON 格式輸出", dest="json_output")
-        parser.add_argument("--markdown", action="store_true", help="Markdown 格式輸出")
-        parser.add_argument("--ci", action="store_true", help="CI 模式: BAD 時 exit code 1")
-        parser.add_argument("--min-score", type=float, default=0, help="CI 最低分數門檻（預設: 0）")
-    else:
-        parser = ToolArgumentParser(
-            description="Alert Quality Scoring — analyze the Prometheus ALERTS history to identify problem alerts",
-        )
-        add_prometheus_arg(parser, help_text=HELP_PROMETHEUS)
-        parser.add_argument("--period", default="30d", help="Analysis period (default: 30d)")
-        parser.add_argument("--tenant", help="Filter to specific tenant")
-        add_json_arg(parser, "JSON output", dest="json_output")
-        parser.add_argument("--markdown", action="store_true", help="Markdown output")
-        parser.add_argument("--ci", action="store_true", help="CI mode: exit 1 if any BAD alert")
-        parser.add_argument("--min-score", type=float, default=0, help="CI minimum score threshold (default: 0)")
-
+    parser = ToolArgumentParser(
+        description=i18n_text("警報品質評估 — 分析 Prometheus ALERTS 歷史以識別問題警報",
+                              "Alert Quality Scoring — analyze the Prometheus ALERTS "
+                              "history to identify problem alerts"),
+    )
+    add_prometheus_arg(parser)
+    parser.add_argument("--period", default="30d", metavar="DURATION",
+                        help=i18n_text("往回看多久的告警紀錄（預設：30d）",
+                                       "How far back to read alert history (default: 30d)"))
+    parser.add_argument("--tenant", metavar="TENANT",
+                        help=i18n_text("只看這個租戶", "Only this tenant"))
+    add_json_arg(parser, i18n_text("輸出 JSON", "Print JSON"), dest="json_output")
+    parser.add_argument("--markdown", action="store_true",
+                        help=i18n_text("輸出 Markdown", "Print Markdown"))
+    parser.add_argument("--ci", action="store_true",
+                        help=i18n_text("CI 模式：有 BAD 告警，或分數低於 --min-score，就以結束碼 1 結束",
+                                       "CI mode: exit 1 on any BAD alert, or a score below "
+                                       "--min-score"))
+    parser.add_argument("--min-score", type=float, default=0, metavar="SCORE",
+                        help=i18n_text("--ci 接受的最低分數（預設：0）",
+                                       "Lowest score --ci accepts (default: 0)"))
     return parser
 
 
