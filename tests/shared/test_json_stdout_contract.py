@@ -1547,7 +1547,6 @@ RECIPES: list[Recipe] = [
     R("check_doc_k8s_refs", "tree", lambda t, s: ["--json"]),
     R("check_engagement_disclosure", "tree", lambda t, s: ["--json"]),
     R("check_exporter_capture", "tree", lambda t, s: ["--json"]),
-    R("check_frontmatter_versions", "tree", lambda t, s: ["--json"]),
     R("check_image_caveats", "tree", lambda t, s: ["--json"]),
     R("check_jsx_i18n", "tree", lambda t, s: ["--json"]),
     R("check_log_egress_policy", "tree", lambda t, s: ["--json"],
@@ -1648,7 +1647,7 @@ def test_validate_config_optional_keys_are_all_produced_somewhere():
 def test_recipe_table_covers_every_json_tool():
     """A tool that grows a --json flag must gain a recipe, or this gate rots.
 
-    (64 tools spell it `--json`, 3 spell it `--json-output`; all 67 are in scope.)
+    (63 tools spell it `--json`, 3 spell it `--json-output`; all 66 are in scope.)
     """
     covered = {r.tool for r in RECIPES}
     uncovered = sorted(set(JSON_TOOLS) - covered)
@@ -1658,8 +1657,8 @@ def test_recipe_table_covers_every_json_tool():
         f"no recipe in RECIPES: {uncovered}"
     )
     assert not stale, f"RECIPES names tool(s) that no longer exist: {stale}"
-    assert len(JSON_TOOLS) == 67, (
-        f"expected 67 JSON-flag tools (64 --json + 3 --json-output), "
+    assert len(JSON_TOOLS) == 66, (
+        f"expected 66 JSON-flag tools (63 --json + 3 --json-output), "
         f"found {len(JSON_TOOLS)}: {sorted(JSON_TOOLS)}"
     )
 

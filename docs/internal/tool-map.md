@@ -2,7 +2,6 @@
 title: "工具導覽 (Tool Map)"
 tags: [tooling, navigation, internal]
 audience: [maintainers, ai-agent]
-version: v2.9.0
 lang: zh
 ---
 
@@ -190,7 +189,6 @@ lang: zh
 | `check_exporter_capture.py` | check_exporter_capture — a rule pack reads only what its real, pinned exporter serves. |
 | `check_exporter_queries.py` | check_exporter_queries — a rule pack reads only what its query-exporter config serves. |
 | `check_flaky_registry.py` | Validate `flaky-tests.yaml` schema + expire_at. |
-| `check_frontmatter_versions.py` | Frontmatter version global scan |
 | `check_git_only_first_party_pins.py` | a chart installed from the repo pins only released first-party images (#4483). |
 | `check_go_fmt.py` | gofmt -s -l over the staged .go files; any unformatted file fails the commit (#2583). |
 | `check_ha_threshold_aggregation.py` | HA-max invariant lint: `user_threshold` must be aggregated with `max`. |
@@ -314,7 +312,6 @@ lang: zh
 - `scripts/tools/_lib_toolchain.py`：Read toolchain/<tool>.env — the one place a pinned tool's version and checksum are written.
 - `scripts/tools/_lib_toolcount.py`：Which files under scripts/tools/ are tools.
 - `scripts/tools/_lib_validation.py`：Validation and parsing helpers for Dynamic Alerting platform.
-- `scripts/tools/_lib_versions.py`：Version SSOT readers for the dx doc-generation tools.
 - `scripts/tools/_lib_write_check.py`：a writer's check of the tree it writes into (#3206).
 - `scripts/tools/_lib_yaml_strict.py`：Strict YAML reading: a duplicate mapping key is an error (#2123).
 - `scripts/tools/ops/_federation_revocation_reconciler.py`：Federation revocation reconciler — ADR-406 §偵測主體 detective control (#924).

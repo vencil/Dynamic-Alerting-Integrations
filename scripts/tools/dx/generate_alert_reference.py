@@ -42,7 +42,6 @@ sys.path.insert(0, os.path.join(_THIS_DIR, "..", "lint"))
 # summary reads `[tier] {{ $labels.tenant }}: …` — nothing that could pass for a
 # valid Go template (or an HTML tag in the rendered Markdown table).
 from check_metadata_annotations import METADATA_ANNOTATIONS  # noqa: E402
-from _lib_versions import read_platform_version  # noqa: E402  (#4251: frontmatter version)
 sys.path.insert(0, os.path.join(_THIS_DIR, "..", "ops"))
 # The registry's projection (#3833): which real exporter a pack was checked
 # against, and the start-up flags its alerts need.
@@ -375,7 +374,6 @@ def generate_markdown_zh(alerts_by_pack: Dict[str, List[Dict]]) -> str:
         'title: "Rule Pack 告警參考指南 (Alert Reference Guide)"',
         "tags: [alerts, reference, rule-packs]",
         "audience: [tenant, sre]",
-        f"version: {read_platform_version()}",
         "lang: zh",
         "---",
         "# Rule Pack 告警參考指南 (Alert Reference Guide)",
@@ -436,7 +434,6 @@ def generate_markdown_en(alerts_by_pack: Dict[str, List[Dict]]) -> str:
         'title: "Rule Pack Alert Reference Guide"',
         "tags: [alerts, reference, rule-packs]",
         "audience: [tenant, sre]",
-        f"version: {read_platform_version()}",
         "lang: en",
         "---",
         "# Rule Pack Alert Reference Guide",

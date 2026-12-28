@@ -105,7 +105,6 @@ from _lib_adr_refs import (  # noqa: E402
 )
 from check_doc_links import _gfm_anchor  # noqa: E402  (the site's and GitHub's anchor)
 import _lib_adr_topics as topics_lib  # noqa: E402  (#5054: topic ranges, issued, slug)
-from _lib_versions import PlatformVersionUnreadable, require_platform_version  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 GIT_TIMEOUT = 60
@@ -514,7 +513,6 @@ _SKELETON = {
 title: "ADR-{n}: {title_zh}"
 tags: [adr]
 audience: [platform-engineers]
-version: {version}
 lang: zh
 id: ADR-{n}
 tracking_kind: adr
@@ -535,7 +533,6 @@ updated_at: {date}
 title: "ADR-{n}: {title}"
 tags: [adr]
 audience: [platform-engineers]
-version: {version}
 lang: en
 ---
 
@@ -580,13 +577,9 @@ def plan_new(root: Path, topic_id: str, title: str, title_zh: str,
     if taken:
         raise CallerError(f"ADR-{n} already has {', '.join(taken)}; "
                           f"{topics_lib.TOPICS_FILE} `issued` of {topic_id!r} is behind")
-    try:
-        version = require_platform_version(root / "mkdocs.yml")
-    except PlatformVersionUnreadable as e:
-        raise CallerError(str(e)) from e
     sections = {lang: "".join(f"\n## {name}\n" for name in names[1:])
                 for lang, names in topics_lib.SECTIONS.items()}
-    fields = dict(n=n, slug=slug, title=title, title_zh=title_zh, version=version,
+    fields = dict(n=n, slug=slug, title=title, title_zh=title_zh,
                   date=(today or datetime.date.today()).isoformat())
     topics_rel = topics_lib.TOPICS_FILE.as_posix()
     plan = Plan()

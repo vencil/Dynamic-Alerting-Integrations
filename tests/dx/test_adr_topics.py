@@ -291,7 +291,6 @@ class TestIssuedRegressions:
 def tree(tmp_path: Path) -> Path:
     (tmp_path / "docs" / "adr").mkdir(parents=True)
     (tmp_path / "docs/adr/topics.yaml").write_text(TOPICS, encoding="utf-8")
-    (tmp_path / "mkdocs.yml").write_text('extra:\n  platform_version: "2.9.0"\n', encoding="utf-8")
     return tmp_path
 
 
@@ -313,7 +312,7 @@ class TestNew:
         assert gai.convention_problems([entry], topics) == []
         assert gai.status_mismatches([entry]) == []
         zh = (tree / "docs/adr/301-caller-identity.md").read_text(encoding="utf-8")
-        assert "version: v2.9.0" in zh and "created_at: 2026-12-20" in zh
+        assert "version:" not in zh and "created_at: 2026-12-20" in zh
 
     def test_first_number_of_an_empty_topic(self, tree):
         plan = adr_refs.plan_new(tree, "alerting", "Severity dedup", "", TODAY)

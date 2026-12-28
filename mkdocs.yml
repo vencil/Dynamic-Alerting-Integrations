@@ -366,12 +366,6 @@ extra:
       link: https://github.com/vencil/Dynamic-Alerting-Integrations
       name: GitHub
 
-  # Platform version — single source of truth for docs
-  # Access in templates via {{ config.extra.platform_version }}
-  platform_version: "2.9.0"
-  exporter_version: "0.0.0-dev"
-  tools_version: "0.0.0-dev"
-
   # Version info
   version:
     provider: mike

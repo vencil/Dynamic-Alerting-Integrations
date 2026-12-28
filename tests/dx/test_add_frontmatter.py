@@ -1,14 +1,13 @@
 """Tests for add_frontmatter.py — YAML front matter injection for documentation.
 
 Merged from previous _extra split (PR test-refactor sweep): metadata-extraction
-helpers (detect_language / extract_version / extract_title / tag assignments)
+helpers (detect_language / extract_title / tag assignments)
 sit alongside file-IO + orchestrator + main() coverage classes appended below.
 """
 from __future__ import annotations
 
 import os
 
-import pytest
 
 import add_frontmatter as af
 from _lib_exitcodes import EXIT_CALLER_ERROR
@@ -34,35 +33,6 @@ class TestDetectLanguage:
 
     def test_root_changelog(self):
         assert af.detect_language("CHANGELOG.md") == "zh"
-
-
-# ---------------------------------------------------------------------------
-# extract_version
-# ---------------------------------------------------------------------------
-class TestExtractVersion:
-    """Tests for extract_version() — version extraction from file content."""
-
-    def test_extracts_from_content(self, tmp_path):
-        p = tmp_path / "test.md"
-        p.write_text("# Architecture v2.1.0\nSome content.", encoding="utf-8")
-        assert af.extract_version(str(p), str(tmp_path)) == "v2.1.0"
-
-    def test_fallback_to_the_platform_version_doc(self, tmp_path):
-        p = tmp_path / "test.md"
-        p.write_text("# No version here\n", encoding="utf-8")
-        claude = tmp_path / "mkdocs.yml"
-        claude.write_text('extra:\n  platform_version: "2.1.0"\n', encoding="utf-8")
-        assert af.extract_version(str(p), str(tmp_path)) == "v2.1.0"
-
-    def test_fallback_default(self, tmp_path):
-        p = tmp_path / "test.md"
-        p.write_text("No version at all\n", encoding="utf-8")
-        result = af.extract_version(str(p), str(tmp_path))
-        assert result.startswith("v")
-
-    def test_nonexistent_file(self, tmp_path):
-        result = af.extract_version(str(tmp_path / "missing.md"), str(tmp_path))
-        assert result.startswith("v")
 
 
 # ---------------------------------------------------------------------------
@@ -174,19 +144,19 @@ class TestReadWriteFileContent:
 class TestGenerateFrontmatter:
     def test_basic_block(self):
         out = af.generate_frontmatter(
-            "Title", ["alpha", "beta"], ["devs"], "v2.8.0", "en",
+            "Title", ["alpha", "beta"], ["devs"], "en",
         )
         assert out.startswith("---\n")
         assert out.endswith("---\n")
         assert 'title: "Title"' in out
         assert "tags: [alpha, beta]" in out
         assert "audience: [devs]" in out
-        assert "version: v2.8.0" in out
+        assert "version:" not in out
         assert "lang: en" in out
 
     def test_quotes_tags_with_spaces(self):
         out = af.generate_frontmatter(
-            "T", ["multi word", "single"], ["adm in", "user"], "v1", "zh",
+            "T", ["multi word", "single"], ["adm in", "user"], "zh",
         )
         # Spaces → quoted; no-space → bare.
         assert '"multi word"' in out

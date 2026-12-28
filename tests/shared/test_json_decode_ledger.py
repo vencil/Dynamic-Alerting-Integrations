@@ -97,7 +97,6 @@ JSON_DECODE_CALLS: dict[str, int] = {
     "lint/check_trk_index_coverage.py": 1,
     "lint/lint_tool_consistency.py": 1,
     "lint/trufflehog_to_sarif.py": 1,
-    "lint/validate_docs_versions.py": 1,
     "ops/_federation_revocation_reconciler.py": 1,
     "ops/_grar_render.py": 1,
     "ops/_gsvc_child.py": 1,

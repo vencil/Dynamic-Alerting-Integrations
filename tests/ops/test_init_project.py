@@ -2722,8 +2722,7 @@ class TestDaToolsImagePinnedToThisRelease:
     def test_no_readable_version_refuses_instead_of_floating(self, monkeypatch, capsys):
         """缺 VERSION（vendored 的 scripts/ 樹）時拒絕，而不是靜默寫 `:latest`。
 
-        與 `_lib_versions.require_platform_version` 同一條慣例：會寫進檔案的
-        版本讀不到就拒絕，不蓋一個猜的值。帶 `--da-tools-image` 則照常產生。
+        會寫進檔案的版本讀不到就拒絕，不蓋一個猜的值。帶 `--da-tools-image` 則照常產生。
         """
         monkeypatch.setattr(ip, 'DA_TOOLS_IMAGE', None)
         with tempfile.TemporaryDirectory() as tmpdir:
