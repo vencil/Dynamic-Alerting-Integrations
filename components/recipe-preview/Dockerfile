@@ -32,7 +32,7 @@ ARG TARGETOS TARGETARCH
 RUN sh /opt/go_build.sh --goos "${TARGETOS}" --goarch "${TARGETARCH}" . ./cmd/da-guard /da-guard
 
 # ── Python + promtool ────────────────────────────────────────────────────
-FROM python:3.14.10-alpine3.25 AS builder
+FROM python:3.14.11-alpine3.25 AS builder
 
 # Alpine 3.23 CVE fixes (mirrors components/da-tools).
 RUN apk --no-cache upgrade
@@ -78,7 +78,7 @@ RUN set -eu; \
       *) echo "ERROR: promtool --version does not report ${PROMTOOL_VERSION}: $v" >&2; exit 1 ;; esac
 
 # ── runtime ──────────────────────────────────────────────────────────────
-FROM python:3.14.10-alpine3.25
+FROM python:3.14.11-alpine3.25
 
 LABEL org.opencontainers.image.title="recipe-preview" \
       org.opencontainers.image.description="Would-fire preview service (#657) — POST /v1/preview on a Unix socket" \
