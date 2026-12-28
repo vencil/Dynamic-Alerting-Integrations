@@ -114,7 +114,7 @@ For every key of every tenant the verdict gives its source (layer and file), whi
 - Unread only because its `disable` switches off nothing: warning (`disable_noop`). It makes no wrong value take effect, and may be a deliberate precaution.
 - `_state_<filter>` naming a filter the platform does not declare: notice (§7).
 
-The reason code names the defect: `no_row` (no row, usually a misspelling), `unregistered`, `retired` (with what to do instead; also a threshold key listed under `retired_keys:` in the threshold registry, even while the exporter still serves a value for it), `dimension_undeclared` (§11), and so on. Whether a gate blocks is decided once, in the verdict: a finding carries `blocks`, true when its level is error. One misspelling in a platform file is reported once, listing the tenants it affects. The full fields, reason codes and exit codes are in [the guard section of the CLI reference](../cli-reference.en.md#guard).
+The reason code names the defect: `no_row` (no row, usually a misspelling), `unregistered`, `retired` (with what to do instead; also a threshold key listed under `retired_keys:` in the threshold registry, even while the exporter still serves a value for it), `dimension_undeclared` (§11), and so on. Whether a gate blocks is decided once, in the verdict: a finding carries `blocks`, true when its level is error. One misspelling in a platform file is reported once, listing the tenants it affects. Run `da-guard key-verdict -h` for the full fields and exit codes.
 
 **A key in a profile is reported on the profile's file.** A `_` key is judged directly by the registry's profile layer, whether or not a tenant binds the profile. A threshold key is measured through the tenants that bind it; a threshold key in a profile no tenant binds is **not judged**, and each such key gets a `profile_not_judged` notice, keeping "not judged" apart from "judged and fine". For example, with `redis_evicted_keys` not declared at the root, written by the profile `gold` and `gold` bound by tenant `t1`, there is one error on the profile's file, listing `t1`; a misspelt `redis_evictd` in the profile `silver`, which no tenant binds, gives `profile_not_judged`.
 
@@ -130,7 +130,7 @@ The reason code names the defect: `no_row` (no row, usually a misspelling), `unr
 - A write to a defaults file, or to a root platform file with `profiles:`, is not judged and likewise counts as not completed: such a file affects tenants it does not name, which only the whole-tree verdict sees.
 - The preview (`POST /tenants/{id}/validate`, direct mode) goes through the same judgement, but only one at a time and without queueing, so that it does not push writes out of the queue.
 
-Response codes, disclosure rules and the preview's behaviour are in [tenant-api hardening](../api/tenant-api-hardening.en.md) §3.9; the container's fields, metrics and supported scale are in [generator-service](../cli-reference.en.md#generator-service).
+What each response code means and what to do about it is in [Tenant API: when you get an error](../api/tenant-api-hardening.en.md#when-you-get-an-error); the container's status, metrics and supported scale are in [generator-service](../cli-reference.en.md#generator-service).
 
 Key names can be judged without the generator, but some values only the generator can judge (for example whether the profile `_routing_profile` names exists). When a tree has such content, da-guard run on its own returns exit code 4 (not judged); see [ADR-203](./203-conf-d-is-parsed-once.en.md) §9.
 

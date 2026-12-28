@@ -1,133 +1,89 @@
 ---
-title: "Before the Alert Fires: From Resource Saturation to Symptom-Based Alerting"
-description: "An introduction to alert design — what to alert on: symptom vs cause, the asymmetry of the Four Golden Signals, and where saturation signals belong"
+title: "Alert Design Basics"
+description: "What to alert on: look at what users feel first, then decide whether to wake someone up"
 tags: [best-practices, alerting, sre, fundamentals]
 audience: [sre, domain-expert, tenant]
 version: v2.9.0
 lang: en
 ---
-# Before the Alert Fires: From Resource Saturation to Symptom-Based Alerting
+# Alert Design Basics
 
-> **Language / 語言：** [中文](./alerting-design-fundamentals.md) | **English (Current)**
+> **Language / 語言：** **English (Current)** | [中文](./alerting-design-fundamentals.md)
+>
+> For teams that are starting to build alerts: what deserves an alert, and what deserves waking someone up. Then read [Alert thresholds and error budgets](alerting-slo-error-budget.en.md) (how strict to be) and [Connecting alerts to automated actions](alerting-best-practices.en.md) (after it fires).
 
-> **Audience**: Teams just starting to build out their alerting — tenant teams and domain experts alike. No SRE background required.
-> **What you'll take away**: one criterion for "when to wake someone up", one signal-tiering reference table, and one self-check checklist.
-> **Series**: This is the first article in the alerting best-practices series (**what to alert on**); the second, [How Strict Is Strict Enough](alerting-slo-error-budget.en.md), covers how strict to be (SLOs and error budgets); the third, [Beyond Actionable](alerting-best-practices.en.md), covers the actions an alert triggers. Readers who already have a mature alerting setup can skip straight to the later two.
+**Do not ask "what is wrong with the machine?" Ask "what do users feel?" first.**
 
----
+`CPU > 90% → critical` is the most common alert, and it usually watches the wrong thing. A machine with a full CPU may be finishing all its work on time, while CPU can be low when users cannot connect. Such an alert keeps firing when nothing is wrong and stays quiet when something is.
 
-## 0. First, a Question
+## Alert on symptoms, not causes
 
-How many alerts in your list look like this: `CPU > 90% → critical`?
+- **Symptom**: users can feel it, such as slow pages, failed requests or stale data.
+- **Cause**: you look at it while diagnosing, such as CPU, memory, connections or queue length.
 
-This article wants to convince you that this alert is **wrong most of the time** — not the threshold, but **what it alerts on**. A wrong alert list pulls off two bad things at once: it stays silent when something is genuinely wrong (missed alerts), and it fires constantly when nothing is (false alarms → alert fatigue → nobody responds when a real one fires). Fixing it doesn't require learning any tool first — only changing the question you ask:
+One symptom can have dozens of causes, and a cause does not always produce a symptom. So alert on symptoms and keep causes on the dashboard.
 
-> **Don't ask "what's wrong with the machine" — ask "what did the user feel" first.**
-
-## 1. Symptom vs Cause: The Criterion for Paging
-
-Alert signals come in two kinds:
-
-- **Symptom**: what users can feel directly — pages getting slow, requests failing, data being stale.
-- **Cause**: what engineers look at while diagnosing — CPU, memory, connection counts, queue depth.
-
-The classic rule is to **alert on symptoms, rarely on causes** (the sources are Rob Ewaschuk's [My Philosophy on Alerting](https://docs.google.com/document/d/199PqyG3UsyXlwieHaqbGiWVa8eMWi8zzAn0YfcApr8Q) and [Chapter 6 of the Google SRE Book](https://sre.google/sre-book/monitoring-distributed-systems/), both worth reading in full), and the reasoning is mechanical: one symptom can come from dozens of causes (a slow page might be the DB, might be GC, might be the network), and a cause doesn't necessarily produce a symptom (a machine at 100% CPU may simply be diligently getting all of its work done). Alerting on causes buys you missed alerts and false alarms at the same time.
-
-Whether to **wake someone up (page)** comes down to three conditions holding simultaneously:
-
-1. **Urgent** — it will get worse if it waits until morning;
-2. **User-visible** — it is a symptom, not jitter in an internal metric;
-3. **Requires human judgment** — anything with a clear automated fix should go to automation (see the third article in this series), not wake a person.
-
-If any one of the three is missing, downgrade: not urgent goes to a ticket, not a symptom goes to a dashboard, automatable goes to automation.
-
-Beyond these three sits an implicit premise: when it fires, someone must be able to **do something about it** (actionable). Take that word one step further downstream — whether that "something" is itself any good — and you have the entire subject of the third article in this series.
-
-## 2. The Asymmetry of the Four Golden Signals: Same Table, Different Fates
-
-Monitoring textbooks commonly present the Four Golden Signals: latency, traffic, errors, and saturation. Many teams wire all four to alerts and set them all to critical — the introductory literature does say "measure all four, alert when they go bad", but that is a **coverage baseline, not a design goal**: the four signals serve **different purposes**:
-
-| Signal | Nature | Where it belongs |
+| Signal | What it is | How to use it |
 |---|---|---|
-| Latency, errors | **Symptoms** — user-visible | The alerting mainstay; page when severe |
-| Traffic | **Context** — for interpreting the other signals | Dashboards, capacity planning |
-| Saturation | **Leading indicator** — "about to go wrong", not "gone wrong" | warning / ticket / capacity planning |
+| Latency, errors | A symptom | The main source of alerts; wakes someone up when severe |
+| Traffic | Background for reading other signals | Dashboards, capacity planning |
+| Saturation (CPU, connections, disk) | Trouble is near but has not arrived | warning, a ticket, capacity planning |
 
-Saturation is worth knowing about, but **most of the time it is not worth waking someone up for** — unless it has already surfaced as a symptom. That is exactly what is wrong with "CPU > 90% → critical": it treats a leading indicator as a symptom.
+## When to wake someone up
 
-## 3. Should "CPU Is Maxed Out" Actually Fire?
+Only when all three are true **at the same time**:
 
-Consider two machines, both at 100% CPU:
+1. **Urgent**: it gets worse if it waits until morning. If not urgent, open a ticket.
+2. **Users can feel it**: otherwise it belongs on a dashboard.
+3. **It needs human judgment**: if the fix is always the same, automate it.
 
-- **An online API server**: CPU saturates → requests queue up → latency spikes → users suffer. **But the correct thing to alert on is still latency and error rate** (the symptoms); CPU is only the cause you look at while diagnosing.
-- **A worker machine running scheduled batch jobs**: periodically maxing out its CPU means **it is doing its job**. Users care about exactly one thing: **did the work finish before the deadline**. The right alert is on the "freshness of the batch output" or the "completion deadline", not on CPU.
+The person who gets it must also have something to do. If you cannot write down what to do, do not send the alert.
 
-The alert the second machine needs already has a name in the literature — **freshness** — no need to invent your own. Quantifying "what the user feels" into a monitorable metric is what the jargon calls an **SLI** (Service Level Indicator); different kinds of services call for asking the user different questions:
+## Pick metrics by the kind of service
 
-| Service type | What to ask the user | SLI types |
+| Service | What users care about | What to alert on |
 |---|---|---|
-| Request-driven (APIs, websites) | Did the request succeed? Was it fast enough? | Availability, latency, correctness |
-| Pipeline / batch (ETL, reports, scheduled jobs) | Is the data fresh enough? Did it finish within the deadline? | Freshness, coverage |
-| Storage systems | Can I write it and read it back? | Availability, durability |
+| API, website | Did it work? Was it fast enough? | Error rate, latency |
+| Batch, reports, scheduled jobs | Is the data fresh? Did it finish on time? | Time since the last completed run, missed deadlines |
+| Storage | Can I write and read? | Success rate of reads and writes |
 
-Map each of your systems into this table and the skeleton of your alert list falls out — and you will notice CPU does not appear in any cell.
+A batch job that uses all the CPU is normal. The question is whether it finishes on time.
 
-## 4. Anatomy of an Anti-Pattern: Wiring a Saturation Signal to a Destructive Action
+## When there is no symptom metric
 
-A common design pattern: when a stateful service's connection pool fills up, automatically trigger a failover and promote the standby node. The motivation sounds reasonable — "stop connections from piling up". But once live, the predictable outcome is that it does more harm than doing nothing. Three mismatches at once:
+Sometimes an exporter cannot see the latency users get. You can then require **two causes at the same time** to reduce false alarms. The built-in `MariaDBSystemBottleneck`, for example, fires only when connections and running threads have both been over their thresholds for a while.
 
-1. **Treating saturation as failure.** A full connection pool is a *load* problem, not a *broken node*. Promoting the standby moves no load away — the incoming requests simply redirect, and the new node fills up just as fast.
-2. **A continuously-true condition × a one-shot destructive action.** "Pool is full" stays true until the load recedes; the action finishes, the condition is immediately true again → re-trigger → **cascading failovers**, and the whole service group starts thrashing.
-3. **Destroying work that would have completed.** Many of the connections sitting in the pool were slowly finishing their own work; every switchover wipes them all out — the symptom-handling design ends up amplifying the impact.
+This is second best. `MariaDBHighSlowQueries` in the same Rule Pack (more slow queries) is closer to a symptom, so use that first where you can.
 
-The correct decomposition sends each signal back to where it belongs:
+## Do not let saturation trigger a destructive action
 
-- **Symptoms** (request latency, error rate) → page a human to judge;
-- **Saturation** (connection pool utilization) → warning + capacity planning, plus backpressure at the application layer (backpressure — when the pool is full, make upstream queue, slow down, or reject, instead of piling up without bound) — that is the targeted cure for "piling up";
-- **Failover** is reserved for genuine failure (node health checks failing) — only then does the system have a clear "correct shape" (a healthy primary node exists) that automation can restore it to.
+An example: when the connection pool is full, the standby node is promoted automatically. This usually makes things worse:
 
-"What kind of condition can safely carry an automated action" deserves an entire article of its own — see the third article in this series, [Beyond Actionable](alerting-best-practices.en.md), which has the full criteria and guardrails.
+- What is full is the **load**; the node is not broken. Requests move to the new node, which soon fills up too.
+- The condition stays true, so it **switches again and again**.
+- Every switch cuts off work that would have finished.
 
-## 5. Division of Roles: Signal Semantics Belong to Domain Experts
+Split it like this instead:
 
-Every judgment above — "what counts as a symptom in this domain", "how much saturation counts as an early warning", "which metric maps to which user experience" — **is domain knowledge**. It should not be reinvented from scratch by every tenant team, nor imposed one-size-fits-all by the platform team. The healthy division of labor is:
+- Latency and error rate → tell a person, who decides.
+- Connection pool usage → a warning plus capacity planning, and have the application queue or reject new requests when the pool is full.
+- Automatic failover → only when the node's health check fails.
 
-- **Domain experts** define signal semantics: which metrics are this domain's symptoms, how severity maps, what the reasonable saturation bands are.
-- **Tenant teams** only tune their own targets: how much latency my service tolerates, when my maintenance window is.
+## On this platform
 
-Both sides need the concepts in this article — domain experts use them to design signals, tenants use them to understand what they are tuning.
+- **The built-in [Rule Packs](rule-packs/ALERT-REFERENCE.en.md) follow these principles**, so you can use them as examples. Saturation alerts such as connection counts are warning only by default; for critical, you set a `_critical` threshold yourself.
+- **Domain experts decide what a signal means** (which ones are symptoms, how severity is split), and **tenants adjust only their own numbers**. See [How configuration works](design/config-driven.en.md).
+- **If a nightly batch often causes false alarms**, use [thresholds by time of day](design/thresholds.en.md#by-time-of-day) to relax them during that period.
+- **When one problem has two severities**, only the higher one notifies by default; see [Severity dedup](design/tenant-reserved-keys.en.md#severity-dedup).
+- For alerts you write yourself, the platform checks only the format and the number. It **does not judge whether the design is good**.
 
-## 6. What This Platform Ships as Defaults
+## Check your alert list
 
-Everything up to this point is general guidance. The table below maps it to this platform (the legend follows the series convention): ✅ Enforced (enforced in the code path, cannot be bypassed) / ⚙️ Default (provided by default, configurable override) / 📖 Guideline (outside the platform's scope).
+1. When it fires, what do users feel? If you cannot say, move it to a dashboard.
+2. Is it urgent, felt by users and in need of human judgment, all three? If one is missing, downgrade it.
+3. How many alerts on CPU, memory, connections or disk are critical? Make those that cause no symptom a warning.
+4. Do batch job alerts ask about resources or about finishing on time? Change them to the latter.
+5. Is any automated action tied to saturation? Take it off first.
+6. Review once a month: downgrade or delete any alert that was ignored more than once in 30 days. For queries, see [Find the noisiest alerts](alerting-best-practices.en.md#find-the-noisiest-alerts).
 
-| Guideline | This platform | Mechanism |
-|---|---|---|
-| Symptom-based alert design | ⚙️ | The design orientation of the built-in rule packs (the platform's per-domain bundles of alerting rules); the platform does not review the semantics of tenant custom alerts — apply this article's self-check |
-| Domain defines signal semantics, tenants only tune targets | ⚙️ | The [configuration layering](design/config-driven.en.md) of rule packs (domain semantics) + tenant YAML (thresholds) |
-| No false alarms during batch windows | ⚙️ | [Thresholds by time of day](design/thresholds.en.md#by-time-of-day) — configurable time windows (e.g. nightly batch) automatically switch to looser thresholds; the targeted cure for "nightly-batch false alarms" |
-| Severity tiering, deliver only the highest | ⚙️ | Severity Dedup (enabled by default; tenants can explicitly disable it) |
-| Malformed / high-cardinality rules never reach production | ✅ | Schema validation + cardinality guard (blocks format and cardinality — a label-combination explosion can drag down the monitoring system itself; does not block semantically bad rules) |
-| Saturation signals downgraded to warning / capacity planning | 📖 | A design choice — this article's guideline; the platform's multi-tier severity lets you configure them as warning |
-
-**Want a worked example of the decomposition?** The platform's built-in rule packs are themselves written to this article's principles and can be read directly as templates (full catalog in the [Alert Reference](rule-packs/ALERT-REFERENCE.en.md)):
-
-- **The base tier of saturation alerts is always warning; critical is an explicit escalation**: for connection-count alerts (e.g. `NginxHighConnections` → `NginxHighConnectionsCritical`), the critical tier only exists after you separately configure the `_critical`-suffixed threshold — "is this saturation severe *for me*" is a decision you make, not a default.
-- **Escalation relies on signals corroborating each other — but be clear about where that sits in the hierarchy**: `MariaDBSystemBottleneck` requires "connection saturation **and** thread-concurrency saturation" to hold simultaneously for a while before escalating to critical. To be honest: two saturations corroborating each other is still a "composite cause", not a symptom — it is a **compromise heuristic for when symptom metrics are out of reach** (when the exporter cannot see your end-to-end latency, "both saturations true at once" is the closest stand-in for "work is jamming up"). That is why the pack also provides the closer-to-symptom `MariaDBHighSlowQueries` (slow-query rate — the direct projection of "getting slower"; set `mysql_slow_queries_rate` first); the composite alert is its supplement, not its replacement. When designing your own, the order of preference is: **if you can find a symptom, alert on the symptom; only when you cannot, use multi-signal corroboration to raise the credibility of a cause alert** — don't walk away thinking "tying several hardware metrics together justifies a critical".
-- **Alert copy directs attention to capacity, not actions**: the description text of saturation alerts says "check the connection pool size" and "capacity expansion" — even the annotations are part of a signal's semantic design.
-
-When writing your own custom alerts, copy these three patterns.
-
-## 7. Self-Check Checklist
-
-Take your existing alert list and ask, item by item:
-
-1. When this alert fires, **what did the user feel**? Can't answer → it is a cause alert; consider downgrading it to a dashboard.
-2. Does it satisfy **urgent + user-visible + requires human judgment** all at once? Missing any one → downgrade (ticket / dashboard / automation).
-3. How many of the **saturation metrics** in the list (CPU, memory, connections, disk, queue depth) carry critical? For each one, ask: has it surfaced as a symptom? No → downgrade to warning and move it to capacity planning.
-4. Do the alerts for **batch / scheduled worker machines** ask about "resources", or about "finished within the deadline"? Switch to the latter.
-5. Is any **automated action hanging off a saturation signal**? If so → detach it first, read the third article in this series, then decide the conditions for putting it back.
-6. Are signal semantics **defined by domain experts**, or guessed independently by each team?
-7. This checklist is not a one-off: **run it as a monthly routine** — any alert ignored more than twice in 30 days gets downgraded or deleted. The alert list is a living thing; and doing this requires no hunt for "who set this up in the first place" — a noisy alert is a defect in the system's design, not a question of some engineer's competence.
-
-Next step: once you are alerting on the right things, the next question is "how severe, and when to wake someone up" — that is the subject of SLOs and error budgets — see the second article in this series, [How Strict Is Strict Enough](alerting-slo-error-budget.en.md).
+Further reading: [My Philosophy on Alerting](https://docs.google.com/document/d/199PqyG3UsyXlwieHaqbGiWVa8eMWi8zzAn0YfcApr8Q), [Google SRE Book, chapter 6](https://sre.google/sre-book/monitoring-distributed-systems/).

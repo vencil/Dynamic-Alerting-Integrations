@@ -431,8 +431,8 @@ func TestWriteForbidden_EnvelopeShape(t *testing.T) {
 		t.Errorf("code = %q, want %q", resp["code"], errcode.Forbidden)
 	}
 	help, _ := resp["help"].(string)
-	if !strings.Contains(help, "governance-security") {
-		t.Errorf("help = %q, want the governance-security doc link", help)
+	if !strings.HasSuffix(help, "components/tenant-api/RBAC.md") {
+		t.Errorf("help = %q, want the RBAC.md link", help)
 	}
 	action, _ := resp["action"].(string)
 	if !strings.Contains(action, "'write'") || !strings.Contains(action, "'db-x'") {

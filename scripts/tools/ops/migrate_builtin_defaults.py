@@ -78,22 +78,28 @@ _AT = "2026-01-01T12:00:00Z"
 _LANG = detect_cli_lang()
 _HELP = {
     "description": {
-        "en": "Remove copies of the platform's built-in thresholds from a conf.d tree, and "
-              "rewrite built-in keys switched off with null or optional_overrides to "
-              "\"disable\" (#3832). Preview unless --apply.",
-        "zh": "刪除 conf.d 樹裡平台內建閾值的複製品，並把用 null 或 optional_overrides 關掉的"
-              "內建鍵改寫成 \"disable\"（#3832）。預設只預覽，--apply 才寫入。",
+        "zh": "清掉 conf.d 裡和平台內建閾值相同的數字，並把舊的關閉寫法改成 disable",
+        "en": "Remove numbers in conf.d that repeat the platform's built-in "
+              "thresholds, and rewrite the old ways of switching a metric off to "
+              "disable",
     },
-    "config_dir": {"en": "the conf.d tree", "zh": "conf.d 目錄"},
-    "apply": {"en": "write the changes (default: preview)", "zh": "寫入（預設只預覽）"},
+    "config_dir": {
+        "zh": "conf.d 的根目錄",
+        "en": "The root of conf.d",
+    },
+    "apply": {
+        "zh": "實際寫入；不加就只預覽",
+        "en": "Write for real; without it, only preview",
+    },
     "exporter_digest": {
-        "en": "built-in table digest of an exporter that reads this tree "
-              "(da_config_builtin_defaults_info); once per cluster; required to write",
-        "zh": "讀這棵樹的 exporter 的內建表摘要（da_config_builtin_defaults_info）；每個叢集給一次；"
-              "寫入時必填",
+        "zh": "讀這份 conf.d 的 exporter 的內建表摘要，每個叢集給一次；寫入時必填",
+        "en": "Built-in table digest of an exporter that reads this conf.d, once per "
+              "cluster; required to write",
     },
-    "keep": {"en": "leave this key's values alone (pinned on purpose); repeatable",
-             "zh": "這個鍵的值不動（刻意釘住的數字）；可重複"},
+    "keep": {
+        "zh": "保留這個指標的值，不清掉；可重複",
+        "en": "Keep this metric's values; repeatable",
+    },
 }
 
 
@@ -342,7 +348,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     p = _lib_exitcodes.ToolArgumentParser(prog="migrate-builtin-defaults", description=_h("description"))
     # An empty conf.d is refused naming the flag (#3751), as explain-keys'.
     _lib_input.add_input(p, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
-                         empty=_lib_input.EMPTY_REFUSED, required=True, help=_h("config_dir"))
+                         empty=_lib_input.EMPTY_REFUSED, required=True, metavar="DIR",
+                         help=_h("config_dir"))
     p.add_argument("--apply", action="store_true", help=_h("apply"))
     p.add_argument("--exporter-digest", action="append", default=[], metavar="DIGEST",
                    help=_h("exporter_digest"))

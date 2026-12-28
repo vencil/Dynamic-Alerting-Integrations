@@ -58,7 +58,7 @@ tests:
                 closed deferred; see ADR-304 §讀寫拆分部署). NOT an outage. Action:
                 reopen the CQRS split, and sequence it WITH the write-plane K8s
                 Lease (ADR-304 §Lease) — the split alone leaves writes (Save)
-                dropping on deploy. Details: docs/api/tenant-api-hardening.md §5.6.
+                dropping on deploy. Details: docs/api/tenant-api-hardening.md.
                 Dashboard: tenant_api_rate_limit_active_callers.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md"
               summary: "tenant-api read load sustained — revisit read/write CQRS split (ADR-304 §讀寫拆分部署)"

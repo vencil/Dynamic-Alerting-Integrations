@@ -299,84 +299,84 @@ INTERACTIVE_SILENT_TARGETS = {"2": "warning", "3": "critical", "4": "all"}
 # Bilingual help strings
 _HELP = {
     'description': {
-        'zh': '動態告警互動式租戶配置生成器',
-        'en': 'Interactive tenant config generator for Dynamic Alerting'
+        'zh': '產生新租戶的設定檔草稿',
+        'en': 'Generate a draft config file for a new tenant',
     },
     'tenant': {
-        'zh': '租戶命名空間名稱 (例如 db-c)',
-        'en': 'Tenant namespace name (e.g., db-c)'
+        'zh': '租戶 ID，不給就會詢問',
+        'en': 'Tenant ID; asked for when omitted',
     },
     'db': {
-        'zh': '逗號分隔的資料庫類型 (mariadb,redis,mongodb,elasticsearch)',
-        'en': 'Comma-separated DB types (mariadb,redis,mongodb,elasticsearch)'
+        'zh': '要監控的種類，以逗號分隔，例如 mariadb,redis。不給就會詢問',
+        'en': 'What to monitor, comma-separated, e.g. mariadb,redis. Asked for when omitted',
     },
     'output_dir': {
-        'zh': '輸出目錄 (預設: scaffold_output)',
-        'en': 'Output directory (default: scaffold_output)'
+        'zh': '輸出目錄（預設：scaffold_output）',
+        'en': 'Output directory (default: scaffold_output)',
     },
     'catalog': {
-        'zh': '顯示支援的 exporter 清單',
-        'en': 'Display list of supported exporters'
+        'zh': '列出支援的 exporter 後結束',
+        'en': 'List the supported exporters and exit',
     },
     'non_interactive': {
-        'zh': '跳過互動提示 (需要 --tenant 和 --db)',
-        'en': 'Skip interactive prompts (requires --tenant and --db)'
+        'zh': '不詢問，缺少 --tenant 或 --db 就結束',
+        'en': 'Do not ask; exit when --tenant or --db is missing',
     },
     'namespaces': {
-        'zh': '逗號分隔的 K8s 命名空間名稱 (用於 N:1 租戶映射，例如 ns1,ns2,ns3)',
-        'en': 'Comma-separated K8s namespace names for N:1 tenant mapping (e.g., ns1,ns2,ns3)'
+        'zh': '這個租戶使用的 namespace，以逗號分隔，用來產生建議的抓取設定',
+        'en': 'The namespaces this tenant uses, comma-separated, for the suggested scrape config',
     },
     'silent_mode': {
-        'zh': '靜默模式: 告警觸發 (TSDB 記錄) 但通知被抑制',
-        'en': 'Silent mode: alerts fire (TSDB records) but notifications suppressed'
+        'zh': '哪些嚴重度只記錄、不通知；disable 等於不設',
+        'en': 'Which severities are recorded but not notified; disable is the same as not setting it',
     },
     'severity_dedup': {
-        'zh': '嚴重度去重: 在 critical 觸發時抑制 warning 通知 (預設: enable)',
-        'en': 'Severity dedup: suppress warning notification when critical fires (default: enable)'
+        'zh': 'critical 觸發時是否壓掉同一個 warning 的通知（預設：enable）',
+        'en': 'Whether a firing critical suppresses the matching warning notification (default: enable)',
     },
     'routing_receiver': {
-        'zh': '告警路由接收器地址 (URL 或電子郵件清單，取決於類型)',
-        'en': 'Alert routing receiver address (URL or email list depending on type)'
+        'zh': '通知要送到哪裡：網址，或以逗號分隔的 email',
+        'en': 'Where notifications go: a URL, or email addresses separated by commas',
     },
     'routing_receiver_type': {
-        'zh': '接收器類型 (預設: webhook)',
-        'en': 'Receiver type (default: webhook)'
+        'zh': '通知方式（預設：webhook）',
+        'en': 'How to notify (default: webhook)',
     },
     'routing_smarthost': {
-        'zh': '電子郵件接收器的 SMTP smarthost (例如 smtp.example.com:587)',
-        'en': 'SMTP smarthost for email receiver (e.g., smtp.example.com:587)'
+        'zh': '寄 email 用的 SMTP 伺服器，例如 smtp.example.com:587',
+        'en': 'SMTP server for email, e.g. smtp.example.com:587',
     },
     'routing_group_by': {
-        'zh': '逗號分隔的分組標籤 (例如 alertname,severity)',
-        'en': 'Comma-separated group_by labels (e.g., alertname,severity)'
+        'zh': '依哪些 label 合併通知，以逗號分隔',
+        'en': 'Labels to group notifications by, comma-separated',
     },
     'routing_group_wait': {
-        'zh': '分組等待持續時間 (例如 30s，範圍: 5s-5m)',
-        'en': 'Group wait duration (e.g., 30s, range: 5s-5m)'
+        'zh': '第一次通知前等多久，5s 到 5m',
+        'en': 'How long to wait before the first notification, 5s to 5m',
     },
     'routing_group_interval': {
-        'zh': '分組間隔持續時間 (例如 5m，範圍: 5s-5m)',
-        'en': 'Group interval duration (e.g., 5m, range: 5s-5m)'
+        'zh': '同一組有新告警時，隔多久再通知，5s 到 5m',
+        'en': 'How long before notifying about new alerts in a group, 5s to 5m',
     },
     'routing_repeat_interval': {
-        'zh': '重複間隔持續時間 (例如 4h，範圍: 1m-72h)',
-        'en': 'Repeat interval duration (e.g., 4h, range: 1m-72h)'
+        'zh': '告警沒解除時，隔多久重複通知，1m 到 72h',
+        'en': 'How often to repeat while an alert is still firing, 1m to 72h',
     },
     'profile': {
-        'zh': '租戶設定檔名稱 (例如 standard-mariadb-prod)。設定時，租戶 YAML 將參考此設定檔，並僅包含明確覆寫',
-        'en': 'Tenant profile name (e.g., standard-mariadb-prod). When set, tenant YAML will reference the named profile and only contain explicit overrides.'
+        'zh': '引用這個設定檔範本（profile），另外指定的選項會蓋過它',
+        'en': 'Reference this profile; options you also give override it',
     },
     'routing_profile': {
-        'zh': '路由設定檔名稱 (ADR-104)，例如 team-sre-apac。設定時，租戶 YAML 將包含 _routing_profile 引用',
-        'en': 'Routing profile name (ADR-104), e.g., team-sre-apac. When set, tenant YAML will include _routing_profile reference'
+        'zh': '引用這個路由設定範本',
+        'en': 'Reference this routing profile',
     },
     'topology': {
-        'zh': '租戶映射拓撲 (ADR-402): 1:1 (預設), N:1 (需要 --namespaces)',
-        'en': 'Tenant mapping topology (ADR-402): 1:1 (default), N:1 (requires --namespaces)'
+        'zh': '一個租戶對應一個 namespace（1:1）還是多個（N:1，要搭配 --namespaces）（預設：1:1）',
+        'en': 'One namespace per tenant (1:1) or several (N:1, with --namespaces) (default: 1:1)',
     },
     'from_onboard': {
-        'zh': 'onboard-hints.json 的路徑 (自動從上船結果生成)',
-        'en': 'Path to onboard-hints.json (auto-scaffold from onboard results)'
+        'zh': '讀 onboard 產生的 onboard-hints.json，一次產生所有租戶',
+        'en': 'Read the onboard-hints.json that onboard writes and generate every tenant at once',
     },
     'epilog': {
         'zh': '''範例:
@@ -469,7 +469,7 @@ if _unknown_extras:  # an extras entry for a pack the registry does not have
 
 # 飽和類指標（metric_class == "saturation"）的 _critical 教育註解——純顯示、
 # 不擋不驗。判準：有界資源用量 / backlog（容量行動）＋存在配對症狀指標。
-# 詳見 docs/alerting-design-fundamentals.md〈告警該響之前〉。
+# 詳見 docs/alerting-design-fundamentals.md〈告警設計入門〉。
 SATURATION_CRITICAL_COMMENT = "# 飽和類指標的 critical 層：飽和=容量訊號，建議先確認配對症狀告警（如慢查詢），或 warning＋容量規劃"
 
 _SATURATION_CRITICAL_RE = re.compile(r"([A-Za-z0-9_]+)_critical")
@@ -829,7 +829,7 @@ def generate_report(tenant_name: str, selected_dbs: list[str], output_dir: str, 
             "",
             "## 飽和類指標的 critical 層（教育提示）",
             "  飽和=容量訊號，建議先確認配對症狀告警（如慢查詢），或 warning＋容量規劃。",
-            f"  詳見〈告警該響之前〉：{DOCS_SITE_BASE}"
+            f"  詳見〈告警設計入門〉：{DOCS_SITE_BASE}"
             "alerting-design-fundamentals/",
             "  本租戶可用的飽和類 _critical 鍵：",
         ])
@@ -1414,31 +1414,33 @@ def main() -> None:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=_h('epilog'),
     )
-    parser.add_argument("--tenant", help=_h('tenant'))
-    parser.add_argument("--db", help=_h('db'))
+    parser.add_argument("--tenant", metavar="ID", help=_h('tenant'))
+    parser.add_argument("--db", metavar="LIST", help=_h('db'))
     parser.add_argument("-o", "--output-dir", default="scaffold_output", type=output_dir_type(),
+                        metavar="DIR",
                         help=_h('output_dir'))
     parser.add_argument("--catalog", action="store_true", help=_h('catalog'))
     parser.add_argument("--non-interactive", action="store_true", help=_h('non_interactive'))
-    parser.add_argument("--namespaces", help=_h('namespaces'))
-    parser.add_argument("--routing-profile", help=_h('routing_profile'))
+    parser.add_argument("--namespaces", metavar="LIST", help=_h('namespaces'))
+    parser.add_argument("--routing-profile", metavar="NAME", help=_h('routing_profile'))
     parser.add_argument("--topology", choices=["1:1", "N:1"], default="1:1",
                         help=_h('topology'))
     parser.add_argument("--silent-mode", choices=list(SILENT_MODE_CHOICES),
                         help=_h('silent_mode'))
     parser.add_argument("--severity-dedup", choices=["enable", "disable"], default="enable",
                         help=_h('severity_dedup'))
-    parser.add_argument("--routing-receiver", help=_h('routing_receiver'))
+    parser.add_argument("--routing-receiver", metavar="ADDR", help=_h('routing_receiver'))
     parser.add_argument("--routing-receiver-type", default="webhook",
                         choices=["webhook", "email", "slack", "teams", "rocketchat", "pagerduty"],
                         help=_h('routing_receiver_type'))
-    parser.add_argument("--routing-smarthost", help=_h('routing_smarthost'))
-    parser.add_argument("--routing-group-by", help=_h('routing_group_by'))
-    parser.add_argument("--routing-group-wait", help=_h('routing_group_wait'))
-    parser.add_argument("--routing-group-interval", help=_h('routing_group_interval'))
-    parser.add_argument("--routing-repeat-interval", help=_h('routing_repeat_interval'))
-    parser.add_argument("--profile", help=_h('profile'))
+    parser.add_argument("--routing-smarthost", metavar="HOST:PORT", help=_h('routing_smarthost'))
+    parser.add_argument("--routing-group-by", metavar="LIST", help=_h('routing_group_by'))
+    parser.add_argument("--routing-group-wait", metavar="DURATION", help=_h('routing_group_wait'))
+    parser.add_argument("--routing-group-interval", metavar="DURATION", help=_h('routing_group_interval'))
+    parser.add_argument("--routing-repeat-interval", metavar="DURATION", help=_h('routing_repeat_interval'))
+    parser.add_argument("--profile", metavar="NAME", help=_h('profile'))
     _lib_input.add_input(parser, "--from-onboard", decode=ONBOARD_HINTS_DOCUMENT,
+                         metavar="FILE",
                          help=_h('from_onboard'))
 
     args = parser.parse_args()

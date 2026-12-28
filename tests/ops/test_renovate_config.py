@@ -1306,7 +1306,9 @@ def test_every_delivered_action_is_renovates_wherever_it_is_written():
             for ref in re.findall(r"uses:[ \t]*([\w.-]+/[\w.-]+@v\d+(?![\w.]))",
                                   f.read_text(encoding="utf-8")):
                 quoted[rel, ref] += 1
-    assert len(quoted) >= 6, f"anti-vacuity: `uses:` lines quoted in the docs: {quoted}"
+    # The scan reads something; how many copies the docs hold is theirs to choose.
+    assert any(rel.startswith("docs/") for rel, _ in quoted), (
+        f"anti-vacuity: `uses:` lines quoted in the docs: {quoted}")
     assert Counter((d["file"], _as_ref(d)) for d in deps
                    if d["file"] not in (INIT_PINS, WIZARD_WORKFLOW)) == quoted
 

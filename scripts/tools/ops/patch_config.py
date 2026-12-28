@@ -64,6 +64,7 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_confedit  # noqa: E402  (ADR-203 §2, #3206: Go writes the file's text)
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_confd import printable_name  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 import _lib_input  # noqa: E402  (--config-dir is a declared conf.d)
 import _lib_parse_cache  # noqa: E402  (ADR-203 §2, #2906: parse-tree's selection)
 import _lib_parse_tree  # noqa: E402
@@ -346,26 +347,29 @@ def print_result(doc):
 def build_parser():
     """The CLI's argument parser."""
     parser = ToolArgumentParser(
-        description="Patch one tenant's threshold in a local conf.d (the tree in "
-                    "a checkout; nothing is sent to a cluster)",
+        description=i18n_text(
+            "改本機 conf.d 裡一個租戶的一個 key，不連叢集",
+            "Change one key of one tenant in a local conf.d; nothing is sent to a cluster"),
         epilog=HELP_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("tenant", help="Tenant name (e.g., db-a)")
-    parser.add_argument("metric_key", help="Metric key to patch")
-    parser.add_argument("value", help="New value, 'default', or 'disable'")
+    parser.add_argument("tenant", help=i18n_text("租戶 ID", "Tenant ID"))
+    parser.add_argument("metric_key", help=i18n_text(
+        "要改的 key，例如 mysql_connection_usage_percent",
+        "The key to change, e.g. mysql_connection_usage_percent"))
+    parser.add_argument("value", help=i18n_text(
+        "新的值；`default` 刪掉租戶自己寫的值，`disable` 停用這個告警",
+        "The new value; `default` removes the tenant's own value, `disable` turns the alert off"))
     _lib_input.add_input(
         parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
-        empty=_lib_input.EMPTY_REFUSED, required=True,
-        help="conf.d root, read and written through da-guard: the tree "
-             "threshold-exporter serves, subdirectories included")
+        empty=_lib_input.EMPTY_REFUSED, required=True, metavar="DIR",
+        help=i18n_text("conf.d 根目錄，含子目錄", "The conf.d root, subdirectories included"))
     parser.add_argument(
         "--diff", action="store_true",
-        help="Preview the change without writing (like terraform plan): the "
-             "file, the value to be written and whether it would be written; "
-             "the value in effect now is not shown (check the exporter)")
-    add_json_arg(parser, "Print the result as one JSON document; all other output goes "
-             "to stderr")
+        help=i18n_text("只預覽會改哪個檔、寫入什麼，不寫檔",
+                       "Only preview which file would change and what would be written"))
+    add_json_arg(parser, i18n_text("stdout 只印一份 JSON，其他訊息走 stderr",
+                                   "Print one JSON document on stdout; everything else goes to stderr"))
     return parser
 
 

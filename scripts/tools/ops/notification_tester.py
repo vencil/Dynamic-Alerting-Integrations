@@ -110,37 +110,38 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 _LANG = detect_cli_lang()
 
 _HELP = {
-    'description': {
-        'zh': '多通道通知連通性測試 — 驗證所有已配置 receiver 的可達性',
-        'en': 'Multi-channel notification connectivity testing',
+    "description": {
+        "zh": "送一則測試通知給 conf.d 裡設定的收件者，確認網址連得到",
+        "en": "Send a test notification to the receivers set in conf.d, to confirm "
+              "that their addresses can be reached",
     },
-    'config_dir': {
-        'zh': '租戶配置目錄路徑（conf.d/）',
-        'en': 'Path to tenant config directory (conf.d/)',
+    "config_dir": {
+        "zh": "conf.d 的根目錄",
+        "en": "The root of conf.d",
     },
-    'tenant': {
-        'zh': '只測試指定租戶（省略則測試全部）',
-        'en': 'Test only this tenant (omit to test all)',
+    "tenant": {
+        "zh": "只測這個租戶；不給就測全部",
+        "en": "Test only this tenant; without it, test all",
     },
-    'dry_run': {
-        'zh': '乾跑模式：依路由產生器的判定檢查 receiver 配置與 URL 格式、port 須在 1–65535，不實際發送（主機名編碼只在送出時檢查）',
-        'en': 'Dry-run: check receiver config and URL format by the route generator\'s verdict and the port range 1-65535, do not send (hostname encoding is checked only when a request is sent)',
+    "dry_run": {
+        "zh": "不送出，只檢查收件者的設定",
+        "en": "Send nothing; only check the receivers' settings",
     },
-    'json_flag': {
-        'zh': 'JSON 格式輸出',
-        'en': 'Output as JSON',
+    "json_flag": {
+        "zh": "輸出 JSON",
+        "en": "Print JSON",
     },
-    'ci': {
-        'zh': 'CI 模式：任一 receiver 失敗則 exit 1',
-        'en': 'CI mode: exit 1 if any receiver fails',
+    "ci": {
+        "zh": "有收件者失敗時，結束碼是 1",
+        "en": "Exit 1 when a receiver failed",
     },
-    'timeout': {
-        'zh': '每個 receiver 的逾時秒數，連線與等待回應都適用（> 0，可帶小數；預設 10）',
-        'en': 'Timeout per receiver in seconds, for connecting and for the response (> 0, fractions allowed; default: 10)',
+    "timeout": {
+        "zh": "每個收件者最多等幾秒，必須大於 0（預設：10）",
+        "en": "Seconds to wait for each receiver; must be above 0 (default: 10)",
     },
-    'rate_limit': {
-        'zh': '每次測試之間的等待秒數（≥ 0，0 = 不等待，可帶小數；預設 0.5）',
-        'en': 'Seconds to wait between each test (>= 0, 0 = no wait, fractions allowed; default: 0.5)',
+    "rate_limit": {
+        "zh": "每次測試之間等幾秒（預設：0.5）",
+        "en": "Seconds to wait between tests (default: 0.5)",
     },
 }
 
@@ -1116,12 +1117,12 @@ def main() -> None:
     _lib_input.add_input(
         parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
         empty=_lib_input.EMPTY_ALLOWED, required=True,
-        help=lookup(_HELP, 'config_dir', _LANG),
+        metavar="DIR", help=lookup(_HELP, 'config_dir', _LANG),
     )
     parser.add_argument(
         "--tenant",
         default=None,
-        help=lookup(_HELP, 'tenant', _LANG),
+        metavar="TENANT", help=lookup(_HELP, 'tenant', _LANG),
     )
     parser.add_argument(
         "--dry-run",
@@ -1138,13 +1139,13 @@ def main() -> None:
         "--timeout",
         type=positive_seconds,
         default=10,
-        help=lookup(_HELP, 'timeout', _LANG),
+        metavar="SEC", help=lookup(_HELP, 'timeout', _LANG),
     )
     parser.add_argument(
         "--rate-limit",
         type=non_negative_seconds,
         default=0.5,
-        help=lookup(_HELP, 'rate_limit', _LANG),
+        metavar="SEC", help=lookup(_HELP, 'rate_limit', _LANG),
     )
     import generate_alertmanager_routes as gar  # the one --policy resolver (#3142)
     gar.add_policy_argument(parser, lang=_LANG)

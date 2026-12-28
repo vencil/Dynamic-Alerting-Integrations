@@ -100,42 +100,36 @@ _LANG = detect_cli_lang()
 
 _HELP = {
     'description': {
-        'zh': '閾值推薦引擎 — 基於歷史 P50/P95/P99 數據推薦最佳閾值',
-        'en': 'Threshold Recommendation Engine — recommend optimal thresholds from historical P50/P95/P99 data',
+        'zh': '依 Prometheus 的歷史資料，為每個租戶自己寫的閾值提出建議值',
+        'en': 'Suggest a value for each threshold a tenant sets itself, from Prometheus history',
     },
     'config_dir': {
-        'zh': '租戶配置目錄路徑（conf.d/）',
-        'en': 'Path to tenant config directory (conf.d/)',
-    },
-    'prometheus': {
-        'zh': 'Prometheus Query API URL',
-        'en': 'Prometheus Query API URL',
+        'zh': 'conf.d 根目錄。除了 --generate-observed-map 都要給',
+        'en': 'The conf.d root. Needed except with --generate-observed-map',
     },
     'tenant': {
-        'zh': '只分析指定租戶（省略則分析全部）',
-        'en': 'Analyze only this tenant (omit for all)',
+        'zh': '只分析這個租戶（預設：全部）',
+        'en': 'Analyze only this tenant (default: all)',
     },
     'lookback': {
-        'zh': '回溯期間（預設 7d；下界/percentile-lower key 建議 14d——需 ≥5 完整 UTC 日，7d 邊際薄）',
-        'en': 'Lookback period (default: 7d; use 14d for lower-bound/percentile-lower keys — needs ≥5 full UTC days, 7d is marginal)',
+        'zh': '回溯期間。下界 key（告警條件是 `<`）建議用 14d（預設：7d）',
+        'en': 'Lookback period. Use 14d for lower-bound keys (the alert compares with `<`) (default: 7d)',
     },
     'min_samples': {
-        'zh': '最低樣本數門檻：MEDIUM 與 HIGH 都至少要這麼多樣本（預設 100，不得小於 100；'
-              'HIGH 另需 ≥ 1000）',
-        'en': 'Minimum sample count: both MEDIUM and HIGH need at least this many '
-              'samples (default: 100, may not be below 100; HIGH also needs >= 1000)',
+        'zh': '信心等級 MEDIUM 與 HIGH 至少要有的樣本數，不得小於 100（預設：100）',
+        'en': 'Samples needed for MEDIUM or HIGH confidence, not below 100 (default: 100)',
     },
     'dry_run': {
-        'zh': '僅顯示 PromQL 查詢，不實際執行',
-        'en': 'Show PromQL queries without executing',
+        'zh': '只列出要分析的 key，不查 Prometheus；加 --json 可看到查詢語句',
+        'en': 'Only list the keys to analyze, without querying Prometheus; add --json to see the queries',
     },
     'json_flag': {
-        'zh': 'JSON 格式輸出',
-        'en': 'Output as JSON',
+        'zh': '輸出 JSON',
+        'en': 'Print JSON',
     },
     'markdown': {
-        'zh': 'Markdown 格式輸出',
-        'en': 'Output as Markdown',
+        'zh': '輸出 Markdown 表格',
+        'en': 'Print a Markdown table',
     },
 }
 
@@ -2254,39 +2248,40 @@ def main() -> "Report | None":
     # "no .yaml files found in <path>", rc 2, the flag unnamed).
     _lib_input.add_input(
         parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
-        empty=_lib_input.EMPTY_REFUSED, required=False,
+        empty=_lib_input.EMPTY_REFUSED, required=False, metavar="DIR",
         help=lookup(_HELP, 'config_dir', _LANG),
     )
     parser.add_argument(
         "--generate-observed-map",
         action="store_true",
         help=(
-            "重新從 rule-packs/*.yaml 產生 observed-map 草稿（#719）；"
-            "merge 既有 map 保留人工 resolve 的 observed_series（#916）；"
-            "needs_review 項目須人工 resolve" if _LANG == 'zh' else
-            "Regenerate the observed-map draft from rule-packs/*.yaml (#719); "
-            "merges over the existing map to preserve human-resolved observed_series "
-            "(#916); needs_review entries require manual resolution"
+            "平台維護者用：改了 rule pack 之後，重新產生 key 與觀測指標的對照表"
+            if _LANG == 'zh' else
+            "For platform maintainers: after a rule pack change, regenerate the map "
+            "from keys to observed metrics"
         ),
     )
     # W1: canonical env fallback — `os.environ.get(k, default)` returned ""
     # for a present-but-empty $PROMETHEUS_URL; _lib_io.prometheus_url treats
     # "" as unset (#3528: the one env fallback; the dispatcher adds none).
-    add_prometheus_arg(parser, help_text=lookup(_HELP, 'prometheus', _LANG))
+    add_prometheus_arg(parser)
     parser.add_argument(
         "--tenant",
         default=None,
+        metavar="NAME",
         help=lookup(_HELP, 'tenant', _LANG),
     )
     parser.add_argument(
         "--lookback",
         default="7d",
+        metavar="DURATION",
         help=lookup(_HELP, 'lookback', _LANG),
     )
     parser.add_argument(
         "--min-samples",
         type=min_samples_arg,
         default=100,
+        metavar="N",
         help=lookup(_HELP, 'min_samples', _LANG),
     )
     parser.add_argument(
@@ -2305,10 +2300,9 @@ def main() -> "Report | None":
         action="store_true",
         dest="export_patch",
         help=(
-            "輸出可套用的 conf.d override 片段（#720 STAGE-1）；"
-            "只含有實際建議的 key，operator 套用後自開 PR" if _LANG == 'zh' else
-            "Output an applyable conf.d override fragment (#720 STAGE-1); "
-            "only keys with an actionable recommendation, operator applies + opens a PR"
+            "輸出可以併進租戶檔的 YAML 片段，只含值得改的 key"
+            if _LANG == 'zh' else
+            "Print a YAML fragment to merge into the tenant's file, with only the keys worth changing"
         ),
     )
     args = parser.parse_args()

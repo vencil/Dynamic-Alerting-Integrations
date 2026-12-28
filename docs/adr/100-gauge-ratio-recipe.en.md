@@ -111,6 +111,6 @@ The same compiler code builds the base of `forecast`'s ratio mode.
 
 - [ADR-105](105-custom-alert-engine.en.md) — custom alerts, the recipe contract, §10 disk and PVC alerts
 - [ADR-105](105-custom-alert-engine.en.md) §11 — the same kind of decision for another recipe (a new recipe, its declaration, its guardrails)
-- [Custom rule governance §8](../custom-rule-governance.en.md) — instance semantics (`per_instance_any`/`tenant_total`)
+- [Common custom alert patterns](../integration/custom-alert-patterns.en.md#how-several-instances-are-judged) — instance semantics (`per_instance_any`/`tenant_total`)
 - [`rule-packs/recipes/gauge_ratio.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/gauge_ratio.yaml) — the recipe's human-readable contract
 - [#4990](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4990) — feature tracking

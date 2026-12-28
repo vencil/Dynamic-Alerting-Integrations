@@ -48,6 +48,7 @@ from _lib_cluster_identity import (  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, die_caller_error, partial_answer  # noqa: E402
 import _lib_checks  # noqa: E402  (the checklist's exit rule and rendering)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_i18n import i18n_text  # noqa: E402
 # #4434: the one judgement of `tenant` among the external labels.
 import _lib_metric_sources  # noqa: E402
 # Which series the edge's recording rules need from central: the split tool's
@@ -568,23 +569,29 @@ def format_output(section, checks):
 def main():
     """CLI entry point: Multi-cluster federation integration verification."""
     parser = ToolArgumentParser(
-        description="Multi-cluster federation integration verification",
+        description=i18n_text(
+            "檢查多叢集的邊緣與中央有沒有接好",
+            "Check that the edges and the central cluster are connected correctly"),
     )
     parser.add_argument(
         "target",
         choices=["edge", "central", "e2e"],
-        help="What to check (edge cluster, central cluster, or end-to-end)",
+        help=i18n_text("要檢查邊緣、中央，還是全部",
+                       "Check an edge, the central cluster, or everything"),
     )
     add_prometheus_arg(parser,
-                       help_text="Prometheus URL (central for e2e, or target for edge/central; "
-                                 "default: $PROMETHEUS_URL, else http://localhost:9090)")
-    parser.add_argument("--edge-urls", type=url_list_type(empty="refuse"),
-                        help="Comma-separated edge Prometheus URLs (for e2e mode)")
+                       help_text=i18n_text(
+                           "要檢查的 Prometheus；e2e 時給中央的位址（預設：$PROMETHEUS_URL，否則 http://localhost:9090）",
+                           "Prometheus to check; for e2e, the central one (default: $PROMETHEUS_URL, else http://localhost:9090)"))
+    parser.add_argument("--edge-urls", type=url_list_type(empty="refuse"), metavar="URLS",
+                        help=i18n_text("每台邊緣 Prometheus 的位址，用逗號分隔；e2e 用",
+                                       "Addresses of the edge Prometheus servers, separated by commas; for e2e"))
     _lib_input.add_input(
         parser, "--edge-rules", select=_lib_consumer_read.RULE_PACKS,
         empty=_lib_input.EMPTY_REFUSED, metavar="DIR",
-        help="For e2e mode: the edge-rules/ directory rule-pack-split wrote; every edge must have "
-             "all its recording rules loaded and evaluating (not the --operator output)")
+        help=i18n_text(
+            "rule-pack-split 寫出的 edge-rules 目錄；給了就確認每台邊緣都載入了裡面的規則，e2e 用",
+            "The edge-rules directory rule-pack-split wrote; with it, every edge must have loaded those rules; for e2e"))
     add_json_arg(parser)
     args = parser.parse_args()
     if args.edge_rules is not None and args.target != "e2e":

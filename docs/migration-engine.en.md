@@ -52,7 +52,7 @@ If any rule is refused, it lists every reason, exits 2 and **writes no file at a
 | The query itself uses `da_migrated` | Use another label |
 | A name collides with one the tool writes (a renamed recording rule, the expiry reminder) | Pick another name |
 
-Before writing it also checks its own output with the custom rule [`lint`](custom-rule-governance.en.md); an error there means nothing is written either.
+Before writing it also checks its own output with the custom rule [`lint`](cli-reference.en.md#lint); an error there means nothing is written either.
 
 ## What to look for in the report
 

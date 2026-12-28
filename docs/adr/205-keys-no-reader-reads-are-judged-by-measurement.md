@@ -120,7 +120,7 @@ Python 與 Go 的常數、兩份 JSON schema 的 `_` 鍵都由它產生，CI 重
 - 只因 `disable` 沒關到東西而未讀：warning（`disable_noop`）。它不會讓錯的值生效，也可能是刻意的保險寫法。
 - `_state_<filter>` 指向平台沒宣告的 filter：notice（§7）。
 
-原因碼指出缺陷：`no_row`（沒有列，多半是拼錯）、`unregistered`、`retired`（附替代做法；閾值登錄表 `retired_keys:` 列的閾值鍵也是，即使 exporter 仍為它送出值）、`dimension_undeclared`（§11）等。各閘門擋不擋只在判決裡定一次：finding 帶 `blocks`，等級是 error 時為 true。同一個平台檔的錯字只報一次，並列出受影響的租戶。完整欄位、原因碼與結束碼見 [CLI 參考的 guard 一節](../cli-reference.md#guard)。
+原因碼指出缺陷：`no_row`（沒有列，多半是拼錯）、`unregistered`、`retired`（附替代做法；閾值登錄表 `retired_keys:` 列的閾值鍵也是，即使 exporter 仍為它送出值）、`dimension_undeclared`（§11）等。各閘門擋不擋只在判決裡定一次：finding 帶 `blocks`，等級是 error 時為 true。同一個平台檔的錯字只報一次，並列出受影響的租戶。完整欄位與結束碼看 `da-guard key-verdict -h`。
 
 **profile 裡的鍵報在 profile 檔上。** `_` 鍵直接依登錄表的 profile 層判，有沒有租戶綁定都一樣。閾值鍵經綁定它的租戶實測；沒有租戶綁定的 profile 上的閾值鍵**不判**，每個鍵報一筆 `profile_not_judged` notice，把「沒判」與「判了沒事」分開。例：根沒有宣告 `redis_evicted_keys`，profile `gold` 寫了它、租戶 `t1` 綁 `gold`，得到一筆 error，報在 profile 檔並列出 `t1`；沒有租戶綁的 profile `silver` 寫錯字 `redis_evictd`，得到的是 `profile_not_judged`。
 
@@ -136,7 +136,7 @@ Python 與 Go 的常數、兩份 JSON schema 的 `_` 鍵都由它產生，CI 重
 - 寫到 defaults 檔或帶 `profiles:` 的根平台檔時不判，同樣算沒完成：這種檔影響它沒列名的租戶，要由整棵樹的判決看。
 - 預覽（`POST /tenants/{id}/validate`，direct 模式）走同一套判定，但同時只判一筆、不排隊，不把寫入擠出佇列。
 
-回應碼、揭露規則與預覽的行為見 [tenant-api 安全強化](../api/tenant-api-hardening.md) §3.9；容器的欄位、metric 與支援規模見 [generator-service](../cli-reference.md#generator-service)。
+回應碼的意義與處理方式見 [Tenant API：收到錯誤時](../api/tenant-api-hardening.md#收到錯誤時)；容器的狀態、metric 與支援規模見 [generator-service](../cli-reference.md#generator-service)。
 
 鍵名不需要產生器就判得出來，但有些值只有產生器能判（例如 `_routing_profile` 指向的 profile 存不存在）。樹上有這種內容時，單獨執行 da-guard 回結束碼 4（未判定），見 [ADR-203](./203-conf-d-is-parsed-once.md) §9。
 

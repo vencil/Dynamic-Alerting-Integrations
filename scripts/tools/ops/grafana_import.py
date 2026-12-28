@@ -44,6 +44,7 @@ from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 import _lib_checks  # noqa: E402  (the checklist's exit rule and rendering)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402  (#3445: --dashboard is read by the lib)
+from _lib_i18n import i18n_text  # noqa: E402
 
 #: --dashboard: a Grafana dashboard, a JSON object (#3445: a list or a scalar
 #: was "Invalid JSON: 'int' object has no attribute 'get'"; content that
@@ -301,24 +302,34 @@ _IMPORT_SYMBOLS = {"pass": "✓", "fail": "✗", "dry-run": "⊘"}
 def main():
     """CLI entry point: Grafana dashboard import via ConfigMap sidecar."""
     parser = ToolArgumentParser(
-        description="Grafana dashboard import via ConfigMap sidecar",
+        description=i18n_text(
+            "把 Grafana dashboard 的 JSON 檔放進叢集，由 sidecar 自動載入",
+            "Put Grafana dashboard JSON files into the cluster for the sidecar to load"),
     )
-    _lib_input.add_input(parser, "--dashboard", decode=DASHBOARD_DOCUMENT,
-                         help="Path to dashboard JSON file")
+    _lib_input.add_input(parser, "--dashboard", decode=DASHBOARD_DOCUMENT, metavar="FILE",
+                         help=i18n_text("匯入一個 dashboard JSON 檔",
+                                        "Import one dashboard JSON file"))
     # #3693: a declared input — listed by `_lib_input` (once), a directory
     # that cannot be listed or holds no *.json named, rc 2.
     _lib_input.add_input(parser, "--dashboard-dir", select=DASHBOARD_FILES,
-                         empty=_lib_input.EMPTY_REFUSED,
-                         help="Import all *.json files in directory")
-    parser.add_argument("--name",
-                        help="ConfigMap name (auto-generated if omitted)")
-    parser.add_argument("--namespace", default="monitoring",
-                        help="Kubernetes namespace (default: monitoring)")
+                         empty=_lib_input.EMPTY_REFUSED, metavar="DIR",
+                         help=i18n_text("匯入這個目錄裡所有的 .json 檔，不含子目錄",
+                                        "Import every .json file in this directory, "
+                                        "not its subdirectories"))
+    parser.add_argument("--name", metavar="NAME",
+                        help=i18n_text("ConfigMap 名稱，只用於 --dashboard。不給就從檔名產生",
+                                       "ConfigMap name, for --dashboard only. Made from the "
+                                       "file name when omitted"))
+    parser.add_argument("--namespace", default="monitoring", metavar="NS",
+                        help=i18n_text("Grafana 所在的 namespace（預設：monitoring）",
+                                       "The namespace Grafana runs in (default: monitoring)"))
     parser.add_argument("--dry-run", action="store_true",
-                        help="Preview kubectl commands without executing")
+                        help=i18n_text("只印出會執行的 kubectl 指令",
+                                       "Print the kubectl commands without running them"))
     parser.add_argument("--verify", action="store_true",
-                        help="Verify existing dashboard ConfigMaps")
-    add_json_arg(parser, "Output as JSON")
+                        help=i18n_text("檢查叢集裡已有的 dashboard",
+                                       "Check the dashboards already in the cluster"))
+    add_json_arg(parser, i18n_text("輸出 JSON", "Print JSON"))
     args = parser.parse_args()
 
     if args.verify:

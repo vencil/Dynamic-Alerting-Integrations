@@ -775,42 +775,45 @@ def build_parser(lang: str = "en") -> argparse.ArgumentParser:
     """建構 CLI 解析器。"""
     if lang == "zh":
         parser = ToolArgumentParser(
-            description="Policy-as-Code 評估引擎 — 對 tenant 配置執行宣告式策略檢查。",
+            description="用你寫的規則檢查租戶設定，例如「閾值不得高於 90」",
         )
         # #3751: a conf.d with no config file is a run with no rule and no
         # tenant (rc 0), as before; the path and a root da-guard cannot
         # list are refused naming the flag.
         _lib_input.add_input(
             parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
-            empty=_lib_input.EMPTY_ALLOWED, required=True,
-            help="conf.d/ 目錄路徑（含 tenant YAML）",
+            empty=_lib_input.EMPTY_ALLOWED, required=True, metavar="DIR",
+            help="conf.d 根目錄",
         )
         _lib_input.add_input(  # #3797: a declared document, read once
             parser, "--policy", decode=POLICY_FILE_DOCUMENT, remedy=POLICY_FILE_REMEDY,
-            help="獨立策略檔案路徑（頂層 policies: key）",
+            metavar="FILE",
+            help="另外再套用這個檔的規則，寫在頂層的 policies 之下（預設：只用 _defaults.yaml 的 _policies）",
         )
-        add_json_arg(parser, "輸出 JSON 格式", dest="json_output")
+        add_json_arg(parser, "輸出 JSON", dest="json_output")
         parser.add_argument(
             "--ci", action="store_true",
-            help="CI 模式：有 error 級違規時 exit 1",
+            help="有 error 級違規時，結束碼是 1",
         )
     else:
         parser = ToolArgumentParser(
-            description="Policy-as-Code evaluation engine — declarative policy checks for tenant configs.",
+            description="Check the tenants' settings against rules you write, such as \"no threshold above 90\"",
         )
         _lib_input.add_input(  # #3751: as the zh parser above
             parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
-            empty=_lib_input.EMPTY_ALLOWED, required=True,
-            help="Path to conf.d/ directory containing tenant YAML files",
+            empty=_lib_input.EMPTY_ALLOWED, required=True, metavar="DIR",
+            help="The conf.d root",
         )
         _lib_input.add_input(  # #3797: as the zh parser above
             parser, "--policy", decode=POLICY_FILE_DOCUMENT, remedy=POLICY_FILE_REMEDY,
-            help="Path to standalone policy file (top-level policies: key)",
+            metavar="FILE",
+            help="Also apply the rules of this file, written under a top-level policies "
+                 "(default: only _policies in _defaults.yaml)",
         )
-        add_json_arg(parser, "Output in JSON format", dest="json_output")
+        add_json_arg(parser, "Print JSON", dest="json_output")
         parser.add_argument(
             "--ci", action="store_true",
-            help="CI mode: exit 1 if any error-level violations found",
+            help="Exit 1 on an error-level violation",
         )
 
     return parser

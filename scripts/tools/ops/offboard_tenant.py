@@ -63,6 +63,7 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_VIOLATION  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_i18n import i18n_text  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
 from _lib_io import exit_on_yaml_file_error  # noqa: E402  (#1654 unreadable YAML → rc 2, named)
 import _lib_parse_cache  # noqa: E402  (ADR-203 §2, #2906: parse-tree's selection and content)
@@ -558,9 +559,12 @@ def main():
     """CLI entry point: 安全的 Tenant 下架工具。."""
     try_utf8_stdout()
     parser = ToolArgumentParser(
-        description="安全的 Tenant 下架工具 — Pre-check + 安全移除"
+        description=i18n_text(
+            "下架一個租戶：檢查有沒有其他引用，再從 conf.d 刪除它的檔案",
+            "Remove a tenant: check for other references, then delete its files from conf.d")
     )
-    parser.add_argument("tenant", help="要下架的 tenant 名稱 (例如 db-a)")
+    parser.add_argument("tenant", help=i18n_text("要下架的租戶 ID",
+                                       "ID of the tenant to remove"))
     # #3902: a declared input, judged once (`declared_trees`, below). A conf.d
     # with no config file is a pre-check that finds no such tenant (rc 1, as
     # before); the path, the default not there and a root da-guard cannot
@@ -569,15 +573,20 @@ def main():
                          empty=_lib_input.EMPTY_ALLOWED,
                          default="components/threshold-exporter/config/conf.d",
                          absent_default=_lib_input.ABSENT_REFUSED,
-                         help="conf.d 目錄路徑")
+                         metavar="DIR",
+                         help=i18n_text("conf.d 的根目錄；預設是本 repo 的範例，請自己指定（預設：components/threshold-exporter/config/conf.d）",
+                                       "The root of conf.d; the default is this repo's sample, so give your own (default: components/threshold-exporter/config/conf.d)"))
     parser.add_argument("--execute", action="store_true",
-                        help="實際執行下架 (預設只做 Pre-check)")
+                        help=i18n_text("實際刪除；不加就只檢查",
+                                       "Delete for real; without it, only check"))
     add_state_argument(parser,  # #3797: a declared document (`-`: stdin)
-                       help="`tenant-api state show` 印出的 JSON（- 為標準輸入）："
-                             "`kubectl exec deploy/tenant-api -c tenant-api -- tenant-api state show > state.json`")
+                       help=i18n_text(
+                           "`tenant-api state show` 印出的 JSON 檔；寫 `-` 是從標準輸入讀",
+                           "JSON file printed by `tenant-api state show`; `-` reads stdin"))
     parser.add_argument("--skip-state-check", action="store_true",
-                        help="state store 引用無法判定時仍允許 --execute：沒給 --state，"
-                             "或用到的紀錄（groups、views、該租戶的 subset）tenant-api 無法使用")
+                        help=i18n_text(
+                            "沒辦法確認 tenant-api 裡的引用時，仍然刪除",
+                            "Delete even when references in tenant-api cannot be checked"))
 
     args = parser.parse_args()
     # ADR-202: the id names a conf.d key and a file — refuse what the

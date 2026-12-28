@@ -18,8 +18,8 @@
 //	2  caller error (bad flags, missing/invalid path, IO failure), or a
 //	   conf.d path that is not valid UTF-8 — refused by every subcommand
 //	   that walks conf.d, through one check (utf8_names.go)
-//	3  config files the exporter drops (the one definition
-//	   of which files: docs/cli-reference.md §guard): the files
+//	3  config files the exporter drops (this is the one definition
+//	   of which files, pinned by parse_failed_contract_test.go): the files
 //	   ScopeEffective reports in ParseFailed — the exporter's own load's
 //	   parse-failure list, kept when the file bears on --scope — or a
 //	   config.DecodeError met while resolving — plus the paths the walk

@@ -49,6 +49,7 @@ from _lib_cluster_identity import (  # noqa: E402
 from _lib_exitcodes import partial_answer  # noqa: E402
 import _lib_checks  # noqa: E402  (the checklist's exit rule and rendering)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_i18n import i18n_text  # noqa: E402
 # #1132 structural check is the SINGLE implementation in _grar_validate.py (the
 # generator's fail-closed invariant); reuse it here so the BYO runtime check and
 # the generation-time guard can never disagree on "is this equal-label gated".
@@ -1274,19 +1275,24 @@ def format_output(section, checks, json_output=False):
 def main():
     """CLI entry point: BYO Prometheus & Alertmanager integration verification."""
     parser = ToolArgumentParser(
-        description="BYO Prometheus & Alertmanager integration verification",
+        description=i18n_text(
+            "檢查你自己的 Prometheus 與 Alertmanager 有沒有正確接上平台",
+            "Check that your own Prometheus and Alertmanager are connected to the platform correctly"),
     )
     parser.add_argument(
         "target",
         choices=["prometheus", "alertmanager", "all"],
-        help="What to check",
+        help=i18n_text("要檢查哪一個；all 是兩個都檢查",
+                       "Which one to check; all is both"),
     )
     add_prometheus_arg(parser,
-                       help_text="Prometheus Query API URL "
-                                 "(default: $PROMETHEUS_URL, else http://localhost:9090)")
+                       help_text=i18n_text(
+                           "Prometheus 的位址（預設：$PROMETHEUS_URL，否則 http://localhost:9090）",
+                           "Prometheus address (default: $PROMETHEUS_URL, else http://localhost:9090)"))
     parser.add_argument("--alertmanager", default="http://localhost:9093",
-                        type=url_type(empty="refuse"),  # #3528
-                        help="Alertmanager API URL (default: http://localhost:9093)")
+                        type=url_type(empty="refuse"), metavar="URL",  # #3528
+                        help=i18n_text("Alertmanager 的位址（預設：http://localhost:9093）",
+                                       "Alertmanager address (default: http://localhost:9093)"))
     add_json_arg(parser)
     args = parser.parse_args()
 

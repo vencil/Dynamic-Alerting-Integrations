@@ -109,33 +109,35 @@ _LANG = detect_cli_lang()
 # Bilingual help strings
 _HELP = {
     'description': {
-        'zh': '一站式配置驗證',
-        'en': 'One-stop configuration validation'
+        'zh': '一次檢查整份 conf.d：檔案、欄位、路由，以及每個設定有沒有元件會讀',
+        'en': 'Check a whole conf.d: files, fields, routing, and whether each '
+              'setting is read by a component'
     },
     'config_dir': {
-        'zh': '租戶配置目錄路徑 (conf.d/)',
-        'en': 'Path to tenant config directory (conf.d/)'
+        'zh': 'conf.d 根目錄',
+        'en': 'conf.d root directory'
     },
     'lint_policy': {
-        'zh': '自訂規則 lint 的 policy YAML（交給 lint 的 --policy；只與 --rule-packs 一起讀）',
-        'en': "The custom-rule lint policy YAML (handed to lint's --policy; read only "
-              "with --rule-packs)"
+        'zh': '自訂規則的政策檔，與 --rule-packs 一起用（預設：內建政策）',
+        'en': 'Policy file for custom rules, used with --rule-packs '
+              '(default: the built-in policy)'
     },
     'rule_packs': {
-        'zh': '用於自訂規則 lint 的 rule-packs/ 目錄路徑',
-        'en': 'Path to rule-packs/ directory for custom rule lint'
+        'zh': '同時檢查這個目錄裡的 Rule Pack',
+        'en': 'Also check the Rule Packs in this directory'
     },
     'json': {
-        'zh': '將結果輸出為 JSON (供 CI 使用)',
-        'en': 'Output results as JSON (for CI consumption)'
+        'zh': '輸出 JSON',
+        'en': 'Print JSON'
     },
     'policy_dsl': {
-        'zh': '獨立 Policy-as-Code DSL 檔案路徑（頂層 policies: key）',
-        'en': 'Path to standalone Policy-as-Code DSL file (top-level policies: key)'
+        'zh': '另外再套用這個檔的規則，寫在頂層的 policies 之下（預設：只用 _defaults.yaml 的 _policies）',
+        'en': 'Also apply the rules of this file, written under a top-level policies '
+              '(default: only _policies in _defaults.yaml)'
     },
     'strict': {
-        'zh': 'routes 列改以 generate-routes --validate --strict 判定（domain policy（ADR-104）等違規由 WARN 升級為 FAIL）',
-        'en': 'Judge the routes row as generate-routes --validate --strict (domain-policy (ADR-104) and the other --strict violations go from WARN to FAIL)'
+        'zh': '路由檢查加上 --strict，部分警告會變成不通過，見 generate-routes',
+        'en': 'Check routing with --strict, where some warnings become failures; see generate-routes'
     }
 }
 
@@ -3057,7 +3059,7 @@ POLICY_DSL_NESTED_NO_ROOT_HINT = (
 #: Where `FLAT_READER_HINT` points. A row carrying that hint gets THIS link
 #: instead of its check's `CHECKS` page: the advice and the page it
 #: sends the reader to have to be about the same thing.
-FLAT_READER_DOCS = "docs/cli-reference.md#hierarchical-confd"
+FLAT_READER_DOCS = "docs/cli-reference.md#validate-config"
 
 
 def _flag_flat_reads(row: dict[str, object], flat_reads: list[FlatRead],
@@ -3382,20 +3384,21 @@ def _main() -> "Report | None":
     # once by `_lib_parse_cache.declared_trees` below, before any row runs.
     _lib_input.add_input(parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
                          empty=_lib_input.EMPTY_REFUSED, required=True,
-                         help=_h('config_dir'))
+                         metavar="DIR", help=_h('config_dir'))
     # #3797: the deployment policy is the generator's declared document
     # (`add_policy_argument`), judged and read once below, before any row
     # runs; the lint policy is lint's own input (`--lint-policy`, handed to it
     # as `--policy`, never read here).
     import generate_alertmanager_routes as gen  # noqa: PLC0415
     gen.add_policy_argument(parser, lang=_LANG)
-    parser.add_argument("--lint-policy", metavar="PATH", help=_h('lint_policy'))
-    parser.add_argument("--rule-packs",
+    parser.add_argument("--lint-policy", metavar="FILE", help=_h('lint_policy'))
+    parser.add_argument("--rule-packs", metavar="DIR",
                         help=_h('rule_packs'))
     add_json_arg(parser, _h('json'))
     # #3797: a declared document, judged and read once below.
     _lib_input.add_input(parser, "--policy-dsl", decode=pe_policy_file_document(),
-                         remedy=_POLICY_DSL_INPUT_HINT, help=_h('policy_dsl'))
+                         remedy=_POLICY_DSL_INPUT_HINT, metavar="FILE",
+                         help=_h('policy_dsl'))
     parser.add_argument("--strict", action="store_true",
                         help=_h('strict'))
     args = parser.parse_args()

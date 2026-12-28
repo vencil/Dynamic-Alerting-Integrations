@@ -112,14 +112,20 @@ class TestUnknownHeaderFailsLoud:
             "table from the scan with nothing going red anywhere.")
         assert "旗標" in hard[0]
 
-    def test_the_known_headers_are_not_all_the_same_column(self):
-        """The pin exists because the columns are not in a fixed order."""
-        cols = set(mod._HEADER_DEFAULT_COL.values())
-        assert cols == {1, 2}, (
-            "if every mapped header put the default in the same column the "
-            "header pin would be redundant; it is not — `| Flag | 預設 | 說明 |` "
-            "puts it in the middle. Positional parsing reads the description "
-            "as the default there.")
+    def test_the_default_is_read_from_the_mapped_column(self, tmp_path, monkeypatch):
+        """A header with the default in the middle is read from that column.
+
+        The docs' own tables all put it last, so the mapping is exercised here
+        with a shape of its own.
+        """
+        monkeypatch.setitem(mod._HEADER_DEFAULT_COL, ("Flag", "預設", "說明"), 1)
+        p = tmp_path / "fake.md"
+        p.write_text("#### widget\n\n| Flag | 預設 | 說明 |\n"
+                     "|------|------|------|\n"
+                     "| `--rounds <N>` | `7` | `10` |\n", encoding="utf-8")
+        findings, stats, _notes, _bh = mod.scan((p,), _FAKE_DEFAULTS)
+        assert stats["scored"] == 1
+        assert [f.documented for f in findings] == ["`7`"]
 
 
 class TestRealRepo:
@@ -159,29 +165,15 @@ class TestRealRepo:
         stayed above any floor. A total cannot see one shape going blind; the
         set can.
 
-        ⚠️ One mapped shape appears in the docs and legitimately scores zero,
-        so it is NOT in this set and a column-index error in it would go
-        unnoticed here (disclosed rather than papered over):
-          ('Flag','預設','說明')   — `guard` tables; flags owned by the Go binary
-        ('Flag','Default','Purpose') was the second until its only tables
-        went with a retired Go-wrapper subcommand (#4228), and its mapping
-        with them. ('參數','說明','預設') — `init` — used to be another: its listed flags
-        all had a None default until #3110 added `--namespace` and
-        `--config-source` to that table.
+        The ``參數｜說明｜預設值`` shape (``Parameter｜Description｜Default``) scores
+        zero: it now heads only positional arguments, whose defaults this check
+        does not compare. Every option table is ``選項｜說明｜預設值``.
         """
         _f, _st, _n, by_header = mod.scan()
         productive = {k for k, v in by_header.items() if v > 0}
         assert productive == {
             ("選項", "說明", "預設值"),
             ("Option", "Description", "Default"),
-            ("參數", "說明", "預設值"),
-            ("Parameter", "Description", "Default"),
-            ("Flag", "Default", "說明"),
-            ("Flag", "Default", "Description"),
-            ("參數", "用途", "預設"),
-            ("參數", "說明", "預設"),
-            ("Argument", "Description", "Default"),
-            ("Parameter", "Purpose", "Default"),
         }, (
             f"the set of header shapes yielding comparisons changed: "
             f"{sorted(productive)}. A shape dropping out means its rows are "
@@ -450,8 +442,8 @@ class TestSubParserDefaults:
 
     def test_a_wrong_sub_command_default_in_the_real_doc_is_reported(
             self, tmp_path, real_defaults):
-        old = "| `-m, --message <TEXT>` | `snapshot`：快照訊息 | （空） |"
-        new = "| `-m, --message <TEXT>` | `snapshot`：快照訊息 | `hello` |"
+        old = "| `-m, --message <TEXT>` | 這次快照的說明 | — |"
+        new = "| `-m, --message <TEXT>` | 這次快照的說明 | `hello` |"
         findings, _stats, _n, _b = mod.scan(
             (_mutated_reference(tmp_path, old, new),), real_defaults)
         assert [(f.command, f.flag) for f in findings] == [("config-history", "-m")], (
@@ -460,7 +452,7 @@ class TestSubParserDefaults:
 
     def test_the_unmutated_copy_is_clean(self, tmp_path, real_defaults):
         """Control for the test above: the copy itself is not what goes red."""
-        anchor = "| `-m, --message <TEXT>` | `snapshot`：快照訊息 | （空） |"
+        anchor = "| `-m, --message <TEXT>` | 這次快照的說明 | — |"
         findings, _s, _n, _b = mod.scan(
             (_mutated_reference(tmp_path, anchor, anchor),), real_defaults)
         assert findings == []

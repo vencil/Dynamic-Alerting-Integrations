@@ -20,7 +20,7 @@ Section numbers are those of ADR-203: where a code comment says "ADR-203 §4", t
 
 ## 2. The parse-result JSON
 
-`da-guard parse-tree` can read a whole tree, judge a file not yet on disk, list files without reading their content, or classify by name only (a ConfigMap's keys, for example); all four modes print the same kind of document. The commands and every field are in [the guard section of the CLI reference](../cli-reference.en.md#guard).
+`da-guard parse-tree` can read a whole tree, judge a file not yet on disk, list files without reading their content, or classify by name only (a ConfigMap's keys, for example); all four modes print the same kind of document. Run `da-guard parse-tree -h` for the usage and every field.
 
 `schema` is `"da-guard.parse-tree/v2"`; a reader that meets any other value treats the whole document as unusable. A new field does not change `schema`; only a change to a shape readers rely on does. There is one entry per path, and readers mainly look at three fields:
 
@@ -191,7 +191,7 @@ Before upgrading, do two things on your own tree with the new tools; how is in [
 
 - When the tree holds what only the generator judges (routing, policy, or `_` keys only the generator reads, judged as in [ADR-205](../adr/205-keys-no-reader-reads-are-judged-by-measurement.en.md)), the report says "not judged" and exits 4, so "not judged" and "judged, no problem" can be told apart; a tree without such content exits 0.
 - When several exit codes apply, the order is 3 > 1 > 4 (3: a file cannot be read; 1: an error-level finding).
-- The one definition of what exit 3 covers is [the guard section of the CLI reference](../cli-reference.en.md#guard), including every file `parse-tree` judges unreadable. Exit 4's evidence also lists paths this run cannot name while the generator would refuse the whole tree over them (`unreadable_outside_run`): unreadable files outside `--scope`, a directory named like a config file, and so on.
+- Exit 3 means there are files the exporter skips whole, including every file `parse-tree` judges unreadable; a `--config-dir` that cannot be listed is exit 3 too, with `.` in `unreadable`. The one definition is the comment at the top of [`main.go`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/app/cmd/da-guard/main.go), pinned by a contract test. Exit 4's evidence also lists paths this run cannot name while the generator would refuse the whole tree over them (`unreadable_outside_run`): unreadable files outside `--scope`, a directory named like a config file, and so on.
 - `--required-fields _routing.*` is an error with exit 2, never a silent no-op.
 
 ## 12. YAML outside conf.d

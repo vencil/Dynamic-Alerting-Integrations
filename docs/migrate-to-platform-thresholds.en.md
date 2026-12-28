@@ -22,7 +22,7 @@ The example tenant is `shop-cache`, which uses Redis.
 | 2. Side by side | Both old and new alerts | Both old and new alerts |
 | 3. After the switch | Nothing for this tenant | Only the new alerts |
 
-⚠️ While both run, the same problem notifies twice. If your alerts trigger automated actions, deal with that first; see [alerting best practices](alerting-best-practices.en.md).
+⚠️ While both run, the same problem notifies twice. If your alerts trigger automated actions, deal with that first; see [Connecting alerts to automated actions](alerting-best-practices.en.md).
 
 ## 1. Connect to the platform
 

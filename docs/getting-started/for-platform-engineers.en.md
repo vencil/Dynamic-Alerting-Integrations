@@ -75,7 +75,7 @@ Turn on its Ingress to use it from a browser; the UI is already in the same pod.
 | Which notification domains are allowed | Put the policy file in a ConfigMap you manage and name it in `generator.policy.existingConfigMap` |
 | Backup and restore | [OPERATIONS](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/OPERATIONS.md#state-store-的備份與還原). ⛔ Never restore a backup with `kubectl apply` |
 
-⚠️ The Git repository holding conf.d cannot use filters such as git-lfs or git-crypt; tenant-api refuses to start ([why](../api/tenant-api-hardening.en.md)).
+⚠️ The Git repository holding conf.d cannot use filters such as git-lfs or git-crypt; tenant-api refuses to start ([why](../api/tenant-api-hardening.en.md#a-driver-in-the-git-configuration-git_driver_configured)).
 
 If you only need the offline tools, without login, install `helm install da-portal oci://ghcr.io/vencil/charts/da-portal --version 0.0.0-dev -n monitoring` instead.
 

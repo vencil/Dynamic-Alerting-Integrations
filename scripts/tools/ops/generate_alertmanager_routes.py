@@ -72,6 +72,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, die_caller_error,
     effective_crash_exit_code, json_file_text)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_i18n import detect_cli_lang, i18n_text  # noqa: E402
 import _lib_input  # noqa: E402  (#3751: --config-dir is a declared input)
 from _lib_prompt import prompt_line  # noqa: E402  (#3822: the one stdin read)
 
@@ -1094,7 +1095,10 @@ def _flags_this_mode_never_reads(args: argparse.Namespace) -> list[tuple[str, st
 def _build_parser() -> argparse.ArgumentParser:
     """The CLI parser, separately so tests can enumerate its dests (#1650)."""
     parser = ToolArgumentParser(
-        description="Generate Alertmanager route + receiver config from tenant YAML",
+        description=i18n_text(
+            "把 conf.d 的租戶通知設定與你的 Alertmanager 設定合併，產生 alertmanager.yml",
+            "Merge the tenants' notification settings in a conf.d with your Alertmanager "
+            "config into an alertmanager.yml"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=textwrap.dedent("""
             Exactly one mode is required: --validate, --output-configmap,
@@ -1114,116 +1118,93 @@ def _build_parser() -> argparse.ArgumentParser:
     # list are refused naming the flag.
     _lib_input.add_input(parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
                          empty=_lib_input.EMPTY_ALLOWED, required=True,
-                         help="Directory containing tenant YAML configs (conf.d/)")
-    parser.add_argument("-o", "--output", default=None, type=artifact_file_type(),
-                        help="Output file for --output-configmap / "
-                             "--output-alertmanager, replaced whole (0600); "
-                             "a regular file, not - or a device (default: "
-                             "stdout)")
+                        metavar="DIR", help=i18n_text(
+                            "conf.d 根目錄",
+                            "The conf.d root"))
+    parser.add_argument("-o", "--output", default=None, type=artifact_file_type(), metavar="FILE",
+                        help=i18n_text(
+                            "寫到哪個檔，整份取代。只用在 --output-alertmanager、--output-configmap（預設：stdout）",
+                            "File to write, replaced whole. Only with --output-alertmanager and"
+                            " --output-configmap (default: stdout)"))
     parser.add_argument("--dry-run", action="store_true",
-                        help="Preview output without writing file")
+                        help=i18n_text(
+                            "只印出結果，不寫檔。只用在 --output-alertmanager、--output-configmap",
+                            "Print the result without writing a file. Only with "
+                            "--output-alertmanager and --output-configmap"))
     parser.add_argument("--validate", action="store_true",
-                        help="Validate generated config (exit 0 if valid, 1 if errors)")
+                        help=i18n_text(
+                            "模式：只檢查 conf.d，不產出",
+                            "Mode: only check the conf.d, produce nothing"))
     parser.add_argument("--strict", action="store_true",
-                        help="Escalate to ERROR and fail (exit 1): domain-policy "
-                             "violations (ADR-104), an unquoted routes[].match value "
-                             "or overrides[].alertname / metric_group that YAML "
-                             "reads as a non-string (8, true, ~, 2024-01-02; #2431 — "
-                             "quote it), a group_by entry that is not a non-empty string, "
-                             "repeats a label or mixes '...' with labels (#2503), "
-                             "a tenant _routing that is neither a mapping nor a "
-                             "disabling string, a _routing_defaults that is not "
-                             "a mapping (#2341) "
-                             "and, on the --apply/--output-configmap/"
-                             "--output-alertmanager "
-                             "merge, any inhibit rule with an ungated `equal:` label "
-                             "(#1132), a tenant (no _routing; an explicit "
-                             "`_routing: disable` stays WARN) whose served page-mode "
-                             "custom alerts fall to a custom-alerts-firehose receiver "
-                             "with no integration (#1211), and a watchdog-heartbeat "
-                             "receiver with no integration in your own base "
-                             "(--base-config, or the cluster's on --apply; #1211). "
-                             "Without --strict these "
-                             "surface as WARN (an "
-                             "unquoted override value is rendered via str() "
-                             "instead; a bad group_by entry is dropped). CI runs "
-                             "--strict. NOT included: a credential written out "
-                             "(credential_plaintext / credential_unjudged, #1560) — "
-                             "only --validate (or validate-config) refuses it; the "
-                             "output modes and --apply print it and go on, with "
-                             "--strict too, so gate CI / BYO on --validate.")
+                        help=i18n_text(
+                            "網域政策、會漏送通知等警告也當成錯誤，以 1 結束。CI 請一律加上；不含明文憑證，那只有 --validate 會擋",
+                            "Also fail (exit 1) on warnings such as a domain policy violation "
+                            "or alerts that notify nobody. Always use it in CI; plain-text "
+                            "credentials are refused by --validate only"))
     mode_group = parser.add_mutually_exclusive_group()
     mode_group.add_argument("--apply", action="store_true",
-                            help="Apply: render from the cluster ConfigMap's "
-                                 "source (alertmanager.base.yml; on the first "
-                                 "run its alertmanager.yml), write the output "
-                                 "and the source back + reload")
+                        help=i18n_text(
+                            "模式：直接更新叢集上的 ConfigMap，並重新載入 Alertmanager",
+                            "Mode: update the ConfigMap in the cluster and reload Alertmanager"))
     mode_group.add_argument("--output-configmap", action="store_true",
-                            help="Output the merged Alertmanager config as a "
-                                 "ConfigMap (for GitOps PR flow)")
+                        help=i18n_text(
+                            "模式：產出 Kubernetes ConfigMap",
+                            "Mode: produce a Kubernetes ConfigMap"))
     mode_group.add_argument("--output-alertmanager", action="store_true",
-                            help="Output the merged Alertmanager config as a "
-                                 "plain alertmanager.yml (BYO Alertmanager, or "
-                                 "the Prometheus Operator's configSecret)")
+                        help=i18n_text(
+                            "模式：產出 alertmanager.yml",
+                            "Mode: produce an alertmanager.yml"))
     # #3797: a declared document, read once where the mode reads it.
     _lib_input.add_input(parser, "--base-config", decode=BASE_CONFIG_DOCUMENT,
-                         remedy=BASE_CONFIG_REMEDY, help="Your Alertmanager YAML for --output-configmap / "
-                             "--output-alertmanager — the SOURCE the generated "
-                             "routing is merged into, never an earlier output "
-                             "(default: a built-in placeholder)")
+                         remedy=BASE_CONFIG_REMEDY, metavar="FILE",
+                        help=i18n_text(
+                            "你自己的 Alertmanager 設定，不能是本工具的輸出。只用在 --output-alertmanager、--output-configmap（預設：內建範本）",
+                            "Your own Alertmanager config, never an output of this tool. Only "
+                            "with --output-alertmanager and --output-configmap (default: a "
+                            "built-in template)"))
     # #1650: default=None so "supplied" is decidable; the value is resolved
     # to _DEFAULT_NAMESPACE / _DEFAULT_CONFIGMAP after the mode check below.
-    parser.add_argument("--namespace", default=None,
-                        help=f"K8s namespace for --apply/--output-configmap "
-                             f"(default: {_DEFAULT_NAMESPACE})")
-    parser.add_argument("--configmap", default=None,
-                        help=f"ConfigMap name for --apply/--output-configmap "
-                             f"(default: {_DEFAULT_CONFIGMAP})")
-    add_policy_argument(parser)
+    parser.add_argument("--namespace", default=None, metavar="NAME",
+                        help=i18n_text(
+                            f"ConfigMap 所在的 namespace。只用在 --output-configmap、--apply（預設：{_DEFAULT_NAMESPACE}）",
+                            f"Namespace of the ConfigMap. Only with --output-configmap and --apply "
+                            f"(default: {_DEFAULT_NAMESPACE})"))
+    parser.add_argument("--configmap", default=None, metavar="NAME",
+                        help=i18n_text(
+                            f"ConfigMap 的名稱。只用在 --output-configmap、--apply（預設：{_DEFAULT_CONFIGMAP}）",
+                            f"Name of the ConfigMap. Only with --output-configmap and --apply "
+                            f"(default: {_DEFAULT_CONFIGMAP})"))
+    add_policy_argument(parser, lang=detect_cli_lang())
     parser.add_argument("--secret-mount-root", dest="mount_root", default=DEFAULT_MOUNT_ROOT,
                         metavar="PATH",
-                        help="Where the Alertmanager container mounts the "
-                             "Secrets a receiver's Secret reference names "
-                             "(#1560): a reference renders as "
-                             "<field>_file: <PATH>/<secret>/<key>, the tenant's "
-                             "own Secret being da-<tenant> and a shared one the "
-                             "--policy shared_secrets entry's (default: "
-                             f"{DEFAULT_MOUNT_ROOT}, Prometheus Operator's "
-                             "spec.secrets layout)")
+                        help=i18n_text(
+                            "Alertmanager 容器掛載 Secret 的目錄，收件者的 secretRef 會改寫成這裡的檔案路徑"
+                            f"（預設：{DEFAULT_MOUNT_ROOT}）",
+                            "Directory where the Alertmanager container mounts Secrets; a "
+                            "receiver's secretRef becomes a file path under it "
+                            f"(default: {DEFAULT_MOUNT_ROOT})"))
     parser.add_argument("--secret-mounts-out", dest="mount_list_out", default=None, metavar="PATH",
-                        help="With --output-alertmanager / --output-configmap: "
-                             f"also write, as JSON ({MOUNT_LIST_SCHEMA}), "
-                             "the Secrets the emitted config reads under "
-                             "--secret-mount-root — each Secret name with its "
-                             "keys (names only, never values), the base "
-                             "config's own *_file paths included; paths "
-                             "outside the root are listed as other_files. "
-                             "The list spec.secrets (Prometheus Operator) or "
-                             "your own mounts must match; operator-check "
-                             "--secret-mounts compares it with the "
-                             "Alertmanager CR (#1560)")
+                        help=i18n_text(
+                            "另外列出產物會讀哪些 Secret，寫成 JSON，只有名稱沒有內容。只用在 --output-alertmanager、--output-configmap（預設：不寫）",
+                            "Also list the Secrets the product reads, as JSON with names only. "
+                            "Only with --output-alertmanager and --output-configmap (default: "
+                            "not written)"))
     parser.add_argument("--yes", action="store_true",
-                        help="Skip confirmation prompt for --apply")
+                        help=i18n_text(
+                            "不要求確認。只用在 --apply",
+                            "Skip the confirmation. Only with --apply"))
     # #3703: off by default, and the generator service never passes it.
     parser.add_argument("--show-loader-reason", dest="show_loader_reason",
                         action="store_true",
-                        help="When Alertmanager's config loader refuses the "
-                             "config (--validate, --output-*, --apply, and "
-                             "--base-config / the cluster's config), also "
-                             "print the loader's own reason. Off by default: "
-                             "that reason is Alertmanager's text and can quote "
-                             "conf.d values, so a refusal says only that the "
-                             "loader refused. For debugging locally; never "
-                             "turn it on where the output is relayed (CI logs "
-                             "others read, a service)")
+                        help=i18n_text(
+                            "Alertmanager 的載入器拒收時，印出它的理由。理由可能帶出設定值，只在自己的電腦上除錯時用，不要用在別人看得到的地方，例如 CI",
+                            "When Alertmanager's loader refuses the config, print its reason. "
+                            "The reason can quote config values: only for debugging on your "
+                            "own machine, never where others see the output, such as CI"))
     parser.add_argument("--findings-json", default=None, metavar="PATH",
-                        help="Also write the findings this run prints (its "
-                             "warning-stream and refusal lines, each with "
-                             "kind / severity / blocks / tenant / policy / "
-                             f"file / field) as JSON ({FINDINGS_SCHEMA}) to "
-                             "PATH, atomically, on every exit (usage errors "
-                             "and exceptions included); stdout, stderr and "
-                             "the exit code are unchanged")
+                        help=i18n_text(
+                            "另外把印出的問題寫成 JSON（預設：不寫）",
+                            "Also write the problems printed as JSON (default: not written)"))
     _refuse_repeated_path_flags(parser)
     return parser
 
@@ -1935,10 +1916,7 @@ def _resolve_inputs(policy: ResolvedPolicy, mount_root: str) -> ResolvedPolicy:
         platform_alert_identities()
     except _lib_consumer_read.ConsumerReadError as exc:
         die_caller_error(
-            "ERROR: cannot read the shipped platform rules — their ConfigMap is "
-            "read the way kubectl does (da-crdecode) and its rule files the way "
-            "Prometheus' rule loader does (da-read prometheus-rules); stopping "
-            "before any work (nothing was written): "
+            "ERROR: cannot read the shipped platform rules — their ConfigMap is read the way kubectl does (da-crdecode) and its rule files the way Prometheus' rule loader does (da-read prometheus-rules); stopping before any work (nothing was written): "
             + _lib_consumer_read.error_text(exc))
     if policy.allowed_domains:
         print(f"Policy: {len(policy.allowed_domains)} allowed domain pattern(s) loaded")
@@ -2192,8 +2170,7 @@ def _run(args: argparse.Namespace, findings: list[str], *,
         else:
             why, remedy = (
                 "--validate returns before the config is assembled, so the "
-                "base file is never read — adding --output-configmap or "
-                "--output-alertmanager does NOT change that",
+                "base file is never read — adding --output-configmap or --output-alertmanager does NOT change that",
                 "  Drop --base-config, or drop --validate if you meant to "
                 "produce a config.")
         caller_error_lines.append(

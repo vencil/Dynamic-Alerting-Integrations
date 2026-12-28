@@ -52,7 +52,7 @@ lang: zh
 | 查詢本身用到 `da_migrated` | 改用別的 label |
 | 名稱和工具要寫的相同（改名後的 recording rule、到期提醒） | 換一個名稱 |
 
-寫檔前還會用自訂規則的 [`lint`](custom-rule-governance.md) 檢查自己的產出，有錯誤也同樣不寫。
+寫檔前還會用自訂規則的 [`lint`](cli-reference.md#lint) 檢查自己的產出，有錯誤也同樣不寫。
 
 ## 報告裡要看的
 

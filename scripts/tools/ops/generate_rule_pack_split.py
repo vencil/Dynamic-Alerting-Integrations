@@ -781,8 +781,8 @@ def main():
     try_utf8_stdout()
     parser = ToolArgumentParser(
         description=t(
-            "將規則包分割為邊緣和中央 YAML 檔案",
-            "Split Rule Packs into edge and central YAML files"
+            "把規則包拆成邊緣與中央兩份",
+            "Split the rule packs into an edge part and a central part"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -797,18 +797,17 @@ def main():
         parser, "--rule-packs-dir", select=_lib_consumer_read.RULE_PACKS,
         empty=_lib_input.EMPTY_REFUSED, default="rule-packs",
         absent_default=_lib_input.ABSENT_REFUSED,
-        help=t(
-            "規則包目錄（預設: rule-packs；須至少有一個 rule pack）",
-            "Directory with rule pack files (default: rule-packs; must hold at least "
-            "one rule pack)"
+        metavar="DIR", help=t(
+            "規則包目錄（預設：rule-packs）",
+            "Rule pack directory (default: rule-packs)"
         ),
     )
     parser.add_argument(
         "--output-dir",
         default="split-output/",
         type=output_dir_type(),
-        help=t(
-            "輸出目錄（預設: split-output/）",
+        metavar="DIR", help=t(
+            "輸出目錄（預設：split-output/）",
             "Output directory (default: split-output/)"
         ),
     )
@@ -816,37 +815,37 @@ def main():
         "--operator",
         action="store_true",
         help=t(
-            "輸出為 PrometheusRule CRD YAML",
-            "Output as PrometheusRule CRD YAML"
+            "輸出成 PrometheusRule",
+            "Write PrometheusRule objects"
         ),
     )
     parser.add_argument(
         "--namespace",
         default="monitoring",
-        help=t(
-            "CRD 命名空間（預設: monitoring）",
-            "CRD namespace (default: monitoring)"
+        metavar="NS", help=t(
+            "搭配 --operator，寫進物件的 namespace（預設：monitoring）",
+            "With --operator, the namespace written into the objects (default: monitoring)"
         ),
     )
     parser.add_argument(
         "--gitops",
         action="store_true",
         help=t(
-            "GitOps 模式（排序鍵值、確定性輸出）",
-            "GitOps mode (sorted keys, deterministic output)"
+            "鍵值排序，讓每次輸出相同",
+            "Sort keys, so every run gives the same output"
         ),
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
         help=t(
-            "預覽模式（不寫入檔案）",
-            "Dry-run mode (don't write files)"
+            "只看結果，不寫檔",
+            "Show the result and write no file"
         ),
     )
     add_json_arg(parser, t(
-            "JSON 格式輸出報告",
-            "Output report as JSON"
+            "輸出 JSON",
+            "Print JSON"
         ))
 
     args = parser.parse_args()

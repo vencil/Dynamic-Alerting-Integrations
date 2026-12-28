@@ -84,87 +84,58 @@ from _init_dry_run import _handle_dry_run  # noqa: E402
 # ============================================================
 _HELP = {
     'description': {
-        # RawDescriptionHelpFormatter: line breaks are ours to place.
-        'zh': ('在客戶 repo 中初始化 Dynamic Alerting 整合骨架。\n\n'
-               'conf.d/ 裡 init 只寫根目錄的 _defaults.yaml 與 <tenant>.yaml；\n'
-               '可能已由你其他檔案宣告的租戶或其他拼法的預設會被跳過並列出\n'
-               '（init 不檢查 exporter 能否讀取那些檔，請用 da-tools guard 確認），\n'
-               'init 自己的檔案已存在、且另一個檔具體提到同一租戶時，\n'
-               '或要重寫的自有檔還宣告了不在 --tenants 裡的租戶時，\n'
-               '拒絕執行（rc 1），不寫入任何檔案。'),
-        'en': ('Bootstrap a Dynamic Alerting integration in your repository.\n\n'
-               'In conf.d/ init writes only _defaults.yaml and <tenant>.yaml at\n'
-               'the root. A tenant your other files may already declare, or\n'
-               'defaults in another spelling, is skipped and named (init does not\n'
-               'check whether the exporter can read those files; verify with\n'
-               'da-tools guard). If init\'s own file already exists and another\n'
-               'file concretely names the same tenant, or an own file it would\n'
-               'rewrite also declares a tenant not in --tenants, init refuses\n'
-               '(rc 1) and writes nothing.'),
+        'zh': '在你的 Git repo 產生接入平台需要的檔案',
+        'en': 'Generate what your Git repo needs to work with the platform',
     },
     'ci': {
-        'zh': 'CI/CD 平台: github, gitlab, both (預設: both)',
-        'en': 'CI/CD platform: github, gitlab, both (default: both)',
+        'zh': 'CI 平台（預設：both）',
+        'en': 'CI platform (default: both)',
     },
     'tenants': {
-        'zh': ('逗號分隔的租戶名稱 (例如 db-a,db-b)。給了 --ci / --rule-packs / '
-               '--deploy 卻沒給它（或給了空值）時：在終端機上只詢問租戶名稱，否則 rc 2'),
-        'en': ('Comma-separated tenant names (e.g., db-a,db-b). If --ci, '
-               '--rule-packs or --deploy is given without it (or it is empty): '
-               'asked for on a terminal, otherwise rc 2'),
+        'zh': '租戶 ID，以逗號分隔。給了其他選項卻沒給它時，在終端機上會詢問，否則以錯誤結束',
+        'en': 'Tenant IDs, comma-separated. When other options are given without it, a terminal is asked; otherwise the run fails',
     },
     'rule_packs': {
-        'zh': '逗號分隔的 Rule Pack (例如 mariadb,redis,kubernetes)',
-        'en': 'Comma-separated Rule Packs (e.g., mariadb,redis,kubernetes)',
+        'zh': '要用的規則包，以逗號分隔（預設：mariadb,kubernetes）',
+        'en': 'Rule packs to use, comma-separated (default: mariadb,kubernetes)',
     },
     'deploy': {
-        'zh': ('部署方式: kustomize, helm (預設: kustomize)。kustomize 產生的 '
-               '把 conf.d 以 `da-tools guard confd-split` 切成的 ConfigMap 分片'
-               '提交進 kustomize/base/rendered/，pipeline 重切比對；helm 在 '
-               'apply 階段才切。兩者都以分片部署，租戶設定只寫在 conf.d；'
-               'conf.d 切不成分片時拒絕執行（rc 1），不寫入任何檔案'),
-        'en': ('Deployment method: kustomize, helm (default: kustomize). The '
-               'kustomize tree commits conf.d split into ConfigMap shards '
-               '(`da-tools guard confd-split`) under kustomize/base/rendered/, '
-               'which the pipeline re-splits and compares; helm splits in its '
-               'apply stage. Both deploy the shards, and tenant config lives '
-               'in conf.d only; when conf.d cannot be split, init refuses '
-               '(rc 1) and writes nothing'),
+        'zh': '部署方式（預設：kustomize）',
+        'en': 'Deployment method (default: kustomize)',
     },
     'custom_alert_rules': {
-        'zh': ('管線要不要產出 conf.d 自訂告警（_custom_alerts）的 Prometheus 規則 '
-               '(預設: configmap，寫成 ConfigMap prometheus-rules-custom-alerts)。'
-               'none 不產出，給用 Prometheus Operator、或規則超過一個 '
-               'ConfigMap 上限而改走 da-tools compile-custom-alerts 的環境'),
-        'en': ('Whether the pipeline ships the Prometheus rules of conf.d\'s '
-               'custom alerts (_custom_alerts) (default: configmap, as the '
-               'ConfigMap prometheus-rules-custom-alerts). none ships no '
-               'rules: for the Prometheus Operator, or rules over what one '
-               'ConfigMap holds; load what da-tools compile-custom-alerts '
-               'writes instead'),
+        'zh': '是否產生自訂告警的規則 ConfigMap。用 Prometheus Operator，或規則放不進一個 ConfigMap 時選 none（預設：configmap）',
+        'en': 'Whether to generate the ConfigMap of custom alert rules. Choose none with the Prometheus Operator, or when the rules do not fit in one ConfigMap (default: configmap)',
     },
     'output_dir': {
-        'zh': '輸出根目錄 (預設: 當前目錄)',
-        'en': 'Output root directory (default: current directory)',
+        'zh': '輸出目錄（預設：.）',
+        'en': 'Output directory (default: .)',
     },
     'non_interactive': {
-        'zh': '跳過互動提示',
-        'en': 'Skip interactive prompts',
+        'zh': '不詢問，缺少 --tenants 就結束',
+        'en': 'Do not ask; exit when --tenants is missing',
+    },
+    'force': {
+        'zh': '覆蓋已有的檔案，包括手動改過的租戶設定，沒有備份',
+        'en': 'Overwrite existing files, hand-edited tenant config included, with no backup',
+    },
+    'dry_run': {
+        'zh': '只列出會產生、覆蓋與刪除哪些檔案，不寫檔',
+        'en': 'List the files that would be created, overwritten and removed; write nothing',
     },
     'namespace': {
-        'zh': 'Kubernetes monitoring namespace (預設: monitoring)',
-        'en': 'Kubernetes monitoring namespace (default: monitoring)',
+        'zh': '監控元件所在的 namespace（預設：monitoring）',
+        'en': 'The namespace the monitoring components run in (default: monitoring)',
     },
     'da_tools_image': {
         # `{default}` is filled from DA_TOOLS_IMAGE when the parser is built:
         # the default is this tool's own release tag, so no literal can say it.
-        'zh': 'da-tools Docker image (預設: {default}，即產生專案時這一版的 da-tools)',
-        'en': 'da-tools Docker image (default: {default}, the da-tools release '
-              'running this init)',
+        'zh': '產生的 CI 使用的 da-tools 映像，與執行 init 的版本相同（預設：{default}）',
+        'en': 'The da-tools image the generated CI uses, the same release as the one running init (default: {default})',
     },
     'config_source': {
-        'zh': '配置來源: 目前只支援 configmap (預設)；git (GitOps Native Mode) 暫不支援，見 issue 1349',
-        'en': 'Config source: only configmap (default) is supported; git (GitOps Native Mode) is temporarily unsupported, see issue 1349',
+        'zh': '設定來源，目前只支援 configmap（預設：configmap）',
+        'en': 'Where config comes from; only configmap is supported for now (default: configmap)',
     },
     'epilog': {
         'zh': '''範例:
@@ -458,13 +429,13 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument('--ci', choices=['github', 'gitlab', 'both'],
                         default=None, help=_h('ci'))
-    parser.add_argument('--tenants', default=None, help=_h('tenants'))
-    parser.add_argument('--rule-packs', default=None, help=_h('rule_packs'))
+    parser.add_argument('--tenants', default=None, metavar='LIST', help=_h('tenants'))
+    parser.add_argument('--rule-packs', default=None, metavar='LIST', help=_h('rule_packs'))
     parser.add_argument('--deploy', choices=['kustomize', 'helm'],
                         default=None, help=_h('deploy'))
     parser.add_argument('--custom-alert-rules', choices=[RULES_CONFIGMAP, RULES_NONE],
                         default=RULES_CONFIGMAP, help=_h('custom_alert_rules'))
-    parser.add_argument('-o', '--output-dir', default='.', type=output_dir_type(),
+    parser.add_argument('-o', '--output-dir', default='.', type=output_dir_type(), metavar='DIR',
                         help=_h('output_dir'))
     parser.add_argument('--non-interactive', action='store_true',
                         help=_h('non_interactive'))
@@ -482,65 +453,13 @@ def _build_parser() -> argparse.ArgumentParser:
     # conf.d file already declares is skipped and named, never given a second
     # carrier — and init's own path already sitting beside such a file is
     # refused, rc 1, before any write. `--force` does not lift either.
-    parser.add_argument('--force', action='store_true',
-                        help='Re-run in an initialised directory: REWRITES every '
-                             'generated file, including conf.d/_defaults.yaml and '
-                             'each conf.d/<tenant>.yaml (hand edits are lost). '
-                             'Does NOT rewrite an existing root .gitlab-ci.yml, '
-                             'nor any other conf.d file: a tenant your own files '
-                             'may already declare (db-c.yml, a multi-tenant '
-                             'file), or defaults in another spelling '
-                             '(_defaults.yml), is skipped and named; if init\'s '
-                             'own file already exists and another file '
-                             'declares the same tenant (a tenants: key as '
-                             'da-guard parse-tree reads it), or if a '
-                             'conf.d/<tenant>.yaml '
-                             'it would rewrite also declares a tenant not in '
-                             '--tenants, the run is refused (rc 1) and nothing '
-                             'is written. With no .da-init.yaml, a file '
-                             'already at a path init writes is not init\'s: '
-                             'the run is refused (rc 1, nothing written) '
-                             'unless given --force. --force names the files '
-                             'edited since init wrote them (from the '
-                             '.da-init.yaml file ledger). A file init wrote '
-                             'before that this run no longer generates (a '
-                             'dropped tenant, CI leg or deploy method) is '
-                             'removed if unchanged, and kept and named if '
-                             'edited'
-                        if _init_lang.CLI_LANG == 'en'
-                        # ⚠️ 大寫「重寫所有產生的檔案」而非 markdown `**`：這是
-                        # argparse help，會**原樣**印到終端機（實測 `--help` 輸出
-                        # 帶著星號）。en 分支用大寫 REWRITES 正是為此，zh 分支卻
-                        # 用了 markdown 語法——全 repo 唯一一處，不是慣例。
-                        else '在已初始化的目錄重跑：會「重寫所有產生的檔案」，'
-                             '含 conf.d/_defaults.yaml 與每一份 conf.d/<tenant>.yaml'
-                             '（手動調整會遺失）。不會重寫已存在的根目錄 '
-                             '.gitlab-ci.yml，也不會改寫 conf.d 裡的其他檔案：'
-                             '可能已由你自己的檔案宣告的租戶（db-c.yml、多租戶'
-                             '檔）或其他拼法的預設（_defaults.yml）會被跳過並'
-                             '列出；若 init 自己的檔已存在、且另一個檔宣告了'
-                             '同一個租戶（da-guard parse-tree 讀到的 tenants: '
-                             'key），'
-                             '或它要重寫的 conf.d/<tenant>.yaml 還宣告了不在 '
-                             '--tenants 裡的租戶，則拒絕執行（rc 1），'
-                             '不寫入任何檔案。沒有 .da-init.yaml 時，init '
-                             '要寫的路徑上已有的檔不屬於 init：不加 --force '
-                             '就拒絕（rc 1，不寫入任何檔案）。--force 會依 '
-                             '.da-init.yaml 的檔案清冊點名 init 產生後被改過的檔。'
-                             'init 先前產生、這次不再產生的檔（拿掉的租戶、CI '
-                             '或部署方式）未改過就刪除，改過則保留並點名')
-    parser.add_argument('--dry-run', action='store_true',
-                        help='Show what files would be created without '
-                             'writing, and for each existing one whether init '
-                             'wrote it and whether it was edited since. Needs '
-                             'no --force, also in an initialized directory'
-                        if _init_lang.CLI_LANG == 'en' else
-                        '顯示會產生的檔案但不寫入，並標出既有檔是否為 init '
-                        '產生、產生後是否被改過。不需 --force，已初始化的'
-                        '目錄也可直接跑')
-    parser.add_argument('--namespace', default='monitoring', help=_h('namespace'))
+    # The help says the blast radius; what it leaves alone is in the reference
+    # page (docs/cli-reference.md, `init`).
+    parser.add_argument('--force', action='store_true', help=_h('force'))
+    parser.add_argument('--dry-run', action='store_true', help=_h('dry_run'))
+    parser.add_argument('--namespace', default='monitoring', metavar='NS', help=_h('namespace'))
     parser.add_argument('--da-tools-image',
-                        default=DA_TOOLS_IMAGE,
+                        default=DA_TOOLS_IMAGE, metavar='IMAGE',
                         help=_h('da_tools_image').format(
                             default=DA_TOOLS_IMAGE or _NO_DA_TOOLS_VERSION_HELP))
     parser.add_argument('--config-source',

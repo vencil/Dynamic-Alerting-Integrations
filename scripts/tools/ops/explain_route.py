@@ -1327,52 +1327,48 @@ def format_trace(trace: dict, *, lang: str = "en") -> str:
 # ---------------------------------------------------------------------------
 
 _HELP = {
+    "description": {
+        "zh": "列出每個租戶的通知路由由哪幾層設定合併而成，或追蹤一則告警會送到哪裡",
+        "en": "Show which layers each tenant's notification routing is merged from, or "
+              "trace where one alert goes",
+    },
     "config_dir": {
-        "zh": "設定目錄路徑 (含 tenant YAML 與 _routing_profiles.yaml)",
-        "en": "Config directory path (with tenant YAMLs and _routing_profiles.yaml)",
+        "zh": "conf.d 根目錄",
+        "en": "The conf.d root",
     },
     "tenant": {
-        "zh": "只顯示指定 tenant（可多次指定）",
-        "en": "Show only specified tenant(s) (repeatable)",
+        "zh": "只看這個租戶，可重複指定（預設：全部）",
+        "en": "Only this tenant, repeatable (default: all)",
     },
     "show_profile_expansion": {
-        "zh": "顯示所有路由設定檔的展開與引用關係",
-        "en": "Show all routing profile expansions and references",
+        "zh": "改為列出每個 routing profile 的內容與引用它的租戶",
+        "en": "List each routing profile and the tenants that use it instead",
     },
     "json": {
-        "zh": "以 JSON 格式輸出",
-        "en": "Output in JSON format",
+        "zh": "輸出 JSON",
+        "en": "Print JSON",
     },
     "trace": {
-        "zh": "追蹤模式：由 Alertmanager（amtool）判定 alert 的路由路徑"
-              "（需搭配 --tenant；需 PATH 上有 amtool）",
-        "en": "Trace mode: the alert's routing path as Alertmanager (amtool) "
-              "decides it (requires --tenant; needs amtool on PATH)",
+        "zh": "追蹤一則告警會送到哪個 receiver。需要 --tenant，且 PATH 上有 amtool",
+        "en": "Trace which receiver one alert reaches. Needs --tenant, and amtool on PATH",
     },
     "alertname": {
-        "zh": "追蹤的 alert 名稱（只在 --trace 下讀取；預設 GenericAlert）",
-        "en": "Alert name to trace (read only with --trace; "
-              "default: GenericAlert)",
+        "zh": "要追蹤的告警名稱（只能與 --trace 併用）（預設：GenericAlert）",
+        "en": "Name of the alert to trace (only with --trace) (default: GenericAlert)",
     },
     "severity": {
-        "zh": "追蹤的 alert 嚴重度（只在 --trace 下讀取；預設 warning）",
-        "en": "Alert severity to trace (read only with --trace; "
-              "default: warning)",
+        "zh": "要追蹤的告警嚴重度（只能與 --trace 併用）（預設：warning）",
+        "en": "Severity of the alert to trace (only with --trace) (default: warning)",
     },
     "base_config": {
-        "zh": "追蹤用的 base Alertmanager YAML（route.routes 會被產生的路由整份"
-              "取代）。只在 --trace 下讀取；"
-              "未給時用內建 base（與 generate_alertmanager_routes --validate 相同）",
-        "en": "Base Alertmanager YAML for the trace (route.routes is replaced "
-              "by the generated routes). Read only with --trace; omitted → the built-in "
-              "base (same as generate_alertmanager_routes --validate)",
+        "zh": "追蹤時用你自己的 Alertmanager 設定當底，它原有的路由會保留"
+              "（只能與 --trace 併用）（預設：內建的最小設定）",
+        "en": "Trace on top of your own Alertmanager config, whose routes are kept "
+              "(only with --trace) (default: a minimal built-in config)",
     },
     "label": {
-        "zh": "追蹤用的額外 alert label，格式 KEY=VALUE（可多次指定；"
-              "只在 --trace 下讀取；alertname/severity/tenant 請用各自的旗標）",
-        "en": "Extra alert label for the trace, as KEY=VALUE (repeatable; "
-              "read only with --trace; set alertname/severity/tenant with "
-              "their own flags)",
+        "zh": "要追蹤的告警帶的其他 label，可重複指定（只能與 --trace 併用）",
+        "en": "Another label of the alert to trace, repeatable (only with --trace)",
     },
 }
 
@@ -1398,22 +1394,22 @@ def main(argv: list[str] | None = None) -> int | Report:
         return lookup(_HELP, key, lang)
 
     parser = ToolArgumentParser(
-        description="Routing merge pipeline debugger (ADR-104)",
+        description=lookup(_HELP, "description", lang),
     )
     # #3751: a conf.d with no config file is explained as one with no
     # tenant (rc 0), as before; the path and a root da-guard cannot list are
     # refused naming the flag.
     _lib_input.add_input(parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
                          empty=_lib_input.EMPTY_ALLOWED, required=True,
-                         help=_h("config_dir"))
-    parser.add_argument("--tenant", action="append", dest="tenants",
+                         metavar="DIR", help=_h("config_dir"))
+    parser.add_argument("--tenant", action="append", dest="tenants", metavar="NAME",
                         help=_h("tenant"))
     parser.add_argument("--show-profile-expansion", action="store_true",
                         help=_h("show_profile_expansion"))
     parser.add_argument("--trace", action="store_true", help=_h("trace"))
-    parser.add_argument("--alertname", default="GenericAlert",
+    parser.add_argument("--alertname", default="GenericAlert", metavar="NAME",
                         action=_StoreTraceInput, help=_h("alertname"))
-    parser.add_argument("--severity", default="warning",
+    parser.add_argument("--severity", default="warning", metavar="LEVEL",
                         action=_StoreTraceInput, help=_h("severity"))
     parser.add_argument("--label", action="append", dest="labels",
                         metavar="KEY=VALUE", help=_h("label"))

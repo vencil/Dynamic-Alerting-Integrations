@@ -604,9 +604,9 @@ data:
     \ #788,\n\n        closed deferred; see ADR-304 §讀寫拆分部署). NOT an outage. Action:\n\
     \n        reopen the CQRS split, and sequence it WITH the write-plane K8s\n\n\
     \        Lease (ADR-304 §Lease) — the split alone leaves writes (Save)\n\n   \
-    \     dropping on deploy. Details: docs/api/tenant-api-hardening.md §5.6.\n\n\
-    \        Dashboard: tenant_api_rate_limit_active_callers.\n\n        '\n     \
-    \ runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md\n\
+    \     dropping on deploy. Details: docs/api/tenant-api-hardening.md.\n\n     \
+    \   Dashboard: tenant_api_rate_limit_active_callers.\n\n        '\n      runbook_url:\
+    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md\n\
     \      summary: tenant-api read load sustained — revisit read/write CQRS split\
     \ (ADR-304 §讀寫拆分部署)\n  - alert: TenantApiSingleWriterBreach\n    expr: \"max by\
     \ (namespace, deployment, da_cluster) (\\n  kube_deployment_spec_replicas{deployment=\\\
@@ -629,8 +629,8 @@ data:
     \ tenant-api.\n\n        This alert is ALSO the codified re-eval trigger for the\
     \ deferred K8s\n\n        Lease (ADR-304 §Lease / #787): if multi-writer is now\
     \ a real\n\n        operational need, build leader-election — do NOT raise replicaCount.\n\
-    \n        Details: docs/api/tenant-api-hardening.md §5.7.\n\n        '\n     \
-    \ runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md\n\
+    \n        Details: docs/api/tenant-api-hardening.md.\n\n        '\n      runbook_url:\
+    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md\n\
     \      summary: tenant-api running >1 replica — single-writer invariant (ADR-304)\
     \ breached at runtime\n  - alert: FederationRevocationTamperSuspected\n    expr:\
     \ max without (tenant) (max_over_time(federation_revocation_tamper_suspected[1h]))\

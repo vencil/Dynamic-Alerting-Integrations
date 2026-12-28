@@ -691,47 +691,34 @@ def run(args: argparse.Namespace) -> GovernanceResult:
 def main() -> "Report | None":
     parser = ToolArgumentParser(
         description=(
-            "閾值治理報告 — 列出值得回頭調的腐敗閾值（唯讀，不寫入；#656）"
+            "列出偏離實際負載、值得調整的閾值（唯讀，不改任何檔案）"
             if _LANG == "zh" else
-            "Threshold governance report — list the rotten thresholds worth "
-            "retuning (read-only, writes nothing; #656)"
+            "List the thresholds that have drifted from the real load and are "
+            "worth retuning (read-only, changes no file)"
         ),
     )
     # #3751: an empty conf.d is refused naming the flag (it was da-guard's
     # "no .yaml files found in <path>", rc 2, the flag unnamed).
     _lib_input.add_input(parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
                          empty=_lib_input.EMPTY_REFUSED, required=True,
-                         help="租戶配置目錄路徑（conf.d/）" if _LANG == "zh"
-                         else "Path to tenant config directory (conf.d/)")
+                         metavar="DIR", help="conf.d 根目錄" if _LANG == "zh"
+                         else "The conf.d root")
     # W1: canonical env fallback — `os.environ.get(k, default)` returned ""
     # for a present-but-empty $PROMETHEUS_URL; _lib_io.prometheus_url treats
     # "" as unset (#3528: the one env fallback; the dispatcher adds none).
-    add_prometheus_arg(parser, help_text="Prometheus Query API URL")
-    parser.add_argument("--tenant", default=None,
-                        help="只分析指定租戶" if _LANG == "zh" else "Analyze only this tenant")
-    parser.add_argument("--lookback", default="7d",
-                        help=("回溯期間（預設 7d；下界/percentile-lower key 建議 14d——"
-                              "7d 排除兩端 partial 後僅約 6 完整 UTC 日，對 scrape gap 脆弱）"
-                              if _LANG == "zh" else
-                              "Lookback period (default 7d; use 14d for lower-bound/"
-                              "percentile-lower keys — 7d leaves only ~6 full UTC days "
-                              "after dropping partial boundaries, fragile to scrape gaps)"))
+    add_prometheus_arg(parser)
+    parser.add_argument("--tenant", default=None, metavar="NAME",
+                        help=recommend.lookup(recommend._HELP, "tenant", _LANG))
+    parser.add_argument("--lookback", default="7d", metavar="DURATION",
+                        help=recommend.lookup(recommend._HELP, "lookback", _LANG))
     parser.add_argument("--min-samples", type=recommend.min_samples_arg, default=100,
-                        help=("最低樣本數門檻：MEDIUM 與 HIGH 都至少要這麼多樣本"
-                              "（預設 100，不得小於 100；HIGH 另需 ≥ 1000）" if _LANG == "zh"
-                              else "Minimum sample count: both MEDIUM and HIGH need at "
-                                   "least this many samples (default 100, may not be "
-                                   "below 100; HIGH also needs >= 1000)"))
+                        metavar="N",
+                        help=recommend.lookup(recommend._HELP, "min_samples", _LANG))
     parser.add_argument("--min-delta-pct", type=float, default=DEFAULT_MIN_DELTA_PCT,
-                        help=("治理門檻：|delta%%| 須 ≥ 此值才列入報告（預設 25）。注意"
-                              "上界為 value 空間、下界為 miss-rate 空間——同旋鈕敏感度不同"
-                              "（0.95 floor 的 25%% miss ≈ 1.3%% value）"
-                              if _LANG == "zh" else
-                              "Governance gate: only report a key when |delta%%| >= this (default 25). "
-                              "NB asymmetric: upper-bound is value space, lower-bound is MISS-RATE "
-                              "space — same knob, different sensitivity (25%% miss on a 0.95 floor "
-                              "≈ 1.3%% value)"))
-    add_json_arg(parser, "JSON 格式輸出" if _LANG == "zh" else "Output as JSON", dest="json_output")
+                        metavar="PCT",
+                        help="變動幅度至少要這麼多百分比才列出，不得小於 5（預設：25.0）" if _LANG == "zh" else
+                             "List only changes of at least this many percent, not below 5 (default: 25.0)")
+    add_json_arg(parser, "輸出 JSON" if _LANG == "zh" else "Print JSON", dest="json_output")
     args = parser.parse_args()
     # One reader of --config-dir for the run: the one `declared_trees` judged.
     with _lib_parse_cache.session():

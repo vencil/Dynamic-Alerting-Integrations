@@ -62,6 +62,7 @@ from _lib_tenant_values import (  # noqa: E402  (#2115)
 )
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, Report, json_file_text  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_i18n import i18n_text  # noqa: E402
 
 
 #: The kind of a top level da-guard reports as not a mapping (its message:
@@ -360,31 +361,46 @@ def print_report(results):
 def main():
     """CLI entry point: Rule Pack gap analysis for custom rules."""
     parser = ToolArgumentParser(
-        description="List, for each custom_ metric, the platform rule-pack alerts that read it",
+        description=i18n_text(
+            "逐一列出租戶的 custom_ 指標，以及哪些平台告警讀它",
+            "List each custom_ metric of the tenants and the platform alerts "
+            "that read it"),
     )
     # #3751: an empty conf.d is refused naming the flag (it was da-guard's
     # "no .yaml files found in <path>", rc 2, the flag unnamed).
     _lib_input.add_input(
         parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
         empty=_lib_input.EMPTY_REFUSED,
-        help="Directory with tenant config YAML files",
+        metavar="DIR", help=i18n_text(
+            "conf.d 根目錄。與 --tenant-config 擇一",
+            "The conf.d root. Either this or --tenant-config"),
     )
     _lib_input.add_input(
         parser, "--tenant-config", decode=TENANT_CONFIG_DOCUMENT,
-        help="Single tenant config YAML file",
+        metavar="FILE", help=i18n_text(
+            "單一租戶檔。只讀這個檔寫的值，不套用繼承",
+            "One tenant file. Reads only what the file says, without "
+            "inheritance"),
     )
     parser.add_argument(
         "--output", "-o",
         # #3107 ③b: the report (or --json) owns stdout, so `-` is refused.
         type=operator_file_type(stdout="this tool prints its report there "
                                        "(--json prints this JSON document)"),
-        help="Write JSON report to file",
+        metavar="FILE", help=i18n_text(
+            "另外把 JSON 報告寫到這個檔",
+            "Also write the JSON report to this file"),
     )
-    add_json_arg(parser, "Output JSON only")
+    add_json_arg(parser, i18n_text(
+        "stdout 只印 JSON",
+        "Print only JSON on stdout"))
     parser.add_argument(
         "--at", default=None, metavar="RFC3339",
-        help="--config-dir: the instant an `expires:` is judged at (default: now); "
-             "the rest is read over the whole UTC day. da-guard judges the value",
+        help=i18n_text(
+            "以這個時間判斷 expires 過期了沒，RFC 3339 格式。只"
+            "用在 --config-dir（預設：現在）",
+            "Judge whether an expires has passed at this time, RFC 3339. Only "
+            "with --config-dir (default: now)"),
     )
     args = parser.parse_args()
     # One reader of --config-dir for the run: the one `declared_trees` judged.

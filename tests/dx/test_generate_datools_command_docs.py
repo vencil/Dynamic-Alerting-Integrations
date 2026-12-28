@@ -148,7 +148,8 @@ def _parser():
     p.add_argument("--output", "-o", metavar="FILE", help="Write $OUT to conf.d/_defaults.yaml")
     p.add_argument("--period", default="30d", metavar="DURATION",
                    help="How far back (default: 30d)")
-    p.add_argument("--format", choices=["text", "json"], default="text", help="a | b_c <x>")
+    p.add_argument("--format", choices=["text", "json"], default="text",
+                   help="a | b_c <x> (default: text)")
     p.add_argument("--dir", required=True, help="Input")
     p.add_argument("--ci", action="store_true", help="CI mode")
     p.add_argument("--secret", help=argparse.SUPPRESS)
@@ -168,6 +169,12 @@ class TestArgsBlock:
             "| `--ci` | CI mode | — |",
         ]
         assert "secret" not in block and "--help" not in block
+
+    def test_a_metavar_listing_a_subset_of_the_choices_is_shown_as_choices(self):
+        p = argparse.ArgumentParser()
+        p.add_argument("--kind", choices=["a", "b", "refused"], metavar="{a,b}", help="Kind")
+        block = gen.render_args_block("x", describe_tables(p), "en")
+        assert "| `--kind {a\\|b}` | Kind | — |" in block.split("\n")
 
     @pytest.mark.parametrize("said, lang", [
         ("How far back (default: 7d)", "en"), ("往回看多久（預設：7d）", "zh")])
@@ -196,6 +203,17 @@ class TestArgsBlock:
         p.add_argument("--prometheus", metavar="URL", help="URL（預設：$PROMETHEUS_URL）")
         block = gen.render_args_block("x", describe_tables(p), "zh")
         assert "| `--prometheus <URL>` | URL | `$PROMETHEUS_URL` |" in block
+
+    @pytest.mark.parametrize("default, refused", [
+        ("7d", True), (0, True), (None, False), (False, False), ("", False)])
+    def test_a_parser_default_the_help_leaves_out_is_refused(self, default, refused):
+        p = argparse.ArgumentParser()
+        p.add_argument("--lookback", default=default, help="Lookback period")
+        if refused:
+            with pytest.raises(gen.DocShapeError, match="x --lookback.*沒寫預設值"):
+                gen.render_args_block("x", describe_tables(p), "en")
+        else:
+            assert "| Lookback period | — |" in gen.render_args_block("x", describe_tables(p), "en")
 
     def test_an_option_without_help_is_refused(self):
         p = argparse.ArgumentParser()

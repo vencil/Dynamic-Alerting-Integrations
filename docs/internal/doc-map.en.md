@@ -52,16 +52,16 @@ lang: en
 | `docs/adr/504-releases-share-one-date-version-that-is-stamped-at-build-time.md` (.en.md) | Platform Engineers | ADR-504: Releases share one date version that is stamped at build time |
 | `docs/adr/505-releases-are-published-from-main-behind-one-approval.md` (.en.md) | Platform Engineers | ADR-505: Releases are published from main behind one approval |
 | `docs/adr/threshold-journey.md` (.en.md) | Platform Engineers | The Journey of One Threshold |
-| `docs/alerting-best-practices.md` (.en.md) | SREs, Platform Engineers | Beyond Actionable: From Alert Decisions to the Idempotency Spectrum of Automated Actions |
-| `docs/alerting-design-fundamentals.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | Before the Alert Fires: From Resource Saturation to Symptom-Based Alerting |
-| `docs/alerting-slo-error-budget.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | How Strict Is Strict Enough: Setting Alert Thresholds with SLOs and Error Budgets |
+| `docs/alerting-best-practices.md` (.en.md) | SREs, Platform Engineers | Connecting Alerts to Automated Actions |
+| `docs/alerting-design-fundamentals.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | Alert Design Basics |
+| `docs/alerting-slo-error-budget.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | Alert Thresholds and Error Budgets |
 | `docs/api/README.md` (.en.md) | Platform Engineers, SREs | Threshold Exporter API Reference |
-| `docs/api/tenant-api-hardening.md` (.en.md) | platform-ops, sre, security | Tenant API Hardening (v2.8.0) |
+| `docs/api/tenant-api-hardening.md` (.en.md) | Platform Engineers, SREs, DevOps | Tenant API: Write Rules and Error Handling |
 | `docs/architecture-and-design.md` (.en.md) | Platform Engineers, SREs, decision-maker | Architecture and Design |
 | `docs/benchmarks.md` (.en.md) | Platform Engineers, SREs, decision-maker | Performance Benchmarks |
 | `docs/cli-reference.md` (.en.md) | Platform Engineers, SREs, DevOps, Tenants | da-tools CLI Reference |
-| `docs/cross-tenant-configmap-hardening.md` (.en.md) | Platform Engineers, SREs, Security & Compliance | Cross-Tenant ConfigMap Hardening Baseline (operator RBAC + off-cluster audit) |
-| `docs/custom-rule-governance.md` (.en.md) | Platform Engineers | Multi-Tenant Custom Rule Governance Model |
+| `docs/cross-tenant-configmap-hardening.md` (.en.md) | Platform Engineers, Security & Compliance | Protect the Alert Configuration in the Cluster |
+| `docs/custom-rule-governance.md` (.en.md) | Platform Engineers, Domain Experts (DBA) | Custom Rule Governance |
 | `docs/design/alert-coverage.md` (.en.md) | Platform Engineers, SREs, DevOps | Alert Scope and Coverage Baseline |
 | `docs/design/conf-d-configmap-shards.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d Shard Specification |
 | `docs/design/conf-d-inheritance.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d Inheritance and Merge Specification |
@@ -84,13 +84,14 @@ lang: en
 | `docs/getting-started/for-tenants.md` (.en.md) | Tenants | Tenant Guide |
 | `docs/getting-started/hands-on-lab.md` (.en.md) | Platform Engineers, Tenants | Hands-on Lab: From Zero to Production Alerting |
 | `docs/glossary.md` (.en.md) | All | Glossary |
-| `docs/governance-security.md` (.en.md) | Platform Engineers, Security & Compliance | Governance, Audit & Security Compliance |
+| `docs/governance-security.md` (.en.md) | Platform Engineers, Security & Compliance | Governance and Security |
 | `docs/grafana-dashboards.md` (.en.md) | Platform Engineers, SREs, DevOps | Grafana Dashboard Guide |
 | `docs/index.md` (.en.md) | All | Dynamic Alerting Platform — Home |
 | `docs/integration/alerting-plane-self-liveness.md` (.en.md) | Platform Engineers, SREs | The Platform's Own Alerts — Heartbeat and Platform Monitoring |
 | `docs/integration/byo-alertmanager-integration.md` (.en.md) | Platform Engineers, SREs | Connect Your Own Alertmanager |
 | `docs/integration/byo-prometheus-integration.md` (.en.md) | Platform Engineers, SREs | Connect Your Own Prometheus |
 | `docs/integration/conf-d-directories.md` (.en.md) | Platform Engineers, DevOps | Split conf.d into directories |
+| `docs/integration/custom-alert-patterns.md` (.en.md) | Tenants, Domain Experts (DBA), Platform Engineers | Common Custom Alert Patterns |
 | `docs/integration/federation-integration.md` (.en.md) | Platform Engineers | Several Clusters: Manage Alerts Centrally |
 | `docs/integration/gitops-deployment.md` (.en.md) | Platform Engineers, DevOps | Manage configuration in Git and deploy it automatically |
 | `docs/integration/infrastructure-and-endpoint-alerts.md` (.en.md) | Platform Engineers, SREs | Disk and Endpoint Alerts |

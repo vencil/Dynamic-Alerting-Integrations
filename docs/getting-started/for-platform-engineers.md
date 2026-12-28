@@ -75,7 +75,7 @@ helm install tenant-api oci://ghcr.io/vencil/charts/tenant-api --version 0.0.0-d
 | 允許的通知網域 | policy 檔放進你管理的 ConfigMap，用 `generator.policy.existingConfigMap` 指定 |
 | 備份與還原 | [OPERATIONS](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/OPERATIONS.md#state-store-的備份與還原)。⛔ 不要用 `kubectl apply` 把備份蓋回去 |
 
-⚠️ 放 conf.d 的 Git repo 不能用 git-lfs、git-crypt 這類 filter，tenant-api 會拒絕啟動（[原因](../api/tenant-api-hardening.md)）。
+⚠️ 放 conf.d 的 Git repo 不能用 git-lfs、git-crypt 這類 filter，tenant-api 會拒絕啟動（[原因](../api/tenant-api-hardening.md#git-設定有-drivergit_driver_configured)）。
 
 只需要不用登入的離線工具時，改裝 `helm install da-portal oci://ghcr.io/vencil/charts/da-portal --version 0.0.0-dev -n monitoring`。
 

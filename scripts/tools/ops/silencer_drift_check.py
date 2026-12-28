@@ -137,6 +137,7 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_i18n import i18n_text  # noqa: E402
 import _lib_input  # noqa: E402  (#3445: --silences-file is read by the lib)
 
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
@@ -594,10 +595,9 @@ def compute_exit_code(report: dict, *, ci: bool) -> int:
 def main(argv: list[str] | None = None) -> "int | Report":
     try_utf8_stdout()
     ap = ToolArgumentParser(
-        description=(
-            "Audit Alertmanager silences against rule pack alerts; "
-            "report silences whose matchers no longer match anything."
-        ),
+        description=i18n_text(
+            "找出已經對不到任何告警的靜音",
+            "Find silences that no longer match any alert"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Examples:\n"
@@ -615,8 +615,9 @@ def main(argv: list[str] | None = None) -> "int | Report":
     )
     _lib_input.add_input(
         ap, "--silences-file", decode=SILENCES_DOCUMENT,
-        required=True,
-        help="Path to amtool silence dump (amtool silence query -o json output).",
+        required=True, metavar="FILE",
+        help=i18n_text("amtool 匯出的靜音檔（JSON）",
+                       "The silences amtool exported, as JSON"),
     )
     # #3901: a declared input — a rule file or a directory of them, judged
     # once (`_lib_input.selected`, below): not there, '' (never the current
@@ -624,12 +625,9 @@ def main(argv: list[str] | None = None) -> "int | Report":
     # naming the flag.
     _lib_input.add_input(
         ap, "--rule-source", select=_lib_consumer_read.FILES_TO_READ,
-        empty=_lib_input.EMPTY_REFUSED,
-        help=(
-            "Path to a rule pack YAML file, or a directory containing "
-            "rule pack YAML files (scanned recursively for .yaml/.yml). "
-            "This or --rule-pack-dir is required."
-        ),
+        empty=_lib_input.EMPTY_REFUSED, metavar="PATH",
+        help=i18n_text("你自己的規則檔，或放規則檔的目錄（含子目錄）",
+                       "Your own rule file, or a directory of them (with its subdirectories)"),
     )
     # #3755: what --rule-pack-dir selects is declared (`_lib_input`, the
     # rule-pack declaration RULE_PACKS) and judged once: not there, no
@@ -642,43 +640,30 @@ def main(argv: list[str] | None = None) -> "int | Report":
         select=_lib_consumer_read.RULE_PACKS,
         empty=_lib_input.EMPTY_REFUSED,
         metavar="DIR",
-        help=(
-            "Read the rule packs of a rule-packs directory as declared "
-            "(rule-pack-*.yaml|yml at its top level; the registry beside "
-            "them is declared too, any other YAML there exits 2). Instead "
-            "of --rule-source; not with --exclude."
-        ),
+        help=i18n_text("平台的規則包目錄", "The platform's rule pack directory"),
     )
     ap.add_argument(
         "--exclude",
         action="append",
         default=[],
         metavar="GLOB",
-        help=(
-            "Leave out rule-source files this glob matches (repeatable; not "
-            "read). A GLOB without '/' matches the file name at any depth; "
-            "one with '/' the path relative to --rule-source (fnmatch, "
-            "case-sensitive, '*' crosses '/'). Every other file must be a "
-            "rule file or a Kubernetes manifest, or the run exits 2."
-        ),
+        help=i18n_text(
+            "搭配 --rule-source，略過符合的檔；含 / 時比對相對路徑，否則比對檔名；可重複",
+            "With --rule-source, skip matching files; a pattern with / is matched against "
+            "the relative path, otherwise the file name; repeatable"),
     )
     ap.add_argument(
         "--include-inactive",
         action="store_true",
-        help=(
-            "Include expired / pending silences in the check. Default: "
-            "only active silences are checked (most common: 'is my "
-            "current AM silence set still hitting v2 alerts?')."
-        ),
+        help=i18n_text("也檢查已過期與尚未開始的靜音",
+                       "Also check silences that have expired or not started"),
     )
-    add_json_arg(ap, "Emit machine-readable JSON instead of human-readable text.")
+    add_json_arg(ap, i18n_text("輸出 JSON", "Print JSON"))
     ap.add_argument(
         "--ci",
         action="store_true",
-        help=(
-            "Exit 1 when orphaned silences are detected. Without --ci, "
-            "the report prints and the tool exits 0 regardless."
-        ),
+        help=i18n_text("有對不到的靜音時，結束碼是 1",
+                       "Exit 1 when a silence matches nothing"),
     )
     args = ap.parse_args(argv)
 

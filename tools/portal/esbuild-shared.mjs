@@ -41,4 +41,8 @@ export const TRANSFORM_OPTIONS = Object.freeze({
   target: 'es2022',
   jsx: 'automatic',
   jsxImportSource: 'react',
+  // Write Chinese text as UTF-8 (3 bytes a character), not esbuild's default
+  // escape (6). A browser always reads a module as UTF-8; a page that loads a
+  // classic script declares <meta charset>.
+  charset: 'utf8',
 });

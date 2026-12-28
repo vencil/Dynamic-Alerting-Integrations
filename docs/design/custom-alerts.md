@@ -154,8 +154,8 @@ recipe 契約檔 `recipe_contract.json` 的副本都由 `scripts/tools/dx/gen_re
 | slow | warning | 6 × 0.001 = 0.006 | 6h 與 30m 的錯誤率都超過，且 30m 內壞事件多於 60 個 |
 
 - **`objective`** 是 (0, 100) 之間的字串，寫 `"disable"` 停用。原始值另送成 `user_slo_objective`，供儀表板與除錯。
-- **倍數與 `slo_period`**：倍數怎麼由預算消耗率導出，見 [SLO 與錯誤預算 §4.2](../alerting-slo-error-budget.md#42-burn-rate量燒的速度而不是燒沒燒)；`slo_period`（`28d` 或 `30d`，預設 `30d`）各自的倍數見[同頁 §5.1](../alerting-slo-error-budget.md#51-把-4-配方變成一條宣告slo_burn_rate)。
-- **`min_events`**：上表是預設值下的門檻。它怎麼換算到 slow 檔見[同頁 §5.1](../alerting-slo-error-budget.md#51-把-4-配方變成一條宣告slo_burn_rate)，流量持續很低的服務怎麼設也在那裡。
+- **倍數與 `slo_period`**：倍數怎麼由預算消耗率導出，見 [告警門檻與錯誤預算](../alerting-slo-error-budget.md#3-用燃燒率告警)，`slo_period`（`28d` 或 `30d`，預設 `30d`）各自的倍數也在那裡。
+- **`min_events`**：上表是預設值下的門檻。它怎麼換算到 slow 檔見[同一頁的設定說明](../alerting-slo-error-budget.md#在平台上設定)，流量持續很低的服務怎麼設也在那裡。
 - **規則數**：每個 shape 12 條，其他 recipe 宣告一種嚴重度時是 4–6 條。
 - **多叢集時逐叢集判斷**：錯誤率與壞事件數按 `da_cluster`（叢集身分的標籤）分開算，各條件要在同一個叢集同時成立。
 - **維護期間只停告警，不停量測**：錯誤率與壞事件數照常記錄。

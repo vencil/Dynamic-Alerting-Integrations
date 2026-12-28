@@ -17,7 +17,7 @@ All three kinds of alert are optional, and each needs extra scrape configuration
 | Disk reads or writes are unusual | Local or block storage (not network storage such as NFS) | [Unusual disk reads and writes](#unusual-disk-reads-and-writes) |
 | A URL is unreachable, a certificate is about to expire, answers are slow | A blackbox_exporter that you deploy | [Endpoint probes](#endpoint-probes) |
 
-Tenants declare the first two in `_custom_alerts`. After a change, compile the rules again and load them; see [GitOps deployment](gitops-deployment.en.md). For everything you can write there, see [Custom Rule Governance](../custom-rule-governance.en.md).
+Tenants declare the first two in `_custom_alerts`. After a change, compile the rules again and load them; see [GitOps deployment](gitops-deployment.en.md). For everything you can write there, see [Common custom alert patterns](custom-alert-patterns.en.md).
 
 The first two also require:
 

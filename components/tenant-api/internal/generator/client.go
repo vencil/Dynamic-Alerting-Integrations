@@ -7,8 +7,8 @@
 // GET /v1/status, GET /metrics). Gate is the gitops.WriteValidator built on
 // it: deadline propagation, the "judged = written" reconciliation, findings
 // ordering and the pre-existing comparison, and the error each outcome maps
-// to (errors.go). The endpoint contract is docs/cli-reference.md
-// §generator-service.
+// to (errors.go). The request and answer shapes are defined in
+// scripts/tools/ops/_gsvc_proto.py and _gsvc_child.py.
 package generator
 
 import (

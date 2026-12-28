@@ -711,47 +711,51 @@ def generate_json_report(result: PolicyResult) -> dict:
 #: cannot drift apart.
 _HELP = {
     "description": {
-        "zh": "OPA (Open Policy Agent) 策略評估橋接 — 將 tenant 配置轉換為 OPA 輸入並評估。",
-        "en": "OPA (Open Policy Agent) bridge — convert tenant configs to OPA input "
-              "and evaluate.",
+        "zh": "把租戶設定轉成 OPA 的輸入，交給你的 OPA 政策判斷",
+        "en": "Turn the tenants' settings into OPA input and have your OPA policy "
+              "judge them",
     },
     "config_dir": {
-        "zh": "conf.d/ 目錄路徑（含 tenant YAML）",
-        "en": "Path to conf.d/ directory containing tenant YAML files",
+        "zh": "conf.d 根目錄",
+        "en": "The conf.d root",
     },
     "opa_url": {
-        "zh": "OPA REST API URL（例：http://localhost:8181）",
-        "en": "OPA REST API URL (e.g., http://localhost:8181)",
+        "zh": "OPA server 的網址，例如 http://localhost:8"
+              "181。給了就不用本機的 opa",
+        "en": "URL of the OPA server, e.g. http://localhost:8181. When given, the "
+              "local opa is not used",
     },
     "opa_binary": {
-        "zh": "OPA 二進檔路徑（預設：opa）",
-        "en": "Path to opa binary (default: opa)",
+        "zh": "本機 opa 執行檔的路徑（預設：opa）",
+        "en": "Path to the local opa binary (default: opa)",
     },
     "policy_package": {
-        "zh": "OPA 套件路徑（預設：dynamic_alerting.policy）",
-        "en": "OPA package path (default: dynamic_alerting.policy)",
+        "zh": "政策的 package，讀其中的 violations（預設：dynam"
+              "ic_alerting.policy）",
+        "en": "Package of the policy; its violations are read (default: "
+              "dynamic_alerting.policy)",
     },
     "policy_path": {
-        "zh": ".rego 檔案路徑（用於本地評估）",
-        "en": "Path to .rego file(s) for local evaluation",
+        "zh": ".rego 檔的路徑，給本機的 opa 用",
+        "en": "Path to the .rego file, for the local opa",
     },
     "json": {
-        "zh": "JSON 格式輸出",
-        "en": "Output in JSON format",
+        "zh": "輸出 JSON",
+        "en": "Print JSON",
     },
     "ci": {
-        "zh": "CI 模式：有 error 級違規時 exit 1",
-        "en": "CI mode: exit 1 if any error-level violations found",
+        "zh": "有 error 級違規時，結束碼是 1",
+        "en": "Exit 1 on an error-level violation",
     },
     "dry_run": {
-        "zh": "僅顯示 OPA 輸入 JSON，不呼叫 OPA",
-        "en": "Show OPA input JSON only, do not call OPA",
+        "zh": "只印出 OPA 的輸入，不呼叫 OPA",
+        "en": "Print the OPA input without calling OPA",
     },
     "at": {
-        "zh": "判斷 `expires:` 是否過期的時刻（預設：現在）；`served` 一律讀整個 UTC 日。"
-              "值由 da-guard 判",
-        "en": "The instant an `expires:` is judged at (default: now); `served` is "
-              "read over the whole UTC day. da-guard judges the value",
+        "zh": "以這個時間判斷 expires 過期了沒，RFC 3339 格式（預設："
+              "現在）",
+        "en": "Judge whether an expires has passed at this time, RFC 3339 (default:"
+              " now)",
     },
 }
 
@@ -763,14 +767,14 @@ def build_parser(lang: str = "en") -> argparse.ArgumentParser:
     # #3902: a declared input, judged once in `main` (`declared_trees`); a
     # tree with no config file is refused (da-guard served-values refuses it).
     _lib_input.add_input(parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
-                         empty=_lib_input.EMPTY_REFUSED, required=True,
+                         empty=_lib_input.EMPTY_REFUSED, required=True, metavar="DIR",
                          help=h["config_dir"])
     parser.add_argument("--opa-url", type=url_type(empty="refuse"),  # #3528
-                        help=h["opa_url"])
-    parser.add_argument("--opa-binary", default="opa", help=h["opa_binary"])
+                        metavar="URL",                        help=h["opa_url"])
+    parser.add_argument("--opa-binary", default="opa", metavar="PATH", help=h["opa_binary"])
     parser.add_argument("--policy-package", default="dynamic_alerting.policy",
-                        help=h["policy_package"])
-    parser.add_argument("--policy-path", help=h["policy_path"])
+                        metavar="NAME",                        help=h["policy_package"])
+    parser.add_argument("--policy-path", metavar="FILE", help=h["policy_path"])
     add_json_arg(parser, h["json"], dest="json_output")
     parser.add_argument("--ci", action="store_true", help=h["ci"])
     parser.add_argument("--dry-run", action="store_true", help=h["dry_run"])

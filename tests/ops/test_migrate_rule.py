@@ -94,20 +94,6 @@ def test_every_fixture_alert_is_migrated(tmp_path, fixture):
         "no fixture alert shares a metric with a platform alert: the test proves nothing")
 
 
-def test_the_summary_the_cli_reference_quotes_is_the_real_one(tmp_path):
-    """docs/cli-reference(.en).md quote the summary line of legacy-multidb.yml;
-    a dictionary entry added or dropped changes it (#3833 dropped
-    mongodb_connections_current, which the pinned percona/mongodb_exporter does not serve), and the quote must follow."""
-    proc, _ = run(tmp_path, _REPO / "tests" / "fixtures" / "legacy-multidb.yml")
-    assert proc.returncode == 0, proc.stderr
-    summary = [ln for ln in proc.stdout.splitlines() if ln.startswith("[✓] 已遷移")]
-    assert len(summary) == 1, proc.stdout
-    for doc in ("cli-reference.md", "cli-reference.en.md"):
-        text = (_REPO / "docs" / doc).read_text(encoding="utf-8")
-        quoted = [ln for ln in text.splitlines() if ln.startswith("[✓] 已遷移")]
-        assert quoted == summary, (doc, quoted, summary)
-
-
 @pytest.mark.parametrize("fixture", ["legacy-dummy.yml", "legacy-multidb.yml"])
 def test_the_output_passes_the_lint_as_the_tenants_rule_file(tmp_path, fixture, da_crdecode_env):
     proc, out = run(tmp_path, _REPO / "tests" / "fixtures" / fixture)

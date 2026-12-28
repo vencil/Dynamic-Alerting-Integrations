@@ -260,10 +260,10 @@ def render_text(doc: dict[str, Any]) -> str:
 _HELP = {
     "description": {
         "zh": "對 conf.d 的每個租戶，逐鍵列出：來源層與檔案、哪些讀取端讀它、"
-              "依整天判的判決、`disable` 的作用與寫下的值（ADR-205 §9）。",
+              "依整天判的判決、`disable` 的作用與寫下的值。",
         "en": "For each tenant of a conf.d, list every key of its config: where it comes "
               "from, which readers read it, the verdict over the whole UTC day, what a "
-              "`disable` does and the value as written (ADR-205 §9).",
+              "`disable` does and the value as written.",
     },
     "epilog": {
         "zh": "結束碼：0 完成（--assert 時結果相符）、1 --assert 不符、2 呼叫錯誤（--config-dir "
@@ -275,33 +275,32 @@ _HELP = {
               f"--json: one document on stdout, schema {SCHEMA}.",
     },
     "config_dir": {
-        "zh": "conf.d/ 根目錄。",
-        "en": "Path to the conf.d/ root.",
+        "zh": "conf.d 根目錄",
+        "en": "The conf.d root",
     },
     "tenant": {
-        "zh": "只列這個租戶（可重複）。預設：全部租戶。",
-        "en": "Only this tenant (repeatable). Default: every tenant.",
+        "zh": "只看這個租戶，可重複指定（預設：全部）",
+        "en": "Only this tenant, repeatable (default: all)",
     },
     "at": {
-        "zh": "判斷時效（`expires:`）是否已過的時間點，RFC3339；一天中的幾點不影響結果。預設：現在。",
-        "en": "Instant to read time-boxes (`expires:`) at, RFC3339; the time of day changes "
-              "nothing. Default: now.",
+        "zh": "以這個時間判斷 `expires:` 過期了沒，RFC 3339 格式（預設：現在）",
+        "en": "Judge whether an `expires:` has passed at this time, in RFC 3339 (default: now)",
     },
     "assert": {
-        "zh": "預期結果（與 --json 同形狀）；有任何不同即結束碼 1。",
-        "en": "Expected document (same shape as --json); exit 1 on any difference.",
+        "zh": "與這份預期結果比對，格式同 --json；有不同時結束碼是 1",
+        "en": "Compare with this expected result, in the --json format; exit 1 on a difference",
     },
     "json": {
-        "zh": "以一份 JSON 輸出結果。",
-        "en": "Print the result as one JSON document.",
+        "zh": "輸出 JSON",
+        "en": "Print JSON",
     },
     "binary": {
-        "zh": "da-guard 路徑（預設依序：$DA_GUARD_BINARY、$PATH 上的 da-guard）。",
-        "en": "Path to da-guard (default: $DA_GUARD_BINARY, then da-guard on $PATH).",
+        "zh": "da-guard 執行檔的路徑（預設：$DA_GUARD_BINARY，再找 $PATH）",
+        "en": "Path to the da-guard binary (default: $DA_GUARD_BINARY, then $PATH)",
     },
     "timeout": {
-        "zh": f"每次執行 da-guard 的上限秒數（預設 {DEFAULT_TIMEOUT}）。",
-        "en": f"Seconds each da-guard run may take (default {DEFAULT_TIMEOUT}).",
+        "zh": "每次執行 da-guard 最多等幾秒（預設：600）",
+        "en": "Seconds each da-guard run may take (default: 600)",
     },
 }
 
@@ -313,15 +312,17 @@ def build_parser() -> argparse.ArgumentParser:
     # #3751: an empty conf.d is refused naming the flag (it was da-guard's
     # "no .yaml files found in <path>", rc 2, the flag unnamed).
     _lib_input.add_input(p, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
-                         empty=_lib_input.EMPTY_REFUSED, required=True, help=h["config_dir"])
-    p.add_argument("--tenant", action="append", default=[], help=h["tenant"])
-    p.add_argument("--at", default=None, help=h["at"])
+                         empty=_lib_input.EMPTY_REFUSED, required=True, metavar="DIR",
+                         help=h["config_dir"])
+    p.add_argument("--tenant", action="append", default=[], metavar="NAME", help=h["tenant"])
+    p.add_argument("--at", default=None, metavar="TIME", help=h["at"])
     # #3797: a declared document (dest `assert`: read with getattr), read once.
     _lib_input.add_input(p, "--assert", decode=ASSERT_DOCUMENT, metavar="FILE",
                          help=h["assert"])
     add_json_arg(p, h["json"])
-    p.add_argument("--da-guard-binary", default=None, help=h["binary"])
-    p.add_argument("--timeout", type=positive_seconds, default=DEFAULT_TIMEOUT, help=h["timeout"])
+    p.add_argument("--da-guard-binary", default=None, metavar="PATH", help=h["binary"])
+    p.add_argument("--timeout", type=positive_seconds, default=DEFAULT_TIMEOUT,
+                   metavar="SECONDS", help=h["timeout"])
     return p
 
 

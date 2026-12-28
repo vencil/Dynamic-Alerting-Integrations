@@ -18,7 +18,7 @@ lang: zh
 - **Prometheus ≥ 2.42**，它的 ServiceAccount 能 list、watch `discovery.k8s.io` 的 `endpointslices`。少了這個權限，會找不到任何抓取對象。
 - **threshold-exporter 已裝在同一個叢集**，見 [chart 說明](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/README.md)。
 - 手邊有這個 repo：規則檔與准入政策都從 `k8s/` 套用。
-- 能執行 `da-tools`，見 [Docker 用法](../cli-reference.md#docker-使用模式)。
+- 能執行 `da-tools`，見 [Docker 用法](../cli-reference.md#怎麼執行)。
 
 指令裡的 `localhost:9090` 換成你的 Prometheus 位址，或先 port-forward。
 
@@ -220,7 +220,7 @@ kubectl apply -f k8s/admission/platform-scrape-label.yaml
 # 4. 再跑一次步驟 1：套用前才貼上標籤的 Service 不會被移除
 ```
 
-要讓它有效，租戶不能建立 namespace、不能改 namespace 的標籤，也不能改這份政策（見[跨租戶 ConfigMap 硬化基線](../cross-tenant-configmap-hardening.md) §2.1）。平台 chart 也不要裝在租戶的 namespace。
+要讓它有效，租戶不能建立 namespace、不能改 namespace 的標籤，也不能改這份政策（見[不要給的權限](../cross-tenant-configmap-hardening.md#不要給的權限)）。平台 chart 也不要裝在租戶的 namespace。
 
 ### 限制誰能連 exporter
 

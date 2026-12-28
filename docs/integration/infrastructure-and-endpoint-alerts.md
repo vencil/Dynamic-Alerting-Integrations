@@ -17,7 +17,7 @@ lang: zh
 | 磁碟讀寫量異常 | 本機或區塊儲存（NFS 之類的網路儲存不行） | [磁碟讀寫異常](#磁碟讀寫異常) |
 | 網址連不到、憑證快到期、回應變慢 | 自己部署的 blackbox_exporter | [端點探測](#端點探測) |
 
-前兩種由租戶在 `_custom_alerts` 宣告。改完要重新編譯規則並載入，做法見 [GitOps 部署](gitops-deployment.md)；各種寫法見[自訂規則治理](../custom-rule-governance.md)。
+前兩種由租戶在 `_custom_alerts` 宣告。改完要重新編譯規則並載入，做法見 [GitOps 部署](gitops-deployment.md)；各種寫法見[自訂告警的常見寫法](custom-alert-patterns.md)。
 
 前兩種還有這些前提：
 

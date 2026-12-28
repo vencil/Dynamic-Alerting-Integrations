@@ -193,31 +193,27 @@ def _die(message: str) -> None:
 #: --help in the operator's language (dev-rules §9: detect_cli_lang).
 _HELP = {
     "description": {
-        "zh": "找出 conf.d 裡明文寫出的 receiver 憑證：租戶自己的改寫成 Secret "
-              "參照，並列出要輪替的位置（#1560；路由產生器在 --validate 下拒收明文）。",
-        "en": "Find receiver credentials written out in conf.d, rewrite the ones "
-              "a tenant owns as Secret references, and list what to rotate "
-              "(#1560; the route generator refuses them under --validate).",
+        "zh": "找出 conf.d 裡直接寫出來的通知憑證，把租戶的改成引用 Secret，並列出要換新的憑證",
+        "en": "Find notification credentials written out in conf.d, change the "
+              "tenants' ones into Secret references, and list the credentials to "
+              "replace",
     },
     "config_dir": {
-        "zh": "conf.d 根目錄（經 da-guard 讀）",
-        "en": "conf.d root (read through da-guard)",
+        "zh": "conf.d 的根目錄",
+        "en": "The root of conf.d",
     },
     "write": {
-        "zh": "把改寫寫回 conf.d 並寫出清單（預設只印改寫計畫）；須同時給 --manifests-out",
-        "en": "apply the rewrite to the conf.d files and write the manifests "
-              "(default: print the plan); needs --manifests-out",
+        "zh": "實際改寫 conf.d 並寫出 Secret 檔，要搭配 --manifests-out",
+        "en": "Rewrite conf.d and write the Secret files; needs --manifests-out",
     },
     "manifests_out": {
-        "zh": "搭配 --write 時在 DIR 為每個租戶寫一份 Kubernetes Secret "
-              "da-<tenant>（0600；DIR 不得在 git worktree 內）；不帶 --write 只檢查路徑",
-        "en": "with --write, write one Kubernetes Secret da-<tenant> per tenant "
-              "into DIR (mode 0600; DIR may not be inside a git worktree); "
-              "without it, DIR is only checked",
+        "zh": "Secret 檔寫到哪個目錄，必須在 Git 工作目錄之外；不加 --write 時只檢查路徑",
+        "en": "Directory for the Secret files, which must be outside any Git working "
+              "tree; without --write only the path is checked",
     },
     "json": {
-        "zh": "報告以一份 JSON 文件輸出",
-        "en": "print the report as one JSON document",
+        "zh": "輸出 JSON",
+        "en": "Print JSON",
     },
 }
 
@@ -233,7 +229,7 @@ def _parse_args(argv: Optional[list[str]]) -> argparse.Namespace:
     # are refused naming the flag.
     _lib_input.add_input(p, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
                          empty=_lib_input.EMPTY_ALLOWED, required=True,
-                         help=h["config_dir"])
+                         metavar="DIR", help=h["config_dir"])
     p.add_argument("--write", action="store_true", help=h["write"])
     p.add_argument("--manifests-out", metavar="DIR", default=None, help=h["manifests_out"])
     gar.add_policy_argument(p, lang=lang)

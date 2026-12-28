@@ -55,8 +55,8 @@ Known limitations (out of MVP scope, document for follow-up):
 
 Inputs are file paths to YAML; no assumption about repository layout.
 Typical invocation:
-    git show v1.0.0:rule-packs/rule-pack-mariadb.yaml > /tmp/v1.yaml
-    git show v2.0.0:rule-packs/rule-pack-mariadb.yaml > /tmp/v2.yaml
+    git show <OLD_TAG>:rule-packs/rule-pack-mariadb.yaml > /tmp/v1.yaml
+    git show <NEW_TAG>:rule-packs/rule-pack-mariadb.yaml > /tmp/v2.yaml
     da-tools rule-pack-diff --from /tmp/v1.yaml --to /tmp/v2.yaml
 
 Usage:
@@ -92,6 +92,7 @@ from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  #
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 import _lib_consumer_read  # noqa: E402  (#3206: rule packs as Prometheus reads them)
+from _lib_i18n import i18n_text  # noqa: E402
 import _lib_input  # noqa: E402  (#4040: --from / --to are read once, here)
 
 
@@ -504,7 +505,9 @@ def compute_exit_code(report: dict, *, ci: bool) -> int:
 def main(argv: list[str] | None = None) -> "int | Report":
     try_utf8_stdout()
     ap = ToolArgumentParser(
-        description="Mechanical diff between two Rule Pack YAML versions.",
+        description=i18n_text(
+            "比對兩個版本的規則包，指出會讓靜音失效的變動",
+            "Compare two versions of a rule pack and point out changes that break silences"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Examples:\n"
@@ -513,25 +516,22 @@ def main(argv: list[str] | None = None) -> "int | Report":
             "  da-tools rule-pack-diff --from v1.yaml --to v2.yaml --ci\n"
             "\n"
             "Typical workflow:\n"
-            "  git show v1.0.0:rule-packs/rule-pack-mariadb.yaml > /tmp/v1.yaml\n"
-            "  git show v2.0.0:rule-packs/rule-pack-mariadb.yaml > /tmp/v2.yaml\n"
+            "  git show <OLD_TAG>:rule-packs/rule-pack-mariadb.yaml > /tmp/v1.yaml\n"
+            "  git show <NEW_TAG>:rule-packs/rule-pack-mariadb.yaml > /tmp/v2.yaml\n"
             "  da-tools rule-pack-diff --from /tmp/v1.yaml --to /tmp/v2.yaml\n"
         ),
     )
     # #4040: each file is read once, by _lib_input; da-read reads that text.
     _lib_input.add_input(ap, "--from", decode=_lib_input.Document("text", str), required=True,
-                         help="Path to the older rule pack YAML (e.g. v1.0.0).")
+                         metavar="FILE", help=i18n_text("舊版的規則包", "The old rule pack"))
     _lib_input.add_input(ap, "--to", decode=_lib_input.Document("text", str), required=True,
-                         help="Path to the newer rule pack YAML (e.g. v2.0.0).")
-    add_json_arg(ap, "Emit machine-readable JSON report instead of human-readable text.")
+                         metavar="FILE", help=i18n_text("新版的規則包", "The new rule pack"))
+    add_json_arg(ap, i18n_text("輸出 JSON", "Print JSON"))
     ap.add_argument(
         "--ci",
         action="store_true",
-        help=(
-            "Exit 1 when breaking changes are present (removed alerts, "
-            "label schema changes). Without --ci, the report prints and "
-            "the tool exits 0 regardless of diff content."
-        ),
+        help=i18n_text("有會讓靜音失效的變動時，結束碼是 1",
+                       "Exit 1 when a change breaks silences"),
     )
     args = ap.parse_args(argv)
 
