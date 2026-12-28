@@ -120,7 +120,7 @@ tenants:
 | 鍵 | 用途 | 值 |
 |---|---|---|
 | `_silent_mode` | 靜默通知，告警照常記錄 | `"warning"`、`"critical"`、`"all"`，或 `{target, expires, reason}`（到期自動解除） |
-| `_state_maintenance` | 維護期間不觸發告警 | `"enable"`，或 `{target, expires, reason, recurring[]}` |
+| `_state_maintenance` | 維護期間大多數告警不觸發，少數照響；見[靜默還是維護](../../docs/design/tenant-reserved-keys.md#靜默還是維護) | `"enable"`，或 `{target, expires, reason, recurring[]}` |
 | `_severity_dedup` | critical 響起時，不再通知同一指標的 warning | `"enable"`（預設）、`"disable"` |
 | `_metadata` | 帶進告警說明的 runbook、負責人、等級 | `{runbook_url, owner, tier}` |
 | `_custom_alerts` | 租戶自己的告警 | 見下一節 |

@@ -23,8 +23,9 @@ import (
 
 // BatchModes are the operational modes a batch op starts or ends.
 type BatchModes struct {
-	// Start, end or clean up maintenance (`_state_maintenance`: the tenant's
-	// alerts do not fire). Not together with `_state_maintenance` in patch.
+	// Start, end or clean up maintenance (`_state_maintenance`: most of the
+	// tenant's alerts do not fire; those marked `maintenance: page` still do).
+	// Not together with `_state_maintenance` in patch.
 	Maintenance *ModeOp `json:"maintenance,omitempty"`
 	// Start, end or clean up silent mode (`_silent_mode`: alerts fire, no
 	// notification is sent). Not together with `_silent_mode` in patch.

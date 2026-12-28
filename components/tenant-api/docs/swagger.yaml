@@ -699,8 +699,9 @@ definitions:
         allOf:
         - $ref: '#/definitions/internal_handler.ModeOp'
         description: |-
-          Start, end or clean up maintenance (`_state_maintenance`: the tenant's
-          alerts do not fire). Not together with `_state_maintenance` in patch.
+          Start, end or clean up maintenance (`_state_maintenance`: most of the
+          tenant's alerts do not fire; those marked `maintenance: page` still do).
+          Not together with `_state_maintenance` in patch.
       patch:
         additionalProperties:
           type: string
@@ -1052,8 +1053,9 @@ definitions:
         allOf:
         - $ref: '#/definitions/internal_handler.ModeOp'
         description: |-
-          Start, end or clean up maintenance (`_state_maintenance`: the tenant's
-          alerts do not fire). Not together with `_state_maintenance` in patch.
+          Start, end or clean up maintenance (`_state_maintenance`: most of the
+          tenant's alerts do not fire; those marked `maintenance: page` still do).
+          Not together with `_state_maintenance` in patch.
       patch:
         additionalProperties:
           type: string

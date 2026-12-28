@@ -233,7 +233,7 @@ The exit code is 1 when there is a difference. CI posts this report on the pull 
 
 | Setting | Does the alert fire? | Is a notification sent? | Good for |
 |---|---|---|---|
-| `_state_maintenance` | No | No | Planned maintenance |
+| `_state_maintenance` | Mostly no, a few still do | Only for those that still fire | Planned maintenance |
 | `_silent_mode` | Yes, and it stays on record | No (here for warnings only) | Keeping the record without the noise |
 
 They take effect at run time. Start threshold-exporter on this configuration and look at the state it exports:

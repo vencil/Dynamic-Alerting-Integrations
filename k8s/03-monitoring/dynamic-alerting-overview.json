@@ -98,7 +98,7 @@
     },
     {
       "title": "Maintenance Mode",
-      "description": "Tenants with maintenance state filter active. Unlike Silent Mode, maintenance suppresses alerts at PromQL level (no TSDB records).",
+      "description": "Tenants with maintenance state filter active. Unlike Silent Mode, most alerts do not fire and leave no TSDB records; those marked maintenance: page still fire.",
       "type": "stat",
       "gridPos": { "h": 4, "w": 4, "x": 16, "y": 0 },
       "targets": [{
