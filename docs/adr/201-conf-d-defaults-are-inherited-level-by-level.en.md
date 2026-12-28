@@ -29,7 +29,7 @@ How the config files are split into directories is decided by [ADR-200](200-conf
 - **Reserved key**: a key starting with `_`, such as `_silent_mode`, `_severity_dedup` or `_state_<filter>`. Every other key is a threshold.
 - **Exporter**: threshold-exporter, which serves thresholds as `user_threshold` series on `/metrics` for Prometheus to scrape.
 - **Effective config**: what applies to a tenant once every level is stacked. Read it with `da-guard effective`, tenant-api's `GET /api/v1/tenants/{id}/effective`, or `describe_tenant.py`.
-- **da-guard**: this repo's conf.d/ checking tool. `da-guard effective` prints the effective config, and `da-guard served-values` prints the values the exporter's `/metrics` would serve. The full conditions and fix of each finding are in the [CLI reference](../cli-reference.en.md#guard).
+- **da-guard**: this repo's conf.d/ checking tool. `da-guard effective` prints the effective config, and `da-guard served-values` prints the values the exporter's `/metrics` would serve. The meaning and fix of each finding are in the [CLI reference](../cli-reference.en.md#guard).
 - **Hot reload**: the exporter rescans the directory periodically and applies new config without a restart. Deployed with the chart, a config change is a rolling restart, not a hot reload ([ADR-207](207-configuration-split-into-immutable-configmaps.en.md)); the two hashes are still computed as each new pod loads.
 
 ## Background

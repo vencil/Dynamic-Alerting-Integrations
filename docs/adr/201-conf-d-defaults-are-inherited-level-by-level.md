@@ -35,7 +35,7 @@ updated_at: 2026-12-25
 - **保留鍵**：`_` 開頭的鍵，例如 `_silent_mode`、`_severity_dedup`、`_state_<filter>`。其他鍵是閾值。
 - **exporter**：threshold-exporter，把閾值以 `user_threshold` series 送到 `/metrics` 給 Prometheus 抓。
 - **最終設定（effective config）**：各層疊完之後，這個租戶適用的設定。用 `da-guard effective`、tenant-api 的 `GET /api/v1/tenants/{id}/effective` 或 `describe_tenant.py` 查看。
-- **da-guard**：本 repo 的 conf.d/ 檢查工具。`da-guard effective` 印出最終設定，`da-guard served-values` 印出 exporter `/metrics` 會送的值。各 finding 的完整條件與修法見 [CLI 參考](../cli-reference.md#guard)。
+- **da-guard**：本 repo 的 conf.d/ 檢查工具。`da-guard effective` 印出最終設定，`da-guard served-values` 印出 exporter `/metrics` 會送的值。各 finding 的意義與修法見 [CLI 參考](../cli-reference.md#guard)。
 - **熱重載**：exporter 不重啟，定期重新掃描目錄並套用新設定。用 chart 部署時，改設定是滾動重啟、不是熱重載（[ADR-207](207-configuration-split-into-immutable-configmaps.md)）；雙雜湊照樣在每個新 pod 載入時算。
 
 ## 背景

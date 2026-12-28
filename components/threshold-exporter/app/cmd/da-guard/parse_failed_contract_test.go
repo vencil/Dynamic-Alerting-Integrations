@@ -3,7 +3,7 @@ package main
 // parse_failed_contract_test.go — exit 3 is defined by the exporter, not by
 // da-guard.
 //
-// The contract (docs/cli-reference.md §guard): da-guard exits 3 and names
+// The contract (the exit codes at the top of main.go): da-guard exits 3 and names
 // exactly the files the exporter's own load drops — config.LoadDirAt's
 // parseFailed — plus the files da-guard itself cannot decode, restricted to
 // the files that bear on --scope. A file only the route generator refuses (a
