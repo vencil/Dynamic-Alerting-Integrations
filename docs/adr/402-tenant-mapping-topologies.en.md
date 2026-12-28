@@ -15,7 +15,7 @@ lang: en
 
 ## Decision in brief
 
-**The mapping between tenants and instances is handled at scrape time: the scrape configuration labels series with `tenant`. threshold-exporter does not handle mapping.** Supported are one namespace per tenant (1:1, the default) and several namespaces per tenant (N:1). When one instance holds several tenants (1:N), Oracle and DB2 tablespace usage moves to its tenant during rule evaluation, see [ADR-110](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.en.md); for other metrics with a partition label, users rewrite `tenant` at scrape time themselves. Infrastructure metrics such as disk, PVC and node support 1:1 only.
+**Which tenant a database metric belongs to is decided at scrape time: the scrape configuration labels series with `tenant`. Infrastructure metrics such as disk, PVC and node carry only `namespace`; the platform declares in conf.d which tenant a namespace belongs to, and a tenant with no declaration is the namespace named like its id.** Supported are one namespace per tenant (1:1, the default) and several namespaces per tenant (N:1). When one instance holds several tenants (1:N), Oracle and DB2 tablespace usage moves to its tenant during rule evaluation, see [ADR-110](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.en.md); for other metrics with a partition label, users rewrite `tenant` at scrape time themselves.
 
 ## Background
 
@@ -29,9 +29,10 @@ In enterprise environments, the mapping between database instances and tenants i
 
 **1:N.** A shared instance's metrics carry only `instance`, not a tenant; the tenant hides in labels such as `schema` or `tablespace`, or is not on the metric at all. The exporter does not know how the instance is divided among tenants. For the rule packs to apply different thresholds to different tenants on the same instance, `tenant` has to be on the series the rule packs read.
 
-**Infrastructure metrics.** N:1 in this ADR relies on the scrape configuration labelling several namespaces with one `tenant`, while infrastructure metrics (disk, PVC, node) take `namespace` as the tenant directly and never see that mapping:
+**Infrastructure metrics.** The scrape configuration can label the database metrics of several namespaces with one `tenant`, but infrastructure metrics (disk, PVC, node) carry only `namespace` and never see that setting:
 
-- **A namespace with another name silently misses alerts.** When the pods of tenant `db-a` run in `db-a-read` and `db-a-write`, the rule pack looks for a namespace named after the tenant id, finds no series for a namespace `db-a`, and the alert never fires.
+- **Going by the name alone misses alerts.** When the pods of tenant `db-a` run in `db-a-read` and `db-a-write`, looking for a namespace named after the tenant id finds no series, and the alert never fires. Namespace names are usually settled long before, and cannot be changed for the sake of alerts.
+- **Going by the name alone also picks the wrong tenant.** Whoever creates a tenant whose id happens to be the name of someone else's namespace receives that namespace's alerts.
 - **1:N is impossible in principle.** A PVC cannot be split between tenants by schema or tablespace.
 
 ## Decision
@@ -39,11 +40,11 @@ In enterprise environments, the mapping between database instances and tenants i
 Two topologies are supported:
 
 1. **1:1 (default)**: one namespace is one tenant. The scrape writes `namespace` into `tenant`; no extra configuration.
-2. **N:1**: several namespaces belong to one tenant. A `relabel_configs` regex in the scrape configuration labels all of them with the same `tenant`; `scaffold_tenant.py --namespaces ns1,ns2` produces that snippet.
+2. **N:1**: several namespaces belong to one tenant. For database metrics, a `relabel_configs` regex in the scrape configuration labels all of them with the same `tenant`; `scaffold_tenant.py --namespaces ns1,ns2` produces that snippet. Kubernetes alerts take a declaration in conf.d, see "[Tenant attribution of infrastructure metrics](#tenant-attribution-of-infrastructure-metrics)".
 
 When one namespace holds several tenants, each with its own exporter, the scrape configuration writes `tenant` from a Service label or annotation ([connecting your own Prometheus](../integration/byo-prometheus-integration.en.md#other-mappings)); each exporter still belongs to one tenant, which is 1:1.
 
-A common case of N:1 is one tenant running in several clusters. Each Prometheus then also says which cluster it is in, and rules are computed per (tenant, cluster); see "One tenant in several clusters" in [ADR-401](./401-multi-cluster-deployment.en.md). When the namespace has the tenant id as its name in every cluster, the infrastructure alerts described below are judged per cluster as usual.
+A common case of N:1 is one tenant running in several clusters. Each Prometheus then also says which cluster it is in, and rules are computed per (tenant, cluster); see "One tenant in several clusters" in [ADR-401](./401-multi-cluster-deployment.en.md). The infrastructure alerts described below are judged per cluster too; the namespace declaration is not per cluster, so one namespace name belongs to the same tenant in every cluster.
 
 **When one instance holds several tenants (1:N, for example several schemas on one Oracle), partition-level metrics are attributed by the instance owner's declaration and moved to their tenant at rule evaluation; see [ADR-110](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.en.md).** A shared instance's metrics are of two kinds: those carrying a partition label (`tablespace`, `schema` and the like) can be given to tenants; instance-level ones (connections, memory, wait events, the liveness check) belong to the whole instance and go to its owner, the namespace's tenant. What is supported today is Oracle and DB2 tablespace usage: the owner writes in its own `_partition_owners` "which tablespace of which database (`db_name`) goes to which tenant", threshold-exporter serves `da_partition_owner`, the tablespace recording rules move the series to that tenant with a join, and an undeclared one stays with the owner.
 
@@ -93,25 +94,45 @@ A tablespace no rule matches (`SYSTEM`) and a series without `tablespace` (the `
 
 ### Tenant attribution of infrastructure metrics
 
-**Infrastructure metrics such as disk, PVC and node support only 1:1 tenant attribution (one namespace is one tenant).**
+**Which tenant a namespace belongs to is declared by the platform under `namespace_tenants:` (namespace → tenant) in the `_defaults.yaml` at the conf.d root. A tenant that is not listed there is the namespace named like its id; a tenant that is listed has exactly the namespaces listed for it.**
+
+The namespace is the key, so a namespace never has two tenants, while a tenant can have several namespaces. The section has no effect in a tenant's own file: claiming a namespace means receiving its alerts, and nothing in the data shows whether a claim is right, so only the platform decides. When an entry is wrong (an invalid name, an undeclared tenant), that namespace belongs to nobody, the tenant does not fall back to its own name, and `da-guard` reports an error; falling back would turn a typo into someone else's alerts.
+
+threshold-exporter serves the complete mapping, including the tenants that use their own name, as `da_tenant_namespace{tenant, tenant_namespace}`, so rules reading it need no default of their own.
+
+Example: the root `_defaults.yaml` holds this section, and conf.d also has a tenant `db-a` that is not in it:
+
+```yaml
+namespace_tenants:
+  shop-prod: shop
+  shop-read: shop
+```
+
+threshold-exporter serves three series, so the Kubernetes pack counts the pods of `shop-prod` and `shop-read` for `shop`, while `db-a` keeps the namespace of its own name; a namespace called `shop` belongs to no tenant:
+
+```text
+da_tenant_namespace{tenant="db-a", tenant_namespace="db-a"} 1
+da_tenant_namespace{tenant="shop", tenant_namespace="shop-prod"} 1
+da_tenant_namespace{tenant="shop", tenant_namespace="shop-read"} 1
+```
 
 The self-service alerts of [ADR-105](105-custom-alert-engine.en.md) let tenants set conditions on the platform's infrastructure metrics (for example kubelet's `kubelet_volume_stats_*`). These metrics come from cAdvisor, the kubelet and kube-state-metrics, and natively carry only `namespace`, not `tenant`.
 
-**No scrape writes `tenant` on them; wherever a tenant is needed it is derived from `namespace`, one namespace being one tenant.** The kubelet scrape jobs of the Prometheus configuration the platform ships (`k8s/03-monitoring/configmap-prometheus.yaml`) keep only namespaces that start with `db-` and write no `tenant`; a self-managed Prometheus and the Prometheus Operator's kubelet ServiceMonitor need not write it either. The derivation happens in three places:
+**No scrape writes `tenant` on them; wherever a tenant is needed it is derived from `namespace`.** The kubelet scrape jobs of the Prometheus configuration the platform ships (`k8s/03-monitoring/configmap-prometheus.yaml`) keep only namespaces that start with `db-` and write no `tenant`; a self-managed Prometheus and the Prometheus Operator's kubelet ServiceMonitor need not write it either. The derivation happens in three places:
 
-- The platform rule packs' recording rules (queries Prometheus computes ahead of time and stores as new series) copy `namespace` into `tenant` with `label_replace`.
-- The self-service alert compiler, reading such a metric, keeps a `tenant` a series already carries and takes it from `namespace` otherwise. Which metrics these are is set by the `metric_prefixes` of the packs without `presence` in `rule-packs/threshold-registry.yaml` (kubernetes): `container_`, `kube_`, `kubelet_`.
+- The platform rule packs' recording rules (queries Prometheus computes ahead of time and stores as new series) take `tenant` from the mapping above with a join.
+- The self-service alert compiler, reading such a metric, keeps a `tenant` a series already carries and otherwise takes it from the mapping above with a join. The compiled pack records its own `custom:tenant_namespace:info`, the same set as the Kubernetes pack's, so it works without the Kubernetes pack too. Which metrics these are is set by the `metric_prefixes` of the packs without `presence` in `rule-packs/threshold-registry.yaml` (kubernetes): `container_`, `kube_`, `kubelet_`.
 - A tenant's own rules select such series with `namespace="<tenant>", tenant=""`; `tenant="<tenant>"` is refused by the custom-rule lint, since it selects nothing.
 
-**Which namespaces count as tenants is decided by the tenants declared in conf.d (the tenant configuration directory), not by the namespace name.** threshold-exporter emits one `tenant_metadata_info{tenant="<tenant>"}` per declared tenant; the Kubernetes rule pack first turns it into the tenant set `tenant:namespace_declared:info` (`namespace` equal to the tenant id, no `da_cluster`), and every rule that writes `namespace` into `tenant` intersects with that set via `and on(namespace)`. The scrape configuration the platform ships still keeps only namespaces starting with `db-`, but only to scrape fewer series; it does not decide tenant identity. A declared tenant whose namespace does not start with `db-` gets no data under the shipped configuration, and the watchdog alert `CustomRecipeDiskInert` points this out; an undeclared namespace, even one starting with `db-`, is not judged by the Kubernetes rule pack. It also means that a tenant whose id differs from its namespace gets no infrastructure alerts, and the namespaces of an N:1 declaration (for example `ns-prod`) are not read by the pack.
+**Which namespaces count as tenants is decided by the tenants declared in conf.d (the tenant configuration directory), not by the namespace name.** The Kubernetes rule pack first turns `da_tenant_namespace` into the tenant set `tenant:namespace_declared:info` (one row per namespace with its `tenant`, no `da_cluster`), every rule that needs a tenant joins that set with `* on(namespace) group_left(tenant)`, and a namespace outside the set is not read. While a Prometheus has no `da_tenant_namespace` (the exporter, or an edge's federation job, is not updated yet), the set is built from `tenant_metadata_info` by name instead. The scrape configuration the platform ships still keeps only namespaces starting with `db-`, but only to scrape fewer series; it does not decide tenant identity. A declared tenant whose namespace does not start with `db-` gets no data under the shipped configuration, and the watchdog alert `CustomRecipeDiskInert` points this out; an undeclared namespace, even one starting with `db-`, is not judged by the Kubernetes rule pack.
 
-The set's source exists only on the Prometheus that scrapes threshold-exporter. In a multi-cluster deployment ([ADR-401](./401-multi-cluster-deployment.en.md), [multi-cluster integration guide](../integration/federation-integration.en.md#step-4-split-the-kubernetes-pack-onto-the-edges)) threshold-exporter is on central while the Kubernetes pack's recording rules run on the edges, so each edge adds a federation job that pulls `tenant_metadata_info` from central; central in turn excludes it when pulling from the edges, otherwise a tenant would have two series. The `da-tools rule-pack-split` report lists the central series edge rules read in `validation.edge_central_inputs`. An edge that does not pull it has no tenants for the Kubernetes pack, and all of its alerts stay silent; central's `KubernetesTenantScopeMissing` reports "this cluster has tenant exporters reporting but sends back no tenant set".
+The set's source exists only on the Prometheus that scrapes threshold-exporter. In a multi-cluster deployment ([ADR-401](./401-multi-cluster-deployment.en.md), [multi-cluster integration guide](../integration/federation-integration.en.md#step-4-split-the-kubernetes-pack-onto-the-edges)) threshold-exporter is on central while the Kubernetes pack's recording rules run on the edges, so each edge adds a federation job that pulls `da_tenant_namespace` and `tenant_metadata_info` from central; central in turn excludes both when pulling from the edges, otherwise a tenant would have two copies. The `da-tools rule-pack-split` report lists the central series edge rules read in `validation.edge_central_inputs`. An edge that pulls neither has no tenants for the Kubernetes pack, and all of its alerts stay silent; central's `KubernetesTenantScopeMissing` reports "this cluster has tenant exporters reporting but sends back no tenant set".
 
 Under central evaluation across clusters, the edges send only series that carry `tenant`, plus the cAdvisor (`container_*`) and kubelet (`kubelet_*`) series of the tenant namespaces; the custom alerts derive the tenant from `namespace` centrally ([multi-cluster integration guide](../integration/federation-integration.en.md#step-3-send-the-data-to-central)). kube-state-metrics' raw series are not sent, so a custom alert reading `kube_*` does not fire in such a deployment, and the Kubernetes pack's recording rules always run on the edges.
 
 Example: when the kubelet serves `kubelet_volume_stats_available_bytes{namespace="db-a", persistentvolumeclaim="data"}` and the matching `_capacity_bytes`, the recording rule the watchdog alert reads yields `tenant:kubelet_volume_stats:count{tenant="db-a"}`; a series with `tenant` but no `namespace` counts for no tenant (cases B and B2 of `tests/rulepacks/rule-pack-kubernetes-custom-disk-inert_test.yaml`).
 
-Example: conf.d declares `db-a` and `shop-a`, and the cluster also has an undeclared `db-x`. `tenant:namespace_declared:info` holds only `{namespace="db-a"}` and `{namespace="shop-a"}`; `db-x`'s pods count for no tenant. `shop-a` has a disk alert configured and running pods, but the shipped scrape configuration filters out its kubelet metrics, so `CustomRecipeDiskInert{tenant="shop-a"}` fires; an undeclared namespace in the same situation does not (cases K and L of the same test file, and `tests/rulepacks/rule-pack-kubernetes-tenant-scope_test.yaml`).
+Example: conf.d declares `db-a` and `shop-a`, neither listed under `namespace_tenants:`, and the cluster also has an undeclared `db-x`. `tenant:namespace_declared:info` holds only `{namespace="db-a"}` and `{namespace="shop-a"}`; `db-x`'s pods count for no tenant. `shop-a` has a disk alert configured and running pods, but the shipped scrape configuration filters out its kubelet metrics, so `CustomRecipeDiskInert{tenant="shop-a"}` fires; an undeclared namespace in the same situation does not (cases K and L of the same test file, and `tests/rulepacks/rule-pack-kubernetes-tenant-scope_test.yaml`).
 
 ## Consequences and known limitations
 
@@ -126,10 +147,13 @@ These are the limitations of that `metric_relabel_configs` snippet; the first tw
 
 ### Infrastructure metrics
 
-- **The tenant id must equal the namespace; the several differently named namespaces of N:1 are not supported.** The tenant set matches the tenant id as the namespace, and a namespace with another name is not judged. When such a customer (for example a read-write split database) actually needs infrastructure alerts, the mapping will be added.
-- **Nothing signals a different name.** The watchdog alert `CustomRecipeDiskInert` of [ADR-105](105-custom-alert-engine.en.md) also looks only for running pods in the namespace named after the tenant id, so it does not point this case out; check at onboarding that the namespace and the tenant id have the same name.
-- **Tiered evaluation adds a deployment contract.** Edges must pull `tenant_metadata_info` from central; when one does not, central's `KubernetesTenantScopeMissing` fires, but until its `for: 10m` elapses that cluster's Kubernetes alerts are silent. The set also empties once threshold-exporter has stopped reporting for more than 5 minutes; `ThresholdExporterAbsent` alerts during that time.
-- **Query cost.** The tenant scope is decided by an intersection, so Prometheus must select the series of every namespace first and then intersect, instead of dropping them in the selector; rule evaluation reads more series on a large cluster. While the scrape-side `db-` filter stays, the difference is limited.
+- **Rules tenants write themselves and some checking tools still go by the name.** The custom-rule lint, and `byo-check`, `diagnose` and `baseline` of `da-tools` do not read the mapping yet: for a tenant whose namespace is not named like its id, the lint refuses its own rules on these metrics and the checks report no data, while the rule packs and self-service alerts work ([#5327](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5327)).
+- **The declaration is not per cluster.** One namespace name that belongs to different tenants in two clusters cannot be declared.
+- **Without a declaration, whoever can create a tenant can obtain the alerts of the namespace with that name.** To prevent it, declare that namespace for the tenant it really belongs to.
+- **When two namespaces of one tenant have a pod, PVC or workload of the same name, the alert takes the worse of the two instead of separating them.** These alerts carry the tenant and the object's name, not `namespace`.
+- **No alert reminds you of a missing declaration.** The watchdog alert `CustomRecipeDiskInert` of [ADR-105](105-custom-alert-engine.en.md) looks only for running pods in namespaces already mapped to a tenant, so it does not point out a missing entry; check this at onboarding.
+- **Tiered evaluation adds a deployment contract.** Edges must pull `da_tenant_namespace` and `tenant_metadata_info` from central. An edge that pulls only the latter goes by the name, ignores the declarations, and no alert points it out; when one pulls neither, central's `KubernetesTenantScopeMissing` fires, but until its `for: 10m` elapses that cluster's Kubernetes alerts are silent. The set also empties once threshold-exporter has stopped reporting for more than 5 minutes; `ThresholdExporterAbsent` alerts during that time.
+- **Query cost.** The tenant scope is decided by a join, so Prometheus must select the series of every namespace first and then match, instead of dropping them in the selector; rule evaluation reads more series on a large cluster. While the scrape-side `db-` filter stays, the difference is limited.
 
 ## Alternatives considered
 
@@ -153,7 +177,10 @@ These are the limitations of that `metric_relabel_configs` snippet; the first tw
 - **Recognize them by a regular expression on the namespace name (for example `db-.+`)**: simple, and filtered in the selector. But the tenant list then exists twice, once in conf.d and once in the regex; when they disagree the tenants the pack judges differ from the tenants the platform knows, and writing a tenant naming convention into rules breaks the rule that rules must not hardcode tenants.
 - **Intersect on central**: edges need no tenant list. But edges must send the series of every namespace to central, so federation traffic and central's series count grow with the number of namespaces in a cluster instead of the number of tenants.
 - **Let each edge configure its own regex**: no federation needed. But each cluster holds its own tenant list, the same problem as the first option, only more copies.
-- **Intersect with the tenant set declared in conf.d** (chosen): one tenant list, consistent with the other rule packs. The cost is one series federated from central to the edges under tiered evaluation, plus the query cost listed above.
+- **Require the tenant id to equal the namespace name**: nothing to declare and the simplest rules. But namespaces usually exist before the platform does, renaming one means redeploying, and one tenant with two namespaces, as in read-write splitting, is impossible.
+- **Read a label or annotation on the namespace**: built into Kubernetes, with no change to conf.d. But kube-state-metrics does not send namespace labels by default, and whoever can edit the namespace decides who receives its alerts, out of sight of the platform's configuration review.
+- **Let tenants claim namespaces in their own files**: no platform involvement. But no data can verify a claim, so a mistake or malice takes someone else's alerts.
+- **Join with the tenant set declared in conf.d** (chosen): one tenant list, consistent with the other rule packs. The cost is one more entry written by the platform when a namespace is not named like the tenant id, two series federated from central to the edges under tiered evaluation, and the query cost listed above.
 
 ## Related
 

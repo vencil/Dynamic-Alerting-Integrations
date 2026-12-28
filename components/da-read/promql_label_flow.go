@@ -494,7 +494,8 @@ func (f *flowReader) binaryCarries(n *parser.BinaryExpr) flow {
 		// matching labels: unless they decide the label, a series of
 		// another tenant can be the match (#4098 review: `x * on()
 		// group_left(tenant) y` rewrote t1's series to t2).
-		if m.On != slices.Contains(m.MatchingLabels, label) && !f.sameRootMatch(m, one) {
+		if m.On != slices.Contains(m.MatchingLabels, label) && !f.sameRootMatch(m, one) &&
+			!f.namespaceMatch(m, one) {
 			return flowUnknown
 		}
 		return f.carries(one)
@@ -548,6 +549,96 @@ const partitionOwnerMetric = "da_partition_owner"
 // sameRootMatch admits a group_left copy of it alone — the rows carry no
 // other alias (a group_left(namespace) from them copies "").
 const partitionTenantLabel = "partition_tenant"
+
+// The two series threshold-exporter serves per configured tenant that say
+// which namespace is whose: the declared pairs (conf.d's `namespace_tenants:`,
+// #5327), and the metadata row the kubernetes pack falls back to when no
+// exporter serves the pairs yet, where the tenant's id is its namespace.
+const (
+	tenantNamespaceMetric = "da_tenant_namespace"
+	tenantNamespaceLabel  = "tenant_namespace"
+	tenantMetadataMetric  = "tenant_metadata_info"
+	namespaceLabel        = "namespace"
+	tenantLabel           = "tenant"
+)
+
+// namespaceMatch: `x * on(namespace) group_left(tenant) <pairs>` — the tenant
+// copied is the one the platform declared as the owner of the series' own
+// namespace, not whichever tenant's series happened to match (the #4098
+// concern). Only for the request's own label `tenant`, and only when the
+// "one" side is the exporter's pairs and nothing else (namespacePairs): any
+// other series matched on a namespace can carry any tenant.
+func (f *flowReader) namespaceMatch(m *parser.VectorMatching, one parser.Expr) bool {
+	return f.base == nil && f.label == tenantLabel && m.On &&
+		slices.Contains(m.MatchingLabels, namespaceLabel) && f.namespacePairs(one)
+}
+
+// namespacePairs: every series e yields is a (tenant, namespace) pair the
+// exporter served, `namespace` written from the pair's own label. ⛔ An
+// allowlist of the shapes that keep a pair a pair; anything else — a literal
+// written into `namespace`, a raw selector (its `namespace` is the exporter's
+// own), a join, a rule label — proves nothing.
+func (f *flowReader) namespacePairs(e parser.Expr) bool {
+	switch n := e.(type) {
+	case *parser.ParenExpr:
+		return f.namespacePairs(n.Expr)
+	case *parser.StepInvariantExpr:
+		return f.namespacePairs(n.Expr)
+	case *parser.AggregateExpr:
+		return (n.Op == parser.MAX || n.Op == parser.GROUP || n.Op == parser.TOPK) && f.namespacePairs(n.Expr)
+	case *parser.BinaryExpr:
+		return n.Op == parser.LOR && f.namespacePairs(n.LHS) && f.namespacePairs(n.RHS)
+	case *parser.Call:
+		src, _, ok := copiesWhole(n)
+		if !ok {
+			return false
+		}
+		if dst, isLit := n.Args[1].(*parser.StringLiteral); !isLit || dst.Val != namespaceLabel {
+			return false
+		}
+		return src == tenantNamespaceLabel && servedRows(n.Args[0], tenantNamespaceMetric) ||
+			src == tenantLabel && servedRows(n.Args[0], tenantMetadataMetric)
+	case *parser.VectorSelector:
+		name := selectorName(n)
+		defs := f.records[name]
+		if len(defs) == 0 || f.visiting[name] {
+			return false
+		}
+		f.visiting[name] = true
+		defer delete(f.visiting, name)
+		for _, d := range defs {
+			if len(d.labels) > 0 || !f.namespacePairs(d.expr) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// servedRows: e yields metric's own series with the labels they were served
+// with — a selector of it, over a window or not, folded by max, or a union of
+// those. A fold keeps a label's value or drops the label, never rewrites it.
+func servedRows(e parser.Expr, metric string) bool {
+	switch n := e.(type) {
+	case *parser.ParenExpr:
+		return servedRows(n.Expr, metric)
+	case *parser.AggregateExpr:
+		return n.Op == parser.MAX && servedRows(n.Expr, metric)
+	case *parser.BinaryExpr:
+		return n.Op == parser.LOR && servedRows(n.LHS, metric) && servedRows(n.RHS, metric)
+	case *parser.Call:
+		if n.Func.Name != "last_over_time" {
+			return false
+		}
+		return servedRows(n.Args[0], metric)
+	case *parser.MatrixSelector:
+		return servedRows(n.VectorSelector, metric)
+	case *parser.VectorSelector:
+		return selectorName(n) == metric
+	}
+	return false
+}
 
 // readsOnly reports whether every selector of expr names metric, and there
 // is at least one — a recording rule, a selector by regex or with no name

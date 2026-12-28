@@ -8,7 +8,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-12-21
-updated_at: 2026-12-25
+updated_at: 2026-12-28
 ---
 # ADR-101: change recipe — gauge 在一段時間內的變化量，以差值或比例判定
 
@@ -59,12 +59,12 @@ updated_at: 2026-12-25
 recipe_id 是 `change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m`。`da-tools compile-custom-alerts --config-dir rule-packs/recipes/examples/conf.d --out <規則包>` 編出的指標端（省略「只留宣告租戶」的過濾）：
 
 ```promql
-label_replace(sum by(tenant, da_cluster) ((label_replace(kube_deployment_status_replicas_available{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kube_deployment_status_replicas_available{tenant!=""}))
+label_replace(sum by(tenant, da_cluster) ((kube_deployment_status_replicas_available{tenant=""} * on(namespace) group_left(tenant) custom:tenant_namespace:info or kube_deployment_status_replicas_available{tenant!=""}))
   -
-sum by(tenant, da_cluster) ((label_replace(kube_deployment_status_replicas_available{tenant=""} offset 1h, "tenant", "$1", "namespace", "(.+)") or kube_deployment_status_replicas_available{tenant!=""} offset 1h)), "version", "default", "version", "^$")
+sum by(tenant, da_cluster) ((kube_deployment_status_replicas_available{tenant=""} offset 1h * on(namespace) group_left(tenant) custom:tenant_namespace:info or kube_deployment_status_replicas_available{tenant!=""} offset 1h)), "version", "default", "version", "^$")
 ```
 
-kube-state-metrics 的指標只帶 `namespace`，所以「現在」與「一小時前」兩次讀取都從 `namespace` 推出租戶，`offset` 加在每一個選擇器上。租戶兩個 Deployment 原本 6 + 4 個副本，`api` 掉到 3：一小時後的值是 7 − 10 = −3，小於 −2，持續 5 分鐘後觸發，描述是 `changed by -3.00 over the last 1h`。
+kube-state-metrics 的指標只帶 `namespace`，所以「現在」與「一小時前」兩次讀取都查 `custom:tenant_namespace:info`，得到 namespace 屬於哪個租戶（[ADR-402](402-tenant-mapping-topologies.md)），`offset` 加在每一個選擇器上。租戶兩個 Deployment 原本 6 + 4 個副本，`api` 掉到 3：一小時後的值是 7 − 10 = −3，小於 −2，持續 5 分鐘後觸發，描述是 `changed by -3.00 over the last 1h`。
 
 比例、逐實例、帶 `min_base` 的宣告：
 

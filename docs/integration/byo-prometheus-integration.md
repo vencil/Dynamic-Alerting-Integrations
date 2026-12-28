@@ -100,7 +100,7 @@ scrape_configs:
         regex: "(custom|namespace_job|namespace_pod|rule_pack_kubernetes|tenant|tenant_consumergroup|tenant_consumergroup_topic|tenant_instance|tenant_version):.*|(alertmanager_|container_|da_|federation_revocation_|kube_|kubelet_|prometheus_|tenant_api_|vector_).*|custom_recipe_info|federation_gateway_revocation_load_errors|federation_gateway_revoked_set_missing|federation_gateway_revoked_set_reload_rejected|rule_pack_builtin_defaults_info|tenant_expected_exporter|tenant_federation_requests_total|tenant_log_query_requests_total|tenant_metadata_info|threshold_exporter_config_info|up|user_severity_dedup|user_silent_mode|user_slo_objective|user_state_filter|user_threshold|user_threshold_unset"
 ```
 
-照抄時只改 namespace 的 `regex`：列出你的租戶 namespace，用 `|` 隔開，新增租戶時要補上。namespace 叫什麼都可以，但 **`conf.d` 的租戶 ID 要和 namespace 同名**，例如 namespace 是 `shop`，租戶 ID 就寫 `shop`（要對到不同名稱，見[其他對應方式](#其他對應方式)）。哪些算租戶由 `conf.d` 決定，這一行只用來避免把其他服務當成租戶抓進來。其他部分有這些原因：
+照抄時只改 namespace 的 `regex`：列出你的租戶 namespace，用 `|` 隔開，新增租戶時要補上。namespace 叫什麼都可以，但這個範例把 namespace 的名稱當成租戶 ID，所以 **`conf.d` 的租戶 ID 要和它同名**，例如 namespace 是 `shop`，租戶 ID 就寫 `shop`（要對到不同名稱，見[其他對應方式](#其他對應方式)）。哪些算租戶由 `conf.d` 決定，這一行只用來避免把其他服務當成租戶抓進來。其他部分有這些原因：
 
 - **job 名稱**一定要是 `tenant-exporters`，規則包用這個名稱判斷 exporter 在不在。原本就在抓這些 exporter 的 job 要換成這一個，不要兩個都留。
 - **`namespace`、`pod` 那幾步**照原樣放在最後，`da-tools diagnose` 靠它們找 Pod。
@@ -145,7 +145,20 @@ curl -s http://localhost:9090/api/v1/query --data-urlencode 'query=up{job="tenan
 
 **一個資料庫給多個租戶用**：Oracle 與 DB2 的 tablespace 使用率可以用 `_partition_owners` 交給其他租戶，見 [ADR-110](../adr/110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md)。其他指標仍全部算在資料庫擁有者頭上。
 
-⛔ 上面這幾種做法只對資料庫指標有效。CPU、記憶體、磁碟這類 Kubernetes 告警只看**與租戶 ID 同名的 namespace**：租戶 `shop` 的 Pod 跑在 `shop-read` 時，這些告警永遠不會響，只有 `da-tools byo-check prometheus` 會列出這種租戶（v2.9.0 映像還沒有這一項）<!-- image-caveat: v2.9.0 -->。需要它們的租戶，請讓 namespace 與租戶 ID 同名，見 [ADR-402](../adr/402-tenant-mapping-topologies.md)。
+⛔ 上面這幾種做法只對資料庫指標有效。CPU、記憶體、磁碟這類 Kubernetes 告警預設只看**與租戶 ID 同名的 namespace**。名稱不同時，在 `conf.d` 根目錄的 `_defaults.yaml` 寫出 namespace 屬於哪個租戶：
+
+```yaml
+namespace_tenants:
+  shop-prod: shop
+  shop-read: shop
+```
+
+- 列到的租戶只看列出來的 namespace；與 ID 同名的那個也要的話，一起列進去。
+- 只有這個檔案裡的宣告有效，寫在租戶檔不生效。v2.9.0 的 threshold-exporter 還不認得這個區段<!-- image-caveat: v2.9.0 -->。
+- 租戶在 `_custom_alerts` 寫的告警也讀這份宣告，但要用新版 da-tools 重新編譯規則包才生效。
+- ⚠️ 租戶[自己寫的 PromQL 規則](../custom-rule-governance.md)還不行：讀磁碟、CPU 這類指標時，檢查仍要求同名。沒有同名 namespace 的租戶會被 `da-tools byo-check prometheus` 列出，已經宣告的也一樣（v2.9.0 映像還沒有這一項）<!-- image-caveat: v2.9.0 -->。
+
+原因與限制見 [ADR-402](../adr/402-tenant-mapping-topologies.md)。
 
 ## 步驟 2：抓 threshold-exporter
 

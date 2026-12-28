@@ -99,7 +99,12 @@ const forecastMinSamples = 3
 // version and with version="default" made Prometheus fail that shape's rule for
 // every tenant, so a pack below this level is named stale. Any other series
 // fires as before.
-const CustomAlertSemantics = 6
+//
+// Level 7: a namespace-keyed metric's tenant is the one conf.d declares for
+// the namespace (tenantNamespaceRecord). At level 6 it was the namespace's
+// name, so a tenant with another id than its namespace got no alert, and a
+// tenant named like another tenant's namespace got that tenant's.
+const CustomAlertSemantics = 7
 
 // orderedMap is a JSON object that keeps its key order, so the rule pack
 // compile_custom_alerts.py serialises from it is byte-stable (record/alert, expr, for,
@@ -254,6 +259,11 @@ func CompileCustomAlertPack(tenants []TenantCustomAlerts) (CustomAlertPack, erro
 	}
 
 	var groups []orderedMap
+	if readsTenantNamespaces(recording) {
+		// First in the group: Prometheus evaluates a group's rules in order,
+		// so the reads below join this evaluation's set.
+		recording = append([]any{record(tenantNamespaceRecord, tenantNamespaceExpr)}, recording...)
+	}
 	if len(recording) > 0 {
 		groups = append(groups, orderedMap{{"name", "custom-alerts-normalization"}, {"interval", "15s"}, {"rules", recording}})
 	}
@@ -457,8 +467,9 @@ func withMatcher(sel, m string) string {
 
 // tenantRead is read(sel), the expression a recipe reads metric with, so that
 // its series carry `tenant`. For a namespace-keyed metric the series
-// without a `tenant` take it from `namespace` (ADR-402: infrastructure metrics
-// are attributed one namespace, one tenant), and those that carry one keep it.
+// without a `tenant` take their namespace's from tenantNamespaceRecord
+// (ADR-402), and those that carry one keep it. A namespace the set does not
+// hold is no tenant's: its series are dropped.
 // The derived side is the left operand of `or`, so it wins where both sides
 // yield the same labels: a series written with `tenant` until a scrape stopped
 // writing it is stale from then on, and the series without it is the live one.
@@ -466,8 +477,46 @@ func tenantRead(metric, sel string, read func(sel string) string) string {
 	if !namespaceKeyed(metric) {
 		return read(sel)
 	}
-	return "(label_replace(" + read(withMatcher(sel, `tenant=""`)) +
-		`, "tenant", "$1", "namespace", "(.+)") or ` + read(withMatcher(sel, `tenant!=""`)) + ")"
+	return "(" + read(withMatcher(sel, `tenant=""`)) +
+		" * on(namespace) group_left(tenant) " + tenantNamespaceRecord +
+		" or " + read(withMatcher(sel, `tenant!=""`)) + ")"
+}
+
+// tenantNamespaceRecord is the pack's own (tenant, namespace) set, one row of
+// value 1 per namespace. The kubernetes rule pack records the same set as
+// `tenant:namespace_declared:info`; this pack does not read that one, because
+// it is loaded without the kubernetes pack too. The names differ so that
+// loading both writes no series twice.
+const tenantNamespaceRecord = "custom:tenant_namespace:info"
+
+// tenantNamespaceExpr is the kubernetes pack's expression, which documents
+// each part of it (TestTenantNamespaceSetIsTheKubernetesPacks keeps the two
+// equal).
+const tenantNamespaceExpr = `topk by(namespace) (1,
+  max by(tenant, namespace) (
+    label_replace(
+      da_tenant_namespace{tenant_namespace!=""}
+      or on() last_over_time(da_tenant_namespace{tenant_namespace!=""}[5m]),
+      "namespace", "$1", "tenant_namespace", "(.+)"
+    )
+    or on()
+    label_replace(
+      max by(tenant) (last_over_time(tenant_metadata_info[5m])),
+      "namespace", "$1", "tenant", "(.+)"
+    )
+  )
+)
+`
+
+// readsTenantNamespaces reports whether a rule of rules joins
+// tenantNamespaceRecord.
+func readsTenantNamespaces(rules []any) bool {
+	for _, r := range rules {
+		if expr, _ := r.(orderedMap).get("expr").(string); strings.Contains(expr, tenantNamespaceRecord) {
+			return true
+		}
+	}
+	return false
 }
 
 // gauge and overRange are the two reads a recipe makes of a metric.

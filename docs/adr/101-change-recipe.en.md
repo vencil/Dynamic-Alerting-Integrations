@@ -54,12 +54,12 @@ The declaration (from the example tree, `rule-packs/recipes/examples/conf.d/shop
 Its recipe_id is `change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m`. The metric side `da-tools compile-custom-alerts --config-dir rule-packs/recipes/examples/conf.d --out <pack>` compiles (without the "declaring tenants only" filter):
 
 ```promql
-label_replace(sum by(tenant, da_cluster) ((label_replace(kube_deployment_status_replicas_available{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kube_deployment_status_replicas_available{tenant!=""}))
+label_replace(sum by(tenant, da_cluster) ((kube_deployment_status_replicas_available{tenant=""} * on(namespace) group_left(tenant) custom:tenant_namespace:info or kube_deployment_status_replicas_available{tenant!=""}))
   -
-sum by(tenant, da_cluster) ((label_replace(kube_deployment_status_replicas_available{tenant=""} offset 1h, "tenant", "$1", "namespace", "(.+)") or kube_deployment_status_replicas_available{tenant!=""} offset 1h)), "version", "default", "version", "^$")
+sum by(tenant, da_cluster) ((kube_deployment_status_replicas_available{tenant=""} offset 1h * on(namespace) group_left(tenant) custom:tenant_namespace:info or kube_deployment_status_replicas_available{tenant!=""} offset 1h)), "version", "default", "version", "^$")
 ```
 
-kube-state-metrics' series carry only `namespace`, so both reads — now and an hour ago — derive the tenant from it, and the `offset` is on every selector. The tenant's two Deployments had 6 + 4 replicas and `api` drops to 3: an hour on the value is 7 − 10 = −3, below −2, and after 5 minutes it fires with the description `changed by -3.00 over the last 1h`.
+kube-state-metrics' series carry only `namespace`, so both reads — now and an hour ago — look up the namespace's tenant in `custom:tenant_namespace:info` ([ADR-402](402-tenant-mapping-topologies.en.md)), and the `offset` is on every selector. The tenant's two Deployments had 6 + 4 replicas and `api` drops to 3: an hour on the value is 7 − 10 = −3, below −2, and after 5 minutes it fires with the description `changed by -3.00 over the last 1h`.
 
 A percent, per-instance declaration with `min_base`:
 

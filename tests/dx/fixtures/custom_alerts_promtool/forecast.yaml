@@ -71,6 +71,8 @@ tests:
   #    differs from `namespace`: a series that carries one keeps it.) ──
   - interval: 1m
     input_series:
+      - series: 'da_tenant_namespace{tenant="shop-a", tenant_namespace="shop-a"}'
+        values: '1x480'
       - series: 'kubelet_volume_stats_available_bytes{namespace="shop-a", persistentvolumeclaim="data-shop-0", instance="10.0.0.1:10250", job="kubelet"}'
         values: '800-1.2x540'
       - series: 'kubelet_volume_stats_capacity_bytes{namespace="shop-a", persistentvolumeclaim="data-shop-0", instance="10.0.0.1:10250", job="kubelet"}'

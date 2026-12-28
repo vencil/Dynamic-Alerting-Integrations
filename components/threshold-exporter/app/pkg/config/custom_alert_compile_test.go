@@ -2,6 +2,8 @@ package config
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
@@ -833,14 +835,14 @@ func TestMetricRecordPanicsOnARecipeWithoutAMetricSide(t *testing.T) {
 // stats, kube-state-metrics: namespaceKeyedPrefixes, generated from the
 // threshold registry) names the tenant only as `namespace` on every install.
 // Every read a recipe makes of one keeps a scrape-written `tenant` and takes
-// it from `namespace` otherwise; a tenant exporter's metric is read as is
+// its namespace's from the declared set otherwise; a tenant exporter's metric is read as is
 // (TestCompiledRulesKeepTheClusterPerRecipe).
 func TestARecipeDerivesTheTenantOfANamespaceKeyedMetric(t *testing.T) {
 	t.Parallel()
 
 	derived := func(read string) string {
-		return `(label_replace(` + strings.Replace(read, "SEL", `{tenant=""}`, 1) +
-			`, "tenant", "$1", "namespace", "(.+)") or ` + strings.Replace(read, "SEL", `{tenant!=""}`, 1) + `)`
+		return `(` + strings.Replace(read, "SEL", `{tenant=""}`, 1) +
+			` * on(namespace) group_left(tenant) custom:tenant_namespace:info or ` + strings.Replace(read, "SEL", `{tenant!=""}`, 1) + `)`
 	}
 	cases := []struct {
 		name, spec, rule string
@@ -856,7 +858,7 @@ func TestARecipeDerivesTheTenantOfANamespaceKeyedMetric(t *testing.T) {
 			"custom:fcbase:", []string{derived(`kubelet_volume_stats_available_bytesSEL`), derived(`kubelet_volume_stats_capacity_bytesSEL`)}},
 		{"forecast with selectors", `- {recipe: forecast, name: a, metric: kubelet_volume_stats_available_bytes, horizon: 4h, capacity_metric: kubelet_volume_stats_capacity_bytes, threshold: "0.1", selectors: {persistentvolumeclaim: data}}`,
 			"custom:fcbase:", []string{`or kubelet_volume_stats_available_bytes{persistentvolumeclaim="data", tenant!=""})`,
-				`(label_replace(kubelet_volume_stats_available_bytes{persistentvolumeclaim="data", tenant=""}, "tenant", "$1", "namespace", "(.+)") or`}},
+				`(kubelet_volume_stats_available_bytes{persistentvolumeclaim="data", tenant=""} * on(namespace) group_left(tenant) custom:tenant_namespace:info or`}},
 		{"equals core", `- {recipe: threshold, name: a, metric: kube_pod_status_ready, op: "==", window: 5m, threshold: "1"}`,
 			":core", []string{derived(`kube_pod_status_readySEL`)}},
 		{"absence", `- {recipe: absence, name: a, metric: kube_pod_info, window: 5m, threshold: "1"}`,
@@ -866,10 +868,10 @@ func TestARecipeDerivesTheTenantOfANamespaceKeyedMetric(t *testing.T) {
 		{"forecast raw mode", `- {recipe: forecast, name: a, metric: kubelet_volume_stats_used_bytes, op: ">", horizon: 4h, threshold: "10"}`,
 			"custom:fcinst:", []string{derived(`kubelet_volume_stats_used_bytesSEL`)}},
 		{"slo ratio window", `- {recipe: slo_burn_rate, name: a, metric: container_fs_reads_total, denominator_metric: container_fs_writes_total, objective: "99.9"}`,
-			"custom:metric:", []string{`(label_replace(rate(container_fs_reads_total{tenant=""}[`, `or rate(container_fs_reads_total{tenant!=""}[`,
-				`(label_replace(rate(container_fs_writes_total{tenant=""}[`, `or rate(container_fs_writes_total{tenant!=""}[`}},
+			"custom:metric:", []string{`(rate(container_fs_reads_total{tenant=""}[`, `or rate(container_fs_reads_total{tenant!=""}[`,
+				`(rate(container_fs_writes_total{tenant=""}[`, `or rate(container_fs_writes_total{tenant!=""}[`}},
 		{"slo bad events", `- {recipe: slo_burn_rate, name: a, metric: container_fs_reads_total, denominator_metric: container_fs_writes_total, objective: "99.9"}`,
-			"custom:bad:", []string{`(label_replace(increase(container_fs_reads_total{tenant=""}[`, `or increase(container_fs_reads_total{tenant!=""}[`}},
+			"custom:bad:", []string{`(increase(container_fs_reads_total{tenant=""}[`, `or increase(container_fs_reads_total{tenant!=""}[`}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -914,4 +916,65 @@ func TestNamespaceKeyedPrefixesNameTheKubernetesFamilies(t *testing.T) {
 			t.Errorf("%s is namespace-keyed", m)
 		}
 	}
+}
+
+// The pack carries the (tenant, namespace) set exactly when a rule of it joins
+// the set, ahead of those rules.
+func TestThePackCarriesTheTenantNamespaceSetItReads(t *testing.T) {
+	t.Parallel()
+
+	first := func(metric string) string {
+		e := caEntry(t, CustomAlertServed, []string{"warning"},
+			`- {recipe: threshold, name: a, metric: `+metric+`, op: ">", window: 5m, threshold: "1"}`)
+		p, err := CompileCustomAlertPack([]TenantCustomAlerts{{Tenant: "t", Entries: []CustomAlertEntry{e}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rules := p.Groups[0].get("rules").([]any)
+		n := 0
+		for _, r := range rules {
+			if r.(orderedMap).get("record") == tenantNamespaceRecord {
+				n++
+			}
+		}
+		if want := strings.HasPrefix(metric, "kube_"); (n == 1) != want || n > 1 {
+			t.Errorf("%s: the pack records the set %d times", metric, n)
+		}
+		return fmt.Sprint(rules[0].(orderedMap).get("record"))
+	}
+	if got := first("kube_pod_info"); got != tenantNamespaceRecord {
+		t.Errorf("the first rule of the group is %s, want the set", got)
+	}
+	first("mysql_up")
+}
+
+// One definition of which tenant a namespace belongs to: the two packs record
+// the same expression under their own names.
+func TestTenantNamespaceSetIsTheKubernetesPacks(t *testing.T) {
+	t.Parallel()
+
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "rule-packs", "rule-pack-kubernetes.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pack struct {
+		Groups []struct {
+			Rules []struct{ Record, Expr string }
+		}
+	}
+	if err := yaml.Unmarshal(raw, &pack); err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range pack.Groups {
+		for _, r := range g.Rules {
+			if r.Record != "tenant:namespace_declared:info" {
+				continue
+			}
+			if r.Expr != tenantNamespaceExpr {
+				t.Errorf("the kubernetes pack records\n%s\nthis pack\n%s", r.Expr, tenantNamespaceExpr)
+			}
+			return
+		}
+	}
+	t.Fatal("the kubernetes pack records no tenant:namespace_declared:info")
 }

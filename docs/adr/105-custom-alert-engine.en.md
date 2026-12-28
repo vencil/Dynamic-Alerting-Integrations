@@ -152,7 +152,7 @@ Alerts on disks and PVCs (Kubernetes persistent disks) use the existing `gauge_r
 ⚠️ **Do not compute utilization with `ratio`.** It divides the growth rates of two counters (cumulative values that only go up); on gauges such as disk capacity the denominator's rate is about 0 and is filtered out, so the alert never fires, without an error.
 
 - **Prerequisite**: the PVC's CSI driver (the storage driver) must implement `NodeGetVolumeStats`, or the kubelet sends no capacity metrics.
-- **Tenant attribution**: these metrics, as the platform scrapes them, carry only `namespace`; the compiled rules derive the tenant from it, one namespace per tenant ("Tenant attribution of infrastructure metrics" in [ADR-402](402-tenant-mapping-topologies.en.md)).
+- **Tenant attribution**: these metrics, as the platform scrapes them, carry only `namespace`; the compiled rules look up which tenant the namespace belongs to in the mapping the platform declares in conf.d; an undeclared tenant is the namespace of its own name ("Tenant attribution of infrastructure metrics" in [ADR-402](402-tenant-mapping-topologies.en.md)).
 - **Judging each disk**: with `group_by: [persistentvolumeclaim]` (not supported by `absence` and `slo_burn_rate`) any one PVC reaching the threshold fires, and the alert names it. Without it, the ratio mode of `forecast` first sums the whole tenant, and a 10GB disk that is 99% full is hidden by a 500GB disk that is 10% full.
 - **Missing data must be reported**: when a tenant declares a disk recipe and its pods run but that cluster has no capacity metrics for it, `CustomRecipeDiskInert` fires and goes to the tenant.
 

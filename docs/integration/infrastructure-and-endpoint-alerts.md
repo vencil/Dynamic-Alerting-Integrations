@@ -21,7 +21,7 @@ lang: zh
 前兩種還有這些前提：
 
 - 已接好 [Kubernetes 指標](byo-prometheus-integration.md#kubernetes-指標)，並掛上 `kubernetes` 規則包。沒有它，磁碟告警失效時不會有人知道。
-- 只支援一個 namespace 一個租戶，而且租戶 id 要和 namespace 同名。
+- 一個 namespace 只能屬於一個租戶。namespace 的名稱與租戶 ID 不同時，要先[宣告它屬於誰](byo-prometheus-integration.md#其他對應方式)。
 - ⛔ 抓取時**不要**寫 `tenant`：平台從 `namespace` 認租戶，多寫會讓租戶自己寫的規則選不到資料。
 
 ## 磁碟快滿

@@ -134,3 +134,46 @@ tests:
         exp_samples:
           - labels: '{recipe="threshold", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m", status="active"}'
             value: 2
+
+  # ── A namespace-keyed metric goes to the tenant conf.d declares for the
+  #    namespace (custom:tenant_namespace:info), not to the one named like it:
+  #    crm owns `web` and `web-eu`, whose deployments are summed; tenant `web`
+  #    moved to `portal` and gets nothing from `web`; `kube-system` is nobody's ──
+  - interval: 15s
+    input_series:
+      - series: 'da_tenant_namespace{tenant="crm", tenant_namespace="web", instance="a"}'
+        values: '1x300'
+      - series: 'da_tenant_namespace{tenant="crm", tenant_namespace="web", instance="b"}'
+        values: '1x300'
+      - series: 'da_tenant_namespace{tenant="crm", tenant_namespace="web-eu", instance="a"}'
+        values: '1x300'
+      - series: 'da_tenant_namespace{tenant="web", tenant_namespace="portal", instance="a"}'
+        values: '1x300'
+      - series: 'kube_deployment_status_replicas_available{namespace="web", deployment="api"}'
+        values: '5x20 2x280'
+      - series: 'kube_deployment_status_replicas_available{namespace="web-eu", deployment="api"}'
+        values: '4x20 3x280'
+      - series: 'kube_deployment_status_replicas_available{namespace="kube-system", deployment="dns"}'
+        values: '9x20 1x280'
+      - series: 'user_threshold{component="custom", metric="kube_deployment_status_replicas_available", recipe_id="change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m", tenant="crm", severity="critical", name="lost", mode="page"}'
+        values: '-1x300'
+      - series: 'user_threshold{component="custom", metric="kube_deployment_status_replicas_available", recipe_id="change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m", tenant="web", severity="critical", name="lost", mode="page"}'
+        values: '-1x300'
+    promql_expr_test:
+      - expr: custom:tenant_namespace:info
+        eval_time: 1h2m
+        exp_samples:
+          - {labels: 'custom:tenant_namespace:info{tenant="crm", namespace="web"}', value: 1}
+          - {labels: 'custom:tenant_namespace:info{tenant="crm", namespace="web-eu"}', value: 1}
+          - {labels: 'custom:tenant_namespace:info{tenant="web", namespace="portal"}', value: 1}
+      # (2 + 3) now - (5 + 4) an hour ago, crm's alone.
+      - expr: '{__name__=~"custom:metric:change__kube_deployment.*"}'
+        eval_time: 1h2m
+        exp_samples:
+          - labels: 'custom:metric:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m{tenant="crm", version="default"}'
+            value: -4
+      - expr: '{__name__=~"custom:change__kube_deployment.*:core"}'
+        eval_time: 1h2m
+        exp_samples:
+          - labels: 'custom:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m:critical:core{tenant="crm", version="default", name="lost", mode="page"}'
+            value: -4
