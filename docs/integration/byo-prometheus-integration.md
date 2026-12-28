@@ -156,7 +156,8 @@ namespace_tenants:
 - 列到的租戶只看列出來的 namespace；與 ID 同名的那個也要的話，一起列進去。
 - 只有這個檔案裡的宣告有效，寫在租戶檔不生效。v2.9.0 的 threshold-exporter 還不認得這個區段<!-- image-caveat: v2.9.0 -->。
 - 租戶在 `_custom_alerts` 寫的告警也讀這份宣告，但要用新版 da-tools 重新編譯規則包才生效。
-- ⚠️ 租戶[自己寫的 PromQL 規則](../custom-rule-governance.md)還不行：讀磁碟、CPU 這類指標時，檢查仍要求同名。沒有同名 namespace 的租戶會被 `da-tools byo-check prometheus` 列出，已經宣告的也一樣（v2.9.0 映像還沒有這一項）<!-- image-caveat: v2.9.0 -->。
+- 租戶[自己寫的 PromQL 規則](../custom-rule-governance.md)讀磁碟、CPU 這類指標時，`da-tools lint` 要帶 `--config-dir`，才會照這份宣告檢查。
+- 宣告完用 `da-tools byo-check prometheus` 確認：它會列出在自己的 namespace 裡沒有 Pod 的租戶（v2.9.0 映像還沒有這一項）<!-- image-caveat: v2.9.0 -->。
 
 原因與限制見 [ADR-402](../adr/402-tenant-mapping-topologies.md)。
 

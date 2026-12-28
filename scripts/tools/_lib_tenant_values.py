@@ -40,7 +40,8 @@ fields, `partial` and `tenants` are `load_served_tree`'s.
 `load_served_facts(conf_d, binary=None, partial=False)`
 (#3918) returns a `ServedFacts`: `tenants` is each tenant's `TenantFacts`
 (`custom_alerts`, `custom_alerts_error`, `custom_alerts_finding`,
-`metadata`, `routing`, `expected_exporters`, `severity_dedup`), from
+`metadata`, `routing`, `expected_exporters`, `severity_dedup`,
+`namespaces`), from
 `da-guard served-values --config-facts`, which resolves and gathers
 nothing — so the time the run starts at, and a part of the day /metrics
 cannot be gathered in, change nothing. For a caller whose verdict must not
@@ -355,7 +356,7 @@ __all__ = [
 
 SUBCOMMAND = "served-values"
 # The `schema` value load_served_tree reads; any other is refused (ADR-204).
-SERVED_VALUES_SCHEMA = "da-guard.served-values/v7"
+SERVED_VALUES_SCHEMA = "da-guard.served-values/v8"
 #: Earlier versions of the document: a da-guard writing one is older than
 #: this tool (v1: `key_checks` as sentences that quoted the key — #3703;
 #: v2: no `ungathered` beside the schedules — #3991; v3: no
@@ -363,15 +364,17 @@ SERVED_VALUES_SCHEMA = "da-guard.served-values/v7"
 #: v4: no `routing` among a --config-facts tenant's fields — #4109; v5: the
 #: declared exporter kinds as `_metadata.db_type`, no `_expected_exporters` —
 #: #4097; v6: no `severity_dedup` among a --config-facts tenant's fields, no
-#: `severity_dedup_problems` / `severity_dedup_schedules` — #4535).
+#: `severity_dedup_problems` / `severity_dedup_schedules` — #4535; v7: no
+#: `namespaces` among a --config-facts tenant's fields — #5327).
 SERVED_VALUES_OLDER_SCHEMAS = ("da-guard.served-values/v1", "da-guard.served-values/v2",
                                "da-guard.served-values/v3", "da-guard.served-values/v4",
-                               "da-guard.served-values/v5", "da-guard.served-values/v6")
+                               "da-guard.served-values/v5", "da-guard.served-values/v6",
+                               "da-guard.served-values/v7")
 #: The fields of every --config-facts tenant (#3918), and those it may lack:
 #: `custom_alerts_error` only beside a block that does not decode, `routing`
 #: when the resolver accepts no `_routing` (#4109).
 _FACTS_FIELDS = frozenset({"custom_alerts", "custom_alerts_finding", "metadata",
-                           "expected_exporters", "severity_dedup"})
+                           "expected_exporters", "severity_dedup", "namespaces"})
 _FACTS_OPTIONAL = frozenset({"custom_alerts_error", "routing"})
 EFFECTIVE_SUBCOMMAND = "effective"
 # The `schema` value load_effective reads; any other is refused.
@@ -1702,7 +1705,10 @@ class TenantFacts(NamedTuple):
     the exporter does not read the value. A consumer that asks BY KIND takes
     `expected_exporter_kind` of an entry. `severity_dedup` (#4535) is
     `_severity_dedup` as the exporter's resolver reads it, "enable" or
-    "disable", as `TenantValues.values["_severity_dedup"]`."""
+    "disable", as `TenantValues.values["_severity_dedup"]`. `namespaces`
+    (#5327) are the Kubernetes namespaces that are the tenant's (ADR-402), as
+    `da_tenant_namespace` is served for them: `()` when the one named like the
+    tenant is declared another's."""
     custom_alerts: "tuple[CustomAlertEntry, ...]"
     custom_alerts_error: str | None
     custom_alerts_finding: str | None
@@ -1710,6 +1716,7 @@ class TenantFacts(NamedTuple):
     routing: "dict[str, Any] | None" = None
     expected_exporters: "tuple[str, ...]" = ()
     severity_dedup: str = "disable"
+    namespaces: "tuple[str, ...]" = ()
 
 
 def expected_exporter_kind(entry: str) -> str:
@@ -1793,8 +1800,11 @@ def load_served_facts(
             dedup_mode = tv["severity_dedup"]
             if dedup_mode not in _SEVERITY_DEDUP_MODES:
                 raise _ShapeError(f"severity_dedup {shown_value(dedup_mode)} is neither enable nor disable")
+            namespaces = tv["namespaces"]
+            if not (isinstance(namespaces, list) and all(isinstance(n, str) for n in namespaces)):
+                raise _ShapeError("namespaces is not a list of strings")
             out[tenant_id] = TenantFacts(custom_alerts, error, finding, metadata, routing, tuple(kinds),
-                                         dedup_mode)
+                                         dedup_mode, tuple(namespaces))
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             raise ServedValuesError(
                 f"da-guard {SUBCOMMAND}: tenant '{shown_key(tenant_id)}' carries config facts that are not of their shape ({error_text(e)})",

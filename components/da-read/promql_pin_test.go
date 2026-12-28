@@ -23,6 +23,53 @@ func pinOne(t *testing.T, tenant string, nsForm []string, expr string) pinAnswer
 	return doc.Documents[0][0]
 }
 
+// A tenant whose namespaces are not named like it (ADR-402): the namespace
+// form names them, a selector on one of them keeps it, and one on any other
+// namespace is refused, the tenant's own name included.
+func TestPinTakesTheTenantsNamespaces(t *testing.T) {
+	ask := func(namespaces []string, expr string) (int, string, pinAnswer) {
+		t.Helper()
+		req, _ := json.Marshal(pinRequest{Tenant: "shop", Namespaces: namespaces,
+			NamespaceForm: []string{"kube_pod_info"}, Expressions: []string{expr}})
+		var stdout, stderr bytes.Buffer
+		rc := run([]string{"promql-pin", "-"}, bytes.NewReader(req), &stdout, &stderr)
+		var doc struct {
+			Documents [][]pinAnswer `json:"documents"`
+		}
+		if rc != exitOK {
+			return rc, stderr.String(), pinAnswer{}
+		}
+		if err := json.Unmarshal(stdout.Bytes(), &doc); err != nil {
+			t.Fatal(err)
+		}
+		return rc, "", doc.Documents[0][0]
+	}
+	two := []string{"shop-prod", "shop-read"}
+	for _, c := range []struct {
+		namespaces []string
+		in, want   string
+	}{
+		{[]string{"shop-prod"}, `kube_pod_info`, `kube_pod_info{namespace="shop-prod",tenant=""}`},
+		{two, `kube_pod_info`, `kube_pod_info{namespace=~"shop-prod|shop-read",tenant=""}`},
+		{two, `kube_pod_info{namespace="shop-read"}`, `kube_pod_info{namespace="shop-read",tenant=""}`},
+		{two, `kube_pod_info{namespace=~"shop-prod|shop-read"}`, `kube_pod_info{namespace=~"shop-prod|shop-read",tenant=""}`},
+		{two, `mysql_up{namespace="shop-read"}`, `mysql_up{namespace="shop-read",tenant="shop"}`},
+	} {
+		if _, _, got := ask(c.namespaces, c.in); got.Expr == nil || *got.Expr != c.want {
+			t.Errorf("%s: got %+v, want %s", c.in, got, c.want)
+		}
+	}
+	for _, in := range []string{`kube_pod_info{namespace="shop"}`, `mysql_up{namespace="shop"}`,
+		`kube_pod_info{namespace=~"shop-.*"}`} {
+		if _, _, got := ask(two, in); got.Conflict == nil {
+			t.Errorf("%s: got %+v, want a conflict", in, got)
+		}
+	}
+	if rc, why, _ := ask([]string{"a|.*"}, `up`); rc == exitOK || !strings.Contains(why, "namespaces") {
+		t.Errorf("a namespace that is a regex: rc %d, %q", rc, why)
+	}
+}
+
 func TestPinRewritesEverySelectorAsPrometheusPrintsIt(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
 		{`up == 0`, `up{tenant="db-a"} == 0`},

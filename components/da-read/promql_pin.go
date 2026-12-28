@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"slices"
+	"strings"
 
 	"github.com/prometheus/common/model"
 	"github.com/prometheus/prometheus/model/labels"
@@ -19,8 +22,11 @@ import (
 //
 // Standard input is one JSON object:
 //
-//	{"tenant": "<id>", "namespace_form": ["<metric>", …], "rename": {"<old>": "<new>", …},
-//	 "expressions": ["…", …]}
+//	{"tenant": "<id>", "namespaces": ["<ns>", …], "namespace_form": ["<metric>", …],
+//	 "rename": {"<old>": "<new>", …}, "expressions": ["…", …]}
+//
+// *namespaces* (optional) are the Kubernetes namespaces that are the
+// tenant's; without them, the one named like it (ADR-402).
 //
 // *rename* (optional) renames the selectors of a metric — the caller's own
 // recording rules, moved to names of their own so the migrated copy and the
@@ -29,13 +35,16 @@ import (
 //
 // A selector of a metric named in *namespace_form* (one whose series carry no
 // `tenant` label: the caller's `_lib_metric_sources.tenant_presence` decides)
-// gets `namespace="<id>", tenant=""`; every other selector `tenant="<id>"`.
+// gets `namespace="<ns>", tenant=""` (`namespace=~"<ns>|<ns>"` for several);
+// every other selector `tenant="<id>"`. A selector that already matches one of
+// the namespaces by equality keeps it.
 // A selector that already matches the label to that value by equality keeps
 // it as it is; one that matches it any other way (another value, a regex, a
 // negation) is a conflict: a pin cannot be added beside it without changing
 // which series it reads. A `tenant="<id>"` selector's own `namespace`
-// matcher, if it has one, must be `namespace="<id>"` too (the scrape writes
-// the tenant from the namespace): any other is a conflict, never rewritten. Stdout is
+// matcher, if it has one, must be on the tenant's namespaces too (the scrape
+// writes the tenant from the namespace): any other is a conflict, never
+// rewritten. Stdout is
 //
 //	{"documents": [[{"expr": "<pinned>", "selectors": [{"legacy", "pinned"}, …]}
 //	                 | {"conflict": "<selector>: <why>"}, …]]}
@@ -48,6 +57,7 @@ import (
 // is not that object is the caller's error.
 type pinRequest struct {
 	Tenant        string            `json:"tenant"`
+	Namespaces    []string          `json:"namespaces"`
 	NamespaceForm []string          `json:"namespace_form"`
 	Rename        map[string]string `json:"rename"`
 	Expressions   []string          `json:"expressions"`
@@ -77,6 +87,9 @@ const (
 	pinNamespaceLabel = "namespace"
 )
 
+// pinNamespaceName is a namespace's name (a DNS-1123 label).
+var pinNamespaceName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
+
 func pinRequestOf(data []byte) (pinRequest, error) {
 	var req pinRequest
 	dec := json.NewDecoder(bytes.NewReader(data))
@@ -89,6 +102,15 @@ func pinRequestOf(data []byte) (pinRequest, error) {
 	}
 	if req.Tenant == "" {
 		return req, fmt.Errorf(`"tenant" is missing or empty`)
+	}
+	for _, ns := range req.Namespaces {
+		// namespaceMatcher writes it into a regex.
+		if !pinNamespaceName.MatchString(ns) {
+			return req, fmt.Errorf(`"namespaces" holds %q, which is no namespace name`, ns)
+		}
+	}
+	if len(req.Namespaces) == 0 {
+		req.Namespaces = []string{req.Tenant}
 	}
 	if req.Expressions == nil {
 		return req, fmt.Errorf(`"expressions" is missing`)
@@ -118,14 +140,14 @@ func readPromQLPin(req pinRequest) ([]byte, error) {
 			want := []*labels.Matcher{labels.MustNewMatcher(labels.MatchEqual, pinTenantLabel, req.Tenant)}
 			if nsForm[selectorName(vs)] {
 				want = []*labels.Matcher{
-					labels.MustNewMatcher(labels.MatchEqual, pinNamespaceLabel, req.Tenant),
+					namespaceMatcher(vs, req.Namespaces),
 					labels.MustNewMatcher(labels.MatchEqual, pinTenantLabel, ""),
 				}
 			}
 			before := vs.String()
 			legacy := instantSelector(vs, append([]*labels.Matcher(nil), vs.LabelMatchers...))
 			if !nsForm[selectorName(vs)] {
-				if why := namespaceAgrees(vs, req.Tenant); why != "" {
+				if why := namespaceAgrees(vs, req.Namespaces); why != "" {
 					conflict = before + ": " + why
 					return nil
 				}
@@ -187,10 +209,24 @@ func pinMatcher(vs *parser.VectorSelector, w *labels.Matcher) string {
 	return ""
 }
 
-// namespaceAgrees says why *vs*'s own `namespace` matchers disagree with
-// *tenant*, or "": every one must be `namespace="<tenant>"`.
-func namespaceAgrees(vs *parser.VectorSelector, tenant string) string {
-	w := labels.MustNewMatcher(labels.MatchEqual, pinNamespaceLabel, tenant)
+// namespaceMatcher is the matcher that keeps *vs* to *namespaces*: its own
+// equality on one of them, else one on all of them.
+func namespaceMatcher(vs *parser.VectorSelector, namespaces []string) *labels.Matcher {
+	for _, m := range vs.LabelMatchers {
+		if m.Name == pinNamespaceLabel && m.Type == labels.MatchEqual && slices.Contains(namespaces, m.Value) {
+			return m
+		}
+	}
+	if len(namespaces) == 1 {
+		return labels.MustNewMatcher(labels.MatchEqual, pinNamespaceLabel, namespaces[0])
+	}
+	return labels.MustNewMatcher(labels.MatchRegexp, pinNamespaceLabel, strings.Join(namespaces, "|"))
+}
+
+// namespaceAgrees says why *vs*'s own `namespace` matchers disagree with the
+// tenant's *namespaces*, or "": every one must be namespaceMatcher's.
+func namespaceAgrees(vs *parser.VectorSelector, namespaces []string) string {
+	w := namespaceMatcher(vs, namespaces)
 	for _, m := range vs.LabelMatchers {
 		if m.Name == pinNamespaceLabel && (m.Type != w.Type || m.Value != w.Value) {
 			return fmt.Sprintf("it matches %s, not %s: the tenant's series are its namespace's",

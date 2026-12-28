@@ -512,12 +512,9 @@ def _judge_step4_disk_recipe_prereq(declaring, err, arriving, arriving_err, runn
     # available_bytes is a faithful proxy — kubelet emits the family together.
     arriving_tenants = {r.get("metric", {}).get("tenant", "?") for r in (arriving or [])}
     running_tenants = {r.get("metric", {}).get("tenant", "?") for r in (running or [])}
-    # NOTE: the three tenant sets derive `tenant` differently and only line up under
-    # the 1:1 conf.d-id == namespace convention (ADR-402 §"Tenant attribution of infrastructure metrics"): declaring =
-    # user_threshold.tenant (the conf.d id, exporter-emitted); arriving / running =
-    # namespace (via label_replace; #4178: no scrape writes it). A non-1:1 tenant
-    # silently drops out of `candidates` — conservative (under-flags, never
-    # false-fails), matching the runtime sentinel's own 1:1-only behavior.
+    # NOTE: declaring = user_threshold.tenant (the conf.d id); arriving / running
+    # = the tenant whose namespace the series is in (_JOIN_TENANT). A tenant whose
+    # namespace is not declared drops out of `candidates` here; step 8 names it.
     # Only tenants we can CONFIRM have running pods (the running-pods guard). NO
     # fallback to "all declaring": if a workload simply hasn't deployed yet (or KSM
     # isn't scraped), we must NOT hard-fail it — that is the onboarding window, not
@@ -555,7 +552,7 @@ def _judge_step4_disk_recipe_prereq(declaring, err, arriving, arriving_err, runn
             "status": "warn",
             "detail": "volume-stats arrive for some tenants, but these declaring+running "
                       f"tenant(s) have none: {', '.join(missing[:10])} — check PVC mount / "
-                      "CSI / that the tenant's namespace is its id (1:1) / that the "
+                      "CSI / that the "
                       "volume-stats scrape job keeps that namespace.",
         }
     else:
@@ -626,15 +623,11 @@ def _judge_step5_disk_iops_recipe_prereq(declaring, err, arriving, arriving_err,
         }
 
 
-#: #4990: the namespaces of the tenants declared in conf.d — the scope the
-#: kubernetes rule pack reads (rule-pack-kubernetes.yaml records it as
-#: `tenant:namespace_declared:info`). Read off threshold-exporter's
-#: `tenant_metadata_info` directly: a BYO Prometheus may load the custom-alert
-#: recipes without the kubernetes pack, so the recording may not exist there.
-#: `max by(tenant)` folds the replicas; a tenant is its namespace (ADR-402).
-DECLARED_TENANT_NAMESPACES = (
-    'label_replace(max by(tenant) (tenant_metadata_info), "namespace", "$1", "tenant", "(.+)")'
-)
+#: #4990, #5327: gives a series that names only its `namespace` that
+#: namespace's `tenant`, and drops one of no tenant's. The set is spelled out,
+#: not read from the kubernetes pack's recording: a BYO Prometheus may load
+#: the custom-alert recipes without that pack.
+_JOIN_TENANT = f"* on(namespace) group_left(tenant) ({_lib_metric_sources.TENANT_NAMESPACE_SET})"
 
 
 #: #4178: a query for cAdvisor / kubelet series that still carry a scrape-written
@@ -707,27 +700,27 @@ def _judge_step7_tenant_metadata(found, err):
     }
 
 
-#: The tenants whose own namespace has a Pod. kube-state-metrics' series name
-#: the namespace, and a tenant is its namespace (ADR-402). A central Prometheus
-#: of several clusters holds no `kube_*`: there the edges' recording answers.
+#: The tenants with a Pod in a namespace of theirs (ADR-402).
+#: kube-state-metrics' series name the namespace. A central Prometheus of
+#: several clusters holds no `kube_*`: there the edges' recording answers.
 _TENANTS_WITH_PODS = (
-    'group by(tenant) (label_replace(group by(namespace) (kube_pod_info), '
-    '"tenant", "$1", "namespace", "(.+)")) '
+    f'group by(tenant) (group by(namespace) (kube_pod_info) {_JOIN_TENANT}) '
     'or group by(tenant) (tenant:pod_state_metrics:count)'
 )
 #: Empty when neither source is there: nothing to judge the namespaces by.
 POD_STATE_PRESENT_QUERY = 'group(kube_pod_info) or group(tenant:pod_state_metrics:count)'
-#: Declared tenants with no Pod in the namespace of their own name.
+#: Declared tenants with no Pod in a namespace of theirs.
 TENANTS_WITHOUT_NAMESPACE_QUERY = (
     f'group by(tenant) (tenant_metadata_info) unless on(tenant) ({_TENANTS_WITH_PODS})'
 )
 
 
 def _judge_step8_tenant_namespace(present, err, missing, missing_err):
-    """Judge Step 8: every declared tenant has a Pod in the namespace of its name.
+    """Judge Step 8: every declared tenant has a Pod in a namespace of its own.
 
-    The Kubernetes pack reads only that namespace, so a tenant whose Pods run
-    under another name has none of its alerts while its database alerts work.
+    The Kubernetes pack reads only the namespaces declared as the tenant's
+    (`namespace_tenants:`, or the one named like it), so a tenant whose Pods
+    run elsewhere has none of its alerts while its database alerts work.
     A warning, not a failure: a tenant whose database runs outside the cluster
     has no Pods and misses nothing. A central Prometheus sees only the edges'
     matches, not which clusters a tenant should be in, so there the verdict is
@@ -740,8 +733,8 @@ def _judge_step8_tenant_namespace(present, err, missing, missing_err):
             "check": check,
             "status": "skip",
             "detail": "No Pod data to judge by: either kube-state-metrics is not scraped, or "
-                      "(a central Prometheus) no edge has a Pod in a namespace named like a "
-                      "tenant. With several clusters, run this check on each edge",
+                      "(a central Prometheus) no edge has a Pod in a tenant's namespace. "
+                      "With several clusters, run this check on each edge",
         }
     tenants = sorted(r.get("metric", {}).get("tenant", "?") for r in (missing or []))
     if tenants:
@@ -749,10 +742,12 @@ def _judge_step8_tenant_namespace(present, err, missing, missing_err):
         return {
             "check": check,
             "status": "warn",
-            "detail": f"{len(tenants)} tenant(s) have no Pod in the namespace of the same name: "
+            "detail": f"{len(tenants)} tenant(s) have no Pod in a namespace of theirs: "
                       f"{', '.join(tenants[:10])}{more}. CPU, memory, disk and Pod-state alerts "
-                      "read only that namespace, so they never fire for these tenants. Give the "
-                      "tenant ID and the namespace one name, or check that the kube-state-metrics "
+                      "read only those namespaces, so they never fire for these tenants. A "
+                      "tenant's namespace is the one named like its ID: when it has another "
+                      "name, declare it under namespace_tenants: in the conf.d root "
+                      "_defaults.yaml. If it is declared, check that the kube-state-metrics "
                       "scrape keeps the namespace. Ignore this for a tenant whose workload runs "
                       "outside the cluster, or (on an edge) in another cluster.",
         }
@@ -862,7 +857,7 @@ def check_prometheus(args):
     # metric set the sentinel's declared-leg matches — available_bytes OR used_bytes, as
     # an exact-OR, NOT a broad `=~kubelet_volume_stats_.*` regex that would also catch
     # capacity/inodes recipes the sentinel ignores; (b) the SAME namespace scope — the
-    # declared tenants' namespaces (DECLARED_TENANT_NAMESPACES) — on the arriving and
+    # declared tenants' namespaces (_JOIN_TENANT) — on the arriving and
     # running legs below. Keep both in sync with rule-pack-kubernetes.yaml's sentinel.
     declaring, err = query_prometheus(
         prom_url,
@@ -874,8 +869,7 @@ def check_prometheus(args):
     # declared (mirrors the original else-branch gating — no recipe / query error →
     # no extra queries). available_bytes is a faithful proxy for arriving stats —
     # kubelet emits the family together. Running-pods guard (mirrors the sentinel):
-    # KSM carries namespace (not tenant); derive tenant via label_replace (1:1, same
-    # idiom). An error of either follow-up is judged, never discarded (#3133).
+    # KSM carries namespace (not tenant); _JOIN_TENANT gives it the tenant. An error of either follow-up is judged, never discarded (#3133).
     arriving = arriving_err = running = running_err = None
     if not err and declaring:
         arriving, arriving_err = query_prometheus(
@@ -883,18 +877,12 @@ def check_prometheus(args):
             # #4178: the kubelet's series name the tenant only as `namespace` (no
             # scrape writes `tenant`); a series that carries one keeps it — the
             # recipe compiler's own reading (custom_alert_compile.go tenantRead).
-            'count by(tenant) (label_replace('
-            'kubelet_volume_stats_available_bytes{tenant=""} '
-            f'and on(namespace) {DECLARED_TENANT_NAMESPACES}, '
-            '"tenant", "$1", "namespace", "(.+)") '
+            f'count by(tenant) (kubelet_volume_stats_available_bytes{{tenant=""}} {_JOIN_TENANT} '
             'or kubelet_volume_stats_available_bytes{tenant!=""})'
         )
         running, running_err = query_prometheus(
             prom_url,
-            'count by(tenant) (label_replace('
-            'kube_pod_status_phase{phase="Running"} == 1 '
-            f'and on(namespace) {DECLARED_TENANT_NAMESPACES}, '
-            '"tenant", "$1", "namespace", "(.+)"))'
+            f'count by(tenant) ((kube_pod_status_phase{{phase="Running"}} == 1) {_JOIN_TENANT})'
         )
     checks.append(_judge_step4_disk_recipe_prereq(declaring, err, arriving, arriving_err, running,
                                                   running_err))
@@ -926,18 +914,13 @@ def check_prometheus(args):
             prom_url,
             # #4178: cAdvisor's series name the tenant only as `namespace`; one
             # that carries a `tenant` keeps it, as the recipe compiler reads it.
-            'count by(tenant) (label_replace('
-            '(container_fs_reads_total{tenant=""} or container_fs_writes_total{tenant=""}) '
-            f'and on(namespace) {DECLARED_TENANT_NAMESPACES}, '
-            '"tenant", "$1", "namespace", "(.+)") '
+            'count by(tenant) ((container_fs_reads_total{tenant=""} or container_fs_writes_total{tenant=""}) '
+            f'{_JOIN_TENANT} '
             'or container_fs_reads_total{tenant!=""} or container_fs_writes_total{tenant!=""})'
         )
         running, running_err = query_prometheus(
             prom_url,
-            'count by(tenant) (label_replace('
-            'kube_pod_status_phase{phase="Running"} == 1 '
-            f'and on(namespace) {DECLARED_TENANT_NAMESPACES}, '
-            '"tenant", "$1", "namespace", "(.+)"))'
+            f'count by(tenant) ((kube_pod_status_phase{{phase="Running"}} == 1) {_JOIN_TENANT})'
         )
     checks.append(_judge_step5_disk_iops_recipe_prereq(declaring, err, arriving, arriving_err,
                                                        running, running_err))

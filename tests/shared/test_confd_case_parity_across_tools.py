@@ -140,12 +140,23 @@ EXTRA_ARGS: dict[str, list[str]] = {
     "patch_config.py": ["--diff", "alpha", "pg_connections", "90"],
     "cutover_tenant.py": ["--readiness-json", "ready.json", "--tenant", "alpha",
                           "--dry-run"],
+    # Both read --config-dir for the tenant's namespaces; the rules come from
+    # SANDBOX_FILES'.
+    "lint_custom_rules.py": ["alpha/rules.yaml"],
+    "migrate_rule.py": ["rules.yaml", "--tenant", "alpha", "--owner", "team",
+                        "--expiry", "2099-12-31", "--dry-run"],
 }
+
+#: One threshold alert, for the tools that take a rule file.
+_RULES = ("groups:\n- name: g\n  rules:\n  - alert: HighConnections\n"
+             "    expr: mysql_global_status_threads_connected > 100\n    labels: {severity: warning}\n")
 
 # Files a tool reads besides the conf.d, written into its sandbox (its cwd)
 # before it runs: rel path -> text.
 SANDBOX_FILES: dict[str, dict[str, str]] = {
     "cutover_tenant.py": {"ready.json": '{"ready": true, "timestamp": "2026-11-28T00:00:00+00:00", "tenant": "alpha", "round_count": 3, "stability_window": 3, "clean_rounds": 3, "last_round": {}, "recommendation": "cut over"}'},
+    "lint_custom_rules.py": {"alpha/rules.yaml": _RULES},
+    "migrate_rule.py": {"rules.yaml": _RULES},
 }
 
 # Tools that query Prometheus while they read the conf.d. #3133: one that
@@ -375,6 +386,7 @@ def _run(tool: pathlib.Path, flag: str, config_dir: pathlib.Path,
         args += [REPO_ANCHORED_OUTPUT[tool.name], str(sandbox / "out.yaml")]
     sandbox.mkdir(parents=True, exist_ok=True)
     for rel, text in SANDBOX_FILES.get(tool.name, {}).items():
+        (sandbox / rel).parent.mkdir(parents=True, exist_ok=True)
         (sandbox / rel).write_text(text, encoding="utf-8")
     if tool.name in SANDBOX_DIR_ARGS:
         empty = sandbox / "empty_second_tree"
@@ -756,14 +768,23 @@ KNOWN_UNMEASURABLE: dict[str, str] = {
 # The fixture's tenant writes `pg_connections: 90` (the built-in is 80) and no
 # root copy, so every tree has none and the report is the same with the tenant
 # files removed. A tenant writing the built-in value would make it visible.
+#
+# ⚠️ `lint_custom_rules.py` and `migrate_rule.py` entered with their
+# --config-dir (ADR-402). They read one thing off the tree, a tenant's
+# namespaces, and the fixture's tenants have the ones named like them, which is
+# also the answer for a tenant the tree does not declare. A fixture tenant
+# with a `namespace_tenants:` entry, and a rule reading that namespace, would
+# make them visible.
 KNOWN_INSENSITIVE: set[str] = {
     "analyze_rule_pack_gaps.py",
     "backtest_threshold.py",
     "compile_custom_alerts.py",
     "config_history.py",
     "da_assembler.py",
+    "lint_custom_rules.py",
     "migrate_builtin_defaults.py",
     "migrate_credentials.py",
+    "migrate_rule.py",
     "tenant_verify.py",
 }
 

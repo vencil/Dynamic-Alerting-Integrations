@@ -58,6 +58,7 @@ const COMMANDS = {
       { name: "--owner", help: t("負責人，寫進每條告警。", "Who is responsible, written into every alert."), required: true },
       { name: "--expiry", help: t("到期日，必須晚於今天。", "Expiry date, later than today."), required: true },
       { name: "--output-dir", help: t("輸出目錄（預設：migration_output）", "Output directory (default: migration_output)") },
+      { name: "--config-dir", help: t("conf.d 目錄，用來查租戶有哪些 namespace。", "The conf.d directory, to look up the tenant's namespaces.") },
       { name: "--dry-run", help: t("只印報告，不寫檔", "Print the report only; write nothing"), type: "checkbox" },
       { name: "--policy", help: t("檢查產出規則用的政策檔（預設：內建政策）", "Policy file the output is checked against (default: the built-in policy)") },
     ],
@@ -132,6 +133,7 @@ const COMMANDS = {
     flags: [
       { name: "--rule-pack-dir", help: t("改為檢查 rule-packs 目錄裡的 Rule Pack。", "Check the Rule Packs in a rule-packs directory instead.") },
       { name: "--policy", help: t("自己的政策檔，逐鍵蓋過內建政策（預設：內建政策）", "Your own policy file; each key replaces the built-in one (default: the built-in policy)") },
+      { name: "--config-dir", help: t("conf.d 目錄，用來查租戶有哪些 namespace。", "The conf.d directory, to look up each tenant's namespaces.") },
       { name: "--ci", help: t("有 ERROR 時結束碼是 1，一個檔都沒選到時是 2。", "Exit 1 on an ERROR and 2 when no file is selected."), type: "checkbox" },
       { name: "--exclude", help: t("不讀符合的檔，可重複指定。", "Skip matching files; repeatable."), repeat: true },
       { name: "--migrated", help: t("檢查的是 migrate 的產出，告警可以帶 da_migrated。", "The files are output of migrate, whose alerts may carry da_migrated."), type: "checkbox" },

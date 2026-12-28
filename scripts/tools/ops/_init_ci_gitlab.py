@@ -678,8 +678,11 @@ def _gen_gitlab_ci(
         # ANDed with `changes:`, so the job is simply never created — no
         # error, no red, just a governance gate that quietly is not there.
         # A pattern glob is matched with fnmatch over every path instead.
+        # The root _defaults.yaml says which namespaces are whose: moving one
+        # changes what a rule may read without touching the rule.
         - changes:
             - {custom_rules_glob}
+            - {config_dir}/_defaults.y*ml
           exists:
             - {custom_rules_glob}
       # ⛔ NO `allow_failure:`. `da-tools lint --ci` exits non-zero on ERROR
@@ -696,7 +699,8 @@ def _gen_gitlab_ci(
       # Swallowing it here made one leg of a pair, and the customer's own repo,
       # weaker than the platform holds itself to.
       script:
-        - da-tools lint "{rule_packs_custom}/" --ci
+        # --config-dir: which namespaces are whose (`namespace_tenants:`).
+        - da-tools lint "{rule_packs_custom}/" --config-dir "$CONFIG_DIR" --ci
 
     # ── Stage 2: Blast radius (merge requests only) ─────────
     blast-radius:

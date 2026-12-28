@@ -236,6 +236,12 @@ OPS_SITES = [
      "file_not_accessible"),
     ("lint-custom-rules --policy", "lint_custom_rules.py", ["--policy", "{F}", "{RP}"],
      "--policy", None),
+    ("lint-custom-rules --config-dir", "lint_custom_rules.py", ["--config-dir", "{D}", "{RP}"],
+     "--config-dir", None),
+    ("migrate --config-dir", "migrate_rule.py",
+     ["{RP}/rule-pack-mariadb.yaml", "--tenant", "t1", "--owner", "team",
+      "--expiry", "2099-12-31", "--config-dir", "{D}", "-o", "{BOX}/migrate-confd", "--dry-run"],
+     "--config-dir", None),
     ("migrate --policy", "migrate_rule.py",
      ["{RP}/rule-pack-mariadb.yaml", "--tenant", "t1", "--owner", "team",
       "--expiry", "2099-12-31", "--policy", "{F}", "-o", "{BOX}/migrate-policy", "--dry-run"],
@@ -1379,6 +1385,8 @@ def test_a_declared_default_that_is_there_but_no_directory_is_refused(box, decla
 #: not a quiet keyword change on the parser. A new declared input needs its
 #: judgement here too.
 JUDGED_DECLARATIONS = {
+    "lint --config-dir": ("refused", None, "refused"),
+    "migrate --config-dir": ("refused", None, "refused"),
     "operator-generate --rule-packs-dir": ("refused", "refused", "refused"),
     "operator-check --rule-packs-dir": ("refused", "empty", "refused"),
     "runtime-audit --rule-packs-dir": ("refused", "refused", "refused"),

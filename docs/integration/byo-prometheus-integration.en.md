@@ -156,7 +156,8 @@ namespace_tenants:
 - A listed tenant has only the namespaces listed for it; to keep the one named like its ID, list it too.
 - Only this file counts; the section has no effect in a tenant file. The threshold-exporter of v2.9.0 does not know this section yet <!-- image-caveat: v2.9.0 -->.
 - Alerts a tenant writes in `_custom_alerts` read this section too, once the rule pack is recompiled with the new da-tools.
-- ⚠️ [PromQL rules a tenant writes itself](../custom-rule-governance.en.md) do not yet: on metrics such as disk and CPU, the check still needs the same name. `da-tools byo-check prometheus` lists tenants without a namespace of their own name, including the ones declared here (the v2.9.0 image does not have this check yet) <!-- image-caveat: v2.9.0 -->.
+- For [PromQL rules a tenant writes itself](../custom-rule-governance.en.md) on metrics such as disk and CPU, `da-tools lint` needs `--config-dir` to check them against this section.
+- Afterwards, confirm with `da-tools byo-check prometheus`: it lists the tenants that have no Pod in a namespace of their own (the v2.9.0 image does not have this check yet) <!-- image-caveat: v2.9.0 -->.
 
 For the reasons and limits, see [ADR-402](../adr/402-tenant-mapping-topologies.en.md).
 

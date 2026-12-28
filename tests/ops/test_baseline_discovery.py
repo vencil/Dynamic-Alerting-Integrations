@@ -22,12 +22,17 @@ import pytest
 import baseline_discovery  # noqa: E402
 
 
-def _as_reader(query):
+def _as_reader(query, namespaces=(("db-a", "db-a"),)):
     """A ``(results, err)`` fake as the raising reader the tool calls
-    (#3133): an error is a ``QueryError``, never a value."""
+    (#3133): an error is a ``QueryError``, never a value. The one question
+    asked before sampling, whose namespace is whose, is answered with the
+    ``(namespace, tenant)`` pairs of *namespaces* and never reaches *query*."""
     from _lib_prometheus import QueryError
 
     def reader(prom_url, promql, **kw):
+        if promql == baseline_discovery.TENANT_NAMESPACE_SET:
+            return [{"metric": {"namespace": ns, "tenant": t}, "value": [0, "1"]}
+                    for ns, t in namespaces]
         results, err = query(prom_url, promql)
         if err:
             raise QueryError(err)
@@ -438,6 +443,62 @@ class TestMainObservationLoop:
 
         baseline_discovery.main()
         assert len(queried) == 1
+
+    @pytest.mark.parametrize("rows, want", [
+        ([("db-a", "db-a")], 'namespace="db-a"'),
+        ([("shop-prod", "db-a"), ("pay", "pay")], 'namespace="shop-prod"'),
+        ([("web", "db-a"), ("shop-prod", "db-a")], 'namespace=~"shop-prod|web"'),
+        ([("pay", "pay")], 'namespace="db-a"'),
+        ([], 'namespace="db-a"'),
+    ], ids=["same name", "declared", "several", "not in the set", "no exporter"])
+    def test_container_queries_read_the_tenants_namespaces(
+            self, capsys, monkeypatch, tmp_path, cli_argv, rows, want):
+        queried = self._run_with_namespaces(monkeypatch, tmp_path, cli_argv, rows, "cpu,connections")
+        cpu, connections = queried
+        assert cpu.count(want) == 3 and cpu.count("namespace=") == 3
+        assert 'tenant="db-a"' in connections and "namespace" not in connections
+        assert ("假設與租戶 ID 同名" in capsys.readouterr().err) is ("db-a" not in dict(rows).values())
+
+    def test_another_tenants_namespace_is_not_measured(
+            self, capsys, monkeypatch, tmp_path, cli_argv):
+        """與租戶同名的 namespace 宣告給別人：不能把別人的負載當成這個租戶的。"""
+        queried = self._run_with_namespaces(
+            monkeypatch, tmp_path, cli_argv, [("db-a", "pay")], "cpu,connections")
+        assert [q for q in queried if "namespace" in q] == []
+        assert "屬於租戶 pay" in capsys.readouterr().err
+        with pytest.raises(SystemExit) as exc:
+            self._run_with_namespaces(monkeypatch, tmp_path, cli_argv, [("db-a", "pay")], "cpu")
+        assert exc.value.code == 2
+
+    def _run_with_namespaces(self, monkeypatch, tmp_path, cli_argv, rows, metrics):
+        queried = []
+
+        def _query(prometheus_url, expr):
+            queried.append(expr)
+            return [{"metric": {}, "value": [0, "50.0"]}], None
+        cli_argv("baseline_discovery", "--tenant", "db-a", "--prometheus", "http://mock:9090",
+                 "--duration", "15", "--interval", "15", "--metrics", metrics,
+                 "-o", str(tmp_path / "out"))
+        monkeypatch.setattr(baseline_discovery, "query_prometheus", _as_reader(_query, rows))
+        monkeypatch.setattr(baseline_discovery.time, "sleep", lambda s: None)
+        baseline_discovery.main()
+        return queried
+
+    def test_a_failed_namespace_query_ends_partial(self, capsys, monkeypatch, tmp_path, cli_argv):
+        """問不到租戶的 namespace 就照同名量，但這次執行算不完整（#3133）。"""
+        def _query(_url, expr):
+            if expr == baseline_discovery.TENANT_NAMESPACE_SET:
+                raise baseline_discovery.QueryError("connection refused")
+            return [{"metric": {}, "value": [0, "50.0"]}]
+        cli_argv("baseline_discovery", "--tenant", "db-a", "--prometheus", "http://mock:9090",
+                 "--duration", "15", "--interval", "15", "--metrics", "cpu",
+                 "-o", str(tmp_path / "out"))
+        monkeypatch.setattr(baseline_discovery, "query_prometheus", _query)
+        monkeypatch.setattr(baseline_discovery.time, "sleep", lambda s: None)
+        with pytest.raises(SystemExit) as exc:
+            baseline_discovery.main()
+        assert exc.value.code == 2
+        assert "namespace 失敗" in capsys.readouterr().err
 
 
 # ── CSV Output Tests (v2.1.0) ────────────────────────────────────

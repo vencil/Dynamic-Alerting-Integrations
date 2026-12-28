@@ -189,6 +189,11 @@ def _alert_rules(cell: pathlib.Path) -> None:
         "    labels: {severity: warning}\n", encoding="utf-8")
 
 
+def _no_rules(cell: pathlib.Path) -> None:
+    """A rule file with nothing to report: what is left is the tree."""
+    (cell / "empty.yaml").write_text("groups: []\n", encoding="utf-8")
+
+
 def _scrape_config(cell: pathlib.Path) -> None:
     """A scrape config with one job: `onboard_platform`'s Phase 3 alone,
     which writes relabel suggestions and no conf.d file at all."""
@@ -314,6 +319,13 @@ TOOLS: dict[str, Tool] = {
     "migrate_rule": Tool((_PY, _T + "ops/migrate_rule.py", "{cell}/rules.yaml",
                           "--tenant", "newt", "--owner", "team", "--expiry", "2099-12-31",
                           "-o", "{conf}"), prep=_alert_rules),
+    # Both read the tree for one thing, each tenant's namespaces.
+    "lint_custom_rules": Tool((_PY, _T + "ops/lint_custom_rules.py", "{cell}/empty.yaml",
+                               "--config-dir", "{conf}", "--ci"), prep=_no_rules),
+    "migrate_rule --config-dir": Tool((_PY, _T + "ops/migrate_rule.py", "{cell}/rules.yaml",
+                                       "--tenant", "a", "--owner", "team", "--expiry", "2099-12-31",
+                                       "--config-dir", "{conf}", "-o", "{out}/migrated"),
+                                      prep=_alert_rules),
     # Every other write mode of those writers: each writes into the tree
     # without a conf.d file to confirm, or a different one.
     "onboard_platform --scrape-config": Tool((_PY, _T + "ops/onboard_platform.py",

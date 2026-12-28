@@ -1790,12 +1790,13 @@ def test_the_repository_lint_policy_holds_lint_keys_only():
 
 # ── #4136: a tenant's rule file reads and writes only that tenant ─────────
 
-def _isolation(tmp_path, rules, tenant="db-a"):
+def _isolation(tmp_path, rules, tenant="db-a", namespaces=None):
     """The isolation findings (ERROR and WARN messages) of a rule file of
     *tenant* holding *rules* (dicts, as written)."""
     f = tmp_path / "r.yaml"
     f.write_text(yaml.safe_dump({"groups": [{"name": "g", "rules": rules}]}), encoding="utf-8")
-    results, _ = lint_custom_rules.lint_file(str(f), lint_custom_rules.builtin_policy(), tenant=tenant)
+    results, _ = lint_custom_rules.lint_file(str(f), lint_custom_rules.builtin_policy(), tenant=tenant,
+                                             namespaces=namespaces)
     return [f"{r.severity}: {r.message}" for r in results
             if "rule file" in r.message or "series" in r.message and "selector" in r.message
             or "writes tenant" in r.message or "carry no tenant" in r.message]
@@ -1883,6 +1884,62 @@ def test_an_alias_written_in_labels_must_be_its_tenant(tmp_path):
     record = {"record": "custom:x:up", "expr": 'kube_pod_info{namespace="db-a", tenant=""}',
               "labels": {"namespace": "db-b"}}
     assert any("label namespace is db-b in db-a's rule file" in m for m in _isolation(tmp_path, [record]))
+
+
+@pytest.mark.parametrize("matcher, ok", [
+    ('namespace="shop-prod"', True), ('namespace="shop-read"', True),
+    ('namespace=~"shop-prod|shop-read"', True), ('namespace=~"shop-read"', True),
+    ('namespace="shop"', False), ('namespace=~"shop-.*"', False),
+    ('namespace=~"shop-prod|pay"', False), ('namespace=~"shop-prod|"', False),
+    ('namespace!="pay"', False),
+])
+def test_a_tenants_own_namespaces_pin_its_series(tmp_path, matcher, ok):
+    """ADR-402: tenant shop owns shop-prod and shop-read; a namespace named like
+    it is not its own, and only an alternation of its namespaces is one regex
+    read as text."""
+    found = _isolation(tmp_path, [_alert(f'kube_pod_info{{{matcher}, tenant=""}} > 0', "shop")],
+                       tenant="shop", namespaces=("shop-prod", "shop-read"))
+    assert (found == []) is ok, found
+    if not ok:
+        assert 'namespace=~"shop-prod|shop-read" with tenant=""' in found[0]
+
+
+def test_a_namespace_written_in_labels_may_be_any_of_the_tenants(tmp_path):
+    def found(value):
+        return _isolation(tmp_path, [{
+            "record": "custom:x:up", "expr": 'kube_pod_info{namespace="shop-prod", tenant=""}',
+            "labels": {"namespace": value, "tenant": "shop"}}],
+            tenant="shop", namespaces=("shop-prod", "shop-read"))
+    assert found("shop-read") == []
+    assert any("label namespace is shop in" in m for m in found("shop"))
+
+
+def test_config_dir_says_which_namespaces_are_whose(tmp_path, monkeypatch, capsys):
+    """main(): the namespaces come from the conf.d. Without it only the one
+    named like the tenant is known; a namespace declared another's is not a
+    tenant's own, whether or not the conf.d declares that tenant."""
+    conf_d = tmp_path / "conf.d"
+    conf_d.mkdir()
+    (conf_d / "_defaults.yaml").write_text(
+        "namespace_tenants:\n  shop-prod: shop\n  legacy: shop\n", encoding="utf-8")
+    (conf_d / "shop.yaml").write_text("tenants:\n  shop: {}\n", encoding="utf-8")
+
+    def lint(tenant, namespace, *extra):
+        scan = tmp_path / f"{tenant}-{namespace}"
+        (scan / tenant).mkdir(parents=True, exist_ok=True)
+        (scan / tenant / "r.yaml").write_text(yaml.safe_dump({"groups": [{"name": "g", "rules": [
+            _alert(f'kube_pod_info{{namespace="{namespace}", tenant=""}} > 0', tenant)]}]}),
+            encoding="utf-8")
+        capsys.readouterr()
+        return _run_main([str(scan), "--ci", *extra], monkeypatch) or 0
+    given = ("--config-dir", str(conf_d))
+    assert lint("shop", "shop-prod") == 1
+    assert lint("shop", "shop-prod", *given) == 0
+    assert lint("shop", "shop", *given) == 1
+    assert lint("newcomer", "newcomer", *given) == 0
+    assert lint("legacy", "legacy", *given) == 1
+    assert "by equality" in capsys.readouterr().out
+    assert lint("shop", "shop-prod", "--config-dir", str(tmp_path / "absent")) == 2
 
 
 def test_the_groups_labels_are_what_prometheus_writes(tmp_path):

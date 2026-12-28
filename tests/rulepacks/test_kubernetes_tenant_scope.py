@@ -23,6 +23,7 @@ import pytest
 import yaml
 
 import generate_rule_pack_split as grps  # noqa: E402
+from _lib_metric_sources import TENANT_NAMESPACE_SET  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT / "rule-packs" / "rule-pack-kubernetes.yaml"
@@ -49,6 +50,13 @@ def test_the_set_is_the_only_source_of_a_tenant():
               if _TENANT_JOINED.search(expr)}
     assert joined, "the pack joins no tenant: the check reads the wrong file"
     assert {n: s for n, s in joined.items() if s != {SCOPE}} == {}
+
+
+def test_the_tools_read_the_packs_set():
+    """A tool that queries a Prometheus without this pack writes the set out."""
+    def bare(expr):
+        return re.sub(r"\s+", "", expr)
+    assert bare(TENANT_NAMESPACE_SET) == bare(_records()[SCOPE])
 
 
 def test_no_rule_picks_namespaces_by_pattern():

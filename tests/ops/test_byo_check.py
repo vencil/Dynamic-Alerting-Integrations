@@ -425,9 +425,8 @@ class TestStep4DiskRecipePrereq:
         declared tenants' namespaces on the running leg — else onboarding/runtime
         split-brain (a namespace the sentinel ignores would false-fail byo_check).
         Gemini adversarial finding; capture the issued PromQL and assert parity with
-        rule-pack-kubernetes (#4990: the scope is the conf.d tenant set, read off
-        tenant_metadata_info directly because a BYO Prometheus may not load the
-        kubernetes pack's recording)."""
+        rule-pack-kubernetes (#4990: the scope is the tenants' namespaces, spelled out
+        because a BYO Prometheus may not load the kubernetes pack's recording)."""
         seen = []
         def _rec(prom_url, promql):
             seen.append(promql)
@@ -443,16 +442,16 @@ class TestStep4DiskRecipePrereq:
                 with patch.object(bc, "query_prometheus", side_effect=_rec):
                     bc.check_prometheus(_args())
         declaring = next(q for q in seen if "user_threshold" in q and "kubelet_volume_stats" in q)
-        running = next(q for q in seen if "label_replace" in q and "kube_pod_status_phase" in q)
+        running = next(q for q in seen if "kube_pod_status_phase" in q)
         # metric-set parity: exact-OR of available + used, NOT a broad regex.
         assert 'metric="kubelet_volume_stats_available_bytes"' in declaring
         assert 'metric="kubelet_volume_stats_used_bytes"' in declaring
         assert "=~" not in declaring
         # namespace-scope parity with the sentinel's pods-leg: the declared set,
         # no namespace pattern.
-        assert f"and on(namespace) {bc.DECLARED_TENANT_NAMESPACES}" in running
+        assert (f"* on(namespace) group_left(tenant) ({bc._lib_metric_sources.TENANT_NAMESPACE_SET})"
+                in running)
         assert "namespace=~" not in running
-        assert "max by(tenant) (tenant_metadata_info)" in bc.DECLARED_TENANT_NAMESPACES
 
 
 # ---------------------------------------------------------------------------
@@ -2007,13 +2006,47 @@ class TestStep8TenantNamespace:
         assert r.returncode == 0, r.stdout + r.stderr
 
 
-def test_steps_4_and_5_read_the_tenant_as_the_recipe_compiler_does():
-    """#4178 review: a series without `tenant` takes it from `namespace`, one
-    with a `tenant` keeps it (N:1 BYO: tenant=db-a, namespace=db-a-read) — the
-    compiler's tenantRead; deriving it from `namespace` alone would call such a
-    tenant's arriving stats missing while its recipe fires."""
-    import inspect
-    src = inspect.getsource(bc)
-    for metric in ("kubelet_volume_stats_available_bytes", "container_fs_reads_total"):
-        assert f'{metric}{{tenant=""}}' in src, metric
-        assert f'{metric}{{tenant!=""}}' in src, metric
+@pytest.mark.skipif(shutil.which("promtool") is None, reason="promtool not on PATH")
+def test_every_step_reads_a_declared_namespace_on_prometheus(tmp_path):
+    """ADR-402: tenant `shop` owns `shop-prod` and `shop-read`, not `shop`. Steps
+    4, 5 and 8 count its Pods and stats there; `other` belongs to no tenant. A
+    series that names its tenant keeps it whatever its namespace, as the
+    recipe compiler's tenantRead does (#4178)."""
+    seen = []
+
+    def answer(_url, query, *_a, **_k):
+        seen.append(query)
+        if 'component="custom"' in query or query == bc.POD_STATE_PRESENT_QUERY:
+            return [{"metric": {"tenant": "shop"}, "value": [1, "1"]}], None
+        return [], None
+    with patch.object(bc, "query_prometheus", side_effect=answer), \
+            patch("urllib.request.urlopen", return_value=_healthy()), \
+            _patch_http(TestClusterIdentityInTheRun._get(_config_answer(_CONFIG_SET))):
+        bc.check_prometheus(_args())
+    joined = [q for q in dict.fromkeys(seen) if bc._JOIN_TENANT in q
+              and q != bc.TENANTS_WITHOUT_NAMESPACE_QUERY]
+    assert len(joined) == 3, joined  # volume stats, container_fs, running Pods
+    series = ['da_tenant_namespace{tenant="shop", tenant_namespace="shop-prod"}',
+              'da_tenant_namespace{tenant="shop", tenant_namespace="shop-read"}',
+              'tenant_metadata_info{tenant="shop"}', 'tenant_metadata_info{tenant="pay"}']
+    for ns in ("shop-prod", "shop-read", "other"):
+        series += [f'kube_pod_info{{namespace="{ns}", pod="p"}}',
+                   f'kube_pod_status_phase{{namespace="{ns}", pod="p", phase="Running"}}',
+                   f'container_fs_reads_total{{namespace="{ns}", pod="p"}}',
+                   f'kubelet_volume_stats_available_bytes{{namespace="{ns}"}}']
+    named = '{tenant="named", namespace="other"}'
+    series += [f"container_fs_reads_total{named}", f"kubelet_volume_stats_available_bytes{named}"]
+    pods = 'kube_pod_status_phase'
+    (tmp_path / "t.yaml").write_text(json.dumps({"evaluation_interval": "1m", "tests": [{
+        "interval": "1m", "input_series": [{"series": s, "values": "1x5"} for s in series],
+        "promql_expr_test": [
+            *({"expr": q, "eval_time": "3m",
+               "exp_samples": [{"labels": '{tenant="shop"}', "value": 2}] + (
+                   [] if pods in q else [{"labels": '{tenant="named"}', "value": 1}])}
+              for q in joined),
+            {"expr": bc.TENANTS_WITHOUT_NAMESPACE_QUERY, "eval_time": "3m",
+             "exp_samples": [{"labels": '{tenant="pay"}', "value": 1}]}],
+    }]}), encoding="utf-8")
+    r = subprocess.run(["promtool", "test", "rules", "t.yaml"], cwd=tmp_path, timeout=60,
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    assert r.returncode == 0, r.stdout + r.stderr

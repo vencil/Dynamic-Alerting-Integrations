@@ -671,7 +671,8 @@ def test_served_facts_refuse_expected_exporters_not_of_their_shape(tmp_path, kin
            "unreadable": [], "unread_keys": [], "root_defaults_refused": [],
            "severity_dedup_problems": [], "severity_dedup_schedules": [],
            "tenants": {"t": {"custom_alerts": [], "custom_alerts_finding": None, "metadata": {},
-                             "expected_exporters": kinds, "severity_dedup": "enable"}}}
+                             "expected_exporters": kinds, "severity_dedup": "enable",
+                             "namespaces": ["t"]}}}
     fake = _old_da_guard(tmp_path, json.dumps(doc))
     if ok:
         assert tv.load_served_facts(tmp_path, binary=fake).tenants["t"].expected_exporters == tuple(kinds)
@@ -699,7 +700,8 @@ def test_served_facts_refuse_severity_dedup_fields_not_of_their_shape(tmp_path, 
     doc = {"schema": tv.SERVED_VALUES_SCHEMA, "config_hash": None, "parse_failed": [], "skipped": [],
            "unreadable": [], "unread_keys": [], "root_defaults_refused": [], **fields,
            "tenants": {"t": {"custom_alerts": [], "custom_alerts_finding": None, "metadata": {},
-                             "expected_exporters": [], "severity_dedup": "disable"}}}
+                             "expected_exporters": [], "severity_dedup": "disable",
+                             "namespaces": []}}}
     fake = _old_da_guard(tmp_path, json.dumps(doc))
     if ok:
         facts = tv.load_served_facts(tmp_path, binary=fake)
@@ -718,11 +720,30 @@ def test_served_facts_refuse_an_unknown_severity_dedup_mode(tmp_path):
            "unreadable": [], "unread_keys": [], "root_defaults_refused": [],
            "severity_dedup_problems": [], "severity_dedup_schedules": [],
            "tenants": {"t": {"custom_alerts": [], "custom_alerts_finding": None, "metadata": {},
-                             "expected_exporters": [], "severity_dedup": "maybe"}}}
+                             "expected_exporters": [], "severity_dedup": "maybe",
+                             "namespaces": []}}}
     fake = _old_da_guard(tmp_path, json.dumps(doc))
     with pytest.raises(tv.ServedValuesError) as ei:
         tv.load_served_facts(tmp_path, binary=fake)
     assert ei.value.broken and "neither enable nor disable" in str(ei.value), ei.value
+
+
+@pytest.mark.parametrize("namespaces, ok", [(["a", "b"], True), ("shop", False), (None, False)])
+def test_served_facts_refuse_namespaces_not_of_their_shape(tmp_path, namespaces, ok):
+    """#5327：字串會被 `tuple()` 拆成單字元的 namespace，下游拿它判哪些序列是租戶的。"""
+    doc = {"schema": tv.SERVED_VALUES_SCHEMA, "config_hash": None, "parse_failed": [], "skipped": [],
+           "unreadable": [], "unread_keys": [], "root_defaults_refused": [],
+           "severity_dedup_problems": [], "severity_dedup_schedules": [],
+           "tenants": {"t": {"custom_alerts": [], "custom_alerts_finding": None, "metadata": {},
+                             "expected_exporters": [], "severity_dedup": "enable",
+                             "namespaces": namespaces}}}
+    fake = _old_da_guard(tmp_path, json.dumps(doc))
+    if ok:
+        assert tv.load_served_facts(tmp_path, binary=fake).tenants["t"].namespaces == ("a", "b")
+        return
+    with pytest.raises(tv.ServedValuesError) as ei:
+        tv.load_served_facts(tmp_path, binary=fake)
+    assert ei.value.broken and "namespaces is not a list of strings" in str(ei.value), ei.value
 
 
 def test_whole_served_facts_raises_what_a_whole_reading_raises(tmp_path, da_guard):
@@ -759,7 +780,8 @@ def test_served_facts_read_what_the_default_mode_reads(tmp_path, da_guard):
     for t, v in full.items():
         assert facts[t] == tv.TenantFacts(v.custom_alerts, v.custom_alerts_error,
                                           v.custom_alerts_finding, v.values["_metadata"], v.routing,
-                                          tuple(v.values["_expected_exporters"]), v.values["_severity_dedup"]), t
+                                          tuple(v.values["_expected_exporters"]), v.values["_severity_dedup"],
+                                          facts[t].namespaces), t
     assert facts["tbad"].custom_alerts_error and facts["tc"].metadata["owner"] == "team-c"
     assert facts["tc"].expected_exporters == ("mariadb", "redis") and facts["tbad"].expected_exporters == ()
     assert "db_type" not in facts["tc"].metadata
@@ -1044,7 +1066,7 @@ def test_real_da_guard_names_the_schema_this_reader_reads(tmp_path, da_guard):
     conf_d = _tree(tmp_path, {"t.yaml": "tenants:\n  t:\n    _silent_mode: disable\n"})
     proc = subprocess.run([da_guard, "served-values", "--config-dir", str(conf_d)],
                           capture_output=True, text=True, encoding="utf-8", check=True, timeout=120)
-    assert json.loads(proc.stdout)["schema"] == tv.SERVED_VALUES_SCHEMA == "da-guard.served-values/v7"
+    assert json.loads(proc.stdout)["schema"] == tv.SERVED_VALUES_SCHEMA == "da-guard.served-values/v8"
     assert tv.load_served_values(conf_d, binary=da_guard)["t"].state_filters == {}
 
 
@@ -1059,12 +1081,12 @@ def test_output_without_schema_is_refused_as_older(tmp_path):
 
 
 def test_output_with_an_unknown_schema_is_refused(tmp_path):
-    """認不得的 schema（例如未來的 v8）：raise 並寫出兩個值，不當成舊版、也不照 v7 讀。"""
-    fake = _old_da_guard(tmp_path, _sv_doc("da-guard.served-values/v8"))
+    """認不得的 schema（例如未來的版本）：raise 並寫出兩個值，不當成舊版、也不照現在的讀。"""
+    fake = _old_da_guard(tmp_path, _sv_doc("da-guard.served-values/v99"))
     with pytest.raises(tv.ServedValuesError) as ei:
         tv.load_served_tree(tmp_path, binary=fake)
     msg = str(ei.value)
-    assert "da-guard.served-values/v8" in msg and tv.SERVED_VALUES_SCHEMA in msg
+    assert "da-guard.served-values/v99" in msg and tv.SERVED_VALUES_SCHEMA in msg
     assert "older than this tool" not in msg
     assert ei.value.binary_fault and not ei.value.stale
 
@@ -1124,7 +1146,7 @@ def test_state_filters_not_of_their_shape_are_refused(tmp_path, extra):
 
 def test_schema_refusal_exits_2_through_the_cli_decorator(tmp_path, capsys):
     """讀取端的 CLI 一律經 exit_on_served_values_error：schema 缺少或認不得都是 rc 2、一行 ERROR。"""
-    for schema in (None, "da-guard.served-values/v8", *tv.SERVED_VALUES_OLDER_SCHEMAS):
+    for schema in (None, "da-guard.served-values/v99", *tv.SERVED_VALUES_OLDER_SCHEMAS):
         fake = _old_da_guard(tmp_path, _sv_doc(schema))
 
         @tv.exit_on_served_values_error

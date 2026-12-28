@@ -766,7 +766,31 @@ LIVE.update({
 })
 
 # ── #3902: the conf.d trees da-guard reads, declared ──
+def _reads_namespace(ns: str) -> str:
+    return ("groups:\n- name: g\n  rules:\n  - alert: PodsGone\n"
+            f"    expr: 'absent(kube_pod_info{{namespace=\"{ns}\", tenant=\"\"}})'\n"
+            "    labels: {severity: warning}\n")
+
+
+#: shop runs in shop-prod, against a tree that says nothing of it (ADR-402).
+_NAMESPACE_TREES = {
+    "live": _files({"_defaults.yaml": "namespace_tenants:\n  shop-prod: shop\n",
+                    "shop.yaml": "tenants:\n  shop: {}\n"}),
+    "minimal": _MIN_CONFD,
+}
 LIVE.update({
+    # A rule of shop's reading shop-prod: its own namespace, or somebody's.
+    "lint --config-dir": {
+        "argv": ["{BOX}/rules", "--config-dir", "{D}"],
+        "box": {"rules": _files({"shop/rules.yaml": _reads_namespace("shop-prod")})},
+        **_NAMESPACE_TREES,
+    },
+    "migrate --config-dir": {
+        "argv": ["{BOX}/rules.yaml", "--tenant", "shop", "--owner", "team", "--expiry", "2099-12-31",
+                 "--config-dir", "{D}", "-o", "{BOX}/migrated", "--dry-run"],
+        "box": {"rules.yaml": _file(_reads_namespace("shop-prod"))},
+        **_NAMESPACE_TREES,
+    },
     # One threshold changed between the two trees, against none.
     "backtest --baseline": {
         "argv": ["--config-dir", "{BOX}/cur", "--baseline", "{D}", "--prometheus", "{PROM}",
