@@ -78,8 +78,13 @@ func TestServedConfigFacts_NoInstantAndTheDefaultModesFields(t *testing.T) {
 		t.Fatalf("--config-facts has tenants %v, the default mode %v", keysOf(facts), keysOf(values))
 	}
 	for tenant, f := range facts {
+		if f["namespaces"] == nil {
+			t.Errorf("tenant %s has no namespaces", tenant)
+		}
 		for field := range f {
-			if !slices.Contains(factsFields, field) {
+			// The default mode does not write namespaces
+			// (TestServedConfigFacts_Namespaces).
+			if field != "namespaces" && !slices.Contains(factsFields, field) {
 				t.Errorf("tenant %s carries %q, not one of %v", tenant, field, factsFields)
 			}
 		}
@@ -129,6 +134,27 @@ func TestServedConfigFacts_NoInstantAndTheDefaultModesFields(t *testing.T) {
 		strings.Contains(string(facts["tc"]["metadata"]), "db_type") ||
 		!strings.Contains(string(facts["tr"]["routing"]), `"https://hooks.example.com/tr"`) {
 		t.Fatalf("fixture did not exercise what it is for: %s", stdout)
+	}
+}
+
+// TestServedConfigFacts_Namespaces: the namespaces da_tenant_namespace is
+// served for — the declared ones, else the one named like the tenant, and
+// none for a tenant whose name's namespace is given to another.
+func TestServedConfigFacts_Namespaces(t *testing.T) {
+	t.Parallel()
+	dir := writeConfD(t, map[string]string{
+		"_defaults.yaml": "namespace_tenants:\n  web: crm\n  web-eu: crm\n",
+		"crm.yaml":       "tenants:\n  crm: {}\n",
+		"web.yaml":       "tenants:\n  web: {}\n",
+		"pay.yaml":       "tenants:\n  pay: {}\n",
+	})
+	code, stdout, stderr := runOnce(t, servedValuesCmd, "--config-dir", dir, "--config-facts")
+	mustOK(t, code, stderr)
+	facts := factsTenants(t, stdout)
+	for tenant, want := range map[string]string{"crm": `["web","web-eu"]`, "web": `[]`, "pay": `["pay"]`} {
+		if got := compactJSON(t, facts[tenant]["namespaces"]); got != want {
+			t.Errorf("tenant %s: namespaces %s, want %s", tenant, got, want)
+		}
 	}
 }
 

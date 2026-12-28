@@ -67,6 +67,8 @@ from _lib_validation import positive_int_seconds  # noqa: E402
 # sample is read once, by the lib (#3213).
 from _lib_prometheus import QueryError, prometheus_instant, vector_sample  # noqa: E402
 
+from _lib_metric_sources import TENANT_NAMESPACE_SET  # noqa: E402
+
 # The query seam tests replace (the lib's raising reader).
 query_prometheus = prometheus_instant
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402
@@ -167,6 +169,33 @@ DEFAULT_METRICS = {
         "no_key_reason": "no rule pack alert reads a disk read-throughput threshold",
     },
 }
+
+
+def tenant_namespaces(prom, tenant):
+    """(屬於 *tenant* 的 namespace, 說明或 None)。讀的是規則包用的同一個集合
+    （ADR-402）；問不到就丟 ``QueryError``。集合裡沒有這個租戶時假設與 ID 同名，
+    除非那個 namespace 是別的租戶的：那就是 []。"""
+    owner = {r["metric"]["namespace"]: r["metric"].get("tenant")
+             for r in query_prometheus(prom, TENANT_NAMESPACE_SET)
+             if r.get("metric", {}).get("namespace")}
+    mine = sorted(ns for ns, t in owner.items() if t == tenant)
+    if mine:
+        return mine, None
+    if tenant in owner:
+        return [], (f"namespace {tenant} 屬於租戶 {owner[tenant]}，而租戶 {tenant} 沒有 namespace："
+                    "容器指標不觀測。請在 conf.d 根目錄 _defaults.yaml 的 namespace_tenants: 宣告")
+    return [tenant], (f"查不到租戶 {tenant} 的 namespace（平台沒有這個租戶，或這個 Prometheus "
+                      "沒有 threshold-exporter 的序列），假設與租戶 ID 同名")
+
+
+def in_namespaces(query, tenant, namespaces):
+    """*query* 裡寫成租戶同名的 namespace 換成 *namespaces*。"""
+    if len(namespaces) == 1:
+        want = f'namespace="{namespaces[0]}"'
+    else:
+        # namespace 名稱是 DNS-1123 label，沒有正則運算子。
+        want = f'namespace=~"{"|".join(namespaces)}"'
+    return query.replace(f'namespace="{tenant}"', want)
 
 
 def platform_default(key):
@@ -343,6 +372,7 @@ def main():
         print(f"   Tenant: {args.tenant}")
         print(f"   Duration: {args.duration}s, Interval: {args.interval}s")
         print(f"   Samples: ~{args.duration // args.interval}")
+        print("   Namespace: 假設與租戶 ID 同名；實際執行時會先向 Prometheus 查")
         print(f"\n觀測指標:")
         for key, info in metrics.items():
             print(f"  • {key}: {info['description']}")
@@ -352,6 +382,24 @@ def main():
     # 開始觀測
     prom = prometheus_url(args.prometheus)  # #3528: env judged here
     total_samples = args.duration // args.interval
+    failed_queries: list[str] = []
+    by_namespace = [k for k, m in metrics.items() if f'namespace="{args.tenant}"' in m["query"]]
+    if by_namespace:
+        try:
+            namespaces, note = tenant_namespaces(prom, args.tenant)
+        except QueryError as exc:
+            failed_queries.append(f"namespace: {exc}")
+            namespaces, note = [args.tenant], "查詢租戶的 namespace 失敗，假設與租戶 ID 同名"
+        if note:
+            print(f"⚠️  {note}", file=sys.stderr)
+        for key in by_namespace:
+            if namespaces:
+                metrics[key]["query"] = in_namespaces(metrics[key]["query"], args.tenant, namespaces)
+            else:
+                del metrics[key]
+        if not metrics:
+            print("錯誤: 無有效指標可觀測", file=sys.stderr)
+            sys.exit(EXIT_CALLER_ERROR)
     print(f"\n🔍 Baseline Discovery — 開始觀測")
     print(f"   Tenant: {args.tenant}")
     print(f"   Prometheus: {prom}")
@@ -363,7 +411,6 @@ def main():
     # 收集數據
     samples = {key: [] for key in metrics}
     timestamps = []
-    failed_queries: list[str] = []
     failed_per_key = {key: 0 for key in metrics}
     non_finite_per_key = {key: 0 for key in metrics}
 

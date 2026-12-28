@@ -845,7 +845,9 @@ def _expected_gl_job_rules(deploy: str) -> dict:
     # Job-scoped and deliberately NOT derived from the table above: this gate
     # is about one subtree, not about "did the deploy surface change".
     "lint-custom-rules": [
-        {"changes": ["rule-packs/custom/**/*"],
+        # The root _defaults.yaml says which namespaces are whose
+        # (`namespace_tenants:`), which the lint reads (--config-dir).
+        {"changes": ["rule-packs/custom/**/*", "conf.d/_defaults.y*ml"],
          "exists": ["rule-packs/custom/**/*"]}
     ],
     # Same trees as validate-config, and merge-request pipelines ONLY: the

@@ -27,7 +27,7 @@ lang: zh
 | 指標 | 加上的條件 |
 |---|---|
 | 帶 `tenant` 的指標，包括平台不認得的 | `tenant="<租戶>"` |
-| 以 namespace 分租戶的：`kube_pod_*` 這類 namespace 內的物件、`container_*`、`kubelet_*` | `namespace="<租戶>", tenant=""` |
+| 以 namespace 分租戶的：`kube_pod_*` 這類 namespace 內的物件、`container_*`、`kubelet_*` | `namespace="<租戶的 namespace>", tenant=""`。與租戶 ID 不同名時要帶 `--config-dir` |
 | 分不出租戶的：`kube_node_*`、`up`、`go_*`、`ALERTS`、Prometheus 與 Alertmanager 自己的指標 | 拒絕。這是整個平台的規則 |
 
 ## 一起搬的 recording rule

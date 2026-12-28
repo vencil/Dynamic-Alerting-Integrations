@@ -7,7 +7,7 @@
    promql-pin``，同 prom-label-proxy／Prometheus Operator ``enforcedNamespaceLabel``
    的做法）。怎麼注入由 ``_lib_metric_sources.pin_form`` 決定：序列帶 tenant 的指標
    加 ``tenant="<租戶>"``；kube-state-metrics 有 namespace 的物件與 cAdvisor／kubelet 的基礎設施指標加
-   ``namespace="<租戶>", tenant=""``；其餘（叢集層級物件、平台自己的序列、每個
+   ``namespace="<租戶的 namespace>", tenant=""``；其餘（叢集層級物件、平台自己的序列、每個
    抓取目標都有的序列、告警自己的序列）沒有一種注入只選到一個租戶，結束碼 2。
 2. 標記：labels 加 ``tenant: <租戶>``，告警再加 ``da_migrated: "true"``（靜態值，
    切換前後不變；#4355）；annotations 加 ``owner``、``expiry``（放 label 的話，續期改
@@ -77,6 +77,8 @@ from _lib_label import safe_label  # noqa: E402
 from _lib_io import exit_on_yaml_file_error  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 import _lib_input  # noqa: E402  (#4040: the rule file is read once, here)
+import _lib_parse_cache  # noqa: E402  (--config-dir)
+import _lib_tenant_values  # noqa: E402  (--config-dir)
 import _lib_metric_sources  # noqa: E402  (#4226: how each metric is pinned)
 import _lib_shadow_report as msr  # noqa: E402  (#4227: the mapping's one definition)
 import _lib_write_check  # noqa: E402  (the shared refusal of an existing -o, #3206)
@@ -540,13 +542,14 @@ def _matching_changes(chosen, groups, needed, tenant, *, flow=None):
     return out
 
 
-def plan_migration(groups, tenant, owner, expiry, readers=None, *, pin=None):
+def plan_migration(groups, tenant, owner, expiry, readers=None, *, pin=None, namespaces=None):
     """判讀 *groups*（Prometheus rule loader 讀出的 rule groups）的遷移。
 
     *readers*（指標名 → {平台告警: 門檻鍵} 或 None＝未知；預設
     ``_threshold_alerts.alerts_reading_metric``）只填報告的事實對照
     ``plan.overlaps``，不影響哪些規則遷移。*pin* 預設
-    ``_lib_consumer_read.promql_pin``（測試注入）。回傳 ``Plan``；
+    ``_lib_consumer_read.promql_pin``（測試注入）。*namespaces*：屬於這個租戶的
+    namespace（ADR-402），None＝與租戶同名的那個。回傳 ``Plan``；
     ``plan.refusals`` 非空時其餘欄位不可用。"""
     pin = pin or _lib_consumer_read.promql_pin
     plan = Plan()
@@ -627,6 +630,11 @@ def plan_migration(groups, tenant, owner, expiry, readers=None, *, pin=None):
                         f"{where}: annotation {key} is {json.dumps(str(have))}, not "
                         f"{json.dumps(value)} (--{key})")
 
+    if namespaces is not None and not namespaces and namespace_form:
+        plan.refusals.append(
+            f"{', '.join(sorted(namespace_form))}: these series name only their namespace, and "
+            f"{tenant} has none: the one of its name is declared another tenant's. Declare one "
+            "for it under namespace_tenants: in the conf.d root _defaults.yaml")
     plan.renamed = {name: migrated_record_name(tenant, name) for name in sorted(needed)}
     for name, new_name in plan.renamed.items():
         if new_name in own_records:
@@ -634,7 +642,7 @@ def plan_migration(groups, tenant, owner, expiry, readers=None, *, pin=None):
                                  "file defines too; the two would write the same series")
     plan.refusals.extend(_matching_changes(chosen, groups, needed, tenant))
     answers = pin(tenant, [str(r["expr"]) for _, r, _ in chosen], sorted(namespace_form),
-                  rename=plan.renamed)
+                  rename=plan.renamed, namespaces=list(namespaces or ()))
     for (group, rule, _), answer in zip(chosen, answers):
         if "conflict" in answer:
             plan.refusals.append(f"{group.get('name', '<unnamed>')}/{_rule_name(rule)}: "
@@ -730,7 +738,7 @@ def render_report(plan, tenant, owner, expiry):
     return "\n".join(lines) + "\n"
 
 
-def lint_output(text, tenant, policy_doc=None, policy_path=None):
+def lint_output(text, tenant, policy_doc=None, policy_path=None, namespaces=None):
     """對自己的輸出跑 ``lint_custom_rules``（租戶隔離、治理、deny-list），以
     租戶規則檔的佈局（``<掃描目錄>/<租戶>/rules.yml``）。→ (errors, warnings)，
     各為一行文字的 list。"""
@@ -741,7 +749,8 @@ def lint_output(text, tenant, policy_doc=None, policy_path=None):
         os.makedirs(os.path.dirname(path))
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
-        results, _ = lint_custom_rules.lint_file(path, policy, tenant=tenant, migrated=True)
+        results, _ = lint_custom_rules.lint_file(path, policy, tenant=tenant, migrated=True,
+                                                 namespaces=namespaces)
     def line(r):
         return f"{r.rule_name or '<file>'}: {r.message}"
     return ([line(r) for r in results if r.severity == "ERROR"],
@@ -797,6 +806,8 @@ def _refuse(lines):
 # ============================================================
 
 @exit_on_yaml_file_error  # #4064: an unreadable YAML input → rc 2, named
+@_lib_tenant_values.exit_on_served_values_error  # --config-dir: da-guard missing or failing → rc 2
+@_lib_parse_cache.exit_on_parse_tree_error  # --config-dir: no usable parse-tree → rc 2
 def main():
     """CLI entry point: 把一個租戶的傳統規則原樣遷移成 migrated 規則。"""
     try_utf8_stdout()
@@ -816,6 +827,14 @@ def main():
                                        "Output directory (default: migration_output)"))
     parser.add_argument("--tenant", required=True, metavar="ID",
                         help=i18n_text("這些規則屬於哪個租戶", "The tenant the rules belong to"))
+    _lib_input.add_input(parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
+                         empty=_lib_input.EMPTY_REFUSED, metavar="DIR",
+                         help=i18n_text(
+                             "conf.d 目錄，用來查租戶有哪些 namespace。租戶的 namespace 與租戶 "
+                             "ID 不同名時要給（預設：同名）",
+                             "The conf.d directory, to look up the tenant's namespaces. Needed "
+                             "when its namespace is not named like its ID (default: the same "
+                             "name)"))
     parser.add_argument("--owner", required=True, metavar="OWNER",
                         help=i18n_text("負責人，寫進每條告警。不可以含 {{",
                                        "Who is responsible, written into every alert. "
@@ -853,6 +872,7 @@ def main():
     # the declared inputs first: a policy that cannot be read is refused, named,
     # before any rule is judged
     policy_doc = _lib_input.document(args, "policy", lang="en")
+    namespaces = lint_custom_rules.tenant_namespaces_of(args)(args.tenant)
 
     # #3206（ADR-203 §12）：輸入的規則檔以 Prometheus 的 rule loader 讀
     # （da-read prometheus-rules）；它拒收的檔、或找不到 da-read，都以 rc 2 結束。
@@ -861,7 +881,8 @@ def main():
     try:
         (rule_file,) = _lib_consumer_read.require_read(
             _lib_consumer_read.prometheus_rule_text_results([(source, text)]))
-        plan = plan_migration(rule_file.groups or [], args.tenant, owner, expiry)
+        plan = plan_migration(rule_file.groups or [], args.tenant, owner, expiry,
+                              namespaces=namespaces)
     except _lib_consumer_read.ConsumerReadError as e:
         _refuse([_lib_consumer_read.error_text(e)])
     if plan.refusals:
@@ -871,7 +892,7 @@ def main():
     if rules_text is not None:
         try:
             errors, plan.lint_warnings = lint_output(rules_text, args.tenant, policy_doc,
-                                                     args.policy)
+                                                     args.policy, namespaces)
         except _lib_consumer_read.ConsumerReadError as e:
             _refuse([f"lint of the migrated rules: {_lib_consumer_read.error_text(e)}"])
         if errors:

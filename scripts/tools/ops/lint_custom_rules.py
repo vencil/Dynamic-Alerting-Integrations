@@ -63,9 +63,12 @@ from _lib_compat import find_project_root  # noqa: E402
 import _lib_exitcodes  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, die_caller_error  # noqa: E402
 from _lib_i18n import i18n_text  # noqa: E402
+from _lib_io import exit_on_yaml_file_error  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 import _lib_input  # noqa: E402  (#3462: the one wording of "selected nothing")
 import _threshold_alerts  # noqa: E402  (#4098: the rule packs this layout ships)
+import _lib_parse_cache  # noqa: E402  (--config-dir is judged by declared_trees)
+import _lib_tenant_values  # noqa: E402  (--config-dir: each tenant's namespaces)
 import _lib_metric_sources  # noqa: E402  (#4137: what the scrape says about tenant)
 from _lib_label import safe_label  # noqa: E402
 from _grar_routes import MIGRATED_LABEL, MIGRATED_VALUE  # noqa: E402  (#4355: the one spelling)
@@ -463,18 +466,50 @@ def author_tenant(filepath, targets):
     return tenant, None
 
 
-def _pin(matchers, label, aliases, tenant):
+def tenant_namespaces_of(args):
+    """→ a function: tenant → the namespaces that are its own (ADR-402), None
+    for "the one named like it". Without --config-dir always None. With it,
+    what threshold-exporter serves (``_lib_tenant_values.load_served_facts``);
+    a tenant the conf.d does not declare has the namespace of its name, unless
+    that one is another tenant's. The tree is judged as every tool's --config-dir is
+    (``_lib_parse_cache.declared_trees``)."""
+    if args.config_dir is None:
+        return lambda tenant: None
+    with _lib_parse_cache.session():
+        [config_dir] = _lib_parse_cache.declared_trees(args, "config_dir", lang="en")
+        facts = _lib_tenant_values.load_served_facts(config_dir).tenants
+    taken = {ns for f in facts.values() for ns in f.namespaces}
+
+    def of(tenant):
+        if tenant in facts:
+            return facts[tenant].namespaces
+        return () if tenant in taken else None
+    return of
+
+
+def _names_only(matcher, names):
+    """Whether *matcher* lets through only *names*: an equality on one, or a
+    regex that is an alternation of them as text. A namespace's name (a
+    DNS-1123 label) holds no regex operator, so the text is the match."""
+    values = ([matcher["value"]] if matcher["type"] == "=" else
+              matcher["value"].split("|") if matcher["type"] == "=~" else [])
+    return bool(values) and set(values) <= set(names)
+
+
+def _pin(matchers, label, aliases, tenant, namespaces):
     """→ (pinned, other): whether a selector's *matchers* select only
-    *tenant*'s series — an equality on *label*, or on an alias with *label*
-    matched to "" (a series with both labels, not equal, would pass the
-    alias alone) — and the other tenant an equality names, if any."""
+    *tenant*'s series — an equality on *label*, or an alias matched to
+    *namespaces* alone with *label* matched to "" (a series with both labels,
+    not equal, would pass the alias alone) — and the other tenant an equality
+    names, if any."""
     eq = {(m["name"], m["value"]) for m in matchers if m["type"] == "="}
     others = sorted(v for n, v in eq if n == label and v not in (tenant, ""))
     if others:
         return False, others[0]
     if (label, tenant) in eq:
         return True, None
-    return any((a, tenant) in eq for a in aliases) and (label, "") in eq, None
+    return (any(m["name"] in aliases and _names_only(m, namespaces) for m in matchers)
+            and (label, "") in eq), None
 
 
 def _pins_a_label_its_series_lack(node, label, tenant, own_records):
@@ -521,17 +556,20 @@ def _written_labels(node):
     return []
 
 
-def isolation_problems(rules, tenant, label, filepath, shapes_of=None, flow_of=None):
+def isolation_problems(rules, tenant, label, filepath, shapes_of=None, flow_of=None,
+                       namespaces=None):
     """ERRORs (and WARNs) for the rules of *tenant*'s rule file (#4136):
     *rules* are ``(rule_name, is_record, expr, labels)`` — labels as
     Prometheus writes them, the group's then the rule's. A rule may read only
     *tenant*'s series and write only *tenant* as *label*:
 
-    * every selector matches *label* (or a ``LABEL_ALIASES`` alias with
-      *label* ``=""``) to *tenant* by equality — a regex, a negation or no
-      matcher read every tenant's series;
-    * *label* (and each alias the pin accepts) written in ``labels:`` is
-      *tenant*, or, on an alert, the template copying the series' own — a
+    * every selector matches *label* to *tenant* by equality, or a
+      ``LABEL_ALIASES`` alias to the tenant's *namespaces* with *label* ``=""``
+      — any other regex, a negation or no matcher read other tenants' series.
+      *namespaces* (ADR-402): the namespaces that are the tenant's, the one
+      named like it when None;
+    * *label* written in ``labels:`` is *tenant* (an alias the pin accepts,
+      one of *namespaces*), or, on an alert, the template copying the series' own — a
       recording rule's labels are no template (Prometheus writes the text);
     * nothing writes *label* or an alias from anything else
       (``label_replace`` / ``label_join`` into it, ``count_values`` into it,
@@ -550,6 +588,12 @@ def isolation_problems(rules, tenant, label, filepath, shapes_of=None, flow_of=N
     guarded = (label, *_lib_consumer_read.LABEL_FLOW_ALIASES.get(label, ()))
     whose = f"{safe_label(tenant)}'s rule file (the tenant its directory names)"
     results = []
+    namespaces = (tenant,) if namespaces is None else tuple(namespaces)
+    # What to write instead, for the messages below. A tenant without a
+    # namespace has no such form.
+    wanted = (f'="{namespaces[0]}"' if len(namespaces) == 1 else f'=~"{"|".join(namespaces)}"')
+    alias_names = "/".join(aliases) or "an alias"
+    by_alias = f'{alias_names}{wanted} with {label}=""' if namespaces else None
     judged = [r for r in rules if r[2]]
     own_records = {n for n, is_record, _, _ in rules if is_record}
     trees = shapes_of([e for _, _, e, _ in judged]) if judged else []
@@ -557,7 +601,7 @@ def isolation_problems(rules, tenant, label, filepath, shapes_of=None, flow_of=N
         for node in _lib_consumer_read.shape_nodes(tree):
             kind = node["kind"]
             if kind == "selector":
-                pinned, other = _pin(node["matchers"], label, aliases, tenant)
+                pinned, other = _pin(node["matchers"], label, aliases, tenant, namespaces)
                 spelled = expr.encode("utf-8")[node["start"]:node["end"]].decode("utf-8", "replace")
                 if other is not None:
                     results.append(LintResult(filepath, name, None, "ERROR",
@@ -565,16 +609,18 @@ def isolation_problems(rules, tenant, label, filepath, shapes_of=None, flow_of=N
                 elif not pinned:
                     results.append(LintResult(filepath, name, None, "ERROR",
                         f"selector {spelled} can read every {label}'s series: match "
-                        f"{label}=\"{tenant}\" by equality (or "
-                        f"{'/'.join(aliases) or 'an alias'}=\"{tenant}\" with {label}=\"\")"))
+                        f"{label}=\"{tenant}\" by equality"
+                        + (f" (or {by_alias})" if by_alias else "")))
                 elif _pins_a_label_its_series_lack(node, label, tenant, own_records):
                     results.append(LintResult(filepath, name, None, "ERROR",
                         f"selector {spelled} pins {label}=\"{tenant}\", but the metric's series "
                         f"carry no {label} (the job that scrapes them writes none): it selects "
                         f"nothing, so the rule never fires (under absent(), always does). If its "
-                        f"series name the tenant's {'/'.join(aliases) or 'alias'} (kube-state-"
-                        f"metrics' namespaced objects), match {'/'.join(aliases) or 'an alias'}="
-                        f"\"{tenant}\" with {label}=\"\"; if not (Prometheus' or "
+                        f"series name a {alias_names} (kube-state-metrics' namespaced objects), "
+                        + (f"match {by_alias}" if by_alias else
+                           f"the platform has to declare one as the tenant's "
+                           f"(`namespace_tenants:` in the conf.d)")
+                        + f"; if not (Prometheus' or "
                         f"Alertmanager's own series, a node's), it is no tenant's to read"))
                 continue
             for w in sorted(set(_written_labels(node)) & set(guarded)):
@@ -585,11 +631,14 @@ def isolation_problems(rules, tenant, label, filepath, shapes_of=None, flow_of=N
     for name, is_record, _, labels in judged:
         for key in guarded:
             value = (labels or {}).get(key)
-            if value is None or value == tenant or (
+            # `partition_tenant` holds a tenant ID too: only the aliases are namespaces.
+            own = namespaces if key in aliases else [tenant]
+            if value is None or value in own or (
                     not is_record and isinstance(value, str) and _copies_own_value(value, key)):
                 continue
-            remedy = (f"write {tenant}" if is_record else
-                      f"write {tenant} or {{{{ $labels.{key} }}}}")
+            own_text = " or ".join(own) or f"no {key}"
+            remedy = (f"write {own_text}" if is_record else
+                      f"write {own_text} or {{{{ $labels.{key} }}}}")
             results.append(LintResult(filepath, name, None, "ERROR",
                 f"label {key} is {safe_label(str(value))} in {whose}: {remedy}"
                 + (" (a recording rule's labels are written as text, not a template)"
@@ -798,13 +847,14 @@ def read_rule_files(files):
 
 
 def lint_file(filepath, policy, rule_files=None, *, flag=None, selected=False, records=None,
-              tenant=None, migrated=False):
+              tenant=None, migrated=False, namespaces=None):
     """Lint a single YAML rule file (or a ConfigMap holding rule files).
     *rule_files* is its reading from ``read_rule_files``; read here when not
     given. *records* are the recording rules the preserved-label check
     follows (``context_records``); this file's and the shipped packs' when
     not given. *tenant*: the file is that tenant's rule file (``author_tenant``),
-    judged by ``isolation_problems``; None for a declared rule pack.
+    judged by ``isolation_problems``, with the tenant's *namespaces*; None for
+    a declared rule pack.
     *migrated*: the file is migrate-rule's own output (its self-lint), whose
     alerts write ``MIGRATED_LABEL`` (``migrated_label_problems``).
     Returns (list of LintResult, rule_count).
@@ -923,7 +973,8 @@ def lint_file(filepath, policy, rule_files=None, *, flag=None, selected=False, r
 
     # #4136: a tenant's rule file reads and writes only that tenant
     if tenant is not None:
-        results.extend(isolation_problems(isolated, tenant, policy["isolated_label"], filepath))
+        results.extend(isolation_problems(isolated, tenant, policy["isolated_label"], filepath,
+                                          namespaces=namespaces))
 
     # #4098: every alert's result keeps the preserved labels (records are
     # followed, not judged themselves: one is read by the alerts that read it)
@@ -1095,6 +1146,9 @@ def collect_files(paths, exclude=()):
     return _lib_consumer_read.files_to_read(paths, exclude)
 
 
+@exit_on_yaml_file_error  # a conf.d file --config-dir cannot use → rc 2, named
+@_lib_tenant_values.exit_on_served_values_error  # --config-dir: da-guard missing or failing → rc 2
+@_lib_parse_cache.exit_on_parse_tree_error  # --config-dir: no usable parse-tree → rc 2
 def main():
     """CLI entry point: Custom Rule deny-list linter。."""
     try_utf8_stdout()
@@ -1140,6 +1194,15 @@ def main():
             "Your own policy file; each key replaces the built-in one (default:"
             " the built-in policy)")
     )
+    _lib_input.add_input(
+        parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
+        empty=_lib_input.EMPTY_REFUSED, metavar="DIR", help=i18n_text(
+            "conf.d 目錄，用來查租戶有哪些 namespace。租戶的 namespace 與租戶 ID "
+            "不同名時要給（預設：同名）。不能與 --rule-pack-dir 一起用",
+            "The conf.d directory, to look up each tenant's namespaces. Needed "
+            "when a tenant's namespace is not named like its ID (default: the "
+            "same name). Not with --rule-pack-dir")
+    )
     parser.add_argument(
         "--ci", action="store_true",
         help=i18n_text(
@@ -1173,6 +1236,10 @@ def main():
     if args.rule_pack_dir is not None and args.migrated:
         die_caller_error("--migrated does not go with --rule-pack-dir: a rule pack is no "
                          "migrate-rule output")
+
+    if args.rule_pack_dir is not None and args.config_dir is not None:
+        die_caller_error("--config-dir does not go with --rule-pack-dir: a rule pack is no "
+                         "tenant's, so no namespace of one is asked for")
 
     # ⛔ Do not drop --policy to clear a refusal here — that silently lints
     # against the built-in policy instead of yours.
@@ -1230,6 +1297,7 @@ def main():
                   else "the built-in policy")
         raise _lib_exitcodes.CallerError(f"{source}: " + "; ".join(names), "policy_invalid")
 
+    namespaces_of = tenant_namespaces_of(args)
     all_results = []
     files_checked = 0
     rules_checked = 0
@@ -1257,7 +1325,8 @@ def main():
             results, count = lint_file(
                 filepath, policy, readings[filepath],
                 flag="--rule-pack-dir" if args.rule_pack_dir is not None else None,
-                selected=True, records=records, tenant=tenant, migrated=args.migrated)
+                selected=True, records=records, tenant=tenant, migrated=args.migrated,
+                namespaces=None if tenant is None else namespaces_of(tenant))
         except _lib_consumer_read.ConsumerReadError as exc:
             # #4080: da-read cannot read the file's expressions (missing,
             # older than lint, a fault): the reader's problem, named — no

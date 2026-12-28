@@ -63,11 +63,11 @@ For what it checks, see [lint in the CLI reference](cli-reference.en.md#lint). E
 | Refused | Why | Write instead |
 |---|---|---|
 | A selector without `tenant="shop-a"`, or with a regular expression or "not equal" | It reads other tenants' data | The tenant ID with an equals sign |
-| `tenant="shop-a"` on kube-state-metrics or cAdvisor metrics | These metrics have no `tenant`, so the rule never fires | `namespace="shop-a", tenant=""` |
+| `tenant="shop-a"` on kube-state-metrics or cAdvisor metrics | These metrics have no `tenant`, so the rule never fires | `namespace="shop-a", tenant=""` (the tenant's namespace) |
 | No `tenant` in `labels` | The notification does not reach the tenant | `tenant: shop-a` |
 | A very long query range, or a forbidden function | It slows down everyone's rules | A shorter range, or [`forecast`](integration/custom-alert-patterns.en.md) |
 
-⚠️ If the tenant's namespace has another name than the tenant ID, the `namespace` form does not pass the check. Add such an alert to a Rule Pack instead.
+If the tenant's namespace has another name than the tenant ID, [declare it in the conf.d](integration/byo-prometheus-integration.en.md) first, then run `lint` with `--config-dir <conf.d>`, so that it knows which namespaces are the tenant's. The CI that `da-tools init` generates already does. ⚠️ The v2.9.0 image does not have this option <!-- image-caveat: v2.9.0 -->.
 
 ⚠️ This check guards against mistakes; it is not a security boundary. Anyone who can change the CI can remove it, and Prometheus will not stop the rule for you.
 

@@ -154,12 +154,23 @@ EXTRA_ARGS: dict[str, list[str]] = {
     # tenant (the hostile file name declares `evilt`) and names it; `--diff`
     # writes nothing.
     "patch_config.py": ["--diff", "evilt", "pg_connections", "95"],
+    # Both read --config-dir for the tenant's namespaces; the rules come from
+    # SANDBOX_FILES'.
+    "lint_custom_rules.py": ["evilt/rules.yaml"],
+    "migrate_rule.py": ["rules.yaml", "--tenant", "evilt", "--owner", "team",
+                        "--expiry", "2099-12-31", "--dry-run"],
 }
+
+#: One threshold alert, for the tools that take a rule file.
+_RULES = ("groups:\n- name: g\n  rules:\n  - alert: HighConnections\n"
+             "    expr: mysql_global_status_threads_connected > 100\n    labels: {severity: warning}\n")
 
 # Files a tool reads besides the conf.d, written into its sandbox (its cwd)
 # before it runs: rel path -> text.
 SANDBOX_FILES: dict[str, dict[str, str]] = {
     "cutover_tenant.py": {"ready.json": '{"ready": true, "timestamp": "2026-11-28T00:00:00+00:00", "tenant": "evilt", "round_count": 3, "stability_window": 3, "clean_rounds": 3, "last_round": {}, "recommendation": "cut over"}'},
+    "lint_custom_rules.py": {"evilt/rules.yaml": _RULES},
+    "migrate_rule.py": {"rules.yaml": _RULES},
 }
 
 # Tools that query Prometheus while they read the conf.d. #3133: one that
@@ -299,6 +310,7 @@ def _run(tool: Path, config_dir: str, sandbox: Path) -> tuple[bytes, bytes, int]
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
     sandbox.mkdir(parents=True, exist_ok=True)
     for rel, text in SANDBOX_FILES.get(tool.name, {}).items():
+        (sandbox / rel).parent.mkdir(parents=True, exist_ok=True)
         (sandbox / rel).write_text(text, encoding="utf-8")
     try:
         # cwd=sandbox contains every tool whose default output path is

@@ -328,6 +328,7 @@ da-tools migrate <input_file> --tenant <ID> --owner <OWNER> --expiry <YYYY-MM-DD
 |------|------|--------|
 | `-o, --output-dir <DIR>` | 輸出目錄 | `migration_output` |
 | `--tenant <ID>` | 這些規則屬於哪個租戶 | 必填 |
+| `--config-dir <DIR>` | conf.d 目錄，用來查租戶有哪些 namespace。租戶的 namespace 與租戶 ID 不同名時要給 | 同名 |
 | `--owner <OWNER>` | 負責人，寫進每條告警。不可以含 {{ | 必填 |
 | `--expiry <YYYY-MM-DD>` | 到期日，必須晚於今天。到期前 14 天開始發出提醒告警 | 必填 |
 | `--dry-run` | 只印報告，不寫檔 | — |
@@ -567,6 +568,7 @@ da-tools lint --rule-pack-dir <DIR> [options]
 |------|------|--------|
 | `--rule-pack-dir <DIR>` | 改為檢查 rule-packs 目錄裡的 Rule Pack。不能與路徑或 `--exclude` 一起用 | — |
 | `--policy <FILE>` | 自己的政策檔，逐鍵蓋過內建政策 | 內建政策 |
+| `--config-dir <DIR>` | conf.d 目錄，用來查租戶有哪些 namespace。租戶的 namespace 與租戶 ID 不同名時要給。不能與 `--rule-pack-dir` 一起用 | 同名 |
 | `--ci` | 有 ERROR 時結束碼是 1，一個檔都沒選到時是 2。沒帶時兩者都是 0 | — |
 | `--exclude <GLOB>` | 不讀符合的檔，可重複指定。不含 / 時比對檔名，含 / 時比對相對於所給目錄的路徑 | — |
 | `--migrated` | 檢查的是 migrate 的產出，告警可以帶 `da_migrated`。不能與 `--rule-pack-dir` 一起用 | — |
@@ -579,7 +581,7 @@ da-tools lint --rule-pack-dir <DIR> [options]
 
 | 項目 | 要求 |
 |------|------|
-| 租戶隔離 | 每個 selector 都寫 `tenant="<租戶>"`。指標本身沒有 `tenant` label 時（例如 kube-state-metrics），改寫 `namespace="<租戶>", tenant=""` |
+| 租戶隔離 | 每個 selector 都寫 `tenant="<租戶>"`。指標本身沒有 `tenant` label 時（例如 kube-state-metrics），改寫 `namespace="<租戶的 namespace>", tenant=""`。namespace 與租戶 ID 不同名時要帶 `--config-dir` |
 | 保留 `tenant` | 告警的結果要帶著 `tenant`，不能被 `sum()`、`without(tenant)` 之類的寫法丟掉 |
 | 必備欄位 | 政策要求的 label，以及 `owner` 與 `expiry` 兩個 annotation。`expiry` 寫成 `YYYY-MM-DD` |
 | 查詢成本 | 不用政策禁止的函式；查詢的時間範圍與規則群組的執行間隔不超過上限 |
@@ -2045,7 +2047,7 @@ da-tools baseline --tenant <name> [options]
 | `disk_io` | KiB/s | 只供參考，沒有對應的告警 |
 
 - 前三項不會算出新的閾值，只告訴你平台預設合不合用。p99 已經到達預設值時，該做的是加大資源上限，輸出會寫要加大幾倍。
-- `cpu`、`memory`、`disk_io` 查的是**與租戶 ID 同名的 namespace**。租戶的 Pod 放在別的 namespace 時，這三項沒有資料。
+- `cpu`、`memory`、`disk_io` 查的是**租戶的 namespace**，開始前先向 Prometheus 問 threshold-exporter 送出的對照（`namespace_tenants:`）。查不到時假設與租戶 ID 同名，並印出提醒；同名的 namespace 已宣告給別的租戶時，不觀測這三項。⚠️ v2.9.0 映像一律只查同名的 namespace。 <!-- image-caveat: v2.9.0 -->
 - `cpu` 與 `memory` 需要 kube-state-metrics；沒設 limit 的容器量不到。
 
 **輸出**：摘要印在 stdout，`--output-dir` 裡另有兩個 CSV：`baseline-<tenant>-timeseries.csv` 是每次採樣的值，`baseline-<tenant>-summary.csv` 是每個指標的統計與建議。有採樣失敗或值不是數字的，寫在 `note` 欄。
@@ -3483,10 +3485,10 @@ da-tools byo-check prometheus|alertmanager|all [options]
 | `step3_rule_packs_loaded`、`step3_recording_rules_output` | 規則包沒載入，或錄製規則沒有結果 |
 | `step3c_mysql_max_connections` | 沒有 `max_connections`，MySQL 連線使用率告警不會響 |
 | `e2e_vector_matching` | 數值與閾值配對不起來 |
-| `step4_disk_recipe_prereq`、`step5_disk_iops_recipe_prereq` | 設了磁碟告警的租戶沒有磁碟資料。只看 namespace 與租戶 ID 同名的租戶 |
+| `step4_disk_recipe_prereq`、`step5_disk_iops_recipe_prereq` | 設了磁碟告警的租戶，在自己的 namespace 裡沒有磁碟資料 |
 | `step6_infra_tenant_label` | cAdvisor 或 kubelet 的指標被加上了 `tenant`，應該移除 |
 | `step7_tenant_metadata` | 有租戶缺少 `tenant_metadata_info`，它的 Kubernetes 告警不會響 |
-| `step8_tenant_namespace` | 有租戶在同名的 namespace 裡沒有 Pod，它的 CPU、記憶體、磁碟與 Pod 狀態告警不會響。工作負載不在叢集裡就可以忽略。多叢集時要在每個邊緣各跑一次 |
+| `step8_tenant_namespace` | 有租戶在自己的 namespace 裡沒有 Pod，它的 CPU、記憶體、磁碟與 Pod 狀態告警不會響。namespace 與租戶 ID 不同名時，要在 `namespace_tenants:` 宣告。工作負載不在叢集裡就可以忽略。多叢集時要在每個邊緣各跑一次 |
 
 **Alertmanager**
 

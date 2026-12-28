@@ -54,8 +54,9 @@ const servedValuesCmd = "served-values"
 // `expected_exporters` of a --config-facts tenant) and drops `db_type` from
 // `_metadata`; v7 adds each --config-facts tenant's `severity_dedup`
 // and the document's `severity_dedup_problems` / `severity_dedup_schedules`,
-// which replace the retired `da-guard severity-dedup`.
-const servedValuesSchema = "da-guard.served-values/v7"
+// which replace the retired `da-guard severity-dedup`; v8 adds each
+// --config-facts tenant's `namespaces`.
+const servedValuesSchema = "da-guard.served-values/v8"
 
 // customAlertsKey is the reserved key whose rows are the tenant's custom
 // alerts; its value is the list of those rows rather than one number.
@@ -684,7 +685,8 @@ func parseServedValuesFlags(args []string, errOut io.Writer) (*servedValuesFlags
 		"Print each tenant's fields the exporter reads at no instant and nothing else (#3918):\n"+
 			"custom_alerts, custom_alerts_error, custom_alerts_finding (as the default mode writes them)\n"+
 			"metadata (the default mode's values._metadata), expected_exporters (its\n"+
-			"values._expected_exporters), routing and severity_dedup (its values._severity_dedup);\n"+
+			"values._expected_exporters), routing, severity_dedup (its values._severity_dedup) and\n"+
+			"namespaces (the Kubernetes namespaces that are the tenant's);\n"+
 			"the document adds severity_dedup_problems and severity_dedup_schedules, the tree's\n"+
 			"_severity_dedup values the exporter does not read or reads the default of alone.\n"+
 			"Nothing is resolved or gathered: a part\n"+
@@ -1115,6 +1117,10 @@ type servedTenantFacts struct {
 	// SeverityDedup: "enable" or "disable", the default mode's
 	// `values._severity_dedup` (severityDedupModes).
 	SeverityDedup string `json:"severity_dedup"`
+	// Namespaces: the Kubernetes namespaces that are the tenant's
+	// (ADR-402), as da_tenant_namespace is served for them; [] when the one
+	// named like the tenant is another's.
+	Namespaces []string `json:"namespaces"`
 }
 
 // servedConfigFacts is --config-facts' tenants. The resolvers'
@@ -1127,6 +1133,10 @@ func servedConfigFacts(cfg *config.ThresholdConfig) map[string]servedTenantFacts
 		routing[r.Tenant] = r
 	}
 	dedup := severityDedupModes(cfg)
+	namespaces := map[string][]string{}
+	for _, n := range cfg.ResolveTenantNamespaces() {
+		namespaces[n.Tenant] = append(namespaces[n.Tenant], n.Namespace)
+	}
 	for _, m := range cfg.ResolveMetadataLogf(log.Printf) {
 		f := servedTenantFacts{Metadata: metadataReading(m),
 			ExpectedExporters: nonNilStrings(config.ExpectedExportersOf(cfg.Tenants[m.Tenant]))}
@@ -1135,6 +1145,7 @@ func servedConfigFacts(cfg *config.ThresholdConfig) map[string]servedTenantFacts
 			f.Routing = routingReading(rc)
 		}
 		f.SeverityDedup = dedup[m.Tenant]
+		f.Namespaces = nonNilStrings(namespaces[m.Tenant])
 		out[m.Tenant] = f
 	}
 	return out

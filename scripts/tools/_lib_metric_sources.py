@@ -663,6 +663,20 @@ def pin_form(metric: str) -> "tuple[str | None, str | None]":
                   "tenant's namespace)")
 
 
+#: The namespaces that are a tenant's, one row each with its `tenant`: the
+#: kubernetes pack's `tenant:namespace_declared:info` (ADR-402) written out,
+#: for a query to a Prometheus that may not load that pack.
+#: tests/rulepacks/test_kubernetes_tenant_scope.py holds the two equal.
+TENANT_NAMESPACE_SET = (
+    'topk by(namespace) (1, max by(tenant, namespace) ('
+    'label_replace(da_tenant_namespace{tenant_namespace!=""} '
+    'or on() last_over_time(da_tenant_namespace{tenant_namespace!=""}[5m]), '
+    '"namespace", "$1", "tenant_namespace", "(.+)") '
+    'or on() label_replace(max by(tenant) (last_over_time(tenant_metadata_info[5m])), '
+    '"namespace", "$1", "tenant", "(.+)")))'
+)
+
+
 def federated_infra_families() -> "tuple[str, ...]":
     """The name-filtered families (cAdvisor's `container_`, the kubelet's
     `kubelet_`): infrastructure series a tenant's recipe may read, which carry

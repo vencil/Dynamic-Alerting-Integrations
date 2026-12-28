@@ -271,6 +271,7 @@ _NOT_PROBED: dict[str, str] = {
                               "true reading) — tests/ops/test_cutover_tenant.py"),
     "ops/baseline_discovery.py": _PROSE_ONLY + "; reads Prometheus",
     "ops/blind_spot_discovery.py": _GO,
+    "ops/lint_custom_rules.py": _GO + "; reads each tenant's namespaces (--config-dir)",
     "dx/compile_custom_alerts.py": _GO,
     "dx/tenant_verify.py": _GO, 
     "lint/check_retire_drift.py": _GO_KEYS,

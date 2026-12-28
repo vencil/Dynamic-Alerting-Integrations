@@ -124,6 +124,41 @@ def test_a_namespaced_kube_state_metrics_series_gets_namespace_and_an_empty_tena
         'kube_pod_container_status_restarts_total{namespace="db-a",tenant=""} > 3')
 
 
+def _conf_d(tmp_path, owners):
+    conf_d = tmp_path / "conf.d"
+    conf_d.mkdir()
+    (conf_d / "_defaults.yaml").write_text(
+        yaml.safe_dump({"namespace_tenants": owners}), encoding="utf-8")
+    for t in {TENANT, *owners.values()}:
+        (conf_d / f"{t}.yaml").write_text(yaml.safe_dump({"tenants": {t: {}}}), encoding="utf-8")
+    return "--config-dir", str(conf_d)
+
+
+@pytest.mark.parametrize("namespaces, pin", [
+    (["shop-prod"], 'namespace="shop-prod"'),
+    (["shop-prod", "shop-read"], 'namespace=~"shop-prod|shop-read"'),
+])
+def test_the_tenants_namespaces_pin_a_namespaced_series(tmp_path, namespaces, pin):
+    """ADR-402: a namespace need not be named like its tenant. rc 0 also says
+    the output passed the tool's own isolation lint."""
+    proc, out = run(tmp_path, one("A", 'kube_pod_container_status_restarts_total > 3'),
+                    *_conf_d(tmp_path, {ns: TENANT for ns in namespaces}))
+    assert proc.returncode == 0, proc.stderr
+    assert by_name(rules_of(out))["A"]["expr"] == (
+        f'kube_pod_container_status_restarts_total{{{pin},tenant=""}} > 3')
+
+
+def test_a_tenant_without_a_namespace_cannot_read_a_namespaced_series(tmp_path):
+    """The namespace of its name is another tenant's: pinning it would read
+    that tenant's series. A rule on series that carry `tenant` still migrates."""
+    conf_d = _conf_d(tmp_path, {TENANT: "pay"})
+    proc, out = run(tmp_path, one("A", "kube_pod_container_status_restarts_total > 3"), *conf_d)
+    assert proc.returncode == 2 and "declared another tenant's" in proc.stderr
+    assert nothing_written(out)
+    proc, _ = run(tmp_path, one("A", "mysql_up == 0"), *conf_d)
+    assert proc.returncode == 0, proc.stderr
+
+
 @pytest.mark.parametrize("metric", [
     "container_fs_writes_total",            # cAdvisor
     "kubelet_volume_stats_used_bytes",      # the kubelet's volume stats

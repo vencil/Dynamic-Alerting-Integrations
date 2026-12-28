@@ -63,11 +63,11 @@ da-tools lint rule-packs/custom/ --ci
 | 被擋下的寫法 | 為什麼 | 改成 |
 |---|---|---|
 | selector 沒有寫 `tenant="shop-a"`，或用正規式、不等於 | 會讀到其他租戶的資料 | 用等號寫租戶 ID |
-| kube-state-metrics、cAdvisor 的指標寫 `tenant="shop-a"` | 這些指標沒有 `tenant`，規則永遠不會響 | `namespace="shop-a", tenant=""` |
+| kube-state-metrics、cAdvisor 的指標寫 `tenant="shop-a"` | 這些指標沒有 `tenant`，規則永遠不會響 | `namespace="shop-a", tenant=""`（填租戶的 namespace） |
 | `labels` 沒有寫 `tenant` | 通知送不到租戶 | `tenant: shop-a` |
 | 查詢範圍很長，或用了禁止的函式 | 拖慢所有人的規則 | 縮短範圍，或改用 [`forecast`](integration/custom-alert-patterns.md) |
 
-⚠️ 租戶的 namespace 名稱和租戶 ID 不同時，用 `namespace` 的寫法過不了檢查。這種告警請加進 Rule Pack。
+租戶的 namespace 名稱和租戶 ID 不同時，先[在 conf.d 宣告](integration/byo-prometheus-integration.md)，再讓 `lint` 帶 `--config-dir <conf.d>`，它才知道哪些 namespace 是這個租戶的。`da-tools init` 產生的 CI 已經帶了。⚠️ v2.9.0 映像沒有這個選項 <!-- image-caveat: v2.9.0 -->。
 
 ⚠️ 這項檢查防的是失誤，不是安全邊界。能改 CI 的人可以拿掉它，Prometheus 不會替你擋。
 

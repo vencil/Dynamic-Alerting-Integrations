@@ -115,6 +115,12 @@ SHAPES: dict[str, list[list[str]]] = {
     # (tests/ops/test_cutover_tenant.py).
     "cutover_tenant.py": [["--readiness-json", "{named}/ready.json", "--tenant", "{tenant}",
                            "--dry-run"]],
+    # A dry run, and one that writes where it is told: the conf.d is only read.
+    "migrate_rule.py": [["{named}/rules.yaml", "--tenant", "{tenant}", "--owner", "team",
+                         "--expiry", "2099-12-31", "--dry-run"],
+                        ["{named}/rules.yaml", "--tenant", "{tenant}", "--owner", "team",
+                         "--expiry", "2099-12-31", "-o", "{named}/migrated"]],
+    "lint_custom_rules.py": [["{named}/rules.yaml"]],
     "policy_opa_bridge.py": [["--policy-path", "{named}/p.rego"]],
     "run_chaos_soak.py": [["--target-url", "http://127.0.0.1:9",
                            "--output-dir", "{named}/soak"]],
@@ -131,7 +137,7 @@ SHAPES: dict[str, list[list[str]]] = {
 # measured shapes are all in SHAPES.
 NO_BARE_SHAPE = {"run_chaos_soak.py", "config_history.py", "deprecate_rule.py",
                  "offboard_tenant.py", "diagnose.py", "generate_alertmanager_routes.py",
-                 "cutover_tenant.py", "patch_config.py"}
+                 "cutover_tenant.py", "patch_config.py", "migrate_rule.py"}
 # Tools reading a required `--source-dir` beside their `--config-dir`. (#3572:
 # `migrate_to_operator`, the one such tool, reads no conf.d any more and left
 # the population with `operator_generate`.)
@@ -154,6 +160,8 @@ EXPECTED_WRITES: dict[tuple[str, tuple[str, ...]], dict[str, str]] = {
 # Must-fire controls: these shapes MUST produce a write in `named`, or the
 # detector (or the shape) is broken and every "no write" above is vacuous.
 MUST_WRITE_NAMED = {
+    ("migrate_rule.py", ("{named}/rules.yaml", "--tenant", "{tenant}", "--owner", "team",
+                         "--expiry", "2099-12-31", "-o", "{named}/migrated")),
     ("compile_custom_alerts.py", ("--out", "{named}/pack.yaml")),
     ("generate_alertmanager_routes.py", ("--output-alertmanager", "-o", "{named}/r.yaml")),
     ("backtest_threshold.py", ("--baseline", "{cfg}", "--skip-if-unavailable",
@@ -269,6 +277,10 @@ def test_a_tool_pointed_elsewhere_does_not_write_into_the_repo(
         "ready": True, "timestamp": "2026-03-07T12:00:00Z", "tenant": subst["tenant"],
         "round_count": 10, "stability_window": 5, "clean_rounds": 5, "last_round": {},
         "recommendation": "Safe to cutover"}), encoding="utf-8")
+    # One threshold alert, for the tools that take a rule file.
+    (named / "rules.yaml").write_text(
+        "groups:\n- name: g\n  rules:\n  - alert: HighConnections\n"
+        f"    expr: {subst['metric']} > 100\n    labels: {{severity: warning}}\n", encoding="utf-8")
     src = named / "src"
     src.mkdir()
     shutil.copy2(cr.CONFIGMAP_RULES.files_under(repo_copy)[0], src)

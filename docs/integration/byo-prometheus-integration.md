@@ -156,7 +156,9 @@ namespace_tenants:
 - 列到的租戶只看列出來的 namespace；與 ID 同名的那個也要的話，一起列進去。
 - 只有這個檔案裡的宣告有效，寫在租戶檔不生效。v2.9.0 的 threshold-exporter 還不認得這個區段<!-- image-caveat: v2.9.0 -->。
 - 租戶在 `_custom_alerts` 寫的告警也讀這份宣告，但要用新版 da-tools 重新編譯規則包才生效。
-- ⚠️ 租戶[自己寫的 PromQL 規則](../custom-rule-governance.md)還不行：讀磁碟、CPU 這類指標時，檢查仍要求同名。沒有同名 namespace 的租戶會被 `da-tools byo-check prometheus` 列出，已經宣告的也一樣（v2.9.0 映像還沒有這一項）<!-- image-caveat: v2.9.0 -->。
+- 租戶[自己寫的 PromQL 規則](../custom-rule-governance.md)讀磁碟、CPU 這類指標時，`da-tools lint` 要帶 `--config-dir`，才會照這份宣告檢查。
+- 把 namespace 改給別的租戶時，先改掉或移除原租戶寫死那個 namespace 的 PromQL 規則並重新載入，再改宣告；已載入的規則不會跟著宣告變。
+- 宣告完用 `da-tools byo-check prometheus` 確認：它會列出在自己的 namespace 裡沒有 Pod 的租戶（v2.9.0 映像還沒有這一項）<!-- image-caveat: v2.9.0 -->。
 
 原因與限制見 [ADR-402](../adr/402-tenant-mapping-topologies.md)。
 
@@ -348,7 +350,7 @@ curl -s http://localhost:9090/api/v1/query \
 | `reserved_series` 失敗 | 有抓租戶 exporter 的 job 少了步驟 1 的 `metric_relabel_configs` |
 | `step3c_mysql_max_connections` 警告 | mysqld_exporter 沒送出 `max_connections`，連線使用率告警不會響。啟用 `--collect.global_variables` |
 | `step6_infra_tenant_label` 警告 | 抓 cAdvisor 或 kubelet 的 job 寫了 `tenant`，請拿掉。這些序列只靠 `namespace` 認租戶 |
-| `step8_tenant_namespace` 警告 | 列出的租戶在同名的 namespace 裡沒有 Pod，Kubernetes 告警不會響，見[其他對應方式](#其他對應方式) |
+| `step8_tenant_namespace` 警告 | 列出的租戶在自己的 namespace 裡沒有 Pod，Kubernetes 告警不會響。自己的 namespace 是 `namespace_tenants:` 宣告的那些，沒宣告就是同名的，見[其他對應方式](#其他對應方式) |
 | Prometheus Pod 起不來 | 三個必掛的 ConfigMap 有缺，或不在同一個 namespace |
 | threshold-exporter 只有一列 | 還在用 Service 位址抓，見步驟 2 |
 | 規則計算很慢 | 叢集裡有數千個非租戶的 Pod。cAdvisor 可以只留租戶的 namespace。kube-state-metrics 要留租戶**與平台元件**的 namespace（例如 `monitoring`），以及沒有 `namespace` 標籤的序列（例如 `kube_node_*`），否則平台自己的告警會失效 |

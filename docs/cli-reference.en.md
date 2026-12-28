@@ -328,6 +328,7 @@ da-tools migrate <input_file> --tenant <ID> --owner <OWNER> --expiry <YYYY-MM-DD
 |------|------|--------|
 | `-o, --output-dir <DIR>` | Output directory | `migration_output` |
 | `--tenant <ID>` | The tenant the rules belong to | required |
+| `--config-dir <DIR>` | The conf.d directory, to look up the tenant's namespaces. Needed when its namespace is not named like its ID | the same name |
 | `--owner <OWNER>` | Who is responsible, written into every alert. Must not contain {{ | required |
 | `--expiry <YYYY-MM-DD>` | Expiry date, later than today. A reminder alert starts 14 days before it | required |
 | `--dry-run` | Print the report only; write nothing | — |
@@ -567,6 +568,7 @@ da-tools lint --rule-pack-dir <DIR> [options]
 |------|------|--------|
 | `--rule-pack-dir <DIR>` | Check the Rule Packs in a rule-packs directory instead. Not with paths or `--exclude` | — |
 | `--policy <FILE>` | Your own policy file; each key replaces the built-in one | the built-in policy |
+| `--config-dir <DIR>` | The conf.d directory, to look up each tenant's namespaces. Needed when a tenant's namespace is not named like its ID. Not with `--rule-pack-dir` | the same name |
 | `--ci` | Exit 1 on an ERROR and 2 when no file is selected. Without it both exit 0 | — |
 | `--exclude <GLOB>` | Skip matching files; repeatable. Without a / it matches file names, with a / the path relative to the directory given | — |
 | `--migrated` | The files are output of migrate, whose alerts may carry `da_migrated`. Not with `--rule-pack-dir` | — |
@@ -579,7 +581,7 @@ Rule files go in `<directory>/<tenant>/`; the directory name is the tenant that 
 
 | Item | Requirement |
 |------|-------------|
-| Tenant isolation | Every selector says `tenant="<tenant>"`. For a metric without a `tenant` label (kube-state-metrics, for example), write `namespace="<tenant>", tenant=""` |
+| Tenant isolation | Every selector says `tenant="<tenant>"`. For a metric without a `tenant` label (kube-state-metrics, for example), write `namespace="<the tenant's namespace>", tenant=""`. When the namespace is not named like the tenant ID, give `--config-dir` |
 | Keeping `tenant` | The alert's result still carries `tenant`; `sum()`, `without(tenant)` and the like must not drop it |
 | Required fields | The labels the policy asks for, and the `owner` and `expiry` annotations. `expiry` is written `YYYY-MM-DD` |
 | Query cost | No function the policy forbids; the time range of a query and the interval of a rule group stay under their limits |
@@ -2045,7 +2047,7 @@ da-tools baseline --tenant <name> [options]
 | `disk_io` | KiB/s | For reference only; no alert uses it |
 
 - The first three never produce a new threshold; they only tell you whether the platform default fits. When p99 already reaches the default, raise the resource limit instead; the output says by what factor.
-- `cpu`, `memory` and `disk_io` look at the **namespace with the same name as the tenant ID**. If the tenant's Pods are in another namespace, these three have no data.
+- `cpu`, `memory` and `disk_io` look at **the tenant's namespaces**. Before it starts, the tool asks Prometheus for the mapping threshold-exporter sends (`namespace_tenants:`). When it finds none, it assumes the namespace named like the tenant ID and says so; when that namespace is declared to be another tenant's, it does not observe these three. ⚠️ The v2.9.0 image looks only at the namespace of the same name. <!-- image-caveat: v2.9.0 -->
 - `cpu` and `memory` need kube-state-metrics; a container without a limit cannot be measured.
 
 **Output**: the summary goes to stdout, and `--output-dir` gets two CSV files: `baseline-<tenant>-timeseries.csv` with every sample, and `baseline-<tenant>-summary.csv` with each metric's statistics and suggestion. Failed samples and values that are not numbers are noted in the `note` column.
@@ -3483,10 +3485,10 @@ da-tools byo-check prometheus|alertmanager|all [options]
 | `step3_rule_packs_loaded`, `step3_recording_rules_output` | The rule packs are not loaded, or the recording rules have no result |
 | `step3c_mysql_max_connections` | `max_connections` is missing, so the MySQL connection usage alert will not fire |
 | `e2e_vector_matching` | Values and thresholds do not pair up |
-| `step4_disk_recipe_prereq`, `step5_disk_iops_recipe_prereq` | A tenant with disk alerts has no disk data. Only tenants whose namespace has the same name as the tenant ID are checked |
+| `step4_disk_recipe_prereq`, `step5_disk_iops_recipe_prereq` | A tenant with disk alerts has no disk data from its namespaces |
 | `step6_infra_tenant_label` | cAdvisor or kubelet metrics carry a `tenant` label, which should be removed |
 | `step7_tenant_metadata` | A tenant has no `tenant_metadata_info`, so its Kubernetes alerts will not fire |
-| `step8_tenant_namespace` | A tenant has no Pod in the namespace of the same name, so its CPU, memory, disk and Pod status alerts will not fire. Ignore it when the workload is outside the cluster. With several clusters, run it once on each edge |
+| `step8_tenant_namespace` | A tenant has no Pod in a namespace of its own, so its CPU, memory, disk and Pod status alerts will not fire. A namespace not named like the tenant ID has to be declared under `namespace_tenants:`. Ignore it when the workload is outside the cluster. With several clusters, run it once on each edge |
 
 **Alertmanager**
 

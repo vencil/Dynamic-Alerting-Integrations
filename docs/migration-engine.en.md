@@ -27,7 +27,7 @@ The metric the query reads decides:
 | Metric | Condition added |
 |---|---|
 | Carries `tenant`, including metrics the platform does not know | `tenant="<tenant>"` |
-| Tells tenants apart by namespace: objects inside a namespace such as `kube_pod_*`, `container_*`, `kubelet_*` | `namespace="<tenant>", tenant=""` |
+| Tells tenants apart by namespace: objects inside a namespace such as `kube_pod_*`, `container_*`, `kubelet_*` | `namespace="<the tenant's namespace>", tenant=""`. When it is not named like the tenant ID, give `--config-dir` |
 | Cannot tell tenants apart: `kube_node_*`, `up`, `go_*`, `ALERTS`, Prometheus' and Alertmanager's own metrics | Refused. This is a rule for the whole platform |
 
 ## Recording rules that come along

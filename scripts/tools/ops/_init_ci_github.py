@@ -600,8 +600,9 @@ def _gen_github_actions(
               if [ -d "{rule_packs_custom}" ]; then
                 docker run --rm \\
                   -v "${{{{ github.workspace }}}}/{rule_packs_custom}:/data/rules:ro" \\
+                  -v "${{{{ github.workspace }}}}/${{{{ env.CONFIG_DIR }}}}:/data/conf.d:ro" \\
                   ${{{{ env.DA_TOOLS_IMAGE }}}} \\
-                  lint /data/rules --ci
+                  lint /data/rules --config-dir /data/conf.d --ci
               fi
 
       # ── Stage 2: Generate routes + blast radius ────────────
