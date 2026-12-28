@@ -75,7 +75,7 @@ Kubernetes' default rolling update starts the new pod and waits until it is read
 
 The configuration guard cannot see changes made after deployment: `kubectl scale`, an HPA that KEDA generates at runtime, or a GitOps tool syncing a hand-edited `replicas`.
 
-The alert `TenantApiSingleWriterBreach` (`critical`) fires when the declared or the actual replica count of the tenant-api Deployment stays above 1 for 2 minutes. The response steps are in the alert description; for background see [`tenant-api-hardening.en.md`](../api/tenant-api-hardening.en.md) §5.7. It is also the signal to start building the Lease.
+The alert `TenantApiSingleWriterBreach` (`critical`) fires when the declared or the actual replica count of the tenant-api Deployment stays above 1 for 2 minutes. The response steps are in the alert description and in [Tenant API: run only one replica](../api/tenant-api-hardening.en.md#operating-run-only-one-replica). It is also the signal to start building the Lease.
 
 ### Fetching the latest base before a write
 
@@ -176,5 +176,5 @@ Give people's operations in the Portal priority over bulk background writes by m
 
 - [ADR-301](301-tenant-api-writes-tenant-config-back-to-git.en.md): the two modes of writing back to Git
 - [ADR-300](300-runtime-state-lives-in-a-configmap-state-store.en.md): runtime state that is not written back to Git
-- [`tenant-api-hardening.en.md`](../api/tenant-api-hardening.en.md) §5.6 (Recreate and the read interruption), §5.7 (runtime multi-writer detection)
+- [Tenant API: run only one replica](../api/tenant-api-hardening.en.md#operating-run-only-one-replica) (the interruption during upgrades, and what to do about the two alerts)
 - Implementation: `helm/tenant-api/templates/deployment.yaml`, `scripts/tools/lint/check_single_writer_invariant.py`, `components/tenant-api/internal/gitops/` (`admission.go` load shedding, `writer_base.go` fetch before a write, `gitcmd.go` timeouts), `components/tenant-api/internal/platform/circuitbreaker.go` (circuit breaker), `rule-packs/rule-pack-platform.yaml` (the two alerts)

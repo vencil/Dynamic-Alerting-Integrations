@@ -548,7 +548,7 @@ da-tools init --ci both --tenants shop --dry-run
 
 #### lint
 
-檢查租戶自訂的 Prometheus 規則檔是否符合平台政策。規則上線前，放在 CI 裡擋不合規的寫法。政策的內容與每條規則的理由，見[自訂規則治理](custom-rule-governance.md#41-deny-list-規則)。
+檢查租戶自訂的 Prometheus 規則檔是否符合平台政策。規則上線前，放在 CI 裡擋不合規的寫法。政策的內容見[自訂規則治理](custom-rule-governance.md#檢查的政策)。
 
 ```bash
 da-tools lint <path...> [options]
@@ -2707,7 +2707,7 @@ da-tools generator-service --socket <path> --repo <git repo> --config-subdir con
 - 檔案解析結果會快取，沒變的檔不必重新解析；但每次判定仍要讀出並寫入整棵樹，租戶越多越久。啟動時會先讀一次 `--warm-ref` 的樹。
 - `--work-dir` 必須是私有目錄：只有執行身分能讀寫，也不能是 symlink。啟動時會清空其中的 `jobs/`。
 
-寫入被擋下時 API 使用者會看到什麼，見 [Tenant API 硬化 §3.9](api/tenant-api-hardening.md#39-每筆寫入先問產生器容器2903)。
+寫入被擋下時 API 使用者會看到什麼，見 [Tenant API：收到錯誤時](api/tenant-api-hardening.md#收到錯誤時)。
 
 **端點**
 

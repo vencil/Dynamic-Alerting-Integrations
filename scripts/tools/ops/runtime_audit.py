@@ -9,8 +9,7 @@ Why this exists (and why it is NOT a controller)
 -------------------------------------------------
 #747 set out to give orphan detection an active reconciliation instead of
 relying on metric-observed signals (a ``version_orphaned`` sentinel was
-planned in #423 but never built). The design converged (see
-docs/custom-rule-governance.md §7.1 "Runtime 對帳邊界") on the repo's
+planned in #423 but never built). The design converged on the repo's
 established silent-failure idiom — same as #631 (phantom reload), #643
 (silent parse fail), #652 (cardinality truncation):
 

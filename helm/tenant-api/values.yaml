@@ -266,7 +266,7 @@ confDir:
 # — or a global / system one, or GIT_CONFIG_* in its env — names a filter,
 # diff or merge driver (filter.*.clean/smudge/process, diff.*.textconv/command,
 # merge.*.driver): a repository that needs git-lfs or git-crypt cannot be
-# served (#3175; docs/api/tenant-api-hardening.md §3.11).
+# served (#3175; docs/api/tenant-api-hardening.md, GIT_DRIVER_CONFIGURED).
 gitRepoUrl: ""
 
 # The git init containers (#1337): `git-clone` (when gitRepoUrl is set) and

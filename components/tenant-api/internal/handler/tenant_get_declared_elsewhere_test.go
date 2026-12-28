@@ -193,7 +193,7 @@ func TestGetTenant_DeclaredElsewhereReaderSeesOnlyTheBit(t *testing.T) {
 	assertNoDeOtherLeak(t, body, dir)
 
 	// The bit is no news to this caller: /effective and /diff, at the same
-	// read permission, already answer 409 for it (hardening doc §3.1).
+	// read permission, already answer 409 for it.
 	ew := httptest.NewRecorder()
 	wrapWithRBACMiddleware(GetTenantEffective(d), mgr, rbac.PermRead, PathID).ServeHTTP(ew,
 		as(testutil.ChiRequest("GET", "/api/v1/tenants/"+deSubject+"/effective", "id", deSubject, nil)))

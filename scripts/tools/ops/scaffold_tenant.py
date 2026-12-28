@@ -469,7 +469,7 @@ if _unknown_extras:  # an extras entry for a pack the registry does not have
 
 # 飽和類指標（metric_class == "saturation"）的 _critical 教育註解——純顯示、
 # 不擋不驗。判準：有界資源用量 / backlog（容量行動）＋存在配對症狀指標。
-# 詳見 docs/alerting-design-fundamentals.md〈告警該響之前〉。
+# 詳見 docs/alerting-design-fundamentals.md〈告警設計入門〉。
 SATURATION_CRITICAL_COMMENT = "# 飽和類指標的 critical 層：飽和=容量訊號，建議先確認配對症狀告警（如慢查詢），或 warning＋容量規劃"
 
 _SATURATION_CRITICAL_RE = re.compile(r"([A-Za-z0-9_]+)_critical")
@@ -829,7 +829,7 @@ def generate_report(tenant_name: str, selected_dbs: list[str], output_dir: str, 
             "",
             "## 飽和類指標的 critical 層（教育提示）",
             "  飽和=容量訊號，建議先確認配對症狀告警（如慢查詢），或 warning＋容量規劃。",
-            f"  詳見〈告警該響之前〉：{DOCS_SITE_BASE}"
+            f"  詳見〈告警設計入門〉：{DOCS_SITE_BASE}"
             "alerting-design-fundamentals/",
             "  本租戶可用的飽和類 _critical 鍵：",
         ])

@@ -237,9 +237,9 @@ git status -- <tenant file> '<conf.d>/_*'
 git restore --staged --worktree -- <tenant file>   # discards the change; commit it instead to keep it
 ```
 
-`git restore` does nothing for a file that `git status` lists as untracked (`??`); commit or delete it. If `git status` is clean and the write is still rejected, see [Tenant API behaviour reference §3.10](api/tenant-api-hardening.en.md).
+`git restore` does nothing for a file that `git status` lists as untracked (`??`); commit or delete it. If `git status` is clean and the write is still rejected, see [A file was changed but not committed](api/tenant-api-hardening.en.md#a-file-was-changed-but-not-committed-tenant_file_dirty).
 
-The full conditions for each code are in the [Tenant API behaviour reference](api/tenant-api-hardening.en.md).
+For the other codes, see [Tenant API: when you get an error](api/tenant-api-hardening.en.md#when-you-get-an-error).
 
 ## The old value is still shown after a merge
 
@@ -256,4 +256,4 @@ kubectl -n <namespace> logs deployment/tenant-api | grep 'not brought up to the 
 | `holds commits the remote does not have` | There is a local commit the remote lacks. Find its origin with `git log` first; ⚠️ do not just push it, it may contain a credential that was removed on purpose. Export what you want to keep with `git format-patch`, merge it from another clone, then drop the local copy with the `git reset` command in the message |
 | `prepare the changed files` | Usually a full disk |
 | `bring the serving tree up to the base` | A file cannot be replaced (read-only mount, permissions); the message names it |
-| `filter`, `diff` or `merge` driver | See [Tenant API behaviour reference §3.11](api/tenant-api-hardening.en.md) |
+| `filter`, `diff` or `merge` driver | See [A driver in the Git configuration](api/tenant-api-hardening.en.md#a-driver-in-the-git-configuration-git_driver_configured) |

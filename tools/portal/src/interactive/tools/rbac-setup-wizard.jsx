@@ -344,8 +344,8 @@ function StepFilters({ groups, onChange }) {
               <li><code>domain</code>: {t('如 finance, ecommerce, infrastructure', 'e.g. finance, ecommerce, infrastructure')}</li>
             </ul>
             <p className="mt-2 text-xs text-[color:var(--da-color-muted)]">{t(
-              '詳見 docs/governance-security.md 的 RBAC 章節。',
-              'See docs/governance-security.md RBAC section for details.'
+              '詳見 components/tenant-api/RBAC.md。',
+              'See components/tenant-api/RBAC.md for details.'
             )}</p>
           </div>
         </details>

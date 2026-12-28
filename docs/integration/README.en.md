@@ -32,6 +32,7 @@ Connect the platform to the environment you already have. Pick the row that matc
 | Upgrade the platform, or roll back a batch of config changes | [Upgrade the platform and roll back config](upgrade-and-rollback.en.md) |
 | Take on a new tenant, or remove one | [Tenant onboarding to offboarding](tenant-lifecycle.en.md) |
 | Use different CPU and memory thresholds for old and new versions during a rolling upgrade | [Set different thresholds per version](version-aware-thresholds.en.md) |
+| Write custom alerts for error codes, several instances or metrics that disappear | [Common custom alert patterns](custom-alert-patterns.en.md) |
 | Alert on full disks, unusual disk I/O or unreachable URLs | [Disk and endpoint alerts](infrastructure-and-endpoint-alerts.en.md) |
 | Set who gets alerts and where credentials go | [Notification routing](notification-routing.en.md) |
 | Decide how much resource threshold-exporter needs | [Chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/README.en.md#how-much-memory-and-cpu) |

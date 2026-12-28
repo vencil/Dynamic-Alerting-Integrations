@@ -443,7 +443,7 @@ COMMANDS = {
         'Validate Operator CRD deployment status (checks + diagnostic report)'),
     # #747 — read-only Git rule-packs ↔ Prometheus runtime reconciliation.
     # Detect-only (the runtime leg #711/#714 PR-gates don't cover); rejects
-    # self-healing / a standing controller. See docs/custom-rule-governance.md §7.1.
+    # self-healing / a standing controller. See the docstring of runtime_audit.py.
     'runtime-audit': Cmd('runtime_audit.py', 'migrate',
         'Git rule-packs ↔ Prometheus runtime 唯讀對帳 (#747；MISSING/UNHEALTHY/ORPHAN)',
         'Read-only Git rule-packs ↔ Prometheus runtime reconciliation (#747; MISSING/UNHEALTHY/ORPHAN)'),

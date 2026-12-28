@@ -69,7 +69,7 @@ tests:
                 This alert is ALSO the codified re-eval trigger for the deferred K8s
                 Lease (ADR-304 §Lease / #787): if multi-writer is now a real
                 operational need, build leader-election — do NOT raise replicaCount.
-                Details: docs/api/tenant-api-hardening.md §5.7.
+                Details: docs/api/tenant-api-hardening.md.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md"
               summary: "tenant-api running >1 replica — single-writer invariant (ADR-304) breached at runtime"
 
@@ -136,7 +136,7 @@ tests:
                 This alert is ALSO the codified re-eval trigger for the deferred K8s
                 Lease (ADR-304 §Lease / #787): if multi-writer is now a real
                 operational need, build leader-election — do NOT raise replicaCount.
-                Details: docs/api/tenant-api-hardening.md §5.7.
+                Details: docs/api/tenant-api-hardening.md.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md"
               summary: "tenant-api running >1 replica — single-writer invariant (ADR-304) breached at runtime"
 
@@ -180,6 +180,6 @@ tests:
                 This alert is ALSO the codified re-eval trigger for the deferred K8s
                 Lease (ADR-304 §Lease / #787): if multi-writer is now a real
                 operational need, build leader-election — do NOT raise replicaCount.
-                Details: docs/api/tenant-api-hardening.md §5.7.
+                Details: docs/api/tenant-api-hardening.md.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md"
               summary: "tenant-api running >1 replica — single-writer invariant (ADR-304) breached at runtime"

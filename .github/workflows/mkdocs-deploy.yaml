@@ -43,7 +43,7 @@ on:
       - '.nvmrc'
       # The site's Python packages, plugins included.
       - 'requirements/sets/docs.txt'
-      # docs/custom-rule-governance §4.1 includes this file as it is (#4099:
+      # docs/custom-rule-governance includes a section of this file as it is (#4099:
       # pymdownx.snippets); a push that changes only it must redeploy.
       # Pinned by tests/ops/test_docs_snippet_sources_deploy.py.
       - '.github/custom-rule-policy.yaml'

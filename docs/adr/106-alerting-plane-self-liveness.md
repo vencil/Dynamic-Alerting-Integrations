@@ -28,7 +28,7 @@ updated_at: 2026-12-27
 
 監控系統無法監控自己。平台出貨的 Prometheus 與 Alertmanager 各只跑一個副本，平台自我監控的告警全部由這個 Prometheus 評估；它或 Alertmanager 一死，這些告警都不會觸發，畫面一片安靜，其實整條告警鏈已經停了。
 
-已有的高可用只涵蓋資料平面（threshold-exporter 兩個副本、規則以 `max by(tenant)` 去重，見[高可用性設計](../design/high-availability.md)）。租戶可以用 `absence` 規則顧自己的指標（見[自訂規則治理](../custom-rule-governance.md)），但修不好死掉的平台 Prometheus，也不該為此被呼叫。這份 ADR 從平台 operator 的視角，補監控平面自己的存活。
+已有的高可用只涵蓋資料平面（threshold-exporter 兩個副本、規則以 `max by(tenant)` 去重，見[高可用性設計](../design/high-availability.md)）。租戶可以用 `absence` 規則顧自己的指標（見[指標消失](../integration/custom-alert-patterns.md#指標消失)），但修不好死掉的平台 Prometheus，也不該為此被呼叫。這份 ADR 從平台 operator 的視角，補監控平面自己的存活。
 
 ## 決策
 

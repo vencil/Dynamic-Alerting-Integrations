@@ -1,5 +1,5 @@
 """Every file the docs include with pymdownx.snippets redeploys the site
-(#4099): a snippet from outside docs/ (docs/custom-rule-governance §4.1
+(#4099): a snippet from outside docs/ (docs/custom-rule-governance
 includes .github/custom-rule-policy.yaml) is rendered into Pages, so a push
 that changes only it must trigger .github/workflows/mkdocs-deploy.yaml —
 otherwise Pages keeps serving the old content.
@@ -23,7 +23,7 @@ from _tree import repo_files  # noqa: E402
 from _workflow_steps import load_workflow  # noqa: E402
 
 REPO = HERE.parents[1]
-SNIPPET = re.compile(r'^\s*--8<--\s+"([^"]+)"\s*$', re.M)
+SNIPPET = re.compile(r'^\s*--8<--\s+"([^":]+)(?::[^"]*)?"\s*$', re.M)   # "file" or "file:section"
 
 
 def _deploy_paths() -> "list[str]":

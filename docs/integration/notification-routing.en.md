@@ -308,4 +308,4 @@ A tenant's custom alerts (`_custom_alerts`) are always grouped by tenant and ale
 
 - [All generate-routes options and error messages](../cli-reference.en.md#generate-routes)
 - [How routing settings merge, and routing profiles](../adr/104-cross-domain-routing-profiles-and-domain-policies.en.md)
-- [Alerting design fundamentals](../alerting-design-fundamentals.en.md)
+- [Alert design basics](../alerting-design-fundamentals.en.md)

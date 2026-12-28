@@ -237,9 +237,9 @@ git status -- <租戶檔> '<conf.d>/_*'
 git restore --staged --worktree -- <租戶檔>   # 丟棄修改；要保留就改成 commit
 ```
 
-`git status` 列為未追蹤（`??`）的檔，`git restore` 沒有作用，要 commit 或刪掉。`git status` 乾淨卻仍被擋，見 [Tenant API 行為參考 §3.10](api/tenant-api-hardening.md)。
+`git status` 列為未追蹤（`??`）的檔，`git restore` 沒有作用，要 commit 或刪掉。`git status` 乾淨卻仍被擋，見 [檔案改了沒提交](api/tenant-api-hardening.md#檔案改了沒提交tenant_file_dirty)。
 
-每個碼的完整條件見 [Tenant API 行為參考](api/tenant-api-hardening.md)。
+其他錯誤碼見 [Tenant API：收到錯誤時](api/tenant-api-hardening.md#收到錯誤時)。
 
 ## 合併後頁面仍是舊值
 
@@ -256,4 +256,4 @@ kubectl -n <namespace> logs deployment/tenant-api | grep 'not brought up to the 
 | `holds commits the remote does not have` | 本地有遠端沒有的 commit。先用 `git log` 查明來源；⚠️ 不要直接推上去，裡面可能有刻意清掉的憑證。要留的用 `git format-patch` 匯出、從另一份 clone 合併，再用訊息裡的 `git reset` 指令丟掉本地的 |
 | `prepare the changed files` | 通常是磁碟滿 |
 | `bring the serving tree up to the base` | 有檔案換不掉（唯讀掛載、權限），訊息會點名 |
-| `filter`、`diff`、`merge` driver | 見 [Tenant API 行為參考 §3.11](api/tenant-api-hardening.md) |
+| `filter`、`diff`、`merge` driver | 見 [Git 設定有 driver](api/tenant-api-hardening.md#git-設定有-drivergit_driver_configured) |
