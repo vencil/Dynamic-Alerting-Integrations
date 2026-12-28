@@ -80,7 +80,8 @@ func helpFixtures(t *testing.T) []*ThresholdConfig {
 		{
 			// user_state_filter, user_silent_mode, user_severity_dedup,
 			// tenant_metadata_info, da_custom_alert_parse_errors,
-			// user_slo_objective, tenant_expected_exporter, da_partition_owner
+			// user_slo_objective, tenant_expected_exporter, da_partition_owner,
+			// da_tenant_namespace
 			Defaults: map[string]float64{"mysql_connections": 80},
 			Tenants: map[string]map[string]ScheduledValue{
 				"tenant-a": {

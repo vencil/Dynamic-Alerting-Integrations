@@ -84,7 +84,7 @@ func writeFindingsTable(out *strings.Builder, findings []Finding) {
 	for _, f := range findings {
 		fmt.Fprintf(out, "| %s | %s | %s | %s |\n",
 			emptyOrDash(f.TenantID),
-			emptyOrDash(f.Field),
+			escapeMarkdownTableCell(emptyOrDash(f.Field)),
 			f.Kind,
 			escapeMarkdownTableCell(f.Message))
 	}

@@ -249,6 +249,11 @@ type CheckInput struct {
 	// nil skips the check.
 	RootNullUndeclared map[string][]config.RootNullKey `json:"-"`
 
+	// NamespaceTenants is what is wrong with the root `namespace_tenants:`
+	// (config.ThresholdConfig.NamespaceTenantProblems), judged on the whole
+	// tree whatever the scope; nil skips the check.
+	NamespaceTenants []config.NamespaceTenantProblem `json:"-"`
+
 	// ScheduleNulls are the thresholds, in the files the exporter reads that
 	// bear on the scope, written as a schedule with override windows and a
 	// null in it (config.ScopedTenants.ScheduleNulls). Each becomes a
