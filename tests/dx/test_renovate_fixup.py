@@ -360,6 +360,18 @@ def test_a_refused_target_stops_the_run_before_its_first_step(tmp_path, monkeypa
     assert ran == [] and wrote == []
 
 
+def test_a_run_regenerates_every_chart_values_table(tmp_path, monkeypatch):
+    """VALUES.md prints values.yaml's defaults, so an image bump in a chart
+    turns chart-values-check red until `make chart-values` runs."""
+    ran = _stub_the_run(monkeypatch, tmp_path)
+    for step in ("fix_federation_compose", "fix_trylocal_compose"):
+        monkeypatch.setattr(fx, step, lambda *a, **k: None)
+    monkeypatch.setattr(fx, "fix_promtool_pins", lambda *a, **k: [])
+    monkeypatch.setattr(fx, "check_repo_artifact", lambda path: None)
+    assert fx.main() == 0
+    assert ["make", "chart-values"] in ran
+
+
 def test_the_compose_step_returns_its_rewrite_and_writes_nothing(tmp_path, deployed):
     """#3981: `fix_federation_compose` hands its rewrite back for `main` to
     write after the try-local one is computed; it writes nothing itself."""

@@ -223,7 +223,7 @@
       "matchFileNames": ["!toolchain/**"],
       "matchUpdateTypes": ["minor", "patch", "digest", "pin"],
       "groupName": "third-party container images",
-      "prBodyNotes": ["⚠️ This PR opens red by design (#3799): on its branch run `make renovate-fixup` (dev container: `make dc-run CMD=\"make renovate-fixup\"`), review the diff and push. It refreshes components/da-read/go.sum, the tests/oauth2-proxy library, the federation-e2e and try-local compose refs, platform-data, the portal IMAGE_MIRROR and dist, and on the Prometheus PR every promtool pin (version and sha256, #4958). A compile error left after that is an upstream API change in a bumped Go module: fix it by hand."]
+      "prBodyNotes": ["⚠️ This PR opens red by design (#3799): on its branch run `make renovate-fixup` (dev container: `make dc-run CMD=\"make renovate-fixup\"`), review the diff and push. It refreshes components/da-read/go.sum, the tests/oauth2-proxy library, the federation-e2e and try-local compose refs, platform-data, the portal IMAGE_MIRROR and dist, each chart's VALUES.md, and on the Prometheus PR every promtool pin (version and sha256, #4958). A compile error left after that is an upstream API change in a bumped Go module: fix it by hand."]
     },
     {
       "description": "#2442 — the forge-e2e GitLab CE pin gets its own PR: it is test infrastructure (nightly forge-e2e-gitlab.yaml), not a deployed image, so it must not ride the third-party deploy group. Majors still wait for the Dependency Dashboard via the docker major rule below.",
@@ -236,7 +236,7 @@
       "matchManagers": ["custom.regex"],
       "matchDepNames": ["timberio/vector"],
       "groupName": "Vector",
-      "prBodyNotes": ["⚠️ #5052: the Vector CLI must be this release. On this branch set VECTOR_VERSION in toolchain/vector.env to the image's release, run `make toolchain-fixup TOOLS=vector` (it rewrites VECTOR_SHA256 from the release tarball; check it against upstream's SHA256SUMS) and push."]
+      "prBodyNotes": ["⚠️ #5052: the Vector CLI must be this release. On this branch set VECTOR_VERSION in toolchain/vector.env to the image's release, run `make toolchain-fixup TOOLS=vector` (it rewrites VECTOR_SHA256 from the release tarball; check it against upstream's SHA256SUMS), run `make chart-values` (helm/vector/VALUES.md prints the image tag and digest) and push."]
     },
     {
       "description": "#4958 — Prometheus gets its own PR, like Vector (#3385): a bump is never image-only. tests/preview/test_promtool_pin_parity.py binds the promtool pin (toolchain/promtool.env, which ci.yml, docs-ci, nightly-vm-replay, the dev container and the recipe-preview image install from; #5052) to the deployed tag, and the da-read go.mod requirement rides along (rule above). The PR opens red by design: `make renovate-fixup` rewrites the promtool pin from upstream sha256sums.txt, and on this PR Lint Rule Packs compares the tarball promtool with the image's /bin/promtool byte for byte. Matches the deploy refs and the nightly scan matrix ref alike (same depName). Majors still wait for the Dependency Dashboard via the docker major rule below.",

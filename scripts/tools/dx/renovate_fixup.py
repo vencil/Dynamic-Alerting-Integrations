@@ -27,12 +27,14 @@ until someone writes them by hand (#3713 was the last instance):
      (tests/preview/test_promtool_pin_parity.py, #4958). The digests are read from upstream's sha256sums.txt for that
      release; a dry run reads nothing from the network and prints only the
      version it would move to.
+  6. helm/<chart>/VALUES.md — generated from values.yaml, defaults included, so
+     an image tag or digest bump there leaves it stale (chart-values-check).
 
 The deployed refs are read the way platform-data and the nightly scan read
 them: check_image_refs_resolve.discover_refs(), through da-crdecode
 (DA_CRDECODE_BINARY; `make renovate-fixup` builds .build/da-crdecode).
 
-This program writes 1-5 from the refs already on the branch (platform-data
+This program writes 1-6 from the refs already on the branch (platform-data
 needs a da-read that builds; 5 is written with 3). It does NOT fix an upstream API
 change that the bump exposes (prometheus v0.316.0 dropping a parser option was
 #3713's): once 1 is done such a change shows up as an ordinary compile error,
@@ -502,14 +504,14 @@ def main() -> int:
                     *PROMTOOL_PINS):
             check_repo_artifact(repo / rel)
     try:
-        print(f"STEP 1/5: {DA_READ_DIR} go mod tidy")
+        print(f"STEP 1/6: {DA_READ_DIR} go mod tidy")
         if not args.dry_run:
             _run(["go", "mod", "tidy"], repo / DA_READ_DIR, _GO_TIMEOUT_S)
         refs = deployed_refs(repo)
         deployed = {image: ref.split("@", 1)[0] for image, ref in refs.items()}
-        print("STEP 2/5: oauth2-proxy library = deployed oauth2-proxy image")
+        print("STEP 2/6: oauth2-proxy library = deployed oauth2-proxy image")
         fix_proxy_library(repo, deployed, args.dry_run)
-        print("STEP 3/5: federation-e2e compose = deployed images; try-local = scan matrix tags; "
+        print("STEP 3/6: federation-e2e compose = deployed images; try-local = scan matrix tags; "
               "promtool pins = deployed Prometheus")
         # Both compose files are computed before either is written (#3981),
         # and both judged writable before the first is (#4250): a read-only
@@ -519,13 +521,16 @@ def main() -> int:
                   fix_trylocal_compose(repo, args.dry_run)]
         writes += fix_promtool_pins(repo, deployed, args.dry_run)
         write_repo_artifacts([w for w in writes if w is not None])
-        print("STEP 4/5: make platform-data")
+        print("STEP 4/6: make platform-data")
         if not args.dry_run:
             _run(["make", "platform-data"], repo, _MAKE_TIMEOUT_S)
-        print("STEP 5/5: portal IMAGE_MIRROR = platform-data images, then make portal-build")
+        print("STEP 5/6: portal IMAGE_MIRROR = platform-data images, then make portal-build")
         fix_image_mirror(repo, args.dry_run)
         if not args.dry_run:
             _run(["make", "portal-build"], repo, _MAKE_TIMEOUT_S)
+        print("STEP 6/6: make chart-values")
+        if not args.dry_run:
+            _run(["make", "chart-values"], repo, _MAKE_TIMEOUT_S)
     except FixupError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
