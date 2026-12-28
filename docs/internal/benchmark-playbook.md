@@ -2,7 +2,6 @@
 title: "Benchmark 操作手冊 (Benchmark Playbook)"
 tags: [documentation, performance]
 audience: [platform-engineer, sre]
-version: v2.9.0
 verified-at: 2026-06-09
 lang: zh
 ---

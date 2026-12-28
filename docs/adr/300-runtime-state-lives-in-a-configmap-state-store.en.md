@@ -2,7 +2,6 @@
 title: "ADR-300: Runtime state lives in a ConfigMap state store"
 tags: [adr]
 audience: [platform-engineers]
-version: v2.9.0
 lang: en
 ---
 

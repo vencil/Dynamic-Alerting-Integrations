@@ -2,7 +2,6 @@
 title: "Migration Engine"
 tags: [migration, ast-engine]
 audience: [platform-engineer, devops]
-version: v2.9.0
 lang: en
 ---
 # Migration Engine

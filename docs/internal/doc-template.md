@@ -2,7 +2,6 @@
 title: "文件撰寫規範"
 tags: [internal, dx]
 audience: [all]
-version: v2.9.0
 lang: zh
 ---
 

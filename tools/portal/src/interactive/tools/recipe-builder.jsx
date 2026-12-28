@@ -1,6 +1,5 @@
 ---
 title: "Custom Alert Recipe Builder"
-version: v2.9.0
 lang: en
 ---
 

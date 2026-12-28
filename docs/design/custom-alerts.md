@@ -2,7 +2,6 @@
 title: "自訂告警規格"
 tags: [architecture, custom-alerts, alerting, slo, threshold-exporter, design]
 audience: [platform-engineer, sre, contributors]
-version: v2.9.0
 lang: zh
 parent: architecture-and-design.md
 ---

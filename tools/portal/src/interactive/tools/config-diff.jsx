@@ -1,6 +1,5 @@
 ---
 title: "Config Version Diff"
-version: v2.9.0
 lang: en
 ---
 

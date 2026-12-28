@@ -2,7 +2,6 @@
 title: "平台工程師指南"
 tags: [getting-started, platform-setup]
 audience: [platform-engineer]
-version: v2.9.0
 lang: zh
 ---
 # 平台工程師指南

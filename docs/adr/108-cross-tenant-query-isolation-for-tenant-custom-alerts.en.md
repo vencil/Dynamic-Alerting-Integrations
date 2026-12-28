@@ -2,7 +2,6 @@
 title: "ADR-108: Cross-tenant query isolation for tenant custom alerts: neutralized at the compile-time boundary, evaluation-time ruler isolation deferred"
 tags: [adr, threshold-exporter, custom-alerts, security, multi-tenant]
 audience: [platform-engineers, security, sre]
-version: v2.9.0
 lang: en
 ---
 # ADR-108: Cross-tenant query isolation for tenant custom alerts: neutralized at the compile-time boundary, evaluation-time ruler isolation deferred

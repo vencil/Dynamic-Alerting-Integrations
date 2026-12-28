@@ -2,7 +2,6 @@
 title: "Manage configuration in Git and deploy it automatically"
 tags: [gitops, deployment, ci-cd]
 audience: [platform-engineer, devops]
-version: v2.9.0
 lang: en
 ---
 # Manage configuration in Git and deploy it automatically

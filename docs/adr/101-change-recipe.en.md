@@ -2,7 +2,6 @@
 title: "ADR-101: Change recipe"
 tags: [adr, threshold-exporter, custom-alerts, alerting]
 audience: [platform-engineers, sre, domain-experts]
-version: v2.9.0
 lang: en
 ---
 

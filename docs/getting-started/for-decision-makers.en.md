@@ -2,7 +2,6 @@
 title: "Decision-Maker Evaluation Guide"
 tags: [getting-started, evaluation]
 audience: [decision-maker]
-version: v2.9.0
 lang: en
 ---
 # Decision-Maker Evaluation Guide

@@ -2,7 +2,6 @@
 title: "Split conf.d into directories"
 tags: [conf.d, configuration, multi-tenant]
 audience: [platform-engineer, devops]
-version: v2.9.0
 lang: en
 ---
 # Split conf.d into directories

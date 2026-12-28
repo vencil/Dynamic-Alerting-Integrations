@@ -2,7 +2,6 @@
 title: "未來擴展路線"
 tags: [architecture, roadmap, design]
 audience: [platform-engineer, devops, decision-maker]
-version: v2.9.0
 parent: architecture-and-design.md
 lang: zh
 ---

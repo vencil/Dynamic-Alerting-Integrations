@@ -2,7 +2,6 @@
 title: "ADR-503: 刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測"
 tags: [adr, benchmark, ci, perf-regression]
 audience: [platform-engineers, contributors]
-version: v2.9.0
 lang: zh
 id: ADR-503
 tracking_kind: adr

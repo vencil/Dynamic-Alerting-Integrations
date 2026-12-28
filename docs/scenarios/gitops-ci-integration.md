@@ -2,7 +2,6 @@
 title: "GitOps CI/CD 整合（已併入）"
 tags: [gitops, ci-cd]
 audience: [platform-engineer, devops]
-version: v2.9.0
 lang: zh
 ---
 # GitOps CI/CD 整合（已併入）

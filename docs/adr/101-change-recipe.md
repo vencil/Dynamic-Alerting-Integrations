@@ -2,7 +2,6 @@
 title: "ADR-101: change recipe — gauge 在一段時間內的變化量，以差值或比例判定"
 tags: [adr, threshold-exporter, custom-alerts, alerting]
 audience: [platform-engineers, sre, domain-experts]
-version: v2.9.0
 lang: zh
 id: ADR-101
 tracking_kind: adr

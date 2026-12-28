@@ -2,7 +2,6 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/vencil/Dynamic-Alerting-Integrations/docs/schemas/platform-defaults.schema.json",
   "title": "Platform _defaults.yaml — top-level key guard (#658 fast-follow)",
-  "version": "v2.9.0",
   "description": "MINIMAL schema for conf.d _defaults.yaml. The top-level keys are STRICT (additionalProperties:false), so a NON-prefix typo like `state_flters` / `defalts` that would otherwise SILENTLY drop the whole platform-default block (the highest-blast-radius config file — affects every tenant under that directory) fails at author/CI time. SCOPE LIMIT: prefix-class keys (`_state_*` / `_routing*`) are accepted via patternProperties to mirror the tenant validator, so a prefix-INTERNAL typo (e.g. `_routing_defualts`) is NOT caught here — the route generator names it instead (`--validate` / validate-config's schema row fail with `routing_key_ignored`; #2983). NESTED values are intentionally LEFT LOOSE ({} = accept anything): the keys under `defaults` (metric names) and `state_filters` (filter names) are dynamic and platform-authored, so they are NOT modelled here (a full structural schema is the deferred #658 item (a)). This is the cheap, high-value middle ground between 'no validation' and 'full JSON Schema'.",
   "$comment": "Top-level properties mirror what the Go loader (pkg/config/types.go ThresholdConfig) reads from ANY conf.d file: the platform-default blocks (defaults / state_filters / _routing_defaults) PLUS the struct's other top-level fields (tenants / profiles / max_metrics_per_tenant) — Go yaml.Unmarshal has no KnownFields, so these are loader-legitimate in a _defaults.yaml and must NOT false-reject (e.g. a platform-wide max_metrics_per_tenant cap, which has no other `_*` file home — note the schema admits it in any _defaults.yaml, while the exporter honours only the ROOT one, #2028). The `_*` properties additionally mirror _lib_constants.py VALID_RESERVED_KEYS (the 3-way reserved-key SSOT); tests/lint/test_check_confd_schema.py asserts this set stays a superset of VALID_RESERVED_KEYS so a newly added reserved key can't silently make this guard false-reject a legitimate inherited override. The `^_state_` / `^_routing` patternProperties mirror VALID_RESERVED_PREFIXES.",
   "type": "object",
@@ -29,6 +28,13 @@
         "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
         "uniqueItems": true
       }
+    },
+    "namespace_tenants": {
+      "type": ["object", "null"],
+      "title": "Which tenant each Kubernetes namespace belongs to",
+      "description": "Kubernetes namespace → tenant id (ADR-402): `shop-read: shop`. Kubernetes series carry `namespace` and no `tenant`; threshold-exporter serves the answer as da_tenant_namespace{tenant, tenant_namespace}. A tenant no entry names has the namespace named like its id, unless an entry gives that namespace to another tenant; a tenant with an entry has exactly the namespaces written for it. An entry naming a tenant no conf.d file declares is not read and the namespace belongs to nobody (da-guard: namespace_tenants_unread, error). One namespace has one tenant, the same in every cluster. Platform-scoped: only the root `_defaults.yaml` may set it, so a tenant cannot claim another's namespace.",
+      "propertyNames": {"pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"},
+      "additionalProperties": {"type": "string", "minLength": 1}
     },
     "state_filters": {
       "type": ["object", "null"],

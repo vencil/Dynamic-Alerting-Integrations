@@ -2,7 +2,6 @@
 title: "ADR-502: Nightly performance monitoring uses paired interleaved measurement, not a sliding cross-night anchor"
 tags: [adr, benchmark, ci, perf-trend, measurement]
 audience: [platform-engineers, contributors]
-version: v2.9.0
 lang: en
 ---
 

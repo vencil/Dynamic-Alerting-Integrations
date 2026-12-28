@@ -2,7 +2,6 @@
 title: "決策者評估指南"
 tags: [getting-started, evaluation]
 audience: [decision-maker]
-version: v2.9.0
 lang: zh
 ---
 # 決策者評估指南

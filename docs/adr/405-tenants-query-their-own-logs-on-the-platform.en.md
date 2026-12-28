@@ -2,7 +2,6 @@
 title: "ADR-405: Tenants Query Their Own Logs on the Platform — The Platform Owns Query Authorization; Log Ingestion Is Bound by a Contract"
 tags: [adr, federation, multi-tenant, logs, observability, security]
 audience: [platform-engineers, contributors]
-version: v2.9.0
 lang: en
 ---
 

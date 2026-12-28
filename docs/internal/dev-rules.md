@@ -2,7 +2,6 @@
 title: "開發規範 (Development Rules)"
 tags: [documentation, governance]
 audience: [all]
-version: v2.9.0
 verified-at: 2026-06-09
 lang: zh
 ---

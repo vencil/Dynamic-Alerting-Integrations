@@ -2,7 +2,6 @@
 title: "conf.d 讀寫規格"
 tags: [architecture, config, routing, tenant-api, design]
 audience: [platform-engineer, sre, contributors]
-version: v2.9.0
 lang: zh
 parent: architecture-and-design.md
 ---

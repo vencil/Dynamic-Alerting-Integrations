@@ -2,7 +2,6 @@
 title: "磁碟與端點告警"
 tags: [integration, prometheus, custom-alerts, blackbox]
 audience: [platform-engineer, sre]
-version: v2.9.0
 lang: zh
 ---
 # 磁碟與端點告警

@@ -2,7 +2,6 @@
 title: "改用平台閾值：步驟"
 tags: [migration, thresholds, rule-packs]
 audience: [platform-engineer, sre]
-version: v2.9.0
 lang: zh
 ---
 

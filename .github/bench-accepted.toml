@@ -118,3 +118,10 @@ benches = ["BenchmarkScanDirTree_1000_Cold", "BenchmarkScanDirTree_Hierarchical_
 metric = "allocs/op"
 max_delta_pct = 10
 reason = "冷掃描替每個租戶檔留下 generic 文件紀錄（#4742），merged_hash 改讀紀錄不再重解析；省掉就是合併時再解析一次"
+
+# #5327：ThresholdConfig 多了 namespace_tenants 欄位，從 128 變成 136 bytes。
+[[accepted]]
+benches = ["BenchmarkDiffAndReload_MixedMode_500flat_500hier_NoChange"]
+metric = "allocs/op"
+max_delta_pct = 8
+reason = "Go 的 map 對超過 128 bytes 的值改存指標，掃描時每個根層租戶檔多一次配置；sec/op 不變、B/op 降 3%，為省一次配置去拆這個結構不值得"

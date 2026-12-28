@@ -2,7 +2,6 @@
 title: "Tenants: Read Back Your Own Metrics and Logs"
 tags: [integration, federation, multi-tenant, logs, tenant-api]
 audience: [tenant, sre]
-version: v2.9.0
 lang: en
 ---
 

@@ -2,7 +2,6 @@
 title: "Tenant Guide"
 tags: [getting-started, tenant-onboard]
 audience: [tenant]
-version: v2.9.0
 lang: en
 ---
 # Tenant Guide

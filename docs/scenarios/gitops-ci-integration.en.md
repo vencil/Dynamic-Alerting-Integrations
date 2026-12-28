@@ -2,7 +2,6 @@
 title: "GitOps CI/CD integration (merged)"
 tags: [gitops, ci-cd]
 audience: [platform-engineer, devops]
-version: v2.9.0
 lang: en
 ---
 # GitOps CI/CD integration (merged)

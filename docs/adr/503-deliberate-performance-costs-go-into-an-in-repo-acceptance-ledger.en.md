@@ -2,7 +2,6 @@
 title: "ADR-503: Deliberate performance costs go into an in-repo acceptance ledger, which the bench gates check against measurements"
 tags: [adr, benchmark, ci, perf-regression]
 audience: [platform-engineers, contributors]
-version: v2.9.0
 lang: en
 ---
 

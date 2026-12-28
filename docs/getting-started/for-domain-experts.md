@@ -2,7 +2,6 @@
 title: "領域專家（DBA）指南"
 tags: [getting-started, domain-config]
 audience: [domain-expert]
-version: v2.9.0
 lang: zh
 ---
 # 領域專家（DBA）指南

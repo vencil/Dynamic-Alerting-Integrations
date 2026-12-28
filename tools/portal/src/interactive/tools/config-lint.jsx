@@ -1,6 +1,5 @@
 ---
 title: "Config Lint Report"
-version: v2.9.0
 lang: en
 ---
 

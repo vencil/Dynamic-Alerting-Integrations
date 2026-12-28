@@ -2,7 +2,6 @@
 title: "多叢集同租戶規格"
 tags: [architecture, federation, multi-cluster, alerting, design]
 audience: [platform-engineer, sre, contributors]
-version: v2.9.0
 lang: zh
 parent: architecture-and-design.md
 ---

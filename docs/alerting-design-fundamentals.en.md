@@ -3,7 +3,6 @@ title: "Alert Design Basics"
 description: "What to alert on: look at what users feel first, then decide whether to wake someone up"
 tags: [best-practices, alerting, sre, fundamentals]
 audience: [sre, domain-expert, tenant]
-version: v2.9.0
 lang: en
 ---
 # Alert Design Basics

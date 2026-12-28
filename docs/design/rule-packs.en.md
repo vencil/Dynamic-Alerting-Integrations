@@ -2,7 +2,6 @@
 title: "How a Rule Pack Is Built"
 tags: [architecture, rule-packs, design]
 audience: [platform-engineer, devops]
-version: v2.9.0
 lang: en
 parent: architecture-and-design.en.md
 ---

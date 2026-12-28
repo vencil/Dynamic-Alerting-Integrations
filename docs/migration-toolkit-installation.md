@@ -2,7 +2,6 @@
 title: "Migration Toolkit 安裝"
 tags: [migration, toolkit, installation, da-guard, da-tools, phase-c, v2.8.0]
 audience: [platform-engineers, sre, customer-ops]
-version: v2.9.0
 lang: zh
 ---
 

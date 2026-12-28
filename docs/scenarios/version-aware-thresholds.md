@@ -2,7 +2,6 @@
 title: "依版本設不同的閾值（已搬家）"
 tags: [version-aware, threshold]
 audience: [platform-engineer, sre]
-version: v2.9.0
 lang: zh
 ---
 # 依版本設不同的閾值（已搬家）

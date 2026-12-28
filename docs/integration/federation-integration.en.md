@@ -2,7 +2,6 @@
 title: "Several Clusters: Manage Alerts Centrally"
 tags: [federation, multi-cluster]
 audience: [platform-engineer]
-version: v2.9.0
 lang: en
 ---
 # Several Clusters: Manage Alerts Centrally

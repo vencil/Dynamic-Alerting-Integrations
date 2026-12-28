@@ -2,7 +2,6 @@
 title: "ADR-400: OCI Registry 替代 ChartMuseum"
 tags: [adr, architecture]
 audience: [platform-engineers]
-version: v2.9.0
 lang: zh
 id: ADR-400
 tracking_kind: adr

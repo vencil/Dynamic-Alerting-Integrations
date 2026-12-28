@@ -2,7 +2,6 @@
 title: "ADR-402: 租戶映射拓撲 (1:1, N:1)"
 tags: [adr, architecture]
 audience: [platform-engineers]
-version: v2.9.0
 lang: zh
 id: ADR-402
 tracking_kind: adr

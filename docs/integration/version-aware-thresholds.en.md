@@ -2,7 +2,6 @@
 title: "Set different thresholds per version"
 tags: [integration, version-aware, threshold, rolling-upgrade, kubernetes]
 audience: [tenant, platform-engineer, sre]
-version: v2.9.0
 lang: en
 ---
 

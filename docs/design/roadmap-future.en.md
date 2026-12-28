@@ -2,7 +2,6 @@
 title: "Future Roadmap"
 tags: [architecture, roadmap, design]
 audience: [platform-engineer, devops, decision-maker]
-version: v2.9.0
 lang: en
 parent: architecture-and-design.en.md
 ---

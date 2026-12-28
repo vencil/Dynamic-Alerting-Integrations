@@ -2,7 +2,6 @@
 title: "ADR-302: Multi-Tenant Grouping Architecture"
 tags: [adr, architecture, groups, tenant-management]
 audience: [platform-engineers, developers]
-version: v2.9.0
 lang: zh
 id: ADR-302
 tracking_kind: adr

@@ -2,7 +2,6 @@
 title: "自訂規則治理"
 tags: [governance, custom-rules]
 audience: [platform-engineer, domain-expert]
-version: v2.9.0
 lang: zh
 ---
 # 自訂規則治理

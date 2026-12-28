@@ -2,7 +2,6 @@
 title: "Engagement 去識別化政策"
 tags: [governance, security]
 audience: [maintainer]
-version: v2.9.0
 verified-at: 2026-06-09
 lang: zh
 ---

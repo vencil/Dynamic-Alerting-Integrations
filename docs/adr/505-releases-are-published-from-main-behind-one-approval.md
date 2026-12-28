@@ -2,7 +2,6 @@
 title: "ADR-505: 只從 main 發布，核准一次才寫出正式內容"
 tags: [adr, release, security]
 audience: [platform-engineers]
-version: v2.9.0
 lang: zh
 id: ADR-505
 tracking_kind: adr

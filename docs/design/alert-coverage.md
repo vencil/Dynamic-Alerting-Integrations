@@ -2,7 +2,6 @@
 title: "告警涵蓋範圍與覆蓋率基準"
 tags: [design, rule-packs, coverage]
 audience: [platform-engineer, sre, devops]
-version: v2.9.0
 lang: zh
 parent: architecture-and-design.md
 ---

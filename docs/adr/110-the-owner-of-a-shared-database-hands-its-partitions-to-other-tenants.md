@@ -2,7 +2,6 @@
 title: "ADR-110: 共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶"
 tags: [adr, architecture, rule-packs, exporter, multi-tenant]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
 lang: zh
 id: ADR-110
 tracking_kind: adr

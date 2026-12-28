@@ -4,7 +4,6 @@ sidebar_label: Commit Convention
 description: commit 訊息、trailer、CHANGELOG 片段與 PR 合併的規則
 tags: [commits, conventions, internal]
 audience: [contributors, maintainers]
-version: v2.9.0
 lang: zh
 ---
 

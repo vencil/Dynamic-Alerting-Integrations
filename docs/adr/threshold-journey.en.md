@@ -2,7 +2,6 @@
 title: "The Journey of One Threshold"
 tags: [adr, architecture]
 audience: [platform-engineers]
-version: v2.9.0
 lang: en
 ---
 # The Journey of One Threshold

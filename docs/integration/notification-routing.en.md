@@ -2,7 +2,6 @@
 title: "Notification Routing and Receivers"
 tags: [integration, alertmanager, routing]
 audience: [platform-engineer, sre, tenant]
-version: v2.9.0
 lang: en
 ---
 # Notification Routing and Receivers
