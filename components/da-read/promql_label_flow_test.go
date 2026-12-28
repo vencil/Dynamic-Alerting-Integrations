@@ -341,6 +341,59 @@ func TestRecordsAreFollowed(t *testing.T) {
 	}
 }
 
+// TestNamespaceMatchTakesOnlyTheServedPairs: `* on(namespace)
+// group_left(tenant) <one>` keeps tenant only when <one> is the (tenant,
+// namespace) pairs threshold-exporter serves (#5327). The refused shapes each
+// let a rule hand a namespace's series to a tenant nobody declared for it.
+func TestNamespaceMatchTakesOnlyTheServedPairs(t *testing.T) {
+	t.Parallel()
+	const pairs = `label_replace(da_tenant_namespace or on() last_over_time(da_tenant_namespace[5m]), "namespace", "$1", "tenant_namespace", "(.+)")`
+	const byID = `label_replace(max by(tenant) (last_over_time(tenant_metadata_info[5m])), "namespace", "$1", "tenant", "(.+)")`
+	const record = `topk by(namespace) (1, max by(tenant, namespace) (` + pairs + ` or on() ` + byID + `))`
+	recs := map[string]string{
+		"tenant:namespace_declared:info": record,
+		"r:mixed":                        pairs + ` or up`,
+		"r:cycle":                        `r:cycle`,
+	}
+	for one, want := range map[string]flow{
+		`tenant:namespace_declared:info`:              flowKept,
+		`tenant:namespace_declared:info{tenant="t1"}`: flowKept,
+		`(` + record + `)`:                            flowKept,
+		`group by(tenant, namespace) (` + byID + `)`:  flowKept,
+		// The pairs without tenant: nothing to copy.
+		`max by(namespace) (` + pairs + `)`: flowDropped,
+		`r:mixed`:                           flowUnknown,
+		`r:cycle`:                           flowUnknown,
+		`r:not_given`:                       flowUnknown,
+		`up`:                                flowUnknown,
+		// The raw row's own namespace is the exporter's, not the pair's.
+		`da_tenant_namespace`: flowUnknown,
+		`label_replace(da_tenant_namespace{tenant="t2"}, "namespace", "t1", "", "")`:                                               flowUnknown,
+		`label_replace(da_tenant_namespace, "namespace", "$1", "tenant", "(.+)")`:                                                  flowUnknown,
+		`label_replace(da_tenant_namespace, "namespace", "$1", "tenant_namespace", "a(.+)")`:                                       flowUnknown,
+		`label_replace(up, "namespace", "$1", "tenant_namespace", "(.+)")`:                                                         flowUnknown,
+		`label_replace(label_replace(da_tenant_namespace, "tenant", "t2", "", ""), "namespace", "$1", "tenant_namespace", "(.+)")`: flowUnknown,
+		`label_replace(` + pairs + `, "tenant", "t2", "", "")`:                                                                     flowUnknown,
+		`(` + pairs + ` * on() group_left(x) up)`:                                                                                  flowUnknown,
+		`count_values by(namespace) ("tenant", ` + pairs + `)`:                                                                     flowUnknown,
+	} {
+		e := mustParse(t, `sum by(namespace) (up) * on(namespace) group_left(tenant) `+one)
+		if got := newFlow(recs).carries(e); got != want {
+			t.Errorf("%s: got %s, want %s", one, got, want)
+		}
+	}
+	// Matched on anything but the namespace the pairs prove nothing, and a
+	// record whose `labels:` rewrite the pair is not one.
+	if got := newFlow(recs).carries(mustParse(t, `sum by(job) (up) * on(job) group_left(tenant) tenant:namespace_declared:info`)); got != flowUnknown {
+		t.Errorf("on(job): got %s, want unknown", got)
+	}
+	f := newFlow(nil)
+	f.records["r:x"] = []recordDef{{expr: mustParse(t, pairs), labels: map[string]string{"namespace": "t1"}}}
+	if got := f.carries(mustParse(t, `sum by(namespace) (up) * on(namespace) group_left(tenant) r:x`)); got != flowUnknown {
+		t.Errorf("rule label: got %s, want unknown", got)
+	}
+}
+
 // TestResultIsTheWholeExpressionsVerdict: "result" is carries() of the whole
 // expression (#4098: the lint's preserved_labels reads it), for every case
 // the engine pins above.

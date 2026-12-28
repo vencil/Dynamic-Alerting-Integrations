@@ -2,8 +2,10 @@
 # Run: promtool test rules tests/rulepacks/rule-pack-kubernetes-tenant-scope_test.yaml
 #
 # The pack reads only the namespaces of the tenants declared in conf.d:
-# tenant:namespace_declared:info is threshold-exporter's tenant_metadata_info
-# folded to one row per tenant, with `namespace` = the tenant id (ADR-402).
+# tenant:namespace_declared:info is threshold-exporter's da_tenant_namespace
+# (conf.d's `namespace_tenants:`, ADR-402) folded to one row per namespace;
+# where no exporter serves it, tenant_metadata_info with `namespace` = the
+# tenant id (cases A to E read that fallback).
 #   A) SHAPE       → one row per tenant whatever the replicas, their metadata or a
 #                    federation hop add; the name of a namespace plays no part.
 #   B) GAP         → a missed scrape inside 5m does not drop the tenant from the set.
@@ -14,6 +16,13 @@
 #   E) VERSION JOIN → two KSM sources reporting one pod of an undeclared
 #                    namespace do not break the group_left version join for
 #                    the declared tenants (its right side is scoped too).
+#   F) DECLARED PAIRS → a namespace's alerts go to the tenant declared for it,
+#                    a tenant's several namespaces to that tenant, and an id
+#                    that lost its namespace gets nothing from the namesake.
+#   G) PAIR CHANGED → a namespace handed over is the new tenant's at once,
+#                    not after the 5m window.
+#   H) CONFLICT    → two exporters naming two tenants for one namespace: one
+#                    row, so the joins of every other tenant keep working.
 # What the guard does on a split central is pinned in
 # test_kubernetes_tenant_scope.py, which runs promtool on the split's central half.
 rule_files:
@@ -116,3 +125,95 @@ tests:
         exp_samples:
           - labels: 'tenant:container_cpu_percent:by_container{namespace="shop-x", pod="web-0", container="web", tenant="shop-x", version="1.2"}'
             value: 50
+
+  # ── F) shop runs in shop-prod and shop-read; the namespace named `web` is
+  # crm's, and tenant `web` (it has a row of its own) runs in web-prod ──
+  - interval: 1m
+    input_series:
+      - series: 'tenant_metadata_info{tenant="shop"}'
+        values: '1x20'
+      - series: 'tenant_metadata_info{tenant="web"}'
+        values: '1x20'
+      - series: 'tenant_metadata_info{tenant="crm"}'
+        values: '1x20'
+      - series: 'da_tenant_namespace{namespace="monitoring", tenant="shop", tenant_namespace="shop-prod"}'
+        values: '1x20'
+      - series: 'da_tenant_namespace{namespace="monitoring", tenant="shop", tenant_namespace="shop-read"}'
+        values: '1x20'
+      - series: 'da_tenant_namespace{namespace="monitoring", tenant="crm", tenant_namespace="web"}'
+        values: '1x20'
+      - series: 'da_tenant_namespace{namespace="monitoring", tenant="web", tenant_namespace="web-prod"}'
+        values: '1x20'
+      - series: 'kube_pod_info{namespace="shop-prod", pod="s-0", node="n1", uid="u1"}'
+        values: '1x20'
+      - series: 'kube_pod_info{namespace="shop-read", pod="s-1", node="n1", uid="u2"}'
+        values: '1x20'
+      - series: 'kube_pod_info{namespace="shop", pod="x-0", node="n1", uid="u3"}'
+        values: '1x20'
+      - series: 'kube_pod_info{namespace="web", pod="c-0", node="n1", uid="u4"}'
+        values: '1x20'
+      - series: 'kube_pod_container_status_waiting_reason{namespace="web", pod="c-0", container="app", reason="CrashLoopBackOff"}'
+        values: '1x20'
+      - series: 'kube_pod_container_status_waiting_reason{namespace="shop-read", pod="s-1", container="app", reason="CrashLoopBackOff"}'
+        values: '1x20'
+    promql_expr_test:
+      - expr: tenant:pod_state_metrics:count
+        eval_time: 10m
+        exp_samples:
+          - labels: 'tenant:pod_state_metrics:count{tenant="shop"}'
+            value: 2
+          - labels: 'tenant:pod_state_metrics:count{tenant="crm"}'
+            value: 1
+      - expr: tenant:container_crashloop_waiting:by_container
+        eval_time: 10m
+        exp_samples:
+          - labels: 'tenant:container_crashloop_waiting:by_container{tenant="crm", namespace="web", pod="c-0", container="app"}'
+            value: 1
+          - labels: 'tenant:container_crashloop_waiting:by_container{tenant="shop", namespace="shop-read", pod="s-1", container="app"}'
+            value: 1
+
+  # ── G) `web` moves from tenant web to crm at 10m ──
+  - interval: 1m
+    input_series:
+      - series: 'da_tenant_namespace{tenant="web", tenant_namespace="web"}'
+        values: '1x9 stale'
+      - series: 'da_tenant_namespace{tenant="crm", tenant_namespace="web"}'
+        values: '_x10 1x10'
+    promql_expr_test:
+      - expr: tenant:namespace_declared:info
+        eval_time: 9m
+        exp_samples:
+          - labels: 'tenant:namespace_declared:info{tenant="web", namespace="web"}'
+            value: 1
+      - expr: tenant:namespace_declared:info
+        eval_time: 11m
+        exp_samples:
+          - labels: 'tenant:namespace_declared:info{tenant="crm", namespace="web"}'
+            value: 1
+
+  # ── H) two exporters disagree on `web` ──
+  - interval: 1m
+    input_series:
+      - series: 'da_tenant_namespace{instance="1", tenant="web", tenant_namespace="web"}'
+        values: '1x20'
+      - series: 'da_tenant_namespace{instance="2", tenant="crm", tenant_namespace="web"}'
+        values: '1x20'
+      - series: 'da_tenant_namespace{instance="1", tenant="db-a", tenant_namespace="db-a"}'
+        values: '1x20'
+      - series: 'kube_pod_info{namespace="web", pod="c-0", node="n1", uid="u1"}'
+        values: '1x20'
+      - series: 'kube_pod_info{namespace="db-a", pod="a-0", node="n1", uid="u2"}'
+        values: '1x20'
+    promql_expr_test:
+      - expr: count by(namespace) (tenant:namespace_declared:info)
+        eval_time: 10m
+        exp_samples:
+          - labels: '{namespace="web"}'
+            value: 1
+          - labels: '{namespace="db-a"}'
+            value: 1
+      - expr: tenant:pod_state_metrics:count{tenant="db-a"}
+        eval_time: 10m
+        exp_samples:
+          - labels: 'tenant:pod_state_metrics:count{tenant="db-a"}'
+            value: 1

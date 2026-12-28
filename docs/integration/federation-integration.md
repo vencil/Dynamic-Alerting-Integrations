@@ -79,8 +79,8 @@ scrape_configs:
     metrics_path: "/federate"
     params:
       "match[]":
-        # 帶 tenant 的序列；排除的四個名稱只能由中央自己的 threshold-exporter 送出
-        - '{tenant!="", __name__!~"da_partition_owner|tenant_metadata_info|user_state_filter|user_threshold"}'
+        # 帶 tenant 的序列；排除的五個名稱只能由中央自己的 threshold-exporter 送出
+        - '{tenant!="", __name__!~"da_partition_owner|da_tenant_namespace|tenant_metadata_info|user_state_filter|user_threshold"}'
         # 租戶 namespace 的容器與磁碟序列：只有自訂告警會讀，沒用到可以拿掉
         - '{__name__=~"(container|kubelet)_.+", namespace=~"shop|payments|db-a"}'   # ← 換成你的租戶 namespace
     static_configs:
@@ -106,7 +106,7 @@ remote_write:
         regex: ".+;.*;.*|;(container|kubelet)_.+;(shop|payments|db-a)"   # ← 換成你的租戶 namespace
         action: keep
       - source_labels: [__name__]
-        regex: "da_partition_owner|tenant_metadata_info|user_state_filter|user_threshold"
+        regex: "da_partition_owner|da_tenant_namespace|tenant_metadata_info|user_state_filter|user_threshold"
         action: drop
     tls_config:
       cert_file: /etc/certs/client.crt
@@ -146,7 +146,7 @@ scrape_configs:
     metrics_path: "/federate"
     params:
       "match[]":
-        - '{__name__=~"tenant_metadata_info"}'
+        - '{__name__=~"da_tenant_namespace|tenant_metadata_info"}'
     static_configs:
       - targets: ["prometheus-central.example.com:9090"]
     scrape_interval: 30s
@@ -209,7 +209,7 @@ da-tools rule-pack-split --rule-packs-dir rule-packs/ --output-dir split-output/
 
 | 規則包 | 序列 | 沒拉的後果 |
 |---|---|---|
-| kubernetes | `tenant_metadata_info` | 那個叢集的 Kubernetes 告警都不會響 |
+| kubernetes | `da_tenant_namespace`、`tenant_metadata_info` | 那個叢集的 Kubernetes 告警都不會響；只缺前者時，`namespace_tenants:` 的宣告在那個叢集不生效 |
 | 自訂告警 | `user_threshold`、`user_state_filter` | 自訂告警不會響；只缺 `user_state_filter` 時，維護中的租戶仍會收到。`absence` 不受影響 |
 | oracle、db2 | `da_partition_owner` | 已交給別的租戶的 tablespace 仍算在擁有者頭上。沒人用 `_partition_owners` 就沒有影響 |
 
@@ -217,7 +217,7 @@ da-tools rule-pack-split --rule-packs-dir rule-packs/ --output-dir split-output/
 
 ```yaml
       "match[]":
-        - '{__name__=~"da_partition_owner|tenant_metadata_info|user_state_filter|user_threshold"}'
+        - '{__name__=~"da_partition_owner|da_tenant_namespace|tenant_metadata_info|user_state_filter|user_threshold"}'
 ```
 
 - 你的規則包實際需要哪些，`rule-pack-split` 會印在 `NOTE` 開頭的行。

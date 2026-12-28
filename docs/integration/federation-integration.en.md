@@ -79,8 +79,8 @@ scrape_configs:
     metrics_path: "/federate"
     params:
       "match[]":
-        # series with a tenant; the four excluded names may only come from central's own threshold-exporter
-        - '{tenant!="", __name__!~"da_partition_owner|tenant_metadata_info|user_state_filter|user_threshold"}'
+        # series with a tenant; the five excluded names may only come from central's own threshold-exporter
+        - '{tenant!="", __name__!~"da_partition_owner|da_tenant_namespace|tenant_metadata_info|user_state_filter|user_threshold"}'
         # container and disk series of the tenant namespaces: only custom alerts read them, drop this if unused
         - '{__name__=~"(container|kubelet)_.+", namespace=~"shop|payments|db-a"}'   # ← your tenant namespaces
     static_configs:
@@ -106,7 +106,7 @@ remote_write:
         regex: ".+;.*;.*|;(container|kubelet)_.+;(shop|payments|db-a)"   # ← your tenant namespaces
         action: keep
       - source_labels: [__name__]
-        regex: "da_partition_owner|tenant_metadata_info|user_state_filter|user_threshold"
+        regex: "da_partition_owner|da_tenant_namespace|tenant_metadata_info|user_state_filter|user_threshold"
         action: drop
     tls_config:
       cert_file: /etc/certs/client.crt
@@ -146,7 +146,7 @@ scrape_configs:
     metrics_path: "/federate"
     params:
       "match[]":
-        - '{__name__=~"tenant_metadata_info"}'
+        - '{__name__=~"da_tenant_namespace|tenant_metadata_info"}'
     static_configs:
       - targets: ["prometheus-central.example.com:9090"]
     scrape_interval: 30s
@@ -209,7 +209,7 @@ Some recording rules need data that exists only on central. For each pack an edg
 
 | Pack | Series | Without it |
 |---|---|---|
-| kubernetes | `tenant_metadata_info` | No Kubernetes alert fires for that cluster |
+| kubernetes | `da_tenant_namespace`, `tenant_metadata_info` | No Kubernetes alert fires for that cluster; without only the first, `namespace_tenants:` has no effect there |
 | custom alerts | `user_threshold`, `user_state_filter` | Custom alerts do not fire; without only `user_state_filter`, tenants in maintenance still get them. `absence` is unaffected |
 | oracle, db2 | `da_partition_owner` | Tablespaces handed to another tenant still count against the owner. No effect if nobody uses `_partition_owners` |
 
@@ -217,7 +217,7 @@ If you use all of them:
 
 ```yaml
       "match[]":
-        - '{__name__=~"da_partition_owner|tenant_metadata_info|user_state_filter|user_threshold"}'
+        - '{__name__=~"da_partition_owner|da_tenant_namespace|tenant_metadata_info|user_state_filter|user_threshold"}'
 ```
 
 - `rule-pack-split` prints what your packs need on the lines starting with `NOTE`.

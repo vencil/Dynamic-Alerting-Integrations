@@ -1,12 +1,12 @@
 """The kubernetes pack reads only the namespaces of the tenants declared in conf.d (#4990).
 
 * Every recording that turns a namespaced Kubernetes series into a tenant
-  (`label_replace(…, "tenant", …, "namespace", …)`) reaches the tenant set
-  `tenant:namespace_declared:info`, and no rule of the pack picks namespaces
-  by a pattern: the set is the one scope, not a second one beside a regex.
+  joins the tenant set `tenant:namespace_declared:info` for it. No rule copies
+  `namespace` into `tenant` (that would ignore conf.d's `namespace_tenants:`,
+  #5327), and none picks namespaces by a pattern: the set is the one scope.
 * On a split deployment the set's recording runs on the edge and the
   KubernetesTenantScopeMissing guard on central; the split names
-  `tenant_metadata_info` as the series the edge must federate from central.
+  the two series behind it as what the edge must federate from central.
 * What the guard does on that central half is run through promtool here (the
   full pack loaded at once computes the set on central and keeps it silent,
   rule-pack-kubernetes-tenant-scope_test.yaml case D).
@@ -28,7 +28,8 @@ ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT / "rule-packs" / "rule-pack-kubernetes.yaml"
 SCOPE = "tenant:namespace_declared:info"
 GUARD = "KubernetesTenantScopeMissing"
-_TENANT_FROM_NAMESPACE = re.compile(r'"tenant",\s*"\$1",\s*"namespace"')
+_TENANT_COPIED = re.compile(r'"tenant",\s*"\$\{?1\}?",\s*"namespace"')
+_TENANT_JOINED = re.compile(r"group_left\(tenant\)\s*([\w:]+)")
 
 
 def _rules() -> list[dict]:
@@ -40,20 +41,14 @@ def _records() -> dict[str, str]:
     return {r["record"]: r["expr"] for r in _rules() if "record" in r}
 
 
-def _reaches_scope(expr: str, records: dict[str, str], seen: frozenset = frozenset()) -> bool:
-    names = grps.metrics_read([expr])
-    if SCOPE in names:
-        return True
-    return any(_reaches_scope(records[n], records, seen | {n})
-               for n in names if n in records and n not in seen)
-
-
-def test_every_namespace_to_tenant_recording_is_scoped():
+def test_the_set_is_the_only_source_of_a_tenant():
     records = _records()
-    derived = [name for name, expr in records.items() if _TENANT_FROM_NAMESPACE.search(expr)]
-    assert derived, "the pack derives no tenant from a namespace: the check reads the wrong file"
-    unscoped = [name for name in derived if not _reaches_scope(records[name], records)]
-    assert unscoped == [], f"recordings that read namespaces outside the declared tenant set: {unscoped}"
+    copied = [name for name, expr in records.items() if _TENANT_COPIED.search(expr)]
+    assert copied == [], f"recordings that take a namespace's name for its tenant: {copied}"
+    joined = {name: set(_TENANT_JOINED.findall(expr)) for name, expr in records.items()
+              if _TENANT_JOINED.search(expr)}
+    assert joined, "the pack joins no tenant: the check reads the wrong file"
+    assert {n: s for n, s in joined.items() if s != {SCOPE}} == {}
 
 
 def test_no_rule_picks_namespaces_by_pattern():
@@ -70,7 +65,7 @@ def test_the_split_puts_the_set_on_the_edge_and_names_its_input():
     on_central = {r.get("alert") for g in central for r in g["rules"]}
     assert SCOPE in on_edge
     assert GUARD in on_central
-    assert grps.edge_central_inputs(edge) == ["tenant_metadata_info"]
+    assert grps.edge_central_inputs(edge) == ["da_tenant_namespace", "tenant_metadata_info"]
 
 
 _SPLIT_CENTRAL_TEST = """\

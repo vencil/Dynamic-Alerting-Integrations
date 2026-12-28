@@ -43,25 +43,35 @@ groups:
   # -------------------------------------------------------
   # Tenant scope: which namespaces this pack reads (#4990)
   # -------------------------------------------------------
-  # Every recording below that reads a namespaced Kubernetes series keeps only
-  # the namespaces of the tenants declared in conf.d: `X and on(namespace)
-  # tenant:namespace_declared:info`. A tenant is a namespace (ADR-402, "one
-  # namespace is one tenant"), so the declared tenant id IS the namespace name;
-  # a conf.d tenant whose id differs from its namespace gets no alert from this
-  # pack, and a namespace no tenant declares is not read at all.
-  # The set comes from threshold-exporter's `tenant_metadata_info`, which it
-  # serves for every configured tenant unconditionally (one series per tenant
-  # per replica). `max by(tenant)` folds the replicas, and whatever labels a
-  # federation hop added, into one row per tenant; `last_over_time(…[5m])`
-  # rides out a missed scrape or an exporter restart, so the scope does not
-  # blink. The set carries no `da_cluster`: `and on(namespace)` matches the
-  # tenant's namespace in every cluster (ADR-401: one tenant may span
-  # clusters), and each recording keeps its own `da_cluster`.
+  # Every recording below that reads a namespaced Kubernetes series takes its
+  # tenant from this set: `X * on(namespace) group_left(tenant)
+  # tenant:namespace_declared:info` (or, where the tenant is not needed yet,
+  # `X and on(namespace) …`). A namespace that is not in it is not read at all.
+  # ⛔ Do not copy `namespace` into `tenant` with label_replace: a tenant's
+  # namespaces are what conf.d declares (`namespace_tenants:`, ADR-402), and
+  # only a tenant with no row there is the namespace of its own name.
+  # The set comes from threshold-exporter's `da_tenant_namespace`, which serves
+  # every configured tenant's namespaces, the undeclared ones included.
+  #   * `or on() last_over_time(…[5m])` rides out a missed scrape or an exporter
+  #     restart, and is read only while NO row is there: a window beside live
+  #     rows would keep a namespace's old tenant for 5 minutes after it moved.
+  #   * the `tenant_metadata_info` half (id = namespace) is for an exporter, or
+  #     an edge's federation job, that does not send `da_tenant_namespace` yet.
+  #   * `tenant_namespace!=""`: a row without a namespace would match every
+  #     series that has none (a node's), for every rule below.
+  #   * `max` folds the replicas and whatever labels a federation hop added.
+  #   * `topk by(namespace) (1, …)`: the joins need ONE row per namespace, and
+  #     two would fail them for every tenant, not only for that namespace. One
+  #     conf.d cannot name two tenants for a namespace; two exporters on
+  #     different trees, or mid-reload, can.
+  # The set carries no `da_cluster`: the join matches a tenant's namespace in
+  # every cluster (ADR-401: one tenant may span clusters), and each recording
+  # keeps its own `da_cluster`.
   # ⛔ SPLIT DEPLOYMENT: these recordings run on each edge, threshold-exporter
   # runs on the central Prometheus. Each edge must federate
-  # `tenant_metadata_info` from central (federation-integration.md); without it
-  # the set is empty there and every tenant-scoped recording of that edge goes
-  # empty. KubernetesTenantScopeMissing (below) catches that edge on central.
+  # `da_tenant_namespace` and `tenant_metadata_info` from central
+  # (federation-integration.md); without either the set is empty there and every
+  # tenant-scoped recording of that edge goes empty. KubernetesTenantScopeMissing (below) catches that edge on central.
   # Also, when threshold-exporter itself is gone for longer than the window,
   # the set empties and this pack goes quiet with it: that outage is
   # ThresholdExporterAbsent's (platform pack) to report.
@@ -70,9 +80,19 @@ groups:
     rules:
       - record: tenant:namespace_declared:info
         expr: |
-          label_replace(
-            max by(tenant) (last_over_time(tenant_metadata_info[5m])),
-            "namespace", "$1", "tenant", "(.+)"
+          topk by(namespace) (1,
+            max by(tenant, namespace) (
+              label_replace(
+                da_tenant_namespace{tenant_namespace!=""}
+                or on() last_over_time(da_tenant_namespace{tenant_namespace!=""}[5m]),
+                "namespace", "$1", "tenant_namespace", "(.+)"
+              )
+              or on()
+              label_replace(
+                max by(tenant) (last_over_time(tenant_metadata_info[5m])),
+                "namespace", "$1", "tenant", "(.+)"
+              )
+            )
           )
 
   # -------------------------------------------------------
@@ -139,26 +159,24 @@ groups:
       # different versions for an instant and produce NaN.
       - record: tenant:container_cpu_percent:by_container
         expr: |
-          label_replace(
+          (
             (
               (
-                (
-                  sum by(namespace, pod, container, da_cluster) (
-                    rate(container_cpu_usage_seconds_total{container!="", container!="POD"}[5m])
-                  )
-                  and on(namespace) tenant:namespace_declared:info
-                )
-                /
                 sum by(namespace, pod, container, da_cluster) (
-                  namespace_pod:container_resource_limit:max{resource="cpu"}
+                  rate(container_cpu_usage_seconds_total{container!="", container!="POD"}[5m])
                 )
-                * 100
+                and on(namespace) tenant:namespace_declared:info
               )
-              * on(namespace, pod, da_cluster) group_left(version)
-                namespace_pod:app_version:info
-            ),
-            "tenant", "$1", "namespace", "(.*)"
+              /
+              sum by(namespace, pod, container, da_cluster) (
+                namespace_pod:container_resource_limit:max{resource="cpu"}
+              )
+              * 100
+            )
+            * on(namespace, pod, da_cluster) group_left(version)
+              namespace_pod:app_version:info
           )
+          * on(namespace) group_left(tenant) tenant:namespace_declared:info
 
       # Limitless-pod CPU% via NODE-ALLOCATABLE: a pod WITHOUT a cpu limit
       # has no %-of-limit denominator (the rule above yields NOTHING for it), so
@@ -180,34 +198,32 @@ groups:
       # sent by default).
       - record: tenant:pod_cpu_node_share:limitless
         expr: |
-          label_replace(
+          (
             (
               (
-                (
-                  sum by(namespace, pod, da_cluster) (
-                    sum by(namespace, pod, container, da_cluster) (
-                      rate(container_cpu_usage_seconds_total{container!="", container!="POD"}[5m])
-                    )
-                    unless on(namespace, pod, container, da_cluster)
-                    sum by(namespace, pod, container, da_cluster) (
-                      namespace_pod:container_resource_limit:max{resource="cpu"}
-                    )
+                sum by(namespace, pod, da_cluster) (
+                  sum by(namespace, pod, container, da_cluster) (
+                    rate(container_cpu_usage_seconds_total{container!="", container!="POD"}[5m])
                   )
-                  and on(namespace) tenant:namespace_declared:info
+                  unless on(namespace, pod, container, da_cluster)
+                  sum by(namespace, pod, container, da_cluster) (
+                    namespace_pod:container_resource_limit:max{resource="cpu"}
+                  )
                 )
-                /
-                max by(namespace, pod, da_cluster) (
-                  max by(node, da_cluster) (kube_node_status_allocatable{resource="cpu"})
-                  * on(node, da_cluster) group_right()
-                    kube_pod_info
-                )
-                * 100
+                and on(namespace) tenant:namespace_declared:info
               )
-              * on(namespace, pod, da_cluster) group_left(version)
-                namespace_pod:app_version:info
-            ),
-            "tenant", "$1", "namespace", "(.*)"
+              /
+              max by(namespace, pod, da_cluster) (
+                max by(node, da_cluster) (kube_node_status_allocatable{resource="cpu"})
+                * on(node, da_cluster) group_right()
+                  kube_pod_info
+              )
+              * 100
+            )
+            * on(namespace, pod, da_cluster) group_left(version)
+              namespace_pod:app_version:info
           )
+          * on(namespace) group_left(tenant) tenant:namespace_declared:info
 
       # Container memory usage as % of limit. A container without a limit has no
       # row here and no memory alert, unlike CPU above: a node evicts pods when
@@ -217,26 +233,24 @@ groups:
       # The version is joined once, after the division, as in the CPU rule above.
       - record: tenant:container_memory_percent:by_container
         expr: |
-          label_replace(
+          (
             (
               (
-                (
-                  sum by(namespace, pod, container, da_cluster) (
-                    container_memory_working_set_bytes{container!="", container!="POD"}
-                  )
-                  and on(namespace) tenant:namespace_declared:info
-                )
-                /
                 sum by(namespace, pod, container, da_cluster) (
-                  namespace_pod:container_resource_limit:max{resource="memory"}
+                  container_memory_working_set_bytes{container!="", container!="POD"}
                 )
-                * 100
+                and on(namespace) tenant:namespace_declared:info
               )
-              * on(namespace, pod, da_cluster) group_left(version)
-                namespace_pod:app_version:info
-            ),
-            "tenant", "$1", "namespace", "(.*)"
+              /
+              sum by(namespace, pod, container, da_cluster) (
+                namespace_pod:container_resource_limit:max{resource="memory"}
+              )
+              * 100
+            )
+            * on(namespace, pod, da_cluster) group_left(version)
+              namespace_pod:app_version:info
           )
+          * on(namespace) group_left(tenant) tenant:namespace_declared:info
 
       # Weakest link: MAX across containers per pod.
       # ADR-102 §2: `version` is carried through every aggregation layer so
@@ -278,28 +292,26 @@ groups:
       # kube_pod_info), so while it is down there is no series and no alert.
       - record: tenant:container_cpu_throttle_percent:by_container
         expr: |
-          label_replace(
+          (
             (
               (
-                (
-                  sum by(namespace, pod, container, da_cluster) (
-                    rate(container_cpu_cfs_throttled_periods_total{container!="", container!="POD"}[5m])
-                  )
-                  and on(namespace) tenant:namespace_declared:info
+                sum by(namespace, pod, container, da_cluster) (
+                  rate(container_cpu_cfs_throttled_periods_total{container!="", container!="POD"}[5m])
                 )
-                /
-                (
-                  sum by(namespace, pod, container, da_cluster) (
-                    rate(container_cpu_cfs_periods_total{container!="", container!="POD"}[5m])
-                  ) > 0
-                )
-                * 100
+                and on(namespace) tenant:namespace_declared:info
               )
-              * on(namespace, pod, da_cluster) group_left(version)
-                namespace_pod:app_version:info
-            ),
-            "tenant", "$1", "namespace", "(.*)"
+              /
+              (
+                sum by(namespace, pod, container, da_cluster) (
+                  rate(container_cpu_cfs_periods_total{container!="", container!="POD"}[5m])
+                ) > 0
+              )
+              * 100
+            )
+            * on(namespace, pod, da_cluster) group_left(version)
+              namespace_pod:app_version:info
           )
+          * on(namespace) group_left(tenant) tenant:namespace_declared:info
 
       # Weakest-link throttle per pod, QUALIFIED by a working-hard floor: a container
       # only counts toward the pod's throttle signal if it is also using ≥20% of its
@@ -369,15 +381,14 @@ groups:
       # manufacture a storm).
       - record: tenant:container_oom_events_1h:by_container
         expr: |
-          label_replace(
+          (
             sum by(namespace, pod, container, da_cluster) (
               max_over_time(container_oom_events_total{container!="", container!="POD"}[1h])
               -
               min_over_time(container_oom_events_total{container!="", container!="POD"}[1h])
             )
-            and on(namespace) tenant:namespace_declared:info,
-            "tenant", "$1", "namespace", "(.*)"
           )
+          * on(namespace) group_left(tenant) tenant:namespace_declared:info
 
 
   # Restart and OOM loops (#1177, #5014). One definition for both events: a
@@ -447,7 +458,7 @@ groups:
     rules:
       - record: tenant:container_restarts_1h:by_container
         expr: |
-          label_replace(
+          (
             sum by(namespace, pod, container, da_cluster) (
               max by(namespace, pod, uid, container, da_cluster) (
                 (
@@ -465,9 +476,8 @@ groups:
                 )
               )
             )
-            and on(namespace) tenant:namespace_declared:info,
-            "tenant", "$1", "namespace", "(.*)"
           )
+          * on(namespace) group_left(tenant) tenant:namespace_declared:info
       - record: tenant:container_loop_now:by_container
         expr: |
           (
@@ -492,24 +502,22 @@ groups:
     rules:
       - record: tenant:container_waiting_reason:count
         expr: |
-          label_replace(
+          (
             count by(namespace, reason, da_cluster) (
               kube_pod_container_status_waiting_reason > 0
             )
-            and on(namespace) tenant:namespace_declared:info,
-            "tenant", "$1", "namespace", "(.*)"
           )
+          * on(namespace) group_left(tenant) tenant:namespace_declared:info
       # Per container, for ContainerCrashLoop's union with the restart-loop record
       # (#1177): a container counts once whichever arm sees it.
       - record: tenant:container_crashloop_waiting:by_container
         expr: |
-          label_replace(
+          (
             max by(namespace, pod, container, da_cluster) (
               kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"} > 0
             )
-            and on(namespace) tenant:namespace_declared:info,
-            "tenant", "$1", "namespace", "(.*)"
           )
+          * on(namespace) group_left(tenant) tenant:namespace_declared:info
 
   # -------------------------------------------------------
   # Threshold normalization: Container resources
@@ -792,37 +800,34 @@ groups:
       - record: rule_pack_kubernetes:pod_not_ready:by_pod
         expr: |
           group by(tenant, pod, da_cluster) (
-            label_replace(
+            (
               (
                 (
-                  (
-                    max by(namespace, pod, uid, da_cluster) (
-                      max_over_time(kube_pod_status_ready{condition="true"}[15m])
-                    ) == 0
-                    and on(namespace, pod, uid, da_cluster)
-                    kube_pod_status_ready{condition="true"} offset 15m
-                  )
-                  or on(namespace, pod, uid, da_cluster)
-                  (
-                    min_over_time(kube_pod_status_phase{phase="Pending"}[15m]) == 1
-                    and on(namespace, pod, uid, da_cluster)
-                    kube_pod_status_phase{phase="Pending"} offset 15m == 1
-                  )
+                  max by(namespace, pod, uid, da_cluster) (
+                    max_over_time(kube_pod_status_ready{condition="true"}[15m])
+                  ) == 0
+                  and on(namespace, pod, uid, da_cluster)
+                  kube_pod_status_ready{condition="true"} offset 15m
                 )
-                and on(namespace, pod, uid, da_cluster)
-                kube_pod_status_phase{phase=~"Pending|Running|Unknown"} == 1
-                unless on(namespace, pod, uid, da_cluster)
-                kube_pod_owner{owner_kind="Job"}
-                unless on(namespace, pod, uid, da_cluster)
+                or on(namespace, pod, uid, da_cluster)
                 (
-                  max_over_time(kube_pod_container_status_waiting_reason{reason!~"ContainerCreating|PodInitializing"}[15m]) > 0
-                  or
-                  max_over_time(kube_pod_init_container_status_waiting_reason{reason!~"ContainerCreating|PodInitializing"}[15m]) > 0
+                  min_over_time(kube_pod_status_phase{phase="Pending"}[15m]) == 1
+                  and on(namespace, pod, uid, da_cluster)
+                  kube_pod_status_phase{phase="Pending"} offset 15m == 1
                 )
               )
-              and on(namespace) tenant:namespace_declared:info,
-              "tenant", "$1", "namespace", "(.+)"
+              and on(namespace, pod, uid, da_cluster)
+              kube_pod_status_phase{phase=~"Pending|Running|Unknown"} == 1
+              unless on(namespace, pod, uid, da_cluster)
+              kube_pod_owner{owner_kind="Job"}
+              unless on(namespace, pod, uid, da_cluster)
+              (
+                max_over_time(kube_pod_container_status_waiting_reason{reason!~"ContainerCreating|PodInitializing"}[15m]) > 0
+                or
+                max_over_time(kube_pod_init_container_status_waiting_reason{reason!~"ContainerCreating|PodInitializing"}[15m]) > 0
+              )
             )
+            * on(namespace) group_left(tenant) tenant:namespace_declared:info
           )
 
       # A container that cannot start for a reason ContainerCrashLoop and
@@ -834,7 +839,7 @@ groups:
       - record: rule_pack_kubernetes:container_stuck_waiting:by_container
         expr: |
           max by(tenant, pod, container, reason, da_cluster) (
-            label_replace(
+            (
               (
                 (
                   max_over_time(kube_pod_container_status_waiting_reason{reason!~"CrashLoopBackOff|ImagePullBackOff|InvalidImageName|ErrImagePull|ContainerCreating|PodInitializing"}[10m]) > 0
@@ -850,9 +855,8 @@ groups:
               )
               and on(namespace, pod, uid, da_cluster)
               (kube_pod_status_phase{phase="Pending"} == 1 or kube_pod_status_ready{condition="true"} == 0)
-              and on(namespace) tenant:namespace_declared:info,
-              "tenant", "$1", "namespace", "(.+)"
             )
+            * on(namespace) group_left(tenant) tenant:namespace_declared:info
           )
 
       # Deployment: the update passed its progress deadline, or the API server
@@ -864,7 +868,7 @@ groups:
           max by(tenant, workload_kind, workload, da_cluster) (
             label_replace(
               label_replace(
-                label_replace(
+                (
                   (
                     kube_deployment_status_condition{condition="Progressing", status="false"} == 1
                     or
@@ -872,9 +876,8 @@ groups:
                   )
                   and on(namespace, deployment, da_cluster)
                   (kube_deployment_spec_replicas > 0)
-                  and on(namespace) tenant:namespace_declared:info,
-                  "tenant", "$1", "namespace", "(.+)"
-                ),
+                )
+                * on(namespace) group_left(tenant) tenant:namespace_declared:info,
                 "workload_kind", "deployment", "", ""
               ),
               "workload", "$1", "deployment", "(.+)"
@@ -882,13 +885,12 @@ groups:
             or
             label_replace(
               label_replace(
-                label_replace(
+                (
                   (kube_statefulset_status_replicas < kube_statefulset_replicas)
                   and on(namespace, statefulset, da_cluster)
                   (changes(kube_statefulset_status_replicas[10m]) == 0)
-                  and on(namespace) tenant:namespace_declared:info,
-                  "tenant", "$1", "namespace", "(.+)"
-                ),
+                )
+                * on(namespace) group_left(tenant) tenant:namespace_declared:info,
                 "workload_kind", "statefulset", "", ""
               ),
               "workload", "$1", "statefulset", "(.+)"
@@ -948,7 +950,7 @@ groups:
           max by(tenant, job_kind, job, da_cluster) (
             label_replace(
               label_replace(
-                label_replace(
+                (
                   (
                     max by(namespace, owner_name, da_cluster) (
                       namespace_job:cronjob_start_time:max{result="failed"}
@@ -978,9 +980,8 @@ groups:
                       namespace_job:cronjob_completion_time:max
                     )
                   )
-                  and on(namespace) tenant:namespace_declared:info,
-                  "tenant", "$1", "namespace", "(.+)"
-                ),
+                )
+                * on(namespace) group_left(tenant) tenant:namespace_declared:info,
                 "job_kind", "cronjob", "", ""
               ),
               "job", "$1", "owner_name", "(.+)"
@@ -988,7 +989,7 @@ groups:
             or
             label_replace(
               label_replace(
-                label_replace(
+                (
                   kube_job_failed{condition="true"} == 1
                   unless on(namespace, job_name, da_cluster)
                   kube_job_owner{owner_kind="CronJob"}
@@ -998,9 +999,8 @@ groups:
                     and on(namespace, job_name, da_cluster)
                     kube_job_status_start_time < time() - 86400
                   )
-                  and on(namespace) tenant:namespace_declared:info,
-                  "tenant", "$1", "namespace", "(.+)"
-                ),
+                )
+                * on(namespace) group_left(tenant) tenant:namespace_declared:info,
                 "job_kind", "job", "", ""
               ),
               "job", "$1", "job_name", "(.+)"
@@ -1015,15 +1015,14 @@ groups:
       - record: rule_pack_kubernetes:hpa_at_max:by_hpa
         expr: |
           max by(tenant, horizontalpodautoscaler, da_cluster) (
-            label_replace(
+            (
               (kube_horizontalpodautoscaler_status_condition{condition="ScalingLimited", status="true"} == 1)
               and on(namespace, horizontalpodautoscaler, da_cluster)
               (kube_horizontalpodautoscaler_status_current_replicas >= kube_horizontalpodautoscaler_spec_max_replicas)
               and on(namespace, horizontalpodautoscaler, da_cluster)
               (kube_horizontalpodautoscaler_spec_max_replicas > kube_horizontalpodautoscaler_spec_min_replicas)
-              and on(namespace) tenant:namespace_declared:info,
-              "tenant", "$1", "namespace", "(.+)"
             )
+            * on(namespace) group_left(tenant) tenant:namespace_declared:info
           )
 
       # Only a claim some pod uses: with WaitForFirstConsumer an unused claim is
@@ -1031,27 +1030,25 @@ groups:
       - record: rule_pack_kubernetes:pvc_pending:by_claim
         expr: |
           max by(tenant, persistentvolumeclaim, da_cluster) (
-            label_replace(
+            (
               (kube_persistentvolumeclaim_status_phase{phase=~"Pending|Lost"} == 1)
               and on(namespace, persistentvolumeclaim, da_cluster)
               kube_pod_spec_volumes_persistentvolumeclaims_info
-              and on(namespace) tenant:namespace_declared:info,
-              "tenant", "$1", "namespace", "(.+)"
             )
+            * on(namespace) group_left(tenant) tenant:namespace_declared:info
           )
 
       # Share of each limit of a ResourceQuota in use; a limit of 0 forbids the kind.
       - record: tenant:quota_usage_percent:by_resource
         expr: |
           max by(tenant, resourcequota, resource, da_cluster) (
-            label_replace(
+            (
               100
               * kube_resourcequota{type="used"}
               / ignoring(type)
               (kube_resourcequota{type="hard"} > 0)
-              and on(namespace) tenant:namespace_declared:info,
-              "tenant", "$1", "namespace", "(.+)"
             )
+            * on(namespace) group_left(tenant) tenant:namespace_declared:info
           )
 
       - record: tenant:quota_usage_percent:max
@@ -1063,7 +1060,7 @@ groups:
       - record: tenant:volume_usage_percent:by_claim
         expr: |
           max by(tenant, persistentvolumeclaim, resource, da_cluster) (
-            label_replace(
+            (
               (
                 label_replace(
                   100 * (1 - kubelet_volume_stats_available_bytes / (kubelet_volume_stats_capacity_bytes > 0)),
@@ -1081,9 +1078,8 @@ groups:
                 unless on(namespace, persistentvolumeclaim, da_cluster)
                 kube_persistentvolumeclaim_access_mode{access_mode!="ReadOnlyMany"} == 1
               )
-              and on(namespace) tenant:namespace_declared:info,
-              "tenant", "$1", "namespace", "(.+)"
             )
+            * on(namespace) group_left(tenant) tenant:namespace_declared:info
           )
 
       - record: tenant:volume_usage_percent:max
@@ -1511,8 +1507,8 @@ groups:
   # series directly — but federation's match[]={tenant!=""} does NOT pull those to
   # the central plane, so evaluated there both legs were permanently empty and the
   # sentinel inert. Same fix as node-health / ha-replicas: derive tenant-labeled
-  # per-tenant recordings at the EDGE (label_replace namespace→tenant, the
-  # established idiom), federate THOSE, and let the alert read only recordings.
+  # per-tenant recordings at the EDGE (joined with the tenant set
+  # above), federate THOSE, and let the alert read only recordings.
   # The recordings carry per-tenant series COUNTS but the alert consumes PRESENCE
   # only (`group by(da_cluster)` … `unless`), so the 3-leg semantics — incl. the
   # scale-to-zero guard — are unchanged (promtool cases A–E pin this). Records +
@@ -1524,7 +1520,7 @@ groups:
       - record: tenant:kube_pod_info:count
         expr: |
           count by(tenant, da_cluster) (
-            label_replace(kube_pod_info and on(namespace) tenant:namespace_declared:info, "tenant", "$1", "namespace", "(.+)")
+            (kube_pod_info) * on(namespace) group_left(tenant) tenant:namespace_declared:info
           )
 
       # Leg-3 signal: per-tenant kube_pod_labels series count. With the KSM
@@ -1535,7 +1531,7 @@ groups:
       - record: tenant:kube_pod_labels:count
         expr: |
           count by(tenant, da_cluster) (
-            label_replace(kube_pod_labels and on(namespace) tenant:namespace_declared:info, "tenant", "$1", "namespace", "(.+)")
+            (kube_pod_labels) * on(namespace) group_left(tenant) tenant:namespace_declared:info
           )
 
       # Shape: <how many version-specific thresholds> × <1 per inert cluster>.
@@ -1647,7 +1643,7 @@ groups:
       - record: tenant:containers_without_metrics:count
         expr: |
           count by(tenant, da_cluster) (
-            label_replace(
+            (
               (
                 (kube_pod_container_status_running == 1)
                 and on(namespace, pod, container, da_cluster)
@@ -1655,9 +1651,9 @@ groups:
                 and on(namespace) tenant:namespace_declared:info
               )
               unless on(namespace, pod, container, da_cluster)
-                last_over_time(container_memory_working_set_bytes[5m]),
-              "tenant", "$1", "namespace", "(.+)"
+                last_over_time(container_memory_working_set_bytes[5m])
             )
+            * on(namespace) group_left(tenant) tenant:namespace_declared:info
           )
 
       # Running containers with no memory limit, counted per container name (a
@@ -1666,7 +1662,7 @@ groups:
       - record: tenant:containers_without_memory_limit:count
         expr: |
           count by(tenant, container, da_cluster) (
-            label_replace(
+            (
               max by(namespace, pod, container, da_cluster) (
                 (
                   (kube_pod_container_status_running == 1)
@@ -1676,20 +1672,16 @@ groups:
                 and on(namespace) tenant:namespace_declared:info
               )
               unless on(namespace, pod, container, da_cluster)
-                namespace_pod:container_resource_limit:max{resource="memory"},
-              "tenant", "$1", "namespace", "(.+)"
+                namespace_pod:container_resource_limit:max{resource="memory"}
             )
+            * on(namespace) group_left(tenant) tenant:namespace_declared:info
           )
 
       # Containers cAdvisor sees, per tenant — the witness for KSM.
       - record: tenant:container_metrics:count
         expr: |
           count by(tenant, da_cluster) (
-            label_replace(
-              container_memory_working_set_bytes{container!="", container!="POD"}
-              and on(namespace) tenant:namespace_declared:info,
-              "tenant", "$1", "namespace", "(.+)"
-            )
+            (container_memory_working_set_bytes{container!="", container!="POD"}) * on(namespace) group_left(tenant) tenant:namespace_declared:info
           )
 
       # Same expression as the sentinel group's tenant:kube_pod_info:count,
@@ -1697,7 +1689,7 @@ groups:
       - record: tenant:pod_state_metrics:count
         expr: |
           count by(tenant, da_cluster) (
-            label_replace(kube_pod_info and on(namespace) tenant:namespace_declared:info, "tenant", "$1", "namespace", "(.+)")
+            (kube_pod_info) * on(namespace) group_left(tenant) tenant:namespace_declared:info
           )
 
       # The five minutes are in the recording (per container); `for: 1m` only
@@ -1833,7 +1825,7 @@ groups:
   # RUNNING pods (kube_pod_status_phase{phase="Running"}) — NOT bare kube_pod_info
   # (which also keeps Completed/Failed series): a tenant whose workload isn't running
   # has no disk data for a non-config reason, so we must NOT page it inert (mirrors
-  # node-health's Running filter). `tenant` derived from namespace via label_replace
+  # node-health's Running filter). `tenant` comes from the tenant set's join
   # (no scrape writes `tenant` on KSM's series, #4178). Maintenance opt-out
   # mirrors every other pack alert. The declared-signal aggregates user_threshold with
   # `max by(tenant)` (NOT count): HA-invariant (docs/design/high-availability.md) — user_threshold doubles under
@@ -1855,7 +1847,7 @@ groups:
   # volume-stats family together, so their absence is a faithful proxy for "no
   # volume-stats arrive" regardless of which primary the recipe declared.
   # SCOPE: both legs keep the namespaces of the tenants declared in conf.d
-  # (`and on(namespace) tenant:namespace_declared:info`, kubernetes-tenant-scope-
+  # (joined with `tenant:namespace_declared:info`, kubernetes-tenant-scope-
   # normalization above), like every other recording of this pack. The declared
   # leg is user_threshold, whose `tenant` is the conf.d id (collector.go emits
   # `t.Tenant`), so a declared tenant with running pods in its namespace and a
@@ -1884,7 +1876,7 @@ groups:
       - record: tenant:kube_pods_running:count
         expr: |
           count by(tenant, da_cluster) (
-            label_replace(kube_pod_status_phase{phase="Running"} == 1 and on(namespace) tenant:namespace_declared:info, "tenant", "$1", "namespace", "(.+)")
+            (kube_pod_status_phase{phase="Running"} == 1) * on(namespace) group_left(tenant) tenant:namespace_declared:info
           )
 
       # Per-tenant volume-stats presence: a series exists iff BOTH families
@@ -1897,11 +1889,11 @@ groups:
       - record: tenant:kubelet_volume_stats:count
         expr: |
           count by(tenant, da_cluster) (
-            label_replace(kubelet_volume_stats_available_bytes and on(namespace) tenant:namespace_declared:info, "tenant", "$1", "namespace", "(.+)")
+            (kubelet_volume_stats_available_bytes) * on(namespace) group_left(tenant) tenant:namespace_declared:info
           )
           and on(tenant, da_cluster)
           count by(tenant, da_cluster) (
-            label_replace(kubelet_volume_stats_capacity_bytes and on(namespace) tenant:namespace_declared:info, "tenant", "$1", "namespace", "(.+)")
+            (kubelet_volume_stats_capacity_bytes) * on(namespace) group_left(tenant) tenant:namespace_declared:info
           )
 
       - alert: CustomRecipeDiskInert
@@ -1960,7 +1952,7 @@ groups:
       # false positive; adversarial review). The Running filter also gives the
       # alert auto-resolve semantics — once the control plane evicts/reschedules
       # the pod, the mapping drops and the alert clears for that tenant.
-      # `tenant` is derived from namespace via label_replace because no scrape
+      # `tenant` comes from the tenant set's join because no scrape
       # writes `tenant` on KSM's series (#4178; same idiom as the
       # container-normalization group above). The Running join keys on `uid` too
       # (not just namespace,pod): a recreated pod reuses its name, so during a
@@ -1975,13 +1967,12 @@ groups:
       - record: tenant:node_owner:info
         expr: |
           max by(node, tenant, da_cluster) (
-            label_replace(
+            (
               kube_pod_info
               and on(namespace, pod, uid, da_cluster)
                 (kube_pod_status_phase{phase="Running"} == 1)
-              and on(namespace) tenant:namespace_declared:info,
-              "tenant", "$1", "namespace", "(.*)"
             )
+            * on(namespace) group_left(tenant) tenant:namespace_declared:info
           )
 
       # node-down ∩ owning tenants. `and on(node)` (NOT `* group_left`): the
@@ -2176,7 +2167,7 @@ groups:
   #       upstream gate; an un-gated escape hatch was considered + deferred (do
   #       not diverge from the standard for a rare trigger). Accepted — warning.
   #
-  # Vibe wrapper on that core: tenant derived from namespace via label_replace
+  # Vibe wrapper on that core: tenant from the tenant set's join
   # (no scrape writes `tenant` on KSM's series, #4178 — same idiom as
   # node-health above); declared-tenant namespace scope (kubernetes-tenant-
   # scope-normalization); desired ≥2 HA gate (single-
@@ -2217,7 +2208,7 @@ groups:
           (
             max by(tenant, workload_kind, da_cluster) (
               label_replace(
-                label_replace(
+                (
                   (
                     kube_statefulset_status_replicas_ready
                     < kube_statefulset_status_replicas
@@ -2226,16 +2217,15 @@ groups:
                     (changes(kube_statefulset_status_replicas_updated[10m]) == 0)
                   and on(namespace, statefulset, da_cluster)
                     (kube_statefulset_replicas >= 2)
-                  and on(namespace) tenant:namespace_declared:info,
-                  "tenant", "$1", "namespace", "(.+)"
-                ),
+                )
+                * on(namespace) group_left(tenant) tenant:namespace_declared:info,
                 "workload_kind", "statefulset", "", ""
               )
             )
             or
             max by(tenant, workload_kind, da_cluster) (
               label_replace(
-                label_replace(
+                (
                   (
                     kube_deployment_status_replicas_available
                     < kube_deployment_spec_replicas
@@ -2244,9 +2234,8 @@ groups:
                     (changes(kube_deployment_status_replicas_updated[10m]) == 0)
                   and on(namespace, deployment, da_cluster)
                     (kube_deployment_spec_replicas >= 2)
-                  and on(namespace) tenant:namespace_declared:info,
-                  "tenant", "$1", "namespace", "(.+)"
-                ),
+                )
+                * on(namespace) group_left(tenant) tenant:namespace_declared:info,
                 "workload_kind", "deployment", "", ""
               )
             )
