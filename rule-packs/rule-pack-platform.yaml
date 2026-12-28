@@ -1150,10 +1150,10 @@ groups:
             the latest base tree counts against that limit and grows with the
             number of tenants; when cache plus one judgement exceed it, every
             write is rejected with reason "memory" (422 GENERATOR_REJECTED).
-            Raise the judgement memory limit (`--memory-limit-bytes`) together
-            with the container's memory limit (generator.resources), before
-            writes start failing. da_generator_cache_bytes shows how much of
-            it is the cache.
+            Raise the container's memory (generator.resources in the
+            tenant-api chart) before writes start failing; the chart raises
+            the judgement limit (`--memory-limit-bytes`) with it.
+            da_generator_cache_bytes shows how much of it is the cache.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-reading-and-writing.md"
 
       # --- generator container: tree near its supported size (#3354) ---
@@ -1180,9 +1180,9 @@ groups:
             default limits are supported for (da_generator_supported_tenants).
             Past that size the key verdict of a tenant-file write runs out of
             memory and every such write is refused (422 key_verdict_memory),
-            or a judgement no longer fits its deadline. Raise the judgement
-            memory limit (`--memory-limit-bytes`) together with the
-            container's memory (generator.resources), then measure this
+            or a judgement no longer fits its deadline. Raise the container's
+            memory and CPU (generator.resources in the tenant-api chart; the
+            judgement limit, `--memory-limit-bytes`, follows), then measure this
             tree under those limits with `measure_judgement_budget.py
             --criteria support --tree <conf.d> --values <the deployment's
             values>` (without --tree it measures a generated fixture, without

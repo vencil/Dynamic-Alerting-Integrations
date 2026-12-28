@@ -449,6 +449,7 @@ spec:
             - --policy={{ include "tenant-api.generatorPolicyPath" . }}
             {{- end }}
             {{- include "tenant-api.generatorBodyArgs" . | nindent 12 }}
+            {{- include "tenant-api.generatorMemoryArgs" . | nindent 12 }}
           env:
             {{- include "tenant-api.gitSafeDirectoryEnv" . | nindent 12 }}
           volumeMounts:
