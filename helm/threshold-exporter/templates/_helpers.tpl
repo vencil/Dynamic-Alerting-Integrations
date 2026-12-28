@@ -2,11 +2,10 @@
   The config-validation CronJob's memory (#3353 owner ruling): NOT a second
   number to keep in step with the tree, but the exporter's own
   `resources.limits.memory` × `configValidation.memoryFactor`. The operator
-  who raises the exporter for more tenants raises this with it. Measured on
-  generated trees (synthetic-v2): validate-config peaked at 2.5× the
-  exporter's load RSS at 500 tenants and 3.2× at 5000; the default factor
-  is 4. Too small still fails LOUD: the Job is OOM-killed, fails, and
-  CronJobLastRunFailed fires.
+  who raises the exporter for more tenants raises this with it. The default
+  factor is 4; what it leaves free at each size is measured in values.yaml,
+  `configValidation.memoryFactor`. Too small still fails LOUD: the Job is
+  OOM-killed, fails, and CronJobLastRunFailed fires.
   The quantity must be an integer with a Kubernetes binary or decimal suffix
   (Ki…Ti, k/M/G/T — the decimal kilo is a lowercase k) or plain bytes;
   anything else fails the render rather than guessing.
