@@ -132,46 +132,15 @@ spec:
       ports:
         - protocol: TCP
           port: 9428
-    # Scrape targets in tenant namespaces (mysqld-exporter 9104, threshold-exporter 8080)
+    # Scrape targets: any TCP port of a pod in this cluster. The scrape jobs
+    # take the port from the Service's `prometheus.io/port` annotation, in any
+    # namespace (configmap-prometheus.yaml), so a port list here blocks every
+    # exporter nobody listed: the scrape times out, up=0. Outside the
+    # cluster only TCP 6443 is open (last rule). tests/k8s/test_prometheus_scrape_egress.py.
     - to:
         - namespaceSelector: {}
       ports:
         - protocol: TCP
-          port: 9104
-        - protocol: TCP
-          port: 8080
-    # Vector self-telemetry (9598, helm/vector `metrics.port`) and its
-    # log-projection generator (9599, `logProjection.generator.metricsPort`).
-    # Both Services carry `dynamic-alerting.io/scrape: platform`, so the
-    # `platform-components` job scrapes them in WHATEVER namespace the chart is
-    # installed into (#1425) — hence `namespaceSelector: {}`, same as above.
-    # Without this the four Vector platform alerts had zero series and could
-    # never fire (#1291). Every scrape port a platform chart annotates must be
-    # listed here: tests/k8s/test_prometheus_scrape_egress.py.
-    - to:
-        - namespaceSelector: {}
-      ports:
-        - protocol: TCP
-          port: 9598
-        - protocol: TCP
-          port: 9599
-    # Federation gateway audit metrics (3903, helm/federation-gateway
-    # `auditLog.metrics.port`) and the federation revocation reconciler (9099,
-    # helm/federation-reconciler `metricsPort`). Both Services carry the
-    # platform scrape label since #1595 D1b, so — like Vector above — they are
-    # scraped in whatever namespace the chart is installed into.
-    # ⚠️ These are the charts' DEFAULT ports. Overriding federation-gateway
-    # `auditLog.metrics.port` or federation-reconciler `metricsPort` (or any
-    # platform chart's scrape port) requires adding that port here, or the
-    # scrape is refused. tests/k8s/test_prometheus_scrape_egress.py checks the
-    # chart defaults only — it cannot see a values override in your install.
-    - to:
-        - namespaceSelector: {}
-      ports:
-        - protocol: TCP
-          port: 3903
-        - protocol: TCP
-          port: 9099
     # Alertmanager
     - to:
         - podSelector:

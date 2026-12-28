@@ -226,10 +226,12 @@ resources:
 configValidation:
   enabled: false
   schedule: "*/15 * * * *"
-  # Measured validate-config peak / exporter load RSS: 2.5× at 500 tenants,
-  # 3.2× at 5000 (synthetic-v2). A positive integer.
+  # The Job's memory limit = resources.limits.memory × this. With the exporter
+  # sized as in README.en.md, "How much memory and CPU", the Job peaked at
+  # 383 MiB of 1Gi at 1000 tenants, 850 MiB of 2Gi at 2500 and 1.6 GiB of 4Gi
+  # at 5000 (synthetic-v2). A positive integer.
   memoryFactor: 4
-  # A run past this is killed and counts as failed (5000 tenants took ~3.5
+  # A run past this is killed and counts as failed (5000 tenants took ~7
   # minutes in the measurement above).
   activeDeadlineSeconds: 1800
   cpuRequest: 100m

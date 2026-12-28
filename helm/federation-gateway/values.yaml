@@ -516,7 +516,7 @@ podAnnotations: {}
 #     derive tenant_federation_requests_total{tenant,status}. EPHEMERAL by
 #     design: a per-pod metrics feed, not the system of record.
 # It is an emptyDir, NOT a PVC: a single ReadWriteOnce PVC cannot be
-# mounted by the gateway's replicaCount>1 / podAntiAffinity pods at all,
+# mounted by the gateway's replicaCount>1, node-spread pods at all,
 # and a ReadWriteMany PVC would drag in NFS/EFS for throwaway data.
 auditLog:
   # Master switch for the in-pod metrics pipeline — the audit-metrics +

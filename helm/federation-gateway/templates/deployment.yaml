@@ -40,15 +40,17 @@ spec:
       # Spread replicas across nodes — soft, so a small cluster still
       # schedules. The gateway is the federation entrypoint; co-locating
       # both replicas on one node makes a single node failure total.
-      affinity:
-        podAntiAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 100
-              podAffinityTerm:
-                labelSelector:
-                  matchLabels:
-                    {{- include "federation-gateway.selectorLabels" . | nindent 20 }}
-                topologyKey: kubernetes.io/hostname
+      # Counts only this revision's Pods. Why: the same block in
+      # helm/threshold-exporter/templates/deployment.yaml.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "federation-gateway.selectorLabels" . | nindent 14 }}
+          matchLabelKeys:
+            - pod-template-hash
       {{- if ne .Values.preflight.mode "off" }}
       # ── Store-mount preflight (#1316) ────────────────────────────
       # Answers "did my revoked volume actually resolve?" BEFORE Envoy starts.

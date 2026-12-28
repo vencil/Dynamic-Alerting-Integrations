@@ -11,6 +11,13 @@ different files and nothing compared them: Vector's 9598 (self-telemetry) and
 had zero series and could never fire, while every lint called them REACHABLE.
 A blocked scrape looks exactly like a healthy one with nothing to report.
 
+Tenant exporters had the same hole: the `tenant-exporters` job takes whatever
+port the Service annotates, and the policy listed only mysqld's 9104, so a
+PostgreSQL exporter (9187) read `up=0` on a kind cluster with Calico (#4869).
+The port is the tenant's choice, so no list can be complete: the policy admits
+every TCP port of a pod in the cluster, and
+test_prometheus_egress_admits_any_tenant_exporter_port holds it there.
+
 WHAT IS CHECKED: render each chart that labels a Service for the platform job
 (with the values that turn those Services on), take each such Service's scrape
 port (a pod port, see below), and require it in a rule of
@@ -168,21 +175,29 @@ def _scrape_targets(templates: set[str] | None = None,
     return found
 
 
-def _any_namespace_egress_ports() -> set[int]:
-    """TCP ports `allow-prometheus-egress` admits to a peer in any namespace."""
+def _admits_any_namespace(port: int | None) -> bool:
+    """Whether `allow-prometheus-egress` admits TCP *port* of a pod in any
+    namespace; None asks for a rule that names no port, i.e. every port."""
     docs = [d for d in yaml.safe_load_all(_NETPOL.read_text(encoding="utf-8")) if d]
     policy = next(d for d in docs
                   if d.get("kind") == "NetworkPolicy" and d["metadata"]["name"] == _POLICY)
     assert policy["spec"]["podSelector"] == {"matchLabels": {"app": "prometheus"}}, (
         f"{_POLICY} no longer selects app=prometheus — re-check what it governs")
-    ports = set()
     for rule in policy["spec"].get("egress") or []:
         if not any(peer == {"namespaceSelector": {}} for peer in rule.get("to") or []):
             continue
-        for p in rule.get("ports") or []:
-            if p.get("protocol", "TCP") == "TCP":
-                ports.add(int(p["port"]))
-    return ports
+        # No `ports`, or an entry without `port`, means every port (NetworkPolicy API).
+        for p in rule.get("ports") or [{}]:
+            if p.get("protocol", "TCP") == "TCP" and p.get("port") in (None, port):
+                return True
+    return False
+
+
+def test_prometheus_egress_admits_any_tenant_exporter_port() -> None:
+    assert _admits_any_namespace(None), (
+        f"{_POLICY} (k8s/03-monitoring/network-policies.yaml) limits the TCP ports: the "
+        "`tenant-exporters` job scrapes the port a tenant's Service annotates, so an "
+        "exporter on an unlisted one reads up=0 wherever NetworkPolicy is enforced (#4869)")
 
 
 @_needs_helm
@@ -196,14 +211,13 @@ def test_rendered_targets_cover_the_literal_anchor() -> None:
 
 @_needs_helm
 def test_prometheus_egress_admits_every_platform_scrape_port() -> None:
-    allowed = _any_namespace_egress_ports()
     blocked = sorted((c, s, p, t) for c, s, p, t in _scrape_targets()
-                     if p not in allowed)
+                     if not _admits_any_namespace(p))
     assert not blocked, (
         f"{_POLICY} (k8s/03-monitoring/network-policies.yaml) does not admit, to any "
         f"namespace, these platform scrape targets (chart, service, port, pod port): "
         f"{blocked}. Prometheus gets zero series from them and every alert reading "
-        f"them can never fire (#1291). Admitted any-namespace TCP ports: {sorted(allowed)}")
+        f"them can never fire (#1291).")
 
 
 @_needs_helm
