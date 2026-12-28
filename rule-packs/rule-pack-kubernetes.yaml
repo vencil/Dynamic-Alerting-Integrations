@@ -1100,8 +1100,8 @@ groups:
   #     it; that is ThresholdExporterAbsent's, not one alert per cluster.
   # NOT seen here: an edge whose tenant exporters do not reach central either
   # (nothing tells central the cluster exists — its exporters' own liveness
-  # alerts fire), an edge that federates a stale or partial set, and a
-  # deployment where central evaluates the whole pack for some edges and the
+  # alerts fire), an edge whose set names wrong tenants
+  # (KubernetesTenantScopeStale below), and a deployment where central evaluates the whole pack for some edges and the
   # split for others (central's own set silences the guard for all of them).
   - name: kubernetes-tenant-scope-alerts
     rules:
@@ -1131,6 +1131,99 @@ groups:
           description: "Tenant exporters of cluster {{ $labels.da_cluster }} reach central, but that cluster sends no tenant:namespace_declared:info. Its Prometheus evaluates the Kubernetes pack's recordings against an empty tenant set, so CPU, memory, restart, node and replica alerts cannot fire for its tenants. Add the federation job that pulls threshold-exporter's tenant metadata series from central to that Prometheus (docs/integration/federation-integration.md, edge evaluation)."
           description_zh: "叢集 {{ $labels.da_cluster }} 的租戶 exporter 有送到中央，但該叢集沒有送 tenant:namespace_declared:info。它的 Prometheus 以空的租戶集合評估 Kubernetes pack 的錄製規則，該叢集租戶的 CPU、記憶體、重啟、節點與副本告警都不會響。請在那台 Prometheus 加上從中央拉 threshold-exporter 租戶 metadata 序列的 federation job（docs/integration/federation-integration.md 的邊緣評估一節）。"
           platform_runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/federation-integration.md"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+
+      # Central knows whose each namespace is; an edge's set says otherwise. The
+      # edge does not federate `da_tenant_namespace` (its set then goes by the
+      # tenant's name), or keeps a stale or partial copy that names a wrong
+      # tenant. `and on() group(…)`: a central exporter that does not serve
+      # `da_tenant_namespace` yet has nothing to compare with.
+      - alert: KubernetesTenantScopeStale
+        expr: |
+          group by(da_cluster) (
+            tenant:namespace_declared:info{da_cluster!=""}
+            unless on(tenant, namespace)
+            label_replace(da_tenant_namespace{tenant_namespace!=""}, "namespace", "$1", "tenant_namespace", "(.+)")
+          )
+          and on()
+          group(da_tenant_namespace)
+        for: 15m
+        labels:
+          severity: warning
+          maintenance: page
+          alert_source: tenant
+          tenant: ""  # platform-scoped, as KubernetesTenantScopeMissing
+        annotations:
+          platform_summary: "Cluster {{ $labels.da_cluster }} maps a namespace to another tenant than conf.d does — its Kubernetes alerts reach the wrong tenant, or nobody"
+          platform_summary_zh: "叢集 {{ $labels.da_cluster }} 的 namespace 對照與 conf.d 不同 — 它的 Kubernetes 告警會送錯租戶，或沒有人收到"
+          summary: "Cluster {{ $labels.da_cluster }} uses an outdated namespace-to-tenant mapping"
+          summary_zh: "叢集 {{ $labels.da_cluster }} 用的 namespace 對照不是最新的"
+          description: "tenant:namespace_declared:info of cluster {{ $labels.da_cluster }} has a (tenant, namespace) pair that threshold-exporter on central does not serve. Most often that Prometheus does not pull da_tenant_namespace from central, so it takes each tenant for the namespace of the same name. Add it to the federation job (docs/integration/federation-integration.md, step 4)."
+          description_zh: "叢集 {{ $labels.da_cluster }} 的 tenant:namespace_declared:info 有一組 (tenant, namespace) 是中央的 threshold-exporter 沒有送出的。最常見的原因是那台 Prometheus 沒有從中央拉 da_tenant_namespace，於是把每個租戶當成同名的 namespace。請把它加進 federation job（docs/integration/federation-integration.md 的步驟 4）。"
+          platform_runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/federation-integration.md"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+
+      # One conf.d cannot give a namespace to two tenants; two exporters that read
+      # different trees can. The set then keeps one of them (`topk`) and the
+      # other's alerts are silent. `for:` outlasts a rollout.
+      - alert: NamespaceTenantConflict
+        expr: |
+          count by(tenant_namespace) (
+            group by(tenant_namespace, tenant) (da_tenant_namespace{tenant_namespace!=""})
+          ) > 1
+        for: 15m
+        labels:
+          severity: warning
+          maintenance: page
+          alert_source: tenant
+          tenant: ""  # platform-scoped, as KubernetesTenantScopeMissing
+        annotations:
+          platform_summary: "Namespace {{ $labels.tenant_namespace }} is served as {{ $value }} tenants' — only one of them gets its Kubernetes alerts"
+          platform_summary_zh: "Namespace {{ $labels.tenant_namespace }} 同時屬於 {{ $value }} 個租戶 — 只有其中一個收得到它的 Kubernetes 告警"
+          summary: "Namespace {{ $labels.tenant_namespace }} belongs to more than one tenant"
+          summary_zh: "Namespace {{ $labels.tenant_namespace }} 屬於不只一個租戶"
+          description: "da_tenant_namespace names {{ $value }} tenants for namespace {{ $labels.tenant_namespace }}. A single conf.d cannot say that, so this Prometheus reads threshold-exporters that load different configurations. Compare their config source and version: da_tenant_namespace{tenant_namespace=\"{{ $labels.tenant_namespace }}\"} shows which instance says what."
+          description_zh: "da_tenant_namespace 說 namespace {{ $labels.tenant_namespace }} 屬於 {{ $value }} 個租戶。同一份 conf.d 寫不出這種結果，所以這台 Prometheus 讀到的 threshold-exporter 載入了不同的設定。請比對它們的設定來源與版本：查 da_tenant_namespace{tenant_namespace=\"{{ $labels.tenant_namespace }}\"} 看哪個 instance 說了什麼。"
+          platform_runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+
+      # The scrape writes `tenant` on a database's series; conf.d says whose its
+      # namespace is. When they disagree, the database alerts of one namespace go
+      # to one tenant and its Kubernetes alerts to another. A namespace conf.d
+      # gives to nobody is not judged: an exporter for a database outside the
+      # cluster may run in any namespace.
+      - alert: NamespaceTenantScrapeMismatch
+        expr: |
+          group by(da_cluster, namespace, scraped_tenant) (
+            label_replace(
+              up{job="tenant-exporters", tenant!=""}
+              and on(namespace)
+              label_replace(da_tenant_namespace{tenant_namespace!=""}, "namespace", "$1", "tenant_namespace", "(.+)")
+              unless on(tenant, namespace)
+              label_replace(da_tenant_namespace{tenant_namespace!=""}, "namespace", "$1", "tenant_namespace", "(.+)"),
+              "scraped_tenant", "$1", "tenant", "(.+)"
+            )
+          )
+        for: 15m
+        labels:
+          severity: warning
+          maintenance: page
+          alert_source: tenant
+          tenant: ""  # platform-scoped, as KubernetesTenantScopeMissing
+        annotations:
+          platform_summary: "{{ $labels.namespace }} is scraped as {{ $labels.scraped_tenant }}, conf.d names another tenant — its alerts are split between the two"
+          platform_summary_zh: "{{ $labels.namespace }} 被抓成租戶 {{ $labels.scraped_tenant }}，conf.d 寫的是別的租戶 — 它的告警會分送給這兩個租戶"
+          summary: "Namespace {{ $labels.namespace }}: the scrape and conf.d name different tenants"
+          summary_zh: "Namespace {{ $labels.namespace }}：抓取設定與 conf.d 說的租戶不同"
+          description: "The tenant-exporters job writes tenant={{ $labels.scraped_tenant }} on the exporters of namespace {{ $labels.namespace }}, and da_tenant_namespace names another tenant for it. Database alerts go to the first, CPU, memory, disk and Pod alerts to the second. Make the job's relabel_configs and namespace_tenants: in the conf.d root _defaults.yaml agree (docs/integration/byo-prometheus-integration.md, step 1)."
+          description_zh: "tenant-exporters job 在 namespace {{ $labels.namespace }} 的 exporter 上寫了 tenant={{ $labels.scraped_tenant }}，而 da_tenant_namespace 說它屬於別的租戶。資料庫告警會送給前者，CPU、記憶體、磁碟與 Pod 告警送給後者。請讓該 job 的 relabel_configs 與 conf.d 根目錄 _defaults.yaml 的 namespace_tenants: 一致（docs/integration/byo-prometheus-integration.md 的步驟 1）。"
+          platform_runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"

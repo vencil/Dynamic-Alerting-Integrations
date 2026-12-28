@@ -98,11 +98,11 @@ parent: architecture-and-design.md
 | JVM | `prometheus-rules-jvm` | 12 | 10 |
 | Nginx | `prometheus-rules-nginx` | 9 | 9 |
 | Blackbox | `prometheus-rules-blackbox` | 8 | 6 |
-| Kubernetes | `prometheus-rules-kubernetes` | 58 | 28 |
+| Kubernetes | `prometheus-rules-kubernetes` | 58 | 31 |
 | Exporter Liveness | `prometheus-rules-liveness` | 1 | 7 |
 | Operational | `prometheus-rules-operational` | 0 | 3 |
 | Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 68 |
-| **總計** | | **248** | **285** (= **533** rules) |
+| **總計** | | **248** | **288** (= **536** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 ## 中英文通知

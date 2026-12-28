@@ -301,7 +301,7 @@ packs:
         zh: 健康 Pod 少於 PodDisruptionBudget 的要求
         en: Fewer healthy pods than the PodDisruptionBudget asks for
         deferred: {zh: 與就緒副本不足同時發生，另發一條只是重複通知, en: happens together with fewer ready replicas; a second alert would only repeat it}
-    extra: [KubernetesTenantScopeMissing, VersionAwareThresholdInert, ContainerMetricsMissing, PodStateMetricsMissing, CustomRecipeDiskInert, ContainerMemoryLimitMissing]
+    extra: [KubernetesTenantScopeMissing, KubernetesTenantScopeStale, NamespaceTenantConflict, NamespaceTenantScrapeMismatch, VersionAwareThresholdInert, ContainerMetricsMissing, PodStateMetricsMissing, CustomRecipeDiskInert, ContainerMemoryLimitMissing]
 
   blackbox:
     modes:

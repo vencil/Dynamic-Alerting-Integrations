@@ -217,3 +217,137 @@ tests:
         exp_samples:
           - labels: 'tenant:pod_state_metrics:count{tenant="db-a"}'
             value: 1
+
+  # ── I) shop runs in shop-prod. east federates that, west took shop for the
+  # namespace named like it; a cluster without some of the tenants is fine ──
+  - interval: 1m
+    input_series:
+      - series: 'da_tenant_namespace{instance="1", namespace="monitoring", tenant="shop", tenant_namespace="shop-prod"}'
+        values: '1x30'
+      - series: 'da_tenant_namespace{instance="1", namespace="monitoring", tenant="pay", tenant_namespace="pay"}'
+        values: '1x30'
+      - series: 'tenant:namespace_declared:info{tenant="shop", namespace="shop-prod", da_cluster="east"}'
+        values: '1x30'
+      - series: 'tenant:namespace_declared:info{tenant="shop", namespace="shop", da_cluster="west"}'
+        values: '1x30'
+      - series: 'tenant:namespace_declared:info{tenant="pay", namespace="pay", da_cluster="west"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: KubernetesTenantScopeStale
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: KubernetesTenantScopeStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              maintenance: page
+              alert_source: tenant
+              da_cluster: west
+            exp_annotations:
+              platform_summary: "Cluster west maps a namespace to another tenant than conf.d does — its Kubernetes alerts reach the wrong tenant, or nobody"
+              platform_summary_zh: "叢集 west 的 namespace 對照與 conf.d 不同 — 它的 Kubernetes 告警會送錯租戶，或沒有人收到"
+              summary: "Cluster west uses an outdated namespace-to-tenant mapping"
+              summary_zh: "叢集 west 用的 namespace 對照不是最新的"
+              description: "tenant:namespace_declared:info of cluster west has a (tenant, namespace) pair that threshold-exporter on central does not serve. Most often that Prometheus does not pull da_tenant_namespace from central, so it takes each tenant for the namespace of the same name. Add it to the federation job (docs/integration/federation-integration.md, step 4)."
+              description_zh: "叢集 west 的 tenant:namespace_declared:info 有一組 (tenant, namespace) 是中央的 threshold-exporter 沒有送出的。最常見的原因是那台 Prometheus 沒有從中央拉 da_tenant_namespace，於是把每個租戶當成同名的 namespace。請把它加進 federation job（docs/integration/federation-integration.md 的步驟 4）。"
+              platform_runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/federation-integration.md"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+
+  # ── J) central's threshold-exporter does not serve da_tenant_namespace yet:
+  # nothing to compare an edge with ──
+  - interval: 1m
+    input_series:
+      - series: 'tenant_metadata_info{tenant="shop"}'
+        values: '1x30'
+      - series: 'tenant:namespace_declared:info{tenant="shop", namespace="shop", da_cluster="west"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: KubernetesTenantScopeStale
+        exp_alerts: []
+
+  # ── K) two exporters disagree on `web`; two replicas that agree on `pay` do not ──
+  - interval: 1m
+    input_series:
+      - series: 'da_tenant_namespace{instance="1", namespace="monitoring", tenant="web", tenant_namespace="web"}'
+        values: '1x30'
+      - series: 'da_tenant_namespace{instance="2", namespace="monitoring", tenant="crm", tenant_namespace="web"}'
+        values: '1x30'
+      - series: 'da_tenant_namespace{instance="1", namespace="monitoring", tenant="pay", tenant_namespace="pay"}'
+        values: '1x30'
+      - series: 'da_tenant_namespace{instance="2", namespace="monitoring", tenant="pay", tenant_namespace="pay"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: NamespaceTenantConflict
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: NamespaceTenantConflict
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              maintenance: page
+              alert_source: tenant
+              tenant_namespace: web
+            exp_annotations:
+              platform_summary: "Namespace web is served as 2 tenants' — only one of them gets its Kubernetes alerts"
+              platform_summary_zh: "Namespace web 同時屬於 2 個租戶 — 只有其中一個收得到它的 Kubernetes 告警"
+              summary: "Namespace web belongs to more than one tenant"
+              summary_zh: "Namespace web 屬於不只一個租戶"
+              description: "da_tenant_namespace names 2 tenants for namespace web. A single conf.d cannot say that, so this Prometheus reads threshold-exporters that load different configurations. Compare their config source and version: da_tenant_namespace{tenant_namespace=\"web\"} shows which instance says what."
+              description_zh: "da_tenant_namespace 說 namespace web 屬於 2 個租戶。同一份 conf.d 寫不出這種結果，所以這台 Prometheus 讀到的 threshold-exporter 載入了不同的設定。請比對它們的設定來源與版本：查 da_tenant_namespace{tenant_namespace=\"web\"} 看哪個 instance 說了什麼。"
+              platform_runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+
+  # ── L) conf.d gives shop-prod to shop; the scrape copied the namespace's name
+  # into `tenant`. Agreeing exporters, and one in a namespace of no tenant
+  # (an external database's), are not judged ──
+  - interval: 1m
+    input_series:
+      - series: 'da_tenant_namespace{instance="1", namespace="monitoring", tenant="shop", tenant_namespace="shop-prod"}'
+        values: '1x30'
+      - series: 'da_tenant_namespace{instance="1", namespace="monitoring", tenant="shop", tenant_namespace="shop-read"}'
+        values: '1x30'
+      - series: 'da_tenant_namespace{instance="1", namespace="monitoring", tenant="pay", tenant_namespace="pay"}'
+        values: '1x30'
+      - series: 'da_tenant_namespace{instance="2", namespace="monitoring", tenant="pay", tenant_namespace="pay"}'
+        values: '1x30'
+      - series: 'up{job="tenant-exporters", tenant="shop-prod", namespace="shop-prod", instance="10.0.0.1:9104"}'
+        values: '1x30'
+      - series: 'up{job="tenant-exporters", tenant="shop-prod", namespace="shop-prod", instance="10.0.0.2:9104"}'
+        values: '1x30'
+      - series: 'up{job="tenant-exporters", tenant="shop", namespace="shop-read", instance="10.0.0.3:9104"}'
+        values: '1x30'
+      - series: 'up{job="tenant-exporters", tenant="pay", namespace="pay", instance="10.0.0.4:9104"}'
+        values: '1x30'
+      - series: 'up{job="tenant-exporters", tenant="pay", namespace="monitoring", instance="10.0.0.5:9104"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: NamespaceTenantScrapeMismatch
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: NamespaceTenantScrapeMismatch
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              maintenance: page
+              alert_source: tenant
+              namespace: shop-prod
+              scraped_tenant: shop-prod
+            exp_annotations:
+              platform_summary: "shop-prod is scraped as shop-prod, conf.d names another tenant — its alerts are split between the two"
+              platform_summary_zh: "shop-prod 被抓成租戶 shop-prod，conf.d 寫的是別的租戶 — 它的告警會分送給這兩個租戶"
+              summary: "Namespace shop-prod: the scrape and conf.d name different tenants"
+              summary_zh: "Namespace shop-prod：抓取設定與 conf.d 說的租戶不同"
+              description: "The tenant-exporters job writes tenant=shop-prod on the exporters of namespace shop-prod, and da_tenant_namespace names another tenant for it. Database alerts go to the first, CPU, memory, disk and Pod alerts to the second. Make the job's relabel_configs and namespace_tenants: in the conf.d root _defaults.yaml agree (docs/integration/byo-prometheus-integration.md, step 1)."
+              description_zh: "tenant-exporters job 在 namespace shop-prod 的 exporter 上寫了 tenant=shop-prod，而 da_tenant_namespace 說它屬於別的租戶。資料庫告警會送給前者，CPU、記憶體、磁碟與 Pod 告警送給後者。請讓該 job 的 relabel_configs 與 conf.d 根目錄 _defaults.yaml 的 namespace_tenants: 一致（docs/integration/byo-prometheus-integration.md 的步驟 1）。"
+              platform_runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md"
+              runbook_url: ""
+              owner: ""
+              tier: ""

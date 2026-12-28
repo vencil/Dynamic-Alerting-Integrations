@@ -281,6 +281,7 @@ At the switch, firing alerts resolve and wait out their `for:` again before firi
 | `edge_rules_loaded` fails | The rule files are not loaded. Check first that the extension matches `rule_files` |
 | Every tenant gets `PodStateMetricsMissing` | Central has the whole Kubernetes pack; see step 4 |
 | `KubernetesTenantScopeMissing` fires | That cluster does not pull the tenant list from central, or did not load the `edge-rules/` file; see step 4 |
+| `KubernetesTenantScopeStale` fires | That cluster's namespace mapping differs from the conf.d, mostly because it does not pull `da_tenant_namespace` from central; see step 4 |
 | The same alert fires twice | Central and an edge compute the same pack |
 | Every check passes but no alert arrives | The tenant is silenced or in maintenance, or its route is wrong: `da-tools diagnose <tenant>` |
 | The central Prometheus' memory keeps growing | Series grow with the number of clusters. Watch `prometheus_tsdb_head_series`, and check that only series with `tenant` are sent |
