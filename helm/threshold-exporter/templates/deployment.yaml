@@ -26,15 +26,19 @@ spec:
         {{- /* ADR-207: no checksum/config. The ConfigMaps' names carry their */}}
         {{- /* content hash, so a new list changes this pod template by itself. */}}
     spec:
-      affinity:
-        podAntiAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-          - weight: 100
-            podAffinityTerm:
-              labelSelector:
-                matchLabels:
-                  app: threshold-exporter
-              topologyKey: kubernetes.io/hostname
+      # Spread over nodes, counting only this revision's Pods (matchLabelKeys).
+      # A podAntiAffinity on `app` also counts the outgoing ones: once both Pods
+      # share a node (after a node outage), every later rolling update moves
+      # them together to the next node and they never separate (#4869).
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app: threshold-exporter
+        matchLabelKeys:
+        - pod-template-hash
       securityContext:
         runAsNonRoot: true
         runAsUser: 65534

@@ -1,7 +1,7 @@
 ---
 section: Fixed
 topic: platform
-issues: [1291]
+issues: [1291, 4869]
 created: 2026-10-31T16:49:47+00:00
 ---
-- **Prometheus 的 egress NetworkPolicy 放行 Vector 的 9598 與 9599（[#1291](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1291)）**：`allow-prometheus-egress` 原本沒列這兩個埠，Prometheus 抓不到 Vector 的自身指標與 9599 上的租戶投影指標，四條 Vector 平台告警結構上永遠不會觸發。現在任何 namespace 的 Vector 都放行。新增契約測試：平台 chart 標給 Prometheus 抓的每個埠都必須在 egress 放行清單裡，漏一個就紅。`VectorBufferEventsDropped` 補上 promtool 觸發測試。Vector chart 的 `metrics.enabled` 預設仍是 false，前兩條告警要開了它才有資料；另外 scrape 目前每次只抓到一個 Vector pod，由 [#3483](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3483) 追蹤。
+- **Prometheus 的 egress NetworkPolicy 放行叢集內任何 Pod 的 TCP 埠（[#1291](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1291)、[#4869](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4869)）**：`k8s/03-monitoring/network-policies.yaml` 的 `allow-prometheus-egress` 原本逐一列埠，租戶的 exporter 只列了 MySQL 的 9104，Vector 的 9598、9599 也沒列。叢集的網路外掛會執行 NetworkPolicy 時（例如 Calico），PostgreSQL、Redis 等其他 exporter 都抓不到，相關告警不會響。抓取埠由 Service 的 `prometheus.io/port` 決定，列不完，所以改成不限埠；叢集外的位址照舊擋住。裝過這份檔案的，重新套用一次即可。

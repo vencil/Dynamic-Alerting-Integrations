@@ -149,7 +149,7 @@ config-reloader sidecar 有兩個：Prometheus 的守 `/etc/prometheus/rules`，
 |---|---|---|
 | 兩個 Pod | `kubectl get pods -n monitoring -l app=threshold-exporter` | 2/2 Ready |
 | PDB | `kubectl get pdb -n monitoring` | `minAvailable: 1` |
-| 分散節點 | `kubectl get deploy ... -o jsonpath='{.spec.template.spec.affinity}'` | 含 `podAntiAffinity` |
+| 分散節點 | `kubectl get deploy ... -o jsonpath='{.spec.template.spec.topologySpreadConstraints}'` | `matchLabelKeys` 含 `pod-template-hash` |
 | 滾動更新 | `kubectl get deploy ... -o jsonpath='{.spec.strategy}'` | `maxUnavailable: 0` |
 
 「刪掉一個 Pod，告警不中斷」沒有自動化測試，要手動驗。
