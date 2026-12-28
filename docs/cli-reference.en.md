@@ -621,120 +621,129 @@ da-tools init --ci both --tenants db-a --dry-run
 
 #### lint
 
-Check tenant-authored Prometheus rule files against the platform governance policy (deny-list).
-
-Each scan target (a positional) is judged once ([#3901](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3901)): one that is not there, is an empty string (never the current directory), is a dangling symlink (whatever `--exclude` says), cannot be reached, or holds an entry that cannot be chosen (a dangling symlink, a directory that cannot be listed) is exit `2`, one line naming the path, the same with and without `--ci`. ⚠️ **Behaviour change**: a selected file that cannot be read or is gone after that judgement used to be one ERROR for that file (exit 0 without `--ci`); it is now exit `2`, naming the file. Content that is not UTF-8 or not valid YAML is still that file's ERROR.
-
-**Purpose**: CI/CD lint check; the guard rail for Tier 3 custom rules before they reach the platform (see [Custom Rule Governance](custom-rule-governance.en.md) §4).
-
-**Syntax**
+Checks that tenants' own Prometheus rule files follow the platform policy. Run it in CI to stop non-compliant rules before they ship. For what the policy says and why, see [Custom Rule Governance](custom-rule-governance.en.md#41-deny-list-rules).
 
 ```bash
 da-tools lint <path...> [options]
 da-tools lint --rule-pack-dir <DIR> [options]
 ```
 
-**Required Parameters**
+<!-- DATOOLS_ARGS_START -->
+
+**Arguments**
 
 | Parameter | Description |
-|-----------|-------------|
-| `<path...>` | One or more file or directory paths. The rule files under them are tenants': in `<dir>/<tenant>/`, the directory naming the tenant (a file given: its directory's name); see "Checks Performed" below |
+|------|------|
+| `[<PATH>...]` | Rule files or directories, one or more. In a directory, files go in &lt;directory&gt;/&lt;tenant&gt;/ |
 
 **Options**
 
 | Option | Description | Default |
-|--------|-------------|---------|
-| `--policy <FILE>` | Policy file (`custom-rule-policy.yaml`). Only the built-in policy's keys are taken (`denied_functions`, `preserved_labels`, `required_labels`, `isolated_label`, `max_range_duration`, `max_evaluation_interval`, `file_overrides`); any other key exits `2`, and a deployment policy key (`allowed_domains` …) is pointed to `--policy` of `generate-routes` / `validate-config` (⚠️ Breaking, [#3797](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3797)). A malformed `file_overrides` entry exits `2` whether or not a file matches it (⚠️ Breaking, [#3977](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3977)); so does a top-level value of the wrong shape — a string where a list is, a duration Prometheus does not read (⚠️ Breaking, [#4061](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4061); the shape is in custom-rule-governance §4.1) | built-in policy |
-| `--ci` | Exit 1 when there is any ERROR-level violation; exit 2 when no file is selected (see below) | false |
-| `--migrated` | The scan paths hold `migrate`'s output (`.migration/migrated/`): its alerts may write `da_migrated="true"`. Without it, a rule that writes `da_migrated` is an `ERROR` ([#4355](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4355)). Not with `--rule-pack-dir` | false |
-| `--rule-pack-dir <DIR>` | Take the rule packs of a rule-packs directory as declared (`_lib_consumer_read.rule_pack_files`: the top-level `rule-pack-*.yaml` / `*.yml`; the `threshold-registry.yaml` and `pack-catalog.yaml` beside them are declared too; any other top-level YAML, suffix in any case, and a dangling symlink are named, exit 2). It is the one declaration of what in a rule-packs directory is a rule pack: `validate-config --rule-packs`, CI and the repo lints all go through it, with no hand-written `--exclude`. The declared platform packs (`_lib_consumer_read.PLATFORM_PACKS`, i.e. `rule-pack-platform.yaml`) are not linted: this policy governs tenant packs, and a platform alert has no tenant by design ([#1595](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1595)). A selected pack that cannot be read (removed after the judgement, its mode) ⇒ exit 2, one line naming the flag and the file (⚠️ **behaviour change**: it used to be one ERROR, rc 0 without `--ci`; a file given as a positional path is still one ERROR, [#3724](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3724)). Instead of `<path...>`; not with `--exclude` | — |
-| `--exclude <GLOB>` | Leave out the files it matches (repeatable; an excluded file is not read). A pattern without `/` is matched against the file name, at any depth (`Chart.yaml`, `*-values.yaml`); a pattern with a `/` against the path relative to the directory given (`recipes/*`; for a file given as such, the path as given). Matched with Python's `fnmatch.fnmatchcase`: case-sensitive, and `*` also matches `/`. The same meaning in `lint`, `silencer-drift-check` and `onboard` (one function, `_lib_consumer_read.files_to_read`) | — |
+|------|------|--------|
+| `--rule-pack-dir <DIR>` | Check the Rule Packs in a rule-packs directory instead. Not with paths or `--exclude` | — |
+| `--policy <FILE>` | Your own policy file; each key replaces the built-in one | the built-in policy |
+| `--ci` | Exit 1 on an ERROR and 2 when no file is selected. Without it both exit 0 | — |
+| `--exclude <GLOB>` | Skip matching files; repeatable. Without a / it matches file names, with a / the path relative to the directory given | — |
+| `--migrated` | The files are output of migrate, whose alerts may carry `da_migrated`. Not with `--rule-pack-dir` | — |
 
-WARNs are never escalated to ERRORs, and JSON output is not implemented yet; in CI use `--ci`, the output is one `ERROR:` / `WARN:` line per finding.
+<!-- DATOOLS_ARGS_END -->
 
-**Which files are read, and which rule files they hold** ([#3426](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3426)): which files are read is decided by path — a file given is read as given (whatever its suffix), a directory given is walked recursively for `*.yaml` / `*.yml`, less the files `--exclude` matches. Every file chosen must read as a rule file or a Kubernetes manifest; nothing is judged "not a rule file, never mind" by its content: a plain rule file (a mapping with `groups`), the data values a ConfigMap (one in a `kind: List` included) declares as rule files, and a PrometheusRule's `spec` are all linted; a manifest kubectl reads that holds neither kind (a Deployment, say) holds no rule file. A file that is neither a manifest nor a rule file (a recipe, the registry, a `Chart.yaml`, a rule pack with `groups` misspelt, a manifest with no `kind`), a ConfigMap or PrometheusRule the API server would refuse (a `data` that is not a mapping, a `rules.yml:` one indent short under `data:` and so a top-level key, a PrometheusRule with a top-level `groups`), and a rule file the rule loader refuses are each a named `ERROR`; the first kind's message adds "if it is no rule file, leave it out with --exclude". A directory is walked with the suffix compared in any case (`.YAML`, `.Yml` count); a chosen entry that cannot be read (a dangling symlink, a non-regular file, a directory that cannot be listed; a dangling symlink given as a target or matched by a glob too) is named, exit 2, never skipped; no file or directory below the directory given whose name starts with `.` (judged on the path relative to that directory) is read, the rule the exporter reads conf.d by; the directory given and a file given as such are not judged by it (`.github/x.yaml` is read). So a Kubernetes ConfigMap mount (`..2024_01_01/r.yaml`, `..data -> ..2024_01_01`, `r.yaml -> ..data/r.yaml`) is read once and reported as `r.yaml`; a YAML file on a hidden path that no other path reads (a `.hidden/x.yaml`) is named and refused — give it as a target to read it, or leave it out with `--exclude`; two non-hidden symlinks to one file are each read. A symlink to a directory inside a walked directory is never followed (no loop, no walk out of the tree): one whose target is inside the tree with no hidden segment on its relative path (`current -> team-b`, a `loop -> .`) has its content read by the real path and is not named; one with a hidden name (`..data`) whose target is inside the tree is not named either, the files below it held to the hidden-path rule above; any other — a target outside the tree, one that does not resolve, or a non-hidden link whose target passes a hidden segment (a ConfigMap `items[].path` with a sub-directory, `team-a -> ..data/team-a`) — is named, asking for its target to be given instead, unless `--exclude` leaves it out; an `--exclude` that leaves none of the files found is exit 2 too, its message saying the exclusions removed them all; a file with no Kubernetes object and no `groups` (empty, comments only, `---` only, a List with no items) is refused as kubectl refuses it (`no objects passed to apply`). ⚠️ Breaking: YAML files on a hidden path below a directory given are no longer read, and one no other path reads is named and refused ([#3460](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3460)); a directory that also holds YAML that is no rule file needs `--exclude` (e.g. `da-tools lint my-rules/ --exclude 'templates/*'`); this repo's `rule-packs/` is linted with `--rule-pack-dir rule-packs/`. ⚠️ Known exception: a ConfigMap data value that neither reading reads (Kubernetes' YAML reading nor Prometheus' rule loader) is taken for a file that is no rule file (an Alertmanager markdown template, say), and is neither read nor reported; so a rule value broken so badly that neither reads it (a tab in its indentation, say) is not linted and not reported when it sits in a ConfigMap (a whole file that is a rule file is not judged this way: it is named).
+Rule files go in `<directory>/<tenant>/`; the directory name is the tenant that owns the rules. Three kinds of file are accepted: Prometheus rule files, ConfigMaps that hold rules, and PrometheusRules.
 
-**Checks Performed** (the built-in policy's values: [custom-rule-governance §4.1](custom-rule-governance.en.md#41-deny-list-rules); override with `--policy`)
+**What it checks**
 
-- Denied functions (`denied_functions`; each name must be a function or aggregation Prometheus knows and has enabled, #4099)
-- Results keep `tenant` (`preserved_labels`): whether each alert's result keeps tenant is judged on Prometheus' parse tree; `without(tenant)`, `sum by (a)`, an ungrouped `sum(…)` and other spellings that drop it are an `ERROR` ([#4098](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4098); the rules in [custom-rule-governance §4.1](custom-rule-governance.en.md#41-deny-list-rules))
-- Required labels (`required_labels`)
-- Tenant isolation (`isolated_label`): a rule file given as a path is the tenant's of its `<dir>/<tenant>/`; every selector matches `tenant="<tenant>"` by equality, tenant in `labels:` is only that tenant, and nothing writes tenant from elsewhere; `tenant="<tenant>"` on a metric whose series carry no tenant (kube-state-metrics' and the like) is an `ERROR` too, write `namespace="<tenant>", tenant=""` ([#4275](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4275)); `--rule-pack-dir`'s platform packs are not judged (⚠️ Breaking, [#4136](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4136); the rules in [custom-rule-governance §4.1](custom-rule-governance.en.md#41-deny-list-rules))
-- Range vector cap (`max_range_duration`); rule-group `interval` cap (`max_evaluation_interval`)
-- Every alert of a tenant's rule file carries an `owner` and an `expiry` annotation, the expiry a `YYYY-MM-DD` date; missing, empty or written as a label is an `ERROR`, and the expiry is not compared with today (⚠️ Breaking: it used to be a WARN for a missing label, [#4275](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4275))
-- No `da_migrated` label: every platform route (but the migrated shadow route) excludes it, and so does the source of every inhibit rule the generator writes or the repo's own base ships, so a rule writing it leaves the platform's routing; only `migrate`'s migrated alerts write it, as `"true"` (`--migrated`). Any other value, a recording rule writing it, or no `--migrated` is an `ERROR`; an expression writing it (`label_replace` / `label_join`, `count_values`, `group_left` / `group_right` with it) is an `ERROR` with or without `--migrated` (⚠️ Breaking, [#4355](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4355))
+| Item | Requirement |
+|------|-------------|
+| Tenant isolation | Every selector says `tenant="<tenant>"`. For a metric without a `tenant` label (kube-state-metrics, for example), write `namespace="<tenant>", tenant=""` |
+| Keeping `tenant` | The alert's result still carries `tenant`; `sum()`, `without(tenant)` and the like must not drop it |
+| Required fields | The labels the policy asks for, and the `owner` and `expiry` annotations. `expiry` is written `YYYY-MM-DD` |
+| Query cost | No function the policy forbids; the time range of a query and the interval of a rule group stay under their limits |
+| `da_migrated` | Do not write this label yourself. It is reserved for alerts produced by `migrate` |
+
+`--rule-pack-dir` checks the platform's Rule Packs, which belong to no tenant, so tenant isolation, `owner` and `expiry` are not checked there.
+
+**Which files are read**
+
+- For a directory, every `*.yaml` and `*.yml` under it. Files and directories whose name starts with `.` are not read, and symlinks to directories are not followed.
+- A YAML file in the directory that holds no rules (`Chart.yaml`, a Helm template) is an `ERROR`; leave it out with `--exclude`.
+- Rules in a ConfigMap that are not even valid YAML (indented with tabs, for example) are taken for plain text and skipped without an error.
 
 **Examples**
 
 ```bash
-da-tools lint rule-packs/custom/          # rule-packs/custom/db-a/*.yaml are db-a's rules
-# In CI always pass --ci: without it, even ERROR-level violations exit 0
-da-tools lint --rule-pack-dir ./rule-packs --ci
+# In CI, always pass --ci
+da-tools lint rule-packs/custom/ --ci
+
+# The directory also holds Helm templates
+da-tools lint my-rules/ --exclude 'templates/*' --ci
 ```
 
-**Exit Codes**
+**Exit codes**
 
-| Code | Description |
-|------|-------------|
-| `0` | No ERROR-level violations. ⚠️ **Without `--ci`, ERROR-level violations still exit `0`**; WARN level never affects the exit code |
-| `1` | ERROR-level violations found, in `--ci` mode (an unreadable rule file or one with broken YAML is recorded as an ERROR too) |
-| `2` | Caller error: `--policy` was supplied but is unusable (not a file / unreadable / not UTF-8 / not valid YAML / top level not a mapping; one line naming the flag and the path). ⚠️ **Behaviour change** ([#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)): a top level of `[]`, `0`, `""` or `false` used to read as "no override", linting against the built-in policy at rc 0; an empty file (or only `~`, or comments) is still no override; a scan target does not exist (the message names it, #1618); with `--ci`, no file selected (no `*.yaml` / `*.yml` in the directories, only platform packs under `--rule-pack-dir`, …; ⚠️ **behaviour change**: it printed `No YAML files found` at rc 0, [#3462](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3462); without `--ci` it is still 0). ⛔ Do not go green by dropping `--policy` or the path — that silently lints against the built-in policy, or treats an unscanned target as clean |
+| Code | Meaning |
+|------|---------|
+| `0` | No `ERROR`. ⚠️ Without `--ci`, also `0` when there are `ERROR`s |
+| `1` | `--ci` was given and there is an `ERROR` |
+| `2` | Nothing was checked: bad arguments, an unusable path or policy file, or `--ci` with no file selected |
+
+⚠️ The v2.9.0 image has no `--exclude`, `--rule-pack-dir` or `--migrated`, and does not check tenant isolation. <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### analyze-gaps
 
-Compare custom rules with Rule Pack, find duplicates/gaps.
-
-When the conf.d holds a path da-guard validation names, this tool refuses with `2` before it reads or writes anything, each path named (the [shared refusal](#confd-refusal), [#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)).
-
-**Purpose**: Evaluate Rule Pack coverage; decide if custom rule can be deleted.
-
-**Syntax**
+Lists each `custom_` metric of the tenants and the platform alerts that read the same original metric. Use it to decide whether a custom threshold can move to a platform alert.
 
 ```bash
-da-tools analyze-gaps (--tenant-config <FILE> | --config-dir <DIR>) [options]
+da-tools analyze-gaps (--config-dir <DIR> | --tenant-config <FILE>) [options]
 ```
 
-**Required Parameters**
-
-| Parameter | Description |
-|-----------|-------------|
-| `--tenant-config <PATH>` | Single tenant config file (use `--config-dir <DIR>` for a whole directory). `--config` abbreviates no flag; it is an unrecognised argument (exit `2`, [#4056](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4056)) |
-| `--config-dir <DIR>` | Whole tenant config directory (either this or `--tenant-config`); reads the thresholds the exporter actually serves, see below |
+<!-- DATOOLS_ARGS_START -->
 
 **Options**
 
 | Option | Description | Default |
-|--------|-------------|---------|
-| `-o, --output <FILE>` | Also write the JSON report to a file. `-`, an empty value and the file this run's stdout already writes (e.g. `/dev/stdout`) are exit 2 (stdout already carries the report; for a file named `-`, pass `./-`); mode `0600`, set only on a regular file the caller owns ([#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)) | (none) |
-| `--json` | Print only JSON on stdout | false |
-| `--at <RFC3339>` | `--config-dir`: the instant an `expires:` is judged at; everything else is read over the whole UTC day. da-guard judges the value; one it refuses is exit 2, as is `--at` with `--tenant-config` or an empty value | now |
+|------|------|--------|
+| `--config-dir <DIR>` | The conf.d root. Either this or `--tenant-config` | — |
+| `--tenant-config <FILE>` | One tenant file. Reads only what the file says, without inheritance | — |
+| `-o, --output <FILE>` | Also write the JSON report to this file | — |
+| `--json` | Print only JSON on stdout | — |
+| `--at <RFC3339>` | Judge whether an expires has passed at this time, RFC 3339. Only with `--config-dir` | `now` |
 
-`--config-dir` reads the thresholds, and their values, that the exporter's `/metrics` actually serves for each tenant over the whole UTC day (through `da-guard served-values --schedules-only`, #2115, [#4027](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4027)), not at the instant it runs: the same tree gives the same result at any hour (only `expires:` follows `--at`). Which keys are listed is da-guard's answer: a key served in some part of the day, or time-boxed by `expires:` (served once it expires, perhaps); a scheduled key's day is listed segment by segment in `--json`'s `served` and marked `[scheduled: …]` in the text report; a key time-boxed by `expires:` also carries `expires` and `expired` (whether it has expired at `--at`); while it has not, the text report marks it `[until …]`, the answer holding until then. When `/metrics` cannot be gathered in part of the day (two rows giving one series, for instance), what is served then is not known: exit 2, an `ERROR` line naming the window, nothing judged. An inherited `custom_` threshold is listed; a key switched off with `disable` all day, or one with no default that is never served, is not. A file with no `tenants:` is not a tenant; stderr prints one `WARN` per such file; a file or sub-directory the exporter cannot read (no permission, a dangling symlink, a sub-directory it cannot list) ends the run with exit 2, the `ERROR` line naming the file (or directory) and the reason (`stat_error` / `read_error` / `walk_error` / `special_file`), except a symlink to a directory (the exporter never follows one; it is only skipped and does not change the exit code); whatever da-guard prints on stderr is passed on to stderr line by line, each line behind the prefix `da-guard|` (two leading spaces, one trailing); when the run ends because a file fails to parse or cannot be read, the `exit 3` in the da-guard lines below the `ERROR` line is da-guard's own exit code, this tool exits 2. Needs da-guard (shipped in the image; when running from the repo, via `$DA_GUARD_BINARY` or `$PATH`).
+<!-- DATOOLS_ARGS_END -->
 
-`--tenant-config` reads what the one file says, inheriting nothing from `defaults:` or any other file; with `tenants:` it lists each tenant under it, without one the file name (extension dropped) is the tenant id; a top level that is a list or a scalar exits 2 naming the flag and the path (an empty file is still a tenant with no keys, [#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)). It reads the way the exporter's yaml.v3 does (through `da-guard parse-tree`'s single-file mode, #2906): an unquoted `yes` is the string `"yes"`, a date is its source text in the `--json` `written`, and a tenant id `010` is `"010"`; a key written twice in one mapping (`123` and `"123"` are one key) or a file with more than one document exits 2 naming the file. It needs da-guard too.
+**Two ways to read**
 
-Each `custom_` metric, with its prefix, any dimension selector (`{queue="tasks"}`) and the critical tier's `_critical` suffix taken off (`tier` in `--json` is `critical` or `warning`), is compared with the platform rule packs themselves (read through `da-read`; run in the repo, `$DA_READ_BINARY` or `$PATH`): which platform alerts read that metric and which threshold keys each compares against, with each key's unit and platform default from the threshold registry; the pack whose `metric_prefixes` the name falls under is the pack it belongs to. Names are not fuzzy-matched. When the rule packs cannot be read, or a pack the threshold registry declares is missing, the exit code is 2: "could not read" or "read only some" is never taken for "no alert reads it". ⚠️ **Behaviour change** ([#4519](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4519)): `metric-dictionary.yaml` and `--metric-dictionary` are removed, and the JSON fields changed (below).
+| Parameter | Description |
+|------|----------|
+| `--config-dir` | The thresholds the exporter actually serves over a whole day, inherited ones included. Keys that are never served are not listed, such as one that is `disable` all day or one the platform does not declare |
+| `--tenant-config` | What this one file says, without inheritance |
 
-**Output**
+**Reading the result**
 
-A text report: first the counts of three kinds (read by a platform alert, under a pack's `metric_prefixes` with no platform alert reading it, in no pack; falling under a prefix matches the name only and does not mean the pack scrapes that metric), then one entry each, e.g. `read by MariaDBHighConnections — mysql_connection_usage_percent (% of max_connections; platform default 80)`; a key without a platform default reads `no platform default: off until the tenant sets it`. A `custom_` value is in the raw metric's unit while a platform key may measure the same thing another way (a count vs a percentage), so the report ends by saying to compare before moving. With no `custom_` metrics in the tenant config it prints only `No custom_ metrics found in tenant configs.`. With `--json` it is an array with one entry per `custom_` metric, carrying `tenant`, `custom_metric`, `original_metric`, `tier`, `pack` (`null` in no pack), `coverage` (`read` / `pack-only` / `none`), `platform_alerts` (`[{alert, keys: [{key, unit, default}]}]`, a `null` `default` meaning no platform default); the value is named by its source: `served` from `--config-dir` (the day as a list of segments, each `{from, to, value, severity}`, one with no row `value: null` with da-guard's `reason` when it gives one, such as `disabled` or `value_unparsed`; `expires` and `expired` beside it for a time-boxed key), `written` from `--tenant-config` (as the file writes it). ⚠️ The former `current_value` is gone ([#4027](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4027)).
+| `coverage` | Meaning | What to do next |
+|------------|------|------------|
+| `read` | Platform alerts read this metric; the report lists the alerts, the platform's keys, their units and defaults | Compare units and values, and move to the platform's key if it fits |
+| `pack-only` | The name has a Rule Pack's prefix, but no platform alert reads it | Keep the custom rule |
+| `none` | In no Rule Pack | Keep the custom rule |
+
+⚠️ Check the unit before you copy a number: a custom value may be a count where the platform's key is a percentage.
 
 **Examples**
 
 ```bash
-da-tools analyze-gaps --tenant-config ./conf.d/db-a.yaml
+da-tools analyze-gaps --config-dir conf.d/
+da-tools analyze-gaps --tenant-config conf.d/db-a.yaml --json
 ```
 
-**Exit Codes**
+**Exit codes**
 
-| Code | Description |
-|------|-------------|
-| `0` | Success |
-| `2` | Caller error: bad arguments; a `--config-dir` / `--tenant-config` path that does not exist (the message names the flag); the output path given to `-o/--output` cannot be written (#1641); an input file cannot be read (content not UTF-8 or not valid YAML; for `--tenant-config`, also a duplicate key or more than one document; the message names the file, #1654, #2906); a top level of the wrong type, one line naming the flag and the path (`--tenant-config` a list or a scalar — an empty file is still a tenant with no keys). ⚠️ **Behaviour change** ([#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)): it used to end at rc 0, as a tenant with no keys; the platform rule packs cannot be read (`da-read` not found, a rule pack refused, a pack the registry declares missing, #4519); under `--config-dir`, a file the exporter fails to parse and skips whole, or a file or sub-directory it cannot read (no permission, a dangling symlink; a symlink to a directory excepted; the `ERROR` line names the file and da-guard's stderr follows line by line, each line behind a fixed prefix, see the text above), a tree the exporter rejects, or da-guard not found / failing (#2115; `--tenant-config` too, #2906). ⚠️ The v2.9.0 image returns `0` for an input path that does not exist, treating it as having no `custom_` metrics <!-- image-caveat: v2.9.0 --> |
+| Code | Meaning |
+|------|---------|
+| `0` | Listed, also when there is no `custom_` metric |
+| `2` | No result: bad arguments, unusable input (for conf.d problems see the [shared refusal](#confd-refusal)), a report that cannot be written, or unreadable platform Rule Packs |
 
-`walk_error` does not depend on whether the directory holds config files: any sub-directory under `--config-dir` that the running user cannot list (e.g. a `docs/` without permission, or `lost+found` when conf.d is the root of an ext4 volume and the tool runs as non-root) makes this tool exit 2; a directory whose name starts with `.` (e.g. `.git`) does not, as the exporter's load never enters it. Point `--config-dir` at a sub-path that does not contain that directory, or change the permissions so the running user can list it.
+⚠️ The v2.9.0 image matches by name similarity and has no `--at`; it exits `0` when the input path does not exist. <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -836,306 +845,304 @@ da-tools validate-config --config-dir ./conf.d --policy ./policy.yaml
 
 #### config-diff
 
-Compare what two config directories (conf.d) each render to, and output a blast radius report: which tenants each change reaches.
-
-**Purpose**: GitOps PR review; a change to a platform file (`_defaults.yaml`, `_profiles.yaml`, a root `_platform.yaml`, routing defaults) is reported for the tenants it reaches too.
-
-**Syntax**
+Compares what two conf.d trees produce and lists the tenants each change reaches. Run it on pull requests so that reviewers see who a one-line change of a platform default affects.
 
 ```bash
-da-tools config-diff --old-dir <path> --new-dir <path> [options]
+da-tools config-diff --old-dir <DIR> --new-dir <DIR> [options]
 ```
 
-**Required Parameters**
-
-| Parameter | Description |
-|-----------|-------------|
-| `--old-dir <PATH>` | Old config directory (the base). Nothing at the path, or no config file in it: a first import, every tenant counts as added. Anything else it cannot use is exit code `2`, one stderr line naming the flag and the path: a regular file; a symlink loop (`ls` lists the entry; it used to read exactly as missing — a first import at exit code 1, [#3392](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3392)); a dangling symlink, a path under a regular file, a directory that stats but cannot be listed (mode 0311, say) — all three used to be read as a first import at exit code 1 ([#3693](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3693)); a directory there when it was judged but removed before it is read is exit code `2` too (it used to be read as a first import, [#3721](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3721)) |
-| `--new-dir <PATH>` | New config directory (the PR). Missing, unlistable, or holding no config file: exit code `2`, one stderr line naming the flag and the path, no report (an unlistable one and one with no config file both used to be reported as `has no config file`, [#3693](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3693)) |
+<!-- DATOOLS_ARGS_START -->
 
 **Options**
 
 | Option | Description | Default |
-|--------|-------------|---------|
-| `--at <RFC3339>` | Instant at which schedules, silences and maintenance windows are read, the same on both sides and printed on the report; in CI pass the base commit's time (`git show -s --format=%cI <base>`) | now |
-| `--format {markdown,json}` | Output format | `markdown` |
-| `--json-output` | Same as `--format json` | false |
+|------|------|--------|
+| `--old-dir <DIR>` | The conf.d before the change. Missing or without config files: a first import | required |
+| `--new-dir <DIR>` | The conf.d after the change | required |
+| `--at <TIME>` | Read schedules, silences and maintenance windows at this time, RFC 3339, on both sides | `now` |
+| `--json-output` | Print JSON | — |
+| `--format {markdown\|json}` | Output format | `markdown` |
 
-**What it compares** ([ADR-204](adr/204-config-diff-compares-rendered-output.en.md)): config-diff does not read the YAML itself. It runs, on each side, the two programs that turn conf.d into what runs, and compares their output:
+<!-- DATOOLS_ARGS_END -->
 
-- `da-guard served-values --at <time> --schedules --disable-effects`: what the exporter serves for each tenant (thresholds, severities, settings, state filters, custom alerts), and whether each `disable` changes what is served.
-- The route generator `generate_alertmanager_routes.py --output-configmap`: the whole Alertmanager configuration. A route node is identified by its path of matchers, and its receiver, `group_by`, `group_wait`, `group_interval`, `repeat_interval` and `continue` are compared; so are receiver definitions and inhibit rules.
+It compares results, not file text: the thresholds and settings the exporter would serve, and the whole Alertmanager configuration. A change in a platform file such as `_defaults.yaml` therefore lists the tenants it reaches, and a change in comments or layout is no change.
 
-Both need da-guard (bundled in the image; in a checkout run `make da-guard-build` first, or set `DA_GUARD_BINARY`).
+In CI, give `--at` the time of the base commit (`git show -s --format=%cI <base>`) so that a re-run gives the same result.
 
-**Report sections**: Not Computed / Not Compared (when a view has no result), Platform Settings, Tenants Added / Removed, Routing Changes, Custom Alert Changes, Tenant Setting Changes, Keys the Exporter Drops, Other Served Changes, and a threshold table (Threshold Changes). Each section lists a change once, followed by the tenants it reaches: the tenant when it is one, otherwise their count and the first 5 names (the rest as "(+N more)"), so a platform default that reaches 1000 tenants takes one line. Values come from the PR's files: outside the threshold table they are printed inside code spans, and in its cells `|` and line breaks are escaped; a receiver's credential fields are reported as changed with both values masked as `<redacted>`; the same value (a string or a number) in any other field (a YAML anchor / alias, or a copy) is masked too, and the report's head says in how many places. The whole value is matched, and a value of 8 characters or more is also masked inside a longer string; a partial copy, or one rewritten (case, URL encoding), is not.
+**Reading the threshold table**
 
-**Change Classifications** (threshold table)
+| Category | Meaning | Effect |
+|------|------|------|
+| `tighter` | The threshold went down | Possibly more alerts |
+| `looser` | The threshold went up | Possibly fewer alerts |
+| `added` | The threshold starts being served | The alert starts working |
+| `removed` | The threshold is no longer served | The alert stops working |
+| `toggled` | Switched between enabled and `disable` | The alert is turned on or off |
+| `modified` | Another change, such as a schedule | Review it yourself |
 
-| Classification | Meaning | Impact |
-|---|---|---|
-| `tighter` | Threshold decreased | May increase alerts |
-| `looser` | Threshold increased | May decrease alerts |
-| `added` | New metric key | New alert coverage |
-| `removed` | Metric key removed | Lost alert coverage |
-| `toggled` | enable ↔ disable (whether the exporter switches the key off: served-values' `keys[].reason` `disabled`) | Enable or disable alert |
-| `modified` | Complex value change | Manual review needed |
+- `(not served)` after a value means the file says it but the exporter does not serve it.
+- "`disable` With No Effect" lists each `disable` that turned nothing off, usually because the key is misspelled.
+- In "Custom Alert Changes", **DISABLED (alert silenced)** marks a custom alert turned off by `disable`.
+- For a receiver's credentials the report says only that they changed; the content is always masked. A rewritten copy (URL-encoded, for example) cannot be masked, so keep credentials out of other fields.
 
-A threshold key the tenant writes but `/metrics` does not serve (served-values' `unserved`, e.g. its base is in no defaults carrier; a value switched off such as `disable` does not count) is printed in the table with `(not served)` after the value, and its JSON entry carries `not_served` (the sides it is not served on, `"old"` / `"new"`). A side the exporter switches off (served-values' `keys[].reason` `disabled`, however it is spelt, e.g. `OFF`; `disable:critical` on a threshold row is not a switch-off) is printed as `disabled`, and its JSON entry carries `disabled` (a list of sides too); the tool used to read the value itself ([#3140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3140)). A key served on one side and written but not served on the other is `added` when it starts being served and `removed` when it stops, even with the same number — that is the change that arms or disarms its alert ([#3022](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3022)).
+The top level of `--format json` has `schema` (currently `da-tools.config-diff/v1`), `exit_code` and a list for each kind of change. Every change carries the `tenants` it reaches.
 
-**Platform settings (top-level keys of `_`-prefixed files)**: the `_`-prefixed files on both sides (at any depth) are compared key by key, and each key whose value changed is listed under "Platform Settings". Which keys' effect can be compared, how the report groups them and which count towards the exit code are under [config-diff platform settings](#config-diff-platform-settings) below.
-
-**The Custom Alert section is not a silencing verdict**: it reads the rows the exporter serves. `threshold` is `<value>:<severity>`, and an `op` / `window` / `for` change shows as a `recipe_id` change; a recipe no longer served is listed as removed, with a note read from served-values' `custom_alerts[]` ([#3140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3140)): no entry of that name is a deletion; every entry of that name with `status` `disabled` is marked **DISABLED (alert silenced)**; every one rejected for its threshold (`refused`: `non_finite` / `unparsed`) says so, and da-guard reports it as `value_not_served`; anything else (another field rejected, a da-guard too old to write `custom_alerts`, the tenant gone) still says a deleted, a disabled and a rejected recipe are not told apart.
-
-**JSON output**: `schema` is `da-tools.config-diff/v1`, beside `at`, `exit_code`, `masked_by_value` (how many places outside a credential field held a credential's value and were masked), `views` (for `served` and `routes`, a `status` of `computed` / `not_computed` / `not_compared` and a `reason`), `tenants_added`, `tenants_removed`, `uncovered_files` (files with platform settings to review) and `platform_settings` (one entry per changed key, and one per file no reader reads or that cannot be read, with `key` null: `file`, `key`, `change`, `status`, `note`, `views`). `views` also has `platform` (parse-tree's reading), and `base_verdict` when the base side rendered (the base side's `da-guard key-verdict`; `not_computed` exits 2). `base_refused` lists the settings on the base side this version refuses (the verdicts that block the whole tree, such as a removed field; neither render reads them): `file`, `key`, `line`, `tenants`, `changed_tenants` (those of its tenants this report shows a change for); a whole file refused (one that does not decode, or root `_policies` that do not read) has empty `tenants`, and one that does not decode an empty `key`; the Markdown report's "Base Side Settings This Version Refuses" section shows up to 20. It only names them and does not change the exit code ([ADR-204](adr/204-config-diff-compares-rendered-output.en.md) §3, [#4600](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4600)). Every kind of change is one entry per distinct change with the tenants it reaches (`tenants`): `threshold_changes`, `setting_changes`, `custom_alert_changes`, `dropped_key_changes`, `other_served_changes`, `route_changes` (with `paths`), `receiver_changes` (with `receivers`) and `inhibit_changes`. A platform change that reaches many tenants is one entry. `disable_warnings` (also with `tenants`) lists each `disable` this change brings in that has no effect (`disable: noop`: taking it away changes nothing the exporter serves — often a misspelt key); one already in that state on the base side is not listed. The Markdown report has the matching section "`disable` With No Effect". A sibling switched off with its base's `disable` counts as switched off, not as "not served" ([#3046](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3046)). It is a reminder: on its own it does not make the exit code 1 ([ADR-205](adr/205-keys-no-reader-reads-are-judged-by-measurement.en.md) §8).
-
-⚠️ The v2.9.0 image still behaves the old way: it compares the values each top-level tenant file writes itself, names platform files without comparing them, has no `--at`, and prints the old JSON without `schema` (`metric_diffs`, `profile_diffs`, ...). <!-- image-caveat: v2.9.0 -->
-
-**Examples**
+**Example**
 
 ```bash
-da-tools config-diff --old-dir ./conf.d-old --new-dir ./conf.d-new
-da-tools config-diff --old-dir ./conf.d-old --new-dir ./conf.d-new --at 2026-10-10T03:00:00Z
-da-tools config-diff --old-dir ./conf.d-old --new-dir ./conf.d-new --json-output
+da-tools config-diff --old-dir base/conf.d --new-dir conf.d --at 2026-10-10T03:00:00Z
 ```
 
-**Exit Codes**
+**Exit codes**
 
-| Code | Description |
-|------|-------------|
-| `0` | No configuration changes |
-| `1` | Changes detected; or a platform setting to review (which ones count: [config-diff platform settings](#config-diff-platform-settings) below); or the base side's configuration is broken and does not render (that view is Not Compared, so the PR that fixes it is not blocked; see [exit codes when rendering fails](#config-diff-exit-codes-when-rendering-fails) below) |
-| `2` | No result: a PR-side file cannot be read (stderr names the file and the exporter's or generator's own reason), either side's directory cannot be listed or the PR side has no config file (one line, named, no report), da-guard is missing or a tool failed, or bad arguments (for example `--at` that is not RFC3339, a file given as a directory). When a PR-side file cannot be read, da-guard is missing or a tool failed, the report is still printed and says which view was not computed (`da-guard parse-tree` failing is the Platform settings view not computed); an unexpected error in the tool prints one `ERROR:` line on stderr and no report |
+| Code | Meaning |
+|------|---------|
+| `0` | No change |
+| `1` | A change, a platform setting that needs a human look, or a broken base that cannot be compared |
+| `2` | No result: the PR's conf.d is unusable, the tool itself failed, or bad arguments |
 
-> ⚠️ **`1` means "there are changes", not "it failed".** A CI step that calls
-> this command bare will fail whenever the command is working correctly.
-> In your own CI, handle it like this:
->
-> ```bash
-> rc=0
-> da-tools config-diff --old-dir base/conf.d --new-dir conf.d > report.md || rc=$?
-> [ "$rc" -le 1 ] || exit "$rc"
-> ```
+⚠️ `1` means "there is a change", not a failure. Wire the CI step like this, or every PR with a change fails:
+
+```bash
+rc=0
+da-tools config-diff --old-dir base/conf.d --new-dir conf.d > report.md || rc=$?
+[ "$rc" -le 1 ] || exit "$rc"
+```
+
+⚠️ The v2.9.0 image compares only what each tenant file itself says and lists platform files by name; it has no `--at`, and its JSON has another structure. <!-- image-caveat: v2.9.0 -->
 
 ##### config-diff platform settings
 
-Each top-level key of a `_`-prefixed file (`defaults`, `_routing_defaults` and so on) is called a "carrier". The two sides are compared key by key as `da-guard parse-tree` reads them; a change only to comments, indentation, quoting or key order is no change. Each is then looked up in this table (`RENDERED_CARRIERS` in `scripts/tools/ops/config_diff.py`); why it is split this way is [ADR-204](adr/204-config-diff-compares-rendered-output.en.md) §3.
+Every top-level key that changed in a file whose name starts with `_` is listed under "Platform Settings", grouped by whether its effect can be seen:
 
-| Carrier | Plane | Coverage | Why partial |
-|---|---|---|---|
-| `defaults`, `profiles` | exporter values | full | |
-| `tenants` | exporter values, routing | full | |
-| `_routing_enforced`, `routing_profiles` | routing | full | |
-| `optional_overrides`, `dimensions` | exporter values | partial | the list or declaration itself is not served |
-| `state_filters` | exporter values | partial | no renderer reads `reasons` |
-| `_routing_defaults` | routing | partial | its `routes` is not applied |
-
-Each changed carrier is one line (exit code 1 means at least 1; a view with no result still makes it 2):
-
-| Situation | Listed as | Exit code |
+| Group in the report | Meaning | Exit code |
 |---|---|---|
-| A plane that covers it shows a difference (see the report's other sections; which of them come from this key is not told apart) | `Rendered` | 1 |
-| Fully covered, written where its reader reads it, no difference rendered: it really has no effect, for example a default every tenant overrides ([#2962](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2962)) | `Changed, no effect on the renders that read it` | unaffected |
-| Partly covered, no difference rendered: either it has no effect, or it lies in the part the comparison does not see | `Changed, but the renders show no difference` | 1 |
-| Written where its reader does not read it: such as `defaults` outside a defaults file, or `tenants:` in a `_` file below the root; a `_` file no reader reads (one entry for the file, compared byte for byte) | `Not read where it is written` | 1 |
-| Covered by no plane, including a new key not in the table: a platform `_custom_alerts` recipe, `max_metrics_per_tenant`, and keys such as `tenant_orgs` and `groups` in tenant-api's files (for these a value that is not a string is compared by its source text); a file that cannot be read (one entry for the file) | `Not compared` | 1 |
-| Owned by a CI check and written where that check reads it: `_policies` in the root defaults file (`validate-config` checks it), `domain_policies` in `_domain_policy.yaml` (the generator's `--validate --strict` checks it) | `Checked by CI, not compared` | unaffected |
+| `Rendered` | It has an effect, shown elsewhere in the report | `1` |
+| `Changed, no effect on the renders that read it` | Certainly no effect, for example a default that every tenant overrides | unaffected |
+| `Changed, but the renders show no difference` | No effect visible; look at it yourself. Part of this key is outside the comparison | `1` |
+| `Not read where it is written` | Written where no component reads it, for example `defaults` in `_platform.yaml` | `1` |
+| `Not compared` | Outside the comparison; look at it yourself. For example `max_metrics_per_tenant`, or tenant-api's `groups` | `1` |
+| `Checked by CI, not compared` | Another check covers it: `validate-config` for `_policies`, `generate-routes --validate --strict` for `domain_policies` | unaffected |
 
-- Whether a key is read where it is written comes from the `rendered_by` parse-tree outputs for each key (which rendered result a change to it can alter). parse-tree itself failing, or its output lacking the field (a da-guard older than this tool), exits 2.
-- `_policies` written anywhere else is listed as `Not read where it is written`; `domain_policies` written anywhere else makes the route generator refuse the whole tree, so the PR side has no routing result and the exit code is 2, with the reason naming the file.
-
-Example one: add a root `_platform.yaml` holding `defaults: {cpu: 1}` (not a defaults file, so the exporter does not read its `defaults`). Exit code 1; the report lists:
-
-```text
-**:warning: Not read where it is written** (1)
-
-- `_platform.yaml` `defaults` (added)
-  - no render reads this key where it is written
-```
-
-Example two: the same file holding only `tenants: {}` (read here, but an empty block changes no rendered result). Exit code 0; the report lists:
-
-```text
-**Changed, no effect on the renders that read it** (1)
-
-- `_platform.yaml` `tenants` (added)
-  - read here by the renders that show it in full, which show no difference: the change has no effect on them
-```
+Keys only partly inside the comparison: `optional_overrides`, `dimensions`, `state_filters` (its `reasons`) and `_routing_defaults` (its `routes`). For the reasoning behind the groups, see [ADR-204](adr/204-config-diff-compares-rendered-output.en.md).
 
 ##### config-diff exit codes when rendering fails
 
-Why it is split this way is [ADR-204](adr/204-config-diff-compares-rendered-output.en.md) §4.
-
 | Situation | Exit code | Report |
 |---|---|---|
-| One plane fails to render on the PR side (whatever the base side does) | 2 | That plane says "not computed"; the other planes are compared as usual |
-| The PR side has no conf.d, or no config file in it | 2 | No report; stderr names `--new-dir` |
-| The base side's configuration is broken | 1 | That plane is listed as "not compared" **as a whole**, with the reason; a part that still renders is not compared either |
-| The base side has no conf.d, or no config file in it (first import) | 1 | The base is taken as empty, and every tenant counts as added |
-| Either side's directory exists but cannot be read (a symlink loop, for example) | 2 | No report; stderr names the path; not taken for a first import |
-| The tool fails (on either side) | 2 | Says "not computed" |
-
-Only three cases count as a broken configuration: served-values exits 3 (a file does not decode or cannot be read); served-values accepts the arguments but exits 2 (for example, one tenant declared in two files); the route generator refuses the tree. Anything else is treated as a tool failure (when in doubt, block): da-guard not found, output not in the expected format, a timeout, a crash.
+| The PR's settings are broken | `2` | The broken part says "not computed"; the rest is compared as usual |
+| The PR has no conf.d, or no config file in it | `2` | None |
+| The base's settings are broken | `1` | That whole part says "not compared"; the PR that repairs it is not blocked |
+| The base has no conf.d, or no config file in it | `1` | A first import: every tenant counts as added |
+| A directory on either side exists but cannot be read | `2` | None |
+| The tool failed, for example no da-guard | `2` | Says "not computed" |
 
 ---
 
 #### drift-detect
 
-Compare multiple config-dir directories (from different clusters or GitOps branches) and detect unexpected configuration drift. Uses SHA-256 manifests for directory-level comparison.
-
-What is compared is the config files of each directory's whole tree (subdirectories included, [ADR-200](adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.en.md)), listed from da-guard's index of that directory (the exporter's walk), keyed by the POSIX path relative to the directory: `eu/t.yaml` and `us/t.yaml` are two files, and a file moved between subdirectories is one removed and one added; `--ignore-prefix` matches the file name, at any depth; a suggested `cp` makes the target subdirectory first with `mkdir -p`. ⚠️ Before, only the top level was compared and files in subdirectories were only named on stderr, so two trees that differed only below the root reported no drift ([#4726](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4726)). Operator mode matches that path against a PrometheusRule's name plus `.yaml`, so a file in a subdirectory is only ever listed as missing from the cluster. Because the list is da-guard's, da-guard is required (`$DA_GUARD_BINARY`, then `$PATH`; the da-tools image ships one); without it the exit code is `2`. When any directory holds a path da-guard validation names, this tool refuses with `2` before comparing, each path named (the [shared refusal](#confd-refusal), [#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)).
-
-**Usage**
+Compares several conf.d directories and finds the files that differ. Use it to check that clusters or branches that should be the same still are. It can also compare one directory with the PrometheusRules in a cluster.
 
 ```bash
-da-tools drift-detect --dirs <DIR1>,<DIR2>[,<DIR3>...] [--labels <L1>,<L2>,...] [--ignore-prefix <PREFIX>] [--json] [--markdown] [--ci]
+da-tools drift-detect --dirs <DIR1>,<DIR2>[,...] [options]
 ```
 
-**Arguments**
+<!-- DATOOLS_ARGS_START -->
 
-| Argument | Description | Default |
-|----------|-------------|---------|
-| `--dirs <LIST>` | Comma-separated config directories (at least 2). Each item is judged on its own; an empty item (`a,,b`, a trailing `,`) is refused with `2`, and a space around an item is not stripped — it is part of the path (the rule of the URL list flags; ⚠️ Breaking, [#3751](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3751): an empty item used to be skipped and spaces stripped) | — |
-| `--labels <LIST>` | Labels for each directory, paired with `--dirs` by position and under the same list rule (an empty item refused with `2`, spaces not stripped, [#3751](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3751)) | `dir-1,dir-2,...` |
-| `--ignore-prefix <PREFIX>` | File prefixes treated as expected drift | `_cluster_,_local_` |
-| `--json` | JSON output | — |
-| `--markdown` | Markdown report output | — |
-| `--ci` | CI mode (exit 1 on unexpected drift) | — |
-| `--mode <MODE>` | `configmap`: compare several directories (`--dirs` needs at least 2); `operator`: compare one local directory with the PrometheusRule CRDs in the cluster (`--dirs` takes exactly 1) | `configmap` |
-| `--kubeconfig <FILE>` | kubeconfig path (operator mode only) | — |
-| `--context <NAME>` | Kubernetes context name (operator mode only) | — |
-| `--namespace <NS>` | Monitoring namespace (operator mode only) | `monitoring` |
+**Options**
+
+| Option | Description | Default |
+|------|------|--------|
+| `--dirs <LIST>` | Directories to compare, comma-separated. At least 2 in configmap mode, exactly 1 in operator mode | required |
+| `--mode {configmap\|operator}` | configmap: compare directories; operator: compare one directory with the PrometheusRules in a cluster | `configmap` |
+| `--labels <LIST>` | Name of each directory in the report, comma-separated, in the order and number of `--dirs` | dir-1,dir-2,… |
+| `--ignore-prefix <LIST>` | Files whose name starts with one of these are expected to differ, comma-separated | `_cluster_,_local_` |
+| `--kubeconfig <FILE>` | Path to the kubeconfig. Only in operator mode | — |
+| `--context <NAME>` | Name of the Kubernetes context. Only in operator mode | — |
+| `--namespace <NAME>` | Namespace of the PrometheusRules. Only in operator mode | `monitoring` |
+| `--json` | Print JSON | — |
+| `--markdown` | Print Markdown | — |
+| `--ci` | Exit 1 when files differ unexpectedly | — |
+
+<!-- DATOOLS_ARGS_END -->
+
+- File contents are compared, so even a different comment counts. For the effect on alerts, use [`config-diff`](#config-diff).
+- Subdirectories are compared too, and files are matched by relative path. A file moved to another subdirectory is one removed and one added.
+- Put settings that are meant to differ between clusters in files whose name starts with `_cluster_` or `_local_`; their differences count as expected.
+- Separate the directories with commas only, no spaces.
 
 **Examples**
 
 ```bash
-# Compare two cluster configs
-da-tools drift-detect --dirs cluster-a/conf.d,cluster-b/conf.d --labels prod-a,prod-b
+# Compare two clusters in CI
+da-tools drift-detect --dirs cluster-a/conf.d,cluster-b/conf.d --labels prod-a,prod-b --ci
 
-# Three-cluster pairwise comparison, JSON output
-da-tools drift-detect --dirs a/conf.d,b/conf.d,c/conf.d --json
-
-# CI gate — fail on unexpected drift
-da-tools drift-detect --dirs staging/conf.d,prod/conf.d --ci
+# Compare a local directory with the PrometheusRules in a cluster
+da-tools drift-detect --mode operator --dirs rules/ --namespace monitoring
 ```
 
-**Exit Codes**
+Operator mode matches files to PrometheusRules by name: `foo.yaml` is the PrometheusRule named `foo`.
 
-| Code | Description |
-|------|-------------|
-| `0` | No unexpected drift |
-| `1` | CI mode: unexpected drift detected |
-| `2` | Caller error: an empty `--dirs` item, any `--dirs` directory missing or one da-guard cannot list (`--dirs` and the directory named), a directory holding a path da-guard validation names, no usable da-guard, fewer than 2 directories in configmap mode, not exactly 1 directory in operator mode, `--labels` count not matching `--dirs`; in operator mode `kubectl` not on PATH, on PATH but not startable (no execute permission, `Exec format error`, a `#!` interpreter that does not exist; these used to be a traceback, [#3539](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3539)), timed out (30s), was killed by a signal, exited non-zero (`kubectl`'s stderr is printed — its last 4000 characters when it is longer, which the output says — with control characters replaced by `?`), or returned output that is not JSON or not a list of objects (a `{"kind":"List"}` without `items` used to read as an empty cluster, exit code `0`); arguments argparse rejects |
+**Exit codes**
+
+| Code | Meaning |
+|------|---------|
+| `0` | The same, or only expected differences. ⚠️ Without `--ci`, also `0` on unexpected differences |
+| `1` | `--ci` was given and there is an unexpected difference |
+| `2` | Nothing was compared: bad arguments, an unusable directory (see the [shared refusal](#confd-refusal)), no da-guard, or a failing `kubectl` in operator mode |
+
+⚠️ The v2.9.0 image compares top-level files only; differences in subdirectories are not reported. <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### evaluate-policy
 
-Declarative policy engine — evaluate tenant configuration compliance using built-in DSL, zero external dependencies.
-
-When the conf.d holds a path da-guard validation names, this tool refuses with `2` before it reads or writes anything, each path named (the [shared refusal](#confd-refusal), [#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)).
-
-**Usage**
+Checks the tenants' settings against rules you write, such as "no connection threshold above 90" or "every tenant names an owner". Nothing else to install; if you already use OPA, see [`opa-evaluate`](#opa-evaluate).
 
 ```bash
-da-tools evaluate-policy --config-dir <PATH> [--policy <FILE>] [--json] [--ci]
+da-tools evaluate-policy --config-dir <conf.d> [options]
 ```
 
-**Parameters**
+<!-- DATOOLS_ARGS_START -->
 
-| Parameter | Description | Default |
-|-----------|-------------|---------|
-| `--config-dir` | Path to conf.d/ directory (required) | - |
-| `--policy` | Path to standalone policy file (top-level `policies:` key) | `_policies` in `_defaults.yaml` |
-| `--json` | JSON output | - |
-| `--ci` | CI mode: exit 1 if any error-level violations found | - |
+**Options**
 
-**Supported Operators**
+| Option | Description | Default |
+|------|------|--------|
+| `--config-dir <DIR>` | The conf.d root | required |
+| `--policy <FILE>` | Also apply the rules of this file, written under a top-level policies | only `_policies` in `_defaults.yaml` |
+| `--json` | Print JSON | — |
+| `--ci` | Exit 1 on an error-level violation | — |
 
-`required`, `forbidden`, `equals`, `not_equals`, `gte`, `lte`, `gt`, `lt`, `matches`, `one_of`, `contains`
+<!-- DATOOLS_ARGS_END -->
 
-A list-valued field (`_expected_exporters`, `_metadata.tags`, `_metadata.groups`) is compared element by element. In a rule's **constraint** (the violation check), `equals` / `not_equals` / `matches` / `one_of` / `contains` must hold for **every** element, so a list cannot slip a value past the rule: `one_of: [mariadb, postgresql]` or `equals: mariadb` against `[mariadb, oracle]` is a violation; an empty list satisfies only `not_equals`. A **`when` condition** asks whether the rule applies: there `equals` / `matches` / `one_of` / `contains` hold when some element does (`when: {target: _expected_exporters, operator: one_of, value: [mariadb, postgresql]}` holds for `[mariadb, redis]`, so a multi-database tenant does not escape the rule), while `not_equals` still needs every element to differ. A one-element list reads as the scalar it stands for, so `equals: mariadb` holds for `_expected_exporters: [mariadb]`. An element of `_expected_exporters` is the **whole entry**: the per-cluster form `mariadb@east` is not `mariadb`, and `one_of: [mariadb]` does not accept it; there is no operator that compares by kind — write `matches: "^mariadb(@|$)"` for that. ⚠️ An existing rule whose `target` is `_metadata.db_type` must be rewritten to `_expected_exporters`: that field is removed ([#4097](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4097)), and a rule that still names it as `target` or `when.target` is refused (see below). ⚠️ `tags` / `groups` used to be compared as the whole list rendered as one string (`['a', 'b']`), so `equals` / `not_equals` / `one_of` / `matches` / `contains` on them now give different results; a policy whose constraint uses `equals` / `contains` to ask "does it carry this tag" now requires every tag to equal / contain the value. Moving that test into a `when` condition, or switching to `one_of`, is not equivalent: a `when` only decides whether the rule applies and never produces a violation itself, and `one_of: [prod]` rejects `[prod, other]`. To require "the list holds `prod`, other values allowed", write `when: {target: _metadata.tags, operator: not_equals, value: prod}` with the constraint `{target: _metadata.tags, operator: equals, value: prod}`: the `when` holds when no element equals `prod`, and the constraint then always fails for that list; a tenant carrying `prod` fails the `when` and is skipped. A tenant with no `tags`, or with an empty list (read the same as none), is not evaluated, as before; to catch it too, add a `required` rule. The old `contains` searched the whole rendered string for a substring; "some tag contains this text" has no equivalent today.
+**Writing rules**
 
-**Which rules are refused** ([#2987](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2987); the rule and its `when` alike — any one of them exits `2` with nothing evaluated, and the message names the rule, the field and why):
+Put them under `_policies` in the root `_defaults.yaml` of the conf.d, or under `policies` in a file of their own, given with `--policy`. With both, all of them are checked:
 
-- `required` / `forbidden` test presence only and take no `value` (with no `operator` the rule defaults to `required`, and the `value` would be ignored in silence).
-- Every other operator needs a `value`: without one it was compared with null — `not_equals` always held, a `when` never held and skipped the rule, and a main-rule `gte` / `matches` / `contains` reported every tenant.
-- The `one_of` `value` must be a non-empty list (a single value is still `[mariadb]`) of scalars; the `value` of `equals` / `not_equals` / `contains` / `matches` and of `gte` / `lte` / `gt` / `lt` is a scalar, and for the last four a finite number or a duration (`5m`); `inf` is not one.
-- The `matches` `value` must compile as a regex, and must not be empty, longer than 200 characters, or carry a nested quantifier such as `(a+)+` (the guard refuses two shapes: a quantifier whose count can vary inside a group that can repeat more than once, such as `(a+)+`, `((a+))+`, `(a+){2,}`, `(a?)+`; and a group holding `+` / `*` that itself carries a quantifier, optional groups like `^(\d+)?$` included: rewrite it as `^\d*$` or use `one_of`. A fixed count such as `(a{2})+` is not refused; the engine's ReDoS guard will not run those, so the rule would never match); the `contains` `value` must not be empty.
-- A wildcard `target` (with `*`) matches top-level keys only: a dotted one (such as `_metadata.*`) was looked up as a literal path and skipped when not found, and is now refused — name the field (`_metadata.owner`). A wildcard `when` takes only `required` / `forbidden`.
-- A non-finite number compared with a threshold ([#4765](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4765)): when `target` (or `when.target`) can name a threshold key (no `_` prefix; a wildcard counts too unless it starts with a literal `_`, since `*`, `?` and `[...]` match a leading `_`), the value of `equals` / `not_equals` / `one_of` cannot be NaN / ±Inf (`.nan`, `.inf`, `"Infinity"` and an overflow such as `1e999` included). A threshold the exporter serves is always finite, so such a rule's `equals` never holds and its `not_equals` always does. ⚠️ Breaking: such a rule used to be evaluated; it is now exit `2`.
-- A removed field: `_metadata.db_type` as `target` or `when.target` is refused, and the message names the replacement, `_expected_exporters` ([#4097](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4097)). The path no longer finds a value, so without the refusal a `when` on it would never hold and the rule would silently stop applying.
+```yaml
+policies:
+  - name: connection-cap
+    target: mysql_connection_usage_percent
+    operator: lte
+    value: 90
+    severity: error
+  - name: owner-required
+    target: _metadata.owner
+    operator: required
+    severity: warning
+```
 
-**Which value a rule reads** ([#2115](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2115)): `--config-dir` reads effective values, not the literal tenant files; `target` and `when` read by kind of key:
+| Field | Description |
+|------|------|
+| `target` | The key to check. Use `.` for nested fields, such as `_metadata.owner`; top-level keys may use `*`, such as `mysql_*` |
+| `operator` | See the next table. `required` when left out |
+| `value` | The value to compare with. Not allowed with `required` and `forbidden`, mandatory with all others |
+| `severity` | `error` or `warning`. `error` when left out |
+| `when` | Check only when this condition holds; it has its own `target`, `operator` and `value` |
+| `exclude_tenants` | Tenants not to check, as a list |
 
-- **Thresholds** (no `_` prefix): the number the exporter actually serves on `/metrics` over the whole UTC day (via `da-guard served-values --schedules-only`), not at the instant of the run: one tree gives the same verdicts whatever time it runs, and only whether an `expires:` has passed depends on when. When `/metrics` cannot be gathered in some part of the day, nothing is known there, so nothing is evaluated: exit 2, naming those parts ([#4073](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4073)). A value written in root `defaults:`, a platform file's `tenants:`, the tenant file or a subdirectory `_defaults.yaml` counts the same, and tenants in subdirectories are evaluated. A scheduled threshold is checked per window and any failing window is a violation (the message names the UTC window); in a window where it is `disable`, only `required` is violated. A key served at no time of day (`disable`, no default) counts as absent: `required` on a key that is written but not served reports "configured (value: …) but the exporter does not serve it", `when` treats it as missing whether its target is exact or a wildcard, and other operators skip it. A `when` with a wildcard target supports only `required` / `forbidden` (a value operator has no meaning over a set of keys). Numbers compare as numbers (`equals: 80` matches a served `80.0`). A `target` in a retired spelling (e.g. `mysql_cpu`) is mapped to the current one by the exporter's rule (`da-guard key-spellings`); a critical row written as a `<key>_critical` key is compared as `<key>_critical`, while a value written as `"95:critical"` is still compared as `<key>` (that row's severity is critical). `when` on a scheduled threshold holds if it holds in any window.
-- **Reserved keys** (`_` prefix, except `_routing`): as written plus inherited (via `da-guard effective`), only the reserved keys a tenant may carry (root-only keys such as `_policies` or `_routing_defaults` are not the tenant's); defaults the exporter fills in itself (`_severity_dedup: enable`, ...) do not count as written. `_metadata` is the exception: `/effective` drops it, so it is taken from `/metrics` (the platform files' `tenants:` and the tenant file merged key by key, [#2370](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2370)), and only the fields left after removing the exporter's empty fill (empty strings, empty lists) count as written — so an explicit `owner: ""` counts as not written (`forbidden` / `not_equals: ""` no longer report it); fields the exporter does not know (e.g. `cost_center`) are not there; when the whole `_metadata` fails to parse (e.g. `tags: foo`) the exporter sends no field and `required _metadata.owner` still reports "not configured or empty" (da-guard gives no structured signal to tell them apart; the reason is only in the da-guard WARN passed on to stderr). Only the tenant reserved keys the exporter knows are evaluated; any other `_` key (e.g. `_foo`) is outside policy's view, so `forbidden: _foo` does not fire.
-- **`_routing`**: as the route generator resolves it (`_routing_defaults` level by level, routing profile, tenant `_routing`, merged; `{{tenant}}` substituted).
+| Operator | Requires |
+|--------|------|
+| `required`, `forbidden` | A value, no value |
+| `equals`, `not_equals` | Equal, not equal |
+| `gte`, `lte`, `gt`, `lt` | A comparison, of numbers or durations (`5m`) |
+| `one_of` | One of the list |
+| `matches` | Matches the regular expression |
+| `contains` | Contains this text |
 
-A file without `tenants:` is not a tenant (one `WARN` per file on stderr); da-guard's stderr is passed on line by line (prefix `da-guard|`). Needs da-guard (shipped in the image; in the repo use `$DA_GUARD_BINARY` or `$PATH`). ⚠️ Known limitation: a tree where root `defaults:` and a tenant both write `X_critical` is refused by da-guard (exit 2) and no rule is evaluated.
+If any rule is written wrongly, none is evaluated, and each mistake is listed.
+
+**Which value a rule reads**
+
+- **Thresholds**: the numbers the exporter actually serves over a whole day, with inheritance and schedules. A violation at any time of day is a violation, so the result does not depend on when you run it. A key that is never served counts as absent.
+- **`_routing`**: the result after the platform defaults and the routing profile are merged in.
+- **Other keys starting with `_`**: what the tenant wrote, plus inheritance. Defaults that the exporter fills in do not count as written, and keys it does not know are not checked.
+
+**When the value is a list** (`_metadata.tags`, `_expected_exporters`)
+
+- The rule itself requires every element to comply. `one_of: [prod]` is violated by `[prod, other]`.
+- `when` holds if any one element matches, except `not_equals`, which needs all of them to differ.
+- To require "at least `prod` in the list", use both together:
+
+```yaml
+policies:
+  - name: need-prod-tag
+    target: _metadata.tags
+    operator: equals
+    value: prod
+    when: {target: _metadata.tags, operator: not_equals, value: prod}
+```
+
+A tenant without `tags` is not checked by this rule; add a `required` rule to catch it too.
 
 **Examples**
 
 ```bash
-# Evaluate default policies
-da-tools evaluate-policy --config-dir conf.d/
-
-# Use standalone policy file
-da-tools evaluate-policy --config-dir conf.d/ --policy policies/production.yaml
-
-# CI gate
 da-tools evaluate-policy --config-dir conf.d/ --ci
+da-tools evaluate-policy --config-dir conf.d/ --policy policies/production.yaml --ci
 ```
 
-**Exit Codes**
+**Exit codes**
 
-| Code | Description |
-|------|-------------|
-| `0` | No error-level violations |
-| `1` | CI mode: error-level violations found |
-| `2` | Caller error: bad arguments (including no `--config-dir`) / **rules the engine cannot read as written** ([#2961](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2961); any rule in `_policies` or the `--policy` file with an unknown key (such as `check:`), an unknown `operator` / `severity`, no `target`, an `exclude_tenants` that is not a list of ids (a single string became a substring test), a `when` that is not a mapping or has an unknown key / no `target` / an unknown operator, a rule that is not a mapping, `policies` that is not a list, or an operator whose `value` / `target` does not fit it (see "Which rules are refused" above, #2987) — nothing is evaluated, each rule is named on stderr, and the `--json` `reason` is `policy_rule_invalid`; such rules used to be skipped or read as `required`, and the run passed) / a `--policy` file with a top-level key other than `policies:` (or `_policies:`), such as a misspelt `polices:`, or with both of them (`reason` `policy_file_invalid`; it used to read as "no rules" or read only one, exit 0). ⚠️ The v2.9.0 image skips or coerces these rules <!-- image-caveat: v2.9.0 --> / `--policy` supplied but not a file (including the empty string) / `--config-dir` does not exist / a `--policy` file or `_defaults.yaml` whose content cannot be read (not UTF-8, not valid YAML; the message names the file, #1654) / (tenants are read only when there are policy rules; with none the result is 0) a directory with no config file at all (e.g. an empty directory with `--policy`; was 0), a file the exporter drops as unparseable, a file or subdirectory it cannot read (the `ERROR` line names it, da-guard's stderr below), a tree da-guard refuses, a tree the route generator refuses when a rule reads `_routing`, no da-guard (#2115; stdout empty under `--json`, the cause on stderr only, ⚠️ Breaking, [#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617): a `reason` used to tell them apart). ⛔ Do not go green by dropping `--policy` — that evaluates without your policy file (#1651) |
+| Code | Meaning |
+|------|---------|
+| `0` | No `error`-level violation, or no rules at all. ⚠️ Without `--ci`, also `0` on violations |
+| `1` | `--ci` was given and there is an `error`-level violation |
+| `2` | Nothing was evaluated: bad arguments, a wrongly written rule, an unusable rule file or conf.d (see the [shared refusal](#confd-refusal)), or no da-guard |
+
+⚠️ The v2.9.0 image skips rules that are written wrongly and still reports a pass. <!-- image-caveat: v2.9.0 -->
+
+---
 
 #### opa-evaluate
 
-OPA (Open Policy Agent) policy evaluation bridge — converts tenant configs to OPA input JSON, evaluates via OPA REST API or local binary, and returns results compatible with evaluate-policy format.
-
-When the conf.d holds a path da-guard validation names, this tool refuses with `2` before it reads or writes anything, each path named (the [shared refusal](#confd-refusal), [#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)).
-
-**Usage**
+Turns the tenants' settings into OPA input and has your OPA policy judge them. For teams that already manage policy with OPA; for simple rules, use [`evaluate-policy`](#evaluate-policy).
 
 ```bash
-da-tools opa-evaluate --config-dir <PATH> [options]
+da-tools opa-evaluate --config-dir <conf.d> (--opa-url <URL> | --policy-path <FILE>) [options]
 ```
 
-**Parameters**
+<!-- DATOOLS_ARGS_START -->
 
-| Parameter | Description | Default |
-|-----------|-------------|---------|
-| `--config-dir` | Path to conf.d/ directory (required) | - |
-| `--opa-url` | OPA REST API endpoint | - |
-| `--opa-binary` | Local OPA binary path (the da-tools image has no `opa`; inside the container use `--opa-url`) | `opa` |
-| `--policy-path` | Path to .rego policy file(s) | - |
-| `--policy-package` | The rego package; `<package>.violations` is queried, `.` or `/` as separator | `dynamic_alerting.policy` |
-| `--ci` | Exit 1 on error-level violations | - |
-| `--dry-run` | Show input JSON without calling OPA | - |
-| `--at <RFC3339>` | The instant an `expires:` is judged at; `input.served` is read over the whole UTC day. da-guard judges the value; one it refuses, or an empty one, is exit 2 | now |
-| `--json` | JSON format output | - |
+**Options**
 
-**Exit 2 when OPA did not evaluate** ([#2724](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2724)): an unreachable OPA server, an HTTP error or redirect from it (redirects are not followed; point `--opa-url` at OPA's final address), a broken HTTP response, a missing `opa` or one that fails or times out (10 s), an answer that is not JSON, or an undefined `<package>.violations` (no `violations` rule under that package, e.g. a mistyped package or a policy not loaded) all exit 2 with one `ERROR:` line on stderr naming the cause and nothing on stdout (`--json` included). Each item of `violations` must be an object `{"msg", "severity", "tenant", "field"}` whose `severity` is a string (`warning`, compared case-insensitively (ASCII only), is warning-level; every other string, and an absent `severity`, is error-level); an item that is not an object (e.g. the set of strings from `violations contains msg if {...}`) or a `severity` that is not a string (e.g. `null`) exits 2 as well. Each used to print `✓ All policies passed.` and exit 0 (`--ci` included). When OPA did evaluate, every item is reported and the run passes when none is error-level — with only warning-level items `--ci` still exits 0 (by design); an empty set is a pass.
+| Option | Description | Default |
+|------|------|--------|
+| `--config-dir <DIR>` | The conf.d root | required |
+| `--opa-url <URL>` | URL of the OPA server, e.g. `http://localhost:8181.` When given, the local opa is not used | — |
+| `--opa-binary <PATH>` | Path to the local opa binary | `opa` |
+| `--policy-package <NAME>` | Package of the policy; its violations are read | `dynamic_alerting.policy` |
+| `--policy-path <FILE>` | Path to the .rego file, for the local opa | — |
+| `--json` | Print JSON | — |
+| `--ci` | Exit 1 on an error-level violation | — |
+| `--dry-run` | Print the OPA input without calling OPA | — |
+| `--at <RFC3339>` | Judge whether an expires has passed at this time, RFC 3339 | `now` |
 
-**Examples**
+<!-- DATOOLS_ARGS_END -->
 
-```bash
-# Evaluate via OPA REST API
-da-tools opa-evaluate --config-dir conf.d/ --opa-url http://localhost:8181
+The da-tools image has no `opa`; in a container, use `--opa-url`. The URL must point at OPA itself, as redirects are not followed.
 
-# Dry-run: show OPA input JSON only
-da-tools opa-evaluate --config-dir conf.d/ --dry-run
-```
+**What the policy returns**
 
-**OPA input** ([#2115](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2115)): `input.tenants` keeps its shape (one "key → value as written" map per tenant); its content is as written plus inherited (via `da-guard effective`: `defaults:`, platform `tenants:`, profile, subdirectory `_defaults.yaml`; reserved keys and `_metadata` taken as `evaluate-policy` takes them), and tenants in subdirectories are included; keys stay as written (a retired spelling is not mapped). ⚠️ When one threshold is written in both its retired and its current spelling on different layers, `input.tenants` keeps only the winning layer's value and spelling (the per-threshold view since [#2720](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/2720)), so reading the current spelling can come up empty; judge thresholds from `input.served`. `input.served`: per tenant, the thresholds `/metrics` serves over the whole UTC day, keyed by the current spelling (aliases resolved; a critical row written as a `<key>_critical` key is under `<key>_critical`, a value written as `"95:critical"` stays under `<key>`). ⚠️ Each key is always a list of segments ([#4025](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4025); it was one number, read now): `[{"from": "00:00", "to": "24:00", "value": 70, "severity": "warning"}]`, a single segment when the value does not change; a segment with no row has `value: null` and, when da-guard gives one, a `reason` (such as `disabled`). The same tree gives the same `served` at any hour; only an `expires:` is judged at `--at` (default now), and a time-boxed key not yet expired gets a `NOTE` line on stderr naming the instant. When `/metrics` cannot be gathered in part of the day, exit 2, naming the window. A rego rule judging a threshold's value should read `input.served`, every segment, ruling out `null` before comparing (see the examples below; `some … in` needs `import rego.v1` on OPA 0.x). `input.unserved` ([#4108](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4108)): per tenant, the threshold keys it writes or inherits that are served in no part of the day (da-guard's `unserved_thresholds`: root `defaults:` dimensional defaults and keys the build cannot deliver included), keyed by the current spelling as in `input.served` (a retired spelling is mapped by `da-guard key-spellings`), with no `_` key; a key some segment of `served` gives a value is not in it, so a key is exactly one of: served (a value in `input.served`), configured but never served (in `input.unserved`), or neither. A value is da-guard's rendering of what is written: a scalar's text (`"9"`, `"disable"`), a scheduled key as `{default, overrides or expires, reason}` — not the typed value of `input.tenants`; a value that is no threshold (such as `true`) is in neither. An `expires:` is judged at `--at` here too. Read it to tell "configured but the exporter never serves it" from "not written" instead of taking `tenants` minus `served` yourself. `_metadata` in `input.tenants` comes from served-values' facts (read at no instant). ⚠️ Known limitation: `_routing` in `opa-evaluate`'s `input.tenants` is as written plus inherited, not the route generator's resolution — `_routing_defaults` is not applied and `{{tenant}}` is not substituted, so a tenant relying on `_routing_defaults` alone has no `_routing`; to read the resolved routing use `evaluate-policy` ([#2724](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2724)). `input.defaults` is the root defaults carrier's top-level keys (minus `_`-prefixed ones) as written, not unwrapped: the usual `_defaults.yaml` writes thresholds under `defaults:`, so a rego reads `input.defaults.defaults.<key>`. A file without `tenants:` is not a tenant (stderr `WARN`); a file the exporter drops or cannot read, a tree da-guard refuses, or no da-guard exits 2 (the `ERROR` line names it), as does a directory with no config file at all.
+The tool reads `<package>.violations`. Each item is an object with `msg`, `severity`, `tenant` and `field`. A `severity` of `warning` is a warning; any other value, or none, is an `error`.
 
-**Rego examples** ([#4110](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4110)): CI evaluates each one below on a real OPA (version in `toolchain/opa.env`) against the `--dry-run` input of the tree in `tests/fixtures/opa/<name>/`, and the `tenant`, `field` and `severity` of each result must equal that directory's `expected.json` (`msg` is not compared); the examples must be the same, character for character, in both language versions of this page. They report: an error when a value served in any part of the day is over 90; an error when one is under 50 ([#4807](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4807)) — there the `!= null` guard matters, since Rego orders `null` below every number, so a segment with no row would otherwise read as under the floor; a warning for a key configured but served at no minute of the day.
+**The input OPA receives**
+
+| Field | Contents | Use it to |
+|------|------|------|
+| `input.served` | The thresholds each tenant actually serves over a whole day; each key is a list of time segments: `{"from", "to", "value", "severity"}` | Judge threshold numbers |
+| `input.unserved` | Thresholds that are configured but never served that day | Find settings without effect |
+| `input.tenants` | What the tenant wrote, plus inheritance | Judge other settings such as `_metadata` |
+| `input.defaults` | The contents of the root `_defaults.yaml`; its thresholds are in `input.defaults.defaults` | Judge the platform defaults |
+
+- In a segment where nothing is served, `value` is `null`. Exclude it before you compare: Rego sorts `null` before every number.
+- `_routing` in `input.tenants` does not have the platform defaults applied. To check the final routing, use `evaluate-policy`.
+- To see the whole input, use `--dry-run`.
+
+**Example policies**
+
+A threshold above 90 at any time of day:
 
 <!-- rego-example: served-over-threshold -->
 ```rego
@@ -1157,6 +1164,8 @@ violations contains v if {
 }
 ```
 
+A threshold below 50 at any time of day:
+
 <!-- rego-example: served-under-floor -->
 ```rego
 package vibe.examples.served_under_floor
@@ -1177,6 +1186,8 @@ violations contains v if {
 }
 ```
 
+Configured but never served:
+
 <!-- rego-example: configured-never-served -->
 ```rego
 package vibe.examples.configured_never_served
@@ -1194,6 +1205,25 @@ violations contains v if {
 	}
 }
 ```
+
+**Examples**
+
+```bash
+da-tools opa-evaluate --config-dir conf.d/ --opa-url http://localhost:8181 --ci
+
+# See what OPA would receive first
+da-tools opa-evaluate --config-dir conf.d/ --dry-run
+```
+
+**Exit codes**
+
+| Code | Meaning |
+|------|---------|
+| `0` | No `error`-level violation. ⚠️ Without `--ci`, also `0` on violations |
+| `1` | `--ci` was given and there is an `error`-level violation |
+| `2` | Nothing was evaluated: bad arguments, an unusable conf.d (see the [shared refusal](#confd-refusal)), OPA unreachable or failing, no `<package>.violations`, or a result in the wrong form |
+
+⚠️ The v2.9.0 image still reports a pass when OPA is unreachable or `violations` does not exist, even with `--ci`; it also has no `--at`. <!-- image-caveat: v2.9.0 -->
 
 ---
 

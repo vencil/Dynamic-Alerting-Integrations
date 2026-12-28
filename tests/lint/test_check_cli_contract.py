@@ -2304,7 +2304,7 @@ class TestRealRepo:
             ("選項", "說明", "預設值"), ("參數", "說明"), ("參數", "說明", "預設值"),
             ("參數", "說明", "預設"), ("參數", "用途"),
             ("Option", "Description", "Default"), ("Parameter", "Description"),
-            ("Parameter", "Description", "Default"), ("Argument", "Description", "Default"),
+            ("Parameter", "Description", "Default"),
             ("Parameter", "Purpose"),
         }, sorted(productive)
         assert productive <= mod._OPTION_HEADERS

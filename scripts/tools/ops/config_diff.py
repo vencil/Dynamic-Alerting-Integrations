@@ -62,6 +62,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, die_caller_error,
     partial_answer)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_i18n import i18n_text  # noqa: E402
 from _threshold_alerts import alerts_for_key  # noqa: E402
 import _render_diff as rd  # noqa: E402
 
@@ -1705,8 +1706,10 @@ def now_at():
 def build_parser():
     """Build CLI argument parser."""
     parser = ToolArgumentParser(
-        description="Compare what two conf.d/ directories render to — "
-                    "per-tenant blast radius report",
+        description=i18n_text(
+            "比較兩份 conf.d 實際產生的結果，列出每個變更影響哪些租戶",
+            "Compare what two conf.d trees produce and list the tenants each "
+            "change reaches"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=textwrap.dedent("""
             Exit codes: 0 no change; 1 a change, or something not compared;
@@ -1723,19 +1726,30 @@ def build_parser():
     # hold one. Either side's root that da-guard cannot list is refused.
     _lib_input.add_input(parser, "--old-dir", select=_lib_input.DA_GUARD_LISTS,
                          missing=_lib_input.ABSENT_EMPTY, required=True,
-                         help="Baseline config directory (missing or empty: a first import)")
+                         metavar="DIR", help=i18n_text(
+            "變更前的 conf.d。不存在或沒有設定檔時當成第一次匯入",
+            "The conf.d before the change. Missing or without config files: a "
+            "first import"))
     _lib_input.add_input(parser, "--new-dir", select=_lib_input.DA_GUARD_LISTS,
                          empty=_lib_input.EMPTY_REFUSED, required=True,
-                         help="New/staged config directory (must hold a config file)")
+                         metavar="DIR", help=i18n_text(
+            "變更後的 conf.d",
+            "The conf.d after the change"))
     parser.add_argument("--at", type=_at, default=None,
-                        help="Instant to read schedules, silences and maintenance windows at, "
-                             "RFC3339 (e.g. the base commit's time). Default: now")
+                        metavar="TIME", help=i18n_text(
+            "以這個時間讀排程、靜默與維護時段，RFC 3339 格式，兩邊共用（"
+            "預設：現在）",
+            "Read schedules, silences and maintenance windows at this time, RFC"
+            " 3339, on both sides (default: now)"))
     parser.add_argument("--json-output", action="store_true",
-                        help="Output JSON instead of Markdown")
+                        help=i18n_text(
+            "輸出 JSON",
+            "Print JSON"))
     parser.add_argument("--format", choices=["markdown", "json"],
                         default="markdown",
-                        help="Output format (default: markdown). "
-                             "Alias: --json-output is equivalent to --format json")
+                        help=i18n_text(
+            "輸出格式（預設：markdown）",
+            "Output format (default: markdown)"))
     return parser
 
 

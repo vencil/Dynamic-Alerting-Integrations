@@ -48,36 +48,49 @@ from _lib_kubectl import KubectlError, kubectl_list, printable_stderr  # noqa: E
 # ---------------------------------------------------------------------------
 _HELP: Dict[str, Dict[str, str]] = {
     "description": {
-        "zh": "跨叢集配置漂移偵測 — 比對多個 config-dir 目錄或 PrometheusRule CRD 的差異",
-        "en": "Cross-cluster config drift detection — compare config dirs or PrometheusRule CRDs",
+        "zh": "比較多個 conf.d 目錄，或本機目錄與叢集上的 Prometheus"
+              "Rule，找出不一致的檔案",
+        "en": "Compare several conf.d directories, or a local directory with the "
+              "PrometheusRules in a cluster, and find the files that differ",
     },
     "dirs": {
-        "zh": "以逗號分隔的配置目錄列表 (configmap 模式需≥2個；operator 模式需1個)",
-        "en": "Comma-separated config directories (configmap: ≥2; operator: 1)",
+        "zh": "要比較的目錄，以逗號分隔。configmap 模式至少 2 個，oper"
+              "ator 模式恰好 1 個",
+        "en": "Directories to compare, comma-separated. At least 2 in configmap "
+              "mode, exactly 1 in operator mode",
     },
     "labels": {
-        "zh": "對應每個目錄的標籤 (預設: dir-1,dir-2,...)",
-        "en": "Labels for each directory (default: dir-1,dir-2,...)",
+        "zh": "報告上每個目錄的名稱，以逗號分隔，順序與數量同 --dirs（預設：di"
+              "r-1,dir-2,…）",
+        "en": "Name of each directory in the report, comma-separated, in the order "
+              "and number of --dirs (default: dir-1,dir-2,…)",
     },
     "ignore_prefix": {
-        "zh": "以逗號分隔、視為預期漂移的檔名前綴，任何層級都算 (預設: _cluster_,_local_)",
-        "en": "Comma-separated file-name prefixes whose drift is expected, at any depth (default: _cluster_,_local_)",
+        "zh": "檔名以這些字開頭時，不一致算預期內，以逗號分隔（預設：_cluster_"
+              ",_local_）",
+        "en": "Files whose name starts with one of these are expected to differ, "
+              "comma-separated (default: _cluster_,_local_)",
     },
     "mode": {
-        "zh": "執行模式: configmap (多目錄比對) 或 operator (叢集 CRD vs 本地)",
-        "en": "Mode: configmap (multi-dir compare) or operator (cluster CRD vs local)",
+        "zh": "configmap：比較多個目錄；operator：比較一個目錄與叢集上"
+              "的 PrometheusRule（預設：configmap）",
+        "en": "configmap: compare directories; operator: compare one directory with"
+              " the PrometheusRules in a cluster (default: configmap)",
     },
     "kubeconfig": {
-        "zh": "kubeconfig 檔案路徑 (operator 模式)",
-        "en": "kubeconfig file path (operator mode)",
+        "zh": "kubeconfig 的路徑。只用在 operator 模式",
+        "en": "Path to the kubeconfig. Only in operator mode",
     },
     "context": {
-        "zh": "Kubernetes context 名稱 (operator 模式)",
-        "en": "Kubernetes context name (operator mode)",
+        "zh": "Kubernetes context 的名稱。只用在 operator "
+              "模式",
+        "en": "Name of the Kubernetes context. Only in operator mode",
     },
     "namespace": {
-        "zh": "監視命名空間 (operator 模式，預設: monitoring)",
-        "en": "Monitoring namespace (operator mode, default: monitoring)",
+        "zh": "PrometheusRule 所在的 namespace。只用在 ope"
+              "rator 模式（預設：monitoring）",
+        "en": "Namespace of the PrometheusRules. Only in operator mode (default: "
+              "monitoring)",
     },
 }
 
@@ -534,37 +547,38 @@ def build_parser() -> argparse.ArgumentParser:
     # refused, an item is not stripped (the rule of every list flag).
     _lib_input.add_input(
         parser, "--dirs", select=_lib_input.DA_GUARD_LISTS, separator=",",
-        required=True, help=h["dirs"],
+        required=True, metavar="LIST", help=h["dirs"],
     )
     parser.add_argument(
         "--mode", default="configmap", choices=["configmap", "operator"],
         help=h["mode"],
     )
     parser.add_argument(
-        "--labels", default=None,
+        "--labels", default=None, metavar="LIST",
         help=h["labels"],
     )
     parser.add_argument(
-        "--ignore-prefix", default="_cluster_,_local_",
+        "--ignore-prefix", default="_cluster_,_local_", metavar="LIST",
         help=h["ignore_prefix"],
     )
     parser.add_argument(
-        "--kubeconfig", default=None,
+        "--kubeconfig", default=None, metavar="FILE",
         help=h["kubeconfig"],
     )
     parser.add_argument(
-        "--context", default=None,
+        "--context", default=None, metavar="NAME",
         help=h["context"],
     )
     parser.add_argument(
-        "--namespace", default="monitoring",
+        "--namespace", default="monitoring", metavar="NAME",
         help=h["namespace"],
     )
-    add_json_arg(parser, "JSON output")
+    add_json_arg(parser, i18n_text("輸出 JSON", "Print JSON"))
     parser.add_argument("--markdown", action="store_true",
-                        help="Markdown output")
+                        help=i18n_text("輸出 Markdown", "Print Markdown"))
     parser.add_argument("--ci", action="store_true",
-                        help="CI mode: exit 1 on unexpected drift")
+                        help=i18n_text("有預期外的不一致時，結束碼是 1",
+                                       "Exit 1 when files differ unexpectedly"))
     return parser
 
 

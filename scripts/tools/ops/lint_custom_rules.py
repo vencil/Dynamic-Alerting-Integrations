@@ -62,6 +62,7 @@ from _lib_validation import is_valid_tenant_id  # noqa: E402  (#4136: a tenant d
 from _lib_compat import find_project_root  # noqa: E402
 import _lib_exitcodes  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, die_caller_error  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 import _lib_input  # noqa: E402  (#3462: the one wording of "selected nothing")
 import _threshold_alerts  # noqa: E402  (#4098: the rule packs this layout ships)
@@ -1098,7 +1099,9 @@ def main():
     """CLI entry point: Custom Rule deny-list linter。."""
     try_utf8_stdout()
     parser = _lib_exitcodes.ToolArgumentParser(
-        description="Lint custom Prometheus rules against platform governance policy."
+        description=i18n_text(
+            "檢查自訂的 Prometheus 規則檔是否符合平台政策",
+            "Check custom Prometheus rule files against the platform policy")
     )
     # #3901: the scan targets are a declared input — each a file or a
     # directory, judged once by `selected` (below): not there, '' (an unset
@@ -1111,7 +1114,10 @@ def main():
         parser, "paths", select=_lib_consumer_read.FILES_TO_READ, many=True,
         empty=_lib_input.EMPTY_ALLOWED,
         remedy="Do not drop the path to clear this — an absent target is not a clean one.",
-        help="YAML file(s) or directory to scan (or --rule-pack-dir instead)"
+        metavar="PATH", help=i18n_text(
+            "規則檔或目錄，可給多個。目錄底下照 <目錄>/<租戶>/ 放",
+            "Rule files or directories, one or more. In a directory, files go "
+            "in <directory>/<tenant>/")
     )
     # #3755: what --rule-pack-dir selects is declared (`_lib_input`, the
     # rule-pack declaration RULE_PACKS) and judged once by `selected`: not
@@ -1121,34 +1127,42 @@ def main():
     _lib_input.add_input(
         parser, "--rule-pack-dir", select=_lib_consumer_read.RULE_PACKS,
         empty=_lib_input.EMPTY_ALLOWED, metavar="DIR",
-        help="Lint the rule packs of a rule-packs directory as declared "
-             "(rule-pack-*.yaml|yml at its top level; the registry beside them is "
-             "declared too, any other YAML there is a caller error). The declared "
-             "platform packs are not linted: this policy governs tenant packs. "
-             "Instead of paths; not with --exclude"
+        help=i18n_text(
+            "改為檢查 rule-packs 目錄裡的 Rule Pack。不能與路徑或 "
+            "--exclude 一起用",
+            "Check the Rule Packs in a rule-packs directory instead. Not with "
+            "paths or --exclude")
     )
     _lib_input.add_input(
         parser, "--policy", decode=POLICY_DOCUMENT,
-        help="Path to custom-rule-policy.yaml (default: built-in policy)"
+        metavar="FILE", help=i18n_text(
+            "自己的政策檔，逐鍵蓋過內建政策（預設：內建政策）",
+            "Your own policy file; each key replaces the built-in one (default:"
+            " the built-in policy)")
     )
     parser.add_argument(
         "--ci", action="store_true",
-        help="CI mode: exit with non-zero code on any ERROR; selecting no file "
-             "is a caller error (exit 2)"
+        help=i18n_text(
+            "有 ERROR 時結束碼是 1，一個檔都沒選到時是 2。沒帶時兩者都"
+            "是 0",
+            "Exit 1 on an ERROR and 2 when no file is selected. Without it both"
+            " exit 0")
     )
     parser.add_argument(
         "--exclude", action="append", default=[], metavar="GLOB",
-        help="Leave out files this glob matches (repeatable; not read). A GLOB "
-             "without '/' matches the file name at any depth; one with '/' the "
-             "path relative to the directory given (fnmatch, case-sensitive, '*' "
-             "crosses '/'). Every file that is not excluded must be a rule file or "
-             "a ConfigMap / PrometheusRule manifest, or it is an ERROR"
+        help=i18n_text(
+            "不讀符合的檔，可重複指定。不含 / 時比對檔名，含 / 時比對相對於"
+            "所給目錄的路徑",
+            "Skip matching files; repeatable. Without a / it matches file "
+            "names, with a / the path relative to the directory given")
     )
     parser.add_argument(
         "--migrated", action="store_true",
-        help="The scan paths hold migrate-rule's output (.migration/migrated/): "
-             "their alerts may write da_migrated=\"true\". Without it, a rule that "
-             "writes da_migrated is an ERROR (#4355). Not with --rule-pack-dir"
+        help=i18n_text(
+            "檢查的是 migrate 的產出，告警可以帶 da_migrated。"
+            "不能與 --rule-pack-dir 一起用",
+            "The files are output of migrate, whose alerts may carry "
+            "da_migrated. Not with --rule-pack-dir")
     )
     args = parser.parse_args()
     if (args.rule_pack_dir is None) == (not args.paths):
