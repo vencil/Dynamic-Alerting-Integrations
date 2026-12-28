@@ -36,11 +36,38 @@ import (
 	"regexp"
 	"sort"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/vencil/threshold-exporter/pkg/tenantid"
 )
 
 // namespaceNameRE is a Kubernetes namespace name (an RFC 1123 label).
 var namespaceNameRE = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+
+// NamespaceTenants is `namespace_tenants:` as written, namespace → tenant.
+type NamespaceTenants map[string]string
+
+// UnmarshalYAML keeps the rows apart: one whose value is not a string
+// (`shop-read: [shop]`) is held as "", which is no tenant id, so that row
+// alone is not read. Failing the decode would drop the whole root file, and
+// with it every other entry: their namespaces would go back to the tenants
+// named like them.
+func (n *NamespaceTenants) UnmarshalYAML(node *yaml.Node) error {
+	var rows map[string]yaml.Node
+	if err := node.Decode(&rows); err != nil {
+		return err
+	}
+	out := make(NamespaceTenants, len(rows))
+	for ns, value := range rows {
+		var tenant string
+		if err := value.Decode(&tenant); err != nil {
+			tenant = ""
+		}
+		out[ns] = tenant
+	}
+	*n = out
+	return nil
+}
 
 // TenantNamespace is one namespace of a tenant.
 type TenantNamespace struct {

@@ -295,7 +295,7 @@ type ThresholdConfig struct {
 	//
 	// ⛔ PLATFORM-scoped, as Dimensions, and for isolation: an entry claims a
 	// namespace's series for a tenant.
-	NamespaceTenants    map[string]string                    `yaml:"namespace_tenants"`
+	NamespaceTenants    NamespaceTenants                     `yaml:"namespace_tenants"`
 	StateFilters        map[string]StateFilter               `yaml:"state_filters"`
 	Tenants             map[string]map[string]ScheduledValue `yaml:"tenants"`
 	Profiles            map[string]map[string]ScheduledValue `yaml:"profiles"`

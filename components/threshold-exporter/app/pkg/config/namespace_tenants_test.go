@@ -115,3 +115,31 @@ func TestWarnNamespaceTenants(t *testing.T) {
 	}
 	WarnNamespaceTenants(nsTree(nil, "a"), log.New(io.Discard, "", 0))
 }
+
+// A row of the wrong type is that row's problem: the file's thresholds and
+// its other rows stay.
+func TestNamespaceTenantsRowOfTheWrongType(t *testing.T) {
+	t.Parallel()
+	c, err := ParseConfigFile([]byte("defaults:\n  mysql_connections: 80\nnamespace_tenants:\n" +
+		"  shop-write: shop\n  shop-read: [shop]\n  shop-map: {a: b}\n  shop-null:\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Defaults["mysql_connections"] != 80 {
+		t.Errorf("defaults lost: %v", c.Defaults)
+	}
+	c.Tenants = map[string]map[string]ScheduledValue{"shop": {}}
+	if got, want := c.ResolveTenantNamespaces(), []TenantNamespace{{"shop", "shop-write"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	var unread []string
+	for _, p := range c.NamespaceTenantProblems() {
+		unread = append(unread, p.Namespace)
+	}
+	if want := []string{"shop-map", "shop-null", "shop-read"}; !reflect.DeepEqual(unread, want) {
+		t.Errorf("unread %v, want %v", unread, want)
+	}
+	if _, err := ParseConfigFile([]byte("namespace_tenants:\n  b: x\n  b: y\n")); err == nil {
+		t.Error("a namespace written twice must fail the file")
+	}
+}

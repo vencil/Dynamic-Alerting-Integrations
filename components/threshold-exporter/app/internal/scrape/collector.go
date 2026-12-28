@@ -237,7 +237,7 @@ func (c *Collector) collectPartitionOwners(ch chan<- prometheus.Metric, owners [
 // colliding one would be stored as `exported_namespace`.
 var tenantNamespaceDesc = prometheus.NewDesc("da_tenant_namespace",
 	"A Kubernetes namespace of the tenant (always 1), one series per namespace: the ones namespace_tenants in the "+
-		"root _defaults.yaml gives it, or the namespace named like the tenant id when no entry names the tenant (ADR-402).",
+		"root _defaults.yaml gives it, or the namespace named like the tenant id when no entry names the tenant or that namespace (ADR-402).",
 	[]string{"tenant", "tenant_namespace"}, nil)
 
 // collectTenantNamespaces emits da_tenant_namespace.

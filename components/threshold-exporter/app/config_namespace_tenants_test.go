@@ -48,10 +48,7 @@ func TestTenantNamespacesOnMetrics(t *testing.T) {
 		// A tenant file claiming a namespace is not read.
 		"evil.yaml": "namespace_tenants:\n  shop-read: evil\ntenants:\n  evil: {}\n",
 	})
-	m := NewConfigManager(dir)
-	if err := m.Load(); err != nil {
-		t.Fatalf("Load: %v", err)
-	}
+	m, _ := newOverlayManager(t, dir)
 	if got, want := scrapeTenantNamespaces(t, m), []string{"evil|evil", "shop|shop-read", "shop|shop-write"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}

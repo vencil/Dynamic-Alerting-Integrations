@@ -259,7 +259,7 @@ State-coded magnitude of per-tenant cardinality cap-hit: max(0, count - max_metr
 
 ### `da_tenant_namespace`
 
-A Kubernetes namespace of the tenant (always 1), one series per namespace: the ones namespace_tenants in the root _defaults.yaml gives it, or the namespace named like the tenant id when no entry names the tenant (ADR-402).
+A Kubernetes namespace of the tenant (always 1), one series per namespace: the ones namespace_tenants in the root _defaults.yaml gives it, or the namespace named like the tenant id when no entry names the tenant or that namespace (ADR-402).
 
 ### `threshold_exporter_config_info`
 
