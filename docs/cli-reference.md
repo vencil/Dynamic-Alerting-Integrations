@@ -2849,8 +2849,8 @@ da-tools compile-custom-alerts --config-dir <conf.d> --out <FILE> [--check]
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
 | `--check` | 不寫入，只檢查 `--out` 的規則包有沒有跟上 conf.d；不一致時以 1 結束 | — |
-| `--config-dir <DIR>` | 要編譯的 conf.d。用映像執行時必填 | — |
-| `--out <FILE>` | 寫到哪個規則包檔，`--check` 時是比對的對象。用映像執行時必填 | — |
+| `--config-dir <DIR>` | 要編譯的 conf.d。用映像執行時必填；在 repo 裡執行時預設是 repo 自帶的 conf.d | — |
+| `--out <FILE>` | 寫到哪個規則包檔，`--check` 時是比對的對象。用映像執行時必填；在 repo 裡執行時預設是 repo 自帶的那一份 | — |
 | `--allow-empty` | 允許用沒有規則的規則包覆蓋有規則的，確實要移除最後一條告警時才用 | — |
 
 <!-- DATOOLS_ARGS_END -->

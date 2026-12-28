@@ -2849,8 +2849,8 @@ da-tools compile-custom-alerts --config-dir <conf.d> --out <FILE> [--check]
 | Option | Description | Default |
 |------|------|--------|
 | `--check` | Write nothing; check that the rule pack at `--out` is up to date with the conf.d, exit 1 when it is not | — |
-| `--config-dir <DIR>` | The conf.d to compile. Required when run from the image | — |
-| `--out <FILE>` | The rule pack file to write, or to compare with under `--check`. Required when run from the image | — |
+| `--config-dir <DIR>` | The conf.d to compile. Required when run from the image; in the repo it defaults to the conf.d shipped there | — |
+| `--out <FILE>` | The rule pack file to write, or to compare with under `--check`. Required when run from the image; in the repo it defaults to the one shipped there | — |
 | `--allow-empty` | Allow a pack without rules to replace one that has some; only for removing the last alert on purpose | — |
 
 <!-- DATOOLS_ARGS_END -->

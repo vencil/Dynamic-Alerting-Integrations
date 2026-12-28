@@ -1178,9 +1178,11 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--secret-mount-root", dest="mount_root", default=DEFAULT_MOUNT_ROOT,
                         metavar="PATH",
                         help=i18n_text(
-                            "Alertmanager 容器掛載 Secret 的目錄，收件者的 secretRef 會改寫成這裡的檔案路徑",
+                            "Alertmanager 容器掛載 Secret 的目錄，收件者的 secretRef 會改寫成這裡的檔案路徑"
+                            f"（預設：{DEFAULT_MOUNT_ROOT}）",
                             "Directory where the Alertmanager container mounts Secrets; a "
-                            "receiver's secretRef becomes a file path under it"))
+                            "receiver's secretRef becomes a file path under it "
+                            f"(default: {DEFAULT_MOUNT_ROOT})"))
     parser.add_argument("--secret-mounts-out", dest="mount_list_out", default=None, metavar="PATH",
                         help=i18n_text(
                             "另外列出產物會讀哪些 Secret，寫成 JSON，只有名稱沒有內容。只用在 --output-alertmanager、--output-configmap（預設：不寫）",

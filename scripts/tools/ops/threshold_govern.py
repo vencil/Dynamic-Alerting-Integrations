@@ -716,8 +716,8 @@ def main() -> "Report | None":
                         help=recommend.lookup(recommend._HELP, "min_samples", _LANG))
     parser.add_argument("--min-delta-pct", type=float, default=DEFAULT_MIN_DELTA_PCT,
                         metavar="PCT",
-                        help="變動幅度至少要這麼多百分比才列出，不得小於 5" if _LANG == "zh" else
-                             "List only changes of at least this many percent, not below 5")
+                        help="變動幅度至少要這麼多百分比才列出，不得小於 5（預設：25.0）" if _LANG == "zh" else
+                             "List only changes of at least this many percent, not below 5 (default: 25.0)")
     add_json_arg(parser, "輸出 JSON" if _LANG == "zh" else "Print JSON", dest="json_output")
     args = parser.parse_args()
     # One reader of --config-dir for the run: the one `declared_trees` judged.

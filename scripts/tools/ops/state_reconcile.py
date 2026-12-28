@@ -522,8 +522,8 @@ def build_parser() -> argparse.ArgumentParser:
         ap, "--state-dir", select=STATE_FILES, empty=_lib_input.EMPTY_ALLOWED,
         default=".da/state", absent_default=_lib_input.ABSENT_EMPTY,
         metavar="DIR",
-        help=i18n_text("state 檔的目錄，每個叢集一個檔",
-                       "Directory of the state files, one per cluster"),
+        help=i18n_text("state 檔的目錄，每個叢集一個檔（預設：.da/state）",
+                       "Directory of the state files, one per cluster (default: .da/state)"),
     )
     ap.add_argument(
         "--manifest-path",
@@ -532,7 +532,8 @@ def build_parser() -> argparse.ArgumentParser:
         # here, not at the write.
         type=artifact_file_type(then=Path),
         metavar="FILE",
-        help=i18n_text("要重建的 manifest 檔", "The manifest file to rebuild"),
+        help=i18n_text("要重建的 manifest 檔（預設：.da/manifest.json）",
+                       "The manifest file to rebuild (default: .da/manifest.json)"),
     )
     ap.add_argument(
         "--dry-run",

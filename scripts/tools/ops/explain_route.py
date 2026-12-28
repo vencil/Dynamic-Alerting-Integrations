@@ -1353,12 +1353,12 @@ _HELP = {
         "en": "Trace which receiver one alert reaches. Needs --tenant, and amtool on PATH",
     },
     "alertname": {
-        "zh": "要追蹤的告警名稱（只能與 --trace 併用）",
-        "en": "Name of the alert to trace (only with --trace)",
+        "zh": "要追蹤的告警名稱（只能與 --trace 併用）（預設：GenericAlert）",
+        "en": "Name of the alert to trace (only with --trace) (default: GenericAlert)",
     },
     "severity": {
-        "zh": "要追蹤的告警嚴重度（只能與 --trace 併用）",
-        "en": "Severity of the alert to trace (only with --trace)",
+        "zh": "要追蹤的告警嚴重度（只能與 --trace 併用）（預設：warning）",
+        "en": "Severity of the alert to trace (only with --trace) (default: warning)",
     },
     "base_config": {
         "zh": "追蹤時用你自己的 Alertmanager 設定當底，它原有的路由會保留"

@@ -245,7 +245,7 @@ def main() -> int:
         empty=_lib_input.EMPTY_REFUSED, default="conf.d",
         absent_default=_lib_input.ABSENT_REFUSED,
         metavar="DIR",
-        help=i18n_text("conf.d 根目錄", "The conf.d root"),
+        help=i18n_text("conf.d 根目錄（預設：conf.d）", "The conf.d root (default: conf.d)"),
     )
     parser.add_argument(
         "--expect-merged-hash",

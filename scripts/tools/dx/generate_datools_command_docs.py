@@ -336,8 +336,12 @@ def _split_help(row: dict, where: str, lang: str) -> tuple:
         default = _plain_default(said)
     elif row["default"] is True:
         default = words["always"]
-    else:
-        default = words["none"] if row["default"] in (None, False, "") else _plain_default(row["default"])
+    elif row["default"] in (None, False, ""):
+        default = words["none"]
+    else:  # 表會顯示 parser 的預設值，但只看 --help 的人不會知道
+        raise DocShapeError(
+            f"{where}（{lang}）：--help 沒寫預設值，parser 的預設值是 {row['default']!r}；"
+            "在 help 補上（預設：…）／(default: …)")
     return _markdown(text), default
 
 

@@ -642,16 +642,18 @@ def main() -> int:
                                        "with the conf.d, exit 1 when it is not"))
     # #4225: the image has no repository, so no defaults there.
     parser.add_argument("--config-dir", default=None, metavar="DIR",
-                        help=i18n_text("要編譯的 conf.d。用映像執行時必填",
-                                       "The conf.d to compile. Required when run from the image"))
+                        help=i18n_text("要編譯的 conf.d。用映像執行時必填；在 repo 裡執行時預設是 repo 自帶的 conf.d",
+                                       "The conf.d to compile. Required when run from the image; "
+                                       "in the repo it defaults to the conf.d shipped there"))
     # #3982 (owner 2026-11-18): an artifact — a tracked pack Prometheus loads
     # and this tool reads back (the erase guard, --check): replaced whole, so
     # a failed write leaves the previous pack; `-` and "" are refused.
     parser.add_argument("--out", default=None, type=artifact_file_type(then=Path),
                         metavar="FILE",
-                        help=i18n_text("寫到哪個規則包檔，--check 時是比對的對象。用映像執行時必填",
+                        help=i18n_text("寫到哪個規則包檔，--check 時是比對的對象。用映像執行時必填；在 repo 裡執行時預設是 repo 自帶的那一份",
                                        "The rule pack file to write, or to compare with under --check. "
-                                       "Required when run from the image"))
+                                       "Required when run from the image; in the repo it defaults to "
+                                       "the one shipped there"))
     parser.add_argument("--allow-empty", action="store_true",
                         help=i18n_text("允許用沒有規則的規則包覆蓋有規則的，確實要移除最後一條告警時才用",
                                        "Allow a pack without rules to replace one that has some; only "
