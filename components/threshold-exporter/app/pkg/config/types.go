@@ -289,7 +289,13 @@ type ThresholdConfig struct {
 	//
 	// ⛔ PLATFORM-scoped, as OptionalOverrides: applyBoundaryRules strips it
 	// from every file that is not a defaults carrier.
-	Dimensions          map[string][]string                  `yaml:"dimensions"`
+	Dimensions map[string][]string `yaml:"dimensions"`
+	// NamespaceTenants maps a Kubernetes namespace to the tenant it belongs
+	// to (namespace_tenants.go).
+	//
+	// ⛔ PLATFORM-scoped, as Dimensions, and for isolation: an entry claims a
+	// namespace's series for a tenant.
+	NamespaceTenants    map[string]string                    `yaml:"namespace_tenants"`
 	StateFilters        map[string]StateFilter               `yaml:"state_filters"`
 	Tenants             map[string]map[string]ScheduledValue `yaml:"tenants"`
 	Profiles            map[string]map[string]ScheduledValue `yaml:"profiles"`

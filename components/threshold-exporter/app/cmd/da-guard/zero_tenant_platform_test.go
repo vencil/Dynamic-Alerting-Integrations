@@ -159,6 +159,21 @@ var zeroTenantTreeLevelCases = map[string]zeroTenantPlatformCase{
 		files:   map[string]string{"_defaults.yaml": "defaults:\n  cpu: 80\ndimensions:\n  cpu_critical: [db]\n"},
 		finding: findingkind.FindingRootDimensionsCriticalBase,
 	},
+	// The root `namespace_tenants:` is judged on the whole tree.
+	"namespace_tenants entry for an undeclared tenant": {
+		files:   map[string]string{"_defaults.yaml": "defaults:\n  cpu: 80\nnamespace_tenants:\n  shop-read: shop\n"},
+		finding: findingkind.FindingNamespaceTenantsUnread,
+	},
+	"namespace_tenants entry taking a declared tenant's namespace": {
+		files: map[string]string{
+			"_defaults.yaml": "defaults:\n  cpu: 80\nnamespace_tenants:\n  tx: ty\n",
+			"team/tx.yaml":   "tenants:\n  tx: {}\n",
+			"team/ty.yaml":   "tenants:\n  ty: {}\n",
+			"empty/":         "",
+		},
+		scope:   "empty",
+		finding: findingkind.FindingNamespaceTenantsDisplaced,
+	},
 	// One series two keys share fails the whole tree's scrape,
 	// whatever the scope; the tenant is outside it.
 	"/metrics not gatherable": {
@@ -215,6 +230,8 @@ var zeroTenantKindClass = map[string]string{
 	"root_disable_family_value":     kindTreeLevel,
 	"root_defaults_reserved_key":    kindTreeLevel,
 	"root_dimensions_critical_base": kindTreeLevel,
+	"namespace_tenants_unread":      kindTreeLevel,
+	"namespace_tenants_displaced":   kindTreeLevel,
 	// The whole tree's /metrics.
 	"metrics_not_gatherable": kindTreeLevel,
 }

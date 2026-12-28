@@ -310,6 +310,13 @@
       ],
       "type": ""
     },
+    "da_tenant_namespace": {
+      "labels": [
+        "tenant",
+        "tenant_namespace"
+      ],
+      "type": ""
+    },
     "tenant_expected_exporter": {
       "labels": null,
       "type": ""

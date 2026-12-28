@@ -168,6 +168,7 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	c.collectMetadata(ch, metadata)
 	c.collectTenantExpectedExporter(ch, cfg.ResolveExpectedExporters())
 	c.collectPartitionOwners(ch, cfg.ResolvePartitionOwners())
+	c.collectTenantNamespaces(ch, cfg.ResolveTenantNamespaces())
 	unset := cfg.UnsetThresholdsAt(now, config.UnsetThresholdsSubscribed(ops.StateFilters))
 	c.collectUnsetThresholds(ch, unset)
 
@@ -226,6 +227,28 @@ func (c *Collector) collectPartitionOwners(ch chan<- prometheus.Metric, owners [
 			}
 			ch <- m
 		}
+	}
+}
+
+// tenantNamespaceDesc describes da_tenant_namespace (ADR-402).
+//
+// The label is `tenant_namespace`, not `namespace`: Prometheus writes the
+// scrape target's own `namespace` on every series of this exporter, and a
+// colliding one would be stored as `exported_namespace`.
+var tenantNamespaceDesc = prometheus.NewDesc("da_tenant_namespace",
+	"A Kubernetes namespace of the tenant (always 1), one series per namespace: the ones namespace_tenants in the "+
+		"root _defaults.yaml gives it, or the namespace named like the tenant id when no entry names the tenant (ADR-402).",
+	[]string{"tenant", "tenant_namespace"}, nil)
+
+// collectTenantNamespaces emits da_tenant_namespace.
+func (c *Collector) collectTenantNamespaces(ch chan<- prometheus.Metric, rows []config.TenantNamespace) {
+	for _, r := range rows {
+		m, err := prometheus.NewConstMetric(tenantNamespaceDesc, prometheus.GaugeValue, 1.0, r.Tenant, r.Namespace)
+		if err != nil {
+			c.logf("WARN: failed to create da_tenant_namespace metric for tenant=%s: %v", r.Tenant, err)
+			continue
+		}
+		ch <- m
 	}
 }
 

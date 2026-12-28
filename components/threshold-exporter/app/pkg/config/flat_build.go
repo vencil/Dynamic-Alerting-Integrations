@@ -661,7 +661,7 @@ func judgedPartial(decode func([]byte) (ThresholdConfig, error), name, path stri
 }
 
 // applyBoundaryRules enforces the boundary convention: state_filters,
-// optional_overrides, dimensions and defaults only in a defaults CARRIER, profiles only
+// optional_overrides, dimensions, namespace_tenants and defaults only in a defaults CARRIER, profiles only
 // in a platform (`_`-prefixed) file. logger may be nil → falls back to
 // log.Default() (production safety).
 //
@@ -712,6 +712,10 @@ func applyBoundaryRules(name string, partial *ThresholdConfig, logger *log.Logge
 			logger.Printf("WARN: dimensions found in %s — platform-scoped, not a defaults carrier (only _defaults.yaml / _defaults.yml is), ignoring", name)
 			partial.Dimensions = nil
 		}
+		if len(partial.NamespaceTenants) > 0 {
+			logger.Printf("WARN: namespace_tenants found in %s — platform-scoped, not a defaults carrier (only _defaults.yaml / _defaults.yml is), ignoring", name)
+			partial.NamespaceTenants = nil
+		}
 		if partial.MaxMetricsPerTenant != 0 {
 			logger.Printf("WARN: max_metrics_per_tenant found in %s — not a defaults carrier (only the ROOT _defaults.yaml / _defaults.yml is), ignoring", name)
 			partial.MaxMetricsPerTenant = 0
@@ -738,6 +742,12 @@ func applyBoundaryRules(name string, partial *ThresholdConfig, logger *log.Logge
 		if len(partial.Dimensions) > 0 {
 			logger.Printf("WARN: dimensions found in %s — platform-scoped, should only be in _defaults.yaml, ignoring", name)
 			partial.Dimensions = nil
+		}
+		// ⛔ SECURITY: a tenant file that could claim a namespace would
+		// receive another tenant's alerts, or silence them.
+		if len(partial.NamespaceTenants) > 0 {
+			logger.Printf("WARN: namespace_tenants found in %s — platform-scoped, should only be in _defaults.yaml, ignoring", name)
+			partial.NamespaceTenants = nil
 		}
 		if len(partial.Defaults) > 0 {
 			logger.Printf("WARN: defaults found in %s — should only be in _defaults.yaml, ignoring", name)
@@ -1061,6 +1071,14 @@ func mergePartialInto(merged *ThresholdConfig, partial ThresholdConfig) {
 			merged.Dimensions = make(map[string][]string)
 		}
 		merged.Dimensions[base] = unionLabels(merged.Dimensions[base], labels)
+	}
+	// Only the root carrier arrives here with any (as MaxMetricsPerTenant
+	// below), so no entry can meet another file's.
+	for ns, tenant := range partial.NamespaceTenants {
+		if merged.NamespaceTenants == nil {
+			merged.NamespaceTenants = make(map[string]string, len(partial.NamespaceTenants))
+		}
+		merged.NamespaceTenants[ns] = tenant
 	}
 	// This field was never copied, so in directory mode (the mode the
 	// Helm chart runs) the cap was always the built-in DefaultMaxMetricsPerTenant

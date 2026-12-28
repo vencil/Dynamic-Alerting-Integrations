@@ -1262,6 +1262,8 @@ When several apply, the order is 3, 1, 4. Most trees have routing, so CI usually
 | `root_optional_builtin` | error | Listing a platform default under `optional_overrides:` does not turn it off. To turn it off for every tenant, write `disable` under `defaults:` |
 | `root_disable_family_value` | error | `<key>` is `disable`, yet `<key>_critical` or `<key>{…}` has a value; the two contradict each other |
 | `root_dimensions_critical_base` | error | `dimensions:` may declare `<key>`, not `<key>_critical` |
+| `namespace_tenants_unread` | error | The exporter does not read an entry of `namespace_tenants:`, so that namespace belongs to no tenant. The namespace name and the tenant id must be valid, and conf.d must declare the tenant |
+| `namespace_tenants_displaced` | warn | The namespace named like one tenant went to another, and that tenant has no namespace of its own. Add an entry for it under `namespace_tenants:` |
 | `subtree_default_undeliverable` | error | A subdirectory sets a threshold the root does not declare, so it is not served. Declare it in the root `defaults:` or `optional_overrides:`; `<key>_critical` needs `<key>` to have a value at the root |
 | `subtree_default_reserved_key` | error | A subdirectory's `_defaults.yaml` has a key starting with `_`, which has no effect. Write it in the tenant's own file |
 

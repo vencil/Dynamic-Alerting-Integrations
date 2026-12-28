@@ -86,6 +86,7 @@
 | [`da_partition_owner`](#da_partition_owner) | gauge | 依設定，見說明 |
 | [`da_shard_owner_unowned_shards`](#da_shard_owner_unowned_shards) | gauge | `replicaset` |
 | [`da_tenant_metrics_over_limit`](#da_tenant_metrics_over_limit) | gauge | `tenant` |
+| [`da_tenant_namespace`](#da_tenant_namespace) | gauge | `tenant`、`tenant_namespace` |
 | [`threshold_exporter_config_info`](#threshold_exporter_config_info) | gauge | `config_source`、`git_commit` |
 
 ### `user_severity_dedup`
@@ -255,6 +256,10 @@ Shards (ADR-207) the shard-owner init container could not add this pod's Replica
 ### `da_tenant_metrics_over_limit`
 
 State-coded magnitude of per-tenant cardinality cap-hit: max(0, count - max_metrics_per_tenant), where count is the user_threshold series the tenant's config produces; the series past the cap are not served. 0 means the tenant fits under the cap. Recomputed on every scrape, so a tenant removed from the config has no series from the next scrape. NOT a counter — a tenant stuck 100-over-limit reports 100 for as long as the truncation persists (does not inflate with scrape frequency). Alert: > 0 per-tenant (TenantMetricsOverLimit, warning); count without (tenant)(... > 0) > 50 as a defaults-storm sentinel (DefaultsTruncationStorm, critical).
+
+### `da_tenant_namespace`
+
+A Kubernetes namespace of the tenant (always 1), one series per namespace: the ones namespace_tenants in the root _defaults.yaml gives it, or the namespace named like the tenant id when no entry names the tenant (ADR-402).
 
 ### `threshold_exporter_config_info`
 

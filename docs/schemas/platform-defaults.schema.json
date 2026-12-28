@@ -30,6 +30,13 @@
         "uniqueItems": true
       }
     },
+    "namespace_tenants": {
+      "type": ["object", "null"],
+      "title": "Which tenant each Kubernetes namespace belongs to",
+      "description": "Kubernetes namespace → tenant id (ADR-402): `shop-read: shop`. Kubernetes series carry `namespace` and no `tenant`; threshold-exporter serves the answer as da_tenant_namespace{tenant, tenant_namespace}. A tenant no entry names has the namespace named like its id; a tenant with an entry has exactly the namespaces written for it. An entry naming a tenant no conf.d file declares is not read and the namespace belongs to nobody (da-guard: namespace_tenants_unread, error). One namespace has one tenant, the same in every cluster. Platform-scoped: only the root `_defaults.yaml` may set it, so a tenant cannot claim another's namespace.",
+      "propertyNames": {"pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"},
+      "additionalProperties": {"type": "string", "minLength": 1}
+    },
     "state_filters": {
       "type": ["object", "null"],
       "title": "Platform default state filters",

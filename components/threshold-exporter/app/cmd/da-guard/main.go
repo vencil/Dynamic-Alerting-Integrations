@@ -757,6 +757,10 @@ func buildCheckInput(scoped *config.ScopedTenants, f *flags, now time.Time) (gua
 	}
 	var rowCounts map[string]int
 	exporterCap := 0
+	var namespaceTenants []config.NamespaceTenantProblem
+	if scoped.Config != nil {
+		namespaceTenants = scoped.Config.NamespaceTenantProblems()
+	}
 	if f.cardinalityLimit > 0 {
 		rowCounts = predictedRowCounts(scoped, now)
 		if scoped.Config != nil {
@@ -791,6 +795,7 @@ func buildCheckInput(scoped *config.ScopedTenants, f *flags, now time.Time) (gua
 		SubtreeReservedKeys:  scoped.SubtreeReserved,
 		DeclaredStateFilters: scoped.DeclaredStateFilters,
 		RootNullUndeclared:   scoped.RootNullUndeclared,
+		NamespaceTenants:     namespaceTenants,
 		// Nulls inside a schedule with windows, in-scope only.
 		ScheduleNulls: scoped.ScheduleNulls,
 		// The effective configs' not_served, in-scope tenants only.

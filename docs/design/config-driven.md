@@ -88,7 +88,7 @@ user_threshold{component="mysql",metric="connection_usage_percent",severity="war
 | 檔案 | 誰寫 | 可以放 |
 |---|---|---|
 | `<租戶 ID>.yaml` | 租戶 | `tenants:` |
-| 根目錄 `_defaults.yaml` | 平台 | `defaults:`、`dimensions:`、`state_filters:`、`optional_overrides:`、`max_metrics_per_tenant:`、`profiles:`、`tenants:`、`_routing_defaults`、`_routing_enforced` |
+| 根目錄 `_defaults.yaml` | 平台 | `defaults:`、`dimensions:`、`namespace_tenants:`、`state_filters:`、`optional_overrides:`、`max_metrics_per_tenant:`、`profiles:`、`tenants:`、`_routing_defaults`、`_routing_enforced` |
 | 根目錄其他 `_*.yaml`（例如 `_profiles.yaml`） | 平台 | `profiles:`、`tenants:`、`_routing_defaults`、`_routing_enforced` |
 | 子目錄的 `_defaults.yaml` | 平台 | `defaults:`、`_routing_defaults` |
 | `_routing_profiles.yaml`、`_domain_policy.yaml` | 平台 | 共用的通知設定、通知的限制，見 [ADR-104](../adr/104-cross-domain-routing-profiles-and-domain-policies.md) |

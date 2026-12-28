@@ -95,6 +95,17 @@ var (
 	// `<file>:dimensions.<base>`.
 	FindingRootDimensionsCriticalBase = register("root_dimensions_critical_base",
 		"judges a `_critical` tier declared as a base under the conf.d root `dimensions:`")
+	// FindingNamespaceTenantsUnread (error, TenantID ""; ADR-402): an entry of
+	// the conf.d root `namespace_tenants:` the exporter does not read, so the
+	// namespace belongs to no tenant and the tenant it was meant for gets no
+	// Kubernetes alert from it. Field is `namespace_tenants.<namespace>`.
+	FindingNamespaceTenantsUnread = register("namespace_tenants_unread",
+		"judges an entry of the conf.d root `namespace_tenants:` the exporter does not read")
+	// FindingNamespaceTenantsDisplaced (warn, TenantID ""; ADR-402): an entry
+	// gives the namespace named like a declared tenant to another one, and no
+	// entry names that tenant, so it has no namespace left. Field as above.
+	FindingNamespaceTenantsDisplaced = register("namespace_tenants_displaced",
+		"judges an entry of the conf.d root `namespace_tenants:` that leaves a declared tenant with no namespace")
 	// FindingRootDefaultNullUndeclared (warn; #2518): the tenant's config sets
 	// Field, which the conf.d root `_defaults.yaml` writes as null — not
 	// declared — so the exporter serves no series for it. Field may also be a

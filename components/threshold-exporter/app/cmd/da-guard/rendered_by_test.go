@@ -25,24 +25,24 @@ func TestRenderedBy_Locations(t *testing.T) {
 		carrier bool
 		want    map[string][]string
 	}{
-		{"_defaults.yaml", true, map[string][]string{"defaults": e, "state_filters": e, "optional_overrides": e, "dimensions": e,
+		{"_defaults.yaml", true, map[string][]string{"defaults": e, "state_filters": e, "optional_overrides": e, "dimensions": e, "namespace_tenants": e,
 			"profiles": e, "tenants": both, "_routing_defaults": g, "_routing_enforced": g, "routing_profiles": n}},
-		{"_platform.yaml", false, map[string][]string{"defaults": n, "state_filters": n, "optional_overrides": n, "dimensions": n,
+		{"_platform.yaml", false, map[string][]string{"defaults": n, "state_filters": n, "optional_overrides": n, "dimensions": n, "namespace_tenants": n,
 			"profiles": e, "tenants": both, "_routing_defaults": g, "_routing_enforced": g, "routing_profiles": n}},
-		{"_routing_profiles.yaml", false, map[string][]string{"defaults": n, "state_filters": n, "optional_overrides": n, "dimensions": n,
+		{"_routing_profiles.yaml", false, map[string][]string{"defaults": n, "state_filters": n, "optional_overrides": n, "dimensions": n, "namespace_tenants": n,
 			"profiles": e, "tenants": both, "_routing_defaults": g, "_routing_enforced": g, "routing_profiles": g}},
-		{"team/_defaults.yaml", true, map[string][]string{"defaults": e, "state_filters": n, "optional_overrides": n, "dimensions": n,
+		{"team/_defaults.yaml", true, map[string][]string{"defaults": e, "state_filters": n, "optional_overrides": n, "dimensions": n, "namespace_tenants": n,
 			"profiles": n, "tenants": n, "_routing_defaults": g, "_routing_enforced": n, "routing_profiles": n}},
-		{"team/_routing_profiles.yml", false, map[string][]string{"defaults": n, "state_filters": n, "optional_overrides": n, "dimensions": n,
+		{"team/_routing_profiles.yml", false, map[string][]string{"defaults": n, "state_filters": n, "optional_overrides": n, "dimensions": n, "namespace_tenants": n,
 			"profiles": n, "tenants": n, "_routing_defaults": n, "_routing_enforced": n, "routing_profiles": g}},
-		{"team/_notes.yaml", false, map[string][]string{"defaults": n, "state_filters": n, "optional_overrides": n, "dimensions": n,
+		{"team/_notes.yaml", false, map[string][]string{"defaults": n, "state_filters": n, "optional_overrides": n, "dimensions": n, "namespace_tenants": n,
 			"profiles": n, "tenants": n, "_routing_defaults": n, "_routing_enforced": n, "routing_profiles": n}},
 	} {
 		if got := renderedBy(tc.rel, tc.carrier, all); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s (carrier=%v):\n got  %v\n want %v", tc.rel, tc.carrier, got, tc.want)
 		}
 	}
-	tenantFile := map[string][]string{"defaults": n, "state_filters": n, "optional_overrides": n, "dimensions": n,
+	tenantFile := map[string][]string{"defaults": n, "state_filters": n, "optional_overrides": n, "dimensions": n, "namespace_tenants": n,
 		"profiles": n, "tenants": both, "_routing_defaults": n, "_routing_enforced": n, "routing_profiles": n}
 	for _, rel := range []string{"t1.yaml", "team/t2.yml"} {
 		if got := renderedBy(rel, false, all); !reflect.DeepEqual(got, tenantFile) {
