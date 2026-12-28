@@ -44,7 +44,6 @@ class FileCoverage:
     title: str = ""
     tags: List[str] = None
     audience: List[str] = None
-    version: str = ""
     lang: str = ""
 
     def __post_init__(self):
@@ -57,7 +56,7 @@ class FileCoverage:
 class DocCoverageAnalyzer:
     """掃描文件庫的覆蓋率分析器"""
 
-    REQUIRED_FRONTMATTER_FIELDS = {"title", "tags", "audience", "version", "lang"}
+    REQUIRED_FRONTMATTER_FIELDS = {"title", "tags", "audience", "lang"}
 
     # 排除清單：不計入覆蓋率統計
     # 規則：
@@ -392,7 +391,6 @@ class DocCoverageAnalyzer:
                 title=fm_fields.get("title", ""),
                 tags=fm_fields.get("tags", []),
                 audience=fm_fields.get("audience", []),
-                version=fm_fields.get("version", ""),
                 lang=fm_fields.get("lang", ""),
             )
             self.file_coverage.append(coverage)
