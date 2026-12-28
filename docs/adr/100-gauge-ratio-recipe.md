@@ -8,7 +8,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-12-20
-updated_at: 2026-12-25
+updated_at: 2026-12-28
 ---
 # ADR-100: gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定
 
@@ -63,16 +63,16 @@ recipe_id 是 `gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_vol
 ```promql
 max by(tenant, version, da_cluster, persistentvolumeclaim) (
 label_replace(label_replace(max by(tenant, version, da_cluster, persistentvolumeclaim) (
-  (label_replace(kubelet_volume_stats_used_bytes{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_used_bytes{tenant!=""})
+  (kubelet_volume_stats_used_bytes{tenant=""} * on(namespace) group_left(tenant) custom:tenant_namespace:info or kubelet_volume_stats_used_bytes{tenant!=""})
   /
-  ((label_replace(kubelet_volume_stats_capacity_bytes{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_capacity_bytes{tenant!=""}) > 0)
+  ((kubelet_volume_stats_capacity_bytes{tenant=""} * on(namespace) group_left(tenant) custom:tenant_namespace:info or kubelet_volume_stats_capacity_bytes{tenant!=""}) > 0)
 ), "__version", "$1", "version", "(.*)"), "version", "default", "version", "^$")
 )
 ```
 
 不帶 `version` 的序列算作 `default`。租戶可能同時送出「不帶」與 `version="default"` 兩種，所以先照原樣聚合，把原本的 `version` 暫存在 `__version` 再補值，然後用同一個聚合函式再合併一次：兩種都算進去，也不會因為補值後標籤相同而讓整條規則對所有租戶失敗。
 
-kubelet 的指標只帶 `namespace`，所以兩側都從 `namespace` 推出租戶。`op` 是 `<`／`<=` 時聚合改成 `min`：單一門檻下 `max > t` 等於「有一個實例 > t」，`min < t` 等於「有一個實例 < t」。
+kubelet 的指標只帶 `namespace`，所以兩側都查 `custom:tenant_namespace:info`，得到 namespace 屬於哪個租戶（[ADR-402](402-tenant-mapping-topologies.md)）。`op` 是 `<`／`<=` 時聚合改成 `min`：單一門檻下 `max > t` 等於「有一個實例 > t」，`min < t` 等於「有一個實例 < t」。
 
 同一個租戶掛兩顆 PVC：10GB 那顆用了 9.5GB（0.95），500GB 那顆用了 100GB（0.2）。逐實例判定得到兩個比值，0.95 那顆觸發，告警帶 `persistentvolumeclaim="small"`；若先加總再相除，(9.5 + 100) / (10 + 500) ≈ 0.21，不會觸發。這組數字是 promtool 測試 `tests/dx/fixtures/custom_alerts_promtool/gauge_ratio.yaml` 的第一個案例。
 

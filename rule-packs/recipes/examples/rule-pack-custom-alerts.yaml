@@ -5,12 +5,28 @@
 # Run `make custom-alerts-compile` after editing the conf.d `_custom_alerts` it compiles.
 # Rule count = SHAPE count (vectorized, not per-tenant; ADR-105 §4).
 # Compiler: da-guard dev
-# Custom-alert semantics: 6 (recompile a pack below the compiler's level; its rules carry an older meaning)
+# Custom-alert semantics: 7 (recompile a pack below the compiler's level; its rules carry an older meaning)
 # ============================================================
 groups:
   - name: custom-alerts-normalization
     interval: 15s
     rules:
+      - record: custom:tenant_namespace:info
+        expr: |
+          topk by(namespace) (1,
+            max by(tenant, namespace) (
+              label_replace(
+                da_tenant_namespace{tenant_namespace!=""}
+                or on() last_over_time(da_tenant_namespace{tenant_namespace!=""}[5m]),
+                "namespace", "$1", "tenant_namespace", "(.+)"
+              )
+              or on()
+              label_replace(
+                max by(tenant) (last_over_time(tenant_metadata_info[5m])),
+                "namespace", "$1", "tenant", "(.+)"
+              )
+            )
+          )
       - record: custom:threshold:absence__app_heartbeat_total__absent__w10m__for1m
         expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="app_heartbeat_total", recipe_id="absence__app_heartbeat_total__absent__w10m__for1m"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="app_heartbeat_total", recipe_id="absence__app_heartbeat_total__absent__w10m__for1m"})) == 1), "version", "default", "version", "^$")
       - record: custom:present:absence__app_heartbeat_total__absent__w10m__for1m
@@ -44,9 +60,9 @@ groups:
       - record: custom:metric:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m
         expr: |-
           (
-          label_replace(sum by(tenant, da_cluster) ((label_replace(kube_deployment_status_replicas_available{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kube_deployment_status_replicas_available{tenant!=""}))
+          label_replace(sum by(tenant, da_cluster) ((kube_deployment_status_replicas_available{tenant=""} * on(namespace) group_left(tenant) custom:tenant_namespace:info or kube_deployment_status_replicas_available{tenant!=""}))
             -
-          sum by(tenant, da_cluster) ((label_replace(kube_deployment_status_replicas_available{tenant=""} offset 1h, "tenant", "$1", "namespace", "(.+)") or kube_deployment_status_replicas_available{tenant!=""} offset 1h)), "version", "default", "version", "^$")
+          sum by(tenant, da_cluster) ((kube_deployment_status_replicas_available{tenant=""} offset 1h * on(namespace) group_left(tenant) custom:tenant_namespace:info or kube_deployment_status_replicas_available{tenant!=""} offset 1h)), "version", "default", "version", "^$")
           )
           and on(tenant)
             user_threshold{component="custom", metric="kube_deployment_status_replicas_available", recipe_id="change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m"}
@@ -110,9 +126,9 @@ groups:
       - record: custom:fcbase:forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim
         expr: |-
           (
-          sum by(tenant, da_cluster, persistentvolumeclaim) ((label_replace(kubelet_volume_stats_available_bytes{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_available_bytes{tenant!=""}))
+          sum by(tenant, da_cluster, persistentvolumeclaim) ((kubelet_volume_stats_available_bytes{tenant=""} * on(namespace) group_left(tenant) custom:tenant_namespace:info or kubelet_volume_stats_available_bytes{tenant!=""}))
             /
-          (sum by(tenant, da_cluster, persistentvolumeclaim) ((label_replace(kubelet_volume_stats_capacity_bytes{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_capacity_bytes{tenant!=""})) > 0)
+          (sum by(tenant, da_cluster, persistentvolumeclaim) ((kubelet_volume_stats_capacity_bytes{tenant=""} * on(namespace) group_left(tenant) custom:tenant_namespace:info or kubelet_volume_stats_capacity_bytes{tenant!=""})) > 0)
           )
           and on(tenant)
             count_over_time(user_threshold{component="custom", metric="kubelet_volume_stats_available_bytes", recipe_id="forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim"}[1h])
@@ -163,9 +179,9 @@ groups:
           (
           max by(tenant, version, da_cluster, persistentvolumeclaim) (
           label_replace(label_replace(max by(tenant, version, da_cluster, persistentvolumeclaim) (
-            (label_replace(kubelet_volume_stats_used_bytes{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_used_bytes{tenant!=""})
+            (kubelet_volume_stats_used_bytes{tenant=""} * on(namespace) group_left(tenant) custom:tenant_namespace:info or kubelet_volume_stats_used_bytes{tenant!=""})
             /
-            ((label_replace(kubelet_volume_stats_capacity_bytes{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_capacity_bytes{tenant!=""}) > 0)
+            ((kubelet_volume_stats_capacity_bytes{tenant=""} * on(namespace) group_left(tenant) custom:tenant_namespace:info or kubelet_volume_stats_capacity_bytes{tenant!=""}) > 0)
           ), "__version", "$1", "version", "(.*)"), "version", "default", "version", "^$")
           )
           )

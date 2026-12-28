@@ -32,6 +32,8 @@ tests:
   # ── (1) delta, tenant_total: two deployments, 6+4 → 3+4 at 70m: -3 < -2 ──
   - interval: 1m
     input_series:
+      - series: 'da_tenant_namespace{tenant="shop-a", tenant_namespace="shop-a"}'
+        values: '1x480'
       - series: 'kube_deployment_status_replicas_available{namespace="shop-a", deployment="api"}'
         values: '6x69 3x30'
       - series: 'kube_deployment_status_replicas_available{namespace="shop-a", deployment="worker"}'
@@ -291,6 +293,8 @@ tests:
   # 20m — there is no sample 1h ago, so nothing is set against it ──
   - interval: 1m
     input_series:
+      - series: 'da_tenant_namespace{tenant="shop-a", tenant_namespace="shop-a"}'
+        values: '1x480'
       - series: 'kube_deployment_status_replicas_available{namespace="shop-a", deployment="api"}'
         values: '6x19 1x20'
       - series: 'user_threshold{component="custom", metric="kube_deployment_status_replicas_available", recipe_id="change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m", tenant="shop-a", severity="critical", name="replicas_dropped"}'
@@ -307,6 +311,10 @@ tests:
   # ── (8) an undeclared tenant drops: no metric-side record, no alert ──
   - interval: 1m
     input_series:
+      - series: 'da_tenant_namespace{tenant="shop-z", tenant_namespace="shop-z"}'
+        values: '1x480'
+      - series: 'da_tenant_namespace{tenant="shop-a", tenant_namespace="shop-a"}'
+        values: '1x480'
       - series: 'kube_deployment_status_replicas_available{namespace="shop-z", deployment="api"}'
         values: '6x69 1x30'
       - series: 'kube_deployment_status_replicas_available{namespace="shop-a", deployment="api"}'

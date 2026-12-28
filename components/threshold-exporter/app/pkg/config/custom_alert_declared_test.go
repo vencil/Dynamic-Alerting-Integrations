@@ -94,7 +94,7 @@ func TestEveryMetricSideRecordKeepsOnlyTheDeclaringTenants(t *testing.T) {
 
 	sides := map[string]int{}
 	for name, r := range rules {
-		if r.get("record") == nil || name == "custom_recipe_info" || strings.HasPrefix(name, "custom_recipe_info/") ||
+		if r.get("record") == nil || name == tenantNamespaceRecord || name == "custom_recipe_info" || strings.HasPrefix(name, "custom_recipe_info/") ||
 			strings.HasPrefix(name, "custom:threshold:") || strings.HasSuffix(name, ":core") {
 			continue
 		}

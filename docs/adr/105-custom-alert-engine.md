@@ -8,7 +8,7 @@ tracking_kind: adr
 status: accepted
 domain: threshold-exporter
 created_at: 2026-05-30
-updated_at: 2026-12-25
+updated_at: 2026-12-28
 ---
 
 # ADR-105: 自訂告警引擎——租戶選 recipe、填參數，平台編成告警規則
@@ -158,7 +158,7 @@ tenant-api 的寫入檢查、exporter 送出閾值、CI 編譯規則、recipe-pr
 ⚠️ **不要用 `ratio` 算使用率。** 它除的是兩個 counter（只增不減的累計值）的增率，用在磁碟容量這種 gauge 上，分母的增率接近 0 而被濾掉，告警永遠不響，也不報錯。
 
 - **前提**：PVC 的 CSI driver（儲存驅動程式）要實作 `NodeGetVolumeStats`，kubelet 才會送出容量指標。
-- **租戶歸屬**：平台抓取的這類指標只帶 `namespace`，編譯出的規則從它推出租戶，一個 namespace 對一個租戶（[ADR-402](402-tenant-mapping-topologies.md)「基礎設施指標的租戶歸屬」）。
+- **租戶歸屬**：平台抓取的這類指標只帶 `namespace`，編譯出的規則查平台在 conf.d 宣告的對照，得到 namespace 屬於哪個租戶；沒宣告的租戶是同名的 namespace（[ADR-402](402-tenant-mapping-topologies.md)「基礎設施指標的租戶歸屬」）。
 - **逐顆判斷**：寫 `group_by: [persistentvolumeclaim]`（`absence` 與 `slo_burn_rate` 不支援），任一顆達標就觸發，告警標出是哪一顆。不寫的話，`forecast` 的比例模式會先把整個租戶加總，99% 滿的 10GB 小碟會被 10% 滿的 500GB 大碟蓋住。
 - **看不到資料時要出聲**：租戶宣告了磁碟 recipe、Pod 在跑，但該叢集沒有它的容量指標，`CustomRecipeDiskInert` 會觸發並送給租戶。
 

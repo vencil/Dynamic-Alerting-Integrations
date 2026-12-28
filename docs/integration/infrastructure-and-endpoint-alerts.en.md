@@ -21,7 +21,7 @@ Tenants declare the first two in `_custom_alerts`. After a change, compile the r
 The first two also require:
 
 - [Kubernetes metrics](byo-prometheus-integration.en.md#kubernetes-metrics) connected and the `kubernetes` rule pack mounted. Without the pack nobody learns that a disk alert has stopped working.
-- One namespace per tenant, with the tenant id equal to the namespace name.
+- A namespace belongs to one tenant only. When its name differs from the tenant ID, first [declare whose it is](byo-prometheus-integration.en.md#other-mappings).
 - ⛔ A scrape that does **not** write `tenant`: the platform identifies the tenant by `namespace`, and an extra label makes the rules tenants write themselves select nothing.
 
 ## Disk filling up

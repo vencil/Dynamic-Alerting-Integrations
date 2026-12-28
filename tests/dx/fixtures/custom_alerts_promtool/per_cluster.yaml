@@ -257,6 +257,8 @@ tests:
   #    ratio; a tenant-wide max would give one 0.95 with no cluster. ──
   - interval: 1m
     input_series:
+      - series: 'da_tenant_namespace{tenant="shop-a", tenant_namespace="shop-a"}'
+        values: '1x480'
       - series: 'kubelet_volume_stats_used_bytes{da_cluster="east", namespace="shop-a", persistentvolumeclaim="small"}'
         values: '5000000000x20'
       - series: 'kubelet_volume_stats_capacity_bytes{da_cluster="east", namespace="shop-a", persistentvolumeclaim="small"}'
@@ -281,6 +283,8 @@ tests:
   #    sum 1h ago; the tenant-wide sums (12 → 12) would not move at all. ──
   - interval: 1m
     input_series:
+      - series: 'da_tenant_namespace{tenant="shop-a", tenant_namespace="shop-a"}'
+        values: '1x480'
       - series: 'kube_deployment_status_replicas_available{da_cluster="east", namespace="shop-a", deployment="api"}'
         values: '6x69 9x30'
       - series: 'kube_deployment_status_replicas_available{da_cluster="west", namespace="shop-a", deployment="api"}'
@@ -357,6 +361,8 @@ tests:
   #    base record per series, so the label rides through them. ──
   - interval: 1m
     input_series:
+      - series: 'da_tenant_namespace{tenant="shop-a", tenant_namespace="shop-a"}'
+        values: '1x480'
       - series: 'kubelet_volume_stats_available_bytes{da_cluster="west", namespace="shop-a", persistentvolumeclaim="data-shop-0", instance="10.0.0.1:10250", job="kubelet"}'
         values: '800-1.2x540'
       - series: 'kubelet_volume_stats_capacity_bytes{da_cluster="west", namespace="shop-a", persistentvolumeclaim="data-shop-0", instance="10.0.0.1:10250", job="kubelet"}'
