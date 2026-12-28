@@ -2,7 +2,6 @@
 title: "租戶日誌隔離與投影規格"
 tags: [architecture, federation, multi-tenant, logs, security, design]
 audience: [platform-engineer, sre, contributors]
-version: v2.9.0
 lang: zh
 parent: architecture-and-design.md
 ---

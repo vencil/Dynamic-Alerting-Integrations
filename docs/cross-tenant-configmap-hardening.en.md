@@ -2,7 +2,6 @@
 title: "Protect the Alert Configuration in the Cluster"
 tags: [governance, security, audit, rbac, hardening]
 audience: [platform-engineer, security]
-version: v2.9.0
 lang: en
 ---
 # Protect the Alert Configuration in the Cluster

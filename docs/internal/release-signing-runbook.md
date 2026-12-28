@@ -2,7 +2,6 @@
 title: "Release Signing Runbook"
 tags: [release, security, supply-chain, internal]
 audience: [maintainers]
-version: v2.9.0
 verified-at: 2026-06-09
 lang: zh
 ---

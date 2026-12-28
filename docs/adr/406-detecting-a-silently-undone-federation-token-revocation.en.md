@@ -2,7 +2,6 @@
 title: "ADR-406: Detecting a Silently Undone Federation Token Revocation — Reconciling Against an Out-of-Cluster Log"
 tags: [adr, tenant-api, federation, security, audit]
 audience: [platform-engineers, security, sre]
-version: v2.9.0
 lang: en
 ---
 # ADR-406: Detecting a Silently Undone Federation Token Revocation — Reconciling Against an Out-of-Cluster Log

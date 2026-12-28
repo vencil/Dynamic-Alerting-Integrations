@@ -2,7 +2,6 @@
 title: "Glossary"
 tags: [reference, glossary]
 audience: [all]
-version: v2.9.0
 lang: en
 ---
 # Glossary

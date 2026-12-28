@@ -3,7 +3,6 @@ title: "告警設計入門"
 description: "該對什麼告警：先看使用者感受到什麼，再決定要不要吵醒人"
 tags: [best-practices, alerting, sre, fundamentals]
 audience: [sre, domain-expert, tenant]
-version: v2.9.0
 lang: zh
 ---
 # 告警設計入門

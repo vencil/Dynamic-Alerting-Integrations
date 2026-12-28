@@ -2,7 +2,6 @@
 title: "Platform Engineer Guide"
 tags: [getting-started, platform-setup]
 audience: [platform-engineer]
-version: v2.9.0
 lang: en
 ---
 # Platform Engineer Guide

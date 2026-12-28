@@ -2,7 +2,6 @@
 title: "治理與安全"
 tags: [governance, security, audit]
 audience: [platform-engineer, security]
-version: v2.9.0
 lang: zh
 ---
 # 治理與安全

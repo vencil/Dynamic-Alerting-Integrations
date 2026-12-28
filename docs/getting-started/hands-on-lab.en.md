@@ -2,7 +2,6 @@
 title: "Hands-on Lab: From Zero to Production Alerting"
 tags: [scenario, hands-on, lab, adoption, tutorial]
 audience: [platform-engineer, tenant]
-version: v2.9.0
 lang: en
 ---
 

@@ -2,7 +2,6 @@
 title: "ADR-102: Version-aware thresholds via a version label"
 tags: [adr, threshold-exporter, rule-pack, alerting]
 audience: [platform-engineers, contributors, sre]
-version: v2.9.0
 lang: en
 ---
 

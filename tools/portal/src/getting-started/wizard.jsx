@@ -1,6 +1,5 @@
 ---
 title: "Getting Started"
-version: v2.9.0
 lang: en
 ---
 

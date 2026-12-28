@@ -2,7 +2,6 @@
 title: "用 GitHub 或 GitLab 登入，並把修改寫回 Git"
 tags: [integration, tenant-api, github, gitlab, sso, gitops]
 audience: [platform-engineer, sre]
-version: v2.9.0
 lang: zh
 ---
 

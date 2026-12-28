@@ -2,7 +2,6 @@
 title: "設定檔 JSON Schema"
 tags: [schema, validation, yaml, tooling]
 audience: [platform-engineers, tenants]
-version: v2.9.0
 lang: zh
 ---
 

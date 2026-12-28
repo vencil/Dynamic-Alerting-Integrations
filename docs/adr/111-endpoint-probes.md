@@ -2,7 +2,6 @@
 title: "ADR-111: 端點探測——由 blackbox_exporter 探測租戶端點，出貨的規則包判定"
 tags: [adr, rule-pack, alerting]
 audience: [platform-engineers, sre]
-version: v2.9.0
 lang: zh
 id: ADR-111
 tracking_kind: adr

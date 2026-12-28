@@ -1,6 +1,5 @@
 ---
 title: "Release Notes Generator"
-version: v2.9.0
 lang: en
 ---
 

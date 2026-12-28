@@ -2,7 +2,6 @@
 title: "Shared Database Partition Specification"
 tags: [architecture, rule-packs, exporter, multi-tenant, design]
 audience: [platform-engineer, sre, contributors]
-version: v2.9.0
 lang: en
 parent: architecture-and-design.en.md
 ---

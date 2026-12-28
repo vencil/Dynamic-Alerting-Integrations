@@ -7,8 +7,9 @@
 檢查項目:
   1. da-tools image tag 是否與 VERSION 檔一致
   2. exporter image tag / OCI chart version 是否與 Chart.yaml 一致
-  3. Rule Pack／alert badge 計數是否與實際 YAML 一致；手寫散文不得寫 Rule Pack 數字
-  4. 雙語文件配對數量是否與 badge 一致
+  3. 文件與 portal 頁面的 frontmatter 不寫 `version:`（版號只在發布時產生，ADR-504）
+  4. Rule Pack／alert badge 計數是否與實際 YAML 一致；手寫散文不得寫 Rule Pack 數字
+  5. 雙語文件配對數量是否與 badge 一致
 
 用法:
   python3 scripts/tools/lint/validate_docs_versions.py          # 互動報告
@@ -773,6 +774,31 @@ def check_image_tag_v_prefix() -> List[Issue]:
     return issues
 
 
+def check_no_page_version() -> List[Issue]:
+    """No page names a version in its front matter (ADR-504).
+
+    A page belongs to the release it is built with. A `version:` written by
+    hand matches no artifact and goes stale at the next release.
+    """
+    pages = (_cached_rglob(DOCS_DIR, "*.md") + _cached_rglob(RULE_PACKS_DIR, "*.md")
+             + _cached_rglob(REPO_ROOT / "tools" / "portal" / "src", "*.jsx")
+             + [REPO_ROOT / n for n in ROOT_FILES
+                if n.endswith(".md") and os.path.lexists(REPO_ROOT / n)])
+    issues = []
+    for f in sorted(pages):
+        lines = _read_cached(f).splitlines()
+        if not lines or lines[0].strip() != "---":
+            continue
+        for i, line in enumerate(lines[1:], 2):
+            if line.strip() == "---":
+                break
+            if line.startswith("version:"):
+                issues.append(Issue(
+                    "page-version", "error", str(f.relative_to(REPO_ROOT)), i,
+                    "front matter carries a version; delete the line"))
+    return issues
+
+
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
@@ -851,6 +877,7 @@ def main() -> "Report | None":
     all_issues.extend(check_doc_map_coverage())
     all_issues.extend(check_tool_map_coverage())
     all_issues.extend(check_image_tag_v_prefix())
+    all_issues.extend(check_no_page_version())
 
     # --fix mode: auto-fix fixable issues.
     #

@@ -3,7 +3,6 @@ title: "Dynamic Alerting Platform — Home"
 description: "A multi-tenant alerting platform on Prometheus: one set of alert rules serves every tenant, and each tenant writes its own thresholds in one YAML file"
 tags: [home, overview]
 audience: [all]
-version: v2.9.0
 lang: en
 ---
 # Dynamic Alerting Platform

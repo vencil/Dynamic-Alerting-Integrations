@@ -2,7 +2,6 @@
 title: "ADR-400: OCI Registry over ChartMuseum"
 tags: [adr, architecture]
 audience: [platform-engineers]
-version: v2.9.0
 lang: en
 ---
 # ADR-400: OCI Registry over ChartMuseum

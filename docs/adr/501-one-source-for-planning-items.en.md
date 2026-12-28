@@ -2,7 +2,6 @@
 title: "ADR-501: One source for planning items: each item carries its own frontmatter, the index is generated"
 tags: [adr, dx, planning, ai-agent, governance]
 audience: [platform-engineers, contributors, ai-agents]
-version: v2.9.0
 lang: en
 ---
 

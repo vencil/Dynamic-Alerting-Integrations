@@ -2,7 +2,6 @@
 title: "Custom Rule Governance"
 tags: [governance, custom-rules]
 audience: [platform-engineer, domain-expert]
-version: v2.9.0
 lang: en
 ---
 # Custom Rule Governance

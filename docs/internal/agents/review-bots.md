@@ -2,7 +2,6 @@
 title: "審查 bot 與 PR 迴路：GitHub 行為事實表"
 tags: [internal, ai-tooling, github, review]
 audience: [ai-agent, maintainers]
-version: v2.9.0
 lang: zh
 ---
 

@@ -2,7 +2,6 @@
 title: "conf.d Inheritance and Merge Specification"
 tags: [architecture, config, defaults, inheritance, design]
 audience: [platform-engineer, sre, contributors]
-version: v2.9.0
 lang: en
 parent: architecture-and-design.en.md
 ---

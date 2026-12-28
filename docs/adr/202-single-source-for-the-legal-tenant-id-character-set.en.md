@@ -2,7 +2,6 @@
 title: "ADR-202: Single Source for the Legal Tenant-ID Character Set"
 tags: [adr, config, multi-tenant, dx]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
 lang: en
 ---
 

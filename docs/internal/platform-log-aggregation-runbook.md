@@ -2,7 +2,6 @@
 title: "Platform Log Aggregation Runbook"
 tags: [internal, runbook, observability, federation, logs]
 audience: [platform-engineer, sre]
-version: v2.9.0
 lang: zh
 ---
 

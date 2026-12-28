@@ -2,7 +2,6 @@
 title: "da-tools CLI Reference"
 tags: [cli, reference, da-tools, tools]
 audience: [platform-engineer, sre, devops, tenant]
-version: v2.9.0
 lang: en
 ---
 
@@ -12,7 +11,6 @@ lang: en
 >
 > **Audience**: Platform Engineers, SREs, DevOps, Tenants
 > **Container Image**: `ghcr.io/vencil/da-tools:v0.0.0-dev`
-> **Version**: (synced with platform version)
 
 da-tools is the platform's command-line tool for checking, moving and operating configuration. It comes as a container image, so there is nothing to install.
 

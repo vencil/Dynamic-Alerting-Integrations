@@ -2,7 +2,6 @@
 title: "ADR-200: conf.d/ Directory Hierarchy + Mixed Mode + Migration Strategy"
 tags: [adr, conf.d, directory-scanner, hierarchy, migration]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
 lang: en
 ---
 

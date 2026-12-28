@@ -3,7 +3,6 @@ title: "開發工具待辦"
 tags: [dx, tooling, backlog, internal]
 audience: [maintainers, contributors]
 lang: zh
-version: v2.9.0
 ---
 
 # 開發工具待辦

@@ -2,7 +2,6 @@
 title: "故障排查"
 tags: [troubleshooting, operations]
 audience: [platform-engineer, sre, tenant]
-version: v2.9.0
 lang: zh
 ---
 

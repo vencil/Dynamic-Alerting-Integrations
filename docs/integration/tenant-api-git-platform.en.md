@@ -2,7 +2,6 @@
 title: "Sign In with GitHub or GitLab, and Write Changes Back to Git"
 tags: [integration, tenant-api, github, gitlab, sso, gitops]
 audience: [platform-engineer, sre]
-version: v2.9.0
 lang: en
 ---
 

@@ -1,6 +1,5 @@
 ---
 title: "Alert Timeline Replay"
-version: v2.9.0
 lang: en
 ---
 

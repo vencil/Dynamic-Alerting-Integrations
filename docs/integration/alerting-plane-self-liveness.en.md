@@ -2,7 +2,6 @@
 title: "The Platform's Own Alerts — Heartbeat and Platform Monitoring"
 tags: [operator, alerting, observability, prometheus, alertmanager, watchdog]
 audience: [platform-engineer, sre]
-version: v2.9.0
 lang: en
 ---
 

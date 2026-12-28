@@ -344,19 +344,19 @@ class TestIsFrontmatterComplete:
     def test_all_required_present(self, tmp_path):
         a = dc.DocCoverageAnalyzer(str(tmp_path))
         fields = {"title": "x", "tags": ["a"], "audience": ["devs"],
-                  "version": "v1", "lang": "en"}
+                  "lang": "en"}
         assert a._is_frontmatter_complete(fields) is True
 
     def test_missing_field_fails(self, tmp_path):
         a = dc.DocCoverageAnalyzer(str(tmp_path))
-        fields = {"title": "x", "tags": ["a"], "audience": ["devs"], "lang": "en"}
-        # version missing
+        fields = {"title": "x", "audience": ["devs"], "lang": "en"}
+        # tags missing
         assert a._is_frontmatter_complete(fields) is False
 
     def test_empty_value_fails(self, tmp_path):
         a = dc.DocCoverageAnalyzer(str(tmp_path))
         fields = {"title": "x", "tags": [], "audience": ["devs"],
-                  "version": "v1", "lang": "en"}
+                  "lang": "en"}
         # Empty list is falsy.
         assert a._is_frontmatter_complete(fields) is False
 
@@ -487,7 +487,7 @@ class TestAnalyzeEndToEnd:
         _build_repo(tmp_path, {
             "docs/guide.md": (
                 '---\ntitle: "G"\ntags: [a]\naudience: [devs]\n'
-                "version: v1\nlang: zh\n---\nbody\n"
+                "lang: zh\n---\nbody\n"
             ),
         })
         a = dc.DocCoverageAnalyzer(str(tmp_path))
@@ -556,7 +556,7 @@ class TestReportShapes:
     def test_json_report_has_required_keys(self, tmp_path):
         _build_repo(tmp_path, {
             "docs/g.md": (
-                '---\ntitle: G\ntags: [a]\naudience: [d]\nversion: v1\nlang: zh\n---\n'
+                '---\ntitle: G\ntags: [a]\naudience: [d]\nlang: zh\n---\n'
             ),
         })
         a = dc.DocCoverageAnalyzer(str(tmp_path))
@@ -616,3 +616,10 @@ class TestMainCLI:
                  "--repo-root", str(tmp_path))
         rc = emit_result(dc.main())
         assert rc == 0
+
+    def test_this_repo_meets_the_threshold_ci_runs(self, cli_argv, capsys):
+        """docs-ci.yaml runs `--ci` on the real tree; no hook does. A required
+        field the pages do not carry would otherwise first show up there."""
+        root = Path(__file__).resolve().parents[2]
+        cli_argv("doc_coverage.py", "--ci", "--repo-root", str(root))
+        assert emit_result(dc.main()) == 0, capsys.readouterr().err

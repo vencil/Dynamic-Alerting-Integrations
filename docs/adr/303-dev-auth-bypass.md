@@ -2,7 +2,6 @@
 title: "ADR-303: 開發用驗證旁路的五層防線"
 tags: [adr, tenant-api, security, developer-experience, try-local]
 audience: [platform-engineers, contributors]
-version: v2.9.0
 lang: zh
 id: ADR-303
 tracking_kind: adr

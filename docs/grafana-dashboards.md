@@ -2,7 +2,6 @@
 title: "Grafana Dashboard 導覽"
 tags: [observability, grafana, dashboards]
 audience: [platform-engineer, sre, devops]
-version: v2.9.0
 lang: zh
 ---
 

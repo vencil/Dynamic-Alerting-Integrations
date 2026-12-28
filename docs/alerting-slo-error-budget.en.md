@@ -3,7 +3,6 @@ title: "Alert Thresholds and Error Budgets"
 description: "Use an SLO to decide how strict an alert should be, and set it up with slo_burn_rate"
 tags: [best-practices, alerting, sre, slo]
 audience: [sre, domain-expert, tenant]
-version: v2.9.0
 lang: en
 ---
 # Alert Thresholds and Error Budgets

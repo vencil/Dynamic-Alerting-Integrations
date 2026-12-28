@@ -2,7 +2,6 @@
 title: "接上你自己的 Prometheus"
 tags: [integration, prometheus, byop]
 audience: [platform-engineer, sre]
-version: v2.9.0
 lang: zh
 ---
 # 接上你自己的 Prometheus

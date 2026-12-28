@@ -2,7 +2,6 @@
 title: "Air-gap 自助遷移驗證 runbook"
 tags: [internal, runbook, migration, validation, air-gap]
 audience: [platform-engineer, maintainers]
-version: v2.9.0
 lang: zh
 ---
 

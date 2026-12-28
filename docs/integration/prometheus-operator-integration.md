@@ -2,7 +2,6 @@
 title: "Prometheus Operator 整合"
 tags: [operator, integration, kube-prometheus-stack]
 audience: [platform-engineer]
-version: v2.9.0
 lang: zh
 ---
 # Prometheus Operator 整合

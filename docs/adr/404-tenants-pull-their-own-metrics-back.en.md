@@ -2,7 +2,6 @@
 title: "ADR-404: Tenants Pull Their Own Metrics Back — An Off-the-Shelf Label-Injecting Proxy, Not a Custom Endpoint"
 tags: [adr, federation, multi-tenant, security]
 audience: [platform-engineers, contributors]
-version: v2.9.0
 lang: en
 ---
 

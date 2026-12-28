@@ -2,7 +2,6 @@
 title: "標籤索引"
 tags: []
 audience: [all]
-version: v2.9.0
 lang: zh
 ---
 # 標籤索引

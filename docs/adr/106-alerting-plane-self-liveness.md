@@ -2,7 +2,6 @@
 title: "ADR-106: 告警平面自我存活性 — 讓告警系統能偵測自己的死亡"
 tags: [adr, alerting, observability, prometheus, alertmanager, gitops]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
 lang: zh
 id: ADR-106
 tracking_kind: adr

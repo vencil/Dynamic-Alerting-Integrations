@@ -1,6 +1,5 @@
 ---
 title: "RBAC Setup Wizard"
-version: v2.9.0
 lang: en
 ---
 

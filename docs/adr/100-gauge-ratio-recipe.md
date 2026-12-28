@@ -2,7 +2,6 @@
 title: "ADR-100: gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定"
 tags: [adr, threshold-exporter, custom-alerts, alerting]
 audience: [platform-engineers, sre, domain-experts]
-version: v2.9.0
 lang: zh
 id: ADR-100
 tracking_kind: adr

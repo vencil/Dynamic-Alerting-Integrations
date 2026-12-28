@@ -2,7 +2,6 @@
 title: "ADR-304: tenant-api Has Exactly One Writer; Reads Can Scale Horizontally"
 tags: [adr, tenant-api, gitops, scalability, resilience]
 audience: [platform-engineers, contributors]
-version: v2.9.0
 lang: en
 ---
 # ADR-304: tenant-api Has Exactly One Writer; Reads Can Scale Horizontally

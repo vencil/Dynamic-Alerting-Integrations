@@ -2,7 +2,6 @@
 title: "Log aggregation smoke-test fixtures"
 tags: [internal, examples, observability]
 audience: [platform-engineer]
-version: v2.9.0
 lang: zh
 ---
 

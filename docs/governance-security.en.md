@@ -2,7 +2,6 @@
 title: "Governance and Security"
 tags: [governance, security, audit]
 audience: [platform-engineer, security]
-version: v2.9.0
 lang: en
 ---
 # Governance and Security

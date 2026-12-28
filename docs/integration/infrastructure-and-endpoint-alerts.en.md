@@ -2,7 +2,6 @@
 title: "Disk and Endpoint Alerts"
 tags: [integration, prometheus, custom-alerts, blackbox]
 audience: [platform-engineer, sre]
-version: v2.9.0
 lang: en
 ---
 # Disk and Endpoint Alerts

@@ -2,7 +2,6 @@
 title: "遷移引擎"
 tags: [migration, ast-engine]
 audience: [platform-engineer, devops]
-version: v2.9.0
 lang: zh
 ---
 # 遷移引擎

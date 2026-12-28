@@ -2,7 +2,6 @@
 title: "ADR-300: 執行期狀態放在 ConfigMap state store，不寫回 Git"
 tags: [adr]
 audience: [platform-engineers]
-version: v2.9.0
 lang: zh
 id: ADR-300
 tracking_kind: adr

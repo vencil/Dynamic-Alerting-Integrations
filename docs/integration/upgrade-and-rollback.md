@@ -2,7 +2,6 @@
 title: "升級平台版本與退回設定"
 tags: [integration, upgrade, rollback, operations]
 audience: [platform-engineer, sre]
-version: v2.9.0
 lang: zh
 ---
 

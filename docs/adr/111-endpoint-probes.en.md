@@ -2,7 +2,6 @@
 title: "ADR-111: Endpoint probes: tenants' endpoints are probed by blackbox_exporter and judged by a shipped rule pack"
 tags: [adr, rule-pack, alerting]
 audience: [platform-engineers, sre]
-version: v2.9.0
 lang: en
 ---
 
