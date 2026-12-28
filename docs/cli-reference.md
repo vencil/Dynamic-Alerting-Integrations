@@ -2093,52 +2093,48 @@ da-tools cardinality-forecast --prometheus http://prometheus:9090 --ci
 
 #### baseline
 
-觀測指標時間序列，計算統計摘要（p50/p90/p95/p99/max），產出閾值建議。
-
-**用途**：新增 DB 實例時取得合理初始閾值；負載測試後決定閾值調整。
-
-**語法**
+觀測一個租戶一段時間，印出 p50、p90、p95、p99 等統計，並建議閾值。適合新的 MariaDB 剛接進來、還沒有歷史資料的時候；已經有幾天資料時改用 [`threshold-recommend`](#threshold-recommend)。
 
 ```bash
 da-tools baseline --tenant <name> [options]
 ```
 
-**必需參數**
-
-| 參數 | 說明 |
-|------|------|
-| `--tenant <NAME>` | Tenant ID |
+<!-- DATOOLS_ARGS_START -->
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--duration <SEC>` | 觀測時長（正整數秒；`0`、負數、小數回 `2`；小於 `--interval` 時一次都採不到，也回 `2`，`--dry-run` 亦同） | `600` |
-| `--interval <SEC>` | 採樣間隔（正整數秒；`0`、負數、小數回 `2`） | `15` |
-| `--metrics <LIST>` | 逗號分隔指標清單（空=全部） | （全部） |
-| `-o, --output-dir <DIR>` | 輸出目錄；兩個 CSV 都寫在這裡（見下方「輸出」），目錄不存在會建立 | `baseline_output` |
-| `--dry-run` | 僅顯示要觀測的指標，不實際採樣 | false |
-| `--prometheus <URL>` | Prometheus Query API URL。沒給這個旗標時，工具在要查 Prometheus 時才讀 `$PROMETHEUS_URL`（並檢查） | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--tenant <NAME>` | 租戶 ID | 必填 |
+| `--prometheus <URL>` | Prometheus Query API URL | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--duration <SECONDS>` | 觀測多久，正整數秒；不得小於 `--interval` | `600` |
+| `--interval <SECONDS>` | 每隔幾秒採樣一次，正整數 | `15` |
+| `--metrics <LIST>` | 只觀測這些指標，逗號分隔 | 全部 |
+| `-o, --output-dir <DIR>` | CSV 寫到哪個目錄，不存在會建立 | `baseline_output` |
+| `--dry-run` | 只列出要觀測的指標與查詢，不採樣 | — |
 
-**輸出**
+<!-- DATOOLS_ARGS_END -->
 
-統計摘要印到 stdout；同時在 `--output-dir` 目錄寫入兩個 CSV：`baseline-<tenant>-timeseries.csv`（原始採樣）與 `baseline-<tenant>-summary.csv`（各行為一個指標：min／max／avg／p50／p90／p95／p99 與建議閾值；有採樣點的查詢沒得到回答時，該列 `note` 寫「查詢失敗 N/M 次，本列不完整」，[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)；有回應但值是 NaN／±Inf 的點不計入統計，`note` 與 stdout 寫「N/M 個採樣點的值是 NaN／±Inf（序列有回應、但值不是數字），未計入統計」，全部如此時不再寫「無有效資料」，[#4618](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4618)）。沒有「輸出到單一檔案」的旗標；`--output` 不是 `--output-dir` 的縮寫，是未識別參數（結束碼 `2`，[#4056](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4056)）。
+**觀測哪些指標**
 
-觀測的指標與建議寫進的租戶 key：
+| 指標 | 單位 | 怎麼用 |
+|------|------|--------|
+| `connections` | 佔 `max_connections` 的 %，取最滿的 instance | 對照 `mysql_connection_usage_percent` 的平台預設 |
+| `cpu` | 佔 limit 的 %，取最高的容器 | 對照 `container_cpu` 的平台預設 |
+| `memory` | 佔 limit 的 %，取最高的容器 | 對照 `container_memory` 的平台預設 |
+| `slow_queries` | 每秒次數，取最高的叢集 | 建議 `mysql_slow_queries_rate` 的值 |
+| `disk_io` | KiB/s | 只供參考，沒有對應的告警 |
 
-| 指標 | 單位 | 建議寫進 |
-|------|------|----------|
-| `connections` | 佔 max_connections 的 %（租戶內最滿的 instance） | 對照 `mysql_connection_usage_percent` 的平台預設，不給門檻值（見下） |
-| `cpu` | 佔 limit 的 %（租戶內最高的容器） | 對照 `container_cpu` 的平台預設，不給門檻值（見下） |
-| `memory` | 佔 limit 的 %（租戶內最高的容器） | 對照 `container_memory` 的平台預設，不給門檻值（見下） |
-| `slow_queries` | 每秒（叢集內加總，取最高的叢集） | `mysql_slow_queries_rate`（只有 warning） |
-| `disk_io` | KiB/s | 沒有租戶 key：沒有 rule pack 告警讀這個量 |
+- 前三項不會算出新的閾值，只告訴你平台預設合不合用。p99 已經到達預設值時，該做的是加大資源上限，輸出會寫要加大幾倍。
+- `cpu`、`memory`、`disk_io` 查的是**與租戶 ID 同名的 namespace**。租戶的 Pod 放在別的 namespace 時，這三項沒有資料。
+- `cpu` 與 `memory` 需要 kube-state-metrics；沒設 limit 的容器量不到。
 
-`cpu`／`memory` 直接用 cAdvisor 用量除以 kube-state-metrics 的 limit，算法與 rule pack 的 `tenant:container_{cpu,memory}_percent:by_container` 相同，需要 kube-state-metrics。沒設 limit（或寫成 0）的容器量不到（rule pack 對這種容器的 CPU 改用 node share，baseline 不涵蓋）；init 容器（含原生 sidecar）的 limit 也算在內。`connections` 是連線使用率（threads_connected ÷ max_connections，與 rule pack 的 `tenant:mysql_connection_usage:percent` 同一算法，#3778）。`connections`／`cpu`／`memory` 都有上界（到 100% 就拒絕新連線、OOMKill 或被節流），所以不用 p95×1.2／p99×1.5 算門檻，那樣 p99 超過約 67% 時會給出永遠不會響的 >100 門檻。改為對照平台預設（取自 scaffold，目前 `mysql_connection_usage_percent` 80、`container_cpu` 80、`container_memory` 85）：p99 低於預設時印「預設可用，不需覆寫」；p99 已達預設時印「照預設會常響」，並附讓 p99 落在預設九成所需的上限倍數（`connections` 是調高 max_connections 或縮小應用端連線池，`cpu`／`memory` 是調高 limit）。其餘指標的建議以 `patch-config <tenant> <key> <值> --config-dir conf.d/` 的寫法印出，沒有租戶 key 的只印觀測值與原因。⚠️ v2.9.0 映像仍是舊行為：`cpu` 是單核 %、`memory` 是 MiB，建議的 key 一律拼成 `mysql_<指標>`（`mysql_connections` 是已退役的絕對連線數 key，#3778），其中 `mysql_memory`／`mysql_disk_io`／`mysql_slow_queries` 沒有任何告警讀，`mysql_cpu` 其實是 threads_running 的閾值（後來改名為 `mysql_threads_running`）。用 v2.9.0 時不要照抄它印的 patch-config。 <!-- image-caveat: v2.9.0 --> <!-- retired-key-mention: mysql_connections -->
+**輸出**：摘要印在 stdout，`--output-dir` 裡另有兩個 CSV：`baseline-<tenant>-timeseries.csv` 是每次採樣的值，`baseline-<tenant>-summary.csv` 是每個指標的統計與建議。有採樣失敗或值不是數字的，寫在 `note` 欄。
 
 **範例**
 
 ```bash
+# 觀測 30 分鐘，每 30 秒採樣一次
 da-tools baseline --tenant db-a --duration 1800 --interval 30 -o baseline_out
 ```
 
@@ -2146,295 +2142,339 @@ da-tools baseline --tenant db-a --duration 1800 --interval 30 -o baseline_out
 
 | 代碼 | 說明 |
 |------|------|
-| `0` | 成功：每一次採樣查詢都得到回答 |
-| `1` | 只有未捕捉例外（traceback）會回 1——本命令沒有 violation 出口。⛔ `--interval 0`（原本是 `duration // interval` 的 `ZeroDivisionError`）自 #2966 起在解析時就回 `2`；輸出路徑寫不進去自 #1789 起是 `2`，兩者都不再落在這裡 | <!-- datools-cmd-ignore: 只有 traceback 回 1，沒有出口可追 -->
-| `2` | 呼叫端錯誤：任一次採樣的 Prometheus 查詢沒得到回答（連不上、HTTP 錯誤、`error` 狀態、回應格式不對）——失敗的點記為空值，報告與 CSV 照出，stderr 印一行 `ERROR: Prometheus query failed for N sample(s)`（先前是 `0`，[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)）；`--metrics` 列出的指標沒有一個是工具認得的（錯誤訊息會列出可用清單）、缺必需的 `--tenant`、argparse 拒絕的參數，或 `-o/--output-dir` 寫不進去（實測：父路徑是檔案、目錄下要建的 CSV 已是目錄）——一行 `ERROR: cannot …` 指名 `-o/--output-dir`，不再是 traceback（#1789） |
+| `0` | 每次採樣都查到了 |
+| `2` | 參數錯誤、輸出目錄寫不進去，或有採樣查詢失敗。查詢失敗時摘要與 CSV 照樣產出，只是資料不完整 |
+
+⚠️ v2.9.0 映像印出的 `patch-config` 建議，key 名稱與單位有錯，不要照抄。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### patch-config
 
-本機 conf.d 的單一閾值編輯器，支援 preview（`--diff`）和直接寫入。
-
-**用途**：在 conf.d 的 checkout 裡改一個租戶的一個 key，不必手改 YAML；改完照一般的 conf.d 變更流程送上叢集（review、commit、部署）。⚠️ **不連叢集**（[#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)，[ADR-207](adr/207-configuration-split-into-immutable-configmaps.md)）：以切片部署後叢集裡沒有可以 patch 的單一 ConfigMap，切片又是 `immutable: true`；叢集端的改動也會被下一次部署蓋回去。先前的直接寫叢集、逐 pod 驗收與回滾、`--namespace`／`--configmap`／`--exporter-*`／`--reload-timeout`／`--poll-interval` 與結束碼 `3`～`7` 都已移除。
-
-**語法**
+改本機 conf.d 裡一個租戶的一個 key，不必手改 YAML。它不連叢集：改完照平常的流程審查、提交、部署。
 
 ```bash
-python3 scripts/tools/ops/patch_config.py --config-dir <conf.d> [--diff] [--json] <tenant> <metric> <value>
+da-tools patch-config --config-dir <conf.d> <tenant> <metric_key> <value> [--diff] [--json]
 ```
 
-`<value>` 是具體值、`default`（刪掉租戶的 key）或 `disable`。不需要 kubectl 與任何叢集權限。
+<!-- DATOOLS_ARGS_START -->
 
-**選項**
+**參數**
 
 | 參數 | 說明 |
 |------|------|
-| `--config-dir` | 必填。conf.d 的根目錄（含子目錄），經 da-guard 讀寫；不存在或不是目錄時結束碼 `2` |
-| `--diff` | 只預覽，不寫入 |
-| `--json` | stdout 只印一份 JSON，其餘輸出走 stderr |
+| `<tenant>` | 租戶 ID |
+| `<metric_key>` | 要改的 key，例如 `mysql_connection_usage_percent` |
+| `<value>` | 新的值；`default` 刪掉租戶自己寫的值，`disable` 停用這個告警 |
 
-**租戶定位**：要改的檔是 `tenants:` 宣告了該租戶的**那一個**租戶檔（含子目錄；不論檔名）。沒有檔宣告該租戶時，具體值在根目錄新建 `<tenant>.yaml`（租戶名稱必須是合法的租戶 id——[ADR-202](adr/202-single-source-for-the-legal-tenant-id-character-set.md) 的 DNS-1123 label——否則拒絕，拼錯不會新建一個壞檔）；`default` 則什麼都不改（結束碼 `0`）。目標格原文已等於新值時同樣不寫（該格照原樣，型別與寫法保留：`'50'` 打 `50` 仍是字串），但仍要過 `da-guard write` 的判定。讓租戶區塊變空時區塊保留。
+**選項**
 
-**讀取**：純量取原文、不做型別轉換（`010` 就是 `010`）。
+| 選項 | 說明 | 預設值 |
+|------|------|--------|
+| `--config-dir <DIR>` | conf.d 根目錄，含子目錄 | 必填 |
+| `--diff` | 只預覽會改哪個檔、寫入什麼，不寫檔 | — |
+| `--json` | stdout 只印一份 JSON，其他訊息走 stderr | — |
 
-**拒絕（結束碼 `2`、什麼都不寫）**：兩個檔宣告同一租戶（`reason: tenant_declared_twice`）；有檔讀不了、可能也宣告該租戶（`reason: tree_unreadable`，訊息點名那些檔）；`--config-dir` 裡沒有任何設定檔（空目錄；先建 `_defaults.yaml` 或以 `da-tools scaffold` 建第一個租戶）；`--config-dir` 有讀不了的檔或不是 conf.d（da-guard 的判定）；租戶的檔 `tenants:` 或租戶區塊不是 mapping；`da-guard write` 拒絕的改寫（`reason: write_refused`，見下一段）。寫到一半停下（`reason: partial_write`）也是結束碼 `2`，但不屬此列：檔案可能已改，先看 `git diff`。exporter 讀不進去、驗證會點名的值照樣改得了：把那個值改成合法的就修好了它，但改完仍讀不進去、或讓整棵樹變壞（例如寫入已退役的 key）的改寫會被拒絕。改寫只動被改的那一個值：該檔其他的節點、註解、flow（`{k: v}`）與每個純量的寫法（`010`、`12:30`、`!!float 1`、`~`）都照原樣，只重排版面（縮排 2 格、行尾註解前一個空格、空行可能消失）。寫入的值：閾值一律寫成雙引號字串（`"50"`、`"70:critical"`、`"disable"`），`validate-config` 才會通過；只有 `_` 開頭的保留鍵會把標準十進位（`50`、`0.5`）寫成數字。原本沒有引號的值用同一個數字再寫一次，會判為沒有變更，引號要自己補。
+<!-- DATOOLS_ARGS_END -->
 
-**讀法與寫入（[ADR-203](adr/203-conf-d-is-parsed-once.md) §2）**：誰宣告租戶、租戶區塊裡有什麼、寫不寫，一律取自 `da-guard parse-tree`；改寫的文字也是 Go 的：對要改的檔以編輯（新建的 `<tenant>.yaml` 以新建）跑 `da-guard write`，整棵樹一起判。找不到可用的 da-guard（`$DA_GUARD_BINARY` → `$PATH`）結束碼 `2`。
+**會改哪個檔**
 
-**`--diff`**：說要寫的檔（`file`）、寫入什麼（`after`）與會不會寫（`changed`，與寫入同一判定），以 `da-guard write --dry-run` 判，什麼都不寫。**不顯示目前生效的值**：那要問 exporter（[#1950](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1950)）。`default` 的 `after.state` 是 `key removed`，不推斷刪掉後生效的值。
+- 改的是宣告了這個租戶的那個檔，在子目錄裡也找得到。
+- 沒有檔宣告這個租戶時，會在根目錄新建 `<tenant>.yaml`。值是 `default` 時則什麼都不做。
+- 只改指定的值，註解與其他值照原樣保留，縮排與空行可能重排。
 
-**`--json`**：成功時 stdout 是一份 `{tenant, metric_key, file, after, changed, status, written, affected_alerts}`：`file` 是相對於 `--config-dir` 的路徑（不寫也沒有檔時為 `null`），`status` 為 `dry_run`／`applied`／`no-op`，`written` 是這次是否寫了檔，`affected_alerts` 是讀這個 key 的告警（量不到時為 `null`）。結束碼 `2` 時 stdout 為空、原因只在 stderr（[#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)）。
+**什麼時候會拒絕**：兩個檔宣告同一個租戶、有檔案讀不了、`--config-dir` 是空的，或改完之後設定無法載入。拒絕時什麼都不寫。
+
+**輸出**：`--json` 的 `changed` 表示會不會改動、`written` 表示有沒有寫檔，`affected_alerts` 是用到這個 key 的告警。`--diff` 不會顯示目前生效的值；要看請用 [`diagnose --config-dir`](#diagnose)。
 
 **範例**
 
 ```bash
-python3 scripts/tools/ops/patch_config.py --config-dir conf.d --diff db-a mysql_connection_usage_percent 100
-python3 scripts/tools/ops/patch_config.py --config-dir conf.d --diff --json db-a mysql_connection_usage_percent 100 | jq .changed
-python3 scripts/tools/ops/patch_config.py --config-dir conf.d db-a mysql_connection_usage_percent 100
-git diff conf.d/   # review，再 commit 並照部署流程送上叢集
+# 先預覽，再寫入
+da-tools patch-config --config-dir conf.d --diff db-a mysql_connection_usage_percent 90
+da-tools patch-config --config-dir conf.d db-a mysql_connection_usage_percent 90
+git diff conf.d/
 ```
 
 **結束碼**
 
 | 代碼 | 說明 |
 |------|------|
-| `0` | 已寫入、不必寫（含 `default` 與原文相同的 no-op），或 `--diff` 預覽 |
-| `2` | 呼叫端錯誤，**什麼都沒寫**：上述任一種拒絕、argparse 拒絕的參數、沒有可用的 da-guard。例外：寫到一半停下（`partial_write`，訊息逐檔說明），或寫入之後 stdout 寫不進去——這兩種情況檔案可能已改，先看 `git diff` |
+| `0` | 已寫入、本來就是這個值，或只是預覽 |
+| `2` | 參數錯誤或被拒絕，沒有寫入。訊息說寫到一半停下時例外，請先看 `git diff` |
 
-#### threshold-recommend
-
-閾值推薦引擎 — 根據 Prometheus 歷史 P50/P95/P99 百分位數推薦最佳閾值。
-
-conf.d 上有 da-guard 驗證會點名的路徑時，本工具在讀寫任何東西之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）。
-
-**用法**
-
-```bash
-da-tools threshold-recommend --config-dir <PATH> [--prometheus <URL>] [--tenant <NAME>] [--lookback <DURATION>] [--min-samples <N>] [--dry-run] [--json] [--markdown] [--export-patch]
-da-tools threshold-recommend --generate-observed-map
-```
-
-**參數**
-
-| 參數 | 說明 | 預設值 |
-|------|------|--------|
-| `--config-dir` | conf.d/ 目錄路徑（除 `--generate-observed-map` 外必填） | - |
-| `--prometheus` | Prometheus Query API URL | `$PROMETHEUS_URL` 或 `http://localhost:9090` |
-| `--tenant` | 只分析指定租戶（省略則分析全部） | 全部 |
-| `--lookback` | 歷史資料回溯期間 | `7d` |
-| `--min-samples` | 最低樣本數門檻：MEDIUM 與 HIGH 都至少要這麼多樣本（見下方信心等級）。不得小於 `100`，否則結束碼 `2`（[#2941](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2941)） | `100` |
-| `--dry-run` | 僅顯示 PromQL 查詢，不實際執行 | - |
-| `--json` | JSON 輸出 | - |
-| `--markdown` | Markdown 表格輸出 | - |
-| `--export-patch` | 輸出可套用的 conf.d override 片段（#720 STAGE-1）；只含 \|delta\|≥5%、信心等級 HIGH／MEDIUM 且有對映的 key | - |
-| `--generate-observed-map` | 從 rule-packs 重新產生 observed-map（#719）；不需 `--config-dir` | - |
-
-> **#720 STAGE-1（`--export-patch`）**：輸出一段 `tenants:`-rooted 的 conf.d override（只含有實際建議的 key，within-margin / 略過的 key 以註解列出）。operator review 後 merge 進對應 `conf.d/<tenant>.yaml` 並自開 PR → 既有 `backtest.yaml` CI 自動貼 old-vs-new 觸發次數風險報告（STAGE-1 價值基石）。本工具**不就地改檔**（in-place ruamel round-trip 為 defer，見 #721）。
->
-> **#2116 值的來源**：租戶、目前值與每個 key 屬於哪個檔取自 `da-guard effective`（與 tenant-api `/effective` 同一套解析，含 `_defaults.yaml`、平台檔 `tenants:`、profile 與子目錄的租戶）。租戶檔自己寫的 key 是一般推薦；繼承自 defaults／平台／profile 的 key 另列「Inherited, reference only」，只列目前值與來源檔，不查 Prometheus、不產生推薦值。`--export-patch` 每行標出目前值的來源檔（`# was 60 (from tenant-a.yaml)`），繼承的 key 只以註解列出目前值與擁有它的檔——寫進租戶檔會把租戶釘在那個值。租戶名或 key 不是一般名稱（`[A-Za-z0-9][A-Za-z0-9._-]*` 以外，或 exporter 讀成空 key 的 `null`；`010`、`true`、`2024` 這類 exporter 照原文讀的 id 照常產生值行）時不產生值行，改以 `(not written)` 註解列出推薦值與目前值，請手動改該租戶檔。租戶檔用舊拼法（如 `mysql_cpu`）時照 exporter 的拼法規則（`da-guard key-spellings`）換成現行拼法查 observed-map，輸出保留檔案裡的拼法。需要 da-guard（da-tools image 內附；或以 `$DA_GUARD_BINARY` 指定），失敗時回 2 並轉出 da-guard 的 stderr。載入警告（da-guard 的 stderr、不當成租戶的檔）取自同一次 `da-guard effective`。租戶自己寫的 key 不以檔案裡的文字比較，而以 exporter 一整天實際送出的值比較（`da-guard served-values --schedules-only`，[#3990](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3990)）：寫成讀不懂的值（例如 `"abc"`）時比的是 exporter 改送的值，base 只停用一段時間的 `<key>_critical` 照它其餘時段送出的值比。下列情況不比較、不查 Prometheus，改為人工審查（`force_manual`，原因寫在 `guardrail_reason`）：寫成排程（建議只能寫回單一值，會丟掉時窗）、帶 `expires:`（送出值在到期那一刻改變，寫回的單一值也不會到期）、一天中送出不只一個值或等級、送出的等級不是這個 key 的層級（例如 warning key 寫成 `"70:critical"`），以及一整天都沒有送出（原因附 `da-guard effective` 的 `not_served`，以及 `/metrics` 收集不了的時段）。一天中的執行時刻不改變結果（只有 `expires:` 到期前後不同，設定本身在那一刻改變）；`/metrics` 收集不了的樹本工具與 `threshold-govern` 照常執行，由主閘門（`da-guard` 的 `metrics_not_gatherable`、validate-config 的 `guard_errors`）擋。沒有任何設定檔的 `--config-dir`（空目錄）同樣回 2（da-guard 拒收）。
->
-> **#719 資料源**：推薦值取自每個閾值 key 在 rule-pack alert 中**實際比對**的觀測 recording rule（透過 `scripts/tools/ops/metric_observed_map.yaml`），而非已設定的 `user_threshold`。無對映 / version-aware / 待人工解析的 key 會 fail-loud 略過並附原因。map 記的是事實：每個 key 的 alert 比的是哪條序列、往哪個方向比（[#3017](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3017) 起下界 key 也一樣），推薦與否另由 `recommendation_mode` 決定；比較方向是 `<` 的 key 必須在 `_observed_map_lib.py` 的 `NOT_APPLICABLE_KEYS` 或 `LOWER_BOUND_RESOLVED` 分類，否則 drift-guard 失敗。observed-map 由 `--generate-observed-map` 產生、CI drift-guard 把關；alert 有比較、map 卻沒收錄的 key（coverage gap）會讓 drift-guard 在 CI 失敗。map 缺檔、讀不了或沒有 `keys` 時，`threshold-recommend` 與 `threshold-govern` 都以結束碼 2 退出並點名檔案（[#3017](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3017)；先前缺檔或沒有 key 時會把每個 key 靜默略過、結束碼 0，YAML 壞掉時則是 traceback）。map 缺檔或沒有 key 時 `--generate-observed-map` 會重新產生；YAML 壞掉的 map 不會被覆寫，請先修正或刪除。重新產生時採 **merge-preserve**（#916）：仍有效的人工 resolved `observed_series` 會跨 rule-pack 變更保留（pick 失效則降回 needs_review、已移除的 key 則 drop），摘要列出 preserved/demoted/dropped 計數、細節走 stderr WARN。
->
-> **樣本全是 NaN／±Inf（上界、下界皆同）**（[#4618](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4618)）：序列有回應、但窗內沒有任何有限值（例如比率在 0/0 時是 NaN；PromQL 裡 `NaN > t` 恆為 false，告警在那段時間不會響）。標成 `force_manual`，reason 為 `only non-finite samples (NaN / ±Inf) in the lookback window — the series exists but no threshold can be learned from it; manual review`，`threshold-govern` 列進人工審查段。完全沒有序列時仍是 `no data points found`、不進人工審查——那多半是 observed-map 或 recording rule 的問題。兩者結束碼都是 `0`。
->
-> **上界 (`>`) 推薦值怎麼算（[#2964](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2964)）**：以未捨入的 P95 判斷方向（報表顯示的 P50/P95/P99 捨入到兩位小數）。
-> - **P95 ≤ 0**：不給建議（`recommended` 為空，不寫進 `--export-patch`、不進 `threshold-govern` 的計畫），reason 為 `P95 is non-positive (max in window X) — no recommendation`。P95 = 0 不一定是閒置，現行告警可能響過，請看窗內最大值判斷。
-> - **P95 低於現值（收緊）**：建議值為 `max(P95, 現值一半向上取整, 窗內不超過現值的最大點向上取整)`，上限是現值。一輪最多收緊 50%；不會讓任何在現值下沒響的點開始響（窗內一個高於現值的尖峰不會擋住收緊），因此 backtest 對它判 LOW。被這個下限夾住時，reason 以 `tighten floored at …` 開頭並寫明是哪一項。取整依現值的寫法：整數現值（含 `1e3` 這種科學記號）取整數，其餘取現值本身的小數位數、至少兩位（`0.8` → 兩位，`0.001`、`1e-3` → 三位）；所以已經是該精度最小一格的現值（如 `0.001`）收不下去，會判為無變更。大幅收緊要分幾輪（例如 94% 為 0 的指標 30 → 15 → 8 → 4 → 2）。
-> - **P95 高於現值（放寬）**：改取 P99，依上述精度**向上**取整（放寬到 P95 仍約有 5% 的點超標；向上取整保證建議值不會落在現值以下）。這時 5% 的變動門檻量的是 P99 與現值的差距。
-> - **現值為 0**（[#2997](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2997)）：門檻 0 代表「任何大於 0 的值都告警」，常是刻意設定（如 `kafka_under_replicated_partitions`）；相對 0 的變動百分比沒有定義，所以不給建議值。有活動（P95 > 0）時標成 `force_manual`，`recommended` 與 `delta_pct` 皆為空，reason 為 `current threshold is 0 (fires on any positive value) — manual review; observed P99 X (rounded up to current's precision: Z), max Y`（Z 是 P99 依上述精度向上取整的值，可能大於窗內最大值 Y；與 X 相同時不列括號），`--export-patch` 以 `(manual)` 註解列出，`threshold-govern` 列進人工審查段，不進計畫。全為 0 的照上方 P95 ≤ 0 處理。
-> - 變動小於 5% 仍視為無變更。
->
-> ⚠️ `threshold-govern --min-delta-pct` 設在 50 以上時，被「一半」夾住的 -50% 建議會被 govern 濾掉（不列入報告），但 `--export-patch` 仍會列出它。
->
-> **#916 下界 (`<`) 三態**：下界閾值（hit-ratio / 可用度**下限**，腐敗＝下修 floor）不再一律 skip，而由 code-level allowlist 分三態：
-> - **`percentile-lower`**（可推薦）：opt-in 的下限 key（如 `db2_bufferpool_hit_ratio`）走專屬 **P5 floor 引擎**——完整 UTC 日分桶取 daily-P5，`min(daily-median, pooled)` 抗污染；4dp `ROUND_FLOOR`（floor 防捨入偷放鬆）；以 **miss-rate（互補空間 `1-value`）** 度量腐敗。護欄依序：**放鬆（下修 floor）一律 `force_manual` 交人（無幅度豁免）** → clamp（不把容忍 miss-rate 收到現值的 25% 以下）→ 收緊 within-10%-miss-margin 視為無變更。樣本不足 / current 或 candidate 超出 (0,1) 亦 `force_manual`。
-> - **`not-applicable`**（by-design 跳過）：期望值不變量 / 拓撲下限（如 `kafka_broker_count`）——百分位推薦無意義，治理視為完成、列 INFO。
-> - **`needs_review`**（未分類）：不在任何 allowlist 的 `<` key，fail-loud 待人工分類。
->
-> mode 權威由 drift-guard 把關：手編 map 對非 allowlist key 冒充 `percentile-lower` / `not-applicable` 是 CI 硬錯。**下界 delta 為 miss-rate**，export-patch / 治理表格以 `+X% miss` 標示，避免誤讀方向。此外估計量發散閘（pooled-P5 的 miss-rate ≥ 1.5× daily-median-P5）會擋下「週期低谷坐在現值之上」的假自動收緊（否則每週對低谷誤鳴）——交人工。
->
-> **多個叢集：逐叢集計算，取最保守的值；引擎沒給建議值的叢集不得因此多響**（[#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200)，[ADR-401](adr/401-multi-cluster-deployment.md)）：門檻一個租戶只有一個值，告警逐叢集觸發。查詢回了不只一列時，百分位數與建議值每個叢集各算一次（不同列的樣本不倒在一起），整個 key 依序為：
-> 1. **有叢集沒量成 → 整個 key 沒量成**：同一個 `da_cluster`（或都沒有 label）回了兩列以上、而且**時間重疊**（常見原因是沒去重的 HA pair），工具不相加。該 key 的 `query_error` 寫明叢集與這些列不同的 label（`da_cluster="east": 2 series at the same time that differ only in replica — …; query a deduplicated endpoint (one series per cluster)`），reason 以 `not measured:` 開頭；與查詢沒被回答同一類——報告是 partial、結束碼 `2`，`threshold-govern` 列在 not measured。請改查會去重的端點。同一個叢集的列**時間不重疊**時（label 在回看期間換過一次）是同一條序列的前後段，依時間接起來照常計算；只有這一個叢集時輸出與只回一列相同。
-> 2. **有叢集被判 `force_manual` → 整個 key 人工審查**（取名稱排序第一個這樣的叢集的原因）。下界 key 樣本不足（不滿 5 個完整 UTC 日等）屬於這一類。下界序列恆為 `0` 的叢集（閒置的備援）也是人工審查，原因寫 `every sample is 0 (an idle cluster?) — no floor can be learned from it`，不再是 `check units`。
-> 3. **沒有任何叢集有建議值 → 不給建議值**（原因取第一個有樣本的叢集）。每個叢集都沒有有限樣本、且至少一個叢集樣本全是 NaN／±Inf 時，比照單一序列人工審查（[#4618](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4618)），reason 結尾為 `no cluster has a finite sample`。
-> 4. **否則**從「有建議值」的叢集取候選值——上界（`>`）key 取**最高**的，下界（`<`）key 取**最低**的 floor。這一步已經涵蓋所有自己有建議值的叢集：引擎對它們各自的容忍度照舊（下界的 P5 floor 底下本來就有約 5% 的樣本，與單一叢集時相同），不再另外檢查。接著只把候選值放到**引擎沒給建議值的叢集**的樣本上、對照現值重放（引擎對這些叢集沒有表示過意見）：在這些叢集都不多響一步就採用。**自己沒有建議值的叢集不會擋住 key**（P95 ≤ 0 的閒置叢集、樣本全是 NaN 的叢集、下界 key 在 margin 內的叢集），只有它的樣本會：
->    - 上界 key：候選值會讓某個叢集開始響（它有樣本落在候選值之上、現值以下）時，把建議值**抬到**那些叢集在現值以下的最大樣本，依現值的精度向上取整，上限是現值（就是引擎本來的「不新增觸發」下限）。例：現值 100、prod 的建議是 50、DR 演練時到過 80 → 建議 80（−20%），reason 是候選值原本的 reason 接上 `— held at 80 instead of 50: da_cluster="dr" has values up to 80 at or below current — no new firing (decrease 20.0%)`（原本的說明保留，例如樣本涵蓋不足 24 小時而判 LOW 的那一句）。抬到與現值相差不到 5% 時就是無變更（reason 以 `within 5% margin, no change needed —` 開頭並點名叢集）。
->    - 下界 key：候選 floor 會讓某個叢集開始響（它有樣本落在現值以上、候選值以下）時**不給建議值**，reason 是候選值原本的 reason 接上 `— not recommended: a floor of 0.97 would start firing in da_cluster="…" (N of its samples are at or above current and below it)`。
->
->    這與兩個引擎本來的安全方向一致（上界收緊不低於不新增觸發的下限、放寬向上取整；下界取較低的估計、向下取整、不自動放寬）。上界 key 的 within-margin 與樣本不足（LOW）都**有**建議值，照常參與取最高；`confidence` 取有樣本的叢集裡最弱的（被降級時 reason 註明來自哪個叢集），所以有一個叢集樣本不足時整個 key 是 LOW、不會被匯出。
->
-> 該 key 的 `p50`／`p95`／`p99`／`sample_count` 是候選值所屬叢集自己的數字，reason 結尾註明 `[da_cluster="…" of N clusters: highest value]`（或 `lowest floor`／`no cluster has a value to recommend`／`needs manual review`）。JSON 多四個欄位：`conservative_cluster`（候選值所屬的叢集）、`held_by_cluster`（把建議值抬高或擋下的叢集——一定是自己沒有建議值的叢集——沒有則為空字串）、`direction`（`>` 或 `<`）與 `clusters`——**每個**叢集一筆，樣本全是 NaN／±Inf 的也列（`sample_count: 0`、reason `only non-finite samples (NaN / ±Inf) in the lookback window`，[#4618](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4618)）：`da_cluster`、`measured`、`sample_count`、`p50`、`p95`、`p99`、`recommended`、`delta_pct`、`confidence`、`force_manual`、`reason`。文字報告逐叢集多一行，上界 key 寫 `P95 …, delta …%`，下界 key 寫 `P5 floor …, delta …% miss`（下界的數字是 P5 與 miss-rate）；Markdown 在 Reason 欄接上 `per cluster: …`，帶叢集名稱的文字（主原因也是）一律跳脫（規則同 `backtest`）。被擋下的 key 不會從治理流程消失：`--export-patch` 以 `(skipped)` 註解寫出原因，`threshold-govern` 另列「held back by one cluster」一段（JSON 的 `held_by_cluster`，只在有這種 key 時出現）；被抬高後仍過門檻的照常進計畫。只回一列時（不論有沒有 `da_cluster` label）沒有這些欄位，輸出與先前相同。⚠️ **數字與結束碼會變**：匯集多個叢集資料的 Prometheus 上，先前的百分位數是各叢集樣本混在一起算的；**只有一個叢集、但查的是沒去重的 HA 端點**時，先前兩個 replica 的樣本被混算（結束碼 `0`），現在是沒量成、結束碼 `2`；stderr 的說明改為 `ERROR: N key(s) not measured (the query failed or was not asked once Prometheus stopped answering, or rows the da_cluster label does not tell apart); the report is partial`（先前是 `Prometheus query failed for N key(s)`）。⚠️ `--json`：沒量成的 key 整個算沒回答（即使它有量得到的叢集，那些叢集只列在 `clusters`）；每個查過的 key 都沒量成時 stdout 為空。
->
-> **下界 lookback 指引**：percentile-lower key 需 **≥5 完整 UTC 日**；預設 `--lookback 7d` 排除兩端 partial 後僅約 6 完整日、邊際薄且對 scrape gap 脆弱，**建議下界 key 用 `--lookback 14d`**（不足 5 完整日時引擎 `force_manual` fail-loud，不出垃圾）。
-
-**信心等級**
-
-| 等級 | 樣本數 |
-|------|--------|
-| HIGH | ≥ 1000 且 ≥ `--min-samples` |
-| MEDIUM | ≥ `--min-samples`（預設與下限都是 100） |
-| LOW | 其餘 |
-
-樣本只算有限值，NaN／Inf 不計（[#2956](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2956)）。上界 key 另有資料覆蓋下限：樣本落在的不同 UTC 小時數少於 24 就一律為 LOW（reason 註明 `data in N distinct hour(s) < 24`），`threshold-govern` 不會列它（[#2941](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2941)）。量的是覆蓋的小時數而不是最早到最晚的跨度，所以一個孤立的早期樣本或兩段相隔很遠的短資料不會被當成一整天。下界 key 改由「至少 5 個完整 UTC 日」把關。LOW 的建議值仍會列在報表裡，但不算進 `recommended_changes`，也不會寫成 `--export-patch` 的值行：它改以整行註解 `# [租戶] (low confidence) key: recommended X, was Y, -Z% — <reason>` 列出，需要時請自行判斷、手動抄寫（[#2969](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2969)）。文字報表的標題會寫成 `0/1 changes recommended, 1 low-confidence`，`--json` 的 summary 與每個租戶多一個 `low_confidence_changes` 欄位。整份 patch 只有 LOW 時，固定標頭後的第一行會說明下方列了幾筆 low-confidence 建議、沒有可套用的值行，不會寫成 `no actionable recommendations`。與 `threshold-govern` 用的是同一道信心門檻。
-
-**範例**
-
-```bash
-# 推薦所有租戶閾值
-da-tools threshold-recommend --config-dir conf.d/ --prometheus http://prometheus:9090
-
-# 指定租戶，14 天回溯
-da-tools threshold-recommend --config-dir conf.d/ --prometheus http://prometheus:9090 --tenant db-a --lookback 14d
-
-# 乾跑：只顯示 PromQL
-da-tools threshold-recommend --config-dir conf.d/ --dry-run
-
-# JSON 輸出
-da-tools threshold-recommend --config-dir conf.d/ --prometheus http://prometheus:9090 --json
-```
+⚠️ v2.9.0 映像的 `patch-config` 是直接改叢集裡的 ConfigMap，沒有 `--config-dir`。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
-**查詢沒得到回答**（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)）：某個 key 的 Prometheus 查詢沒得到回答（連不上、HTTP 錯誤、`error` 狀態、回應不是讀得懂的 matrix）時，那個 key 標 `query_error`（原因寫在 `reason`）、沒有推薦值，其他 key 照常推薦；報告照印，`--json` 頂層加 `status: "partial"`、`reason: "prometheus_query_error"`，`summary.query_errors` 是沒量到的 key 數，stderr 印一行 `ERROR: N key(s) not measured (the query failed or was not asked once Prometheus stopped answering, or rows the da_cluster label does not tell apart); the report is partial`（[#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200) 起；之前是 `ERROR: Prometheus query failed for N key(s)`——同一個叢集回了時間重疊的列也算沒量成，見上方「多個叢集」），結束碼 `2`（先前只寫成 `reason: query error: …`、結束碼 `0`）。⚠️ 某次查詢收不到回應（逾時、連不上）或回 HTTP 5xx 後，其餘 key 不再送查詢，`query_error` 寫 `not asked: Prometheus stopped answering earlier in this run (…)`、一樣算沒量成，不再每個 key 各等一次逾時；有回應的錯誤（4xx、回應讀不懂）只影響那一次查詢（[#4764](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4764)）。`--json` 的每個 key 帶 `queried`：查詢有送出（不論有沒有回答）為 `true`，inherited、observed-map 沒有對映、被 skip 或 `--dry-run` 的 key 為 `false`（因上述原因沒送出的 key 也是 `true`）。送出的查詢都沒回答時什麼都沒回答（沒送出的 key 不算已回答）：`--json` 的 stdout 為空，stderr 寫 `nothing was answered: <每個租戶/key>`，結束碼仍是 `2`（[#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)）。
+#### threshold-recommend
 
-#### threshold-govern
-
-閾值治理報告（#656）— 把 `threshold-recommend` 的推薦過一道治理閘門，列出**值得回頭調的腐敗閾值**：哪個租戶、哪個 key、目前值、建議值、偏離幅度與信心等級，以及要改的租戶檔。**只讀**：不呼叫 tenant-api、不開 PR、不改任何檔案；建議值由人改進租戶檔。
-
-> ⚠️ **Breaking**（[#1040](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1040)、[ADR-305](adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md) §4）：先前的寫入路徑（`--apply` 經 tenant-api 開 per-tenant PR）、它的 CronJob 與告警 `ThresholdGovernanceStale` 已移除。`--apply`、`--tenant-api-url`、`--identity-email`、`--identity-groups`、`--auth-token`、`--auth-token-file`、`--throttle-seconds`、`--max-prs`、`--timeout` 不再接受（帶了是結束碼 `2`）；`--json` 文件拿掉 `applied`、`outcomes` 與 `summary` 裡的寫入計數。
-
-conf.d 上有 da-guard 驗證會點名的路徑時，本工具在讀任何東西之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）。
-
-**用法**
+依 Prometheus 的歷史資料，為租戶自己寫的每個閾值提出建議值。它不改任何檔案；只想看偏離最多的，用 [`threshold-govern`](#threshold-govern)。
 
 ```bash
-da-tools threshold-govern --config-dir <PATH> [--prometheus <URL>] [--min-delta-pct <N>] [--json]
+da-tools threshold-recommend --config-dir <conf.d> [options]
 ```
 
-**參數**
+<!-- DATOOLS_ARGS_START -->
 
-| 參數 | 說明 | 預設值 |
+**選項**
+
+| 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--config-dir` | conf.d/ 目錄路徑（必填） | - |
-| `--prometheus` | Prometheus Query API URL | `$PROMETHEUS_URL` 或 `http://localhost:9090` |
-| `--tenant` | 只分析指定租戶 | 全部 |
-| `--lookback` | 歷史資料回溯期間 | `7d` |
-| `--min-samples` | 最低樣本數門檻，語意同 `threshold-recommend`。不得小於 `100`，否則結束碼 `2` | `100` |
-| `--min-delta-pct` | 治理門檻：\|delta%\| 須 ≥ 此值才列入報告。小於 `5` 時結束碼 `2` | `25` |
-| `--json` | JSON 輸出 | - |
+| `--config-dir <DIR>` | conf.d 根目錄。除了 `--generate-observed-map` 都要給 | — |
+| `--generate-observed-map` | 平台維護者用：改了 rule pack 之後，重新產生 key 與觀測指標的對照表 | — |
+| `--prometheus <URL>` | Prometheus Query API URL | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--tenant <NAME>` | 只分析這個租戶 | 全部 |
+| `--lookback <DURATION>` | 回溯期間。下界 key（告警條件是 `<`）建議用 14d | `7d` |
+| `--min-samples <N>` | 信心等級 MEDIUM 與 HIGH 至少要有的樣本數，不得小於 100 | `100` |
+| `--dry-run` | 只列出要分析的 key，不查 Prometheus；加 `--json` 可看到查詢語句 | — |
+| `--json` | 輸出 JSON | — |
+| `--markdown` | 輸出 Markdown 表格 | — |
+| `--export-patch` | 輸出可以併進租戶檔的 YAML 片段，只含值得改的 key | — |
 
-> **閘門**：只列 \|delta\| ≥ `--min-delta-pct` 且 confidence ∈ {HIGH, MEDIUM} 的推薦（樣本不足不列，防噪音治理），並**排除 `force_manual`**（放鬆 floor／超出 domain／樣本不足的下限推薦、現值為 0 的上界 key、樣本全是 NaN／±Inf 的 key、推薦時出例外的 key 另列人工審查段）。推薦邏輯／資料源完全沿用 `threshold-recommend`（Day-N observed recording rule，#719）。
->
-> **輸出**：每個有腐敗閾值的租戶一段，標題列出租戶檔（相對 `--config-dir`，子目錄裡的也一樣），下面是 `Key`／`Current`／`Recommend`／`Delta`／`Conf` 表；最後一行是 `Summary: N tenant(s) / M change(s) need retuning. Nothing was written: set the values in each tenant's file by hand.`，人工審查與未治理的計數附在同一行。`--json` 的 `plans[]` 每筆有 `tenant`、`source_file` 與 `changes[]`（`key`、`current_value`、`recommended`、`new_value`（要寫進租戶檔的雙引號字串）、`delta_pct`、`confidence`、`p95`、`reason`）；`summary` 有 `tenants_actionable`、`changes` 與下列各類的計數。
->
-> **#2116 只治理租戶自有的 key**：只列租戶檔自己寫的 key（`source_file` 是要改的檔，拼法照檔案裡的）。繼承自 defaults／平台／profile 的 key 不進計畫、不查 Prometheus，只以 INFO 列出（JSON 的 `inherited` 陣列與計數）。
->
-> **#916 下界整合**：下界 `percentile-lower` 收緊推薦（拉高 floor）會正常經閘門列入計畫；但 `force_manual`（放鬆／domain／樣本／估計量發散）另列 **manual-review section**（附 `guardrail_reason` + miss delta），`not-applicable` 列 **INFO**（治理完成）——皆計入 summary、JSON 輸出 `force_manual`／`not_applicable` 陣列與計數。治理表格對下界 change 亦標 `+X% miss`。現值為 0 的上界 key（#2997）同樣列在 manual-review section，只附 reason、沒有 delta（JSON 的 `delta_pct` 為 `null`）。
->
-> **`--min-delta-pct` 空間不對稱**：此旋鈕對上界比的是 **value 空間** delta、對下界比的是 **miss-rate 空間** delta——同一數值敏感度差很多（0.95 floor 的 25% miss ≈ 1.3% value）。`--min-delta-pct` 下限 `5.0` 指的是上界 5% value 邊界（下界 no-change 邊界為 10% miss），故該下限為下界的必要非充分條件。下界 key 建議搭配 `--lookback 14d`。
->
-> **結束碼**：`0` = 報告完整，不論有沒有列出腐敗閾值；`2` = 呼叫端錯誤（參數、路徑、找不到可用的 da-guard、observed-map 不可用）或有閾值沒量成（見下一段）。本工具不產生 `1`。
+<!-- DATOOLS_ARGS_END -->
 
-> **沒量成的閾值**（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)）：只要有一個閾值的 Prometheus 查詢沒得到回答（連不上、回錯或回應格式不對），報告就不完整：文字報告另列「沒量成」一節，並在 Summary 計數；`--json` 多 `not_measured` 陣列與 `summary.not_measured`，頂層 `status` 為 `partial`、`reason` 為 `prometheus_query_error`；stderr 印一行 `ERROR: N threshold(s) not measured (the query failed or was not asked once Prometheus stopped answering, or rows the da_cluster label does not tell apart); the report is partial (first: …)`（[#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200) 起；之前是 `ERROR: Prometheus query failed for N threshold(s)`），結束碼 `2`。沒量成有兩種原因：查詢沒得到回答（含 Prometheus 停止回應後沒再送出的查詢，見 `threshold-recommend`，[#4764](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4764)），或同一個 `da_cluster` 回了時間重疊的列（沒去重的 HA pair，見 `threshold-recommend` 的「多個叢集」）；文字報告每個閾值一行寫出原因，最多 300 個字元（之前在 80 個字元截斷，會切掉「改查哪個端點」那一句）。另外，在多個叢集量到、被其中一個叢集擋下而不在計畫內的閾值列在「held back by one cluster」一段，每行帶 `threshold-recommend` 的原因；`--json` 多 `held_by_cluster` 陣列（`tenant`、`key`、`cluster`、`reason`）與 `summary.held_by_cluster`，只在有這種閾值時出現。量到的閾值照常列入計畫；送出查詢的閾值一個都沒量到時什麼都沒回答（沒送出查詢的閾值不算已回答）：`--json` 的 stdout 為空，stderr 寫 `nothing was answered: <每個租戶/key>`（[#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)）。先前這些閾值會被靜默略過，Prometheus 整個連不上時印「No thresholds need governance」、結束碼 `0`。
+**哪些 key 會有建議**
 
-#### explain-route
+只分析租戶檔自己寫的 key。繼承來的值只列出目前值與來源檔，要改就去改那個檔。
 
-路由合併管線除錯器 — 顯示每個 tenant 的四層路由合併展開（ADR-104），包括 `_routing_defaults` → `routing_profiles` → tenant `_routing` → `_routing_enforced`。
+有些 key 不會給建議值，而是請你自己判斷，原因寫在輸出裡。常見的有：
 
-conf.d 上有 da-guard 驗證會點名的路徑時，本工具在讀寫任何東西之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）。
+- 目前的值是 `0`，也就是任何大於 0 的值都告警。
+- 值寫成排程，或帶 `expires:`。
+- 期間內沒有可用的數值。
 
-`overrides` 與 `routes` 不列在「最終合併結果」裡，而是列在其後的「生效的子路由」：依比對順序（`overrides` → `routes`）列出產生器實際產出的每條子路由與 receiver，被產生器略過的條目另列並附原因（[#2245](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2245)）。兩份清單都取自產生器對每個項目的判定，與 `test-notification` 同一個來源；租戶的主 receiver 缺少或被拒時，產生器不產出任何子路由，每個 `overrides`／`routes` 項目各列一行「主 receiver 未產出」的原因（[#3076](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3076)，先前主 receiver 缺少或被拒時都不列）。`--json` 的每個 tenant 多了 `sub_routes` 與 `skipped_sub_routes`；`final` 仍是合併後的原始設定。時長寫成 Alertmanager 不接受的寫法時，產生器會換成平台預設值（`--validate` 擋下），這些行另列在「產生器以平台預設值頂替」一節（主 route 與子路由都算），`--json` 放在 `replaced_values`，與 `skipped_sub_routes` 分開——那些條目仍有產出、只是值被換掉（[#2490](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2490)）。`_routing_enforced` 只列在第 4 層、不併進 `final`：它在產出的設定裡是 tenant 路由之外**另一條** `continue: true` 路由，不會取代 tenant 自己的 receiver 或 timing（[#2293](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2293)）。
+**建議值怎麼算**
 
-**用法**
+| 告警條件 | 算法 |
+|----------|------|
+| 大於閾值才告警（`>`） | 依 P95 判斷該收緊還是放寬。收緊時一次最多降到一半，而且不會讓原本沒響的時段開始響；放寬時取 P99。變動不到 5% 視為不用改 |
+| 小於閾值才告警（`<`），例如命中率 | 依每天的 P5 計算，需要至少 5 個完整的 UTC 日，所以建議 `--lookback 14d`。只會自動建議收緊；要放寬一律由你決定。變動幅度以「沒達標的比率」計算，標成 `% miss` |
 
-```bash
-da-tools explain-route --config-dir <PATH> [--tenant <NAME>...] [--show-profile-expansion] [--policy <FILE>] [--json]
-da-tools explain-route --config-dir <PATH> --tenant <NAME> --trace [--alertname <NAME>] [--severity <LEVEL>] [--label <KEY=VALUE>...] [--base-config <PATH>] [--policy <FILE>] [--json]
-```
+`>` 的 key 收緊幅度很大時，要分幾輪做，每輪之後重新執行一次。
 
-**參數**
+**信心等級**
 
-| 參數 | 說明 | 預設值 |
-|------|------|--------|
-| `--config-dir` | 設定目錄路徑 | (必填) |
-| `--tenant` | 只顯示指定 tenant（可多次指定）。任一個是樹裡沒宣告的租戶時結束碼 `2`（stderr 逐一點名，`--json` 時 stdout 為空、不產出部分結果；[#3431](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3431)，先前只印 WARN、輸出空清單、結束碼 `0`）。有宣告（`tenants:` 底下有這個 key，值是什麼都算）但產生器不為它產出路由的租戶——id 不合法、或內容是 null——不算不存在，stderr 說明後略過。只給 `--show-profile-expansion`（沒有 `--trace`）時不讀這個旗標 | (全部) |
-| `--show-profile-expansion` | 顯示所有路由設定檔的展開與引用關係 | `false` |
-| `--trace` | 追蹤模式：由 Alertmanager（`amtool`）判定一則 alert 的路由路徑（需搭配 `--tenant`；需 PATH 上有 `amtool`） | `false` |
-| `--alertname` | 追蹤的 alert 名稱（只在 `--trace` 下讀取） | `GenericAlert` |
-| `--severity` | 追蹤的 alert 嚴重度（只在 `--trace` 下讀取） | `warning` |
-| `--label` | 追蹤用的額外 alert label，格式 `KEY=VALUE`（可多次指定；只在 `--trace` 下讀取） | (無) |
-| `--base-config` | 追蹤用的 base Alertmanager YAML：產生的路由以 `generate-routes` 輸出模式的同一個合併放進去（base 是你自己的設定、不是 `generate-routes` 的輸出，base 自己的路由保留；只在 `--trace` 下讀取） | 內建 base（與 `generate_alertmanager_routes --validate` 相同） |
-| `--policy <FILE>` | 部署端 policy 檔（與 `generate-routes --policy` 同一份，由同一個 resolver 讀，[#3142](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3142)）：列出與追蹤的都是產生器在這份 `allowed_domains` 下產出的路由；被拒收的 receiver 列在「被 --policy 的 allowed_domains 拒收」（`--json` 的 `policy_refused`，每筆 `source`／`status: POLICY_REFUSED`／`detail`／`remedy`），主 receiver 被拒收時該租戶的路由整條不產出。檔案不可用或 `min_generator_version` 比本工具新時結束碼 `2`（原因只在 stderr，`--json` 時 stdout 為空）。被拒收的平台強制路由（`_routing_enforced`）receiver 也列在其中（`source: _routing_enforced.receiver`）。沒帶時不套用，stderr 印一行 `NOTICE`，結束碼不變；`--json` 每筆的 `policy_applied` 標明有沒有套用。`--show-profile-expansion` 只列 profile、不判 receiver，不讀這份 allowlist、也不印 NOTICE（檔案不可用時仍是 `2`） | （不套用） |
-| `--json` | 以 JSON 格式輸出 | `false` |
+| 等級 | 條件 |
+|------|------|
+| HIGH | 至少 1000 個樣本，且不少於 `--min-samples` |
+| MEDIUM | 不少於 `--min-samples` |
+| LOW | 樣本更少；或 `>` 的 key，資料涵蓋不到 24 個不同的小時 |
 
-`--trace` 的 alert label 由 `--alertname`、`--severity`、`--tenant` 與 `--label` 組成；`overrides` 的 `metric_group`，以及 `routes` 裡 `alertname`／`severity`／`tenant` 以外的 `match` key，只能經 `--label` 帶入，否則追蹤不會命中那條子路由。`--label` 以第一個 `=` 切分（值可含 `=`、可為空）；沒有 `=`、key 不是合法 label 名稱、key 為 `alertname`／`severity`／`tenant`（請改用對應旗標）、同一 key 重複、或沒有 `--trace` 卻給 `--label`，皆以結束碼 `2` 拒絕（[#2264](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2264)）。沒有 `--trace` 卻給 `--alertname`／`--severity`（即使給的就是預設值）同樣以結束碼 `2` 拒絕（[#2926](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2926)）。
+LOW 的建議只供參考，不會寫進 `--export-patch` 的值。
 
-`--trace` 的 step 4 列出生效的 inhibit rules（組好的設定經 Alertmanager 載入函式讀出的樣子，matcher 依它排序，含 `--base-config` 自帶的規則），不評估告警是否會被抑制——那取決於執行時同時 firing 的告警。
+**租戶跨多個叢集**
 
-`--trace` 需要 `amtool`；da-tools 映像自 [#2294](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2294) 起內含，v2.9.0 映像不含。 <!-- image-caveat: v2.9.0 -->
+一個閾值會用在租戶的所有叢集，所以工具逐叢集計算，再取最保守的值：`>` 取最高的，`<` 取最低的。如果這個值會讓另一個叢集開始告警，就調整它或不給建議，並寫明是哪個叢集。
+
+叢集以 `da_cluster` label 區分。同一個叢集同時回了兩份資料時（通常是 Prometheus 兩個副本沒去重），這個 key 算沒查到，請改查會去重的端點。
+
+**套用建議**
+
+1. 用 `--export-patch` 輸出 YAML 片段，每行註明原本的值與來源檔。
+2. 看過之後，把要的值併進租戶檔。
+3. 套用前用 [`backtest`](#backtest) 比較新舊閾值會響幾次。
 
 **範例**
 
 ```bash
-# 顯示所有 tenant 的路由合併展開
-da-tools explain-route --config-dir conf.d/
+# 所有租戶
+da-tools threshold-recommend --config-dir conf.d/ --prometheus http://prometheus:9090
 
-# 只看特定 tenant
+# 一個租戶，看 14 天，輸出可以併進檔案的片段
+da-tools threshold-recommend --config-dir conf.d/ --prometheus http://prometheus:9090 --tenant db-a --lookback 14d --export-patch
+```
+
+**結束碼**
+
+| 代碼 | 說明 |
+|------|------|
+| `0` | 分析完成，不論有沒有建議 |
+| `2` | 參數錯誤、conf.d 有問題（見[共用的拒絕](#confd-refusal)），或有 key 沒查到。部分沒查到時，報告照樣印出，`--json` 的 `status` 是 `partial`；全部沒查到時，`--json` 不輸出 |
+
+⚠️ v2.9.0 映像不分叢集計算，查詢失敗時結束碼仍是 `0`。 <!-- image-caveat: v2.9.0 -->
+
+---
+
+#### threshold-govern
+
+列出偏離實際負載、值得調整的閾值：哪個租戶、哪個 key、目前值、建議值與要改的檔。它用 [`threshold-recommend`](#threshold-recommend) 的建議，只留下變動夠大、信心夠高的。它不改任何檔案，適合定期執行。
+
+```bash
+da-tools threshold-govern --config-dir <conf.d> [options]
+```
+
+<!-- DATOOLS_ARGS_START -->
+
+**選項**
+
+| 選項 | 說明 | 預設值 |
+|------|------|--------|
+| `--config-dir <DIR>` | conf.d 根目錄 | 必填 |
+| `--prometheus <URL>` | Prometheus Query API URL | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--tenant <NAME>` | 只分析這個租戶 | 全部 |
+| `--lookback <DURATION>` | 回溯期間。下界 key（告警條件是 `<`）建議用 14d | `7d` |
+| `--min-samples <N>` | 信心等級 MEDIUM 與 HIGH 至少要有的樣本數，不得小於 100 | `100` |
+| `--min-delta-pct <PCT>` | 變動幅度至少要這麼多百分比才列出，不得小於 5 | `25.0` |
+| `--json` | 輸出 JSON | — |
+
+<!-- DATOOLS_ARGS_END -->
+
+**報告分成幾段**
+
+| 段落 | 內容 |
+|------|------|
+| 每個租戶的表 | 變動達到 `--min-delta-pct`，且信心是 HIGH 或 MEDIUM 的 key |
+| 人工審查 | 工具不給建議、要你自己判斷的 key，附原因 |
+| 被某個叢集擋下 | 建議值會讓其中一個叢集開始告警的 key |
+| 沒查到 | 查詢失敗的 key。有這一段時報告不完整 |
+
+繼承來的 key 不列入表中，只另外列出。
+
+`--json` 把第一段放在 `plans`，每筆 `changes` 的 `new_value` 是要寫進租戶檔的值。
+
+**`--min-delta-pct` 對兩種 key 的意思不同**：告警條件是 `>` 的 key 比的是閾值本身，`<` 的 key 比的是沒達標的比率。以 0.95 的下限為例，25% 只等於閾值移動約 1.3%。
+
+**範例**
+
+```bash
+da-tools threshold-govern --config-dir conf.d/ --prometheus http://prometheus:9090 --lookback 14d
+```
+
+**結束碼**
+
+| 代碼 | 說明 |
+|------|------|
+| `0` | 報告完整，不論有沒有列出閾值 |
+| `2` | 參數錯誤、conf.d 有問題（見[共用的拒絕](#confd-refusal)），或有 key 沒查到 |
+
+---
+
+#### explain-route
+
+看一個租戶的通知最後會送到哪裡，以及每個設定來自哪一層。適合通知沒送到預期的地方時使用。
+
+```bash
+da-tools explain-route --config-dir <conf.d> [--tenant <name>] [options]
+da-tools explain-route --config-dir <conf.d> --tenant <name> --trace [--alertname <name>] [--severity <level>] [--label <key=value>]
+```
+
+<!-- DATOOLS_ARGS_START -->
+
+**選項**
+
+| 選項 | 說明 | 預設值 |
+|------|------|--------|
+| `--config-dir <DIR>` | conf.d 根目錄 | 必填 |
+| `--tenant <NAME>` | 只看這個租戶，可重複指定 | 全部 |
+| `--show-profile-expansion` | 改為列出每個 routing profile 的內容與引用它的租戶 | — |
+| `--trace` | 追蹤一則告警會送到哪個 receiver。需要 `--tenant`，且 PATH 上有 amtool | — |
+| `--alertname <NAME>` | 要追蹤的告警名稱（只能與 `--trace` 併用） | `GenericAlert` |
+| `--severity <LEVEL>` | 要追蹤的告警嚴重度（只能與 `--trace` 併用） | `warning` |
+| `--label <KEY=VALUE>` | 要追蹤的告警帶的其他 label，可重複指定（只能與 `--trace` 併用） | — |
+| `--base-config <PATH>` | 追蹤時用你自己的 Alertmanager 設定當底，它原有的路由會保留（只能與 `--trace` 併用） | 內建的最小設定 |
+| `--json` | 輸出 JSON | — |
+| `--policy <PATH>` | 部署端的 policy 檔，各命令共用同一份。沒給時不套用 receiver 網域的允許清單 | — |
+
+<!-- DATOOLS_ARGS_END -->
+
+**兩種看法**
+
+- **看合併結果**（預設）：依序列出平台預設、routing profile、租戶自己的 `_routing`，最後是合併結果與實際產生的子路由。沒有產生的子路由會附原因。平台強制的路由（`_routing_enforced`）是另外多送一份，不會取代租戶的 receiver，所以只列出、不併進結果。
+- **追蹤一則告警**（`--trace`）：由 `amtool` 判斷這則告警會送到哪個 receiver。
+
+**追蹤時的注意事項**
+
+- 子路由比對的 label 不是 `alertname`、`severity`、`tenant` 時，要用 `--label` 帶進來，例如 `--label metric_group=...`，否則追蹤不到那條子路由。
+- 會列出生效的抑制規則，但不判斷告警會不會被抑制，因為那要看當下還有哪些告警在響。
+- 部署端有 policy 檔時，請加上 `--policy`，否則被它拒絕的 receiver 在這裡看起來仍然可用。
+
+**範例**
+
+```bash
+# 看一個租戶的合併結果
 da-tools explain-route --config-dir conf.d/ --tenant db-a
 
-# 顯示設定檔引用關係（哪些 profile 被誰引用）
+# 看每個 routing profile 被誰引用
 da-tools explain-route --config-dir conf.d/ --show-profile-expansion
 
-# JSON 輸出（適合管線整合）
-da-tools explain-route --config-dir conf.d/ --json
-
-# 追蹤一則帶 metric_group 的 alert 會落到哪個 receiver（overrides 的 metric_group、routes 的 match key 都用 --label 帶）
-da-tools explain-route --config-dir conf.d/ --tenant demo-tenant --trace --alertname HighConnectionCount --label metric_group=mysql_connection_usage_percent
-
-# 用自己的 base Alertmanager 設定當 root（root 的 timing 會被沒寫 timing 的路由繼承）
-da-tools explain-route --config-dir conf.d/ --tenant demo-tenant --trace --severity critical --base-config base-alertmanager.yaml
+# 追蹤一則告警，子路由用 metric_group 比對
+da-tools explain-route --config-dir conf.d/ --tenant db-a --trace --alertname HighConnectionCount --label metric_group=mysql_connection_usage_percent
 ```
+
+**結束碼**
+
+| 代碼 | 說明 |
+|------|------|
+| `0` | 列出或追蹤完成 |
+| `2` | 參數錯誤、租戶不存在、conf.d 有問題（見[共用的拒絕](#confd-refusal)）、policy 檔不能用，或 `--trace` 時沒有 `amtool` |
+
+⚠️ v2.9.0 映像沒有 `amtool`，也沒有 `--label`、`--base-config` 與 `--policy`。 <!-- image-caveat: v2.9.0 -->
+
+---
 
 #### explain-keys
 
-逐鍵說明租戶設定（[ADR-205](adr/205-keys-no-reader-reads-are-judged-by-measurement.md) §9）。對每個租戶列出設定裡的每個 key：來源層與檔案（`da-guard effective`）、哪些讀取端讀它（exporter 以 `da-guard served-values` 實測；路由產生器、自訂告警編譯器與 Policy-as-Code 依保留鍵登錄表在該層的宣告；`_policies` 中適用於該租戶的規則以 `target`（或 `when.target`）指名的 key 算 Policy-as-Code 讀了：舊拼法與現行拼法視為同一個，萬用字元不算指名，`_` 開頭的 key 還要是登錄表列出的）、判決與等級、`disable` 的作用（以拿掉它重算一次判斷）與寫下的值。判決來自共用判決函式，與其他閘門同一份，對每個租戶判全天：一個 key 在一天中任一時段有讀取端讀就算被讀，只有 `expires:` 是否已過依 `--at` 判，一天中的幾點不改變結果（[#3835](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3835)）。某一刻 `/metrics` 實際送出的值請用 `da-guard served-values --at`。工具會盡量把問題報出來，值是否符合你的預期，請用這個輸出自己檢查，並用 `--assert` 放進自己的 CI。
-
-conf.d 上有 da-guard 驗證會點名的路徑時，本工具在讀寫任何東西之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）。
+逐一列出租戶的每個 key 來自哪個檔、有沒有元件會用到它。適合懷疑某個設定沒有作用時使用，也可以把結果存下來，在自己的 CI 裡比對。
 
 ```bash
-da-tools explain-keys --config-dir <dir> [--tenant <name>...] [--at <RFC3339>] [--assert <file>] [--json]
+da-tools explain-keys --config-dir <conf.d> [options]
 ```
 
-**主要參數**
+<!-- DATOOLS_ARGS_START -->
 
-| 參數 | 用途 |
+**選項**
+
+| 選項 | 說明 | 預設值 |
+|------|------|--------|
+| `--config-dir <DIR>` | conf.d 根目錄 | 必填 |
+| `--tenant <NAME>` | 只看這個租戶，可重複指定 | 全部 |
+| `--at <TIME>` | 以這個時間判斷 `expires:` 過期了沒，RFC 3339 格式 | 現在 |
+| `--assert <FILE>` | 與這份預期結果比對，格式同 `--json`；有不同時結束碼是 1 | — |
+| `--json` | 輸出 JSON | — |
+| `--da-guard-binary <PATH>` | da-guard 執行檔的路徑 | `$DA_GUARD_BINARY`，再找 `$PATH` |
+| `--timeout <SECONDS>` | 每次執行 da-guard 最多等幾秒 | `600` |
+
+<!-- DATOOLS_ARGS_END -->
+
+**輸出欄位**
+
+| 欄位 | 說明 |
 |------|------|
-| `--config-dir <dir>` | conf.d 根目錄（必須） |
-| `--tenant <name>` | 只列這個租戶（可重複）；預設全部 |
-| `--at <RFC3339>` | 判斷時效（`expires:`）是否已過的時間點；預設現在。結果不隨一天中的幾點改變，`--assert` 只在預期檔釘住了會過期的值時才需要固定它 |
-| `--assert <file>` | 預期結果（與 `--json` 同形狀）；有任何不同即結束碼 1，差異逐行印在 stderr（`--json` 時另在 `assert_differences`） |
-| `--json` | 輸出一份 JSON（schema `da-tools.explain-keys/v3`）到 stdout |
-| `--da-guard-binary <path>` | da-guard 路徑；未給則依序找 `$DA_GUARD_BINARY`、`$PATH` 上的 `da-guard`（da-tools 映像已內建） |
-| `--timeout <秒>` | 每次執行 da-guard 的上限（預設 600） |
+| `key` | 設定的 key |
+| `source` | 值寫在哪個檔。`—` 表示用的是內建預設 |
+| `read_by` | 哪些元件會用到它 |
+| `verdict` | `read` 表示有元件會用到，`unread` 表示沒有，也就是設定沒有作用 |
+| `severity` | 問題的等級 |
+| `disable` | 值是 `disable` 時，它實際關掉了什麼 |
 
-**每個 key 的欄位**（`--json` 的 `tenants.<租戶>[]`）與 `findings` 的每一筆：同 `da-guard key-verdict` 的每鍵欄位與 findings（[§guard](#guard) 的 `key-verdict` 列），排程條目（`dead_entries`）等記錄一律是物件（[#4077](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4077)）。⚠️ Breaking（v2，[#3835](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3835)）：v1 的 `served`（`--at` 那一刻 `/metrics` 送出的值）已拿掉，判決不帶只在某一刻成立的欄位。`findings` 是去重後的問題清單：平台檔或 profile 的同一個問題只列一筆，附受影響的租戶。profile 裡沒有讀取端在 profile 這一層讀的 `_` 鍵，依登錄表直接判、不經租戶，一筆列在該 profile 檔，原因不隨有沒有租戶綁定而變：沒有租戶綁定時 `tenants` 為 `[]`、表格輸出寫 `no tenant`；加了 `--tenant` 時只列影響到指定租戶的 finding，沒有租戶綁定的不列（[#3042](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3042)）。
+表格之後的 `Findings` 是問題清單。同一個檔造成的同一個問題只列一次，並附上受影響的租戶。`--json` 的完整欄位與 [`da-guard key-verdict`](#guard) 相同。
 
-**`--assert` 的預期檔**：列在 `tenants` 裡的每個租戶，要列出它全部的 key（多一個、少一個都算不同）；每個 key 只比對預期檔寫出的欄位，例如只寫 `key` 與 `verdict` 就只釘判決。沒列的租戶不比。預期檔有不認得的欄位（頂層或 key 的欄位，例如拼錯的 `verdcit`）或同一租戶重複列同一個 key 時，結束碼 2——否則它會什麼都沒比就通過。v1 的預期檔若釘了 `served`，同樣結束碼 2，並說明這個欄位已拿掉：把它從預期檔刪掉；要釘某一刻送出的值，改用 `da-guard served-values --at`。v2 的輸出存成的預期檔帶頂層的 `undecidable`（v3 已拿掉，[#3832](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3832)），同樣結束碼 2 並點名：只要刪掉這個頂層欄位，原本釘在 `tenants` 下的判決照舊比對，不必重新匯出。
+判斷涵蓋一整天：一個 key 在一天中任何時段有用到就算有用到。要看某一刻實際送出的值，請用 [`da-guard served-values --at`](#guard)。
 
-**Exit codes**
+**在 CI 裡比對**
 
-| Code | 含義 |
-|------|------|
-| 0 | 完成；`--assert` 時結果與預期相符 |
-| 1 | `--assert` 的結果與預期不同 |
-| 2 | caller error（`--config-dir` 不存在、da-guard 列不出內容或沒有任何設定檔（點名 `--config-dir`，[#3751](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3751)）、找不到 da-guard 或 da-guard 失敗、`--assert` 檔讀不了、`--tenant` 不存在）。stdout 為空、原因只在 stderr（⚠️ Breaking，[#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)：先前帶 `status: "caller_error"` 與 `reason`） |
+1. 用 `--json` 存一份預期結果。
+2. 需要的話刪掉不想比對的租戶與欄位。每個 key 只比對檔案裡有寫的欄位，但留下的租戶必須列出它全部的 key。
+3. 在 CI 執行 `--assert <file>`。預期結果裡有會過期的設定時，再用 `--at` 固定時間。
+
+**範例**
 
 ```bash
 da-tools explain-keys --config-dir conf.d/ --tenant db-a
+
+# 存一份預期結果，之後在 CI 比對
 da-tools explain-keys --config-dir conf.d/ --tenant db-a --json > expected.json
 da-tools explain-keys --config-dir conf.d/ --assert expected.json
 ```
+
+**結束碼**
+
+| 代碼 | 說明 |
+|------|------|
+| `0` | 列出完成；有 `--assert` 時表示結果相符 |
+| `1` | 與 `--assert` 的預期結果不同，差異印在 stderr |
+| `2` | 參數錯誤、租戶不存在、conf.d 有問題（見[共用的拒絕](#confd-refusal)）、預期檔不能用，或找不到 da-guard |
 
 ---
 

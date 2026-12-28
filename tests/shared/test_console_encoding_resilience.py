@@ -53,19 +53,19 @@ TOOLS_DIR = Path(__file__).parent.parent.parent / "scripts" / "tools"
 # The three root libs that trigger stdout hardening at module import.
 CARRIER_LIBS = ("_lib_compat", "_lib_exitcodes", "_lib_godispatch")
 
-# Ops tools empirically verified (2026-07, full 55-tool cp950 sweep) to
+# Ops tools empirically verified (a full cp950 sweep of the CLIs) to
 # crash on `--help` before the fix. If one of these later loses its
 # non-cp950-encodable help characters, the backslashreplace-artifact
 # assertion below fails loudly — swap in another tool from a fresh
 # sweep rather than deleting the assertion (it keeps this gate from
 # silently becoming vacuous).
 CP950_CRASHERS = (
-    "ops/threshold_recommend.py",
-    "ops/threshold_govern.py",
+    "ops/da_assembler.py",
     "ops/drift_detect.py",
     # lint CLIs whose --help live-crashed on cp950 ('⚠' U+26A0), surfaced by
     # the W7 blind review and fixed by extending carrier adoption to lint/.
     "lint/check_vmalert_coverage.py",
+    "lint/check_configmap_mount_completeness.py",
 )
 
 

@@ -2093,348 +2093,388 @@ da-tools cardinality-forecast --prometheus http://prometheus:9090 --ci
 
 #### baseline
 
-Observe metric time series, calculate statistics (p50/p90/p95/p99/max), produce threshold recommendations.
-
-**Purpose**: Get reasonable initial thresholds when adding DB instances; decide threshold adjustments after load testing.
-
-**Syntax**
+Watches one tenant for a while, then prints statistics such as p50, p90, p95 and p99 and suggests thresholds. Useful when a MariaDB has just been connected and has no history yet; once there are a few days of data, use [`threshold-recommend`](#threshold-recommend).
 
 ```bash
 da-tools baseline --tenant <name> [options]
 ```
 
-**Required Parameters**
-
-| Parameter | Description |
-|-----------|-------------|
-| `--tenant <NAME>` | Tenant ID |
+<!-- DATOOLS_ARGS_START -->
 
 **Options**
 
 | Option | Description | Default |
-|--------|-------------|---------|
-| `--duration <SEC>` | Observation duration in whole seconds above 0 (`0`, a negative value or a fraction exits `2`; less than `--interval` takes no sample at all and exits `2` too, `--dry-run` included) | `600` |
-| `--interval <SEC>` | Sampling interval in whole seconds above 0 (`0`, a negative value or a fraction exits `2`) | `15` |
-| `--metrics <LIST>` | Comma-separated metric list (empty=all) | (all) |
-| `-o, --output-dir <DIR>` | Output directory; both CSVs are written there (see Output below), created if missing | `baseline_output` |
-| `--dry-run` | Only show metrics to observe, don't sample | false |
-| `--prometheus <URL>` | Prometheus Query API URL. When the flag is not given, the tool reads (and checks) `$PROMETHEUS_URL` only when it queries Prometheus | `$PROMETHEUS_URL`, else `http://localhost:9090` |
+|------|------|--------|
+| `--tenant <NAME>` | Tenant ID | required |
+| `--prometheus <URL>` | Prometheus Query API URL | `$PROMETHEUS_URL`, else `http://localhost:9090` |
+| `--duration <SECONDS>` | How long to watch, in whole seconds; not below `--interval` | `600` |
+| `--interval <SECONDS>` | Seconds between samples, a whole number | `15` |
+| `--metrics <LIST>` | Watch only these metrics, comma-separated | `all` |
+| `-o, --output-dir <DIR>` | Directory the CSV files go to, created if missing | `baseline_output` |
+| `--dry-run` | Only list the metrics and their queries, without sampling | — |
 
-**Output**
+<!-- DATOOLS_ARGS_END -->
 
-The statistical summary is printed to stdout; two CSVs are also written under `--output-dir`: `baseline-<tenant>-timeseries.csv` (raw samples) and `baseline-<tenant>-summary.csv` (one line per metric: min / max / avg / p50 / p90 / p95 / p99 and the recommended thresholds; when a sampling query was not answered, that line's `note` reads 「查詢失敗 N/M 次，本列不完整」 (queries failed N of M times, the line is incomplete), [#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133); a point that was answered with a NaN / ±Inf value is left out of the statistics, and the `note` and stdout read 「N/M 個採樣點的值是 NaN／±Inf（序列有回應、但值不是數字），未計入統計」 (N of M points were NaN / ±Inf — the series answered, but not with a number — left out); when every point is, it no longer reads 「無有效資料」 (no valid data), [#4618](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4618)). There is no single-file output flag; `--output` is not an abbreviation of `--output-dir` but an unrecognised argument (exit `2`, [#4056](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4056)).
+**What it watches**
 
-Metrics observed and the tenant key each suggestion goes to:
-
-| Metric | Unit | Suggested key |
+| Metric | Unit | How to use it |
 |--------|------|---------------|
-| `connections` | % of max_connections (the tenant's busiest instance) | Compared with the `mysql_connection_usage_percent` platform default; no threshold value (see below) |
-| `cpu` | % of limit (the tenant's highest container) | Compared with the `container_cpu` platform default; no threshold value (see below) |
-| `memory` | % of limit (the tenant's highest container) | Compared with the `container_memory` platform default; no threshold value (see below) |
-| `slow_queries` | per second (summed per cluster, highest cluster) | `mysql_slow_queries_rate` (warning only) |
-| `disk_io` | KiB/s | No tenant key: no rule pack alert reads this measurement |
+| `connections` | % of `max_connections`, the fullest instance | Compared with the platform default of `mysql_connection_usage_percent` |
+| `cpu` | % of the limit, the highest container | Compared with the platform default of `container_cpu` |
+| `memory` | % of the limit, the highest container | Compared with the platform default of `container_memory` |
+| `slow_queries` | Per second, the highest cluster | Suggests a value for `mysql_slow_queries_rate` |
+| `disk_io` | KiB/s | For reference only; no alert uses it |
 
-`cpu` / `memory` divide cAdvisor usage by the kube-state-metrics limit directly, the same arithmetic as the rule pack's `tenant:container_{cpu,memory}_percent:by_container`, so kube-state-metrics is required. A container without a limit (or with a limit of 0) gives no value (for CPU the rule pack falls back to node share there; baseline does not); the limits of init containers (native sidecars included) count. `connections` is connection usage (threads_connected ÷ max_connections, the same arithmetic as the rule pack's `tenant:mysql_connection_usage:percent`, #3778). `connections` / `cpu` / `memory` are bounded (100% means new connections are refused, OOMKill or throttling), so they are not given a p95×1.2 / p99×1.5 threshold: once p99 passes about 67% that formula yields a >100 threshold that can never fire. Instead they are compared with the platform default (read from scaffold; today `mysql_connection_usage_percent` 80, `container_cpu` 80, `container_memory` 85). If p99 is below the default, the report says the default fits and needs no override. If p99 has reached the default, it says the default would fire routinely, with the multiplier on the ceiling that would put p99 at 90% of the default (for `connections` raise max_connections or shrink the application's connection pool; for `cpu` / `memory` raise the limit). Other metrics print suggestions as `patch-config <tenant> <key> <value> --config-dir conf.d/`; a measurement with no tenant key prints only the observed value and the reason. ⚠️ The v2.9.0 image still has the old behavior: `cpu` is % of one core, `memory` is MiB, and every suggestion is spelled `mysql_<metric>` (`mysql_connections` is the retired absolute-count key, #3778). No alert reads `mysql_memory` / `mysql_disk_io` / `mysql_slow_queries`, and `mysql_cpu` is really the threads_running threshold (later renamed `mysql_threads_running`). Do not copy its patch-config lines on v2.9.0. <!-- image-caveat: v2.9.0 --> <!-- retired-key-mention: mysql_connections -->
+- The first three never produce a new threshold; they only tell you whether the platform default fits. When p99 already reaches the default, raise the resource limit instead; the output says by what factor.
+- `cpu`, `memory` and `disk_io` look at the **namespace with the same name as the tenant ID**. If the tenant's Pods are in another namespace, these three have no data.
+- `cpu` and `memory` need kube-state-metrics; a container without a limit cannot be measured.
 
-**Examples**
+**Output**: the summary goes to stdout, and `--output-dir` gets two CSV files: `baseline-<tenant>-timeseries.csv` with every sample, and `baseline-<tenant>-summary.csv` with each metric's statistics and suggestion. Failed samples and values that are not numbers are noted in the `note` column.
+
+**Example**
 
 ```bash
+# Watch for 30 minutes, one sample every 30 seconds
 da-tools baseline --tenant db-a --duration 1800 --interval 30 -o baseline_out
 ```
 
-**Exit Codes**
+**Exit codes**
 
 | Code | Description |
 |------|-------------|
-| `0` | Success: every sampling query was answered |
-| `1` | Only an uncaught exception (traceback) returns 1 — this command has no violation exit. ⛔ `--interval 0` (formerly `duration // interval` raising `ZeroDivisionError`) has exited `2` at parse time since #2966, and an unwritable output path has been `2` since #1789; neither lands here any more | <!-- datools-cmd-ignore: only a traceback gives 1, no exit to trace -->
-| `2` | Caller error: a Prometheus query of any sample was not answered (unreachable, an HTTP error, an `error` status, a malformed answer) — the failed points are recorded as empty, the report and CSVs are still written, and stderr carries one `ERROR: Prometheus query failed for N sample(s)` line (it used to be `0`, [#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)); none of the `--metrics` names is one the tool knows (the error lists the accepted ones), the required `--tenant` missing, arguments argparse rejects, or `-o/--output-dir` cannot be written (measured: the parent is a file; a CSV the tool must create inside it is already a directory) — one `ERROR: cannot …` line naming `-o/--output-dir`, no traceback (#1789) |
+| `0` | Every sample was read |
+| `2` | Bad argument, an output directory that cannot be written, or a sample query that failed. After a failed query the summary and CSV files are still produced, but incomplete |
+
+⚠️ The `patch-config` suggestions printed by the v2.9.0 image have wrong key names and units; do not copy them. <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### patch-config
 
-Edits one threshold in a local conf.d, with a preview (`--diff`) or a direct write.
-
-**Purpose**: change one key of one tenant in a conf.d checkout without editing the YAML by hand; the change then reaches the cluster the way every conf.d change does (review, commit, deploy). ⚠️ **It does not touch the cluster** ([#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477), [ADR-207](adr/207-configuration-split-into-immutable-configmaps.en.md)): deployed as shards there is no one ConfigMap to patch, and the shards are `immutable: true`; a cluster-side edit is also overwritten by the next deployment. The earlier direct cluster write, per-pod verification and rollback, `--namespace` / `--configmap` / `--exporter-*` / `--reload-timeout` / `--poll-interval`, and exit codes `3`–`7` are gone.
-
-**Syntax**
+Changes one key of one tenant in a local conf.d, without editing YAML by hand. It does not connect to a cluster: review, commit and deploy the change as usual.
 
 ```bash
-python3 scripts/tools/ops/patch_config.py --config-dir <conf.d> [--diff] [--json] <tenant> <metric> <value>
+da-tools patch-config --config-dir <conf.d> <tenant> <metric_key> <value> [--diff] [--json]
 ```
 
-`<value>` is a concrete value, `default` (delete the tenant's key) or `disable`. No kubectl and no cluster permissions are needed.
+<!-- DATOOLS_ARGS_START -->
+
+**Arguments**
+
+| Parameter | Description |
+|------|------|
+| `<tenant>` | Tenant ID |
+| `<metric_key>` | The key to change, e.g. `mysql_connection_usage_percent` |
+| `<value>` | The new value; `default` removes the tenant's own value, `disable` turns the alert off |
 
 **Options**
 
-| Parameter | Description |
-|-----------|-------------|
-| `--config-dir` | Required. The conf.d root (subdirectories included), read and written through da-guard; missing or not a directory is exit `2` |
-| `--diff` | Preview only; nothing is written |
-| `--json` | stdout carries exactly one JSON document; everything else goes to stderr |
+| Option | Description | Default |
+|------|------|--------|
+| `--config-dir <DIR>` | The conf.d root, subdirectories included | required |
+| `--diff` | Only preview which file would change and what would be written | — |
+| `--json` | Print one JSON document on stdout; everything else goes to stderr | — |
 
-**Which file**: the **one** tenant file whose `tenants:` declares the tenant (subdirectories included; whatever its name). When no file declares it, a concrete value creates `<tenant>.yaml` at the root (the tenant name must be a valid tenant id — [ADR-202](adr/202-single-source-for-the-legal-tenant-id-character-set.en.md)'s DNS-1123 label — or it is refused, so a typo does not create a broken file); `default` then changes nothing (exit `0`). A cell whose text already equals the new value is not written either (it stays as written, type and spelling kept: typing `50` over `'50'` leaves a string), though the change still goes through `da-guard write`'s judgement. A tenant block left empty is kept.
+<!-- DATOOLS_ARGS_END -->
 
-**Reading**: scalars are taken as written, with no type conversion (`010` is `010`).
+**Which file it changes**
 
-**Refusals (exit `2`, nothing written)**: two files declare the tenant (`reason: tenant_declared_twice`); a file that cannot be read may declare it too (`reason: tree_unreadable`, naming those files); `--config-dir` holds no config file at all (an empty directory; create `_defaults.yaml` or the first tenant with `da-tools scaffold` first); `--config-dir` holds a file that cannot be read or is not a conf.d (da-guard's verdict); the tenant file's `tenants:` or the tenant block is not a mapping; a change `da-guard write` refuses (`reason: write_refused`, next paragraph). A write that stopped half-way (`reason: partial_write`) also exits `2` but is not one of these: files may have changed, so check `git diff` first. A value the exporter cannot read and validation names can still be changed — changing it to a valid one fixes it — but a change that still cannot be read, or that worsens the tree (writing a retired key, say), is refused. The change touches only the one value: the file's other nodes, comments, flow style (`{k: v}`) and the spelling of every scalar (`010`, `12:30`, `!!float 1`, `~`) stay as written; only the layout is redone (2-space indentation, one space before a trailing comment, blank lines may go). Written values: a threshold is always a double-quoted string (`"50"`, `"70:critical"`, `"disable"`), which `validate-config` requires; only a reserved key (starting with `_`) keeps a canonical decimal (`50`, `0.5`) as a number. Writing the same number over an unquoted value counts as no change; add the quotes yourself.
+- The file that declares the tenant, in a subdirectory too.
+- When no file declares the tenant, it creates `<tenant>.yaml` in the root. With the value `default` it does nothing.
+- Only the given value changes. Comments and other values stay as they are; indentation and blank lines may be reformatted.
 
-**Reading and writing ([ADR-203](adr/203-conf-d-is-parsed-once.en.md) §2)**: who declares a tenant, what its block holds and whether to write all come from `da-guard parse-tree`; the new text is Go's too: the file is changed by an edit (a new `<tenant>.yaml` by a create) through `da-guard write`, judged with the whole tree. No usable da-guard (`$DA_GUARD_BINARY` → `$PATH`) is exit `2`.
+**When it refuses**: two files declare the same tenant, a file cannot be read, `--config-dir` is empty, or the result could not be loaded. Nothing is written when it refuses.
 
-**`--diff`**: tells the file (`file`), what would be written (`after`) and whether anything would be written (`changed`, the same judgement as a write), judged by `da-guard write --dry-run`; nothing is written. **It does not show the value in effect now**: that is the exporter's to tell ([#1950](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1950)). For `default`, `after.state` is `key removed`; the value in effect after the deletion is not inferred.
-
-**`--json`**: on success stdout is one `{tenant, metric_key, file, after, changed, status, written, affected_alerts}`: `file` is the path relative to `--config-dir` (`null` when nothing is written and there is no file), `status` is `dry_run` / `applied` / `no-op`, `written` says whether this run wrote the file, `affected_alerts` lists the alerts that read the key (`null` when that cannot be determined). On exit `2` stdout is empty and the reason is on stderr only ([#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)).
+**Output**: in `--json`, `changed` says whether anything would change, `written` whether a file was written, and `affected_alerts` lists the alerts that use the key. `--diff` does not show the value in effect now; use [`diagnose --config-dir`](#diagnose) for that.
 
 **Examples**
 
 ```bash
-python3 scripts/tools/ops/patch_config.py --config-dir conf.d --diff db-a mysql_connection_usage_percent 100
-python3 scripts/tools/ops/patch_config.py --config-dir conf.d --diff --json db-a mysql_connection_usage_percent 100 | jq .changed
-python3 scripts/tools/ops/patch_config.py --config-dir conf.d db-a mysql_connection_usage_percent 100
-git diff conf.d/   # review, then commit and deploy the tree
+# Preview first, then write
+da-tools patch-config --config-dir conf.d --diff db-a mysql_connection_usage_percent 90
+da-tools patch-config --config-dir conf.d db-a mysql_connection_usage_percent 90
+git diff conf.d/
 ```
 
 **Exit codes**
 
 | Code | Description |
 |------|-------------|
-| `0` | Written, nothing to write (including `default` and a no-op where the text already matches), or the `--diff` preview |
-| `2` | Caller error, **nothing written**: any refusal above, arguments argparse rejects, no usable da-guard. Exceptions: a write that stopped half-way (`partial_write`, the message says which file), or stdout failing after the write — in both a file may have changed, so check `git diff` |
+| `0` | Written, already at that value, or only a preview |
+| `2` | Bad argument or a refusal; nothing was written. The exception is a message saying it stopped partway: check `git diff` first |
 
-#### threshold-recommend
-
-Threshold recommendation engine — recommends optimal thresholds based on historical Prometheus P50/P95/P99 percentiles.
-
-When the conf.d holds a path da-guard validation names, this tool refuses with `2` before it reads or writes anything, each path named (the [shared refusal](#confd-refusal), [#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)).
-
-**Usage**
-
-```bash
-da-tools threshold-recommend --config-dir <PATH> [--prometheus <URL>] [--tenant <NAME>] [--lookback <DURATION>] [--min-samples <N>] [--dry-run] [--json] [--markdown] [--export-patch]
-da-tools threshold-recommend --generate-observed-map
-```
-
-**Parameters**
-
-| Parameter | Description | Default |
-|-----------|-------------|---------|
-| `--config-dir` | Path to conf.d/ directory (required except with `--generate-observed-map`) | - |
-| `--prometheus` | Prometheus Query API URL | `$PROMETHEUS_URL` or `http://localhost:9090` |
-| `--tenant` | Analyze only this tenant (omit for all) | all |
-| `--lookback` | Historical data lookback period | `7d` |
-| `--min-samples` | Minimum sample count: both MEDIUM and HIGH need at least this many samples (see Confidence Levels below). May not be below `100`, else exit code `2` ([#2941](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2941)) | `100` |
-| `--dry-run` | Show PromQL queries without executing | - |
-| `--json` | JSON output | - |
-| `--markdown` | Markdown table output | - |
-| `--export-patch` | Output an applyable conf.d override fragment (#720 STAGE-1); only keys with \|delta\|≥5%, HIGH/MEDIUM confidence and a mapping | - |
-| `--generate-observed-map` | Regenerate the observed-map from rule-packs (#719); does not need `--config-dir` | - |
-
-> **#720 STAGE-1 (`--export-patch`)**: emits a `tenants:`-rooted conf.d override (only keys with an actionable recommendation; within-margin / skipped keys are listed as comments). The operator reviews it, merges it into the matching `conf.d/<tenant>.yaml`, and opens a PR → the existing `backtest.yaml` CI posts the old-vs-new firing-count risk report (the STAGE-1 value basis). The tool does **not** edit conf.d in place (the heavier in-place ruamel round-trip is deferred — #721).
->
-> **#2116 where values come from**: the tenants, their current values and which file each key belongs to come from `da-guard effective` (the same resolution as tenant-api's `/effective`, covering `_defaults.yaml`, platform-file `tenants:`, profiles and tenants in sub-directories). Keys the tenant's own file writes get the usual recommendation; keys inherited from a defaults / platform / profile file are listed separately as "Inherited, reference only", with their current value and source file only — not queried, no recommended value. `--export-patch` names the source file of each current value (`# was 60 (from tenant-a.yaml)`); an inherited key appears only as a comment with its current value and the file that owns it — writing it into the tenant's file would pin the tenant to that value. A tenant name or key that is not a plain name (outside `[A-Za-z0-9][A-Za-z0-9._-]*`, or `null`, which the exporter reads as no key; ids such as `010`, `true` or `2024`, which the exporter reads as written, keep their value line) gets no value line: its recommended and current values appear as a `(not written)` comment, and the tenant's file has to be edited by hand. A tenant file using a retired spelling (e.g. `mysql_cpu`) is looked up in the observed-map by its canonical spelling, from the exporter's rule (`da-guard key-spellings`), and the output keeps the spelling the file uses. Needs da-guard (shipped in the da-tools image; or set `$DA_GUARD_BINARY`); on failure the exit code is 2 and da-guard's stderr is passed on. The load warnings (da-guard's stderr, files taken as no tenant) come from the same `da-guard effective` run. A tenant-own key is compared not at the text its file writes but at the value the exporter serves for it over the whole day (`da-guard served-values --schedules-only`, [#3990](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3990)): a value the exporter cannot read (e.g. `"abc"`) is compared at the value it serves instead, and a `<key>_critical` whose base is switched off for a while at the value it serves the rest of the day. These are not compared or queried and go to manual review (`force_manual`, the cause in `guardrail_reason`): a value written as a schedule (a recommendation can only be written back as one flat value, dropping its windows), one with `expires:` (the served value changes at the expiry instant, and a flat value written back would never expire), more than one value or severity served over the day, a severity other than the key's own tier (e.g. `"70:critical"` on a warning key), and a key served at no minute (its cause from `da-guard effective`'s `not_served`, and the parts of the day `/metrics` cannot be gathered in). The time of day the tool runs at changes nothing (only an `expires:` passing between two runs does: the config itself changes then); on a tree whose `/metrics` cannot be gathered this tool and `threshold-govern` run as usual, and the main gate refuses it (`da-guard`'s `metrics_not_gatherable`, validate-config's `guard_errors`). A `--config-dir` with no config file at all (an empty directory) exits 2 as well (da-guard refuses it).
->
-> **#719 data source**: recommendations come from the observed recording rule each threshold key is actually compared against in its rule-pack alert (via `scripts/tools/ops/metric_observed_map.yaml`), NOT the configured `user_threshold`. Keys that are unmapped / version-aware / pending manual resolution are fail-loud skipped with a reason. The map records facts — the series each key's alert compares and the direction it compares in (lower-bound keys too, since [#3017](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3017)); whether to recommend is decided by `recommendation_mode`. A key compared with `<` must be classified in `_observed_map_lib.py` (`NOT_APPLICABLE_KEYS` or `LOWER_BOUND_RESOLVED`), or the drift-guard fails. The observed-map is produced by `--generate-observed-map` and guarded by a CI drift-check; a key an alert compares but the map lacks (a coverage gap) fails that check in CI. When the map is missing, unreadable or has no `keys`, `threshold-recommend` and `threshold-govern` exit 2 naming the file ([#3017](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3017); a missing or key-less map used to skip every key silently at exit 0, a broken YAML one gave a traceback). `--generate-observed-map` rebuilds a missing or key-less map; it never overwrites a map whose YAML is broken — fix or delete it first. Regeneration is **merge-preserve** (#916): a still-valid human-resolved `observed_series` survives rule-pack edits (an invalidated pick falls back to needs_review; a removed key is dropped), and the summary reports preserved/demoted/dropped counts with details on stderr WARN.
->
-> **Every sample NaN / ±Inf, either direction** ([#4618](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4618)): the series answered, but the window holds no finite value (a ratio is NaN while it is 0/0, say; `NaN > t` is false in PromQL, so the alert does not fire there). The key is `force_manual`, its reason `only non-finite samples (NaN / ±Inf) in the lookback window — the series exists but no threshold can be learned from it; manual review`, and `threshold-govern` lists it in the manual-review section. No series at all is still `no data points found` and is not routed to manual review — that is most often an observed-map or recording-rule problem. Both exit `0`.
->
-> **How an upper-bound (`>`) recommendation is computed ([#2964](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2964))**: the direction is judged on the unrounded P95 (the P50/P95/P99 the report shows are rounded to 2 dp).
-> - **P95 ≤ 0**: no recommendation (`recommended` is empty, nothing goes into `--export-patch` or into `threshold-govern`'s plan); the reason reads `P95 is non-positive (max in window X) — no recommendation`. A P95 of 0 is not necessarily idle — the current alert may have fired — so check the window max.
-> - **P95 below current (tighten)**: the recommendation is `max(P95, half of current rounded up, the highest in-window point at or below current rounded up)`, capped at current. One round tightens at most 50%, and no point the current value did not fire on starts firing (one spike above current does not hold the tighten up), so backtest rates it LOW. When this floor holds the value, the reason starts with `tighten floored at …` and names which part held it. Rounding follows how current is written: a whole number for a whole-number current (including scientific notation such as `1e3`), otherwise current's own decimal places, at least 2 (`0.8` → 2, `0.001` and `1e-3` → 3); a current already at the smallest step of its precision (e.g. `0.001`) cannot be tightened and comes out as no change. A large tighten takes several rounds (a metric that is 94% zeros goes 30 → 15 → 8 → 4 → 2).
-> - **P95 above current (relax)**: P99 instead, rounded **up** at that precision (relaxing to P95 still leaves ~5% of points over; rounding up keeps the recommendation from landing below current). The 5% change margin then measures the gap between P99 and current.
-> - **Current value 0** ([#2997](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2997)): a 0 threshold means "alert on any positive value" and is often deliberate (e.g. `kafka_under_replicated_partitions`); a change relative to 0 has no defined percentage, so no value is recommended. With activity (P95 > 0) the key is `force_manual`, `recommended` and `delta_pct` are both empty, and the reason is `current threshold is 0 (fires on any positive value) — manual review; observed P99 X (rounded up to current's precision: Z), max Y` (Z is P99 rounded up to the precision above and can exceed the window max Y; the parenthesis is left out when it equals X); `--export-patch` lists it as a `(manual)` comment and `threshold-govern` lists it in the manual-review section, outside its plan. All-zero data falls under P95 ≤ 0 above.
-> - A change under 5% is still no change.
->
-> ⚠️ With `threshold-govern --min-delta-pct` at 50 or more, a -50% recommendation held by the "half" floor is filtered out by govern (not reported), while `--export-patch` still lists it.
->
-> **#916 lower-bound (`<`) three states**: a lower-bound threshold (a hit-ratio / availability **floor**, where rot means LOWERING the floor) is no longer blanket-skipped but classified by code-level allowlists into three states:
-> - **`percentile-lower`** (recommendable): an opted-in floor key (e.g. `db2_bufferpool_hit_ratio`) runs a dedicated **P5 floor engine** — bucket by complete UTC day, take the daily-P5, and `min(daily-median, pooled)` to resist contamination; 4-dp `ROUND_FLOOR` (floor so rounding never loosens); rot is measured in **miss-rate (complement space `1-value`)**. Guardrails in order: **relaxation (lowering the floor) is always `force_manual` — no magnitude exemption** → clamp (never tighten tolerated miss-rate below 25% of current) → a tighten within a 10%-miss margin is no-change. Thin samples or a current/candidate outside (0,1) are `force_manual` too.
-> - **`not-applicable`** (by-design skip): expected-value invariants / topology floors (e.g. `kafka_broker_count`) — a percentile recommendation is meaningless, so governance treats it as complete and reports an INFO count.
-> - **`needs_review`** (unclassified): a `<` key in neither allowlist, fail-loud pending manual classification.
->
-> The mode is authority-guarded by the drift-check: a hand-edited map that stamps `percentile-lower` / `not-applicable` onto a non-allowlisted key is a hard CI error. **Lower-bound deltas are miss-rate** — the export-patch / governance tables tag them `+X% miss` so the direction is never misread. An estimator-divergence gate (pooled-P5's miss-rate ≥ 1.5× the daily-median-P5's) blocks the false auto-tighten when a recurring trough sits ABOVE current (otherwise a weekly false page) and defers it to a human.
->
-> **Several clusters: computed per cluster, the most conservative value wins, and it must start no firing in a cluster the engine gave no value for** ([#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200), [ADR-401](adr/401-multi-cluster-deployment.en.md)): a threshold is one value per tenant while its alert fires per cluster. When the query answers more than one row, the percentiles and the recommendation are computed once per cluster (samples of different rows are never pooled), and the key is, in order:
-> 1. **A cluster not measured → the key is not measured**: two or more rows with the same `da_cluster` (or all without the label) that **overlap in time** (usually an HA pair read without deduplication) are never added up. The key's `query_error` names the cluster and the labels the rows differ in (`da_cluster="east": 2 series at the same time that differ only in replica — …; query a deduplicated endpoint (one series per cluster)`), and its reason starts with `not measured:` — the same class as an unanswered query: the report is partial, the exit code `2`, and `threshold-govern` lists it under not measured. Point the tool at an endpoint that deduplicates. Rows of one cluster that **do not overlap in time** (a label changed once inside the lookback) are one series, one part after the other: joined in time order and computed as usual; with that one cluster only the output is what it is for a single row.
-> 2. **A cluster routed to `force_manual` → the key goes to manual review** (the reason of the first such cluster by name). A lower-bound key with too thin a sample (fewer than 5 full UTC days, …) is in this class. A cluster whose lower-bound series is a constant `0` (an idle standby) is manual review too, with the reason `every sample is 0 (an idle cluster?) — no floor can be learned from it` rather than `check units`.
-> 3. **No cluster recommends a value → none is recommended** (the reason of the first cluster that has samples). When no cluster has a finite sample and at least one has only NaN / ±Inf samples, the key goes to manual review as a single series does ([#4618](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4618)), its reason ending `no cluster has a finite sample`.
-> 4. **Otherwise** the candidate comes from the clusters that do recommend a value — the **highest** for an upper-bound (`>`) key, the **lowest** floor for a lower-bound (`<`) key. That already covers every cluster with a recommendation of its own: the engine's tolerance stands for each of them (a lower-bound P5 floor has about 5% of its own samples under it, exactly as for a single cluster) and nothing more is checked there. The candidate is then replayed only on the samples of **the clusters the engine recommended no value for** (it had no say on those) against the current threshold: it is adopted when it starts not one more firing step in them. **A cluster with no recommendation of its own does not block the key** (an idle cluster with P95 ≤ 0, a cluster whose samples are all NaN, a lower-bound cluster within margin); only its samples can:
->    - upper-bound key: when the candidate would start firing in a cluster (it has samples above the candidate and at or below current), the recommendation is **raised** to the highest such sample at or below current, rounded up in current's precision and capped at current (the engine's own no-new-firing floor). Example: current 100, prod recommends 50, a DR drill reached 80 → 80 (−20%); the reason is the candidate's own reason followed by `— held at 80 instead of 50: da_cluster="dr" has values up to 80 at or below current — no new firing (decrease 20.0%)` (what it already said is kept — why it is LOW for covering fewer than 24 hours, say). Raised to within 5% of current it is no change (the reason starts with `within 5% margin, no change needed —` and names the cluster).
->    - lower-bound key: when the candidate floor would start firing in a cluster (it has samples at or above current and below the candidate), **no value is recommended**; the reason is the candidate's own reason followed by `— not recommended: a floor of 0.97 would start firing in da_cluster="…" (N of its samples are at or above current and below it)`.
->
->    That is the direction both engines already treat as safe (the upper-bound one tightens no further than its no-new-firing floor and rounds a relax up; the lower-bound one takes the lower estimate, rounds down and never relaxes on its own). An upper-bound cluster within margin, or with a thin sample (LOW), **does** have a value and takes part in the highest-value pick; `confidence` is the weakest among the clusters that have samples (the reason names the cluster it came from when it was lowered), so one thin cluster makes the key LOW and keeps it out of the patch.
->
-> The key's `p50` / `p95` / `p99` / `sample_count` are those of the cluster the candidate came from, and the reason ends with `[da_cluster="…" of N clusters: highest value]` (or `lowest floor` / `no cluster has a value to recommend` / `needs manual review`). The JSON gains four fields: `conservative_cluster` (the cluster the candidate came from), `held_by_cluster` (the cluster that raised or withheld the recommendation — always one with no recommendation of its own — else the empty string), `direction` (`>` or `<`) and `clusters` — one entry for **every** cluster, one whose samples are all NaN / ±Inf included (`sample_count: 0`, reason `only non-finite samples (NaN / ±Inf) in the lookback window`, [#4618](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4618)): `da_cluster`, `measured`, `sample_count`, `p50`, `p95`, `p99`, `recommended`, `delta_pct`, `confidence`, `force_manual`, `reason`. The text report adds one line per cluster, reading `P95 …, delta …%` for an upper-bound key and `P5 floor …, delta …% miss` for a lower-bound one (whose numbers are a P5 and a miss-rate); the Markdown appends `per cluster: …` to the Reason cell, and every text carrying a cluster name (the main reason too) is escaped (the same rule as `backtest`). A key that was held back does not vanish from the governance loop: `--export-patch` writes its reason as a `(skipped)` comment and `threshold-govern` lists it in a "held back by one cluster" section (`held_by_cluster` in its JSON, present only when there is such a key); one raised and still past the gate is in the plan as usual. With exactly one row (with or without a `da_cluster` label) none of these fields exist and the output is what it was. ⚠️ **Numbers and exit codes change**: on a Prometheus that gathers several clusters the percentiles used to be computed over every cluster's samples together; **a single cluster queried through an HA endpoint that does not deduplicate** used to have both replicas' samples pooled (exit `0`) and is now not measured, exit `2`; the stderr line now reads `ERROR: N key(s) not measured (the query failed or was not asked once Prometheus stopped answering, or rows the da_cluster label does not tell apart); the report is partial` (it used to read `Prometheus query failed for N key(s)`). ⚠️ `--json`: a key not measured counts as unanswered as a whole (even when some of its clusters were measured — those are only listed in `clusters`); stdout is empty when every queried key went unmeasured.
->
-> **Lower-bound lookback guidance**: a percentile-lower key needs **≥5 full UTC days**; the default `--lookback 7d` leaves only ~6 full days after dropping the two partial boundaries — marginal and fragile to scrape gaps, so **use `--lookback 14d` for lower-bound keys** (with fewer than 5 full days the engine `force_manual`s fail-loud rather than emitting garbage).
-
-**Confidence Levels**
-
-| Level | Sample Count |
-|-------|-------------|
-| HIGH | ≥ 1000 and ≥ `--min-samples` |
-| MEDIUM | ≥ `--min-samples` (default and floor: 100) |
-| LOW | otherwise |
-
-Only finite samples count; NaN / Inf are dropped ([#2956](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2956)). Upper-bound keys also have a coverage floor: when their samples fall in fewer than 24 distinct UTC hours the key is LOW whatever its count (the reason says `data in N distinct hour(s) < 24`), and `threshold-govern` does not list it ([#2941](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2941)). It counts hours covered, not the first-to-last span, so one stray early sample or two short stretches far apart do not pass for a day. Lower-bound keys are gated by "at least 5 full UTC days" instead. A LOW recommendation is still listed in the report, but it is not counted in `recommended_changes` and is never a `--export-patch` value line: it is written as a whole-line comment `# [tenant] (low confidence) key: recommended X, was Y, -Z% — <reason>`, to be judged and copied by hand if wanted ([#2969](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2969)). The text report's heading reads `0/1 changes recommended, 1 low-confidence`, and `--json` gains a `low_confidence_changes` field in the summary and in each tenant. When a patch holds only LOW recommendations, the first line after its fixed header says how many low-confidence recommendations are listed below and that there is no value line to apply, instead of `no actionable recommendations`. This is the same confidence floor `threshold-govern` applies.
-
-**Examples**
-
-```bash
-# Recommend thresholds for all tenants
-da-tools threshold-recommend --config-dir conf.d/ --prometheus http://prometheus:9090
-
-# Specific tenant, 14-day lookback
-da-tools threshold-recommend --config-dir conf.d/ --prometheus http://prometheus:9090 --tenant db-a --lookback 14d
-
-# Dry-run: show PromQL only
-da-tools threshold-recommend --config-dir conf.d/ --dry-run
-
-# JSON output
-da-tools threshold-recommend --config-dir conf.d/ --prometheus http://prometheus:9090 --json
-```
+⚠️ `patch-config` in the v2.9.0 image edits the ConfigMap in the cluster directly and has no `--config-dir`. <!-- image-caveat: v2.9.0 -->
 
 ---
 
-**A query not answered** ([#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)): when a key's Prometheus query is not answered (unreachable, an HTTP error, an `error` status, an answer that is not a readable matrix), that key carries `query_error` (the reason in `reason`) and no recommendation, and the other keys are recommended as usual; the report is still printed, `--json` gains top-level `status: "partial"` and `reason: "prometheus_query_error"`, `summary.query_errors` counts the keys not measured, stderr carries one `ERROR: N key(s) not measured (the query failed or was not asked once Prometheus stopped answering, or rows the da_cluster label does not tell apart); the report is partial` line (since [#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200); it used to read `ERROR: Prometheus query failed for N key(s)` — rows of one cluster overlapping in time are not measured either, see "Several clusters" above), and the exit code is `2` (it used to be only `reason: query error: …` at exit code `0`). ⚠️ Once a query gets no reply (a timeout, unreachable) or an HTTP 5xx, no further key is queried: each gets `query_error` `not asked: Prometheus stopped answering earlier in this run (…)` and is not measured, instead of every key waiting out its own timeout; an answered error (a 4xx, an unreadable answer) affects that query only ([#4764](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4764)). Each `--json` key carries `queried`: `true` when its query was sent (answered or not), `false` for an inherited, unmapped, skipped or `--dry-run` key (a key not asked for the reason above is `true`). When no query that was sent got an answer, nothing was answered (a key never queried does not count as answered): `--json` leaves stdout empty, stderr reads `nothing was answered: <each tenant/key>`, and the exit code is still `2` ([#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)).
+#### threshold-recommend
 
-#### threshold-govern
-
-Threshold governance report (#656) — runs `threshold-recommend`'s recommendations through a governance gate and lists the **rotten thresholds worth retuning**: tenant, key, current value, recommended value, delta and confidence, and the tenant file to change. **Read-only**: it never calls tenant-api, opens no PR and writes no file; the operator puts a recommended value into the tenant's file by hand.
-
-> ⚠️ **Breaking** ([#1040](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1040), [ADR-305](adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.en.md) §4): the former write path (`--apply` opening per-tenant PRs through tenant-api), its CronJob and the `ThresholdGovernanceStale` alert are removed. `--apply`, `--tenant-api-url`, `--identity-email`, `--identity-groups`, `--auth-token`, `--auth-token-file`, `--throttle-seconds`, `--max-prs` and `--timeout` are no longer accepted (exit `2`); the `--json` document drops `applied`, `outcomes` and the write counts in `summary`.
-
-When conf.d holds a path that da-guard's validation names, this tool refuses with `2` before reading anything, naming each one ([the shared refusal](#confd-refusal), [#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)).
-
-**Usage**
+Suggests a value for each threshold a tenant sets itself, from Prometheus history. It changes no file; to see only the ones furthest off, use [`threshold-govern`](#threshold-govern).
 
 ```bash
-da-tools threshold-govern --config-dir <PATH> [--prometheus <URL>] [--min-delta-pct <N>] [--json]
+da-tools threshold-recommend --config-dir <conf.d> [options]
 ```
 
-**Parameters**
+<!-- DATOOLS_ARGS_START -->
 
-| Parameter | Description | Default |
-|-----------|-------------|---------|
-| `--config-dir` | conf.d/ directory path (required) | - |
-| `--prometheus` | Prometheus Query API URL | `$PROMETHEUS_URL` or `http://localhost:9090` |
-| `--tenant` | Analyze only this tenant | all |
-| `--lookback` | Historical lookback period | `7d` |
-| `--min-samples` | Minimum sample count, same meaning as in `threshold-recommend`. May not be below `100` (exit `2`) | `100` |
-| `--min-delta-pct` | Governance gate: a key is reported only when \|delta%\| >= this. Below `5` is exit `2` | `25` |
-| `--json` | JSON output | - |
+**Options**
 
-> **Gate**: only recommendations with \|delta\| >= `--min-delta-pct` AND confidence ∈ {HIGH, MEDIUM} are reported (never on a thin sample — anti-noise), and **`force_manual` is excluded** (a floor recommendation that would relax / is out-of-domain / has too thin a sample, an upper-bound key whose current value is 0, a key whose samples are all NaN / ±Inf, and a key whose recommendation raised are listed in the manual-review section instead). Recommendation logic and data source are reused verbatim from `threshold-recommend` (Day-N observed recording rule, #719).
->
-> **Output**: one block per tenant with rotten thresholds, its heading naming the tenant file (relative to `--config-dir`, a sub-directory one included), then a `Key` / `Current` / `Recommend` / `Delta` / `Conf` table; the last line is `Summary: N tenant(s) / M change(s) need retuning. Nothing was written: set the values in each tenant's file by hand.`, with the manual-review and ungoverned counts appended to it. In `--json`, each `plans[]` entry has `tenant`, `source_file` and `changes[]` (`key`, `current_value`, `recommended`, `new_value` — the double-quoted string to put in the tenant file — `delta_pct`, `confidence`, `p95`, `reason`); `summary` has `tenants_actionable`, `changes` and a count for each category below.
->
-> **#2116 only the tenant's own keys are governed**: only keys the tenant's file itself writes are listed (`source_file` is the file to change, the spelling is the file's). Keys inherited from a defaults / platform / profile file stay out of the plan and are not queried — they are listed as INFO only (the JSON `inherited` array and count).
->
-> **#916 lower-bound integration**: a `percentile-lower` tighten recommendation (raising the floor) enters the plan through the gate as usual; `force_manual` (relax / domain / sample / estimator divergence) gets its own **manual-review section** (with `guardrail_reason` + miss delta), and `not-applicable` is listed as **INFO** (governance complete) — all counted in the summary, with `force_manual` / `not_applicable` arrays and counts in the JSON output. The governance table tags lower-bound changes with `+X% miss`. An upper-bound key whose current value is 0 (#2997) is listed in the manual-review section too, with its reason and no delta (`delta_pct` is `null` in the JSON).
->
-> **`--min-delta-pct` space asymmetry**: this knob compares a **value-space** delta for upper-bound keys but a **miss-rate-space** delta for lower-bound keys — the same number is far more sensitive in one than the other (25% miss on a 0.95 floor ≈ 1.3% value). The `5.0` floor on `--min-delta-pct` is the upper-bound 5% value margin (the lower-bound no-change margin is 10% miss), so it is necessary but not sufficient for lower-bound keys. Use `--lookback 14d` for lower-bound keys.
->
-> **Exit code**: `0` = a complete report, whether or not it lists rotten thresholds; `2` = a caller error (arguments, paths, no usable da-guard, an unusable observed-map) or a threshold not measured (next paragraph). This tool never exits `1`.
+| Option | Description | Default |
+|------|------|--------|
+| `--config-dir <DIR>` | The conf.d root. Needed except with `--generate-observed-map` | — |
+| `--generate-observed-map` | For platform maintainers: after a rule pack change, regenerate the map from keys to observed metrics | — |
+| `--prometheus <URL>` | Prometheus Query API URL | `$PROMETHEUS_URL`, else `http://localhost:9090` |
+| `--tenant <NAME>` | Analyze only this tenant | `all` |
+| `--lookback <DURATION>` | Lookback period. Use 14d for lower-bound keys (the alert compares with `<`) | `7d` |
+| `--min-samples <N>` | Samples needed for MEDIUM or HIGH confidence, not below 100 | `100` |
+| `--dry-run` | Only list the keys to analyze, without querying Prometheus; add `--json` to see the queries | — |
+| `--json` | Print JSON | — |
+| `--markdown` | Print a Markdown table | — |
+| `--export-patch` | Print a YAML fragment to merge into the tenant's file, with only the keys worth changing | — |
 
-> **A threshold not measured** ([#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)): when the Prometheus query of any threshold went unanswered (unreachable, an error, or a response it cannot read), the report is partial: the text report gets a "not measured" section and a count in the Summary; `--json` gains a `not_measured` array and `summary.not_measured`, with top-level `status: "partial"` and `reason: "prometheus_query_error"`; stderr gets one line `ERROR: N threshold(s) not measured (the query failed or was not asked once Prometheus stopped answering, or rows the da_cluster label does not tell apart); the report is partial (first: …)` (since [#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200); it used to read `ERROR: Prometheus query failed for N threshold(s)`), and the exit code is `2`. Not measured has two causes: the query went unanswered (including one not asked once Prometheus stopped answering, see `threshold-recommend`, [#4764](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4764)), or one `da_cluster` answered rows that overlap in time (an HA pair read without deduplication, see "Several clusters" under `threshold-recommend`); the text report gives each threshold's reason on its line, up to 300 characters (it used to cut at 80, which dropped the part saying which endpoint to query). Besides, a threshold measured in several clusters that one of them held back, and that is therefore not in the plan, is listed in a "held back by one cluster" section with `threshold-recommend`'s reason; `--json` gains a `held_by_cluster` array (`tenant`, `key`, `cluster`, `reason`) and `summary.held_by_cluster`, present only when there is such a threshold. The thresholds that were measured still enter the plan; when no threshold whose query was sent was measured, nothing was answered (one never queried does not count as answered): `--json` leaves stdout empty and stderr reads `nothing was answered: <each tenant/key>` ([#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)). Before, these thresholds were dropped silently, and an unreachable Prometheus printed "No thresholds need governance" with exit `0`.
+<!-- DATOOLS_ARGS_END -->
 
-#### explain-route
+**Which keys get a suggestion**
 
-Routing merge pipeline debugger — shows the four-layer routing merge expansion per tenant (ADR-104): `_routing_defaults` → `routing_profiles` → tenant `_routing` → `_routing_enforced`.
+Only keys written in the tenant's own file are analyzed. An inherited value is listed with its current value and the file it comes from; change it in that file.
 
-When the conf.d holds a path da-guard validation names, this tool refuses with `2` before it reads or writes anything, each path named (the [shared refusal](#confd-refusal), [#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)).
+Some keys get no suggestion and are left for you to judge, with the reason in the output. Common cases:
 
-`overrides` and `routes` are not listed in the final merged result but under "Effective sub-routes" after it: every sub-route and receiver the generator actually renders, in match order (`overrides` → `routes`), plus the entries the generator skipped, each with its reason ([#2245](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2245)). Both lists come from the generator's verdict on each slot, the same source `test-notification` reads; when a tenant's main receiver is missing or refused, the generator renders no sub-route, and each `overrides` / `routes` entry is listed with a "main receiver not rendered" reason of its own ([#3076](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3076); before, nothing was listed when the main receiver was missing or refused). In `--json`, each tenant gains `sub_routes` and `skipped_sub_routes`; `final` is still the raw merged config. A duration Alertmanager does not accept is rendered as the platform default (and `--validate` fails); those lines are listed in a "Replaced by the generator" section (main route and sub-routes alike), under `replaced_values` in `--json`, apart from `skipped_sub_routes` — those entries are still rendered, with another value ([#2490](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2490)). `_routing_enforced` is listed as layer 4 only and is not merged into `final`: in the rendered config it is a **separate** `continue: true` route beside the tenant's, and does not replace the tenant's own receiver or timing ([#2293](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2293)).
+- The current value is `0`, which alerts on anything above 0.
+- The value is a schedule, or has an `expires:`.
+- The period holds no usable number.
 
-**Usage**
+**How a suggestion is calculated**
 
-```bash
-da-tools explain-route --config-dir <PATH> [--tenant <NAME>...] [--show-profile-expansion] [--policy <FILE>] [--json]
-da-tools explain-route --config-dir <PATH> --tenant <NAME> --trace [--alertname <NAME>] [--severity <LEVEL>] [--label <KEY=VALUE>...] [--base-config <PATH>] [--policy <FILE>] [--json]
-```
+| Alert condition | Method |
+|-----------------|--------|
+| Alerts above the threshold (`>`) | P95 decides whether to tighten or loosen. Tightening goes down to half at most in one round and never makes a period fire that did not fire before; loosening uses P99. A change under 5% counts as no change |
+| Alerts below the threshold (`<`), such as a hit ratio | Calculated from each day's P5. It needs at least 5 full UTC days, so use `--lookback 14d`. Only tightening is suggested automatically; loosening is always your decision. The change is measured on the share that misses the target and shown as `% miss` |
 
-**Parameters**
+When a `>` key needs a lot of tightening, do it in rounds and run the command again after each.
 
-| Parameter | Description | Default |
-|-----------|-------------|---------|
-| `--config-dir` | Config directory path | (required) |
-| `--tenant` | Show only specified tenant(s) (repeatable). Any one the tree does not declare exits `2` (each one named on stderr, stdout empty under `--json`, no partial result; [#3431](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3431); it used to print a WARN, an empty list and exit `0`). A tenant that is declared (a key under `tenants:`, whatever its value) but that the generator renders no route for, such as an invalid id or a null body, is not absent: it is skipped with a line on stderr. `--show-profile-expansion` alone (without `--trace`) does not read this flag | (all) |
-| `--show-profile-expansion` | Show all routing profile expansions and references | `false` |
-| `--trace` | Trace mode: one alert's routing path as Alertmanager (`amtool`) decides it (requires `--tenant`; needs `amtool` on PATH) | `false` |
-| `--alertname` | Alert name to trace (read only with `--trace`) | `GenericAlert` |
-| `--severity` | Alert severity to trace (read only with `--trace`) | `warning` |
-| `--label` | Extra alert label for the trace, as `KEY=VALUE` (repeatable; read only with `--trace`) | (none) |
-| `--base-config` | Base Alertmanager YAML for the trace: the generated routing is put in by the same merge as `generate-routes`' output modes (the base is your own config, not a `generate-routes` output; its own routes are kept; read only with `--trace`) | built-in base (same as `generate_alertmanager_routes --validate`) |
-| `--policy <FILE>` | Deployment policy file (the one `generate-routes --policy` takes, read by the same resolver, [#3142](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3142)): what is listed and traced is what the generator renders under its `allowed_domains`; a refused receiver is listed under "Refused by the --policy allowed_domains" (`policy_refused` in `--json`, each with `source` / `status: POLICY_REFUSED` / `detail` / `remedy`), and a refused main receiver takes the tenant's whole route out. An unusable file or a `min_generator_version` newer than this tool exits `2` (the cause only on stderr, stdout empty under `--json`). A refused platform-enforced (`_routing_enforced`) receiver is listed there too (`source: _routing_enforced.receiver`). Without it nothing is applied and one `NOTICE` line goes to stderr; the exit code is unchanged, and `policy_applied` on each `--json` entry says which. `--show-profile-expansion` lists profiles, not receivers: it does not apply the allowlist and prints no NOTICE (an unusable file is still `2`) | (not applied) |
-| `--json` | Output in JSON format | `false` |
+**Confidence**
 
-The `--trace` alert labels are built from `--alertname`, `--severity`, `--tenant` and `--label`; an `overrides` `metric_group`, or a `routes` `match` key other than `alertname` / `severity` / `tenant`, can only be supplied through `--label`, otherwise the trace does not reach that sub-route. `--label` splits on the first `=` (the value may contain `=` and may be empty); a missing `=`, a key that is not a valid label name, a key of `alertname` / `severity` / `tenant` (use the matching flag instead), a repeated key, or `--label` without `--trace` are all rejected with exit code `2` ([#2264](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2264)). `--alertname` / `--severity` without `--trace` are rejected with exit code `2` as well, even when the value given is the default ([#2926](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2926)).
+| Level | Condition |
+|-------|-----------|
+| HIGH | At least 1000 samples, and no fewer than `--min-samples` |
+| MEDIUM | No fewer than `--min-samples` |
+| LOW | Fewer samples; or, for a `>` key, data in fewer than 24 distinct hours |
 
-Step 4 of `--trace` lists the effective inhibit rules (the assembled config as Alertmanager's loader reads it, matchers in its order, including the `--base-config`'s own rules) and does not evaluate whether the alert would be inhibited — that depends on which alerts are firing at the same time.
+A LOW suggestion is for reference only and is never written as a value by `--export-patch`.
 
-`--trace` needs `amtool`; the da-tools image bundles it since [#2294](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2294) (the v2.9.0 image does not). <!-- image-caveat: v2.9.0 -->
+**A tenant in several clusters**
+
+One threshold applies to all of a tenant's clusters, so the tool calculates each cluster separately and takes the most conservative value: the highest for `>`, the lowest for `<`. If that value would make another cluster start alerting, it is adjusted or withheld, and the cluster is named.
+
+Clusters are told apart by the `da_cluster` label. When one cluster returns two sets of data for the same time (usually two Prometheus replicas that are not deduplicated), the key counts as not read; query a deduplicated endpoint instead.
+
+**Applying a suggestion**
+
+1. Use `--export-patch` to print a YAML fragment; each line notes the old value and its file.
+2. Review it and merge the values you want into the tenant's file.
+3. Before deploying, compare how often the old and new thresholds fire with [`backtest`](#backtest).
 
 **Examples**
 
 ```bash
-# Show routing merge expansion for all tenants
-da-tools explain-route --config-dir conf.d/
+# Every tenant
+da-tools threshold-recommend --config-dir conf.d/ --prometheus http://prometheus:9090
 
-# Show only specific tenant
-da-tools explain-route --config-dir conf.d/ --tenant db-a
-
-# Show profile reference map (which profiles are used by whom)
-da-tools explain-route --config-dir conf.d/ --show-profile-expansion
-
-# JSON output (for pipeline integration)
-da-tools explain-route --config-dir conf.d/ --json
-
-# Trace which receiver an alert carrying metric_group lands on (pass an overrides metric_group or a routes match key via --label)
-da-tools explain-route --config-dir conf.d/ --tenant demo-tenant --trace --alertname HighConnectionCount --label metric_group=mysql_connection_usage_percent
-
-# Use your own base Alertmanager config as the root (routes without timings inherit the root's)
-da-tools explain-route --config-dir conf.d/ --tenant demo-tenant --trace --severity critical --base-config base-alertmanager.yaml
+# One tenant over 14 days, as a fragment to merge into its file
+da-tools threshold-recommend --config-dir conf.d/ --prometheus http://prometheus:9090 --tenant db-a --lookback 14d --export-patch
 ```
-
-#### explain-keys
-
-Explain a tenant's keys ([ADR-205](adr/205-keys-no-reader-reads-are-judged-by-measurement.en.md) §9). For each tenant it lists every key of its config: the layer and file it comes from (`da-guard effective`), which readers read it (the exporter as measured by `da-guard served-values`; the route generator, the custom-alert compiler and Policy-as-Code as the reserved-key registry declares for that layer; a key a `_policies` rule that applies to the tenant names as `target` (or `when.target`) counts as read by Policy-as-Code: either #1231 spelling matches, a wildcard names no key, and a `_` key must be one the registry lists), the verdict and its severity, what a `disable` does (judged by resolving again without it) and the value as written. The verdict is the shared one every gate uses, judged over each tenant's whole day: a key some reader reads in any part of the day is read, only whether an `expires:` has passed is read at `--at`, and the time of day changes nothing ([#3835](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3835)). What `/metrics` serves at one instant is `da-guard served-values --at`'s. The tools report what they can; whether a value is what you meant is yours to check with this output, and to pin in your own CI with `--assert`.
-
-When the conf.d holds a path da-guard validation names, this tool refuses with `2` before it reads or writes anything, each path named (the [shared refusal](#confd-refusal), [#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)).
-
-```bash
-da-tools explain-keys --config-dir <dir> [--tenant <name>...] [--at <RFC3339>] [--assert <file>] [--json]
-```
-
-**Main parameters**
-
-| Parameter | Purpose |
-|------|------|
-| `--config-dir <dir>` | conf.d root (required) |
-| `--tenant <name>` | Only this tenant (repeatable); default every tenant |
-| `--at <RFC3339>` | Instant to read time-boxes (`expires:`) at; default now. The result does not change with the time of day: an `--assert` needs it fixed only when the expected file pins a value that expires |
-| `--assert <file>` | Expected document (same shape as `--json`); any difference is exit 1, each printed on stderr (and in `assert_differences` with `--json`) |
-| `--json` | Print one JSON document (schema `da-tools.explain-keys/v3`) on stdout |
-| `--da-guard-binary <path>` | Path to da-guard; without it `$DA_GUARD_BINARY`, then `da-guard` on `$PATH` (shipped in the da-tools image) |
-| `--timeout <seconds>` | Limit for each da-guard run (default 600) |
-
-**Fields of each key** (`--json`: `tenants.<tenant>[]`) and of each `findings` entry: those of `da-guard key-verdict`'s per-key rows and findings (the `key-verdict` row of [§guard](#guard)); records such as schedule entries (`dead_entries`) are always objects ([#4077](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4077)). ⚠️ Breaking (v2, [#3835](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3835)): v1's `served` (what `/metrics` served at `--at`) is gone; the verdict carries no field that holds for one instant only. `findings` is the deduplicated list of problems: one entry for the same problem in a platform file or profile, with the tenants it reaches. A `_` key in a profile that no reader reads in the profile layer is judged directly from the registry, not through tenants: one finding on that profile file, its reason the same whether or not a tenant binds the profile; with no tenant binding it, `tenants` is `[]` and the table prints `no tenant`; with `--tenant`, only findings reaching a named tenant are listed, so an unbound one is not ([#3042](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3042)).
-
-**The `--assert` file**: every tenant it lists under `tenants` lists all of its keys (one more or one fewer is a difference); each key is compared on the fields the file gives, so `key` and `verdict` alone pin only the verdict. Tenants it does not list are not compared. A field the document does not have (top level or in a key entry, e.g. a misspelt `verdcit`) or a key listed twice for one tenant is exit 2 — it would otherwise pass without comparing anything. A v1 expected file that pins `served` is exit 2 as well, saying the field is gone: delete it from the file; to pin the value served at an instant, use `da-guard served-values --at`. An expected file saved from v2 output carries the top-level `undecidable` (gone in v3, [#3832](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3832)): it is exit 2 as well, naming the field; delete that top-level field and the pins under `tenants` are compared as before, with no need to export again.
 
 **Exit codes**
 
-| Code | Meaning |
-|------|------|
-| 0 | Done; with `--assert`, the result matches |
-| 1 | `--assert`: the result differs from the expected document |
-| 2 | Caller error (`--config-dir` missing, one da-guard cannot list or holding no config file (`--config-dir` named, [#3751](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3751)), no da-guard or da-guard failed, unreadable `--assert` file, unknown `--tenant`). stdout is left empty, the cause on stderr only (⚠️ Breaking, [#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617): it carried `status: "caller_error"` and a `reason`) |
+| Code | Description |
+|------|-------------|
+| `0` | The analysis finished, with or without suggestions |
+| `2` | Bad argument, a problem in the conf.d (see the [shared refusal](#confd-refusal)), or a key that could not be read. When only some could not be read, the report is still printed and `status` in `--json` is `partial`; when none could, `--json` prints nothing |
+
+⚠️ The v2.9.0 image does not calculate per cluster, and exits `0` even when a query failed. <!-- image-caveat: v2.9.0 -->
+
+---
+
+#### threshold-govern
+
+Lists thresholds that have drifted from the real load and are worth retuning: the tenant, the key, the current and suggested values, and the file to change. It takes the suggestions of [`threshold-recommend`](#threshold-recommend) and keeps those with a large enough change and enough confidence. It changes no file, so it suits a regular run.
+
+```bash
+da-tools threshold-govern --config-dir <conf.d> [options]
+```
+
+<!-- DATOOLS_ARGS_START -->
+
+**Options**
+
+| Option | Description | Default |
+|------|------|--------|
+| `--config-dir <DIR>` | The conf.d root | required |
+| `--prometheus <URL>` | Prometheus Query API URL | `$PROMETHEUS_URL`, else `http://localhost:9090` |
+| `--tenant <NAME>` | Analyze only this tenant | `all` |
+| `--lookback <DURATION>` | Lookback period. Use 14d for lower-bound keys (the alert compares with `<`) | `7d` |
+| `--min-samples <N>` | Samples needed for MEDIUM or HIGH confidence, not below 100 | `100` |
+| `--min-delta-pct <PCT>` | List only changes of at least this many percent, not below 5 | `25.0` |
+| `--json` | Print JSON | — |
+
+<!-- DATOOLS_ARGS_END -->
+
+**Sections of the report**
+
+| Section | Content |
+|---------|---------|
+| A table per tenant | Keys whose change reaches `--min-delta-pct` with HIGH or MEDIUM confidence |
+| Manual review | Keys the tool gives no suggestion for and leaves to you, with the reason |
+| Held back by one cluster | Keys whose suggested value would make one of the clusters start alerting |
+| Not measured | Keys whose query failed. The report is incomplete when this section is present |
+
+Inherited keys are not in the tables; they are listed separately.
+
+In `--json` the first section is `plans`, and `new_value` in each of its `changes` is the value to write in the tenant's file.
+
+**`--min-delta-pct` means different things for the two kinds of key**: for a `>` alert it compares the threshold itself, for a `<` alert the share that misses the target. For a floor of 0.95, 25% moves the threshold by only about 1.3%.
+
+**Example**
+
+```bash
+da-tools threshold-govern --config-dir conf.d/ --prometheus http://prometheus:9090 --lookback 14d
+```
+
+**Exit codes**
+
+| Code | Description |
+|------|-------------|
+| `0` | The report is complete, whether or not it lists any threshold |
+| `2` | Bad argument, a problem in the conf.d (see the [shared refusal](#confd-refusal)), or a key that could not be read |
+
+---
+
+#### explain-route
+
+Shows where one tenant's notifications end up and which layer each setting comes from. Useful when a notification did not arrive where you expected.
+
+```bash
+da-tools explain-route --config-dir <conf.d> [--tenant <name>] [options]
+da-tools explain-route --config-dir <conf.d> --tenant <name> --trace [--alertname <name>] [--severity <level>] [--label <key=value>]
+```
+
+<!-- DATOOLS_ARGS_START -->
+
+**Options**
+
+| Option | Description | Default |
+|------|------|--------|
+| `--config-dir <DIR>` | The conf.d root | required |
+| `--tenant <NAME>` | Only this tenant, repeatable | `all` |
+| `--show-profile-expansion` | List each routing profile and the tenants that use it instead | — |
+| `--trace` | Trace which receiver one alert reaches. Needs `--tenant`, and amtool on PATH | — |
+| `--alertname <NAME>` | Name of the alert to trace (only with `--trace`) | `GenericAlert` |
+| `--severity <LEVEL>` | Severity of the alert to trace (only with `--trace`) | `warning` |
+| `--label <KEY=VALUE>` | Another label of the alert to trace, repeatable (only with `--trace`) | — |
+| `--base-config <PATH>` | Trace on top of your own Alertmanager config, whose routes are kept (only with `--trace`) | a minimal built-in config |
+| `--json` | Print JSON | — |
+| `--policy <PATH>` | Deployment policy file, the same one for every command. Without it the allowlist of receiver domains is not applied | — |
+
+<!-- DATOOLS_ARGS_END -->
+
+**Two views**
+
+- **The merged result** (default): lists the platform defaults, the routing profile and the tenant's own `_routing` in order, then the merged result and the sub-routes actually generated. A sub-route that was not generated comes with the reason. The platform-enforced route (`_routing_enforced`) sends an extra copy and does not replace the tenant's receiver, so it is listed but not merged in.
+- **Tracing one alert** (`--trace`): `amtool` decides which receiver the alert reaches.
+
+**When tracing**
+
+- If a sub-route matches a label other than `alertname`, `severity` or `tenant`, pass it with `--label`, for example `--label metric_group=...`; otherwise the trace does not reach that sub-route.
+- The inhibit rules in effect are listed, but whether the alert would be inhibited is not decided, because that depends on which other alerts are firing at the time.
+- If your deployment has a policy file, add `--policy`; otherwise a receiver it refuses still looks usable here.
+
+**Examples**
+
+```bash
+# The merged result of one tenant
+da-tools explain-route --config-dir conf.d/ --tenant db-a
+
+# Which tenants use each routing profile
+da-tools explain-route --config-dir conf.d/ --show-profile-expansion
+
+# Trace one alert whose sub-route matches on metric_group
+da-tools explain-route --config-dir conf.d/ --tenant db-a --trace --alertname HighConnectionCount --label metric_group=mysql_connection_usage_percent
+```
+
+**Exit codes**
+
+| Code | Description |
+|------|-------------|
+| `0` | Listed or traced |
+| `2` | Bad argument, a tenant that does not exist, a problem in the conf.d (see the [shared refusal](#confd-refusal)), a policy file that cannot be used, or no `amtool` with `--trace` |
+
+⚠️ The v2.9.0 image has no `amtool`, and no `--label`, `--base-config` or `--policy`. <!-- image-caveat: v2.9.0 -->
+
+---
+
+#### explain-keys
+
+Lists every key of a tenant: which file it comes from and whether any component uses it. Useful when you suspect a setting has no effect; the result can also be saved and compared in your own CI.
+
+```bash
+da-tools explain-keys --config-dir <conf.d> [options]
+```
+
+<!-- DATOOLS_ARGS_START -->
+
+**Options**
+
+| Option | Description | Default |
+|------|------|--------|
+| `--config-dir <DIR>` | The conf.d root | required |
+| `--tenant <NAME>` | Only this tenant, repeatable | `all` |
+| `--at <TIME>` | Judge whether an `expires:` has passed at this time, in RFC 3339 | `now` |
+| `--assert <FILE>` | Compare with this expected result, in the `--json` format; exit 1 on a difference | — |
+| `--json` | Print JSON | — |
+| `--da-guard-binary <PATH>` | Path to the da-guard binary | `$DA_GUARD_BINARY`, then `$PATH` |
+| `--timeout <SECONDS>` | Seconds each da-guard run may take | `600` |
+
+<!-- DATOOLS_ARGS_END -->
+
+**Output columns**
+
+| Column | Description |
+|--------|-------------|
+| `key` | The setting's key |
+| `source` | The file the value is written in; `—` means the built-in default |
+| `read_by` | The components that use it |
+| `verdict` | `read` means a component uses it, `unread` means none does, so the setting has no effect |
+| `severity` | How serious the problem is |
+| `disable` | When the value is `disable`, what it actually turns off |
+
+`Findings` after the tables is the list of problems. The same problem from the same file is listed once, with the tenants it affects. The full `--json` fields are the same as those of [`da-guard key-verdict`](#guard).
+
+The verdict covers a whole day: a key used at any time of day counts as used. For the values served at one moment, use [`da-guard served-values --at`](#guard).
+
+**Comparing in CI**
+
+1. Save an expected result with `--json`.
+2. Remove the tenants and fields you do not want compared. Only the fields written in the file are compared for each key, but a tenant you keep must list all of its keys.
+3. Run `--assert <file>` in CI. If the expected result holds a setting that expires, fix the time with `--at`.
+
+**Examples**
 
 ```bash
 da-tools explain-keys --config-dir conf.d/ --tenant db-a
+
+# Save an expected result, then compare in CI
 da-tools explain-keys --config-dir conf.d/ --tenant db-a --json > expected.json
 da-tools explain-keys --config-dir conf.d/ --assert expected.json
 ```
+
+**Exit codes**
+
+| Code | Description |
+|------|-------------|
+| `0` | Listed; with `--assert`, the result matches |
+| `1` | The result differs from the `--assert` file; the differences are on stderr |
+| `2` | Bad argument, a tenant that does not exist, a problem in the conf.d (see the [shared refusal](#confd-refusal)), an expected file that cannot be used, or no da-guard |
 
 ---
 

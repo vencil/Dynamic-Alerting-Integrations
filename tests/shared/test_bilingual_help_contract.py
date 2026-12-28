@@ -134,7 +134,6 @@ ENGLISH_ONLY: dict[str, str] = {
     "grafana_import.py": _R_OPS,
     "lint_custom_rules.py": _R_OPS,
     "onboard_platform.py": _R_OPS,
-    "patch_config.py": _R_OPS,
     "rule_pack_diff.py": _R_OPS,
     "shadow_verify.py": _R_OPS,
     "silencer_drift_check.py": _R_OPS,
@@ -298,7 +297,6 @@ _R_ZH = ("Chinese-only help, no detect_cli_lang wiring — internal tool under "
 
 CHINESE_ONLY_HELP: dict[str, str] = {
     # ── scripts/tools/ops ──────────────────────────────────────────────
-    "baseline_discovery.py": _R_ZH,
     "deprecate_rule.py": _R_ZH,
     "migrate_rule.py": _R_ZH,
     "offboard_tenant.py": _R_ZH,
