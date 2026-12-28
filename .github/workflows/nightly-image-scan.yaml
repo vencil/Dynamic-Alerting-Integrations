@@ -217,7 +217,7 @@ jobs:
             # Static binaries: no package inventory, reported as "no inventory", never clean.
             no_inventory: true
           - name: alpine-git # helm/tenant-api/values.yaml gitInit.image (git-clone / git-gc-off init containers)
-            ref: "alpine/git:v2.56.1@sha256:9715cfe170c5ace9f686bf65e325bca30296b8ad7ba20a910e4db2df17a224d5"
+            ref: "alpine/git:v2.56.1@sha256:6b1d697616ee661cada7b2eb3e46202087ccb6aa14cdee2b316b3cf0f2930d06"
           # try-local demo stack only (#1337): nothing under helm/ or k8s/ pulls these.
           # The compose file keeps a release tag on purpose; the drift guard binds
           # repo:tag to try-local/docker-compose.yaml.
