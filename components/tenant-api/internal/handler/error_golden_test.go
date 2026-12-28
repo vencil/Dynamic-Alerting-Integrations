@@ -126,6 +126,7 @@ func errorGoldenCorpus(apiHash string) []goldenErr {
 		{"statestore.ErrConflict", statestore.ErrConflict},
 		{"statestore.ErrTooLarge", statestore.ErrTooLarge},
 		{"statestore.ErrUnavailable", statestore.ErrUnavailable},
+		{"statestore.ErrOutcomeUnknown", statestore.ErrOutcomeUnknown},
 		{"platform.ErrForbidden", platform.ErrForbidden},
 		{"platform.ErrCircuitOpen", platform.ErrCircuitOpen},
 		{"context.Canceled", context.Canceled},
@@ -415,6 +416,7 @@ var goldenTexts = []struct{ name, text string }{
 	{"msgGeneratorTooLarge", msgGeneratorTooLarge},
 	{"msgGitDriverConfigured", msgGitDriverConfigured},
 	{"msgStateReloadFailed", msgStateReloadFailed},
+	{"msgStateOutcomeUnknown", msgStateOutcomeUnknown},
 	// Texts the production code composes; the golden names the ones its
 	// corpus produces (goldenComposedTexts).
 }

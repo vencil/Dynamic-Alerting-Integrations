@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strconv"
 	"strings"
 	"sync"
@@ -189,9 +190,8 @@ func TestConfigMapGivesUpWithErrConflict(t *testing.T) {
 }
 
 // A run of 409s that ends in another failure is not a conflict: the last
-// Update's outcome is unknown, so it must surface as ErrUnavailable, which
-// tenant-api treats as "may have been written".
-func TestConfigMapConflictThenOtherErrorIsUnavailable(t *testing.T) {
+// Update's outcome is unknown, and it must surface as that.
+func TestConfigMapConflictThenLostResponseIsOutcomeUnknown(t *testing.T) {
 	s, client := newCM(t, map[string]string{})
 	var updates int
 	client.PrependReactor("update", "configmaps", func(k8stesting.Action) (bool, runtime.Object, error) {
@@ -205,11 +205,47 @@ func TestConfigMapConflictThenOtherErrorIsUnavailable(t *testing.T) {
 	if errors.Is(err, ErrConflict) {
 		t.Fatalf("err = %v: a run of conflicts ending in another failure must not be ErrConflict", err)
 	}
-	if !errors.Is(err, ErrUnavailable) {
-		t.Fatalf("err = %v, want ErrUnavailable", err)
+	if !errors.Is(err, ErrOutcomeUnknown) {
+		t.Fatalf("err = %v, want ErrOutcomeUnknown", err)
 	}
 	if updates != 3 {
 		t.Fatalf("updates = %d, want 3", updates)
+	}
+}
+
+// An Update that fails is either a refusal (nothing written, resend later) or
+// unknown (it may be saved, read first). The two sentinels tell the client
+// opposite things, so an error is exactly one of them.
+func TestConfigMapUpdateErrorSaysWhetherItMayBeWritten(t *testing.T) {
+	cms := schema.GroupResource{Resource: "configmaps"}
+	for _, tc := range []struct {
+		name string
+		err  error
+		want error
+	}{
+		{"forbidden", apierrors.NewForbidden(cms, testName, errors.New("no update")), ErrUnavailable},
+		{"not found", apierrors.NewNotFound(cms, testName), ErrUnavailable},
+		{"too many requests", apierrors.NewTooManyRequests("slow down", 1), ErrUnavailable},
+		{"no status: the response was lost", errors.New("read tcp: connection reset by peer"), ErrOutcomeUnknown},
+		{"context deadline", context.DeadlineExceeded, ErrOutcomeUnknown},
+		{"request timeout 408", &apierrors.StatusError{ErrStatus: metav1.Status{Code: http.StatusRequestTimeout}}, ErrOutcomeUnknown},
+		{"server timeout", apierrors.NewServerTimeout(cms, "update", 1), ErrOutcomeUnknown},
+		{"gateway timeout", apierrors.NewTimeoutError("timed out", 1), ErrOutcomeUnknown},
+		{"internal error", apierrors.NewInternalError(errors.New("etcd")), ErrOutcomeUnknown},
+		{"service unavailable", apierrors.NewServiceUnavailable("shutting down"), ErrOutcomeUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, client := newCM(t, map[string]string{})
+			client.PrependReactor("update", "configmaps", func(k8stesting.Action) (bool, runtime.Object, error) {
+				return true, nil, tc.err
+			})
+			_, err := s.Mutate(context.Background(), KeyViews, Meta{}, func([]byte) ([]byte, error) { return []byte("v"), nil })
+			for _, sentinel := range []error{ErrUnavailable, ErrOutcomeUnknown} {
+				if got, want := errors.Is(err, sentinel), sentinel == tc.want; got != want {
+					t.Errorf("errors.Is(%v, %v) = %v, want %v", err, sentinel, got, want)
+				}
+			}
+		})
 	}
 }
 

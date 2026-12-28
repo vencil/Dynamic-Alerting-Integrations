@@ -3,8 +3,10 @@ package statestore
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"sort"
 	"strings"
 	"sync"
@@ -132,7 +134,10 @@ func (s *configMapStore) Mutate(ctx context.Context, key string, m Meta, t Trans
 			if apierrors.IsConflict(err) {
 				return err // retried by RetryOnConflict
 			}
-			return fmt.Errorf("%w: update %s: %v", ErrUnavailable, s.Describe(), err)
+			if updateRefused(err) {
+				return fmt.Errorf("%w: update %s: %v", ErrUnavailable, s.Describe(), err)
+			}
+			return fmt.Errorf("%w: update %s: %v", ErrOutcomeUnknown, s.Describe(), err)
 		}
 		changed = true
 		return nil
@@ -147,6 +152,20 @@ func (s *configMapStore) Mutate(ctx context.Context, key string, m Meta, t Trans
 		audit(s.log(), s.Describe(), key, m)
 	}
 	return changed, nil
+}
+
+// updateRefused reports whether err, returned by an Update, proves the API
+// server did not apply it: it answered with a 4xx status (no permission, an
+// invalid or missing object, too many requests). Everything else may follow a
+// stored object — no status at all (a lost response, an expired context), a
+// 5xx (the server can fail after etcd accepted the write) and 408.
+func updateRefused(err error) bool {
+	var st apierrors.APIStatus
+	if !errors.As(err, &st) {
+		return false
+	}
+	code := st.Status().Code
+	return code >= http.StatusBadRequest && code < http.StatusInternalServerError && code != http.StatusRequestTimeout
 }
 
 func dataSize(data map[string]string, bin map[string][]byte) int {

@@ -68,8 +68,6 @@ In a program, test `code` and do not compare the text of `error`. One `code` alw
 
 When the response carries `Retry-After`, wait that long. Nothing was written, so sending again is safe.
 
-⚠️ One exception: if you get `UPSTREAM_ERROR` when changing groups, views or federation settings, the change may in fact have been saved. Read the current content first, then decide whether to send again.
-
 <!-- remedy: retry_after -->
 
 | `code` | Status | Situation |
@@ -98,11 +96,13 @@ When the response carries `Retry-After`, wait that long. Nothing was written, so
 
 ⛔ In these cases the write may already have happened. Do not simply send it again: read the current content first.
 
+Right after a change to groups, views or federation settings, a read may still return the old content. Read again after a few seconds; at the latest it is current after the next reload (every 30 seconds by default).
+
 <!-- remedy: refresh -->
 
 | `code` | Status | Situation |
 |---|---|---|
-| `WRITE_OUTCOME_UNKNOWN` | 503 | It is not known whether it was written |
+| `WRITE_OUTCOME_UNKNOWN` | 503 | Saving failed partway, and the server does not know whether it was saved |
 | `REQUEST_TIMEOUT` | 504 | It did not finish in time |
 | `BATCH_COMMITTED` | 409 | The batch was written, but the server did not finish cleaning up |
 | `STATE_RELOAD_FAILED` | 503 | It was saved, but reads do not show it yet. Do not send it again; continue once reads show it. By default the server reloads every 30 seconds |

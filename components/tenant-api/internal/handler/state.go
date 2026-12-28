@@ -115,10 +115,11 @@ func requireTopLevelKey(data []byte, key string) error {
 //   - An error that proves the store was not changed: no reload. These are
 //     the transform's own error (the handler's validation refusal — 404, 409,
 //     a parse error: both backends return it before any write), ErrConflict
-//     (the compare-and-swap kept losing; a lost CAS writes nothing) and
-//     ErrTooLarge (checked before the update is sent). See notApplied.
-//   - Any other error — ErrUnavailable or an unclassified one: the outcome is
-//     unknown. A ConfigMap update can reach the API server and its response
+//     (the compare-and-swap kept losing; a lost CAS writes nothing),
+//     ErrTooLarge (checked before the update is sent) and ErrUnavailable (the
+//     store was not reached, or refused the update). See notApplied.
+//   - Any other error — ErrOutcomeUnknown or an unclassified one: the outcome
+//     is unknown. A ConfigMap update can reach the API server and its response
 //     be lost, so the caller answers 503 for a write that happened; without a
 //     reload GET would miss it, and a DELETE of it answer 404, until the next
 //     WatchLoop tick. The reload runs in the background (reloadStateAsync) so
@@ -170,11 +171,14 @@ func (d *Deps) mutateState(ctx context.Context, key, entity, author string, tran
 //     up — every attempt's Update was refused with 409 Conflict.
 //   - ErrTooLarge: the ConfigMap backend returns it from the size check that
 //     runs before the Update is sent.
+//   - ErrUnavailable: both backends return it only for a failure before the
+//     record is replaced, or a store that refused to (statestore.Store).
 func notApplied(err, transformErr error) bool {
 	if transformErr != nil && errors.Is(err, transformErr) {
 		return true
 	}
-	return errors.Is(err, statestore.ErrConflict) || errors.Is(err, statestore.ErrTooLarge)
+	return errors.Is(err, statestore.ErrConflict) || errors.Is(err, statestore.ErrTooLarge) ||
+		errors.Is(err, statestore.ErrUnavailable)
 }
 
 // stateSnapshot is the reload handle of an in-memory snapshot served from the
@@ -221,8 +225,8 @@ func (d *Deps) reloadState(key string) error {
 // and whose snapshot reload then failed (#1073): errkind.StateReloadFailed.
 // It deliberately does not unwrap to the reload's error: that error may carry
 // a state-store sentinel (statestore.ErrUnavailable from the reload's read),
-// and the write must not be answered as one of those — they say nothing was
-// written, or that the outcome is unknown, and this write IS saved. The
+// and the write must not be answered as that — it says nothing was written,
+// and this write IS saved. The
 // reload's error is in Error() for the server log only; the client text is
 // msgStateReloadFailed.
 type stateReloadError struct {
@@ -242,6 +246,13 @@ const msgStateReloadFailed = "the change was saved, but this server could not lo
 	"do not resend it, reload to check (a resent PUT overwrites changes made in between; " +
 	"a resent DELETE answers 404 once a reload has loaded it)"
 
+// msgStateOutcomeUnknown is the fixed client text of a state-store write whose
+// outcome is unknown (statestore.ErrOutcomeUnknown). Reads catch up in the
+// background (reloadStateAsync), so it says that a first read may be stale.
+const msgStateOutcomeUnknown = "the change may have been saved, but the server could not confirm it; " +
+	"reload to check before you send it again, and wait a moment first: reads may still show the old content " +
+	"(a resent PUT overwrites changes made in between)"
+
 // reloadStateAsync is reloadState in the background, coalesced per record
 // (configwatcher.ReloadAsync: a call while a background reload of the same
 // record is still waiting to read is covered by it and dropped).
@@ -260,7 +271,10 @@ func (d *Deps) MutateState(ctx context.Context, key, entity, author string, tran
 // is not one (the caller then applies its own mapping) — kindsState:
 //   - statestore.ErrConflict    → 409 (the write kept losing a race; retry)
 //   - statestore.ErrUnavailable → 503 + Retry-After / retry_after_s
-//     (Kubernetes API or the state directory unreachable)
+//     (Kubernetes API or the state directory unreachable, or the update
+//     refused: nothing was written)
+//   - statestore.ErrOutcomeUnknown → 503 WRITE_OUTCOME_UNKNOWN, no
+//     Retry-After (it may be saved; remedy refresh)
 //   - statestore.ErrTooLarge    → 507 (the ConfigMap's size budget)
 //   - *stateReloadError         → 503 STATE_RELOAD_FAILED, committed: true,
 //     no Retry-After (saved, not yet served; remedy refresh — #1073)

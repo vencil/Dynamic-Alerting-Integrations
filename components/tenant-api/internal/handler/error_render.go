@@ -326,6 +326,10 @@ func renderKind(k errkind.Kind, r *http.Request, d *Deps, err error, ec errCtx) 
 	case errkind.StateUnavailable:
 		slog.Warn("tenant-api state store unavailable", "error", err)
 		return "tenant-api state store unavailable, retry later", nil
+	case errkind.StateOutcomeUnknown:
+		slog.Error("tenant-api state write outcome unknown: the store gave no answer that says whether it was applied",
+			"request_id", requestIDOf(r), "error", err)
+		return msgStateOutcomeUnknown, nil
 	case errkind.StateFull:
 		slog.Error("tenant-api state store is full", "error", err)
 		return "tenant-api state is full; nothing was written (an operator must shrink groups, views or federation settings)", nil

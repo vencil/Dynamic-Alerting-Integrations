@@ -37,7 +37,7 @@ type appliedThenFailedStore struct {
 func (s *appliedThenFailedStore) Mutate(ctx context.Context, key string, m statestore.Meta, t statestore.Transform) (bool, error) {
 	changed, err := s.Store.Mutate(ctx, key, m, t)
 	if err == nil && s.fail.Load() {
-		return changed, fmt.Errorf("%w: update %s: response lost after the server applied it", statestore.ErrUnavailable, key)
+		return changed, fmt.Errorf("%w: update %s: response lost after the server applied it", statestore.ErrOutcomeUnknown, key)
 	}
 	return changed, err
 }
@@ -224,6 +224,7 @@ func TestMutateState_NotAppliedErrorDoesNotReload(t *testing.T) {
 		{"transform error", nil, func([]byte) ([]byte, error) { return nil, errRefused }},
 		{"wrapped transform error", nil, func([]byte) ([]byte, error) { return nil, fmt.Errorf("group g-one: %w", errRefused) }},
 		{"ErrConflict", fmt.Errorf("%w (configmap ns/name)", statestore.ErrConflict), writeOneGroup},
+		{"ErrUnavailable", fmt.Errorf("%w: update configmap ns/name: forbidden", statestore.ErrUnavailable), writeOneGroup},
 		{"ErrTooLarge", fmt.Errorf("%w: configmap ns/name would hold 1 bytes", statestore.ErrTooLarge), writeOneGroup},
 	}
 	for _, tc := range cases {
@@ -247,7 +248,7 @@ func TestMutateState_NotAppliedErrorDoesNotReload(t *testing.T) {
 func TestMutateState_UnknownOutcomeReloadsWithoutBlocking(t *testing.T) {
 	t.Parallel()
 	for _, storeErr := range []error{
-		fmt.Errorf("%w: update configmap ns/name: response lost", statestore.ErrUnavailable),
+		fmt.Errorf("%w: update configmap ns/name: response lost", statestore.ErrOutcomeUnknown),
 		errors.New("an error no one classified"),
 	} {
 		t.Run(storeErr.Error(), func(t *testing.T) {
@@ -322,7 +323,7 @@ func TestMutateState_SuccessReloadsSynchronously(t *testing.T) {
 func TestMutateState_UnknownOutcomeReloadsAreCoalesced(t *testing.T) {
 	t.Parallel()
 	const n = 10
-	s := newGatedStore(t, fmt.Errorf("%w: update configmap ns/name: response lost", statestore.ErrUnavailable))
+	s := newGatedStore(t, fmt.Errorf("%w: update configmap ns/name: response lost", statestore.ErrOutcomeUnknown))
 	d, obs := groupsDeps(s)
 	s.armed.Store(true)
 	var once atomic.Bool

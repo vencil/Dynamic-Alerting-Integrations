@@ -276,6 +276,7 @@ func TestCreateFederationToken_LogsAllocatorErrorMapping(t *testing.T) {
 		want int
 	}{
 		{"unavailable_503", statestore.ErrUnavailable, http.StatusServiceUnavailable},
+		{"outcome_unknown_503", statestore.ErrOutcomeUnknown, http.StatusServiceUnavailable},
 		{"conflict_409", statestore.ErrConflict, http.StatusConflict},
 		{"too_large_507", statestore.ErrTooLarge, http.StatusInsufficientStorage},
 		{"generic_500", errors.New("boom"), http.StatusInternalServerError},
