@@ -2518,7 +2518,7 @@ da-tools generate-routes --config-dir <conf.d> --validate|--output-alertmanager|
 | `--secret-mount-root <PATH>` | Directory where the Alertmanager container mounts Secrets; a receiver's secretRef becomes a file path under it | `/etc/alertmanager/secrets` |
 | `--secret-mounts-out <PATH>` | Also list the Secrets the product reads, as JSON with names only. Only with `--output-alertmanager` and `--output-configmap` | not written |
 | `--yes` | Skip the confirmation. Only with `--apply` | — |
-| `--show-loader-reason` | When Alertmanager's loader refuses the config, print its reason. The reason can quote config values; do not use it in public CI logs | — |
+| `--show-loader-reason` | When Alertmanager's loader refuses the config, print its reason. The reason can quote config values: only for debugging on your own machine, never where others see the output, such as CI | — |
 | `--findings-json <PATH>` | Also write the problems printed as JSON | not written |
 
 <!-- DATOOLS_ARGS_END -->
@@ -2550,7 +2550,7 @@ Options such as `-o`, `--dry-run`, `--base-config`, `--namespace` and `--yes` ar
 | A routing key the tool does not read or a misspelled one, a malformed duration, a wrong receiver, a credential in plain text | `--validate` only |
 | A domain policy violation, a heartbeat receiver left unconnected in your config, a custom alert that should page but has no route | Only with `--strict` |
 
-⛔ In the other modes the third row only prints `WARN` or `ERROR` and the output is still produced: a tenant with a wrong receiver is skipped, and a plain-text credential is copied into the product. Always run `--validate --strict` before you produce anything.
+⛔ In the other modes the third row only prints `WARN` or `ERROR` and the output is usually still produced: a tenant with a wrong receiver is skipped, and a plain-text credential is copied into the product. Only when nothing is left after skipping does it exit `1`. Always run `--validate --strict` before you produce anything.
 
 **Common `WARN` lines**
 
@@ -2654,7 +2654,7 @@ da-tools config-history --config-dir conf.d/ diff 1 2
 | `0` | Done, including "no change, no snapshot" |
 | `2` | Bad arguments, no such snapshot, an unusable directory, no da-guard, or a conf.d file that cannot be read ([each one named](#confd-refusal)). Nothing is written |
 
-A `2` that names `.da-history/snap-<id>/` means an earlier snapshot failed halfway. Move or delete that directory and run again.
+When the message says `.da-history/snap-<id>/` holds files `left by a snapshot that did not finish`, an earlier snapshot failed halfway: move that directory away and run again. Any other message that names this path (not a directory, cannot be listed) is a different problem; look at what is there first and do not simply delete it.
 
 ⚠️ The v2.9.0 image records only the top level of the conf.d; changes in subdirectories are missed. Do not mix it with a newer version on one history. <!-- image-caveat: v2.9.0 -->
 
@@ -2783,7 +2783,7 @@ da-tools generator-service --socket <path> --repo <git repo> --config-subdir con
 - It listens on a Unix socket only, with no network port. The connecting process must run as the same user (uid).
 - Config files are read from git objects, not the working tree, so a read-only mount of `--repo` is enough.
 - One write is judged at a time and the rest queue; time in the queue counts toward the deadline. Each judgement runs in its own process under a memory limit.
-- Parsed files are cached, so a one-file change re-reads one file. At start it reads the tree of `--warm-ref` once.
+- Parsed files are cached, so unchanged files are not parsed again; each judgement still reads and writes out the whole tree, which takes longer the more tenants there are. At start it reads the tree of `--warm-ref` once.
 - `--work-dir` must be private: only the running user has access, and it is not a symlink. Its `jobs/` is emptied at start.
 
 For what an API user sees when a write is refused, see [Tenant API hardening §3.9](api/tenant-api-hardening.en.md#39-every-write-asks-the-generator-container-first-2903).

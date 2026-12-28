@@ -2518,7 +2518,7 @@ da-tools generate-routes --config-dir <conf.d> --validate|--output-alertmanager|
 | `--secret-mount-root <PATH>` | Alertmanager 容器掛載 Secret 的目錄，收件者的 secretRef 會改寫成這裡的檔案路徑 | `/etc/alertmanager/secrets` |
 | `--secret-mounts-out <PATH>` | 另外列出產物會讀哪些 Secret，寫成 JSON，只有名稱沒有內容。只用在 `--output-alertmanager`、`--output-configmap` | 不寫 |
 | `--yes` | 不要求確認。只用在 `--apply` | — |
-| `--show-loader-reason` | Alertmanager 的載入器拒收時，印出它的理由。理由可能帶出設定值，不要在公開的 CI 記錄裡用 | — |
+| `--show-loader-reason` | Alertmanager 的載入器拒收時，印出它的理由。理由可能帶出設定值，只在自己的電腦上除錯時用，不要用在別人看得到的地方，例如 CI | — |
 | `--findings-json <PATH>` | 另外把印出的問題寫成 JSON | 不寫 |
 
 <!-- DATOOLS_ARGS_END -->
@@ -2550,7 +2550,7 @@ da-tools generate-routes --config-dir <conf.d> --validate|--output-alertmanager|
 | 路由裡有工具不讀的鍵或拼錯的鍵、時長寫法錯誤、收件者寫錯、設定裡有明文憑證 | 只有 `--validate` |
 | 違反網域政策、你的設定沒接上心跳收件者、會叫醒人的自訂告警沒有路由可送 | 加了 `--strict` 才擋 |
 
-⛔ 第三列在其他模式只印 `WARN` 或 `ERROR`，仍會產出：收件者寫錯的租戶會被略過、明文憑證會原樣寫進產物。所以產出之前一定要先跑 `--validate --strict`。
+⛔ 第三列在其他模式只印 `WARN` 或 `ERROR`，通常仍會產出：收件者寫錯的租戶會被略過、明文憑證會原樣寫進產物。只有略過之後什麼都不剩時，才會以 `1` 結束。所以產出之前一定要先跑 `--validate --strict`。
 
 **常見的 `WARN`**
 
@@ -2654,7 +2654,7 @@ da-tools config-history --config-dir conf.d/ diff 1 2
 | `0` | 完成，包含「沒有變更，不建立快照」 |
 | `2` | 參數錯誤、找不到指定的快照、目錄不能用、找不到 da-guard，或 conf.d 有檔讀不了（[逐條點名](#confd-refusal)）。什麼都不寫 |
 
-`2` 而且訊息點名 `.da-history/snap-<id>/` 時，是上一次快照寫到一半失敗留下的：移走或刪掉該目錄再重跑。
+訊息說 `.da-history/snap-<id>/` 裡有 `left by a snapshot that did not finish` 的檔時，是上一次快照寫到一半留下的：移走該目錄再重跑。其他點名這個路徑的訊息（例如不是目錄、列不出內容）是別的問題，先看清楚裡面是什麼，不要直接刪。
 
 ⚠️ v2.9.0 映像只記 conf.d 頂層的檔，子目錄的變更不會進快照。不要和新版混用同一份歷史。 <!-- image-caveat: v2.9.0 -->
 
@@ -2783,7 +2783,7 @@ da-tools generator-service --socket <path> --repo <git repo> --config-subdir con
 - 只監聽 Unix socket，不開網路埠；連線的程序必須和它是同一個使用者（uid）。
 - 設定檔從 git 物件讀，不讀工作目錄，所以 `--repo` 唯讀掛載即可。
 - 一次只判一筆，其餘排隊；排隊時間算在期限內。每筆判定在自己的子程序裡執行，受記憶體上限約束。
-- 檔案解析結果會快取，只改一個檔時只重讀那個檔。啟動時會先讀一次 `--warm-ref` 的樹。
+- 檔案解析結果會快取，沒變的檔不必重新解析；但每次判定仍要讀出並寫入整棵樹，租戶越多越久。啟動時會先讀一次 `--warm-ref` 的樹。
 - `--work-dir` 必須是私有目錄：只有執行身分能讀寫，也不能是 symlink。啟動時會清空其中的 `jobs/`。
 
 寫入被擋下時 API 使用者會看到什麼，見 [Tenant API 硬化 §3.9](api/tenant-api-hardening.md#39-每筆寫入先問產生器容器2903)。

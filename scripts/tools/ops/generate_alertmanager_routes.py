@@ -1197,10 +1197,10 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--show-loader-reason", dest="show_loader_reason",
                         action="store_true",
                         help=i18n_text(
-                            "Alertmanager 的載入器拒收時，印出它的理由。理由可能帶出設定值，不要在公開的 CI 記錄裡用",
+                            "Alertmanager 的載入器拒收時，印出它的理由。理由可能帶出設定值，只在自己的電腦上除錯時用，不要用在別人看得到的地方，例如 CI",
                             "When Alertmanager's loader refuses the config, print its reason. "
-                            "The reason can quote config values; do not use it in public CI "
-                            "logs"))
+                            "The reason can quote config values: only for debugging on your "
+                            "own machine, never where others see the output, such as CI"))
     parser.add_argument("--findings-json", default=None, metavar="PATH",
                         help=i18n_text(
                             "另外把印出的問題寫成 JSON（預設：不寫）",
