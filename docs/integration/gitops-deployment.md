@@ -458,7 +458,11 @@ git add conf.d kustomize/base/rendered && git commit -m "break-glass: <tenant> <
 
 ⛔ 等比 2.9.0 新的 chart 發布後才升級。2.9.0 會忽略切片清單，舊的鍵又已經刪掉，所有租戶的閾值都會消失。
 
-1. 存下目前的設定值，並刪掉 `thresholdConfig` 底下的舊鍵，其他照留：
+1. 存下目前的設定值，再刪掉下面三處，其他照留：
+
+    - `thresholdConfig` 底下的舊鍵。
+    - `rules.operator` 底下的 `ruleLabels`、`receiverTemplate`、`secretRef`。新 chart 沒有這三個鍵，留著會拒絕升級。
+    - 釘在舊版的 `image.tag`。舊映像不認得新 chart 的參數，新的 Pod 起不來。
 
     ```bash
     helm get values threshold-exporter -n monitoring -o yaml > release-values.yaml
