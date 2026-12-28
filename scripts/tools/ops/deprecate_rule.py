@@ -91,6 +91,7 @@ from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #327
 import _lib_input  # noqa: E402  (#3751: --config-dir is a declared input)
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_i18n import i18n_text  # noqa: E402
 from _lib_tenant_values import (  # noqa: E402  (#1822 the exporter's own answer)
     DA_GUARD_PREFIX,
     DaGuardError,
@@ -872,10 +873,13 @@ def main():
 def _main():
     try_utf8_stdout()
     parser = ToolArgumentParser(
-        description="規則/指標下架工具 — 三步安全淘汰 metric key"
+        description=i18n_text(
+            "停用一個指標：從 conf.d 移除它的預設值與每個租戶的設定",
+            "Retire a metric: remove its default and every tenant's setting from conf.d")
     )
     parser.add_argument("metrics", nargs="+",
-                        help="要下架的 metric key (例如 mysql_slave_lag)")
+                        help=i18n_text("要停用的指標，可以給多個，例如 mysql_slave_lag",
+                                       "Metrics to retire, one or more, for example mysql_slave_lag"))
     # #3751: a conf.d with no config file is a run that finds no reference
     # (rc as before); the path, the default not there and a root da-guard
     # cannot list are refused naming the flag.
@@ -883,19 +887,19 @@ def _main():
                          empty=_lib_input.EMPTY_ALLOWED,
                          default="components/threshold-exporter/config/conf.d",
                          absent_default=_lib_input.ABSENT_REFUSED,
-                         help="conf.d 目錄路徑")
+                         metavar="DIR",
+                         help=i18n_text("conf.d 的根目錄；預設是本 repo 的範例，請自己指定（預設：components/threshold-exporter/config/conf.d）",
+                                       "The root of conf.d; the default is this repo's sample, so give your own (default: components/threshold-exporter/config/conf.d)"))
     parser.add_argument("--execute", action="store_true",
-                        help="實際執行下架 (預設只預覽)")
+                        help=i18n_text("實際移除；不加就只預覽",
+                                       "Remove for real; without it, only preview"))
     # #3902: --config-dir is always the conf.d ROOT — the one tree given,
     # declared and judged. The directory below it this run works on is a
     # path RELATIVE to it, so the root is said once and the two cannot
     # disagree (two flags, one of which had to lie under the other, did).
     parser.add_argument("--subtree", default=None, metavar="DIR",
-                        help="只處理 --config-dir 底下的這個子樹：相對 --config-dir 的路徑"
-                             "（例如 team 或 team/db），必須是 exporter 會走進的目錄。"
-                             "不給就是 conf.d 的 root 這一層：會對這一層 `_` 前綴檔做載體"
-                             "體檢；子樹跳過（子樹平面的字串值合法）。"
-                             "名字以 - 開頭時寫成 --subtree=<名字>")
+                        help=i18n_text("改為處理 --config-dir 底下的這個子目錄，寫相對路徑，例如 team/db",
+                                       "Handle this subdirectory of --config-dir instead, as a relative path, for example team/db"))
 
     args = parser.parse_args()
     # #3751: judged once, before anything is printed, read or written — the

@@ -18,7 +18,7 @@ lang: zh
 - **Prometheus ≥ 2.42**，它的 ServiceAccount 能 list、watch `discovery.k8s.io` 的 `endpointslices`。少了這個權限，會找不到任何抓取對象。
 - **threshold-exporter 已裝在同一個叢集**，見 [chart 說明](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/README.md)。
 - 手邊有這個 repo：規則檔與准入政策都從 `k8s/` 套用。
-- 能執行 `da-tools`，見 [Docker 用法](../cli-reference.md#docker-使用模式)。
+- 能執行 `da-tools`，見 [Docker 用法](../cli-reference.md#怎麼執行)。
 
 指令裡的 `localhost:9090` 換成你的 Prometheus 位址，或先 port-forward。
 

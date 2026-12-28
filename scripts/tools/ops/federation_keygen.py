@@ -41,6 +41,7 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 import _lib_io  # noqa: E402
 from _lib_exitcodes import EXIT_OK, die_caller_error, json_file_text  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_i18n import i18n_text  # noqa: E402
 from _lib_io import exit_on_output_write_error, output_write  # noqa: E402  (#1789)
 import _lib_input  # noqa: E402  (#3445: --existing-jwks is read by the lib)
 from _lib_label import printable_stderr  # noqa: E402  (#4626)
@@ -160,24 +161,33 @@ def main() -> int:
     try_utf8_stdout()
     parser = ToolArgumentParser(
         prog="da-tools fed-key",
-        description="Generate / rotate the federation JWT signing keypair (ADR-404 §Token).",
+        description=i18n_text(
+            "產生或輪替聯邦查詢的簽章金鑰",
+            "Create or rotate the signing key for tenant federation"),
     )
     parser.add_argument("--rotate", action="store_true",
-                        help="rotation mode — merge the new public key into --existing-jwks")
+                        help=i18n_text("輪替：把新的公鑰加進 --existing-jwks 的內容",
+                                       "Rotate: add the new public key to the contents of --existing-jwks"))
     _lib_input.add_input(parser, "--existing-jwks", decode=JWKS_DOCUMENT, metavar="PATH",
-                         help="current JWKS file to merge into (required with --rotate)")
+                         help=i18n_text("現有的公鑰檔（JWKS），--rotate 時必填",
+                                       "The current public key file (JWKS); required with --rotate"))
     parser.add_argument("--jwks-out", metavar="PATH", default="federation-jwks.json",
-                        help="where to write the JWKS (default: ./federation-jwks.json)")
-    parser.add_argument("--namespace", default="tenant-api",
-                        help="namespace for the Secret manifest; must be the one tenant-api "
-                             "runs in, a pod mounts only its own namespace's Secrets "
-                             "(default: tenant-api)")
+                        help=i18n_text("公鑰檔要寫到哪裡（預設：federation-jwks.json）",
+                                       "Where to write the public key file (default: federation-jwks.json)"))
+    parser.add_argument("--namespace", default="tenant-api", metavar="NS",
+                        help=i18n_text("Secret 的 namespace，必須是 tenant-api 所在的那個（預設：tenant-api）",
+                                       "Namespace of the Secret; must be the one tenant-api runs in (default: tenant-api)"))
     parser.add_argument("--secret-name", default="tenant-federation-signing-key",
-                        help="name for the Secret (default: tenant-federation-signing-key)")
+                        metavar="NAME",
+                        help=i18n_text("Secret 的名稱（預設：tenant-federation-signing-key）",
+                                       "Name of the Secret (default: tenant-federation-signing-key)"))
     parser.add_argument("--secret-key", default="federation-signing-key.pem",
-                        help="data key inside the Secret (default: federation-signing-key.pem)")
-    parser.add_argument("--key-bits", type=int, default=2048,
-                        help="RSA modulus size (default: 2048; tenant-api requires >= 2048)")
+                        metavar="KEY",
+                        help=i18n_text("Secret 裡的鍵名（預設：federation-signing-key.pem）",
+                                       "Key inside the Secret (default: federation-signing-key.pem)"))
+    parser.add_argument("--key-bits", type=int, default=2048, metavar="N",
+                        help=i18n_text("RSA 金鑰的位元數，至少 2048（預設：2048）",
+                                       "RSA key size in bits, at least 2048 (default: 2048)"))
     args = parser.parse_args()
 
     if args.rotate and args.existing_jwks is None:  # '' is given: refused, named (#3797)

@@ -327,8 +327,8 @@ _HELP = {
         'en': 'The namespaces this tenant uses, comma-separated, for the suggested scrape config',
     },
     'silent_mode': {
-        'zh': '哪些嚴重度只記錄、不通知。disable 等於不設',
-        'en': 'Which severities are recorded but not notified. disable is the same as not setting it',
+        'zh': '哪些嚴重度只記錄、不通知；disable 等於不設',
+        'en': 'Which severities are recorded but not notified; disable is the same as not setting it',
     },
     'severity_dedup': {
         'zh': 'critical 觸發時是否壓掉同一個 warning 的通知（預設：enable）',
@@ -363,8 +363,8 @@ _HELP = {
         'en': 'How often to repeat while an alert is still firing, 1m to 72h',
     },
     'profile': {
-        'zh': '引用這個設定檔範本（profile），只寫出和它不同的值',
-        'en': 'Reference this profile and write only the values that differ from it',
+        'zh': '引用這個設定檔範本（profile），另外指定的選項會蓋過它',
+        'en': 'Reference this profile; options you also give override it',
     },
     'routing_profile': {
         'zh': '引用這個路由設定範本',

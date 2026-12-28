@@ -121,8 +121,8 @@ _HELP = {
         "en": "Which kind to generate; all is both (default: all)",
     },
     "kustomize": {
-        "zh": "一併產生 kustomization.yaml，要搭配 --output-dir",
-        "en": "Also generate kustomization.yaml; use it with --output-dir",
+        "zh": "一併產生 kustomization.yaml",
+        "en": "Also generate kustomization.yaml",
     },
     "selector_label": {
         "zh": "加在產出物件上的 label，讓 Prometheus 選得到；可重複（預設：release=kube-prometheus-stack）",
