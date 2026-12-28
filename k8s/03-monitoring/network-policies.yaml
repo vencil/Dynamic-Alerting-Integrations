@@ -135,8 +135,8 @@ spec:
     # Scrape targets: any TCP port of a pod in this cluster. The scrape jobs
     # take the port from the Service's `prometheus.io/port` annotation, in any
     # namespace (configmap-prometheus.yaml), so a port list here blocks every
-    # exporter nobody listed: the scrape times out, up=0. Addresses outside the
-    # cluster stay denied. tests/k8s/test_prometheus_scrape_egress.py.
+    # exporter nobody listed: the scrape times out, up=0. Outside the
+    # cluster only TCP 6443 is open (last rule). tests/k8s/test_prometheus_scrape_egress.py.
     - to:
         - namespaceSelector: {}
       ports:

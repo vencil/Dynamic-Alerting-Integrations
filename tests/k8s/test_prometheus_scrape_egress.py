@@ -175,8 +175,9 @@ def _scrape_targets(templates: set[str] | None = None,
     return found
 
 
-def _admits_any_namespace(port: int) -> bool:
-    """Whether `allow-prometheus-egress` admits TCP *port* of a pod in any namespace."""
+def _admits_any_namespace(port: int | None) -> bool:
+    """Whether `allow-prometheus-egress` admits TCP *port* of a pod in any
+    namespace; None asks for a rule that names no port, i.e. every port."""
     docs = [d for d in yaml.safe_load_all(_NETPOL.read_text(encoding="utf-8")) if d]
     policy = next(d for d in docs
                   if d.get("kind") == "NetworkPolicy" and d["metadata"]["name"] == _POLICY)
@@ -187,19 +188,16 @@ def _admits_any_namespace(port: int) -> bool:
             continue
         # No `ports`, or an entry without `port`, means every port (NetworkPolicy API).
         for p in rule.get("ports") or [{}]:
-            if p.get("protocol", "TCP") == "TCP" and p.get("port", port) == port:
+            if p.get("protocol", "TCP") == "TCP" and p.get("port") in (None, port):
                 return True
     return False
 
 
-# The exporters the rule packs read, on the ports they ship with, and one port
-# no exporter defaults to: an annotation may name any port.
-@pytest.mark.parametrize("port", [9104, 9187, 9121, 9216, 9114, 9308, 9113, 18765])
-def test_prometheus_egress_admits_any_tenant_exporter_port(port: int) -> None:
-    assert _admits_any_namespace(port), (
-        f"{_POLICY} (k8s/03-monitoring/network-policies.yaml) drops TCP {port}: the "
+def test_prometheus_egress_admits_any_tenant_exporter_port() -> None:
+    assert _admits_any_namespace(None), (
+        f"{_POLICY} (k8s/03-monitoring/network-policies.yaml) limits the TCP ports: the "
         "`tenant-exporters` job scrapes the port a tenant's Service annotates, so an "
-        "exporter on it reads up=0 wherever NetworkPolicy is enforced (#4869)")
+        "exporter on an unlisted one reads up=0 wherever NetworkPolicy is enforced (#4869)")
 
 
 @_needs_helm
