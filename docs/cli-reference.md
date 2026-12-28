@@ -2047,7 +2047,7 @@ da-tools baseline --tenant <name> [options]
 | `disk_io` | KiB/s | 只供參考，沒有對應的告警 |
 
 - 前三項不會算出新的閾值，只告訴你平台預設合不合用。p99 已經到達預設值時，該做的是加大資源上限，輸出會寫要加大幾倍。
-- `cpu`、`memory`、`disk_io` 查的是**租戶的 namespace**，開始前先向 Prometheus 問 threshold-exporter 送出的對照（`namespace_tenants:`）。查不到時假設與租戶 ID 同名，並印出提醒。⚠️ v2.9.0 映像一律只查同名的 namespace。 <!-- image-caveat: v2.9.0 -->
+- `cpu`、`memory`、`disk_io` 查的是**租戶的 namespace**，開始前先向 Prometheus 問 threshold-exporter 送出的對照（`namespace_tenants:`）。查不到時假設與租戶 ID 同名，並印出提醒；同名的 namespace 已宣告給別的租戶時，不觀測這三項。⚠️ v2.9.0 映像一律只查同名的 namespace。 <!-- image-caveat: v2.9.0 -->
 - `cpu` 與 `memory` 需要 kube-state-metrics；沒設 limit 的容器量不到。
 
 **輸出**：摘要印在 stdout，`--output-dir` 裡另有兩個 CSV：`baseline-<tenant>-timeseries.csv` 是每次採樣的值，`baseline-<tenant>-summary.csv` 是每個指標的統計與建議。有採樣失敗或值不是數字的，寫在 `note` 欄。

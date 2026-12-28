@@ -152,7 +152,8 @@ da_tenant_namespace{tenant="shop", tenant_namespace="shop-read"} 1
 
 ### 基礎設施指標
 
-- **租戶自己寫的規則要給 lint 看 conf.d。** `da-tools lint` 與 `migrate` 帶 `--config-dir` 才讀得到這份對照；不帶時以同名判定，會擋下 namespace 與 ID 不同名的租戶讀這類指標的規則。
+- **租戶自己寫的規則要給 lint 看 conf.d。** `da-tools lint` 與 `migrate` 帶 `--config-dir` 才讀得到這份對照；不帶時以同名判定：`lint` 會擋下 namespace 與 ID 不同名的租戶讀這類指標的規則；`migrate` 只擋寫明其他 namespace 的規則，沒寫 namespace 的會改寫成只讀同名的那個，因此讀錯地方。
+- **自己寫的規則不會跟著宣告變。** 這種規則把 namespace 寫死在選擇器裡。namespace 改給別的租戶之後，原租戶已載入的規則仍讀得到它，直到規則改掉並重新載入；`lint` 只看得到檔案，看不到 Prometheus 載入了什麼。所以要先處理原租戶的規則，再改宣告。規則包與 `_custom_alerts` 每次評估都讀對照，沒有這個問題。
 - **宣告不分叢集。** 同一個 namespace 名稱在兩個叢集屬於不同租戶時，無法宣告。
 - **沒宣告時，能建立租戶的人就能取得同名 namespace 的告警。** 要避免這件事，把那個 namespace 宣告給它真正的租戶。
 - **同一租戶的兩個 namespace 有同名的 Pod、PVC 或工作負載時，告警取較差的那個，不會分開。** 這類告警只帶租戶與物件名稱，不帶 `namespace`。

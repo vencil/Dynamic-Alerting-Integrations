@@ -1914,6 +1914,16 @@ def test_a_namespace_written_in_labels_may_be_any_of_the_tenants(tmp_path):
     assert any("label namespace is shop in" in m for m in found("shop"))
 
 
+def test_partition_tenant_written_in_labels_is_a_tenant_id_not_a_namespace(tmp_path):
+    def found(value):
+        return _isolation(tmp_path, [{
+            "record": "custom:x:up", "expr": 'mysql_up{tenant="shop"}',
+            "labels": {"partition_tenant": value, "tenant": "shop"}}],
+            tenant="shop", namespaces=("shop-prod",))
+    assert found("shop") == []
+    assert any("label partition_tenant is shop-prod in" in m for m in found("shop-prod"))
+
+
 def test_config_dir_says_which_namespaces_are_whose(tmp_path, monkeypatch, capsys):
     """main(): the namespaces come from the conf.d. Without it only the one
     named like the tenant is known; a namespace declared another's is not a

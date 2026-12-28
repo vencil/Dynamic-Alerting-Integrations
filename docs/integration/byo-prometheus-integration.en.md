@@ -157,6 +157,7 @@ namespace_tenants:
 - Only this file counts; the section has no effect in a tenant file. The threshold-exporter of v2.9.0 does not know this section yet <!-- image-caveat: v2.9.0 -->.
 - Alerts a tenant writes in `_custom_alerts` read this section too, once the rule pack is recompiled with the new da-tools.
 - For [PromQL rules a tenant writes itself](../custom-rule-governance.en.md) on metrics such as disk and CPU, `da-tools lint` needs `--config-dir` to check them against this section.
+- Before giving a namespace to another tenant, change or remove the former tenant's PromQL rules that name that namespace and reload them; rules already loaded do not follow the declaration.
 - Afterwards, confirm with `da-tools byo-check prometheus`: it lists the tenants that have no Pod in a namespace of their own (the v2.9.0 image does not have this check yet) <!-- image-caveat: v2.9.0 -->.
 
 For the reasons and limits, see [ADR-402](../adr/402-tenant-mapping-topologies.en.md).
@@ -351,7 +352,7 @@ Your old alerting rules do not conflict, because the metric names differ. To rep
 | `reserved_series` fails | A job scraping tenants' exporters lacks the `metric_relabel_configs` from step 1 |
 | `step3c_mysql_max_connections` warns | mysqld_exporter does not send `max_connections`, so the connection usage alerts never fire. Enable `--collect.global_variables` |
 | `step6_infra_tenant_label` warns | The job for cAdvisor or the kubelet writes `tenant`; remove that. These series identify the tenant by `namespace` only |
-| `step8_tenant_namespace` warns | The listed tenants have no Pod in the namespace of the same name, so no Kubernetes alert fires for them; see [other mappings](#other-mappings) |
+| `step8_tenant_namespace` warns | The listed tenants have no Pod in a namespace of their own, so no Kubernetes alert fires for them. Their own namespaces are the ones declared in `namespace_tenants:`, or the one of the same name when none is; see [other mappings](#other-mappings) |
 | The Prometheus Pod does not start | One of the three required ConfigMaps is missing or in another namespace |
 | Only one row for threshold-exporter | It is still scraped by Service address; see step 2 |
 | Rule evaluation is slow | The cluster has thousands of Pods that belong to no tenant. cAdvisor can be limited to the tenants' namespaces. For kube-state-metrics keep the namespaces of the tenants **and of the platform components** (such as `monitoring`), plus the series without a `namespace` label (such as `kube_node_*`), or the platform's own alerts stop working |

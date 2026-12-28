@@ -147,7 +147,8 @@ These are the limitations of that `metric_relabel_configs` snippet; the first tw
 
 ### Infrastructure metrics
 
-- **For rules tenants write themselves, the lint has to see the conf.d.** `da-tools lint` and `migrate` read the mapping only with `--config-dir`; without it they go by the name, and refuse the rules on such metrics of a tenant whose namespace is not named like its id.
+- **For rules tenants write themselves, the lint has to see the conf.d.** `da-tools lint` and `migrate` read the mapping only with `--config-dir`; without it they go by the name: `lint` refuses the rules on such metrics of a tenant whose namespace is not named like its id; `migrate` refuses only rules that name another namespace, and rewrites one that names none to read the namespace of the same name, which is the wrong one.
+- **Rules tenants write themselves do not follow the declaration.** Such a rule has the namespace fixed in its selector. After the namespace is given to another tenant, the former tenant's loaded rules can still read it until they are changed and reloaded; `lint` sees the files, not what Prometheus has loaded. So deal with the former tenant's rules first, then change the declaration. Rule packs and `_custom_alerts` read the mapping at every evaluation and are not affected.
 - **The declaration is not per cluster.** One namespace name that belongs to different tenants in two clusters cannot be declared.
 - **Without a declaration, whoever can create a tenant can obtain the alerts of the namespace with that name.** To prevent it, declare that namespace for the tenant it really belongs to.
 - **When two namespaces of one tenant have a pod, PVC or workload of the same name, the alert takes the worse of the two instead of separating them.** These alerts carry the tenant and the object's name, not `namespace`.

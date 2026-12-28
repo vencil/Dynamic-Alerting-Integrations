@@ -754,7 +754,7 @@ def _judge_step8_tenant_namespace(present, err, missing, missing_err):
     return {
         "check": check,
         "status": "pass",
-        "detail": "every declared tenant has a Pod in the namespace of its name, in at least "
+        "detail": "every declared tenant has a Pod in a namespace of its own, in at least "
                   "one cluster (with several clusters, run this check on each edge)",
     }
 

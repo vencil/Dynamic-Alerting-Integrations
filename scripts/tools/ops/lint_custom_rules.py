@@ -631,7 +631,8 @@ def isolation_problems(rules, tenant, label, filepath, shapes_of=None, flow_of=N
     for name, is_record, _, labels in judged:
         for key in guarded:
             value = (labels or {}).get(key)
-            own = [tenant] if key == label else namespaces
+            # `partition_tenant` holds a tenant ID too: only the aliases are namespaces.
+            own = namespaces if key in aliases else [tenant]
             if value is None or value in own or (
                     not is_record and isinstance(value, str) and _copies_own_value(value, key)):
                 continue

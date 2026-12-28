@@ -2047,7 +2047,7 @@ da-tools baseline --tenant <name> [options]
 | `disk_io` | KiB/s | For reference only; no alert uses it |
 
 - The first three never produce a new threshold; they only tell you whether the platform default fits. When p99 already reaches the default, raise the resource limit instead; the output says by what factor.
-- `cpu`, `memory` and `disk_io` look at **the tenant's namespaces**. Before it starts, the tool asks Prometheus for the mapping threshold-exporter sends (`namespace_tenants:`). When it finds none, it assumes the namespace named like the tenant ID and says so. ⚠️ The v2.9.0 image looks only at the namespace of the same name. <!-- image-caveat: v2.9.0 -->
+- `cpu`, `memory` and `disk_io` look at **the tenant's namespaces**. Before it starts, the tool asks Prometheus for the mapping threshold-exporter sends (`namespace_tenants:`). When it finds none, it assumes the namespace named like the tenant ID and says so; when that namespace is declared to be another tenant's, it does not observe these three. ⚠️ The v2.9.0 image looks only at the namespace of the same name. <!-- image-caveat: v2.9.0 -->
 - `cpu` and `memory` need kube-state-metrics; a container without a limit cannot be measured.
 
 **Output**: the summary goes to stdout, and `--output-dir` gets two CSV files: `baseline-<tenant>-timeseries.csv` with every sample, and `baseline-<tenant>-summary.csv` with each metric's statistics and suggestion. Failed samples and values that are not numbers are noted in the `note` column.
