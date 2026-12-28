@@ -1250,15 +1250,9 @@ def generator_version_problem(own: str | None, minimum: str | None) -> str | Non
 # the resolver itself is resolve_policy, below.
 
 POLICY_HELP = {
-    "en": ("Deployment policy YAML (the file generate-routes takes): its "
-           "allowed_domains refuse receivers whose host is outside it, its "
-           "min_generator_version refuses an older generator, its shared_secrets "
-           "name the shared Secrets; any other key is refused (the custom-rule lint "
-           "policy is another file). Without it the allowlist is not applied"),
-    "zh": ("部署端 policy YAML（與 generate-routes 同一份）：host 不在 "
-           "allowed_domains 內的 receiver 被拒收；比 min_generator_version "
-           "舊的產生器拒絕判定；shared_secrets 列共用的 Secret；其他鍵一律拒收"
-           "（custom rule lint 的 policy 是另一份檔）。沒帶時不套用 allowlist"),
+    "en": ("Deployment policy file, the same one for every command. Without it the "
+           "allowlist of receiver domains is not applied"),
+    "zh": ("部署端的 policy 檔，各命令共用同一份。沒給時不套用 receiver 網域的允許清單"),
 }
 
 #: printed (stderr) by test-notification / explain-route run without --policy

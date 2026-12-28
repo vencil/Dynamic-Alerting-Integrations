@@ -60,6 +60,7 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))
 from _lib_constants import DOCS_INSTALL_URL  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402
 from _lib_validation import positive_int_seconds  # noqa: E402
 # #3133: a query not answered raises QueryError, never "no sample"; the
@@ -287,22 +288,29 @@ def main():
     """CLI entry point: Baseline Discovery 工具。."""
     try_utf8_stdout()
     parser = ToolArgumentParser(
-        description="Baseline Discovery — 負載觀測 + 閾值建議工具",
+        description=i18n_text("觀測一個租戶的 MariaDB 與容器負載，印出統計摘要與閾值建議",
+                              "Watch one tenant's MariaDB and container load, then print a "
+                              "statistics summary and threshold suggestions"),
     )
-    parser.add_argument("--tenant", required=True, help="Tenant namespace (e.g. db-a)")
-    add_prometheus_arg(parser,
-                       help_text="Prometheus URL (預設: $PROMETHEUS_URL，否則 http://localhost:9090)")
-    parser.add_argument("--duration", type=positive_int_seconds, default=600,
-                        help="觀測持續時間（正整數秒，預設: 600 = 10 分鐘）")
-    parser.add_argument("--interval", type=positive_int_seconds, default=15,
-                        help="採樣間隔（正整數秒，預設: 15）")
-    parser.add_argument("--metrics", default=None,
-                        help="觀測指標（逗號分隔，預設: 全部）")
+    parser.add_argument("--tenant", required=True, metavar="NAME",
+                        help=i18n_text("租戶 ID", "Tenant ID"))
+    add_prometheus_arg(parser)
+    parser.add_argument("--duration", type=positive_int_seconds, default=600, metavar="SECONDS",
+                        help=i18n_text("觀測多久，正整數秒；不得小於 --interval",
+                                       "How long to watch, in whole seconds; not below --interval"))
+    parser.add_argument("--interval", type=positive_int_seconds, default=15, metavar="SECONDS",
+                        help=i18n_text("每隔幾秒採樣一次，正整數", "Seconds between samples, a whole number"))
+    parser.add_argument("--metrics", default=None, metavar="LIST",
+                        help=i18n_text("只觀測這些指標，逗號分隔（預設：全部）",
+                                       "Watch only these metrics, comma-separated (default: all)"))
     parser.add_argument("-o", "--output-dir", default="baseline_output",
                         type=output_dir_type(),  # #3982: `-` names no directory
-                        help="輸出目錄（預設: baseline_output）")
+                        metavar="DIR",
+                        help=i18n_text("CSV 寫到哪個目錄，不存在會建立",
+                                       "Directory the CSV files go to, created if missing"))
     parser.add_argument("--dry-run", action="store_true",
-                        help="僅顯示要觀測的指標，不實際採樣")
+                        help=i18n_text("只列出要觀測的指標與查詢，不採樣",
+                                       "Only list the metrics and their queries, without sampling"))
 
     args = parser.parse_args()
     # 各自合法、組合起來卻一次都採不到：0 次採樣仍產出空 CSV 與 rc 0（#3001）。
