@@ -34,7 +34,9 @@ docker run -p 8080:80 \
   ghcr.io/vencil/da-portal:v0.0.0-dev
 ```
 
-⚠️ v2.9.0 有兩點不同：映像啟動時會找 tenant-api，所以上面多了 `--add-host`；chart 沒有發布，請 clone 本 repo 改用 `./helm/da-portal`，並把 `image.tag` 設成 `v2.9.0`。 <!-- image-caveat: v2.9.0 -->
+版號請填 [Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases) 上的；原始碼裡 `-dev` 結尾的是佔位值，映像庫沒有。
+
+⚠️ v2.9.0 有兩點不同：映像啟動時會找 tenant-api，所以上面多了 `--add-host`；chart 沒有發布，請 clone 本 repo 改用 `./helm/da-portal`，並[自己 build](#自己-build) 映像，推到叢集拉得到的映像庫，再用 `image.repository`、`image.tag` 指過去。repo 裡的 chart 不能配 v2.9.0 映像，nginx 會啟動失敗。 <!-- image-caveat: v2.9.0 -->
 
 這個映像不登入，也不轉送任何請求。單獨執行時，Tenant Manager 等需要 API 的工具會顯示示範資料或離線提示。
 
@@ -71,7 +73,7 @@ make portal-image     # 從 repo 根目錄執行；工具在映像 build 時一�
 ```
 
 - 工具清單的唯一來源是 [`tool-registry.yaml`](../../docs/assets/tool-registry.yaml)，原始碼在 `tools/portal/src/`。
-- 安全標頭只寫在 [`security-headers.conf`](security-headers.conf)。兩個 chart 帶的是產生出來的副本，改完照檔頭的指令重新產生。
+- 安全標頭只寫在 [`security-headers.conf`](security-headers.conf)。映像與兩個 chart 的 nginx 設定都 `include` 它，沒有副本。
 - 發版：與其他元件一起、共用一個版號，見 [GitHub Release 操作手冊](../../docs/internal/github-release-playbook.md)。
 
 ## 排障

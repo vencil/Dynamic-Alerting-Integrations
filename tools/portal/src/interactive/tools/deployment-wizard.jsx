@@ -13,6 +13,7 @@ import { WizardShell } from './_common/components/WizardShell.jsx';
 import { DEPLOY_STEPS as STEPS, DEPLOY_TIERS as TIERS, DEPLOY_ENVIRONMENTS as ENVIRONMENTS, DEPLOY_TENANT_SIZES as TENANT_SIZES, DEPLOY_OAUTH2_PROVIDERS as OAUTH2_PROVIDERS } from './deployment-wizard/fixtures/wizard-defaults.js';
 import { deployGenerateHelmReleases as generateHelmReleases } from './deployment-wizard/utils/generators.js';
 import { SELECTABLE_PACKS as RULE_PACKS } from './_common/data/pack-catalog.js';
+import { DevVersionNote } from './_common/components/DevVersionNote.jsx';
 import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
 import { REPO_BASE } from './_common/data/repo-links.js';
 
@@ -338,6 +339,8 @@ export default function DeploymentWizard() {
                 {t('重新設定', 'Start Over')}
               </button>
             </div>
+
+            <DevVersionNote text={output.releases.map(rel => `${rel.install}\n${rel.yaml}`).join('\n')} />
 
             {/* ── One block per chart: each goes to its own `helm -f` ── */}
             {output.releases.map(rel => (

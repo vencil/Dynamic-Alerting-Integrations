@@ -7,6 +7,7 @@ any two parallel PRs conflict. These tests pin:
 * the fragment contract (`generate_changelog.lint_fragment`): front matter
   keys and values, exactly one entry, the per-entry cap;
 * assembly order (`assemble_fragments`): section, then topic, then created;
+* `breaking:` — optional, but a fragment that talks of it has to set it;
 * the freeze (`lint_unreleased_frozen`): [Unreleased] may shrink or be
   corrected, never gain an entry;
 * the CLI and the live tree: every fragment checked in is clean.
@@ -21,7 +22,6 @@ import pytest
 
 import generate_changelog as gc
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION
-import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOL = REPO_ROOT / "scripts" / "tools" / "dx" / "generate_changelog.py"
@@ -93,6 +93,23 @@ def test_the_entry_cap_uses_the_changelog_ruler(tmp_path):
     assert gc.lint_fragment(over, cap=0) == []
 
 
+@pytest.mark.parametrize("value, body, section, needle", [
+    ("breaking: true\n", "- **h**: x\n", "Changed", None),
+    ("breaking: false\n", "- **h**: 不是 breaking\n", "Changed", None),
+    ("", "- **h**: x\n", "Changed", None),
+    ("breaking: true\n", "- ⚠️ **h**: x\n", "Changed", None),
+    ("breaking: 'yes'\n", "- **h**: x\n", "Changed", "must be true or false"),
+    ("", "- **⚠️ Breaking：h**: x\n", "Changed", "without saying so"),
+    ("", "- **h**: 舊設定不相容\n", "Changed", "without saying so"),
+    ("", "- **h**: x\n", "Removed", "without saying so"),
+    ("breaking: true\n", "- plain text\n", "Changed", "must start with"),
+])
+def test_breaking_is_answered_in_the_front_matter(tmp_path, value, body, section, needle):
+    problems = gc.lint_fragment(_write(tmp_path, "a.md", _fragment(
+        section=section, body=body, extra_meta=value)))
+    assert problems == [] if needle is None else any(needle in p for p in problems), problems
+
+
 # ── assemble_fragments ───────────────────────────────────────────────
 
 def test_assembly_orders_by_section_then_topic_then_created(tmp_path):
@@ -119,6 +136,15 @@ def test_assembly_orders_by_section_then_topic_then_created(tmp_path):
     assert len(notes) == 1 and "#2102 has 3 fragments" in notes[0]
 
 
+def test_breaking_entries_come_first_and_only_once(tmp_path):
+    paths = [_write(tmp_path, "a.md", _fragment(body="- **plain**: p\n")),
+             _write(tmp_path, "b.md", _fragment(section="Fixed", body="- **hard**: h\n",
+                                                extra_meta="breaking: true\n"))]
+    markdown, problems, _ = gc.assemble_fragments(paths)
+    assert problems == [] and markdown.count("**hard**") == 1 and "### Fixed" not in markdown
+    assert markdown.index("### 不相容的變更") < markdown.index("**hard**") < markdown.index("### Added")
+
+
 def test_assembly_keeps_mixed_offsets_in_real_time_order(tmp_path):
     """09:00+08:00 is 01:00Z, which is earlier than 02:00Z."""
     paths = [
@@ -139,59 +165,6 @@ def test_a_broken_fragment_is_left_out_and_named(tmp_path):
 
 def test_nothing_to_assemble_is_empty(tmp_path):
     assert gc.assemble_fragments([]) == ("", [], [])
-
-
-# ── check_fragments_consumed (make pre-tag) ──────────────────────────
-
-def _repo(tmp_path: Path, files: dict) -> Path:
-    """A git checkout whose HEAD commits ``files`` under changelog.d/."""
-    d = tmp_path / gc.FRAGMENT_DIR
-    d.mkdir()
-    for name, text in files.items():
-        _write(d, name, text)
-    for args in (["init", "-q"], ["add", "-A"],
-                 ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "x"]):
-        subprocess.run(["git", "-C", str(tmp_path), *args], check=True,
-                       capture_output=True, timeout=60)
-    return tmp_path
-
-
-def test_a_leftover_fragment_blocks_the_tag_and_is_named(tmp_path, capsys):
-    repo = _repo(tmp_path, {gc.FRAGMENT_README: "# docs\n", "2102-left-behind.md": _fragment()})
-    assert gc.check_fragments_consumed(repo) == EXIT_VIOLATION
-    assert "2102-left-behind.md" in capsys.readouterr().out
-
-
-def test_only_the_readme_left_lets_the_tag_through(tmp_path):
-    repo = _repo(tmp_path, {gc.FRAGMENT_README: "# docs\n"})
-    assert gc.check_fragments_consumed(repo) == EXIT_OK
-
-
-def test_a_deletion_that_was_never_committed_still_blocks(tmp_path, capsys):
-    """The tag records HEAD, not the worktree (CodeRabbit on #2113)."""
-    repo = _repo(tmp_path, {gc.FRAGMENT_README: "# docs\n", "2102-left-behind.md": _fragment()})
-    (repo / gc.FRAGMENT_DIR / "2102-left-behind.md").unlink()
-    assert gc.check_fragments_consumed(repo) == EXIT_VIOLATION
-    assert "(HEAD)" in capsys.readouterr().out
-
-
-def test_an_uncommitted_fragment_also_blocks(tmp_path):
-    repo = _repo(tmp_path, {gc.FRAGMENT_README: "# docs\n"})
-    _write(repo / gc.FRAGMENT_DIR, "new.md", _fragment())
-    assert gc.check_fragments_consumed(repo) == EXIT_VIOLATION
-
-
-def test_no_git_tree_is_a_refusal_not_a_pass(tmp_path):
-    (tmp_path / gc.FRAGMENT_DIR).mkdir()
-    assert gc.check_fragments_consumed(tmp_path) == EXIT_CALLER_ERROR
-
-
-def test_pre_tag_runs_the_consumed_check():
-    """The check only matters if the tag gate runs it."""
-    makefile = _lib_makefile.text(REPO_ROOT)
-    pre_tag = next(ln for ln in makefile.splitlines() if ln.startswith("pre-tag:"))
-    assert "changelog-fragments-consumed" in pre_tag.split("##")[0].split()
-    assert "--check-consumed" in makefile
 
 
 # ── lint_unreleased_frozen ───────────────────────────────────────────
@@ -253,12 +226,6 @@ def test_cli_assemble_prints_markdown_and_fails_on_a_broken_fragment(tmp_path):
     bad = _write(tmp_path, "bad.md", _fragment(section="Nope"))
     proc = _run("--assemble", "--fragments", str(good), str(bad))
     assert proc.returncode == EXIT_VIOLATION and "bad.md" in proc.stderr
-
-
-def test_cli_check_consumed_matches_the_live_tree():
-    proc = _run("--check-consumed")
-    expected = EXIT_VIOLATION if gc.fragment_paths(REPO_ROOT) else EXIT_OK
-    assert proc.returncode == expected, proc.stdout + proc.stderr
 
 
 # ── Live tree ────────────────────────────────────────────────────────

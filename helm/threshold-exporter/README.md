@@ -6,7 +6,7 @@
 
 - **安裝指令與版本**：[元件 README「部署」](../../components/threshold-exporter/README.md#部署)
 - **全部參數**：[VALUES.md](VALUES.md)
-- **從舊版 chart 升級**（`thresholdConfig.tenants`、`defaults`、`existingConfigMap`）：[搬到切片](../../docs/integration/gitops-deployment.md#從舊版-chart-搬到切片)
+- **從舊版 chart 升級**（`thresholdConfig.tenants`、`defaults`、`existingConfigMap`）：[搬到切片](../../docs/integration/gitops-deployment.md#從舊版-chart-搬到切片)。存下的舊 values 除了 `thresholdConfig` 的舊鍵，還要刪掉兩處：`rules.operator` 底下的 `ruleLabels`、`receiverTemplate`、`secretRef`（留著會被拒絕），以及釘在舊版的 `image.tag`（留著新的 Pod 起不來）
 
 ## 安裝前要知道
 

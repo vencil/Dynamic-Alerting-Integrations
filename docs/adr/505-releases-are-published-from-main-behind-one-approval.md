@@ -48,7 +48,7 @@ updated_at: 2026-12-27
 
 | 階段 | 做什麼 | 會寫出什麼 |
 |---|---|---|
-| `plan` | 確認在 main 上、必要檢查全綠、核准設定沒被拿掉、文件沒有過期的「映像還沒有這個行為」註記；算出版號 | 無 |
+| `plan` | 確認在 main 上、必要檢查全綠、核准設定沒被拿掉、文件沒有過期的「映像還沒有這個行為」註記；算出版號、組出發布說明 | 無 |
 | `build` | 蓋上版號、建置 5 個映像、對每個平台掃漏洞 | 候選 tag |
 | `charts` | 把通過掃描的 digest 寫進三個 chart 並打包；確認預設安裝用到的映像都匿名拉得到 | 無 |
 | `assets` | 命令列工具、軟體物料清單、離線用的映像檔 | 無 |
@@ -64,6 +64,10 @@ updated_at: 2026-12-27
 映像要進到 `publish`，唯一的途徑是掃描步驟在每個平台都通過後寫下的 digest；建置步驟自己說的 digest 不會被採用。
 
 發布的 chart 把這些 digest 記在 `Chart.yaml` 的 annotations。使用者沒有自己指定 digest、映像位置是官方的、tag 也是該版的預設值時，Pod 就用 digest 拉映像，之後有人改動 tag 也影響不到。換了 tag 或改用自己的鏡像站時不套用，因為那裡的 digest 可能不同。
+
+### 發布說明
+
+說明由每次變更各寫一個的片段檔（`changelog.d/`）組成，沒有人在發版時另外寫一份。這一版的變更，就是上一版的 commit 裡沒有的那些片段，所以發布後不必搬動或刪除任何檔案。升級時使用者要動手的變更由作者標 `breaking: true`，排在說明最前面，核准的人在核准前看到的就是這一段；全部變更放在附檔 `CHANGES.md`，與其他檔案一起簽章。
 
 ### 驗證
 
@@ -97,6 +101,7 @@ annotations:
 - **核准擋的是誤發，不是惡意的寫入者。** GitHub 的套件權限不分 tag，能推分支的人可以寫一個 workflow 直接覆寫 registry 上的 tag。那樣的內容沒有 main 上 `release.yaml` 的簽章，chart 記的 digest 也不會指到它；但只用 tag、又不驗章的人擋不到。
 - **核准與「發布後不可改」是 repo 設定，不在程式碼裡。** `plan` 每次會檢查核准設定，少了就停；GitHub Release 沒有設成不可改時只警告。
 - **沒改的元件也要一起通過。** 任何一個映像有可修的高風險漏洞，整版都不能發。
+- **「不相容」靠作者判斷。** 片段提到不相容或移除了東西，卻沒有明寫 `breaking`，檢查會擋；完全沒提的擋不到。
 - **號碼會有空缺。** 寫到一半作廢的號碼直接跳過。
 - **第一次發布某個映像時會停在 `charts`。** GitHub 把新套件預設為私有，要先手動改成公開。
 - **等核准期間 main 改到 workflow 檔，就要重新啟動。** GitHub 不讓流程的權杖替這種 commit 建 Release；`publish` 在寫出任何東西之前先檢查，不會停在一半。
@@ -110,12 +115,13 @@ annotations:
 | 合併「發版 PR」時自動發布 | 建置、掃描與安裝都在合併之後才開始，核准的時候還看不到結果 |
 | 每次合併都自動發布 | 使用者分不出哪一版值得升級，資安公告也需要人決定公開的時間 |
 | 每種東西一條流程、各自發布 | 見背景：失敗時外面會留下一組配不起來的版本 |
+| 發版時由人把變更濃縮成說明 | 每次都要重寫，寫漏了沒有東西會發現 |
 | 長期簽章金鑰 | 要保管、輪替、處理外洩；短期身分沒有東西可以外洩 |
 | 只在發布說明列 digest，chart 仍用 tag | 照預設值安裝的人得不到保護 |
 
 ## 相關
 
-- 流程：`.github/workflows/release.yaml`；發布程式 `scripts/tools/dx/release_publish.py`，檢查與版號 `scripts/tools/dx/release_plan.py`
+- 流程：`.github/workflows/release.yaml`；發布程式 `scripts/tools/dx/release_publish.py`，檢查與版號 `scripts/tools/dx/release_plan.py`，說明 `scripts/tools/dx/release_notes.py`
 - 測試：`tests/ops/test_release_workflow.py`（誰能發布、關卡有沒有被繞過）、`tests/dx/test_release_publish.py`（中斷後重跑）、`tests/helm/test_release_digest_pin.py`（上表）
 - [ADR-504](504-releases-share-one-date-version-that-is-stamped-at-build-time.md)：版號與一起發布的範圍
 - [ADR-400](400-oci-registry-over-chartmuseum.md)：映像與 chart 發布到哪裡

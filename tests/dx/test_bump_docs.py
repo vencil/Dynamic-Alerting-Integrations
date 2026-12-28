@@ -1885,38 +1885,15 @@ class TestTenantApiDockerfilePin:
 
 
 
-class TestPortalQuickstartPin:
-    """QUICKSTART 的 portal image pin（#1407 第三輪 F1）。
+class TestTenantApiRuntimePins:
+    """repo 內另外三處 tenant-api image pin（k8s deployment /
+    docs/assets/platform-data.json / portal images.js）不由版號線的規則驅動。
 
-    components/da-portal/QUICKSTART.md 的 `docker run … da-portal:v2.8.0` 曾經沒有
-    任何規則涵蓋而陳舊——那是 2 分鐘上手路徑真的會被複製貼上的那行。
-
-    ⛔ 反面同樣重要：repo 內另外三處 tenant-api image pin（k8s deployment /
-    docs/assets/platform-data.json / portal images.js）**不由本線的規則驅動**。
     platform-data.json 由 generate_platform_data.py 從 chart 的 appVersion
     產生（#3228 起 == `version:`），加規則會跟產生器打架；images.js 是它的
     離線鏡像，由 images-fallback-drift.test.ts 逐 key 對齊；k8s deployment
     釘的是它手寫 args 所對應的 binary。
     """
-
-    def _rule(self, builder, desc):
-        rules = [r for r in builder() if r.get("desc") == desc]
-        assert len(rules) == 1, f"預期剛好一條 {desc!r} 規則：{rules}"
-        return rules[0]
-
-    def _portal_quickstart(self):
-        return self._rule(bump_docs._build_portal_rules,
-                          "da-portal image tag in QUICKSTART")
-
-    def test_the_rule_requires_a_match(self):
-        """句型再被改寫時要大聲死掉，不可以靜靜退回「沒人涵蓋」的狀態。"""
-        assert self._portal_quickstart().get("require_match") is True
-
-    def test_portal_quickstart_is_live_and_current(self):
-        version = bump_docs.read_current_versions()["portal"]
-        changes = bump_docs.apply_rules([self._portal_quickstart()], version,
-                                        check_only=True)
-        assert [c[0] for c in changes] == ["OK"], changes
 
     def test_image_runtime_pins_have_no_rule(self):
         """沒有任何 tenant-api 線規則會去動那兩處 image pin。

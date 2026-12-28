@@ -86,8 +86,22 @@ jobs:
             echo "核准 publish 之前："
             echo
             echo "- [還沒公開的資安公告](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/security/advisories?state=draft)：這一版修好的，發布後要填上修正版號並公開。CI 的權杖讀不到草稿，只能由人看。"
-            echo "- [這一版的變更](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/tree/${GITHUB_SHA}/changelog.d)"
+            echo "- 下面的不相容變更，就是發布說明會寫的；全部變更在本次執行的 notes 附件（CHANGES.md）。"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # The breaking changes also land on the run's summary page.
+      - name: Write the release notes
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: python3 -X utf8 scripts/tools/dx/release_notes.py --version "$VERSION" --out .build/notes
+
+      - name: Upload the notes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: .build/notes/*.md
+          if-no-files-found: error
+          retention-days: 35
 
   build:
     name: Build ${{ matrix.image }}
@@ -479,6 +493,12 @@ jobs:
         with:
           name: assets
           path: .build/release/assets
+
+      - name: Fetch the notes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notes
+          path: .build/release/notes
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0

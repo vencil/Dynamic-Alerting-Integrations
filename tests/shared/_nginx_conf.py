@@ -3,11 +3,11 @@
 Tests that ask "what does the shipped portal send for this URL" read the
 configs here, not by grepping the repo:
 
-* ``shipped_configs()`` — the image's nginx.conf as COPYed, with the files
-  it includes (``IMAGE_INCLUDES``) written in their place, and the Helm
+* ``shipped_configs()`` — the image's nginx.conf as COPYed and the Helm
   charts as ``helm template`` renders them (da-portal with its defaults and
   with ``customData.enabled``; tenant-api with the render baseline), so a
-  rule a template condition drops is not counted;
+  rule a template condition drops is not counted; in each, the image's own
+  files it includes (``IMAGE_INCLUDES``) are written in their place;
 * ``parse()`` — nginx's own tokenizer rules (``ngx_conf_read_token``):
   quoted strings, ``#`` comments, ``{`` ending an unquoted token (so an
   unquoted ``{8}`` in a regex is the config error nginx reports, not a
@@ -59,7 +59,8 @@ from _render_baseline import baseline_args  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 IMAGE_CONF = REPO / "components" / "da-portal" / "nginx.conf"
-# What the image's nginx.conf includes: the path the Dockerfile COPYs each
+# The image's own files a config may include (the charts mount nothing over
+# them): the path the Dockerfile COPYs each
 # file to → the file (test_portal_image_nginx_conf.py pins the COPY).
 IMAGE_INCLUDES = {
     "/etc/nginx/da-portal/security-headers.conf": "components/da-portal/security-headers.conf",
@@ -324,10 +325,11 @@ def expand_image_includes(text: str) -> str:
 
 
 def shipped_config(config_id: str) -> str:
-    """The one portal nginx config *config_id* ships."""
+    """The one portal nginx config *config_id* ships, the image's own files
+    it includes expanded."""
     if config_id == SHIPPED_IDS[0]:
         return expand_image_includes(IMAGE_CONF.read_text(encoding="utf-8"))
     _, chart, extra = next(r for r in RENDERS if r[0] == config_id)
     texts = render(chart, extra)
     assert len(texts) == 1, f"{config_id}: {len(texts)} nginx configs in the rendered ConfigMaps"
-    return texts[0]
+    return expand_image_includes(texts[0])

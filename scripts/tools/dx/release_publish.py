@@ -344,6 +344,8 @@ def scan_candidate(image: str, digest: str, timeout: float) -> None:
 CHECKSUMS = "SHA256SUMS"
 BUNDLE = CHECKSUMS + ".sigstore.json"
 MANIFEST = "release.json"
+#: Written by release_notes.py, next to its notes.md.
+CHANGES = "CHANGES.md"
 _OIDC_ISSUER = "https://token.actions.githubusercontent.com"
 RELEASE_REF = "refs/heads/main"
 IDENTITY = f"https://github.com/{GITHUB_REPO}/.github/workflows/release.yaml@{RELEASE_REF}"
@@ -574,10 +576,10 @@ def release_document(version: str, revision: str, digests: Dict[str, str],
     }) + "\n"
 
 
-def release_notes(version: str, revision: str, digests: Dict[str, str]) -> str:
+def release_text(version: str, what_changed: str, digests: Dict[str, str]) -> str:
     rows = "".join(f"| `{REGISTRY}/{n}:v{version}` | `{digests[n]}` |\n" for n in IMAGES)
     return (
-        f"變更清單：[changelog.d](https://github.com/{GITHUB_REPO}/tree/{revision}/changelog.d)\n\n"
+        what_changed.rstrip("\n") + "\n\n"
         "## 映像\n\n| 映像 | digest |\n|---|---|\n" + rows +
         "\n## Helm chart\n\n```bash\n" +
         "".join(f"helm show chart oci://{CHART_REGISTRY}/{n} --version {version}\n" for n in CHARTS) +
@@ -633,11 +635,14 @@ def publish(version: str, revision: str, directory: Path, timeout: float) -> str
     charts = {f"charts/{n}": directory / "charts" / f"{n}-{version}.tgz" for n in CHARTS}
     assets = sorted(p for p in (directory / "assets").glob("*") if p.is_file())
     missing = [str(p) for p in charts.values() if not p.is_file()]
+    what_changed = directory / "notes" / "notes.md"
+    missing += [str(p) for p in (what_changed, directory / "notes" / CHANGES) if not p.is_file()]
     if missing or not assets:
         raise Violation(f"the set is not complete: missing {missing or 'every asset'}")
-    clash = {p.name for p in assets} & {MANIFEST, CHECKSUMS, BUNDLE}
+    clash = {p.name for p in assets} & {MANIFEST, CHECKSUMS, BUNDLE, CHANGES}
     if clash:
         raise CallerError(f"assets this writes itself: {sorted(clash)}")
+    assets.append(directory / "notes" / CHANGES)
     present = check_names(version, digests, charts, timeout)
     check_workflows_unchanged(revision)
     with tempfile.TemporaryDirectory(prefix="release-") as tmp:
@@ -654,7 +659,8 @@ def publish(version: str, revision: str, directory: Path, timeout: float) -> str
         manifest, sums, bundle, notes = (work / n for n in (MANIFEST, CHECKSUMS, BUNDLE, "notes.md"))
         manifest.write_text(release_document(version, revision, digests, chart_digests),
                             encoding="utf-8", newline="\n")
-        notes.write_text(release_notes(version, revision, digests), encoding="utf-8", newline="\n")
+        notes.write_text(release_text(version, what_changed.read_text(encoding="utf-8"), digests),
+                         encoding="utf-8", newline="\n")
         write_checksums([*assets, manifest], sums)
         sign_file(sums, bundle)
 

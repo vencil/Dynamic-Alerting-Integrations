@@ -6,7 +6,7 @@ Deploys threshold-exporter, which turns each tenant's thresholds in conf.d into 
 
 - **Install command and version**: [component README, "部署"](../../components/threshold-exporter/README.md#部署) (Chinese; the commands stand on their own)
 - **Every value**: [VALUES.md](VALUES.md)
-- **Upgrading from an older chart** (`thresholdConfig.tenants`, `defaults`, `existingConfigMap`): [moving to shards](../../docs/integration/gitops-deployment.en.md#moving-from-an-older-chart-to-shards)
+- **Upgrading from an older chart** (`thresholdConfig.tenants`, `defaults`, `existingConfigMap`): [moving to shards](../../docs/integration/gitops-deployment.en.md#moving-from-an-older-chart-to-shards). Besides the old `thresholdConfig` keys, delete two more things from the values you saved: `ruleLabels`, `receiverTemplate` and `secretRef` under `rules.operator` (the chart refuses them), and an `image.tag` pinned to the old version (the new pods would not start)
 
 ## Before you install
 

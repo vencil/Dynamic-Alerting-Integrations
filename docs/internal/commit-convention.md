@@ -38,7 +38,7 @@ Co-Authored-By: Name <email>
 | 選 type 與 scope | [標題](#標題) |
 | 寫 trailer、關 issue | [Trailer](#trailer) |
 | 記錄這次變更 | [Changelog fragments](#changelog-fragments-changelogd) |
-| 發版時整理 CHANGELOG | [手改 `CHANGELOG.md`](#editing-changelogmd-by-hand) |
+| 更正舊版的 CHANGELOG 條目 | [手改 `CHANGELOG.md`](#editing-changelogmd-by-hand) |
 | 合併 PR | [合併](#合併) |
 
 ## 標題
@@ -95,14 +95,14 @@ PR 內文可以寫 `Fixes #N`；commit 的 trailer 段落裡一定要有冒號�
 python3 scripts/tools/dx/generate_changelog.py --fragments
 ```
 
-⛔ **修改還沒發布的變更時，改它原本的片段，不要再加一份。** 發布說明寫的是「跟上一版比，淨變更是什麼」。修改已發布的東西才寫新片段。
+⛔ **修改還沒發布的變更時，改它原本的片段，不要再加一份。** 發布說明寫的是「跟上一版比，淨變更是什麼」。使用者升級要動手的，寫 `breaking: true`。修改已發布的東西才寫新片段。
 
 ### Editing `CHANGELOG.md` by hand
 
-只有兩種情況會手改：發版收尾，以及更正既有條目。
+它只收到 v2.9.1 為止；之後每一版的變更在 GitHub Release，由片段組成。只有更正既有條目才會手改。
 
 - rebase 之後看一次 `git diff origin/main -- CHANGELOG.md`，應該只有你要改的那幾行。多出來的 `-` 是條目被吃掉，多出來的 `+` 是重複。
-- 在段落交界處編輯，容易把下一個 `### 標題` 吃掉，後面的條目就歸錯類，而且沒有檢查會紅。收尾時列出最新一版的標題核對：
+- 在段落交界處編輯，容易把下一個 `### 標題` 吃掉，後面的條目就歸錯類，而且沒有檢查會紅。改完列出最新一版的標題核對：
 
   ```bash
   awk '/^## \[/{n++} n==2 && /^### /' CHANGELOG.md

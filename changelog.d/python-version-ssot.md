@@ -2,6 +2,7 @@
 section: Changed
 topic: ci
 issues: []
+breaking: false
 created: 2026-11-04T12:29:19+00:00
 ---
 - **⚠️ BREAKING：Python 版本收成單一來源 `.python-version`，並升到 Python 3.14（3.14.10），映像跟著 CI 的依賴版本**：

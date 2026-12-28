@@ -48,7 +48,9 @@ cannot turn every unrelated pull request red:
 ``--pre-tag`` (``make pre-tag``) adds an advisory: the newest heading, still
 untagged, should carry the UTC date of HEAD — the commit about to be tagged.
 
-Pre-release tags (``v2.0.0-preview.2``) are not releases and are ignored.
+Date versions (``v2027.1.0``, ADR-504) have no heading: their changes are in the
+GitHub Release, put together from changelog.d/ (release_notes.py). Pre-release
+tags (``v2.0.0-preview.2``) are not releases and are ignored.
 The line tags (``exporter/v*``, ``tools/v*`` …) are not platform releases.
 
 Fail-closed: a checkout with no final ``v*`` tag (a shallow clone), one where
@@ -96,6 +98,8 @@ DATE_RE = re.compile(r"\((\d{4}-\d{2}-\d{2})\)\s*$")
 FINAL_TAG_RE = re.compile(rf"^v{_NUM}\.{_NUM}\.{_NUM}$")
 
 Version = tuple[int, int, int]
+#: A tag whose first number is a year is a date version (ADR-504).
+FIRST_YEAR = 2000
 
 def in_exemption_scope(rel: str) -> bool:
     """Whether this lint reads *rel* (lint-exemptions.toml's scope question)."""
@@ -144,11 +148,12 @@ def malformed_headings(text: str) -> list[str]:
 
 
 def final_tags(names: list[str]) -> set[Version]:
-    """The final platform tags among *names* (pre-releases and line tags dropped)."""
+    """The final platform tags among *names* (pre-releases, line tags and
+    date versions dropped)."""
     out = set()
     for name in names:
         m = FINAL_TAG_RE.match(name.strip())
-        if m:
+        if m and int(m[1]) < FIRST_YEAR:
             out.add((int(m[1]), int(m[2]), int(m[3])))
     return out
 
