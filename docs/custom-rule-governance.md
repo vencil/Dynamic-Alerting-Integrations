@@ -74,7 +74,15 @@ da-tools lint rule-packs/custom/ --ci
 
 ### 3. 載入
 
-`lint` 只檢查，不部署。通過之後，由平台團隊用[載入 Rule Pack 的方式](integration/byo-prometheus-integration.md)載入 Prometheus。
+`lint` 只檢查，不部署。通過之後，由平台團隊把檔案做成 ConfigMap：
+
+```bash
+kubectl create configmap prometheus-rules-custom-shop-a -n monitoring \
+  --from-file=special-tablespace.yml=rule-packs/custom/shop-a/special-tablespace.yaml \
+  --dry-run=client -o yaml | kubectl apply -f -
+```
+
+第一次還要把 `prometheus-rules-custom-shop-a` 加進 Prometheus 掛載的 `projected.sources`，再重新載入，做法和[載入 Rule Pack](integration/byo-prometheus-integration.md) 相同。ConfigMap 裡的檔名要用 `.yml` 結尾，那一頁的 `rule_files` 只讀這種檔。
 
 ### 檢查的政策
 
@@ -113,7 +121,15 @@ da-tools lint rule-packs/custom/ --ci
 
 ## 確認載入的規則和 Git 一致
 
-規則可能在部署後才走樣，例如重新載入失敗，或有人直接改了 ConfigMap。用 [`da-tools runtime-audit`](cli-reference.md#runtime-audit) 比對 Git 與 Prometheus 實際載入的規則。它只回報，不會自動修正：Git 是唯一的來源，要改就改 Git 再部署。
+規則可能在部署後才走樣，例如重新載入失敗，或有人直接改了 ConfigMap。Git 是唯一的來源，發現不一致就改 Git 再部署。
+
+**Rule Pack**：用 [`da-tools runtime-audit`](cli-reference.md#runtime-audit) 比對。它只看指定目錄下的 `rule-pack-*.yaml`，比對規則有沒有載入、執行是否正常，不比對運算式。它只回報，不會自動修正。
+
+**自己寫的規則**：直接向 Prometheus 查，再和 Git 裡的 `expr` 比對。沒有輸出就是沒有載入。
+
+```bash
+curl -s http://localhost:9090/api/v1/rules | jq '.data.groups[].rules[] | select(.name == "ShopASpecialTablespaceFull") | {query, health}'
+```
 
 ## 相關
 

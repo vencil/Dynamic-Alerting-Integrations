@@ -57,14 +57,14 @@ Git 查不到有人直接改叢集裡的 ConfigMap。要偵測這種修改，請
 `_rbac.yaml` 改錯，可能讓所有人（包括管理員）都不能用 tenant-api。用 Helm 部署時，照這個順序救回來：
 
 1. 在你的 values 檔把管理員群組加回 `rbac._rbacYaml`。
-2. 把同樣的內容存成 `_rbac.yaml` 檢查，結束碼 0 才部署。`<tenant-api-image>` 是你正在用的映像：
+2. 把同樣的內容存成 `_rbac.yaml`，在執行中的 tenant-api 裡檢查，結束碼 0 才部署。pod 起不來時略過檢查，直接部署：
 
    ```bash
-   docker run --rm -i <tenant-api-image> config check --kind rbac - < _rbac.yaml
+   kubectl -n <namespace> exec -i deploy/tenant-api -c tenant-api -- tenant-api config check --kind rbac - < _rbac.yaml
    helm upgrade <release> <chart> -n <namespace> -f values.yaml
    ```
 
-3. 等一到兩分鐘。Kubernetes 要先更新掛載的檔案，tenant-api 再重新讀取（預設每 30 秒一次），不必重啟。
+3. 等一到兩分鐘。Kubernetes 要先更新掛載的檔案，tenant-api 再重新讀取（預設每 30 秒一次），不必重啟。最後請管理員實際登入確認：檢查只保證檔案讀得了，不保證群組名稱寫對。
 
 來不及走部署流程時，可以用 `kubectl edit configmap rbac-config -n <namespace>` 直接改。事後要把同樣的修改寫回 values，否則下次部署會被蓋掉。
 
@@ -84,7 +84,7 @@ tenant-api 讀到壞掉的設定時，會繼續用上一份正確的，並發出
 |---|---|---|
 | `TenantApiConfigReloadStale` | 最近一次重新載入失敗，剛改的設定沒有生效 | 在 tenant-api 的 log 找 `config reload failed`。`parse` 錯誤是內容寫錯，修正它；`read` 錯誤是讀取失敗，重新部署或重啟 pod |
 | `TenantApiConfigReloadFailing` | 同上，而且一直失敗 | 同上。修好後最多約 15 分鐘才會停止告警 |
-| `TenantApiPolicyUnavailable` | 負責檢查寫入的容器或它的 policy 檔不能用，**所有寫入都回 503**，讀取正常 | 看 503 回應的 `reason`，再修正 policy 的 ConfigMap 或那個容器 |
+| `TenantApiPolicyUnavailable` | 負責檢查寫入的容器或它的 policy 檔不能用，**修改 conf.d 的寫入都回 503**，讀取正常 | 看 503 回應的 `reason`，再修正 policy 的 ConfigMap 或那個容器 |
 
 告警的 `component` 標籤說明是哪一種設定。`RBAC` 是權限，`tenantorg` 是租戶與組織的對應，`groups`、`views`、`federation-policy` 是群組、檢視與聯邦設定。
 

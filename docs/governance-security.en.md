@@ -57,14 +57,14 @@ Git does not show that someone changed a ConfigMap directly in the cluster. To n
 A mistake in `_rbac.yaml` can lock everyone out of tenant-api, administrators included. If you deploy with Helm, recover in this order:
 
 1. In your values file, put the administrator group back into `rbac._rbacYaml`.
-2. Save the same content as `_rbac.yaml` and check it; deploy only on exit code 0. `<tenant-api-image>` is the image you run now:
+2. Save the same content as `_rbac.yaml` and check it inside the running tenant-api; deploy only on exit code 0. If the pod cannot start, skip the check and deploy:
 
    ```bash
-   docker run --rm -i <tenant-api-image> config check --kind rbac - < _rbac.yaml
+   kubectl -n <namespace> exec -i deploy/tenant-api -c tenant-api -- tenant-api config check --kind rbac - < _rbac.yaml
    helm upgrade <release> <chart> -n <namespace> -f values.yaml
    ```
 
-3. Wait a minute or two. Kubernetes first updates the mounted file, then tenant-api reads it again (every 30 seconds by default). No restart is needed.
+3. Wait a minute or two. Kubernetes first updates the mounted file, then tenant-api reads it again (every 30 seconds by default). No restart is needed. Finally, have an administrator sign in: the check only proves that the file can be read, not that the group name is right.
 
 If there is no time for the deployment process, change it directly with `kubectl edit configmap rbac-config -n <namespace>`. Put the same change into your values afterwards, or the next deployment overwrites it.
 
@@ -84,7 +84,7 @@ When tenant-api reads broken settings, it keeps using the last good ones and rai
 |---|---|---|
 | `TenantApiConfigReloadStale` | The last reload failed, so the latest change is not in effect | Search the tenant-api log for `config reload failed`. A `parse` error means the content is wrong: correct it. A `read` error means reading failed: deploy again or restart the pod |
 | `TenantApiConfigReloadFailing` | The same, and it keeps failing | The same. After the repair the alert can take up to about 15 minutes to stop |
-| `TenantApiPolicyUnavailable` | The container that checks writes, or its policy file, is not available; **every write answers 503**, reads work | Look at `reason` in the 503 response, then correct the policy ConfigMap or that container |
+| `TenantApiPolicyUnavailable` | The container that checks writes, or its policy file, is not available; **every write that changes conf.d answers 503**, reads work | Look at `reason` in the 503 response, then correct the policy ConfigMap or that container |
 
 The alert's `component` label says which kind of setting it is. `RBAC` is permissions, `tenantorg` maps tenants to organizations, and `groups`, `views` and `federation-policy` are groups, views and federation settings.
 

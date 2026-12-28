@@ -23,7 +23,7 @@ lang: en
 ## What applies to every request
 
 - **Request limit**: 100 requests per user per 60 seconds; above that, 429. Change it with `TA_RATE_LIMIT_PER_MIN`.
-- **Tracking ID**: every response carries `X-Request-ID`, and an error body has the same value as `request_id`. Include it when you report a problem, so that the request can be found in the log. An `X-Request-ID` you send is not used.
+- **Tracking ID**: responses carry `X-Request-ID`, and an error body has the same value as `request_id`. Include it when you report a problem, so that the request can be found in the log. An `X-Request-ID` you send is not used. A 400 for malformed HTTP and a 431 for oversized headers have no ID and cannot be found in the log.
 - **The format must be exact**: extra fields, repeated keys, field names in a different letter case and undefined query parameters all give 400, naming the place. JSON requests need `Content-Type: application/json`.
 - **Browsers may only call it from the same site**: a write sent from another site's page always gets 403. Command-line tools and scripts are not affected.
 - **What you may not see looks the same as what does not exist**: error messages do not reveal that a tenant or group exists.
@@ -32,7 +32,7 @@ lang: en
 
 **Read before you write.** Put the `source_hash` you read into the `X-DA-Base-Hash` header of the write. If someone changed it in between, you get 409 `CONFLICT` and their change is not overwritten. It is required when you change an existing tenant. For changing or deleting a group it is optional, but without it nothing is checked.
 
-**The whole configuration is checked before a write.** Each write is first applied to all of conf.d and judged with the same check as `da-tools generate-routes --config-dir conf.d --validate --strict`. So a broken file elsewhere can also stop your write. When the check fails, nothing is written.
+**The whole configuration is checked before a write.** A write that changes conf.d is first applied to all of conf.d and judged with the same check as `da-tools generate-routes --config-dir conf.d --validate --strict`. So a broken file elsewhere can also stop your write. When the check fails, nothing is written. Changing only groups, views or federation settings themselves skips this check.
 
 **A batch is written in full or not at all.** If any item fails you get 422, and `results[]` gives the reason for each item.
 
@@ -67,6 +67,8 @@ In a program, test `code` and do not compare the text of `error`. One `code` alw
 ### Wait, then send the same request again
 
 When the response carries `Retry-After`, wait that long. Nothing was written, so sending again is safe.
+
+⚠️ One exception: if you get `UPSTREAM_ERROR` when changing groups, views or federation settings, the change may in fact have been saved. Read the current content first, then decide whether to send again.
 
 <!-- remedy: retry_after -->
 
@@ -103,7 +105,7 @@ When the response carries `Retry-After`, wait that long. Nothing was written, so
 | `WRITE_OUTCOME_UNKNOWN` | 503 | It is not known whether it was written |
 | `REQUEST_TIMEOUT` | 504 | It did not finish in time |
 | `BATCH_COMMITTED` | 409 | The batch was written, but the server did not finish cleaning up |
-| `STATE_RELOAD_FAILED` | 503 | It was saved, but reads do not show it yet; by default they catch up within 30 seconds |
+| `STATE_RELOAD_FAILED` | 503 | It was saved, but reads do not show it yet. Do not send it again; continue once reads show it. By default the server reloads every 30 seconds |
 
 ⚠️ If a proxy in front retries 5xx responses on its own, turn that off for writes.
 
@@ -195,7 +197,7 @@ Sending it through the API again will not help; it has to be fixed in Git.
 
 ## Operating: get writes working again
 
-These cases stop everyone's writes, or every write to one tenant. Reads are not affected.
+These cases stop everyone's writes, or every write to one tenant. Reading other tenants is not affected; reading the tenant whose file is broken can fail too.
 
 ### A broken link in conf.d: `TENANT_TREE_UNREADABLE`
 

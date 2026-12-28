@@ -41,7 +41,8 @@ def test_every_error_code_is_listed_under_its_remedy(doc):
     listed = _rows((REPO / doc).read_text(encoding="utf-8"))
     assert sorted(listed) == sorted(_contract()), (
         f"{doc} lists other error codes, statuses or groups than "
-        f"{CONTRACT.relative_to(REPO)}: add, remove or move the rows")
+        f"{CONTRACT.relative_to(REPO)}: add, remove or move the rows. "
+        f"Only in one of them: {sorted(set(listed) ^ set(_contract()))}")
 
 
 def test_a_row_under_another_remedy_is_told_apart():

@@ -74,7 +74,15 @@ For what it checks, see [lint in the CLI reference](cli-reference.en.md#lint). E
 
 ### 3. Load it
 
-`lint` only checks; it does not deploy. Once it passes, the platform team loads the file into Prometheus [the way Rule Packs are loaded](integration/byo-prometheus-integration.en.md).
+`lint` only checks; it does not deploy. Once it passes, the platform team turns the file into a ConfigMap:
+
+```bash
+kubectl create configmap prometheus-rules-custom-shop-a -n monitoring \
+  --from-file=special-tablespace.yml=rule-packs/custom/shop-a/special-tablespace.yaml \
+  --dry-run=client -o yaml | kubectl apply -f -
+```
+
+The first time, also add `prometheus-rules-custom-shop-a` to the `projected.sources` that Prometheus mounts, then reload, the same way as [loading Rule Packs](integration/byo-prometheus-integration.en.md). The file name inside the ConfigMap must end in `.yml`: the `rule_files` on that page reads only those.
 
 ### The policy behind the check
 
@@ -113,7 +121,15 @@ One person can have several roles. What matters is that someone is responsible f
 
 ## Confirm that the loaded rules match Git
 
-Rules can drift after deployment, for example when a reload fails or someone edits a ConfigMap directly. [`da-tools runtime-audit`](cli-reference.en.md#runtime-audit) compares Git with the rules Prometheus has actually loaded. It only reports and does not repair anything: Git is the only source, so change Git and deploy.
+Rules can drift after deployment, for example when a reload fails or someone edits a ConfigMap directly. Git is the only source, so when they differ, change Git and deploy.
+
+**Rule Packs**: compare with [`da-tools runtime-audit`](cli-reference.en.md#runtime-audit). It reads only `rule-pack-*.yaml` in the directory you name, and checks whether each rule is loaded and healthy; it does not compare expressions. It only reports and does not repair anything.
+
+**Rules you wrote yourself**: ask Prometheus directly and compare with `expr` in Git. No output means the rule is not loaded.
+
+```bash
+curl -s http://localhost:9090/api/v1/rules | jq '.data.groups[].rules[] | select(.name == "ShopASpecialTablespaceFull") | {query, health}'
+```
 
 ## Related
 

@@ -45,6 +45,7 @@ Check in this order:
 With an Alertmanager webhook, use `fingerprint` plus `startsAt` as the key, and put it in storage that expires. If the key already exists, do not run.
 
 - One delivery holds a group of alerts, so go through `alerts[]` one by one.
+- Act only on those whose `status` is `firing`. `resolved` is a recovery notice: record it, but do not run the action.
 - If running twice does harm, keep the key until the alert is resolved instead of relying on the expiry. Once it expires, an alert that is still firing triggers the action again.
 - When an alert keeps resolving and firing again, `startsAt` changes, so add a cool-down period too.
 

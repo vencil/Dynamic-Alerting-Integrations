@@ -68,6 +68,8 @@ When one metric has several instances (pods, servers), each recipe judges them d
 
 For the last two, choose with `instances`: `per_instance_any` is any one, `tenant_total` is taken together.
 
+⚠️ "Taken together" covers one cluster only (the same `da_cluster` label). A tenant with 60 requests per second in each of two clusters does not reach a threshold of 100.
+
 **`gauge_ratio` with `per_instance_any`** needs two metrics with exactly the same labels, which usually means they come from the same exporter. If the labels differ there is no result, so the alert never fires, and there is no error message. To see whether PostgreSQL connections or container memory are used up, use the platform's built-in alerts instead of combining metrics yourself.
 
 **Which one to choose for `change`**:
@@ -86,7 +88,7 @@ By default `threshold` looks only at the current value, and then `window` does n
 | `last` (default) | Only the current value | Most cases |
 | `avg` | Fires when the average crosses | Ignoring short spikes |
 | `max` | With `>`: fires if it happened once | Catching spikes that end quickly |
-| `min` | With `>`: fires only if every value crosses | Confirming that it stays high |
+| `min` | With `>`: fires only if every value received crosses | Confirming that it stays high. A new series can meet this with a single value |
 
 `op: "=="` works only with `last`. The other recipes do not support `reduce`.
 
