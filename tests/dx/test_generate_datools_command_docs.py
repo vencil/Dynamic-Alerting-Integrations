@@ -6,6 +6,7 @@ cli-reference's command sections. These tests pin the rewrite (content is
 moved, never lost or invented), its refusals, and that --check goes red on a
 hand edit and green after --generate.
 """
+import argparse
 import shutil
 import sys
 import textwrap
@@ -15,6 +16,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 import generate_datools_command_docs as gen  # noqa: E402
+from _cli_catalog import capture_in_child, describe_tables  # noqa: E402
 
 TABLE = {
     "b-cmd": {"script": "b.py", "stage": "one", "zh": "乙 | 管", "en": "B"},
@@ -140,6 +142,94 @@ class TestReadmeBlock:
             gen.replace_sentinel_block("x\n", "new\n", REPO_ROOT / "r.md")
 
 
+def _parser():
+    p = argparse.ArgumentParser()
+    p.add_argument("tenant", help="Tenant ID")
+    p.add_argument("--output", "-o", metavar="FILE", help="Write $OUT to conf.d/_defaults.yaml")
+    p.add_argument("--period", default="30d", metavar="DURATION",
+                   help="How far back (default: 30d)")
+    p.add_argument("--format", choices=["text", "json"], default="text", help="a | b_c <x>")
+    p.add_argument("--dir", required=True, help="Input")
+    p.add_argument("--ci", action="store_true", help="CI mode")
+    p.add_argument("--secret", help=argparse.SUPPRESS)
+    return p
+
+
+class TestArgsBlock:
+    def test_tables_come_from_the_parser(self):
+        block = gen.render_args_block("x", describe_tables(_parser()), "en")
+        rows = [l for l in block.split("\n") if l.startswith("| `")]
+        assert rows == [
+            "| `<tenant>` | Tenant ID |",
+            "| `-o, --output <FILE>` | Write `$OUT` to `conf.d/_defaults.yaml` | — |",
+            "| `--period <DURATION>` | How far back | `30d` |",
+            "| `--format {text\\|json}` | a \\| `b_c` &lt;x&gt; | `text` |",
+            "| `--dir <DIR>` | Input | required |",
+            "| `--ci` | CI mode | — |",
+        ]
+        assert "secret" not in block and "--help" not in block
+
+    @pytest.mark.parametrize("said, lang", [
+        ("How far back (default: 7d)", "en"), ("往回看多久（預設：7d）", "zh")])
+    def test_a_help_default_that_is_not_the_parser_default_is_refused(self, said, lang):
+        p = argparse.ArgumentParser()
+        p.add_argument("--period", default="30d", help=said)
+        with pytest.raises(gen.DocShapeError, match="'7d'.*'30d'"):
+            gen.render_args_block("x", describe_tables(p), lang)
+
+    @pytest.mark.parametrize("default, said, ok", [
+        (True, "true", True), (True, "True", True), (False, "false", True),
+        (True, "false", False), (False, "true", False)])
+    def test_a_switch_default_is_checked_against_the_help(self, default, said, ok):
+        p = argparse.ArgumentParser()
+        p.add_argument("--strict", action=argparse.BooleanOptionalAction, default=default,
+                       help=f"Strict (default: {said})")
+        if ok:
+            assert f"| Strict | `{said.lower()}` |" in gen.render_args_block(
+                "x", describe_tables(p), "en")
+        else:
+            with pytest.raises(gen.DocShapeError, match="x --strict"):
+                gen.render_args_block("x", describe_tables(p), "en")
+
+    def test_a_default_only_the_help_knows_fills_the_default_cell(self):
+        p = argparse.ArgumentParser()
+        p.add_argument("--prometheus", metavar="URL", help="URL（預設：$PROMETHEUS_URL）")
+        block = gen.render_args_block("x", describe_tables(p), "zh")
+        assert "| `--prometheus <URL>` | URL | `$PROMETHEUS_URL` |" in block
+
+    def test_an_option_without_help_is_refused(self):
+        p = argparse.ArgumentParser()
+        p.add_argument("--bare")
+        with pytest.raises(gen.DocShapeError, match="x --bare"):
+            gen.render_args_block("x", describe_tables(p), "zh")
+
+    def test_each_sub_command_has_its_own_tables(self):
+        p = argparse.ArgumentParser()
+        sub = p.add_subparsers()
+        sub.add_parser("one").add_argument("--a", help="A")
+        sub.add_parser("two").add_argument("--b", help="B")
+        block = gen.render_args_block("x", describe_tables(p), "en")
+        assert block.index("**Options: `one`**") < block.index("`--a <A>`") \
+            < block.index("**Options: `two`**") < block.index("`--b <B>`")
+
+    @pytest.mark.parametrize("body, match", [
+        ("#### a-cmd\n\n@S\n\n#### b-cmd\n", "沒有對應"),
+        ("#### a-cmd\n\n@S\n", "沒有對應"),
+        ("#### a-cmd\n\n@E\n", "前面沒有"),
+        ("#### Rollback\n\n@S\n@E\n", "必須在命令章節裡"),
+        ("#### a-cmd\n\n@S\n@E\n@S\n@E\n", "最多一個"),
+    ])
+    def test_misplaced_sentinels_are_refused(self, body, match):
+        body = body.replace("@S", gen.ARGS_START).replace("@E", gen.ARGS_END)
+        with pytest.raises(gen.DocShapeError, match=match):
+            gen.args_commands(body, TABLE, REPO_ROOT / "docs" / "x.md")
+
+    def test_both_languages_are_read_in_their_own_language(self):
+        zh = capture_in_child("zh", "tables")["check-alert"][0]["args"][1]
+        en = capture_in_child("en", "tables")["check-alert"][0]["args"][1]
+        assert (zh["help"], en["help"]) == ("租戶 ID", "Tenant ID")
+
+
 class TestRealTable:
     def test_every_command_is_in_exactly_one_stage_and_every_stage_is_used(self):
         table, stages, _core = gen.load_table()
@@ -200,6 +290,24 @@ class TestCli:
         assert _main(monkeypatch, "--generate") == 0
         assert path.read_text(encoding="utf-8") == text
         assert _main(monkeypatch, "--check") == 0
+
+    def test_a_hand_edit_of_an_option_table_is_red(self, repo_copy, monkeypatch, capsys):
+        zh = repo_copy["zh"]
+        text = zh.read_text(encoding="utf-8")
+        edited = text.replace("| `--warn-days <N>` | ", "| `--warn-days <N>` | 手改 ", 1)
+        assert edited != text
+        zh.write_text(edited, encoding="utf-8")
+        assert _main(monkeypatch, "--check") == 1
+        assert _main(monkeypatch, "--generate") == 0
+        assert zh.read_text(encoding="utf-8") == text
+
+    def test_an_args_block_in_one_language_only_is_refused(self, repo_copy, monkeypatch, capsys):
+        en = repo_copy["en"]
+        text = en.read_text(encoding="utf-8")
+        a, b = text.index(gen.ARGS_START), text.index(gen.ARGS_END) + len(gen.ARGS_END)
+        en.write_text(text[:a] + text[b:], encoding="utf-8")
+        assert _main(monkeypatch, "--check") == 2
+        assert "只有一種語言" in capsys.readouterr().err
 
     def test_an_unplaceable_doc_is_a_caller_error_and_writes_nothing(self, repo_copy, monkeypatch, capsys):
         readme = repo_copy["readme"].read_text(encoding="utf-8")

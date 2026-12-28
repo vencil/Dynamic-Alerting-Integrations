@@ -1736,45 +1736,38 @@ da-tools shadow-verify all --mapping mapping.yaml --report-csv report.csv --json
 
 #### check-alert
 
-查詢特定 alert 在某個 tenant 上的狀態。
-
-**用途**：BYOP 整合驗證、debug alert 狀態。
-
-**語法**
+查某個租戶的某條告警現在是 `firing`、`pending` 還是 `inactive`。適合接上自己的 Prometheus 之後驗證告警有沒有觸發。
 
 ```bash
 da-tools check-alert <alert_name> <tenant> [options]
 ```
 
-**必需參數**
+<!-- DATOOLS_ARGS_START -->
 
-| 參數 | 說明 | 範例 |
-|------|------|------|
-| `<alert_name>` | Alert 名稱 | `MariaDBHighConnections` |
-| `<tenant>` | Tenant ID | `db-a` |
+**參數**
+
+| 參數 | 說明 |
+|------|------|
+| `<alert_name>` | 告警名稱，例如 MariaDBHighConnections |
+| `<tenant>` | 租戶 ID |
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--prometheus <URL>` | Prometheus Query API URL。沒給這個旗標時，工具在要查 Prometheus 時才讀 `$PROMETHEUS_URL`（並檢查） | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
-| `--json` | JSON 輸出。本來就只輸出 JSON，接受這個旗標只為相容 | true |
+| `--prometheus <URL>` | Prometheus Query API URL | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--json` | 輸出 JSON。本來就只輸出 JSON，這個旗標只為相容而保留 | 一律開啟 |
+
+<!-- DATOOLS_ARGS_END -->
 
 **輸出**
-
-JSON 格式，包含 alert 狀態（firing / pending / inactive）。Prometheus 讀不到時結束碼 `2`、stdout 為空、原因只在 stderr（⚠️ Breaking，[#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)：先前是 `{"error": …}`）。
 
 ```json
 {
   "alert": "MariaDBHighConnections",
   "tenant": "db-a",
   "state": "firing",
-  "details": [
-    {
-      "state": "firing",
-      "activeAt": "2026-03-12T10:30:00Z"
-    }
-  ]
+  "details": [{"state": "firing", "activeAt": "2026-03-12T10:30:00Z"}]
 }
 ```
 
@@ -1788,133 +1781,144 @@ da-tools check-alert MariaDBHighConnections db-a
 
 | 代碼 | 說明 |
 |------|------|
-| `0` | 成功（任何狀態） |
-| `1` | 只有未捕捉例外（traceback）會回 1——本命令沒有 violation 出口（inactive／pending／firing 都是 0） | <!-- datools-cmd-ignore: 只有 traceback 回 1，沒有出口可追 -->
-| `2` | 呼叫端錯誤：Prometheus API 連不上、回錯或回應格式不對（stdout 印 `{"error": ...}` JSON），或 argparse 拒絕的參數。回應格式不對指缺 `data`、`alerts` 不是陣列、label 值不是字串；缺 `data` 先前被報成 `inactive`、rc 0（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)） |
+| `0` | 查到狀態，不論是哪一種 |
+| `2` | 參數錯誤，或 Prometheus 連不上、回應格式不對；原因在 stderr，stdout 是空的 |
 
 ---
 
 #### diagnose
 
-對單一 tenant 執行健康檢查：MariaDB Pod 狀態、exporter 的 `mysql_up`、運營模式（維護／靜音），以及給了 `--config-dir` 時的 profile 與繼承鏈。
-
-給了 `--config-dir`、而那個 conf.d 上有 da-guard 驗證會點名的路徑時，本工具在任何檢查之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）。
-
-**用途**：切換後或排查時快速確認單一租戶。⚠️ Pod 與 exporter 兩項是為 MariaDB 寫的：Pod 檢查查租戶 exporter 被抓取到的 namespace 裡 `app=mariadb` 的 Pod（見下方「Pod 在哪個 namespace」；需要 `kubectl` 與叢集存取權，da-tools 映像不含 `kubectl`），exporter 檢查查 `min by(tenant, namespace, pod, da_cluster) (mysql_up{job="tenant-exporters",tenant="<tenant>"})`，逐叢集判定（見下方「多叢集的租戶」）。工具先從 Prometheus 的 `tenant_expected_exporter{tenant="<tenant>"}` 讀租戶宣告的 exporter 種類（`pack` label；租戶在 `_expected_exporters` 宣告了才有這條 series）。只有宣告的種類含 `mariadb` 時才跑這兩項；其他種類或沒宣告的租戶，兩項列在輸出的 `skipped` 並附原因，`status` 是 `unchecked`，不是 `healthy` 也不是 `error`。所以沒宣告的 MariaDB 租戶也不會做這兩項檢查；要檢查就在 `_expected_exporters` 宣告 `mariadb`。⚠️ v2.9.0 映像還是舊行為：不看租戶宣告了什麼，非 MariaDB 租戶一律回 `status: error`（`Pod not found`）。 <!-- image-caveat: v2.9.0 -->
-
-**語法**
+快速檢查一個租戶：MariaDB 的 Pod 是否在執行、exporter 是否回報正常、目前是不是維護或靜音模式。加上 `--config-dir`，還會列出租戶綁的 profile 與每個值來自哪一層。
 
 ```bash
 da-tools diagnose <tenant> [options]
 ```
 
-**必需參數**
+<!-- DATOOLS_ARGS_START -->
 
-| 參數 | 說明 | 範例 |
-|------|------|------|
-| `<tenant>` | Tenant ID | `db-a` |
+**參數**
+
+| 參數 | 說明 |
+|------|------|
+| `<tenant>` | 租戶 ID |
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--config-dir <PATH>` | 租戶配置目錄；給了才查 profile 與繼承鏈。給了就必須是目錄、且樹裡有這個租戶，否則結束碼 `2`（見結束碼表） | （無） |
-| `--show-inheritance` | 只印完整的繼承鏈解析（需要 `--config-dir`） | false |
-| `--cluster <DA_CLUSTER>` | 目前 kubectl context 是哪個叢集（`da_cluster` 值）。跨多個叢集的租戶只有給了它才做 Pod 檢查；`mariadb` 租戶的值必須是它序列或宣告裡的叢集，否則結束碼 `2`（見下方「多叢集的租戶」） | （無） |
-| `--json` | JSON 輸出。本來就只輸出 JSON，接受這個旗標只為相容 | true |
-| `--prometheus <URL>` | Prometheus Query API URL。沒給這個旗標時，工具在要查 Prometheus 時才讀 `$PROMETHEUS_URL`（並檢查） | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--prometheus <URL>` | Prometheus Query API URL | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--config-dir <PATH>` | 租戶配置目錄。給了才會列出租戶綁的 profile 與每個值的來源 | — |
+| `--show-inheritance` | 只印每個值的來源，不做健康檢查（需要 `--config-dir`） | — |
+| `--cluster <DA_CLUSTER>` | 目前的 kubectl context 是哪個叢集（`da_cluster` 的值）。租戶跨多個叢集時，給了它才檢查 Pod；值必須是該租戶用到的叢集 | — |
+| `--json` | 輸出 JSON。本來就只輸出 JSON，這個旗標只為相容而保留 | 一律開啟 |
 
-**Pod 在哪個 namespace**（[#4763](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4763)）：沒有指定 namespace 的選項，namespace 取自 exporter 檢查那條查詢回來的 `namespace` label——`tenant-exporters` job 必須把 target 的 namespace 寫進 `namespace`（抓取契約 `TENANT-NAMESPACE`）。所以 N:1 租戶的每個 namespace 都會查；exporter 是 sidecar 時，`pod` label 指名的 Pod 就是要看的 MariaDB Pod，同一 namespace 裡別的租戶的 Pod 不算進來；`pod` 對不上任何 `app=mariadb` Pod（exporter 是獨立的 Deployment）或沒有 `pod` label 時，只在與租戶同名的 namespace 看全部的 `app=mariadb` Pod（那裡的都是這個租戶的）；其他 namespace 可能是共用的，不拿別的租戶的 Pod 頂替，那個 namespace 算沒有 Pod，log 也不讀那裡的 `deploy/mariadb`（所以抓取契約也要求 `pod`：`TENANT-POD`）。多個 Pod 時，有一個不是 Running 就回報它的狀態，不因別的 namespace 沒有 Pod 而略過；全部 Running 時，exporter 被抓到的每個 namespace 都要有 Pod，一個有不能掩蓋另一個沒有（`Pod not found`）；只有單純假設的同名 namespace（見下）可以沒有。多叢集的租戶見下方「多叢集的租戶」：給了 `--cluster` 時只看那個叢集的序列所指的 namespace 與 Pod，別的叢集的不查、也不拿來比對名稱；沒給時不做 Pod 檢查（[#4884](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4884)、[#4891](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4891)）。查詢沒有回任何序列（exporter 目前沒被抓到、或查詢沒得到回答）時照舊查與租戶同名的 namespace；有序列不帶 `namespace`（契約之前寫的抓取設定）時同名 namespace 也一併查。只有這兩種情況會加查同名 namespace；`pod` 對不上不會，所以序列是 `namespace=shared` 時只查 `shared`。namespace 不只是租戶同名那一個、或有序列不帶 `namespace` 時，有問題的輸出多一個 `pod_namespaces`：`{"namespaces": [...], "from": "scrape"}`，後者的 `from` 是 `tenant name (no namespace label on the exporter's series)`。⚠️ v2.9.0 映像還是舊行為：一律查與租戶同名的 namespace。 <!-- image-caveat: v2.9.0 -->
+<!-- DATOOLS_ARGS_END -->
+
+**哪些租戶會做 Pod 與 exporter 檢查**
+
+這兩項是為 MariaDB 寫的，只有在租戶的 `_expected_exporters` 宣告了 `mariadb` 時才做。其他租戶的 `status` 是 `unchecked`，略過的項目與原因列在 `skipped`。
+
+| 檢查 | 看什麼 | 需要什麼 |
+|------|--------|----------|
+| Pod | 租戶的 exporter 所在 namespace 裡，`app=mariadb` 的 Pod 是否都在執行 | `kubectl` 與叢集存取權；da-tools 映像不含 `kubectl` |
+| exporter | `tenant-exporters` 這個 job 的 `mysql_up` 是不是 1，逐叢集判定 | Prometheus |
+
+⚠️ v2.9.0 映像不看租戶宣告了什麼，非 MariaDB 租戶一律回 `status: error`；它也只查與租戶同名的 namespace，不分叢集。 <!-- image-caveat: v2.9.0 -->
+
+**租戶跨多個叢集時**
+
+Pod 檢查只看得到目前 kubectl context 的那個叢集，所以要用 `--cluster` 告訴工具那是哪一個；沒給就略過 Pod 檢查，並在 `pod_check` 說明。exporter 檢查不受影響，每個叢集的結果列在 `exporter_clusters`。
 
 **輸出**
 
-一份 JSON（兩格縮排；[#3216](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3216) 之前是一行，下列範例為了簡短仍寫成一行）。健康時只有兩個欄位：
+沒有問題時：
 
 ```json
 {"status": "healthy", "tenant": "db-a"}
 ```
 
-有問題時列出 `issues` 與最近的錯誤 log：
+有問題時，`issues` 列出原因，`recent_logs` 是最近的錯誤 log：
 
 ```json
-{"status": "error", "tenant": "db-a", "issues": ["Pod not found", "Prometheus query failed (http://localhost:9090)"], "recent_logs": []}
+{"status": "error", "tenant": "db-a", "issues": ["Exporter absent in edge-a"], "recent_logs": [], "exporter_clusters": [{"cluster": "edge-a", "declared": true, "state": "absent"}, {"cluster": "edge-b", "declared": true, "state": "up"}]}
 ```
 
-已經有問題、但抓 log 的 `kubectl logs` 在時限內沒回應時，`recent_logs` 是空的並多一個 `recent_logs_error` 說明原因，結束碼照問題本身（[#2968](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2968)）。租戶在維護或靜音模式時多一個 `operational_mode`，模式查詢沒得到回答時它是 `unknown`（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)）；給了 `--config-dir` 時多 `profile`（有設才出現）與 `inheritance_chain`。跳過 Pod 與 exporter 兩項時多一個 `skipped`：
+其他欄位只在用得到時出現：
 
-```json
-{"status": "unchecked", "tenant": "db-b", "skipped": [{"check": "pod", "reason": "expected exporters=postgresql; the Pod and exporter checks are written for MariaDB (app=mariadb, mysql_up)"}, {"check": "exporter", "reason": "expected exporters=postgresql; the Pod and exporter checks are written for MariaDB (app=mariadb, mysql_up)"}]}
-```
+| 欄位 | 什麼時候有 |
+|------|------------|
+| `operational_mode` | 租戶在維護或靜音模式；查不到時是 `unknown` |
+| `profile`、`inheritance_chain` | 給了 `--config-dir`；`profile` 要租戶有設才出現 |
+| `skipped` | 略過了 Pod 與 exporter 檢查 |
+| `pod_namespaces` | Pod 不是只在與租戶同名的 namespace 裡找 |
+| `recent_logs_error` | 讀 log 逾時 |
 
-**多叢集的租戶**（[ADR-401](adr/401-multi-cluster-deployment.md)、[#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200)）：exporter 檢查逐叢集判定，叢集取自 `mysql_up` 序列的 `da_cluster`。只涵蓋 `mariadb` 這一種，規則與 `TenantExporterAbsent` 告警對 `mysql_up` 的判定相同：
-
-- 序列的值不是 1：`issues` 列 `Exporter reports DOWN in <叢集>, … (mysql_up!=1)`，點名叢集；序列不帶 `da_cluster`（直接查抓取 exporter 的那台 Prometheus）時仍是 `Exporter reports DOWN (mysql_up!=1)`。
-- 租戶以 `mariadb@<叢集>` 逐叢集宣告時，宣告的叢集沒有帶該 `da_cluster` 的序列就列 `Exporter absent in <叢集>`，結束碼 `1`。一條不帶 `da_cluster` 的序列對每個宣告的叢集都算存在。只寫 `mariadb`（沒宣告叢集）時維持原樣：任何一個叢集有序列就算存在。
-- 有逐叢集宣告、或序列來自一個以上的叢集時，輸出多 `exporter_clusters`，每個叢集一筆 `{"cluster", "declared", "state"}`：`state` 是 `up`、`down`、`absent`，或 `unlabelled`（宣告的叢集沒有自己的序列，由不帶 `da_cluster` 的那條序列算作存在）；不帶 `da_cluster` 的那條序列自己的 `cluster` 是 `null`。
-- Pod 檢查只看 `kubectl` 目前 context 的那一個叢集，而目前 context 是哪個叢集，工具不從 context 名稱推斷（context 名稱是各人 kubeconfig 自取的，與 `da_cluster` 沒有對應），由 `--cluster <da_cluster>` 告訴它。租戶確實跨叢集時——宣告了兩個以上不同的叢集，或帶 `da_cluster` 的序列來自兩個以上的叢集——沒給 `--cluster` 就不做 Pod 檢查、也不讀 log：輸出多一個 `pod_check`：`{"scope": "current kubectl context only", "cluster": null, "phase": null, "clusters": [...], "note": …}`，不列入 `issues`、不影響結束碼。給了 `--cluster` 時只拿帶這個 `da_cluster`（或不帶 `da_cluster`）的序列決定看哪些 namespace 與 Pod，`pod_check` 是 `{"scope": …, "cluster": "<值>", "phase": …}`，別的叢集有 exporter 的地方列在 `not_looked_at`（`[{"da_cluster": …, "namespace": …}]`）；找不到 Pod 是 `Pod not found`、不是 Running 是 `Pod status is …`，與單叢集相同。`--cluster` 的值必須是租戶序列帶的或宣告裡的叢集，否則結束碼 `2`、stdout 為空（stderr 一行說明）——打錯字不會變成「這裡沒有 Pod」。這項比對只在會做 Pod 檢查的 `mariadb` 租戶上做，而且要讀得到租戶的叢集：exporter 查詢失敗且沒宣告叢集時無從比對，值照收（結束碼仍因查詢失敗是 `2`）。只宣告一個叢集、只有一個叢集的序列、或序列不帶 `da_cluster` 時沒給 `--cluster` 照舊檢查，也沒有 `pod_check`。⚠️ 先前（[#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200)～#4884）跨叢集的租戶仍做 Pod 檢查、找不到 Pod 時不報，Pod 依名稱比對不分叢集，可能把目前 context 裡同名的 Pod 當成這個租戶的。`batch-diagnose` 沒有 `--cluster`：它的文字報告在這類租戶底下多一行 `` note: tenant in several clusters: Pod check not made (run `diagnose --cluster <da_cluster>` against that cluster's kubectl context) ``；它對點名叢集的 exporter 問題（`Exporter absent in …`、`Exporter reports DOWN in …`）給的建議會寫明要用該叢集的 kubectl context 執行，逐叢集各一條。
-
-```json
-{"status": "error", "tenant": "db-a", "issues": ["Exporter absent in edge-a"], "recent_logs": [], "pod_check": {"scope": "current kubectl context only", "cluster": "edge-b", "phase": "Running"}, "exporter_clusters": [{"cluster": "edge-a", "declared": true, "state": "absent"}, {"cluster": "edge-b", "declared": true, "state": "up"}]}
-```
-
-維護與靜音模式是租戶一份，federate 上來的多條副本不影響判定。⚠️ v2.9.0 映像還是舊行為：查的是 `mysql_up{instance="<tenant>"}`，不分叢集，也不看逐叢集的宣告。 <!-- image-caveat: v2.9.0 -->
-
-**繼承鏈（`--config-dir`）**：租戶有沒有、綁到哪個 profile、每個 key 來自哪一層取 `da-guard effective`（tenant-api `/effective`），每個值取 exporter 實際送出的（`da-guard served-values`，即 `/metrics`），不再由 Python 重讀 YAML（[#2526](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2526)、[#2547](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2547)）。整棵樹都讀（子目錄的租戶與各層 `_defaults.yaml` 也算）。`--show-inheritance` 的 `resolved` 是 `/metrics` 送出的值（`/metrics` 不送的 key，例如停用或根目錄沒宣告的，顯示 `/effective` 的值）；`chain` 是每個值寫在哪一層、寫了什麼。兩者不同時（例如讀不成數字的 `2024-02-30` 送的是 defaults 的值、`expires:` 已過期）輸出不解釋原因，原因看 `da-guard served-values` 的 stderr。`chain` 每層只列它寫下且勝出的 key（被覆寫的 defaults 不列），根目錄平台檔的 `tenants:` 是自己的一層 `platform`；`profile_name` 是 exporter 實際綁上的 profile，引用了不存在的 profile 時為 `null` 並在 stderr 說明；`declared` 仍是根目錄 `_defaults.yaml` 的 `optional_overrides:`（只取名稱原文）。tree 裡沒有這個租戶時結束碼 2（stderr 一行 `ERROR: no tenant …`，`--json` 時 stdout 為空），與 tenant-api `/effective` 對未知租戶回 404 同義（[#1524](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1524)；先前印 `{"error": ...}`、結束碼 0）。⚠️ v2.9.0 映像仍是舊行為：`--config-dir` 不存在、不是目錄或樹裡沒有該租戶都回 0。 <!-- image-caveat: v2.9.0 --> 需要 da-guard（映像內建；repo 內 `make da-guard-build`）；找不到 da-guard、exporter 丟掉或讀不到某個檔、或 da-guard 失敗（含 served-values 拒收整棵樹、或兩份輸出的租戶對不上）時，不給部分答案，結束碼 2 並轉出 da-guard 的 stderr。⚠️ v2.9.0 映像仍以 Python 讀 conf.d、不需要 da-guard。 <!-- image-caveat: v2.9.0 -->
+**每個值的來源**：`inheritance_chain` 的 `resolved` 是 exporter 實際送出的值，`chain` 是每個值寫在哪一層。兩者不同時，以 `resolved` 為準。
 
 **範例**
 
 ```bash
+# 健康檢查，順便看設定來源
 da-tools diagnose db-a --config-dir ./conf.d
+
+# 只看設定來源
+da-tools diagnose db-a --config-dir ./conf.d --show-inheritance
+
+# 租戶跨多個叢集，目前的 kubectl context 是 edge-b
+da-tools diagnose db-a --cluster edge-b
 ```
 
 **結束碼**
 
 | 代碼 | 說明 |
 |------|------|
-| `0` | `status: healthy`，或 `status: unchecked`（Pod 與 exporter 兩項被跳過，其餘沒有問題） |
-| `1` | `status: error`：Pod 不在或不是 Running、`mysql_up` 不是 1、宣告的叢集沒有 exporter 在回報（`Exporter absent in <叢集>`） |
-| `2` | 呼叫端錯誤：參數錯誤（缺 tenant，或 `--show-inheritance` 沒配 `--config-dir`）；Prometheus 查詢失敗，含維護／靜默模式的查詢（後者先前被當成 `normal`、結束碼 `0`，此時 `operational_mode` 為 `unknown`，[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)）（輸出仍是 `status: error` 的 JSON，`issues` 含 `Prometheus query failed`，與其他問題並存時也回 2）；要跑 Pod 檢查但環境裡沒有 `kubectl`，或 `kubectl` 在時限內沒回應（每次上限 120 秒；兩者都是 stderr 一行說明，[#2968](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2968)）；`--config-dir` 不存在、不是目錄（含空字串）或進不去，在任何查詢之前就停（[#1524](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1524)；先前結束碼 0，且 `check` 模式的輸出與沒給 `--config-dir` 相同）；樹裡沒有這個租戶；給了 `--config-dir` 而找不到 da-guard、exporter 丟掉或讀不到某個檔、或 da-guard 失敗（stderr 一行 `ERROR:` 加 da-guard 的 stderr）。stdout 依情況而定：缺 tenant 由 argparse 擋下，stdout 是空的；Prometheus 查詢失敗是上述 `status: error` 文件；其餘（`--show-inheritance` 沒配 `--config-dir`、`--config-dir` 不可用、樹裡沒有該租戶、`kubectl` 不在或沒回應、da-guard 這一類）stdout 是空的，原因只在 stderr（[#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558)；[#3115](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3115)～#3558 之間是一份 `"status": "caller_error"` 的 envelope） |
+| `0` | `status` 是 `healthy` 或 `unchecked` |
+| `1` | `status` 是 `error`：Pod 不在或沒在執行、exporter 回報異常，或宣告的叢集沒有 exporter |
+| `2` | 沒辦法檢查完：參數錯誤、Prometheus 查詢失敗、缺少 `kubectl` 或它沒有回應、`--cluster` 不是該租戶的叢集、`--config-dir` 讀不了或裡面沒有這個租戶（見[共用的拒絕](#confd-refusal)） |
 
-⚠️ v2.9.0 映像還沒有這套結束碼：`status` 是 `healthy` 或 `error` 都回 `0`，沒有 `kubectl` 時以 Python traceback 結束（rc=1）。用 v2.9.0 時請讀輸出的 `status`。 <!-- image-caveat: v2.9.0 -->
+Prometheus 查詢失敗時 stdout 仍有一份 `status: error` 的 JSON；其他結束碼 `2` 的 stdout 是空的，原因在 stderr。
+
+⚠️ v2.9.0 映像不分結束碼，有問題也回 `0`，請讀輸出的 `status`。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### batch-diagnose
 
-對所有 tenant 執行並行健康檢查。
-
-**用途**：遷移完成後的定期健檢；快速掃描整個平台狀態。
-
-**租戶與繼承鏈從哪裡來**（[#1525](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1525)）：兩種模式都讀 `--namespace` 裡 threshold-exporter 的 Deployment（`--deployment`）以 `config` volume 掛成 conf.d 的 ConfigMap——單一 ConfigMap，或 [ADR-207](adr/207-configuration-split-into-immutable-configmaps.md) 的不可變切片（`data` 與 `binaryData` 都算）。讀的是 pod 模板掛載的清單，不是 label：等垃圾回收的舊切片也帶同一個 label，照 label 讀會把舊值一起讀進來（[#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)）。需要 `get` 該 Deployment 與這些 ConfigMap 的權限；兩個 ConfigMap 帶同一個 key、或 volume 的形狀不是 ConfigMap 或 projected ConfigMap（`items:` 重映射、`optional`）時結束碼 2、具名。把它們合成一棵暫存樹（path-encoded 的掛載——chart 預設的 `thresholdConfig.pathEncoded`——以 exporter 用的同一個解碼器 `da-guard confd-decode` 解成它服務的樹；Deployment 沒傳 `-config-decode-dir`（`thresholdConfig.pathEncoded=false`）而掛載卻帶 marker 時，exporter 會拒收，本工具也具名拒收、結束碼 2），用 da-guard 一次讀完：租戶清單是 exporter 實際服務的租戶（檔內 `tenants:` 宣告的 id，不是 ConfigMap key 的檔名），檢查有跑完的租戶，輸出都附 `inheritance_chain`（與 `diagnose --config-dir` 相同；逾時或檢查本身出例外的租戶沒有）。exporter 不讀的隱藏名稱 key 會略過並在 stderr 點名。exporter 讀不了的樹（壞檔、同一租戶宣告在兩個檔等）整批結束碼 2，不檢查任何租戶。需要 da-guard（映像內建）。報告依的是 Deployment 現在掛載的內容，不是 exporter 當下載入的版本：單一 ConfigMap 更新後 exporter 要等 kubelet 同步（約一分鐘）才熱載；切片換了清單時，要等 pod 換版完成。⚠️ v2.9.0 映像仍以 key 名推租戶、不附繼承鏈，`--tenants` 模式不讀 ConfigMap。 <!-- image-caveat: v2.9.0 -->
-
-**語法**
+對所有租戶做一次 [`diagnose`](#diagnose)，產出一份報告。適合遷移完成後的定期健檢。
 
 ```bash
 da-tools batch-diagnose [options]
 ```
 
+<!-- DATOOLS_ARGS_START -->
+
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--tenants <LIST>` | 逗號分隔租戶列表，每個都必須是 ConfigMap 宣告的租戶，否則結束碼 2（stderr 逐一點名，`--json` 時 stdout 為空）；不指定則檢查 ConfigMap 的全部租戶 | （全部） |
-| `--workers <N>` | 並行診斷執行緒數 | `5` |
-| `--timeout <SEC>` | 單一租戶檢查的期限（秒）：到期仍未完成的租戶記為 `error`（`timed out after …s`），整批不再等它。須大於 0、可帶小數。預設值大於 diagnose 最多 4 次 Prometheus 查詢（每次 10 秒上限）的總和，Prometheus 卡住時仍能回報具體原因（[#2954](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2954)）。期限也傳到檢查裡的每次呼叫：`kubectl` 在期限前稍早（`min(0.5 秒, --timeout/4)`）被終止，不會在整批結束後留下行程（`--timeout` 很短（低於約 0.5 秒）或機器負載高時不保證）；期限已過就不再啟動 `kubectl` 或送出 Prometheus 查詢（[#2968](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2968)） | `60` |
-| `-o, --output <FILE>` | 另把 JSON 報告寫到檔案；stdout 照樣印報告。`-`、空值與本次 stdout 已在寫的檔（如 `/dev/stdout`）是結束碼 `2`（stdout 已印報告；要名為 `-` 的檔請給 `./-`）；權限 `0600`，只對自己擁有的一般檔設定（[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)） | （無） |
-| `--json` | stdout 只印 JSON，不印文字報告 | false |
-| `--dry-run` | 僅列出租戶，不執行檢查 | false |
-| `--namespace <NS>` | threshold-exporter 與它 conf.d ConfigMap 所在的 namespace | `monitoring` |
-| `--deployment <NAME>` | threshold-exporter 的 Deployment：讀它 `config` volume 掛載的 ConfigMap | `threshold-exporter` |
-| `--prometheus <URL>` | Prometheus Query API URL。沒給這個旗標時，工具在要查 Prometheus 時才讀 `$PROMETHEUS_URL`（並檢查） | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--tenants <LIST>` | 只檢查這些租戶，以逗號分隔；每個都必須在 ConfigMap 裡 | 全部租戶 |
+| `--prometheus <URL>` | Prometheus Query API URL | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--workers <N>` | 同時檢查幾個租戶 | `5` |
+| `--timeout <SEC>` | 每個租戶最多檢查幾秒，可帶小數；逾時的租戶記為 error | `60` |
+| `--namespace <NS>` | threshold-exporter 所在的 namespace | `monitoring` |
+| `--deployment <NAME>` | threshold-exporter 的 Deployment 名稱；讀的是它掛載的 ConfigMap | `threshold-exporter` |
+| `-o, --output <FILE>` | 另外把 JSON 報告寫到這個檔；螢幕照樣印報告，不接受 `-` | — |
+| `--dry-run` | 只列出會檢查哪些租戶，不檢查 | — |
+| `--json` | 只印 JSON，不印文字報告 | — |
 
-**輸出**
+<!-- DATOOLS_ARGS_END -->
 
-JSON 格式統一報告，包含所有租戶的檢查結果摘要。`unchecked` 的租戶另計在 `unchecked_count`，不算進 `healthy_count` 也不算進 `issue_count`；`health_score` 的分母只算有檢查的租戶，全部都是 `unchecked` 時為 `null`。文字報告另列一段 `Unchecked Tenants` 並附跳過原因。⚠️ v2.9.0 映像沒有 `unchecked` 這個狀態與欄位。 <!-- image-caveat: v2.9.0 -->
+**租戶從哪裡來**：讀 threshold-exporter 的 Deployment 目前掛載的 ConfigMap，所以報告反映叢集裡的設定，不是你手上的檔案。執行者需要能 `get` 這個 Deployment 與它掛載的 ConfigMap。剛改完 ConfigMap 時，exporter 可能要約一分鐘才載入。
+
+**輸出**：每個租戶的檢查結果，加上摘要。`unchecked` 的租戶另外計數，不影響 `health_score`；全部租戶都是 `unchecked` 時，`health_score` 是 `null`。
 
 **範例**
 
 ```bash
-da-tools batch-diagnose --workers 10
+# 先看會檢查哪些租戶
+da-tools batch-diagnose --dry-run
+
+# 只檢查三個租戶，另存一份 JSON
 da-tools batch-diagnose --tenants db-a,db-b,db-c --output report.json
 ```
 
@@ -1922,46 +1926,57 @@ da-tools batch-diagnose --tenants db-a,db-b,db-c --output report.json
 
 | 代碼 | 說明 |
 |------|------|
-| `0` | 所有租戶都是 `healthy` 或 `unchecked`（含 `--dry-run`） |
-| `1` | 一個或多個租戶檢查失敗（看輸出裡各租戶的 `status` 與 `issues`） |
-| `2` | 呼叫端錯誤：參數錯誤（含 `--workers` 小於 1、`--timeout` 不大於 0）、任一租戶的 Prometheus 查詢失敗、缺少 `kubectl` 或 `kubectl` 在時限內沒回應，或在 `--timeout` 內沒檢查完（優先於 `1`，與單跑 `diagnose` 一致），或 `-o/--output` 指到的輸出路徑寫不進去（#1641）；讀不到 ConfigMap（kubectl 沒有回答或 ConfigMap 不存在）、key 不是可掛載的檔名或 `binaryData` 不是 base64、exporter 讀不了那棵樹（共用的拒絕或 da-guard served-values 失敗），或 `--tenants` 有 ConfigMap 沒有的租戶——這幾種在任何租戶檢查之前就停，原因只在 stderr 的 `ERROR:` 行，`--json` 時 stdout 為空（[#1525](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1525)） |
+| `0` | 所有租戶都是 `healthy` 或 `unchecked`；`--dry-run` 也是 |
+| `1` | 至少一個租戶有問題 |
+| `2` | 沒辦法檢查完：參數錯誤、讀不到 ConfigMap 或裡面的設定無法載入、`--tenants` 有不存在的租戶、Prometheus 查詢失敗、缺少 `kubectl`、有租戶逾時，或報告檔寫不進去。同時有租戶出問題時，仍以 `2` 為準 |
 
-⚠️ v2.9.0 映像還沒有這套結束碼：租戶檢查失敗與 Prometheus 查詢失敗都回 `0`。用 v2.9.0 時請讀輸出裡各租戶的 `status`。 <!-- image-caveat: v2.9.0 -->
+租戶跨多個叢集時，這個命令不做 Pod 檢查；要查就對那個租戶單獨跑 `diagnose --cluster`。
+
+⚠️ v2.9.0 映像不分結束碼，有問題也回 `0`，也沒有 `unchecked` 狀態，請讀各租戶的 `status`。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### alert-quality
 
-分析 Prometheus 的 `ALERTS` 歷史，識別問題告警。品質指標 Noise / Stale / Latency、三級評分（GOOD / WARN / BAD）、per-tenant 加權分數。⚠️ **行為變更（[#3212](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3212)）**：Suppression 這一維與 `--alertmanager` 旗標移除——它從來沒量對過（Alertmanager v2 的 `filter` 比對 label，`alertstate=suppressed` 永遠回空；分子是當下告警筆數、分母是 `--period` 的樣本點數），沒有任何來源能回答期間內、分租戶的抑制比例。帶 `--alertmanager` 的呼叫結束碼 `0` → `2`（argparse 未知旗標）；JSON 每筆告警少 `suppressed_count`、`suppression_ratio`、`suppression_grade`；分數不變（對真的 Alertmanager 這一維本來恆為 GOOD）。
-
-**用法**
+從 Prometheus 的告警紀錄找出品質不好的告警：太吵、太久沒響，或響了很快又恢復。每條告警評為 GOOD、WARN 或 BAD，再換算成租戶分數。
 
 ```bash
-da-tools alert-quality --prometheus <URL> [--period <DURATION>] [--tenant <NAME>] [--json] [--markdown] [--ci] [--min-score <N>]
+da-tools alert-quality [options]
 ```
 
-**參數**
+<!-- DATOOLS_ARGS_START -->
 
-| 參數 | 說明 | 預設值 |
+**選項**
+
+| 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--prometheus` | Prometheus URL。沒給時用 `$PROMETHEUS_URL`，否則 `http://localhost:9090`（先前必填，⚠️ Breaking，[#3528](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3528)） | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
-| `--period` | 分析期間 | `30d` |
-| `--tenant` | 篩選特定 tenant | 全部 |
-| `--json` | JSON 輸出 | - |
-| `--markdown` | Markdown 輸出 | - |
-| `--ci` | CI 模式：任何 BAD 告警時 exit 1 | - |
-| `--min-score` | CI 最低分數閾值 | `0` |
+| `--prometheus <URL>` | Prometheus Query API URL | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--period <DURATION>` | 往回看多久的告警紀錄 | `30d` |
+| `--tenant <TENANT>` | 只看這個租戶 | — |
+| `--json` | 輸出 JSON | — |
+| `--markdown` | 輸出 Markdown | — |
+| `--ci` | CI 模式：有 BAD 告警，或分數低於 `--min-score`，就以結束碼 1 結束 | — |
+| `--min-score <SCORE>` | `--ci` 接受的最低分數 | `0` |
+
+<!-- DATOOLS_ARGS_END -->
+
+**怎麼評分**
+
+| 指標 | WARN | BAD |
+|------|------|-----|
+| 觸發次數（換算成 30 天） | 10 次以上 | 20 次以上 |
+| 距離上次觸發 | 14 天以上 | — |
+| 平均多久恢復 | 超過 24 小時 | 不到 5 分鐘 |
+
+任一項 BAD，或兩項以上 WARN，這條告警就是 BAD。租戶分數是所有告警的平均：GOOD 100 分、WARN 50 分、BAD 0 分。
 
 **範例**
 
 ```bash
-# 基本品質報告
-da-tools alert-quality --prometheus http://prometheus:9090
-
-# 特定 tenant，Markdown 輸出
+# 單一租戶，輸出 Markdown
 da-tools alert-quality --prometheus http://prometheus:9090 --tenant db-a --markdown
 
-# CI gate（低於 60 分 fail）
+# CI：有 BAD 告警或低於 60 分就失敗
 da-tools alert-quality --prometheus http://prometheus:9090 --ci --min-score 60
 ```
 
@@ -1969,115 +1984,110 @@ da-tools alert-quality --prometheus http://prometheus:9090 --ci --min-score 60
 
 | 代碼 | 說明 |
 |------|------|
-| `0` | 成功（CI 模式：所有告警品質達標） |
-| `1` | CI 模式：有 BAD 告警或分數低於閾值 |
-| `2` | 呼叫端錯誤：`--period` 解析不出、`--tenant` 含英數／底線／連字號以外的字元，或 argparse 拒絕的參數（含不可用的 `--prometheus`）；以及 Prometheus 的 `ALERTS` 查詢失敗（連不上、HTTP 非 2xx、`status` 非 success、回應無法解析——HTTP 200 但非 JSON 或非物件，例如 proxy 回 HTML；不論有無 `--ci`，#3065，之前當成沒有資料、rc 0；回 `success` 但形狀不是 matrix，例如缺 `data`、某一列既沒有 `values` 也沒有 `histograms`，[#3074](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3074)，之前缺 `data`／列既沒有 `values` 也沒有 `histograms` 時 rc 0）——此時不印報告，stderr 帶 `Error: Prometheus query failed: <原文>`；`--json` 時 stdout 為空、原文只在 stderr（⚠️ Breaking，[#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)：先前印 `{"status": "caller_error", "reason": "prometheus_query_error", ...}`，其餘鍵歸零）。`da-tools alert-quality --prometheus <URL> --json \| jq '.status // "ok"'` 可分辨 |
-
-**樣本值**（[#3213](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3213)）：`ALERTS` 的每個樣本值由 lib 讀一次。讀不懂的值（例如 `"abc"`，或不是字串）視為回應格式錯誤，結束碼 `2`（`prometheus_query_error`）。`+Inf`／`-Inf`／`NaN` 不算任何狀態，不計入評估；丟掉的數量寫在 `--json` 的 `summary.non_finite_samples_dropped`（每筆告警另有同名欄位），文字報告也會印一行。
+| `0` | 報告已產生；有 `--ci` 時代表達標 |
+| `1` | 有 `--ci`，且有 BAD 告警或分數低於 `--min-score` |
+| `2` | 參數錯誤或 Prometheus 查詢失敗；不印報告，原因在 stderr |
 
 ---
 
 #### alert-correlate
 
-分析 Alertmanager 告警並進行時間窗口聚類，計算關聯分數並推斷根因。支援線上（Prometheus API）和離線（JSON 檔案）兩種模式。
-
-**用法**
+把時間相近的告警歸成一群，算出彼此的關聯分數，並推測哪一條是根因。可以查線上的告警，也可以分析存下來的 JSON 檔。
 
 ```bash
-da-tools alert-correlate --prometheus <URL> [--alertmanager <URL>] [--window <DURATION>] [--lookback <DURATION>] [--min-score <FLOAT>] [--json] [--markdown] [--ci]
-da-tools alert-correlate --input <FILE> [--window <DURATION>] [--min-score <FLOAT>] [--json]
+da-tools alert-correlate [options]
 ```
 
-**參數**
+<!-- DATOOLS_ARGS_START -->
 
-| 參數 | 說明 | 預設值 |
+**選項**
+
+| 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--prometheus <URL>` | Prometheus 端點（線上模式） | `$PROMETHEUS_URL` |
-| `--alertmanager <URL>` | Alertmanager 端點。給了就讀它，讀不到是結束碼 2；沒給時只在 `--prometheus` 的 port 恰為 `9090` 時推測同主機的 `:9093`（只換 port），推不出來就直接讀 Prometheus 的 `/api/v1/alerts`，stderr 印一行 `NOTICE` | — |
-| `-i, --input <FILE>` | 告警 JSON 檔案（離線模式）：告警陣列、`{"data": [...]}`，或原樣存下的 Prometheus `/api/v1/alerts` 回應（`{"data": {"alerts": [...]}}`） | — |
-| `--window <DURATION>` | 時間窗口大小（Prometheus duration，如 `5m`）。⚠️ 純數字**解不出來**（`10` → `None`），必須帶單位 | `5m` |
-| `--lookback <DURATION>` | 只分析這段時間內開始的告警（只套用於線上模式，`--input` 不套用）。解析不出或 ≤ 0 ⇒ 結束碼 2 | `24h` |
-| `--min-score <FLOAT>` | 最低關聯分數閾值 | `0.3` |
-| `--json` | JSON 輸出 | — |
-| `--markdown` | Markdown 報告輸出 | — |
-| `--ci` | CI 模式（有 critical 群組時 exit 1） | — |
+| `--prometheus <URL>` | Prometheus Query API URL | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `-i, --input <FILE>` | 改從 JSON 檔讀告警，不查線上：告警陣列，或存下來的 Prometheus `/api/v1/alerts` 回應 | — |
+| `--window <DURATION>` | 多近的告警算同一群，例如 5m；要帶單位 | `5m` |
+| `--lookback <DURATION>` | 只看這段時間內開始的告警；用 `--input` 時不套用 | `24h` |
+| `--alertmanager <URL>` | Alertmanager URL。沒給時，`--prometheus` 的埠是 9090 就試同主機的 9093，否則改讀 Prometheus 的告警 | — |
+| `--min-score <SCORE>` | 關聯分數低於這個值就不列為相關 | `0.3` |
+| `--json` | 輸出 JSON | — |
+| `--markdown` | 輸出 Markdown | — |
+| `--ci` | CI 模式：有含 critical 告警的群組就以結束碼 1 結束 | — |
+
+<!-- DATOOLS_ARGS_END -->
+
+**怎麼算關聯分數**：時間重疊占 40%、namespace 相同占 30%、告警名稱前綴相同占 20%、嚴重度相同占 10%。
 
 **範例**
 
 ```bash
-# 基本用法 — 查詢 Prometheus 當前告警
+# 分析目前的告警
 da-tools alert-correlate --prometheus http://prometheus:9090
 
-# 離線分析 JSON 檔案
-da-tools alert-correlate --input alerts.json --window 15
-
-# CI gate — 有 critical 告警群組時失敗
-da-tools alert-correlate --prometheus http://prometheus:9090 --ci
+# 分析存下來的檔案，15 分鐘內算同一群
+da-tools alert-correlate --input alerts.json --window 15m
 ```
 
 **結束碼**
 
 | 代碼 | 說明 |
 |------|------|
-| `0` | 成功（CI 模式：無 critical 告警群組） |
-| `1` | CI 模式：存在含 critical 告警的群組（群組至少 2 筆告警；只有一筆 critical 告警時是 0） |
-| `2` | 呼叫端錯誤：`--window`／`--lookback` 解析不出或 ≤ 0，或 argparse 拒絕的參數。Prometheus 的 alerts 讀不到（連不上、回錯或回應格式不對）也是 2，先前印 WARN 後以零告警繼續、rc 0（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)）。`--alertmanager` 給了但讀不到也是 2。沒給時，Alertmanager 的 URL 只在 `--prometheus` 的 port 為 `9090` 時推為同主機 `:9093`，推出來的讀不到時 stderr 印一行 `NOTICE` 並改讀 Prometheus（先前是對整個 URL 字串把 `:9090` 換成 `:9093`，沒有 `:9090` 的 URL 會把 Prometheus 自己當成 Alertmanager）。`--input` 不存在、不是一般檔、打不開，或內容讀不了（不是 UTF-8、不是合法 JSON、頂層既不是告警清單也不是 Alertmanager 回應物件；`data` 既不是告警陣列也不是帶 `alerts` 陣列的物件，或某筆不是物件——先前 `AttributeError` 崩潰）時，stderr 一行點名旗標與路徑（例如 `ERROR: --input /x/a.json: the top level is not a list or a mapping (got a number)`），`--json` 時 stdout 為空。⚠️ **行為變更**（[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)）：頂層是純量先前印 `WARN: No alerts found`、rc 0 |
+| `0` | 分析完成；有 `--ci` 時代表沒有含 critical 告警的群組 |
+| `1` | 有 `--ci`，且某個群組含 critical 告警。一個群組至少有兩條告警，單獨一條 critical 不算 |
+| `2` | 參數錯誤、讀不到 Prometheus 或指定的 `--alertmanager`，或 `--input` 的檔案讀不了 |
 
 ---
 
 #### cardinality-forecast
 
-分析 per-tenant 時序基數增長趨勢，預測何時觸及上限。使用純 Python 線性回歸（無 numpy 依賴）。
-
-**用法**
+用過去的成長趨勢，預測每個租戶的時序數量什麼時候會碰到上限。
 
 ```bash
-da-tools cardinality-forecast --prometheus <URL> [--lookback <DURATION>] [--limit <N>] [--warn-days <N>] [--tenant <NAME>] [--json] [--markdown] [--ci]
+da-tools cardinality-forecast [options]
 ```
 
-**參數**
+<!-- DATOOLS_ARGS_START -->
 
-| 參數 | 說明 | 預設值 |
+**選項**
+
+| 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--prometheus` | Prometheus URL。沒給時用 `$PROMETHEUS_URL`，否則 `http://localhost:9090`（先前必填，⚠️ Breaking，[#3528](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3528)） | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
-| `--lookback` | 回溯期間，格式為 `<數字><d\|h\|m\|s>`（如 `30d`／`4h`）。不符合格式或不是正數的值（含裸數字 `30`、空字串、`0s`）⇒ 結束碼 2 並列出接受的格式（#1625；之前會被靜默當成 `30d`） | `30d` |
-| `--limit` | 基數上限 | `500` |
-| `--warn-days` | 預警天數 | `7` |
-| `--tenant` | 篩選特定 tenant | 全部 |
-| `--json` | JSON 輸出 | - |
-| `--markdown` | Markdown 輸出 | - |
-| `--ci` | CI 模式：有 critical 風險時 exit 1 | - |
+| `--prometheus <URL>` | Prometheus Query API URL | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--lookback <DURATION>` | 往回看多久來估成長趨勢，例如 4h、30d；要帶單位 | `30d` |
+| `--limit <N>` | 每個租戶的時序數上限 | `500` |
+| `--warn-days <N>` | 預測在幾天內觸頂就算 critical | `7` |
+| `--tenant <TENANT>` | 只看這個租戶 | — |
+| `--json` | 輸出 JSON | — |
+| `--markdown` | 輸出 Markdown | — |
+| `--ci` | CI 模式：有 critical 風險就以結束碼 1 結束 | — |
 
-**範例**
-
-```bash
-# 基本預測報告
-da-tools cardinality-forecast --prometheus http://prometheus:9090
-
-# 自訂上限與預警天數
-da-tools cardinality-forecast --prometheus http://prometheus:9090 --limit 1000 --warn-days 14
-
-# CI gate
-da-tools cardinality-forecast --prometheus http://prometheus:9090 --ci
-```
+<!-- DATOOLS_ARGS_END -->
 
 **風險等級**
 
 | 等級 | 條件 |
 |------|------|
-| `critical` | 預測在 `--warn-days` 天內觸頂 |
-| `warning` | 趨勢為 growing 但尚未觸及預警 |
-| `safe` | 趨勢穩定或下降 |
+| `critical` | 已達上限，或預測在 `--warn-days` 天內觸頂 |
+| `warning` | 預測在 `--warn-days` 的三倍天數內觸頂，或已達上限的 80% |
+| `safe` | 其他情況 |
+
+**範例**
+
+```bash
+# 自訂上限與預警天數
+da-tools cardinality-forecast --prometheus http://prometheus:9090 --limit 1000 --warn-days 14
+
+# CI：有 critical 風險就失敗
+da-tools cardinality-forecast --prometheus http://prometheus:9090 --ci
+```
 
 **結束碼**
 
 | 代碼 | 說明 |
 |------|------|
-| `0` | 成功（CI 模式：沒有 critical 風險） |
-| `1` | CI 模式：有 critical 風險 |
-| `2` | 呼叫端錯誤：參數錯誤；或取不到基數資料。兩種在 stderr 上分得開（`--json` 時 stdout 皆為空，⚠️ Breaking，[#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)：先前以 `reason` 區分）：Prometheus 查詢失敗（連不上、HTTP 非 2xx、`status` 非 success、回應無法解析——HTTP 200 但非 JSON 或非物件，例如 proxy 回 HTML；或回 `success` 但形狀不是 matrix，例如缺 `data`、某一列既沒有 `values` 也沒有 `histograms`，[#3074](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3074)，之前缺 `data` 時報 `no_cardinality_data`（rc 2），某一列既沒有 `values` 也沒有 `histograms` 時略過該列（rc 0））⇒ stderr 一行 `Error: Prometheus query failed: <原文>`（#3065）；查詢成功但沒有任何 `user_threshold` series ⇒ stderr 一行說明沒有基數資料。`da-tools cardinality-forecast --prometheus <URL> --json \| jq -r '.reason // "ok"'` |
-
-**樣本值**（[#3213](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3213)）：每個樣本值由 lib 讀一次。讀不懂的值是回應格式錯誤，結束碼 `2`（`prometheus_query_error`）。`+Inf`／`-Inf`／`NaN` 不進迴歸；時間戳不是有限數的樣本（伺服器寫成 `Infinity`／`NaN`）同樣不進迴歸（[#3159](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3159)，先前會讓斜率、R² 與觸頂天數成為 NaN）。丟掉的數量寫在 `--json` 的 `summary.non_finite_samples_dropped` 與文字報告；樣本值全是非有限值的租戶不列入，所有租戶都如此時是 `no_cardinality_data`（`2`）；值有限、但時間戳全不是有限數的租戶仍列出，`data_points` 為 `0`。值或時間戳有限、但大到讓迴歸本身溢位時，迴歸結果仍是 NaN：文字報告照印，`--json` 以結束碼 `2` 離開、stdout 為空，stderr 一行點名不能編碼的值（`ERROR: the --json document cannot be written as JSON: <鍵>: nan is not a JSON number`）。
+| `0` | 報告已產生；有 `--ci` 時代表沒有 critical 風險 |
+| `1` | 有 `--ci`，且有 critical 風險 |
+| `2` | 參數錯誤、Prometheus 查詢失敗，或沒有任何基數資料；原因在 stderr |
 
 ### Tune — 觀測 baseline、推薦閾值、改 conf.d
 

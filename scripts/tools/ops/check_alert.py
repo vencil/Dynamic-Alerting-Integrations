@@ -28,6 +28,7 @@ import sys
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))
+from _lib_i18n import i18n_text  # noqa: E402
 from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 # #3133: the alerts are read by the lib; an answer that is not one raises
@@ -83,20 +84,22 @@ def check_alert(alert_name, tenant, prom_url) -> Report:
 def main():
     """CLI entry point."""
     parser = ToolArgumentParser(
-        description="Check Prometheus alert state for a specific tenant",
+        description=i18n_text("查詢某個租戶的某條告警目前的狀態",
+                              "Check Prometheus alert state for a specific tenant"),
     )
-    parser.add_argument("alert_name", help="Alert name (e.g. HighConnectionCount)")
-    parser.add_argument("tenant", help="Tenant ID (e.g. db-a)")
-    add_prometheus_arg(parser,
-                       help_text="Prometheus Query API URL "
-                                 "(預設: $PROMETHEUS_URL，否則 http://localhost:9090; "
-                                 "叢集內建議用 http://prometheus.monitoring.svc.cluster.local:9090)")
+    parser.add_argument("alert_name", help=i18n_text(
+        "告警名稱，例如 MariaDBHighConnections", "Alert name, e.g. MariaDBHighConnections"))
+    parser.add_argument("tenant", help=i18n_text("租戶 ID", "Tenant ID"))
+    add_prometheus_arg(parser)
     # #452: this tool emits JSON by design (callers parse stdout
     # as JSON). --json is the default and is accepted explicitly so the
     # documented
     # `da-tools check-alert ... --json | jq` idiom works and matches the
     # convention required of new subcommands (see dev-rules.md).
-    add_json_arg(parser, "Emit machine-readable JSON to stdout (default).", default=True)
+    add_json_arg(parser, i18n_text(
+        "輸出 JSON。本來就只輸出 JSON，這個旗標只為相容而保留",
+        "Print JSON. The output is JSON either way; the flag is kept for compatibility"),
+        default=True)
     args = parser.parse_args()
     return check_alert(args.alert_name, args.tenant, prometheus_url(args.prometheus))
 

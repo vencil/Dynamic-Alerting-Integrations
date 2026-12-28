@@ -720,7 +720,7 @@ def add_prometheus_arg(
     parser: argparse.ArgumentParser,
     *,
     default: str | None = None,
-    help_text: str = "Prometheus URL (default: $PROMETHEUS_URL or http://localhost:9090)",
+    help_text: str | None = None,
 ) -> argparse.Action:
     """Add ``--prometheus``, judged at parse time (``url_type``, #3528).
 
@@ -730,12 +730,21 @@ def add_prometheus_arg(
     The flag defaults to *default* (``None`` unless given); the tool resolves
     the env fallback where it queries, through :func:`prometheus_url`, which
     judges the env value with the same ``url_problem``.
+
+    *help_text* is for a tool whose ``--prometheus`` means something narrower;
+    without it the text is this one, in the CLI language.
     """
+    from _lib_i18n import i18n_text
     from _lib_validation import url_type
+    if help_text is None:
+        help_text = i18n_text(
+            f"Prometheus Query API URL（預設：${PROMETHEUS_ENV}，否則 {PROMETHEUS_DEFAULT_URL}）",
+            f"Prometheus Query API URL (default: ${PROMETHEUS_ENV}, else {PROMETHEUS_DEFAULT_URL})")
     action = parser.add_argument(
         "--prometheus",
         type=url_type(empty="refuse"),
         default=default,
+        metavar="URL",
         help=help_text,
     )
     # The declaration "--prometheus may be left out: $PROMETHEUS_URL stands
