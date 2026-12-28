@@ -6,6 +6,8 @@ statestore.ErrConflict => 409 CONFLICT error="tenant-api state changed concurren
 wrapped(statestore.ErrConflict) => 409 CONFLICT error="tenant-api state changed concurrently, retry the request"
 statestore.ErrUnavailable => 503 UPSTREAM_ERROR Retry-After=5 retry_after_s=5 error="tenant-api state store unavailable, retry later"
 wrapped(statestore.ErrUnavailable) => 503 UPSTREAM_ERROR Retry-After=5 retry_after_s=5 error="tenant-api state store unavailable, retry later"
+statestore.ErrOutcomeUnknown => 503 WRITE_OUTCOME_UNKNOWN error="the change may have been saved, but the server could not confirm it; reload to check before you send it again, and wait a moment first: reads may still show the old content (a resent PUT overwrites changes made in between)"
+wrapped(statestore.ErrOutcomeUnknown) => 503 WRITE_OUTCOME_UNKNOWN error="the change may have been saved, but the server could not confirm it; reload to check before you send it again, and wait a moment first: reads may still show the old content (a resent PUT overwrites changes made in between)"
 statestore.ErrTooLarge => 507 STATE_FULL error="tenant-api state is full; nothing was written (an operator must shrink groups, views or federation settings)"
 wrapped(statestore.ErrTooLarge) => 507 STATE_FULL error="tenant-api state is full; nothing was written (an operator must shrink groups, views or federation settings)"
 account.ErrRegistryReset => 500 INTERNAL_ERROR error="internal error; the server log has the details under this request_id"

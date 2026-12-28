@@ -130,8 +130,12 @@ const (
 
 	// StateConflict: a write to tenant-api's state store kept losing a race.
 	StateConflict Kind = "state_conflict"
-	// StateUnavailable: tenant-api's state store cannot be reached.
+	// StateUnavailable: tenant-api's state store cannot be reached, or
+	// refused the write; nothing was written.
 	StateUnavailable Kind = "state_unavailable"
+	// StateOutcomeUnknown: a write was sent to tenant-api's state store and
+	// no answer says whether it was applied; it may be saved.
+	StateOutcomeUnknown Kind = "state_outcome_unknown"
 	// StateFull: the write would push the state store past its size budget
 	// (#2856).
 	StateFull Kind = "state_full"

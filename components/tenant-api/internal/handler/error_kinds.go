@@ -119,6 +119,9 @@ var kindTable = []KindSpec{
 
 	{Kind: errkind.StateConflict, Status: http.StatusConflict, Code: errcode.Conflict, Retryable: true},
 	{Kind: errkind.StateUnavailable, Status: http.StatusServiceUnavailable, Code: errcode.Upstream, Retryable: true, RetryAfterS: 5},
+	// 503 without Retry-After, not retryable: the write may be saved, so the
+	// client reads first (the code's remedy is refresh).
+	{Kind: errkind.StateOutcomeUnknown, Status: http.StatusServiceUnavailable, Code: errcode.WriteOutcomeUnknown},
 	{Kind: errkind.StateFull, Status: http.StatusInsufficientStorage, Code: errcode.StateFull},
 	// 503, not 500 and not a 2xx (#1073): the write is saved, but reads do
 	// not show it until a reload succeeds. A 2xx (or 207, which a client's
@@ -278,6 +281,7 @@ var kindRules = []kindRule{
 	typedKind(errkind.StateReloadFailed),
 	sentinelKind(errkind.StateConflict, statestore.ErrConflict),
 	sentinelKind(errkind.StateUnavailable, statestore.ErrUnavailable),
+	sentinelKind(errkind.StateOutcomeUnknown, statestore.ErrOutcomeUnknown),
 	sentinelKind(errkind.StateFull, statestore.ErrTooLarge),
 	typedKind(errkind.ConfigFileParse),
 	sentinelKind(errkind.ForgeForbidden, platform.ErrForbidden),
@@ -446,5 +450,5 @@ var (
 		errkind.MergeFailed, errkind.TenantGitManagedUnnamed, errkind.TenantConfigNotLoadable,
 		errkind.PreviewRejected)
 	// kindsState: tenant-api's state store (#2856).
-	kindsState = kindsOf(errkind.StateConflict, errkind.StateUnavailable, errkind.StateFull, errkind.StateReloadFailed)
+	kindsState = kindsOf(errkind.StateConflict, errkind.StateUnavailable, errkind.StateOutcomeUnknown, errkind.StateFull, errkind.StateReloadFailed)
 )

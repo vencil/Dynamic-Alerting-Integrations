@@ -315,9 +315,11 @@ const (
 	// committed: true and commit). Resending the batch would apply it twice:
 	// refresh first (#3202: was CONFLICT).
 	BatchCommitted Code = "BATCH_COMMITTED"
-	// WriteOutcomeUnknown marks the 503 of a write whose ref update failed
-	// and whose branch the server could not read back (#3173): it may or may
-	// not have been committed. Refresh before resending (#3202: was
+	// WriteOutcomeUnknown marks the 503 of a write the server cannot tell the
+	// outcome of: a conf.d write whose ref update failed and whose branch
+	// could not be read back (#3173), or a write to tenant-api's state store
+	// (groups, views, federation settings) whose answer was lost. It may or
+	// may not have been saved. Refresh before resending (#3202: was
 	// UPSTREAM_ERROR).
 	WriteOutcomeUnknown Code = "WRITE_OUTCOME_UNKNOWN"
 	// RequestTimeout marks the 504 the server's request timeout writes when

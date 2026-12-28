@@ -769,6 +769,7 @@
       ],
       "retry_after_s": null,
       "kinds": [
+        "state_outcome_unknown",
         "write_outcome_unknown"
       ],
       "extra": []

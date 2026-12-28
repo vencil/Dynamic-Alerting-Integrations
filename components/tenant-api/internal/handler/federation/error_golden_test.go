@@ -46,6 +46,7 @@ func federationErrorCorpus() []struct {
 	for _, s := range []ge{
 		{"statestore.ErrConflict", statestore.ErrConflict},
 		{"statestore.ErrUnavailable", statestore.ErrUnavailable},
+		{"statestore.ErrOutcomeUnknown", statestore.ErrOutcomeUnknown},
 		{"statestore.ErrTooLarge", statestore.ErrTooLarge},
 		{"account.ErrRegistryReset", account.ErrRegistryReset},
 		{"account.ErrRegistryBehindHighWater", account.ErrRegistryBehindHighWater},

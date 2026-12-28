@@ -126,10 +126,12 @@ type Store interface {
 	//
 	// Error contract: when t returns an error, Mutate writes nothing and
 	// returns that error as is (or wrapped with %w, so errors.Is finds it);
-	// ErrConflict and ErrTooLarge likewise mean nothing was written. Any other
-	// error may follow a write that took effect (a lost response). tenant-api's
-	// handler.mutateState relies on this to skip the post-write reload for a
-	// write that provably did not happen.
+	// ErrConflict, ErrTooLarge and ErrUnavailable likewise mean nothing was
+	// written. ErrOutcomeUnknown means the write may have taken effect (a lost
+	// response); treat an error that is none of these the same way.
+	// tenant-api's handler relies on this twice: mutateState skips the
+	// post-write reload for a write that provably did not happen, and only
+	// such a write is answered with a code that tells the client to resend.
 	Mutate(ctx context.Context, key string, m Meta, t Transform) (changed bool, err error)
 	// Keys lists the record keys starting with prefix, sorted.
 	Keys(ctx context.Context, prefix string) ([]string, error)
@@ -146,8 +148,16 @@ var ErrConflict = errors.New("statestore: concurrent update, retry the request")
 var ErrTooLarge = errors.New("statestore: state would exceed the store's size limit")
 
 // ErrUnavailable wraps a failure to reach the backing store (the Kubernetes
-// API, the state directory). The request can be retried later.
+// API, the state directory), or its refusal of a write. From Mutate it means
+// nothing was written, so the request can be sent again later.
 var ErrUnavailable = errors.New("statestore: state store unavailable")
+
+// ErrOutcomeUnknown means the backing store was sent a write and gave no
+// answer that says whether it applied it: the response was lost, or the
+// Kubernetes API answered an error it can also give after storing the object.
+// The record may hold the write, so the caller has to read it before sending
+// the request again. It does not wrap ErrUnavailable, which says the opposite.
+var ErrOutcomeUnknown = errors.New("statestore: whether the state was written is unknown")
 
 // ReadFunc adapts one record of s to configwatcher.ReadFunc's shape, so a
 // hot-reloading manager can read it the way it read its file.

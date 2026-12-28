@@ -27,9 +27,10 @@ func TestWriteConfigFileError_StateStoreErrors(t *testing.T) {
 	}{
 		{fmt.Errorf("%w (%s)", statestore.ErrConflict, backing), http.StatusConflict, string(errcode.Conflict), false},
 		{fmt.Errorf("%w: get %s: timeout", statestore.ErrUnavailable, backing), http.StatusServiceUnavailable, string(errcode.Upstream), true},
+		{fmt.Errorf("%w: update %s: response lost", statestore.ErrOutcomeUnknown, backing), http.StatusServiceUnavailable, string(errcode.WriteOutcomeUnknown), false},
 		{fmt.Errorf("%w: %s would hold 950000 bytes (budget 921600)", statestore.ErrTooLarge, backing), http.StatusInsufficientStorage, string(errcode.StateFull), false},
 	} {
-		t.Run(http.StatusText(tc.status), func(t *testing.T) {
+		t.Run(tc.code, func(t *testing.T) {
 			t.Parallel()
 			w := httptest.NewRecorder()
 			writeConfigFileError(w, httptest.NewRequest(http.MethodPut, "/api/v1/groups/g", nil), tc.err)
