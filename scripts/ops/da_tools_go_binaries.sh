@@ -4,7 +4,7 @@
 # no consumer parses that file its own way).
 #
 #   da_tools_go_binaries.sh             every bundled binary, one name per line
-#   da_tools_go_binaries.sh --released  the ones a tools/v* release publishes
+#   da_tools_go_binaries.sh --released  the ones a release publishes
 #   da_tools_go_binaries.sh --rows      name module package stamp released
 #
 # Exit 2 (and nothing on stdout) when the list is missing, a row does not have

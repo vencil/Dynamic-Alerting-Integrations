@@ -2,7 +2,7 @@ name: Bench Gate (release-time, Tier 2)
 
 # Tier 2 of bench gating (#433 W4): CUMULATIVE perf drift between consecutive
 # platform releases — many PRs each under Tier 1's 5% can sum to a large
-# regression. On `release: published` (`v*`) or dispatch (pre-tag review);
+# regression. On `release: published` (`v*`) or dispatch (review before a release);
 # current tag vs the prior `v*` tag (`git describe`). INFORMATIONAL: never
 # blocks a release (see the last step for why it still goes red). Looser
 # than Tier 1 (α=0.05, |Δ| ≥ 10%: user-visible drift only).
@@ -111,7 +111,7 @@ jobs:
           # find the most-recent `v*` tag that is NOT the current one.
           # `git describe --tags --abbrev=0 --match='v*' <ref>^` walks
           # back from <ref>'s first parent and returns the closest `v*`
-          # tag. Skip non-platform tags (those with `/` like `exporter/v*`).
+          # tag. Skip non-platform tags (those with `/`, as releases up to v2.9.0 used).
           if [ -n "$DISPATCH_PRIOR" ]; then
             prior_ref="$DISPATCH_PRIOR"
             echo "Using explicit prior_ref: $prior_ref"

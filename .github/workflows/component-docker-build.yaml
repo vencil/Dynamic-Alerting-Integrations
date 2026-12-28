@@ -2,7 +2,7 @@ name: Component Docker Build (PR smoke)
 
 # #474: `docker build` of every self-built Dockerfile on the PRs that touch its
 # inputs, so a break that only shows at image-build time fails at the
-# introducing PR, not at the tag push (release.yaml). No registry push (`load:
+# introducing PR, not at the release (release.yaml). No registry push (`load:
 # true`), so fork PRs work. ⚠️ Two images ship inside charts and are never
 # published: this, the nightly scan and `make docker-build-all` are their only
 # builds (#1337).

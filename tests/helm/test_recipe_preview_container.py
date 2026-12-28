@@ -12,7 +12,7 @@ live in the tenant-api chart, so the chart is what these tests pin:
     and tenant-api — out of every container the chart can render (the
     service's SO_PEERCRED check admits any same-uid peer, so the mount is the
     boundary), and neither sets its own runAsUser (one pod uid).
-  * the image tag follows generator.image.tag (one `tools/v*` release builds
+  * the image tag follows generator.image.tag (one release builds
     both images) unless set; a digest is never inherited.
   * no network port, the ServiceAccount token shadowed, a writable /tmp on a
     read-only root.

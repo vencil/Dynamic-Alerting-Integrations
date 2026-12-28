@@ -252,7 +252,7 @@ def check(repo: Path, base: str, scratch: Path, pushed: Set[str]) -> Tuple[List[
         name, version, files = package_digest(head_dir, work / "head")
         if name in pushed:
             notes.append(f"{chart}: skipped — a release line pushes {name!r}; its version is "
-                         f"set at the release wrap, and nothing here checks it (#1269)")
+                         f"stamped at that release (ADR-504)")
             continue
         if name not in at_base:
             continue  # a new chart: any version is its first

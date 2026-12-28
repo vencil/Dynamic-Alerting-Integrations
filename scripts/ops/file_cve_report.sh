@@ -152,8 +152,7 @@ totals_comparable=1
 #
 # ⛔ A FAIL line means "does not resolve ANONYMOUSLY", not "removed": the
 # registry's 404 (no such manifest / name) and 401 (misspelt or private) both
-# land there — and so does our own ghcr.io/vencil/da-tools:v<new> in the gap
-# between a release wrap-up merging and its tools/v* tag publishing the image.
+# land there — and so would a first-party image nobody released.
 # So the wording below stays neutral, quotes the checker's per-ref reason, and
 # names the lever by owner (ours: publish the tag; third-party: bump the pin).
 #
@@ -416,7 +415,7 @@ if [ "$existence_on" -eq 1 ]; then
       # read -a, not an unquoted expansion: no pathname expansion over refs.
       read -r -a ours_list <<< "$gone_ours"
       for ref in "${ours_list[@]}"; do
-        unres_para="${unres_para} For ${ref} (OURS): publish or re-publish tools/${ref##*:} — until that image exists, every project da-tools init generates gets a tag it cannot pull (the release wrap-up gap looks exactly like this)."
+        unres_para="${unres_para} For ${ref} (OURS): publish that version, or name one that is published — until that image exists, every project da-tools init generates gets a tag it cannot pull."
       done
     fi
     if [ -n "$gone_theirs" ]; then

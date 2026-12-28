@@ -25,7 +25,7 @@
 #
 # NOTE: REQUIRES BuildKit. This exclude-then-re-include (`/docs/` then
 # `!/docs/interactive/`) works under BuildKit (CI uses docker/setup-buildx;
-# `make pre-tag` uses buildx; Docker 23+ defaults to BuildKit). The LEGACY
+# `make docker-build-all` uses buildx; Docker 23+ defaults to BuildKit). The LEGACY
 # builder (`DOCKER_BUILDKIT=0`) abandons an excluded dir and IGNORES the
 # re-include → a local `docker build -f components/da-portal/Dockerfile .`
 # fails with "docs/interactive: not found". Fix on such hosts: enable

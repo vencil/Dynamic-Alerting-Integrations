@@ -49,7 +49,7 @@ Subcommands:
 Resolution order for the `da-guard` binary:
   1. --da-guard-binary <path>   (explicit override)
   2. $DA_GUARD_BINARY env var
-  3. `da-guard` on $PATH        (typical: shipped via tools/v* release)
+  3. `da-guard` on $PATH        (typical: shipped with every GitHub Release)
   4. Friendly error with install instructions
 
 Exit codes (passthrough from da-guard; the stable contract is the comment
@@ -139,7 +139,7 @@ _USAGE_EN = (
     "Binary resolution:\n"
     "  1. --da-guard-binary <path>\n"
     "  2. $DA_GUARD_BINARY env var\n"
-    "  3. `da-guard` on $PATH (shipped via tools/v* release)\n"
+    "  3. `da-guard` on $PATH (shipped with every GitHub Release)\n"
     "\n"
     "Examples:\n"
     "  da-tools guard defaults-impact --config-dir conf.d/\n"
@@ -195,7 +195,7 @@ _USAGE_ZH = (
     "Binary 解析順序:\n"
     "  1. --da-guard-binary <path>\n"
     "  2. $DA_GUARD_BINARY 環境變數\n"
-    "  3. PATH 中的 `da-guard` (由 tools/v* release 提供)\n"
+    "  3. PATH 中的 `da-guard` (由 GitHub Release 提供)\n"
     "\n"
     "範例:\n"
     "  da-tools guard defaults-impact --config-dir conf.d/\n"

@@ -86,7 +86,7 @@ echo "  Copied ${n_data} data file(s) from the repo tree"
 # so Alertmanager's and Prometheus' dependencies stay out of the exporter's).
 GO_ROWS="$(sh "$PROJECT_ROOT/scripts/ops/da_tools_go_binaries.sh" --rows)" || exit 1
 if ! command -v go >/dev/null 2>&1; then
-    echo "  ✗ go not on PATH; install Go 1.26+ to bundle the binaries, or use prebuilt binaries from a tools/v* release" >&2
+    echo "  ✗ go not on PATH; install Go 1.26+ to bundle the binaries, or use prebuilt binaries from a GitHub Release" >&2
     exit 1
 fi
 DA_TOOLS_VERSION=$(cat "$SCRIPT_DIR/VERSION" | tr -d '[:space:]')

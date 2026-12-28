@@ -35,7 +35,7 @@ lang: zh
 
 - 映像清單在 `.github/workflows/nightly-image-scan.yaml` 的 matrix，相依清單在 `scripts/tools/dx/scan_dep_manifests.py`。
 - issue 每晚靜默更新，只有出現**新的** CVE 或更多映像掃不到才留言；全部清掉會自動關閉。
-- `nightly-cve-delivered` 留言「unresolvable」表示客戶會拉不到映像，要優先處理（常見原因是收尾 PR 合併了但 tag 還沒推）。
+- `nightly-cve-delivered` 留言「unresolvable」表示客戶會拉不到映像，要優先處理（常見原因是映像的套件還沒設成公開，或文件寫了還沒發布的版號）。
 
 夜掃與 PR 掃描都不擋發布。真正會擋的是 `release.yaml`：發布前對每個平台掃一次，有可修的 HIGH／CRITICAL 就什麼都不發布。
 

@@ -673,7 +673,7 @@ def test_stdin_text_that_utf8_cannot_encode_is_sent_not_a_crash(tmp_path, monkey
     assert isinstance(r, E.Ran) and r.proc.stdout == "a?b\n"
 
 
-# ── trivy (#3898: the release scan, release_publish.py image) ───────────────
+# ── trivy (#3898: the release scan, release_publish.py scan) ───────────────
 
 _TRIVY_ARGS = ("trivy", "image", "--format", "json", "--output", "r.json", "--exit-code", "1")
 

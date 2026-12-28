@@ -850,6 +850,6 @@ PROOFS: dict[tuple[str, str], Callable[[subprocess.CompletedProcess, dict], Any]
     ("promtool", "set-matcher"): _promtool_set_matcher,  # bench_rule_scale
     ("promtool", "test-rules"): _promtool_test_rules,
     ("trivy", "version"): _trivy_version,
-    ("trivy", "image"): _trivy_image,  # #3898: release_publish.py image
+    ("trivy", "image"): _trivy_image,  # #3898: release_publish.py scan
     ("trivy", "fs"): _trivy_fs,  # #5009: scan_dep_manifests.py
 }

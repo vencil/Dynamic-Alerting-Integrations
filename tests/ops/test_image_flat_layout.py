@@ -25,7 +25,7 @@ the PR-time build stubs da-tools with an *empty* ``tools/`` directory (and its
 path filter does not even include ``scripts/tools/ops/**``), and the release
 build did not execute the image it pushed — not even ``--help``. Since #3258 the
 da-tools release job runs ``scripts/ops/smoke_da_tools_image.sh`` on the
-candidate digest before promotion, but that only fires on a ``tools/v*`` tag:
+candidate digest before promotion, but that only runs at a release:
 this module is still the signal a PR gets.
 
 ⛔ This test is deliberately BEHAVIOURAL rather than a second static rule.

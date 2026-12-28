@@ -8,8 +8,8 @@
 #
 # Why each tool is here is written in its pin file. Each one replaced a local
 # copy that drifted from CI: a 2.x promtool when CI ran 3.x (#1134), no vector
-# so every VRL test skipped locally (#1293), no trivy so `make pre-tag`
-# scanned with whatever the host had (#1337).
+# so every VRL test skipped locally (#1293), no trivy so `make
+# trivy-scan-all` scanned with whatever the host had (#1337).
 #
 # Every pinned asset is linux-amd64. On another host (an arm64 Mac) nothing is
 # installed, with a warning, and container creation goes on: an unverified

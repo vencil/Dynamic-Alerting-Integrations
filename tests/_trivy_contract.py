@@ -1,6 +1,6 @@
 """The one Trivy scan filter every CI scan of our images uses (#3870).
 
-Three scans of our images: the release gate (release_publish.py image, hard,
+Three scans of our images: the release gate (release_publish.py scan, hard,
 exit code 1), nightly-image-scan.yaml (trivy-action, capture, `exit-code: 0`)
 and component-docker-build.yaml (trivy-action, PR-time, informational). They
 differ in whether a finding fails the run; they must NOT differ in what counts

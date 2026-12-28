@@ -3,7 +3,7 @@
  *
  * `_common/data/charts.js` resolves PLATFORM_CHARTS at module-eval time:
  *   1. window.__PLATFORM_DATA.charts — the published chart versions carried
- *      by platform-data.json (rewritten from Chart.yaml at release wrap-up)
+ *      by platform-data.json (generated from Chart.yaml)
  *   2. baked-in inline mirror — offline / standalone fallback
  *
  * The Deployment Profile Wizard passes these to `helm upgrade --install

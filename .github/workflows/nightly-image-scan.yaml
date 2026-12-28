@@ -2,7 +2,7 @@ name: Nightly Image CVE Scan
 
 # Nightly CVE scan between the PR-time scan (informational, #448) and the
 # release gate (hard): a base-image CVE disclosed after the last PR surfaces
-# days before a tag push (docs/internal/security-audit-runbook.md §發版前).
+# days before a release (docs/internal/security-audit-runbook.md).
 # NON-BLOCKING: it gates nothing and files deduped tracking issues.
 #
 # Alerting is DELTA-based (scripts/ops/file_cve_report.sh): the issue refreshes
