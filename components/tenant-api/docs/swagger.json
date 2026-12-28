@@ -3515,7 +3515,7 @@
             ],
             "properties": {
                 "maintenance": {
-                    "description": "Start, end or clean up maintenance (`_state_maintenance`: the tenant's\nalerts do not fire). Not together with `_state_maintenance` in patch.",
+                    "description": "Start, end or clean up maintenance (`_state_maintenance`: most of the\ntenant's alerts do not fire; those marked `maintenance: page` still do).\nNot together with `_state_maintenance` in patch.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/internal_handler.ModeOp"
@@ -3904,7 +3904,7 @@
             "type": "object",
             "properties": {
                 "maintenance": {
-                    "description": "Start, end or clean up maintenance (`_state_maintenance`: the tenant's\nalerts do not fire). Not together with `_state_maintenance` in patch.",
+                    "description": "Start, end or clean up maintenance (`_state_maintenance`: most of the\ntenant's alerts do not fire; those marked `maintenance: page` still do).\nNot together with `_state_maintenance` in patch.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/internal_handler.ModeOp"

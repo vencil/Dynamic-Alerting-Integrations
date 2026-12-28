@@ -143,7 +143,7 @@ tenants:
 
 | | Does the alert fire? | Is a notification sent? | Good for |
 |---|---|---|---|
-| **Maintenance mode** `_state_maintenance` | No (some, such as database down, still do) | No | Planned maintenance |
+| **Maintenance mode** `_state_maintenance` | Mostly no (some, such as database down, still do) | Only for those that still fire | Planned maintenance |
 | **Silent mode** `_silent_mode` | Yes, and it stays on record | No | Known noise you still want recorded |
 
 **Tenant Manager**: select the tenant, press Maintenance mode or Silent mode, and give an end time.

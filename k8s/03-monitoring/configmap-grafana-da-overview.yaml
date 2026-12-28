@@ -76,7 +76,7 @@ data:
         },
         {
           "title": "Maintenance Mode",
-          "description": "Tenants with maintenance state filter active (alerts suppressed at PromQL level, no TSDB records)",
+          "description": "Tenants with maintenance state filter active (most alerts do not fire and leave no TSDB records; those marked maintenance: page still fire)",
           "type": "stat",
           "gridPos": { "h": 4, "w": 4, "x": 16, "y": 0 },
           "targets": [{ "expr": "count(max without(instance, pod) (user_state_filter{filter=\"maintenance\"})) or vector(0)", "legendFormat": "" }],

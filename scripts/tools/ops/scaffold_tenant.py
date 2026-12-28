@@ -423,8 +423,8 @@ _SCAFFOLD_PACK_EXTRAS = {'kubernetes': {'state_filters': {'container_crashloop':
                                   'maintenance': {'reasons': [],
                                                   'severity': 'info',
                                                   'default_state': 'disable',
-                                                  'desc': 'Maintenance mode (suppresses all '
-                                                          'alerts)'},
+                                                  'desc': 'Maintenance mode (most alerts do '
+                                                          'not fire, a few still do)'},
                                   'unset_thresholds': {'reasons': [],
                                                        'severity': 'info',
                                                        'default_state': 'disable',
