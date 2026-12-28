@@ -284,7 +284,7 @@ gitInit:
     #    NOT upgrade — k8s silently keeps running THIS digest. Set
     #    gitInit.image.digest to the new tag's digest too, or clear it to run
     #    by tag. Renovate (#902 L3) bumps tag + digest together.
-    digest: "sha256:9715cfe170c5ace9f686bf65e325bca30296b8ad7ba20a910e4db2df17a224d5"
+    digest: "sha256:6b1d697616ee661cada7b2eb3e46202087ccb6aa14cdee2b316b3cf0f2930d06"
     pullPolicy: IfNotPresent
 
 # Where writes go (#2855). ⛔ REQUIRED — the chart refuses to render until

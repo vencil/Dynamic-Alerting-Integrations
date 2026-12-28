@@ -95,7 +95,7 @@ Renovate 每週跑一次（設定在 `renovate.json`，每條規則的理由寫�
 | 工具 | 限制 |
 |---|---|
 | promtool | 跟著部署的 Prometheus（`k8s/03-monitoring/deployment-prometheus.yaml`），由 `make renovate-fixup` 改，不要單獨升。只保證與平台的參考部署同語意，不涵蓋客戶自帶的 Prometheus |
-| vector | 跟著 `helm/vector` 的映像 tag 改版號，再跑 `make toolchain-fixup TOOLS=vector` |
+| vector | 跟著 `helm/vector` 的映像 tag 改版號，再跑 `make toolchain-fixup TOOLS=vector` 與 `make chart-values` |
 | kustomize | 要等於 da-tools init 交付的 kubectl 內嵌的版本（`tests/ops/test_generated_kustomize_build.py`） |
 | kind、kind-node-image | 一起升：kind 版本決定能選哪些 node image。每個 `kind create cluster` 都要帶 `--image "${KIND_NODE_IMAGE}"` |
 | victoriametrics | 有兩個 tarball 與一個映像 digest，`toolchain-fixup` 不會算，照檔頭手動改 |

@@ -190,8 +190,11 @@ def _alert_rules(cell: pathlib.Path) -> None:
 
 
 def _no_rules(cell: pathlib.Path) -> None:
-    """A rule file with nothing to report: what is left is the tree."""
-    (cell / "empty.yaml").write_text("groups: []\n", encoding="utf-8")
+    """A rule file with nothing to report: what is left is the tree. It sits
+    in a directory named for a tenant, which the lint takes as its owner; the
+    cell itself has a random name, and one with a `_` is no tenant id."""
+    (cell / "a").mkdir()
+    (cell / "a" / "empty.yaml").write_text("groups: []\n", encoding="utf-8")
 
 
 def _scrape_config(cell: pathlib.Path) -> None:
@@ -320,7 +323,7 @@ TOOLS: dict[str, Tool] = {
                           "--tenant", "newt", "--owner", "team", "--expiry", "2099-12-31",
                           "-o", "{conf}"), prep=_alert_rules),
     # Both read the tree for one thing, each tenant's namespaces.
-    "lint_custom_rules": Tool((_PY, _T + "ops/lint_custom_rules.py", "{cell}/empty.yaml",
+    "lint_custom_rules": Tool((_PY, _T + "ops/lint_custom_rules.py", "{cell}/a/empty.yaml",
                                "--config-dir", "{conf}", "--ci"), prep=_no_rules),
     "migrate_rule --config-dir": Tool((_PY, _T + "ops/migrate_rule.py", "{cell}/rules.yaml",
                                        "--tenant", "a", "--owner", "team", "--expiry", "2099-12-31",

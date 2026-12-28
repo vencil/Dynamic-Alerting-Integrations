@@ -66,7 +66,7 @@
 | [`gitInit`](values.yaml#L277) |  | The git init containers: `git-clone` (when gitRepoUrl is set) and `git-gc-off` (when it is not) both run this image. |
 | [`gitInit.image.repository`](values.yaml#L280) | `alpine/git` |  |
 | [`gitInit.image.tag`](values.yaml#L281) | `v2.56.1` |  |
-| [`gitInit.image.digest`](values.yaml#L287) | `sha256:9715cfe170c5ace9f686bf65e325bca30296b8ad7…` | Pinned by digest; the nightly scan matrix must carry the same ref. |
+| [`gitInit.image.digest`](values.yaml#L287) | `sha256:6b1d697616ee661cada7b2eb3e46202087ccb6aa1…` | Pinned by digest; the nightly scan matrix must carry the same ref. |
 | [`gitInit.image.pullPolicy`](values.yaml#L288) | `IfNotPresent` |  |
 | [`writeBack`](values.yaml#L303) |  | Where writes go. |
 | [`writeBack.mode`](values.yaml#L304) | `""` |  |
