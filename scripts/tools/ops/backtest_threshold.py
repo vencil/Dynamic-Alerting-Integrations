@@ -63,6 +63,7 @@ from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 from _lib_prometheus import http_get_json  # noqa: E402  (#3133: the reachability probe; not a query)
+from _lib_i18n import i18n_text  # noqa: E402
 from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402
 from _lib_prometheus import prometheus_range, QueryError  # noqa: E402
 from _lib_io import write_operator_output_or_die  # noqa: E402  (#3107 ③b)
@@ -1745,7 +1746,9 @@ def main():
 def _main():
     try_utf8_stdout()
     parser = ToolArgumentParser(
-        description="Backtest threshold changes against historical Prometheus data",
+        description=i18n_text(
+            "用 Prometheus 的歷史資料估計改閾值的影響",
+            "Estimate the effect of a threshold change from Prometheus history"),
     )
 
     # Change source (mutually exclusive)
@@ -1762,24 +1765,32 @@ def _main():
     # below); a tree with no config file is refused — there is no row to
     # compare (da-guard served-values refuses it too).
     _lib_input.add_input(source, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
-                         empty=_lib_input.EMPTY_REFUSED,
-                         help="Current config directory (requires --baseline)")
+                         empty=_lib_input.EMPTY_REFUSED, metavar="DIR",
+                         help=i18n_text("改動後的 conf.d，要搭配 --baseline",
+                                        "conf.d after the change; needs --baseline"))
     source.add_argument(
-        "--tenant",
-        help="Single tenant (requires --metric and at least one of --old-value/--new-value)",
+        "--tenant", metavar="ID",
+        help=i18n_text("只試一個值時的租戶，要搭配 --metric",
+                       "The tenant, to try a single value; needs --metric"),
     )
 
     _lib_input.add_input(parser, "--baseline", select=_lib_input.DA_GUARD_LISTS,
-                         empty=_lib_input.EMPTY_REFUSED,
-                         help="Baseline config directory (with --config-dir)")
-    parser.add_argument("--metric", help="Metric key (with --tenant)")
-    parser.add_argument("--old-value", help="Old threshold value (with --tenant)")
-    parser.add_argument("--new-value", help="New threshold value (with --tenant)")
+                         empty=_lib_input.EMPTY_REFUSED, metavar="DIR",
+                         help=i18n_text("改動前的 conf.d", "conf.d before the change"))
+    parser.add_argument("--metric", metavar="KEY",
+                        help=i18n_text("閾值的鍵，搭配 --tenant", "The threshold key, with --tenant"))
+    parser.add_argument("--old-value", metavar="VALUE",
+                        help=i18n_text("改動前的值，搭配 --tenant",
+                                       "The value before the change, with --tenant"))
+    parser.add_argument("--new-value", metavar="VALUE",
+                        help=i18n_text("改動後的值，搭配 --tenant",
+                                       "The value after the change, with --tenant"))
 
     add_prometheus_arg(
         parser,
-        help_text="Prometheus Query API URL "
-                  "(default: $PROMETHEUS_URL, else http://localhost:9090)",
+        help_text=i18n_text(
+        "Prometheus 的位址（預設：$PROMETHEUS_URL，否則 http://localhost:9090）",
+        "Prometheus address (default: $PROMETHEUS_URL, else http://localhost:9090)"),
     )
     # #1625: `type=lookback_arg` — a value that is supplied but does not match
     # `<number><d|h|m>` is a caller error (exit 2 with the value named), not a
@@ -1787,25 +1798,29 @@ def _main():
     # `--lookback banana` and `--lookback ''` all ran a 604800 s window, rc 0.
     parser.add_argument(
         "--lookback", default=DEFAULT_LOOKBACK, type=lookback_arg,
-        help="Historical lookback window as <number><d|h|m>, e.g. 7d / 24h / 30m "
-             f"(default: {DEFAULT_LOOKBACK}); any other shape exits 2",
+        metavar="DURATION",
+        help=i18n_text(f"往回看多久，例如 7d、24h、30m（預設：{DEFAULT_LOOKBACK}）",
+                       "How far back to look, e.g. 7d, 24h or 30m "
+                       f"(default: {DEFAULT_LOOKBACK})"),
     )
     parser.add_argument(
         "--skip-if-unavailable", action="store_true",
-        help="Exit 0 if Prometheus is unreachable (argument and output-path errors still exit 2)",
+        help=i18n_text("連不上 Prometheus 時以 0 結束",
+                       "Exit 0 when Prometheus is unreachable"),
     )
     parser.add_argument(
-        "--output", "-o",
+        "-o", "--output", metavar="FILE",
         # #3107 ③b: the report (or --json) owns stdout, so `-` is refused.
         type=operator_file_type(stdout="this tool prints its report there "
                                        "(--json prints this JSON document)"),
-        help="Write JSON report to file",
+        help=i18n_text("另外把 JSON 報告寫到檔案", "Also write the JSON report to a file"),
     )
-    add_json_arg(parser, "Output JSON only")
+    add_json_arg(parser, i18n_text("只印出 JSON", "Print JSON only"))
     parser.add_argument(
-        "--markdown-output",
+        "--markdown-output", metavar="FILE",
         type=operator_file_type(stdout="this tool prints its report there"),
-        help="Write Markdown report to file (for PR comments)",
+        help=i18n_text("另外把 Markdown 報告寫到檔案，適合貼到 PR",
+                       "Also write a Markdown report to a file, for a PR comment"),
     )
     args = parser.parse_args()
 

@@ -87,36 +87,34 @@ _ROUTING_FLAGS = (
 
 _HELP = {
     "desc": {
-        "zh": "將 ConfigMap 式規則遷移至 Operator CRD 格式（PrometheusRule）。"
-              "Alertmanager 路由不在此產生：用 generate-routes 產出 alertmanager.yaml，"
-              "交給 Alertmanager 當 configSecret（#3572）",
-        "en": "Migrate ConfigMap-based Prometheus rules to Operator CRD format (PrometheusRule). "
-              "Alertmanager routing is not generated here: render alertmanager.yaml with "
-              "generate-routes and give it to the Alertmanager as its configSecret (#3572)",
+        "zh": "把放在 ConfigMap 裡的規則轉成 PrometheusRule；告警路由請用 generate-routes 產生",
+        "en": "Turn rules held in ConfigMaps into PrometheusRule objects; generate "
+              "alert routing with generate-routes",
     },
     "source_dir": {
-        "zh": "ConfigMap YAML 檔案來源目錄",
-        "en": "Source directory with ConfigMap YAML files",
+        "zh": "放 ConfigMap 或規則檔的目錄",
+        "en": "Directory holding the ConfigMaps or rule files",
     },
     "output_dir": {
-        "zh": "把 CRD 與 checklist 寫進這個目錄。不給、或帶 --dry-run / --checklist-only，就改印到 stdout 而不寫任何檔案",
-        "en": "Write CRDs and the checklist into this directory. Omit it, or pass --dry-run / --checklist-only, and everything goes to stdout instead; nothing is written",
+        "zh": "把結果與檢核清單寫進這個目錄；不給就印到標準輸出",
+        "en": "Write the result and the checklist into this directory; without it, "
+              "print to stdout",
     },
     "namespace": {
-        "zh": "目標命名空間（預設 monitoring）",
-        "en": "Target namespace (default monitoring)",
+        "zh": "寫進產出物件的 namespace（預設：monitoring）",
+        "en": "Namespace written into the generated objects (default: monitoring)",
     },
     "dry_run": {
-        "zh": "列印輸出而不寫入檔案",
-        "en": "Print output instead of writing files",
+        "zh": "只印到標準輸出，不寫檔",
+        "en": "Print to stdout and write no file",
     },
     "checklist_only": {
-        "zh": "僅生成遷移檢核清單（不生成 CRD）",
-        "en": "Only generate migration checklist (skip CRD generation)",
+        "zh": "只印檢核清單，不寫檔",
+        "en": "Print the checklist only and write no file",
     },
     "json": {
-        "zh": "以 JSON 格式輸出結果報告",
-        "en": "Output results as JSON report",
+        "zh": "輸出 JSON",
+        "en": "Print JSON",
     },
 }
 
@@ -1181,18 +1179,18 @@ def main():
     _lib_input.add_input(
         parser, "--source-dir", select=_lib_input.DA_GUARD_LISTS,
         empty=_lib_input.EMPTY_REFUSED, required=True,
-        help=h["source_dir"],
+        metavar="DIR", help=h["source_dir"],
     )
     parser.add_argument(
         "--output-dir",
         type=output_dir_type(then=_output_dir_arg),
         default=None,   # #1582：不給就不寫檔（寫入是 opt-in），見 main() 的寫入閘
-        help=h["output_dir"],
+        metavar="DIR", help=h["output_dir"],
     )
     parser.add_argument(
         "--namespace",
         default="monitoring",
-        help=h["namespace"],
+        metavar="NS", help=h["namespace"],
     )
     # #3572: hidden and refused (`refuse_routing_flags`) — see _ROUTING_FLAGS.
     parser.add_argument("--config-dir", default=None, help=argparse.SUPPRESS)

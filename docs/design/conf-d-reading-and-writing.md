@@ -191,7 +191,7 @@ ADR-203 的決策分步做完，程式碼註解以步驟編號引用它定下的
 
 - 樹上有只能由產生器判的內容（路由、policy，或只由產生器讀的 `_` 鍵，判法見 [ADR-205](../adr/205-keys-no-reader-reads-are-judged-by-measurement.md)）時，報告明示「未判定」並回結束碼 4，讓「沒判」和「判過、沒問題」分得開；沒有這類內容的樹回 0。
 - 同時符合多個結束碼時，優先順序是 3 > 1 > 4（3 是有檔讀不了，1 是有錯誤等級的 finding）。
-- 結束碼 3 表示有 exporter 會整份略過的檔，包括 `parse-tree` 判為讀不了的每一份檔。唯一定義是 [`main.go`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/app/cmd/da-guard/main.go) 開頭的說明，由契約測試固定。結束碼 4 的證據裡，另列本次執行點不到、產生器卻會整棵拒收的路徑（`unreadable_outside_run`）：`--scope` 以外的讀不了的檔、名稱像設定檔的目錄等。
+- 結束碼 3 表示有 exporter 會整份略過的檔，包括 `parse-tree` 判為讀不了的每一份檔；`--config-dir` 本身列不出內容時也是 3，`unreadable` 列的是 `.`。唯一定義是 [`main.go`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/app/cmd/da-guard/main.go) 開頭的說明，由契約測試固定。結束碼 4 的證據裡，另列本次執行點不到、產生器卻會整棵拒收的路徑（`unreadable_outside_run`）：`--scope` 以外的讀不了的檔、名稱像設定檔的目錄等。
 - `--required-fields _routing.*` 直接以結束碼 2 報錯，不會悄悄失效。
 
 ## 12. conf.d 以外的 YAML

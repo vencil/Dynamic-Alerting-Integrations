@@ -112,14 +112,20 @@ class TestUnknownHeaderFailsLoud:
             "table from the scan with nothing going red anywhere.")
         assert "旗標" in hard[0]
 
-    def test_the_known_headers_are_not_all_the_same_column(self):
-        """The pin exists because the columns are not in a fixed order."""
-        cols = set(mod._HEADER_DEFAULT_COL.values())
-        assert cols == {1, 2}, (
-            "if every mapped header put the default in the same column the "
-            "header pin would be redundant; it is not — `| Flag | 預設 | 說明 |` "
-            "puts it in the middle. Positional parsing reads the description "
-            "as the default there.")
+    def test_the_default_is_read_from_the_mapped_column(self, tmp_path, monkeypatch):
+        """A header with the default in the middle is read from that column.
+
+        The docs' own tables all put it last, so the mapping is exercised here
+        with a shape of its own.
+        """
+        monkeypatch.setitem(mod._HEADER_DEFAULT_COL, ("Flag", "預設", "說明"), 1)
+        p = tmp_path / "fake.md"
+        p.write_text("#### widget\n\n| Flag | 預設 | 說明 |\n"
+                     "|------|------|------|\n"
+                     "| `--rounds <N>` | `7` | `10` |\n", encoding="utf-8")
+        findings, stats, _notes, _bh = mod.scan((p,), _FAKE_DEFAULTS)
+        assert stats["scored"] == 1
+        assert [f.documented for f in findings] == ["`7`"]
 
 
 class TestRealRepo:
@@ -159,16 +165,8 @@ class TestRealRepo:
         stayed above any floor. A total cannot see one shape going blind; the
         set can.
 
-        ⚠️ Two mapped shapes appear in the docs and legitimately score zero,
-        so they are NOT in this set and a column-index error in them would go
-        unnoticed here (disclosed rather than papered over):
-          ('Flag','預設','說明') / ('Flag','Default','Description')
-                — `parser` tables; flags owned by the Go binary
-        ('Flag','Default','Purpose') was the second until its only tables
-        went with a retired Go-wrapper subcommand (#4228), and its mapping
-        with them. ('參數','說明','預設') — `init` — used to be another: its listed flags
-        all had a None default until #3110 added `--namespace` and
-        `--config-source` to that table.
+        Every mapped shape yields at least one comparison today; a shape that
+        only ever scored zero would have to be disclosed here.
         """
         _f, _st, _n, by_header = mod.scan()
         productive = {k for k, v in by_header.items() if v > 0}
@@ -177,7 +175,6 @@ class TestRealRepo:
             ("Option", "Description", "Default"),
             ("參數", "說明", "預設值"),
             ("Parameter", "Description", "Default"),
-            ("參數", "說明", "預設"),
         }, (
             f"the set of header shapes yielding comparisons changed: "
             f"{sorted(productive)}. A shape dropping out means its rows are "

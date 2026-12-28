@@ -117,11 +117,16 @@ def describe_tables(parser: argparse.ArgumentParser, sub: str = "") -> list:
                 value = "|".join(str(c) for c in action.choices)
             else:
                 value = action.dest.upper() if action.option_strings else action.dest
+        # A metavar written as argparse's own `{a,b}` names a subset of the choices
+        # (one kept only to be refused by name): shown as choices, not `<{a,b}>`.
+        shown = action.choices is not None and not action.metavar
+        if action.choices is not None and value.startswith("{") and value.endswith("}"):
+            value, shown = value[1:-1].replace(",", "|"), True
         default = action.default
         row = {
             "flags": sorted(action.option_strings, key=lambda s: (s.startswith("--"), s)),
             "value": value,
-            "choices": action.choices is not None and not action.metavar,
+            "choices": shown,
             "nargs": action.nargs if isinstance(action.nargs, str) else None,
             "help": text,
             "required": bool(action.required and action.option_strings),

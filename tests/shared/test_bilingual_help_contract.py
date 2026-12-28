@@ -118,18 +118,10 @@ _R_LINT_RT = ("lint tool with detect_cli_lang wired for runtime messages "
 ENGLISH_ONLY: dict[str, str] = {
     # ── scripts/tools/ops ──────────────────────────────────────────────
     "assemble_config_dir.py": _R_OPS,
-    "backtest_threshold.py": _R_OPS,
-    "blind_spot_discovery.py": _R_OPS,
     "byo_check.py": _R_OPS,
-    "cutover_tenant.py": _R_OPS,
     "da_assembler.py": _R_OPS,
     "federation_check.py": _R_OPS,
     "federation_keygen.py": _R_OPS,
-    "grafana_import.py": _R_OPS,
-    "onboard_platform.py": _R_OPS,
-    "rule_pack_diff.py": _R_OPS,
-    "shadow_verify.py": _R_OPS,
-    "silencer_drift_check.py": _R_OPS,
     # ── scripts/tools/dx ───────────────────────────────────────────────
     "add_frontmatter.py": _R_DX,
     "adr_refs.py": _R_DX,
@@ -288,9 +280,7 @@ _R_ZH = ("Chinese-only help, no detect_cli_lang wiring — internal tool under "
 CHINESE_ONLY_HELP: dict[str, str] = {
     # ── scripts/tools/ops ──────────────────────────────────────────────
     "deprecate_rule.py": _R_ZH,
-    "migrate_rule.py": _R_ZH,
     "offboard_tenant.py": _R_ZH,
-    "validate_migration.py": _R_ZH,
     # ── scripts/tools/dx ───────────────────────────────────────────────
     "bump_docs.py": _R_ZH,
     "generate_byo_rulepack_table.py": _R_ZH,

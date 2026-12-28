@@ -75,6 +75,7 @@ from _lib_io import (  # noqa: E402
     add_prometheus_arg,
     prometheus_url,
 )
+from _lib_i18n import i18n_text  # noqa: E402
 from _lib_validation import output_dir_type  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, json_file_text  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
@@ -537,35 +538,52 @@ def _write_readiness(args, data):
 
 def build_parser():
     """The validate parser."""
-    parser = ToolArgumentParser(
-        description="Shadow Monitoring 驗證工具 — 比對 legacy 與 migrated 規則的告警集合",
-    )
+    parser = ToolArgumentParser(description=i18n_text(
+        "比對一個租戶搬移前後的規則，是否在同樣的時候發出告警",
+        "Compare whether one tenant's rules alert at the same times before and after the move"))
     _lib_input.add_input(parser, "--mapping", decode=MAPPING_DOCUMENT, required=True,
-                         help="migrate-rule 寫的遷移對照（.migration/mapping/<租戶>.yaml）")
-    add_prometheus_arg(parser,
-                       help_text="migrated 規則所在的 Prometheus Query API URL "
-                                 "(預設: $PROMETHEUS_URL，否則 http://localhost:9090; "
-                                 "叢集內建議用 http://prometheus.monitoring.svc.cluster.local:9090)")
+                         metavar="FILE",
+                         help=i18n_text("migrate 產出的對照檔 .migration/mapping/<tenant>.yaml",
+                                        "The mapping migrate wrote, "
+                                        ".migration/mapping/<tenant>.yaml"))
+    add_prometheus_arg(parser, help_text=i18n_text(
+        "載入新規則的 Prometheus（預設：$PROMETHEUS_URL，否則 http://localhost:9090）",
+        "The Prometheus that loads the new rules "
+        "(default: $PROMETHEUS_URL, else http://localhost:9090)"))
     parser.add_argument("--legacy-prometheus", default=None, type=url_type(empty="refuse"),
-                        help="legacy 規則所在的 Prometheus Query API URL（預設: 與 --prometheus 相同）")
+                        metavar="URL",
+                        help=i18n_text("載入舊規則的 Prometheus（預設：與 --prometheus 相同）",
+                                       "The Prometheus that loads the old rules "
+                                       "(default: the same as --prometheus)"))
     parser.add_argument("-o", "--output-dir", default="validation_output", type=output_dir_type(),
-                        help="輸出目錄 (預設: validation_output)")
+                        metavar="DIR",
+                        help=i18n_text("輸出目錄（預設：validation_output）",
+                                       "Output directory (default: validation_output)"))
     parser.add_argument("--watch", action="store_true",
-                        help="持續監控模式")
-    parser.add_argument("--interval", type=positive_seconds, default=60,
-                        help="每輪的間隔秒數，也是告警取樣窗口（> 0，可帶小數；預設: 60）。"
-                             "小於規則組的評估間隔時結束碼 2：窗口裡沒有一次評估，那一側就看不到告警")
-    parser.add_argument("--rounds", type=positive_int, default=10,
-                        help="監控輪數 (預設: 10)")
+                        help=i18n_text("持續比對，直到跑完 --rounds",
+                                       "Keep comparing until --rounds is reached"))
+    parser.add_argument("--interval", type=positive_seconds, default=60, metavar="SEC",
+                        help=i18n_text("每輪間隔幾秒，不能小於規則的評估間隔（預設：60）",
+                                       "Seconds between rounds; not shorter than the rules' "
+                                       "evaluation interval (default: 60)"))
+    parser.add_argument("--rounds", type=positive_int, default=10, metavar="N",
+                        help=i18n_text("最多比對幾輪（預設：10）",
+                                       "How many rounds to compare at most (default: 10)"))
     parser.add_argument("--auto-detect-convergence", action="store_true",
-                        help="Track clean rounds; auto-stop and write cutover readiness when ready")
-    parser.add_argument("--stability-window", type=positive_int, default=5,
-                        help="Consecutive clean rounds required for convergence (default: 5)")
+                        help=i18n_text("連續一致的輪數夠了就停止，並寫出 cutover 要用的結果檔",
+                                       "Stop once enough rounds in a row agree, and write the "
+                                       "result file cutover needs"))
+    parser.add_argument("--stability-window", type=positive_int, default=5, metavar="N",
+                        help=i18n_text("連續幾輪一致才算夠（預設：5）",
+                                       "How many rounds in a row must agree (default: 5)"))
     # #3107 ③b: the progress and summary own stdout, so `-` is refused.
-    parser.add_argument("--convergence-output",
+    parser.add_argument("--convergence-output", metavar="FILE",
                         type=operator_file_type(
                             stdout="this tool prints its progress and summary there"),
-                        help="Write cutover readiness report JSON to file")
+                        help=i18n_text(
+                            "上述結果檔的路徑（預設：輸出目錄下的 cutover-readiness.json）",
+                            "Path of that result file "
+                            "(default: cutover-readiness.json in the output directory)"))
     return parser
 
 

@@ -41,6 +41,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 from _lib_validation import url_type  # noqa: E402
 from _lib_prometheus import probe_health  # noqa: E402
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
@@ -439,29 +440,32 @@ def format_output(phase, checks, json_output=False):
 def build_parser():
     """The shadow-verify parser (#3445: its input files declared with
     `_lib_input`)."""
-    parser = ToolArgumentParser(
-        description="Shadow Monitoring readiness and convergence verification",
-    )
+    parser = ToolArgumentParser(description=i18n_text(
+        "檢查影子比對的各個階段", "Check the phases of a shadow comparison"))
     parser.add_argument(
         "phase",
         choices=["preflight", "runtime", "convergence", "all"],
-        help="Verification phase to run",
+        help=i18n_text("要檢查的階段", "The phase to check"),
     )
-    _lib_input.add_input(parser, "--mapping", decode=MAPPING_DOCUMENT,
-                         help="Path to the mapping migrate-rule writes "
-                              "(.migration/mapping/<tenant>.yaml)")
-    _lib_input.add_input(parser, "--report-csv", decode=REPORT_CSV_DOCUMENT,
-                         help="Path to validation-report.csv")
-    _lib_input.add_input(parser, "--readiness-json", decode=READINESS_DOCUMENT,
-                         help="Path to cutover-readiness.json")
-    add_prometheus_arg(parser,
-                       help_text="Prometheus Query API URL "
-                                 "(default: $PROMETHEUS_URL, else http://localhost:9090)")
+    _lib_input.add_input(parser, "--mapping", decode=MAPPING_DOCUMENT, metavar="FILE",
+                         help=i18n_text("migrate 產出的對照檔 .migration/mapping/<tenant>.yaml",
+                                        "The mapping migrate wrote, "
+                                        ".migration/mapping/<tenant>.yaml"))
+    _lib_input.add_input(parser, "--report-csv", decode=REPORT_CSV_DOCUMENT, metavar="FILE",
+                         help=i18n_text("validate 產出的 validation-report.csv",
+                                        "The validation-report.csv validate wrote"))
+    _lib_input.add_input(parser, "--readiness-json", decode=READINESS_DOCUMENT, metavar="FILE",
+                         help=i18n_text("validate 產出的 cutover-readiness.json",
+                                        "The cutover-readiness.json validate wrote"))
+    add_prometheus_arg(parser, help_text=i18n_text(
+        "Prometheus 的位址（預設：$PROMETHEUS_URL，否則 http://localhost:9090）",
+        "Prometheus address (default: $PROMETHEUS_URL, else http://localhost:9090)"))
     parser.add_argument("--alertmanager", default=None, type=url_type(empty="refuse"),
-                        help=f"Alertmanager API URL (default: {_DEFAULT_ALERTMANAGER}; "
-                             "a URL given here that does not answer is exit 2, "
-                             "the default not answering is a skip)")
-    add_json_arg(parser)
+                        metavar="URL",
+                        help=i18n_text(
+                            f"Alertmanager 的位址（預設：{_DEFAULT_ALERTMANAGER}）",
+                            f"Alertmanager address (default: {_DEFAULT_ALERTMANAGER})"))
+    add_json_arg(parser, i18n_text("輸出 JSON", "Print JSON"))
     return parser
 
 
