@@ -82,6 +82,7 @@ import _rulepack_sync as sync  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import find_project_root  # noqa: E402  (#2852)
+from _lib_i18n import i18n_text  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _lib_io import (  # noqa: E402  (#1789; #3982: the artifact entry)
@@ -632,24 +633,29 @@ def _nothing_compiled_diagnosis(config_dir: Path, not_served: int) -> str:
 @exit_on_output_write_error
 def main() -> int:
     try_utf8_stdout()
-    parser = ToolArgumentParser(description="Compile custom-alert recipes → rule pack")
+    parser = ToolArgumentParser(description=i18n_text(
+        "把 conf.d 的 _custom_alerts 編譯成 Prometheus 規則包",
+        "Compile the _custom_alerts of a conf.d into a Prometheus rule pack"))
     parser.add_argument("--check", action="store_true",
-                        help="verify committed pack matches source (semantic); exit 1 on drift")
-    in_image = _repo_root() is None  # #4225: no repository, so no defaults
-    parser.add_argument("--config-dir", default=None,
-                        help="conf.d tree with _custom_alerts (required here)" if in_image
-                        else f"conf.d tree with _custom_alerts (default: {DEFAULT_CONFIG_REL})")
+                        help=i18n_text("不寫入，只檢查 --out 的規則包有沒有跟上 conf.d；不一致時以 1 結束",
+                                       "Write nothing; check that the rule pack at --out is up to date "
+                                       "with the conf.d, exit 1 when it is not"))
+    # #4225: the image has no repository, so no defaults there.
+    parser.add_argument("--config-dir", default=None, metavar="DIR",
+                        help=i18n_text("要編譯的 conf.d。用映像執行時必填",
+                                       "The conf.d to compile. Required when run from the image"))
     # #3982 (owner 2026-11-18): an artifact — a tracked pack Prometheus loads
     # and this tool reads back (the erase guard, --check): replaced whole, so
     # a failed write leaves the previous pack; `-` and "" are refused.
     parser.add_argument("--out", default=None, type=artifact_file_type(then=Path),
-                        help=("output rule pack path — required here, also for --check, "
-                              "which compares against it") if in_image
-                        else (f"output rule pack path — REQUIRED to write. Optional "
-                              f"for --check, which compares against {OUT_REL} (#1582)"))
+                        metavar="FILE",
+                        help=i18n_text("寫到哪個規則包檔，--check 時是比對的對象。用映像執行時必填",
+                                       "The rule pack file to write, or to compare with under --check. "
+                                       "Required when run from the image"))
     parser.add_argument("--allow-empty", action="store_true",
-                        help="write a pack with no rules over one that has rules "
-                             "(refused by default; only when removing the last recipe is intended)")
+                        help=i18n_text("允許用沒有規則的規則包覆蓋有規則的，確實要移除最後一條告警時才用",
+                                       "Allow a pack without rules to replace one that has some; only "
+                                       "for removing the last alert on purpose"))
     args = parser.parse_args()
 
     repo = _repo_root()

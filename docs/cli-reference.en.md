@@ -2482,434 +2482,464 @@ da-tools explain-keys --config-dir conf.d/ --assert expected.json
 
 #### generate-routes
 
-Generate Alertmanager route + receiver + inhibit_rules from tenant YAML, merge them into a base config and emit the complete `alertmanager.yml` (or wrap it in a ConfigMap, or apply it to the cluster). The base is your own config (the source); the output is a separate product and is never written back over the source.
-
-**Purpose**: GitOps configuration management; auto-generate alert routing and notification receivers.
-
-**Migrated alerts: shadow and cutover (`_routing_migrated`, [#4277](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4277))**: the legacy alerts migrate-rule writes back carry `da_migrated="true"` (⚠️ Breaking: it was `component="migrated"`, [#4355](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4355)). Every other platform route (Watchdog, custom isolation, synthetic probe, sentinel sink) carries `da_migrated=""`, so a migrated alert named `Watchdog`, or whose series carry `component=custom` / `sentinel` / `synthetic-probe`, is not taken by them; the inhibit rules the generator writes and those of the repo's own base carry `da_migrated=""` on the source too, so a migrated alert mutes nothing through them; an inhibit rule you wrote in your base whose source does not exclude it is refused under `--strict` (exit code 1), while without `--strict` it is kept after a WARN and a migrated alert can still trigger it. The generator puts a route at the fifth platform position (after the sentinel sink, ahead of the enforced NOC route) that takes them to the name-only `migrated-alerts-shadow`, which notifies no one: in the shadow period old and new rules run side by side, and one event must not page twice; the alerts stay visible (Alertmanager UI, the ALERTS series) for the shadow comparison. A tenant that sets `_routing_migrated: active` (in its file or in a root platform file's `tenants:`) is excluded from that route by `tenant!~`, so its migrated alerts route like its other alerts (its own route, the enforced NOC route, the root). Absent or null is `shadow`; any value but `shadow` or `active` (`yes`, `Active`, a boolean, a mapping) refuses the whole tree with exit code 1, finding kind `routing_migrated_invalid`. Cutover changes conf.d and a regeneration, never the rules, so an alert's label set is the same before and after. Do not write `da_migrated` in `_routing_enforced.match`: the route is still rendered, with a WARN (`routing_enforced_match_migrated`, never blocking, [#4368](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4368)).
-
-**Modes (exactly one, [#1211](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1211))**
-
-| Parameter | Description |
-|-----------|-------------|
-| `--validate` | Judges the tree and writes nothing (CI runs `--validate --strict`). Base: the built-in base (for the Alertmanager check only, see "Alertmanager validation" below) |
-| `--output-configmap` | The merged config wrapped in a Kubernetes ConfigMap (GitOps PR flow). Base: `--base-config`, else the built-in placeholder base |
-| `--output-alertmanager` | The merged config as a plain `alertmanager.yml` (BYO Alertmanager, or the Prometheus Operator's configSecret). Base: `--base-config`, else the built-in placeholder base |
-| `--apply` | Merges into the cluster's Alertmanager ConfigMap and reloads (requires kubectl). Base: the ConfigMap's `alertmanager.base.yml` (on the first run its existing `alertmanager.yml`; see "`--apply`'s source" below) |
-
-A run without a mode flag (only `-o`, only `--dry-run`, or nothing) is a caller error: exit 2, nothing produced. The former fragment (render) mode is gone: pasting the fragment after your own routes, as its header said, put the Watchdog heartbeat into your default channel and let custom and sentinel alerts page your NOC — the platform's four routes must come first, and a fragment cannot place them. ⚠️ The v2.9.0 image still has the old behaviour: without a mode flag it prints the fragment at exit 0, it has no `--output-alertmanager`, and `--apply` replaces `route.routes` whole <!-- image-caveat: v2.9.0 -->
-
-**The merge (shared by the three output modes: `--output-configmap`, `--output-alertmanager`, `--apply`)**: output = merge(source base, conf.d). The base is **your own** Alertmanager config — the source, not an earlier output of this tool; the output is a separate product and cannot be used as a base again. Prometheus Operator works the same way: it reads the user's Secret and writes the merged result to another Secret, `<name>-generated`, never back. So the merge never has to tell the generator's part of a base from yours: the base's content is kept and this run's is added. After the merge `route.routes` is, in this order:
-
-1. the four platform routes (Watchdog, custom-alert isolation, synthetic probe, sentinel sink) and the enforced NOC route(s) (`continue: true`) — first, so none of your routes can take their alerts;
-2. the base's own top-level routes, in the base's order (except those to the four platform receivers, see the next paragraph);
-3. the tenant routes.
-
-With `{{tenant}}` enforced routing (one `platform-enforced-<tenant>` route per tenant), items 2 and 3 go under **one** matcher-less route to the base's root receiver, right after the enforced routes. Why: Alertmanager delivers to the root only when no child route matched, and an enforced route (`continue: true`) that matched counts — without this level a tenant with no tenant route would lose its root delivery. This level stands in for the root: it delivers only when nothing below matched, so an alert one of your own `continue: true` routes already delivered does not reach the root a second time. With the single `platform-enforced` route (its receiver without `{{tenant}}`) the level is not added and the tree is as before: an alert it matches has never gone on to the root. ⚠️ With the level, your routes and the tenant routes sit one level deeper in Alertmanager's route tree, so their group keys change: when this config is first loaded, alert groups that are firing are notified once more.
-
-The base may define the five platform receivers (`watchdog-heartbeat`, `custom-alerts-firehose`, `synthetic-receiver`, `sentinel-sinkhole`, `migrated-alerts-shadow`); a definition fuller than the name alone wins (say, `watchdog-heartbeat` wired to your dead-man's switch through `url_file`), except `migrated-alerts-shadow`: it must stay name-only, and a base giving it an integration is exit 1 with nothing written (each event would page twice in the shadow period; cutover is conf.d's `_routing_migrated: active`). A top-level route of the base to one of those five receivers is taken to be the platform's and emitted once, in its canonical form, first (item 1 above). The receivers are the base's plus this run's; the inhibit rules are the base's plus this run's too, with no de-duplication. Only this tool writes the severity-dedup rules (**two** rules for every tenant: alerts carrying `da_cluster` pair within one tenant, `metric_group` and cluster, alerts without it within one tenant and `metric_group` ([#4097](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4097)); the `_severity_dedup: disable` tenants are in both rules' `tenant!~` exclusion list; none when no tenant has dedup on): a base holding a severity dedup rule the route generator itself writes (either of today's two rules, the single global rule written between #3899 and #4097 with no matcher on `da_cluster`, or the per-tenant shape before #3899; compared as the generator's rebuilt matcher sets: a matcher's spacing, order, quoting, several matchers in one element and legacy `*_match` do not matter, but the `tenant!~` exclusion list must be written as the generator writes it (sorted, deduplicated)) ⇒ exit 1, nothing written or applied — it would reach the output as written and override conf.d's `_severity_dedup` (`disable` included); this is usually an older output passed back as the source (no output v2.9.0 wrote, `--apply`'s included, has the marker line) or a hand copy of the generator's rule. An inhibit rule the operator writes in the base is operator policy: the dedup guard does not judge it, even where it overrides `_severity_dedup` (`disable` included); the other invariants still apply (the Watchdog must not be inhibited, a tenant-triggered rule must not silence platform alerts, every `equal` label must be presence-gated). On `--apply` the message names the ConfigMap and its `alertmanager.base.yml` key: delete those rules from the cluster's source and run again ([#3899](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3899)). ⚠️ **Breaking**: the repo's own base (`k8s/03-monitoring/configmap-alertmanager.yaml`) used to carry two hand-written per-tenant dedup rules; an older copy of it used as the source (`--apply`'s cluster `alertmanager.base.yml` included) is refused — delete those two rules and run again.
-
-**Source and output kept apart**: every output starts with a `# GENERATED by da-tools generate-routes …` comment line (Alertmanager ignores it). A base carrying that line ⇒ exit 1, nothing written or applied, and the message says it is this tool's output and asks for the source; `--apply` does the same with the cluster's source (either key). A base with a receiver named `tenant-*` or `platform-enforced*` (namespaces only the generator writes) is exit 1 too; why is under "Receiver names must be unique" below. An output with that line deleted and from a conf.d without any `_routing` / `_routing_enforced` (no generated receiver in it) is stopped by the dedup-rule check of the previous paragraph too (exit 1). ⚠️ Not closed: such an output without even a dedup rule (every tenant set to `disable`) is still accepted as a source — it holds nothing generated, so merging it again adds nothing. `-o`, `--findings-json` or `--secret-mounts-out` naming the `--base-config` file itself ⇒ exit 2, nothing written: written there, the source would be gone. The same holds between the files one run writes: any two naming one file ⇒ exit 2. "One file" is judged by the symlink-resolved path and by inode, so a symlink or a hard link to it counts; a path that is not a regular file (e.g. `/dev/null`) replaces nothing when written and is never one file with another. A destination that clashes is not written at all. `--findings-json` is otherwise written on every exit, but never onto a file that `-o`, `--secret-mounts-out`, `--base-config` or `--policy` on the command line names — whatever the mode, and also when the command line does not parse; stderr names the flag it clashed with; more than one output writing stdout (the config with no `-o`, an operator output given `-` or the file fd 1 already writes) is exit 2 as well. All of this is decided before anything is written ([#1560](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1560)). ⚠️ `-o` is always a regular file, never stdout: `-o -` and `-o /dev/stdout` are both exit 2 (see the `-o` row above, [#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)).
-
-**Re-runnable**: when conf.d changes, run it again on **the same source**. Every run renders from the source, so a removed tenant leaves nothing behind. With no tenant left in conf.d, `--output-configmap` / `--output-alertmanager` still write (the source plus the platform routes), while `--apply` keeps "No tenants found" and applies nothing, so a wrong `--config-dir` cannot strip the cluster's routing.
-
-**`--apply`'s source**: the cluster's ConfigMap gains a key, `alertmanager.base.yml`, holding the source; a ConfigMap `--output-configmap` writes carries the same key (the source it rendered from), so one deployed through GitOps can be `--apply`-ed later as it is. `--apply` renders from it and writes back `alertmanager.yml` (the output) and `alertmanager.base.yml` (the source); Alertmanager ignores the extra file. The first `--apply` (no such key yet) adopts the existing `alertmanager.yml` as the source; if that is already generated (its first line is the `# GENERATED by da-tools generate-routes` marker, or it holds `tenant-*` receivers), exit 1 and nothing is applied — put your source into `alertmanager.base.yml` first. ⚠️ Upgrading: an `alertmanager.yml` an older `--apply` wrote has no marker; from a conf.d without any `_routing` / `_routing_enforced` it holds no `tenant-*` receiver either, but it holds the dedup rules the older version generated, so the first `--apply` is exit 1 and applies nothing — put your own config (without dedup rules) into `alertmanager.base.yml` before that first run. To change the config, edit `alertmanager.base.yml` (or the source in git), not `alertmanager.yml`: the next `--apply` renders that one afresh from the source. **How `--apply` writes ([#3900](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3900))**: it reads the cluster's ConfigMap back, replaces only its `alertmanager.yml` and `alertmanager.base.yml` keys, and sends it on stdin to `kubectl replace --field-manager=da-generate-routes` — the config is in no command-line argument (no argument-length limit); a `last-applied-configuration` annotation an earlier `--apply` or a client-side `kubectl apply` left is removed (`kubectl replace` would rewrite the whole object into it, and a large config would meet the annotation limit again; a later client-side `kubectl apply` then deletes nothing on its account, it only warns that the annotation is missing); the object's other labels, annotations and keys (a template Alertmanager loads through `templates:`, say) stay as they are; an object changed since it was read (another `resourceVersion`) is refused by the API server, not overwritten. When those two keys are managed by a tool other than kubectl (Argo CD, Flux, Helm, an operator, a kubectl plugin, …, read from the `managedFields` of `kubectl get --show-managed-fields`; no `managedFields` at all is refused too), it exits 2 naming that tool and applies nothing — change the source that tool reads, or suspend its sync of this object first. ⚠️ An object a CI job deploys by running `kubectl apply` itself is owned by kubectl, so it cannot be told apart. Values that would total over Kubernetes' ConfigMap limit (the object's other keys included, `binaryData` counted decoded) exit 1 and are not applied; an `immutable: true` ConfigMap exits 2 and is not applied.
-
-**Migrating from the fragment mode (once)**: a config you pasted the fragment into holds `tenant-*` receivers and is refused. Delete what you pasted (the fragment's receivers, routes and inhibit rules) and keep your own original config as the source.
-
-**How it reads conf.d** (ADR-203 step 4, [#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)): always through `da-guard parse-tree` (yaml.v3), the exporter's own reading; an unquoted `yes` / `no` / `on` / `off` is a string. It needs da-guard: `$DA_GUARD_BINARY`, else `da-guard` on `$PATH` (the da-tools image ships one; in the repo, `make da-guard-build`); without one, or when it fails, the exit code is 2 and nothing is read — and the same when a file is nested so close to yaml.v3's limit (10,000 levels) that this tool cannot decode `parse-tree`'s JSON (measured: arrays nested 9,999 deep; 9,990 deep are read, and past the limit the file is a `syntax_error`). A file `parse-tree` cannot read (its `kind`: [ADR-203](adr/203-conf-d-is-parsed-once.md) §2) is skipped whole and the refusal names the `kind`. `validate-config`, `policy-engine`, `explain-route` and `notification-tester` read conf.d through the generator and need da-guard too.
-
-**Syntax**
+Reads each tenant's notification settings in a conf.d, merges them with your own Alertmanager config, and produces a complete `alertmanager.yml`. For how tenants write their notifications, see [Notification routing and receivers](integration/notification-routing.en.md); for the whole process, see [Connect your own Alertmanager](integration/byo-alertmanager-integration.en.md).
 
 ```bash
-da-tools generate-routes --config-dir <path> {--validate | --output-configmap | --output-alertmanager | --apply} [options]
+da-tools generate-routes --config-dir <conf.d> --validate|--output-alertmanager|--output-configmap|--apply [options]
 ```
 
-**Required Parameters**
+**Pick one mode first (exactly one)**
 
-| Parameter | Description |
-|-----------|-------------|
-| `--config-dir <PATH>` | Tenant configuration directory |
-| A mode flag | Exactly one, see "Modes" above; none is exit 2 |
+| What it does | Mode | Where your config comes from |
+|--------------|------|------------------------------|
+| Only checks the conf.d. Run it in CI, together with `--strict` | `--validate` | Your config is not read; a built-in template is used |
+| Produces `alertmanager.yml` | `--output-alertmanager` | `--base-config` |
+| Produces a Kubernetes ConfigMap, for deploying through Git | `--output-configmap` | `--base-config` |
+| Changes the ConfigMap in the cluster and reloads Alertmanager | `--apply` | `alertmanager.base.yml` in the ConfigMap |
+
+<!-- DATOOLS_ARGS_START -->
 
 **Options**
 
 | Option | Description | Default |
-|--------|-------------|---------|
-| `-o, --output <FILE>` | Output to file. **Read only by `--output-configmap` and `--output-alertmanager`, and not together with `--dry-run`**; with `--validate` / `--apply` / `--dry-run` it is a caller error (exit 2), never a silent no-write (#1650). `-o` with no mode flag is exit 2 too. The file is replaced whole (a temporary file in the same directory renamed over it, so a reader sees the old file or the new one), mode `0600`; `-`, devices such as `/dev/stdout` and `/dev/null`, a FIFO, a directory, or the file this run's stdin / stdout / stderr is redirected to are refused before the run with exit 2, and an empty value (`-o ""`, typically an unset variable) at parse time (to print to stdout, leave `-o` out; for a file named `-`, pass `./-`). ⚠️ A file that cannot be replaced — its directory is not writable (non-root), someone else's file in a sticky directory, a single-file bind mount (`docker run -v file:file`, a k8s `subPath`) — is exit 2 and left as it was (mount the directory instead); another hard link to it keeps the old content; the existing file's xattrs are not kept ([#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)) | stdout |
-| `--output-configmap` | Mode: the merged config as complete Kubernetes ConfigMap YAML | false |
-| `--output-alertmanager` | Mode: the merged config as a plain `alertmanager.yml` (BYO Alertmanager, or the Prometheus Operator's configSecret). The same merge and the same checks as `--output-configmap`, without the ConfigMap wrapper; `--namespace` / `--configmap` with it are exit 2. ⚠️ The v2.9.0 image has no such flag <!-- image-caveat: v2.9.0 --> | false |
-| `--base-config <FILE>` | Your own Alertmanager config (the source), which the generated routing is merged into; see "The merge" above. Not an output of this tool: a `tenant-*` / `platform-enforced*` receiver, or a severity dedup rule the generator itself writes, in it is exit 1, and `-o` naming the same file is exit 2. **Only `--output-configmap` and `--output-alertmanager` read it**; supplying it in any other mode is a caller error (exit 2), not a silent no-op. Read by Alertmanager's own loader (`da-read alertmanager`, [ADR-203](adr/203-conf-d-is-parsed-once.en.md) §12): it must be a complete config Alertmanager accepts, at least `route:` and the `receivers:` it names; `global:` / `inhibit_rules:` may be left out and fall back to the built-in ones; values are Alertmanager's reading (a duration in its spelling, `300s` is `5m`) | built-in default (**only when the flag is omitted**; a supplied value that is unreadable, refused by the loader (a missing `route:` included), or read with no `da-read` exits 2 rather than falling back). ⚠️ **Breaking**: a file without `route:` used to get the built-in route |
-| `--dry-run` | Show preview without writing. **Read only by `--output-configmap` / `--output-alertmanager`**; not read by `--validate` / `--apply` (exit 2), and without a mode flag it is exit 2 too | false |
-| `--validate` | Validate only, don't output. Any tenant file in conf.d that cannot be parsed → exit 1, with or without `--strict` (#1460). Once every other check passes, it also assembles the complete config on the **built-in default base** and hands it to Alertmanager's config loader (see "Alertmanager validation" below; #2260). It also reports the keys no reader reads: the shared verdict ([ADR-205](adr/205-keys-no-reader-reads-are-judged-by-measurement.en.md); validate-config's `routes` row is this run), each line on stderr after `key verdict:`; in `--findings-json` they are `key_unread`, `key_disable_noop`, `key_disable_cascade`, `key_profile_not_judged`, `key_value_unread` (a reserved value its reader does not read, #3591), `key_dead_entry` (a schedule entry never served, #3502), `key_schedule_unread` (a reserved key written with a window or expiry its readers ignore, #3834), `key_series_collision` (two keys of one tenant giving one series, [#5198](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5198)) or `key_verdict_incomplete`. What the verdict says blocks (an error finding) and the line saying no verdict was given start with `ERROR:`, are `blocks: validate`, and make `--validate` exit 1; a fault of the da-guard binary itself (missing, stale, broken) exits 2, as validate-config does; warnings and notices are `blocks: never` ([#3016](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3016)). It also prints the exporter's two checks on tenant keys (da-guard served-values' `key_checks`): a dimensional key whose `version` label fails the exporter's check (`key_version_label`) and a key in a retired spelling (`key_renamed`, #1231), also `blocks: never`. The generator words that line in a fixed form: the tenant, the check's kind, the metric name, the key (a key with labels always prints as its `<key:xxxxxx>` stand-in), for a renamed key the replacing metric name, then the exporter's fixed sentence for the kind; the key and label values as written never appear ([#3703](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3703)). The generator itself no longer judges key names, so the output modes do not warn about an unknown key ([ADR-205](adr/205-keys-no-reader-reads-are-judged-by-measurement.en.md) §11). A refused tree is not judged; the generator container does not judge inside the generator (it judges after the generator passes, see "Key verdict" below) | false |
-| `--strict` | Report these as ERROR with exit code 1 (CI runs `--strict`): domain-policy (ADR-104) violations (WARN without it); a `routes[i].match` value or `overrides[i].alertname` / `metric_group` that yaml.v3 reads as a non-string (an unquoted `8`, `true`, `2001-12-15`, `~`, ...; #2431, #2906; `yes` / `on` / `1:30` are strings; fix: quote it. Without it a routes entry is skipped with a WARN and an override is rendered via `str()`, e.g. `alertname="True"`; a falsy one — `0`, `false` — counts as no matcher: the override is skipped and `--validate` fails on it too); a `group_by` element that is not a non-empty string (an unquoted `8`, `true`, ...), repeats a label, or is `...` alongside other labels (#2503; without it the element is dropped with a `WARN … skipping` and the rest rendered, no `group_by` at all when nothing is left); a tenant `_routing` that is neither a mapping nor a disabling string, or a `_routing_defaults` that is not a mapping (#2341; without it a `WARN … skipping`: the tenant renders no route / the level contributes nothing, and `--validate` fails too); on the `--apply` / `--output-configmap` / `--output-alertmanager` merge, an inhibit rule whose `equal:` label is not presence-gated (#1132, WARN without it); in the same three modes, a tenant without `_routing` whose page-mode custom alerts fall to a `custom-alerts-firehose` with no integration (#1211, see below; WARN without it, an explicit `_routing: disable` is not escalated); in the same three modes, a `watchdog-heartbeat` with no integration in your own base (`--base-config`, or the cluster's config under `--apply`; `watchdog_undelivered`, see below; WARN without it, never escalated on the built-in base) ⚠️ `--strict` does **not** include the credential refusal (`credential_plaintext` / `credential_unjudged`, [#1560](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1560)): only `--validate` (or validate-config) refuses it; `--output-*` and `--apply` print it and go on, `--strict` or not, so gate CI and BYO on `--validate`. | false |
-| `--apply` | Mode: render from the cluster ConfigMap's `alertmanager.base.yml` (on the first run, without that key, from the existing `alertmanager.yml` — exit 1 and nothing applied if that is already generated), write back `alertmanager.yml` (the output) and `alertmanager.base.yml` (the source) and reload (requires kubectl); see "`--apply`'s source" above. Your own routes, receivers and inhibit rules in the source are kept. ⚠️ **Behaviour change**: it used to replace `route.routes` whole, so your own child routes in the cluster vanished; the v2.9.0 image still does <!-- image-caveat: v2.9.0 --> | false |
-| `--namespace <NS>` | Namespace of the ConfigMap. **Read only by `--apply` / `--output-configmap`**; exit 2 in any other mode (`--output-alertmanager` included) | `monitoring` |
-| `--configmap <NAME>` | ConfigMap name. **Read only by `--apply` / `--output-configmap`**; exit 2 in any other mode (`--output-alertmanager` included) | `alertmanager-config` |
-| `--yes` | Skip confirmation prompt with --apply. **Read only by `--apply`**; exit 2 in any other mode | false |
-| `--policy <FILE>` | **Path** to a policy YAML holding an `allowed_domains:` list (omit for no constraint). ⚠️ This takes a file path, not a comma-separated domain list; a value that cannot be read exits 2 (#1556); so does a file with no `allowed_domains` key (empty, comments only, misspelled key) or a list with a non-string entry — write `allowed_domains: []` to say "no constraint" explicitly (#1649). Optional `min_generator_version: "X.Y.Z"`: exit 2 when the da-tools that runs is older (or cannot read its own version) — raise the da-tools version; a value not of the form `X.Y.Z` is exit 2 too (#2901). The file may hold `allowed_domains`, `min_generator_version` and `shared_secrets` only; any other key exits 2, and a custom-rule lint key (`denied_functions` …) is pointed to `validate-config --lint-policy` / `lint --policy` — the lint policy is another file (⚠️ Breaking, [#3797](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3797)). ⚠️ The v2.9.0 image still has the old behaviour | (unrestricted) <!-- image-caveat: v2.9.0 --> |
-| `--secret-mount-root <PATH>` | When a receiver credential field is a `secretRef` ([#1560](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1560)) it is rendered as Alertmanager's `<field>_file: <PATH>/<secret-name>/<key>`: the tenant's own Secret is `da-<tenant>`, a shared one the `secret` of the `--policy` file's `shared_secrets` entry. It must be the absolute path where the Alertmanager container mounts the Secrets; a path that is not absolute, has a newline or a `..` segment exits `2`. It changes the rendered path only, never the verdict. The `--policy` file may add `shared_secrets: {<alias>: {secret: <name>, fields: [<full field path>, ...]}}` to list the Secrets that may be shared: `fields` holds full paths (`api_url`, `auth_password`, `http_config.basic_auth.password`; the header row is `http_config.http_headers.*.secrets[]`). ⚠️ BREAKING: a bare `http_config` makes the whole policy unusable (it used to open eight rows at once); a malformed one makes the whole policy unusable (exit `2`). On `auth_password` and the fields under `http_config` only the platform-wide `_routing_enforced` without `{{tenant}}` may use a shared Secret (its destination still passes `allowed_domains`, `follow_redirects: false`, no `proxy_url`; what may not be set is a proxy the config itself names, `proxy_url`; `proxy_from_environment: true` is allowed: it reads the Alertmanager pod's `HTTPS_PROXY` and related environment variables, which the platform deployer sets, and upstream refuses it together with `proxy_url` or `no_proxy`). Rules and the mount contract: [Notification routing](integration/notification-routing.en.md#keep-credentials-in-a-secret) | `/etc/alertmanager/secrets` |
-| `--secret-mounts-out <PATH>` | Also write, as JSON to PATH (`schema: da-tools.secret-mounts/v1`, [#1560](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1560)), the Secret mounts the emitted config **actually reads**: `mount_root`, `mounts` (each Secret's `name` with the `keys` read from it, sorted by name) and `other_files`. The list is walked from the config written (read back the way Alertmanager reads it) — every `*_file` field, every `http_headers` `files` list and the top-level `templates` (a glob in the name segment ⇒ `other_files`; one only in the key segment ⇒ the name with no key) — so the `--base-config`'s own paths (e.g. `watchdog-heartbeat`'s `url_file`) are in it; a `<mount_root>/<name>/<key>` path goes to `mounts`, any other path (outside the root, or under it in another shape) to `other_files`, for the deployment to provide some other way. Names and keys only, never values. Read only by `--output-alertmanager` / `--output-configmap`, and not together with `--dry-run`; with `--validate` / `--apply` / `--dry-run` it exits 2. The same file as `-o`, `--findings-json` or `--base-config` (a symlink or hard link to it included) exits 2 (see "Source and output kept apart" below). Written after the config; written as an operator output (see "Output paths" above), and `-` exits 2 when the config itself goes to stdout (no `-o`); with `-o`, `-` moves the run's own messages to stderr so stdout carries the list alone (as `--findings-json -` does); both written to `-` is a second stdout output in one run, exit 2 with nothing written. On the Operator path, hand it to `operator-check --secret-mounts` to compare with the Alertmanager CR's `spec.secrets` (see [§operator-check](#operator-check)) | (not written) |
-| `--findings-json <PATH>` | Also write the findings this run **prints** (each warning-stream and refusal line) as JSON to PATH; the shape is under "Structured findings" below. Read in every mode; written on every exit (refusals, caller errors, usage errors and exceptions included), as an operator output (see "Output paths" above: `-` is stdout, a failed write leaves the file empty), so PATH never keeps a previous run's document. stdout, stderr and the exit code are unchanged; a PATH that cannot be written exits 2 (#2766). ⚠️ The v2.9.0 image has no such flag <!-- image-caveat: v2.9.0 --> | (not written) |
-| `--show-loader-reason` | When Alertmanager's config loader refuses (the gate of `--validate`, `--output-*` and `--apply`, and `--base-config` or the cluster's config on `--apply`), also print the loader's own reason. Off by default: that reason is Alertmanager's own text and quotes values written in conf.d (a proxy URL, a label name, a TLS version, …) as written, so by default a refusal only says the loader refused and names this flag ([#3703](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3703)). For a person debugging locally; do not turn it on where the output is passed on to others (CI logs others read, a service). The generator container (`generator-service`) never passes it | false |
+|------|------|--------|
+| `--config-dir <DIR>` | The conf.d root | required |
+| `-o, --output <FILE>` | File to write, replaced whole. Only with `--output-alertmanager` and `--output-configmap` | `stdout` |
+| `--dry-run` | Print the result without writing a file. Only with `--output-alertmanager` and `--output-configmap` | — |
+| `--validate` | Mode: only check the conf.d, produce nothing | — |
+| `--strict` | Also fail (exit 1) on warnings such as a domain policy violation or alerts that notify nobody. Always use it in CI; plain-text credentials are refused by `--validate` only | — |
+| `--apply` | Mode: update the ConfigMap in the cluster and reload Alertmanager | — |
+| `--output-configmap` | Mode: produce a Kubernetes ConfigMap | — |
+| `--output-alertmanager` | Mode: produce an `alertmanager.yml` | — |
+| `--base-config <FILE>` | Your own Alertmanager config, never an output of this tool. Only with `--output-alertmanager` and `--output-configmap` | a built-in template |
+| `--namespace <NAME>` | Namespace of the ConfigMap. Only with `--output-configmap` and `--apply` | `monitoring` |
+| `--configmap <NAME>` | Name of the ConfigMap. Only with `--output-configmap` and `--apply` | `alertmanager-config` |
+| `--policy <PATH>` | Deployment policy file, the same one for every command. Without it the allowlist of receiver domains is not applied | — |
+| `--secret-mount-root <PATH>` | Directory where the Alertmanager container mounts Secrets; a receiver's secretRef becomes a file path under it | `/etc/alertmanager/secrets` |
+| `--secret-mounts-out <PATH>` | Also list the Secrets the product reads, as JSON with names only. Only with `--output-alertmanager` and `--output-configmap` | not written |
+| `--yes` | Skip the confirmation. Only with `--apply` | — |
+| `--show-loader-reason` | When Alertmanager's loader refuses the config, print its reason. The reason can quote config values; do not use it in public CI logs | — |
+| `--findings-json <PATH>` | Also write the problems printed as JSON | not written |
 
-**Output**
+<!-- DATOOLS_ARGS_END -->
 
-Every mode first prints one stdout line, `Config files: N read, M skipped (<names>)` (#1460) — N / M come from the structured record, not from the stderr WARN lines; when M > 0 and a skipped file is a tenant file, the run produces nothing further.
+Options such as `-o`, `--dry-run`, `--base-config`, `--namespace` and `--yes` are read by some modes only. In another mode they end the run with `2`; they are never silently ignored.
 
-**Hierarchical conf.d ([#2326](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2326))**: the whole tree is read (the exporter's walk rules: hidden directories skipped, a directory holding only a README contributes nothing), and a tenant at any depth gets a route. Semantics in [ADR-201 §9](adr/201-conf-d-defaults-are-inherited-level-by-level.en.md#9-routing-settings-are-inherited-level-by-level-along-directories): `_routing_defaults` comes from any root `_` file, then from the top level of the defaults carrier (`_defaults.yaml` / `.yml`) of every subdirectory on the tenant's path, a shallow merge per top-level key, deeper wins; `_routing_profiles.yaml` and `_domain_policy.yaml` may sit in a subdirectory and apply to that subtree only, with policies at every level judged additively. In **every mode** these exit 2 and produce and write nothing: `_routing_enforced` in any file below the root (an unselected defaults carrier excepted, see "One defaults carrier per directory" below); `receiver` or `overrides` written as null in a subdirectory level's `_routing_defaults`; one routing-profile name defined in two files (root `.yaml` beside `.yml` included). One tenant id declared by two tenant files exits 1 in every mode (`FAIL: N tenant(s) declared in more than one file`). A subtree policy whose `tenants:` names a tenant outside the subtree is an ERROR under `--strict` (exit 1) and a WARN otherwise; that entry is not enforced. The `tenants:` block of a platform file below the root is still read by no plane and only WARNs. `_routing_defaults` in a `_` file below the root that is not the defaults carrier is not read, and `--validate` exits 1 naming the file; a tenant entry with a null body (`t:` with nothing under it) counts as a declaration too. ⚠️ The v2.9.0 image reads the top level only: a tenant in a subdirectory gets no route, at exit 0 <!-- image-caveat: v2.9.0 -->
+**How the merge works**
 
-**One defaults carrier per directory ([#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906))**: when one directory (the root or any subdirectory) holds more than one defaults carrier spelling (`_defaults.yaml` beside `_defaults.yml`, or spellings differing in case), every plane reads one of them (`.yaml` first, the exporter's rule; [#1674](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1674)) and ignores the other whole. The generator prints, for each file not selected, `WARN: <file> is not read: … only <the file read> is read, on every plane (#1674); merge them into one file, skipping`; `--validate` (with or without `--strict`) exits 1 on it, so `validate-config`'s `routes` row is FAIL; `--output-configmap`, `--output-alertmanager` (`--dry-run` included) and `--apply` produce output as before, exit code unchanged; a write through tenant-api is therefore a 422 `GENERATOR_FINDINGS` until the two are merged. The generator does not open that file: whatever it holds (`_routing_enforced`, broken YAML) the result is the same, and no other finding is reported for it. The finding kind is `unselected_defaults_carrier`, the name of `da-guard parse-tree`'s `not_read` reason. Which file is not read is always parse-tree's `not_read`: a tool that walks the directory itself skips that file and names it — `check_routing_profiles` prints `skipped <N> file(s) no reader reads (da-guard parse-tree's not_read): …` on stdout. Fix: merge the two into one file. ⚠️ **Stricter**: such a tree used to print one multi-carrier WARN on stderr with `--validate` at exit 0; an unselected subdirectory spelling carrying `_routing_enforced` exited 2 in every mode, now only `--validate` exits 1. ⚠️ The v2.9.0 image does not report this, `--validate` exits 0: it reads both root spellings and no subdirectory at all <!-- image-caveat: v2.9.0 -->
+- `--base-config` is the **source**, and you maintain it; the output is a **product**. To change something, change the source or the conf.d and run again. Do not edit the product or use it as a source (it is refused).
+- The route order is: platform routes → your routes → tenant routes. If one of your routes catches a tenant alert without `continue: true`, the tenant does not get it.
+- You may define platform receivers such as `watchdog-heartbeat` and `custom-alerts-firehose` in the source; your definition is used. Receiver names that start with `tenant-` or `platform-enforced` are reserved for the tool.
+- The tool adds the inhibit rules for "when critical fires, do not send the warning of the same thing". Do not write your own copy.
+- When a receiver of the platform-enforced notifications (`_routing_enforced`) uses `{{tenant}}`, your routes and the tenant routes are nested one level deeper and the identity of alert groups changes. Alerts that are firing are notified once more on the first load.
 
-**Tenant ids ([ADR-202](adr/202-single-source-for-the-legal-tenant-id-character-set.en.md))**: a tenant id must be a DNS-1123 label — 1-63 lowercase letters, digits and `-`, starting and ending with a letter or digit (the rule is written once, as `definitions.tenantId` of `tenant-config.schema.json`). If conf.d declares even one invalid id (empty, upper case, `_`, `.`, a space, or longer than 63 characters), **every mode** (`--output-configmap`, `--output-alertmanager`, `--dry-run`, `--apply`, `--validate`, with or without `--strict`) exits 1 and writes or applies nothing; the message starts `FAIL: N invalid tenant id(s)`, names each id and cites the rule. The tenant is not merely skipped: skipping it would deploy a config without it, and its alerts would fall through to the root receiver, which in the shipped base is the empty `default`. Fix: rename the tenant; quote an all-digit id. ⚠️ The v2.9.0 image does not check tenant ids and renders them <!-- image-caveat: v2.9.0 -->
+**How `--apply` writes**
 
-**Boolean and enum fields are judged by type and value only ([#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906))**: when one of the fields below has the wrong type or a value the generator does not know, **every mode** (`--output-configmap`, `--output-alertmanager`, `--dry-run`, `--apply`, `--validate`, with or without `--strict`) exits 1 and writes or applies nothing; the message starts `FAIL: N config problem(s) — nothing was generated, written or applied:` and prints one `ERROR (field type): …` line each, and `validate-config`'s `routes` row FAILs too. A boolean field takes a boolean only: `_routing_enforced.enabled` (null is refused too; leaving the key out still means not enabled), a domain policy's `constraints.require_critical_escalation`, a receiver's `send_resolved`, email `require_tls` and webhook `http_config.proxy_from_environment` (for the last four null means unset; a receiver is judged wherever it is written — a tenant's `_routing`, an `overrides` / `routes` entry, `_routing_defaults`, a routing profile, `_routing_enforced` — and a profile no tenant references is judged too). A quoted `"true"`, `"yes"` or `"off"` is a type error and is no longer turned into the boolean it spells. A tenant's `_severity_dedup` is read by the exporter ([#3621](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3621)): once the whole tree is read, the generator asks `da-guard served-values --config-facts` once (the custom-alert delivery check reads the same answer, [#4535](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4535)), and each tenant's mode is the exporter's own merge (a platform file's `tenants:` entry is the default, the tenant file overrides it, `~` deletes the platform's value) and words (`enable` / `enabled` / `on` / `true`, `disable` / `disabled` / `off` / `false`, trimmed, any case; a boolean; null is the default, enable) — the generator keeps no word list of its own; a subtree `_defaults.yaml` and a profile do not carry the key, so they change no mode. A value the exporter does not read (`"no"`, `"yes"`, `""`, a number; in a tenant file or a platform `tenants:` entry alike) used to be read as enable and is now refused; so is a value written with a schedule (`{default: …, overrides: […]}` or with `expires:`) — a reserved key has no schedule and the exporter reads the `default` alone. Every run compares the tenants the generator and the exporter load (less the invalid ids the generator refuses itself and the entries that are not mappings, which it does not load); when they differ, exit 2, the message naming the tenants only one side has and the files the exporter drops, if any; a `da-guard` that is missing, older than this tool (no `severity_dedup` fields) or failing is exit 2 too. ⚠️ The v2.9.0 image still reads it with the generator's own word list and compares no tenant sets <!-- image-caveat: v2.9.0 -->. An unquoted `enabled: yes`, `send_resolved: off` or `_severity_dedup: no` is refused too: the generator reads yaml.v3 through `da-guard parse-tree`, where they are strings. `group_by` takes a list or null only ([#3284](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3284)): a string (`group_by: alertname`), a number, a boolean or a mapping is refused and is never read as a one-label list — the generator used to treat it as not written, so the route had no `group_by` and inherited its parent's grouping, at exit 0 even under `--strict`. Every place the generator reads `group_by` is judged: a tenant's `_routing` (tenant file and a root platform file's `tenants:` block) — main route and `overrides` / `routes` entries —, every level's `_routing_defaults` — main route and `overrides` entries —, a routing profile (with its `overrides` / `routes` entries, judged even when no tenant references it), and `_routing_enforced`. null still means not written (the parent's applies) and `[]` still renders no `group_by`; for the list's elements see the `--strict` row (#2503). Fix: write `group_by: [alertname]`. The finding kind is `routing_enforced_enabled_invalid`, `domain_policy_unusable`, `invalid_receiver_field`, `severity_dedup_invalid` or `routing_group_by_invalid` (`group_by`), by field. A domain policy that cannot be enforced as written refuses the whole tree by the same rule ([#3116](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3116)): every case reported as `domain_policy_unusable`, judged in one place — the policy or its `constraints` is not a mapping; `tenants` is not a list or holds an entry that is not a tenant id; `forbidden_receiver_types` / `allowed_receiver_types` / `enforce_group_by` is not a list, or `enforce_group_by` holds an entry that is not a non-empty string (the rule for a `group_by` entry; a mapping entry used to stop the generator at rc 2); a receiver-type list holds an entry that is not a receiver type the generator renders (`email`, `pagerduty`, `rocketchat`, `slack`, `teams`, `webhook`; a misspelt `webhok`, `opsgenie`, an unquoted `yes`, `1`, `~`, a mapping all count); `max_repeat_interval` / `min_group_wait` does not read as a duration (`banana`, `-1h`); `require_critical_escalation` is not a boolean; the whole `_domain_policy.yaml` cannot be used (a syntax error, not UTF-8, a top level or `domain_policies:` that is not a mapping); a `domain_policies:` block in a file other than `_domain_policy.yaml` / `.yml` (`_defaults.yaml`, a tenant file, any other `_` file, at any depth; [#3126](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3126)) — that block is never read whatever it holds; the message names the file and says to move the block into the `_domain_policy.yaml` of the same directory (one in a subdirectory applies to that subtree only), and it used to be blocked under `--strict` only, a single WARN line otherwise. The message names each cause and its fix. Except for `require_critical_escalation`, these used to block under `--strict` only: without it the constraint, the policy, or every policy of the file was silently off at exit 0; a misspelt allowed type made every receiver a violation without saying the list itself was wrong. Null takes effect as nothing and is accepted, as the schema allows: a null policy, `constraints` or constraint value is no constraint, `tenants: null` applies the policy to no tenant, and a `domain_policies:` with no value is no policy (those two used to be judged unusable). Fix: write a boolean as an unquoted `true` / `false`, `_severity_dedup` as `enable` or `disable`, and correct a domain policy as each message says. ⚠️ The v2.9.0 image still accepts these forms <!-- image-caveat: v2.9.0 -->
+- It changes only the keys `alertmanager.yml` and `alertmanager.base.yml`; everything else stays.
+- On the first run it takes the existing `alertmanager.yml` as the source. If that is already a product, it refuses: put your own config in `alertmanager.base.yml` first.
+- It refuses when Argo CD, Flux, Helm or the like manage those two keys. Change the source they read instead.
+- With no tenant in the conf.d it applies nothing, so a wrong `--config-dir` does not wipe your routes.
+- When the reload fails it ends with `2`, but the ConfigMap **has already changed**.
 
-**Routing blocks take no file-reference key ([#3257](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3257))**: when a tenant `_routing`, a routing profile, `_routing_defaults` (its dropped `routes` included), `_routing_enforced`, or routing written where no reader reads it (under `defaults:`, a threshold profile's `_routing`) has, anywhere in the block (receivers, every level under `http_config` and header names included; only the label names under `match` are not judged), a key ending in `_file` or `_ref` or a key named `files` (`bearer_token_file`, `basic_auth.password_file`, `tls_config.key_file`, `oauth2.client_secret_ref`, the `files` list of `http_headers`, …), **every mode** exits 1 and writes or applies nothing — the same refusal as the paragraph above (`ERROR (field type): … sets '<path>': a key ending in _file or _ref, or a 'files' list, …`): such a key makes Alertmanager read a file inside its own container or look for a secret manager it does not have. The check is a rule on the key name, not a list of fields; the schema states the same rule as `definitions.fileReferenceKey`. Write the credential's value itself; the platform's own credentials go on the platform's own receivers in `--base-config`, which this rule does not read. Separately, when the `global` section of `--base-config` sets a credential a receiver inherits — any `smtp_auth_*` (an email receiver without auth inherits it and sends it to the smarthost the tenant names) or `basic_auth` / `authorization` / `bearer_token` / `bearer_token_file` / `oauth2` under `global.http_config`, or an `http_headers` header there with a non-empty `secrets` / `files` list (a receiver without `http_config` inherits it and sends it to the tenant's URL) — `--output-configmap` exits 1 before reading conf.d and writes nothing, and `--apply` exits 1 on the cluster's config and applies nothing. To migrate, move the credential onto the platform's own receivers in the base config (for example the platform's email receiver carries its own `auth_password`) and keep no inheritable credential in `global`. A TLS client certificate and key (`tls_config`, `smtp_tls_config`) are not refused: the private key only proves the certificate's identity in the mTLS handshake and is never sent. ⚠️ The v2.9.0 image checks neither and renders as before <!-- image-caveat: v2.9.0 -->
+**What gets refused**
 
-**An override group no shipped rule pack carries ([#3692](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3692))**: when `overrides[i].metric_group` is the `metric_group` of no shipped rule pack alert, `WARN: <tenant>: override[i] metric_group str '<value>' is the group of no shipped rule pack alert …` is printed (finding kind `unknown_override_metric_group`); the route is still rendered, and neither `--validate`, `--strict` nor `validate-config` exits 1 on it: the value may come from your own rules (`migrate_rule` output, a pack of your own). A value starting `slo_` is a custom alert's SLO alert and is not reported. When a shipped group is renamed (such as `liveness` to `mariadb_liveness` / `mongodb_liveness`), an old value left in an override is this line.
+| Problem | Which modes refuse |
+|---------|--------------------|
+| An unreadable file, an invalid or duplicate tenant ID, a field of the wrong type (such as `send_resolved: "yes"`), a `*_file` field in routing, a malformed domain policy | All. Nothing is produced |
+| Alertmanager's own config loader refuses the result | All |
+| A routing key the tool does not read or a misspelled one, a malformed duration, a wrong receiver, a credential in plain text | `--validate` only |
+| A domain policy violation, a heartbeat receiver left unconnected in your config, a custom alert that should page but has no route | Only with `--strict` |
 
-**Keys the generator does not read ([#2960](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2960))**: a tenant `_routing`, a routing profile, `_routing_defaults` (root and directory carriers), `_routing_enforced`, and the receivers, `overrides` entries and `routes` entries' receivers under them are read for a fixed set of keys (`receiver`, `group_by`, `group_wait` / `group_interval` / `repeat_interval`, `overrides`, `routes`; an override also `alertname` / `metric_group`; `_routing_enforced` also `enabled` and `match`, but not `overrides` / `routes`; a receiver the fields of its type). Any other key — an Alertmanager field such as `continue`, `mute_time_intervals`, `active_time_intervals` or `matchers`, or a typo such as `recevier` or `enabeld` — leaves the output exactly as if it were absent, so each one is named in a `WARN: <where>: '<key>' is not read by the route generator (…)` line with what kind of field it is or a "did you mean" hint; `--validate` and `validate-config` exit 1 on that line, while `--output-configmap`, `--output-alertmanager` (`--dry-run` included) and `--apply` still write and keep their exit code. Keys are read as written (`1:` and `on:` count), a null key does not; nothing under `http_config` is looked at — it is passed to Alertmanager as written. The key sets are what the generator reads, and the JSON schema is pinned to the same sets; the finding kind is `routing_key_ignored`. da-guard does not judge these keys: a tree with routing content is only listed as undetermined evidence (exit 4). A write through tenant-api is judged by the generator and answered with 422 `GENERATOR_FINDINGS`; a `_routing*` key the generator does not read, written directly, is refused by the key verdict (400). A `routes` entry's own keys are still that entry's check (the entry is skipped). Keys starting with `_routing` are judged by exact name too ([#2983](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2983)): a tenant's config is read for `_routing`, `_routing_profile` and `_routing_migrated` only, the top level of a `_` file for `_routing_defaults` and `_routing_enforced` only; any other `_routing*` key — a misspelt `_routing_profle` or `_routing_defualts`, a `_routing_defaults` in the wrong place (in a tenant), or the flat `_routing_receiver_type` that is no longer read — prints `WARN: <tenant or top level in <file>>: '<key>' is not a key the route generator reads (…)`, with the same verdict as above. A spelling that does not start with `_routing` (`_routng`) is reported by the shared verdict (the `key verdict:` line, reason `unregistered`) at level error, which blocks: `--validate` exits 1. ⚠️ The v2.9.0 image names none of these keys and `--validate` exits 0 <!-- image-caveat: v2.9.0 -->
+⛔ In the other modes the third row only prints `WARN` or `ERROR` and the output is still produced: a tenant with a wrong receiver is skipped, and a plain-text credential is copied into the product. Always run `--validate --strict` before you produce anything.
 
-**`_routing_enforced.match` takes a list only ([#2989](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2989))**: `match` is a list of Alertmanager matcher strings (`['severity="critical"']`). Written as the `routes[i].match` mapping (`{severity: critical}`), a single string, a number or a boolean, or as a list with an element that is not a non-empty string (as yaml.v3 reads it: `[1]`, `[~]`, `[true]`, `['']`, `[{severity: critical}]`), the `_routing_enforced` block is not enabled: no enforced route is rendered (none is expanded for the `{{tenant}}` shape either), the generator prints `WARN: _routing_enforced in <file>: 'match' must be a list of Alertmanager matcher strings … skipping`, and `--validate` and `validate-config` exit 1; `--output-configmap`, `--output-alertmanager` (`--dry-run` included) and `--apply` still write and keep their exit code, and this block then produces no NOC route (rather than one that receives everything), so always run `--validate` before deploying. A disabled block (`enabled: false`) is not judged. An enabled `_routing_enforced` in an earlier root `_` file (name order) stays in force. Omitting `match` or writing null still means no matcher. Before, such a `match` was dropped without a word and the NOC route received every alert. ⚠️ The v2.9.0 image still drops it silently and `--validate` exits 0 <!-- image-caveat: v2.9.0 -->
+**Common `WARN` lines**
 
-**Duration syntax ([#2490](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2490))**: `group_wait` / `group_interval` / `repeat_interval` (tenant `_routing`, overrides, `routes` entries, `_routing_defaults`, `_routing_enforced`, routing profiles) are read the way Alertmanager reads them — whole numbers with units, largest unit first, each unit at most once (`y`, `w`, `d`, `h`, `m`, `s`, `ms`), or a bare `0`; the rule is written once, as `definitions.duration` of `tenant-config.schema.json`. `1h30m`, `90m` and `1d` are used (then clamped by the guardrails); a fraction (`1.5h`), units out of order (`30m1h`) or repeated (`1h1h`), `ns` / `us`, a sign, surrounding spaces or a value past about 292 years makes Alertmanager refuse the whole config, so the generator renders the platform default in its place and prints `WARN: … invalid <param> '<value>' …`, and `--validate` and `validate-config` exit 1 on that line; the output modes and `--dry-run` still write (with the default) and keep their exit code. ⚠️ The v2.9.0 image turns `1h30m` into the platform default and hands `1.5h` to Alertmanager verbatim, `--validate` exiting 0 either way <!-- image-caveat: v2.9.0 -->
+| Text | Meaning and fix |
+|------|-----------------|
+| `the root route's receiver … has no integration` | Alerts no route picks up notify nobody. Give the top-level receiver a way to notify |
+| `'watchdog-heartbeat' receiver has no integration` | Nobody would know if monitoring itself went down, see [Set up the external heartbeat](integration/alerting-plane-self-liveness.en.md#1-set-up-the-external-heartbeat) |
+| `page-mode custom alert(s) … get no delivery route` | The tenant has custom alerts but no `_routing`, so they are not delivered |
+| `… is ignored`, `is not read …` | It has no effect; usually a wrong place or a misspelling |
+| a matcher on `alert_source` | Your config still has the old `alert_source=""`, which no longer matches tenant alerts. For the fix, see [Receive the platform's other alerts](integration/alerting-plane-self-liveness.en.md#3-receive-the-platforms-other-alerts) |
 
-**Credentials are not taken written out (BREAKING, [#1560](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1560) ⑤-b)**: wherever **the value a file writes** (not the merged one) is a credential written out — a value in a field that takes only a reference (slack `api_url`, pagerduty `service_key`, email `auth_password`, the webhook `http_config` credentials, …), userinfo in a webhook `url` or a proxy `proxy_url`, a `proxy_connect_header` at all — one line `ERROR (credential): <file>: <place> …` is printed per place (kind `credential_plaintext`, with the category `needs_reference` / `userinfo` / `proxy_credential`, never the value). A receiver the judgement cannot read (a `type` that is no receiver type, a receiver that is not a mapping, an `overrides` / `routes` that is not a list or an item of one that is not a mapping, any receiver-shaped value in a routing block at a place the walk does not read, reason `not_walked`) is one line too (kind `credential_unjudged`); in a tenant's own `_routing` the render reports these shapes too (`unknown_receiver_type`, …), so one place may get two lines. A `_routing` at a file's top level (no plane reads it) is judged too. A profile no tenant binds, an overridden `_routing_defaults` and a place no plane reads are judged the same. Under `--validate` the exit code is `1`; the render-only modes write their output and keep their exit code. The table and the replacements (proxy authentication through Alertmanager's `HTTPS_PROXY`, the tenant writing `proxy_from_environment: true`): [Notification routing](integration/notification-routing.en.md#keep-credentials-in-a-secret); to migrate: [`migrate-credentials`](#migrate-credentials).
-
-**Structured findings (`--findings-json`, [#2766](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2766))**: the top level holds `schema` (`da-tools.findings/v1`), `generator_version` (the da-tools version, null when unreadable), `config_dir`, `exit_code` (the exit code the run actually ends with), `validate` / `strict` (whether the run had that flag; some `blocks: strict` findings are produced only under `--strict` (`domain_policies:` written in a file the generator reads no policy from, for one — [#3126](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3126)), so their absence without the flag is no evidence; a domain policy violation is listed as a WARN either way) and `findings`. Each finding carries `kind` (a stable snake_case id, spelled as the kind of the same meaning in the [§guard](#guard) table — that table keeps the routing kinds as definitions only, da-guard no longer emits them; a `_routing_profile` naming an undefined profile is still `unclassified`, not the table's `unknown_routing_profile`; `unclassified` means not classified yet, so only its text can be relied on), `severity` (the SARIF level: `error` / `warning` / `note`), `blocks` (when it fails the generator: `always` in every mode, `strict` under `--strict`, `validate` under `--validate`, `never`), `tenant` / `policy` / `file` (relative to `--config-dir`) / `field` (null when not known) and `message` (the printed line, leading indentation stripped). A blocking finding whose `tenant` is null affects the whole config, not "no tenant". Only warning-stream and refusal lines this run printed are listed (a few WARN lines the loader prints directly are not): a refused run lists its refusal, and the errors `--validate` prints a second time are not repeated. The one exception is `run_failed`: when the exit code is non-zero but no finding blocks in this run's mode (an Alertmanager rejection, a refused assembly, a caller error), the document adds that one finding itself (`error`, `always`) and the reason is in stderr, so a reader of the findings alone never takes a failed run for a pass. ⚠️ The v2.9.0 image has no such output <!-- image-caveat: v2.9.0 -->
-
-**Alertmanager Mode** (`--output-alertmanager`):
-The complete merged `alertmanager.yml` (global, route, receivers, inhibit_rules), ready for your Alertmanager to load.
-
-**ConfigMap Mode** (`--output-configmap`):
-The same merged config as complete Kubernetes ConfigMap YAML, applied with `kubectl apply --server-side` (a client-side `kubectl apply -f` stores the whole object in the `last-applied-configuration` annotation, so a large ConfigMap hits Kubernetes' annotation limit; the generator WARNs when it is over. In Argo CD, turn on the `ServerSideApply=true` sync option). Values that total over Kubernetes' ConfigMap limit exit 1 with nothing written ([#3900](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3900)).
-
-**Alertmanager validation (#2219, #2260, #3689, #3793)**: `--output-configmap`, `--output-alertmanager`, `--apply` and `--validate` go through **one** gate: Alertmanager's own config loader (`da-read alertmanager`: Alertmanager's `config.Load`, at the version the deployment manifest's Alertmanager pins). Its refusal exits 1 and nothing is written or applied; no verdict (no `da-read`, or one that cannot run) exits 2; on acceptance one `Alertmanager's config loader (da-read) accepted …` line goes to stderr. Whether `amtool` is on PATH does not change the verdict: this tool does not run `amtool check-config`. The template files the config's `templates:` globs match are read by the Alertmanager container from its own filesystem; this tool does not parse them. ⚠️ By default a refusal by the loader prints one fixed sentence (`refused by Alertmanager's config loader (its reason is not printed: …)`) and names `--show-loader-reason`, not the loader's reason: that reason is Alertmanager's own text and quotes the values you wrote (e.g. `http_config.proxy_url`, a `group_by` label name), and that field may be a credential in the wrong place; to see the reason, re-run locally with `--show-loader-reason` ([#3703](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3703)). ⚠️ **Breaking**: before, the loader's reason was printed by default (with only the value a yaml.v2 type error quotes left out). `--validate`, once every other check passes and before it prints `OK`, puts the generated config, assembled on the **built-in default base** (not your `--base-config` — `--validate` never reads it), through this gate, so `--validate` and `--output-*` reach the same verdict on the same config (e.g. `http_config.follow_redirects` written as a string, or `oauth2` without `client_id`, exits 1 in both). A passing `--validate` says nothing about your own base — run `--output-alertmanager --base-config` (or `--output-configmap --base-config`) for that. ⚠️ The v2.9.0 image has no `da-read`, and its `--validate` does not go through this gate <!-- image-caveat: v2.9.0 -->
-
-**WARN when the root receiver has no integration (#2660)**: when the `alertmanager.yml` that `--output-configmap` / `--output-alertmanager` / `--apply` is about to write / apply has a root route whose receiver has no non-empty `*_configs` (or names no defined receiver), stderr gets one line `WARN: the root route's receiver '<name>' has no integration …` — alerts no child route claims (platform self-monitoring alerts included) end there and notify no one; see [The platform's own alerts](integration/alerting-plane-self-liveness.en.md#3-receive-the-platforms-other-alerts) for wiring them. What is judged is the `--base-config` root receiver (without it, the built-in base's empty `default`, so the default run always prints it), or the cluster's under `--apply`. Advisory only: not an error, not escalated by `--strict`, exit code unchanged; `--validate` never prints it. ⚠️ The v2.9.0 image does not print it <!-- image-caveat: v2.9.0 -->
-
-**Reported when page-mode custom alerts cannot be delivered (#1211)**: a custom alert's `mode` defaults to `page`, but only a tenant with a child under the `component="custom"` isolation route (one with an effective `_routing`) gets delivery; every other tenant's custom alerts fall to `custom-alerts-firehose`. The generator reads, through da-guard served-values, the page-mode custom alerts the exporter **actually serves** for each tenant (rejected, duplicate and switched-off entries do not count, nor does `mode: silent`), and for each tenant that has such alerts but no child prints one line `… page-mode custom alert(s) (…) get no delivery route under the component="custom" route …`; in `--findings-json` it is `custom_alert_undelivered` (with `tenant`). `--output-configmap` / `--output-alertmanager` / `--apply` also look at whether the firehose in the config about to be written / applied has an integration (judged as in the paragraph above: a non-empty `*_configs`; the `--base-config` one, without it the built-in base's name-only one, the cluster's under `--apply`): if it has, nothing is reported; if not, a WARN, escalated by `--strict` to ERROR with exit code 1 and nothing written / applied (`blocks: strict`). A tenant's own `_routing: disable` is a deliberate opt-out: still a WARN, never escalated by `--strict` (`blocks: never`). `--validate` assembles no config and cannot see the firehose: still a WARN that says it was not checked, never escalated by `--strict`. Fix it by adding a `_routing` for the tenant, or `mode: silent` on the alert; to have the firehose itself deliver, see [custom-rule-governance §2.1](custom-rule-governance.en.md). The custom alerts are read from `served-values --config-facts`, which resolves and gathers nothing, so a `/metrics` that cannot be gathered at the instant of the run changes nothing and the verdict does not depend on when the run starts ([#3918](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3918)); when they cannot be read (da-guard failing) it is one NOTICE line (`custom_alert_delivery_unchecked`) and the exit code does not change. ⚠️ The v2.9.0 image does not report it <!-- image-caveat: v2.9.0 -->
-
-**Reported when the Watchdog heartbeat cannot be delivered (`watchdog_undelivered`, #1211)**: `--output-configmap`, `--output-alertmanager` and `--apply` check whether the `watchdog-heartbeat` receiver in the config about to be written / applied has an integration (a non-empty `*_configs`). If not, the always-firing Watchdog heartbeat reaches no external dead-man's switch and a dead alerting pipeline goes unnoticed: one line `… 'watchdog-heartbeat' receiver has no integration …`, `watchdog_undelivered` in `--findings-json`. Assembled on your own base (`--base-config`, or the cluster's config under `--apply`) it is a WARN, escalated by `--strict` to ERROR with exit code 1 and nothing written / applied (`blocks: strict`); assembled on the built-in base (no `--base-config`), where that receiver is unwired by design, it is always a WARN that `--strict` does not escalate (`blocks: never`). `--validate` does not report it. Fix: wire `watchdog-heartbeat` to a dead-man's switch in your base (the merge keeps the base's definition); see [The platform's own alerts](integration/alerting-plane-self-liveness.en.md). ⚠️ The v2.9.0 image does not report it <!-- image-caveat: v2.9.0 -->
-
-**Reported when a matcher on `alert_source` is still written as before #1273 (`alert_source_matcher_stale`, [#4927](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4927))**: `--output-configmap`, `--output-alertmanager` and `--apply` check every route of the config about to be written / applied (nested `routes` included; `matchers` and the legacy `match` / `match_re`) and both sides of every inhibit rule. Since [#1273](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1273) every shipped tenant alert carries `alert_source="tenant"`, where before it carried no such label; so a matcher that matches the empty value and not `tenant`, such as `alert_source=""`, now matches no tenant alert (a route receives none, an inhibit suppresses none), and one that matches `platform` and `tenant` but not the empty value, such as `alert_source!=""` or `=~".+"`, takes the tenant alerts too (a route with `continue: true` delivers them twice, one without takes them ahead of the routes after it; an inhibit rule suppresses them, or is triggered by them, as well). Each such matcher is one WARN line whose Field is its place in the config written out (such as `route.routes[0].matchers[0]` or `inhibit_rules[2].target_matchers[1]`; a route also names its receiver), `alert_source_matcher_stale` in `--findings-json`. The config is written as it is and nothing blocks, `--strict` included (`blocks: never`). The generator itself writes a matcher on `alert_source` only on the enforced NOC route (from `_routing_enforced.match`, judged as `routing_enforced_match_alert_source`), which is not judged again here, so every one reported is your base's own (`--base-config`, or the cluster's source under `--apply`). `--validate` does not report it. Fix as above: `alert_source="tenant"` for tenant alerts only, `alert_source!="platform"` for every alert but the platform's; see [The platform's own alerts](integration/alerting-plane-self-liveness.en.md#3-receive-the-platforms-other-alerts). ⚠️ The v2.9.0 image does not report it <!-- image-caveat: v2.9.0 -->
-
-**When the platform alert probe set is degraded (#1533)**: the check that a tenant-triggered inhibit rule cannot silence a platform self-monitoring alert probes every alert in `configmap-rules-platform.yaml` (beside the tool in the image, under `k8s/03-monitoring/` in a checkout). When that file is not found, cannot be read, or yields no platform alert, the probe set falls back to a built-in 6 entries and stderr gets one `WARN: platform alert identity probe set degraded …` line. When the file is only partly read (a malformed group / rule was skipped, or one of the built-in 6 names is missing from it), the probe set is what was read plus whichever of the built-in 6 entries it lacks, stderr gets `WARN: platform alert identity probe set is INCOMPLETE …`, and it counts as degraded too (`--validate` then prints `Probe set: DEGRADED, shipped platform alert identities only partly read …`). If, in that state, the inhibit rules supplied by you — the `--base-config` of `--output-configmap` / `--output-alertmanager`, or the cluster's existing config under `--apply` — include a tenant-triggered rule (its source matchers require `tenant`), the run exits 2 and writes / applies nothing: the invariant could not be verified, so it is not a verdict on your config. The message names the cause and the offending `inhibit_rules[<i>]`. Without such a rule the run continues as before with only the WARN; generated rules do not count, nor does any rule whose target likewise requires `metric_group` (e.g. a copy of them in the base) — no platform alert carries that label — and neither does a rule whose target already excludes platform alerts (e.g. `alert_source!="platform"`, the fix the violation message recommends). `--validate` keeps its exit code and adds one stdout line `Probe set: DEGRADED to the 6-entry built-in fallback …`. Not tied to `--strict`. ⚠️ The v2.9.0 image only prints the WARN, exits 0 and writes / applies <!-- image-caveat: v2.9.0 -->
-
-**Routing checks moved from da-guard ([#2904](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2904))**: [ADR-203](adr/203-conf-d-is-parsed-once.md) takes routing and policy judgements away from da-guard, so the checks only da-guard had are reported here, under the kind names da-guard used (defined in the [§guard](#guard) table): `routing_in_unread_location` — a `_routing` or `_routing_*` key where this tool never reads it (inside the `defaults:` block of any level's selected `_defaults.yaml`, or inside a threshold profile of a root `_` file's `profiles:` — there `_severity_dedup` and any key starting with `_routing` count ([#2914](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2914)); a `_routing*` key the generator does not read at the top level of a `_` file is `routing_key_ignored` instead, see "Keys the generator does not read" above): a `WARN: <file>: <key path> is not rendered … skipping` line, and `--validate` exits 1 — `--validate` only: `--strict` without it (an output mode such as `--output-configmap --strict`) prints the WARN and still writes. A `defaults:` mapping is the wrapper whatever its keys (`defaults: {1: 5}` too), as the exporter reads it; `routing_profiles_unusable` — `routing_profiles:` in `_routing_profiles.yaml` is not a mapping: a WARN that does not block; `duplicate_override_matcher` — `overrides[i]` has the same matcher as an earlier override, which catches those alerts first, so it never takes effect; `redundant_override_receiver` — `overrides[i].receiver` is identical to the main receiver. The last two judge the resolved routing and are WARN lines that never block, in any mode. For a receiver, `conflicting_receiver_field` (both fields of an `exactly one of` group set) now names the extra field in `field` (e.g. `receiver.routing_key`). Whether `http_config.proxy_url` parses as a URL is left to Alertmanager's config loader (`da-read`): one that does not parse exits 1. ⚠️ For this tool `routing_in_unread_location` is **stricter**: the same tree used to pass `--validate` with 0. ⚠️ The v2.9.0 image has none of these <!-- image-caveat: v2.9.0 -->
-
-**Receiver names must be unique (#2279)**: a tenant id may contain `-`, so tenant `<t>`'s `routes[0]` receiver (`tenant-<t>-route-0`) can have the same name as the main receiver of a tenant called `<t>-route-0` (likewise `-override-<n>`). When two sources generate a receiver of the same name, every mode exits 1, writes nothing and applies nothing, with or without `--strict`, and the message names both sources. ⚠️ The v2.9.0 image exits 0 <!-- image-caveat: v2.9.0 -->
-
-A base receiver named `tenant-*` or `platform-enforced*` is refused too, with exit code 1, in all three output modes (`--apply` checks its source). For two reasons: one of your own `tenant-*` receivers would shadow the generated receiver of that name; and only the generator writes those namespaces, so one in the base most likely means this tool's output was taken as the base, and merging it would add the tenant routing a second time. The fix is to pass the source (your own config, kept next to the output and never overwritten with it), or to rename your own receivers. The platform's fixed `custom-alerts-firehose` / `watchdog-heartbeat` / `synthetic-receiver` / `sentinel-sinkhole` may be defined in the base, and the base's definition is kept (see "The merge" above).
+**Results for programs**: `--findings-json` writes the problems this run printed as JSON, however the run ends. Each has `kind` (a fixed code), `severity`, `blocks` (`always`, `strict`, `validate` or `never`: when it stops the run), `tenant`, `file`, `field` and `message`.
 
 **Examples**
 
 ```bash
-da-tools generate-routes --config-dir ./conf.d --validate --strict
-da-tools generate-routes --config-dir ./conf.d --output-alertmanager --base-config my-alertmanager.yml --dry-run
-da-tools generate-routes --config-dir ./conf.d --output-alertmanager --base-config my-alertmanager.yml -o alertmanager.yml
-da-tools generate-routes --config-dir ./conf.d --output-configmap --base-config my-alertmanager.yml -o alertmanager-configmap.yaml
-da-tools generate-routes --config-dir ./conf.d --apply --yes
+# CI: check the whole conf.d
+da-tools generate-routes --config-dir conf.d --validate --strict
+
+# Preview first, then produce
+da-tools generate-routes --config-dir conf.d --output-alertmanager --base-config alertmanager.base.yml --dry-run
+da-tools generate-routes --config-dir conf.d --output-alertmanager --base-config alertmanager.base.yml -o alertmanager.yml
 ```
 
-The third line can be run again and again: when conf.d changes, run it once more on the same `my-alertmanager.yml` (the source). The `alertmanager.yml` it writes is the output; do not pass it as `--base-config` — its `tenant-*` receivers are refused (exit 1).
+Apply the ConfigMap with `kubectl apply --server-side`; with a large config, a plain `kubectl apply` goes over the size limit for annotations.
 
-**Exit Codes**
+**Exit codes**
 
-| Code | Description |
-|------|-------------|
+| Code | Meaning |
+|------|---------|
 | `0` | Success |
-| `1` | Config validation failed; **or conf.d holds a tenant file that could not be parsed / read** (bad YAML, not UTF-8, top level not a mapping, a directory named `x.yaml`) — refused in every mode, with or without `--strict`, and the file is named on stdout (#1460). ⚠️ These are the files the generator itself cannot read; a file the exporter's load drops whole while the generator still loads a tenant from it (e.g. one tenant's body is a list and another tenant in the same file is fine) leaves the two tenant sets unequal and exits `2` instead, naming the file (#3621, see `2` below); **or Alertmanager's config loader (`da-read`) rejected the config `--output-configmap` / `--output-alertmanager` / `--apply` was about to write / apply** — nothing written, nothing applied (#2219); **or it rejected the config `--validate` assembled on the built-in base** (#2260); **or two sources generate a receiver of the same name** (every mode, with or without `--strict`; #2279); **or the base defines a `tenant-*` / `platform-enforced*` receiver** (it looks like this tool's output, not a source; the three output modes, `--apply` checking its source; #2279, #1211) — nothing written or applied; **or an output mode under `--strict` reports a blocking finding** (e.g. `custom_alert_undelivered`, or `watchdog_undelivered` on your own base) — nothing written, nothing applied (#1211); **or the assembly violates a platform invariant** (e.g. a base inhibit rule that would let a tenant silence a platform alert) — `--output-configmap` / `--output-alertmanager` / `--validate` report it as `FAIL:` (#2260), and so does `--apply` when the cluster's existing config violates one, applying nothing (#2506); **or one tenant id is declared by two tenant files** (every mode, see "Hierarchical conf.d" above); **or conf.d declares an invalid tenant id** (every mode, with or without `--strict`; see "Tenant ids" above; ADR-202); **or `--validate` meets a duration Alertmanager does not accept** (see "Duration syntax" above; #2490); **or a routing key the generator does not read** (see "Keys the generator does not read" above; #2960, #2983) |
-| `2` | Caller error: **the tool could not do its job because of how it was invoked or its environment** — not because your config violates something. Reaching it today (non-exhaustive): **`da-guard served-values --config-facts` cannot answer** (missing, older than this tool, broken), **or the generator and the exporter load different tenants** — the one exception is a file the generator reads but the exporter's load drops whole, which lands here too and is named (#3621); **no mode flag** (exactly one of `--validate`, `--output-configmap`, `--output-alertmanager`, `--apply`; only `-o` or `--dry-run` counts as none, #1211); `--policy` / `--base-config` supplied but unusable (not a file, unreadable, not valid YAML, top level not a mapping; for `--base-config`, refused by Alertmanager's loader); no `da-read` / `da-crdecode` (the output modes, `--validate` and `--apply` read the assembled ConfigMap and config back through them); `--base-config` used in a mode other than `--output-configmap` / `--output-alertmanager`; **`-o` / `--dry-run` / `--namespace` / `--configmap` / `--yes` used in a mode that never reads them** (`--output-alertmanager` reads neither `--namespace` nor `--configmap`) (the message names the flag and the mode and gives a remedy argparse accepts; #1650); the `-o` output path cannot be written; `-o` naming the `--base-config` file itself (#1211); `--apply` without `--yes` where stdin cannot be read; and kubectl / cluster operations failing (#1556, #1616, #1617); `da-read` not runnable, or failing without a rejection verdict; Alertmanager's `/-/reload` failing after `--apply` (before v2.10.0 a WARN at exit 0; #2219); a conf.d tree whose shape the routing plane refuses (the three exit-2 cases under "Hierarchical conf.d" above, message starting `ERROR: N routing-tree error(s)`; #2326); the platform alert probe set is degraded while a tenant-triggered inhibit rule you supplied (base config or cluster config) could not be verified — nothing written, nothing applied (see "When the platform alert probe set is degraded" above; #1533). ⚠️ **This row is the v2.10.0 contract**; the `v2.9.0` image pinned at the top of this page returns 0 or 1 for most of them <!-- image-caveat: v2.9.0 --> |
+| `1` | The config has a problem, see the table above. Nothing was written or applied |
+| `2` | It could not run: no mode given, an option in a mode that does not read it, an unusable `--policy` or `--base-config`, no da-guard or da-read, an output that cannot be written, or a failed cluster operation. Two config problems also give `2`: `_routing_enforced` in a subdirectory, and one routing profile name defined in two files |
+
+⚠️ The v2.9.0 image differs a lot: it has no `--output-alertmanager`, `--findings-json` or `--secret-mounts-out`, does not read subdirectories, lets most problems through, and `--apply` wipes your own routes. Use a newer image. <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### config-history
 
-Config snapshot & history tracking — records each change to conf.d/ in `.da-history/`, providing git-independent lightweight version control.
-
-`snapshot` records the config files of the conf.d's whole tree (subdirectories included, [ADR-200](adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.en.md)), listed from da-guard's index of the tree (the exporter's walk). Each file in a snapshot is named by its POSIX path relative to `--config-dir` (`eu/t.yaml`); its copy is kept under `.da-history/snap-<id>/` at that same relative path (`snap-<id>/eu/t.yaml`), so a top-level file keeps its place, earlier snapshots read as they are, and `diff` compares across old and new ones. ⚠️ Breaking ([#4726](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4726)): only the top level used to be recorded, files in subdirectories only named on stderr, so a change below the root was "No changes detected, snapshot skipped"; the first snapshot after upgrading lists a tree's subdirectory files as added; after upgrading, take snapshots with the new tool only: `snapshot` up to v2.9.0 records the top level only, so a snapshot it takes into the same history lists the subdirectory files as removed. `snapshot` requires da-guard (`$DA_GUARD_BINARY`, then `$PATH`; the da-tools image ships one); without it the exit code is `2`. When the conf.d holds a path da-guard validation names, `snapshot` refuses with `2` before it writes anything, each path named (the [shared refusal](#confd-refusal), [#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)). `log` / `show` / `diff` read `.da-history/` only — they do not create it, and do not read `--config-dir` itself: the snapshot history of a conf.d deleted since is still read. When neither `.da-history/` nor `--config-dir` is there, they refuse with `2`, both named (⚠️ Breaking, [#3751](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3751): it printed "No snapshots yet", exit code `0`, and created `.da-history/` beside the path given); a `--config-dir` of `''` or one there but no directory, and a `.da-history/` there but no usable directory (a dangling symlink included), are refused with `2` too. ⚠️ The history belongs to the parent directory, not to the `--config-dir` name: a `--config-dir` that is not there (a sibling's name mistyped, say) reads the history beside it, both named in one `WARN:` line on stderr. A `snapshot` `--config-dir` that does not exist, is not a directory or that da-guard cannot list is refused with `2` before anything is written, `--config-dir` named; an empty directory is still snapshotted (every file removed). When the `.da-history/snap-<id>/` this snapshot would use already exists and holds a file this snapshot does not write (an earlier `snapshot` failed half way, before its index entry was written), it is refused with `2`, the directory and those files named, and nothing is written; move or remove it and run again ([#4072](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4072); it used to be reused, the earlier run's files mixed into the new snapshot, exit `0`).
+Takes snapshots of a conf.d and shows what changed between two of them, without Git. Snapshots go in `.da-history/`, **next to** the conf.d.
 
 ```bash
-da-tools config-history --config-dir <PATH> <action>
+da-tools config-history --config-dir <conf.d> snapshot|log|show|diff
 ```
 
-**Subcommands**
-
-| Subcommand | Purpose | Parameters |
-|------------|---------|------------|
-| `snapshot` | Create config snapshot | `-m <message>` (optional) |
-| `log` | Show snapshot history | `--limit N` (optional) |
-| `show` | Show snapshot details | `<id>` |
-| `diff` | Compare two snapshots | `<id_a> <id_b>` |
+<!-- DATOOLS_ARGS_START -->
 
 **Options**
 
 | Option | Description | Default |
-|--------|-------------|---------|
-| `--config-dir <PATH>` | The conf.d directory (required; goes before the subcommand) | (none) |
-| `-m, --message <TEXT>` | `snapshot`: the snapshot message | (empty) |
-| `--limit <N>` | `log`: show only the last N entries (`0` shows all) | (all) |
+|------|------|--------|
+| `--config-dir <DIR>` | The conf.d root; goes before the subcommand | required |
+
+**Options: `snapshot`**
+
+| Option | Description | Default |
+|------|------|--------|
+| `-m, --message <TEXT>` | A note for this snapshot | — |
+
+**Options: `log`**
+
+| Option | Description | Default |
+|------|------|--------|
+| `--limit <N>` | List only the last N | `all` |
+
+**Arguments: `show`**
+
+| Parameter | Description |
+|------|------|
+| `<id>` | Snapshot number, see log |
+
+**Arguments: `diff`**
+
+| Parameter | Description |
+|------|------|
+| `<id_a>` | The older snapshot number |
+| `<id_b>` | The newer snapshot number |
+
+<!-- DATOOLS_ARGS_END -->
+
+**Behavior**
+
+- A snapshot covers every config file in the conf.d, subdirectories included. If nothing changed, no snapshot is created.
+- `log`, `show` and `diff` read only `.da-history/`, so the history outlives a deleted conf.d.
+- The history belongs to the parent directory, whatever the conf.d is called. A mistyped `--config-dir` that names a missing sibling reads the same history, and stderr says so with `WARN:`.
+- `.da-history/` holds full copies of your config files. Decide whether it belongs in `.gitignore`.
 
 **Examples**
 
 ```bash
-# Create snapshot
-da-tools config-history --config-dir conf.d/ snapshot -m "Adjust MariaDB thresholds"
-
-# View history
+da-tools config-history --config-dir conf.d/ snapshot -m "Tune MariaDB thresholds"
 da-tools config-history --config-dir conf.d/ log --limit 5
-
-# Compare snapshots 1 and 2
 da-tools config-history --config-dir conf.d/ diff 1 2
 ```
+
+**Exit codes**
+
+| Code | Meaning |
+|------|---------|
+| `0` | Done, including "no change, no snapshot" |
+| `2` | Bad arguments, no such snapshot, an unusable directory, no da-guard, or a conf.d file that cannot be read ([each one named](#confd-refusal)). Nothing is written |
+
+A `2` that names `.da-history/snap-<id>/` means an earlier snapshot failed halfway. Move or delete that directory and run again.
+
+⚠️ The v2.9.0 image records only the top level of the conf.d; changes in subdirectories are missed. Do not mix it with a newer version on one history. <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### gitops-check
 
-Local conf.d structure check: whether the root defaults carrier is there, whether every file reads through `da-guard parse-tree`, and the threshold and tenant-file counts.
-
-When the conf.d holds a path da-guard validation names, this tool refuses with `2` before it reads or writes anything, each path named (the [shared refusal](#confd-refusal), [#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)).
+Checks that a local conf.d is usable: the root has a `_defaults.yaml` and every file can be read. It also counts the tenant files and thresholds. Read-only; it does not contact a cluster.
 
 ```bash
-da-tools gitops-check local --dir <path> [--json]
+da-tools gitops-check local --dir <conf.d> [--json]
 ```
 
-**Options**
+<!-- DATOOLS_ARGS_START -->
+
+**Options: `local`**
 
 | Option | Description | Default |
-|--------|-------------|---------|
-| `--dir <PATH>` | Local config directory (required) | (none) |
-| `--json` | JSON output | false |
+|------|------|--------|
+| `--dir <DIR>` | The conf.d root | required |
+| `--json` | Print the result as JSON | — |
 
-**How `local` reads** (ADR-203 step 4, [#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)): which files there are, and what each holds, always come from `da-guard parse-tree` (yaml.v3, the exporter's file selection). The root defaults carrier is the one the exporter reads (any case, `.yaml` first); tenant files are counted over the **whole tree** (subdirectories too), and when a file the exporter reads (`_` platform files included) cannot be read, the whole tree is refused with `2`, each such file named (the shared refusal above, stdout empty under `--json`). It needs da-guard (`$DA_GUARD_BINARY`, else `$PATH`); without one, or when it fails, the exit code is 2 and there is no verdict. ⚠️ **Breaking**: it used to look at the root only — tenant files in subdirectories were neither counted nor checked, and an unreadable `_` platform file did not fail it.
+<!-- DATOOLS_ARGS_END -->
+
+It looks at structure only. For wrong values or misspelled keys, use [`validate-config`](#validate-config).
 
 **Exit codes**
 
 | Code | Meaning |
 |------|---------|
 | `0` | Passed |
-| `1` | A failure: the root defaults carrier is missing |
-| `2` | No verdict: no subcommand given (help is printed), arguments argparse rejects (unknown subcommand, missing `--dir`, unknown flag); a file in the conf.d that cannot be read; `--dir` naming no directory, or whether it is one cannot be told, e.g. a parent directory the caller cannot enter (these three only on stderr, stdout empty under `--json`); no usable `da-guard parse-tree` (`$DA_GUARD_BINARY`, else `$PATH`) or it failed; an unexpected exception in the tool |
+| `1` | The root has no `_defaults.yaml` |
+| `2` | No verdict: bad arguments, an unusable directory, no da-guard, or a conf.d file that cannot be read ([each one named](#confd-refusal)). stdout is empty; the reason is on stderr |
 
-⚠️ **Behaviour change ([#3376](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3376), [#3348](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3348))**: the `repo` and `sidecar` subcommands and `--ci` are removed. They checked GitOps Native Mode, unsupported since [#1349](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1349): the chart deploys no git-sync container, so `sidecar` could only fail, and `repo` cannot verify `--path` on GitHub (no `git archive --remote` there). A call with them exits `0` / `1` → `2`.
-
-⚠️ **Behaviour change ([#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477))**: `--kustomize-base` is removed. It checked that the `configMapGenerator.files` of `init --deploy kustomize` left out no conf.d file; once the kustomize base commits conf.d's shards instead, there is no list to leave a file out of, and whether the committed shards match conf.d is the generated pipeline's re-split comparison (see [`init`](#init)). A call with it exits `2` (argparse's unknown flag).
-
-**Examples**
-
-```bash
-da-tools gitops-check local --dir conf.d
-da-tools gitops-check local --dir conf.d --json
-```
+⚠️ The v2.9.0 image looks only at the top level of the conf.d. It also has `repo` and `sidecar` subcommands, since removed; do not use them. <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### state-reconcile
 
-Declarative reconciliation of the migration state directory — scans `.da/state/*.json`, validates `schema_version`, and rebuilds `.da/manifest.json` from the filesystem.
+Tidies the `.da/` directory: checks the `schema_version` of `.da/state/*.json`, then rebuilds `.da/manifest.json` from those files.
 
 ```bash
-da-tools state-reconcile [options]
+da-tools state-reconcile [--dry-run [--ci]] [--json]
 ```
 
-**Main Parameters**
+<!-- DATOOLS_ARGS_START -->
 
-| Parameter | Purpose | Default |
-|-----------|---------|---------|
-| `--state-dir <dir>` | Directory with per-cluster state files | `.da/state` |
-| `--manifest-path <path>` | Manifest file path | `.da/manifest.json` |
-| `--dry-run` | Report needed changes without writing | (off) |
-| `--ci` | **Pair with `--dry-run`** for a check-only CI gate (exit 1 when changes would be needed). Unresolvable drift always exits 1 regardless of `--ci`. Using `--ci` alone (no `--dry-run`) still applies changes | (off) |
-| `--json` | Emit JSON structured report | text mode |
+**Options**
 
-**Exit Codes**
+| Option | Description | Default |
+|------|------|--------|
+| `--state-dir <DIR>` | Directory of the state files, one per cluster | `.da/state` |
+| `--manifest-path <FILE>` | The manifest file to rebuild | `.da/manifest.json` |
+| `--dry-run` | List what would change, without writing | — |
+| `--ci` | With `--dry-run`: exit 1 when a change is needed. On its own it still writes | — |
+| `--json` | Print the result as JSON | — |
 
-| Code | Description |
-|------|-------------|
-| `0` | State directory consistent (or changes applied successfully) |
-| `1` | Unresolvable schema drift (including a state file that is not valid JSON or lacks `schema_version`; ⚠️ a state file that cannot be read is now `2`, see below); or `--ci` with `--dry-run` detecting pending changes |
-| `2` | Caller error, **nothing written**: arguments argparse rejects (unknown flags etc.); a `--state-dir` given that does not exist, is not a directory or is a symlink loop (stdout empty under `--json`, [#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558)); a `--state-dir`, given or the default, that exists but cannot be listed (mode `0311`, say, stdout empty under `--json` — ⚠️ it used to be read as empty and the manifest overwritten with 0 states at rc 0, [#3446](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3446)); a file at `--manifest-path` that cannot be read as a manifest (not valid JSON, top level not an object, `states` not a list, unreadable, stdout empty under `--json`) — it is left as it was. ⚠️ **Behaviour change** ([#3392](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3392)): a `--state-dir` given that did not exist (or was a regular file) used to be read as empty, a manifest with 0 states written at rc 0; an old manifest that could not be read was taken for none and overwritten at rc 0. With no `--state-dir` given, a default `.da/state` where something is but no directory (a regular file, a dangling symlink, a regular file or dangling symlink at `.da`) is `2` too, nothing written (⚠️ it used to be read as no state and the manifest overwritten at rc 0, [#3548](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3548)); a missing default `.da/state` is still treated as empty (text mode prints a warning, `--json` sets `state_dir_missing: true`; manifest rebuilt with 0 states, rc 0; 1 under `--ci --dry-run` because a rebuild is pending); a missing `--manifest-path` is still a first build; a 0-byte `--manifest-path` is taken for a missing one (stderr warning; rebuilt unless `--dry-run`, rc 0). A state file `--state-dir` selects that cannot be read (removed after the judgement, its mode, a symlink loop) ⇒ `2`, one line naming the flag and the file, nothing written (⚠️ **behaviour change**: it used to be listed as unresolvable drift at rc 1, [#3724](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3724)) |
+<!-- DATOOLS_ARGS_END -->
 
-**Why a single declarative command, not micro-commands**
-
-Schema migration (upgrade state files) and manifest rebuild (regenerate from filesystem) are the same kind of problem — repairing the state directory to a consistent state. Splitting them into two commands forces users to remember the execution order. This tool's one-liner ("make .da/ consistent") covers both. Schema migrations are registered in `MIGRATIONS` (empty for v1.0; add an entry when v1.1 ships).
+- Use `--ci` together with `--dry-run`. `--ci` on its own still writes.
+- When `--state-dir` is not given and `.da/state` does not exist, it counts as having no state files: an empty manifest is written, with a warning.
 
 **Examples**
 
 ```bash
-# Basic: detect and repair
-da-tools state-reconcile
-
-# Custom location
-da-tools state-reconcile --state-dir custom/states/ --manifest-path custom/manifest.json
-
-# Dry-run to preview changes
+# See what would change
 da-tools state-reconcile --dry-run
 
-# CI gate: exit 1 on drift
-da-tools state-reconcile --ci --dry-run
-
-# Automation-friendly JSON
-da-tools state-reconcile --json
+# CI: fail when a change is needed
+da-tools state-reconcile --dry-run --ci
 ```
+
+**Exit codes**
+
+| Code | Meaning |
+|------|---------|
+| `0` | Already consistent, or updated |
+| `1` | A state file is not valid JSON, lacks `schema_version` or has a version that cannot be upgraded; or `--dry-run --ci` found a change to make |
+| `2` | Bad arguments, a directory or file that cannot be read, or an existing manifest that makes no sense. Nothing is written |
 
 ---
 
 #### generator-service
 
-The generator container's service ([ADR-203](adr/203-conf-d-is-parsed-once.en.md) §3, §5, §6, [#2901](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2901)). It runs continuously, and tenant-api asks it before every write whether the whole conf.d, with those writes applied to that base commit, passes `generate-routes --validate --strict`. HTTP/1.1 over a Unix socket only, no network port. The tenant-api chart deploys it as a required sidecar, and tenant-api asks it before committing every write that changes conf.d; how its answers map to tenant-api responses is in [Tenant API hardening §3.9](api/tenant-api-hardening.en.md#39-every-write-asks-the-generator-container-first-2903) ([#2903](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2903)).
+The service that runs next to tenant-api. Before each conf.d write, tenant-api asks it: with this write applied, does the whole conf.d still produce valid alert routes? The tenant-api chart deploys it for you, so **you normally never run it yourself**. This section is for tuning its resources and reading its status and metrics.
 
 ```bash
 da-tools generator-service --socket <path> --repo <git repo> --config-subdir conf.d --work-dir <dir> [--policy <FILE>]
 ```
 
-**Main parameters**
+<!-- DATOOLS_ARGS_START -->
 
-| Parameter | Purpose |
-|------|------|
-| `--socket <path>` | Unix socket to listen on (created with mode 0600; a peer whose uid differs from the service's is closed unanswered; the threat model is in the `generator_service.py` module docstring). An old socket file at the path is replaced; any other kind of file refuses the start (exit 2) |
-| `--repo <dir>` | The git repository's root (a read-only mount is enough; a bare repository or a worktree whose `.git` is a `gitdir:` file works too). Files always come from git objects (`git ls-tree` plus `git cat-file`), never from the working tree and never through `git archive`. No repository, or a directory inside a work tree ⇒ it does not start (a directory inside a bare repository resolves to that same repository and reads the same conf.d, so it is not refused), exit code `2`, stderr naming `--repo <path>` (a subdirectory used to be served as the enclosing repository with an empty conf.d; no repository printed only git's own message). Every git this service runs drops the variables `git rev-parse --local-env-vars` lists (`GIT_DIR`, `GIT_WORK_TREE`, …; the `GIT_CONFIG*` carriers, which only carry configuration — `safe.directory` through `GIT_CONFIG_COUNT`, say — are kept): an inherited `GIT_DIR` used to override `--repo` ([#3739](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3739)) |
-| `--config-subdir <path>` | conf.d's path inside the repository (`.` is the root; an absolute path or a `..` segment refuses to start, exit 2). At start `HEAD` is read with the same `git ls-tree` every judgement reads its tree with: a path that is in `HEAD`'s tree but is no directory (a file, a symlink, a submodule) refuses to start, exit 2 ([#3392](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3392); the service used to start and every judgement read an empty conf.d, a duplicate tenant included judged `pass`). A path with no entry at all is said on stderr and the service starts: git keeps no empty directory, so a conf.d whose last tenant was removed reads like one not yet created, and the first write into it is still judged by this service. A `HEAD` that is no commit yet (a repository nothing was committed to) cannot be judged: stderr says so and the service starts |
-| `--work-dir <dir>` | Scratch directory for the tree of each judgement (under its `jobs/`); removed when the judgement ends (also when it is killed). At start `<dir>/jobs` is emptied (what a previous run left); nothing else in the directory is touched. It must be a private directory ([#3981](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3981)): created 0700 when missing; one already there must be owned by the effective uid, give no permission bit to group or others, and not be a symlink, or the service refuses to start. Directories under it are 0700, files 0600 |
-| `--policy <FILE>` | Deployment policy file (`allowed_domains`, `min_generator_version`, `shared_secrets`), read again for every judgement; any other key (a custom-rule lint key such as `denied_functions`) makes that reading fail, and every write is answered 503 `POLICY_UNAVAILABLE`. ⚠️ Breaking ([#3797](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3797)): lint keys mixed into the same file were silently ignored — split the lint policy into another file before upgrading |
-| `--warm-ref <ref>` | The commit warmed at start (default `HEAD`; an empty value turns it off). One that does not resolve is logged and counted, and the service stays usable |
+**Options**
 
-**Other parameters**
+| Option | Description | Default |
+|------|------|--------|
+| `--socket <FILE>` | Unix socket to listen on; an old socket there is replaced | required |
+| `--repo <DIR>` | Root of the git repository; read-only is enough | required |
+| `--config-subdir <PATH>` | Relative path of the conf.d in the repository; . is the root | required |
+| `--work-dir <DIR>` | Scratch directory; must be private, created if missing | required |
+| `--policy <FILE>` | Deployment policy file, read again for every judgement | — |
+| `--git <PATH>` | The git executable | `git` |
+| `--da-guard-binary <PATH>` | The da-guard executable | `$DA_GUARD_BINARY`, else da-guard on PATH |
+| `--max-judgement-seconds <SECONDS>` | Time limit of one request, queue included | `20.0` |
+| `--deadline-reserve-seconds <SECONDS>` | Time left to the caller out of its own deadline | `5.0` |
+| `--memory-limit-bytes <BYTES>` | Memory limit of each judgement process | `201326592` |
+| `--cache-max-bytes <BYTES>` | Parse cache kept for content outside the latest tree | `33554432` |
+| `--max-queue <N>` | Requests that may queue; more are answered busy | `32` |
+| `--max-body-bytes <BYTES>` | Largest request body; a larger one gets 413 | `4194304` |
+| `--read-timeout-seconds <SECONDS>` | Time limit to receive the request header, and again for the body | `10.0` |
+| `--max-result-bytes <BYTES>` | Largest result of one judgement, 1024 to 16777216 | `16777216` |
+| `--max-cache-transfer-bytes <BYTES>` | Parse cache one judgement may add | `67108864` |
+| `--max-connections <N>` | Connections served at once; more are answered busy | `40` |
+| `--max-inflight-body-bytes <BYTES>` | Total body size being read or queued; not below `--max-body-bytes` | `4194304` |
+| `--max-writes <N>` | Writes in one request; more get 400 | `10000` |
+| `--warm-ref <REF>` | Commit read into the cache at start; an empty value skips it | `HEAD` |
+| `--warm-seconds <SECONDS>` | Time limit of one read into the cache | `300.0` |
+| `--self-check-seconds <SECONDS>` | Wait before the next try after a failed self-check | `30.0` |
+| `--self-check-timeout-seconds <SECONDS>` | Time limit of each program in a self-check | `60.0` |
 
-| Parameter | Purpose | Default |
-|------|------|------|
-| `--max-judgement-seconds <SEC>` | Upper bound of one request's time, queue included | `20.0` |
-| `--deadline-reserve-seconds <SEC>` | Time kept back for the caller out of its `deadline_ms` | `5.0` |
-| `--memory-limit-bytes <BYTES>` | `RLIMIT_DATA` of each judgement process | `201326592` |
-| `--cache-max-bytes <BYTES>` | Parse-cache bytes kept for content not in the latest base tree, least recently used dropped first | `33554432` |
-| `--max-cache-transfer-bytes <BYTES>` | New parse-cache bytes one judgement may hand back; the rest are dropped | `67108864` |
-| `--max-queue <N>` | Requests that may wait; more are rejected as `busy` | `32` |
-| `--max-connections <N>` | Open client connections served at once; past it a new connection is answered `busy` and closed | `40` |
-| `--max-body-bytes <BYTES>` | Largest request body; larger is 413 | `4194304` |
-| `--max-inflight-body-bytes <BYTES>` | Request body bytes being read or queued at once (reserved from `Content-Length` before the body is read); past it a request is answered `busy`. Below `--max-body-bytes` the service refuses to start | `4194304` |
-| `--read-timeout-seconds <SEC>` | Time to receive a request's header, and again its body | `10.0` |
-| `--max-result-bytes <BYTES>` | Largest result a judgement process may send, 1024 to 16777216 (outside it the service refuses to start, exit 2: tenant-api reads no larger answer, and a smaller limit cannot carry even the `too_large` answer); the judgement process measures its result before sending it, and one over this is `rejected` / `too_large` with its size in the service's log (see "conf.d split" below) | `16777216` |
-| `--max-writes <N>` | Writes in one request; more is a 400 | `10000` |
-| `--warm-seconds <SEC>` | Time limit of one warming run; a request arriving ends it at once | `300.0` |
-| `--self-check-seconds <SEC>` | After a failed self-check of the three programs, the wait before the next (a new tool fault runs one at once); only a passing one makes the service ready again | `30.0` |
-| `--self-check-timeout-seconds <SEC>` | Time limit of one program's self-check, or of one git run of the `--repo` probe; the moment it is past, the round fails (`timed_out` for a program, `repo_unreadable` for the probe) and `ready` is false at once | `60.0` |
-| `--git <PATH>` | git executable | `git` |
-| `--da-guard-binary <PATH>` | da-guard used for the reported version | `$DA_GUARD_BINARY`, else `da-guard` on `$PATH` |
+<!-- DATOOLS_ARGS_END -->
+
+**How it works**
+
+- It listens on a Unix socket only, with no network port. The connecting process must run as the same user (uid).
+- Config files are read from git objects, not the working tree, so a read-only mount of `--repo` is enough.
+- One write is judged at a time and the rest queue; time in the queue counts toward the deadline. Each judgement runs in its own process under a memory limit.
+- Parsed files are cached, so a one-file change re-reads one file. At start it reads the tree of `--warm-ref` once.
+- `--work-dir` must be private: only the running user has access, and it is not a symlink. Its `jobs/` is emptied at start.
+
+For what an API user sees when a write is refused, see [Tenant API hardening §3.9](api/tenant-api-hardening.en.md#39-every-write-asks-the-generator-container-first-2903).
 
 **Endpoints**
 
-| Endpoint | Response |
-|------|------|
-| `POST /v1/validate` | Body: `base_commit` (a full hex commit id), `writes` (`{path, content_b64}` or `{path, delete: true}`, paths relative to conf.d), `deadline_ms` (the caller's remaining time), and the optional `render` (a boolean, default false; see "conf.d split" below) and `explain` (a tenant id; see "What a routing is made of" below). Always 200 when there is a verdict: `result` is `pass` (generator exit 0), `findings` (non-zero) or `rejected` (this request only; `reason` is `deadline`, `memory`, `incomplete`, `git_read`, `busy`, `too_large`, `render_config` or `unshippable`; `busy` is also the answer when the open connections or the body bytes being read or queued are at their limit, and the body is then not read; `too_large` is a result of the judgement (a split, findings) over `--max-result-bytes`; `render_config` and `unshippable` come only with `render`; none of these three is retryable), with `rc`, `findings` (the generator's `--findings-json` document), `validated` (`base_commit`, the sha256 of each written file, the sha256 of the deployment policy file) and `rendered` (the conf.d split, or null); a `pass` also carries `key_verdict` (see "Key verdict" below). A malformed request is 400, and so is a write path that conflicts with the base tree (a parent that is a file or symlink there, a path that is a directory). When the container cannot judge, 503: `VALIDATOR_UNAVAILABLE` (`reason`: `tool_fault` — an external program the judgement runs, da-guard, da-read or da-crdecode, did not run: not found, not executable, timed out, ended by a signal (except the Go runtime's own end under the memory limit — one of its crash signals, or exit 2 with its own out-of-memory line when it cannot get memory as it starts — which is `rejected` / `memory`), an exit code or output outside its contract, older than this tool; the answer also carries the structured `tool_fault` (program, subcommand, reason), never a path or the program's stderr — `generator_too_old`, `internal_error`) or `POLICY_UNAVAILABLE` (the deployment policy file is unusable). The answer carries no free text (no `message`, no `stderr_tail`, [#3961](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3961)): the detail goes to the service's own log only; a 400, 404 and the like carry `error` alone. |
-| `GET /v1/status` | Whether the deployment policy file is usable (with its sha256, error and `min_generator_version`), the generator and da-guard versions, the `--repo` probe and the three programs' self-check (`self_check`: `state` is `pending`, `passed` or `failed`, `failures` a list of `{binary, reason}`, `running` whether a round is running), the tool faults a judgement or warming run left (`tool_fault`: null, or a list of `{binary, subcommand, reason}`; only a passing self-check clears it; a judgement that runs through, a `rejected` or a 400 does not), `ready` (the policy is usable, the generator is not too old, the latest self-check passed (git reading `--repo` included), and `tool_fault` is null), `capabilities` (the optional request fields the service takes, now `["render", "explain"]`; an older service refuses a field it does not know with 400, so a caller looks here before sending one) |
-| `GET /metrics` | Prometheus text format: cache size (`pinned` marks files in the latest base tree), the latest judgement's peak memory and the judgement process's memory limit, counts by result and by rejection reason, queue depth, versions |
+| Endpoint | Purpose |
+|----------|---------|
+| `POST /v1/validate` | tenant-api sends a write; the answer is `pass`, `findings` (the config has problems) or `rejected` (this write could not be judged; `reason` says why). 503 when the service itself cannot judge |
+| `GET /v1/status` | Whether it is ready (`ready`), whether the policy file is usable, program versions, and the latest self-check |
+| `GET /metrics` | Prometheus metrics |
 
-Each judgement runs in a forked process (its own process group, `RLIMIT_DATA` set, the whole group ended when the deadline passes), one at a time; the others queue, and queue time counts against the deadline. Parse results of conf.d files are cached across requests by (SHA-256 of the file's content, parse mode), so when one file of a tree changes only that file is parsed again. The judgement process hands back each parse the moment it finishes, so a judgement ended by its deadline still leaves its completed parses in the cache, and the next request carries on from there.
+**When it is not ready**
 
-**Self-check and readiness**: as soon as it has bound its socket (until the first round ends `state` is `pending` and `ready` false), the service runs a self-check round. Each round first probes `--repo` ([#4035](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4035)) with the git steps start-up judges `--repo` with, to see that git still reads it: the object format it had at start, and a `HEAD` that is a commit git reads or a branch with no commit yet. The repository gone, its `.git` broken, the commit object `HEAD` names missing, another object format, a git program that is not found or cannot run, or a git that does not answer within `--self-check-timeout-seconds` is `{"binary": "git", "reason": "repo_unreadable"}`; a failure of the service's own (no descriptors left, no work directory, …) is `{"binary": "git", "reason": "internal_error"}`. Then it finds da-guard, da-read and da-crdecode the way a judgement does and runs the self-check built into each once (`da-guard self-check`, `da-read self-check`, `da-crdecode --self-check`: each runs every subcommand or reading of its dispatch table on samples packed into it and compares the expected output). Only exit 0 with exactly `{"self_check":"passed"}` on stdout passes; a `failures` entry's `reason` is `not_found`, `not_executable`, `exec_failed`, `timed_out`, `signalled`, `unexpected_exit`, `bad_output`, `failed` (the program printed `{"self_check":"failed"}`: a sample's answer differs), `repo_unreadable` (with `git` only) or `internal_error`, and the stderr of the programs and of git goes to the service's log only. A step past its time limit fails the round that moment — `ready` is false at once, not once the killed process has been collected. A tool fault of a judgement or a warming run makes the service not ready at once and runs a round at once; after a failed round the next comes every `--self-check-seconds` (at once when a new fault comes during the wait), until one passes and clears the fault. A judgement refused `git_read` asks for a round too, without changing `ready` itself (a request whose base commit is not in the repository is `git_read` as well): it runs no sooner than `--self-check-seconds` after the latest round ended, the asks meanwhile are one round, and the wait after a failed round is not cut short by them. Each file a self-check writes is limited to 1 MiB. The self-checks run one after another under the judgements' memory limit (`--memory-limit-bytes`), never alongside a judgement or warming run: a request that comes meanwhile waits in the queue, at most one round. The self-check affects `ready` only, never a judgement's result. `/metrics`' `da_generator_self_checks_total{result}` (`passed`, `failed`) counts the self-check rounds.
+At start, and after a tool failure, the service runs a self-check: git must be able to read `--repo`, then da-guard, da-read and da-crdecode each run their built-in check. It is ready only once all of them pass; otherwise it tries again every `--self-check-seconds`.
 
-**Warming**: at start (`--warm-ref`), and after a request whose `base_commit` differs from the current base, the service reads that commit's whole tree in the same kind of process outside any request, only to fill the cache — no verdict, no Alertmanager reading — with its own time limit (`--warm-seconds`). A request arriving ends the warming run at once and goes first; what it already read is kept. `da_generator_warm_runs_total{outcome}` (`completed`, `preempted`, `deadline`, `failed`) and `da_generator_cache_base_coverage_ratio` (the share of the latest base tree's files already cached; also on the status endpoint) in `/metrics` show how warming goes.
+In `self_check` of `/v1/status`, a `failures` entry's `reason` is `not_found`, `not_executable`, `exec_failed`, `timed_out`, `signalled`, `unexpected_exit`, `bad_output`, `failed`, `internal_error` or `repo_unreadable` (git cannot read `--repo`), and the stderr of the program or git goes only to the container log.
 
-**Credentials written out refuse only the files written** ([#1560](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1560) ⑤-b): the service hands the generator the files the write changes (not the deleted ones), and `credential_plaintext` / `credential_unjudged` refuse only in those files (tenant-api answers 422 `GENERATOR_FINDINGS`, including one already in such a file that the write did not touch); one in another file is a `NOTICE`, `blocks: never`, and does not refuse this write — the whole-tree CI refuses it.
+**Supported size**
 
-**Key verdict** ([ADR-205](adr/205-keys-no-reader-reads-are-judged-by-measurement.en.md) §5): after a write the generator passes, the service runs the shared verdict (`judge_tree`, served-values and effective both with `--tenant`) for the tenants the written files declare before and after the write, and puts it in `key_verdict`: `status` is `complete` (with `findings`, `truncated`, `tenants`, `seconds`) or `not_completed` (with `reason`; `reason` is `no_time`, `deadline`, `memory`, `error` or `platform_file`). The verdict shares the generator's judgement deadline: it has no deadline of its own and does not yield to a waiting write. So that the result is sent in time it stops two seconds before the judgement deadline, and reports `not_completed` when time or memory runs out, or da-guard answers but cannot judge the tree (`error`). Every finding carries the shared verdict's `blocks` ([#3016](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3016)); every one whose `blocks` is true is sent, and `truncated` counts only the others left out (sent up to 1000 findings in all). The counterfactual of `disable` is computed for the written tenants only. When da-guard does not run during the verdict (not found, not executable, timed out, ended by a signal, an exit code or output outside its contract, older than this tool), the whole judgement is answered 503 `tool_fault` (as in the table above), with no `key_verdict`; the Go runtime's own end under the memory limit is not one of those: the verdict is `not_completed` with `reason` `memory`. A write to a defaults file, or to a root platform file with `profiles:` before or after, is `platform_file`: such a file's keys reach tenants it does not name, so the whole-tree verdict (the PR's CI) judges it. Its cost grows with the tree (on one CPU about 1.2 s at 1000 tenants, 3 s at 2500, 6 s at 5000). `da_generator_key_verdicts_total{outcome}` (`complete`, or one of the reasons listed above) and `da_generator_key_verdict_seconds` (the latest one's duration) in `/metrics` show how many verdicts complete; `da_generator_judgement_deadline_ratio` is the time the latest judgement took from its request's arrival (queue included) over its time budget — above 0.5 the `GeneratorJudgementNearDeadline` alert fires (the first judgement after the container starts has no cache and does not count; it resolves after an hour without judgements; `da_generator_judgement_runs_total` counts them, leaving out requests rejected before a judgement ran); near 1 verdicts run out of time. The verdict does not change `result`; tenant-api is what refuses on it: a finding whose `blocks` is true about a tenant the write is for, a verdict that did not complete, no verdict at all, or findings without `blocks` (an older image, 503 `generator_too_old`), and tenant-api does not take the write (see [tenant-api hardening](api/tenant-api-hardening.en.md) §3.9). tenant-api turns it into lines starting `key verdict:` in the write response's `warnings`; tenant-api's log keeps the reason code only ([#1560](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1560); who sees what: [tenant-api hardening](api/tenant-api-hardening.en.md)).
+The chart's default resources and deadline are supported for a conf.d of **2500 tenants**. A larger tree needs more container resources (the chart's `generator.resources`) and a higher `--memory-limit-bytes`. The chart has no value for the latter: patch the container arguments yourself.
 
-**What a routing is made of** ([ADR-203](adr/203-conf-d-is-parsed-once.en.md) §10): a request carrying `explain: <tenant id>` judges no write (`writes` must be empty, and `render` cannot be asked with it); the service only reads the tree of `base_commit` and answers `result: explained` with `explained`: `final` is the merged config the generator renders the tenant's route from (null when it has none), `inherited` the merge with neither `_routing_profile` nor `_routing`, and `profiles` every routing profile the tenant can reference, with the merge that referencing it gives. Credentials are always masked. `explained` is null when the tree cannot be read or has no such tenant. It shares the judgements' queue and deadline and is not counted as one. tenant-api's `GET /tenants/{id}/routing` is answered from it.
+| Alert | Meaning | What to do |
+|-------|---------|------------|
+| `GeneratorTreeNearSupportedSize` | The tenant count is over 80% of the supported size | Raise the resources and `--memory-limit-bytes` as above before you pass it |
+| `GeneratorJudgementNearDeadline` | The latest judgement used over half of its time | Give it more CPU; `da_generator_queue_depth` shows whether writes are queueing |
+| `GeneratorJudgementMemoryNearLimit` | A judgement's memory is close to the limit | Raise `--memory-limit-bytes` as above, with the container memory |
 
-**conf.d split** ([#4570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4570)): when a request carries `render: true`, the judgement is `pass` and the key verdict completed (`key_verdict.status` is `complete`; which findings refuse the write is tenant-api's call, by the write's tenants), the service also splits the tree it judged (the base plus this write) into ConfigMap shards with `da-guard confd-split --render-config` — the command the pre-commit hook and the CI check of a repository made by `da-tools init --deploy kustomize` run — so tenant-api can commit the split in the same commit as the write and the CI's re-split finds no difference. The render config is `da-render.yaml` in the **parent directory** of `--config-subdir` (with `--config-subdir conf.d`, `da-render.yaml` at the repository root), always read from the base commit's git objects, never a working tree; where the split goes is da-guard's answer (`--print out_dir`), never kept by the service. The answer's `rendered` is `{render_config, out_dir, files}`: `files` is every file of the output directory, each with `path`, `content_b64` and `sha256`, sorted by `path`; every path is relative to `--repo` (the frame `--config-subdir` is in). `rendered` is null when `render` was not asked, the judgement is not `pass`, the key verdict did not complete, the base commit has no render config (tenant-api does not refuse the write for it; its commit holds the conf.d change alone), or `--config-subdir` is the repository root (no parent directory to hold a render config). A render config that is no regular file (a symlink, …) or that da-guard refuses (a key too many, a name it does not take, …) is `rejected` / `render_config`; a tree that cannot be split into shards (`confd-split` exit 1, e.g. one file over 512 KiB, or custom-alert rules over 1 MiB) is `rejected` / `unshippable`; da-guard's words for either go to the service's log only. `confd-split` reads each file's CRLF as LF before it splits, so the git objects the service splits, the checkout the CI splits (a Windows clone with `core.autocrlf=true` included) and the working tree the hook splits give the same split, with no git attribute needed. Result size: the judgement process measures its result before sending it; one over `--max-result-bytes` is `rejected` / `too_large` (not retryable), its size and the limit in the service's log, never a dropped frame answered `incomplete` (the smallest limit the service starts with, 1024, holds that answer). A da-guard that does not run for the split is 503 `tool_fault`, as for every other program of the judgement. The split counts against the same judgement deadline and memory limit (past them, `rejected` / `deadline` or `memory` as always), is not in the parse cache, and is always made from this judgement's tree, so no other base's or write's split can come back. Measured (a 4-CPU development machine, default `--memory-limit-bytes`): on a 2500-tenant conf.d, a one-write judgement with `render: true` takes about 2.6 s (2.3 s without render, 3.3 s with no cache) with the judgement process peaking at about 105 MiB; `confd-split` itself, under `RLIMIT_DATA` 192 MiB, about 0.3 s and 28 MiB. That tree's split is about 3.1 MB in the answer (`content_b64`; the split itself about 2.4 MB), about a fifth of the `--max-result-bytes` ceiling, 16 MiB (16777216, also the default). The ceiling cannot be raised: tenant-api reads at most 32 MiB of an answer and the service keeps an answer within its result plus a 4 KiB envelope, so the service refuses to start with a `--max-result-bytes` above 16 MiB (exit 2); a split grows about linearly with the tenant files' total size, and a judgement over the limit is `rejected` / `too_large`.
+**Other useful metrics**
 
-**Supported size** ([#3354](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3354)): the generator container's default limits (the judgement memory limit `--memory-limit-bytes`, the judgement deadline, the chart's CPU limit) are supported for a conf.d of **2500 tenants** (`generator_service.SUPPORTED_TENANTS`; `make sync-counts` keeps this sentence's number in step with it, `make version-check` checks it). All three criteria must hold: (1) memory — under the container's own memory limit no judgement is cut short, so every write gets an answer and none is a 422 for memory; (2) warm — with the service's parse cache full (only the written file read again), a judgement needs at most half the judgement deadline; (3) cold — with no cache (the service just started), at most the judgement deadline. What a judgement needs is its time plus the key verdict's reserve: the container keeps that much of the deadline for the verdict to end in, and starts no verdict without it. What gives out first is the warm judgement's time: the key verdict reads the whole tree on every write, which the parse cache does not help. On one CPU the worst warm write needs 7.3 s at 2500 tenants and 8.4 s at 3000 (half the deadline is 10 s); under the default memory limit no judgement is cut short up to 3500 tenants (one that is makes a tenant-file write a 422 `key_verdict_memory`). 2500's 7.3 s leaves room for a machine a third slower (about 9.8 s). These are readings of the shipped static binaries: a cgo build counts each thread's stack against the memory limit, so its memory is not the shipped binary's, and `measure_judgement_budget.py` refuses to measure one (exit 2). `da_generator_tree_tenants` (the tenants in the tree the latest judgement read) over `da_generator_supported_tenants` (the number above) in `/metrics` above 0.8 for 5 minutes raises `GeneratorTreeNearSupportedSize` (the rule selects `job="tenant-api"` only: a custom scrape config's job name must match). Before the tree grows past that size, raise `--memory-limit-bytes` together with the container's memory (`generator.resources`) and measure it with `measure_judgement_budget.py --criteria support --tree <conf.d> --values <the deployment's values file>`: the limits are read from the chart rendered with those values (add `--chart` when the deployment uses another chart); without `--values` it measures the chart's default limits, and without `--tree` a generated tree of `--count` tenants. The weekly `Generator Supported Scale` workflow re-measures the declared size with the same command and turns red when it no longer holds. This is the write path's size, not the alert path's (threshold-exporter, see [benchmarks](benchmarks.en.md), measured to 5000 tenants).
+| Metric | Content |
+|--------|---------|
+| `da_generator_judgements_total`, `da_generator_rejections_total` | Counts per result and per reason for rejection |
+| `da_generator_key_verdicts_total` | Whether the check of the keys was completed; when it was not, tenant-api refuses the write |
+| `da_generator_self_checks_total` | Self-check rounds passed and failed |
+| `da_generator_cache_base_coverage_ratio` | How much of the latest tree is already cached |
 
 **Exit codes**
 
 | Code | Meaning |
-|------|------|
-| 0 | Stopped normally after SIGTERM / SIGINT |
-| 2 | Caller error: `--repo` is not a git repository, or its `HEAD` names no commit git can read — the repository gone or unreadable, a `HEAD` whose commit object is missing; only a branch nothing was committed to yet starts ([#3903](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3903): all of these used to start as "no HEAD commit", answer ready, and reject every request `git_read`), the `--socket` path holds a file that is not a socket or cannot be listened on, `--work-dir` cannot be created or is not a private directory (a symlink, another uid's, any group/other permission bit), the `RLIMIT_NOFILE` hard limit cannot hold `--max-connections` plus the reserved descriptors, `--max-inflight-body-bytes` below `--max-body-bytes` |
+|------|---------|
+| `0` | Ended normally on SIGTERM or SIGINT |
+| `2` | Could not start; the reason is on stderr. Common ones: `--repo` is not the root of a git repository, `--config-subdir` names a file, `--work-dir` is not private, `--socket` names an existing file of another kind, or limits that contradict each other |
+
+⚠️ The v2.9.0 image does not have this command. <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### compile-custom-alerts
 
-Compiles the tenants' `_custom_alerts` in a conf.d tree ([ADR-105](adr/105-custom-alert-engine.md) §3) into a rule pack: one vectorised rule set per shape, so the rule count is the shape count and does not grow with the tenant count. Judging and compiling are done by `da-guard compile-custom-alerts`, which reads the tree the way the exporter serves it, so da-guard is required (`$DA_GUARD_BINARY` or `da-guard` on PATH; the da-tools image ships it). A ConfigMap deployment does not need it: `da-guard confd-split --custom-alert-rules configmap` writes the rules with the config shards ([GitOps deployment](integration/gitops-deployment.en.md#split-the-configuration-without-init)).
+Compiles the `_custom_alerts` that tenants write in a conf.d into one Prometheus rule pack. For how to write them, see [Custom alerts](design/custom-alerts.en.md).
+
+⚠️ You do not need it when you deploy with ConfigMaps: `da-guard confd-split --custom-alert-rules configmap` produces the rules along with the config, see [GitOps deployment](integration/gitops-deployment.en.md#split-the-configuration-without-init).
 
 ```bash
-# Compile: write the rule pack
-da-tools compile-custom-alerts --config-dir conf.d/ --out rule-packs/rule-pack-custom-alerts.yaml
-
-# CI: is the rule pack in sync with conf.d (writes nothing)
-da-tools compile-custom-alerts --config-dir conf.d/ --out rule-packs/rule-pack-custom-alerts.yaml --check
+da-tools compile-custom-alerts --config-dir <conf.d> --out <FILE> [--check]
 ```
 
-Prometheus loads the pack like any other rule pack: name it `rule-pack-*.yaml` and put it in the directory `operator-generate --rule-packs-dir` reads (for a PrometheusRule), or in your rule pack ConfigMap. Compile again after changing `_custom_alerts`; with `--check` in CI, a pack that falls behind conf.d is caught.
+<!-- DATOOLS_ARGS_START -->
 
-An entry the exporter does not serve gets no rule; each one is named on stderr and the exit code is unchanged. Refusing such an entry is the exporter's own judgment (`da-tools validate-config`, tenant-api's write check).
+**Options**
 
-The exception: this da-tools does not know an entry's recipe, one of its fields or an enum value, and the write would delete rules of the same recipe and metric from the pack at `--out`. Usually a newer da-tools compiled the pack, so the write is refused with those rules listed, and `--check` says not to regenerate with this version. A rule does not record its tenant, so retiring another alert of the same recipe and metric in the same change is refused too. Use the newer da-tools, or correct the entry; to retire the rules listed, delete the entry first.
+| Option | Description | Default |
+|------|------|--------|
+| `--check` | Write nothing; check that the rule pack at `--out` is up to date with the conf.d, exit 1 when it is not | — |
+| `--config-dir <DIR>` | The conf.d to compile. Required when run from the image | — |
+| `--out <FILE>` | The rule pack file to write, or to compare with under `--check`. Required when run from the image | — |
+| `--allow-empty` | Allow a pack without rules to replace one that has some; only for removing the last alert on purpose | — |
 
-**Flags**
+<!-- DATOOLS_ARGS_END -->
 
-| Flag | Default | Description |
-|---|---|---|
-| `--config-dir <DIR>` | — | The conf.d to compile. Required outside this repository |
-| `--out <FILE>` | — | The rule pack to write; required to write. With `--check` it is what is compared; outside this repository `--check` needs it too. `-` and an empty string are refused |
-| `--check` | false | Recompile in memory and compare with the pack at `--out`; writes nothing. Besides the semantic comparison it compares byte for byte, so a pack a formatter (yamlfmt, prettier, …) has rewritten is always reported as drift — keep formatters off this file |
-| `--allow-empty` | false | Allow a pack with no rules to replace one that has rules (refused by default; only when removing the last recipe is intended) |
+**How to use it**
+
+1. Compile `rule-pack-custom-alerts.yaml`.
+2. Give it to Prometheus like any other rule pack: put it in the directory `operator-generate --rule-packs-dir` reads, or in your rule pack ConfigMap.
+3. Compile again after every change to `_custom_alerts`. Run `--check` in CI to catch a forgotten compile.
+
+**Keep in mind**
+
+- `--check` compares byte for byte. Keep yamlfmt, prettier and the like away from this file.
+- An entry the exporter does not serve gets no rule; it is named on stderr and the exit code does not change. To make such an entry fail, use [`validate-config`](#validate-config).
+- If writing would remove the existing rules of an entry this version does not understand, the tool refuses and lists them. The rule pack was most likely compiled by a newer da-tools; use that one.
+
+**Examples**
+
+```bash
+# Write the rule pack
+da-tools compile-custom-alerts --config-dir conf.d/ --out rule-packs/rule-pack-custom-alerts.yaml
+
+# CI: is the rule pack up to date with the conf.d?
+da-tools compile-custom-alerts --config-dir conf.d/ --out rule-packs/rule-pack-custom-alerts.yaml --check
+```
 
 **Exit codes**
 
 | Code | Meaning |
-|---|---|
-| 0 | Written; or `--check` in sync |
-| 1 | `--check` drift; or the write would delete rules of an entry this da-tools does not know, refused; or the write would empty a pack that has rules, refused (see `--allow-empty`); or `--allow-empty` is given while declarations the exporter does not serve remain, also refused |
-| 2 | Outside this repository, either `--config-dir` or `--out` missing (inside it, a write without `--out`), an unusable path, no da-guard, a tree the exporter rejects as a whole or whose `/metrics` cannot be gathered, two shapes on one `recipe_id`, … |
+|------|---------|
+| `0` | Written; or `--check` found them in step |
+| `1` | `--check` found a difference; or the write was refused because it would drop rules by mistake or empty the rule pack |
+| `2` | Bad arguments, an unusable path, no da-guard, or a conf.d that cannot be read as a whole |
+
+⚠️ The v2.9.0 image does not have this command. <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### tenant-verify
 
-Print a tenant's effective config + `merged_hash` (v2.8.0). Use it after you [roll back a batch of config changes](integration/upgrade-and-rollback.en.md#roll-back-a-batch-of-config-changes) to confirm that each tenant's `merged_hash` is back to its earlier value. Reuses `describe_tenant.py`'s `ConfDScanner`, whose inheritance chain, `source_hash` and `merged_hash` are all read from `da-guard effective` (the values tenant-api `/effective` and the exporter have, never computed in Python, [#1549](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1549), [#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)), so da-guard is required (`$DA_GUARD_BINARY` or `da-guard` on PATH; the da-tools image ships it). This tool is a thin CLI ergonomics layer (terse output + exit code). ⚠️ A snapshot only compares against a version with the same `merged_hash` rules: after upgrading da-tools / the exporter to the version that counts one value per threshold ([ADR-201](adr/201-conf-d-defaults-are-inherited-level-by-level.en.md) §7), a tenant that writes one threshold under its new and old names on different levels, or a schedule over a lower level's mapping, gets a new `merged_hash`; retake a snapshot taken before the upgrade after upgrading, before the next config change. When a directory holds more than one defaults carrier, the one not selected, which no plane reads, is named on stderr in one `WARN: <file> is ignored on every plane (#1674)` line, the same line as `describe_tenant.py`'s; the exit code is unchanged ([#3230](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3230)).
-
-When the conf.d holds a path da-guard validation names, this tool refuses with `2` before it reads any value, each path named (the [shared refusal](#confd-refusal), [#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206); nothing was verified, so it is not a verification mismatch).
-
-> ⚠️ **Since [#3393](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3393) the exit codes follow the same 0/1/2 contract as every other tool (breaking)**: `1` = verification failed (mismatch, tenant not found, duplicate declaration), `2` = caller or environment error, or a crash (nothing verified). They used to be swapped. A script or runbook written to the old meaning ("exit 2 = mismatch") must be updated, or it reads the new `1` (mismatch) as "not 2" and skips the rollback decision.
+Prints `merged_hash`, the hash of a tenant's effective config. Its main use is after you [roll back a batch of config changes](integration/upgrade-and-rollback.en.md#roll-back-a-batch-of-config-changes), to confirm that the tenant is really back to its earlier state.
 
 ```bash
-# Print effective config + merged_hash for one tenant
-da-tools tenant-verify db-fin-a --conf-d conf.d/
-
-# Snapshot the state before a change (to compare after rolling back)
-da-tools tenant-verify --all --conf-d conf.d/ --json > pre-base.json
-
-# Compare after rollback: exit 0 = pass, exit 1 = mismatch, exit 2 = not verified (fix the command or environment, re-run)
-da-tools tenant-verify db-fin-a --conf-d conf.d/ \
-    --expect-merged-hash 0123456789abcdef
+da-tools tenant-verify <tenant-id>|--all --conf-d <conf.d> [--expect-merged-hash <H>] [--json]
 ```
 
-**Flags**
+<!-- DATOOLS_ARGS_START -->
 
-| Flag | Default | Description |
-|---|---|---|
-| `<tenant-id>` | — | Required unless `--all` is given |
-| `--all` | false | Verify every tenant under conf.d/ |
-| `--conf-d <PATH>` | `conf.d` | Path to the conf.d/ directory. `''` (an unset shell variable, say) ⇒ exit 2, no longer the current directory ([#3406](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3406)). No file da-guard lists as a config file (an empty directory), or a directory da-guard cannot list ⇒ exit 2, `--conf-d` named ([#3751](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3751); it relayed da-guard's `no .yaml files found`, the flag unnamed) |
-| `--expect-merged-hash <H>` | empty | Compare actual `merged_hash` against this value; exits 1 on mismatch |
-| `--json` | false | Emit JSON (for piping to jq diff) |
+**Arguments**
+
+| Parameter | Description |
+|------|------|
+| `[<tenant_id>]` | Tenant ID. Required without `--all` |
+
+**Options**
+
+| Option | Description | Default |
+|------|------|--------|
+| `--all` | List every tenant in the conf.d | — |
+| `--conf-d <DIR>` | The conf.d root | `conf.d` |
+| `--expect-merged-hash <HASH>` | The `merged_hash` to expect; exit 1 when it differs. Not with `--all` | — |
+| `--json` | Print the result as JSON | — |
+
+<!-- DATOOLS_ARGS_END -->
+
+**Examples**
+
+```bash
+# Before the change: keep every tenant's hash
+da-tools tenant-verify --all --conf-d conf.d/ --json > pre-base.json
+
+# After rolling back: compare one tenant
+da-tools tenant-verify db-a --conf-d conf.d/ --expect-merged-hash 0123456789abcdef
+```
+
+**Keep in mind**
+
+- After a da-tools upgrade, the same config can have a different `merged_hash`. Compare before and after with the same version; after an upgrade, take a new snapshot before you change the config.
+- No hash is computed for a tenant that is written in two files; the output lists the files. The exporter refuses the whole conf.d in that state, so the other tenants have no `merged_hash` either. Keep it in one file and run again.
 
 **Exit codes**
 
 | Code | Meaning |
-|---|---|
-| 0 | Tenant exists and is declared by exactly one file; if `--expect-merged-hash` supplied, it matched. `--all`: no tenant is declared more than once |
-| 1 | Verification failed: tenant not found, `--expect-merged-hash` mismatch, OR **duplicate declaration** (the same tenant in two or more files). `--all`: any tenant is declared more than once |
-| 2 | Nothing was verified (fix and re-run; never roll back on it): missing tenant_id, conf-d not found or not a directory, `--all` combined with `--expect-merged-hash`, argument errors argparse rejects (unknown flag, extra argument), or da-guard missing, failing or refusing the whole tree (reason on stderr), or no `merged_hash` to compare: the exporter rejecting the whole tree because another tenant is declared twice (entry `"error": "merged_hash_unavailable"`, reason in `detail`, [#1549](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1549), [#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)), or a file in the tree the exporter cannot decode or read (the [shared refusal](#confd-refusal)). An uncaught exception (a `Traceback` plus one `ERROR: unexpected internal error` line, [#3090](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3090)) and a stdout that cannot be written are also 2. With `--json`, only a partial answer of `--all` (some tenants with a `merged_hash`, some listed as `merged_hash_unavailable`) puts one document on stdout; any other `2` (a single tenant's `merged_hash_unavailable` included, ⚠️ Breaking, [#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)) leaves stdout empty, the cause on stderr (since [#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558); it used to be the shared `caller_error` envelope, see the dispatcher exit-code table in [§Global Options](#global-options)) |
+|------|---------|
+| `0` | The tenant exists and, with `--expect-merged-hash`, matches |
+| `1` | Verification failed: the hash differs, the tenant does not exist, or it is declared twice |
+| `2` | **Nothing was verified**: bad arguments, an unusable directory, no da-guard, or a conf.d file that cannot be read ([each one named](#confd-refusal)). Fix it and run again; do not decide on a rollback from this |
 
-Before [#3393](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3393), `1` and `2` were swapped (`2` = verification failed, `1` = caller error and crash), and a caller error under `--json` left stdout empty.
-
-**Duplicate declaration** ([#2093](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2093)): when one tenant is declared by several files, the tool computes no hash — the scanner keeps just one of them, chosen by filename order, so hashing it would let the comparison pass falsely whenever the stray file sorts first. Single-tenant mode (with or without `--expect-merged-hash`) exits 1 with JSON `{"tenant_id": ..., "error": "duplicate", "files": [...], "detail": ...}` (`files` sorted, conf.d-relative paths); the human output lists each file as `declared in: <file>`. `--all` reports that tenant as an error entry of the same shape (no `merged_hash`), still lists every other tenant, and exits 1; the human `# total:` line counts verified, duplicate-declared (not verified) and without-`merged_hash` (not verified) tenants separately. ⚠️ da-guard refuses a tree with a duplicate declaration as a whole, so the other tenants carry no `merged_hash` either (listed as `merged_hash_unavailable` entries, not counted as verified). Fix: delete the extra declaration so the tenant lives in exactly one file, then re-run (`validate-config`'s `tenant_uniqueness` reports the same state).
+⚠️ In the v2.9.0 image `1` and `2` mean the opposite: `2` is a failed verification, `1` is a bad argument or environment. <!-- image-caveat: v2.9.0 -->
 
 ---
 

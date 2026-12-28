@@ -136,7 +136,7 @@ Python 與 Go 的常數、兩份 JSON schema 的 `_` 鍵都由它產生，CI 重
 - 寫到 defaults 檔或帶 `profiles:` 的根平台檔時不判，同樣算沒完成：這種檔影響它沒列名的租戶，要由整棵樹的判決看。
 - 預覽（`POST /tenants/{id}/validate`，direct 模式）走同一套判定，但同時只判一筆、不排隊，不把寫入擠出佇列。
 
-回應碼、揭露規則與預覽的行為見 [tenant-api 安全強化](../api/tenant-api-hardening.md) §3.9；容器的欄位、metric 與支援規模見 [generator-service](../cli-reference.md#generator-service)。
+回應碼、揭露規則與預覽的行為見 [tenant-api 安全強化](../api/tenant-api-hardening.md) §3.9；容器的狀態、metric 與支援規模見 [generator-service](../cli-reference.md#generator-service)。
 
 鍵名不需要產生器就判得出來，但有些值只有產生器能判（例如 `_routing_profile` 指向的 profile 存不存在）。樹上有這種內容時，單獨執行 da-guard 回結束碼 4（未判定），見 [ADR-203](./203-conf-d-is-parsed-once.md) §9。
 

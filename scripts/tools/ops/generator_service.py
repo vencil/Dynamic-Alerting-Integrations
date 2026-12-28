@@ -112,6 +112,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_i18n import i18n_text  # noqa: E402
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _lib_label import (  # noqa: E402  (#3415, #4626, #4774)
     child_text, peer_text, printable_stderr, safe_label)
@@ -1723,89 +1724,94 @@ def _kill_group(pid: int) -> None:
 
 # ── CLI ───────────────────────────────────────────────────────────────────
 
+def _help_default(zh: str, en: str) -> str:
+    """The help of a flag with a default, the default included."""
+    return i18n_text(zh + "（預設：%(default)s）", en + " (default: %(default)s)")
+
+
 def _build_parser() -> argparse.ArgumentParser:
     p = ToolArgumentParser(
         prog="da-tools generator-service",
-        description="The generator container's service (ADR-203 §3): judge a "
-                    "conf.d tree plus writes with generate-routes --validate "
-                    "--strict, over HTTP/1.1 on a Unix socket.")
-    p.add_argument("--socket", required=True,
-                   help="Unix socket path to listen on (created with mode 0600; "
-                        "an old socket there is replaced, anything else refuses)")
-    p.add_argument("--repo", required=True,
-                   help="the git repository (read-only is enough); files are "
-                        "read from git objects, never from its working tree")
-    p.add_argument("--config-subdir", required=True,
-                   help="conf.d's path inside the repository, e.g. conf.d (. is the "
-                        "root; absolute or with a '..' segment refuses to start)")
-    p.add_argument("--work-dir", required=True,
-                   help="scratch directory for the trees being judged")
-    p.add_argument("--policy", default=None,
-                   help="deployment policy file (allowed_domains, "
-                        "min_generator_version); read for every judgement")
-    p.add_argument("--git", default="git", help="git executable (default: git)")
-    p.add_argument("--da-guard-binary", default=None,
-                   help="da-guard every judgement runs and whose version is "
-                        "reported (default: $DA_GUARD_BINARY, then PATH)")
+        description=i18n_text(
+            "產生器容器的服務：判斷 conf.d 套用一筆寫入之後，還產不產得出合法的告警路由",
+            "The generator container's service: judge whether a conf.d with a write "
+            "applied still produces valid alert routes"))
+    p.add_argument("--socket", required=True, metavar="FILE",
+                   help=i18n_text("監聽的 Unix socket。已有舊的 socket 時會換掉",
+                                 "Unix socket to listen on; an old socket there is replaced"))
+    p.add_argument("--repo", required=True, metavar="DIR",
+                   help=i18n_text("git repo 的根目錄，唯讀即可",
+                                 "Root of the git repository; read-only is enough"))
+    p.add_argument("--config-subdir", required=True, metavar="PATH",
+                   help=i18n_text("conf.d 在 repo 裡的相對路徑，. 表示 repo 根目錄",
+                                 "Relative path of the conf.d in the repository; . is the root"))
+    p.add_argument("--work-dir", required=True, metavar="DIR",
+                   help=i18n_text("暫存目錄，必須是私有目錄，不存在會建立",
+                                 "Scratch directory; must be private, created if missing"))
+    p.add_argument("--policy", default=None, metavar="FILE",
+                   help=i18n_text("部署端的 policy 檔，每次判定都重讀",
+                                 "Deployment policy file, read again for every judgement"))
+    p.add_argument("--git", default="git", metavar="PATH",
+                   help=_help_default("git 執行檔",
+                                     "The git executable"))
+    p.add_argument("--da-guard-binary", default=None, metavar="PATH",
+                   help=i18n_text("da-guard 執行檔（預設：$DA_GUARD_BINARY，否則 PATH 上的 da-guard）",
+                                 "The da-guard executable (default: $DA_GUARD_BINARY, else da-guard on PATH)"))
     p.add_argument("--max-judgement-seconds", type=float,
-                   default=DEFAULT_MAX_JUDGEMENT_SECONDS,
-                   help="upper bound of one request's time, queue included "
-                        "(default: %(default)s)")
+                   default=DEFAULT_MAX_JUDGEMENT_SECONDS, metavar="SECONDS",
+                   help=_help_default("一筆請求的時間上限，含排隊",
+                                     "Time limit of one request, queue included"))
     p.add_argument("--deadline-reserve-seconds", type=float,
-                   default=DEFAULT_DEADLINE_RESERVE_SECONDS,
-                   help="time left to the caller out of its deadline_ms "
-                        "(default: %(default)s)")
+                   default=DEFAULT_DEADLINE_RESERVE_SECONDS, metavar="SECONDS",
+                   help=_help_default("從呼叫端的期限裡留給呼叫端自己的時間",
+                                     "Time left to the caller out of its own deadline"))
     p.add_argument("--memory-limit-bytes", type=int,
-                   default=DEFAULT_MEMORY_LIMIT_BYTES,
-                   help="RLIMIT_DATA of each judgement process (default: %(default)s)")
-    p.add_argument("--cache-max-bytes", type=int, default=DEFAULT_CACHE_MAX_BYTES,
-                   help="parse-cache bytes kept for content not in the latest "
-                        "base tree, least recently used dropped first "
-                        "(default: %(default)s)")
-    p.add_argument("--max-queue", type=int, default=DEFAULT_MAX_QUEUE,
-                   help="requests that may wait; more are rejected as busy "
-                        "(default: %(default)s)")
-    p.add_argument("--max-body-bytes", type=int, default=DEFAULT_MAX_BODY_BYTES,
-                   help="largest request body; larger is 413 (default: %(default)s)")
+                   default=DEFAULT_MEMORY_LIMIT_BYTES, metavar="BYTES",
+                   help=_help_default("每個判定子程序的記憶體上限",
+                                     "Memory limit of each judgement process"))
+    p.add_argument("--cache-max-bytes", type=int, default=DEFAULT_CACHE_MAX_BYTES, metavar="BYTES",
+                   help=_help_default("最新的樹以外的解析快取最多保留多少",
+                                     "Parse cache kept for content outside the latest tree"))
+    p.add_argument("--max-queue", type=int, default=DEFAULT_MAX_QUEUE, metavar="N",
+                   help=_help_default("最多幾筆請求排隊，超過回 busy",
+                                     "Requests that may queue; more are answered busy"))
+    p.add_argument("--max-body-bytes", type=int, default=DEFAULT_MAX_BODY_BYTES, metavar="BYTES",
+                   help=_help_default("單一請求內容的大小上限，超過回 413",
+                                     "Largest request body; a larger one gets 413"))
     p.add_argument("--read-timeout-seconds", type=float,
-                   default=DEFAULT_READ_TIMEOUT_SECONDS,
-                   help="time to receive a request's header, and again its "
-                        "body (default: %(default)s)")
-    p.add_argument("--max-result-bytes", type=int, default=DEFAULT_MAX_RESULT_BYTES,
-                   help="largest result a judgement process may send "
-                        "(default: %(default)s)")
+                   default=DEFAULT_READ_TIMEOUT_SECONDS, metavar="SECONDS",
+                   help=_help_default("接收請求標頭的時間上限，內容另計同樣的時間",
+                                     "Time limit to receive the request header, and again for the body"))
+    p.add_argument("--max-result-bytes", type=int, default=DEFAULT_MAX_RESULT_BYTES, metavar="BYTES",
+                   help=_help_default("一次判定的結果大小上限，1024 到 16777216",
+                                     "Largest result of one judgement, 1024 to 16777216"))
     p.add_argument("--max-cache-transfer-bytes", type=int,
-                   default=DEFAULT_MAX_CACHE_TRANSFER_BYTES,
-                   help="new parse-cache bytes one judgement may hand back; "
-                        "the rest are dropped (default: %(default)s)")
-    p.add_argument("--max-connections", type=int, default=DEFAULT_MAX_CONNECTIONS,
-                   help="open client connections served at once; past it a new "
-                        "connection is answered busy and closed (default: %(default)s)")
+                   default=DEFAULT_MAX_CACHE_TRANSFER_BYTES, metavar="BYTES",
+                   help=_help_default("一次判定最多新增多少解析快取",
+                                     "Parse cache one judgement may add"))
+    p.add_argument("--max-connections", type=int, default=DEFAULT_MAX_CONNECTIONS, metavar="N",
+                   help=_help_default("同時連線數上限，超過回 busy",
+                                     "Connections served at once; more are answered busy"))
     p.add_argument("--max-inflight-body-bytes", type=int,
-                   default=DEFAULT_MAX_INFLIGHT_BODY_BYTES,
-                   help="request body bytes being read or queued at once, "
-                        "reserved from Content-Length before the body is read; "
-                        "past it a request is answered busy (default: %(default)s)")
-    p.add_argument("--max-writes", type=int, default=DEFAULT_MAX_WRITES,
-                   help="writes in one request; more is a 400 (default: %(default)s)")
-    p.add_argument("--warm-ref", default=DEFAULT_WARM_REF,
-                   help="commit-ish whose tree is parsed into the cache at start, "
-                        "off any request's clock; an empty value turns start-up "
-                        "warming off (default: %(default)s)")
-    p.add_argument("--warm-seconds", type=float, default=DEFAULT_WARM_SECONDS,
-                   help="time limit of one warming run; a request arriving ends "
-                        "it at once (default: %(default)s)")
-    p.add_argument("--self-check-seconds", type=float, default=DEFAULT_SELF_CHECK_SECONDS,
-                   help="after a failed self-check of da-guard, da-read and "
-                        "da-crdecode, the wait before the next (a new tool fault "
-                        "runs one at once); only a passing one makes the service "
-                        "ready (default: %(default)s)")
+                   default=DEFAULT_MAX_INFLIGHT_BODY_BYTES, metavar="BYTES",
+                   help=_help_default("處理中與排隊中的請求內容總量上限，不得小於 --max-body-bytes",
+                                     "Total body size being read or queued; not below --max-body-bytes"))
+    p.add_argument("--max-writes", type=int, default=DEFAULT_MAX_WRITES, metavar="N",
+                   help=_help_default("單一請求的寫入筆數上限，超過回 400",
+                                     "Writes in one request; more get 400"))
+    p.add_argument("--warm-ref", default=DEFAULT_WARM_REF, metavar="REF",
+                   help=_help_default("啟動時先讀進快取的 commit，空字串表示不讀",
+                                     "Commit read into the cache at start; an empty value skips it"))
+    p.add_argument("--warm-seconds", type=float, default=DEFAULT_WARM_SECONDS, metavar="SECONDS",
+                   help=_help_default("一次預先讀取的時間上限",
+                                     "Time limit of one read into the cache"))
+    p.add_argument("--self-check-seconds", type=float, default=DEFAULT_SELF_CHECK_SECONDS, metavar="SECONDS",
+                   help=_help_default("自檢沒通過時，隔多久再試",
+                                     "Wait before the next try after a failed self-check"))
     p.add_argument("--self-check-timeout-seconds", type=float,
-                   default=DEFAULT_SELF_CHECK_TIMEOUT_SECONDS,
-                   help="time limit of one program's self-check, or of one git "
-                        "run of the --repo probe; the moment it is past, the round "
-                        "fails (timed_out; repo_unreadable for the probe) and the "
-                        "service is not ready (default: %(default)s)")
+                   default=DEFAULT_SELF_CHECK_TIMEOUT_SECONDS, metavar="SECONDS",
+                   help=_help_default("自檢中每個程式的時間上限",
+                                     "Time limit of each program in a self-check"))
     return p
 
 

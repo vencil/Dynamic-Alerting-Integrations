@@ -130,7 +130,7 @@ The reason code names the defect: `no_row` (no row, usually a misspelling), `unr
 - A write to a defaults file, or to a root platform file with `profiles:`, is not judged and likewise counts as not completed: such a file affects tenants it does not name, which only the whole-tree verdict sees.
 - The preview (`POST /tenants/{id}/validate`, direct mode) goes through the same judgement, but only one at a time and without queueing, so that it does not push writes out of the queue.
 
-Response codes, disclosure rules and the preview's behaviour are in [tenant-api hardening](../api/tenant-api-hardening.en.md) §3.9; the container's fields, metrics and supported scale are in [generator-service](../cli-reference.en.md#generator-service).
+Response codes, disclosure rules and the preview's behaviour are in [tenant-api hardening](../api/tenant-api-hardening.en.md) §3.9; the container's status, metrics and supported scale are in [generator-service](../cli-reference.en.md#generator-service).
 
 Key names can be judged without the generator, but some values only the generator can judge (for example whether the profile `_routing_profile` names exists). When a tree has such content, da-guard run on its own returns exit code 4 (not judged); see [ADR-203](./203-conf-d-is-parsed-once.en.md) §9.
 

@@ -139,7 +139,9 @@ def test_the_pack_header_names_the_image_command(image, work):
 def test_help_in_the_image_says_both_flags_are_required(image, work):
     done = _da_tools(image, work, "--help")
     assert done.returncode == 0, done.stderr
-    assert "required here" in done.stdout and "default: components/" not in done.stdout
+    said = " ".join(done.stdout.split())  # argparse wraps the lines
+    assert said.count("Required when run from the image") == 2, said
+    assert "default: components/" not in said, said
 
 
 def test_the_disk_prerequisite_names_the_image_byo_check(image, work):

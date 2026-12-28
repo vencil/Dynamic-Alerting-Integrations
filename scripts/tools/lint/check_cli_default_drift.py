@@ -67,13 +67,10 @@ _HEADER_DEFAULT_COL: dict[tuple[str, ...], int] = {
     ("選項", "說明", "預設值"): 2,
     ("參數", "說明", "預設值"): 2,
     ("參數", "說明", "預設"): 2,
-    ("參數", "用途", "預設"): 2,
     ("Flag", "預設", "說明"): 1,
-    ("Flag", "Default", "說明"): 1,
     ("Option", "Description", "Default"): 2,
     ("Parameter", "Description", "Default"): 2,
     ("Argument", "Description", "Default"): 2,
-    ("Parameter", "Purpose", "Default"): 2,
     ("Flag", "Default", "Description"): 1,
 }
 # Header shapes that legitimately carry NO default column.

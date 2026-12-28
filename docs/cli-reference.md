@@ -2482,434 +2482,464 @@ da-tools explain-keys --config-dir conf.d/ --assert expected.json
 
 #### generate-routes
 
-從 tenant YAML 產出 Alertmanager route + receiver + inhibit_rules，合併進一份 base 設定後輸出完整的 `alertmanager.yml`（或包成 ConfigMap、或直接套用到叢集）。base 是你自己的設定（來源），輸出是另一份產物，從不回寫來源。
-
-**用途**：GitOps 配置管理；自動產生告警路由與通知接收器。
-
-**migrated 告警的影子與切換（`_routing_migrated`，[#4277](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4277)）**：migrate-rule 寫回的 legacy 告警帶 `da_migrated="true"`（⚠️ Breaking：以前是 `component="migrated"`，[#4355](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4355)）。其他每條平台路由（Watchdog、custom 隔離、synthetic probe、sentinel sink）都帶 `da_migrated=""`，所以名叫 `Watchdog`、或序列自帶 `component=custom`／`sentinel`／`synthetic-probe` 的 migrated 告警不會被它們攔走；產生器寫的 inhibit rule 與 repo 自帶 base 的規則，source 也都帶 `da_migrated=""`，migrated 告警不經它們靜音別的告警；你自己寫在 base 的 inhibit rule 若 source 沒排除，`--strict` 下拒絕、結束碼 1，不帶 `--strict` 時只 WARN、規則照留，仍可能被 migrated 告警觸發。產生器在平台路由的第 5 條（sentinel sink 之後、enforced NOC 路由之前）放一條路由，把它們送到只有名字、不通知任何人的 `migrated-alerts-shadow`：影子期新舊規則並存，同一件事不能 page 兩次；告警仍看得到（Alertmanager UI、ALERTS series），供影子比對。租戶設定 `_routing_migrated: active`（租戶檔或根目錄平台檔的 `tenants:`）時，這條路由以 `tenant!~` 排除該租戶，它的 migrated 告警就與它的其他告警走同一條路（自己的路由、enforced NOC、root）。不寫或 null 是 `shadow`；`shadow`、`active` 以外的值（`yes`、`Active`、布林、mapping）整棵樹拒收，結束碼 1，finding kind `routing_migrated_invalid`。切換只改 conf.d 再重新產生，規則不動，所以告警的 label set 前後相同。`_routing_enforced.match` 不要寫 `da_migrated`：寫了路由照產出，但印 WARN（`routing_enforced_match_migrated`，不擋，[#4368](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4368)）。
-
-**模式（恰好一個，[#1211](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1211)）**
-
-| 參數 | 說明 |
-|------|------|
-| `--validate` | 判整棵樹，不寫任何東西（CI 跑 `--validate --strict`）。base：內建 base（只供 Alertmanager 驗證，見下方「Alertmanager 驗證」） |
-| `--output-configmap` | 合併後的設定包成 Kubernetes ConfigMap（GitOps PR 流程）。base：`--base-config`，未給為內建 placeholder base |
-| `--output-alertmanager` | 合併後的設定輸出為純 `alertmanager.yml`（BYO Alertmanager，或 Prometheus Operator 的 configSecret）。base：`--base-config`，未給為內建 placeholder base |
-| `--apply` | 合併進叢集上的 Alertmanager ConfigMap 並 reload（需 kubectl）。base：ConfigMap 的 `alertmanager.base.yml`（第一次為現有的 `alertmanager.yml`，見下方「`--apply` 的來源」） |
-
-不帶模式旗標（只帶 `-o`、只帶 `--dry-run`、什麼都不帶）是呼叫端錯誤，結束碼 2，什麼都不產出。先前的 fragment（render）模式已移除：照檔頭把片段接在自有路由後面的做法，會讓 Watchdog 心跳落進你的預設頻道、custom alert 與 sentinel 告警叫醒你的 NOC——平台的 4 條路由必須在最前面，片段做不到。⚠️ v2.9.0 映像仍是舊行為：不帶模式旗標時輸出片段、結束碼 0，沒有 `--output-alertmanager`，`--apply` 整個取代 `route.routes` <!-- image-caveat: v2.9.0 -->
-
-**合併（三個輸出模式共用；`--output-configmap`、`--output-alertmanager`、`--apply`）**：輸出＝合併（來源 base, conf.d）。base 是**你自己的** Alertmanager 設定，是來源，不是本工具先前產生的輸出；輸出是另一份產物，不能再拿來當 base。這與 Prometheus Operator 的做法相同：它讀使用者的 Secret，把合併結果寫到另一個 `<name>-generated` Secret，從不回寫。所以合併不必分辨 base 裡哪些是產生器寫的：base 的內容保留，加上這次產生的。合併後 `route.routes` 的順序是：
-
-1. 平台 4 條路由（Watchdog、custom alert 隔離、synthetic probe、sentinel sink）與 enforced NOC 路由（`continue: true`）——在最前面，你自己的路由搶不走它們的告警；
-2. base 自己的頂層路由，照 base 原順序（送往四個平台 receiver 的除外，見下段）；
-3. 租戶路由。
-
-有 `{{tenant}}` enforced routing（每個租戶一條 `platform-enforced-<租戶>` 路由）時，第 2、3 項收在**一條**沒有 matcher、送往 base root receiver 的路由底下，緊接在 enforced 路由之後。原因：Alertmanager 只在沒有任何子路由命中時才送 root，而 enforced 路由（`continue: true`）命中也算——沒有這一層，沒有租戶路由的租戶就收不到 root 的告警。這一層代替 root：底下都沒命中時才送，所以你自己 `continue: true` 的路由已經送過的告警，不會再多送 root 一次。只有一條不分租戶的 `platform-enforced` 路由（receiver 不含 `{{tenant}}`）時不加這一層，路由樹與先前相同：它命中的告警一向不再送 root。⚠️ 加了這一層，你的路由與租戶路由在 Alertmanager 的路由樹裡深了一層，group key 跟著變：第一次載入這份設定時，正在觸發的告警群組會再通知一次。
-
-base 可以寫五個平台 receiver（`watchdog-heartbeat`、`custom-alerts-firehose`、`synthetic-receiver`、`sentinel-sinkhole`、`migrated-alerts-shadow`），比只有名字更完整的定義優先（例如 `watchdog-heartbeat` 以 `url_file` 接你的 dead-man's switch）；例外是 `migrated-alerts-shadow`：它必須只有名字，base 替它接上 integration 時結束碼 1、不寫檔（影子期每件事會 page 兩次；切換要在 conf.d 設 `_routing_migrated: active`）。base 裡送往這五個 receiver 的頂層路由視為平台的，以標準形式只輸出一次、排在最前面（上面第 1 項）。receiver 是 base 的加上這次產生的；inhibit rule 也是 base 的加上這次產生的，不去重。Severity-dedup 規則只由本工具產生（**兩條**涵蓋所有租戶：帶 `da_cluster` 的告警同租戶、同 `metric_group`、同叢集才配對，不帶的同租戶、同 `metric_group` 配對（[#4097](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4097)）；`_severity_dedup: disable` 的租戶在兩條的 `tenant!~` 排除清單裡；沒有任何租戶開著時不產生）：base 裡若有路由產生器自己寫出的 severity dedup 規則（現在的兩條之一、#3899 到 #4097 之間不比對 `da_cluster` 的單一全域規則，或 #3899 之前的 per-tenant 形狀；比對以產生器重建後的 matcher 集合為準：matcher 的空白、順序、引號、一個元素寫多個 matcher、舊式 `*_match` 不影響，但 `tenant!~` 排除清單須是產生器的寫法（排序、去重）） ⇒ 結束碼 1、不寫檔也不 apply——它會原樣進到產物、蓋過 conf.d 的 `_severity_dedup`（含 `disable`）；這通常是舊版產物被當成來源傳回（v2.9.0 寫出的產物都沒有標記行，含 `--apply`）或手抄了產生器的規則。運維在 base 自己寫的 inhibit 規則屬於運維政策：dedup 守衛不判，即使它會蓋過 `_severity_dedup`（含 `disable`）；Watchdog 不得被抑制、platform 告警不得被租戶規則靜音、`equal` 標籤要有存在性 gate 等其他不變式照常適用。`--apply` 時訊息點名 ConfigMap 與它的 `alertmanager.base.yml` key：從叢集上的來源刪掉那些規則再跑（[#3899](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3899)）。⚠️ **Breaking**：先前 repo 自帶的 base（`k8s/03-monitoring/configmap-alertmanager.yaml`）帶兩條手寫的 per-tenant dedup 規則；拿它的舊版或副本當來源（含 `--apply` 叢集上的 `alertmanager.base.yml`）會被拒收，刪掉那兩條再跑。
-
-**來源與產物分開**：每份產物的第一行是 `# GENERATED by da-tools generate-routes …` 註解（Alertmanager 不讀）。base 帶這一行 ⇒ 結束碼 1、不寫檔也不 apply，訊息說它是本工具的輸出、請給來源；`--apply` 對叢集上的來源（兩個 key 都算）也一樣。base 裡出現名稱為 `tenant-*` 或 `platform-enforced*` 的 receiver（這兩個命名空間只有產生器會寫）同樣是結束碼 1；理由見下方「Receiver 名稱不可重複」。刪掉那一行、而且 conf.d 沒有任何 `_routing`／`_routing_enforced`（產物裡沒有產生的 receiver）的產物，也會被上一段的 dedup 規則檢查擋下（結束碼 1）。⚠️ 沒有封住的：這樣的產物若連 dedup 規則都沒有（每個租戶都設 `disable`），仍會被當成來源收下——它沒有任何產生的部分，再合併一次也不會多出東西。`-o`、`--findings-json` 或 `--secret-mounts-out` 與 `--base-config` 指向同一個檔 ⇒ 結束碼 2、不寫檔：寫進去的話來源就沒了。這次執行要寫的檔兩兩之間也一樣：任兩個指向同一個檔 ⇒ 結束碼 2。「同一個檔」照 symlink 解析後的路徑與 inode 判，經 symlink 或 hard link 指到的也算；不是一般檔的（例如 `/dev/null`）寫進去不會取代什麼，不算同一個檔。撞到的目的地一律不寫。`--findings-json` 平常在每一種結束都會寫，但不論模式、也不論命令列能不能解析，都不會寫到命令列上 `-o`、`--secret-mounts-out`、`--base-config`、`--policy` 任一個所指的檔，略過時 stderr 點名撞到的旗標；寫 stdout 的輸出（沒給 `-o` 的設定、值為 `-` 或指向 fd 1 已在寫的檔的 operator 輸出）超過一個也是結束碼 2。這些都在寫出任何東西之前判（[#1560](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1560)）。⚠️ `-o` 永遠是一般檔、不會是 stdout：`-o -` 與 `-o /dev/stdout` 都是結束碼 2（見上方 `-o` 列，[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)）。
-
-**可重複執行**：conf.d 改了就拿**同一份來源**再跑一次。每次都從來源重新渲染，所以移除的租戶不會殘留。conf.d 裡一個租戶都不剩時，`--output-configmap`／`--output-alertmanager` 照樣寫出（來源加上平台路由），`--apply` 則維持「No tenants found」、什麼都不套用，以免指錯 `--config-dir` 時清掉叢集上的路由。
-
-**`--apply` 的來源**：叢集上的 ConfigMap 多一個 key `alertmanager.base.yml` 存來源；`--output-configmap` 產出的 ConfigMap 同樣帶這個 key（它渲染時用的來源），所以走 GitOps 部署的 ConfigMap 之後也能直接 `--apply`。`--apply` 以它為來源渲染，寫回 `alertmanager.yml`（產物）與 `alertmanager.base.yml`（來源）；Alertmanager 會忽略多出來的檔。第一次 `--apply`（ConfigMap 還沒有這個 key）採用現有的 `alertmanager.yml` 當來源；它若已經是先前產生的（第一行是 `# GENERATED by da-tools generate-routes` 標記，或含 `tenant-*` receiver），結束碼 1、不套用——先把你的來源放進 `alertmanager.base.yml` 再跑。⚠️ 升級時：舊版 `--apply` 寫進去的 `alertmanager.yml` 沒有標記行；conf.d 若沒有任何 `_routing`／`_routing_enforced`，裡面也沒有 `tenant-*` receiver，但有舊版產生的 dedup 規則，第一次 `--apply` 會因此結束碼 1、不套用——第一次跑之前先把你自己的設定（不含 dedup 規則）放進 `alertmanager.base.yml`。要改設定請改 `alertmanager.base.yml`（或 git 裡的來源），不要改 `alertmanager.yml`：下一次 `--apply` 會從來源重新渲染它。 **`--apply` 怎麼寫入（[#3900](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3900)）**：讀回叢集上的 ConfigMap，只換掉 `alertmanager.yml` 與 `alertmanager.base.yml` 兩個 key，經 stdin 交給 `kubectl replace --field-manager=da-generate-routes`——設定不經命令列參數（不受參數長度上限）；舊版 `--apply` 或 client-side `kubectl apply` 留下的 `last-applied-configuration` annotation 會被移除（`kubectl replace` 會把整個物件重寫進這個 annotation，大設定會撞回 annotation 上限；之後 client-side `kubectl apply` 也就不會依它刪掉別人加的欄位，只會印缺 annotation 的警告），其他 labels、annotations 與 key（例如 Alertmanager 以 `templates:` 載入的範本）原樣保留；物件在讀取後被別人改過（`resourceVersion` 不同）時 API server 拒收、不覆寫。這兩個 key 若由 kubectl 以外的工具管理（Argo CD、Flux、Helm、operator、kubectl 外掛等，依 `kubectl get --show-managed-fields` 的 `managedFields` 判；讀不到 `managedFields` 也拒絕），結束碼 2、點名該工具、什麼都不套用——改它讀的來源，或先暫停它對這個物件的同步再跑。⚠️ 由 CI job 直接呼叫 `kubectl apply` 部署的物件，擁有者就是 kubectl 本身，分辨不出來。寫入後的值總和（含物件上其他 key；`binaryData` 以解碼後的位元組計）超過 Kubernetes 對 ConfigMap 的上限時結束碼 1、不套用；`immutable: true` 的 ConfigMap 結束碼 2、不套用。
-
-**從 fragment 模式遷移（一次性）**：先前把 fragment 貼進自己設定的人，那份設定含 `tenant-*` receiver，會被拒收。把貼進去的部分（fragment 的 receiver、路由與 inhibit rule）刪掉，留下你自己原本的設定當來源。
-
-**讀法**（ADR-203 步驟 4，[#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)）：conf.d 一律經 `da-guard parse-tree`（yaml.v3）讀，與 exporter 同一種讀法；未加引號的 `yes`／`no`／`on`／`off` 是字串。需要 da-guard：`$DA_GUARD_BINARY`，否則 `$PATH` 上的 `da-guard`（da-tools 映像已內建；repo 內 `make da-guard-build`）；沒有或執行失敗時結束碼 2，什麼都不讀；巢狀深到接近 yaml.v3 上限（10,000 層）、本工具解不開 `parse-tree` 的 JSON 時也一樣（實測 9,999 層的巢狀陣列；9,990 層照讀，超過上限則是該檔 `syntax_error`）。`parse-tree` 讀不了的檔（`kind` 見 [ADR-203](adr/203-conf-d-is-parsed-once.md) §2）整份略過並在拒收訊息裡帶上 `kind`。`validate-config`、`policy-engine`、`explain-route`、`notification-tester` 經產生器讀 conf.d，同樣需要 da-guard。
-
-**語法**
+讀 conf.d 裡各租戶的通知設定，和你自己的 Alertmanager 設定合併，產生完整的 `alertmanager.yml`。租戶的通知怎麼寫，見[通知路由與收件者](integration/notification-routing.md)；整個接入流程見[接上你自己的 Alertmanager](integration/byo-alertmanager-integration.md)。
 
 ```bash
-da-tools generate-routes --config-dir <path> {--validate | --output-configmap | --output-alertmanager | --apply} [options]
+da-tools generate-routes --config-dir <conf.d> --validate|--output-alertmanager|--output-configmap|--apply [options]
 ```
 
-**必需參數**
+**先選一種模式（恰好一個）**
 
-| 參數 | 說明 |
-|------|------|
-| `--config-dir <PATH>` | 租戶配置目錄 |
-| 模式旗標 | 恰好一個，見上方「模式」；沒給是結束碼 2 |
+| 做什麼 | 模式 | 你的設定從哪來 |
+|--------|------|----------------|
+| 只檢查 conf.d，不產出。放在 CI，和 `--strict` 一起用 | `--validate` | 不讀你的設定，用內建範本 |
+| 產出 `alertmanager.yml` | `--output-alertmanager` | `--base-config` |
+| 產出 Kubernetes ConfigMap，適合走 Git 部署 | `--output-configmap` | `--base-config` |
+| 直接改叢集上的 ConfigMap 並重新載入 Alertmanager | `--apply` | ConfigMap 裡的 `alertmanager.base.yml` |
+
+<!-- DATOOLS_ARGS_START -->
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `-o, --output <FILE>` | 輸出至檔案。**只有 `--output-configmap` 與 `--output-alertmanager` 會讀它，且不能配 `--dry-run`**；配 `--validate` / `--apply` / `--dry-run` 是呼叫端錯誤（結束碼 2），不會靜默不寫（#1650）。只帶 `-o` 不帶模式旗標也是結束碼 2。檔案整份取代（同目錄的暫存檔改名蓋上，讀者只會看到舊檔或新檔），權限 `0600`；`-`、`/dev/stdout`、`/dev/null` 等裝置、FIFO、目錄、或正是本次 stdin／stdout／stderr 重導的檔，都在執行前以結束碼 2 拒收；空值（`-o ""`，常見於沒設的變數）在解析時就是結束碼 2（要印到 stdout 就不帶 `-o`；要寫名為 `-` 的檔請給 `./-`）。⚠️ 無法取代的檔——目錄不可寫（非 root）、sticky 目錄裡別人的檔、單檔 bind mount（`docker run -v 檔:檔`、k8s `subPath`）——結束碼 2、舊檔不動，請掛目錄；hard link 的另一個名字保留舊內容；既有檔的 xattr 不保留（[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)） | stdout |
-| `--output-configmap` | 模式：合併後的設定包成完整 Kubernetes ConfigMap YAML | false |
-| `--output-alertmanager` | 模式：合併後的設定輸出為純 `alertmanager.yml`（BYO Alertmanager，或 Prometheus Operator 的 configSecret）。與 `--output-configmap` 同一個合併、同樣的檢查，只是不包 ConfigMap；帶 `--namespace` / `--configmap` 是結束碼 2。⚠️ v2.9.0 映像沒有這個旗標 <!-- image-caveat: v2.9.0 --> | false |
-| `--base-config <FILE>` | 你自己的 Alertmanager 設定（來源），產生的路由合併進去，見上方「合併」。不是本工具的輸出：含 `tenant-*`／`platform-enforced*` receiver、或產生器自己寫出的 severity dedup 規則，是結束碼 1，`-o` 指向同一個檔是結束碼 2。**只有 `--output-configmap` 與 `--output-alertmanager` 會讀它**；用在其他模式是呼叫端錯誤（結束碼 2），不會被靜默忽略。以 Alertmanager 自己的載入函式讀（`da-read alertmanager`，[ADR-203](adr/203-conf-d-is-parsed-once.md) §12）：必須是 Alertmanager 收得下的完整設定，至少有 `route:` 與它指名的 `receivers:`；`global:`、`inhibit_rules:` 可省略、補內建預設；值是 Alertmanager 的讀法（時長寫成它的拼法，例如 `300s` 是 `5m`） | 內建預設（**僅在未提供本旗標時**；供了但讀不到、載入函式拒收（含缺 `route:`）、或沒有 `da-read` 一律結束碼 2，不會退回預設）。⚠️ **Breaking**：先前缺 `route:` 的檔會補內建 route |
-| `--dry-run` | 僅輸出預覽，不寫入檔案。**只有 `--output-configmap` / `--output-alertmanager` 讀它**；`--validate` / `--apply` 不讀（結束碼 2），不帶模式旗標也是結束碼 2 | false |
-| `--validate` | 僅驗證，不輸出。conf.d 裡任何解析不了的租戶檔 → 結束碼 1，不分 `--strict`（#1460）。其餘檢查都通過後，還會以**內建預設 base** 組出完整設定交給 Alertmanager 的設定載入器（見下方「Alertmanager 驗證」；#2260）。另外報出沒有讀取端讀的鍵：共用判決（[ADR-205](adr/205-keys-no-reader-reads-are-judged-by-measurement.md)；validate-config 的 `routes` 列就是這次執行），每行以 `key verdict:` 開頭印在 stderr，在 `--findings-json` 裡是 `key_unread`、`key_disable_noop`、`key_disable_cascade`、`key_profile_not_judged`、`key_value_unread`（讀取端讀不懂的保留鍵值，#3591）、`key_dead_entry`（排程裡永遠不會送出的條目，#3502）、`key_schedule_unread`（保留鍵寫了讀取端不讀的時窗或 expires，#3834）、`key_series_collision`（同一租戶的兩個鍵送出同一條 series，[#5198](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5198)）或 `key_verdict_incomplete`。判決說會擋的（error 級的 finding）與判決給不出來的那一行以 `ERROR:` 開頭、`blocks: validate`，讓 `--validate` 結束碼 1；da-guard 本身的問題（找不到、太舊、壞掉）結束碼 2，與 validate-config 相同；warning／notice 是 `blocks: never`（[#3016](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3016)）。另印出 exporter 對租戶 key 的兩項檢查（da-guard served-values 的 `key_checks`）：`version` label 不合 exporter 檢查的維度 key（`key_version_label`）與舊拼法的 key（`key_renamed`，#1231），同樣 `blocks: never`。那一行由產生器用固定句型組成：租戶、檢查的 kind、指標名、key（帶 label 的 key 一定印成 `<key:xxxxxx>` 替身）、改名類再加替代的指標名，接 exporter 那個 kind 的固定說明；作者寫的 key 與 label 值不原樣出現（[#3703](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3703)）。產生器本身不再判鍵名，輸出模式不對未知 key 印 WARN（[ADR-205](adr/205-keys-no-reader-reads-are-judged-by-measurement.md) §11）。被拒收的樹不判；產生器容器在產生器裡不判（它在放行之後另判，見下方〈鍵的判決〉） | false |
-| `--strict` | 下列情況報 ERROR 並結束碼 1（CI 跑 `--strict`）：domain-policy（ADR-104）違規（不加時為 WARN）；`routes[i].match` 的值或 `overrides[i].alertname`／`metric_group` 是 yaml.v3 讀成的非字串（未加引號的 `8`、`true`、`2001-12-15`、`~` 等，#2431、#2906；`yes`／`on`／`1:30` 是字串；修法是加引號。不加時 routes 條目以 WARN 略過、override 則以 `str()` 渲染，如 `alertname="True"`；值為 `0`、`false` 這類假值時視同沒有 matcher：該 override 略過，`--validate` 也擋）；`group_by` 的元素不是非空字串（未加引號的 `8`、`true` 等）、重複、或 `...` 與其他 label 並存（#2503；不加時該元素以 `WARN … skipping` 略過後輸出，略過後為空就不輸出 `group_by`）；租戶 `_routing` 既不是 mapping 也不是停用字串、或 `_routing_defaults` 不是 mapping（#2341；不加時以 `WARN … skipping` 略過：該租戶不產出 route／該層不貢獻，`--validate` 也擋）；`--apply`／`--output-configmap`／`--output-alertmanager` 合併時 `equal:` 標籤沒有 presence gate 的 inhibit rule（#1132，不加時為 WARN）；同三個模式下，沒有 `_routing` 的租戶有 page-mode custom alert 落到沒有 integration 的 `custom-alerts-firehose`（#1211，見下方；不加時為 WARN，顯式 `_routing: disable` 不升級）；同三個模式下，你自己的 base（`--base-config`，或 `--apply` 時叢集上的設定）裡 `watchdog-heartbeat` 沒有 integration（`watchdog_undelivered`，見下方；不加時為 WARN，內建 base 不升級） ⚠️ `--strict` **不包含**憑證拒收（`credential_plaintext`／`credential_unjudged`，[#1560](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1560)）：只有 `--validate`（或 validate-config）擋它，`--output-*` 與 `--apply` 加了 `--strict` 也只印出、照常輸出；CI 與 BYO 的閘門要用 `--validate`。 | false |
-| `--apply` | 模式：以叢集 ConfigMap 的 `alertmanager.base.yml` 為來源渲染（第一次沒有這個 key 時採用現有的 `alertmanager.yml`，它若已是產生的則結束碼 1、不套用），寫回 `alertmanager.yml`（產物）與 `alertmanager.base.yml`（來源）並 reload（需 kubectl），見上方「`--apply` 的來源」。來源裡你自己的路由、receiver、inhibit rule 保留。⚠️ **行為變更**：先前整個取代 `route.routes`，叢集上你自己的子路由會消失；v2.9.0 映像仍是舊行為 <!-- image-caveat: v2.9.0 --> | false |
-| `--namespace <NS>` | ConfigMap 所在 namespace。**只有 `--apply` / `--output-configmap` 會讀它**，其他模式（含 `--output-alertmanager`）結束碼 2 | `monitoring` |
-| `--configmap <NAME>` | ConfigMap 名稱。**只有 `--apply` / `--output-configmap` 會讀它**，其他模式（含 `--output-alertmanager`）結束碼 2 | `alertmanager-config` |
-| `--yes` | 搭配 --apply 跳過確認提示。**只有 `--apply` 會讀它**，其他模式結束碼 2 | false |
-| `--policy <FILE>` | 策略 YAML 的**路徑**，內含 `allowed_domains:` 清單（省略＝不限制）。⚠️ 這裡吃的是檔案路徑，不是逗號分隔的域名；供了但讀不到會 exit 2（#1556）；檔裡沒有 `allowed_domains` 鍵（空檔、只有註解、鍵拼錯）或清單有非字串項目也是 exit 2，要明示不限制請寫 `allowed_domains: []`（#1649）。可選填 `min_generator_version: "X.Y.Z"`：執行的 da-tools 比它舊（或讀不到自己的版本）時 exit 2，修法是調高 da-tools 版本；值不是 `X.Y.Z` 形式也是 exit 2（#2901）。檔裡只能有 `allowed_domains`、`min_generator_version`、`shared_secrets` 三個鍵，其他鍵 exit 2；custom rule lint 的鍵（`denied_functions` 等）會指向 `validate-config --lint-policy`／`lint --policy`——lint 政策是另一份檔（⚠️ Breaking，[#3797](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3797)）。⚠️ v2.9.0 映像仍是舊行為 | （不限制） <!-- image-caveat: v2.9.0 --> |
-| `--secret-mount-root <PATH>` | receiver 憑證欄位寫成 `secretRef` 時（[#1560](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1560)），render 成 Alertmanager 的 `<field>_file: <PATH>/<secret-name>/<key>`：自己的 Secret 是 `da-<tenant>`，共用的是 `--policy` 檔 `shared_secrets` 條目的 `secret`。必須是 Alertmanager 容器內掛載 Secret 的絕對路徑；不是絕對路徑、含換行或 `..` 段時結束碼 `2`。只影響產出的路徑，不影響判定。`--policy` 檔可另加 `shared_secrets: {<別名>: {secret: <名稱>, fields: [<完整欄位路徑>, ...]}}` 列出可共用的 Secret：`fields` 寫完整路徑（`api_url`、`auth_password`、`http_config.basic_auth.password`；header 那一列寫 `http_config.http_headers.*.secrets[]`），⚠️ BREAKING：只寫 `http_config` 會讓整份 policy 不可用（以前它一次開放 8 列）；寫壞時整份 policy 不可用（結束碼 `2`）。`auth_password` 與 `http_config` 底下的欄位只有不帶 `{{tenant}}` 的平台級 `_routing_enforced` 能用共用 Secret（目的地仍要通過 `allowed_domains`、`follow_redirects: false`、不設 `proxy_url`；不能設的是設定本身指定的 proxy，也就是 `proxy_url`；`proxy_from_environment: true` 允許：它讀的是 Alertmanager pod 的 `HTTPS_PROXY` 等環境變數，由平台部署者決定，上游也不允許它與 `proxy_url`、`no_proxy` 同時設定）。規則與掛載契約見 [通知路由與收件者](integration/notification-routing.md#憑證放在-secret) | `/etc/alertmanager/secrets` |
-| `--secret-mounts-out <PATH>` | 另外把產出的設定**實際會讀**的 Secret 掛載寫成 JSON 到 PATH（`schema: da-tools.secret-mounts/v1`，[#1560](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1560)）：`mount_root`、`mounts`（每個 Secret 的 `name` 與它被讀的 `keys`，依名稱排序）與 `other_files`。清單從寫出的那份設定（以 Alertmanager 的讀法讀回）走訪每個 `*_file` 欄位、`http_headers` 的 `files` 與頂層 `templates`（glob 在名稱那段 ⇒ `other_files`；只在 key 那段 ⇒ 列名稱、不列 key），所以 `--base-config` 自己的路徑（例如 `watchdog-heartbeat` 的 `url_file`）也在內；`<mount_root>/<名稱>/<key>` 形狀的列進 `mounts`，其餘路徑（根目錄外、或根目錄下不是兩段的）列進 `other_files`，要由部署另外提供。只有名稱與 key，不含值。只有 `--output-alertmanager`／`--output-configmap` 讀它，而且不能與 `--dry-run` 同用；帶 `--validate`／`--apply`／`--dry-run` 結束碼 2。與 `-o`、`--findings-json` 或 `--base-config` 同一個檔（含經 symlink、hard link 指到的）結束碼 2（見下方「來源與產物分開」）。設定寫完後才寫清單；以 operator 輸出寫入（見上方「輸出路徑」），沒給 `-o`（設定寫 stdout）時 `-` 結束碼 2；給了 `-o` 時 `-` 讓這次執行自己印的訊息改寫到 stderr，stdout 只有這份清單（與 `--findings-json -` 相同）；兩者都寫 `-` 是同一次執行的第二個 stdout 輸出，結束碼 2、什麼都不寫。Operator 路徑把它交給 `operator-check --secret-mounts` 對照 Alertmanager CR 的 `spec.secrets`（見 [§operator-check](#operator-check)） | （不寫） |
-| `--findings-json <PATH>` | 另外把這次執行**印出的** finding（warning stream 與拒收訊息的每一行）寫成 JSON 到 PATH，格式見下方「結構化 finding」。所有模式都讀它；每一種結束（含拒收、呼叫端錯誤、參數錯誤與程式例外）都會寫，以 operator 輸出寫入（見上方「輸出路徑」：`-` 即 stdout，寫入失敗留空檔），PATH 上不會留下前一次執行的文件。stdout、stderr 與結束碼不變；PATH 寫不進去是結束碼 2（#2766）。⚠️ v2.9.0 映像沒有這個旗標 <!-- image-caveat: v2.9.0 --> | （不寫） |
-| `--show-loader-reason` | Alertmanager 的設定載入器拒收時（`--validate`、`--output-*`、`--apply` 的閘門，以及 `--base-config`、`--apply` 讀叢集上的設定），連同載入器自己的理由一起印。預設不印：那段理由是 Alertmanager 的原文，會把 conf.d 裡寫的值（proxy URL、label 名稱、TLS 版本……）原樣引出來，所以預設只說「載入器拒收」並點名本旗標（[#3703](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3703)）。給在本機除錯的人用；輸出會被轉給別人看的地方（別人讀得到的 CI log、服務）不要開。產生器容器（`generator-service`）從不帶它 | false |
+| `--config-dir <DIR>` | conf.d 根目錄 | 必填 |
+| `-o, --output <FILE>` | 寫到哪個檔，整份取代。只用在 `--output-alertmanager`、`--output-configmap` | `stdout` |
+| `--dry-run` | 只印出結果，不寫檔。只用在 `--output-alertmanager`、`--output-configmap` | — |
+| `--validate` | 模式：只檢查 conf.d，不產出 | — |
+| `--strict` | 網域政策、會漏送通知等警告也當成錯誤，以 1 結束。CI 請一律加上；不含明文憑證，那只有 `--validate` 會擋 | — |
+| `--apply` | 模式：直接更新叢集上的 ConfigMap，並重新載入 Alertmanager | — |
+| `--output-configmap` | 模式：產出 Kubernetes ConfigMap | — |
+| `--output-alertmanager` | 模式：產出 `alertmanager.yml` | — |
+| `--base-config <FILE>` | 你自己的 Alertmanager 設定，不能是本工具的輸出。只用在 `--output-alertmanager`、`--output-configmap` | 內建範本 |
+| `--namespace <NAME>` | ConfigMap 所在的 namespace。只用在 `--output-configmap`、`--apply` | `monitoring` |
+| `--configmap <NAME>` | ConfigMap 的名稱。只用在 `--output-configmap`、`--apply` | `alertmanager-config` |
+| `--policy <PATH>` | 部署端的 policy 檔，各命令共用同一份。沒給時不套用 receiver 網域的允許清單 | — |
+| `--secret-mount-root <PATH>` | Alertmanager 容器掛載 Secret 的目錄，收件者的 secretRef 會改寫成這裡的檔案路徑 | `/etc/alertmanager/secrets` |
+| `--secret-mounts-out <PATH>` | 另外列出產物會讀哪些 Secret，寫成 JSON，只有名稱沒有內容。只用在 `--output-alertmanager`、`--output-configmap` | 不寫 |
+| `--yes` | 不要求確認。只用在 `--apply` | — |
+| `--show-loader-reason` | Alertmanager 的載入器拒收時，印出它的理由。理由可能帶出設定值，不要在公開的 CI 記錄裡用 | — |
+| `--findings-json <PATH>` | 另外把印出的問題寫成 JSON | 不寫 |
 
-**輸出**
+<!-- DATOOLS_ARGS_END -->
 
-每個模式 stdout 都先印一行 `Config files: N read, M skipped (<檔名>)`（#1460）——N / M 來自結構化紀錄，不是 stderr 的 WARN 行；M > 0 且被跳過的是租戶檔時，這次執行不會再往下產出任何結果。
+`-o`、`--dry-run`、`--base-config`、`--namespace`、`--yes` 這類選項只有部分模式會讀，用錯模式會以 `2` 結束，不會悄悄忽略。
 
-**階層式 conf.d（[#2326](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2326)）**：讀整棵樹（與 exporter 同一套走訪規則：隱藏目錄略過、只有 README 的目錄不貢獻任何東西），任何深度的租戶都產生 route。語意見 [ADR-201 §9](adr/201-conf-d-defaults-are-inherited-level-by-level.md#9-路由設定沿目錄逐層繼承)：`_routing_defaults` 先取根目錄任一 `_` 檔，再依序取租戶路徑上每一層子目錄 defaults 載體（`_defaults.yaml`／`.yml`）頂層的 `_routing_defaults`，逐頂層鍵淺合併、深層勝出；`_routing_profiles.yaml` 與 `_domain_policy.yaml` 可放子目錄，只作用於該子樹，各層 policy 疊加判定。以下情況**所有模式**回 2、什麼都不產出不寫入：子目錄任一檔有 `_routing_enforced`（沒被選中的 defaults 載體除外，見下方「一個目錄只讀一份 defaults 載體」）；子目錄層 `_routing_defaults` 的 `receiver` 或 `overrides` 寫成 null；同一個 routing profile 名稱定義在兩個檔（含根目錄 `.yaml` 與 `.yml` 並存）。同一個租戶 id 由兩個租戶檔宣告則是所有模式回 1（`FAIL: N tenant(s) declared in more than one file`）。子樹 policy 的 `tenants:` 點名子樹外的租戶：`--strict` 下為 ERROR（回 1）、否則 WARN，該條目不生效。子目錄平台檔的 `tenants:` 區塊照舊無人讀，只印 WARN。子目錄裡不是 defaults 載體的 `_` 檔帶 `_routing_defaults` 不會被讀，`--validate` 回 1 並點名該檔；租戶區塊為 null（`t:` 沒有內容）同樣算一次宣告。⚠️ v2.9.0 映像只讀頂層，子目錄的租戶沒有 route、結束碼 0 <!-- image-caveat: v2.9.0 -->
+**怎麼合併**
 
-**一個目錄只讀一份 defaults 載體（[#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)）**：同一個目錄（根目錄或任一子目錄）有不只一份 defaults 載體拼法（`_defaults.yaml` 與 `_defaults.yml` 並存，或大小寫不同的拼法）時，每個平面都只讀其中一份（`.yaml` 優先，規則同 exporter；[#1674](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1674)），另一份整份不讀。產生器對每一份沒被選中的檔印 `WARN: <檔案> is not read: … only <實際讀的檔> is read, on every plane (#1674); merge them into one file, skipping`，`--validate`（不論有沒有 `--strict`）對這行回 1，`validate-config` 的 `routes` 列因此 FAIL；`--output-configmap`、`--output-alertmanager`（含 `--dry-run`）、`--apply` 照常產出、結束碼不變；經 tenant-api 的寫入因此回 422 `GENERATOR_FINDINGS`，直到兩份併成一份。產生器不打開那份檔：裡面寫了什麼（`_routing_enforced`、壞掉的 YAML）結果都一樣，不另報其他 finding。finding kind 為 `unselected_defaults_carrier`，與 `da-guard parse-tree` 的 `not_read` reason 同名。哪一份不讀，一律以 parse-tree 的 `not_read` 為準：自己走訪目錄的工具照它跳過並點名——`check_routing_profiles` 在 stdout 印 `skipped <N> file(s) no reader reads (da-guard parse-tree's not_read): …`。修法：把兩份併成一份。⚠️ **變嚴格**：過去這種樹只在 stderr 印一行 multi-carrier WARN、`--validate` 回 0；子目錄沒被選中的拼法帶 `_routing_enforced` 時則是所有模式回 2，現在改為只有 `--validate` 回 1。⚠️ v2.9.0 映像不報這行、`--validate` 回 0：根目錄的兩份都讀，子目錄整個不讀 <!-- image-caveat: v2.9.0 -->
+- `--base-config` 是**來源**，由你維護；輸出是**產物**。改設定就改來源或 conf.d 再跑一次，不要改產物，也不要拿產物當來源（會被拒收）。
+- 路由順序是：平台路由 → 你的路由 → 租戶路由。你的路由攔下租戶告警又沒寫 `continue: true` 時，租戶就收不到。
+- 你可以在來源裡定義 `watchdog-heartbeat`、`custom-alerts-firehose` 等平台收件者，工具會用你的定義。名稱以 `tenant-` 或 `platform-enforced` 開頭的收件者保留給工具產生。
+- 「critical 響了就不送同一件事的 warning」的抑制規則由工具產生，不要自己寫一份。
+- 平台強制通知（`_routing_enforced`）的收件者若用了 `{{tenant}}`，你的路由與租戶路由會多包一層，告警分組的識別值跟著改變。第一次載入時，正在響的告警會再通知一次。
 
-**租戶 id（[ADR-202](adr/202-single-source-for-the-legal-tenant-id-character-set.md)）**：租戶 id 必須是 DNS-1123 label——1–63 個小寫英數與 `-`，首尾為英數（規則只寫在 `tenant-config.schema.json` 的 `definitions.tenantId`）。conf.d 只要宣告一個不合法 id（空字串、含大寫、`_`、`.`、空白，或超過 63 字元），**所有模式**（`--output-configmap`、`--output-alertmanager`、`--dry-run`、`--apply`、`--validate`，不分 `--strict`）都回 1、什麼都不寫出也不套用，訊息開頭 `FAIL: N invalid tenant id(s)`，逐一點名並引用規則說明。不是只略過那個租戶：略過會部署出少了它的設定，它的告警落到 root receiver，而出貨的 `default` 是空 receiver。修法是改名；全數字的 id 要加引號。⚠️ v2.9.0 映像不檢查租戶 id，照樣產出 <!-- image-caveat: v2.9.0 -->
+**`--apply` 怎麼寫入**
 
-**布林與列舉欄位只依型別與值（[#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)）**：下列欄位型別不對或值不認得時，**所有模式**（`--output-configmap`、`--output-alertmanager`、`--dry-run`、`--apply`、`--validate`，不分 `--strict`）都回 1、什麼都不寫出也不套用，訊息開頭 `FAIL: N config problem(s) — nothing was generated, written or applied:`，逐一印 `ERROR (field type): …`；`validate-config` 的 `routes` 列同樣 FAIL。布林欄位只收布林：`_routing_enforced.enabled`（null 也不收；省略照舊是不啟用）、domain policy 的 `constraints.require_critical_escalation`、receiver 的 `send_resolved`、email 的 `require_tls`、webhook 的 `http_config.proxy_from_environment`（後四者 null 算沒設；receiver 不論寫在租戶 `_routing`、`overrides`／`routes` 條目、`_routing_defaults`、routing profile 或 `_routing_enforced` 都判，沒有租戶引用的 profile 也判）。加引號的 `"true"`、`"yes"`、`"off"` 一律是型別錯誤，不再換成它拼出的布林。租戶的 `_severity_dedup` 由 exporter 判讀（[#3621](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3621)）：產生器整棵樹讀完後問一次 `da-guard served-values --config-facts`（custom-alert 送達檢查讀同一份，[#4535](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4535)），每個租戶的模式取自 exporter 自己的合併（平台檔 `tenants:` 條目是預設、租戶檔覆寫，`~` 刪除平台的值）與詞表（`enable`／`enabled`／`on`／`true`、`disable`／`disabled`／`off`／`false`，去掉前後空白、不分大小寫；布林；null 是預設 enable），產生器不另有詞表；子目錄 `_defaults.yaml` 與 profile 的 `_severity_dedup` exporter 不套用，模式也不受影響。exporter 讀不懂的值（`"no"`、`"yes"`、`""`、數字；不論寫在租戶檔還是平台檔 `tenants:` 條目）過去一律當成 enable，現在拒收；寫成排程（`{default: …, overrides: […]}` 或帶 `expires:`）也拒收——reserved key 沒有排程，exporter 只讀 `default`。每次執行都比對產生器與 exporter 載入的租戶集合（產生器自己拒收的無效 id、以及它不載入的非 mapping 條目不算）；不一致時回 2，訊息指出哪一邊多了哪些租戶，有檔被 exporter 丟掉時一併指名；`da-guard` 找不到、比本工具舊（寫不出 `severity_dedup` 欄位）或執行失敗也回 2。⚠️ v2.9.0 映像仍以產生器自己的詞表判讀，不比對租戶集合 <!-- image-caveat: v2.9.0 -->。未加引號的 `enabled: yes`、`send_resolved: off`、`_severity_dedup: no` 也拒收：產生器經 `da-guard parse-tree` 以 yaml.v3 讀，它們是字串。`group_by` 只收 list 或 null（[#3284](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3284)）：寫成字串（`group_by: alertname`）、數字、布林或 mapping 一律拒收，不會被當成只有一個 label 的 list——過去產生器把它當成沒寫，route 上沒有 `group_by`、改繼承上層的分組，`--strict` 也是結束碼 0。產生器讀 `group_by` 的每一處都判：租戶 `_routing`（租戶檔與根目錄平台檔 `tenants:` 區塊）的主 route 與 `overrides`／`routes` 條目、每一層 `_routing_defaults` 的主 route 與 `overrides` 條目、routing profile（含 `overrides`／`routes` 條目，沒有租戶引用的也判）、`_routing_enforced`。null 照舊是沒寫（繼承上層），`[]` 照舊不輸出 `group_by`；list 的元素另見 `--strict` 一列（#2503）。修法：寫成 `group_by: [alertname]`。finding kind 依欄位為 `routing_enforced_enabled_invalid`、`domain_policy_unusable`、`invalid_receiver_field`、`severity_dedup_invalid`、`routing_group_by_invalid`（`group_by`）。domain policy 寫不成可執行的約束時，也照這條規則整棵樹拒收（[#3116](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3116)）：凡是報 `domain_policy_unusable` 的情況都是，判定集中在同一處——policy 本身或 `constraints` 不是 mapping；`tenants` 不是 list 或有項目不是 tenant id；`forbidden_receiver_types`／`allowed_receiver_types`／`enforce_group_by` 不是 list，或 `enforce_group_by` 有項目不是非空字串（規則與 `group_by` 的項目相同，過去 mapping 項目讓產生器以 rc 2 中止）；receiver 類型清單有一項不是產生器做得出來的類型（`email`、`pagerduty`、`rocketchat`、`slack`、`teams`、`webhook`；拼錯的 `webhok`、`opsgenie`、未加引號的 `yes`、`1`、`~`、mapping 都算）；`max_repeat_interval`／`min_group_wait` 讀不出（`banana`、`-1h`）；`require_critical_escalation` 不是布林；整份 `_domain_policy.yaml` 不能用（語法錯、不是 UTF-8、頂層或 `domain_policies:` 不是 mapping）；`domain_policies:` 寫在 `_domain_policy.yaml`／`.yml` 以外的檔（`_defaults.yaml`、租戶檔、其他 `_` 開頭檔，任何深度；[#3126](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3126)）——那個 block 不論內容都不會被讀，訊息點名該檔並指出要搬到同目錄的 `_domain_policy.yaml`（子目錄的只作用於該子樹），過去只有 `--strict` 擋、非 strict 只印一行 WARN。訊息逐項說明原因與修法。過去除了 `require_critical_escalation` 以外都只在 `--strict` 擋，非 strict 時那個約束、那個 policy 或整份檔的 policy 靜默不生效，結束碼 0；拼錯的 allowed 類型則讓每個 receiver 都違規、訊息卻不指出是清單本身寫錯。null 照 schema 都是不生效、照收：null 的 policy、`constraints` 與各 constraint 值是「沒有約束」，`tenants: null` 是不套用任何租戶，`domain_policies:` 沒有值是沒有任何 policy（後兩者過去被判為不可用）。修法：布林寫成未加引號的 `true`／`false`，`_severity_dedup` 寫 `enable` 或 `disable`，domain policy 照訊息逐項修正。⚠️ v2.9.0 映像照舊接受這些寫法 <!-- image-caveat: v2.9.0 -->
+- 只改 `alertmanager.yml` 與 `alertmanager.base.yml` 兩個 key，其他內容保留。
+- 第一次執行時，把現有的 `alertmanager.yml` 當成來源。它若已經是產物，會拒絕執行：先把你自己的設定放進 `alertmanager.base.yml`。
+- 這兩個 key 由 Argo CD、Flux、Helm 等工具管理時會拒絕執行，請改它們讀的來源。
+- conf.d 裡沒有任何租戶時什麼都不套用，避免 `--config-dir` 給錯而清掉路由。
+- 重新載入失敗時以 `2` 結束，但 ConfigMap **已經改了**。
 
-**路由區塊不收檔案型欄位（[#3257](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3257)）**：租戶 `_routing`、routing profile、`_routing_defaults`（含被略過的 `routes`）、`_routing_enforced`，以及寫在不被讀的位置的路由（`defaults:` 底下、threshold profile 的 `_routing`），整個區塊任何一層（含 receiver、`http_config` 底下各層與 header 名稱；只有 `match` 的 label 名稱不判）只要有以 `_file`、`_ref` 結尾的鍵，或名為 `files` 的鍵（`bearer_token_file`、`basic_auth.password_file`、`tls_config.key_file`、`oauth2.client_secret_ref`、`http_headers` 的 `files` 等），**所有模式**都回 1、什麼都不寫出也不套用，與上一段同一個拒收（`ERROR (field type): … sets '<路徑>': a key ending in _file or _ref, or a 'files' list, …`）：這些欄位會讓 Alertmanager 讀取它自己容器內的檔案或找它沒有的 secret manager。判斷是規則（鍵名結尾），不是欄位清單，schema 以 `definitions.fileReferenceKey` 寫同一條。憑證請直接寫值；平台自己的憑證寫在 `--base-config` 裡平台自己的 receiver，不受這條限制。另外，`--base-config` 的 `global` 若設了 receiver 會繼承的憑證——任何 `smtp_auth_*`（email receiver 沒寫 auth 時繼承，送往租戶指定的 smarthost），或 `global.http_config` 的 `basic_auth`／`authorization`／`bearer_token`／`bearer_token_file`／`oauth2`，以及 `http_headers` 裡帶非空 `secrets`／`files` 的 header（沒寫 `http_config` 的 receiver 繼承，送往租戶的 URL）——`--output-configmap` 在讀 conf.d 之前就回 1、不寫檔，`--apply` 對叢集上的設定同樣回 1、不套用。遷移：把憑證移到 base config 裡平台自己的 receiver（例如平台的 email receiver 自帶 `auth_password`），`global` 不再放可被繼承的憑證。TLS client 憑證與私鑰（`tls_config`、`smtp_tls_config`）不在此列：私鑰只在 mTLS 握手時證明憑證身分，不會送出。⚠️ v2.9.0 映像兩者都不檢查，照樣產出 <!-- image-caveat: v2.9.0 -->
+**什麼問題會擋下來**
 
-**不屬於任何出貨規則包的 override 群組（[#3692](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3692)）**：`overrides[i].metric_group` 的值不是任何出貨規則包告警的 `metric_group` 時，印 `WARN: <租戶>: override[i] metric_group str '<值>' is the group of no shipped rule pack alert …`（finding kind `unknown_override_metric_group`），route 照常產出，`--validate`、`--strict` 與 `validate-config` 都不因此回 1：值可能來自你自己的規則（`migrate_rule` 的產出、自帶的規則包）。`slo_` 開頭的值是 custom alert 的 SLO 告警，不報。出貨群組有改名時（例如 `liveness` 改為 `mariadb_liveness`／`mongodb_liveness`），留在 override 裡的舊值就是這一行。
+| 問題 | 哪些模式會擋 |
+|------|--------------|
+| 有檔讀不了、租戶 ID 不合法或重複、欄位型別錯誤（例如 `send_resolved: "yes"`）、路由裡寫了 `*_file` 欄位、網域政策寫錯 | 全部。什麼都不產出 |
+| Alertmanager 自己的設定載入器拒收 | 全部 |
+| 路由裡有工具不讀的鍵或拼錯的鍵、時長寫法錯誤、收件者寫錯、設定裡有明文憑證 | 只有 `--validate` |
+| 違反網域政策、你的設定沒接上心跳收件者、會叫醒人的自訂告警沒有路由可送 | 加了 `--strict` 才擋 |
 
-**產生器不讀的鍵（[#2960](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2960)）**：租戶 `_routing`、routing profile、`_routing_defaults`（根目錄與子目錄載體）、`_routing_enforced`，以及其下的 receiver、`overrides` 條目、`routes` 條目的 receiver，只讀固定的鍵（`receiver`、`group_by`、`group_wait`／`group_interval`／`repeat_interval`、`overrides`、`routes`；override 另讀 `alertname`／`metric_group`；`_routing_enforced` 讀 `enabled`、`match`，不讀 `overrides`／`routes`；receiver 讀其型別的欄位）。寫了其他鍵——`continue`、`mute_time_intervals`、`active_time_intervals`、`matchers` 這類 Alertmanager 欄位，或拼錯的 `recevier`、`enabeld`——產出的設定與沒寫時相同，所以逐鍵印 `WARN: <位置>: '<鍵>' is not read by the route generator (…)`，附上是哪類欄位或「你是不是要寫」的建議；`--validate` 與 `validate-config` 對這行回 1，`--output-configmap`、`--output-alertmanager`（含 `--dry-run`）、`--apply` 照常產出、結束碼不變。鍵一律照原文讀（`1:`、`on:` 也算），null 鍵不算；`http_config` 底下不看，它原樣交給 Alertmanager。鍵的清單以產生器實際讀的為準，JSON schema 釘在同一份上；finding kind 為 `routing_key_ignored`。da-guard 不判這些鍵，樹上有路由內容時只列為未判定證據（exit 4）；經 tenant-api 的寫入由產生器判，回 422 `GENERATOR_FINDINGS`；直接寫產生器不讀的 `_routing*` 鍵時，由鍵的判決擋下（400）。`routes` 條目自己的鍵照舊由該條目的檢查處理（整條略過）。`_routing` 開頭的鍵也照確切名稱判定（[#2983](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2983)）：租戶設定只讀 `_routing`、`_routing_profile` 與 `_routing_migrated`，`_` 檔的最上層只讀 `_routing_defaults` 與 `_routing_enforced`；其他 `_routing*` 鍵——拼錯的 `_routing_profle`、`_routing_defualts`，寫錯地方的 `_routing_defaults`（寫在租戶裡），或已不讀的扁平鍵 `_routing_receiver_type`——印 `WARN: <租戶或 top level in <檔案>>: '<鍵>' is not a key the route generator reads (…)`，判定與上面相同。不以 `_routing` 開頭的拼法（`_routng`）由共用判決報（`key verdict:` 那行，原因 `unregistered`），等級 error，會擋：`--validate` 結束碼 1。⚠️ v2.9.0 映像不報這些鍵，`--validate` 回 0 <!-- image-caveat: v2.9.0 -->
+⛔ 第三列在其他模式只印 `WARN` 或 `ERROR`，仍會產出：收件者寫錯的租戶會被略過、明文憑證會原樣寫進產物。所以產出之前一定要先跑 `--validate --strict`。
 
-**`_routing_enforced.match` 只收 list（[#2989](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2989)）**：`match` 是 Alertmanager matcher 字串的 list（`['severity="critical"']`）。寫成 `routes[i].match` 的 mapping 寫法（`{severity: critical}`）、單一字串、數字或布林，或 list 裡有不是非空字串的元素（照 yaml.v3 的讀法：`[1]`、`[~]`、`[true]`、`['']`、`[{severity: critical}]`）時，該 `_routing_enforced` 區塊不啟用：不產出 enforced route（`{{tenant}}` 寫法也一樣，一條都不展開），印 `WARN: _routing_enforced in <檔案>: 'match' must be a list of Alertmanager matcher strings … skipping`，`--validate` 與 `validate-config` 回 1；`--output-configmap`、`--output-alertmanager`（含 `--dry-run`）、`--apply` 照常產出、結束碼不變，而此時這個區塊不產出 NOC 路由（不是收全部），部署前務必跑 `--validate`。停用的區塊（`enabled: false`）不判。名稱順序上較早的根目錄 `_` 檔若已啟用 `_routing_enforced`，該區塊照常生效。省略 `match` 或寫 null 照舊是不加 matcher。先前這種寫法被靜默丟棄，NOC route 因此收全部告警。⚠️ v2.9.0 映像仍靜默丟棄、`--validate` 回 0 <!-- image-caveat: v2.9.0 -->
+**常見的 `WARN`**
 
-**時長寫法（[#2490](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2490)）**：`group_wait`／`group_interval`／`repeat_interval`（租戶 `_routing`、overrides、`routes` 條目、`_routing_defaults`、`_routing_enforced`、routing profile）照 Alertmanager 的讀法判定——整數加單位、由大到小、每個單位最多一次（`y`、`w`、`d`、`h`、`m`、`s`、`ms`），或單獨一個 `0`；規則只寫在 `tenant-config.schema.json` 的 `definitions.duration`。`1h30m`、`90m`、`1d` 照用（再套上下界護欄）；小數（`1.5h`）、單位倒序（`30m1h`）或重複（`1h1h`）、`ns`／`us`、正負號、前後空白、超過約 292 年的值，Alertmanager 會拒收整份設定，所以產生器把它換成平台預設值並印 `WARN: … invalid <參數> '<值>' …`，`--validate` 與 `validate-config` 對這行回 1；輸出模式與 `--dry-run` 照常產出（換成預設值的那份）、結束碼不變。⚠️ v2.9.0 映像把 `1h30m` 換成平台預設、把 `1.5h` 原樣交給 Alertmanager，`--validate` 都回 0 <!-- image-caveat: v2.9.0 -->
+| 內容 | 意思與處理 |
+|------|------------|
+| `the root route's receiver … has no integration` | 沒有路由接走的告警不會通知任何人。替最上層的收件者接上通知方式 |
+| `'watchdog-heartbeat' receiver has no integration` | 監控整個掛掉時沒有人會知道，見[設定外部心跳](integration/alerting-plane-self-liveness.md#1-設定外部心跳) |
+| `page-mode custom alert(s) … get no delivery route` | 這個租戶有自訂告警，但沒有 `_routing`，告警送不出去 |
+| `… is ignored`、`is not read …` | 寫了但沒有作用，多半是寫錯位置或拼錯 |
+| `alert_source` 的 matcher | 你的設定還用舊寫法 `alert_source=""`，已經比對不到租戶告警。改法見[接收平台的其他告警](integration/alerting-plane-self-liveness.md#3-接收平台的其他告警) |
 
-**憑證不收明文（BREAKING，[#1560](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1560) ⑤-b）**：每個檔裡**寫的原始值**（不是合併後的）只要是寫出來的憑證——只收參照的欄位（slack `api_url`、pagerduty `service_key`、email `auth_password`、webhook `http_config` 的認證欄位等）寫了值、webhook `url` 或代理 `proxy_url` 帶 userinfo、出現 `proxy_connect_header`——每一處印一行 `ERROR (credential): <檔>: <位置> …`（kind `credential_plaintext`，只寫類別 `needs_reference`／`userinfo`／`proxy_credential`，不印值）。判定讀不了的 receiver（`type` 不是已知型別、receiver 不是 mapping、`overrides`／`routes` 不是 list 或其中一項不是 mapping、routing 區塊裡任何 receiver 形狀的值不在走訪器讀的位置上，reason `not_walked`）也是一行（kind `credential_unjudged`）；租戶自己 `_routing` 裡的這類形狀錯誤，render 也會另報（`unknown_receiver_type` 等），同一處可能兩行。檔案頂層的 `_routing`（沒有 plane 讀）也判。沒有租戶綁定的 profile、被蓋掉的 `_routing_defaults`、沒有 plane 讀的位置一樣判。`--validate` 時結束碼 `1`；只 render 的模式照常輸出、不改結束碼。判定表與替代寫法（代理認證改由 Alertmanager 的 `HTTPS_PROXY`，租戶寫 `proxy_from_environment: true`）見 [通知路由與收件者](integration/notification-routing.md#憑證放在-secret)；遷移用 [`migrate-credentials`](#migrate-credentials)。
-
-**結構化 finding（`--findings-json`，[#2766](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2766)）**：頂層是 `schema`（`da-tools.findings/v1`）、`generator_version`（da-tools 版本，讀不到為 null）、`config_dir`、`exit_code`（這次執行實際的結束碼）、`validate`／`strict`（這次是否帶了該旗標；有些 `blocks: strict` 的 finding 只在 `--strict` 時才會產生（例如 `domain_policies:` 寫在產生器不讀 policy 的檔裡，[#3126](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3126)），所以不帶時沒列出不代表沒有；違反 domain policy 這類則不帶也會以 WARN 列出）與 `findings`。每筆 finding 有 `kind`（穩定的 snake_case 代號；與 [§guard](#guard) 表裡同義的 kind 同名——該表的路由類 kind 只保留定義，da-guard 已不產出；`_routing_profile` 指向沒有定義的 profile 目前仍是 `unclassified`，不是表裡的 `unknown_routing_profile`；`unclassified` 表示還沒分類，只有文字可依賴）、`severity`（SARIF 等級：`error`／`warning`／`note`）、`blocks`（何時讓產生器失敗：`always` 所有模式、`strict` 加 `--strict` 時、`validate` 加 `--validate` 時、`never`）、`tenant`／`policy`／`file`（相對於 `--config-dir`）／`field`（不知道時為 null）與 `message`（印出的那一行，只去掉開頭縮排）。`tenant` 為 null 的擋下類 finding 視同影響整份設定，不是「與任何租戶無關」。只收 warning stream 與拒收訊息裡這次印出的行（讀檔階段直接印出的少數 WARN 不在內）：被拒收的執行只有拒收訊息，`--validate` 重印的錯誤不重複列。唯一的例外是 `run_failed`：結束碼不是 0、卻沒有一筆在這次模式下會擋的 finding 時（例如 Alertmanager 拒收、組裝被拒、呼叫端錯誤），文件會自己補這一筆（`error`、`always`），原因要看 stderr；只讀 finding 的程式因此不會把失敗的執行當成通過。⚠️ v2.9.0 映像沒有這個輸出 <!-- image-caveat: v2.9.0 -->
-
-**Alertmanager 模式** (`--output-alertmanager`)：
-合併後的完整 `alertmanager.yml`（global、route、receivers、inhibit_rules），可直接交給你的 Alertmanager 載入。
-
-**ConfigMap 模式** (`--output-configmap`)：
-同一份合併結果包成完整 Kubernetes ConfigMap YAML，以 `kubectl apply --server-side` 套用（client-side 的 `kubectl apply -f` 會把整個物件存進 `last-applied-configuration` annotation，ConfigMap 一大就撞到 Kubernetes 對 annotation 的上限；超過時產生器會印 WARN。Argo CD 請開 `ServerSideApply=true` sync option）。值的總和超過 Kubernetes 對 ConfigMap 的上限時結束碼 1、不寫檔（[#3900](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3900)）。
-
-**Alertmanager 驗證（#2219、#2260、#3689、#3793）**：`--output-configmap`、`--output-alertmanager`、`--apply` 與 `--validate` 走**同一道**閘門：交給 Alertmanager 自己的設定載入器（`da-read alertmanager`，即 Alertmanager 的 `config.Load`，版本釘在部署清單的 Alertmanager 同一版）。它拒收就是結束碼 1、不寫檔、不 apply；讀不到結論（找不到 `da-read`，或它跑不起來）是結束碼 2；收下時 stderr 印一行 `Alertmanager's config loader (da-read) accepted …`。PATH 上有沒有 `amtool` 不影響結論：本工具不呼叫 `amtool check-config`。設定裡 `templates:` 的 glob 對到的模板檔是 Alertmanager 容器在它自己的檔案系統上讀的，本工具不解析。⚠️ 載入器拒收時預設只印一句固定的話（`refused by Alertmanager's config loader (its reason is not printed: …)`）並點名 `--show-loader-reason`，不印載入器的理由：那段理由是 Alertmanager 的原文，會引出你寫的值（例如 `http_config.proxy_url`、`group_by` 的 label 名稱），而那個欄位可能是放錯位置的憑證；要看理由，在本機加 `--show-loader-reason` 重跑（[#3703](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3703)）。⚠️ **Breaking**：先前預設照印載入器的理由（只拿掉 yaml.v2 型別錯誤引出的值）。`--validate` 在其餘檢查都通過、印出 `OK` 之前，把產生的設定組進**內建預設 base**（不是你的 `--base-config`——`--validate` 從不讀它）再過這道閘門，所以 `--validate` 與 `--output-*` 對同一份設定的結論相同（例如 `http_config.follow_redirects` 寫成字串、`oauth2` 沒有 `client_id`，兩者都是結束碼 1）。`--validate` 通過不代表你自己的 base 組出來也會通過，那要跑 `--output-alertmanager --base-config`（或 `--output-configmap --base-config`）。⚠️ v2.9.0 映像沒有 `da-read`，其 `--validate` 不經這道閘門 <!-- image-caveat: v2.9.0 -->
-
-**root receiver 沒有 integration 時印 WARN（#2660）**：`--output-configmap`、`--output-alertmanager` 與 `--apply` 要寫出／套用的那份 `alertmanager.yml`，若 root route 的 receiver 沒有任何非空的 `*_configs`（名字找不到 receiver 也算），stderr 印一行 `WARN: the root route's receiver '<name>' has no integration …`——沒被子 route 接走的告警（含平台自監控告警）會落到那裡、不通知任何人；接法見 [平台自己的告警](integration/alerting-plane-self-liveness.md#3-接收平台的其他告警)。判的是 `--base-config` 的 root receiver（未給時是內建 base 的空 `default`，所以預設一定會印）、`--apply` 時是叢集上的。只是提醒：不是錯誤、`--strict` 不升級、結束碼不變；`--validate` 不印。⚠️ v2.9.0 映像不印這行 <!-- image-caveat: v2.9.0 -->
-
-**page-mode custom alert 送不出去時報出（#1211）**：custom alert 的 `mode` 預設 `page`，但只有在 `component="custom"` 隔離 route 下有子路由的租戶（有有效 `_routing`）才會收到投遞；其餘租戶的 custom alert 落到 `custom-alerts-firehose`。產生器以 da-guard served-values 讀出每個租戶 exporter **實際 serve** 的 page-mode custom alert（被拒收、重複、停用的不算，`mode: silent` 不算），對「有這種告警、卻沒有子路由」的租戶每個報一行 `… page-mode custom alert(s) (…) get no delivery route under the component="custom" route …`，在 `--findings-json` 裡是 `custom_alert_undelivered`（帶 `tenant`）。`--output-configmap`／`--output-alertmanager`／`--apply` 會再看要寫出／套用的那份設定裡 firehose 有沒有 integration（判法同上一段：非空的 `*_configs`；`--base-config` 的那個，未給時是內建 base 只有名字的那個、`--apply` 時是叢集上的）：有 ⇒ 不報；沒有 ⇒ WARN，`--strict` 下升為 ERROR、結束碼 1、不寫檔／不 apply（`blocks: strict`）。租戶自己寫 `_routing: disable` 是刻意退出：照報 WARN，`--strict` 不升級（`blocks: never`）。`--validate` 不組設定、看不到 firehose：照報 WARN 並註明沒檢查到，`--strict` 不升級。修法是替租戶加 `_routing`，或在該告警設 `mode: silent`；要讓 firehose 本身送出，見 [custom-rule-governance §2.1](custom-rule-governance.md)。custom alert 清單讀自 `served-values --config-facts`（不 resolve、不 Gather，所以 `/metrics` 在執行那一刻收集不了也照樣判，結論不隨執行時刻改變，[#3918](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3918)）；讀不到（da-guard 失敗）時只印一行 NOTICE（`custom_alert_delivery_unchecked`），結束碼不變。⚠️ v2.9.0 映像不報這項 <!-- image-caveat: v2.9.0 -->
-
-**Watchdog 心跳送不出去時報出（`watchdog_undelivered`，#1211）**：`--output-configmap`、`--output-alertmanager` 與 `--apply` 檢查要寫出／套用的那份設定裡 `watchdog-heartbeat` receiver 有沒有 integration（非空的 `*_configs`）。沒有 ⇒ 永遠在響的 Watchdog 心跳到不了外部 dead-man's switch，告警管線整個掛掉也沒人知道，報一行 `… 'watchdog-heartbeat' receiver has no integration …`，在 `--findings-json` 裡是 `watchdog_undelivered`。組在你自己的 base 上（`--base-config`，或 `--apply` 時叢集上的設定）時是 WARN，`--strict` 下升為 ERROR、結束碼 1、不寫檔／不 apply（`blocks: strict`）；組在內建 base 上（沒給 `--base-config`）時那個 receiver 本來就沒接，一律 WARN、`--strict` 不升級（`blocks: never`）。`--validate` 不報這項。修法：在你的 base 裡給 `watchdog-heartbeat` 接上 dead-man's switch（合併會保留 base 的定義），見 [平台自己的告警](integration/alerting-plane-self-liveness.md)。⚠️ v2.9.0 映像不報這項 <!-- image-caveat: v2.9.0 -->
-
-**`alert_source` 的 matcher 還照 #1273 以前寫時報出（`alert_source_matcher_stale`，[#4927](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4927)）**：`--output-configmap`、`--output-alertmanager` 與 `--apply` 檢查要寫出／套用的那份設定裡每條 route（含巢狀的 `routes`；`matchers` 與舊式 `match`／`match_re`）與每條 inhibit rule 的 source／target 側。自 [#1273](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1273) 起每條出貨的租戶告警帶 `alert_source="tenant"`，以前不帶；所以 `alert_source=""` 這類匹配空值、不匹配 `tenant` 的 matcher 從此一則租戶告警都匹配不到（route 收不到、inhibit 什麼都不抑制），`alert_source!=""`、`=~".+"` 這類匹配 `platform` 與 `tenant`、不匹配空值的 matcher 則連租戶告警一起收（route 帶 `continue: true` 時雙送，不帶時搶在後面的 route 之前收走；inhibit 連租戶告警一起抑制、或被它們觸發）。每個這樣的 matcher 報一行 WARN，Field 是它在寫出設定裡的位置（例如 `route.routes[0].matchers[0]`、`inhibit_rules[2].target_matchers[1]`；route 另註明 receiver），在 `--findings-json` 裡是 `alert_source_matcher_stale`。設定照寫的輸出，任何模式都不擋，`--strict` 也是（`blocks: never`）。產生器自己只在 enforced NOC 路由寫 `alert_source` 的 matcher（來自 `_routing_enforced.match`，由 `routing_enforced_match_alert_source` 判），這裡不重判，所以報出的都是你 base（`--base-config`，或 `--apply` 時叢集上的來源）自己的。`--validate` 不報這項。修法同上：只收租戶告警寫 `alert_source="tenant"`，平台以外全部寫 `alert_source!="platform"`，見 [平台自己的告警](integration/alerting-plane-self-liveness.md#3-接收平台的其他告警)。⚠️ v2.9.0 映像不報這項 <!-- image-caveat: v2.9.0 -->
-
-**平台告警探針集降級時（#1533）**：「租戶觸發的 inhibit 規則不得靜音平台自監控告警」這項檢查，探測的是 `configmap-rules-platform.yaml` 裡的每一條平台告警（映像裡與工具同目錄、checkout 裡在 `k8s/03-monitoring/`）。這個檔找不到、讀不了、或讀不出任何平台告警時，探針集退回內建的 6 筆，stderr 印一行 `WARN: platform alert identity probe set degraded …`；檔只讀到一部分時（有格式壞掉而被跳過的 group／rule，或內建 6 筆裡有名字讀不到），探針集是「讀到的部分，再加回內建 6 筆裡讀不到的那幾筆」，stderr 印 `WARN: platform alert identity probe set is INCOMPLETE …`，同樣算降級（此時 `--validate` 那一行是 `Probe set: DEGRADED, shipped platform alert identities only partly read …`）。此時若你提供的 inhibit 規則——`--output-configmap`／`--output-alertmanager` 的 `--base-config`，或 `--apply` 時叢集上現有的設定——含有租戶觸發的規則（source matchers 要求 `tenant` 存在），結束碼 2、不寫檔、不 apply：這是不變式驗證不了，不是對你設定的判定。訊息點名原因與出問題的 `inhibit_rules[<i>]`。沒有這種規則時照舊只印 WARN、繼續執行；產生出來的規則、以及 target 同樣要求 `metric_group` 的規則（例如 base 裡的副本）不算（平台告警不帶 `metric_group`），target 已排除平台告警的規則也不算（例如違規訊息建議的 `alert_source!="platform"`）。`--validate` 結束碼不變，stdout 多一行 `Probe set: DEGRADED to the 6-entry built-in fallback …`。與 `--strict` 無關。⚠️ v2.9.0 映像只印 WARN、回 0 並照常寫出／套用 <!-- image-caveat: v2.9.0 -->
-
-**從 da-guard 搬來的路由檢查（[#2904](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2904)）**：[ADR-203](adr/203-conf-d-is-parsed-once.md) 讓 da-guard 不再判路由與 policy，之前只有 da-guard 有的幾項改由本工具報，finding kind 沿用 da-guard 當時的名稱（定義見 [§guard](#guard) 表）：`routing_in_unread_location`——`_routing` 或 `_routing_*` 寫在本工具不讀的位置（任一層選用的 `_defaults.yaml` 的 `defaults:` 區塊內、根目錄 `_` 檔 `profiles:` 的某個 threshold profile 內——profile 裡報的是 `_severity_dedup` 與任何以 `_routing` 開頭的鍵（[#2914](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2914)）；`_` 檔頂層讀不到的 `_routing*` 鍵是 `routing_key_ignored`，見上方「產生器不讀的鍵」），印 `WARN: <檔案>: <鍵路徑> is not rendered … skipping`，`--validate` 回 1——只有 `--validate` 擋：不加 `--validate`、只加 `--strict`（產出模式，例如 `--output-configmap --strict`）時印 WARN、照常寫出。`defaults:` 只要是 mapping 就算包裝，不論鍵是不是字串（`defaults: {1: 5}` 也算），與 exporter 的讀法相同；`routing_profiles_unusable`——`_routing_profiles.yaml` 的 `routing_profiles:` 不是 mapping，印 WARN、不擋；`duplicate_override_matcher`——`overrides[i]` 的 matcher 與前面某一條相同，前面那條先接走告警、這條永遠不生效；`redundant_override_receiver`——`overrides[i].receiver` 與主 receiver 完全相同。後兩項判解析後的 routing，印 WARN、任何模式都不擋。receiver 的 `conflicting_receiver_field`（`exactly one of` 兩個都給）的 `field` 改成點名多出來的那個欄位（例如 `receiver.routing_key`）。`http_config.proxy_url` 能不能解析成 URL 交給 Alertmanager 的設定載入器（`da-read`）判：解析不了是結束碼 1。⚠️ 對本工具而言 `routing_in_unread_location` 是**變嚴格**：同一棵樹過去 `--validate` 回 0。⚠️ v2.9.0 映像沒有這幾項 <!-- image-caveat: v2.9.0 -->
-
-**Receiver 名稱不可重複（#2279）**：租戶 id 可以含 `-`，所以租戶 `<t>` 的 `routes[0]` receiver（`tenant-<t>-route-0`）可能和另一個叫 `<t>-route-0` 的租戶的主 receiver 同名（`-override-<n>` 同理）。兩個來源產生同名 receiver 時，所有模式都回 1、不寫檔、不 apply，不分 `--strict`，訊息點名雙方來源。⚠️ v2.9.0 映像回 0 <!-- image-caveat: v2.9.0 -->
-
-base 裡的 receiver 名稱落在 `tenant-*`、`platform-enforced*` 時同樣拒收、結束碼 1，三個輸出模式相同（`--apply` 判的是它的來源）。理由有兩條：你自己的 `tenant-*` receiver 會遮蔽同名的產生 receiver；而且這兩個命名空間只有產生器會寫，出現在 base 裡多半是把本工具的輸出當成了 base，照合併下去租戶路由會再合併一次。修法是給來源（自己的設定，放在輸出旁邊、不要拿輸出覆蓋它），或把你自己的 receiver 改名。平台固定的 `custom-alerts-firehose` / `watchdog-heartbeat` / `synthetic-receiver` / `sentinel-sinkhole` 可以寫在 base，保留 base 的定義（見上方「合併」）。
+**給程式讀的結果**：`--findings-json` 把這次印出的問題寫成 JSON，每一種結束都會寫。每筆有 `kind`（固定代號）、`severity`、`blocks`（`always`、`strict`、`validate`、`never`，表示何時會擋）、`tenant`、`file`、`field` 與 `message`。
 
 **範例**
 
 ```bash
-da-tools generate-routes --config-dir ./conf.d --validate --strict
-da-tools generate-routes --config-dir ./conf.d --output-alertmanager --base-config my-alertmanager.yml --dry-run
-da-tools generate-routes --config-dir ./conf.d --output-alertmanager --base-config my-alertmanager.yml -o alertmanager.yml
-da-tools generate-routes --config-dir ./conf.d --output-configmap --base-config my-alertmanager.yml -o alertmanager-configmap.yaml
-da-tools generate-routes --config-dir ./conf.d --apply --yes
+# CI：檢查整棵 conf.d
+da-tools generate-routes --config-dir conf.d --validate --strict
+
+# 先預覽，再產出
+da-tools generate-routes --config-dir conf.d --output-alertmanager --base-config alertmanager.base.yml --dry-run
+da-tools generate-routes --config-dir conf.d --output-alertmanager --base-config alertmanager.base.yml -o alertmanager.yml
 ```
 
-上面第三行可以重複執行：conf.d 改了就拿同一份 `my-alertmanager.yml`（來源）再跑一次。輸出的 `alertmanager.yml` 是產物，不要拿它當 `--base-config`——含 `tenant-*` receiver 會被拒收（結束碼 1）。
+ConfigMap 要用 `kubectl apply --server-side` 套用；設定很大時，一般的 `kubectl apply` 會超過 annotation 的大小上限。
 
 **結束碼**
 
 | 代碼 | 說明 |
 |------|------|
 | `0` | 成功 |
-| `1` | 配置驗證失敗；**或 conf.d 裡有解析不了／讀不了的租戶檔**（壞 YAML、非 UTF-8、頂層不是 mapping、目錄型 `x.yaml`）——所有模式一律拒絕，不分 `--strict`，stdout 點名檔案（#1460）。⚠️ 這是 generator 自己讀不了的檔；exporter 的載入整份丟掉、而產生器仍從中載入了租戶的檔（例如同一檔裡一個租戶的 body 是 list，另一個租戶正常）會讓兩邊的租戶集合不一致，改以結束碼 `2` 結束並點名該檔（#3621，見下方 `2`）；**或 Alertmanager 的設定載入器（`da-read`）拒收 `--output-configmap` / `--output-alertmanager` / `--apply` 要寫出／套用的設定**——不寫檔、不 apply（#2219）；**或拒收 `--validate` 以內建 base 組出的設定**（#2260）；**或兩個來源產生同名 receiver**（所有模式，不分 `--strict`；#2279）；**或 base 定義了 `tenant-*`／`platform-enforced*` receiver**（看起來是本工具的輸出，不是來源；三個輸出模式，`--apply` 判它的來源；#2279、#1211）——不寫檔、不 apply；**或 `--strict` 下輸出模式報出會擋的 finding**（例如 `custom_alert_undelivered`、你自己 base 的 `watchdog_undelivered`）——不寫檔、不 apply（#1211）；**或組裝時違反平台不變式**（例如 base 的 inhibit 規則會讓租戶靜音平台告警）——`--output-configmap`／`--output-alertmanager`／`--validate` 印 `FAIL:`（#2260），`--apply` 時叢集上現有的設定違反不變式也印 `FAIL:`、不 apply（#2506）；**或同一個租戶 id 由兩個租戶檔宣告**（所有模式，見上方「階層式 conf.d」）；**或 conf.d 宣告了不合法的租戶 id**（所有模式，不分 `--strict`，見上方「租戶 id」；ADR-202）；**或 `--validate` 遇到 Alertmanager 不接受的時長**（見上方「時長寫法」；#2490）；**或產生器不讀的路由鍵**（見上方「產生器不讀的鍵」；#2960、#2983） |
-| `2` | 呼叫端錯誤：**工具因為「怎麼被呼叫的」或「環境」而做不了事**，不是你的設定有違規。今天到得了這一格的有（非窮舉）：**`da-guard served-values --config-facts` 答不了**（找不到、比本工具舊、壞掉），**或產生器與 exporter 載入的租戶不一致**——例外是 exporter 的載入整份丟掉一個產生器讀得了的檔時也落在這裡，訊息點名該檔（#3621）；**沒有給模式旗標**（`--validate`、`--output-configmap`、`--output-alertmanager`、`--apply` 恰好一個；只帶 `-o` 或 `--dry-run` 也算，#1211）、`--policy` / `--base-config` 供了但不可用（不是檔案、讀不到、不是合法 YAML、頂層不是 mapping；`--base-config` 是 Alertmanager 載入函式拒收）、沒有 `da-read`／`da-crdecode`（輸出模式、`--validate`、`--apply` 以它們讀回組出的 ConfigMap 與設定）、`--base-config` 用在 `--output-configmap`／`--output-alertmanager` 以外的模式、**`-o` / `--dry-run` / `--namespace` / `--configmap` / `--yes` 用在不讀它們的模式**（`--output-alertmanager` 不讀 `--namespace` / `--configmap`）（訊息會點名旗標與模式並給一個 argparse 接受的改法；#1650）、`-o` 的輸出路徑寫不進去、`-o` 與 `--base-config` 指向同一個檔（#1211）、`--apply` 在讀不到 stdin 的環境下沒帶 `--yes`、以及 kubectl／叢集操作失敗（#1556、#1616、#1617）；`da-read` 無法執行或自身出錯（沒有給出拒收判定）、`--apply` 之後 Alertmanager `/-/reload` 失敗（v2.10.0 前只印 WARN、結束碼 0；#2219）；conf.d 樹的形狀被路由面拒收（上方「階層式 conf.d」列回 2 的三種情況，訊息開頭 `ERROR: N routing-tree error(s)`；#2326）；平台告警探針集降級，而你提供的 inhibit 規則（base config 或叢集設定）裡有租戶觸發的規則驗證不了——不寫檔、不 apply（見上方「平台告警探針集降級時」；#1533）。⚠️ **上列是 v2.10.0 的契約**；本頁上方釘的 `v2.9.0` 映像對其中多數回 0 或 1 <!-- image-caveat: v2.9.0 --> |
+| `1` | 設定有問題，見上面的表。沒有寫檔，也沒有套用 |
+| `2` | 沒辦法執行：沒給模式、選項用在不讀它的模式、`--policy` 或 `--base-config` 不能用、找不到 da-guard 或 da-read、輸出寫不進去、叢集操作失敗。另有兩種設定問題也回 `2`：子目錄寫了 `_routing_enforced`，以及同名的 routing profile 定義在兩個檔 |
+
+⚠️ v2.9.0 映像差異很大：沒有 `--output-alertmanager`、`--findings-json` 與 `--secret-mounts-out`，不讀子目錄，多數問題不會擋，`--apply` 會清掉你自己的路由。請用較新的映像。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### config-history
 
-配置快照與歷史追蹤——在 `.da-history/` 中記錄 conf.d/ 的每次變更，提供 git-independent 的輕量級版本控制。
-
-`snapshot` 記錄的是 conf.d 整棵樹的設定檔（含子目錄，[ADR-200](adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md)），清單取自 da-guard 對這棵樹的索引（exporter 的走訪）。快照裡每個檔以相對於 `--config-dir` 的 POSIX 路徑為名（`eu/t.yaml`），副本放在 `.da-history/snap-<id>/` 下同一個相對路徑（`snap-<id>/eu/t.yaml`），頂層的檔位置不變，所以先前的快照照樣讀得到，`diff` 可以跨新舊快照比較。⚠️ Breaking（[#4726](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4726)）：先前只記頂層、子目錄的檔只在 stderr 點名，子目錄裡的變更被當成「配置未變更，跳過快照」；有子目錄的樹第一次升級後建的快照會把那些檔列為新增；升級後請只用新版建快照：v2.9.0 以前的 `snapshot` 只記頂層，新舊混用時它建的快照會把子目錄的檔列為移除。`snapshot` 需要 da-guard（`$DA_GUARD_BINARY` → `$PATH`；da-tools 映像已內建），找不到結束碼 `2`；conf.d 上有 da-guard 驗證會點名的路徑時，`snapshot` 在寫入任何東西之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）。`log`／`show`／`diff` 只讀 `.da-history/`，不建立它，也不讀 `--config-dir` 本身：conf.d 被刪掉之後仍讀得到它的快照歷史。`.da-history/` 與 `--config-dir` 都不存在時以 `2` 拒絕、兩者一起點名（⚠️ Breaking，[#3751](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3751)：先前印「尚無快照記錄」、結束碼 `0`，並在給的路徑旁建立 `.da-history/`）；`--config-dir` 為 `''`、存在但不是目錄，或 `.da-history/` 存在但不是可用的目錄（含斷掉的符號連結）也以 `2` 拒絕。⚠️ 快照歷史屬於上層目錄、不屬於 `--config-dir` 這個名字：給一個不存在的 `--config-dir`（例如打錯的兄弟目錄名）會讀到旁邊的歷史，stderr 以一行 `WARN:` 點名兩者。`snapshot` 給的 `--config-dir` 不存在、不是目錄或 da-guard 列不出內容時，在寫入任何東西之前以 `2` 拒絕並點名 `--config-dir`；空目錄照樣建立快照（每個檔都算移除）。這次快照要用的 `.da-history/snap-<id>/` 已經存在、且裡面有這次快照不會寫的檔時（先前某次 `snapshot` 寫到一半失敗、索引沒有記這一筆），以 `2` 拒絕並點名該目錄與那些檔，什麼都不寫；移走或刪掉它再重跑（[#4072](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4072)；以前會沿用它，上一輪留下的檔混在新快照裡、結束碼 `0`）。
+替 conf.d 拍快照、比較兩次之間改了什麼，不需要 Git。快照放在 conf.d **旁邊**的 `.da-history/`。
 
 ```bash
-da-tools config-history --config-dir <PATH> <action>
+da-tools config-history --config-dir <conf.d> snapshot|log|show|diff
 ```
 
-**子命令**
-
-| 子命令 | 用途 | 參數 |
-|--------|------|------|
-| `snapshot` | 建立配置快照 | `-m <message>`（選填） |
-| `log` | 顯示快照歷史 | `--limit N`（選填） |
-| `show` | 顯示快照詳情 | `<id>` |
-| `diff` | 比較兩個快照 | `<id_a> <id_b>` |
+<!-- DATOOLS_ARGS_START -->
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--config-dir <PATH>` | conf.d 目錄（必填，寫在子命令之前） | （無） |
-| `-m, --message <TEXT>` | `snapshot`：快照訊息 | （空） |
-| `--limit <N>` | `log`：只顯示最後 N 筆（`0` 等於全部） | （全部） |
+| `--config-dir <DIR>` | conf.d 根目錄，寫在子命令之前 | 必填 |
+
+**選項：`snapshot`**
+
+| 選項 | 說明 | 預設值 |
+|------|------|--------|
+| `-m, --message <TEXT>` | 這次快照的說明 | — |
+
+**選項：`log`**
+
+| 選項 | 說明 | 預設值 |
+|------|------|--------|
+| `--limit <N>` | 只列最近 N 筆 | 全部 |
+
+**參數：`show`**
+
+| 參數 | 說明 |
+|------|------|
+| `<id>` | 快照編號，見 log |
+
+**參數：`diff`**
+
+| 參數 | 說明 |
+|------|------|
+| `<id_a>` | 較舊的快照編號 |
+| `<id_b>` | 較新的快照編號 |
+
+<!-- DATOOLS_ARGS_END -->
+
+**行為**
+
+- 快照包含整棵 conf.d 的設定檔，子目錄也算；內容沒變就不建立新快照。
+- `log`、`show`、`diff` 只讀 `.da-history/`，所以 conf.d 刪掉之後仍查得到歷史。
+- 歷史跟著上層目錄走，不看 conf.d 叫什麼名字。`--config-dir` 打錯成旁邊不存在的目錄時，讀到的仍是同一份歷史，stderr 會以 `WARN:` 提醒。
+- `.da-history/` 會留下設定檔的完整副本，請決定要不要加進 `.gitignore`。
 
 **範例**
 
 ```bash
-# 建立快照
 da-tools config-history --config-dir conf.d/ snapshot -m "調整 MariaDB 閾值"
-
-# 查看歷史
 da-tools config-history --config-dir conf.d/ log --limit 5
-
-# 比較快照 1 和 2
 da-tools config-history --config-dir conf.d/ diff 1 2
 ```
+
+**結束碼**
+
+| 代碼 | 說明 |
+|------|------|
+| `0` | 完成，包含「沒有變更，不建立快照」 |
+| `2` | 參數錯誤、找不到指定的快照、目錄不能用、找不到 da-guard，或 conf.d 有檔讀不了（[逐條點名](#confd-refusal)）。什麼都不寫 |
+
+`2` 而且訊息點名 `.da-history/snap-<id>/` 時，是上一次快照寫到一半失敗留下的：移走或刪掉該目錄再重跑。
+
+⚠️ v2.9.0 映像只記 conf.d 頂層的檔，子目錄的變更不會進快照。不要和新版混用同一份歷史。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### gitops-check
 
-conf.d 本機結構檢查：根目錄 defaults 載體在不在、每個檔經 `da-guard parse-tree` 讀不讀得了、閾值數與租戶檔數。
-
-conf.d 上有 da-guard 驗證會點名的路徑時，本工具在讀寫任何東西之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）。
+檢查本機的 conf.d 能不能用：根目錄有沒有 `_defaults.yaml`、每個檔讀不讀得了，並列出租戶檔數與閾值數。只讀，不連叢集。
 
 ```bash
-da-tools gitops-check local --dir <path> [--json]
+da-tools gitops-check local --dir <conf.d> [--json]
 ```
 
-**選項**
+<!-- DATOOLS_ARGS_START -->
+
+**選項：`local`**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--dir <PATH>` | 本地配置目錄（必填） | （無） |
-| `--json` | JSON 輸出 | false |
+| `--dir <DIR>` | conf.d 根目錄 | 必填 |
+| `--json` | 以 JSON 輸出 | — |
 
-**`local` 的讀法**（ADR-203 步驟 4，[#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)）：哪些檔、各寫了什麼，一律經 `da-guard parse-tree`（yaml.v3，exporter 的選檔）。根目錄的 defaults 載體是 exporter 讀的那一份（任何大小寫，`.yaml` 優先）；租戶檔算**整棵樹**（子目錄裡的也算），exporter 讀的每個檔（含 `_` 平台檔）讀不了時，整棵樹以 `2` 拒收、逐條點名（上述共用的拒絕，`--json` 時 stdout 為空）。需要 da-guard（`$DA_GUARD_BINARY`，否則 `$PATH`）；沒有或執行失敗時結束碼 2，不給結論。⚠️ **Breaking**：先前只看根目錄、子目錄的租戶檔不算也不驗，`_` 平台檔讀不了也不 fail。
+<!-- DATOOLS_ARGS_END -->
+
+它只看結構。值對不對、鍵名有沒有拼錯，用 [`validate-config`](#validate-config)。
 
 **結束碼**
 
 | 代碼 | 說明 |
 |------|------|
 | `0` | 通過 |
-| `1` | 有 fail：缺根目錄 defaults 載體 |
-| `2` | 沒有結論：沒給子命令（印出說明）、argparse 拒絕的參數（未知子命令、缺 `--dir`、未知旗標）；conf.d 有讀不了的檔；`--dir` 指到的不是目錄，或判斷不了是不是目錄、例如上層目錄執行者進不去（這三種原因只在 stderr，`--json` 時 stdout 為空）；找不到可用的 `da-guard parse-tree`（`$DA_GUARD_BINARY`，否則 `$PATH`）或它執行失敗；工具未預期的例外 |
+| `1` | 根目錄沒有 `_defaults.yaml` |
+| `2` | 沒有結論：參數錯誤、目錄不能用、找不到 da-guard，或 conf.d 有檔讀不了（[逐條點名](#confd-refusal)）。stdout 是空的，原因在 stderr |
 
-⚠️ **行為變更（[#3376](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3376)、[#3348](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3348)）**：`repo`、`sidecar` 子命令與 `--ci` 移除。它們檢查的是 GitOps Native Mode，自 [#1349](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1349) 起不支援：chart 不部署 git-sync 容器，`sidecar` 只會 fail；`repo` 在 GitHub 上驗不了 `--path`（不支援 `git archive --remote`）。帶它們的呼叫結束碼 `0`／`1` → `2`。
-
-⚠️ **行為變更（[#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)）**：`--kustomize-base` 移除。它檢查 `init --deploy kustomize` 的 `configMapGenerator.files` 有沒有漏列 conf.d 的檔，而 kustomize base 改為提交 conf.d 的切片之後，已沒有清單會漏列；提交的切片是否與 conf.d 一致，由產生的 pipeline 重切比對（見 [`init`](#init)）。帶它的呼叫結束碼 `2`（argparse 的未知旗標）。
-
-**範例**
-
-```bash
-da-tools gitops-check local --dir conf.d
-da-tools gitops-check local --dir conf.d --json
-```
+⚠️ v2.9.0 映像只看 conf.d 頂層，另有已移除的 `repo` 與 `sidecar` 子命令，不要使用。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### state-reconcile
 
-遷移狀態目錄聲明式一致化——掃描 `.da/state/*.json` 驗證 `schema_version` 並從檔案系統重建 `.da/manifest.json`。
+整理 `.da/` 目錄：檢查 `.da/state/*.json` 的 `schema_version`，再依這些檔重建 `.da/manifest.json`。
 
 ```bash
-da-tools state-reconcile [options]
+da-tools state-reconcile [--dry-run [--ci]] [--json]
 ```
 
-**主要參數**
+<!-- DATOOLS_ARGS_START -->
 
-| 參數 | 用途 | 預設 |
-|------|------|------|
-| `--state-dir <dir>` | 含 per-cluster state 檔的目錄 | `.da/state` |
-| `--manifest-path <path>` | manifest 檔路徑 | `.da/manifest.json` |
-| `--dry-run` | 只報告需改動，不寫入 | 無 |
-| `--ci` | **配合 `--dry-run` 用**：check-only CI gate，dry-run 偵測到需改動時 exit 1。Unresolvable drift 永遠 exit 1（不需 `--ci`）。單獨用 `--ci`（無 `--dry-run`）仍會 apply changes | 無 |
-| `--json` | 輸出 JSON 結構化報告 | 文字模式 |
+**選項**
+
+| 選項 | 說明 | 預設值 |
+|------|------|--------|
+| `--state-dir <DIR>` | state 檔的目錄，每個叢集一個檔 | `.da/state` |
+| `--manifest-path <FILE>` | 要重建的 manifest 檔 | `.da/manifest.json` |
+| `--dry-run` | 只列出會改什麼，不寫入 | — |
+| `--ci` | 搭配 `--dry-run`：需要改動時以 1 結束。單獨使用仍會寫入 | — |
+| `--json` | 以 JSON 輸出 | — |
+
+<!-- DATOOLS_ARGS_END -->
+
+- `--ci` 要和 `--dry-run` 一起用。單獨給 `--ci` 仍會寫入。
+- 沒給 `--state-dir` 而 `.da/state` 不存在時，當成沒有任何 state 檔，重建出空的 manifest，並印出警告。
+
+**範例**
+
+```bash
+# 先看會改什麼
+da-tools state-reconcile --dry-run
+
+# CI：需要改動就失敗
+da-tools state-reconcile --dry-run --ci
+```
 
 **結束碼**
 
 | 代碼 | 說明 |
 |------|------|
-| `0` | state 目錄一致（或已成功套用變更） |
-| `1` | 有 unresolvable schema drift（含 state 檔不是合法 JSON 或缺 `schema_version`；⚠️ 讀不到的 state 檔改為 `2`，見下列）；或 `--ci` 搭配 `--dry-run` 偵測到需改動 |
-| `2` | 呼叫端錯誤，**什麼都沒寫**：argparse 拒絕的參數（未知旗標等）；明確給的 `--state-dir` 不存在、不是目錄或是 symlink 迴圈（`--json` 時 stdout 為空（[#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558)））；`--state-dir`（明確給的或預設的）存在卻無法列出內容（例如權限 `0311`，`--json` 時 stdout 為空；⚠️ 先前被當成空目錄、以 0 筆 state 覆寫 manifest、rc 0，[#3446](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3446)）；`--manifest-path` 已有檔案、但讀不出 manifest（不是合法 JSON、頂層不是物件、`states` 不是清單、讀不到，`--json` 時 stdout 為空），原檔不動。⚠️ **行為變更**（[#3392](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3392)）：先前明確給的 `--state-dir` 不存在（或指到一般檔）被當成空目錄、寫出 0 筆的 manifest、rc 0；讀不出的舊 manifest 被當成不存在、以 rc 0 覆寫。沒給 `--state-dir` 時，預設的 `.da/state` 那裡有東西卻不是目錄（一般檔、懸空 symlink、上層 `.da` 是一般檔或懸空 symlink）也是 `2`、什麼都沒寫（⚠️ 先前讀成 0 筆 state、覆寫 manifest、rc 0，[#3548](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3548)）；預設的 `.da/state` 不存在仍視為空目錄（文字模式印警告，`--json` 標 `state_dir_missing: true`；重建 0 筆的 manifest、rc 0；`--ci --dry-run` 下因需重建而 1）；`--manifest-path` 不存在仍是第一次建立；0 bytes 的 `--manifest-path` 視同不存在（stderr 警告；不帶 `--dry-run` 時重建，rc 0）。`--state-dir` 選到的 state 檔讀不到（判定後被刪、權限、symlink 迴圈）⇒ `2`、一行點名旗標與檔、什麼都沒寫（⚠️ **行為變更**，先前列為 unresolvable drift、rc 1，[#3724](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3724)） |
-
-**為什麼是 single declarative command 而非 micro-commands**
-
-schema migration（state 檔升版）與 manifest 重建（從 filesystem 派生）是同類「修復 state 目錄到一致態」問題；分成兩支命令會強迫使用者記住執行順序。本工具一句話「make .da/ consistent」涵蓋兩者。Schema migration 走 `MIGRATIONS` registry（v1.0 尚無遷移；v1.1 引入時加註冊即可）。
-
-**範例**
-
-```bash
-# 基本：偵測並修復
-da-tools state-reconcile
-
-# 自訂位置
-da-tools state-reconcile --state-dir custom/states/ --manifest-path custom/manifest.json
-
-# Dry-run 看會改什麼
-da-tools state-reconcile --dry-run
-
-# CI gate：偵測到漂移就 exit 1
-da-tools state-reconcile --ci --dry-run
-
-# 自動化讀取
-da-tools state-reconcile --json
-```
+| `0` | 已經一致，或已寫入更新 |
+| `1` | 有 state 檔不是合法 JSON、缺 `schema_version` 或版本無法升級；或 `--dry-run --ci` 發現需要改動 |
+| `2` | 參數錯誤、目錄或檔案讀不到，或既有的 manifest 讀不懂。什麼都不寫 |
 
 ---
 
 #### generator-service
 
-產生器容器的服務程式（[ADR-203](adr/203-conf-d-is-parsed-once.md) §3、§5、§6，[#2901](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2901)）。常駐執行，tenant-api 在每次寫入前問它：這個 base commit 加上這些寫入之後，整棵 conf.d 能不能通過 `generate-routes --validate --strict`。只走 Unix socket 上的 HTTP/1.1，不開網路埠。tenant-api chart 把它當成必備的 sidecar 部署，tenant-api 每筆會改變 conf.d 內容的寫入 commit 前都問它，回應碼的對應見 [Tenant API 硬化 §3.9](api/tenant-api-hardening.md#39-每筆寫入先問產生器容器2903)（[#2903](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2903)）。
+tenant-api 旁邊的常駐服務。tenant-api 每次寫入 conf.d 之前，都問它「套用這筆寫入之後，整棵 conf.d 還產得出合法的告警路由嗎」。tenant-api chart 會自動部署它，**平常不需要自己執行**；這一節供你調整資源、看懂它的狀態與指標。
 
 ```bash
 da-tools generator-service --socket <path> --repo <git repo> --config-subdir conf.d --work-dir <dir> [--policy <FILE>]
 ```
 
-**主要參數**
+<!-- DATOOLS_ARGS_START -->
 
-| 參數 | 用途 |
-|------|------|
-| `--socket <path>` | 監聽的 Unix socket（建立時權限 0600；對端程序的 uid 必須與服務相同，否則不回應直接關閉；威脅模型見 `generator_service.py` 模組說明）。路徑上若是舊的 socket 檔就換掉；是其他種類的檔則拒絕啟動（exit 2） |
-| `--repo <dir>` | git repo 的根目錄（唯讀掛載即可；bare repo、`.git` 是 `gitdir:` 檔的 worktree 都可以）。檔案一律從 git 物件取（`git ls-tree` 加 `git cat-file`），不讀工作目錄、不用 `git archive`。不是 repo、或是 work tree 裡的子目錄 ⇒ 不啟動（bare repo 裡的子目錄解析到同一個 repo、讀到同一份 conf.d，不擋），結束碼 `2`，stderr 點名 `--repo <path>`（先前子目錄會被當成外層 repo、以空的 conf.d 照常服務；非 repo 時只有 git 原文）。本服務執行的 git 一律去掉 `git rev-parse --local-env-vars` 列出的環境變數（`GIT_DIR`、`GIT_WORK_TREE` 等；只帶設定的 `GIT_CONFIG*` 保留，例如以 `GIT_CONFIG_COUNT` 設 `safe.directory`），先前繼承的 `GIT_DIR` 會蓋過 `--repo`（[#3739](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3739)） |
-| `--config-subdir <path>` | conf.d 在 repo 內的相對路徑（`.` 為 repo 根；絕對路徑或含 `..` 時拒絕啟動，exit 2）。啟動時以每次判定讀樹的同一個 `git ls-tree` 讀 `HEAD`：這個路徑在 `HEAD` 的樹裡存在、但不是目錄（一個檔、symlink、submodule）時拒絕啟動，exit 2（[#3392](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3392)；先前照常啟動，每次判定讀到空的 conf.d，連重複租戶都回 `pass`）。樹裡完全沒有這個路徑時 stderr 說明、照常啟動：git 不保存空目錄，最後一個租戶移除後的 conf.d 與還沒建立的 conf.d 讀起來相同，而第一筆寫入仍要由本服務判定。`HEAD` 還不是 commit（沒有任何提交的 repo）時無從判定，stderr 說明後照常啟動 |
-| `--work-dir <dir>` | 暫存目錄，放每次判定實體化的樹（在它底下的 `jobs/`）；判定結束（含被終止）後刪除。啟動時會清空 `<dir>/jobs`（上一次執行留下的），目錄裡其他東西不動。必須是私有目錄（[#3981](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3981)）：不存在時以 0700 建立；已存在的必須屬於執行身分（euid）、group 與 others 沒有任何權限位，且不可是 symlink，否則拒絕啟動。底下的目錄一律 0700、檔一律 0600 |
-| `--policy <FILE>` | 部署端 policy 檔（`allowed_domains`、`min_generator_version`、`shared_secrets`），每次判定都重讀；其他鍵（例如 custom rule lint 的 `denied_functions`）會讓這次讀取失敗，寫入一律 503 `POLICY_UNAVAILABLE`。⚠️ Breaking（[#3797](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3797)）：先前混在同一份檔的 lint 鍵被默默忽略，升級前請把 lint 政策拆到另一份檔 |
-| `--warm-ref <ref>` | 啟動時預熱的 commit（預設 `HEAD`；空字串關閉）。解析不到只記 log 與 metric，不影響可用性 |
+**選項**
 
-**其他參數**
-
-| 參數 | 用途 | 預設 |
-|------|------|------|
-| `--max-judgement-seconds <SEC>` | 一筆請求的時間上限，排隊時間也算在內 | `20.0` |
-| `--deadline-reserve-seconds <SEC>` | 從呼叫端的 `deadline_ms` 裡留給呼叫端自己的時間 | `5.0` |
-| `--memory-limit-bytes <BYTES>` | 每個判定子程序的 `RLIMIT_DATA` | `201326592` |
-| `--cache-max-bytes <BYTES>` | 不在最新 base 樹裡的內容可保留的解析快取量，最久沒用的先丟 | `33554432` |
-| `--max-cache-transfer-bytes <BYTES>` | 一次判定可交回的新解析快取量，超過的丟掉 | `67108864` |
-| `--max-queue <N>` | 可排隊等待的請求數；再多的以 `busy` 拒收 | `32` |
-| `--max-connections <N>` | 同時服務的用戶端連線數；超過時新連線回 `busy` 後關閉 | `40` |
-| `--max-body-bytes <BYTES>` | 單一請求 body 的上限；超過回 413 | `4194304` |
-| `--max-inflight-body-bytes <BYTES>` | 讀取中與排隊中的 body 總量（讀 body 前依 `Content-Length` 預留）；超過時該請求回 `busy`。小於 `--max-body-bytes` 時拒絕啟動 | `4194304` |
-| `--read-timeout-seconds <SEC>` | 收一個請求 header 的時間，body 另給同樣的時間 | `10.0` |
-| `--max-result-bytes <BYTES>` | 判定子程序可送回的結果大小上限，1024 到 16777216（超出範圍時拒絕啟動、exit 2：tenant-api 讀不了更大的回答，更小的上限連 `too_large` 的回答都放不下）；判定程序送出前自己量，超過時回 `rejected`／`too_large` 並把大小寫進服務的 log（見下方「conf.d 切片」） | `16777216` |
-| `--max-writes <N>` | 單一請求的寫入筆數上限；超過回 400 | `10000` |
-| `--warm-seconds <SEC>` | 一次預熱的時間上限；有請求進來時預熱立刻結束 | `300.0` |
-| `--self-check-seconds <SEC>` | 三支程式的自檢沒過之後，到下一輪的等待（新的工具故障會立刻跑一輪）；只有通過的自檢讓服務回到就緒 | `30.0` |
-| `--self-check-timeout-seconds <SEC>` | 一支程式自檢、或 `--repo` 探測裡一次 git 的時間上限；一超過，該輪當下就判失敗（程式記 `timed_out`、探測記 `repo_unreadable`），`ready` 立刻為 false | `60.0` |
+| 選項 | 說明 | 預設值 |
+|------|------|--------|
+| `--socket <FILE>` | 監聽的 Unix socket。已有舊的 socket 時會換掉 | 必填 |
+| `--repo <DIR>` | git repo 的根目錄，唯讀即可 | 必填 |
+| `--config-subdir <PATH>` | conf.d 在 repo 裡的相對路徑，. 表示 repo 根目錄 | 必填 |
+| `--work-dir <DIR>` | 暫存目錄，必須是私有目錄，不存在會建立 | 必填 |
+| `--policy <FILE>` | 部署端的 policy 檔，每次判定都重讀 | — |
 | `--git <PATH>` | git 執行檔 | `git` |
-| `--da-guard-binary <PATH>` | 用來回報版本的 da-guard | `$DA_GUARD_BINARY`，否則 `$PATH` 上的 `da-guard` |
+| `--da-guard-binary <PATH>` | da-guard 執行檔 | `$DA_GUARD_BINARY`，否則 PATH 上的 da-guard |
+| `--max-judgement-seconds <SECONDS>` | 一筆請求的時間上限，含排隊 | `20.0` |
+| `--deadline-reserve-seconds <SECONDS>` | 從呼叫端的期限裡留給呼叫端自己的時間 | `5.0` |
+| `--memory-limit-bytes <BYTES>` | 每個判定子程序的記憶體上限 | `201326592` |
+| `--cache-max-bytes <BYTES>` | 最新的樹以外的解析快取最多保留多少 | `33554432` |
+| `--max-queue <N>` | 最多幾筆請求排隊，超過回 busy | `32` |
+| `--max-body-bytes <BYTES>` | 單一請求內容的大小上限，超過回 413 | `4194304` |
+| `--read-timeout-seconds <SECONDS>` | 接收請求標頭的時間上限，內容另計同樣的時間 | `10.0` |
+| `--max-result-bytes <BYTES>` | 一次判定的結果大小上限，1024 到 16777216 | `16777216` |
+| `--max-cache-transfer-bytes <BYTES>` | 一次判定最多新增多少解析快取 | `67108864` |
+| `--max-connections <N>` | 同時連線數上限，超過回 busy | `40` |
+| `--max-inflight-body-bytes <BYTES>` | 處理中與排隊中的請求內容總量上限，不得小於 `--max-body-bytes` | `4194304` |
+| `--max-writes <N>` | 單一請求的寫入筆數上限，超過回 400 | `10000` |
+| `--warm-ref <REF>` | 啟動時先讀進快取的 commit，空字串表示不讀 | `HEAD` |
+| `--warm-seconds <SECONDS>` | 一次預先讀取的時間上限 | `300.0` |
+| `--self-check-seconds <SECONDS>` | 自檢沒通過時，隔多久再試 | `30.0` |
+| `--self-check-timeout-seconds <SECONDS>` | 自檢中每個程式的時間上限 | `60.0` |
+
+<!-- DATOOLS_ARGS_END -->
+
+**怎麼運作**
+
+- 只監聽 Unix socket，不開網路埠；連線的程序必須和它是同一個使用者（uid）。
+- 設定檔從 git 物件讀，不讀工作目錄，所以 `--repo` 唯讀掛載即可。
+- 一次只判一筆，其餘排隊；排隊時間算在期限內。每筆判定在自己的子程序裡執行，受記憶體上限約束。
+- 檔案解析結果會快取，只改一個檔時只重讀那個檔。啟動時會先讀一次 `--warm-ref` 的樹。
+- `--work-dir` 必須是私有目錄：只有執行身分能讀寫，也不能是 symlink。啟動時會清空其中的 `jobs/`。
+
+寫入被擋下時 API 使用者會看到什麼，見 [Tenant API 硬化 §3.9](api/tenant-api-hardening.md#39-每筆寫入先問產生器容器2903)。
 
 **端點**
 
-| 端點 | 回應 |
+| 端點 | 用途 |
 |------|------|
-| `POST /v1/validate` | body：`base_commit`（完整 hex commit id）、`writes`（`{path, content_b64}` 或 `{path, delete: true}`，路徑相對 conf.d）、`deadline_ms`（呼叫端剩餘時間），以及可省略的 `render`（布林，預設 false；見下方「conf.d 切片」）與 `explain`（租戶 id；見下方「路由由什麼組成」）。有判定結果時一律 200：`result` 為 `pass`（產生器結束碼 0）、`findings`（非 0）或 `rejected`（只拒收這一筆，`reason` 為 `deadline`、`memory`、`incomplete`、`git_read`、`busy`、`too_large`、`render_config`、`unshippable`；`busy` 也用在同時連線或讀取中、排隊中的 body 總量已滿時，此時 body 不會被讀；`too_large` 是判定的結果（切片、findings）超過 `--max-result-bytes`；`render_config`、`unshippable` 只出現在要求 `render` 時；這三者都不可重試）；另帶 `rc`、`findings`（產生器 `--findings-json` 的文件）、`validated`（`base_commit`、每個寫入檔的 sha256、部署端 policy 檔的 sha256）、`rendered`（conf.d 切片，或 null）；`pass` 時另帶 `key_verdict`（見下方「鍵的判決」）。請求格式錯誤 400，寫入路徑與 base 樹衝突（上層在 base 樹裡是檔案或 symlink、要寫的路徑是目錄）也是 400。容器無法判定時 503：`VALIDATOR_UNAVAILABLE`（`reason`：`tool_fault`——判定要跑的外部程式 da-guard、da-read、da-crdecode 有一支沒跑成，找不到、無法執行、逾時、被訊號終止（因記憶體上限由 Go 執行期自己結束的除外——它的當機訊號，或啟動時就拿不到記憶體、以結束碼 2 加它自己的 out-of-memory 訊息結束——那是 `rejected`／`memory`）、結束碼或輸出不在它的契約內、版本過舊；回應另帶結構化的 `tool_fault`（程式、子指令、原因），不帶路徑或程式的 stderr——、`generator_too_old`、`internal_error`）、`POLICY_UNAVAILABLE`（部署端 policy 檔不可用）。回應不帶自由文字（沒有 `message`、`stderr_tail`，[#3961](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3961)）：細節只寫進服務自己的 log；400、404 等只有 `error`。 |
-| `GET /v1/status` | 部署端 policy 檔是否可用（含 sha256、錯誤、`min_generator_version`）、產生器與 da-guard 版本、`--repo` 探測與三支程式的自檢（`self_check`：`state` 為 `pending`、`passed`、`failed`，`failures` 為 `{binary, reason}` 的清單，`running` 表示有一輪正在跑）、判定或預熱留下的工具故障（`tool_fault`：null，或 `{binary, subcommand, reason}` 的清單；只有通過的自檢清掉它，跑完全程的判定、`rejected` 與 400 都不清）、`ready`（policy 可用、產生器不過舊、自檢最近一次通過（含 git 讀得了 `--repo`），且 `tool_fault` 為 null）、`capabilities`（服務接受的可省略請求欄位，目前為 `["render", "explain"]`；不認得某個欄位的舊版服務會以 400 拒收，所以呼叫端要先看這裡再送） |
-| `GET /metrics` | Prometheus 文字格式：快取大小（`pinned` 區分最新 base 樹裡的檔）、最近一次判定的峰值記憶體與子程序記憶體上限、各結果與各拒收原因的計數、佇列長度、版本 |
+| `POST /v1/validate` | tenant-api 送來一筆寫入，回答 `pass`、`findings`（設定有問題）或 `rejected`（這筆判不了，`reason` 寫原因）。服務自己不能判定時回 503 |
+| `GET /v1/status` | 是否就緒（`ready`）、policy 檔能不能用、各程式版本、最近一次自檢的結果 |
+| `GET /metrics` | Prometheus 指標 |
 
-每次判定在 fork 出的子程序裡做（自成 process group、設 `RLIMIT_DATA`，期限到時整組結束），一次只跑一個，其餘排隊；排隊時間算在期限內。conf.d 檔的解析結果以（檔案內容的 SHA-256, 解析模式）為 key 跨請求快取，同一棵樹只改一個檔時只重新解析那個檔。子程序每解析完一份檔就把結果交回，所以期限到被結束的判定，已完成的解析仍留在快取裡，下一筆接著做。
+**沒有就緒時怎麼查**
 
-**自檢與就緒**：服務綁定 socket 之後立刻（第一輪跑完前 `state` 為 `pending`、`ready` 為 false）跑一輪自檢。每輪先探測 `--repo`（[#4035](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4035)）：用啟動時判定 `--repo` 的同一套 git 步驟，確認 git 仍讀得了它——object format 與啟動時相同，`HEAD` 是 git 讀得到的 commit，或是還沒有任何 commit 的分支。repo 消失、`.git` 損毀、`HEAD` 指向的 commit 物件不見了、object format 變了、git 程式找不到或無法執行、或 git 在 `--self-check-timeout-seconds` 內沒回應，都是 `{"binary": "git", "reason": "repo_unreadable"}`；服務自己的失敗（檔案描述子不夠、建不起工作目錄等）是 `{"binary": "git", "reason": "internal_error"}`。接著以判定所用的同一套方式找到 da-guard、da-read、da-crdecode，各跑一次它們內建的自檢（`da-guard self-check`、`da-read self-check`、`da-crdecode --self-check`：用打包在程式裡的樣本把分派表裡的每一個子指令或讀法跑一遍、比對預期輸出）。只有結束碼 0 且標準輸出恰好是 `{"self_check":"passed"}` 才算通過；`failures` 的 `reason` 為 `not_found`、`not_executable`、`exec_failed`、`timed_out`、`signalled`、`unexpected_exit`、`bad_output`、`failed`（程式印出 `{"self_check":"failed"}`：有樣本的答案不符）、`repo_unreadable`（只會配 `git`）或 `internal_error`，程式與 git 的 stderr 只寫進服務的 log。任何一步超過時間上限，該輪在那一刻就判失敗、`ready` 立刻為 false，不等被結束的行程收回。判定或預熱出現工具故障時立刻未就緒並立刻跑一輪自檢；沒過就每隔 `--self-check-seconds` 再跑（等待中來了新故障就立刻再跑），直到通過才清掉故障。判定以 `git_read` 拒絕時也會要一輪自檢，但不直接改變 `ready`（請求給的 base commit 不在 repo 裡同樣是 `git_read`）：最早在上一輪結束後 `--self-check-seconds` 才跑，期間的多次要求合併成一輪，失敗輪之後的等待也不因此縮短。自檢寫的每個檔案上限 1 MiB。自檢一支接一支跑、受與判定相同的記憶體上限（`--memory-limit-bytes`），而且不與判定或預熱同時跑：期間到的請求排隊，最多等一輪自檢。自檢只影響 `ready`，不影響判定結果。`/metrics` 的 `da_generator_self_checks_total{result}`（`passed`、`failed`）計自檢的輪數。
+服務啟動後，以及工具出錯後，會自檢一輪：先確認 git 讀得到 `--repo`，再讓 da-guard、da-read、da-crdecode 各跑一次內建自檢。全部通過才會就緒；沒通過就每隔 `--self-check-seconds` 再試。
 
-**預熱**：啟動時（`--warm-ref`）以及收到與目前 base 不同的 `base_commit` 之後，服務在請求之外以同樣的子程序讀一次該 commit 的整棵樹，只為了填快取，不給判定、不問 Alertmanager；有自己的期限（`--warm-seconds`）。有請求進來時預熱立刻結束、讓請求先跑，已讀完的部分保留。`/metrics` 的 `da_generator_warm_runs_total{outcome}`（`completed`、`preempted`、`deadline`、`failed`）與 `da_generator_cache_base_coverage_ratio`（最新 base 樹的檔有多少比例已在快取裡；狀態端點同樣回報）可看預熱的狀況。
+`/v1/status` 的 `self_check` 裡，`failures` 的 `reason` 為 `not_found`、`not_executable`、`exec_failed`、`timed_out`、`signalled`、`unexpected_exit`、`bad_output`、`failed`、`internal_error` 或 `repo_unreadable`（git 讀不了 `--repo`），程式與 git 的 stderr 只寫在容器的 log。
 
-**憑證明文只擋被寫入的檔**（[#1560](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1560) ⑤-b）：服務執行產生器時把這筆寫入改到的檔（刪除的除外）交給它，`credential_plaintext`／`credential_unjudged` 只在這些檔裡才擋（tenant-api 回 422 `GENERATOR_FINDINGS`，包括這筆寫入沒碰到、原本就在該檔裡的）；其他檔裡的是 `NOTICE`、`blocks: never`，不擋這筆寫入，交給整棵樹的 CI 擋。
+**支援規模**
 
-**鍵的判決**（[ADR-205](adr/205-keys-no-reader-reads-are-judged-by-measurement.md) §5）：產生器放行的寫入，服務接著對被寫的檔寫入前後宣告的租戶跑共用判決（`judge_tree`，served-values 與 effective 都用 `--tenant`），結果放在 `key_verdict`：`status` 為 `complete`（附 `findings`、`truncated`、`tenants`、`seconds`）或 `not_completed`（附 `reason`；`reason` 為 `no_time`、`deadline`、`memory`、`error`、`platform_file`）。判決與產生器共用同一次判定的期限，沒有自己的期限，也不因有寫入在排隊而讓位；為了讓結果能及時送回，它在判定期限前 2 秒停，時間或記憶體不夠、或 da-guard 有回答卻判不了這棵樹（`error`）就回 `not_completed`。每筆 finding 帶共用判決的 `blocks`（[#3016](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3016)）；`blocks` 為 true 的一律送回，`truncated` 只計被略去的其餘 finding（只送到總數 1000 筆為止）。`disable` 的反事實重算只算被寫的租戶。判決途中 da-guard 沒跑成（找不到、無法執行、逾時、被訊號終止、結束碼或輸出不在它的契約內、版本過舊）時，整筆判定回 503 `tool_fault`（同上表），不回 `key_verdict`；因記憶體上限由 Go 執行期自己結束的不算沒跑成，判決回 `not_completed`、`reason` 為 `memory`。寫到 defaults 檔，或寫到前後版本帶 `profiles:` 的根平台檔時回 `platform_file`：這種檔的鍵會影響它沒有列名的租戶，交給整棵樹的判決（PR 的 CI）。判決耗時隨樹的大小成長（1 CPU 上約 1000 個租戶 1.2 秒、2500 個 3 秒、5000 個 6 秒）。`/metrics` 的 `da_generator_key_verdicts_total{outcome}`（`complete`，或上面列的某個 `reason`）與 `da_generator_key_verdict_seconds`（最近一次的耗時）可看判完的比例；`da_generator_judgement_deadline_ratio` 是最近一次判定從收到請求起（含排隊）的耗時與它的時間預算之比，超過 0.5 時發告警 `GeneratorJudgementNearDeadline`（容器啟動後的第一次判定沒有快取，不算；一小時沒有判定就解除；判定次數看 `da_generator_judgement_runs_total`，沒跑判定就被拒的請求不計），接近 1 時判決會因時間不夠而判不完。判決不改變 `result`；擋下寫入的是 tenant-api：寫入對象租戶有 `blocks` 為 true 的 finding、判決未完成、沒有回判決，或 finding 不帶 `blocks`（舊映像，503 `generator_too_old`）時，tenant-api 不收這筆寫入（見 [tenant-api 安全強化](api/tenant-api-hardening.md) §3.9）。tenant-api 把它轉成寫入回應 `warnings` 裡以 `key verdict:` 開頭的行，tenant-api 的日誌只記 reason 代碼（[#1560](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1560)）（揭露規則見 [tenant-api 安全強化](api/tenant-api-hardening.md)）。
+chart 的預設資源與期限支援的 conf.d 規模是 **2500 個租戶**。更大的樹要一起調高容器資源（chart 的 `generator.resources`）與 `--memory-limit-bytes`。chart 沒有後者的設定值，要自己修改容器參數。
 
-**路由由什麼組成**（[ADR-203](adr/203-conf-d-is-parsed-once.md) §10）：請求帶 `explain: <租戶 id>` 時服務不判定任何寫入（`writes` 必須是空的，也不能同時要求 `render`），只讀 `base_commit` 的樹，回 `result: explained` 與 `explained`：`final` 是產生器用來產出該租戶路由的合併結果（沒有路由時為 null），`inherited` 是不寫 `_routing_profile` 與 `_routing` 時的合併結果，`profiles` 是該租戶引用得到的每個 routing profile 與引用它時的合併結果。憑證一律遮罩。樹讀不了或沒有這個租戶時 `explained` 為 null。與判定共用佇列與期限，不計入判定次數。tenant-api 的 `GET /tenants/{id}/routing` 由它回答。
+| 告警 | 意思 | 怎麼辦 |
+|------|------|--------|
+| `GeneratorTreeNearSupportedSize` | 租戶數超過支援規模的 80% | 在超過之前，照上一段調高資源與 `--memory-limit-bytes` |
+| `GeneratorJudgementNearDeadline` | 最近一次判定用掉一半以上的時間 | 多給 CPU；用 `da_generator_queue_depth` 看是不是寫入在排隊 |
+| `GeneratorJudgementMemoryNearLimit` | 判定的記憶體接近上限 | 照上一段調高 `--memory-limit-bytes` 與容器記憶體 |
 
-**conf.d 切片**（[#4570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4570)）：請求帶 `render: true`、判定為 `pass` 且鍵的判決完成（`key_verdict.status` 為 `complete`；哪些 finding 擋寫入由 tenant-api 依寫入對象決定）時，服務接著把判定的那棵樹（base 加上這筆寫入）以 `da-guard confd-split --render-config` 切成 ConfigMap 切片，與 `da-tools init --deploy kustomize` 產生的 repo 裡 pre-commit hook、CI 檢查跑的是同一個指令，所以 tenant-api 能把切片和寫入放進同一個 commit，CI 重切時不會有差異。render 設定檔是 `--config-subdir` 的**上一層目錄**裡的 `da-render.yaml`（`--config-subdir conf.d` 時就是 repo 根的 `da-render.yaml`），一律從 base commit 的 git 物件讀，不讀工作目錄；切片寫到哪裡由 da-guard 回答（`--print out_dir`），服務不另記。回應的 `rendered` 為 `{render_config, out_dir, files}`：`files` 是輸出目錄下的每一個檔，各帶 `path`、`content_b64`、`sha256`，依 `path` 排序；所有路徑都相對 `--repo`（與 `--config-subdir` 同一個參照系）。以下情況 `rendered` 為 null：沒要求 `render`、判定不是 `pass`、鍵的判決未完成、base commit 沒有 render 設定檔（tenant-api 不因此拒寫，commit 只含 conf.d 的變更），以及 `--config-subdir` 是 repo 根（沒有上一層目錄可放 render 設定檔）。render 設定檔不是一般檔（symlink 等）或被 da-guard 拒收（多一個鍵、名稱不合法……）回 `rejected`／`render_config`；樹切不成切片（`confd-split` 結束碼 1，例如單檔超過 512 KiB、自訂告警規則超過 1 MiB）回 `rejected`／`unshippable`；兩者 da-guard 的原文只寫進服務的 log。`confd-split` 切之前把每個檔的 CRLF 正規化為 LF，所以服務切的 git 物件、CI 切的 checkout（包括 `core.autocrlf=true` 的 Windows clone）與 hook 切的工作目錄得到相同的切片，不需要任何 git 屬性。結果大小：判定程序送出結果前自己量，超過 `--max-result-bytes` 回 `rejected`／`too_large`（不可重試），實際大小與上限寫進服務的 log，不會變成被丟棄的 `incomplete`（服務能啟動的最小上限 1024 放得下這個回答）。切片時 da-guard 沒跑成，與判定的其他程式一樣回 503 `tool_fault`。切片算在同一次判定的期限與記憶體上限內（超過時照常 `rejected`／`deadline`、`memory`），不進解析快取，每次都切這次判定的樹，所以不會回到別的 base 或別的寫入的切片。量測（4 CPU 的開發機，預設 `--memory-limit-bytes`）：2500 個租戶的 conf.d，一筆寫入加 `render: true` 的判定約 2.6 秒（不 render 約 2.3 秒，沒有快取時約 3.3 秒），判定程序峰值記憶體約 105 MiB；`confd-split` 本身在 `RLIMIT_DATA` 192 MiB 下約 0.3 秒、28 MiB。同一棵樹的切片在回應裡約 3.1 MB（`content_b64`，切片本身約 2.4 MB），約為 `--max-result-bytes` 上限 16 MiB（16777216，也是預設值）的五分之一。這個上限調不高：tenant-api 讀一個回答最多 32 MiB，服務保證回答不超過結果加 4 KiB 的外殼，所以服務啟動時拒絕大於 16 MiB 的 `--max-result-bytes`（exit 2）；切片大致隨租戶檔總量線性成長，超過上限的判定回 `rejected`／`too_large`。
+**其他常看的指標**
 
-**支援規模**（[#3354](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3354)）：產生器容器的預設限制（判定記憶體上限 `--memory-limit-bytes`、判定期限、chart 的 CPU 上限）支援的 conf.d 規模是 **2500 個租戶**（`generator_service.SUPPORTED_TENANTS`；本句的數字由 `make sync-counts` 照它同步，`make version-check` 對帳）。三條判準同時成立才算支援：(1) 記憶體——在容器自己的記憶體上限下沒有一次判定被切斷，每筆寫入都拿得到回答，沒有一筆因記憶體回 422；(2) warm——服務的解析快取已滿（只有被寫的檔要重讀）時，判定所需不超過判定期限的一半；(3) cold——沒有快取（服務剛啟動）時，判定所需不超過判定期限。「所需」是判定耗時再加上鍵的判決的保留時間：容器在期限前預留這段時間給判決收尾，剩下的不夠就不開始判決。最先撐不住的是 warm 判定的時間：鍵的判決每筆寫入都讀整棵樹，解析快取幫不上它。1 CPU 上，最差的 warm 寫入在 2500 個租戶時所需 7.3 秒、3000 個時 8.4 秒（期限的一半是 10 秒）；記憶體到 3500 個租戶仍沒有判定被切斷（被切斷時租戶檔的寫入回 422 `key_verdict_memory`）。2500 的 7.3 秒容得下 CPU 慢三成的機器（約 9.8 秒）。這些讀數是出貨的靜態二進位量的：cgo 建出的二進位每條執行緒的堆疊都算進記憶體上限，量到的記憶體不是出貨版本的，`measure_judgement_budget.py` 遇到就不量（回 2）。`/metrics` 的 `da_generator_tree_tenants`（最近一次判定讀到的樹有幾個租戶）與 `da_generator_supported_tenants`（上面這個數字）之比超過 0.8 持續 5 分鐘，會發告警 `GeneratorTreeNearSupportedSize`（規則只選 `job="tenant-api"`，自訂 scrape 設定的 job 名稱要對上）。樹要長過這個規模，先一起調高 `--memory-limit-bytes` 與容器記憶體（`generator.resources`），再用 `measure_judgement_budget.py --criteria support --tree <conf.d> --values <部署的 values 檔>` 量過：限制從以這些 values 渲染的 chart 讀（部署用別的 chart 再加 `--chart`），不帶 `--values` 量到的是 chart 的預設限制；不帶 `--tree` 則量 `--count` 個租戶的生成樹。每週的 `Generator Supported Scale` workflow 用同一個指令在這個規模上重量一次，不過就轉紅。這是寫入路徑的規模，與告警路徑（threshold-exporter，見[效能基準](benchmarks.md)，量到 5000 個租戶）是兩回事。
-
-**Exit codes**
-
-| Code | 含義 |
+| 指標 | 內容 |
 |------|------|
-| 0 | 收到 SIGTERM／SIGINT 後正常結束 |
-| 2 | caller error：`--repo` 不是 git repo，或它的 `HEAD` 指不到 git 讀得了的 commit——repo 消失或讀不了、`HEAD` 指向的 commit 物件不見了；只有還沒有任何 commit 的分支照常啟動（[#3903](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3903)：以前這些都被當成「no HEAD commit」照常啟動、回 ready，之後每個請求才以 `git_read` 拒絕）、`--socket` 路徑上是非 socket 的檔或無法監聽、`--work-dir` 建不起來或不是私有目錄（symlink、別的 uid 的、group／others 有權限位）、`RLIMIT_NOFILE` 的硬上限容不下 `--max-connections` 加預留的 fd、`--max-inflight-body-bytes` 小於 `--max-body-bytes` |
+| `da_generator_judgements_total`、`da_generator_rejections_total` | 各種結果與各種拒收原因的次數 |
+| `da_generator_key_verdicts_total` | 鍵的判決有沒有判完；沒判完時 tenant-api 不收那筆寫入 |
+| `da_generator_self_checks_total` | 自檢通過與失敗的輪數 |
+| `da_generator_cache_base_coverage_ratio` | 最新的樹有多少比例已在快取裡 |
+
+**結束碼**
+
+| 代碼 | 說明 |
+|------|------|
+| `0` | 收到 SIGTERM 或 SIGINT，正常結束 |
+| `2` | 無法啟動，原因在 stderr。常見的有：`--repo` 不是 git repo 的根目錄、`--config-subdir` 指到檔案、`--work-dir` 不是私有目錄、`--socket` 的路徑上已有其他檔案，或上限的值互相矛盾 |
+
+⚠️ v2.9.0 映像沒有這個命令。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### compile-custom-alerts
 
-把一棵 conf.d 裡各租戶的 `_custom_alerts`（[ADR-105](adr/105-custom-alert-engine.md) §3）編譯成規則包：每個 shape 一組向量化規則，規則數等於 shape 數，不隨租戶數成長。判定與編譯都由 `da-guard compile-custom-alerts` 完成，讀法與 exporter 送出的相同，所以需要 da-guard（`$DA_GUARD_BINARY` 或 PATH 上的 `da-guard`；da-tools 映像已內建）。以 ConfigMap 部署時不必用它：`da-guard confd-split --custom-alert-rules configmap` 會連同設定切片一起產出規則（[GitOps 部署](integration/gitops-deployment.md#不用-init自己切設定)）。
+把 conf.d 裡各租戶寫的 `_custom_alerts` 編譯成一份 Prometheus 規則包。寫法見[自訂告警](design/custom-alerts.md)。
+
+⚠️ 用 ConfigMap 部署時不需要它：`da-guard confd-split --custom-alert-rules configmap` 切設定時會一起產出規則，見 [GitOps 部署](integration/gitops-deployment.md#不用-init自己切設定)。
 
 ```bash
-# 編譯：寫出規則包
+da-tools compile-custom-alerts --config-dir <conf.d> --out <FILE> [--check]
+```
+
+<!-- DATOOLS_ARGS_START -->
+
+**選項**
+
+| 選項 | 說明 | 預設值 |
+|------|------|--------|
+| `--check` | 不寫入，只檢查 `--out` 的規則包有沒有跟上 conf.d；不一致時以 1 結束 | — |
+| `--config-dir <DIR>` | 要編譯的 conf.d。用映像執行時必填 | — |
+| `--out <FILE>` | 寫到哪個規則包檔，`--check` 時是比對的對象。用映像執行時必填 | — |
+| `--allow-empty` | 允許用沒有規則的規則包覆蓋有規則的，確實要移除最後一條告警時才用 | — |
+
+<!-- DATOOLS_ARGS_END -->
+
+**怎麼用**
+
+1. 編譯出 `rule-pack-custom-alerts.yaml`。
+2. 和其他規則包一樣交給 Prometheus：放進 `operator-generate --rule-packs-dir` 讀的目錄，或放進你的規則包 ConfigMap。
+3. 每次改 `_custom_alerts` 都要重新編譯。在 CI 加 `--check`，忘記編譯時就會被擋下。
+
+**要注意**
+
+- `--check` 會逐位元組比對。不要讓 yamlfmt、prettier 之類的工具改這個檔。
+- exporter 不送出的條目不會產生規則，只在 stderr 點名，結束碼不變。要讓這種條目失敗，用 [`validate-config`](#validate-config)。
+- 寫入會移除「這一版看不懂的條目」原有的規則時，工具會拒絕並列出規則。這通常表示規則包是較新的 da-tools 編譯的，請改用新版。
+
+**範例**
+
+```bash
+# 寫出規則包
 da-tools compile-custom-alerts --config-dir conf.d/ --out rule-packs/rule-pack-custom-alerts.yaml
 
-# CI：規則包是否與 conf.d 同步（不寫入）
+# CI：檢查規則包有沒有跟上 conf.d
 da-tools compile-custom-alerts --config-dir conf.d/ --out rule-packs/rule-pack-custom-alerts.yaml --check
 ```
 
-規則包和其他 rule pack 一樣交給 Prometheus 載入：檔名取 `rule-pack-*.yaml`，放進 `operator-generate --rule-packs-dir` 讀的目錄（產出 PrometheusRule），或放進你的 rule pack ConfigMap。改了 `_custom_alerts` 之後要重新編譯；把 `--check` 放進 CI，規則包落後於 conf.d 時就會擋下。
+**結束碼**
 
-exporter 不送出的條目不會產生規則，每一條都在 stderr 點名，不影響結束碼；要讓它被拒收，看 exporter 自己的判定（`da-tools validate-config`、tenant-api 的寫入檢查）。
+| 代碼 | 說明 |
+|------|------|
+| `0` | 已寫入；或 `--check` 確認一致 |
+| `1` | `--check` 發現不一致；或寫入會誤刪規則、清空規則包，因此拒絕 |
+| `2` | 參數錯誤、路徑不能用、找不到 da-guard，或整棵 conf.d 讀不了 |
 
-例外：這版 da-tools 不認得某個條目的 recipe、欄位或列舉值，而這次寫入會刪掉 `--out` 規則包裡 recipe 與 metric 都相同的規則。這通常是規則包由較新的 da-tools 編譯，所以寫入會被拒並列出那些規則，`--check` 會說明不要用這一版重編。規則不記錄租戶，因此同一次變更裡若剛好退役了同 recipe、同 metric 的另一條告警，也會被拒。改用較新的 da-tools，或修正該條目；確定不要列出的規則時，先刪掉該條目。
-
-**Flags**
-
-| Flag | Default | 說明 |
-|---|---|---|
-| `--config-dir <DIR>` | — | 要編譯的 conf.d。在本 repo 之外必填 |
-| `--out <FILE>` | — | 寫入的規則包路徑，寫入時必填。`--check` 時是比對對象；在本 repo 之外 `--check` 也必填。`-` 與空字串拒收 |
-| `--check` | false | 在記憶體重新編譯，與 `--out` 的規則包比對，不寫入。除了語意比對，也逐位元組比對：格式化工具（yamlfmt、prettier 等）重排過的規則包會一直判為漂移，不要讓它們改這個檔 |
-| `--allow-empty` | false | 允許寫出沒有規則的規則包去覆蓋有規則的規則包（預設拒絕，只在確實要移除最後一條 recipe 時用） |
-
-**Exit codes**
-
-| Code | 意義 |
-|---|---|
-| 0 | 已寫入；或 `--check` 同步 |
-| 1 | `--check` 漂移；或寫入會刪掉這版 da-tools 不認得的條目的規則，被拒；或寫入會把有規則的規則包清空，被拒（見 `--allow-empty`）；或帶了 `--allow-empty`，但仍有 exporter 沒送出的宣告，同樣拒寫 |
-| 2 | 在本 repo 之外缺 `--config-dir` 或 `--out` 任一個（在本 repo 內則是寫入時缺 `--out`）、路徑不能用、沒有 da-guard、整棵樹被 exporter 拒收或 `/metrics` 收集不到、兩個 shape 撞同一個 `recipe_id` 等 |
+⚠️ v2.9.0 映像沒有這個命令。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### tenant-verify
 
-印一個 tenant 的 effective config + `merged_hash`（v2.8.0）。用來確認[整批退回設定](integration/upgrade-and-rollback.md#整批退回設定)後，tenant 的 `merged_hash` 回到變更前的值。重用 `describe_tenant.py` 的 `ConfDScanner`，繼承鏈、`source_hash` 與 `merged_hash` 全部讀自 `da-guard effective`（與 tenant-api `/effective`、exporter 同一個值，不在 Python 端自算，[#1549](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1549)、[#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)），所以需要 da-guard（`$DA_GUARD_BINARY` 或 PATH 上的 `da-guard`；da-tools 映像已內建）。本工具是薄 CLI ergonomics 層（簡潔輸出 + exit code）。⚠️ 快照只能拿同一套 `merged_hash` 規則的版本比對：da-tools／exporter 升級到「每個閾值只算一個值」的版本後（[ADR-201](adr/201-conf-d-defaults-are-inherited-level-by-level.md) §7），同一個閾值在不同層用新舊兩種名稱寫、或排程疊在下層 mapping 上的租戶，`merged_hash` 會變；升級前拍的快照要在升級後、下一次改設定前重拍。同一目錄有不止一個 defaults 載體時，沒被選上、任何一層都不讀的那份在 stderr 以一行 `WARN: <檔> is ignored on every plane (#1674)` 點名，與 `describe_tenant.py` 同一句，結束碼不變（[#3230](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3230)）。
-
-conf.d 上有 da-guard 驗證會點名的路徑時，本工具在讀任何值之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)；沒有驗證任何東西，不是驗證不一致）。
-
-> ⚠️ **結束碼自 [#3393](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3393) 起改為與其他工具相同的 0／1／2（breaking）**：`1` = 驗證失敗（不一致、tenant 不存在、重複宣告），`2` = 呼叫端或環境錯誤、crash（什麼都沒驗）。之前兩者對調。照舊意義（「exit 2 = 不一致」）寫的腳本或 runbook 必須更新，否則會把新的 `1`（不一致）當成「不是 2」而跳過回滾判斷。
+印出一個租戶生效設定的雜湊 `merged_hash`。主要用在[整批退回設定](integration/upgrade-and-rollback.md#整批退回設定)之後，確認租戶真的回到變更前的狀態。
 
 ```bash
-# 印單一 tenant 的 effective config + merged_hash
-da-tools tenant-verify db-fin-a --conf-d conf.d/
-
-# 拍變更前的快照（退回後拿來比對）
-da-tools tenant-verify --all --conf-d conf.d/ --json > pre-base.json
-
-# rollback 後比對：exit 0 = 通過，exit 1 = 不一致，exit 2 = 沒有驗證（修正指令或環境後重跑）
-da-tools tenant-verify db-fin-a --conf-d conf.d/ \
-    --expect-merged-hash 0123456789abcdef
+da-tools tenant-verify <tenant-id>|--all --conf-d <conf.d> [--expect-merged-hash <H>] [--json]
 ```
 
-**Flags**
+<!-- DATOOLS_ARGS_START -->
 
-| Flag | Default | 說明 |
-|---|---|---|
-| `<tenant-id>` | — | 必填，除非用 `--all` |
-| `--all` | false | 對 conf.d/ 內所有 tenant 各印一次 |
-| `--conf-d <PATH>` | `conf.d` | conf.d/ 目錄路徑。給 `''`（例如未設定的 shell 變數）⇒ exit 2，不再當成目前目錄（[#3406](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3406)）。沒有任何 da-guard 列為設定檔的檔案（空目錄）或 da-guard 列不出內容 ⇒ exit 2，點名 `--conf-d`（[#3751](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3751)；先前轉印 da-guard 的 `no .yaml files found`，不點名旗標） |
-| `--expect-merged-hash <H>` | 空 | 與實際比對；不一致時 exit 1 |
-| `--json` | false | JSON 輸出（給 pipe 給 jq diff 用） |
+**參數**
 
-**Exit codes**
+| 參數 | 說明 |
+|------|------|
+| `[<tenant_id>]` | 租戶 ID。沒給 `--all` 時必填 |
 
-| Code | 意義 |
-|---|---|
-| 0 | tenant 存在且只由一個檔宣告；若有 `--expect-merged-hash` 則一致。`--all`：沒有任何 tenant 被重複宣告 |
-| 1 | 驗證失敗：tenant 不存在、`--expect-merged-hash` 不一致，或**重複宣告**（同一 tenant 出現在兩個以上的檔）。`--all`：有任何 tenant 被重複宣告 |
-| 2 | 沒有驗證任何東西（修正後重跑，不得據此回滾）：缺 tenant_id、conf-d 找不到或不是目錄、`--all` 與 `--expect-merged-hash` 並用、argparse 擋下的參數錯（未知旗標、多餘參數），或 da-guard 找不到、失敗或拒收整棵樹（stderr 指名原因），或沒有 `merged_hash` 可比：exporter 因另一個 tenant 被重複宣告而拒收整棵樹（條目為 `"error": "merged_hash_unavailable"`，`detail` 帶原因，[#1549](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1549)、[#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)），或樹中有 exporter 解析不了或讀不到的檔（[共用的拒絕](#confd-refusal)）。未捕捉的例外（`Traceback` 加一行 `ERROR: unexpected internal error`，[#3090](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3090)）與 stdout 寫不進去也是 2。帶 `--json` 時，只有 `--all` 的部分答案（有些 tenant 有 `merged_hash`、有些列成 `merged_hash_unavailable`）在 stdout 輸出一份文件；其餘的 `2`（包括單一 tenant 的 `merged_hash_unavailable`，⚠️ Breaking，[#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)）stdout 是空的、原因在 stderr（[#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558) 起；之前是共用的 `caller_error` envelope，見 [§全局選項](#全局選項)的分派層結束碼表） |
+**選項**
 
-[#3393](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3393) 前 `1` 與 `2` 的意義對調（`2` = 驗證失敗、`1` = 呼叫端錯誤與 crash），`--json` 下的呼叫端錯誤 stdout 是空的。
+| 選項 | 說明 | 預設值 |
+|------|------|--------|
+| `--all` | 列出 conf.d 裡的每個租戶 | — |
+| `--conf-d <DIR>` | conf.d 根目錄 | `conf.d` |
+| `--expect-merged-hash <HASH>` | 預期的 `merged_hash`，不符時以 1 結束。不能和 `--all` 一起用 | — |
+| `--json` | 以 JSON 輸出 | — |
 
-**重複宣告**（[#2093](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2093)）：同一 tenant 由多個檔宣告時，本工具不計算任何 hash——掃描器只會留其中一份、留哪份取決於檔名排序，照算會讓比對在多餘檔排前面時假通過。單一 tenant 模式（不論有沒有帶 `--expect-merged-hash`）回 exit 1，JSON 為 `{"tenant_id": ..., "error": "duplicate", "files": [...], "detail": ...}`（`files` 為排序後、相對 conf.d 的路徑），human 輸出逐行列出 `declared in: <檔>`。`--all` 把該 tenant 列成同形的 error 條目（沒有 `merged_hash`），其餘 tenant 照常列出，最後 exit 1；human 輸出的 `# total:` 行把已驗證、重複宣告（未驗證）與沒有 `merged_hash`（未驗證）三類分開計數。⚠️ da-guard 對有重複宣告的樹整棵拒收，所以其餘 tenant 也沒有 `merged_hash`（列成 `merged_hash_unavailable` 條目、不計入已驗證）。處置：刪除多餘的宣告、讓 tenant 只留在一個檔，再重跑（`validate-config` 的 `tenant_uniqueness` 報的是同一件事）。
+<!-- DATOOLS_ARGS_END -->
+
+**範例**
+
+```bash
+# 變更前：留下所有租戶的雜湊
+da-tools tenant-verify --all --conf-d conf.d/ --json > pre-base.json
+
+# 退回後：比對一個租戶
+da-tools tenant-verify db-a --conf-d conf.d/ --expect-merged-hash 0123456789abcdef
+```
+
+**要注意**
+
+- 升級 da-tools 之後，同一份設定的 `merged_hash` 可能不同。變更前與變更後要用同一版比對；升級後先重拍再改設定。
+- 同一個租戶寫在兩個檔裡時不會算雜湊，輸出會列出是哪些檔。這時 exporter 會拒收整棵 conf.d，所以其他租戶也沒有 `merged_hash`。刪到只剩一個檔再重跑。
+
+**結束碼**
+
+| 代碼 | 說明 |
+|------|------|
+| `0` | 租戶存在；有給 `--expect-merged-hash` 時也相符 |
+| `1` | 驗證失敗：雜湊不符、租戶不存在，或租戶重複宣告 |
+| `2` | **什麼都沒驗**：參數錯誤、目錄不能用、找不到 da-guard，或 conf.d 有檔讀不了（[逐條點名](#confd-refusal)）。修正後重跑，不要據此決定退回 |
+
+⚠️ v2.9.0 映像的 `1` 與 `2` 意義相反：`2` 是驗證失敗，`1` 是參數或環境錯誤。 <!-- image-caveat: v2.9.0 -->
 
 ---
 

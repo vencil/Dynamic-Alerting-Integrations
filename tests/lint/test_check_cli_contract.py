@@ -2302,11 +2302,10 @@ class TestRealRepo:
         productive = {k for k, v in result["by_header"].items() if v > 0}
         assert productive == {
             ("選項", "說明", "預設值"), ("參數", "說明"), ("參數", "說明", "預設值"),
-            ("參數", "說明", "預設"), ("參數", "用途", "預設"), ("參數", "用途"),
-            ("Flag", "Default", "說明"), ("Flag", "Default", "Description"),
+            ("參數", "說明", "預設"), ("參數", "用途"),
             ("Option", "Description", "Default"), ("Parameter", "Description"),
             ("Parameter", "Description", "Default"), ("Argument", "Description", "Default"),
-            ("Parameter", "Purpose", "Default"), ("Parameter", "Purpose"),
+            ("Parameter", "Purpose"),
         }, sorted(productive)
         assert productive <= mod._OPTION_HEADERS
 

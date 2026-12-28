@@ -68,6 +68,7 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, CallerError, Report, encode_json  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_i18n import i18n_text  # noqa: E402
 import _lib_input  # noqa: E402  (#3446: which state files --state-dir selects)
 from _lib_validation import artifact_file_type  # noqa: E402  (#3107 ④)
 from _lib_paths import classify_path  # noqa: E402  (#3392)
@@ -506,7 +507,9 @@ def compute_exit_code(report: dict, *, ci: bool, dry_run: bool) -> int:
 def build_parser() -> argparse.ArgumentParser:
     """The state-reconcile parser (--state-dir declared with `_lib_input`)."""
     ap = ToolArgumentParser(
-        description="Reconcile migration state directory (schema + manifest).",
+        description=i18n_text(
+            "檢查 .da/state/ 的 state 檔，並依它們重建 .da/manifest.json",
+            "Check the state files in .da/state/ and rebuild .da/manifest.json from them"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Examples:\n"
@@ -518,7 +521,9 @@ def build_parser() -> argparse.ArgumentParser:
     _lib_input.add_input(
         ap, "--state-dir", select=STATE_FILES, empty=_lib_input.EMPTY_ALLOWED,
         default=".da/state", absent_default=_lib_input.ABSENT_EMPTY,
-        help="Directory with per-cluster state files (default: .da/state)",
+        metavar="DIR",
+        help=i18n_text("state 檔的目錄，每個叢集一個檔",
+                       "Directory of the state files, one per cluster"),
     )
     ap.add_argument(
         "--manifest-path",
@@ -526,24 +531,23 @@ def build_parser() -> argparse.ArgumentParser:
         # #3107 ④: an artifact (owner 2026-11-15) — `-` and "" are refused
         # here, not at the write.
         type=artifact_file_type(then=Path),
-        help="Manifest file path (default: .da/manifest.json)",
+        metavar="FILE",
+        help=i18n_text("要重建的 manifest 檔", "The manifest file to rebuild"),
     )
     ap.add_argument(
         "--dry-run",
         action="store_true",
-        help="Report changes without writing",
+        help=i18n_text("只列出會改什麼，不寫入", "List what would change, without writing"),
     )
     ap.add_argument(
         "--ci",
         action="store_true",
-        help=(
-            "Pair with --dry-run for a check-only CI gate: exit 1 when "
-            "changes would be needed. Unresolvable drift always exits 1 "
-            "regardless of --ci. Without --dry-run, --ci has no effect on "
-            "the apply path (changes still get applied)."
+        help=i18n_text(
+            "搭配 --dry-run：需要改動時以 1 結束。單獨使用仍會寫入",
+            "With --dry-run: exit 1 when a change is needed. On its own it still writes",
         ),
     )
-    add_json_arg(ap, "Emit machine-readable JSON report instead of human-readable text.")
+    add_json_arg(ap, i18n_text("以 JSON 輸出", "Print the result as JSON"))
     return ap
 
 

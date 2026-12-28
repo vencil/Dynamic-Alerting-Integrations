@@ -337,7 +337,7 @@ def _split_help(row: dict, where: str, lang: str) -> tuple:
     elif row["default"] is True:
         default = words["always"]
     else:
-        default = words["none"] if row["default"] in (None, False) else _plain_default(row["default"])
+        default = words["none"] if row["default"] in (None, False, "") else _plain_default(row["default"])
     return _markdown(text), default
 
 
