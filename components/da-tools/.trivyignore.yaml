@@ -47,15 +47,18 @@
 # the action gains the input; the justification vocabulary is already aligned
 # so the migration is mechanical.
 
-# Evidence (1), govulncheck binary mode against the pinned binary, is committed
-# alongside as ./amtool.openvex.json. Regenerate after any Alertmanager re-pin:
-#   cid=$(docker create <the COPY --from ref in app/Dockerfile>)
+# Measured 2026-12-28 against prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+# (tests/ops/test_trivy_waiver_evidence.py holds that ref to the Dockerfile's, so
+# a re-pin stays red until both kinds of evidence are re-run). Evidence (1) is
+# committed alongside, one file per arch: ./amtool-<arch>.openvex.json.
+# Regenerate, for amd64 and arm64:
+#   cid=$(docker create --platform linux/<arch> <the ref above>)
 #   docker cp "$cid:/bin/amtool" /tmp/amtool
 #   docker rm "$cid"
 #   govulncheck -mode binary -format openvex /tmp/amtool \
-#     > components/da-tools/amtool.openvex.json
-# Evidence (2), symbol presence in the same binary:
-#   go tool nm /tmp/amtool | grep -c '<vulnerable package path>'
+#     > components/da-tools/amtool-<arch>.openvex.json
+# Evidence (2), symbols in the same binary:
+#   go tool nm /tmp/amtool | grep '<vulnerable package path>'
 #   rm /tmp/amtool
 
 vulnerabilities:
@@ -63,12 +66,13 @@ vulnerabilities:
     paths:
       - usr/local/bin/amtool
     statement: >-
-      golang.org/x/net/html (GO-2026-6860). amtool from Alertmanager v0.34.2
-      links x/net v0.60.0 but none of x/net/html: govulncheck binary mode
-      reports not_affected (amtool.openvex.json) and `go tool nm` finds 0
-      golang.org/x/net/html symbols, on both linux/amd64 and linux/arm64.
-      Alertmanager v0.35.0 still ships x/net v0.61.0, so a re-pin does not
-      clear it. Lever at expiry: re-pin once upstream ships x/net >= 0.62.0,
-      else re-run both checks before extending.
-    justification: vulnerable_code_not_present
+      golang.org/x/net/html (GO-2026-6860). amtool from Alertmanager v0.35.1
+      links x/net v0.61.0. govulncheck binary mode reports not_affected /
+      vulnerable_code_not_in_execute_path on linux/amd64 and linux/arm64
+      (amtool-<arch>.openvex.json). `go tool nm` finds 3 x/net/html symbols on
+      each: the package's init, its init task and one table; none of its
+      parser or renderer. The package is present, so this is not
+      vulnerable_code_not_present. Lever at expiry: re-pin once upstream ships
+      x/net >= 0.62.0, else re-run both checks before extending.
+    justification: vulnerable_code_not_in_execute_path
     expired_at: 2027-02-12
