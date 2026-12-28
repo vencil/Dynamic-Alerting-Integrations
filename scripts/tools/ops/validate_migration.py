@@ -539,8 +539,8 @@ def _write_readiness(args, data):
 def build_parser():
     """The validate parser."""
     parser = ToolArgumentParser(description=i18n_text(
-        "比對一個租戶搬移前後的規則，是否在同樣的時候發出告警",
-        "Compare whether one tenant's rules alert at the same times before and after the move"))
+        "比對一個租戶搬移前後的規則，在同一段時間內發出的告警是否相同",
+        "Compare whether one tenant's rules raise the same alerts in the same period before and after the move"))
     _lib_input.add_input(parser, "--mapping", decode=MAPPING_DOCUMENT, required=True,
                          metavar="FILE",
                          help=i18n_text("migrate 產出的對照檔 .migration/mapping/<tenant>.yaml",

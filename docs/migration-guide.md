@@ -45,7 +45,7 @@ lang: zh
 3. **確認資料分得出租戶。** 每個租戶的指標都要帶 `tenant` label，見 [BYO Prometheus 整合](integration/byo-prometheus-integration.md)。
 4. **告警有接自動化動作（webhook）的**，先讀[告警設計的 §4–§5](alerting-best-practices.md)。新舊並行時，同一件事可能通知兩次，動作也就會執行兩次。
 
-指令的執行方式見 [CLI 參考的 Docker 使用模式](cli-reference.md#docker-使用模式)，安裝與驗章見 [Migration Toolkit 安裝](migration-toolkit-installation.md)。
+指令的執行方式見 [CLI 參考的〈怎麼執行〉](cli-reference.md#怎麼執行)，安裝與驗章見 [Migration Toolkit 安裝](migration-toolkit-installation.md)。
 
 ## 原樣搬規則
 

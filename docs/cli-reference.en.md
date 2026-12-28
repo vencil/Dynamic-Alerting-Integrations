@@ -14,13 +14,13 @@ lang: en
 > **Container Image**: `ghcr.io/vencil/da-tools:v0.0.0-dev`
 > **Version**: (synced with platform version)
 
-da-tools is a portable CLI container that bundles validation, migration, configuration, and operational tools for the Dynamic Alerting platform. This document is a complete reference for all subcommands.
+da-tools is the platform's command-line tool for checking, moving and operating configuration. It comes as a container image, so there is nothing to install.
 
----
+- **First time**: see [How to run it](#how-to-run-it).
+- **Looking for a command**: start with the role table below; the others are listed by stage in the [Command Reference](#command-reference).
+- **Before putting it in CI**: see [Exit codes](#exit-codes).
 
-## Quick jump by your role
-
-**You don't need to read it end to end**: start with the commands your role uses most. The rest are listed by stage in the [Command Reference](#command-reference).
+## Common commands by role
 
 <!-- DATOOLS_CORE_START -->
 | Your role | Commands you use most |
@@ -29,98 +29,68 @@ da-tools is a portable CLI container that bundles validation, migration, configu
 | **Platform** | [`init`](#init) · [`onboard`](#onboard) · [`scaffold`](#scaffold) · [`validate-config`](#validate-config) · [`guard`](#guard) · [`config-diff`](#config-diff) · [`generate-routes`](#generate-routes) · [`offboard`](#offboard) |
 <!-- DATOOLS_CORE_END -->
 
-> Most commands support `--help` and `--json` (for CI gates). See [Command Reference](#command-reference) below for full parameters.
-
 ---
 
-## Table of Contents
+## How to run it
 
-1. [Quick Start](#quick-start)
-2. [Global Options](#global-options)
-3. [Command Reference](#command-reference) (grouped by customer-journey stage, in `da-tools --help --all` order)
-4. [Environment Variables](#environment-variables)
-5. [Docker Quick Reference](#docker-quick-reference)
+--8<-- "docs/includes/docker-usage-pattern.en.md"
 
----
-
-## Quick Start
-
-### Pull the Image
+Confirm that it works, and read a command's help:
 
 ```bash
-# Pull from OCI registry (requires CI/CD push)
-docker pull ghcr.io/vencil/da-tools:v0.0.0-dev
-
-# Local build (development)
-cd components/da-tools/app && ./build.sh v1.11.0
-```
-
-### View Help
-
-```bash
-docker run --rm ghcr.io/vencil/da-tools:v0.0.0-dev --help
-docker run --rm ghcr.io/vencil/da-tools:v0.0.0-dev --version
+da-tools --version
 da-tools <command> --help
 ```
 
 ---
 
-## Docker Usage Pattern
+## Rules Every Command Follows
 
---8<-- "docs/includes/docker-usage-pattern.en.md"
+### Writing options
 
----
+- Every command supports `--help`. For the image version, use `da-tools --version`.
+- Write option names in full; they cannot be shortened: `--red` is not `--redact`.
+- Addresses must start with `http://` or `https://`. Without that, with a space in it, or with a port that is not a number, the command exits `2` and does nothing.
+- A command that queries Prometheus uses the `PROMETHEUS_URL` environment variable when `--prometheus` is not given, and `http://localhost:9090` when that is not set either. `operator-check` and `runtime-audit` are the exceptions: without the option they do not query Prometheus.
 
-## Global Options
+### Exit codes
 
-All commands support the following global options:
+| Code | Meaning |
+|---|---|
+| `0` | Done, no problem found |
+| `1` | Ran to the end and found a problem |
+| `2` | No complete answer: bad arguments or input, a connection that failed, output that could not be written, or an error in the tool itself |
 
-| Option | Description |
-|--------|-------------|
-| `--help` | Show help message |
-| `--version` | Show version information |
-| `--prometheus <URL>` | Prometheus Query API endpoint (default: `http://localhost:9090`; can be set with the `PROMETHEUS_URL` env var, except for `operator-check` / `runtime-audit`) |
-| `--config-dir <PATH>` | Path to tenant configuration directory (default: `./conf.d`; required by some commands) |
+Each command's section says what its own `1` and `2` stand for; a few commands have other codes too.
 
-**Flags that take a URL** (`--prometheus`, `--alertmanager`, `--pushgateway`, `--endpoint`, `--opa-url`, `federation-check --edge-urls` and the rest) are all checked by one judgement while the arguments are parsed: the scheme must be `http` or `https`, there must be a host, the port (if any) must be a number, the value may contain no whitespace or control character (nothing is stripped), and its path and query no non-ASCII character that is not percent-encoded. A value that fails (e.g. `pushgateway:9091` with no scheme, `http://[::1`, `http://host:abc`, `ftp://host`, `http://host :80`, `http://host/métrics`, a trailing newline, an empty string) exits `2` with argparse's one line naming the flag, `argument --<flag>: …`, on stderr — before anything is done, and nothing is printed under `--json` ([#3528](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3528)). When `--prometheus` is not given, the tool itself reads `$PROMETHEUS_URL` (unset or empty: `http://localhost:9090`; not `operator-check` or `runtime-audit` — for them, no `--prometheus` means Prometheus is not queried and the env is not read), the same run directly or through `da-tools` — `da-tools` no longer fills it in as `--prometheus`. `$PROMETHEUS_URL` is read only on a run that queries Prometheus, and checked by the same judgement where that run starts, before anything is done (refused first, like a bad `--prometheus`, even when the run turns out to send no query); a value that fails is exit `2` (the message names `$PROMETHEUS_URL`), and a path that queries nothing (e.g. the `--dry-run` of `threshold-recommend` / `batch-diagnose` / `cutover`) is not affected.
+- In CI, do not treat `1` and `2` as the same thing. `2` may be a mistyped command name or an image that is too old, with nothing checked at all.
+- ⚠️ `2` does not mean nothing was done. A command that writes files or calls an API can fail partway; before you run it again, read stderr for what was already done.
+- In a pipe (for example `| head`), a reader that closes early also gives `2`.
 
-**Flags are always spelled in full** ([#4056](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4056)): a prefix of a long flag is no longer taken as that flag — `--red` is not `--redact`, `--output` is not `--output-dir`. A prefix is an unrecognised argument: exit `2`, with argparse's one line naming it on stderr, before anything is done. ⚠️ This is a breaking change: a script or CI job that relied on an abbreviation must spell the flag out.
+### JSON output
 
-**Dispatcher-level exit codes (`da-tools` itself)** — a different layer from the per-command exit-code tables below:
+A command with `--json` writes its result to stdout and its messages to stderr. Look at the exit code before you read the JSON: when it is `2`, stdout is usually empty and the reason is on stderr, on the line that starts with `ERROR:`. A few commands still print the part they could answer at `2`, and mark what is missing.
 
-| Situation | Exit code | Notes |
-|-----------|-----------|-------|
-| `--help` / `--version` / no arguments | `0` | Usage and version go to stdout; `2` when stdout cannot take them (`>&-` included), as in the "stdout cannot be written" row below ([#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558)) |
-| **Unknown subcommand** | `2` | Caller error (since [#1406](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1406); was `1`). All messages go to stderr, stdout is empty |
-| **Tool script missing from the image** | `2` | Same; stderr names the missing script and the paths searched |
-| The subcommand's own exit code | Passed through unchanged | The tool runs as `__main__` in the same process, no remapping — see each command's exit-code table and the SSOT [`_lib_exitcodes.py`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/tools/_lib_exitcodes.py) |
-| The subcommand raises an uncaught exception (traceback) | `2` | Internal error (since [#3090](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3090); was the interpreter's default `1`, colliding with "findings"). stderr carries the `Traceback`, and its last line is `ERROR: unexpected internal error (<exception type>): <message>`; stdout the tool wrote before the crash is kept. **Nothing is added to stdout, `--json` or not** (since [#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558); between [#3094](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3094) and #3558 stdout carried an extra `"reason": "internal_error"` envelope, ⚠️ Breaking) — consumers decide by the exit code, see the next row. Where `config-diff` and `operator-generate` catch the exception themselves, the code is still `2` and stdout is empty. The dispatcher only catches `Exception`: a tool's own `sys.exit(N)` and Ctrl-C still pass through unchanged. `tenant-verify` is `2` too since [#3393](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3393) (its crash used to be `1`) |
-| The subcommand exits `2` (caller error) with `--json` | `2` | The cause is on stderr only (the line starting with `ERROR:`); **stdout is empty**; the one exception is a **partial answer** — the run answered some parts and could not answer others (`operator-check` with one check kubectl did not answer, say): the document is printed, naming the parts left unanswered. Each command's exit-code table says which of its `2`s are partial answers. `_lib_exitcodes.Report` enforces it at run time: a document handed back with `2` must name what it left unanswered (`unanswered`), or the run is a crash ([#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617); before it a tool's early exit printed its own schema with the values emptied plus `status` / `reason`, ⚠️ Breaking). Between [#3115](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3115) and [#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558) these paths printed a shared `"status": "caller_error"` envelope (with `reason` / `error`) on stdout; removed since #3558, ⚠️ Breaking. **Consumer contract** (as Terraform's `-json`): exit code first — a document is the run's answer only when the exit code is one the command carries a document with (normally `0` / `1`, plus a partial answer's `2`) **and** stdout parses; `jq '.status // "ok"'` prints nothing on an empty stdout, do not judge success by it |
-| The reader closed the pipe (`… \| head -c1`, `… \| true`), stdout cannot be written (full disk, `/dev/full`), or stdout is closed (`>&-`, fd 1 closed during the run) | `2` | A failed write to stdout (mid-run or at the final flush) always ends at `2`, **never `0`**, with one stderr line `ERROR: cannot write to stdout: <reason>` ([#3124](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3124); was the interpreter's own `120`). An fd 0 / 1 / 2 the shell closed before the start is filled with a read-only `/dev/null` as the tool starts ([#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558)): `>&-` is then an ordinary failed write, `2` when there is output (it used to be dropped with exit code `0`, ⚠️ exit-code change), `2>&-` no longer puts stderr messages on stdout, and `<&-` reads as empty input, as `< /dev/null` does ([#3602](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3602); a tool reading stdin used to crash under `<&-` with exit code `2` — `guard_defaults_scopes --null -`, for one, now ends at `0` as with empty input, ⚠️ exit-code change). The message `ERROR: stdout was closed before all output was written` is no longer used since #3558; it is always the line above. ⚠️ **A `2` from this row does not mean nothing was done**: a command with side effects (for example `deprecate-rule --execute` rewriting conf.d, `maintenance-scheduler` creating a silence) writes stdout after acting, so when this line appears the side effect may already have happened — check the actual state (the files, Alertmanager's silences) before deciding whether to re-run; a `2` in their own exit-code tables is not always a stop before any write either: `deprecate-rule --execute` failing partway through a rewrite also ends at `2`, with the files already written named on stderr ([#3561](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3561)). **Known limits** ([dev-rules §13](internal/dev-rules.md)): argparse's own `--help` / usage output swallows write errors; the partial write under `PYTHONUNBUFFERED=1` (CPython gh-85393, [#3554](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3554)); a write error the tool swallows itself; a child process writing the stdout it inherited; the stderr line may name the wrong cause (a write hitting ENOSPC / EBADF can read `unexpected internal error (OSError)`: a write of any size in unbuffered mode (`PYTHONUNBUFFERED=1` / `-u`), and in buffered mode a write larger than one buffer (`io.DEFAULT_BUFFER_SIZE`, 8 KiB on Python 3.13, 128 KiB on 3.14)) — the exit code does not change; Go pass-through commands such as `guard` return the child's own exit code |
-| stderr cannot be written (its reader closed the pipe, `2>/dev/full`) | the tool's own code; `0` becomes `2` | A failed stderr write loses only that text: the tool keeps running and its stdout is delivered. At the end, a tool's `0` becomes `2` (a message did not arrive, so this "nothing wrong" is not the whole answer); a non-zero code (`1`, `2`, …) is kept as it is ([#3599](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3599); the first stderr write used to take the crash path: the run stopped, stdout was not delivered, always `2` — ⚠️ exit-code change). `2>&-` is not this row (see the row above: stderr is given a writable null device, so writes succeed). ⚠️ The error lines the `da-tools` dispatcher prints itself (unknown command, tool not found) are not covered |
-| A declared input that changes after it was judged (the directory or file removed, a selected file under the directory gone — GitOps swapping a mounted `..data`, say) | `2` | One `ERROR:` line on stderr naming the flag and the path (when a later da-guard read saw it, with da-guard's own line); no answer is made from less input than the caller gave, and it is never downgraded to a notice, a row "not checked" or a da-guard fault. ⚠️ It used to differ per command: `generate-routes` and `explain-route` printed a result with no tenant at rc 0; `config-diff` lost inhibit changes; `lint --rule-pack-dir` counted one ERROR at rc 0; `drift-detect` and `migrate-credentials` crashed or handed back a degraded plan; `deprecate` skipped the carrier it could not read; `grafana-import --dashboard-dir` ended in a partial answer naming the wrong flag (`--dashboard`), the dashboards before it already applied; `state-reconcile` listed unresolvable drift at rc 1 ([#3724](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3724)). A declared conf.d tree ([#3965](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3965)): its judgement keeps the identity of da-guard's walk (`config_hash`, [cli-reference §guard](#guard)), and every later da-guard document of the tree is compared with it — one that read another tree (a file fewer or more, renamed, rewritten) is this refusal, whatever da-guard's exit code; the tool's own writes take the judged identity as a precondition (`da-guard write` refuses another tree before writing anything) and the identity they leave from then on; walks of one da-guard run that read different trees are exit `2` too. The fault-injection gate removes each declared input at every read after its judgement (and before every child process starts), and for a declared conf.d tree removes each of its files at the judgement itself and before every child process; ⚠️ not covered: the reads a Go reader makes inside its own process for inputs other than conf.d, and a symlink the flag names swapped after the judgement for another readable tree (that is the content changed, not the input gone) |
-| A declared YAML / JSON input with a key given twice in one mapping (a name twice in one JSON object) | `2` | One stderr line naming the flag, the path and the key, for YAML with both lines (e.g. `ERROR: --policy p.yaml: not valid YAML: the key 'denied_functions' at line 2 is given again (first at line 1); a mapping takes a key once`). Keys are compared as yaml.v3 compares them (node kind and text); keys a `<<` merge brings in do not count, and an explicit key may override one, but a mapping takes one `<<`. A key written as an alias (`*a : 1`) has its anchor's position, so the message names the mapping's line instead. The other readings of the same kinds of file judge it alike: a dashboard as `grafana-import --dashboard-dir` and its ConfigMap check read it (a fail row for that file, its name given), and a state file of `state-reconcile --state-dir`. ⚠️ The last value used to be kept in silence: a lint policy's `denied_functions: [x]` followed by `denied_functions: []` no longer denied x, a deployment policy's second `allowed_domains: ['*']` allowed any domain ([#4064](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4064), ⚠️ Breaking) |
+### Output files
 
-The exit-code table in each command section lists the main triggers and is **not exhaustive**: when bad input makes a tool raise an uncaught exception, a Python tool ends at the `2` in the row above (`tenant-verify` too; `1` before [#3393](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3393)), and a Go tool (`guard`, `parser`) panics at `2` too; tables do not list these one by one. The same holds when a script under `scripts/tools/` is run directly rather than through `da-tools`: as long as it loads `_lib_exitcodes` (most tools do, indirectly via `_lib_io`), a crash after that is `2`; an error while importing before it (e.g. PyYAML missing) is still `1`. An interactive session (`python -i`) is not affected.
+- For most options that write a file, `-` means stdout. Options that take a directory do not accept `-`.
+- Most output files are readable only by you (mode `0600`), because they may hold credentials. Change the mode yourself when another user or a container has to read them.
 
-> ⚠️ The first two rows used to return `1`, colliding with the per-subcommand "findings" `1` — `docker run … da-tools:<moving tag> <subcommand>` looked, in CI, exactly like "the tool ran fine and found something" (with an empty report on stdout) whenever a subcommand was renamed or the image did not ship it yet. For these two rows a `2` means "the tool did not run"; other `2`s need not (see the stdout-write row above). Consumers should never fold `2` into `1`.
+### When conf.d has a file that cannot be read
 
-#### conf.d refusal
+A command that reads conf.d checks the whole directory first. If any file or directory cannot be read, it lists each one on stderr as `ERROR: <path>: <reason>`, exits `2`, and writes nothing. This keeps a missing file from looking as if all were well.
 
-**A path on the conf.d nothing can be read from: one refusal shared by the conf.d tools** ([#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206), [ADR-203](adr/203-conf-d-is-parsed-once.en.md) §7 step 9): a tool that reads `--config-dir` (or `--conf-d`, `--sources`, or an existing conf.d at `--output`) first takes the run's whole-tree index (`da-guard parse-tree`), before it reads content or writes anything. When any path is one `da-guard` validation names (`verdict` `unservable`: the exporter cannot read or decode it — a YAML syntax error, several documents in one file, a dangling or looping symlink, a FIFO, a directory that cannot be listed; or `tree_refused`: the route generator refuses the whole tree on it — a symlink to a directory, a directory with a config file's name such as `x.yaml/`), the tool prints one `ERROR: <path>: <reason>` line per path on stderr (**all of them, none elided**) and a last line naming the tree, then exits `2` and writes nothing; with `--json`, stdout is empty (since [#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558); it used to hold an envelope with `reason` `conf_d_not_servable` and `refused_paths`), the named paths are on stderr only. `backtest` is the exception: its not-run report still carries `refused_paths`. `tenant-verify` exits `2` too (`1` before [#3393](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3393)). Several tools used to print a `WARN` / `NOTE` for such paths and exit `0` (`assemble_config_dir`, `init`, `offboard`, `deprecate`, `migrate_conf_d` on `x.yaml/`, …); they all refuse now. The exceptions are the tools whose verdict on the tree is their output: `validate-config` (exit `1`), `generate-routes`, `check_routing_profiles`, `check_confd_schema` and `config-diff` name such paths themselves and fail (see their sections); `da-tools guard` itself still exits `3` / `4`. `assemble_config_dir --validate` was removed: every file it called an ERROR (a top level that is not a mapping, a parse error) is now stopped by this refusal before assembly, and passing the flag is a usage error (exit 2). A tool that writes into an output directory that already exists — `scaffold`, `onboard` and `migrate` (`-o`, every mode that writes, onboard with `--scrape-config` alone included) and `da-assembler` (`--config-dir`) — takes the same refusal on that directory before its first write; a directory that does not exist yet, an empty one, or one holding only files no reader reads is written as before. ⛔ It judges the output directory AS the tree: a directory inside a larger conf.d (`-o conf.d/sub`) is judged as its own tree, and what lies beside it is not looked at — pass the conf.d root to have the whole conf.d judged. `da-assembler --once` judges the tree once per run, for all the CRs it lists (when it lists none it does not judge the tree and exits `0`), and, when refused, logs every path as `ERROR`, writes nothing and exits `2` (the watch mode was removed, [#3318](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3318)). ⚠️ Not on this refusal yet, moving in the next step (β2, #3206): `run_chaos_soak` (it still lists conf.d files itself); `migrate_to_operator` (it filters ConfigMap dump files by name).
+| Common cause | What to do |
+|---|---|
+| A YAML syntax error, or the same key written twice | Fix the file |
+| Several documents in one file (separated by `---`) | Split it into several files |
+| A broken symbolic link, or one that points to a directory | Delete it, or replace it with the real file |
+| A directory named like a config file, such as `x.yaml/` | Rename it |
+| No read permission | Fix the permission |
 
-**The conf.d input flag itself: judged once, by its declaration** ([#3751](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3751), [#3755](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3755)): a conf.d tool's `--config-dir` (`gitops-check local`'s `--dir`, `tenant-verify`'s `--conf-d`, each item of `drift-detect`'s `--dirs`) is judged once, before anything is read: a path that does not exist, is not a directory or sits under a parent the tool cannot enter, a root da-guard cannot list, or no config file at all where the tool does not take an empty tree — each exits `2` with one `ERROR: <flag> <path>: <reason>` line, stdout empty under `--json`, nothing written. Which tools take an empty tree is each flag's declaration (`empty` in `_lib_input.add_input`), keeping the behaviour measured before the migration: a tool that already exited `2` on an empty directory now names the flag (it relayed da-guard's `no .yaml files found in <path>`); a tool that ran to the end on an empty directory still does. A tree changed after that judgement is refused by a da-guard subcommand that walks it again (`effective`, `served-values`, `key-verdict`, `key-refs`) — exit `2`, one line naming the flag and the path with da-guard's own words ([#3724](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3724); see the dispatcher-level exit-code table above).
-
-**Output paths: operator outputs and artifacts are written two ways** ([#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)): a tool writes a file through one of two entry points. ⚠️ The v2.9.0 image still has the old behaviour. <!-- image-caveat: v2.9.0 -->
-
-- **Operator outputs**: `generate-routes --findings-json`, `generate-routes --secret-mounts-out`, `fed-key --jwks-out`, `assemble_config_dir --manifest`. The kernel opens the path, as the shell's `>` does. `-` is stdout; only one output per run may write to stdout, and a second one exits `2`. A path that is the regular file, pipe or socket fd 1 already writes to (e.g. `/dev/stdout` under `>` or `|`) counts as `-`; a terminal or `/dev/null` does not. A FIFO with no reader exits `2` instead of hanging. A regular file this euid owns, not reached through a symlink, gets the output's mode before the write, whether new or existing: `0600` for `--findings-json` and `--secret-mounts-out`, `0644` for the public `--jwks-out` and `--manifest`. Someone else's file, a device and a symlink's target keep their modes. When the write raises an error, a regular file is left empty rather than holding a prefix; a process killed mid-write can still leave one.
-- **Artifacts (atomic replace)**: `state-reconcile --manifest-path`. The tool writes a temp file and renames it into place, so a failure leaves the old file. The target must be absent or a regular file: `-`, a device, a FIFO, a socket or this process's stdout exits `2`; a value ending in a path separator (`new.yml/`) names a directory and exits `2` too (it used to write the file `new.yml`). A failed write's message carries the real errno (e.g. `2` for a missing parent directory), not `1` for every failure ([#4047](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4047)). `configmap-assemble` is now written by `da-guard confd-split` ([`guard confd-split`](#guard)); its contract is in [GitOps deployment](integration/gitops-deployment.en.md#split-the-configuration-without-init).
-- **One file is written once per run** ([#3798](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3798), [#4057](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4057)): when two outputs of one run write the same regular file (by one name, or by two names hard-linked to it), the second ends with exit `2` before writing, naming the path, and the first one's content is left as it is; appending writes are not counted. A file the tool names under a directory flag (such as `--out`, `-o/--output-dir`) that is this run's stdout (`--out D > D/<file>`) is exit `2`, named, instead of being taken as `-` and mixed with what the tool prints to stdout; a single-file flag the operator points at stdout is still `-`. ⚠️ Both used to be exit `0` with a broken output.
-- ⚠️ **Behaviour change**:
-  - Owner-approved 2026-10-21 (item by item in [#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)): a non-root write to someone else's device or writable regular file `2` → `0`; a read-only file, a dangling link, a socket or a FIFO with no reader `0` → `2`; a write that used to hang now exits `2`; `-` no longer creates a file named `-`.
-  - Owner-approved 2026-10-24: `configmap-assemble --output` given `-`, a device or a FIFO `0` → `2`, and the manifest it writes is `0600`.
-  - 2026-11-15 (the owner's ruling: these are operator outputs, and a directory flag refuses `-`; the other items follow from how an operator output is written, above): the files `validate`, `init`, `operator-generate`, `migrate-to-operator`, `rule-pack-split`, `scaffold`, `migrate` and `onboard` write into their output directory (the conf.d files excepted — those are `da-guard write`'s) are operator outputs now, always `0600`. Two exceptions: `validate`'s `cutover-readiness.json` (`--convergence-output`) has not moved yet, and a symlink's target is still set to `0600` there; without PyYAML (never the case in the shipped image) `rule-pack-split`'s `validation-report.json` is still `0644`. The directory flag given `-` `0` → `2` (it used to create a directory named `-`); `rule-pack-split`'s `validation-report.json` goes from `0644` to `0600`; in a non-root run, an existing output file that belongs to another user and is writable `2` → `0` (the content used to be written, the chmod then failed, and the files after it were not written); an existing output file that is a symlink, or belongs to another user, no longer has its target set to `0600`; an existing path that is a FIFO with no reader exits `2` instead of hanging; a write that fails part-way (a full disk, say) leaves an empty `0600` file where it used to leave a prefix.
-  - 2026-11-20 ([#4085](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4085); the owner's 2026-11-18 class rule: an output the tool reads back is an artifact): the files `init` writes into `-o` (the conf.d files excepted) are artifacts now, not operator outputs: a file that can be replaced is replaced atomically, one that cannot is written in place (see the end of this item). A new file is always `0644`, whatever the umask (it was `0600`); rewriting an existing file keeps only the owner's execute bit (`0755` or `0644`), and so does a target written through a symlink; a file that belongs to another user keeps its mode. The replacement is per file, not a rollback of the whole re-run: when a `--force` re-run fails part-way (a full disk, say), a file that is replaced atomically holds either all of what the last run wrote or all of what this one wrote (the files before the failure are already new, `.da-init.yaml` is still the old one), never an empty file or a prefix (the file that failed used to be left empty); the in-place fallbacks listed below are the exception. An existing path that is a FIFO, a device (a symlink to `/dev/null` included), a directory, or this process's stdin, stdout or stderr (`init -o D … > D/<a file init writes>`) exits `2`, refused before any file is written (conf.d included), so the tree stays as it was (a device and a standard stream used to exit `0`; the stdout case mixed the summary and the file's content into one file). An existing file that has several hard links, or sits in a directory that cannot be written to, is written in place with one `WARN` line on stderr, still exit `0`; one that belongs to another user and is writable is written in place too, exit `0`, with two `WARN` lines (it cannot be replaced atomically, and its mode cannot be set); a file carrying extended attributes a replacement would not keep (ACLs, security labels, `user.*`) is also written in place with one `WARN` line. An in-place write that fails part-way leaves a prefix (as an operator output it left an empty file). A file that is replaced atomically keeps the old file's group; when the runner is not a member of it and so cannot set it, the group becomes a new file's (the runner's primary group, or a setgid directory's), with no `WARN`.
+- Give `--config-dir` the root of conf.d. Given a subdirectory, only that subdirectory is checked.
+- `scaffold`, `onboard` and `migrate` make the same check before writing into a directory that already exists.
+- Commands that judge whether a configuration is right report it with their own exit code: `1` for `validate-config`, `3` or `4` for `guard`.
 
 ---
 
@@ -172,7 +142,7 @@ In `--json-output`, `kind` is the exporter kind and `status` is `covered`, `blin
 | Code | Description |
 |---|---|
 | `0` | Done, with or without blind spots |
-| `2` | Bad parameter, Prometheus cannot be reached, or `--config-dir` has [a file or directory that cannot be read](#confd-refusal) |
+| `2` | Bad parameter, Prometheus cannot be reached, or `--config-dir` has [a file or directory that cannot be read](#when-confd-has-a-file-that-cannot-be-read) |
 
 A directory under `--config-dir` that cannot be listed (for example `lost+found`) also ends the run with `2`. Point `--config-dir` at a directory without it; directories starting with `.` do not matter.
 
@@ -419,7 +389,7 @@ da-tools scaffold --from-onboard <FILE> [options]
 | `--namespaces <LIST>` | The namespaces this tenant uses, comma-separated, for the suggested scrape config | — |
 | `--routing-profile <NAME>` | Reference this routing profile | — |
 | `--topology {1:1\|N:1}` | One namespace per tenant (1:1) or several (N:1, with `--namespaces`) | `1:1` |
-| `--silent-mode {warning\|critical\|all\|disable}` | Which severities are recorded but not notified. disable is the same as not setting it | — |
+| `--silent-mode {warning\|critical\|all\|disable}` | Which severities are recorded but not notified; disable is the same as not setting it | — |
 | `--severity-dedup {enable\|disable}` | Whether a firing critical suppresses the matching warning notification | `enable` |
 | `--routing-receiver <ADDR>` | Where notifications go: a URL, or email addresses separated by commas | — |
 | `--routing-receiver-type {webhook\|email\|slack\|teams\|rocketchat\|pagerduty}` | How to notify | `webhook` |
@@ -428,7 +398,7 @@ da-tools scaffold --from-onboard <FILE> [options]
 | `--routing-group-wait <DURATION>` | How long to wait before the first notification, 5s to 5m | — |
 | `--routing-group-interval <DURATION>` | How long before notifying about new alerts in a group, 5s to 5m | — |
 | `--routing-repeat-interval <DURATION>` | How often to repeat while an alert is still firing, 1m to 72h | — |
-| `--profile <NAME>` | Reference this profile and write only the values that differ from it | — |
+| `--profile <NAME>` | Reference this profile; options you also give override it | — |
 | `--from-onboard <FILE>` | Read the `onboard-hints.json` that onboard writes and generate every tenant at once | — |
 
 <!-- DATOOLS_ARGS_END -->
@@ -463,7 +433,7 @@ da-tools scaffold --tenant shop --db redis --topology N:1 --namespaces shop-web,
 | Code | Description |
 |---|---|
 | `0` | Done |
-| `2` | A problem with the arguments, an unsupported `--db`, an invalid tenant ID, a generated config that fails its check, or an output directory that cannot be written. Nothing is written |
+| `2` | A problem with the arguments, an unsupported `--db`, an invalid tenant ID, a generated config that fails its check, or an output directory that cannot be written. If a write fails partway, earlier files may already be there; see the file name in the message |
 
 ⚠️ The v2.9.0 image does not check the tenant ID, and writes straight under `-o` instead of a draft directory. <!-- image-caveat: v2.9.0 -->
 
@@ -493,7 +463,7 @@ da-tools grafana-import (--dashboard <FILE> | --dashboard-dir <DIR> | --verify) 
 
 <!-- DATOOLS_ARGS_END -->
 
-- Every file is read first. If any of them is not valid JSON, none is imported.
+- Every file is read first, and if one cannot be read, none is imported. A file whose content is not valid JSON is skipped, the others are still imported, and the exit code is 2.
 - If `kubectl` stops responding part-way, the run stops; the report lists what was applied and what was not attempted.
 - When the report says `its label is NOT confirmed`, the ConfigMap exists but may lack the label, and the sidecar will not load it. Run the command again.
 
@@ -507,7 +477,7 @@ da-tools grafana-import --verify --namespace monitoring
 |---|---|
 | `0` | Done |
 | `1` | `--verify` found a dashboard whose content is not valid JSON |
-| `2` | A problem with the arguments, a file that cannot be read, or a failed `kubectl` call |
+| `2` | A problem with the arguments, a file that cannot be read or is not valid JSON, or a failed `kubectl` call |
 
 ---
 
@@ -568,7 +538,7 @@ da-tools init --ci both --tenants shop --dry-run
 |---|---|
 | `0` | Done, including when some files were skipped |
 | `1` | Refused per the table above; nothing was written |
-| `2` | A problem with the arguments, options given without `--tenants`, or conf.d has [a file or directory that cannot be read](#confd-refusal) |
+| `2` | A problem with the arguments, options given without `--tenants`, or conf.d has [a file or directory that cannot be read](#when-confd-has-a-file-that-cannot-be-read) |
 
 ⚠️ `init` in the v2.9.0 image generates the old way of deploying and has no `--custom-alert-rules`; see [the note at the top of the deployment page](integration/gitops-deployment.en.md). <!-- image-caveat: v2.9.0 -->
 
@@ -698,7 +668,7 @@ da-tools analyze-gaps --tenant-config conf.d/db-a.yaml --json
 | Code | Meaning |
 |------|---------|
 | `0` | Listed, also when there is no `custom_` metric |
-| `2` | No result: bad arguments, unusable input (for conf.d problems see the [shared refusal](#confd-refusal)), a report that cannot be written, or unreadable platform Rule Packs |
+| `2` | No result: bad arguments, unusable input (for conf.d problems see the [shared refusal](#when-confd-has-a-file-that-cannot-be-read)), a report that cannot be written, or unreadable platform Rule Packs |
 
 ⚠️ The v2.9.0 image matches by name similarity and has no `--at`; it exits `0` when the input path does not exist. <!-- image-caveat: v2.9.0 -->
 
@@ -978,7 +948,7 @@ Operator mode matches files to PrometheusRules by name: `foo.yaml` is the Promet
 |------|---------|
 | `0` | The same, or only expected differences. ⚠️ Without `--ci`, also `0` on unexpected differences |
 | `1` | `--ci` was given and there is an unexpected difference |
-| `2` | Nothing was compared: bad arguments, an unusable directory (see the [shared refusal](#confd-refusal)), no da-guard, or a failing `kubectl` in operator mode |
+| `2` | Nothing was compared: bad arguments, an unusable directory (see the [shared refusal](#when-confd-has-a-file-that-cannot-be-read)), no da-guard, or a failing `kubectl` in operator mode |
 
 ⚠️ The v2.9.0 image compares top-level files only; differences in subdirectories are not reported. <!-- image-caveat: v2.9.0 -->
 
@@ -1078,7 +1048,7 @@ da-tools evaluate-policy --config-dir conf.d/ --policy policies/production.yaml 
 |------|---------|
 | `0` | No `error`-level violation, or no rules at all. ⚠️ Without `--ci`, also `0` on violations |
 | `1` | `--ci` was given and there is an `error`-level violation |
-| `2` | Nothing was evaluated: bad arguments, a wrongly written rule, an unusable rule file or conf.d (see the [shared refusal](#confd-refusal)), or no da-guard |
+| `2` | Nothing was evaluated: bad arguments, a wrongly written rule, an unusable rule file or conf.d (see the [shared refusal](#when-confd-has-a-file-that-cannot-be-read)), or no da-guard |
 
 ⚠️ The v2.9.0 image skips rules that are written wrongly and still reports a pass. <!-- image-caveat: v2.9.0 -->
 
@@ -1210,7 +1180,7 @@ da-tools opa-evaluate --config-dir conf.d/ --dry-run
 |------|---------|
 | `0` | No `error`-level violation. ⚠️ Without `--ci`, also `0` on violations |
 | `1` | `--ci` was given and there is an `error`-level violation |
-| `2` | Nothing was evaluated: bad arguments, an unusable conf.d (see the [shared refusal](#confd-refusal)), OPA unreachable or failing, no `<package>.violations`, or a result in the wrong form |
+| `2` | Nothing was evaluated: bad arguments, an unusable conf.d (see the [shared refusal](#when-confd-has-a-file-that-cannot-be-read)), OPA unreachable or failing, no `<package>.violations`, or a result in the wrong form |
 
 ⚠️ The v2.9.0 image still reports a pass when OPA is unreachable or `violations` does not exist, even with `--ci`; it also has no `--at`. <!-- image-caveat: v2.9.0 -->
 
@@ -1452,7 +1422,7 @@ For usage run `da-guard <subcommand> -h`; the formats are defined in the source 
 
 #### validate
 
-Compares one tenant's alerts before and after the move: do the old rules and the ones [`migrate`](#migrate) wrote fire at the same times? Use it to decide whether you can cut over.
+Compares one tenant's alerts before and after the move: do the old rules and the ones [`migrate`](#migrate) wrote raise the same alerts in the same period? Use it to decide whether you can cut over.
 
 ```bash
 da-tools validate --mapping <FILE> [options]
@@ -1493,7 +1463,7 @@ da-tools validate --mapping migration_output/.migration/mapping/shop.yaml --watc
 |---|---|
 | `0` | This round agrees; with `--auto-detect-convergence`, enough rounds in a row agreed |
 | `1` | Something disagrees or cannot be judged; with `--auto-detect-convergence`, the run ended without enough agreeing rounds in a row |
-| `2` | A problem with the arguments or the mapping file, a failed Prometheus query, rules that are not loaded, or a tenant condition that selects no data. `--watch` stops at once too |
+| `2` | A problem with the arguments or the mapping file, a failed Prometheus query, rules that are not loaded, or a tenant condition that selects no data. `--watch` stops at once for the last two; after a failed query it goes on, and the last round decides |
 
 ⚠️ `validate` in the v2.9.0 image works the old way: it compares values, and its options and exit codes differ. <!-- image-caveat: v2.9.0 -->
 
@@ -1569,7 +1539,7 @@ These are not estimated and don't affect the exit code:
 |---|---|
 | `0` | Done, nothing is `HIGH` |
 | `1` | At least one change is `HIGH`; check it before merging |
-| `2` | A problem with the arguments, [a conf.d that cannot be read](#confd-refusal), an output file that cannot be written, an unreachable Prometheus, or any failed query |
+| `2` | A problem with the arguments, [a conf.d that cannot be read](#when-confd-has-a-file-that-cannot-be-read), an output file that cannot be written, an unreachable Prometheus, or any failed query |
 
 `--skip-if-unavailable` turns only "Prometheus is unreachable" into `0`; other errors stay the same.
 
@@ -1625,7 +1595,7 @@ da-tools cutover --readiness-json cutover-readiness.json --tenant shop --config-
 |---|---|
 | `0` | Done |
 | `1` | Not in agreement yet, the cluster rejected a step, or the tenant's thresholds are not in Prometheus |
-| `2` | A problem with the arguments or input file, a conf.d that [cannot be read](#confd-refusal) or written, or an unreachable cluster or Prometheus |
+| `2` | A problem with the arguments or input file, a conf.d that [cannot be read](#when-confd-has-a-file-that-cannot-be-read) or written, or an unreachable cluster or Prometheus |
 
 ⚠️ `cutover` in the v2.9.0 image deletes the `prometheus-rules-old` ConfigMap, other tenants' old rules included, and does not switch the routing. Don't use it. <!-- image-caveat: v2.9.0 -->
 
@@ -1825,7 +1795,7 @@ da-tools diagnose db-a --cluster edge-b
 |------|-------------|
 | `0` | `status` is `healthy` or `unchecked` |
 | `1` | `status` is `error`: a Pod is missing or not running, the exporter reports a problem, or a declared cluster has no exporter |
-| `2` | The check could not be completed: bad argument, a failed Prometheus query, `kubectl` missing or not answering, a `--cluster` the tenant is not in, or a `--config-dir` that cannot be read or does not contain the tenant (see the [shared refusal](#confd-refusal)) |
+| `2` | The check could not be completed: bad argument, a failed Prometheus query, `kubectl` missing or not answering, a `--cluster` the tenant is not in, or a `--config-dir` that cannot be read or does not contain the tenant (see the [shared refusal](#when-confd-has-a-file-that-cannot-be-read)) |
 
 When a Prometheus query fails, stdout still holds a `status: error` JSON document. For every other exit code `2` stdout is empty and the reason is on stderr.
 
@@ -2241,7 +2211,7 @@ da-tools threshold-recommend --config-dir conf.d/ --prometheus http://prometheus
 | Code | Description |
 |------|-------------|
 | `0` | The analysis finished, with or without suggestions |
-| `2` | Bad argument, a problem in the conf.d (see the [shared refusal](#confd-refusal)), or a key that could not be read. When only some could not be read, the report is still printed and `status` in `--json` is `partial`; when none could, `--json` prints nothing |
+| `2` | Bad argument, a problem in the conf.d (see the [shared refusal](#when-confd-has-a-file-that-cannot-be-read)), or a key that could not be read. When only some could not be read, the report is still printed and `status` in `--json` is `partial`; when none could, `--json` prints nothing |
 
 ⚠️ The v2.9.0 image does not calculate per cluster, and exits `0` even when a query failed. <!-- image-caveat: v2.9.0 -->
 
@@ -2297,7 +2267,7 @@ da-tools threshold-govern --config-dir conf.d/ --prometheus http://prometheus:90
 | Code | Description |
 |------|-------------|
 | `0` | The report is complete, whether or not it lists any threshold |
-| `2` | Bad argument, a problem in the conf.d (see the [shared refusal](#confd-refusal)), or a key that could not be read |
+| `2` | Bad argument, a problem in the conf.d (see the [shared refusal](#when-confd-has-a-file-that-cannot-be-read)), or a key that could not be read |
 
 ---
 
@@ -2358,7 +2328,7 @@ da-tools explain-route --config-dir conf.d/ --tenant db-a --trace --alertname Hi
 | Code | Description |
 |------|-------------|
 | `0` | Listed or traced |
-| `2` | Bad argument, a tenant that does not exist, a problem in the conf.d (see the [shared refusal](#confd-refusal)), a policy file that cannot be used, or no `amtool` with `--trace` |
+| `2` | Bad argument, a tenant that does not exist, a problem in the conf.d (see the [shared refusal](#when-confd-has-a-file-that-cannot-be-read)), a policy file that cannot be used, or no `amtool` with `--trace` |
 
 ⚠️ The v2.9.0 image has no `amtool`, and no `--label`, `--base-config` or `--policy`. <!-- image-caveat: v2.9.0 -->
 
@@ -2425,7 +2395,7 @@ da-tools explain-keys --config-dir conf.d/ --assert expected.json
 |------|-------------|
 | `0` | Listed; with `--assert`, the result matches |
 | `1` | The result differs from the `--assert` file; the differences are on stderr |
-| `2` | Bad argument, a tenant that does not exist, a problem in the conf.d (see the [shared refusal](#confd-refusal)), an expected file that cannot be used, or no da-guard |
+| `2` | Bad argument, a tenant that does not exist, a problem in the conf.d (see the [shared refusal](#when-confd-has-a-file-that-cannot-be-read)), an expected file that cannot be used, or no da-guard |
 
 ---
 
@@ -2603,7 +2573,7 @@ da-tools config-history --config-dir conf.d/ diff 1 2
 | Code | Meaning |
 |------|---------|
 | `0` | Done, including "no change, no snapshot" |
-| `2` | Bad arguments, no such snapshot, an unusable directory, no da-guard, or a conf.d file that cannot be read ([each one named](#confd-refusal)). Nothing is written |
+| `2` | Bad arguments, no such snapshot, an unusable directory, no da-guard, or a conf.d file that cannot be read ([each one named](#when-confd-has-a-file-that-cannot-be-read)). Nothing is written |
 
 When the message says `.da-history/snap-<id>/` holds files `left by a snapshot that did not finish`, an earlier snapshot failed halfway: move that directory away and run again. Any other message that names this path (not a directory, cannot be listed) is a different problem; look at what is there first and do not simply delete it.
 
@@ -2638,7 +2608,7 @@ It looks at structure only. For wrong values or misspelled keys, use [`validate-
 |------|---------|
 | `0` | Passed |
 | `1` | The root has no `_defaults.yaml` |
-| `2` | No verdict: bad arguments, an unusable directory, no da-guard, or a conf.d file that cannot be read ([each one named](#confd-refusal)). stdout is empty; the reason is on stderr |
+| `2` | No verdict: bad arguments, an unusable directory, no da-guard, or a conf.d file that cannot be read ([each one named](#when-confd-has-a-file-that-cannot-be-read)). stdout is empty; the reason is on stderr |
 
 ⚠️ The v2.9.0 image looks only at the top level of the conf.d. It also has `repo` and `sidecar` subcommands, since removed; do not use them. <!-- image-caveat: v2.9.0 -->
 
@@ -2888,7 +2858,7 @@ da-tools tenant-verify db-a --conf-d conf.d/ --expect-merged-hash 0123456789abcd
 |------|---------|
 | `0` | The tenant exists and, with `--expect-merged-hash`, matches |
 | `1` | Verification failed: the hash differs, the tenant does not exist, or it is declared twice |
-| `2` | **Nothing was verified**: bad arguments, an unusable directory, no da-guard, or a conf.d file that cannot be read ([each one named](#confd-refusal)). Fix it and run again; do not decide on a rollback from this |
+| `2` | **Nothing was verified**: bad arguments, an unusable directory, no da-guard, or a conf.d file that cannot be read ([each one named](#when-confd-has-a-file-that-cannot-be-read)). Fix it and run again; do not decide on a rollback from this |
 
 ⚠️ In the v2.9.0 image `1` and `2` mean the opposite: `2` is a failed verification, `1` is a bad argument or environment. <!-- image-caveat: v2.9.0 -->
 
@@ -3009,7 +2979,7 @@ da-tools operator-generate [options]
 | `--dry-run` | Print to stdout and write no file | — |
 | `--json` | Print JSON | — |
 | `--components {all\|rules\|servicemonitor}` | Which kind to generate; all is both | `all` |
-| `--kustomize` | Also generate `kustomization.yaml`; use it with `--output-dir` | — |
+| `--kustomize` | Also generate `kustomization.yaml` | — |
 | `--selector-label <KEY=VALUE>` | Label added to the generated objects so that Prometheus selects them; repeatable | `release=kube-prometheus-stack` |
 
 <!-- DATOOLS_ARGS_END -->
@@ -3171,7 +3141,7 @@ da-tools migrate-to-operator --source-dir configmaps/ --output-dir ./migration-o
 | Code | Description |
 |---|---|
 | `0` | Converted |
-| `2` | Something is wrong and no file was written; the message says what |
+| `2` | Something is wrong; the message says what. If a write fails partway, earlier files may already be there |
 
 It exits `2` when:
 
@@ -3289,160 +3259,133 @@ In the output directory, `edge-rules/` goes to the edge clusters and `central-ru
 
 #### offboard
 
-Offboard tenant configuration and related resources.
-
-When the conf.d holds a path da-guard validation names, this tool refuses with `2` before it reads or writes anything, each path named (the [shared refusal](#confd-refusal), [#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)).
-
-**Purpose**: Cleanup when tenant lifecycle ends.
-
-**Syntax**
+Remove a tenant: check whether anything else still refers to it, then delete its files from conf.d. For the whole procedure, see [Tenant Lifecycle](integration/tenant-lifecycle.en.md#removal).
 
 ```bash
-da-tools offboard <tenant> [options]
+da-tools offboard <tenant> --config-dir <DIR> [options]
 ```
 
-**Required Parameters**
+<!-- DATOOLS_ARGS_START -->
+
+**Arguments**
 
 | Parameter | Description |
-|-----------|-------------|
-| `<tenant>` | Tenant ID |
+|------|------|
+| `<tenant>` | ID of the tenant to remove |
 
 **Options**
 
 | Option | Description | Default |
-|--------|-------------|---------|
-| `--config-dir <PATH>` | Tenant config directory. ⚠️ The default points at a repo-internal path that does not exist in the image — pass it explicitly | `components/threshold-exporter/config/conf.d` |
-| `--execute` | **Actually perform the change** (default is pre-check / preview only, nothing is written) | false |
-| `--state <PATH>` | The JSON `tenant-api state show` prints (`-` reads stdin): every state record as tenant-api's own parse function read it ([ADR-203](adr/203-conf-d-is-parsed-once.en.md) §12). Used to list the group memberships, view `filters` and federation subset that reference this tenant ([#2883](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2883)). The old input (a saved ConfigMap) is refused with the commands that produce the JSON. The file is read once: the path must be a regular file (a directory, or a FIFO such as `<(...)`, exits `2` — pipe into `-` instead), its content UTF-8; `--state ''` exits `2` instead of reading as not given (⚠️ Breaking, [#3797](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3797)) | — |
-| `--skip-state-check` | Allow `--execute` when the state store references cannot be determined: no `--state`, or a record it uses (groups, views, the tenant's subset) tenant-api cannot use (a `problem` in the JSON) | false |
+|------|------|--------|
+| `--config-dir <DIR>` | The root of conf.d; the default is this repo's sample, so give your own | `components/threshold-exporter/config/conf.d` |
+| `--execute` | Delete for real; without it, only check | — |
+| `--state <STATE>` | JSON file printed by `tenant-api state show`; `-` reads stdin | — |
+| `--skip-state-check` | Delete even when references in tenant-api cannot be checked | — |
 
-Without `--execute` it is already a preview; there is no separate dry-run flag.
+<!-- DATOOLS_ARGS_END -->
 
-**Output**
-
-A pre-check report: where the tenant file is, whether any other file references the tenant, and the metrics it has set. A config file that cannot be parsed is named and fails the pre-check (the cross-reference check cannot see inside it). With `--execute` it deletes every tenant file that declares the tenant, at any depth (the exporter reads the whole tree: `<config-dir>/<tenant>.yaml` and `team-eu/<tenant>.yaml` alike; when `<tenant>.yml` or another tenant file declares it too, that one as well, or the exporter keeps serving it from there; a `_` platform file, a subdirectory's `_defaults.yaml` and a file named for the tenant that does not declare it are not deleted, only cross-file references) — not by itself: it hands [`da-guard write`](#guard) one batch of `delete` entries ([ADR-203](adr/203-conf-d-is-parsed-once.en.md) §2: only Go writes conf.d, #3206), which judges each file as a move's source (a regular file, not a symlink, read by a reader, read by parse-tree) and the whole tree once with them gone (the tree must not get worse); a refusal is named line by line, exit `2`, nothing deleted. The pre-check (with or without `--execute`) includes the same batch asked with `--dry-run`: a refusal is `2` there too, and "✅ Pre-check 通過" is printed only once it passes. It deletes **without a backup** (back it up yourself or rely on git), and does **not** touch Recording / Alert rules (an option to clean up rules is not implemented yet); at the end it reminds you to also remove the `tenant=<tenant>` routing from Alertmanager.
-
-Groups, views and federation subsets live in tenant-api's state store, not in conf.d; a `_groups.yaml` or similar left in conf.d only gets a ⚠️ saying it is no longer read, and is not used as the answer. With `--state` the report lists the state store references and the tenant-api call that removes each; a legacy file left in conf.d whose record the state store lacks is imported by tenant-api at its next start, so its references are listed too (e.g. `DELETE /api/v1/groups/{id}/members/{tenant}` to remove the member; when the tenant is the group's only member, deleting the whole group, [#4839](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4839)); the tool itself never writes the state store. The AccountID allocation is listed for information only (it is never reused). Without `--state`, or when a record it uses (groups, views, the tenant's subset) carries a `problem` (tenant-api cannot use it; the record and the reason are named, and it is never read as empty), this item reads "undetermined", and `--execute` runs only with `--skip-state-check` added. The federation whitelist and the AccountID registry are not part of the judgement; a `problem` on them does not block offboarding.
-
-**Examples**
+- Without `--execute` it only checks and deletes nothing.
+- It deletes every file that declares the tenant, including those in subdirectories. Platform files, whose names start with `_`, are not deleted; references in them are only listed.
+- There is no backup. Use Git to restore.
+- Groups, views and federation settings live in tenant-api, not in conf.d. With `--state`, the report lists the ones that still refer to the tenant and how to remove them; the tool does not remove them for you.
 
 ```bash
-# Pre-check only by default (writes nothing)
-da-tools offboard db-old --config-dir ./conf.d
-# Actually offboard (get the state as tenant-api reads it for --state first)
 kubectl -n tenant-api exec deploy/tenant-api -c tenant-api -- tenant-api state show > state.json
-# From a backup: docker run -i --rm <the deployed tenant-api image> state show --from - < backup.yaml > state.json
-da-tools offboard db-old --config-dir ./conf.d --state state.json --execute
+da-tools offboard shop --config-dir conf.d --state state.json
+da-tools offboard shop --config-dir conf.d --state state.json --execute
 ```
 
-**Reading (ADR-203 §2, #2906)**: which files there are and what each holds (the cross-file reference search included) are `da-guard parse-tree`'s, the yaml.v3 reading. The files deleted are every tenant file, at any depth, whose `tenants:`, as parse-tree reads it, declares the tenant, each declaring this tenant and no other; any one that also declares another tenant fails the pre-check (deleting it would offboard someone else) and none is deleted. A file parse-tree cannot read is named and blocks `--execute`. No usable da-guard is exit `2`.
-
-**Exit Codes**
-
-| Code | Description |
-|------|-------------|
-| `0` | Success: the pre-check passed or only warned (e.g. a cross-file reference), either way with `da-guard write --dry-run` passing the same batch; with `--execute` the tenant file was deleted (no file there when `da-guard write` judges it, nothing deleted, is `2`) |
-| `1` | The pre-check failed (no tenant file declares the tenant — a file named for it that does not declare it is named as "`<path>` 檔名是 `<tenant>` 但沒宣告它（宣告了 …）", with none at all it is "找不到設定檔案"; or a file to delete also declares another tenant, named in the report), with or without `--execute`; or I/O failed (#2179). A conf.d holding a path parse-tree cannot read never gets this far: it is refused with `2` before the pre-check (the [shared refusal](#confd-refusal), #3206) |
-| `2` | Caller error: arguments argparse rejects (missing tenant positional, unknown flag); a `--config-dir` (given, or the default) that is no usable directory — not there, not a directory, not reachable, not listable, or changed after it was judged — one line naming `--config-dir`, nothing read or deleted ([#3902](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3902); an empty value used to be read as the current directory); a `<tenant>` the ADR-202 tenant-id rule refuses (the rule named, nothing read or deleted); a `--state` that cannot be read, is not `tenant-api state show` JSON (an unknown `schema`, the old ConfigMap / state directory inputs), holds no records, or holds keys that are not tenant-api state records; `--execute` without `--skip-state-check` while there is no `--state` or a record it uses carries a `problem`; `da-guard write` refusing the delete, with or without `--execute` (the config file is a symlink, its removal worsens the tree, …: each named on stderr, nothing deleted; the pre-check report is printed, without its pass line); no usable da-guard |
+| Code | Meaning |
+|---|---|
+| `0` | The check passed, possibly with warnings; with `--execute`, the tenant is deleted |
+| `1` | The check failed: the tenant was not found, or its file also holds other tenants (move those to another file first) |
+| `2` | Bad argument, [a conf.d that cannot be read](#when-confd-has-a-file-that-cannot-be-read), an unusable `--state` file, or `--execute` with neither `--state` nor `--skip-state-check` |
 
 ---
 
 #### deprecate
 
-Deprecate metrics: remove `<m>`, `<m>_critical`, `custom_<m>`, `custom_<m>_critical` from `defaults:` / `optional_overrides:` / tenant files; on the tenant plane also the dimensional keys `<name>{…}` of those four names.
-
-When the conf.d holds a path da-guard validation names, this tool refuses with `2` before it reads or writes anything, each path named (the [shared refusal](#confd-refusal), [#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)). That includes a carrier the exporter drops only because of a key this round would delete (for example `old_metric: disable` under `defaults:`): this tool no longer repairs such a tree; fix that file by hand first, then run it again. `--subtree` too: it judges by the index of the whole `--config-dir` tree, so a path outside the subtree refuses it as well; a subtree carrier's valid string values are not affected.
-
-**Purpose**: Gradually retire old metrics; maintain version compatibility.
-
-**Syntax**
+Retire a metric: remove its default and every tenant's setting from conf.d, including the `_critical`, `custom_` and labelled forms.
 
 ```bash
-da-tools deprecate <metric_keys...> [options]
+da-tools deprecate <metric>... --config-dir <DIR> [options]
 ```
 
-**Required Parameters**
+<!-- DATOOLS_ARGS_START -->
+
+**Arguments**
 
 | Parameter | Description |
-|-----------|-------------|
-| `<metric_keys...>` | One or more metric keys (space-separated) |
+|------|------|
+| `<metrics>...` | Metrics to retire, one or more, for example `mysql_slave_lag` |
 
 **Options**
 
 | Option | Description | Default |
-|--------|-------------|---------|
-| `--config-dir <PATH>` | Tenant config directory. ⚠️ The default points at a repo-internal path that does not exist in the image — pass it explicitly | `components/threshold-exporter/config/conf.d` |
-| `--execute` | **Actually perform the change** (default is pre-check / preview only, nothing is written) | false |
-| `--subtree <DIR>` | Work on this subtree of `--config-dir` only: a path relative to `--config-dir` (e.g. `team`, `team/db`) that must be a directory the exporter's walk enters; an absolute path, one holding `..`, one that is not there or is no directory is exit 2. A name starting with `-` is written `--subtree=<name>`. Without it the run is the conf.d root level: the carrier health check runs on every `_`-prefixed file at this level (whether the exporter can read the values under `defaults:`, judged the way yaml.v3 does); with it the check is skipped (string values are legal on the subtree plane and take effect). The tool cannot infer which it is, so the default is fail-closed. The run's index is always the whole `--config-dir` tree, and the shared refusal is taken on the whole tree; the writes stay in the subtree. ⚠️ Breaking ([#3902](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3902)): it replaces `--plane subtree --root-dir <root>` — `--config-dir` used to be the subtree and `--root-dir` the root; `--config-dir` is now always the root (the exporter's `-config-dir`) | (none) |
+|------|------|--------|
+| `--config-dir <DIR>` | The root of conf.d; the default is this repo's sample, so give your own | `components/threshold-exporter/config/conf.d` |
+| `--execute` | Remove for real; without it, only preview | — |
+| `--subtree <DIR>` | Handle this subdirectory of `--config-dir` instead, as a relative path, for example team/db | — |
 
-**Output**
+<!-- DATOOLS_ARGS_END -->
 
-Deletes those keys from `defaults:` and `optional_overrides:` (the declared tier, names only) in `_defaults.yaml` / `.yml`, and from the non-`_`-prefixed tenant files in the flat directory, naming each removed key and its old value; an emptied `defaults:` / `optional_overrides:` is dropped entirely; a carrier holding none of them is named and left untouched. It does **not** write `disable`: `defaults:` is `map[string]float64`, so a string there makes the exporter drop the whole root carrier ([#1787](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1787)). When the carrier health check (see `--subtree`) finds a file the exporter cannot read, the whole run degrades to a preview: nothing is written, rc 1; an empty value under `defaults:` only warns. Reading, and the confirmation before a write ([ADR-203](adr/203-conf-d-is-parsed-once.en.md) §2, #2906): which files there are, what each holds and which keys to delete are all `da-guard parse-tree`'s (the carrier health check judges by the tag yaml.v3 reads: `!!int` / `!!float` is read, `!!null` only warns, anything else drops the file; a file parse-tree cannot read is refused whole); `--execute` writes through `da-guard write` ([#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)): every file it rewrites (all metrics merged, one write per file) goes to one `da-guard write` call, judged as a batch, and one refusal (e.g. a symlinked file, a re-encode that would change a node other than the deleted ones) writes not a byte, rc 1, each refusal named at the end; only when all pass are the files written, and a failure part-way (a write error, another writer changing a file meanwhile) is rc 2, the message naming the files already written, which are not rolled back. With `--subtree` the edit judges the subtree's paths in the `--config-dir` tree (a subtree carrier's legal string value is written as usual). Where the directory selects another carrier, a defaults spelling no reader reads (a `_defaults.yml` beside `_defaults.yaml`) is not written: if it still holds a key of the metric, that is a residue, rc 1. Before anything is written (preview and `--execute` alike) the tool asks the exporter through `da-guard key-refs` ([#1822](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1822)): a root-level `_`-prefixed file in the `parse_failed` (judged on the root-level `_` files alone, with this run's writes applied, in an otherwise empty temporary directory; when that check cannot answer, the current verdict stands — never a pass) or `unreadable` of the exporter's own load degrades the run the same way (rc 1); keys the exporter normalises onto the metric (legacy spellings from its alias table, `_critical`, dimensional keys in any spelling) are listed and removed exactly like the canonical key, and such spellings in a `_`-prefixed file below the root count as residue; da-guard's stderr is passed on whole (behind a `  da-guard| ` prefix). When `key-refs` cannot answer (any exit 2 from it included), the tool prints 未體檢 ("not checked") with the reason and otherwise behaves, and exits, as before; with no usable da-guard (`$DA_GUARD_BINARY`, then `$PATH`) parse-tree cannot read the tree either: exit 2; Step 3 then also reminds to check the alias table's old spellings. The tool does not write into subdirectories, but the completeness rescan looks down into them: residue in a subtree's own `_defaults.yaml` or a tenant file's `tenants:` block clears by running `--subtree` on that subtree as the printed guidance says; the `tenants:` / `profiles:` blocks of root-level `_`-prefixed files are out of reach and any residue there has to be removed by hand; blocks the exporter does not read or drops only warn. The write-back removes only the deprecated nodes: every other node, comment and scalar spelling stays as it was; only the layout is redone (2-space indentation, one space before a trailing comment, blank lines may go); ⚠️ removing items from `optional_overrides:` rewrites the whole list, dropping comments inside it and writing the items as double-quoted strings. ⚠️ NOT GUARDED: which plane a directory is still comes from `--subtree` (given, da-guard's verdict on `_`-prefixed files is not used); a file parse-tree cannot read is still refused even where the exporter accepts it.
-
-**Examples**
+- Without `--execute` it only lists what would be removed.
+- Rules in the rule packs are left alone. The end of the report lists the ones to remove yourself.
+- Only files at the top level of `--config-dir` are handled. If a subdirectory still has the metric, the report prints the `--subtree` command to run next.
+- Writing reformats the file: comments stay, but blank lines and indentation may change, and comments inside an `optional_overrides:` list are lost.
 
 ```bash
-# Deprecate several metrics
-docker run --rm \
-  --user $(id -u):$(id -g) \
-  -v $(pwd)/conf.d:/etc/config:rw \
-  ghcr.io/vencil/da-tools:v0.0.0-dev \
-  deprecate old_metric_1 old_metric_2 \
-    --config-dir /etc/config \
-    --execute
+da-tools deprecate mysql_slave_lag --config-dir conf.d
+da-tools deprecate mysql_slave_lag --config-dir conf.d --execute
 ```
 
-**Exit Codes**
-
-| Code | Description |
-|------|-------------|
-| `0` | Success |
-| `1` | Deprecation incomplete; every cause is printed in the output. ⚠️ Preview mode reaches the same verdict on the same tree |
-| `2` | Invalid config directory, a write-back failed (part-way: the files already written are named), a caller error from da-guard write, or no usable da-guard |
+| Code | Meaning |
+|---|---|
+| `0` | Done, or the preview found no problem |
+| `1` | Not fully removed; the report lists what is left and why |
+| `2` | Bad argument, [a conf.d that cannot be read](#when-confd-has-a-file-that-cannot-be-read), or a failed write. If writing fails partway, the files already changed are listed |
 
 ---
 
 #### migrate-builtin-defaults
 
-Remove copies of the platform's built-in thresholds ([#3832](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3832)). Once the readers (exporter, da-guard, tenant-api) build in the thresholds the platform ships armed, a tree that writes the same number as the built-in value holds a copy: it pins the day's number, and the platform's later recalibrations never reach it. This command finds those values in the root `defaults:` and in tenant files and, with `--apply`, removes them through `da-guard write`. It also rewrites built-in keys switched off with a root `null` or an `optional_overrides:` listing to `"disable"` (since the built-in layer neither switches them off).
-
-Every judgement is a reader's: the built-in table and each key's state in the tree come from `da-guard effective`; whether a value is a copy is decided by applying the deletions to a scratch copy of the tree and comparing what `da-guard served-values` serves before and after — a value whose removal would change anything served to any tenant (for example a tenant value overriding a subdirectory's) is kept and named.
-
-Both writes need the exporters to carry the built-in table: once its copies are removed, an exporter without the table serves nothing for those keys; a released exporter without it that reads a root `"disable"` drops the whole root `_defaults.yaml`, and every tenant's root rows go with it. So `--apply` needs `--exporter-digest`, the built-in table digest of every exporter that reads the tree (its `da_config_builtin_defaults_info{digest}`), and writes nothing when it is missing or any differs from this command's. Do the rewrites in the same change that upgrades the exporters, and the deletions only once all of them are upgraded (see [Upgrade order for the built-in thresholds](integration/upgrade-and-rollback.en.md#upgrade-order-for-the-built-in-thresholds)).
-
-The files written are re-laid out by `da-guard write` (indentation, the space before an end-of-line comment, blank lines); values and comments stay. Review the diff in version control before applying.
-
-**Syntax**
+Remove numbers in conf.d that repeat the platform's built-in thresholds. Such a copy keeps you from receiving later changes to the platform's defaults.
 
 ```bash
-da-tools migrate-builtin-defaults --config-dir <PATH> [--apply] [--exporter-digest <DIGEST> ...] [--keep <KEY> ...]
+da-tools migrate-builtin-defaults --config-dir <DIR> [options]
 ```
+
+<!-- DATOOLS_ARGS_START -->
 
 **Options**
 
 | Option | Description | Default |
-|--------|-------------|---------|
-| `--config-dir <PATH>` | The conf.d directory (required) | — |
-| `--apply` | Write (default: preview, nothing written) | false |
-| `--exporter-digest <DIGEST>` | The built-in table digest of an exporter that reads this tree; once per cluster the conf.d feeds. Required when `--apply` has anything to write | — |
-| `--keep <KEY>` | Leave this key's values alone (a number pinned on purpose); repeatable | — |
+|------|------|--------|
+| `--config-dir <DIR>` | The root of conf.d | required |
+| `--apply` | Write for real; without it, only preview | — |
+| `--exporter-digest <DIGEST>` | Built-in table digest of an exporter that reads this conf.d, once per cluster; required to write | — |
+| `--keep <KEY>` | Keep this metric's values; repeatable | — |
 
-**Examples**
+<!-- DATOOLS_ARGS_END -->
+
+It also rewrites the old ways of switching a metric off (a `null` at the root, or a name listed in `optional_overrides:`) to `disable`, because the old ways cannot switch off a built-in threshold.
+
+⛔ Add `--apply` only after every exporter that reads this conf.d has been upgraded. An exporter that has not been upgraded loses the threshold: its alerts stop firing, with no error. For the order and how to get `<DIGEST>`, see [Upgrade order for the built-in thresholds](integration/upgrade-and-rollback.en.md#upgrade-order-for-the-built-in-thresholds).
 
 ```bash
-# Preview
 da-tools migrate-builtin-defaults --config-dir conf.d
-# Delete only after every cluster's exporter is upgraded
 da-tools migrate-builtin-defaults --config-dir conf.d --apply --exporter-digest <DIGEST>
 ```
 
-**Exit codes**
+A number that equals the built-in value but changes the result when removed (for example, it covers a value from a subdirectory) is listed and kept.
 
 | Code | Meaning |
-|------|---------|
-| `0` | Previewed or written. A value equal to the built-in one whose removal would change what is served (it overrides another layer) is no copy: named, not deleted, and no failure |
-| `1` | An exporter digest differs from this command's built-in table: neither the deletions nor the rewrites are written |
-| `2` | Invalid config directory, unreadable tree, unusable da-guard, `da-guard write` refused, or `--apply` with something to write and no `--exporter-digest` |
+|---|---|
+| `0` | The preview or the write is done |
+| `1` | An exporter's digest differs from this version's; nothing was written |
+| `2` | Bad argument, a conf.d that cannot be read, a refused write, or something to write without `--exporter-digest` |
+
+⚠️ The v2.9.0 image does not have this command. <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -3450,262 +3393,234 @@ da-tools migrate-builtin-defaults --config-dir conf.d --apply --exporter-digest 
 
 #### test-notification
 
-Multi-channel notification connectivity testing — verify reachability of all configured receivers and report status.
-
-When the conf.d holds a path da-guard validation names, this tool refuses with `2` before it reads or writes anything, each path named (the [shared refusal](#confd-refusal), [#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)).
-
-The receivers tested are taken from each tenant's `_routing` as the route generator (`generate-routes`) resolves it — `_routing_defaults` (subdirectory levels included), routing profiles, the platform file's `tenants:` overlay and tenant files in subdirectories all count, matching the per-tenant receivers the generator renders; only per-tenant receivers are tested — the platform-enforced (`_routing_enforced`, NOC) receiver the generator also renders is not ([#2752](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2752)). A tree the route generator refuses while reading it (an unreadable file, a tenant declared in two files, a routing-tree error, an invalid tenant id) has no receiver tested and exits 2. ⚠️ What the generator refuses only when it renders the receivers (for example, two receivers rendered with the same name) is not checked here and is tested as usual. The list tested is the generator's own verdict on each slot (the main receiver, `overrides[i]`, `routes[i]`); this tool does not walk `_routing` itself ([#3076](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3076)). Only receivers the generator renders are sent; a slot it does not render is still listed, never sent, and counts as failed — `INVALID_URL` / `INVALID_CONFIG` when the generator (`build_receiver_config`) refuses the receiver's **own config**, `NOT_RENDERED` with the generator's reason when it skips the slot at the routing level (for example an override with no `alertname` / `metric_group`, `routes[i]` with an unsupported key, and every `overrides` / `routes` entry of a tenant whose main receiver is refused or missing). With `--policy` the verdict is the generator's under the same `--policy`: a slot its `allowed_domains` refuse is `POLICY_REFUSED` ([#3142](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3142)). To check whether the generator accepts the whole config, run `generate-routes --validate`.
-
-**Usage**
+Send a test notification to the receivers set in conf.d, to confirm that their addresses can be reached.
 
 ```bash
-da-tools test-notification --config-dir <PATH> [--tenant <NAME>] [--dry-run] [--json] [--ci] [--timeout <SEC>] [--rate-limit <SEC>] [--policy <FILE>]
+da-tools test-notification --config-dir <DIR> [options]
 ```
 
-**Parameters**
-
-| Parameter | Description | Default |
-|-----------|-------------|---------|
-| `--config-dir` | Path to conf.d/ directory (required) | - |
-| `--tenant` | Test only this tenant (omit to test all) | all |
-| `--dry-run` | Check receiver config and URL format by the route generator's verdict and the port range 1-65535, do not send (hostname encoding is checked only when a request is sent) | - |
-| `--json` | JSON output. A receiver URL is a credential field (a Slack / Teams webhook's path is its token): `url_tested` keeps only the scheme, host and port, the rest printed as `<redacted>` (e.g. `https://hooks.slack.com/<redacted>`); a receiver credential value quoted in `detail` is masked too (in text output as well) | - |
-| `--ci` | CI mode: exit 1 if any receiver fails | - |
-| `--timeout` | Timeout per receiver in seconds, applied to both connecting and waiting for the response; a timeout in either phase is reported as `TIMEOUT` ([#2965](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2965)). Must be above 0, fractions allowed; `0`, negatives, `nan`, `inf` and values above `9223372036` (`threading.TIMEOUT_MAX`) are refused with exit code `2` ([#2957](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2957)) | `10` |
-| `--rate-limit` | Seconds to wait between each test (>= 0, fractions allowed; `0` = no wait; a negative value, `nan` or `inf` exits `2`) | `0.5` |
-| `--policy <FILE>` | Deployment policy file (the one `generate-routes --policy` takes, read by the same resolver, [#3142](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3142)): a receiver its `allowed_domains` refuse is not sent, is marked `POLICY_REFUSED` and counts as failed; an unusable file or a `min_generator_version` newer than this tool exits `2` (stdout empty under `--json`, [#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558)). Without it the allowlist is not applied and one `NOTICE` line goes to stderr; the exit code is unchanged, and `policy_applied` in `--json` says which | (not applied) |
-
-**Supported Receiver Types**
-
-`webhook`, `slack`, `teams`, `pagerduty`, `rocketchat`, `email` (SMTP connectivity check)
-
-**Statuses**
-
-Each receiver's result is one of the following (the status column of the text output, `status` in `--json`). Only `OK` and `DRY_RUN` count as passed, `SKIPPED` is counted apart, and everything else counts as failed. Connection-phase errors are classified by exception type, not by matching the error message ([#2995](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2995)).
-
-| Status | Meaning |
-|--------|---------|
-| `OK` | The receiver returned a successful HTTP response |
-| `DRY_RUN` | `--dry-run`: the route generator renders this receiver and the port is 1-65535; nothing was sent. Whether the hostname can be encoded (IDNA) is checked only when a request is sent, so a dry run does not cover it |
-| `SKIPPED` | No testable URL (for example `email`) |
-| `TIMEOUT` | Connecting or waiting for the response took longer than `--timeout` |
-| `CONNECTION_REFUSED` | The peer refused the connection (nothing listening on the port, or a firewall rejecting with RST) |
-| `CONNECTION_ERROR` | Any other connection error: DNS resolution failure, connection reset, connection closed after the request without a response, network unreachable. When an HTTPS proxy's CONNECT fails, the detail is prefixed with `via proxy: `: the proxy hop failed |
-| `TLS_ERROR` | TLS error: certificate verification failed, https to a plain-http port, handshake failure |
-| `AUTH_ERROR` | HTTP `401` / `403` |
-| `HTTP_ERROR` | Any other HTTP error status, or a malformed or truncated response (detail starts with `malformed response:`) |
-| `INVALID_URL` | The route generator (`build_receiver_config`) refuses the receiver's own config because its URL field (`smarthost` for email) is given but malformed or not a string, the port is not 1-65535, or at send time the hostname cannot be encoded or the URL is refused (no request was sent) |
-| `INVALID_CONFIG` | The route generator (`build_receiver_config`) refuses the receiver's own config for another reason (for example a missing required field — a URL field that is missing, empty or null included, an unknown `type`, an optional field of the wrong type; an entry or tenant with no `receiver`, or a `receiver` that is not a mapping, too), matching the generator's verdict |
-| `POLICY_REFUSED` | The `--policy` `allowed_domains` refuse this receiver (its host is not listed), so the generator does not render it; no request was sent. The detail is the generator's reason plus the fix (add the host to `allowed_domains` in the `--policy` file, or correct the tenant's receiver URL). When the main receiver is refused, the tenant's child slots are `NOT_RENDERED` ([#3142](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3142)) |
-| `NOT_RENDERED` | The route generator skips this slot at the routing level, so Alertmanager never gets it (no request was sent): `overrides[i]` / `routes[i]` itself is unusable (for example no matcher, an unsupported key, not a mapping), or the tenant's main receiver is not rendered, so none of its children is. The detail is the generator's own reason; under a main receiver that is not rendered, a child with a defect of its own is also reported with that reason (`NOT_RENDERED`) until the main receiver is fixed; when `overrides` / `routes` is not a list, the row is `<tenant>-overrides` / `<tenant>-routes` ([#3076](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3076)) |
-
-For `TIMEOUT`, `CONNECTION_REFUSED`, `CONNECTION_ERROR` and `TLS_ERROR` the detail is cut at 80 characters (the `via proxy: ` prefix included); longer error messages are truncated. With `https_proxy` / `http_proxy` set, these statuses may describe the hop to the proxy: a closed proxy port is `CONNECTION_REFUSED`, an unresolvable proxy host is `CONNECTION_ERROR`, and an `HTTP 502` an http receiver gets through the proxy is `HTTP_ERROR`. Only a failed HTTPS CONNECT carries the `via proxy: ` prefix (including a proxy answering `504 Connection Timed Out`, which is then not `TIMEOUT`).
-
-**Examples**
-
-```bash
-# Test all tenant receivers
-da-tools test-notification --config-dir conf.d/
-
-# Test a specific tenant
-da-tools test-notification --config-dir conf.d/ --tenant db-a
-
-# Dry-run (URL validation only)
-da-tools test-notification --config-dir conf.d/ --dry-run
-
-# CI gate
-da-tools test-notification --config-dir conf.d/ --ci
-```
-
-**Exit Codes**
-
-| Code | Description |
-|------|-------------|
-| `0` | All receivers reachable (or non-CI mode) |
-| `1` | CI mode: one or more receivers failed (unreachable, an invalid receiver config or URL, a slot the generator does not render, `NOT_RENDERED`, or one the `--policy` refuses, `POLICY_REFUSED`; even under `--dry-run`, which connects to nothing). Without `--ci` the code is always `0`, but `status` in `--json` and `Overall` in the text report still read `fail` / `FAIL` |
-| `2` | Caller error: a file under `--config-dir` cannot be read (content not UTF-8 or not valid YAML; the message names the file, #1654), or the route generator refuses the tree while reading it (stderr carries the generator's own refusal; #2752; stdout empty under `--json`, ⚠️ Breaking, [#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617): it printed `status: caller_error`, `reason: routing_tree_refused`); `--policy` unusable or its `min_generator_version` newer than this tool (the cause only on stderr, stdout empty under `--json`, #3142) |
-
-#### byo-check
-
-Automated BYO Prometheus & Alertmanager integration verification (replaces manual curl + jq steps).
-
-**Purpose**: Verify BYO environment tenant label injection, threshold-exporter scrape, Rule Pack loading, and Alertmanager routing configuration.
-
-**Syntax**
-
-```bash
-da-tools byo-check <target> [options]
-```
-
-**Required Parameters**
-
-| Parameter | Description | Values |
-|-----------|-------------|--------|
-| `<target>` | Verification target | `prometheus` / `alertmanager` / `all` |
+<!-- DATOOLS_ARGS_START -->
 
 **Options**
 
 | Option | Description | Default |
-|--------|-------------|---------|
-| `--prometheus <URL>` | Prometheus Query API URL | `http://localhost:9090` |
-| `--alertmanager <URL>` | Alertmanager API URL | `http://localhost:9093` |
-| `--json` | JSON structured output (for CI) | false |
+|------|------|--------|
+| `--config-dir <DIR>` | The root of conf.d | required |
+| `--tenant <TENANT>` | Test only this tenant; without it, test all | — |
+| `--dry-run` | Send nothing; only check the receivers' settings | — |
+| `--json` | Print JSON | — |
+| `--ci` | Exit 1 when a receiver failed | — |
+| `--timeout <SEC>` | Seconds to wait for each receiver; must be above 0 | `10` |
+| `--rate-limit <SEC>` | Seconds to wait between tests | `0.5` |
+| `--policy <PATH>` | Deployment policy file, the same one for every command. Without it the allowlist of receiver domains is not applied | — |
 
-**Checks**
+<!-- DATOOLS_ARGS_END -->
 
-| Target | Checks |
-|--------|--------|
-| `prometheus` | Connection health, cluster identity (`cluster_identity`: `global.external_labels.da_cluster` has a value in the configuration this Prometheus loaded, [ADR-401](adr/401-multi-cluster-deployment.en.md); no value fails, a configuration that cannot be read is a caller error; an endpoint that answers HTTP 404 — a query layer such as Thanos Querier — is a skip: check each Prometheus behind it with `federation-check edge`; not measured against a real Thanos. VictoriaMetrics has no such configuration, so every `up` series is checked for `da_cluster` instead: one without it fails; no `up` series at all, or more than one cluster, is a warning. ⚠️ The v2.9.0 image treats VictoriaMetrics as a configuration that cannot be read <!-- image-caveat: v2.9.0 -->), no `tenant` among the external labels (`external_labels_tenant`, [#4434](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4434): a value fails; not listed when the configuration cannot be read), the jobs scraping tenant exporters drop the series names only the platform serves (`reserved_series`, [#5140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5140): fails when one does not; judged: a job named `tenant-exporters` or whose configuration writes `tenant`, except one whose `metrics_path` ends in `/federate` or `/probe` (with no relabel step writing `__metrics_path__`) or that discovers nodes; check yourself the ones whose `tenant` comes from `labelmap`, `file_sd` or the exporter), tenant label injection (Step 1), threshold-exporter scrape (Step 2), Rule Pack loading (Step 3), recording rules output, vector matching, every tenant with a threshold has `tenant_metadata_info` (`step7_tenant_metadata`: fails when one is missing; no Kubernetes alert of that tenant fires) |
-| `alertmanager` | Connection ready, tenant routing, inhibit_rules, active alerts, silences |
-
-Only a `✗` makes the result fail. A `⚠` does not, so go through those lines yourself. What these `prometheus` checks mean:
-
-| Check | Meaning |
-|---|---|
-| `step1_tenant_label` | The tenants in the `tenant-exporters` job. `warn` when it has no targets, or when a target lacks the `tenant` label |
-| `step3c_mysql_max_connections` | Whether mysqld_exporter sends `max_connections`; if not it is a `warn`, and the connection usage alerts never fire |
-| `step4_disk_recipe_prereq`, `step5_disk_iops_recipe_prereq` | Whether data arrives for the tenants that declared a disk or disk I/O alert. Only tenants with a running Pod in a namespace named like the tenant ID are judged; the others are left out. `skip` when nobody declared one; `warn` when no tenant can be judged, or only some of those have data; `fail` when none has data |
-| `step6_infra_tenant_label` | `warn` when cAdvisor or kubelet series carry a scrape-written `tenant`. Samples only `container_cpu_usage_seconds_total` and `kubelet_volume_stats_capacity_bytes` |
-| `step8_tenant_namespace` | Whether each declared tenant has a Pod in the namespace of the same name. If not, `warn` with the tenants listed: CPU, memory, disk and Pod state alerts never fire for them. Ignore it for a tenant whose workload runs outside the cluster. `skip` when there is no Pod data. With several clusters, the central one can only tell "matches in at least one cluster": run it on each edge |
-
-**Examples**
+⚠️ A receiver whose credential is in a Secret cannot be tested and shows as `SKIPPED`, because the tool cannot read the Secret. Slack, Teams, Rocket.Chat and PagerDuty credentials must all be in a Secret, and email is not tested either, so in practice only a webhook with its `url` written out is tested. For other receivers, send a test alert from Alertmanager:
 
 ```bash
-da-tools byo-check prometheus --prometheus http://prometheus:9090
-da-tools byo-check alertmanager --alertmanager http://alertmanager:9093
-da-tools byo-check all --json
+amtool alert add NotificationTest tenant=shop severity=warning alert_source=tenant \
+  --alertmanager.url=http://localhost:9093
 ```
 
-**Exit Codes**
+`--dry-run` sends nothing and only checks that each receiver's settings are usable.
 
-| Code | Description |
-|------|-------------|
-| `0` | All checks passed |
-| `1` | One or more checks failed. ⚠️ **Behaviour change** ([#4097](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4097)): `prometheus` has a new item, `cluster_identity`; a Prometheus without `global.external_labels.da_cluster` used to pass and is now `1` |
-| `2` | Caller error: Prometheus or Alertmanager unreachable, or a query / rules / status API call failed, answered in the wrong shape, or answered a count that is not a finite number (the check is still listed as FAIL, but the exit code is 2, not 1); or arguments argparse rejects. Every step's query counts: a failed Step 3b or E2E query used to produce no check; a failed Step 4 / 5 follow-up query used to be a warn; Alertmanager alerts / silences that could not be read used to be a warn, and an alerts answer that is not an array passed; a Step 3 rules answer with `status: error` or no `groups` used to read as "no rule groups", exit code 1; an Alertmanager status answer missing `config` or `config.original` (required by the AM v2 API), whose `config` is null or not an object, whose `original` is not a string, or whose body is not an object used to read as "no tenant routing" (warn, exit code 0) ([#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)) |
+| Status | Meaning |
+|---|---|
+| `OK`, `DRY_RUN` | Passed |
+| `SKIPPED` | Not tested; not counted as a failure |
+| `TIMEOUT`, `CONNECTION_REFUSED`, `CONNECTION_ERROR`, `TLS_ERROR` | Could not connect. With a proxy set, it may be the proxy that cannot be reached |
+| `AUTH_ERROR`, `HTTP_ERROR` | Connected, but the other side refused or answered with an error |
+| `INVALID_URL`, `INVALID_CONFIG` | The receiver's settings are wrong |
+| `POLICY_REFUSED` | The domain is not in `allowed_domains` of `--policy` |
+| `NOT_RENDERED` | This entry does not appear in the Alertmanager configuration; the detail column gives the reason |
+
+Receivers of platform-enforced notifications are not included.
+
+| Code | Meaning |
+|---|---|
+| `0` | The test finished; without `--ci`, also when some receivers failed |
+| `1` | `--ci` was given and a receiver failed |
+| `2` | Bad argument, [a conf.d that cannot be read](#when-confd-has-a-file-that-cannot-be-read), or an unusable `--policy` file |
+
+---
+
+#### byo-check
+
+Check that your own Prometheus and Alertmanager are connected to the platform correctly. For how to connect them, see [Connect Your Own Prometheus](integration/byo-prometheus-integration.en.md) and [Connect Your Own Alertmanager](integration/byo-alertmanager-integration.en.md).
+
+```bash
+da-tools byo-check prometheus|alertmanager|all [options]
+```
+
+<!-- DATOOLS_ARGS_START -->
+
+**Arguments**
+
+| Parameter | Description |
+|------|------|
+| `{prometheus\|alertmanager\|all}` | Which one to check; all is both |
+
+**Options**
+
+| Option | Description | Default |
+|------|------|--------|
+| `--prometheus <URL>` | Prometheus address | `$PROMETHEUS_URL`, else `http://localhost:9090` |
+| `--alertmanager <URL>` | Alertmanager address | `http://localhost:9093` |
+| `--json` | Output as JSON (for CI integration) | — |
+
+<!-- DATOOLS_ARGS_END -->
+
+⛔ `⚠` does not fail the overall result, but it can mean that some alerts will not fire. Read each one.
+
+**Prometheus**
+
+| Check | What it means when it does not pass |
+|---|---|
+| `cluster_identity` | `global.external_labels.da_cluster` is not set. Skipped when pointed at a query layer such as Thanos Querier: check each Prometheus instead |
+| `external_labels_tenant` | `external_labels` must not have `tenant` |
+| `reserved_series` | A job that scrapes tenant exporters does not block the series names reserved for the platform |
+| `step1_tenant_label` | No tenant exporter is scraped, or a target has no `tenant` |
+| `step2_threshold_exporter_scrape`, `step2_user_threshold_metrics` | threshold-exporter is not scraped, or there are no thresholds |
+| `step3_rule_packs_loaded`, `step3_recording_rules_output` | The rule packs are not loaded, or the recording rules have no result |
+| `step3c_mysql_max_connections` | `max_connections` is missing, so the MySQL connection usage alert will not fire |
+| `e2e_vector_matching` | Values and thresholds do not pair up |
+| `step4_disk_recipe_prereq`, `step5_disk_iops_recipe_prereq` | A tenant with disk alerts has no disk data. Only tenants whose namespace has the same name as the tenant ID are checked |
+| `step6_infra_tenant_label` | cAdvisor or kubelet metrics carry a `tenant` label, which should be removed |
+| `step7_tenant_metadata` | A tenant has no `tenant_metadata_info`, so its Kubernetes alerts will not fire |
+| `step8_tenant_namespace` | A tenant has no Pod in the namespace of the same name, so its CPU, memory, disk and Pod status alerts will not fire. Ignore it when the workload is outside the cluster. With several clusters, run it once on each edge |
+
+**Alertmanager**
+
+| Check | What it means when it does not pass |
+|---|---|
+| `alertmanager_ready`, `alertmanager_config` | Cannot connect, or cannot read the configuration |
+| `alertmanager_tenant_routes` | There are no tenant routes |
+| `alertmanager_inhibit_rules`, `alertmanager_inhibit_semantics` | There are no inhibit rules, or one wrongly mutes an alert that is firing |
+| `alertmanager_alerts`, `alertmanager_silences` | Cannot read the current alerts or silences |
+
+```bash
+da-tools byo-check prometheus --prometheus http://localhost:9090
+da-tools byo-check alertmanager --alertmanager http://localhost:9093
+```
+
+| Code | Meaning |
+|---|---|
+| `0` | Nothing failed; there may be warnings |
+| `1` | Something failed |
+| `2` | Bad argument, Prometheus or Alertmanager cannot be reached, or a query failed |
 
 ---
 
 #### federation-check
 
-Multi-cluster federation integration verification (the checks of the [multi-cluster integration guide](integration/federation-integration.en.md#verify)).
-
-**Purpose**: Verify edge cluster external_labels and federate endpoint, central cluster edge metrics reception and recording rules, end-to-end cross-cluster alert state.
-
-**Syntax**
+Check that the edges and the central cluster are connected correctly. For which one to run when, see [Several Clusters](integration/federation-integration.en.md#verify).
 
 ```bash
-da-tools federation-check <target> [options]
+da-tools federation-check edge|central|e2e [options]
 ```
 
-**Required Parameters**
+<!-- DATOOLS_ARGS_START -->
 
-| Parameter | Description | Values |
-|-----------|-------------|--------|
-| `<target>` | Verification mode | `edge` / `central` / `e2e` |
+**Arguments**
+
+| Parameter | Description |
+|------|------|
+| `{edge\|central\|e2e}` | Check an edge, the central cluster, or everything |
 
 **Options**
 
 | Option | Description | Default |
-|--------|-------------|---------|
-| `--prometheus <URL>` | Prometheus URL (central for e2e, or target for edge/central) | `http://localhost:9090` |
-| `--edge-urls <URLS>` | Comma-separated edge Prometheus URLs (required for e2e mode) | (none) |
-| `--edge-rules <DIR>` | The `edge-rules/` directory `rule-pack-split` wrote without `--operator` (e2e mode only): every edge must have all its recording rules loaded and evaluating without error, and no `absence` verdict of an older pack, else `edge_rules_loaded` fails. Rules are compared by name, not by expression | (none) |
-| `--json` | JSON structured output (for CI) | false |
+|------|------|--------|
+| `--prometheus <URL>` | Prometheus to check; for e2e, the central one | `$PROMETHEUS_URL`, else `http://localhost:9090` |
+| `--edge-urls <URLS>` | Addresses of the edge Prometheus servers, separated by commas; for e2e | — |
+| `--edge-rules <DIR>` | The edge-rules directory rule-pack-split wrote; with it, every edge must have loaded those rules; for e2e | — |
+| `--json` | Output as JSON (for CI integration) | — |
 
-**Three-Mode Checks**
+<!-- DATOOLS_ARGS_END -->
 
-| Mode | Checks |
-|------|--------|
-| `edge` | Prometheus health, external_labels (with cluster label), the jobs scraping tenant exporters drop the series names only the platform serves (`edge_reserved_series`; judged: a job named `tenant-exporters` or whose configuration writes `tenant`, except one whose `metrics_path` ends in `/federate` or `/probe` (with no relabel step writing `__metrics_path__`) or that discovers nodes; check yourself the ones whose `tenant` comes from `labelmap`, `file_sd` or the exporter), tenant label, federate endpoint |
-| `central` | Prometheus health, edge metrics reception, threshold-exporter, recording rules, alert rules |
-| `e2e` | All edge checks + `edge_central_inputs` per edge (which series that exist only on central the recording rules loaded on that edge read, and whether every tenant central has for them is on the edge; [multi-cluster integration guide](integration/federation-integration.en.md#series-the-edges-pull-from-central)) + central checks + cross-cluster vector matching |
+| Target | What is checked |
+|---|---|
+| `edge` | One edge: the cluster name, the `tenant` label, whether the series names reserved for the platform are blocked, and whether `/federate` works |
+| `central` | The central cluster: whether edge data arrives, the thresholds, the recording rule results and the alerting rules |
+| `e2e` | Each edge and the central cluster once, then whether each edge pulled the tenant list and whether data pairs up across clusters |
 
-**Examples**
+For `e2e`, give the central address in `--prometheus` and the edge addresses in `--edge-urls`.
 
 ```bash
-da-tools federation-check edge --prometheus http://edge-prometheus:9090
-da-tools federation-check central --prometheus http://central-prometheus:9090
+da-tools federation-check edge --prometheus http://edge-1:9090
 da-tools federation-check e2e --prometheus http://central:9090 --edge-urls http://edge-1:9090,http://edge-2:9090
-da-tools federation-check central --prometheus http://central:9090 --json
 ```
 
-**Exit Codes**
-
-| Code | Description |
-|------|-------------|
-| `0` | No check failed; a `warn` (a rule not evaluated yet, or one that could not be judged) does not change the exit code, so automation that switches central should require every `checks[].status` in `--json` to be `pass` |
-| `1` | One or more checks failed |
-| `2` | Caller error: `e2e` without `--edge-urls`, a target other than edge / central / e2e; edge / central Prometheus unreachable, a config / query / rules API call failed, a query answered in the wrong shape, or a count that is not a finite number (the check is still listed as FAIL, but the exit code is 2, not 1). Every query counts: the central fallback query (no cluster label) used to read a failure as "none found", exit code 1; a failed recording-rules or e2e cross-cluster query used to produce no check; an edge config API answer with `status: error` or no `data.yaml` used to read as "no external_labels", exit code 1; a central alert-rules answer with `status: error` or no `groups` used to read as "0 alert rules" (warn, exit code 0) ([#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)). `/federate` is a probe: not reaching it stays a warn and does not change the exit code |
+| Code | Meaning |
+|---|---|
+| `0` | Nothing failed, but there may be warnings. When you automate a cutover, confirm that every item in the JSON is `pass` |
+| `1` | Something failed |
+| `2` | Bad argument, Prometheus cannot be reached, or a query failed |
 
 ---
 
 #### fed-key
 
-Generate / rotate the federation JWT signing keypair (ADR-404 §Token).
-
-**Purpose**: tenant-api signs federation tokens with an RS256 private key; federation-gateway verifies them against the matching public key's JWKS. This tool generates an RSA keypair and emits the two downstream artifacts: the private key → a Kubernetes Secret manifest (stdout, never written to disk); the public key → a JWKS file. Each public key's `kid` is its RFC 7638 JWK thumbprint, which matches the `kid` header tenant-api computes by construction.
-
-**Syntax**
+Create or rotate the signing key for [tenant federation](integration/tenant-federation.en.md). tenant-api signs tokens with the private key, and the federation gateway verifies them with the public key.
 
 ```bash
 da-tools fed-key [options]
 ```
 
+<!-- DATOOLS_ARGS_START -->
+
 **Options**
 
 | Option | Description | Default |
-|--------|-------------|---------|
-| `--rotate` | Rotation mode: merge the new public key into `--existing-jwks` (old + new coexist) | false |
-| `--existing-jwks <PATH>` | Current JWKS file to merge into (required with `--rotate`) | (none) |
-| `--jwks-out <PATH>` | JWKS output path | `./federation-jwks.json` |
-| `--namespace <NS>` | Namespace for the Secret manifest; must be the one tenant-api runs in (a pod mounts only its own namespace's Secrets) | `tenant-api` |
-| `--secret-name <NAME>` | Secret name | `tenant-federation-signing-key` |
-| `--secret-key <KEY>` | Data key inside the Secret | `federation-signing-key.pem` |
-| `--key-bits <N>` | RSA modulus size (tenant-api rejects < 2048) | `2048` |
+|------|------|--------|
+| `--rotate` | Rotate: add the new public key to the contents of `--existing-jwks` | — |
+| `--existing-jwks <PATH>` | The current public key file (JWKS); required with `--rotate` | — |
+| `--jwks-out <PATH>` | Where to write the public key file | `federation-jwks.json` |
+| `--namespace <NS>` | Namespace of the Secret; must be the one tenant-api runs in | `tenant-api` |
+| `--secret-name <NAME>` | Name of the Secret | `tenant-federation-signing-key` |
+| `--secret-key <KEY>` | Key inside the Secret | `federation-signing-key.pem` |
+| `--key-bits <N>` | RSA key size in bits, at least 2048 | `2048` |
 
-**Examples**
+<!-- DATOOLS_ARGS_END -->
+
+The private key is printed to stdout as a Kubernetes Secret, and the public key goes into the `--jwks-out` file. To keep the private key off your screen, the command refuses to run when stdout is a terminal.
 
 ```bash
-# First bootstrap: private key applied directly, JWKS written to ./federation-jwks.json
+# first time
 da-tools fed-key | kubectl apply -f -
 
-# Planned rotation: new public key merged into the existing JWKS (rotation order: see runbook)
-da-tools fed-key --rotate --existing-jwks federation-jwks.json \
-  --jwks-out federation-jwks.json > new-signing-key.secret.yaml
+# rotate: the new public key joins the existing file, the old one stays for now
+da-tools fed-key --rotate --existing-jwks federation-jwks.json > new-signing-key.secret.yaml
 ```
 
-> Full rotation / emergency-replacement procedure: [`federation-key-rotation-runbook.md`](internal/federation-key-rotation-runbook.md).
+⛔ `new-signing-key.secret.yaml` holds the private key. Do not commit it to Git, and delete it once applied. When rotating, have the gateway load the new public key first, then switch tenant-api to the new private key; in the other order, newly signed tokens are rejected.
 
-**Exit Codes**
-
-| Code | Description |
-|------|-------------|
-| `0` | Key generated |
-| `1` | Only an uncaught exception (traceback) returns 1 — this command has no violation exit. ⛔ An unwritable output path has been `2` since #1789, and an `--existing-jwks` whose top level is not an object (a JSON array, say) `2` since [#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445); neither lands here | <!-- datools-cmd-ignore: only a traceback gives 1, no exit to trace -->
-| `2` | Caller error: `--jwks-out` cannot be written (measured: its directory does not exist) — one `ERROR: cannot …` line naming `--jwks-out`, no traceback (#1789); `openssl` not on PATH, timed out or failed; `--existing-jwks` unreadable, its content unreadable (not UTF-8, not valid JSON, a top level that is not an object — one line naming the flag and the path before a keypair is made; the first or the last used to be `unexpected internal error`, [#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)), not a JWKS document (no `keys` array) or already holding the same kid; `--rotate` without `--existing-jwks`, `--key-bits` < 2048; stdout is a terminal (refuses to print the private-key Secret to a tty — pipe it to `\| kubectl apply -f -`) |
+| Code | Meaning |
+|---|---|
+| `0` | Created |
+| `2` | Bad argument, an unusable `--existing-jwks` file, a file that cannot be written, `openssl` missing, or stdout is a terminal |
 
 ---
 
 ## Environment Variables
 
-| Variable | Purpose | Default | Description |
-|----------|---------|---------|-------------|
-| `PROMETHEUS_URL` | Prometheus endpoint URL | `http://localhost:9090` | Fallback for `--prometheus`; localhost inside container refers to the container itself, use correct network config. A value that is not a usable http(s) URL is exit 2, named, where a run that queries Prometheus starts (see [Global Options](#global-options)) |
+| Variable | Purpose |
+|---|---|
+| `PROMETHEUS_URL` | The Prometheus address used when `--prometheus` is not given |
+| `DA_LANG` | Language of the help text and some messages: `zh` or `en`. When not set, `LC_ALL` and `LANG` decide; with none of them, English |
 
-| Environment | URL |
-|-------------|-----|
-| A Pod in the cluster | `http://prometheus.monitoring.svc.cluster.local:9090` (use your own Service name and namespace) |
+When you run the container, pass it in with `docker run -e PROMETHEUS_URL=…`. The address depends on where the container connects from:
+
+| Where it runs | Address |
+|---|---|
+| A Pod in the cluster | `http://prometheus.monitoring.svc.cluster.local:9090` (use your own Service and namespace) |
 | Docker Desktop | `http://host.docker.internal:9090` |
-| Docker on Linux (`--network=host`) | `http://localhost:9090` |
-
-If Prometheus is reachable from outside the cluster, use HTTPS with authentication.
+| Docker on Linux with `--network=host` | `http://localhost:9090` |
 
 ---
 
-## Docker Quick Reference
-
-### As Kubernetes Job
+## Run It in the Cluster
 
 ```yaml
 apiVersion: batch/v1
@@ -3726,56 +3641,3 @@ spec:
       restartPolicy: Never
   backoffLimit: 0
 ```
-
----
-
-## FAQ
-
-### Q: How to use da-tools in CI/CD?
-
-**A**: Use `--ci` flag; exit code 0 = success, non-zero = fail. See each command's `--help`.
-
-### Q: How to specify multiple metrics for validate?
-
-**A**: No metric is named: `validate` reads, with `--mapping`, the `.migration/mapping/<tenant>.yaml` that `migrate-rule` writes, and compares every alert and every selector pair in it (the numeric comparison and `prefix-mapping.yaml` are removed, #4227). See [validate](#validate) command documentation.
-
-### Q: What's the difference between blind-spot and analyze-gaps?
-
-**A**:
-- **blind-spot**: Cross-reference "cluster infrastructure vs the exporter kinds tenants declare in `_expected_exporters`", find exporters of a kind no tenant declares (blind spots).
-- **analyze-gaps**: Cross-reference "custom rules vs Rule Pack", evaluate Rule Pack coverage.
-
-They're complementary; run both after migration.
-
-### Q: How to safely execute cutover?
-
-**A**: `cutover` applies only to the migrate / shadow flow (see [Shadow Comparison and Cutover](shadow-monitoring-sop.en.md)):
-1. Run `validate_migration --watch --auto-detect-convergence`, which writes `cutover-readiness.json` once the values converge
-2. Run `da-tools shadow-verify convergence --readiness-json <file>` to confirm convergence
-3. Run `da-tools cutover --readiness-json <file> --tenant <tenant> --dry-run` to preview what it would do
-4. Drop `--dry-run` to run it, then do the a, b and c it prints, in order: apply the routes, confirm an alert arrives, remove the old rules
-5. Run `da-tools batch-diagnose` for each tenant's health (`diagnose` only checks MariaDB Pods; confirm other tenant types with `check-alert`)
-
-There is no rollback option; to roll back, see [Shadow Comparison and Cutover](shadow-monitoring-sop.en.md#5-roll-back).
-
----
-
-## Version Compatibility
-
-| da-tools Version | Platform Version | Notes |
-|---|---|---|
-| v1.13.0 | v1.13.0 | DX Automation tools (shadow-verify + byo-check + federation-check + grafana-import) |
-| v1.12.0 | v1.12.0 | Rule Pack expansion (JVM + Nginx) |
-| v1.11.0 | v1.11.0 | Cutover + Blind-spot + Config-diff + Maintenance-scheduler |
-| v1.10.0 | v1.10.0 | Generate-routes --output-configmap |
-
----
-
-## Further Resources
-
-| Document | Content |
-|----------|---------|
-| [getting-started/for-platform-engineers.en.md](getting-started/for-platform-engineers.en.md) | Platform Engineer Quick Start |
-| [migration-guide.en.md](migration-guide.en.md) | Migration Steps Explained |
-| [troubleshooting.en.md](troubleshooting.en.md) | Troubleshooting |
-| [architecture-and-design.en.md](architecture-and-design.en.md) | Architecture & Design Principles |

@@ -2301,9 +2301,8 @@ class TestRealRepo:
     def test_the_productive_header_shapes_are_pinned(self, result):
         productive = {k for k, v in result["by_header"].items() if v > 0}
         assert productive == {
-            ("選項", "說明", "預設值"), ("參數", "說明"), ("參數", "說明", "預設值"),
+            ("選項", "說明", "預設值"), ("參數", "說明"),
             ("Option", "Description", "Default"), ("Parameter", "Description"),
-            ("Parameter", "Description", "Default"),
         }, sorted(productive)
         assert productive <= mod._OPTION_HEADERS
 

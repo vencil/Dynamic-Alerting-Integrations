@@ -165,16 +165,15 @@ class TestRealRepo:
         stayed above any floor. A total cannot see one shape going blind; the
         set can.
 
-        Every mapped shape yields at least one comparison today; a shape that
-        only ever scored zero would have to be disclosed here.
+        The ``參數｜說明｜預設值`` shape (``Parameter｜Description｜Default``) scores
+        zero: it now heads only positional arguments, whose defaults this check
+        does not compare. Every option table is ``選項｜說明｜預設值``.
         """
         _f, _st, _n, by_header = mod.scan()
         productive = {k for k, v in by_header.items() if v > 0}
         assert productive == {
             ("選項", "說明", "預設值"),
             ("Option", "Description", "Default"),
-            ("參數", "說明", "預設值"),
-            ("Parameter", "Description", "Default"),
         }, (
             f"the set of header shapes yielding comparisons changed: "
             f"{sorted(productive)}. A shape dropping out means its rows are "
