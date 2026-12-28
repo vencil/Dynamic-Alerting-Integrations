@@ -3,7 +3,6 @@ title: "告警接上自動化動作"
 description: "告警會重複送達：讓動作可以安全重跑、加上保護，並找出最吵的告警"
 tags: [best-practices, alerting, sre, automation]
 audience: [sre, platform-engineer]
-version: v2.9.0
 lang: zh
 ---
 # 告警接上自動化動作

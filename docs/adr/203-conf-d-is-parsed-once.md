@@ -2,7 +2,6 @@
 title: "ADR-203: conf.d 只解析一次：YAML 由 Go 讀，路由與 policy 由產生器判"
 tags: [adr, config, routing, domain-policy, tenant-api, security]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
 lang: zh
 id: ADR-203
 tracking_kind: adr

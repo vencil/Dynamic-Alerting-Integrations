@@ -1,6 +1,5 @@
 ---
 title: "Prometheus Query Tester"
-version: v2.9.0
 lang: en
 ---
 

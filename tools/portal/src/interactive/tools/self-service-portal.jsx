@@ -1,6 +1,5 @@
 ---
 title: "Tenant Self-Service Portal"
-version: v2.9.0
 lang: en
 ---
 

@@ -2,7 +2,6 @@
 title: "conf.d Shard Specification"
 tags: [architecture, config, exporter, helm, deployment, design]
 audience: [platform-engineer, sre, contributors]
-version: v2.9.0
 lang: en
 parent: architecture-and-design.en.md
 ---

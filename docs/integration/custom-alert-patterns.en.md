@@ -2,7 +2,6 @@
 title: "Common Custom Alert Patterns"
 tags: [custom-alerts, alerting, integration]
 audience: [tenant, domain-expert, platform-engineer]
-version: v2.9.0
 lang: en
 ---
 # Common Custom Alert Patterns

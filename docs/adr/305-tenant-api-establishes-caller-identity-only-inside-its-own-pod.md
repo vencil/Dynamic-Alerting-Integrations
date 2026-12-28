@@ -2,7 +2,6 @@
 title: "ADR-305: tenant-api 的呼叫端身分只在自己的 pod 內建立，網路上不轉送人類身分"
 tags: [adr, security, tenant-api, identity, rbac, GHSA-3g2h-rf85-5rrv]
 audience: [platform-engineers, contributors]
-version: v2.9.0
 lang: zh
 id: ADR-305
 tracking_kind: adr

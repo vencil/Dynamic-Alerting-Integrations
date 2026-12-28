@@ -2,7 +2,6 @@
 title: "ADR-202: tenant id 合法字元集的單一來源"
 tags: [adr, config, multi-tenant, dx]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
 lang: zh
 id: ADR-202
 tracking_kind: adr

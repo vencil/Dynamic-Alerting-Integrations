@@ -2,7 +2,6 @@
 title: "Upgrade the platform and roll back config"
 tags: [integration, upgrade, rollback, operations]
 audience: [platform-engineer, sre]
-version: v2.9.0
 lang: en
 ---
 

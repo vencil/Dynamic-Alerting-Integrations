@@ -2,7 +2,6 @@
 title: "IaC Lint Baseline — Container/k8s SAST residual findings"
 tags: [internal, lint, security, iac, ci]
 audience: [contributors, maintainers]
-version: v2.9.0
 verified-at: 2026-06-09
 lang: zh
 ---

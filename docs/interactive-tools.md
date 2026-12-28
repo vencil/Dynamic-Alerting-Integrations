@@ -2,7 +2,6 @@
 title: "互動式工具"
 tags: [interactive, tools]
 audience: [all]
-version: v2.9.0
 lang: zh
 ---
 

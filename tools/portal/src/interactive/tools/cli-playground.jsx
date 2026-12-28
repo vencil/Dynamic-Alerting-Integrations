@@ -1,6 +1,5 @@
 ---
 title: "da-tools CLI Playground"
-version: v2.9.0
 lang: en
 ---
 

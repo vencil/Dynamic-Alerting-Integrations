@@ -2,7 +2,6 @@
 title: "ADR-403: Operator-Native 整合路徑"
 tags: [adr, architecture, operator]
 audience: [platform-engineers]
-version: v2.9.0
 lang: zh
 id: ADR-403
 tracking_kind: adr

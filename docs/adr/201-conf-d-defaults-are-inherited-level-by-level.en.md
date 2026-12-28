@@ -2,7 +2,6 @@
 title: "ADR-201: conf.d Defaults Are Inherited Level by Level, Tenant Files Hold Only Differences, and Two Hashes Tell Whom a Change Affects"
 tags: [adr, defaults, inheritance, hot-reload, dual-hash, conf-d]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
 lang: en
 ---
 # ADR-201: conf.d Defaults Are Inherited Level by Level, Tenant Files Hold Only Differences, and Two Hashes Tell Whom a Change Affects

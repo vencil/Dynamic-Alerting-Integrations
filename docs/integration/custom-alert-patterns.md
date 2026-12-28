@@ -2,7 +2,6 @@
 title: "自訂告警的常見寫法"
 tags: [custom-alerts, alerting, integration]
 audience: [tenant, domain-expert, platform-engineer]
-version: v2.9.0
 lang: zh
 ---
 # 自訂告警的常見寫法

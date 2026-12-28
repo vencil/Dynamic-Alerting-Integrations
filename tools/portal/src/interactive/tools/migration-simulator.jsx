@@ -1,6 +1,5 @@
 ---
 title: "Migration Dry-Run Simulator"
-version: v2.9.0
 lang: en
 ---
 

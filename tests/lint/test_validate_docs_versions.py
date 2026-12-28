@@ -1423,6 +1423,37 @@ class TestCheckImageTagVPrefix:
         assert self._scan(tmp_path, monkeypatch, body) == []
 
 
+class TestNoPageVersion:
+    """A page's front matter names no version (ADR-504)."""
+
+    @pytest.fixture
+    def tree(self, tmp_path, monkeypatch):
+        for name in ("REPO_ROOT", "DOCS_DIR", "RULE_PACKS_DIR"):
+            sub = {"REPO_ROOT": "", "DOCS_DIR": "docs", "RULE_PACKS_DIR": "rule-packs"}[name]
+            monkeypatch.setattr(mod, name, tmp_path / sub)
+        for cache in (mod._RGLOB_CACHE, mod._CONTENT_CACHE):
+            cache.clear()
+        yield tmp_path
+        for cache in (mod._RGLOB_CACHE, mod._CONTENT_CACHE):
+            cache.clear()
+
+    @pytest.mark.parametrize("rel", ["docs/sub/deep/a.md", "rule-packs/README.md",
+                                     "tools/portal/src/x/y.jsx", "README.md"])
+    def test_a_version_in_front_matter_is_an_error(self, tree, rel):
+        (tree / rel).parent.mkdir(parents=True, exist_ok=True)
+        _write(tree / rel, "---\ntitle: t\nversion: v2.9.0\n---\nbody\n")
+        issues = mod.check_no_page_version()
+        assert [(Path(i.file).as_posix(), i.line, i.severity) for i in issues] == [
+            (rel, 3, "error")]
+
+    def test_a_version_below_the_front_matter_is_not(self, tree):
+        """ADR-504 shows a chart's `version:` line in its text."""
+        (tree / "docs").mkdir()
+        _write(tree / "docs" / "a.md", "---\ntitle: t\n---\nversion: 1.0.0\n")
+        _write(tree / "docs" / "b.md", "version: 1.0.0\n")
+        assert mod.check_no_page_version() == []
+
+
 class TestBilingualNumbersReadsRealCounts:
     """#1505 — this detector had ZERO tests, and the mutation proved it.
 
@@ -1741,6 +1772,7 @@ class TestEveryCheckStillReadsSomething:
         "check_doc_map_coverage": "set membership, not a count",
         "check_tool_map_coverage": "set membership, not a count",
         "check_image_tag_v_prefix": "flags a forbidden shape; none is healthy",
+        "check_no_page_version": "flags a forbidden shape; none is healthy",
     }
 
     def test_every_check_main_calls_is_classified(self, monkeypatch):

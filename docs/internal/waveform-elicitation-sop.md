@@ -2,7 +2,6 @@
 title: "Fault-Waveform 擷取與轉譯 SOP"
 tags: [internal, sop, migration, validation, rule-packs]
 audience: [platform-engineer, maintainers]
-version: v2.9.0
 lang: zh
 ---
 

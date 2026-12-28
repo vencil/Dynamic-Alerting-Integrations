@@ -2,7 +2,6 @@
 title: "ADR-304: tenant-api 的寫入只能有一個寫者，讀取可以水平擴展"
 tags: [adr, tenant-api, gitops, scalability, resilience]
 audience: [platform-engineers, contributors]
-version: v2.9.0
 lang: zh
 id: ADR-304
 tracking_kind: adr

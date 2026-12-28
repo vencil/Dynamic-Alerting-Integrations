@@ -2,7 +2,6 @@
 title: "ADR-401: 多叢集部署"
 tags: [adr, architecture]
 audience: [platform-engineers]
-version: v2.9.0
 lang: zh
 id: ADR-401
 tracking_kind: adr

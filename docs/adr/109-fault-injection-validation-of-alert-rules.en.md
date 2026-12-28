@@ -2,7 +2,6 @@
 title: "ADR-109: Fault-injection validation of alert rules: for migrations, and as the regression measurement of the shipped rule packs"
 tags: [adr, migration, victoriametrics, validation]
 audience: [platform-engineers, contributors]
-version: v2.9.0
 lang: en
 ---
 # ADR-109: Fault-injection validation of alert rules: for migrations, and as the regression measurement of the shipped rule packs

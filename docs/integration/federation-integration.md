@@ -2,7 +2,6 @@
 title: "多個叢集：集中管理告警"
 tags: [federation, multi-cluster]
 audience: [platform-engineer]
-version: v2.9.0
 lang: zh
 ---
 # 多個叢集：集中管理告警

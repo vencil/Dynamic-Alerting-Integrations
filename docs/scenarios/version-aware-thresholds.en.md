@@ -2,7 +2,6 @@
 title: "Set different thresholds per version (moved)"
 tags: [version-aware, threshold]
 audience: [platform-engineer, sre]
-version: v2.9.0
 lang: en
 ---
 # Set different thresholds per version (moved)

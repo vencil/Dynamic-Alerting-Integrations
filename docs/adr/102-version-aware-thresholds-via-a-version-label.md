@@ -2,7 +2,6 @@
 title: "ADR-102: 版本感知閾值——同一個閾值以 version 標籤依版本分開，沒宣告的版本退回 default"
 tags: [adr, threshold-exporter, rule-pack, alerting]
 audience: [platform-engineers, contributors, sre]
-version: v2.9.0
 lang: zh
 id: ADR-102
 tracking_kind: adr

@@ -2,7 +2,6 @@
 title: "ADR-406: 偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主"
 tags: [adr, tenant-api, federation, security, audit]
 audience: [platform-engineers, security, sre]
-version: v2.9.0
 lang: zh
 id: ADR-406
 tracking_kind: adr

@@ -2,7 +2,6 @@
 title: "Tenant API：寫入規則與錯誤處理"
 tags: [api, reference, tenant-api]
 audience: [platform-engineer, sre, devops]
-version: v2.9.0
 lang: zh
 ---
 

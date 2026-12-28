@@ -2,7 +2,6 @@
 title: "Design System Guide"
 tags: [documentation, internal, design]
 audience: [maintainers]
-version: v2.9.0
 lang: zh
 ---
 
@@ -375,7 +374,3 @@ Hub 與每個工具頁的 `<body>` 開頭都有一個跳到主要內容的連結
 - [`docs/assets/tool-registry.yaml`](../assets/tool-registry.yaml) — 互動工具註冊表
 - [`docs/interactive/index.html`](../interactive/index.html) — Tools Hub
 - [`docs/assets/jsx-loader.html`](../assets/jsx-loader.html) — 工具頁
-
----
-
-**最後更新**：v2.9.0

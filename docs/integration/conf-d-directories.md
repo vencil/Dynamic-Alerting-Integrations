@@ -2,7 +2,6 @@
 title: "把 conf.d 分成目錄"
 tags: [conf.d, configuration, multi-tenant]
 audience: [platform-engineer, devops]
-version: v2.9.0
 lang: zh
 ---
 # 把 conf.d 分成目錄

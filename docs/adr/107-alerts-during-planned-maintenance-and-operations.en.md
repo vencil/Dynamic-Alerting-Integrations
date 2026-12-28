@@ -2,7 +2,6 @@
 title: "ADR-107: Alerts During Planned Maintenance and Operations — No Suppression Subsystem, No Machine-Callable Silence Endpoint"
 tags: [adr, alerting, maintenance, k8s, mariadb]
 audience: [platform-engineers, sre]
-version: v2.9.0
 lang: en
 ---
 

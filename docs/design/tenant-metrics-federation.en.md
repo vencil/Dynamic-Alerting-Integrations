@@ -2,7 +2,6 @@
 title: "Tenant Metrics Federation Specification"
 tags: [architecture, federation, multi-tenant, security, design]
 audience: [platform-engineer, sre, contributors]
-version: v2.9.0
 lang: en
 parent: architecture-and-design.en.md
 ---

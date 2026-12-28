@@ -1,6 +1,5 @@
 ---
 title: "Deployment Profile Wizard"
-version: v2.9.0
 lang: en
 ---
 

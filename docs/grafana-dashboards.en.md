@@ -2,7 +2,6 @@
 title: "Grafana Dashboard Guide"
 tags: [observability, grafana, dashboards]
 audience: [platform-engineer, sre, devops]
-version: v2.9.0
 lang: en
 ---
 

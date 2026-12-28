@@ -2,7 +2,6 @@
 title: "追蹤項目索引"
 tags: [internal, dx, planning, derived-view]
 audience: [contributors, ai-agents]
-version: v2.9.0
 lang: zh
 ---
 

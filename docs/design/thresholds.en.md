@@ -2,7 +2,6 @@
 title: "Writing Thresholds"
 tags: [thresholds, config-driven, reference]
 audience: [tenant, platform-engineer]
-version: v2.9.0
 lang: en
 parent: config-driven.en.md
 ---

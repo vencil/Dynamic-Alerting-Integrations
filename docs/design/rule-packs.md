@@ -2,7 +2,6 @@
 title: "Rule Pack 怎麼組成"
 tags: [architecture, rule-packs, design]
 audience: [platform-engineer, devops]
-version: v2.9.0
 lang: zh
 parent: architecture-and-design.md
 ---

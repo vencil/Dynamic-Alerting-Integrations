@@ -2,7 +2,6 @@
 title: "Tenant API: Write Rules and Error Handling"
 tags: [api, reference, tenant-api]
 audience: [platform-engineer, sre, devops]
-version: v2.9.0
 lang: en
 ---
 

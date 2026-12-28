@@ -2,7 +2,6 @@
 title: "ADR-500: Portal 樣式只用 design token、主題只認 `[data-theme]`，既有違規以 ESLint 只減不增"
 tags: [adr, design-tokens, dark-mode, eslint]
 audience: [frontend-developers, designers, maintainers]
-version: v2.9.0
 lang: zh
 id: ADR-500
 tracking_kind: adr

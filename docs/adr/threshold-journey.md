@@ -2,7 +2,6 @@
 title: "一個閾值的旅程"
 tags: [adr, architecture]
 audience: [platform-engineers]
-version: v2.9.0
 lang: zh
 ---
 # 一個閾值的旅程

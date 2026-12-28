@@ -2,7 +2,6 @@
 title: "Troubleshooting"
 tags: [troubleshooting, operations]
 audience: [platform-engineer, sre, tenant]
-version: v2.9.0
 lang: en
 ---
 

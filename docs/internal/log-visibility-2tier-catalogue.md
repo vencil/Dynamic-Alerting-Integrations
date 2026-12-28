@@ -2,7 +2,6 @@
 title: "2-Tier 日誌可見度 Catalogue"
 tags: [internal, governance, federation, logs, multi-tenant, visibility]
 audience: [platform-engineers, sre]
-version: v2.9.0
 lang: zh
 ---
 

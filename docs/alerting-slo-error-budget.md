@@ -3,7 +3,6 @@ title: "告警門檻與錯誤預算"
 description: "用 SLO 決定告警該設多嚴，以及怎麼用 slo_burn_rate 設定"
 tags: [best-practices, alerting, sre, slo]
 audience: [sre, domain-expert, tenant]
-version: v2.9.0
 lang: zh
 ---
 # 告警門檻與錯誤預算

@@ -2,7 +2,6 @@
 title: "ADR-110: The owner of a shared database hands its partitions to other tenants; rules move the tenant with a join at evaluation time"
 tags: [adr, architecture, rule-packs, exporter, multi-tenant]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
 lang: en
 ---
 

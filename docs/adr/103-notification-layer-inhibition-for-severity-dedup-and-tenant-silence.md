@@ -2,7 +2,6 @@
 title: "ADR-103: 通知層抑制——嚴重度去重與租戶靜默"
 tags: [adr, architecture]
 audience: [platform-engineers]
-version: v2.9.0
 lang: zh
 id: ADR-103
 tracking_kind: adr

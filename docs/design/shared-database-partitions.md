@@ -2,7 +2,6 @@
 title: "共用資料庫分區移轉規格"
 tags: [architecture, rule-packs, exporter, multi-tenant, design]
 audience: [platform-engineer, sre, contributors]
-version: v2.9.0
 lang: zh
 parent: architecture-and-design.md
 ---

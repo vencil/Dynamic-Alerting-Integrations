@@ -2,7 +2,6 @@
 title: "da-tools CLI Reference"
 tags: [cli, reference, da-tools, tools]
 audience: [platform-engineer, sre, devops, tenant]
-version: v2.9.0
 lang: zh
 ---
 
@@ -12,7 +11,6 @@ lang: zh
 >
 > **受眾**：Platform Engineers、SREs、DevOps、Tenants
 > **容器映像**：`ghcr.io/vencil/da-tools:v0.0.0-dev`
-> **版本**：v2.9.0（與平台版本同步）
 
 da-tools 是平台的命令列工具，用來檢查、搬移與操作設定。它以容器映像提供，不用另外安裝。
 

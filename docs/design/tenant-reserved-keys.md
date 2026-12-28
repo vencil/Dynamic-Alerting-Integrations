@@ -2,7 +2,6 @@
 title: "租戶設定鍵：靜默、維護、去重與其他"
 tags: [config-driven, silence, maintenance, reference]
 audience: [tenant, platform-engineer]
-version: v2.9.0
 lang: zh
 parent: config-driven.md
 ---

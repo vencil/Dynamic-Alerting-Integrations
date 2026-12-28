@@ -2,7 +2,6 @@
 title: "Connect Your Own Prometheus"
 tags: [integration, prometheus, byop]
 audience: [platform-engineer, sre]
-version: v2.9.0
 lang: en
 ---
 # Connect Your Own Prometheus

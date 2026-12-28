@@ -2,7 +2,6 @@
 title: "ADR-301: tenant-api 把租戶設定寫回 Git，可選直接 commit 或開 PR"
 tags: [adr, architecture, api, gitops, tenant-management]
 audience: [platform-engineers, developers]
-version: v2.9.0
 lang: zh
 id: ADR-301
 tracking_kind: adr

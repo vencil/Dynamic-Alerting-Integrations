@@ -2,7 +2,6 @@
 title: "Architecture and Design"
 tags: [architecture, core-design]
 audience: [platform-engineer, sre, decision-maker]
-version: v2.9.0
 lang: en
 ---
 # Architecture and Design

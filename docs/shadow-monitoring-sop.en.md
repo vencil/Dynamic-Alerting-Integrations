@@ -2,7 +2,6 @@
 title: "Shadow Comparison and Cutover"
 tags: [migration, shadow-monitoring, sop]
 audience: [sre, platform-engineer]
-version: v2.9.0
 lang: en
 ---
 

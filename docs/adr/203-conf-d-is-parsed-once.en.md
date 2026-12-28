@@ -2,7 +2,6 @@
 title: "ADR-203: conf.d Is Parsed Once — Go Reads the YAML, the Generator Judges Routing and Policy"
 tags: [adr, config, routing, domain-policy, tenant-api, security]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
 lang: en
 ---
 

@@ -2,7 +2,6 @@
 title: "ADR-502: 夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點"
 tags: [adr, benchmark, ci, perf-trend, measurement]
 audience: [platform-engineers, contributors]
-version: v2.9.0
 lang: zh
 id: ADR-502
 tracking_kind: adr

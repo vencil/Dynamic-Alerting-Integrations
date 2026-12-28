@@ -3,7 +3,6 @@ title: "Connecting Alerts to Automated Actions"
 description: "Alerts arrive more than once: make actions safe to repeat, add protection, and find the noisiest alerts"
 tags: [best-practices, alerting, sre, automation]
 audience: [sre, platform-engineer]
-version: v2.9.0
 lang: en
 ---
 # Connecting Alerts to Automated Actions

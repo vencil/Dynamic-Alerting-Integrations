@@ -2,7 +2,6 @@
 title: "租戶指南"
 tags: [getting-started, tenant-onboard]
 audience: [tenant]
-version: v2.9.0
 lang: zh
 ---
 # 租戶指南

@@ -2,7 +2,6 @@
 title: "Alert Scope and Coverage Baseline"
 tags: [design, rule-packs, coverage]
 audience: [platform-engineer, sre, devops]
-version: v2.9.0
 lang: en
 parent: architecture-and-design.en.md
 ---

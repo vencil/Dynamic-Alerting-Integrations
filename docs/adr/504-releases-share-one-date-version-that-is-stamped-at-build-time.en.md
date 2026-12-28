@@ -2,7 +2,6 @@
 title: "ADR-504: Releases share one date version that is stamped at build time"
 tags: [adr, release, versioning]
 audience: [platform-engineers]
-version: v2.9.0
 lang: en
 ---
 
