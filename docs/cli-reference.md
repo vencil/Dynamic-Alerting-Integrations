@@ -2723,13 +2723,13 @@ da-tools generator-service --socket <path> --repo <git repo> --config-subdir con
 
 **支援規模**
 
-chart 的預設資源與期限支援的 conf.d 規模是 **2500 個租戶**。更大的樹要一起調高容器資源（chart 的 `generator.resources`）與 `--memory-limit-bytes`。chart 沒有後者的設定值，要自己修改容器參數。
+chart 的預設資源與期限支援的 conf.d 規模是 **2500 個租戶**。更大的樹要調高 chart 的 `generator.resources`。判定的記憶體上限（`--memory-limit-bytes`）由 chart 依容器記憶體算出，會跟著變大：先扣 128Mi 給常駐程序，剩下的一半，例如 1Gi 是 448Mi。不用 chart 時，兩者要自己一起調。
 
 | 告警 | 意思 | 怎麼辦 |
 |------|------|--------|
-| `GeneratorTreeNearSupportedSize` | 租戶數超過支援規模的 80% | 在超過之前，照上一段調高資源與 `--memory-limit-bytes` |
+| `GeneratorTreeNearSupportedSize` | 租戶數超過支援規模的 80% | 在超過之前，照上一段調高 `generator.resources` |
 | `GeneratorJudgementNearDeadline` | 最近一次判定用掉一半以上的時間 | 多給 CPU；用 `da_generator_queue_depth` 看是不是寫入在排隊 |
-| `GeneratorJudgementMemoryNearLimit` | 判定的記憶體接近上限 | 照上一段調高 `--memory-limit-bytes` 與容器記憶體 |
+| `GeneratorJudgementMemoryNearLimit` | 判定的記憶體接近上限 | 照上一段調高 `generator.resources` 的記憶體 |
 
 **其他常看的指標**
 

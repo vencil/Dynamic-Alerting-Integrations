@@ -576,8 +576,9 @@ generator:
   # ADR-203 §3: request = limit (512Mi, 1 CPU). The memory budget is the
   # resident service (~80Mi) plus one judgement process and one Go program it
   # starts (192Mi RLIMIT_DATA each). The render fails when requests and limits
-  # differ; raise both together (and the service's --memory-limit-bytes) when
-  # the parse cache outgrows the judgement budget.
+  # differ; raise both together when GeneratorJudgementMemoryNearLimit or
+  # GeneratorTreeNearSupportedSize fires. The limit of each judgement
+  # (--memory-limit-bytes) follows: (memory - 128Mi) / 2, e.g. 448Mi for 1Gi.
   resources:
     requests:
       cpu: "1"

@@ -2723,13 +2723,13 @@ In `self_check` of `/v1/status`, a `failures` entry's `reason` is `not_found`, `
 
 **Supported size**
 
-The chart's default resources and deadline are supported for a conf.d of **2500 tenants**. A larger tree needs more container resources (the chart's `generator.resources`) and a higher `--memory-limit-bytes`. The chart has no value for the latter: patch the container arguments yourself.
+The chart's default resources and deadline are supported for a conf.d of **2500 tenants**. For a larger tree, raise the chart's `generator.resources`. The chart works out a judgement's memory limit (`--memory-limit-bytes`) from the container memory, so it grows too: 128Mi goes to the resident process and the limit is half of the rest, e.g. 448Mi for 1Gi. Without the chart, raise both yourself.
 
 | Alert | Meaning | What to do |
 |-------|---------|------------|
-| `GeneratorTreeNearSupportedSize` | The tenant count is over 80% of the supported size | Raise the resources and `--memory-limit-bytes` as above before you pass it |
+| `GeneratorTreeNearSupportedSize` | The tenant count is over 80% of the supported size | Raise `generator.resources` as above before you pass it |
 | `GeneratorJudgementNearDeadline` | The latest judgement used over half of its time | Give it more CPU; `da_generator_queue_depth` shows whether writes are queueing |
-| `GeneratorJudgementMemoryNearLimit` | A judgement's memory is close to the limit | Raise `--memory-limit-bytes` as above, with the container memory |
+| `GeneratorJudgementMemoryNearLimit` | A judgement's memory is close to the limit | Raise the memory in `generator.resources` as above |
 
 **Other useful metrics**
 

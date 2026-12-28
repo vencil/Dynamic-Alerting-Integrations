@@ -489,6 +489,7 @@ def test_chart_copies_of_the_binary_defaults_match() -> None:
     assert _chart_const("generatorDefaultMaxBodyBytes") == gs.DEFAULT_MAX_BODY_BYTES
     assert (_chart_const("generatorDefaultMaxInflightBodyBytes")
             == gs.DEFAULT_MAX_INFLIGHT_BODY_BYTES)
+    assert _chart_const("generatorDefaultMemoryLimitBytes") == gs.DEFAULT_MEMORY_LIMIT_BYTES
 
 
 def _needed(n: int) -> int:
@@ -566,6 +567,47 @@ def test_unusable_tenant_api_limit_is_read_as_its_default(tmp_path: Path, value)
     vf = _values_file(tmp_path, {"tenantApi": {"server": {"maxBodyBytes": value}}})
     gen = _container(_pod(_render(*_ON, values=vf)), "generator")
     assert _flag(gen, "max-body-bytes") is None
+
+
+# ── judgement memory limit ───────────────────────────────────────────────────
+_MIB = 1024 * 1024
+
+
+def _memory_flag(tmp_path: Path, memory) -> "str | None":
+    res = {"cpu": "1", "memory": memory}
+    vf = _values_file(tmp_path, {"generator": {"resources": {"requests": res, "limits": res}}})
+    return _flag(_container(_pod(_render(*_ON, values=vf)), "generator"), "memory-limit-bytes")
+
+
+@_needs_helm
+def test_the_shipped_memory_is_the_one_the_default_limit_fits() -> None:
+    """At the chart's own container memory the derivation gives exactly the
+    binary's default, so the two are one budget; no flag is passed."""
+    gen = _container(_pod(_render(*_ON)), "generator")
+    assert _flag(gen, "memory-limit-bytes") is None
+    assert gen["resources"]["limits"]["memory"] == "512Mi"
+    assert ((512 * _MIB - _chart_const("generatorResidentBytes")) // 2
+            == _chart_const("generatorDefaultMemoryLimitBytes"))
+
+
+@_needs_helm
+@pytest.mark.parametrize("memory,limit_bytes", [
+    ("1Gi", 1024 * _MIB), ("1024Mi", 1024 * _MIB), ("1.5Gi", 1536 * _MIB),
+    ("2G", 2_000_000_000), ("1073741824", 1024 * _MIB), (1073741824, 1024 * _MIB),
+])
+def test_raised_container_memory_raises_the_judgement_limit(tmp_path: Path, memory, limit_bytes) -> None:
+    """One judgement process and one Go program at the limit, plus the
+    resident service, still fit the container."""
+    limit = int(_memory_flag(tmp_path, memory))
+    resident = _chart_const("generatorResidentBytes")
+    assert limit == (limit_bytes - resident) // 2
+    assert resident + 2 * limit <= limit_bytes
+
+
+@_needs_helm
+@pytest.mark.parametrize("memory", ["256Mi", "64Mi", "513e6"], ids=["smaller", "below-resident", "other-form"])
+def test_memory_that_derives_no_larger_limit_keeps_the_default(tmp_path: Path, memory: str) -> None:
+    assert _memory_flag(tmp_path, memory) is None
 
 
 # ── probes ───────────────────────────────────────────────────────────────────

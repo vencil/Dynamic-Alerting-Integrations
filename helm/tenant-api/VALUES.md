@@ -101,42 +101,42 @@
 | [`generator.image.tag`](values.yaml#L571) | `v0.0.0-dev` |  |
 | [`generator.image.digest`](values.yaml#L574) | `""` | Optional digest pin. |
 | [`generator.image.pullPolicy`](values.yaml#L575) | `IfNotPresent` |  |
-| [`generator.resources`](values.yaml#L581) | （見 values.yaml） | ADR-203 §3: request = limit (512Mi, 1 CPU). |
-| [`generator.workDir`](values.yaml#L593) | （見 values.yaml） | --work-dir: a disk-backed emptyDir (also the container's /tmp) holding the tree of the one judgement in flight and what the generator writes for it. |
-| [`generator.policy`](values.yaml#L610) | （見 values.yaml） | Deployment-side policy file (ADR-203 §5): `allowed_domains` (and optionally `min_generator_version`, and `shared_secrets` — the shared Secrets a receiver's secretRef may name; each entry's `fields` lists full field paths such as `api_url` or `http_config.basic_auth.password`, a bare `http_config` makes the policy unusable since ⑤-b, see the BYO integration guide §5) kept OUTSIDE the tenant repository, so a user who can write to the repository cannot loosen it. |
-| [`recipePreview`](values.yaml#L626) |  | recipe-preview container (ADR-305 §5) |
-| [`recipePreview.enabled`](values.yaml#L627) | `true` |  |
-| [`recipePreview.image.repository`](values.yaml#L629) | `ghcr.io/vencil/recipe-preview` |  |
-| [`recipePreview.image.tag`](values.yaml#L631) | `""` | Empty = generator.image.tag (see above). |
-| [`recipePreview.image.digest`](values.yaml#L634) | `""` | Optional digest pin. |
-| [`recipePreview.image.pullPolicy`](values.yaml#L635) | `IfNotPresent` |  |
-| [`recipePreview.maxConcurrency`](values.yaml#L639) | `4` | The service's own limits. |
-| [`recipePreview.queueTimeout`](values.yaml#L640) | `10` | seconds a request waits for a slot |
-| [`recipePreview.rateLimitPerMin`](values.yaml#L641) | `30` | per tenant |
-| [`recipePreview.resources`](values.yaml#L644) | （見 values.yaml） | Previews are rare and short (the compiler plus one promtool process); the numbers the standalone recipe-preview chart shipped with. |
-| [`service.type`](values.yaml#L653) | `ClusterIP` |  |
-| [`service.port`](values.yaml#L655) | `80` | Port 80 → oauth2-proxy (4180) — external traffic |
-| [`service.internalPort`](values.yaml#L657) | `8080` | Port 8080 → tenant-api directly — cluster-internal (Prometheus scrape) |
-| [`serviceMonitor`](values.yaml#L664) |  | ServiceMonitor for a Prometheus Operator install (kube-prometheus-stack). |
-| [`serviceMonitor.enabled`](values.yaml#L665) | `false` |  |
-| [`serviceMonitor.interval`](values.yaml#L666) | `15s` |  |
-| [`serviceMonitor.labels`](values.yaml#L671) | （見 values.yaml） | Labels Prometheus's serviceMonitorSelector matches. |
-| [`ingress`](values.yaml#L675) | （見 values.yaml） | Ingress (disabled by default — configure per-environment) |
-| [`resources`](values.yaml#L687) | （見 values.yaml） | Resource requests and limits |
-| [`podSecurityContext`](values.yaml#L711) |  | Pod security context (non-root) |
-| [`podSecurityContext.runAsNonRoot`](values.yaml#L712) | `true` |  |
-| [`podSecurityContext.runAsUser`](values.yaml#L713) | `65534` |  |
-| [`podSecurityContext.runAsGroup`](values.yaml#L714) | `65534` |  |
-| [`podSecurityContext.fsGroup`](values.yaml#L718) | `65534` | ⛔ Keep fsGroup: the oauth2-proxy client-secret file is mounted 0440 and oauth2-proxy (pod-level uid/gid) reads it through this group; without it oauth2-proxy cannot read clientSecretFile and exits. |
-| [`podSecurityContext.seccompProfile`](values.yaml#L719) | （見 values.yaml） |  |
-| [`networkPolicy`](values.yaml#L727) |  | NetworkPolicy ⛔ enabled: false is FORBIDDEN and will fail `helm template`/`install` (GHSA-3g2h-rf85-5rrv). |
-| [`networkPolicy.enabled`](values.yaml#L728) | `true` |  |
-| [`networkPolicy.prometheusNamespace`](values.yaml#L730) | `monitoring` | Namespace that Prometheus is in (allowed to scrape internal port) |
-| [`networkPolicy.internalPortAllow`](values.yaml#L736) |  | Pod-level allow-list for the internal port (8080), which serves only /health, /ready and /metrics (ADR-305 §3): the Prometheus scrapers. |
-| [`networkPolicy.internalPortAllow.prometheus`](values.yaml#L738) | （見 values.yaml） | This repo's raw Prometheus (k8s/03-monitoring/deployment-prometheus.yaml). |
-| [`networkPolicy.internalPortAllow.prometheusOperator`](values.yaml#L745) | （見 values.yaml） | A Prometheus Operator / kube-prometheus-stack Prometheus: its pods carry app.kubernetes.io/name=prometheus, not app=prometheus, so with only the entry above a ServiceMonitor scrape of 8080 was refused wherever the policy is enforced and every tenant-api platform alert went blind. |
-| [`networkPolicy.egress`](values.yaml#L759) |  | Egress restriction (ADR-105 §3). |
-| [`networkPolicy.egress.enabled`](values.yaml#L760) | `false` |  |
-| [`networkPolicy.egress.prometheusPort`](values.yaml#L762) | `9090` | Port tenant-api uses to query Prometheus for metric discovery. |
-| [`networkPolicy.egress.extraEgress`](values.yaml#L765) | `[]` | Extra egress rules merged verbatim (K8s API 443, git forge, etc.). |
-| [`podAnnotations`](values.yaml#L769) | （見 values.yaml） | Prometheus scrape annotations. |
+| [`generator.resources`](values.yaml#L582) | （見 values.yaml） | ADR-203 §3: request = limit (512Mi, 1 CPU). |
+| [`generator.workDir`](values.yaml#L594) | （見 values.yaml） | --work-dir: a disk-backed emptyDir (also the container's /tmp) holding the tree of the one judgement in flight and what the generator writes for it. |
+| [`generator.policy`](values.yaml#L611) | （見 values.yaml） | Deployment-side policy file (ADR-203 §5): `allowed_domains` (and optionally `min_generator_version`, and `shared_secrets` — the shared Secrets a receiver's secretRef may name; each entry's `fields` lists full field paths such as `api_url` or `http_config.basic_auth.password`, a bare `http_config` makes the policy unusable since ⑤-b, see the BYO integration guide §5) kept OUTSIDE the tenant repository, so a user who can write to the repository cannot loosen it. |
+| [`recipePreview`](values.yaml#L627) |  | recipe-preview container (ADR-305 §5) |
+| [`recipePreview.enabled`](values.yaml#L628) | `true` |  |
+| [`recipePreview.image.repository`](values.yaml#L630) | `ghcr.io/vencil/recipe-preview` |  |
+| [`recipePreview.image.tag`](values.yaml#L632) | `""` | Empty = generator.image.tag (see above). |
+| [`recipePreview.image.digest`](values.yaml#L635) | `""` | Optional digest pin. |
+| [`recipePreview.image.pullPolicy`](values.yaml#L636) | `IfNotPresent` |  |
+| [`recipePreview.maxConcurrency`](values.yaml#L640) | `4` | The service's own limits. |
+| [`recipePreview.queueTimeout`](values.yaml#L641) | `10` | seconds a request waits for a slot |
+| [`recipePreview.rateLimitPerMin`](values.yaml#L642) | `30` | per tenant |
+| [`recipePreview.resources`](values.yaml#L645) | （見 values.yaml） | Previews are rare and short (the compiler plus one promtool process); the numbers the standalone recipe-preview chart shipped with. |
+| [`service.type`](values.yaml#L654) | `ClusterIP` |  |
+| [`service.port`](values.yaml#L656) | `80` | Port 80 → oauth2-proxy (4180) — external traffic |
+| [`service.internalPort`](values.yaml#L658) | `8080` | Port 8080 → tenant-api directly — cluster-internal (Prometheus scrape) |
+| [`serviceMonitor`](values.yaml#L665) |  | ServiceMonitor for a Prometheus Operator install (kube-prometheus-stack). |
+| [`serviceMonitor.enabled`](values.yaml#L666) | `false` |  |
+| [`serviceMonitor.interval`](values.yaml#L667) | `15s` |  |
+| [`serviceMonitor.labels`](values.yaml#L672) | （見 values.yaml） | Labels Prometheus's serviceMonitorSelector matches. |
+| [`ingress`](values.yaml#L676) | （見 values.yaml） | Ingress (disabled by default — configure per-environment) |
+| [`resources`](values.yaml#L688) | （見 values.yaml） | Resource requests and limits |
+| [`podSecurityContext`](values.yaml#L712) |  | Pod security context (non-root) |
+| [`podSecurityContext.runAsNonRoot`](values.yaml#L713) | `true` |  |
+| [`podSecurityContext.runAsUser`](values.yaml#L714) | `65534` |  |
+| [`podSecurityContext.runAsGroup`](values.yaml#L715) | `65534` |  |
+| [`podSecurityContext.fsGroup`](values.yaml#L719) | `65534` | ⛔ Keep fsGroup: the oauth2-proxy client-secret file is mounted 0440 and oauth2-proxy (pod-level uid/gid) reads it through this group; without it oauth2-proxy cannot read clientSecretFile and exits. |
+| [`podSecurityContext.seccompProfile`](values.yaml#L720) | （見 values.yaml） |  |
+| [`networkPolicy`](values.yaml#L728) |  | NetworkPolicy ⛔ enabled: false is FORBIDDEN and will fail `helm template`/`install` (GHSA-3g2h-rf85-5rrv). |
+| [`networkPolicy.enabled`](values.yaml#L729) | `true` |  |
+| [`networkPolicy.prometheusNamespace`](values.yaml#L731) | `monitoring` | Namespace that Prometheus is in (allowed to scrape internal port) |
+| [`networkPolicy.internalPortAllow`](values.yaml#L737) |  | Pod-level allow-list for the internal port (8080), which serves only /health, /ready and /metrics (ADR-305 §3): the Prometheus scrapers. |
+| [`networkPolicy.internalPortAllow.prometheus`](values.yaml#L739) | （見 values.yaml） | This repo's raw Prometheus (k8s/03-monitoring/deployment-prometheus.yaml). |
+| [`networkPolicy.internalPortAllow.prometheusOperator`](values.yaml#L746) | （見 values.yaml） | A Prometheus Operator / kube-prometheus-stack Prometheus: its pods carry app.kubernetes.io/name=prometheus, not app=prometheus, so with only the entry above a ServiceMonitor scrape of 8080 was refused wherever the policy is enforced and every tenant-api platform alert went blind. |
+| [`networkPolicy.egress`](values.yaml#L760) |  | Egress restriction (ADR-105 §3). |
+| [`networkPolicy.egress.enabled`](values.yaml#L761) | `false` |  |
+| [`networkPolicy.egress.prometheusPort`](values.yaml#L763) | `9090` | Port tenant-api uses to query Prometheus for metric discovery. |
+| [`networkPolicy.egress.extraEgress`](values.yaml#L766) | `[]` | Extra egress rules merged verbatim (K8s API 443, git forge, etc.). |
+| [`podAnnotations`](values.yaml#L770) | （見 values.yaml） | Prometheus scrape annotations. |

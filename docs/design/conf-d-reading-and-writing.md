@@ -94,7 +94,7 @@ tenants:
 - **快取的去留**：快取存的是 Go 的輸出，不是第二個讀者，所以它的去留是效能決定。撤快取的條件是：在 5000 個租戶的樹上不用快取做一次完整判定，每支程式的峰值記憶體不超過子程序上限的 75%，而且時間不超過判定期限的一半。以 `scripts/tools/dx/measure_judgement_budget.py --count 5000` 量測，條件不成立，所以保留快取。
 - **期限**：一個請求的總期限是 tenant-api 的 HTTP 寫入逾時（`--write-timeout`，預設 30 秒）；等寫入鎖、問產生器、重驗、commit 都在其中。tenant-api 每次呼叫都帶上剩餘時間，容器的判定期限取「20 秒」與「剩餘時間減 5 秒」較小者，排隊時間也算在內；那 5 秒留給回應傳遞與 tenant-api 的核對與 commit。到期時整個子程序群組一起結束，常駐程序回應「拒收該筆」。
 - **資源**：容器的 request 與 limit 相同（512Mi、1 CPU）。每個判定子程序與它啟動的每支 Go 程式各受 `RLIMIT_DATA` 192 MiB 限制（Linux 對單一程序可寫記憶體的上限；繼承來的快取也算在內），同時最多各一個，加上常駐程序約 80，小於 512。不用位址空間上限（`RLIMIT_AS`）：Go 執行期一啟動就預留大量虛擬位址，上限設低了程式啟動不了。
-- **租戶數變多時**：快取隨租戶數成長，加上一次判定放不進子程序上限時，每筆寫入都會以 reason `memory` 拒收。用量超過上限八成時 `GeneratorJudgementMemoryNearLimit` 先告警；做法是把 `--memory-limit-bytes` 與 helm 的 `generator.resources` 一起調高。預設值支援到多少租戶寫在 `generator_service.py` 的 `SUPPORTED_TENANTS`，接近時 `GeneratorTreeNearSupportedSize` 告警。
+- **租戶數變多時**：快取隨租戶數成長，加上一次判定放不進子程序上限時，每筆寫入都會以 reason `memory` 拒收。用量超過上限八成時 `GeneratorJudgementMemoryNearLimit` 先告警；做法是調高 helm 的 `generator.resources`；chart 依容器記憶體算出 `--memory-limit-bytes`（扣掉常駐程序的 128Mi 再除以二），所以只要改一處。預設值支援到多少租戶寫在 `generator_service.py` 的 `SUPPORTED_TENANTS`，接近時 `GeneratorTreeNearSupportedSize` 告警。
 
 **拒收該筆與容器不可用的分界**：常駐程序有回應、而且回應指明這一筆的結果，就是「拒收該筆」，容器照常可用。
 

@@ -382,6 +382,41 @@ GENERATOR_REJECTED, reason too_large ("split the batch"; #2903).
 {{- end }}
 
 {{/*
+The judgement memory limit (--memory-limit-bytes) that fits the generator
+container's memory: half of what is left after the resident service, because
+one judgement process and one Go program it starts run at a time and each may
+use the whole limit. Derived, so raising generator.resources is the only step:
+a container raised alone would leave every judgement at the old limit, and
+the write it refuses for memory still refused.
+
+128Mi for the resident service: it measures ~80Mi, and at the chart's 512Mi
+this gives (512 - 128) / 2 = 192Mi, the binary's default. The parse cache the
+resident service holds is not extra: a judgement process shares those pages
+and they count against its own limit.
+
+Renders the flag only above the binary's default. A smaller container keeps
+the default, as before: under it the Go programs do not start. A quantity in
+another form (an exponent, milli-bytes) keeps it too.
+*/}}
+{{- define "tenant-api.generatorDefaultMemoryLimitBytes" -}}201326592{{- end }}
+{{- define "tenant-api.generatorResidentBytes" -}}134217728{{- end }}
+
+{{- define "tenant-api.generatorMemoryArgs" -}}
+{{- $m := ((.Values.generator.resources | default dict).limits | default dict).memory -}}
+{{- /* A number in a values file reaches the template as a float64, which
+     toString prints with an exponent. */ -}}
+{{- $q := kindIs "float64" $m | ternary (printf "%.0f" ($m | float64)) (toString $m) -}}
+{{- if regexMatch "^[0-9]+([.][0-9]+)?(Ki|Mi|Gi|Ti|k|M|G|T)?$" $q -}}
+{{- $unit := dict "" 1 "Ki" 1024 "Mi" 1048576 "Gi" 1073741824 "Ti" 1099511627776 "k" 1000 "M" 1000000 "G" 1000000000 "T" 1000000000000 -}}
+{{- $bytes := mulf (regexFind "^[0-9.]+" $q | float64) (get $unit (regexFind "[A-Za-z]*$" $q) | float64) | int64 -}}
+{{- $limit := div (sub $bytes (include "tenant-api.generatorResidentBytes" . | int64)) 2 | int64 -}}
+{{- if gt $limit (include "tenant-api.generatorDefaultMemoryLimitBytes" . | int64) }}
+- --memory-limit-bytes={{ $limit }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
 Generator guard (#2902). Renders nothing; fails the render on a
 configuration the generator container cannot run in. The container is
 required since #2903, so this always applies.
