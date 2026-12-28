@@ -2,8 +2,7 @@
 title: "規則、skill 與文件的定期檢查"
 tags: [internal, dx, governance, sop]
 audience: [maintainers]
-version: v2.9.0
-verified-at-version: v2.9.0
+verified-at: 2026-06-09
 lang: zh
 ---
 

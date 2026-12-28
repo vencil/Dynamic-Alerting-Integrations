@@ -2,7 +2,6 @@
 title: "ADR-204: config-diff Compares Rendered Output"
 tags: [adr, config-diff, blast-radius, gitops, routing, ci]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
 lang: en
 ---
 

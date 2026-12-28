@@ -2,7 +2,6 @@
 title: "VictoriaMetrics 後端相容性：怎麼驗、怎麼升版"
 tags: [internal, victoriametrics, testing, rule-packs]
 audience: [maintainers, contributors]
-version: v2.9.0
 lang: zh
 ---
 

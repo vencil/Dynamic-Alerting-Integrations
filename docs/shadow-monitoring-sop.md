@@ -2,7 +2,6 @@
 title: "影子比對與切換"
 tags: [migration, shadow-monitoring, sop]
 audience: [sre, platform-engineer]
-version: v2.9.0
 lang: zh
 ---
 

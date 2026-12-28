@@ -2,7 +2,6 @@
 title: "保護叢集裡的告警設定"
 tags: [governance, security, audit, rbac, hardening]
 audience: [platform-engineer, security]
-version: v2.9.0
 lang: zh
 ---
 # 保護叢集裡的告警設定

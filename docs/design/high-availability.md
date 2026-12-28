@@ -2,7 +2,6 @@
 title: "高可用性設計"
 tags: [architecture, high-availability, design]
 audience: [platform-engineer, sre]
-version: v2.9.0
 lang: zh
 parent: architecture-and-design.md
 ---

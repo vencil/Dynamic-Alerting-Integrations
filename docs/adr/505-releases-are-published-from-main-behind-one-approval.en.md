@@ -2,7 +2,6 @@
 title: "ADR-505: Releases are published from main behind one approval"
 tags: [adr, release, security]
 audience: [platform-engineers]
-version: v2.9.0
 lang: en
 ---
 

@@ -2,7 +2,6 @@
 title: "Prometheus Operator Integration"
 tags: [operator, integration, kube-prometheus-stack]
 audience: [platform-engineer]
-version: v2.9.0
 lang: en
 ---
 # Prometheus Operator Integration

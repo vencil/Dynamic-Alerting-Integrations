@@ -2,7 +2,6 @@
 title: "ADR-500: Portal styles use only design tokens and only `[data-theme]` themes, and ESLint lets existing violations only shrink"
 tags: [adr, design-tokens, dark-mode, eslint]
 audience: [frontend-developers, designers, maintainers]
-version: v2.9.0
 lang: en
 ---
 # ADR-500: Portal styles use only design tokens and only `[data-theme]` themes, and ESLint lets existing violations only shrink

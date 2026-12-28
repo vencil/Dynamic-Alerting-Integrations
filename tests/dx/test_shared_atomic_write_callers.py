@@ -169,7 +169,6 @@ def _setup_repo_name(mod, mp, root, target):
 def _setup_add_frontmatter(mod, mp, root, target):
     mp.setattr(mod, "find_markdown_files", lambda base: [str(target)])
     mp.setattr(mod, "has_frontmatter", lambda path: False)
-    mp.setattr(mod, "extract_version", lambda path, base: "v0")
     mp.setattr(mod, "generate_frontmatter", lambda *a, **k: "")
     mp.setattr(mod, "read_file_content", lambda path: NEW)
     return _argv_runner(mod, mp, ["add_frontmatter.py", "--base-dir", str(root)])

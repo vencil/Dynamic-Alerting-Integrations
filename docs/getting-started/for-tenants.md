@@ -2,7 +2,6 @@
 title: "租戶指南"
 tags: [getting-started, tenant-onboard]
 audience: [tenant]
-version: v2.9.0
 lang: zh
 ---
 # 租戶指南
@@ -143,7 +142,7 @@ tenants:
 
 | | 告警會觸發嗎 | 會通知嗎 | 適合 |
 |---|---|---|---|
-| **維護模式** `_state_maintenance` | 不會（資料庫停機這類仍會） | 不會 | 計畫內的維護 |
+| **維護模式** `_state_maintenance` | 大多不會（資料庫停機這類仍會） | 只送照響的 | 計畫內的維護 |
 | **靜默模式** `_silent_mode` | 會，查得到紀錄 | 不會 | 已知的雜訊，但想保留紀錄 |
 
 **Tenant Manager**：勾選租戶，按「維護模式」或「靜默模式」，填結束時間。

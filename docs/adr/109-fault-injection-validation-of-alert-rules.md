@@ -2,7 +2,6 @@
 title: "ADR-109: 告警規則的故障注入驗證：遷移驗證，也是出貨 rule pack 的回歸量測"
 tags: [adr, migration, victoriametrics, validation]
 audience: [platform-engineers, contributors]
-version: v2.9.0
 lang: zh
 id: ADR-109
 tracking_kind: adr

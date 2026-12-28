@@ -2,7 +2,6 @@
 title: "選擇部署方式"
 tags: [getting-started, decision, operator, configmap]
 audience: [platform-engineer]
-version: v2.9.0
 lang: zh
 ---
 # 選擇部署方式

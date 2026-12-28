@@ -2,7 +2,6 @@
 title: "ADR-104: Cross-Domain Routing Profiles and Domain Policies"
 tags: [adr, architecture]
 audience: [platform-engineers]
-version: v2.9.0
 lang: en
 ---
 # ADR-104: Cross-Domain Routing Profiles and Domain Policies

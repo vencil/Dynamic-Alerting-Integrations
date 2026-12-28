@@ -1,6 +1,5 @@
 ---
 title: "Simulate Preview Widget"
-version: v2.9.0
 lang: en
 ---
 

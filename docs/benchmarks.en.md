@@ -2,7 +2,6 @@
 title: "Performance Benchmarks"
 tags: [performance, benchmarks]
 audience: [platform-engineer, sre, decision-maker]
-version: v2.9.0
 lang: en
 ---
 # Performance Benchmarks

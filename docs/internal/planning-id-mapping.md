@@ -2,7 +2,6 @@
 title: "舊追蹤編號對照表"
 tags: [internal, dx, planning, redirect]
 audience: [contributors, ai-agents]
-version: v2.9.0
 lang: zh
 ---
 

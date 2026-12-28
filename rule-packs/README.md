@@ -2,7 +2,6 @@
 title: "Rule Packs — 預先寫好的 Prometheus 規則"
 tags: [overview, introduction]
 audience: [all]
-version: v2.9.0
 lang: zh
 ---
 # Rule Packs — 預先寫好的 Prometheus 規則

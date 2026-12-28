@@ -2,7 +2,6 @@
 title: "ADR-201: conf.d 預設值逐層繼承、租戶檔只寫差異，並以雙雜湊判斷變更影響了誰"
 tags: [adr, defaults, inheritance, hot-reload, dual-hash, conf-d]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
 lang: zh
 id: ADR-201
 tracking_kind: adr

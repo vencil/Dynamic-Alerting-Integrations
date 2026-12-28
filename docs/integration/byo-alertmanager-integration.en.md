@@ -2,7 +2,6 @@
 title: "Connect Your Own Alertmanager"
 tags: [integration, alertmanager]
 audience: [platform-engineer, sre]
-version: v2.9.0
 lang: en
 ---
 # Connect Your Own Alertmanager

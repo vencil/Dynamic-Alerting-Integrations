@@ -87,7 +87,6 @@ FIX_COMMANDS: Dict[str, List[str]] = {
     "includes": ["lint/check_includes_sync.py", "--fix"],
     "platform_data": ["dx/generate_platform_data.py"],
     "repo_name": ["lint/check_repo_name.py", "--fix"],
-    "frontmatter_versions": ["lint/check_frontmatter_versions.py", "--fix"],
 }
 
 # ⛔ A row registered without its script's gate flag CANNOT FAIL — the tool
@@ -138,7 +137,6 @@ TOOLS = [
     ("cli_default_drift", "lint/check_cli_default_drift.py", ["--ci"], "cli-reference default column ↔ argparse defaults (#1556)"),
     ("cli_contract", "lint/check_cli_contract.py", ["--ci"], "documented da-tools invocations ↔ argparse contract + baseline ledger (#1379)"),
     ("bilingual_content", "lint/check_bilingual_content.py", ["--ci"], "Bilingual content CJK ratio check"),
-    ("frontmatter_versions", "lint/check_frontmatter_versions.py", ["--ci"], "Frontmatter version global scan"),
     ("path_metadata", "lint/check_path_metadata_consistency.py", ["--ci"], "conf.d path vs _metadata consistency (a contradicting path fails)"),
     ("orphan_docs", "lint/check_orphan_docs.py", ["--ci"], "Orphan documents (every tracked doc is linked from another)"),
     ("hardcode_tenant", "lint/check_hardcode_tenant.py", ["--ci"], "Hardcoded tenant literals in PromQL (Rule #2)"),

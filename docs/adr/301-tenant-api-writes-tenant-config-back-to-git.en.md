@@ -2,7 +2,6 @@
 title: "ADR-301: tenant-api Writes Tenant Config Back to Git, by Direct Commit or by PR"
 tags: [adr, architecture, api, gitops, tenant-management]
 audience: [platform-engineers, developers]
-version: v2.9.0
 lang: en
 ---
 # ADR-301: tenant-api Writes Tenant Config Back to Git, by Direct Commit or by PR

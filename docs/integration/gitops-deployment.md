@@ -2,7 +2,6 @@
 title: "用 Git 管理設定並自動部署"
 tags: [gitops, deployment, ci-cd]
 audience: [platform-engineer, devops]
-version: v2.9.0
 lang: zh
 ---
 # 用 Git 管理設定並自動部署

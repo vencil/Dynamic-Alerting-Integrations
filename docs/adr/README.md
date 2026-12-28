@@ -2,7 +2,6 @@
 title: "架構決策記錄 (ADR)"
 tags: [adr, architecture]
 audience: [platform-engineers]
-version: v2.9.0
 lang: zh
 ---
 

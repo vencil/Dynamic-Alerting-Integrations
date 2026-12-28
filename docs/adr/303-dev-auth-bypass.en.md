@@ -2,7 +2,6 @@
 title: "ADR-303: Dev Auth Bypass: Five-Layer Containment"
 tags: [adr, tenant-api, security, developer-experience, try-local]
 audience: [platform-engineers, contributors]
-version: v2.9.0
 lang: en
 ---
 # ADR-303: Dev Auth Bypass: Five-Layer Containment

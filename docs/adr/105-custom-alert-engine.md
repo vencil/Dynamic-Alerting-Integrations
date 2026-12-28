@@ -2,7 +2,6 @@
 title: "ADR-105: 自訂告警引擎——租戶選 recipe、填參數，平台編成告警規則"
 tags: [adr, threshold-exporter, custom-alerts, alerting, slo, gitops]
 audience: [platform-engineers, contributors, sre]
-version: v2.9.0
 lang: zh
 id: ADR-105
 tracking_kind: adr

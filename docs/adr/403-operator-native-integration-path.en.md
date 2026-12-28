@@ -2,7 +2,6 @@
 title: "ADR-403: Operator-Native Integration Path"
 tags: [adr, architecture, operator]
 audience: [platform-engineers]
-version: v2.9.0
 lang: en
 ---
 

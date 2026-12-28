@@ -2,7 +2,6 @@
 title: "ADR-105: Custom alert engine — tenants pick a recipe and fill in parameters, the platform compiles the rules"
 tags: [adr, threshold-exporter, custom-alerts, alerting, slo, gitops]
 audience: [platform-engineers, contributors, sre]
-version: v2.9.0
 lang: en
 ---
 

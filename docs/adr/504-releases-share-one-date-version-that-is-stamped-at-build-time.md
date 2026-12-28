@@ -2,7 +2,6 @@
 title: "ADR-504: 所有發布物共用一個日期版號，建置時才蓋上"
 tags: [adr, release, versioning]
 audience: [platform-engineers]
-version: v2.9.0
 lang: zh
 id: ADR-504
 tracking_kind: adr

@@ -45,7 +45,7 @@ Registry membership is not execution (#1492)
 It is not one: every automatic caller of ``validate_all.py`` (``make
 lint-docs``, ``docs-ci.yaml``) passes ``--only <list>`` and runs only those
 rows. Measured on #1492: 33 registry rows, two ``--only`` lists, and ONE row
-(``frontmatter_versions``) that no caller selected and no other runner
+that no caller selected and no other runner
 invoked — yet this gate said "all wired", and #1480 was misled by that green.
 So the registry is now read for REACHABILITY: a row counts as wired iff some
 automatic caller selects its key with ``--only`` or runs ``validate_all.py``

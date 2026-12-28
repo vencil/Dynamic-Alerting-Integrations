@@ -228,46 +228,7 @@ def test_a_scanned_fifo_is_refused_before_the_read(tmp_path):
     assert "x.md" in proc.stdout and "not a regular file" in proc.stdout
 
 
-@pytest.mark.parametrize("target", ["e2e", "jsx"])
-@pytest.mark.parametrize("case", ["fifo", "not_utf8", "dangling"])
-def test_an_e2e_or_jsx_file_it_cannot_read_is_rc_2_not_a_finding(tmp_path, target, case):
-    """#4295: the e2e package.json and the portal JSX read the way every
-    other file here does. Unreadable is no verdict on the tree (rc 2 naming
-    the file), not a finding — and a dangling package.json is not "missing"."""
-    from _platform_fs import symlink_or_skip
-    e2e = tmp_path / "tests" / "e2e"
-    e2e.mkdir(parents=True)
-    jsx = tmp_path / mod.PORTAL_JSX_FRONTMATTER_ROOT
-    jsx.mkdir(parents=True)
-    if target == "e2e":
-        f = e2e / "package.json"
-    else:
-        (e2e / "package.json").write_text('{"version": "9.9.9"}', encoding="utf-8")
-        f = jsx / "x.jsx"
-    if case == "fifo":
-        if not hasattr(os, "mkfifo"):
-            pytest.skip("no FIFOs on this platform")
-        os.mkfifo(f)
-    elif case == "dangling":
-        symlink_or_skip(tmp_path / "nowhere", f)
-    else:
-        f.write_bytes(b'{"version": "9.9.9 \xff"}')
-    proc = _child(tmp_path, (
-        "mod.REPO_ROOT = root\n"
-        "try:\n"
-        "    issues = mod.check_e2e_and_jsx_versions('9.9.9')\n"
-        "except OutputWriteError as e:\n"
-        "    print('READ-ERROR', e)\n"
-        "else:\n"
-        "    print('ISSUES', [(i.file, i.message) for i in issues])\n"))
-    assert proc.returncode == 0, proc.stderr
-    why = {"fifo": "not a regular file", "not_utf8": "not UTF-8",
-           "dangling": "(errno 2)"}[case]
-    assert proc.stdout.startswith("READ-ERROR cannot read "), proc.stdout
-    assert f.name in proc.stdout and why in proc.stdout, proc.stdout
-
-
-@pytest.mark.parametrize("source", ["PLATFORM_DOC", "DA_TOOLS_VERSION", "CHART_YAML"])
+@pytest.mark.parametrize("source", ["DA_TOOLS_VERSION", "CHART_YAML"])
 @pytest.mark.parametrize("case", ["fifo", "not_utf8", "dangling"])
 def test_a_version_source_it_cannot_read_is_named(tmp_path, source, case):
     """The files the versions are read from go through the same read as the
@@ -303,15 +264,6 @@ def test_a_dangling_version_source_is_named_by_its_own_path(monkeypatch, tmp_pat
     monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(mod, "DA_TOOLS_VERSION", link)
     assert mod._ssot_source_label("tools") == "VERSION"
-
-
-def test_a_dangling_mkdocs_yml_is_a_read_error_not_absent(monkeypatch, tmp_path):
-    from _platform_fs import symlink_or_skip
-    symlink_or_skip(tmp_path / "nowhere.yml", tmp_path / "mkdocs.yml")
-    monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
-    import _lib_output
-    with pytest.raises(_lib_output.OutputWriteError, match="mkdocs.yml"):
-        mod.check_mkdocs_extra_versions({"platform": "1.0.0"})
 
 
 @pytest.mark.parametrize("case", ["not_utf8", "dangling"])
@@ -426,33 +378,27 @@ class TestCollectScannableFiles:
 
 class TestReadSourceVersions:
 
-    def test_all_three_sources_present(self, tmp_path, monkeypatch):
-        # Property: when all three SOT files exist with valid content,
-        # all three keys appear in the result.
+    def test_both_sources_present(self, tmp_path, monkeypatch):
+        # Property: when both SOT files exist with valid content,
+        # both keys appear in the result.
         # da-tools VERSION
         ver_file = tmp_path / "VERSION"
         _write(ver_file, "2.7.0")
         # Chart.yaml
         chart = tmp_path / "Chart.yaml"
         _write(chart, 'apiVersion: v2\nappVersion: "2.5.0"\n')
-        # mkdocs.yml (PLATFORM_VERSION_DOC, #5041)
-        claude = tmp_path / "mkdocs.yml"
-        _write(claude, 'site_name: x\nextra:\n  platform_version: "2.7.0"\n')
         monkeypatch.setattr(mod, "DA_TOOLS_VERSION", ver_file)
         monkeypatch.setattr(mod, "CHART_YAML", chart)
-        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
 
         result = mod.read_source_versions()
         assert result.get("tools") == "2.7.0"
         assert result.get("exporter") == "2.5.0"
-        assert "platform" in result
 
     def test_missing_files_silently_skipped(self, tmp_path, monkeypatch):
         # Property: missing SOT files don't raise — they just don't
         # contribute their key to the dict.
         monkeypatch.setattr(mod, "DA_TOOLS_VERSION", tmp_path / "no")
         monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "no2")
-        monkeypatch.setattr(mod, "PLATFORM_DOC", tmp_path / "no3")
 
         result = mod.read_source_versions()
         assert result == {}
@@ -464,7 +410,6 @@ class TestReadSourceVersions:
         _write(ver_file, "not-a-version")
         monkeypatch.setattr(mod, "DA_TOOLS_VERSION", ver_file)
         monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "no")
-        monkeypatch.setattr(mod, "PLATFORM_DOC", tmp_path / "no")
 
         result = mod.read_source_versions()
         assert "tools" not in result
@@ -819,470 +764,52 @@ class TestRepoSmoke:
         assert "warnings" in payload["summary"]
 
 
-class TestPlatformVersionSourceIsLoadBearing:
-    """#1480 — losing the source of truth must be loud, not silent.
+class TestVersionSourceIsLoadBearing:
+    """#1480 — losing a source of truth must be loud, not silent."""
 
-    (Surfaced during the #1447 sweep; it is maintainer-side, not one of
-    that issue's six customer-path items, so it is tracked separately.)
+    # The shape that actually happens for `tools`: a stray `v` the reader refuses.
+    BAD = {"tools": ("DA_TOOLS_VERSION", "v9.9.9\n",
+                     {"da-tools-version", "release-tag-version"}),
+           "exporter": ("CHART_YAML", "apiVersion: v2\n", {"exporter-version"})}
 
-    The platform version used to be read here by a local regex anchored on
-    ``## 專案概覽 (vX.Y.Z)``.  `abe27478` (2026-04-09) rewrote that heading
-    and moved the version to the line below; the regex stopped matching, and
-    because both of its consumers were guarded by ``if "platform" in
-    versions`` they simply stopped running.  The tool printed
-    ``platform:  v???`` and exited 0 for five releases (v2.7.0..v2.9.1).
+    def test_the_table_covers_every_source(self):
+        assert set(self.BAD) == set(mod._SSOT_SOURCE_ATTRS)
 
-    The source moved to mkdocs.yml ``extra.platform_version`` in #5041; the
-    cases below pin the same properties on that shape: anchored at the
-    top-level block, value on the key's own line, the injected file honoured.
-    """
-
-    @staticmethod
-    def _doc(tmp_path, body):
-        path = tmp_path / "mkdocs.yml"
-        path.write_bytes(body.encode("utf-8"))
-        return path
-
-    def _read(self, tmp_path, monkeypatch, body):
-        monkeypatch.setattr(mod, "DA_TOOLS_VERSION", tmp_path / "absent")
-        monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "absent2")
-        monkeypatch.setattr(mod, "PLATFORM_DOC", self._doc(tmp_path, body))
-        return mod.read_source_versions().get("platform")
-
-    def test_reads_extra_platform_version(self, tmp_path, monkeypatch):
-        assert self._read(tmp_path, monkeypatch, (
-            "site_name: x\nextra:\n  social: []\n"
-            '  platform_version: "3.4.5"  # docs site version\n'
-            "nav: []\n")) == "3.4.5"
-
-    def test_an_unquoted_value_still_reads(self, tmp_path, monkeypatch):
-        assert self._read(tmp_path, monkeypatch,
-                          "extra:\n  platform_version: 3.4.5\n") == "3.4.5"
-
-    def test_a_deeper_key_does_not_answer_for_the_direct_child(
-            self, tmp_path, monkeypatch):
-        """⛔ Only `extra.platform_version`, not `extra.<map>.platform_version`."""
-        assert self._read(tmp_path, monkeypatch, (
-            'extra:\n  metadata:\n    platform_version: "1.0.0"\n'
-            '  platform_version: "3.4.5"\n')) == "3.4.5"
-
-    def test_an_underscore_suffix_reads_back(self, tmp_path, monkeypatch):
-        """Every value of the SEMVER_PATTERN grammar reads."""
-        assert self._read(tmp_path, monkeypatch,
-                          'extra:\n  platform_version: "2.10.0-rc_1"\n'
-                          ) == "2.10.0-rc_1"
-
-    def test_a_value_on_the_next_line_is_not_read(self, tmp_path, monkeypatch):
-        """⛔ Horizontal whitespace only: the value is never taken from a
-        later line (the newline-swallowing `\\s*` bug of the old reader)."""
-        assert self._read(tmp_path, monkeypatch, (
-            "extra:\n  platform_version:\n\n  other: \"9.9.9\"\n")) is None
-
-    def test_the_key_in_another_top_level_block_does_not_win(
-            self, tmp_path, monkeypatch):
-        """⛔ The search is anchored at the top-level `extra:` block."""
-        assert self._read(tmp_path, monkeypatch, (
-            'theme:\n  platform_version: "1.0.0"\n'
-            'extra:\n  platform_version: "3.4.5"\n')) == "3.4.5"
-
-    def test_a_nested_extra_cannot_move_the_anchor(self, tmp_path, monkeypatch):
-        """The anchor must be a column-0 key, not any `extra:` mention."""
-        assert self._read(tmp_path, monkeypatch, (
-            "# extra: is below\n"
-            'theme:\n  extra:\n    platform_version: "1.0.0"\n'
-            'extra:\n  platform_version: "3.4.5"\n')) == "3.4.5"
-
-    def test_the_block_ends_at_the_next_top_level_key(
-            self, tmp_path, monkeypatch):
-        assert self._read(tmp_path, monkeypatch, (
-            "extra:\n  social: []\n"
-            'nav:\n  platform_version: "1.0.0"\n')) is None
-
-    def test_no_extra_block_yields_no_platform_key(self, tmp_path, monkeypatch):
-        """No block to anchor on ⇒ unreadable ⇒ the fail-closed path."""
-        assert self._read(tmp_path, monkeypatch,
-                          'site_name: x\nplatform_version: "1.0.0"\n') is None
-
-    def test_reads_the_file_it_is_told_to_read(self, tmp_path, monkeypatch):
-        """⛔ The injection seam itself.
-
-        An earlier draft called the shared reader with no path argument, so
-        it read the *real* file no matter what a test injected. Asserting a
-        version this repository does not have makes that impossible.
-        """
-        assert self._read(tmp_path, monkeypatch,
-                          'extra:\n  platform_version: "99.98.97"\n') == "99.98.97"
-
-    def test_every_source_of_truth_fails_closed_not_just_the_platform_one(
-            self, tmp_path, monkeypatch, capsys):
-        """⛔ The generalisation itself, pinned.
-
-        The first fix guarded only `platform`, because `platform` was the key
-        the issue happened to name — while `if "tools" in versions` and
-        `if "exporter" in versions` sat two lines away, unguarded. Measured
-        then: one stray `v` in the da-tools VERSION file dropped the `tools`
-        key and took 161 errors down to 0 at rc=0.
-
-        ⚠️ Without this test the loop can be narrowed back to `["platform"]`
-        and every other test still passes — measured by mutation, that edit
-        SURVIVED. A guard that does not pin its own generality is one edit
-        away from the bug it replaced.
-
-        This is also the must-not-fire half: `platform` is readable here, so
-        it must NOT report a source failure.
-        """
-        claude = self._doc(tmp_path, 'extra:\n  platform_version: "3.4.5"\n')
-        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
-        # The shape that actually happens: a stray `v` the reader refuses.
-        bad = tmp_path / "VERSION"
-        bad.write_text("v9.9.9\n", encoding="utf-8")
-        monkeypatch.setattr(mod, "DA_TOOLS_VERSION", bad)
-        monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "absent-chart.yaml")
-
-        versions = mod.read_source_versions()
-        assert "platform" in versions, versions
-        assert "tools" not in versions, versions
-        assert "exporter" not in versions, versions
-
-        monkeypatch.setattr(sys, "argv",
-                            ["validate_docs_versions", "--json", "--ci"])
-        rc = emit_result(mod.main())  # #3216: run()'s step
-        payload = json.loads(capsys.readouterr().out)
-        raised = {i["check"] for i in payload["issues"]
-                  if i["check"].endswith("-version-source")}
-        assert "tools-version-source" in raised, raised
-        assert "exporter-version-source" in raised, raised
-        assert "platform-version-source" not in raised, (
-            "platform was readable, so it must not report a source failure")
-
-        # ⛔ Key presence alone does not pin the guarantee. It would still
-        # hold if the dependent checks had ALSO run — against a guessed
-        # version. What the guarantee says is "they did not run, and that
-        # fact is loud", so assert the other half too. `da-tools-version`
-        # alone was 130 of the 161 errors that silently became 0 before this
-        # loop existed.
-        exclusive = sorted(i["check"] for i in payload["issues"]
-                           if i["check"] in ("da-tools-version",
-                                             "release-tag-version",
-                                             "exporter-version"))
-        assert not exclusive, (
-            "checks comparing against an unreadable source must not run at "
-            "all; these did: %s" % exclusive)
-        # `mkdocs-extra-version` is ONE check id covering all three keys, so
-        # it legitimately still runs here — for `platform`, which is readable
-        # in this fixture. ⚠️ Asserting it away wholesale would have been a
-        # loosening dressed as a fix; assert instead that neither unreadable
-        # key produced a row under it.
-        mkdocs_rows = [i["message"] for i in payload["issues"]
-                       if i["check"] == "mkdocs-extra-version"]
-        assert not [m for m in mkdocs_rows
-                    if "tools_version" in m or "exporter_version" in m], (
-            "mkdocs rows were emitted for an unreadable source: %s"
-            % mkdocs_rows)
-        assert payload["summary"]["errors"] >= len(raised), payload["summary"]
-        # ⚠️ Deliberately no `errors == baseline + len(raised)`: losing a
-        # source also REMOVES whatever its dependants were reporting, so the
-        # delta is not a constant. The sibling test below pins the exit-code
-        # causation differentially; this one pins the skip-vs-report half.
-        assert rc != 0, (
-            "an unreadable source of truth must not exit 0 under --ci")
-
-    @staticmethod
-    def _run_json(monkeypatch, capsys, ci=True):
-        """Run main() with --json, return (payload, exit_code_or_None)."""
-        argv = ["validate_docs_versions", "--json"] + (["--ci"] if ci else [])
-        monkeypatch.setattr(sys, "argv", argv)
-        code = None
-        try:
-            code = emit_result(mod.main())  # #3216: run()'s step
-        except SystemExit as exc:
-            code = exc.value if not isinstance(exc, SystemExit) else exc.code
-        return json.loads(capsys.readouterr().out), code
-
-    def test_unreadable_source_is_an_error_not_a_skip(self, tmp_path,
-                                                      monkeypatch, capsys,
-                                                      repo_json_baseline):
-        """The whole point: no platform version ⇒ an ERROR, not a silent skip.
-
-        ⛔ The exit-code half is asserted **differentially**, against a control
-        run on the same tree with a readable PLATFORM_DOC. A bare
-        `assert exit_code != 0` would pass whenever the repository happens to
-        hold any unrelated error, so it proves nothing about this issue —
-        raised by CodeRabbit on #1493, and correct. Subtracting the control
-        cancels whatever unrelated errors exist, in either direction: this
-        stays honest on a dirty tree and does not go red because of one.
-        """
-        # Control first: the real PLATFORM_DOC, same tree, same checks. Shared
-        # with the other read-only consumers — `--ci` only decides the exit
-        # code (`main()`'s single `args.ci` branch), the payload is the same.
+    @pytest.mark.parametrize("key", sorted(BAD))
+    def test_an_unreadable_source_is_an_error_not_a_skip(
+            self, key, tmp_path, monkeypatch, capsys, repo_json_baseline):
+        """⛔ The exit code is compared with a control run on the same tree:
+        a bare `rc != 0` would pass on any unrelated error."""
         before, _ = repo_json_baseline
-        assert not [i for i in before["issues"]
-                    if i["check"].endswith("-version-source")], before["summary"]
-        baseline_errors = before["summary"]["errors"]
+        attr, body, dependants = self.BAD[key]
+        bad = tmp_path / "source"
+        bad.write_text(body, encoding="utf-8")
+        monkeypatch.setattr(mod, attr, bad)
+        monkeypatch.setattr(sys, "argv", ["validate_docs_versions", "--json", "--ci"])
+        rc = emit_result(mod.main())  # #3216: run()'s step
+        after = json.loads(capsys.readouterr().out)
 
-        claude = self._doc(tmp_path, "site_name: x\nnav: []\n")
-        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
-        after, code = self._run_json(monkeypatch, capsys)
+        raised = [i for i in after["issues"] if i["check"].endswith("-version-source")]
+        assert [(i["check"], i["severity"]) for i in raised] == [
+            (f"{key}-version-source", "error")]
+        # Checks that compare against it did not run on a guessed version.
+        assert not [i for i in after["issues"] if i["check"] in dependants]
+        lost = sum(i["check"] in dependants and i["severity"] == "error"
+                   for i in before["issues"])
+        assert after["summary"]["errors"] == before["summary"]["errors"] - lost + 1
+        assert rc not in (0, None)
 
-        sources = [i for i in after["issues"]
-                   if i["check"] == "platform-version-source"]
-        assert sources, "no platform-version-source issue was raised"
-        assert sources[0]["severity"] == "error"
-        # The delta is exactly the source failures — the dependent checks did
-        # not quietly contribute (or suppress) anything else.
-        assert after["summary"]["errors"] == baseline_errors + len(sources), (
-            "errors moved by something other than the source failure: "
-            "%s -> %s" % (baseline_errors, after["summary"]["errors"]))
-        assert code not in (0, None), (
-            "--ci must exit non-zero once the source of truth is unreadable")
-
-    def test_readable_source_raises_no_such_error(self, repo_json_baseline):
-        """⛔ Must-tolerate control.
-
-        A check that only ever fires cannot be told apart from one wired to
-        fire unconditionally; this runs against the real PLATFORM_DOC, which
-        does carry a platform version.
-        """
+    def test_readable_sources_raise_no_such_error(self, repo_json_baseline):
         payload, _ = repo_json_baseline
-        assert payload["source_of_truth"]["platform"], (
-            "the real PLATFORM_DOC should yield a platform version")
+        assert all(payload["source_of_truth"][k] for k in mod._SSOT_SOURCE_ATTRS)
         assert not [i for i in payload["issues"]
-                    if i["check"] == "platform-version-source"]
-
-
-class TestPlatformVersionScanIsRecursive:
-    """#1612 — `check_platform_version` walks `docs/**`; only a nested fixture can prove it.
-
-    Every other fixture in this module writes at the top level of `tmp_path`,
-    where `rglob` and `glob` return the same list, so the module stayed fully
-    green with `rglob` replaced by `glob` (measured on #1612's base). In the
-    real tree they are not close: most of `docs/`'s `.md` files are in
-    subdirectories.
-
-    ⚠️ #1611 retired the check's `docs/**/*.jsx` half: `docs/` holds no
-    `.jsx`, and the portal JSX tree is `check_e2e_and_jsx_versions`' job. So
-    this class now pins the `.md` half only.
-    """
-
-    WRONG = "---\ntitle: p\nversion: v2.7.0\n---\nbody\n"
-    RIGHT = "---\ntitle: t\nversion: v2.9.0\n---\nbody\n"
-
-    @classmethod
-    def _nested(cls, tmp_path):
-        """docs/ with one nested .md and a correct top-level control."""
-        docs = tmp_path / "docs"
-        (docs / "sub" / "deep").mkdir(parents=True)
-        (docs / "sub" / "deep" / "page.md").write_text(cls.WRONG, encoding="utf-8")
-        (docs / "top.md").write_text(cls.RIGHT, encoding="utf-8")
-        return docs
-
-    @staticmethod
-    def _point(monkeypatch, root, docs):
-        monkeypatch.setattr(mod, "REPO_ROOT", root)
-        monkeypatch.setattr(mod, "DOCS_DIR", docs)
-
-    def test_a_nested_md_is_scanned(self, tmp_path, monkeypatch):
-        docs = self._nested(tmp_path)
-        self._point(monkeypatch, tmp_path, docs)
-
-        issues = mod.check_platform_version("2.9.0")
-
-        assert len(issues) == 1, [(i.file, i.message) for i in issues]
-        assert {i.check for i in issues} == {"platform-version"}
-        # `Issue.file` is OS-native; compare in POSIX form so the assertion
-        # holds on a Windows host too.
-        files = sorted(Path(i.file).as_posix() for i in issues)
-        assert "sub/deep/page.md" in files[0], files
-        # The correct top-level control was read and produced nothing: the
-        # issue is the nested drift, not "everything is red".
-        assert not [i for i in issues if "top.md" in i.file], files
-
-    def test_the_fixture_is_nested_where_it_matters(self, tmp_path):
-        """The fixture must be one a flat glob would MISS — that is its
-        whole reason to exist (D-05c). Measured against the fixture itself,
-        not by patching production: every other fixture in this module
-        writes at the top level, where `glob` and `rglob` agree, which is
-        how the module stayed green with a flat scan (#1612).
-
-        A blind review of the first version of this test found it patched
-        `_cached_rglob` to a flat glob and asserted the scan found nothing —
-        which fails only when `check_platform_version` stops routing through
-        `_cached_rglob`, a benign refactor, and stays green under the actual
-        defect. The counterfactual that matters is the test above going red
-        under a flat scan; this one just guards the fixture's shape.
-        """
-        docs = self._nested(tmp_path)
-        nested_md = [p for p in docs.rglob("*.md") if p.parent != docs]
-        assert nested_md, "the fixture lost its nesting"
-        # A flat glob sees only the correct top-level control, so a flat
-        # scan of this corpus reports nothing — the shape #1612 measured.
-        assert [p.name for p in docs.glob("*.md")] == ["top.md"]
+                    if i["check"].endswith("-version-source")]
 
 
 # ============================================================
 # check_release_tag_currency (TB-F1 class — release-tag forms)
 # ============================================================
 
-
-class TestNeitherHalfOfTheVersionCheckCanBeSwitchedOffInSilence:
-    """#1484 — `check_e2e_and_jsx_versions` is two halves and both went quiet.
-
-    The e2e half is the one that caught #1480's real damage (`package.json`
-    frozen at the version the gate died on), and six input shapes switched
-    it off. The JSX half scanned `docs/interactive/tools`, a directory that
-    stopped existing on 2026-05-07 (`b439c427`), so it checked nothing at
-    all for three and a half months while one file sat at 2.7.0.
-
-    ⚠️ NOT "the only check that ever caught drift" — an earlier draft of this
-    class said that and it is false: on the merge-base tree `bilingual-count`,
-    `tool-count` and `bilingual-numbers` were between them reporting six real
-    drifts. The accurate claim is narrower: of the two checks #1480 brought
-    back to life, this is the one that caught damage.
-    """
-
-    @staticmethod
-    def _tree(tmp_path, body=None, jsx=None):
-        (tmp_path / "tests" / "e2e").mkdir(parents=True, exist_ok=True)
-        (tmp_path / "docs").mkdir(exist_ok=True)
-        if body is not None:
-            (tmp_path / "tests" / "e2e" / "package.json").write_text(
-                body, encoding="utf-8")
-        src = tmp_path / "tools" / "portal" / "src"
-        src.mkdir(parents=True, exist_ok=True)
-        if jsx is not None:
-            (src / "probe.jsx").write_text(jsx, encoding="utf-8")
-        return tmp_path
-
-    def _run(self, tmp_path, monkeypatch, **kw):
-        monkeypatch.setattr(mod, "REPO_ROOT", self._tree(tmp_path, **kw))
-        monkeypatch.setattr(mod, "DOCS_DIR", tmp_path / "docs")
-        return mod.check_e2e_and_jsx_versions("2.9.0")
-
-    # ---- e2e half -------------------------------------------------------
-    @pytest.mark.parametrize("body,label", [
-        ('{"name": "e2e"}', "version key absent"),
-        ('{"version": ""}', "empty string"),
-        ('{"version": null}', "null version"),
-        ('{"version": 290}', "not a string"),
-        ('{"version": "2.6.0",}', "malformed JSON"),
-        ('null', "the whole document is null"),
-        ('[]', "top level is an array"),
-        ('"2.9.0"', "top level is a string"),
-    ])
-    def test_an_unusable_package_json_is_an_error_not_a_pass(
-            self, tmp_path, monkeypatch, body, label):
-        """⛔ Every unusable shape names the file and errors.
-
-        ⚠️ `null`, `[]` and `"2.9.0"` were added after blind review: the
-        first fix used `pkg = None` both as the "not parsed yet" sentinel
-        and as a parse result, so a file containing exactly `null` sailed
-        through — a hole introduced by the fix for this very issue.
-        """
-        issues = self._run(tmp_path, monkeypatch, body=body)
-        # ⛔ Select by check id, not `issues[0]`. Indexing only works while
-        # the e2e block happens to append before the JSX block; this pins
-        # the behaviour the test describes rather than that ordering.
-        e2e = [i for i in issues if i.check == "e2e-package-version"]
-        assert e2e, "%s produced no e2e issue at all (got %r)" % (
-            label, [i.check for i in issues])
-        assert e2e[0].severity == "error", label
-        assert "package.json" in e2e[0].file, e2e[0].file
-
-    def test_an_absent_package_json_is_an_error_not_a_pass(
-            self, tmp_path, monkeypatch):
-        """⛔ `if e2e_pkg.exists():` with no else is the quietest hole of all.
-
-        Renaming or moving the file reproduces #1480's damage exactly, with
-        even less trace than the original.
-        """
-        issues = self._run(tmp_path, monkeypatch, body=None)
-        assert issues, "an absent package.json produced no issue"
-        assert issues[0].severity == "error"
-        assert "package.json" in issues[0].file
-
-    def test_a_correct_version_passes_in_silence(self, tmp_path, monkeypatch):
-        """⛔ Must-not-fire. A check that only ever fires is not a check."""
-        assert self._run(tmp_path, monkeypatch,
-                         body='{"version": "2.9.0"}') == []
-
-    def test_real_drift_is_still_reported(self, tmp_path, monkeypatch):
-        """The behaviour #1480 measured: frozen at the version it died on.
-
-        ⚠️ Asserts the two versions appear, not how they are punctuated.
-        Blind review reworded the message without changing its meaning and
-        turned an earlier version of this test red under the name "real
-        drift is still caught" — while the drift was, in fact, still caught.
-        """
-        issues = self._run(tmp_path, monkeypatch, body='{"version": "2.6.0"}')
-        assert len(issues) == 1, issues
-        assert "2.6.0" in issues[0].message and "2.9.0" in issues[0].message
-
-    # ---- JSX half -------------------------------------------------------
-    def test_jsx_drift_is_reported_as_an_error(self, tmp_path, monkeypatch):
-        """⛔ `error`, not `warn`: as a warning it could never fail `--ci`."""
-        issues = self._run(
-            tmp_path, monkeypatch, body='{"version": "2.9.0"}',
-            jsx="---\ntitle: probe\nversion: v2.7.0\n---\nbody\n")
-        assert len(issues) == 1, issues
-        assert issues[0].check == "jsx-frontmatter-version"
-        assert issues[0].severity == "error"
-        assert "2.7.0" in issues[0].message
-
-    def test_a_missing_jsx_tree_is_an_error_not_a_skip(
-            self, tmp_path, monkeypatch):
-        """⛔ How this half died: the sources moved and the check went quiet.
-
-        `docs/interactive/tools` stopped existing on 2026-05-07 and the
-        `if ...exists():` turned three and a half months of drift into
-        nothing at all.
-        """
-        monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
-        monkeypatch.setattr(mod, "DOCS_DIR", tmp_path / "docs")
-        (tmp_path / "docs").mkdir(exist_ok=True)
-        (tmp_path / "tests" / "e2e").mkdir(parents=True, exist_ok=True)
-        (tmp_path / "tests" / "e2e" / "package.json").write_text(
-            '{"version": "2.9.0"}', encoding="utf-8")
-        issues = mod.check_e2e_and_jsx_versions("2.9.0")
-        jsx = [i for i in issues if i.check == "jsx-frontmatter-version"]
-        assert jsx, "a missing JSX tree produced no issue"
-        assert jsx[0].severity == "error"
-
-    def test_a_matching_jsx_version_passes_in_silence(
-            self, tmp_path, monkeypatch):
-        """⛔ Must-not-fire for the JSX half too."""
-        assert self._run(
-            tmp_path, monkeypatch, body='{"version": "2.9.0"}',
-            jsx="---\ntitle: probe\nversion: v2.9.0\n---\nbody\n") == []
-
-    def test_an_unreadable_jsx_file_is_named_not_a_traceback(
-            self, tmp_path, monkeypatch):
-        """⛔ This half once let an unreadable file raise.
-
-        A file that disappears between the `rglob` and the read, or that
-        cannot be opened, took the whole validator down with a traceback —
-        louder than a silent skip, but it still ended with nothing checked.
-        It became a finding (#1484); since #4295 it is the read error every
-        file of this tool gets: `OutputWriteError` naming the file, one line
-        at rc 2 at `main`, no verdict on a tree that could not be read.
-        """
-        tmp_path = self._tree(tmp_path, body='{"version": "2.9.0"}',
-                              jsx="---\nversion: v2.9.0\n---\n")
-        monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
-        monkeypatch.setattr(mod, "DOCS_DIR", tmp_path / "docs")
-        target = tmp_path / "tools" / "portal" / "src" / "probe.jsx"
-
-        real_read = Path.read_text
-
-        def _boom(self, *a, **kw):
-            if self == target:
-                raise OSError(13, "Permission denied")
-            return real_read(self, *a, **kw)
-
-        monkeypatch.setattr(Path, "read_text", _boom)
-        from _lib_output import OutputWriteError
-        with pytest.raises(OutputWriteError) as exc:
-            mod.check_e2e_and_jsx_versions("2.9.0")
-        assert "probe.jsx" in str(exc.value) and "Permission denied" in str(exc.value)
 
 class TestFixDoesNotTurnTheGateOff:
     """#1483 — `--ci --fix` exited 0 no matter what.
@@ -1303,10 +830,10 @@ class TestFixDoesNotTurnTheGateOff:
         `_auto_fix` is stubbed to repair nothing, so the injected error is
         unrepaired by construction and no file is written.
         """
-        injected = [mod.Issue("e2e-package-version", "error",
-                              "tests/e2e/package.json", 0, "frozen at 2.6.0")]
+        injected = [mod.Issue("exporter-version", "error",
+                              "docs/x.md", 0, "stale 2.6.0")]
         monkeypatch.setattr(mod, "_auto_fix", lambda *a, **k: [])
-        monkeypatch.setattr(mod, "check_e2e_and_jsx_versions",
+        monkeypatch.setattr(mod, "check_exporter_version",
                             lambda *a, **k: injected)
         monkeypatch.setattr(sys, "argv",
                             ["validate_docs_versions", "--ci", "--fix"])
@@ -1314,7 +841,7 @@ class TestFixDoesNotTurnTheGateOff:
             mod.main()
         out = capsys.readouterr().out
         assert exc.value.code != 0, out
-        assert "e2e-package-version" in out, (
+        assert "exporter-version" in out, (
             "the error that kept the exit non-zero was never printed:\n%s" % out)
 
     def test_ci_fix_exits_zero_when_the_error_really_was_repaired(
@@ -1331,8 +858,6 @@ class TestFixDoesNotTurnTheGateOff:
         monkeypatch.setattr(mod, "_auto_fix", lambda *a, **k: list(repaired))
         monkeypatch.setattr(mod, "check_bilingual_badge",
                             lambda *a, **k: list(repaired))
-        monkeypatch.setattr(mod, "check_e2e_and_jsx_versions",
-                            lambda *a, **k: [])
         monkeypatch.setattr(sys, "argv",
                             ["validate_docs_versions", "--ci", "--fix"])
         code = None
@@ -1587,8 +1112,7 @@ class TestTheHookFiresOnEverythingTheGateReads:
             "likely explanation: %s" % (len(opened), opened[:20]))
         for expected in ("components/da-tools/app/VERSION",
                          "helm/threshold-exporter/Chart.yaml",
-                         "mkdocs.yml",
-                         "tests/e2e/package.json"):
+                         "mkdocs.yml"):
             assert expected in opened, (expected, len(opened))
         # #5041: the gate reads no AI file — AI and product files are one-way.
         for ai_file in ("AGENTS.md", "CLAUDE.md"):
@@ -1598,7 +1122,7 @@ class TestTheHookFiresOnEverythingTheGateReads:
 
         # ⛔ A count floor measures how much came back, not whether the walk
         # still reaches. Blind review demonstrated the difference: turning the
-        # gate's `rglob` into `glob` leaves every one of the five names above
+        # gate's `rglob` into `glob` leaves every one of the names above
         # in place and `len(opened)` still over 100, while the corpus behind
         # the coverage claim below collapses to a fraction of the tree.
         #
@@ -1689,7 +1213,6 @@ class TestTheHookFiresOnEverythingTheGateReads:
             "the point where the coverage assertion means anything")
         assert pattern.search("components/da-tools/app/VERSION")
         assert pattern.search("mkdocs.yml")
-        assert pattern.search("tests/e2e/package.json")
 
 
 class TestFixDoesNotSwitchOffJson:
@@ -1711,9 +1234,9 @@ class TestFixDoesNotSwitchOffJson:
     def _run(monkeypatch, capsys, argv, issues, repaired):
         """Drive `main()` with a fixed issue set; return (exit_code, stdout)."""
         monkeypatch.setattr(mod, "_auto_fix", lambda *a, **k: list(repaired))
-        monkeypatch.setattr(mod, "check_e2e_and_jsx_versions",
+        monkeypatch.setattr(mod, "check_exporter_version",
                             lambda *a, **k: list(issues))
-        for name in _checks_called_by_main() - {"check_e2e_and_jsx_versions"}:
+        for name in _checks_called_by_main() - {"check_exporter_version"}:
             monkeypatch.setattr(mod, name, lambda *a, **k: [])
         monkeypatch.setattr(sys, "argv", ["validate_docs_versions", *argv])
         code = 0
@@ -1744,14 +1267,14 @@ class TestFixDoesNotSwitchOffJson:
         described by a parseable document — a fix that emitted JSON only on
         the happy path would leave every failing CI run unparseable.
         """
-        standing = [mod.Issue("e2e-package-version", "error",
-                              "tests/e2e/package.json", 0, "frozen at 2.6.0")]
+        standing = [mod.Issue("exporter-version", "error",
+                              "docs/x.md", 0, "stale 2.6.0")]
         code, out = self._run(monkeypatch, capsys,
                               ["--ci", "--fix", "--json"], standing, [])
         doc = json.loads(out)
         assert code != 0, out
         assert doc["summary"]["errors"] == 1, doc
-        assert [i["check"] for i in doc["issues"]] == ["e2e-package-version"]
+        assert [i["check"] for i in doc["issues"]] == ["exporter-version"]
 
     def test_fix_without_json_still_speaks_prose(self, monkeypatch, capsys):
         """⚠️ Must-not-fire control against over-correcting into silence.
@@ -1760,15 +1283,15 @@ class TestFixDoesNotSwitchOffJson:
         repair. Without this, `--fix` alone could go mute and every assertion
         above would still pass.
         """
-        standing = [mod.Issue("e2e-package-version", "error",
-                              "tests/e2e/package.json", 0, "frozen at 2.6.0")]
+        standing = [mod.Issue("exporter-version", "error",
+                              "docs/x.md", 0, "stale 2.6.0")]
         repaired = [mod.Issue("bilingual-count", "warn", "README.md", 0, "x")]
         code, out = self._run(monkeypatch, capsys, ["--ci", "--fix"],
                               standing + repaired, repaired)
         assert code != 0, out
         assert "Auto-fixed 1 issue(s)" in out, out
         assert "still standing" in out, out
-        assert "e2e-package-version" in out, out
+        assert "exporter-version" in out, out
 
     def test_auto_fix_quiet_writes_the_file_but_prints_nothing(
             self, tmp_path, monkeypatch, capsys):
@@ -1898,6 +1421,37 @@ class TestCheckImageTagVPrefix:
         # OCI *chart* refs legitimately use bare SemVer (no v-prefix).
         body = "helm pull oci://ghcr.io/vencil/charts/da-portal:2.8.0\n"
         assert self._scan(tmp_path, monkeypatch, body) == []
+
+
+class TestNoPageVersion:
+    """A page's front matter names no version (ADR-504)."""
+
+    @pytest.fixture
+    def tree(self, tmp_path, monkeypatch):
+        for name in ("REPO_ROOT", "DOCS_DIR", "RULE_PACKS_DIR"):
+            sub = {"REPO_ROOT": "", "DOCS_DIR": "docs", "RULE_PACKS_DIR": "rule-packs"}[name]
+            monkeypatch.setattr(mod, name, tmp_path / sub)
+        for cache in (mod._RGLOB_CACHE, mod._CONTENT_CACHE):
+            cache.clear()
+        yield tmp_path
+        for cache in (mod._RGLOB_CACHE, mod._CONTENT_CACHE):
+            cache.clear()
+
+    @pytest.mark.parametrize("rel", ["docs/sub/deep/a.md", "rule-packs/README.md",
+                                     "tools/portal/src/x/y.jsx", "README.md"])
+    def test_a_version_in_front_matter_is_an_error(self, tree, rel):
+        (tree / rel).parent.mkdir(parents=True, exist_ok=True)
+        _write(tree / rel, "---\ntitle: t\nversion: v2.9.0\n---\nbody\n")
+        issues = mod.check_no_page_version()
+        assert [(Path(i.file).as_posix(), i.line, i.severity) for i in issues] == [
+            (rel, 3, "error")]
+
+    def test_a_version_below_the_front_matter_is_not(self, tree):
+        """ADR-504 shows a chart's `version:` line in its text."""
+        (tree / "docs").mkdir()
+        _write(tree / "docs" / "a.md", "---\ntitle: t\n---\nversion: 1.0.0\n")
+        _write(tree / "docs" / "b.md", "version: 1.0.0\n")
+        assert mod.check_no_page_version() == []
 
 
 class TestBilingualNumbersReadsRealCounts:
@@ -2201,20 +1755,14 @@ class TestEveryCheckStillReadsSomething:
     NEVER = "0.0.0-never"
 
     def _sentinel_calls(self, monkeypatch):
-        versions = {key: self.NEVER for _, key in mod.MKDOCS_EXTRA_CHECKS}
         return {
             "check_da_tools_version": lambda: mod.check_da_tools_version(self.NEVER),
             "check_exporter_version": lambda: mod.check_exporter_version(self.NEVER),
             "check_release_tag_currency":
                 lambda: mod.check_release_tag_currency(self.NEVER, self.NEVER),
-            "check_platform_version": lambda: mod.check_platform_version(self.NEVER),
             "check_rule_pack_counts":
                 lambda: mod.check_rule_pack_counts({"pack_count": -1, "alert": -1}),
             "check_bilingual_badge": lambda: mod.check_bilingual_badge(-1),
-            "check_mkdocs_extra_versions":
-                lambda: mod.check_mkdocs_extra_versions(versions),
-            "check_e2e_and_jsx_versions":
-                lambda: mod.check_e2e_and_jsx_versions(self.NEVER),
         }
 
     # Checks with no expected value to replace. Healthy output for these IS
@@ -2224,6 +1772,7 @@ class TestEveryCheckStillReadsSomething:
         "check_doc_map_coverage": "set membership, not a count",
         "check_tool_map_coverage": "set membership, not a count",
         "check_image_tag_v_prefix": "flags a forbidden shape; none is healthy",
+        "check_no_page_version": "flags a forbidden shape; none is healthy",
     }
 
     def test_every_check_main_calls_is_classified(self, monkeypatch):
@@ -2325,7 +1874,7 @@ def test_a_target_the_artifact_entry_refuses_is_rc2_one_line(
     target.mkdir()
     # An absolute `file`: `REPO_ROOT / file` is then the file itself, and the
     # other checks still read the real tree (they resolve against REPO_ROOT).
-    monkeypatch.setattr(mod, "check_e2e_and_jsx_versions", lambda *a, **k: [
+    monkeypatch.setattr(mod, "check_exporter_version", lambda *a, **k: [
         mod.Issue("bilingual-count", "error", str(target), 1, "x")])
     monkeypatch.setattr(sys, "argv", ["validate_docs_versions", "--fix"])
     with pytest.raises(SystemExit) as exc:
@@ -2381,7 +1930,7 @@ def test_an_issue_the_repair_cannot_handle_is_not_read(tmp_path, monkeypatch):
     signal.alarm(20)
     try:
         got = mod._auto_fix(
-            [mod.Issue("e2e-package-version", "error", "pipe.md", 0, "x")],
+            [mod.Issue("exporter-version", "error", "pipe.md", 0, "x")],
             96, _COUNTS)
     finally:
         signal.alarm(0)

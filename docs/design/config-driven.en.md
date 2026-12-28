@@ -2,7 +2,6 @@
 title: "How Configuration Works: conf.d"
 tags: [architecture, config-driven, design]
 audience: [platform-engineer, devops, tenant]
-version: v2.9.0
 lang: en
 parent: architecture-and-design.en.md
 ---

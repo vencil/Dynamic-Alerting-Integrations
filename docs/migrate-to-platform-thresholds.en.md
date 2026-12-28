@@ -2,7 +2,6 @@
 title: "Switch to platform thresholds: the steps"
 tags: [migration, thresholds, rule-packs]
 audience: [platform-engineer, sre]
-version: v2.9.0
 lang: en
 ---
 

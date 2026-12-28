@@ -2,7 +2,6 @@
 title: "通知路由與收件者"
 tags: [integration, alertmanager, routing]
 audience: [platform-engineer, sre, tenant]
-version: v2.9.0
 lang: zh
 ---
 # 通知路由與收件者

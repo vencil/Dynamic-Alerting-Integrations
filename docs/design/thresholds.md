@@ -2,7 +2,6 @@
 title: "閾值怎麼寫"
 tags: [thresholds, config-driven, reference]
 audience: [tenant, platform-engineer]
-version: v2.9.0
 lang: zh
 parent: config-driven.md
 ---

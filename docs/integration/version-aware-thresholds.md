@@ -2,7 +2,6 @@
 title: "依版本設不同的閾值"
 tags: [integration, version-aware, threshold, rolling-upgrade, kubernetes]
 audience: [tenant, platform-engineer, sre]
-version: v2.9.0
 lang: zh
 ---
 

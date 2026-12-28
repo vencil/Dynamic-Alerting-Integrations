@@ -2,7 +2,6 @@
 title: "Federation 撤銷 reconciler — 運維 / IR runbook"
 tags: [internal, runbook, federation, security]
 audience: [platform-engineer, sre]
-version: v2.9.0
 lang: zh
 ---
 

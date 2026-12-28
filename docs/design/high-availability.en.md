@@ -2,7 +2,6 @@
 title: "High Availability Design"
 tags: [architecture, high-availability, design]
 audience: [platform-engineer, sre]
-version: v2.9.0
 lang: en
 parent: architecture-and-design.en.md
 ---

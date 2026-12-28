@@ -17,10 +17,6 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BRIDGE = REPO_ROOT / "scripts" / "mkdocs" / "rule_packs_bridge.py"
 
-#: Where the bridge puts its copy, relative to ``docs/``: a site path, never a
-#: source — a reader of ``docs/`` skips it.
-BRIDGED_DOCS_SUBDIR = "rule-packs"
-
 
 def bridged_pages(repo_root: Path = REPO_ROOT) -> "list[Path]":
     """The bridged pages at their source (``<repo_root>/rule-packs/<name>``),

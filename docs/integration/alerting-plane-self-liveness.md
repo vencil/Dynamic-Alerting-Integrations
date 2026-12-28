@@ -2,7 +2,6 @@
 title: "平台自己的告警 — 心跳與平台監控"
 tags: [operator, alerting, observability, prometheus, alertmanager, watchdog]
 audience: [platform-engineer, sre]
-version: v2.9.0
 lang: zh
 ---
 

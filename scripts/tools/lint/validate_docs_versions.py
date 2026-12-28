@@ -7,7 +7,7 @@
 檢查項目:
   1. da-tools image tag 是否與 VERSION 檔一致
   2. exporter image tag / OCI chart version 是否與 Chart.yaml 一致
-  3. 平台版號（docs 與 portal JSX 的 frontmatter、tests/e2e/package.json）是否與 mkdocs.yml 的 extra.platform_version 一致
+  3. 文件與 portal 頁面的 frontmatter 不寫 `version:`（版號只在發布時產生，ADR-504）
   4. Rule Pack／alert badge 計數是否與實際 YAML 一致；手寫散文不得寫 Rule Pack 數字
   5. 雙語文件配對數量是否與 badge 一致
 
@@ -30,15 +30,12 @@ from _version_patterns import (
     REPO_ROOT,
     CHART_YAML,
     DA_TOOLS_VERSION,
-    PLATFORM_DOC,
     RULE_PACKS_DIR,
     DOCS_DIR,
     SCANNABLE_EXTENSIONS,
     ROOT_FILES,
     DA_TOOLS_TAG_PATTERN,
     EXPORTER_VERSION_PATTERNS,
-    PLATFORM_VERSION_FRONTMATTER_PATTERN,
-    PORTAL_JSX_FRONTMATTER_ROOT,
     BARE_TAG_PATTERN,
     TOOLS_RELEASE_TAG_PATTERN,
     DA_BINARY_VERSION_OUTPUT_PATTERN,
@@ -52,7 +49,6 @@ from _version_patterns import (
     BILINGUAL_NUMBER_PATTERNS,
     DA_TOOLS_VERSION_PATTERN,
     EXPORTER_VERSION_PATTERN,
-    MKDOCS_EXTRA_CHECKS,
     SKIP_CI_INTERPOLATION_FILES,
     SKIP_RULE_PACK_FILES,
     SKIP_BILINGUAL_NUMBER_FILES,
@@ -79,7 +75,6 @@ from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     OutputWriteError, check_repo_artifact, exit_on_output_write_error, is_special_file,
     write_repo_artifacts)
 from _lib_toolcount import is_tool_file  # noqa: E402
-from _lib_versions import read_platform_version  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -97,7 +92,6 @@ from _lib_versions import read_platform_version  # noqa: E402
 # Resolved lazily through globals() so that tests which monkeypatch the
 # constants still see the path they injected.
 _SSOT_SOURCE_ATTRS = {
-    "platform": "PLATFORM_DOC",
     "tools": "DA_TOOLS_VERSION",
     "exporter": "CHART_YAML",
 }
@@ -132,34 +126,6 @@ def read_source_versions() -> Dict[str, str]:
         m = re.search(EXPORTER_VERSION_PATTERN, content, re.MULTILINE)
         if m:
             versions["exporter"] = m.group(1)
-
-    # Platform version from PLATFORM_DOC (mkdocs.yml extra.platform_version
-    # since #5041; before that the agent context file's 專案概覽 sentence).
-    #
-    # #1480: this used to be a fourth local regex (`PLATFORM_VERSION_PATTERN`,
-    # anchored on `專案概覽 (vX.Y.Z)`). It went dead on 2026-04-09 when
-    # `abe27478` — a chore commit about phantom locks, nothing to do with
-    # version governance — rewrote that heading to a bare `## 專案概覽` and
-    # moved the version into the bold lead-in line below it. Nothing said so:
-    # both consumers were guarded by `if "platform" in versions`, so they
-    # simply stopped running while this tool kept printing `platform: v???`
-    # and exiting 0. That held across v2.7.0, v2.8.0, v2.8.1, v2.9.0 and
-    # v2.9.1 — five tagged platform releases, roughly four and a half
-    # months. Measured damage: `tests/e2e/package.json` froze at 2.6.0,
-    # the exact version at which the gate stopped being able to see it.
-    #
-    # `_lib_versions.read_platform_version` is the one reader
-    # and is what the doc-map / tool-map generators use, so this defers to it
-    # instead of maintaining yet another copy of the same lookup. The explicit
-    # empty default keeps "could not read it" distinguishable — its own
-    # fallback would otherwise hand back a stale release string.
-    # #4295: read it here first so a FIFO or non-UTF-8 PLATFORM_DOC is a named
-    # read error (rc 2), not a hang or a traceback inside the shared reader.
-    if os.path.lexists(PLATFORM_DOC):
-        _read_doc(PLATFORM_DOC)
-    platform = read_platform_version(default="", doc=PLATFORM_DOC)
-    if platform:
-        versions["platform"] = platform.lstrip("v")
 
     return versions
 
@@ -417,45 +383,6 @@ def check_release_tag_currency(tools_expected: str,
                             "release-tag-version", "error", str(rel), i,
                             label.format(found=found) + f" should be v{expected}",
                         ))
-    return issues
-
-
-def check_platform_version(expected: str) -> List[Issue]:
-    """Check the platform version in `docs/**/*.md` frontmatter.
-
-    ⚠️ #1611: a `docs/**/*.jsx` half used to follow. `docs/` has held no
-    `.jsx` since the portal moved to `tools/portal/src`, so it read nothing;
-    that tree is `check_e2e_and_jsx_versions`' job.
-
-    ⚠️ The old one-liner ("and inline version references") over-stated
-    the scope: both scans are `re.match` on
-    `PLATFORM_VERSION_FRONTMATTER_PATTERN`, which is line-anchored to a
-    `version:` key. Nothing here looks at prose. #1480 copied that stale
-    sentence into a CHANGELOG entry before catching it, which is what a
-    docstring describing an intention rather than the code costs.
-    """
-    issues = []
-
-    # Scan all docs/**/*.md frontmatter
-    for f in sorted(_cached_rglob(DOCS_DIR,"*.md")):
-        content = _read_cached(f)
-        lines = content.splitlines()
-
-        # Check if file has frontmatter
-        if lines and lines[0].strip() == "---":
-            for i, line in enumerate(lines[1:], 2):
-                if line.strip() == "---":
-                    break
-                m = re.match(PLATFORM_VERSION_FRONTMATTER_PATTERN, line)
-                if m:
-                    found_ver = m.group(1)
-                    if found_ver != expected and f"v{found_ver}" != f"v{expected}":
-                        rel = f.relative_to(REPO_ROOT)
-                        issues.append(Issue(
-                            "platform-version", "error", str(rel), i,
-                            f"frontmatter version {found_ver} should be {expected}",
-                        ))
-
     return issues
 
 
@@ -847,167 +774,28 @@ def check_image_tag_v_prefix() -> List[Issue]:
     return issues
 
 
-def check_e2e_and_jsx_versions(expected_platform: str) -> List[Issue]:
-    """Check e2e/package.json and JSX frontmatter versions match platform version.
+def check_no_page_version() -> List[Issue]:
+    """No page names a version in its front matter (ADR-504).
 
-    v2.6.0: Expanded coverage per v2.5.0 Lesson Learned #4 (version sync gaps).
-    Checks:
-      - tests/e2e/package.json "version" field
-      - JSX tool frontmatter "version:" field
-
-    A file this check cannot read (a FIFO, a dangling link, EACCES, text
-    that is not UTF-8) is ``OutputWriteError`` from ``_read_doc`` — rc 2,
-    as for every other file this tool reads (#4295) — not a finding: the
-    tree may be fine, the reading could not be had. What the file *says*
-    (absent, malformed JSON, no usable version, drift) stays a finding.
+    A page belongs to the release it is built with. A `version:` written by
+    hand matches no artifact and goes stale at the next release.
     """
+    pages = (_cached_rglob(DOCS_DIR, "*.md") + _cached_rglob(RULE_PACKS_DIR, "*.md")
+             + _cached_rglob(REPO_ROOT / "tools" / "portal" / "src", "*.jsx")
+             + [REPO_ROOT / n for n in ROOT_FILES
+                if n.endswith(".md") and os.path.lexists(REPO_ROOT / n)])
     issues = []
-    e2e_pkg = REPO_ROOT / "tests" / "e2e" / "package.json"
-
-    # Check e2e/package.json
-    #
-    # ⛔ #1484: every way this file can fail to yield a version is an ERROR
-    # that names it. Measured on the old code, six shapes returned no issue
-    # at all or killed the run: a missing `version` key, an empty string,
-    # malformed JSON, `"version": null`, a non-string version, and the file
-    # being absent entirely. Of the two checks #1480 brought back to
-    # life this is the one that caught real damage, and any of those
-    # shapes switched it off. ⚠️ Not "the only check in the gate that
-    # ever caught drift" — an earlier draft said that and it is false:
-    # `bilingual-count`, `tool-count` and `bilingual-numbers` were
-    # between them reporting six real drifts on the same tree.
-    #
-    # ⚠️ `_UNREAD` rather than `None` as the "not parsed yet" sentinel:
-    # `null` is legal JSON, so `json.loads` returning `None` is a *result*.
-    # Using `None` for both collapsed them and let a file containing just
-    # `null` pass silently — a bug introduced by the first attempt at this
-    # very fix, and found by blind review.
-    rel = str(e2e_pkg.relative_to(REPO_ROOT)) if e2e_pkg.is_absolute() \
-        else str(e2e_pkg)
-    # lexists: a dangling link is a read error, not "is missing" (#4295).
-    if not os.path.lexists(e2e_pkg):
-        issues.append(Issue(
-            "e2e-package-version", "error", rel, 0,
-            "is missing, so the version it pins was never compared against "
-            "the platform version; restore it or drop this check",
-        ))
-    else:
-        _UNREAD = object()
-        pkg = _UNREAD
-        text = _read_doc(e2e_pkg)
-        try:
-            pkg = json.loads(text)
-        except json.JSONDecodeError as exc:
-            issues.append(Issue(
-                "e2e-package-version", "error", rel, 0,
-                f"is not valid JSON, so its version was never compared "
-                f"against the platform version: {exc}",
-            ))
-        if pkg is not _UNREAD:
-            found = pkg.get("version") if isinstance(pkg, dict) else None
-            if not isinstance(pkg, dict):
+    for f in sorted(pages):
+        lines = _read_cached(f).splitlines()
+        if not lines or lines[0].strip() != "---":
+            continue
+        for i, line in enumerate(lines[1:], 2):
+            if line.strip() == "---":
+                break
+            if line.startswith("version:"):
                 issues.append(Issue(
-                    "e2e-package-version", "error", rel, 0,
-                    f"top level is {type(pkg).__name__}, not an object, so "
-                    f"it carries no version to compare",
-                ))
-            elif not isinstance(found, str) or not found.strip():
-                issues.append(Issue(
-                    "e2e-package-version", "error", rel, 0,
-                    f"has no usable version string to compare against the "
-                    f"platform version (found {found!r})",
-                ))
-            else:
-                # Normalize: remove leading 'v' for comparison
-                norm_expected = expected_platform.lstrip("v")
-                norm_found = found.lstrip("v")
-                if norm_found != norm_expected:
-                    issues.append(Issue(
-                        "e2e-package-version", "error", rel, 0,
-                        f"version {found} does not match the platform "
-                        f"version {expected_platform}",
-                    ))
-
-    # Check JSX frontmatter versions
-    #
-    # ⛔ The directory this scanned — `docs/interactive/tools` — stopped
-    # existing on 2026-05-07 (`b439c427`, the portal monorepo restructure,
-    # #279/TD-042), which moved the sources to `tools/portal/src`. The
-    # `if jsx_dir.exists():` then made three and a half months of drift
-    # invisible: measured on this tree, 68 `.jsx` files, 49 of them carrying
-    # a `version:`, one of them (`getting-started/wizard.jsx`) still at
-    # 2.7.0. Nothing else covered it — `lint_tool_consistency` never read
-    # `version:`, and `check_frontmatter_versions` only walks
-    # `docs/**/*.md`.
-    #
-    # ⚠️ Missing directory is now an error, not a skip: "the source tree
-    # moved again" and "there is nothing to check" are the same picture
-    # otherwise, and that is exactly how this half died the first time.
-    # ⚠️ Severity is `error`, not `warn`: as a warning it could never make
-    # `--ci` non-zero, so even after the path was corrected nothing would
-    # have stopped the drift from shipping.
-    #
-    jsx_dir = REPO_ROOT / PORTAL_JSX_FRONTMATTER_ROOT
-    if not jsx_dir.is_dir():
-        issues.append(Issue(
-            "jsx-frontmatter-version", "error",
-            str(jsx_dir.relative_to(REPO_ROOT)), 0,
-            "the JSX source tree is not where this check looks, so no JSX "
-            "frontmatter version was compared; update the path here rather "
-            "than letting the check disappear",
-        ))
-    else:
-        for jsx_file in sorted(jsx_dir.rglob("*.jsx")):
-            # A file that cannot be read (or vanished since the rglob) once
-            # aborted the run with a traceback; it is rc 2 naming it (#4295).
-            content = _read_doc(jsx_file)
-            # JSX frontmatter is between --- delimiters
-            if not content.startswith("---"):
-                continue
-            end = content.find("---", 3)
-            if end <= 0:
-                continue
-            m = re.search(r"^version:\s*v?(\S+)", content[3:end], re.MULTILINE)
-            if not m:
-                continue
-            found = m.group(1)
-            norm = expected_platform.lstrip("v")
-            if found != norm and found != expected_platform:
-                issues.append(Issue(
-                    "jsx-frontmatter-version", "error",
-                    str(jsx_file.relative_to(REPO_ROOT)), 0,
-                    f"version {found} does not match the platform version "
-                    f"{expected_platform}",
-                ))
-    return issues
-
-
-def check_mkdocs_extra_versions(versions: Dict[str, str]) -> List[Issue]:
-    """Check mkdocs.yml extra vars match source-of-truth versions.
-
-    v2.4.0 新增：mkdocs.yml extra.platform_version / exporter_version / tools_version
-    是文件網站的版號來源，必須與 VERSION / Chart.yaml 一致。
-    """
-    issues = []
-    mkdocs_path = REPO_ROOT / "mkdocs.yml"
-    if not os.path.lexists(mkdocs_path):  # #4295: dangling is a read error, not "absent"
-        return issues
-
-    content = _read_cached(mkdocs_path)
-
-    for i, line in enumerate(content.splitlines(), 1):
-        for key, source_key in MKDOCS_EXTRA_CHECKS:
-            expected = versions.get(source_key)
-            if expected is None:
-                continue
-            m = re.match(rf'\s+{key}:\s*"([^"]+)"', line)
-            if m:
-                found = m.group(1)
-                if found != expected:
-                    issues.append(Issue(
-                        "mkdocs-extra-version", "error", "mkdocs.yml", i,
-                        f'{key}: "{found}" should be "{expected}"',
-                    ))
+                    "page-version", "error", str(f.relative_to(REPO_ROOT)), i,
+                    "front matter carries a version; delete the line"))
     return issues
 
 
@@ -1045,7 +833,6 @@ def main() -> "Report | None":
 
     if not args.json:
         print("Source of truth:")
-        print(f"  platform:  v{versions.get('platform', '???')}")
         print(f"  exporter:  v{versions.get('exporter', '???')}")
         print(f"  da-tools:  v{versions.get('tools', '???')}")
         print(f"  Rule Packs: {rule_counts['pack_count']} packs, "
@@ -1064,29 +851,17 @@ def main() -> "Report | None":
     if "tools" in versions:
         all_issues.extend(check_release_tag_currency(
             versions["tools"], versions.get("exporter")))
-    if "platform" in versions:
-        all_issues.extend(check_platform_version(versions["platform"]))
-    # ⛔ Fail-closed on EVERY source of truth, not just the one #1480 named.
-    #
-    # The key set is DERIVED from `MKDOCS_EXTRA_CHECKS` (the existing
-    # declaration of "these are the versions this tool knows about") rather
-    # than retyped here, so a fourth SSOT added there is covered on the day
-    # it lands instead of quietly joining the fail-open set.
+    # ⛔ Fail-closed on EVERY source of truth: the key set is DERIVED from
+    # `_SSOT_SOURCE_ATTRS`, so a source added there is covered the day it lands.
     #
     # Measured before this loop existed: writing `v2.9.0` instead of `2.9.0`
-    # into `components/da-tools/app/VERSION` — one extra character, a
-    # release-day typo — made `read_source_versions()` drop the `tools` key,
-    # which silently switched off `check_da_tools_version`,
-    # `check_release_tag_currency` and the mkdocs `tools_version` row: **161
-    # errors became 0 and the tool exited 0**. Only `platform` had a guard,
-    # because `platform` was the key the issue happened to name.
+    # into `components/da-tools/app/VERSION` made `read_source_versions()` drop
+    # the `tools` key, which silently switched off `check_da_tools_version` and
+    # `check_release_tag_currency`: 161 errors became 0 and the tool exited 0.
     #
-    # ⛔ The message deliberately does NOT list which checks were skipped.
-    # An earlier version did, named two of them, and was already wrong — the
-    # platform version has three consumers, not two. A list of dependants is
-    # a description that rots silently every time someone adds one; "every
-    # check that compares against it" cannot.
-    for _ssot_key in sorted({_key for _, _key in MKDOCS_EXTRA_CHECKS}):
+    # ⛔ The message does NOT list which checks were skipped: a list of
+    # dependants rots every time someone adds one.
+    for _ssot_key in sorted(_SSOT_SOURCE_ATTRS):
         if _ssot_key in versions:
             continue
         all_issues.append(Issue(
@@ -1102,9 +877,7 @@ def main() -> "Report | None":
     all_issues.extend(check_doc_map_coverage())
     all_issues.extend(check_tool_map_coverage())
     all_issues.extend(check_image_tag_v_prefix())
-    all_issues.extend(check_mkdocs_extra_versions(versions))
-    if "platform" in versions:
-        all_issues.extend(check_e2e_and_jsx_versions(versions["platform"]))
+    all_issues.extend(check_no_page_version())
 
     # --fix mode: auto-fix fixable issues.
     #
@@ -1140,7 +913,6 @@ def main() -> "Report | None":
     if args.json:
         result = {
             "source_of_truth": {
-                "platform": versions.get("platform"),
                 "exporter": versions.get("exporter"),
                 "tools": versions.get("tools"),
                 "rule_packs": rule_counts,

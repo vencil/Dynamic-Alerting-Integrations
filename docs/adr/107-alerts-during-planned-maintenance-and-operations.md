@@ -2,7 +2,6 @@
 title: "ADR-107: 計畫性維護與運維作業期間的告警 — 不建抑制子系統，也不建機器呼叫的靜音入口"
 tags: [adr, alerting, maintenance, k8s, mariadb]
 audience: [platform-engineers, sre]
-version: v2.9.0
 lang: zh
 id: ADR-107
 tracking_kind: adr

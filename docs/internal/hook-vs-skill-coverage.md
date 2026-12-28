@@ -2,8 +2,7 @@
 title: "Hook / Skill 邊界稽核矩陣"
 tags: [internal, dx, governance, ai-agent]
 audience: [ai-agents, maintainers]
-version: v2.9.0
-verified-at-version: v2.9.0
+verified-at: 2026-06-09
 lang: zh
 ---
 

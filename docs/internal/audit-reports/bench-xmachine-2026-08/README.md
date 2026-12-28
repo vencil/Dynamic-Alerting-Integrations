@@ -2,7 +2,6 @@
 title: "同一份程式碼在 16 台機器上的效能量測"
 tags: [audit-report, benchmark, perf-trend, measurement, adr]
 audience: [platform-engineers, contributors]
-version: v2.9.0
 lang: zh
 ---
 

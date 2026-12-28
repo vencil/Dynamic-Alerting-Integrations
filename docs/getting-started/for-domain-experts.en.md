@@ -2,7 +2,6 @@
 title: "Domain Expert (DBA) Guide"
 tags: [getting-started, domain-config]
 audience: [domain-expert]
-version: v2.9.0
 lang: en
 ---
 # Domain Expert (DBA) Guide

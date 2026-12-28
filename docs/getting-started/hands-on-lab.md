@@ -2,7 +2,6 @@
 title: "動手實驗：從零到生產告警"
 tags: [scenario, hands-on, lab, adoption, tutorial]
 audience: [platform-engineer, tenant]
-version: v2.9.0
 lang: zh
 ---
 
@@ -233,7 +232,7 @@ Summary: 1 tenant(s) changed, 1 metric change(s)
 
 | 設定 | 告警會觸發嗎 | 通知會送出嗎 | 適合 |
 |---|---|---|---|
-| `_state_maintenance` | 不會 | 不會 | 計畫內維護 |
+| `_state_maintenance` | 大多不會，少數照響 | 只送照響的 | 計畫內維護 |
 | `_silent_mode` | 會，查得到紀錄 | 不會（這裡只擋 warning） | 想保留紀錄但先別吵 |
 
 它們在執行期間才生效。啟動 threshold-exporter 讀這份設定，看它對外輸出的狀態：

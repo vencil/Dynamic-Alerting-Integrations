@@ -21,4 +21,4 @@ tenants:
     redis_replication_lag: "30"
 
     # --- 狀態控制 ---
-    _state_maintenance: "enable"                            # 維護模式關閉
+    _state_maintenance: "enable"                            # 維護模式開啟

@@ -2,7 +2,6 @@
 title: "遷移指南"
 tags: [migration, getting-started]
 audience: [platform-engineer, sre, devops]
-version: v2.9.0
 lang: zh
 ---
 # 遷移指南

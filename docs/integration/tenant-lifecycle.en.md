@@ -2,7 +2,6 @@
 title: "A Tenant from Onboarding to Removal"
 tags: [scenario, tenant-lifecycle]
 audience: [platform-engineer]
-version: v2.9.0
 lang: en
 ---
 

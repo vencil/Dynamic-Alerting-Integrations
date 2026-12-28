@@ -3,7 +3,6 @@
   "$id": "https://github.com/vencil/Dynamic-Alerting-Integrations/docs/schemas/tenant-config.schema.json",
   "title": "Dynamic Alerting Platform — Tenant Configuration Schema",
   "description": "JSON Schema (draft-07) for validating tenant YAML configuration files in conf.d/. Supports threshold customization, alert routing, maintenance windows, and metadata injection.",
-  "version": "v2.9.0",
   "$comment": "Applies to conf.d tenant files, flat or nested: extension .yaml or .yml in any case, basename NOT starting with `_` or `.` (the set scripts/tools/lint/check_confd_schema.py validates). Editor binding: copy the yaml.schemas block from .devcontainer/devcontainer.json (not repeated here; see docs/internal/editor-schema-validation.md for why the globs look the way they do).",
   "type": "object",
   "required": ["tenants"],
@@ -123,7 +122,7 @@
         "_state_maintenance": {
           "$ref": "#/definitions/maintenanceMode",
           "title": "Maintenance Mode Configuration",
-          "description": "Suppress alerts at PromQL level (no TSDB records). Useful for planned maintenance windows. Supports one-time expiry and recurring schedules (v1.11.0). Distinct from silent_mode."
+          "description": "Rules marked maintenance: mute (most of them) do not fire and leave no TSDB records; rules marked maintenance: page still fire and notify. Useful for planned maintenance windows. Supports one-time expiry and recurring schedules (v1.11.0). Distinct from silent_mode."
         },
         "_severity_dedup": {
           "$ref": "#/definitions/severityDedup",
@@ -364,12 +363,12 @@
       "$comment": "#3269: the scalar every _state_<filter> key takes (_state_maintenance's scalar branch too, via maintenanceMode). The enum is the exporter's state-filter reader (pkg/config/resolve.go resolveStateFiltersAt): 'enable', plus the words that switch a key off (pkg/config/parse.go disabledWords). TestStateFilterSchemaMatchesReader pins it in both directions. Since #3620 the reader takes no other value either: anything else is NOT on, with a WARN (pkg/config/state_value.go stateValueOf), and tenant-api's write gate refuses it. A reserved key takes no schedule: the {default, overrides} / expires form is refused here as tenant-api's write gate refuses it, and the exporter reads its default alone.",
       "type": "string",
       "title": "State Filter (Scalar)",
-      "description": "'enable' turns this tenant's state filter on (for maintenance: the tenant is in maintenance, its alerts are suppressed via the user_state_filter{filter=\"maintenance\"} unless-join); 'disable' (or 'disabled', 'off', a quoted 'false') turns it off. A reserved key takes no time window or expires: the scheduled form ({default, overrides}) is not read and is refused (#3269). For one-time expiry or recurring windows of maintenance use _state_maintenance's structured object form.",
+      "description": "'enable' turns this tenant's state filter on (for maintenance: the tenant is in maintenance, and its alerts marked maintenance: mute do not fire, via the user_state_filter{filter=\"maintenance\"} unless-join); 'disable' (or 'disabled', 'off', a quoted 'false') turns it off. A reserved key takes no time window or expires: the scheduled form ({default, overrides}) is not read and is refused (#3269). For one-time expiry or recurring windows of maintenance use _state_maintenance's structured object form.",
       "enum": ["enable", "disable", "disabled", "off", "false"]
     },
     "maintenanceMode": {
       "title": "Maintenance Mode Configuration",
-      "description": "Suppress alerts at PromQL level (no TSDB records). Useful for planned maintenance. Distinct from silent_mode. Accepts the scalar state-filter shorthand ('enable'/'disable', like every other _state_* filter) OR the structured object (one-time expiry / recurring schedules). A value the exporter does not read is NOT maintenance (fail-closed: alerts keep firing) and logs a WARN (#3620).",
+      "description": "Rules marked maintenance: mute (most of them) do not fire and leave no TSDB records; rules marked maintenance: page still fire and notify. Useful for planned maintenance. Distinct from silent_mode. Accepts the scalar state-filter shorthand ('enable'/'disable', like every other _state_* filter) OR the structured object (one-time expiry / recurring schedules). A value the exporter does not read is NOT maintenance (fail-closed: alerts keep firing) and logs a WARN (#3620).",
       "$comment": "oneOf[scalar, object] mirrors silentMode. Both branches are the exporter's one reading of a _state_* value (pkg/config/state_value.go stateValueOf, #3620): the scalar branch is stateFilterScalar; the object branch is the structured form, read only for _state_maintenance. Its switch is target and/or enabled; with no switch the value is on until its expires when it has one; recurring windows turn it on inside them in either case (#3639; TestMaintenanceSchemaMatchesReader also pins recurringSchedule to the reader's fields and weekdays). The anyOf names the fields that make the object say something; the not refuses a target and an enabled that disagree. TestMaintenanceSchemaMatchesReader pins this branch to the reader. Modelling it object-only previously rejected the valid scalar form at schema-validation time (#880 surfaced this on examples/redis-tenant.yaml).",
       "oneOf": [
         { "$ref": "#/definitions/stateFilterScalar" },
@@ -438,7 +437,7 @@
     "recurringSchedule": {
       "type": "object",
       "title": "Recurring Schedule",
-      "description": "A weekly maintenance window (#3639): the weekdays it opens on and a UTC HH:MM-HH:MM window, in the same window syntax as a threshold's time-windowed override. The threshold-exporter evaluates it on every scrape and switches maintenance on inside it, as a one-shot _state_maintenance does — rules do not fire; nothing is silenced. A window that crosses midnight belongs to the weekday it starts on. An unknown field, an unknown weekday or a window that does not parse makes the whole _state_maintenance value unread (maintenance NOT on).",
+      "description": "A weekly maintenance window (#3639): the weekdays it opens on and a UTC HH:MM-HH:MM window, in the same window syntax as a threshold's time-windowed override. The threshold-exporter evaluates it on every scrape and switches maintenance on inside it, as a one-shot _state_maintenance does — rules marked maintenance: mute do not fire; nothing is silenced. A window that crosses midnight belongs to the weekday it starts on. An unknown field, an unknown weekday or a window that does not parse makes the whole _state_maintenance value unread (maintenance NOT on).",
       "additionalProperties": false,
       "required": [
         "weekdays",

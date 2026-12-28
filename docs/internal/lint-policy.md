@@ -2,8 +2,7 @@
 title: "Lint Policy"
 tags: [internal, lint, dx, governance]
 audience: [contributors, maintainers]
-version: v2.9.0
-verified-at-version: v2.9.0
+verified-at: 2026-06-09
 lang: zh
 ---
 

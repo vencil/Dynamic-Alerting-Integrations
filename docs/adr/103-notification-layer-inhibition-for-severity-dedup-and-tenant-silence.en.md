@@ -2,7 +2,6 @@
 title: "ADR-103: Notification-Layer Inhibition for Severity Dedup and Tenant Silence"
 tags: [adr, architecture]
 audience: [platform-engineers]
-version: v2.9.0
 lang: en
 ---
 # ADR-103: Notification-Layer Inhibition for Severity Dedup and Tenant Silence

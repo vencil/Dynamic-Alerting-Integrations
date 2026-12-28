@@ -127,7 +127,7 @@
         }
       }
       if (key === 'footer-text') {
-        // Keep the version link and the setup link that follow the text.
+        // Keep the changelog link and the setup link that follow the text.
         var textNode = el.firstChild;
         if (textNode && textNode.nodeType === 3) textNode.textContent = text + ' — ';
       } else {

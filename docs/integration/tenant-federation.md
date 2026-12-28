@@ -2,7 +2,6 @@
 title: "租戶取回自己的指標與日誌"
 tags: [integration, federation, multi-tenant, logs, tenant-api]
 audience: [tenant, sre]
-version: v2.9.0
 lang: zh
 ---
 

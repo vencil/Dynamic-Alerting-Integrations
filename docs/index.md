@@ -3,7 +3,6 @@ title: "Dynamic Alerting Platform — 首頁"
 description: "建在 Prometheus 上的多租戶告警平台：一套告警規則服務所有租戶，每個租戶只用一個 YAML 檔寫自己的閾值"
 tags: [home, overview]
 audience: [all]
-version: v2.9.0
 lang: zh
 ---
 # Dynamic Alerting Platform

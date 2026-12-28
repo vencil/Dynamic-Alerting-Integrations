@@ -2,7 +2,6 @@
 title: "Tenant Setting Keys: Silencing, Maintenance, Dedup and More"
 tags: [config-driven, silence, maintenance, reference]
 audience: [tenant, platform-engineer]
-version: v2.9.0
 lang: en
 parent: config-driven.en.md
 ---

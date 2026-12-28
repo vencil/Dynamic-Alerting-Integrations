@@ -2,7 +2,6 @@
 title: "接上 VictoriaMetrics"
 tags: [integration, victoriametrics, vmagent, vmalert, metricsql]
 audience: [platform-engineers, sre, vm-operators]
-version: v2.9.0
 lang: zh
 ---
 # 接上 VictoriaMetrics

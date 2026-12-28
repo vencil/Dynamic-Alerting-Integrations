@@ -1,6 +1,5 @@
 ---
 title: "Interactive Glossary"
-version: v2.9.0
 lang: en
 ---
 

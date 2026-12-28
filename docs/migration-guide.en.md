@@ -2,7 +2,6 @@
 title: "Migration Guide"
 tags: [migration, getting-started]
 audience: [platform-engineer, sre, devops]
-version: v2.9.0
 lang: en
 ---
 # Migration Guide

@@ -2,7 +2,6 @@
 title: "架構與設計"
 tags: [architecture, core-design]
 audience: [platform-engineer, sre, decision-maker]
-version: v2.9.0
 lang: zh
 ---
 # 架構與設計

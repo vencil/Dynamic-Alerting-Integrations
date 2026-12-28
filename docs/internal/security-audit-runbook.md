@@ -2,8 +2,7 @@
 title: "CVE 處理 Runbook"
 tags: [documentation, security, governance]
 audience: [maintainer, ai-agent]
-version: v2.9.0
-verified-at-version: v2.9.0
+verified-at: 2026-06-09
 lang: zh
 ---
 # CVE 處理 Runbook

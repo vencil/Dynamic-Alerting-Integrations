@@ -2,7 +2,6 @@
 title: "Choose How to Deploy"
 tags: [getting-started, decision, operator, configmap]
 audience: [platform-engineer]
-version: v2.9.0
 lang: en
 ---
 # Choose How to Deploy

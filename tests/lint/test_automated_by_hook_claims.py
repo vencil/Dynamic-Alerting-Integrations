@@ -1,7 +1,7 @@
 """「已自動化於 hook: X」這類宣稱，X 必須是真的 pre-commit hook id（#2223）。
 
 WHY: checklist 會在某一步旁邊標 `[已自動化於 hook: X]`，讀者看到就不再自己檢查。
-#2223 量到一處標的是 `check_frontmatter_versions`，而 `.pre-commit-config.yaml`
+#2223 量到一處標的是一支當時的 lint，而 `.pre-commit-config.yaml`
 裡根本沒有這個 hook——它其實由 `make lint-docs` 執行。標籤錯了，讀者就會漏跑。
 
 WHAT IS CHECKED: 全 repo 的 Markdown 裡，每個 `已自動化於 hook: a, b + c` 標籤列出的
