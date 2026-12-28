@@ -67,6 +67,7 @@ _THIS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_THIS_DIR))  # Docker flat layout
 sys.path.insert(0, str(_THIS_DIR.parent))  # Repo subdir layout
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 from _lib_io import ensure_dir_or_die, write_operator_output_or_die  # noqa: E402
 from _lib_validation import output_dir_type  # noqa: E402
 from _lib_output import OutputWriteError, check_writable_artifact  # noqa: E402  (#4250)
@@ -800,27 +801,38 @@ def main():
     """CLI entry point: 把一個租戶的傳統規則原樣遷移成 migrated 規則。"""
     try_utf8_stdout()
     parser = ToolArgumentParser(
-        description="把一個租戶的傳統 Prometheus 規則原樣遷移成 migrated 規則：每個 selector "
-                    "注入租戶隔離，加 tenant／da_migrated=true label 與 owner／expiry "
-                    "annotation，附到期伴隨告警（#4226）"
+        description=i18n_text(
+            "把一個租戶現有的 Prometheus 規則搬進平台：條件不變，只加上租戶條件、label 與到期日",
+            "Bring one tenant's existing Prometheus rules into the platform: what they check "
+            "stays the same; a tenant condition, labels and an expiry date are added"),
     )
     # #4040：規則檔由 _lib_input 讀一次；da-read 讀的是那份文字，不再開檔。
     _lib_input.add_input(parser, "input_file", decode=_lib_input.Document("text", str),
-                         help="一個租戶的傳統 Prometheus rules YAML 檔案")
+                         help=i18n_text("這個租戶現有的 Prometheus 規則檔",
+                                        "The tenant's existing Prometheus rule file"))
     parser.add_argument("-o", "--output-dir", default="migration_output", type=output_dir_type(),
-                        help="草稿目錄 (預設: migration_output)；不得是服務中的 conf.d")
-    parser.add_argument("--tenant", required=True,
-                        help="租戶 id：每個 selector 釘到它，label tenant 寫它")
-    parser.add_argument("--owner", required=True,
-                        help="負責人：寫進每條告警的 owner annotation")
+                        metavar="DIR",
+                        help=i18n_text("輸出目錄（預設：migration_output）",
+                                       "Output directory (default: migration_output)"))
+    parser.add_argument("--tenant", required=True, metavar="ID",
+                        help=i18n_text("這些規則屬於哪個租戶", "The tenant the rules belong to"))
+    parser.add_argument("--owner", required=True, metavar="OWNER",
+                        help=i18n_text("負責人，寫進每條告警。不可以含 {{",
+                                       "Who is responsible, written into every alert. "
+                                       "Must not contain {{"))
     parser.add_argument("--expiry", required=True, metavar="YYYY-MM-DD",
-                        help="到期日（今天之後）：寫進 expiry annotation；"
-                             f"{EXPIRY_WARNING_DAYS} 天前起 {EXPIRY_ALERT} 會響")
+                        help=i18n_text(
+                            f"到期日，必須晚於今天。到期前 {EXPIRY_WARNING_DAYS} 天開始發出提醒告警",
+                            "Expiry date, later than today. A reminder alert starts "
+                            f"{EXPIRY_WARNING_DAYS} days before it"))
     parser.add_argument("--dry-run", action="store_true",
-                        help="只印報告，不寫檔")
+                        help=i18n_text("只印報告，不寫檔", "Print the report only; write nothing"))
     import lint_custom_rules  # the lint's own declaration of its policy document
     _lib_input.add_input(parser, "--policy", decode=lint_custom_rules.POLICY_DOCUMENT,
-                         help="自我 lint 用的 custom-rule-policy.yaml（預設：內建政策）")
+                         metavar="FILE",
+                         help=i18n_text("檢查產出規則用的政策檔（預設：內建政策）",
+                                        "Policy file the output is checked against "
+                                        "(default: the built-in policy)"))
     args = parser.parse_args()
 
     if not is_valid_tenant_id(args.tenant):

@@ -182,36 +182,36 @@ STRINGS = {
         "en": "malformed input",
     },
     "cli_desc": {
-        "zh": "唯讀 Git rule-packs ↔ Prometheus runtime 對帳 (#747)",
-        "en": "Read-only Git rule-packs ↔ Prometheus runtime reconciliation (#747)",
+        "zh": "比對規則包與 Prometheus 實際載入的規則；只讀取",
+        "en": "Compare the rule packs with the rules Prometheus has loaded; read-only",
     },
     "cli_src_group": {
-        "zh": "runtime 來源（擇一必填）",
-        "en": "runtime source (one required)",
+        "zh": "Prometheus 端的規則從哪裡來（擇一必填）",
+        "en": "where the loaded rules come from (one is required)",
     },
     "h_rule_packs_dir": {
-        "zh": "rule pack YAML 檔目錄（預設 rule-packs）",
-        "en": "Directory with rule pack YAML files (default: rule-packs)",
+        "zh": "規則包目錄（預設：rule-packs）",
+        "en": "Rule pack directory (default: rule-packs)",
     },
     "h_prometheus": {
-        "zh": "Prometheus API URL，例如 http://localhost:9090",
-        "en": "Prometheus API URL, e.g. http://localhost:9090",
+        "zh": "Prometheus 的位址",
+        "en": "Prometheus address",
     },
     "h_runtime_json": {
-        "zh": "已存的 /api/v1/rules JSON 回應路徑（離線 / fixture）",
-        "en": "Path to a saved /api/v1/rules JSON response (offline / fixtures)",
+        "zh": "不連線，改讀存成檔案的 /api/v1/rules 回應",
+        "en": "Read a saved /api/v1/rules response instead of connecting",
     },
     "h_strict_orphan": {
-        "zh": "將 ORPHAN（孤兒殘留規則）也視為 --ci 閘門失敗",
-        "en": "Treat ORPHAN (stale loaded rule) as a --ci gate failure too",
+        "zh": "ORPHAN 也算差異，要搭配 --ci",
+        "en": "Count ORPHAN as a difference too; needs --ci",
     },
     "h_json": {
-        "zh": "以 JSON 輸出結果",
-        "en": "Output results as JSON",
+        "zh": "輸出 JSON",
+        "en": "Print JSON",
     },
     "h_ci": {
-        "zh": "偵測到漂移即 exit 1（MISSING/UNHEALTHY；加 --strict-orphan 含 ORPHAN）",
-        "en": "Exit 1 if drift is found (MISSING/UNHEALTHY; ORPHAN with --strict-orphan)",
+        "zh": "有差異時，結束碼是 1",
+        "en": "Exit 1 when there is a difference",
     },
 }
 
@@ -527,12 +527,13 @@ def build_parser() -> argparse.ArgumentParser:
         parser, "--rule-packs-dir", select=_lib_consumer_read.RULE_PACKS,
         empty=_lib_input.EMPTY_REFUSED, default="rule-packs",
         absent_default=_lib_input.ABSENT_REFUSED,
-        help=i18n("h_rule_packs_dir", lang),
+        metavar="DIR", help=i18n("h_rule_packs_dir", lang),
     )
     src = parser.add_argument_group(i18n("cli_src_group", lang))
     src.add_argument("--prometheus", type=url_type(empty="refuse"),  # #3528
+                     metavar="URL",
                      help=i18n("h_prometheus", lang))
-    _lib_input.add_input(src, "--runtime-json", decode=RUNTIME_DOCUMENT,
+    _lib_input.add_input(src, "--runtime-json", decode=RUNTIME_DOCUMENT, metavar="FILE",
                          help=i18n("h_runtime_json", lang))
     parser.add_argument(
         "--strict-orphan", action="store_true",

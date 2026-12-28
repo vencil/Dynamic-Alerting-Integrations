@@ -66,6 +66,7 @@ sys.path.insert(0, str(_THIS_DIR))  # Docker flat layout
 sys.path.insert(0, str(_THIS_DIR.parent))  # Repo subdir layout
 
 from _lib_constants import RECEIVER_TYPES  # noqa: E402
+from _lib_i18n import i18n_text  # noqa: E402
 from _lib_io import (  # noqa: E402
     YamlFileError,
     exit_on_yaml_file_error,
@@ -1719,7 +1720,10 @@ def main():
     """CLI entry point: Reverse-analyze existing configs for Dynamic Alerting onboarding."""
     try_utf8_stdout()
     parser = ToolArgumentParser(
-        description="Reverse-analyze existing configs for Dynamic Alerting onboarding",
+        description=i18n_text(
+            "分析現有的 Alertmanager、告警規則與抓取設定，產出遷移建議檔",
+            "Analyze existing Alertmanager, alerting-rule and scrape configs and write "
+            "suggested files for the migration"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=textwrap.dedent("""\
             Examples:
@@ -1731,7 +1735,9 @@ def main():
         """),
     )
     _lib_input.add_input(parser, "--alertmanager-config", decode=CONFIG_DOCUMENT,  # #3797
-                         help="Phase 1: Alertmanager config file (YAML or ConfigMap)")
+                         metavar="FILE",
+                         help=i18n_text("Alertmanager 設定檔，或含有它的 ConfigMap",
+                                        "The Alertmanager config, or a ConfigMap holding it"))
     # #3901: a declared input — each value a rule file or a directory of
     # them, judged once (`_lib_input.selected`, below) before any phase runs
     # or anything is written (#3392: a value that selected nothing was a
@@ -1739,33 +1745,40 @@ def main():
     # wrote out (#3463: `rules/b[1].yaml` is that file, never a pattern).
     _lib_input.add_input(parser, "--rule-files", select=_lib_consumer_read.FILES_TO_READ,
                          many=True, empty=_lib_input.EMPTY_REFUSED, metavar="PATH",
-                         help="Phase 2: Prometheus rule file(s) or directory(ies); a "
-                             "directory is walked for *.yaml / *.yml. Paths, not patterns: "
-                             "no glob is expanded (let the shell expand one). Repeatable: "
-                             "the values add up")
+                         help=i18n_text("告警規則檔或目錄，可給多個，也可重複給",
+                                        "Rule files or directories; several values, repeatable"))
     parser.add_argument("--exclude", action="append", default=[], metavar="GLOB",
-                        help="Phase 2: leave out rule files this glob matches (repeatable; "
-                             "not read). A GLOB without '/' matches the file name at any "
-                             "depth; one with '/' the path relative to the directory "
-                             "--rule-files gave, or a file's path as given (fnmatch, "
-                             "case-sensitive, '*' crosses '/'). Every other file must be a "
-                             "rule file or a Kubernetes manifest, or the run exits 2")
+                        help=i18n_text(
+                            "略過符合的規則檔，可重複給。樣式不含 / 時比對檔名；含 / 時比對"
+                            "相對於所給目錄的路徑，直接給的檔則比對所給的路徑",
+                            "Skip matching rule files; repeatable. A pattern without / matches "
+                            "the file name; one with / matches the path relative to the given "
+                            "directory, or the path as given for a file"))
     _lib_input.add_input(parser, "--scrape-config", decode=CONFIG_DOCUMENT,  # #3797
-                         help="Phase 3: Prometheus scrape config file")
-    parser.add_argument("--da-crdecode-binary", default=None,
-                        help="Phases 1 and 3: da-crdecode, which reads a ConfigMap the way "
-                             "kubectl does (default: $DA_CRDECODE_BINARY, else PATH)")
-    parser.add_argument("--da-read-binary", default=None,
-                        help="Phases 1 and 3: da-read, which reads the config with "
-                             "Alertmanager's / Prometheus' own loader "
-                             "(default: $DA_READ_BINARY, else PATH)")
-    parser.add_argument("--tenant-label", default=DEFAULT_TENANT_LABEL,
-                        help=f"Custom tenant label name (default: {DEFAULT_TENANT_LABEL})")
+                         metavar="FILE",
+                         help=i18n_text("Prometheus 設定檔，或含有它的 ConfigMap",
+                                        "The Prometheus config, or a ConfigMap holding it"))
+    parser.add_argument("--da-crdecode-binary", default=None, metavar="PATH",
+                        help=i18n_text("da-crdecode 執行檔（預設：$DA_CRDECODE_BINARY，否則 PATH）",
+                                       "The da-crdecode binary (default: $DA_CRDECODE_BINARY, else PATH)"))
+    parser.add_argument("--da-read-binary", default=None, metavar="PATH",
+                        help=i18n_text("da-read 執行檔（預設：$DA_READ_BINARY，否則 PATH）",
+                                       "The da-read binary (default: $DA_READ_BINARY, else PATH)"))
+    parser.add_argument("--tenant-label", default=DEFAULT_TENANT_LABEL, metavar="NAME",
+                        help=i18n_text(f"現有設定用哪個 label 分辨租戶（預設：{DEFAULT_TENANT_LABEL}）",
+                                       "The label your configs use to tell tenants apart "
+                                       f"(default: {DEFAULT_TENANT_LABEL})"))
     parser.add_argument("-o", "--output-dir", default="onboard_output", type=output_dir_type(),
-                        help="Output directory (default: onboard_output)")
+                        metavar="DIR",
+                        help=i18n_text("輸出目錄（預設：onboard_output）",
+                                       "Output directory (default: onboard_output)"))
     parser.add_argument("--dry-run", action="store_true",
-                        help="Preview analysis without writing files")
-    add_json_arg(parser, "JSON output for CI pipeline integration")
+                        help=i18n_text("只印出摘要，不寫檔",
+                                       "Print the summary only, write no files"))
+    add_json_arg(parser, i18n_text(
+        "把報告以 JSON 印到標準輸出；其他檔照寫，但不寫 onboard-hints.json",
+        "Print the report as JSON on standard output; other files are still written, "
+        "except onboard-hints.json"))
 
     args = parser.parse_args()
 

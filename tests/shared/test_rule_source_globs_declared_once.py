@@ -450,8 +450,6 @@ ALLOWED: "tuple[tuple[str, str, str], ...]" = (
      "README prose for people (the generated rule-packs/README.md)"),
     ("scripts/tools/lint/check_configmap_mount_completeness.py", r"configmap-rules-\*(\.yaml)?",
      "messages to a person"),
-    ("scripts/tools/ops/silencer_drift_check.py", r"rule-pack-\*\.yaml\|yml",
-     "--rule-pack-dir help text"),
     ("tests/lint/test_check_configmap_mount_completeness.py", r"configmap-rules-\*",
      "asserts the lint's own message"),
 )

@@ -87,52 +87,47 @@ _ROUTING_FLAGS = (
 
 _HELP = {
     "desc": {
-        "zh": "生成 Prometheus Operator CRD YAML（PrometheusRule、ServiceMonitor）。"
-              "Alertmanager 路由不在此產生：用 generate-routes 產出 alertmanager.yaml，"
-              "交給 Alertmanager 當 configSecret（#3572）",
-        "en": "Generate Prometheus Operator CRD YAML (PrometheusRule, ServiceMonitor). "
-              "Alertmanager routing is not generated here: render alertmanager.yaml with "
-              "generate-routes and give it to the Alertmanager as its configSecret (#3572)",
+        "zh": "把規則包轉成 Prometheus Operator 用的 PrometheusRule 與 ServiceMonitor；告警路由請用 "
+              "generate-routes 產生",
+        "en": "Turn the rule packs into PrometheusRule and ServiceMonitor objects "
+              "for Prometheus Operator; generate alert routing with generate-routes",
     },
     "rule_packs_dir": {
-        "zh": "Rule packs 目錄（預設 rule-packs；須至少有一個 rule pack）",
-        "en": "Rule packs directory (default rule-packs; must hold at least one rule pack)",
+        "zh": "規則包目錄（預設：rule-packs）",
+        "en": "Rule pack directory (default: rule-packs)",
     },
     "output_dir": {
-        "zh": "把 CRD 寫進這個目錄。不給、或帶 --dry-run，就改印到 stdout 而不寫任何檔案",
-        "en": "Write CRDs into this directory. Omit it, or pass --dry-run, and they go to stdout instead; nothing is written",
+        "zh": "把結果寫進這個目錄；不給就印到標準輸出",
+        "en": "Write the result into this directory; without it, print to stdout",
     },
     "namespace": {
-        "zh": "目標命名空間（預設 monitoring）",
-        "en": "Target namespace (default monitoring)",
+        "zh": "寫進產出物件的 namespace（預設：monitoring）",
+        "en": "Namespace written into the generated objects (default: monitoring)",
     },
     "gitops": {
-        "zh": "啟用 GitOps 模式（排序鍵、無時間戳）",
-        "en": "Enable GitOps mode (sorted keys, no timestamps)",
+        "zh": "鍵值排序、不寫時間，讓每次輸出相同",
+        "en": "Sort keys and leave out timestamps, so every run gives the same output",
     },
     "dry_run": {
-        "zh": "列印輸出而不寫入檔案",
-        "en": "Print output instead of writing files",
+        "zh": "只印到標準輸出，不寫檔",
+        "en": "Print to stdout and write no file",
     },
     "json": {
-        "zh": "以 JSON 格式輸出結果報告",
-        "en": "Output results as JSON report",
+        "zh": "輸出 JSON",
+        "en": "Print JSON",
     },
     "components": {
-        "zh": "要生成的元件（all | rules | servicemonitor；all = rules + servicemonitor）",
-        "en": "Components to generate (all | rules | servicemonitor; all = rules + servicemonitor)",
+        "zh": "要產生哪一種；all 是兩種都要（預設：all）",
+        "en": "Which kind to generate; all is both (default: all)",
     },
     "kustomize": {
-        "zh": "生成 kustomization.yaml，列出所有 CRD 檔案為資源",
-        "en": "Generate kustomization.yaml listing all CRD files as resources",
+        "zh": "一併產生 kustomization.yaml，要搭配 --output-dir",
+        "en": "Also generate kustomization.yaml; use it with --output-dir",
     },
     "selector_label": {
-        "zh": "加在 PrometheusRule 與 ServiceMonitor 上的 label（key=value，可重複；"
-              "同 key 覆寫預設）。預設已帶 release=kube-prometheus-stack，"
-              "Helm release 名稱不同時用這個對上 Prometheus 的 selector",
-        "en": "Label added to the PrometheusRule and ServiceMonitor CRDs (key=value, repeatable; "
-              "overrides a default of the same key). release=kube-prometheus-stack is set by default; "
-              "use this when your Helm release name differs, so Prometheus's selector matches",
+        "zh": "加在產出物件上的 label，讓 Prometheus 選得到；可重複（預設：release=kube-prometheus-stack）",
+        "en": "Label added to the generated objects so that Prometheus selects them; "
+              "repeatable (default: release=kube-prometheus-stack)",
     },
 }
 
@@ -416,18 +411,18 @@ def build_arg_parser() -> argparse.ArgumentParser:
         parser, "--rule-packs-dir", select=_lib_consumer_read.RULE_PACKS,
         empty=_lib_input.EMPTY_REFUSED, default="rule-packs",
         absent_default=_lib_input.ABSENT_REFUSED,
-        help=h["rule_packs_dir"],
+        metavar="DIR", help=h["rule_packs_dir"],
     )
     parser.add_argument(
         "--output-dir",
         type=output_dir_type(then=_output_dir_arg),
         default=None,   # #1582：不給就不寫檔（寫入是 opt-in），見 main() 的分派
-        help=h["output_dir"],
+        metavar="DIR", help=h["output_dir"],
     )
     parser.add_argument(
         "--namespace",
         default="monitoring",
-        help=h["namespace"],
+        metavar="NS", help=h["namespace"],
     )
     parser.add_argument(
         "--gitops",

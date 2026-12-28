@@ -170,6 +170,12 @@ class TestArgsBlock:
         ]
         assert "secret" not in block and "--help" not in block
 
+    def test_a_metavar_listing_a_subset_of_the_choices_is_shown_as_choices(self):
+        p = argparse.ArgumentParser()
+        p.add_argument("--kind", choices=["a", "b", "refused"], metavar="{a,b}", help="Kind")
+        block = gen.render_args_block("x", describe_tables(p), "en")
+        assert "| `--kind {a\\|b}` | Kind | — |" in block.split("\n")
+
     @pytest.mark.parametrize("said, lang", [
         ("How far back (default: 7d)", "en"), ("往回看多久（預設：7d）", "zh")])
     def test_a_help_default_that_is_not_the_parser_default_is_refused(self, said, lang):

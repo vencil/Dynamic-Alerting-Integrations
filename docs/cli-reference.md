@@ -130,219 +130,209 @@ da-tools <command> --help
 
 #### blind-spot
 
-掃描 Prometheus 叢集的活躍 targets，與 tenant 配置交叉比對，找出盲區（叢集裡有某一種 exporter，但沒有任何租戶在 `_expected_exporters` 宣告那一種）。
-
-conf.d 上有 da-guard 驗證會點名的路徑時，本工具在讀寫任何東西之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）。
-
-**用途**：遷移完成後的定期健檢；確認新增 exporter 已被納管。
-
-**語法**
+比對 Prometheus 正在抓取的 exporter 與租戶的設定，找出叢集裡有、但沒有任何租戶宣告的 exporter 種類。適合在遷移完成後定期執行。
 
 ```bash
-da-tools blind-spot --config-dir <path> [options]
+da-tools blind-spot --config-dir <DIR> [options]
 ```
 
-**必需參數**
-
-| 參數 | 說明 |
-|------|------|
-| `--config-dir <PATH>` | 租戶配置目錄 |
+<!-- DATOOLS_ARGS_START -->
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--exclude-jobs <LIST>` | 排除的 job 清單（逗號分隔） | （無） |
-| `--json-output` | JSON 結構化輸出 | false |
-| `--prometheus <URL>` | Prometheus Query API URL。沒給這個旗標時，工具在要查 Prometheus 時才讀 `$PROMETHEUS_URL`（並檢查） | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--prometheus <URL>` | Prometheus 的位址 | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--config-dir <DIR>` | 要檢查的 conf.d 目錄 | 必填 |
+| `--json-output` | 輸出 JSON | — |
+| `--exclude-jobs <LIST>` | 不檢查的 job 名稱，以逗號分隔 | — |
 
-**輸出**
+<!-- DATOOLS_ARGS_END -->
 
-以下列四部分呈現（`--json-output` 的 `status` 依序是 `covered`／`blind_spot`／`unknown_declaration`／`unrecognized`）：
-- **Covered**：有租戶宣告這一種 exporter（宣告了、叢集裡沒有對應的 job 也算，例如 `nginx`、`jvm` 這兩種看不出 job 名稱的）
-- **Blind Spots**：有 exporter，但沒有租戶宣告這一種
-- **Unknown Declarations**：da-guard 送出的宣告不在這支工具認得的種類裡（工具與 da-guard 版本不同時才會出現——exporter 自己會拒收不認得的種類，[#4097](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4097)）；不算 covered
-- **Unrecognized**：無法從 job 名稱推斷種類的 job
+租戶用 `_expected_exporters` 宣告自己有哪些 exporter，寫法見[宣告有哪些 exporter](design/tenant-reserved-keys.md#宣告有哪些-exporter)。只設定閾值不算宣告。
 
-⚠️ 限制：叢集裡 exporter 的種類是從 job 名稱推斷的，只涵蓋資料庫類的種類。正在跑的 `nginx`、`jvm` exporter 一律歸在 **Unrecognized**，不會被報成 blind spot（沒有租戶宣告也一樣）；租戶**宣告**的 `nginx`／`jvm` 仍算 covered。刻意不加 `nginx` 這個 job 關鍵字：它會命中平台的 ingress-nginx job。
+結果分成四類：
 
-每一筆的種類在 `--json-output` 是 `kind` 欄位（原為 `db_type`）。
+| 類別 | 意義 | 怎麼處理 |
+|---|---|---|
+| Covered | 至少一個租戶宣告了這種 exporter | |
+| Blind Spots | 叢集裡有，但沒有租戶宣告 | 確認屬於哪個租戶，補上宣告 |
+| Unrecognized | 從 job 名稱看不出種類 | 人工確認；不需要監控的用 `--exclude-jobs` 排除 |
+| Unknown Declarations | 有租戶宣告了工具不認得的種類 | 工具與 `da-guard` 版本不同，換成同一版 |
 
-「有租戶宣告」指租戶的 `_expected_exporters`（一個列表）列了這一種，照 exporter 的讀法經 `da-guard served-values --config-facts` 讀出（[#4026](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4026)）：寫在租戶檔（含子目錄裡的）、根平台檔的 `tenants.<id>`、租戶綁定的 profile 都算，租戶檔整值換掉平台層的宣告；條目寫成 `種類@叢集`（逐叢集的宣告）時，宣告的種類是 `@` 前面那一段，宣告了幾個叢集都算同一種；exporter 讀不懂的值（不認得的種類、重複、不是列表、同一個種類既單獨寫又寫成 `種類@叢集`）等於沒宣告；子目錄 `_defaults.yaml` 裡的 `tenants:` 不算（exporter 也不讀）。這就是 exporter 送出 `tenant_expected_exporter{tenant,pack}`、讓 `TenantExporterAbsent` 逐租戶告警的那份宣告。⚠️ 租戶送了哪些閾值鍵（`mysql_`、`redis_`…）不算：內建層的鍵每個租戶都有列（[#3832](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3832)），以前照鍵名前綴判時，樹裡只要有一個租戶，那幾類 DB 就永遠不會是盲點。判決不讀任何時刻，執行時間、排程停用、`/metrics` 某時段收集不了都不影響結果。沒有 `tenants:` 的檔不是租戶，stderr 逐檔印 `WARN`。exporter 讀不到的檔或子目錄（例如權限不足、懸空 symlink、無法列出內容的子目錄）以結束碼 2 結束，`ERROR` 行指名該檔（或目錄）與原因（`stat_error`／`read_error`／`walk_error`／`special_file`）；例外是指向目錄的 symlink——exporter 本來就不跟進（k8s ConfigMap 的巢狀路徑會掛成這種 symlink），只跳過、不影響結束碼。da-guard 在 stderr 印的內容逐行轉印到 stderr，每行前面加前綴 `da-guard|`（前面兩個空格、後面一個空格）、經控制字元跳脫（檔名裡的換行會讓 da-guard 印成兩行，轉印時無法還原，但不會出現在行首）。需要 da-guard（映像內建；repo 裡直接跑時用 `$DA_GUARD_BINARY` 或 `$PATH`）。
-
-**範例**
+⚠️ 種類是從 job 名稱推斷的，只認得資料庫類。正在執行的 `nginx`、`jvm` exporter 一律列在 Unrecognized，不會被報成盲區。
 
 ```bash
-da-tools blind-spot --config-dir ./conf.d
+da-tools blind-spot --prometheus http://prometheus:9090 --config-dir ./conf.d
 da-tools blind-spot --config-dir ./conf.d --exclude-jobs node-exporter,kube-state-metrics
-da-tools blind-spot --config-dir ./conf.d --json-output
 ```
 
-**結束碼**
+`--json-output` 每一筆的 `kind` 是種類，`status` 是 `covered`、`blind_spot`、`unknown_declaration` 或 `unrecognized`。
 
 | 代碼 | 說明 |
-|------|------|
-| `0` | 成功（無論是否有盲區） |
-| `1` | 只有未捕捉例外（traceback）會回 1 |
-| `2` | 呼叫端錯誤：Prometheus 的 targets 讀不到（連不上、回錯或回應格式不對，stderr 一行 `ERROR: Prometheus query failed: …`；先前只印 WARN、把每個 DB 都報成盲區、rc 0，[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)）；`--config-dir` 底下有 exporter 解析失敗而整份跳過的檔（例如內容不是 UTF-8 或不是合法 YAML），或 exporter 讀不到的檔或子目錄（例如權限不足、懸空 symlink；指向目錄的 symlink 除外）——`ERROR` 行指名哪一檔（或目錄），da-guard 在 stderr 印的內容（含 exporter 的原因）逐行附在下面，每行加固定前綴（見下）；整棵樹被 exporter 拒收（例如同一租戶在兩個檔宣告）；找不到 da-guard／da-guard 執行失敗；或 `--config-dir` 不存在、不是目錄或是 symlink 迴圈（`--json-output` 時 stdout 為空（[#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558)）；先前印 WARN 後把每個 DB 都報成盲區、rc 0，[#3392](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3392)） |
+|---|---|
+| `0` | 完成，不論有沒有盲區 |
+| `2` | 參數錯誤、連不上 Prometheus，或 `--config-dir` 裡有[讀不了的檔或目錄](#confd-refusal) |
 
-結束碼 2 時，附在 `ERROR` 行下面的每一行都以前綴 `da-guard|` 開頭（前面兩個空格、後面一個空格）（與正常結束時轉印的 stderr 相同）；其中出現的 `exit 3` 是 da-guard 自己的結束碼，本工具以 2 結束。
-
-`walk_error` 不看目錄裡有沒有設定檔：`--config-dir` 底下任何一個執行身分列不出內容的子目錄（例如權限不足的 `docs/`，或 conf.d 剛好是 ext4 volume 根目錄、以非 root 執行時的 `lost+found`）都會讓本工具以 2 結束；以 `.` 開頭的目錄（例如 `.git`）不算，exporter 的載入本來就不進去。解法是把 `--config-dir` 指向不含該目錄的子路徑，或調整權限讓執行身分可以列出它。
+`--config-dir` 底下有無法列出內容的目錄（例如 `lost+found`）也會以 `2` 結束。請把 `--config-dir` 指到不含它的目錄；`.` 開頭的目錄不受影響。
 
 ---
 
 #### onboard
 
-反向分析既有的 Alertmanager 設定、Prometheus 規則檔與 scrape config，產出遷移用的 CSV、建議片段與 `onboard-hints.json`。三個輸入各自對應一個 phase，至少要給一個；不讀位置參數。
-
-`--rule-files` 的每個值各判定一次（[#3901](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3901)）：不存在、空字串、本身是懸空連結（不論 `--exclude`）、進不去、選不到的項目，或全部加起來沒有任何 YAML，結束碼 `2`、一行點名 `--rule-files` 與路徑。⚠️ **行為變更**：選到的檔在讀取時消失或讀不了，結束碼 `2`、點名該檔，整輪不寫任何檔、不印結果（以前照樣寫出輸出，其中 Phase 2 少了該檔）；`--rule-files` 的值本身是懸空連結、又被 `--exclude` 排除時，以前被略過（結束碼 0）。
-
-**用途**：引入現有監控配置；減少手動遷移工作量。
-
-**語法**
+分析現有的 Alertmanager 設定、告警規則與抓取設定，產出遷移到本平台的建議檔。不會修改輸入的檔案。
 
 ```bash
-da-tools onboard [--alertmanager-config <FILE>] [--rule-files <PATH>...] \
-  [--scrape-config <FILE>] [options]
+da-tools onboard [--alertmanager-config <FILE>] [--rule-files <PATH>...] [--scrape-config <FILE>] [options]
 ```
+
+三種輸入至少給一種：
+
+| 輸入 | 分析內容 |
+|---|---|
+| Alertmanager 設定 | 每個租戶的通知路由 |
+| 告警規則 | 哪些規則能自動轉換，以及建議的預設閾值 |
+| 抓取設定 | 哪些 job 還沒有對應到租戶，以及建議的 `relabel_configs` |
+
+<!-- DATOOLS_ARGS_START -->
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--alertmanager-config <FILE>` | Phase 1：Alertmanager 設定。可以是設定檔本身，或 ConfigMap YAML；⚠️ ConfigMap 的鍵名必須是 `alertmanager.yml`，其他鍵名（例如 prometheus-operator 慣用的 `alertmanager.yaml`）與 Secret 都會解析失敗、rc=2。檔案先以 Kubernetes 的讀法（`da-crdecode`）判斷是不是 ConfigMap，設定本身以 Alertmanager 自己的載入函式（`da-read alertmanager`）讀：值是 Alertmanager 的讀法（`match: {tenant: 010}` 是租戶 `010`），只取原文寫了的鍵，Alertmanager 拒收的設定（例如沒有 `route`）rc=2，訊息是 `da-read` 的固定句、不含載入器的理由（理由會引出設定裡的值；要看就對設定本身跑 `da-read alertmanager --show-loader-reason <檔>`（ConfigMap 要給的是 `data["alertmanager.yml"]` 底下那段文字，不是 ConfigMap 檔），[#3703](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3703)）（[ADR-203](adr/203-conf-d-is-parsed-once.md) §12，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)） | — |
-| `--da-crdecode-binary <PATH>` | Phase 1 與 Phase 3 用的 `da-crdecode` | `$DA_CRDECODE_BINARY`，否則 PATH（映像內建） |
-| `--da-read-binary <PATH>` | Phase 1 與 Phase 3 用的 `da-read` | `$DA_READ_BINARY`，否則 PATH（映像內建） |
-| `--rule-files <PATH>...` | Phase 2：Prometheus 規則檔或目錄，可給多個；目錄遞迴取其中的 `*.yaml`／`*.yml`。可重複給，值會累加。**只吃路徑、不展開 glob**，與 [`lint`](#lint)、`silencer-drift-check` 相同：`rules/b[1].yaml` 就是那個檔；要用萬用字元就交給 shell 展開（不加引號），加了引號的 `'rules/*.yaml'` 是一個不存在的路徑、結束碼 `2`；Kubernetes Job 的 `args` 不經過 shell，直接給目錄（[#3463](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3463)）。每個選到的檔（減去 `--exclude`）都要讀得成 rule file 或 manifest：純 rule file、ConfigMap 宣告為 rule file 的 data 值、PrometheusRule 的 `spec` 都會讀；不是的檔（`Chart.yaml`、`groups` 拼錯、缺 `kind`）點名並建議 `--exclude`，結束碼 `2`；目錄走訪、讀不了的項目、`--exclude` 排光、零物件的檔同 [`lint`](#lint)（[#3426](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3426)）。每個值當成一個路徑判定：不存在、symlink 迴圈或上層目錄進不去 ⇒ stderr 點名該路徑與原因（懸空 symlink 由上述 #3426 的讀法點名）；給的目錄裡什麼檔都沒選到 ⇒ `--rule-files <PATH>: selects nothing (…)`；值是空字串 `''` ⇒ `--rule-files '': an empty value names no file`；都是結束碼 `2`，同時給了其他 phase 也一樣，任何 phase 執行、任何檔寫出之前就停，上述 #3426 的拒絕也提前到這裡（[#3392](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3392)，先前印 WARN、建出空的輸出目錄、結束碼 1；同時給了其他 phase 時照樣寫出、結束碼 0；`''` 被當成沒給）。⚠️ v2.9.0 映像仍把值當成一個 glob、只收一個值，給目錄什麼檔都選不到（WARN、結束碼 1）；用那個映像時給加引號的 glob（`'rules/*.yaml'`）或單一檔 <!-- image-caveat: v2.9.0 --> | — |
-| `--exclude <GLOB>` | Phase 2：排除 `--rule-files` 選到的檔（可重複；不讀）。語意與 [`lint`](#lint) 的 `--exclude` 相同：不含 `/` 比對檔名，含 `/` 比對相對於給的目錄的路徑；⚠️ 直接給的檔（包括 shell 展開出來的）比對的是**給的整條路徑**，所以 `--rule-files rules/*.yaml rules/recipes/*.yaml`（由 shell 展開）要排除 `rules/recipes/` 底下的檔得寫 `--exclude '*/recipes/*'`（`recipes/*` 配不到 `rules/recipes/a.yaml`）；給目錄時（`--rule-files rules/`）才比對相對於它的路徑，`--exclude 'recipes/*'` 即可。`fnmatch.fnmatchcase` | — |
-| `--scrape-config <FILE>` | Phase 3：Prometheus 設定（`prometheus.yml`）。可以是設定檔本身，或 ConfigMap YAML（鍵名必須是 `prometheus.yml`）。讀法同 Phase 1：外層以 Kubernetes 的讀法（`da-crdecode`）判斷是不是 ConfigMap，設定本身以 Prometheus 自己的載入函式（`da-read prometheus`，已註冊全部服務探索）讀，只取原文寫了的鍵、值是 Prometheus 的讀法（例如 relabel 的 `action: Keep` 是 `keep`）；Prometheus 拒收的設定（不認得的鍵、重複的 `job_name`、壞掉的 regex）rc=2 並印出原因（[ADR-203](adr/203-conf-d-is-parsed-once.md) §12，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)） | — |
-| `--tenant-label <NAME>` | 租戶標籤名稱 | `tenant` |
-| `-o, --output-dir <DIR>` | 輸出**目錄**（給檔名會得到一個同名目錄）。`-` 不是目錄，會被拒絕（結束碼 `2`，[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)） | `onboard_output` |
-| `--dry-run` | 只分析、不寫檔，印出各 phase 摘要 | false |
-| `--json` | stdout 改印一份 JSON 報告（CI 用）；各 phase 的檔照寫，但不寫 `onboard-hints.json` | false |
+| `--alertmanager-config <FILE>` | Alertmanager 設定檔，或含有它的 ConfigMap | — |
+| `--rule-files <PATH>...` | 告警規則檔或目錄，可給多個，也可重複給 | — |
+| `--exclude <GLOB>` | 略過符合的規則檔，可重複給。樣式不含 / 時比對檔名；含 / 時比對相對於所給目錄的路徑，直接給的檔則比對所給的路徑 | — |
+| `--scrape-config <FILE>` | Prometheus 設定檔，或含有它的 ConfigMap | — |
+| `--da-crdecode-binary <PATH>` | da-crdecode 執行檔 | `$DA_CRDECODE_BINARY`，否則 PATH |
+| `--da-read-binary <PATH>` | da-read 執行檔 | `$DA_READ_BINARY`，否則 PATH |
+| `--tenant-label <NAME>` | 現有設定用哪個 label 分辨租戶 | `tenant` |
+| `-o, --output-dir <DIR>` | 輸出目錄 | `onboard_output` |
+| `--dry-run` | 只印出摘要，不寫檔 | — |
+| `--json` | 把報告以 JSON 印到標準輸出；其他檔照寫，但不寫 `onboard-hints.json` | — |
 
-**輸出**
+<!-- DATOOLS_ARGS_END -->
 
-進度與 `Found N tenant route(s)`／`SKIP` 等訊息印在 stderr；`--output-dir` 底下依給的輸入寫出：
+**輸入檔**
 
-| 路徑 | 來源 | 內容 |
-|------|------|------|
-| `phase1-routing/routing-summary.csv` | Phase 1 | 每個租戶 route 的 receiver 類型、`group_wait`／`group_interval`／`repeat_interval`、severity dedup 判定 |
-| `.onboard/conf.d/<tenant>.yaml` | Phase 1 | 可併入 `conf.d/<tenant>.yaml` 的路由片段 |
-| `phase2-rules/migration-plan.csv` | Phase 2 | 每條告警規則的 metric、閾值、運算子、建議聚合方式與可否自動轉換（`perfect`／`complex`／`unparseable`）；`platform_alerts` 欄列出平台 rule pack 裡讀同一個指標的告警與各自比對的門檻鍵（`告警(鍵 鍵); …`），沒有告警讀時寫 `none`，rule pack 讀不到時寫 `unknown`（原因在 stderr），`unparseable` 的規則沒有指標可查、留空。⚠️ 原本的 `dict_match` 欄已改名（[#4519](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4519)） |
-| `.onboard/conf.d/_defaults.yaml` | Phase 2 | 由規則閾值推得、可併入 `conf.d/_defaults.yaml` 的預設值建議。值寫成數字（exporter 把 `defaults:` 的每個值當數字讀，讀不了就拒收那個 key，#3250）；不是數字的閾值不放進 `defaults:`，以註解列出。⚠️ `complex` 規則的閾值也在裡面，合併前要和 `migration-plan.csv` 逐條對過；規則全部 `unparseable` 時不寫這個檔 |
-| `.onboard/scrape-analysis.yaml`、`.onboard/<job>-relabel-suggestion.yaml` | Phase 3 | 各 job 有無租戶對映，以及建議的 `relabel_configs`。`scrape-analysis.yaml` 頂層的 `cluster_identity` 是叢集身分的判定（見下） |
-| `onboard-hints.json` | Phase 1（加上 Phase 2 推得的 DB 類型） | 租戶清單、路由提示，以及 DB 類型——⚠️ Phase 2 推得的每一種 DB 類型都掛到**每一個**租戶上（所有租戶共用同一份聯集），`scaffold --from-onboard` 因此會替每個租戶開同一組 pack；Phase 1 沒找到任何租戶 route、或帶 `--dry-run`／`--json` 時不寫 |
+- Alertmanager 與 Prometheus 設定可以給原始檔，也可以給 ConfigMap。ConfigMap 裡的鍵名必須分別是 `alertmanager.yml` 與 `prometheus.yml`。
+- 兩種設定都用原廠的載入程式讀取。Alertmanager 或 Prometheus 不接受的設定，這裡也會拒絕。
+- `--rule-files` 給目錄時會往下找所有 `*.yaml`、`*.yml`，每個檔都必須是規則檔或 Kubernetes 資源。其他檔請用 `--exclude` 排除。
+- `--rule-files` 不展開萬用字元，請直接給目錄，或讓 shell 展開。
 
-**叢集身分**（[#4097](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4097)，[ADR-401](adr/401-multi-cluster-deployment.md)）：Phase 3 用同一份解析結果判定 `--scrape-config` 有沒有設 `global.external_labels.da_cluster`，結果有三種，各自印在 stderr、寫進 `scrape-analysis.yaml` 與 `--json` 報告的頂層 `cluster_identity`（`status`、`value`、`detail`），有寫 `onboard-hints.json` 時（條件見上表）也在它的 `cluster_identity`：`set`（有值，`value` 是叢集 ID）；`missing`（檔案有 `global` 區段但 `da_cluster` 沒有值，要補上）；`unknown`（檔案沒有 `global` 區段，例如只有 `scrape_configs` 的片段，從這個檔看不出來，請用 `da-tools byo-check prometheus --prometheus <url>` 檢查實際那台 Prometheus）。`missing` 與 `unknown` 都不改變結束碼，和「job 沒有租戶對映」一樣是報告裡的發現。檔案沒有任何 `scrape_configs` 時 Phase 3 不產出結果（結束碼照舊），判定仍在上述每一處，`scrape-analysis.yaml` 只有 `cluster_identity` 一個鍵。建議的 `relabel_configs` 不寫 `da_cluster`：它來自 external label，不是 relabel。
+**輸出檔**
 
-YAML 產物都在點開頭的目錄裡（[#4014](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4014)）：`.onboard/conf.d/` 是一棵草稿 conf.d（可用 `validate-config --config-dir <輸出目錄>/.onboard/conf.d` 整棵驗），`.onboard/` 放其他 YAML。conf.d 的讀取端都不讀點開頭的目錄，所以 `--output-dir` 指到服務中的 conf.d 時，草稿租戶不會被服務。`.onboard/conf.d/` 裡已經有這次不寫的租戶檔（例如上一次執行的租戶）、而這次有跑 Phase 1 時以 `2` 結束，什麼都不寫；只跑 Phase 2／3 的執行不寫租戶，留著先前的租戶照常寫入（分 phase 跑同一個輸出目錄）。這次要建的目錄（`.onboard/`、`.onboard/conf.d/`、這次有跑的 phase 的 CSV 目錄）已存在但不是目錄時同樣以 `2` 結束。
+都在 `--output-dir` 底下，只產生有給的輸入所對應的檔：
+
+| 路徑 | 內容 |
+|---|---|
+| `phase1-routing/routing-summary.csv` | 每個租戶路由的通知方式與時間設定 |
+| `phase2-rules/migration-plan.csv` | 每條規則的指標、閾值，以及能否自動轉換 |
+| `.onboard/conf.d/<tenant>.yaml` | 可併入租戶檔的路由設定 |
+| `.onboard/conf.d/_defaults.yaml` | 由規則推得的預設閾值 |
+| `.onboard/scrape-analysis.yaml` | 每個 job 是否對應到租戶，以及有沒有設定叢集名稱 |
+| `.onboard/<job>-relabel-suggestion.yaml` | 建議的 `relabel_configs` |
+| `onboard-hints.json` | 給 [`scaffold --from-onboard`](#scaffold) 使用的租戶清單 |
+
+`.onboard/conf.d/` 是草稿，平台不會讀取，請先檢查再併入正式的 `conf.d/`：
+
+```bash
+da-tools validate-config --config-dir onboard_output/.onboard/conf.d
+```
+
+合併前請確認：
+
+- `migration-plan.csv` 標為 `complex` 的規則，閾值也會寫進 `_defaults.yaml`，請逐條核對。標為 `unparseable` 的規則需要人工處理。
+- `platform_alerts` 欄列出平台已有、讀同一個指標的告警。先看有沒有現成的可用。
+- `onboard-hints.json` 會把找到的所有資料庫種類都掛到每個租戶上，請刪掉租戶沒有用到的。
+
+**叢集名稱**
+
+多叢集時，每台 Prometheus 都要設定 `global.external_labels.da_cluster`（見 [ADR-401](adr/401-multi-cluster-deployment.md)）。分析抓取設定時會回報狀態，不影響結束碼：
+
+| `cluster_identity.status` | 意義 |
+|---|---|
+| `set` | 已設定 |
+| `missing` | 檔案有 `global`，但沒有設定，請補上 |
+| `unknown` | 檔案沒有 `global`，看不出來。用 [`byo-check`](#byo-check) 檢查實際的 Prometheus |
 
 **範例**
 
 ```bash
 # 只分析 Alertmanager
-da-tools onboard --alertmanager-config ./alertmanager.yaml -o onboard_output
+da-tools onboard --alertmanager-config ./alertmanager.yml -o onboard_output
 
-# Alertmanager 加規則檔（給目錄：遞迴取其中的 *.yaml／*.yml）
-da-tools onboard --alertmanager-config ./alertmanager.yaml \
-  --rule-files ./rules/ -o onboard_output
+# 加上整個目錄的規則檔，先看結果不寫檔
+da-tools onboard --alertmanager-config ./alertmanager.yml --rule-files ./rules/ --dry-run
 ```
-<!-- image-caveat: v2.9.0 -->
-
-v2.9.0 映像上這個範例的目錄選不到檔，見上方選項表 `--rule-files` 一列。 <!-- image-caveat: v2.9.0 -->
-
-**結束碼**
 
 | 代碼 | 說明 |
-|------|------|
-| `0` | 至少一個 phase 產出結果（Phase 1 沒找到租戶 route 也算，只是不寫 `onboard-hints.json`） |
-| `1` | 沒有任何 phase 產出結果，例如 `--scrape-config` 裡沒有 `scrape_configs`。（`--rule-files` 什麼檔都沒選到是 `2`，見上方選項表。） |
-| `2` | 呼叫端錯誤：三個輸入一個都沒給、參數錯誤，或 `-o/--output-dir` 指到的輸出路徑寫不進去（#1641）；輸入檔讀不到或無法解析（內容不是 UTF-8 或不是合法 YAML；訊息指名哪一檔，#1654）；Alertmanager config 裡的租戶 label 值不是 DNS-1123 label（[ADR-202](adr/202-single-source-for-the-legal-tenant-id-character-set.md)；含 `--dry-run`／`--json`，什麼都不寫）；`.onboard/conf.d/<tenant>.yaml` 與 `.onboard/conf.d/_defaults.yaml` 在寫出任何其他檔之前一批交給 `da-guard write`（文字由 Go 產生、整棵樹判一次；已存在的檔整份取代），其中一個被拒（例如目標是 symlink）就一個檔都不寫，逐檔點名被拒的檔與原因（[ADR-203](adr/203-conf-d-is-parsed-once.md) §2，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）；值沒有寫入契約的型別（例如 `inf`）、或要寫進註解的租戶 id、metric key、閾值含註解寫不了的字元（控制字元、U+2028 等）時點名該欄位、什麼都不寫；寫到一半停下時點名已寫入與可能已寫入、不會還原的檔；要寫這兩種檔時找不到可用的 da-guard 也是 2；Alertmanager 設定或 Prometheus 設定讀不了（Alertmanager／Prometheus 拒收、ConfigMap 內嵌的 YAML 壞掉、找不到 `da-crdecode`／`da-read`）也是 2，stderr 印出原因。⚠️ v2.9.0 映像不檢查租戶 id <!-- image-caveat: v2.9.0 --> |
+|---|---|
+| `0` | 至少一種分析有結果 |
+| `1` | 沒有任何結果，例如抓取設定裡沒有 `scrape_configs` |
+| `2` | 沒給輸入或參數錯誤、輸入檔讀不了、租戶名稱不合法，或輸出目錄寫不進去 |
+
+輸出目錄的 `.onboard/conf.d/` 若留有這次沒找到的租戶檔，也會以 `2` 結束，避免新舊混在一起。請換一個輸出目錄，或先清掉舊檔。
+
+⚠️ v2.9.0 映像的 `--rule-files` 只收一個值，而且要給加引號的萬用字元（例如 `'rules/*.yaml'`），不能給目錄；它也不檢查租戶名稱。<!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### parser
 
-MetricsQL-as-Superset PromRule parser（v2.8.0）。Python 包裝 shell-out 到 `da-parser` Go binary，把 customer 的 `PrometheusRule` CRD YAML 解析為標準 `ParsedRule` JSON，per rule 標註 dialect（`prom` / `metricsql` / `ambiguous`）+ VM-only function 列表 + `prom_compatible: bool`（用 `prometheus/promql/parser` 跑 strict 相容性檢查）。
-
-**用法**
+讀取 `PrometheusRule` YAML，判斷每條規則能不能在原版 Prometheus 上執行，或用到了 VictoriaMetrics 專屬的函數。結果是 JSON。
 
 ```bash
-da-tools parser <subcommand> [flags]
+da-tools parser <subcommand> [options]
 ```
 
-**子命令**
-
-| 子命令 | 說明 |
+| 子命令 | 用途 |
 |---|---|
-| `import` | 解析 PrometheusRule YAML → JSON ParseResult；可選 `--validate-strict-prom`（預設開）+ `--fail-on-non-portable` / `--fail-on-ambiguous` 兩道 portability gate |
-| `allowlist` | 列印內嵌的 VM-only 函數白名單（text 或 json 格式）；獨立 audit / 客製 lint 用 |
+| `import` | 分析規則檔 |
+| `allowlist` | 列出 VictoriaMetrics 專屬的函數 |
 
-**Binary 解析順序**
+這個命令需要 `da-parser` 執行檔，依序找 `--da-parser-binary <path>`、環境變數 `$DA_PARSER_BINARY`、`$PATH`。da-tools 映像已內建。
 
-1. `--da-parser-binary <path>`（顯式覆寫）
-2. `$DA_PARSER_BINARY` 環境變數
-3. `$PATH` 上的 `da-parser`
+**`import`**
 
-找不到時印出安裝指引（從 `tools/v*` release 下載 / `sh scripts/ops/go_build.sh components/threshold-exporter/app ./cmd/da-parser /usr/local/bin/da-parser`）。
-
-**`import` 主要 flags**
-
-| Flag | 預設 | 說明 |
+| 參數 | 說明 | 預設值 |
 |---|---|---|
-| `--input <path>` | （必填）| PrometheusRule YAML 路徑；`-` = stdin |
-| `--output <path>` | `-`（stdout） | JSON ParseResult 輸出路徑 |
-| `--generated-by <stamp>` | `da-parser@<version>` | 寫入 `Provenance.GeneratedBy`（CI job id 等） |
-| `--validate-strict-prom` | true | 對每條 rule 跑 `prometheus/promql/parser`（v2.8.0 預設開，anti-vendor-lock-in） |
-| `--fail-on-non-portable` | false | 任一 rule `prom_compatible=false` → exit 1（自動 imply `--validate-strict-prom`） |
-| `--fail-on-ambiguous` | false | 任一 rule `dialect=ambiguous` → exit 1 |
+| `--input <path>` | 規則檔；`-` 表示標準輸入 | （必填） |
+| `--output <path>` | 結果寫到哪裡 | `-`（標準輸出） |
+| `--validate-strict-prom` | 用 Prometheus 自己的解析器再檢查一次 | 開 |
+| `--fail-on-non-portable` | 有規則不能在 Prometheus 上執行時，結束碼是 1 | 關 |
+| `--fail-on-ambiguous` | 有規則無法解析時，結束碼是 1 | 關 |
+| `--generated-by <text>` | 寫進結果的產生者名稱，例如 CI 的 job ID | `da-parser@<version>` |
 
-**`allowlist` 主要 flags**
+**`allowlist`**
 
-| Flag | 預設 | 說明 |
+| 參數 | 說明 | 預設值 |
 |---|---|---|
-| `--format` | `text` | `text`（一行一個 fn）或 `json`（含 `metricsql_version` 與排序後的 functions 陣列）|
+| `--format text\|json` | 輸出格式 | `text` |
 
-**Exit codes**
+每條規則最常看的欄位：
 
-| Code | 意義 |
+| 欄位 | 內容 |
 |---|---|
-| 0 | parse OK，沒有 portability gate failure |
-| 1 | `--fail-on-non-portable` 或 `--fail-on-ambiguous` gate 觸發 |
-| 2 | caller error（flag 錯、YAML malformed、路徑找不到、binary 找不到）|
-
-**範例**
+| `dialect` | `prom`（標準 PromQL）、`metricsql`（用到 VictoriaMetrics 專屬語法）或 `ambiguous`（無法解析） |
+| `prom_compatible` | Prometheus 的解析器是否接受 |
+| `vm_only_functions` | 用到的 VictoriaMetrics 專屬函數 |
+| `analyze_error`、`strict_prom_error` | 解析失敗的原因 |
+| `source_rule_id` | 規則在來源檔的位置 |
 
 ```bash
-# 1. 基本 import：把 customer 的 PromRule CRD → JSON ParseResult
-da-tools parser import --input prom-rules.yaml > parsed.json
-
-# 2. 「我只收純 PromQL」保守路徑：任一 rule 用了 VM-only 函數立即 fail
+# 要求所有規則都能在原版 Prometheus 上執行
 da-tools parser import --input prom-rules.yaml --fail-on-non-portable
 
-# 3. 從 stdin pipe 進來（CI workflow / kustomize render 串接友善）
-helm template ... | da-tools parser import --input -
-
-# 4. 列印當前 metricsql 版本對應的 VM-only 函數白名單
-da-tools parser allowlist --format json
+# 檢查 Helm 產生的規則
+helm template <CHART> | da-tools parser import --input -
 ```
 
-**輸出 ParsedRule schema 重點欄位**（v2.8.0）：
-
-| 欄位 | 型別 | 說明 |
-|---|---|---|
-| `dialect` | `prom` / `metricsql` / `ambiguous` | 從 metricsql AST + VM-only 函數比對推導 |
-| `prom_portable` | bool | dialect == prom 的 convenience flag（無 VM-only 函數）|
-| `prom_compatible` | bool | strict 模式：跑 `prometheus/promql/parser` 也通過。比 `prom_portable` 嚴格 |
-| `vm_only_functions` | []string | 該 rule 用到的 VM-only 函數，sorted |
-| `analyze_error` | string | metricsql parse 失敗訊息（dialect=ambiguous 時填）|
-| `strict_prom_error` | string | `prometheus/promql/parser` 失敗訊息（PromCompatible=false 時填）|
-| `source_rule_id` | string | `<source-file>#groups[i].rules[j]` — 指回這條 rule 在來源檔的位置 |
-| `provenance` | object | `generated_by` / `source_file` / `parsed_at` / `source_checksum`（rule batch 共用）|
-
-**Anti-vendor-lock-in 承諾**：customer 用 `--fail-on-non-portable` 跑完一個 corpus 全綠時，這批 rule 在 vanilla Prometheus 上**也**能 evaluate。前提是 `vm_only_functions.yaml` 的版本 pin 與 go.mod 中的 metricsql 版本一致——**freshness CI gate** (`vm_only_functions_freshness_test.go`) 確保 metricsql 升版時不會 silently 漏掉新函數。
+| 代碼 | 說明 |
+|---|---|
+| `0` | 分析完成，沒有觸發失敗條件 |
+| `1` | 觸發了 `--fail-on-non-portable` 或 `--fail-on-ambiguous` |
+| `2` | 參數錯誤、檔案讀不了或格式錯誤，或找不到 `da-parser` |
 
 ---
 
@@ -350,272 +340,239 @@ da-tools parser allowlist --format json
 
 #### migrate
 
-把一個租戶的傳統 Prometheus 規則原樣遷移成 migrated 規則：每個 selector 注入租戶隔離，加上 `tenant` label（告警另加 `da_migrated: "true"`）與 `owner`／`expiry` annotation，另附一條到期伴隨告警（[#4226](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4226)）。引擎說明見 [migration-engine.md](migration-engine.md)。
-
-⚠️ **Breaking**：不再轉換成 `custom_` threshold key、租戶 conf.d 檔、根目錄 `_defaults` 片段、平台 recording／alert rule、prefix mapping 與 triage CSV；`--interactive`、`--triage`、`--prefix`、`--no-prefix` 已移除，`--owner`、`--expiry` 改為必填。⚠️ v2.9.0 映像仍是舊的轉換引擎 <!-- image-caveat: v2.9.0 -->
-
-**用途**：讓既有告警先在租戶隔離下照原樣運作；shadow 比對（[#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)）之後，再由人決定提升成平台規則或 recipe。
-
-**語法**
+把一個租戶現有的 Prometheus 規則搬進平台。規則的條件不變，只加上租戶條件、label 與到期日；搬過來的告警先不通知，比對過再切換。
 
 ```bash
 da-tools migrate <input_file> --tenant <ID> --owner <OWNER> --expiry <YYYY-MM-DD> [options]
 ```
 
-**必需參數**
+<!-- DATOOLS_ARGS_START -->
+
+**參數**
 
 | 參數 | 說明 |
 |------|------|
-| `<input_file>` | 一個租戶的傳統 Prometheus rules YAML。只讀一次，Prometheus 的 rule loader 讀的是那份內容（[#4040](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4040)）：不存在、讀不了、不是 UTF-8 或 rule loader 拒收的檔，結束碼 `2`、一行點名路徑 |
-| `--tenant <ID>` | 租戶 id（[ADR-202](adr/202-single-source-for-the-legal-tenant-id-character-set.md)）：每個 selector 釘到它，label `tenant` 寫它 |
-| `--owner <OWNER>` | 負責人：寫進每條告警的 `owner` annotation；空字串或含 `{{`（annotation 是模板，會逐告警展開）結束碼 `2` |
-| `--expiry <YYYY-MM-DD>` | 到期日，須在今天（UTC）之後：寫進 `expiry` annotation；到期前 14 天起 `MigratedRulesExpiring` 會響 |
+| `<input_file>` | 這個租戶現有的 Prometheus 規則檔 |
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `-o, --output-dir <DIR>` | 草稿目錄。`-` 不是目錄，會被拒絕（結束碼 `2`，[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)）；已存在的目錄先過共用的 conf.d 拒絕（服務中的 conf.d 一個檔都不寫，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)） | `./migration_output/` |
-| `--dry-run` | 只印報告，不寫檔；判讀、拒絕與自我 lint 照常 | false |
-| `--policy <FILE>` | 自我 lint 用的 `custom-rule-policy.yaml`；讀不了或不是可用的政策，結束碼 `2` | 內建政策 |
+| `-o, --output-dir <DIR>` | 輸出目錄 | `migration_output` |
+| `--tenant <ID>` | 這些規則屬於哪個租戶 | 必填 |
+| `--owner <OWNER>` | 負責人，寫進每條告警。不可以含 {{ | 必填 |
+| `--expiry <YYYY-MM-DD>` | 到期日，必須晚於今天。到期前 14 天開始發出提醒告警 | 必填 |
+| `--dry-run` | 只印報告，不寫檔 | — |
+| `--policy <FILE>` | 檢查產出規則用的政策檔 | 內建政策 |
 
-**每條規則做什麼**
+<!-- DATOOLS_ARGS_END -->
 
-expr 語意、`for`、labels、annotations、alertname 原樣保留，只做三件事：
+改了什麼、什麼情況會被拒絕、報告怎麼看，見[遷移引擎](migration-engine.md)；完整步驟見[遷移指南](migration-guide.md#原樣搬規則)。
 
-1. **租戶隔離**：以 Prometheus 自己的語法樹（`da-read promql-pin`）在每個 selector 注入租戶 matcher，與 prom-label-proxy、Prometheus Operator `enforcedNamespaceLabel` 同一做法。依指標決定怎麼注入：
+產出的檔案都在 `-o` 底下：
 
-    | 指標 | 注入 |
-    |------|------|
-    | 序列帶 `tenant` 的指標（含平台不認得來源的客戶指標） | `tenant="<ID>"` |
-    | kube-state-metrics 有 namespace 的物件（例如 `kube_pod_*`）、cAdvisor 與 kubelet 的基礎設施指標（`container_*`、`kubelet_*`） | `namespace="<ID>", tenant=""` |
-    | 叢集層級的 kube-state-metrics 物件（例如 `kube_node_*`）、kube-state-metrics 自己的序列（`kube_state_metrics_*`）、Prometheus／Alertmanager 自己的序列、每個抓取目標都有的序列（例如 `up`、`go_*`）、`ALERTS` | 拒絕：平台層級的規則，不逐租戶遷移 |
+| 檔案 | 用途 |
+|---|---|
+| `.migration/migrated/<tenant>/rules.yml` | 規則檔，由抓取原始指標的那台 Prometheus 載入 |
+| `.migration/mapping/<tenant>.yaml` | 新舊規則的對照，交給 [`validate`](#validate) 比對 |
+| `migration-report-<tenant>.txt` | 報告 |
 
-    原式子已有的 `tenant`／`namespace` matcher 不是上表那個等值、或 selector 沒有以等值點名指標名，也拒絕。
-2. **標記**：labels 加 `tenant: <ID>`，告警再加 `da_migrated: "true"`（靜態值，切換前後不變；recording rule 只加 `tenant`）；annotations 加 `owner`、`expiry`（放 label 的話，續期改 expiry 會讓 `for:` 重新計時）。序列自己的 `component` 原樣保留。原規則已寫了不同值的 `tenant`／`da_migrated` label、把 `owner`／`expiry` 寫成 label，或 annotation 與旗標不同，拒絕。運算式明寫保留 `da_migrated` 的告警（`da_migrated` matcher、`by(da_migrated)`、`on(da_migrated)`／`group_left(da_migrated)`，或寫入它的 `label_replace`／`label_join`／`count_values`）也拒絕。⚠️ Breaking（[#4355](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4355)）：以前寫的是 `component: migrated`，會蓋掉序列的 `component`；寫了或保留 `component` 的規則以前拒絕，現在照遷移。升級：以新版 `migrate` 對**原本的 legacy 規則檔**重跑（不是對已產出的 migrated 規則檔：它含 `MigratedRulesExpiring`，會被拒），再重跑 `generate-routes`。
-3. **到期伴隨告警**：group `migrated-expiry` 裡的 `MigratedRulesExpiring`，`vector(time()) > <expiry 前 14 天的 Unix 秒數>`，不讀任何指標。它不帶 `da_migrated`，照租戶一般的告警路由，影子期也送得到（[#4355](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4355)）。來源檔已有同名的 alert 或 group，拒絕。
-
-被遷移的告警讀到的同檔 recording rule（遞移地）一起遷移，並改名為 `migrated:<租戶>:<原名>`（租戶的 `-` 寫成 `_`，例如 `migrated:db_a:job:redis_queue_length:max`），讀它的 migrated 規則一併改寫：migrated 規則檔與 legacy 規則載入同一台 Prometheus，同名的話 legacy 告警會讀到 migrated record 的序列。讀到檔裡沒定義的 record，拒絕；改名後的名字已是檔裡另一條 record 的，拒絕；migrated record 帶 `tenant`，所以向量對向量的運算（沒有 `on(…)` 排除 tenant）一邊讀它、另一邊不帶 tenant（例如 `job:x:sum / sum(y)`）時兩邊配不上，拒絕並點名那個運算（兩邊都是 migrated record、或 `on()` 不含 tenant 則照常遷移）；沒被讀到的 record 不遷移，只在報告列出。每條告警都遷移。平台 rule pack（threshold registry 宣告的那些）也讀同一個原始指標的告警，報告逐條列成事實對照：它比的門檻鍵，以及該鍵有沒有平台預設值（沒有的話租戶設定前不響）、或它不比門檻；從不據此不遷移。⚠️ Breaking（[#4481](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4481)）：先前只讀一個指標、而 `metric-dictionary.yaml` 有黃金標準規則的告警不遷移，`--no-dictionary` 已移除。原式子點名 `tenant`／`instance`／`pod`／`namespace`／`node` 卻沒有 `da_cluster` 的 `by(...)`／`on(...)`（或點名 `da_cluster` 的 `without(...)`／`ignoring(...)`），只在報告標出「在持有多個叢集資料的 Prometheus 上」會配對或合併不同叢集的序列，請人確認，不改寫。
-
-任何一條被拒，逐條列出原因、結束碼 `2`、一個檔都不寫。寫之前先對自己的輸出跑 `lint_custom_rules`（租戶隔離、owner／expiry 治理；`--policy` 可換政策），有 ERROR 同樣結束碼 `2`、不寫；WARN 列在報告。
-
-**輸出**（`-o` 底下）
-
-- `.migration/migrated/<tenant>/rules.yml` — migrated 規則檔，expr 是 Prometheus 印出的注入後運算式。⛔ 由客戶抓取原始指標的那台 Prometheus 載入：單一 Prometheus，或 federation 架構下的 edge（只帶 namespace 的 kube-state-metrics 序列不會被拉到中央，載入中央的話這些規則永遠不響）；`rule_files` 要讀得到 `*.yml`。它不掛進參考 stack 的 projected volume（與 [ADR-403](adr/403-operator-native-integration-path.md) 的 custom alerts 相同）
-- `.migration/mapping/<tenant>.yaml` — 遷移對照：每條規則的 `group`、`alert` 或 `record`，以及 `selectors`（注入前 `legacy` 與注入後 `pinned` 的 instant selector，可直接拿去數序列）；record 那一筆另有 `migrated_record`（改名後的名字），到期伴隨告警也列在裡面、帶 `added: true`；`validate-migration` 讀這份檔（[#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)）
-- `migration-report-<tenant>.txt` — 遷移報告（每個租戶一份）：已遷移的告警與 recording rule、平台 rule pack 讀同一指標的告警（事實對照）、未遷移的 record、需人工確認（多叢集）、lint WARN
-
-YAML 寫在點開頭的 `.migration/`：conf.d 的每個讀取端都整棵略過它（[#3997](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3997)），`-o` 落在一棵 conf.d 裡也不會被讀成設定檔。三個檔先確認都寫得進去才寫第一個。檔裡沒有告警時只印報告、不寫檔；`-o` 裡還留著該租戶先前那次的規則檔或對照時，另印一行 `[WARN]` 點名它們（它們不是這份來源的遷移結果，請移除），結束碼仍是 `0`。
-
-**切換**：Alertmanager 裡帶 `da_migrated="true"` 的告警送到只有名字的 shadow receiver，直到該租戶設定 `_routing_migrated: active`（見 [generate-routes](#generate-routes)，[#4277](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4277)）。
-
-**範例**
+- 只要有一條規則被拒絕，就一個檔都不寫。
+- 輸入檔裡沒有告警時，只印報告、不寫檔，結束碼是 `0`。
+- `-o` 指到使用中的 conf.d 也不會影響服務：平台不讀 `.` 開頭的目錄。
 
 ```bash
-da-tools migrate ./legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 --dry-run
-da-tools migrate ./legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 -o migration_output/
-da-tools migrate ./legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 --policy ./custom-rule-policy.yaml -o migration_output/
+da-tools migrate ./legacy-rules.yml --tenant shop --owner team-db --expiry 2027-03-31 --dry-run
+da-tools migrate ./legacy-rules.yml --tenant shop --owner team-db --expiry 2027-03-31 -o migration_output/
 ```
-
-`tests/fixtures/legacy-multidb.yml` 的實際輸出（節錄）：
-
-```text
-[✓] 已遷移 8 條告警、0 條 recording rule（平台規則對照見報告）
-```
-
-```yaml
-- alert: RedisQueueTooLong
-  expr: redis_queue_length{queue="order-processing",tenant="db-a"} > 500
-  for: 3m
-  labels:
-    severity: critical
-    tenant: db-a
-    da_migrated: 'true'
-  annotations:
-    summary: Redis queue {{ $labels.queue }} is too long
-    owner: team-db
-    expiry: '2099-12-31'
-```
-
-**結束碼**
 
 | 代碼 | 說明 |
-|------|------|
-| `0` | 成功（含 `--dry-run`，以及沒有要遷移的規則、不寫檔的情形） |
-| `2` | 呼叫端錯誤：參數錯誤（缺 `--tenant`／`--owner`／`--expiry`、租戶 id 不合法、`--owner` 是空字串或含 `{{`、`--expiry` 不是今天之後的 `YYYY-MM-DD`）；輸入檔或 `--policy` 讀不了；找不到可用的 da-read；任何一條規則被拒（逐條列出）；自我 lint 有 ERROR；`-o` 是已存在的目錄而它不過 conf.d 拒絕、或沒有可用的 da-guard 判它；任一輸出路徑寫不進去（#1641）。以上一律一個檔都不寫。未捕捉的例外也是 `2` |
+|---|---|
+| `0` | 完成 |
+| `2` | 參數或輸入檔有問題、有規則被拒絕、產出的規則沒通過檢查，或寫不進輸出目錄 |
+
+⚠️ v2.9.0 映像的 `migrate` 是舊的做法：把規則改寫成平台的閾值鍵，選項也不同。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### scaffold
 
-產生新 tenant 配置（互動式或非互動式）。
-
-**用途**：快速建立 tenant 配置；支援多種 DB 類型與預設值。
-
-**語法**
+產生新租戶的設定檔草稿。不帶參數執行會逐步詢問。
 
 ```bash
-da-tools scaffold [options]
+da-tools scaffold
+da-tools scaffold --tenant <ID> --db <LIST> [options]
+da-tools scaffold --from-onboard <FILE> [options]
 ```
+
+<!-- DATOOLS_ARGS_START -->
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--non-interactive` | 非互動式（需同時指定 --tenant 等） | false |
-| `--tenant <NAME>` | Tenant ID | （互動詢問） |
-| `--db <LIST>` | 逗號分隔 DB 類型清單 | （互動詢問） |
-| `--namespaces <LIST>` | 逗號分隔 K8s namespace 清單 | （互動詢問） |
-| `-o, --output-dir <DIR>` | 輸出目錄。`-` 不是目錄，會被拒絕（結束碼 `2`，[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)） | `scaffold_output` |
-| `--catalog` | 列出支援的 exporter 後結束 | false |
-| `--from-onboard <FILE>` | 讀 `onboard-hints.json`，依 onboard 結果為每個租戶產生配置 | （無） |
-| `--profile <NAME>` | 租戶 YAML 引用這個 profile（`_profile`），只寫明確覆寫的值。草稿 `.scaffold/conf.d/` 單獨成一棵樹判，沒定義的 profile 會被拒（[#3591](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3591)）：先把定義它的 `_profiles.yaml` 複製進 `<輸出目錄>/.scaffold/conf.d/` | （無） |
-| `--topology <TOPOLOGY>` | 租戶對應拓撲（ADR-402）：`1:1`、`N:1`（需 `--namespaces`，缺了只印 WARN）。一個實例多個租戶（`1:N`）不支援，給 `1:N` 以結束碼 2 拒收 | `1:1` |
-| `--silent-mode <MODE>` | 寫入 `_silent_mode`：告警照常觸發（TSDB 有紀錄）但不發通知；`warning`／`critical`／`all`，`disable` 等於不寫 | （不寫） |
-| `--severity-dedup <MODE>` | `disable` 時寫入 `_severity_dedup: disable`；`enable`（critical 觸發時抑制 warning 通知）是預設，不寫 | `enable` |
-| `--routing-receiver <ADDR>` | 告警路由 receiver 的位址（依 `--routing-receiver-type` 是 URL 或 email 清單）；給了才寫 `_routing` | （無） |
-| `--routing-receiver-type <TYPE>` | receiver 類型：`webhook`／`email`／`slack`／`teams`／`rocketchat`／`pagerduty` | `webhook` |
-| `--routing-smarthost <HOST:PORT>` | email receiver 的 SMTP smarthost（如 `smtp.example.com:587`） | （無；email receiver 用 `localhost:25`） |
-| `--routing-group-by <LIST>` | 逗號分隔的 `group_by` label | （無；寫 `_routing` 時用 `alertname,tenant`） |
-| `--routing-group-wait <DURATION>` | `group_wait`（範圍 5s–5m） | （無；寫 `_routing` 時用 `30s`） |
-| `--routing-group-interval <DURATION>` | `group_interval`（範圍 5s–5m） | （無；寫 `_routing` 時用 `5m`） |
-| `--routing-repeat-interval <DURATION>` | `repeat_interval`（範圍 1m–72h） | （無；寫 `_routing` 時用 `4h`） |
-| `--routing-profile <NAME>` | 寫入 `_routing_profile` 引用（ADR-104），如 `team-sre-apac` | （無） |
+| `--tenant <ID>` | 租戶 ID，不給就會詢問 | — |
+| `--db <LIST>` | 要監控的種類，以逗號分隔，例如 mariadb,redis。不給就會詢問 | — |
+| `-o, --output-dir <DIR>` | 輸出目錄 | `scaffold_output` |
+| `--catalog` | 列出支援的 exporter 後結束 | — |
+| `--non-interactive` | 不詢問，缺少 `--tenant` 或 `--db` 就結束 | — |
+| `--namespaces <LIST>` | 這個租戶使用的 namespace，以逗號分隔，用來產生建議的抓取設定 | — |
+| `--routing-profile <NAME>` | 引用這個路由設定範本 | — |
+| `--topology {1:1\|N:1}` | 一個租戶對應一個 namespace（1:1）還是多個（N:1，要搭配 `--namespaces`） | `1:1` |
+| `--silent-mode {warning\|critical\|all\|disable}` | 哪些嚴重度只記錄、不通知。disable 等於不設 | — |
+| `--severity-dedup {enable\|disable}` | critical 觸發時是否壓掉同一個 warning 的通知 | `enable` |
+| `--routing-receiver <ADDR>` | 通知要送到哪裡：網址，或以逗號分隔的 email | — |
+| `--routing-receiver-type {webhook\|email\|slack\|teams\|rocketchat\|pagerduty}` | 通知方式 | `webhook` |
+| `--routing-smarthost <HOST:PORT>` | 寄 email 用的 SMTP 伺服器，例如 smtp.example.com:587 | — |
+| `--routing-group-by <LIST>` | 依哪些 label 合併通知，以逗號分隔 | — |
+| `--routing-group-wait <DURATION>` | 第一次通知前等多久，5s 到 5m | — |
+| `--routing-group-interval <DURATION>` | 同一組有新告警時，隔多久再通知，5s 到 5m | — |
+| `--routing-repeat-interval <DURATION>` | 告警沒解除時，隔多久重複通知，1m 到 72h | — |
+| `--profile <NAME>` | 引用這個設定檔範本（profile），只寫出和它不同的值 | — |
+| `--from-onboard <FILE>` | 讀 onboard 產生的 `onboard-hints.json`，一次產生所有租戶 | — |
 
-`--profile` 起的租戶設定旗標（到 `--routing-profile` 為止）只在非互動模式（`--tenant` 加 `--db`）套用；互動模式與 `--from-onboard` 不讀它們。
+<!-- DATOOLS_ARGS_END -->
 
-**支援的 DB 類型**
+- `--db` 可用的名稱用 `da-tools scaffold --catalog` 查。`kubernetes` 會自動加入，不用寫。
+- `--profile`、`--topology`、`--silent-mode`、`--severity-dedup` 與 `--routing-*` 只在同時給了 `--tenant` 和 `--db` 時有作用。
 
-- `mariadb` / `mysql`
-- `postgresql`
-- `redis`
-- `mongodb`
-- `elasticsearch`
-- `kubernetes`
-- `jvm`
-- `nginx`
+產出的檔案都在 `-o` 底下：
 
-**輸出**
+| 檔案 | 用途 |
+|---|---|
+| `.scaffold/conf.d/<tenant>.yaml` | 租戶設定 |
+| `.scaffold/conf.d/_defaults.yaml` | 根目錄的預設設定範本 |
+| `relabel_configs-<tenant>.txt` | 建議的抓取設定，有給 `--namespaces` 時才有 |
+| `scaffold-report.txt` | 摘要 |
 
-- `.scaffold/conf.d/<tenant>.yaml` — Tenant 配置檔案
-- `.scaffold/conf.d/_defaults.yaml` — 根層範本（`dimensions`、`state_filters`；不寫閾值，規則包的閾值內建在讀取端，[#3924](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3924)）
-- `scaffold-report.txt` — 總結報告（`--from-onboard` 有多個 tenant 時，每個 tenant 的報告依序寫在同一份裡，[#3798](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3798)）
+草稿放在 `.` 開頭的目錄，平台不會讀。檢查與套用：
 
-`.scaffold/conf.d/` 是一棵草稿 conf.d：點開頭的目錄，conf.d 的讀取端都不讀，所以 `--output-dir` 就算指到服務中的 conf.d，草稿也不會被服務、不會蓋掉那裡的 `_defaults.yaml`（[#4014](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4014)）。要整棵驗，用 `validate-config --config-dir <輸出目錄>/.scaffold/conf.d`；審過後把租戶檔複製進 conf.d、`_defaults.yaml` 的內容合併進根層的 `_defaults.yaml`。`.scaffold/conf.d/` 裡已經有這次不寫的租戶檔（例如上一次另一個 `--tenant` 留下的租戶檔）時以 `2` 結束，什麼都不寫。
+1. 執行 `da-tools validate-config --config-dir <輸出目錄>/.scaffold/conf.d`。
+2. 把租戶檔複製進自己的 conf.d。
+3. 把 `_defaults.yaml` 的內容合併進根目錄的 `_defaults.yaml`。
 
-**範例**
+用 `--profile` 時，先把定義它的 `_profiles.yaml` 複製進 `<輸出目錄>/.scaffold/conf.d/`，否則會因為找不到這個 profile 而拒絕。
+
+草稿目錄裡留有其他租戶的檔案時也會拒絕。請移除它，或換一個 `-o`。
 
 ```bash
-da-tools scaffold                                     # 互動式
-da-tools scaffold --non-interactive --tenant db-c --db mariadb,redis
+da-tools scaffold --tenant shop --db mariadb,redis
+da-tools scaffold --tenant shop --db redis --topology N:1 --namespaces shop-web,shop-api
 ```
 
-**結束碼**
-
 | 代碼 | 說明 |
-|------|------|
-| `0` | 成功 |
-| `1` | 只有未捕捉的例外（stderr 有 traceback）。`--from-onboard` 的內容讀不了或頂層不是物件自 [#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445) 起是 `2`，不在這一格 | <!-- datools-cmd-ignore: 只有 traceback 回 1，沒有出口可追 -->
-| `2` | 呼叫端錯誤：參數錯誤、不支援的 `--db` 類型、`--non-interactive` 缺 `--tenant` 或 `--db`，或 `-o/--output-dir` 指到的輸出路徑寫不進去（#1641）；`--from-onboard` 不存在、打不開或內容讀不了（不是 UTF-8、不是合法 JSON、頂層不是物件；一行點名旗標與路徑，頂層不是物件先前是 traceback，[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)），或裡面沒有任何租戶；租戶 id 不是 DNS-1123 label（`--tenant`、互動輸入，或 `--from-onboard` 清單裡任一個；[ADR-202](adr/202-single-source-for-the-legal-tenant-id-character-set.md)），什麼都不寫；寫出 `_defaults.yaml`、`<tenant>.yaml` 之前，先以 `da-guard parse-tree` 在 `-o` 目錄裡要寫入的路徑讀回，內容不是產生的內容就一個檔都不寫（`--from-onboard` 先確認所有租戶的檔，一個不過就一個都不寫）（[ADR-203](adr/203-conf-d-is-parsed-once.md) §2，#2906）；找不到可用的 da-guard 也是 2。⚠️ v2.9.0 映像不檢查租戶 id <!-- image-caveat: v2.9.0 --> |
+|---|---|
+| `0` | 完成 |
+| `2` | 參數有問題、不支援的 `--db`、租戶 ID 不合法、產生的設定沒通過檢查，或寫不進輸出目錄。都不會寫檔 |
+
+⚠️ v2.9.0 映像不檢查租戶 ID，檔案也直接寫在 `-o` 底下，不是草稿目錄。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### grafana-import
 
-Grafana Dashboard 匯入工具（透過 ConfigMap sidecar 自動掛載）。
-
-**用途**：自動化 Grafana dashboard JSON → Kubernetes ConfigMap → sidecar 發現的完整流程。
-
-**語法**
+把 Grafana dashboard 的 JSON 檔放進叢集：建立 ConfigMap 並加上 `grafana_dashboard=1` label，由 Grafana 的 sidecar 自動載入。需要 `kubectl`。
 
 ```bash
-da-tools grafana-import [options]
+da-tools grafana-import (--dashboard <FILE> | --dashboard-dir <DIR> | --verify) [options]
 ```
+
+<!-- DATOOLS_ARGS_START -->
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--dashboard <FILE>` | Dashboard JSON 檔案路徑 | （無） |
-| `--dashboard-dir <DIR>` | 匯入目錄下所有 *.json 檔案 | （無） |
-| `--name <NAME>` | ConfigMap 名稱（省略則自動產生） | （自動） |
-| `--namespace <NS>` | Kubernetes namespace | `monitoring` |
-| `--verify` | 驗證已匯入的 Dashboard ConfigMaps | false |
-| `--dry-run` | 預覽 kubectl 命令，不實際執行 | false |
-| `--json` | JSON 結構化輸出 | false |
+| `--dashboard <FILE>` | 匯入一個 dashboard JSON 檔 | — |
+| `--dashboard-dir <DIR>` | 匯入這個目錄裡所有的 .json 檔，不含子目錄 | — |
+| `--name <NAME>` | ConfigMap 名稱，只用於 `--dashboard`。不給就從檔名產生 | — |
+| `--namespace <NS>` | Grafana 所在的 namespace | `monitoring` |
+| `--dry-run` | 只印出會執行的 kubectl 指令 | — |
+| `--verify` | 檢查叢集裡已有的 dashboard | — |
+| `--json` | 輸出 JSON | — |
 
-**模式**
+<!-- DATOOLS_ARGS_END -->
 
-| 模式 | 說明 |
-|------|------|
-| 單檔匯入 | `--dashboard <file>` 匯入單一 dashboard |
-| 批次匯入 | `--dashboard-dir <dir>` 匯入目錄下所有 JSON |
-| 驗證模式 | `--verify` 檢查已存在的 dashboard ConfigMaps |
-
-**範例**
+- 檔案會先全部讀過。任何一個不是合法的 JSON，就一個都不匯入。
+- 匯入到一半 `kubectl` 沒有回應時會停下，報告會列出已套用的與還沒處理的。
+- 報告寫 `its label is NOT confirmed` 時，ConfigMap 已建立但 label 可能沒加上，sidecar 不會載入。重跑一次即可。
 
 ```bash
-da-tools grafana-import --dashboard k8s/03-monitoring/dynamic-alerting-overview.json --namespace monitoring
-da-tools grafana-import --dashboard-dir k8s/03-monitoring/ --namespace monitoring
-da-tools grafana-import --verify --namespace monitoring
 da-tools grafana-import --dashboard overview.json --dry-run
+da-tools grafana-import --dashboard-dir ./dashboards --namespace monitoring
+da-tools grafana-import --verify --namespace monitoring
 ```
 
-**結束碼**
-
 | 代碼 | 說明 |
-|------|------|
-| `0` | 成功 |
-| `1` | `--verify` 發現問題（ConfigMap 內的 dashboard JSON 無效）。⚠️ 匯入模式的失敗全是 2 不是 1 |
-| `2` | 呼叫端錯誤：`--dashboard` 檔不存在、讀不了（不是 UTF-8、不是合法 JSON、頂層不是物件——匯入之前一行點名旗標與路徑，`--json` 時 stdout 為空；頂層是清單或純量先前報成 `Invalid JSON: 'int' object has no attribute 'get'`，[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)）、`--dashboard-dir` 不存在、列不出內容或裡面沒有 `*.json`（一行點名旗標與路徑；先前列不出內容與空目錄都只印 `No dashboard files found.`，[#3693](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3693)）；匯入時 `kubectl create／apply／label` 失敗；`--verify` 時 `kubectl get` 失敗或輸出解析不了；`kubectl` 不在 PATH、在 PATH 上但起不來（沒有執行權限、`Exec format error`、`#!` 直譯器不存在）或 120 秒內沒結束——一行點名是哪個 `kubectl` 指令與原因，不是 traceback（[#3539](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3539)）。⚠️ ConfigMap 已套用、之後的 `kubectl label` 起不來或逾時時，報表保留已套用的那一列，另一列寫明「its label is NOT confirmed」（少了 `grafana_dashboard=1`，sidecar 不會載入），結束碼 2；逾時或被 signal 中止的 `apply`／`label` 可能已送達叢集，訊息會寫明是哪一種；`--dashboard-dir` 匯入到一半、某個 dashboard 的 `kubectl create` 沒有結束碼（起不來、逾時、被 signal 中止）時，先前已套用的各列照印（`--json` 亦同），該 dashboard 一列失敗並註明其後幾個沒有嘗試，結束碼 2；三個模式旗標一個都沒給 |
+|---|---|
+| `0` | 完成 |
+| `1` | `--verify` 找到內容不是合法 JSON 的 dashboard |
+| `2` | 參數有問題、檔案讀不了，或 `kubectl` 執行失敗 |
 
 ---
 
 #### init
 
-在客戶 repo 中初始化 Dynamic Alerting 整合骨架。產生 CI/CD pipeline、conf.d/ 目錄、Kustomize overlays、pre-commit 配置。
-
-在 `conf.d/` 裡，init 只擁有**根目錄**的 `_defaults.yaml` 與 `<tenant>.yaml` 這兩種路徑。某個要求的租戶若**可能**已由你**其他檔案**宣告，init **跳過該租戶、不動那個檔**，並在 stderr 與摘要列出（例如「db-c 可能已由 conf.d/team.yaml 宣告，未產生 conf.d/db-c.yaml」），rc 仍為 0；根目錄已有其他拼法的 defaults 載體（如 `_defaults.yml`）時同樣不寫 `_defaults.yaml`。「可能宣告」依**內容**判斷、不看檔名：檔中 `tenants:` 的 key 算宣告。conf.d 上有 init 讀不了的路徑（讀法見下段；例如解不開的檔、懸空 symlink、名稱像設定檔的目錄）時，init 在寫入任何檔之前拒絕執行，逐條點名、rc 2（見[共用的拒絕](#confd-refusal)，`--dry-run` 亦同）；以前這種檔被當成「可能宣告每一個要求的租戶」。⚠️ **init 不檢查 exporter 能否讀取那個檔**——被跳過的租戶是否真的有宣告，請用 [`da-tools guard defaults-impact --config-dir <conf.d>`](#guard) 確認（它以 exporter 的讀法掃描整棵樹，重複宣告會直接報錯；該檔應出現在報告的 Scanned files 裡）。沒有提到要求租戶、讀得了的客戶檔，init 不做任何評論（init 不是 validator）。以下情形 init **拒絕執行、rc 1、不寫入任何檔案**（含 `.da-init.yaml`），`--dry-run` 亦同：init 自己的 `conf.d/<t>.yaml` 已存在、而另一個讀得透的檔以 `tenants:` 的 key 宣告了 t（例如 `db-c.yaml` 與 `db-c.yml`；exporter 對同一租戶的兩份宣告會拒收整棵樹，該留哪一份要由你決定）；`_defaults.yaml` 與其他拼法的預設載體並存；init 要覆寫的 `conf.d/<t>.yaml` 可能也宣告了這次要求的另一個租戶（覆寫後那個租戶將無處宣告）；init 要覆寫的 `conf.d/<t>.yaml` 還宣告了這次**沒要求**的租戶（例如 `db-a.yaml` 宣告 db-a 與 db-z、只跑 `--tenants db-a`：重寫會讓 db-z 的宣告消失；請把 db-z 移到自己的檔如 `conf.d/db-z.yaml`，或把 db-z 也加進 `--tenants`）——`--force` 也一樣拒絕；init 要寫的路徑在輸出目錄以下的**任何一層**已有只差大小寫的既有項目（例如 `Conf.D/` 之於 `conf.d/`，在不分大小寫的檔案系統上是同一個路徑）。
-
-**讀法與寫入前確認（ADR-203 §2，#2906）**：另一個檔「宣告了哪些租戶」取自 `da-guard parse-tree`（yaml.v3 的讀法，與 exporter 的讀法相同，不再以文字搜尋近似）；parse-tree 讀不了的檔（語法錯、重複鍵、不在允許清單的 tag、非 UTF-8 等）視為可能宣告每一個要求的租戶。寫入任何檔之前，產生的 `conf.d/_defaults.yaml` 與 `conf.d/<tenant>.yaml` 都以 parse-tree 在要寫入的路徑讀回，內容必須正是產生的內容，否則結束碼 `1`、一個檔都不寫。`conf.d/` 已存在時、或要寫 conf.d 檔時都需要 da-guard（`$DA_GUARD_BINARY` → `$PATH`；da-tools 映像已內建），找不到結束碼 `2`。
-
-`--deploy helm` 時，租戶設定只寫在 `conf.d/`：產生的 apply 以 `da-tools guard confd-split` 把 conf.d 切成 [ADR-207](adr/207-configuration-split-into-immutable-configmaps.md) 的不可變 ConfigMap 切片、server-side 套用，再以 `-f environments/prod/values.yaml -f <切片清單>` 執行 `helm upgrade`；`environments/prod/values.yaml` 產生時是空的 mapping，只放其他 chart 設定（BREAKING：以前它帶 `thresholdConfig.tenants`，而 conf.d 只驗證不部署）。`helm upgrade` 之前先以 `helm template` 確認釘住的 chart 認得 `thresholdConfig.configMaps`，不認得就失敗；`DA_TOOLS_IMAGE` 的 da-guard 沒有 `confd-split` 時，切片那一步失敗並點名映像。PR 階段的驗證也以 `confd-split` 試切一次、不套用。GitLab 拆成 `split-config`、`check-chart` → `apply-shards`（手動）→ `apply` 四個 job（見 [GitOps 部署](integration/gitops-deployment.md#3-部署)，[#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)）。
-
-`--deploy kustomize`（預設）時，init 把寫好的 `conf.d/` 以 `da-tools guard confd-split` 切成 ADR-207 的不可變 ConfigMap 切片，寫進 `kustomize/base/rendered/`（`configmaps.yaml`、自訂告警規則 `custom-alert-rules.yaml` 與切片清單 `values.yaml`），要你連同 conf.d 一起提交。切片的 namespace 與名稱前綴寫在 init 產生的 `da-render.yaml`（與 `conf.d/` 同層；`--namespace` 寫進它的 `namespace`；輸出目錄不是設定，而是 da-guard 定義的固定慣例 `kustomize/base/rendered/`），hook、兩邊的 CI 與 apply 都以 `--render-config` 從它讀，kustomization 不再寫 `namespace:`，GitHub workflow 與 GitLab pipeline 也不再寫 `MONITORING_NS`，namespace 改經 `DA_RENDER_NAMESPACE` 傳遞，留著的 `MONITORING_NS` 與檔案不同時 apply 前即失敗；apply 以 `-n` 帶該 namespace，並先對全部物件做 server-side dry-run，物件的 namespace 與 `-n` 不同即失敗、什麼都不套用（BREAKING，[#4570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4570)）；base 的 resource 是 `rendered/configmaps.yaml` 與 `rendered/custom-alert-rules.yaml`（後者是 ConfigMap `prometheus-rules-custom-alerts`，要由你的 Prometheus 掛載；[#5097](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5097)），不再有 `configMapGenerator`、symlink 或 `--load-restrictor`。子目錄裡的檔（例如 `conf.d/prod/db-c.yaml`）以路徑編碼的 key（`prod..db-c.yaml`）進切片，旁邊帶 `.da-confd-encoding` 標記；`.` 開頭的目錄不讀、不出貨。之後每次改 conf.d 都要重切（指令印在摘要與 `kustomize/base/README.md`；產生的 pre-commit hook `da-render-shards` 自動做），產生的 pipeline 在 validate job（GitLab 是 `validate-config` job）以 `--render-config da-render.yaml` 重切一份副本，並與提交的 `rendered/` 逐檔比對，不同就失敗並印出差異與該跑的指令。apply 先以 `--print` 從 `da-render.yaml` 讀出 namespace 與輸出目錄（GitLab 由 `render-config` job 以 dotenv report 傳給 `check-chart`、`apply-shards` 與 `apply`），以 `helm template` 確認釘住的 chart 認得 `thresholdConfig.configMaps`，再 server-side 套用 `kustomize/overlays/prod`、以 `-f environments/prod/values.yaml -f kustomize/base/rendered/values.yaml` 執行 `helm upgrade`；所以 kustomize 模式也寫 `environments/prod/values.yaml`（BREAKING：以前 chart 另以 `existingConfigMap` 掛這棵樹的 `threshold-config`）。GitLab 拆成 `render-config`、`check-chart` → `apply-shards`（手動）→ `apply`。既有 conf.d 切不成切片（路徑做不成 ConfigMap key、單一檔案超過 512 KiB）時，init 在寫入任何檔之前拒絕：結束碼 `1`、逐條列出 da-guard 的原因，`--dry-run` 也一樣（見 [GitOps 部署](integration/gitops-deployment.md)，[#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)）。
+在你的 Git repo 產生接入平台需要的檔案：conf.d、CI pipeline、部署設定與 commit 前檢查。不帶參數執行會逐步詢問。
 
 ```bash
-da-tools init [--ci <github|gitlab|both>] [--tenants <list>] [--rule-packs <list>] [--deploy <kustomize|helm>] [--custom-alert-rules <configmap|none>] [-o <dir>] [--non-interactive] [--dry-run] [--force]
+da-tools init [options]
 ```
 
-**參數**
+<!-- DATOOLS_ARGS_START -->
 
-| 參數 | 說明 | 預設 |
-|------|------|------|
-| `--ci` | CI/CD 平台 | `both` |
-| `--tenants` | 逗號分隔的租戶名稱。給了 `--ci` / `--rule-packs` / `--deploy` 卻沒給 `--tenants` 時：沒帶 `--non-interactive` 且 stdin 是終端機，就**只補問租戶名稱**（無預設值，其餘旗標照給的用；回答與 `--tenants` 同樣切分，`a,,b` 兩邊都拒絕）；帶了 `--non-interactive`，或不是終端機（CI、腳本），則 **rc 2、不寫入任何檔案**，`--dry-run` 亦同。`--tenants` 給了但沒有任何名稱（`''`、`' , '`）視同未給。init 不會再自行補上範例租戶 | 無；完全不帶旗標的互動模式提示預設為 `db-a,db-b` |
-| `--rule-packs` | 逗號分隔的 Rule Pack | `mariadb,kubernetes`（互動模式） |
-| `--deploy` | 部署方式 | `kustomize` |
-| `--custom-alert-rules <configmap\|none>` | 管線要不要產出 `_custom_alerts` 的 Prometheus 規則（ConfigMap `prometheus-rules-custom-alerts`）。`none` 給用 Prometheus Operator、或規則超過一個 ConfigMap 上限的環境；見 [GitOps 部署](integration/gitops-deployment.md#讓自訂告警生效) | `configmap` |
-| `--non-interactive` | 跳過互動提示（需搭配 `--tenants`） | — |
-| `--dry-run` | 顯示會產生的檔案但不寫入，並標出每個既有檔是否為 init 產生、產生後是否被改過（依 `.da-init.yaml` 的檔案清冊）。不需 `--force`，已初始化的目錄也可直接跑 | — |
-| `--force` | 在已初始化的目錄重跑：**重寫所有產生的檔案**，含 `conf.d/_defaults.yaml` 與每一份 `conf.d/<tenant>.yaml`（手動調整會遺失）。⚠️ **例外：不會重寫已存在的根目錄 `.gitlab-ci.yml`** —— 那可能是客戶自己的 pipeline，因此任何情況下都不覆寫（也就沒有工具內的重生路徑）；⚠️ 自有檔若還宣告了這次沒要求的租戶，`--force` 同樣拒絕（見上方）；⚠️ **也不會改寫 conf.d 裡 init 以外的載體**：可能已由你其他檔案宣告的租戶／其他拼法的 defaults 照樣跳過並列出，並存時照樣拒絕（見上方說明）；init 上次產生後被改過的檔會在摘要逐一點名。init 先前產生、這次設定不再產生的檔（拿掉的租戶、CI 或部署方式），未改過就刪除，改過則保留並點名；`--dry-run` 會先列出。⚠️ **沒有 `.da-init.yaml` 時**，init 不擁有任何檔：要寫的路徑上已經有檔（例如手寫的 `conf.d/_defaults.yaml`）就拒絕、rc 1、不寫入任何檔案，要覆寫須加 `--force`；刪掉 `.da-init.yaml` 繞不過這道檢查 | — |
-| `-o, --output-dir <DIR>` | 輸出根目錄。`-` 不是目錄，會被拒絕（結束碼 `2`，[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)） | `.`（目前目錄） |
-| `--namespace <NS>` | Kubernetes 監控 namespace | `monitoring` |
-| `--da-tools-image <IMAGE>` | 產生的 CI pipeline 與 pre-commit 設定使用的 da-tools 映像；給空字串結束碼 2 | 執行這次 init 的 da-tools 版本的映像 |
-| `--config-source <SOURCE>` | 配置來源：只支援 `configmap`；`git`（GitOps Native Mode）暫不支援，給了結束碼 2（[#1349](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1349)） | `configmap` |
+**選項**
 
-**範例**
+| 選項 | 說明 | 預設值 |
+|------|------|--------|
+| `--ci {github\|gitlab\|both}` | CI 平台 | `both` |
+| `--tenants <LIST>` | 租戶 ID，以逗號分隔。給了其他選項卻沒給它時，在終端機上會詢問，否則以錯誤結束 | — |
+| `--rule-packs <LIST>` | 要用的規則包，以逗號分隔 | `mariadb,kubernetes` |
+| `--deploy {kustomize\|helm}` | 部署方式 | `kustomize` |
+| `--custom-alert-rules {configmap\|none}` | 是否產生自訂告警的規則 ConfigMap。用 Prometheus Operator，或規則放不進一個 ConfigMap 時選 none | `configmap` |
+| `-o, --output-dir <DIR>` | 輸出目錄 | `.` |
+| `--non-interactive` | 不詢問，缺少 `--tenants` 就結束 | — |
+| `--force` | 覆蓋已有的檔案，包括手動改過的租戶設定，沒有備份 | — |
+| `--dry-run` | 只列出會產生、覆蓋與刪除哪些檔案，不寫檔 | — |
+| `--namespace <NS>` | 監控元件所在的 namespace | `monitoring` |
+| `--da-tools-image <IMAGE>` | 產生的 CI 使用的 da-tools 映像，與執行 init 的版本相同 | `ghcr.io/vencil/da-tools:v0.0.0-dev` |
+| `--config-source {configmap\|git}` | 設定來源，目前只支援 configmap | `configmap` |
+
+<!-- DATOOLS_ARGS_END -->
+
+產生哪些檔案、怎麼選部署方式、怎麼部署，見[用 Git 管理設定並自動部署](integration/gitops-deployment.md)。
+
+**目錄裡已經有檔案時**
+
+| 情況 | 結果 |
+|---|---|
+| 已經用 init 產生過（有 `.da-init.yaml`） | 拒絕，除非加 `--force` |
+| 不是 init 產生的檔案，但路徑相同 | 拒絕，除非加 `--force` |
+| 租戶可能已由 conf.d 的其他檔案宣告 | 不產生那個租戶的檔案並列出，其餘照做 |
+| 根目錄的預設設定用了其他檔名，例如 `_defaults.yml` | 不產生 `_defaults.yaml` 並列出，其餘照做 |
+| 同一個租戶會有兩份宣告，或兩種檔名的預設設定同時存在 | 拒絕，加 `--force` 也一樣。先合併成一份 |
+| 要覆寫的租戶檔還宣告了不在 `--tenants` 裡的租戶 | 拒絕，加 `--force` 也一樣。把那個租戶移到自己的檔案，或加進 `--tenants` |
+| 路徑只有大小寫不同，例如 `Conf.D/` | 拒絕，加 `--force` 也一樣。先改名 |
+| conf.d 切不成 ConfigMap（只有 `--deploy kustomize`） | 拒絕，並列出原因 |
+
+拒絕時不會寫任何檔案。
+
+⛔ `--force` 會覆蓋所有產生過的檔案，包括每個租戶的設定，**沒有備份**。這次不再產生的舊檔案，沒改過的會刪除，改過的會保留。先用 `--dry-run` 看會動到哪些檔案。唯一不會覆蓋的是根目錄的 `.gitlab-ci.yml`。
 
 ```bash
-# 互動模式
-da-tools init
-
-# 非互動模式
-da-tools init --ci github --tenants prod-db,staging-db --rule-packs mariadb,redis,kubernetes --non-interactive
-
-# Dry-run
-da-tools init --ci both --tenants db-a --dry-run
+da-tools init --ci github --tenants shop,payments --rule-packs mariadb,redis,kubernetes --non-interactive
+da-tools init --ci both --tenants shop --dry-run
 ```
+
+| 代碼 | 說明 |
+|---|---|
+| `0` | 完成，包括跳過部分檔案的情況 |
+| `1` | 依上表拒絕，沒有寫任何檔案 |
+| `2` | 參數有問題、給了選項卻沒給 `--tenants`，或 conf.d 裡有[讀不了的檔或目錄](#confd-refusal) |
+
+⚠️ v2.9.0 映像的 `init` 產生的是舊的部署方式，也沒有 `--custom-alert-rules`，見[部署頁開頭的說明](integration/gitops-deployment.md)。 <!-- image-caveat: v2.9.0 -->
+
+---
 
 ### Validate — commit／PR 前驗 schema、路由、基數、政策
 
@@ -1329,7 +1286,7 @@ JSON 報告的 `undetermined` 列出造成結束碼 4 的檔案與鍵；`reason`
 | Finding kind | 嚴重度 | 意義與修法 |
 |---|---|---|
 | `root_defaults_unwrapped` | error | 根目錄的檔沒有 `defaults:`，寫在頂層的閾值不會生效。請移到 `defaults:` 底下 |
-| `defaults_toplevel_ignored` | error | 已有 `defaults:`，但閾值之類的鍵寫在它外面，不會生效。請移到 `defaults:` 底下（`_routing_defaults`、`max_metrics_per_tenant` 這類本來就寫在頂層的不受影響） |
+| `defaults_toplevel_ignored` | error | 已有 `defaults:`，但閾值之類的鍵寫在它外面，不會生效。閾值請移到 `defaults:` 底下，其他的鍵照訊息裡的修法處理（`_routing_defaults`、`max_metrics_per_tenant` 這類本來就寫在頂層的不受影響） |
 | `root_default_refused` | error | 根目錄 `defaults:` 的值不是數字，這一行等於沒寫：有平台內建值的閾值改用內建值，沒有的就不會送出 |
 | `root_defaults_reserved_key` | error | 根目錄 `defaults:` 只能放閾值，`_` 開頭的鍵不會生效。請寫到租戶自己的檔 |
 | `root_defaults_critical_key` | warn | 根目錄寫了 `<key>_critical`，但 `<key>` 本身沒有值，所以不會送出 |
@@ -1452,7 +1409,7 @@ JSON 報告的 `undetermined` 列出造成結束碼 4 的檔案與鍵；`reason`
 
 **確認 Pod 已載入這份設定**
 
-`defaults-impact` 的 JSON 報告、`served-values` 與 `effective` 都有 `config_hash`，代表這次讀到的整棵樹。它與 exporter 指標 `da_config_info` 的 `config_hash` 相同時，表示 Pod 載入的就是這份設定。檔名、位置與內容任一不同，值就不同。
+`defaults-impact` 的 JSON 報告、`served-values` 與 `effective` 都有 `config_hash`，代表這次讀到的整棵樹。它與 exporter 指標 `da_config_info` 的 `config_hash` 相同時，表示 Pod 載入的就是這份設定。檔名、位置與內容任一不同，值就不同。加了 `--overlay` 時它是 `null`，不能拿來比對。
 
 如果 `conf.d/` 的檔案用 CRLF 換行，經 `confd-split` 部署後值會不同，因為切片時會轉成 LF。
 
@@ -1495,341 +1452,234 @@ da-tools guard effective --config-dir conf.d/ --tenant <TENANT> --overlay <TENAN
 
 #### validate
 
-Shadow Monitoring 驗證工具：比對 legacy 規則與 migrated 規則（`migrate-rule` 原樣遷移、注入租戶的規則）各自響的告警集合，偵測收斂。
-
-**用途**：影子期持續確認 migrated 規則的行為與 legacy 規則一致；判定何時可安全切換（`cutover` 讀它寫的 readiness）。
-
-**語法**
+比對一個租戶搬移前後的告警：舊規則與 [`migrate`](#migrate) 產出的規則，是否在同樣的時候響。用來判斷能不能切換。
 
 ```bash
-da-tools validate --mapping <file> [options]
+da-tools validate --mapping <FILE> [options]
 ```
 
-**必需參數**
-
-`--mapping <file>`：`migrate-rule` 寫的遷移對照 `.migration/mapping/<租戶>.yaml`。內容長這樣：
-
-```yaml
-tenant: tenant-x
-rules_file: .migration/migrated/tenant-x/rules.yml
-rules:
-- group: mysql
-  alert: MySQLTooManyConnections
-  selectors:
-  - legacy: mysql_global_status_threads_connected
-    pinned: mysql_global_status_threads_connected{tenant="tenant-x"}
-- group: migrated-expiry
-  alert: MigratedRulesExpiring
-  added: true
-  selectors: []
-```
-
-⛔ 數值比對（`--old`／`--new`、`prefix-mapping.yaml`、`--tolerance`）已移除（[#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)）。給 prefix-mapping 時結束碼 `2`，stderr 一行說明要用新版 `migrate-rule` 重產對照。對照裡不是 `migrate-rule` 寫的形狀的地方（欄位型別、`tenant` 不是合法租戶 id、同一條 alert 既要比又標了 `added`、`added` 標在 `MigratedRulesExpiring` 以外的告警上；兩個 group 定義的同名告警只比一次）全部點名後結束碼 `2`，不比對任何一組；沒有任何有 legacy 對應的告警也是 `2`。
-
-**每一輪做什麼**
-
-1. **規則檢查**：legacy 端要載入不帶 `da_migrated` 的同名告警規則，migrated 端要載入該租戶的 migrated 規則（`/api/v1/rules`）。任一邊沒載入，或所在規則組的評估間隔大於 `--interval`（窗口裡可能沒有任何一次評估），結束碼 `2`；有載入但評估失敗（`lastError` 非空，不寫 ALERTS）→ 不可驗。
-2. **count 預檢**：對照裡每組 selector，`legacy` 在 legacy 端、`pinned` 在 migrated 端各數一次序列。legacy 有、pinned 是 0 → 注入後選不到資料（租戶歸屬的假設錯了，或 `job=`／`instance=` 與平台的抓取設定不一致），結束碼 `2` 並點名；兩邊都是 0 → 不可驗。
-3. **告警集合比對**：兩邊各查 `max_over_time(ALERTS{…}[<interval>])`，即這一輪窗口內響過的序列，firing 與 pending 分開比。比對鍵是（租戶, `da_cluster`, alertname, 狀態）加上序列其餘的 label，去掉 `tenant`、`da_migrated`、`alertstate`。租戶歸屬：migrated 側取規則寫的靜態 `tenant`；legacy 側取告警的 `tenant`，沒有就取 `namespace`，兩者都沒有 → 不可驗。legacy 側其他租戶的告警是注入本來就會收窄的部分，列為 `other_tenant`，不算 mismatch。`added: true` 的告警不比。
-
-不可驗一律不放行（結束碼 `1`，readiness 不 ready）；要切換只能用 `cutover --force`。用窗口而不是瞬時值，是因為兩台 Prometheus 的評估相位不同時瞬時值會誤報；代價是短於一輪的時差看不到。已知限制：legacy 端以 alertname 查，另一條同名但沒有遷移的 legacy 規則會一直是 mismatch。
+<!-- DATOOLS_ARGS_START -->
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--mapping <FILE>` | 遷移對照（見上方） | （必需） |
-| `--prometheus <URL>` | migrated 規則所在的 Prometheus Query API URL。沒給這個旗標時，工具在要查 Prometheus 時才讀 `$PROMETHEUS_URL`（並檢查） | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
-| `--legacy-prometheus <URL>` | legacy 規則所在的 Prometheus（legacy 規則還在客戶原本的 Prometheus 上時） | 與 `--prometheus` 相同 |
-| `--watch` | 持續監控模式（每 N 秒比對一次） | false |
-| `--interval <SEC>` | 每輪的間隔，也是告警取樣窗口（秒，> 0，可帶小數；`0`、負數、`nan`、`inf` 回 `2`） | `60` |
-| `--rounds <N>` | 監控輪數（≥ 1） | `10` |
-| `--auto-detect-convergence` | 連續 `--stability-window` 輪乾淨就寫 readiness JSON 並停止 | false |
-| `-o, --output-dir <DIR>` | 輸出目錄；`validation-report.csv`（與 watch 模式的 `cutover-readiness.json`）寫在這裡。`-` 不是目錄，會被拒絕（結束碼 `2`，[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)） | `validation_output` |
-| `--stability-window <N>` | 判定收斂所需的連續乾淨輪數（≥ 1）：規則都已載入、預檢乾淨、沒有 mismatch、沒有不可驗、查詢都有回答 | `5` |
-| `--convergence-output <FILE>` | readiness JSON 的寫入路徑（`--watch --auto-detect-convergence`）。`-`、空值與本次 stdout 已在寫的檔（如 `/dev/stdout`）是結束碼 `2`（stdout 已印進度與摘要；要名為 `-` 的檔請給 `./-`）；權限 `0600`，只對自己擁有的一般檔設定（[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)） | `-o/--output-dir` 下的 `cutover-readiness.json` |
+| `--mapping <FILE>` | migrate 產出的對照檔 .migration/mapping/&lt;tenant&gt;.yaml | 必填 |
+| `--prometheus <URL>` | 載入新規則的 Prometheus | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--legacy-prometheus <URL>` | 載入舊規則的 Prometheus | 與 `--prometheus` 相同 |
+| `-o, --output-dir <DIR>` | 輸出目錄 | `validation_output` |
+| `--watch` | 持續比對，直到跑完 `--rounds` | — |
+| `--interval <SEC>` | 每輪間隔幾秒，不能小於規則的評估間隔 | `60` |
+| `--rounds <N>` | 最多比對幾輪 | `10` |
+| `--auto-detect-convergence` | 連續一致的輪數夠了就停止，並寫出 cutover 要用的結果檔 | — |
+| `--stability-window <N>` | 連續幾輪一致才算夠 | `5` |
+| `--convergence-output <FILE>` | 上述結果檔的路徑 | 輸出目錄下的 `cutover-readiness.json` |
 
-**輸出**
+<!-- DATOOLS_ARGS_END -->
 
-`<output-dir>/validation-report.csv`，欄位固定為 `Kind,Rule,Tenant,State,Labels,Legacy,Migrated,Status,Timestamp`（`shadow-verify --report-csv` 依同一份欄位定義讀，[#3662](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3662)）。`Kind` 是 `rule`（規則檢查，只列有問題的）、`selector`（預檢，`Legacy`／`Migrated` 是兩邊的序列數）或 `alert`（一條告警序列，`Legacy`／`Migrated` 是 1／0）；`Status` 是 `match`、`mismatch`、`other_tenant`、`unverifiable`、`ok`、`pin_selects_nothing`、`rule_not_loaded`、`window_too_short` 之一。查詢沒得到回答的地方也留一列 `unverifiable`（`Labels` 以「查詢失敗」開頭），所以單讀這份報告也不會把缺了答案的一輪當成乾淨。帶 `da_cluster` 的列，`Tenant` 寫成 `<租戶> (da_cluster=<叢集>)`（叢集名裡的 `\`、`(`、`)` 與換行以 `\` 跳脫）。`Timestamp` 為 UTC；摘要另印到 stdout。沒有「輸出到單一檔案」的旗標；`--output` 不是 `--output-dir` 的縮寫，是未識別參數（結束碼 `2`，[#4056](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4056)）。
+怎麼啟動比對、怎麼看懂不一致，見[影子比對與切換](shadow-monitoring-sop.md)。
 
-`--watch` 搭配 `--auto-detect-convergence` 時，額外在同一目錄寫入 `cutover-readiness.json` 供 `cutover` 使用（`--convergence-output <FILE>` 可改路徑），欄位為 `ready`、`timestamp`、`tenant`、`round_count`、`stability_window`、`clean_rounds`、`last_round`、`recommendation`；`cutover` 只收這個租戶的 readiness。單次模式（無 `--watch`）不會產出這個檔。
-
-**範例**
+- 不加 `--watch` 只比一次。
+- 要產生 `cutover` 需要的 `cutover-readiness.json`，必須同時加 `--watch` 與 `--auto-detect-convergence`。
+- 比對的是每一輪之間響過的告警，不是當下那一刻，所以 `--interval` 不能小於規則的評估間隔。
+- `validation-report.csv` 只保留最近一輪的結果。
 
 ```bash
-da-tools validate --mapping migration_output/.migration/mapping/tenant-x.yaml
-da-tools validate --mapping migration_output/.migration/mapping/tenant-x.yaml --prometheus http://edge:9090 --legacy-prometheus http://legacy:9090
-da-tools validate --mapping migration_output/.migration/mapping/tenant-x.yaml --watch --interval 60 --rounds 1440 --auto-detect-convergence -o ./validation_output
+da-tools validate --mapping migration_output/.migration/mapping/shop.yaml
+da-tools validate --mapping migration_output/.migration/mapping/shop.yaml --watch --interval 60 --rounds 1440 --auto-detect-convergence
 ```
 
-**結束碼**
-
 | 代碼 | 說明 |
-|------|------|
-| `0` | 這一輪乾淨（規則都已載入、預檢乾淨、告警集合一致）；`--watch --auto-detect-convergence` 時為已收斂 |
-| `1` | 有 mismatch 或不可驗；`--watch --auto-detect-convergence` 時為跑滿 `--rounds` 仍未收斂（即使最後一輪碰巧乾淨） |
-| `2` | 呼叫端錯誤：參數錯誤；`--mapping` 讀不了、是 prefix-mapping、或不是 `migrate-rule` 寫的形狀；Prometheus 連線或查詢失敗、回應格式不對；規則沒載入、評估間隔大於窗口、注入後選不到資料（等不掉的設定問題，`--watch` 也立刻停止）；或 `-o/--output-dir`／`--convergence-output` 寫不進去（#1641）。`--mapping` 不存在、不是一般檔、打不開，或內容不是 UTF-8、不是合法 YAML、頂層不是 mapping 時，stderr 一行點名旗標與路徑（[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)） |
+|---|---|
+| `0` | 這一輪一致；加了 `--auto-detect-convergence` 時是已連續一致 |
+| `1` | 有不一致，或有無法判斷的項目；加了 `--auto-detect-convergence` 時是跑完仍沒有連續一致 |
+| `2` | 參數或對照檔有問題、Prometheus 查詢失敗、規則沒有載入，或加上租戶條件後選不到資料。`--watch` 時也會直接停止 |
 
-⚠️ v2.9.0 映像還是數值比對的舊版 validate，沒有這套行為與結束碼。 <!-- image-caveat: v2.9.0 -->
+⚠️ v2.9.0 映像的 `validate` 是舊的做法：比對數值，選項與結束碼都不同。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### backtest
 
-執行 PR 中 threshold 變更的歷史回測。
-
-conf.d 上有 da-guard 驗證會點名的路徑時，本工具在讀寫任何東西之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）；兩棵樹（`--config-dir` 與 `--baseline`）都適用。這條路徑照樣寫出 `-o` 與 `--markdown-output`：未執行的報告，`status` 為 `caller_error`、`reason` 為 `conf_d_not_servable`，`refused_paths` 列出被點名的路徑（`--json` 時 stdout 是同一份；markdown 說明原因並逐條列路徑）。以前這條路徑的 `reason` 是 `served_values_unavailable`。
-
-`--config-dir` 與 `--baseline` 各判定一次（[#3902](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3902)）：不是可用的目錄（不存在、不是目錄、進不去、列不出內容）、沒有任何 config 檔，或判定之後被改動，結束碼 `2`，stderr 一行點名旗標與路徑。`-o` 與 `--markdown-output` 照樣寫出未執行的報告，`reason` 依序是 `dir_not_found`／`dir_not_accessible`、`input_empty`、`input_changed`。⚠️ Breaking：以前這些情況的 `reason` 是 `served_values_unavailable`，訊息是 da-guard 的原文、不點名旗標。
-
-**用途**：驗證閾值調整的影響；評估 PR 對告警的預期影響。
-
-**語法**
+用 Prometheus 的歷史資料估計改閾值的影響：在過去一段時間裡，新舊閾值各有多少時間點會超標。
 
 ```bash
-da-tools backtest [--config-dir <dir> --baseline <dir> | --tenant <id> --metric <key> [--old-value <v>] [--new-value <v>]] [options]
+# 比對兩份 conf.d
+da-tools backtest --config-dir <NEW_DIR> --baseline <OLD_DIR> [options]
+
+# 只試一個值
+da-tools backtest --tenant <ID> --metric <KEY> --old-value <V> --new-value <V> [options]
 ```
 
-**必需參數**
-
-選擇一種模式：
-
-1. **目錄比對模式**：`--config-dir <dir> --baseline <dir>`
-   （比對兩個配置版本）
-   兩棵樹都由 exporter 讀（`da-guard served-values`，需 da-guard；#2119），逐租戶、逐條 `/metrics` series（名稱加完整 label set）比實際送出的值，不以門檻 key 為單位（[#3111](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3111)）：平台檔、`_defaults.yaml`、profile、子目錄裡的變更都算；租戶取自各檔的 `tenants:`，沒有 `tenants:` 的檔 exporter 不送、改它也不算。一邊沒送的 series 或租戶（關掉、新增、移除、改到另一個 severity）那一邊記為無值。值比對整個 UTC 日：每條 series 的每一組新舊值報一列；不是整天都成立的，`window` 列出它成立的所有時段（UTC 的 `HH:MM-HH:MM` 清單）。Prometheus 回測不限於這些時段，一律跑整個 `--lookback`。severity 是 series 的一個 label，決定由哪支告警比較這一列（[#3060](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3060)）：同一個值改到另一個 severity（`70` → `70:critical`）是兩列——warning 那條不再送出（`70` → 無值，該告警被靜默），critical 那條開始送出（無值 → `70`，新啟用）。同一條 series 改由另一個 key 送出（例如 `90:critical` 改寫成 `disable` 加 `<base>_critical: "90"`）不是變更。每一列的 `metric` 是比較它的告警的 key（critical row 為 `<metric_key>_critical`；帶維度的 row 再接上維度，例如 `mysql_connection_usage_percent_critical{db="a"}`，`--tenant` 也一樣），`keys` 列出兩邊在該列成立的時段內送出它的門檻 key；`keys` 不只是 `metric` 本身時，文字與 Markdown 報告在該列後註明 `(served by: ...)`。severity 後綴只能是 `warning` 或 `critical`，不分大小寫（`70:Critical` 即 critical）；其他後綴（`70:high`、空的 `70:`）讓整個值讀不懂，exporter 改送平台預設值、severity 為 warning（[#3071](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3071)），所以 `70` → `70:high` 是「70 → 預設值」的一列值變更，兩邊都是讀不懂的值（`70:high` → `60:high`）則沒有變更；`--tenant` 對這種 exporter 讀不懂的值不回測（`value '...': this backtest cannot read it the way the exporter does`）。每一列由哪支告警比較，取自該列的 `/metrics` series（[#2750](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2750)），不看 key 名稱：severity 為 critical 的 row（`<base>` 在根目錄 `defaults:` 宣告時的 `<base>_critical`——即使租戶把 `<base>` 本身 `disable`——以及時段內覆寫成 `N:critical` 的 key）由 `<metric_key>_critical` 的告警比較，severity 為 warning 的 row 由 `<metric_key>` 的告警比較；其他 severity 的 row（規則只選 `severity="warning"`／`"critical"`；#3071 之後的 exporter 不送這種 row，`DA_GUARD_BINARY` 指向更舊的 da-guard 時才可能出現，例如把 `60:high` 照寫送成 `severity="high"`）沒有告警比較，不回測（`severity '...' is selected by no threshold rule`）——另外根目錄 `defaults:` 沒宣告 `<base>` 的 `<base>_critical` 會被當成 metric 為 `<x>_critical` 的 warning row 送出，沒有任何告警選這個 metric，所以不回測；舊拼法別名的 twin（`legacy_twin: true`）不算一條 series，舊名底下的資料不算這個門檻的資料。告警 key 在 observed-map 沒有條目、也不是 KNOWN_DEFERRED 的 row（例如 mongodb 沒有 `_critical` 告警，它的 critical row）沒有出廠告警比較，照列、不回測。告警的門檻是同一個 metric、同一個 severity 所有 row 的 `max by(tenant)`，帶維度的 row 也算在內：租戶（任一棵樹、一天中任何時段）也送了同 metric、同 severity 的帶維度 row 時，只改 base 的值不等於告警比的門檻，該列不回測（`dimensioned rows share this alert's threshold (max by tenant)`）。帶維度的 key（served-values 的 series 有 `dimensions`／`dimensions_regex`，例如 `metric{db="a"}`）照列，但不查 Prometheus，標為 `not_backtested`（`backtest: skipped: dimensioned key`）。文字與 Markdown 報告列出未回測幾筆、各為什麼。custom-alert recipe（`_custom_alerts`）不在這個回測裡：兩棵樹各以 `da-guard served-values` 讀出每個租戶 exporter 送出的 custom-alert row（`_custom_alerts`；含 `_platform.yaml` 與子目錄裡的檔；recipe 的形狀、window、`for:`、名稱、mode、severity、值都在 row 裡）、recipe 在 `max_metrics_per_tenant` 截斷前要送的列數（`custom_alert_rows`），以及 exporter 整份拒收的非空 `_custom_alerts` 清單（`unserved`；空清單與沒寫相同），不同的租戶（新增、修改、移除 recipe，或被整份拒收的清單有變）列在 stderr 的 `NOTE:` 與 Markdown 的 recipe 區塊；只是換檔、內容不變的不列（[#3111](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3111)）。不列的三種：其一，清單裡**部分**項目被 exporter 拒收、其餘照送（未知 recipe、與前面某項同形狀同 severity），被拒的那項兩邊都不送、`unserved` 也沒有它，da-guard 只在 stderr 印一行 `custom alert "…" rejected`（逐行轉進工具的 stderr），JSON 裡沒有可比的欄位，而工具不解析 stderr；其二，`_defaults.yaml`（根目錄或子目錄）頂層的 `_custom_alerts`：custom-alert 編譯器讀它、其下每個租戶都繼承，exporter 不送，`served-values` 裡沒有它；其三，被 `max_metrics_per_tenant` 截掉的 recipe 裡的值變更：`custom_alert_rows` 只有截斷前的列數，看不到被截掉的列的內容（新增或移除被截掉的 recipe 會改變列數，仍會列出）。這三種請看 `config-diff`（`_` 開頭檔的頂層鍵逐鍵比較）與 `da-guard check` 的 `custom_alert_*` 列。
-
-2. **單一變更模式**：`--tenant <id> --metric <key> [--old-value <v>] [--new-value <v>]`
-   （不讀任何配置檔，回測手給的一筆變更；每個值由 exporter 讀——`da-guard served-values` 以出廠的平台預設值為根，需 da-guard，[#3140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3140)）
-   `--tenant` 須搭配 `--metric`，且 `--old-value`／`--new-value` 至少給一個，否則結束碼 2；租戶 id 須是合法的 DNS-1123 label。值的讀法見下方「回測查什麼」。`--tenant` 與 `--config-dir` 互斥，同時給會由參數解析擋下（結束碼 2）。
-
-**回測查什麼**（[#3017](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3017)、[#3002](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3002)）
-
-- 每筆變更只查一次 Prometheus：該 key 的告警拿來和門檻比較的那條 recording rule（[`metric_observed_map.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/tools/ops/metric_observed_map.yaml) 的 `observed_series`），加上 `{tenant="<租戶>"}`。越界照告警的比較方向計數：`>` 的告警數高於門檻的點，`<` 的告警（下界，例如 `db2_bufferpool_hit_ratio`、`kafka_broker_count`）數低於門檻的點。先前一律以 `>` 計數，並依序猜 `<key>`、`tenant:<key>:max`、`<key>{namespace=...}` 三種名稱——將近一半的 key，告警比的不是其中任何一條。
-- `--tenant` 給的是寫法上的 key 與值：退役拼法先照 exporter 的拼法規則（`da-guard key-spellings`）換成正名（例如 `mysql_cpu` → `mysql_threads_running`）。給含 `{` 的 key 時不回測（`dimensioned key`）。值由 exporter 讀（[#3140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3140)：工具建一棵只有這個租戶、這個 key 的樹，根是出廠的平台預設值——threshold registry 的 `defaults` 層與 `optional_overrides:` 層，registry 沒有的 key 宣告成沒有預設值——跑 `da-guard served-values`，讀它送出的值、severity 與 `keys[]` 的 `reason`／`refused`，不在 Python 另判）：最後一個 `:` 前是數字、後是 severity（`70:critical`；沒寫是 warning），`<base>_critical` key 的整個值就是數字。這一筆編輯照目錄比對的同一條規則換成 `/metrics` 的列（[#3111](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3111)）：每一邊是它那個 severity 的 row（critical 由 `<key>_critical` 的告警比），所以 `70` → `95:critical` 是兩列（warning 那列 `70` → 無值、critical 那列無值 → `95`），`70` → `70` 沒有變更；每列的 `metric` 是告警 key、值只留數字，`keys` 是給的 key。沒有出廠告警比較的 row（告警 key 在 observed-map 沒有條目、也不是 KNOWN_DEFERRED，例如 mongodb 沒有 `_critical` 告警）照列、不回測，所以 mongodb 的 `70` → `70:critical` 是 warning 告警被靜默（MEDIUM）加上一列不回測的 critical row。exporter 讀不懂的值（served-values 的 `refused: unparsed`，例如 `7O`、`70:high`、`disable:critical`）照寫法列一列、不回測。數字的讀法只有 exporter 那一種（[#3267](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3267)、[#3457](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3457)），工具沒有自己的拼法表：`1e3`、`+.5` 這類十進位寫法照 exporter 送的數字回測，`1_000`、`0x1p4`、`0x10`、尾數超過 20 位這類 exporter 拒收的寫法不回測（UNKNOWN、結束碼 0）。非有限數（`NaN`、`Inf`、`-Inf`、`infinity`，可帶 `:critical`）exporter 拒收（[#3140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3140)），這裡改用 exporter 實際送的值計算：base key 是出廠的平台預設值（severity warning；部署自己的根 `_defaults.yaml` 寫了別的值時，以 `--config-dir` 比對兩棵樹才看得到），`<key>_critical`、維度鍵與 `optional_overrides:` 的 key 是不送這一列——這不是停用：新的一邊因拒收而沒有 row 時判 `HIGH`（訊息 `Value refused by the exporter (non_finite): no row is served — all alerts silenced`，結束碼 1），`disable` 才是「Metric disabled」的 `MEDIUM`；registry 沒有的 key 照寫法列一列、不回測；stderr 印一行 `NOTE:` 說明改用了什麼。目錄比對同一條規則：PR 那棵樹裡某條 row 不見了、而原本送它的 key 在那段時間被拒收為非有限數（served-values 的 `--schedules` 時段 `reason: value_non_finite`，整天不送時為 `keys[].reason`），判 `HIGH`；被拒為讀不懂的值（`value_unparsed`，含不加引號的 `.nan`／`.inf`，exporter 把它當字串）與 `disable` 仍是 `MEDIUM`。⚠️ **行為變更**：先前照讀成 NaN／±Inf 回測（NaN 永不越界常判 HIGH、結束碼 1），現在 base key 依預設值判斷，結束碼隨資料可能由 1 變 0；`--tenant` 現在需要 da-guard（找不到時結束碼 2，`served_values_unavailable`）。
-- 下列變更標為 `not_backtested`（風險 `UNKNOWN`、不影響結束碼、不查 Prometheus），`backtest` 為 `skipped: <理由>`、訊息為 `Not backtested: <理由>`：observed-map 沒有該 key（沒有出廠告警比較它；`container_cpu` 等 KNOWN_DEFERRED key 的告警比的是 observed-map 不收錄的 version-aware recording rule，理由另寫）；條目無法回放（待人工確認、複合告警沒有單一 series、方向未解析、不是 per-tenant series）；租戶 id 含 PromQL selector 照寫放不進去的字元（`"`、`\`、控制字元，或不是 UTF-8——目錄比對的租戶是 exporter 的 `tenants:` key，exporter 不以租戶 id 規則擋它；先前會組出不合法的 PromQL，以 `query_error` 結束碼 2）。
-- ⚠️ 已知近似：回放的是告警的比較運算元，不是告警本身——`for:`、維護期過濾、複合 AND 告警的其他條件都不模擬，所以計出的是「比較成立的點數」，不等於告警實際觸發的次數。`--tenant` 只看給它的那一個 key：看不到同一條 series 是否另由別的 key 送出、租戶有沒有同 metric 的帶維度 row（門檻的 `max by(tenant)` 不模擬），也看不到 `<base>` 有沒有在根目錄 `defaults:` 宣告。
-
-**`--git-diff` 已移除（[#3111](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3111)）**
-
-`--git-diff` 曾在工具內自行取出 `HEAD~1` 的 `conf.d/` 再比對；改成由呼叫端自己 checkout PR 的 base，再以目錄比對模式比兩棵樹。仍帶 `--git-diff` 的呼叫以結束碼 2 結束（`--json` 的 envelope `reason` 為 `git_diff_removed`），訊息寫明改用的指令。
-
-```bash
-# 舊（已移除）
-python3 scripts/tools/ops/backtest_threshold.py --git-diff --prometheus <url>
-
-# 本機：把上一個 commit checkout 到另一個路徑，再比兩棵 conf.d/
-git worktree add /tmp/backtest-base HEAD~1
-python3 scripts/tools/ops/backtest_threshold.py --config-dir conf.d \
-  --baseline /tmp/backtest-base/<repo-path>/conf.d --prometheus <url>
-git worktree remove /tmp/backtest-base   # 若已直接刪掉目錄，改跑 git worktree prune
-
-# CI（GitHub Actions）：PR base 另外 checkout 到一個路徑
-#   - uses: actions/checkout@v7
-#     with:
-#       ref: ${{ github.event.pull_request.base.sha }}
-#       path: .backtest-base
-#       persist-credentials: false
-python3 scripts/tools/ops/backtest_threshold.py --config-dir conf.d \
-  --baseline "$GITHUB_WORKSPACE/.backtest-base/<repo-path>/conf.d" --prometheus <url>
-```
-
-`<repo-path>` 是從 repo 根到 `conf.d/` 所在目錄的路徑（客戶佈局下 `conf.d/` 在 repo 根，就是 `.`）。base 那棵樹要至少有一個 exporter 會讀的 config 檔（`.yaml`／`.yml`，不是隱藏檔），否則結束碼 2（`input_empty`，點名 `--baseline`）。PR 第一次新增 `conf.d/` 時沒有可比的 base：本 repo 的 `backtest.yaml` 先檢查 base checkout 裡有沒有 `conf.d/`，沒有就略過回測，PR 留言寫明「base 沒有 `conf.d/` 可比」。
+<!-- DATOOLS_ARGS_START -->
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--config-dir <DIR>` | 目錄比對模式：變更後的配置目錄（須搭配 `--baseline`） | （無） |
-| `--baseline <DIR>` | 目錄比對模式：變更前的配置目錄（須搭配 `--config-dir`） | （無） |
-| `--tenant <ID>` | 單一變更模式：租戶 id（須搭配 `--metric`，且 `--old-value`／`--new-value` 至少給一個） | （無） |
-| `--metric <KEY>` | 單一變更模式：門檻 key（搭配 `--tenant`） | （無） |
-| `--old-value <VALUE>` | 單一變更模式：舊門檻值，讀法同 conf.d（如 `70`、`70:critical`；搭配 `--tenant`） | （無） |
-| `--new-value <VALUE>` | 單一變更模式：新門檻值（搭配 `--tenant`） | （無） |
-| `--prometheus <URL>` | Prometheus Query API URL。沒給這個旗標時，工具在要查 Prometheus 時才讀 `$PROMETHEUS_URL`（並檢查） | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
-| `--lookback <DURATION>` | 歷史回測期間，格式為 `<數字><d\|h\|m>`（如 `7d`／`24h`）。不符合格式的值（含裸數字 `7`、空字串）⇒ 結束碼 2 並列出接受的格式（#1625；之前會被靜默當成 `7d`） | `7d` |
-| `-o, --output <FILE>` | 另把 JSON 報告寫到檔案，內容與這次 `--json` 會印的相同（寫入時機見下方「輸出」）；文字報告照樣印到 stdout。`-`、空值與本次 stdout 已在寫的檔（如 `/dev/stdout`）是結束碼 `2`（stdout 已印報告；要名為 `-` 的檔請給 `./-`）；權限 `0600`，只對自己擁有的一般檔設定（[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)） | （無） |
-| `--json` | stdout 只印 JSON，不印文字報告 | false |
-| `--markdown-output <FILE>` | 另把 Markdown 報告寫到檔案（給 PR 留言用）。`-`、空值與本次 stdout 已在寫的檔（如 `/dev/stdout`）是結束碼 `2`（stdout 已印報告；要名為 `-` 的檔請給 `./-`）；權限 `0600`，只對自己擁有的一般檔設定（[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)） | （無） |
-| `--skip-if-unavailable` | 只有「Prometheus 連不上」改為結束碼 0；其他呼叫端錯誤（見下方結束碼表）仍是 2 | false |
+| `--config-dir <DIR>` | 改動後的 conf.d，要搭配 `--baseline` | — |
+| `--tenant <ID>` | 只試一個值時的租戶，要搭配 `--metric` | — |
+| `--baseline <DIR>` | 改動前的 conf.d | — |
+| `--metric <KEY>` | 閾值的鍵，搭配 `--tenant` | — |
+| `--old-value <VALUE>` | 改動前的值，搭配 `--tenant` | — |
+| `--new-value <VALUE>` | 改動後的值，搭配 `--tenant` | — |
+| `--prometheus <URL>` | Prometheus 的位址 | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--lookback <DURATION>` | 往回看多久，例如 7d、24h、30m | `7d` |
+| `--skip-if-unavailable` | 連不上 Prometheus 時以 0 結束 | — |
+| `-o, --output <FILE>` | 另外把 JSON 報告寫到檔案 | — |
+| `--json` | 只印出 JSON | — |
+| `--markdown-output <FILE>` | 另外把 Markdown 報告寫到檔案，適合貼到 PR | — |
 
-**輸出**
+<!-- DATOOLS_ARGS_END -->
 
-對比報告，顯示各項 threshold 變更在歷史數據上的影響（可能增加/減少的 alert）。
+- 比對兩份 conf.d 時，看的是每個租戶實際生效的值，所以改 `_defaults.yaml` 或 profile 也會算進去。
+- 只試一個值時不讀 conf.d。`--old-value` 與 `--new-value` 至少給一個，寫法和 conf.d 相同，例如 `70` 或 `70:critical`。
 
-**JSON 欄位 `impact_pct`／`impact_kind`**（[#3159](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3159)）：每筆 `analyzed` 結果都帶這兩個欄位（`not_backtested`／`no_data`／`query_error` 沒有）。`impact_pct` 是新門檻的觸發點數相對舊門檻觸發點數的變化百分比，一律是 float（取到小數一位）；舊門檻沒有觸發點、或舊側沒有門檻，無從相對時為 `null`。`impact_kind` 說明是哪一種情境：
-
-| `impact_kind` | 舊／新兩側 | `impact_pct` |
-|------|------|------|
-| `relative` | 兩側都有門檻，舊門檻有觸發 | 百分比；新門檻不再觸發時為 `-100.0` |
-| `no_firing` | 兩側都有門檻，都沒有觸發 | `null` |
-| `starts_firing` | 兩側都有門檻，只有新門檻觸發 | `null` |
-| `newly_enabled` | 舊側沒有門檻（無值→值） | `null` |
-| `disabled` | 新側沒有門檻（`disable`，或 exporter 拒收的值） | 舊門檻有觸發時為 `-100.0`，否則 `null` |
-
-⚠️ **Breaking**：先前新啟用且會觸發的列寫出裸 `Infinity`（不是合法 JSON，嚴格解析器整份拒收），開始觸發的列寫字串 `"Inf"`，其餘為 `0`／`0.0`／`-100.0`，同一欄混了三種型別，`-100` 也同時代表「停用」與「不再觸發」。沒有 `impact_kind` 這個欄位。`-o` 與 `--json` 由同一個編碼器寫出，內容逐位元組相同。
-
-觸發比例的分母是回看期間的全部樣本點，NaN 也算在內：NaN 那段時間告警不會響，比例代表的是「佔整段回看時間多少」。每筆 `analyzed`／`no_data` 結果帶 `query` 欄位，即實際送出的 PromQL；文字報告在訊息下一行印 `query: ...`，Markdown 表格多一欄 `Query`（`not_backtested` 沒有查詢，該欄為 `—`）。
-
-**多個叢集：逐叢集重放，整體取最糟的叢集**（[#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200)，[ADR-401](adr/401-multi-cluster-deployment.md)）：rule pack 把 `tenant:*` 逐（租戶，`da_cluster`）記錄，告警也逐叢集觸發。查詢的 Prometheus 上有同一個租戶在多個叢集的資料時，`<series>{tenant="…"}` 每個叢集回一列，每一列各自重放，不同列的樣本不相加：
-
-- 該筆結果多一個 `clusters` 陣列，每個叢集一筆（依叢集名稱排序）：`da_cluster`、`status`，`analyzed` 的再帶 `risk`、`data_points`、`old_breach_count`、`new_breach_count`、`impact_pct`、`impact_kind`、`message`；樣本全是 NaN 的叢集是 `status: no_data`、`risk: UNKNOWN`，只帶 `message`。沒有 `da_cluster` label（或值為空）的列自成一組，`da_cluster` 為空字串，報告寫 `no da_cluster`。
-- 該筆結果頂層的 `risk`、`data_points`、`old_breach_count`、`new_breach_count`、`impact_pct`、`impact_kind` 是**其中一個叢集**的數字——最糟的那個，`worst_cluster` 寫出它的名稱，`message` 結尾註明 `[da_cluster="…", the worst of N clusters]`。所以 `data_points` 與觸發點數是一條序列的時間步數，不是各叢集加總。最糟的定義：風險最高（HIGH > MEDIUM > LOW）；同級取「新舊觸發點數的差距佔該叢集自己步數的比例」最大的（比的是比例，序列長的叢集不會因為步數多而勝出）；再相同取名稱排序第一個。結束碼與 `risk_summary` 照這個頂層風險算。沒有任何叢集有可用資料時整筆是 `no_data`，仍帶 `clusters`。
-- 文字報告在該筆下方逐叢集印一行（`da_cluster="west": HIGH (0 -> 15 of 100 points fire)`），Markdown 在 Impact 欄接上 `per cluster: …`。叢集名稱來自 Prometheus 的 label 值：Markdown 裡帶叢集名稱的文字（訊息本身與逐叢集那一段）一律跳脫——控制字元與換行換成 `?`，`|`、反引號、`<`、`>`、`*`、`_`、`[`、`]`、`~`、`&`、`#`、`\` 前面加反斜線，所以原始 Markdown 會看到 `da\_cluster="west"`，渲染後與原文相同。
-- 只回一列時（不論有沒有 `da_cluster` label）沒有 `clusters` 與 `worst_cluster`，文字、Markdown、JSON 與結束碼都和先前相同。沒有 float 樣本的列（只有 native histogram）不算一列，照舊略過。
-
-**同一個叢集回了不只一列**：`da_cluster` 相同（或都沒有這個 label）的列有兩條以上時，看它們的時間範圍（各列第一個到最後一個樣本）：
-
-- **時間不重疊＝同一條序列的前後段**：label 在回看期間換過一次（例如評估規則的 pod 換了，`prometheus=old-pod` 之後是 `new-pod`），舊的一列結束後新的一列才開始。工具依時間先後把它們接成一條再重放；只有這一個叢集時，文字、Markdown、JSON 與結束碼都和只回一列時相同（沒有 `clusters`）。
-- **時間重疊（共用同一個時間點也算）＝沒量成（結束碼 `2`）**：同一時間有兩條 `da_cluster` 分不開的序列，工具不相加、也不挑一列。最常見的原因不是多叢集，而是**沒有去重的 HA pair**（兩個 replica 各回一列，只差在 `replica` 之類的 label）。這是「查了但量不到」，與查詢失敗同一類：該筆 `status` 為 `query_error`、風險 `UNKNOWN`，`message` 為 `Not measured: da_cluster="west": 2 series at the same time that differ only in replica — not one series, and never added up; query a deduplicated endpoint (one series per cluster)`（點名叢集與這些列不同的 label；label 完全相同時寫 `with identical labels`），結束碼 `2`、JSON 頂層 `status: partial`。請改查會去重的端點（例如 Thanos Query、或單一 replica）。同一筆變更裡量得到的叢集照樣列在 `clusters`（與文字、Markdown 的逐叢集行），量不到的那個叢集的 `status` 是 `query_error`；結束碼依既有的優先序，沒量成（`2`）高於 HIGH（`1`）。這種變更不計入 `analyzed` 與 `risk_summary`，所以報告另外寫出它量到的叢集各是什麼風險：JSON 頂層多一個 `partly_measured_risk`（`{HIGH, MEDIUM, LOW}`，只在有這種叢集時出現），文字報告在 `Query error` 下一行印 `Clusters measured in those: 1 HIGH, 0 MEDIUM, 0 LOW (not in the Risk line above)`，Markdown 也有對應的一行。`--json`：只要有任何一部分量到（一筆變更有幾個叢集就算幾個部分），就照常印出 JSON（結束碼仍是 `2`）；整次執行什麼都沒量到時才依既有規則 stdout 為空（[#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)）。
-
-沒量成的計數在三處的說明文字改為兩種原因都成立的寫法：文字報告 `Query error: N (not measured: the query failed, or rows the da_cluster label does not tell apart)`，Markdown 與 stderr 的 `N change(s) not measured: …` 同（先前只寫 `the Prometheus query failed`）。
-
-⚠️ **數字與結束碼會變**：(1) 匯集多個叢集資料的 Prometheus 上，先前各列樣本被串成一條——分母是各叢集步數的總和，同時超標的步數被重複計算，只有一個叢集會響的變更被其他叢集稀釋（例如 100 步裡 west 有 15 步超標、east 沒有：先前是 `15/200`、MEDIUM、結束碼 `0`，現在是 `15/100`、HIGH、結束碼 `1`）。(2) **只有一個叢集、但查的是沒去重的 HA 端點**也受影響：先前兩個 replica 的樣本被串起來照算（結束碼 `0` 或 `1`），現在是沒量成、結束碼 `2`。只回一列的查詢、以及同一個叢集前後接續（時間不重疊）的列不受影響。
-
-查不到任何資料，或查到的樣本全是 NaN，該變更都標為 `no_data`（風險 `UNKNOWN`，不影響結束碼），前者訊息為 `No historical data found in Prometheus`，後者為 `Only NaN samples in lookback window`（[#2963](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2963)；先前全 NaN 會被報成已分析）。只查一次，所以沒有別的查詢可換。`+Inf`／`-Inf` 是真實樣本，照常比較。
-
-Prometheus 連得上、但查詢本身失敗（HTTP 400／503、逾時、回 `error` 狀態），或回 HTTP 200＋`success` 但形狀不是 matrix（缺 `data`、`resultType` 不是 `matrix`、`result` 不是 list、某一列不是物件或既沒有 `values` 也沒有 `histograms`、樣本不是 `[時間, 值]`、樣本值讀不懂（例如 `"abc"`；先前該點悄悄略過、結束碼 0，[#3213](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3213)）；只有 native histogram 的列照舊略過；[#3074](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3074)，先前缺 `data`／列既沒有 `values` 也沒有 `histograms` 被報成 `no_data` 或略過該列、結束碼 0，其他形狀則以 internal error 結束、沒寫 `-o`），該變更標為 `query_error`（風險 `UNKNOWN`），訊息為 `Prometheus query failed: <錯誤說明>`（HTTP 錯誤時是狀態行，例如 `HTTP Error 400: Bad Request`，不含 Prometheus 回應 body 裡的 `error`；形狀不對時是 `malformed Prometheus response: <哪裡不對>`）（控制字元換成 `?`、過長截斷），其他變更照跑（[#3059](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3059)；先前被報成 `no_data`、結束碼 0）。報告多一個計數 `query_error`；文字報告印 `Query error: N`，Markdown 註明幾筆沒量成。有任何一筆 `query_error` 時，`--json` 頂層帶 `status: "partial"`、`reason: "query_error"`（全部量成時不帶 `status`，與先前相同），結束碼為 2。
-
-`-o/--output` 與 `--markdown-output` 每一條結束路徑都會寫（[#3089](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3089)），例外如下：在檢查輸出路徑之前就結束的參數錯誤（`--lookback` 不可用、`--tenant` 缺參數或不合法、沒有變更來源、給了已移除的 `--git-diff`），以及輸出路徑本身寫不進去；另外，未捕捉的例外（rc 2，[#3090](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3090)）與通過檢查之後才發生的寫入失敗也不保證寫出。結束碼為 2 時不要讀輸出檔：其中可能是上一次執行留下的內容。`-o` 與 `--markdown-output` 指向同一個檔時，後寫的 Markdown 會蓋掉 JSON。`-o` 寫的是完整報告，或 `skipped`／`no_changes`／`caller_error` 的未回測報告；結束碼不是 2 時，它就是這次 `--json` 印的同一份 JSON（結束碼 2 時 `--json` 的 stdout 為空，`query_error` 除外，[#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)）。沒有回測時，`--markdown-output` 寫一段簡短說明，標題與完整報告相同，內文為 `Backtest not run: <原因>`，原因是 Prometheus 不可用、沒有門檻變更，或 ``caller error `<reason>` ``；有 custom-alert recipe 變更的租戶時，照舊在後面接上 recipe 區塊。先前只有完整報告那條路徑會寫 `-o`；`--skip-if-unavailable` 與沒有變更這兩條，只在有 recipe 租戶時才寫 markdown。CI 以檔案是否非空決定要不要更新 PR 留言，所以留言會停在上一次的結果。
-
-**範例**
+要取得改動前的 conf.d，可以從上一個 commit 取出到另一個目錄：
 
 ```bash
-# 目錄比對模式
-da-tools backtest --config-dir ./conf.d-new --baseline ./conf.d-old --lookback 7d
+mkdir base && git archive HEAD~1 conf.d | tar -x -C base
+da-tools backtest --config-dir conf.d --baseline base/conf.d
 ```
 
-**結束碼**
+**風險怎麼判定**
+
+| 風險 | 情況 |
+|---|---|
+| `HIGH` | 原本不會超標、改了之後會；超標次數變化超過 50%；新啟用的閾值有 10% 以上的時間超標；或新值寫錯，告警會停掉 |
+| `MEDIUM` | 超標次數變化超過 20%；停用閾值；或新啟用的閾值有超標，但不到 10% |
+| `LOW` | 其他，包括新舊都不會超標 |
+| `UNKNOWN` | 沒有估計，報告會寫原因 |
+
+以下情況不會估計，也不影響結束碼：
+
+- 這段時間沒有資料。
+- 沒有平台告警使用這個閾值。
+- 閾值帶有 `{...}` 條件，或同一條告警還有帶條件的閾值。
+- 自訂告警（`_custom_alerts`）。只會列出哪些租戶有變更。
+
+**看結果時要注意**
+
+- 估計的是「超標的時間點」，不是告警次數。告警的 `for`、維護時段與其他條件都沒有算進去。
+- Prometheus 裡有同一個租戶在多個叢集的資料時，每個叢集分開估計，整體取最糟的那個。
+- 出現 `series at the same time that differ only in` 時，通常是查到沒有去重的 HA Prometheus。請改查會去重的端點，例如 Thanos Query。
+- 結束碼是 `2` 時不要讀 `-o` 與 `--markdown-output` 的檔案，裡面可能是上一次的結果。
 
 | 代碼 | 說明 |
-|------|------|
-| `0` | 成功 |
-| `1` | 至少一項門檻變更被評為 HIGH 風險（合併前先審閱），且沒有任何一筆 `query_error`；Prometheus 連不上、有變更查詢失敗都不是 1，見下列 |
-| `2` | 呼叫端錯誤：Prometheus 連不上且沒帶 `--skip-if-unavailable`；`--lookback` 供了但不可用（不符合 `<數字><d\|h\|m>`，#1625）；給了已移除的 `--git-diff`（不論與哪個其他合法旗標一起給；訊息寫明改用的指令，[#3111](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3111)）；`-o/--output`／`--markdown-output` 指到的輸出路徑寫不進去（#1641）——參數檢查之後、讀 conf.d／observed-map 與查 Prometheus 之前先檢查（父目錄不存在、不是目錄或不可寫，或路徑本身是目錄、是不可寫的檔），帶 `--skip-if-unavailable`、沒有門檻變更時也一樣（[#3089](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3089)；先前這兩種情況回 0 且不寫檔）；conf.d 檔案內容讀不到（不是 UTF-8 或不是合法 YAML；訊息指名哪一檔，#1654）；`--config-dir` 沒給 `--baseline`（`reason` 為 `baseline_missing`）；目錄比對模式下找不到 da-guard、da-guard 失敗或過舊、任一棵樹有 exporter 讀不了的檔（帶 `--skip-if-unavailable` 也一樣，`reason` 為 `served_values_unavailable`，#2119；`--config-dir`／`--baseline` 不是可用的目錄、沒有任何 config 檔或判定後被改動，`reason` 見本節開頭，[#3902](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3902)；讀不了的檔先前在 `--config-dir` 那棵是 `conf_file_unreadable`，#3111 起兩棵一律由 da-guard 指名）；observed-map（`metric_observed_map.yaml`）缺檔、讀不了、沒有 key 或有型別不對的條目（帶 `--skip-if-unavailable` 也一樣；`-o` 的 `reason` 為 `observed_map_unavailable`，#3017）；`--tenant` 缺 `--metric` 或缺新舊值、沒有指定變更來源（帶 `--skip-if-unavailable` 也一樣，#3059）；`--tenant` 不是合法的租戶 id（ADR-202 的 DNS-1123 label：小寫英數與 `-`，1–63 字元，首尾須為英數；帶 `--skip-if-unavailable` 也一樣，[#3066](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3066)——先前 `a"b` 會組出不合法的 PromQL、回 0）；任何一筆變更 `query_error`——優先於 HIGH 的 1，帶 `--skip-if-unavailable` 也一樣，因為 Prometheus 連得上（#3059）。結束碼 2 時 `--json` 的 stdout 為空、原因只在 stderr（⚠️ Breaking，[#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)：先前輸出 `caller_error` envelope）；唯一例外是有量到東西的 `query_error`——至少一筆變更量成，或某筆 `query_error` 的變更裡有叢集量成（多叢集，#1200）：這是部分答案，輸出完整報告（`status: "partial"`），已量到的變更與叢集照列；每一筆都 `query_error`、而且沒有任何叢集量成時什麼都沒回答，stdout 同樣為空、stderr 寫 `nothing was answered: <每筆租戶與 metric>`，`-o` 仍寫入那份報告 |
+|---|---|
+| `0` | 完成，沒有 `HIGH` |
+| `1` | 至少一項是 `HIGH`，合併前請先確認 |
+| `2` | 參數有問題、[conf.d 讀不了](#confd-refusal)、寫不進輸出檔、連不上 Prometheus，或有任何一項查詢失敗 |
+
+`--skip-if-unavailable` 只把「連不上 Prometheus」改成 `0`，其他錯誤不變。
+
+⚠️ v2.9.0 映像查的是用鍵名猜出來的指標，約一半的閾值會查錯，結果不能當作依據。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### cutover
 
-切換一個租戶用 `da-tools migrate` 搬過來的規則：停止比對 Job、在 conf.d 的租戶檔寫入 `_routing_migrated: active`、依序印出剩下要由人做的事，最後確認租戶的閾值指標存在。
-
-**用途**：影子比對一致之後的切換，完整流程見[影子比對與切換](shadow-monitoring-sop.md)。⚠️ v2.9.0 映像仍是舊行為：沒有 `--config-dir`，會刪除 `prometheus-rules-old` ConfigMap（裡面其他租戶的舊規則也會一起消失），而且不會切換路由 <!-- image-caveat: v2.9.0 -->
-
-conf.d 上有 da-guard 驗證會點名的路徑時，本工具在任何步驟之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)）。
-
-**語法**
+比對一致後切換一個租戶：把 `_routing_migrated: active` 寫進租戶的設定檔，讓搬過來的告警開始通知。
 
 ```bash
-da-tools cutover --readiness-json <FILE> --tenant <name> --config-dir <DIR> [options]
+da-tools cutover --readiness-json <FILE> --tenant <ID> --config-dir <DIR> [options]
 ```
 
-**必需參數**
-
-| 參數 | 說明 |
-|------|------|
-| `--readiness-json <FILE>` | `validate_migration --auto-detect-convergence` 產出的 `cutover-readiness.json` |
-| `--tenant <NAME>` | 要切換的 Tenant ID（寫 conf.d 與切換後的健康檢查） |
-| `--config-dir <DIR>` | conf.d 根目錄（經 da-guard 讀寫）：第 2 步把 `_routing_migrated: active` 寫進這個租戶自己的檔。要給 `generate-routes` 讀的那個根目錄，不是它底下的子目錄。不存在、不是目錄、da-guard 列不出、或裡面沒有任何設定檔時，任何步驟之前以結束碼 2 點名這個旗標 |
+<!-- DATOOLS_ARGS_START -->
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--dry-run` | 印出會執行的 `kubectl` 命令與第 2 步會寫的檔，不做任何變更、不寫檔 | false |
-| `--force` | readiness JSON 的 `ready` 為 false 也照樣切換；`--readiness-json` 仍然必填 | false |
-| `--namespace <NS>` | K8s namespace；第 3 步印出的 `generate-routes` 指令也帶這個值 | `monitoring` |
-| `--json-output` | 另在 stdout 印一份 JSON 報告 | false |
-| `--prometheus <URL>` | Prometheus Query API URL。沒給這個旗標時，工具在要查 Prometheus 時才讀 `$PROMETHEUS_URL`（並檢查） | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--readiness-json <FILE>` | validate 產出的 `cutover-readiness.json` | 必填 |
+| `--tenant <ID>` | 要切換的租戶 | 必填 |
+| `--config-dir <DIR>` | conf.d 的根目錄，會寫入租戶的檔案 | 必填 |
+| `--prometheus <URL>` | Prometheus 的位址 | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--namespace <NS>` | 比對 Job 與 Alertmanager 所在的 namespace | `monitoring` |
+| `--dry-run` | 只印出會執行的指令與會寫入的檔案 | — |
+| `--force` | 還沒一致也照樣切換 | — |
+| `--json-output` | 另外印出 JSON 報告 | — |
 
-**自動化步驟**
+<!-- DATOOLS_ARGS_END -->
 
-0. 讀 readiness JSON：缺欄位、租戶不是 `--tenant`、或讀不到即中止；`ready` 為 false 時中止（除非 `--force`）。接著找第 2 步要寫的檔，並以 `da-guard write --dry-run` 先判一次那筆寫入：找不到、不只一個、或被拒都在任何步驟之前以結束碼 2 中止（見下方）
-1. `kubectl delete job shadow-monitor`；沒有這個 Job 時印出「沒有東西要停」並繼續
-2. 在宣告該租戶的租戶檔寫入 `tenants.<tenant>._routing_migrated: active`（經 `da-guard write`，[ADR-203](adr/203-conf-d-is-parsed-once.md) §2：只有 Go 寫 conf.d；檔裡其他內容與註解不動）。已經是 `active` 時不寫，照樣成功——但先確認樹還是判定時那一棵（第 1 步跑的期間檔可能被改）。樹在判定之後被改了：什麼都不寫，本步以結束碼 2 失敗，已跑完的步驟照樣列在報告（`--json-output` 的 `steps_completed`）
-3. 不碰叢集：在 stderr 依序印出剩下要由人做的三件事，這一步永遠成功。指令裡的路徑與 namespace 經 shell 引號處理，可直接貼上
-   - a. 重跑 `da-tools generate-routes --config-dir <DIR> --apply --namespace <NS>`（GitOps 改用 `--output-configmap … -o <file>` 再提交）。在這之前，該租戶的 migrated 告警仍送往 `migrated-alerts-shadow`
-   - b. 確認有一則 migrated 告警送到租戶的 receiver
-   - c. 之後才移除這個租戶的舊規則。先移除的話，到 a 生效前沒有人會收到通知
-4. 查詢 `count(user_threshold{tenant="<tenant>"})`，確認租戶的閾值指標存在
+依序做這些事：
 
-**寫哪個檔**：產生器先合併根目錄平台檔（`_` 開頭）的 `tenants:`、再以租戶自己的檔逐鍵覆蓋，所以寫租戶自己的檔一定生效；平台檔不被修改。下列情況是結束碼 2、點名原因、什麼都不寫也不跑任何 `kubectl`：沒有任何租戶檔宣告這個租戶（只在平台檔的 `tenants:` 出現也算——平台檔不能宣告租戶）；兩個以上的檔宣告它（exporter 拒收這種樹）；有 parse-tree 讀不了、可能宣告它的路徑；`da-guard write` 拒絕這筆寫入（例如 `tenants.<tenant>` 不是 mapping）。前三種的失敗步驟是 `locate_tenant_file`，最後一種是 `judge_confd_write`，訊息以 `--config-dir <DIR>: <檔>` 起頭。
+1. 確認 `--readiness-json` 屬於這個租戶，而且已經一致。
+2. 刪除名為 `shadow-monitor` 的比對 Job。沒有就略過。
+3. 把 `_routing_migrated: active` 寫進宣告這個租戶的檔案。
+4. 印出接下來要由你做的事與指令。
+5. 確認 Prometheus 查得到這個租戶的閾值。
 
-工具不會移除舊規則，也沒有回退選項。完整順序與回退見[影子比對與切換](shadow-monitoring-sop.md#4-切換)。
+⚠️ 它**不會**套用路由，也不會移除舊規則。順序與回退方式見[影子比對與切換](shadow-monitoring-sop.md#4-切換)。
 
-**範例**
+- `--config-dir` 要給 conf.d 的根目錄，不是子目錄。
+- 找不到租戶的檔案、有兩個檔案宣告同一個租戶，或設定檔不能改時，什麼都不會做。
+- 執行到一半失敗時，報告會列出已經完成的步驟。
 
 ```bash
-da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --config-dir conf.d --dry-run
-da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --config-dir conf.d
-da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --config-dir conf.d --force
-# 第 3 步印出的指令：重新產生路由，db-a 的 migrated 告警才離開 migrated-alerts-shadow
-da-tools generate-routes --config-dir conf.d --apply --namespace monitoring
+da-tools cutover --readiness-json cutover-readiness.json --tenant shop --config-dir conf.d --dry-run
+da-tools cutover --readiness-json cutover-readiness.json --tenant shop --config-dir conf.d
 ```
 
-**結束碼**
-
 | 代碼 | 說明 |
-|------|------|
-| `0` | 切換成功 |
-| `1` | readiness 顯示未就緒（沒帶 `--force`），或某個切換步驟失敗：叢集回答了、但拒絕這一步（`kubectl` 印出 `Error from server …`：admission webhook 或 ValidatingAdmissionPolicy 的拒絕——即使是 403（以 `reason: Unauthorized` 拒絕的 VAP 除外：`kubectl` 把它印成 `You must be logged in`，與憑證被拒分不出來，是 `2`）——與 5xx，含負載平衡器回的 5xx 頁面；某個 API 群組的 discovery 失敗，`kubectl` 印 `the server doesn't have a resource type …`，也算叢集的回答；`Reason:` 是 `kubectl` 的整段 stderr，多行的 violation 都在，credential plugin 轉印的行也照留），或第 4 步沒找到這個租戶的閾值指標 |
-| `2` | 呼叫端錯誤：缺必填參數、readiness JSON 不存在、讀不了（不是 UTF-8、不是合法 JSON、頂層不是物件——任何步驟執行之前就以一行點名 `--readiness-json` 與路徑，`--json-output` 時 stdout 為空，[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)）或缺欄位；`--config-dir` 不能用，或第 2 步要寫的檔選不出、寫入被拒（見上方「寫哪個檔」，任何步驟之前；第 2 步真正寫入時才被拒也是 2，已完成的步驟照列）；沒有可用的 da-guard；Prometheus 連不到或回應格式不對、`kubectl` 不在 PATH、在 PATH 上但起不來（沒有執行權限、`Exec format error`、`#!` 直譯器不存在；先前是 traceback）或 30 秒內沒結束——失敗訊息點名是哪個 `kubectl` 指令，已完成的步驟照列（`steps_completed`），逾時或被 signal 中止的那一步可能已送達叢集（`kubectl` 被 signal 中止先前是結束碼 `1`，現在是 `2`）（[#3539](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3539)）；`kubectl` 失敗、但沒印出叢集的回答（`Error from server …`）——連不上叢集（含 DNS、TLS、逾時；連線在請求送出後才斷時，這一步可能已套用）、憑證不被接受或 credential plugin 失敗、沒裝，kubeconfig 不能用（context 不存在、檔案解析不了、憑證／URL／token 檔壞了、仍用已移除的 `auth-provider`）——或叢集回答的是 RBAC 拒絕這個身分（authorizer 的 `… is forbidden: User "…" cannot …`），先前是 `1`，`Reason:` 前面加上是哪一類，第一步就如此時 `--json-output` 的 stdout 為空（[#4621](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4621)）。回應格式不對先前依形狀而異：`status` 不是 `success` 被當成「沒有閾值指標」、rc 1；計數是 `NaN` 或缺 `resultType` 被當成通過、rc 0；`data: null` crash（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)） |
+|---|---|
+| `0` | 完成 |
+| `1` | 還沒一致、叢集拒絕了某個步驟，或查不到這個租戶的閾值 |
+| `2` | 參數或輸入檔有問題、[conf.d 讀不了](#confd-refusal)或不能寫，或連不上叢集或 Prometheus |
+
+⚠️ v2.9.0 映像的 `cutover` 會刪除 `prometheus-rules-old` ConfigMap，裡面其他租戶的舊規則也會一起消失，而且不會切換路由。不要使用。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### shadow-verify
 
-Shadow Monitoring 就緒度與收斂性三階段驗證。
-
-**用途**：啟動 Shadow Monitoring 前的 preflight 檢查、運行中的 runtime 健檢、切換前的 convergence 評估。
-
-**語法**
+檢查影子比對的三個階段：開始前、進行中、切換前。
 
 ```bash
 da-tools shadow-verify <phase> [options]
 ```
 
-**必需參數**
+<!-- DATOOLS_ARGS_START -->
 
-| 參數 | 說明 | 可選值 |
-|------|------|--------|
-| `<phase>` | 驗證階段 | `preflight` / `runtime` / `convergence` / `all` |
+**參數**
+
+| 參數 | 說明 |
+|------|------|
+| `{preflight\|runtime\|convergence\|all}` | 要檢查的階段 |
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--mapping <FILE>` | `migrate-rule` 寫的遷移對照 `.migration/mapping/<租戶>.yaml`（preflight 用）。prefix-mapping、不是 `migrate-rule` 寫的形狀、沒有任何可比的告警時，該項 FAIL、結束碼 2（[#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)；零比對組先前判 pass） | （無） |
-| `--report-csv <FILE>` | `validate` 產出的 validation-report.csv 路徑（runtime/convergence 用）。表頭必須正好是 `validate` 寫出的那 9 欄（`Kind,Rule,Tenant,State,Labels,Legacy,Migrated,Status,Timestamp`，同一份定義；數值比對時代的舊表頭同樣拒收，#4227），至少一筆資料列，每列欄數相同、`Timestamp` 為 `YYYY-MM-DD HH:MM:SS`（UTC）；否則結束碼 2、點名旗標與路徑。⚠️ 先前空檔、只有表頭、別的工具的 CSV、欄位過多的列、時間格式錯都讀成「沒有 mismatch」，`runtime` 判 PASS、`convergence` 的 7 天檢查只給 warn，結束碼 0；欄位過少的列是 traceback（結束碼 2）（[#3662](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3662)） | （無） |
-| `--readiness-json <FILE>` | cutover-readiness.json 路徑（convergence 用） | （無） |
-| `--prometheus <URL>` | Prometheus Query API URL | `http://localhost:9090` |
-| `--alertmanager <URL>` | Alertmanager API URL。明確給了卻讀不到（連不上、回錯或回應格式不對）時 shadow 路由那一項 FAIL、結束碼 2；不給時讀預設值，讀不到照舊 skip（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)）。回應格式不對包含缺 `config` 或 `config.original`（AM v2 API 必填）：這種回答先前被當成空設定、報 warn、結束碼 0。讀到的設定裡沒有 receiver `migrated-alerts-shadow`（`generate-routes` 產生的影子路由，#4277）時那一項是 warn | `http://localhost:9093` |
-| `--json` | JSON 結構化輸出（CI 用） | false |
+| `--mapping <FILE>` | migrate 產出的對照檔 .migration/mapping/&lt;tenant&gt;.yaml | — |
+| `--report-csv <FILE>` | validate 產出的 `validation-report.csv` | — |
+| `--readiness-json <FILE>` | validate 產出的 `cutover-readiness.json` | — |
+| `--prometheus <URL>` | Prometheus 的位址 | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--alertmanager <URL>` | Alertmanager 的位址 | `http://localhost:9093` |
+| `--json` | 輸出 JSON | — |
 
-**三階段檢查內容**
+<!-- DATOOLS_ARGS_END -->
 
-| 階段 | 檢查項目 |
-|------|----------|
-| `preflight` | 遷移對照可讀且有可比的告警、對照裡的告警已以該租戶的 migrated 規則載入、AM 設定裡有影子 receiver |
-| `runtime` | Mismatch 計數（含注入選不到資料、規則沒載入）、不可驗列（FAIL）、tenant 覆蓋率、三態模式一致性 |
-| `convergence` | cutover-readiness 評估（欄位不齊即結束碼 2）、7 天內沒有 mismatch 或不可驗列 |
+| 階段 | 檢查什麼 | 需要的檔案 |
+|---|---|---|
+| `preflight` | 搬過來的規則已經載入，而且不會通知任何人 | `--mapping` |
+| `runtime` | 有沒有不一致或無法判斷的告警、是否涵蓋所有租戶 | `--report-csv` |
+| `convergence` | 能不能切換，以及最近一輪有沒有不一致 | `--report-csv`、`--readiness-json` |
+| `all` | 以上全部 | 以上全部 |
 
-**範例**
+⚠️ 沒給檔案的項目會**略過**，整體仍可能是 PASS。看結果時請確認沒有被略過的項目。
 
 ```bash
-da-tools shadow-verify preflight --mapping migration_output/.migration/mapping/tenant-x.yaml
+da-tools shadow-verify preflight --mapping migration_output/.migration/mapping/shop.yaml
 da-tools shadow-verify runtime --report-csv validation_output/validation-report.csv
 da-tools shadow-verify convergence --report-csv validation_output/validation-report.csv --readiness-json validation_output/cutover-readiness.json
-da-tools shadow-verify all --mapping mapping.yaml --report-csv report.csv --json
 ```
 
-**結束碼**
-
 | 代碼 | 說明 |
-|------|------|
-| `0` | 所有檢查通過 |
-| `1` | 一項或多項檢查失敗 |
-| `2` | 呼叫端錯誤：`preflight`（含 `all`）或 `runtime`（含 `all`）的 Prometheus 連不上、查詢失敗、回應格式不對或計數不是有限數字（該項檢查同樣列為 FAIL，但結束碼是 2 不是 1），或 argparse 拒絕的參數。所選階段要讀的 `--mapping`（`preflight`）、`--report-csv`（`runtime`、`convergence`）、`--readiness-json`（`convergence`）不存在、不是一般檔、是 symlink 迴圈、打不開，或內容讀不了時，也是 2：任何階段執行之前就一次點名每一個——內容讀不了是指不是 UTF-8（三者皆然；`--report-csv` 先前是 traceback）、不是合法 YAML／JSON／CSV、頂層不是 mapping／物件、`--report-csv` 不是 `validate` 的 report（見選項表）（`--mapping` 空檔亦同：⚠️ 先前 `preflight` 讀成 0 組、PASS、結束碼 0，[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)）（`--json` 時 stdout 為空（[#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558)））。⚠️ **行為變更**（[#3392](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3392)）：先前 `--mapping` 不存在列為 FAIL、結束碼 1；`--report-csv`／`--readiness-json` 不存在則略過該項分析，仍是 `Overall: PASS`、結束碼 0。沒給（含 `''`）的旗標照舊略過該項；所選階段不讀的旗標不判定。`runtime` 的維護／靜默模式查詢失敗先前不產生檢查項，結果是 `Overall: PASS`、結束碼 0（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)）。`--alertmanager` 明確給了卻讀不到（連不上、回錯或回應格式不對）也是 2；沒給時讀預設值，讀不到那一項仍是 skip |
+|---|---|
+| `0` | 沒有失敗的項目 |
+| `1` | 至少一項失敗 |
+| `2` | 參數或檔案有問題、Prometheus 查詢失敗，或讀不到你指定的 `--alertmanager` |
 
 ---
 
@@ -3048,516 +2898,390 @@ da-tools tenant-verify db-a --conf-d conf.d/ --expect-merged-hash 0123456789abcd
 
 #### rule-pack-diff
 
-Rule Pack 兩版本機械比對——掃 `groups[*].rules[*]` 的 `alert` / `record` entries，分類為 added / removed / modified / breaking label schema。
+比對兩個版本的規則包，指出哪些變動會讓既有的靜音失效。升級規則包之前用。
 
 ```bash
-da-tools rule-pack-diff --from <v1.yaml> --to <v2.yaml> [options]
+da-tools rule-pack-diff --from <OLD_FILE> --to <NEW_FILE> [options]
 ```
 
-**主要參數**
+<!-- DATOOLS_ARGS_START -->
 
-| 參數 | 用途 |
-|------|------|
-| `--from <path>` | 舊版本 Rule Pack YAML 路徑 |
-| `--to <path>` | 新版本 Rule Pack YAML 路徑 |
-| `--json` | 輸出 JSON 結構化報告 |
-| `--ci` | breaking changes 偵測到時 exit 1（CI gate）—— breaking 定義：alert 被移除、label key 增減、label value 變動、alert↔record kind 互換 |
+**選項**
 
-兩個檔各讀一次，Prometheus 的 rule loader 讀的是那份內容（[#4040](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4040)）：不存在、讀不了、不是 UTF-8 的檔，結束碼 `2`、一行點名旗標與路徑，兩個都有問題時一次列出；loader 拒收的檔也點名旗標。
+| 選項 | 說明 | 預設值 |
+|------|------|--------|
+| `--from <FILE>` | 舊版的規則包 | 必填 |
+| `--to <FILE>` | 新版的規則包 | 必填 |
+| `--json` | 輸出 JSON | — |
+| `--ci` | 有會讓靜音失效的變動時，結束碼是 1 | — |
 
-**Breaking 判定 vs 不 breaking（informational）**
+<!-- DATOOLS_ARGS_END -->
 
-| 變動 | 是否 breaking |
+| 變動 | 會不會讓靜音失效 |
 |---|---|
-| Alert 移除 / 改名 | ⚠️ breaking（silencer matcher on alertname 失效） |
-| Label key 增 / 減 | ⚠️ breaking（matcher 上的 key 不存在 / 多出來） |
-| Label value 變（如 `severity: warning → critical`） | ⚠️ breaking（嚴格相等 matcher 失效） |
-| Alert ↔ record kind 互換 | ⚠️ breaking（silencer 對 recording rule 無效） |
-| PromQL `expr` 變 | 📝 informational（語意等價無法自動判定） |
-| Annotation 變 | 📝 informational |
-| 其他 rule 欄位變（`for:`、`keep_firing_for:` 等，列出新舊值） | 📝 informational |
-
-**典型用法**
+| 告警移除或改名 | 會 |
+| 增加、移除 label，或 label 的值改變（例如 `severity: warning` 變成 `critical`） | 會 |
+| 告警變成錄製規則，或反過來 | 會 |
+| 查詢式、annotation、`for:` 等其他欄位 | 不會，只列出來供參考 |
 
 ```bash
-# 從 git 抽兩個版本比對
-git show v1.0.0:rule-packs/rule-pack-mariadb.yaml > v1.yaml
-git show v2.0.0:rule-packs/rule-pack-mariadb.yaml > v2.yaml
-da-tools rule-pack-diff --from v1.yaml --to v2.yaml
-
-# CI gate：breaking 偵測到擋 merge
-da-tools rule-pack-diff --from v1.yaml --to v2.yaml --ci
-
-# 自動化讀取
-da-tools rule-pack-diff --from v1.yaml --to v2.yaml --json
+git show <OLD_TAG>:rule-packs/rule-pack-mariadb.yaml > old.yaml
+da-tools rule-pack-diff --from old.yaml --to rule-packs/rule-pack-mariadb.yaml
 ```
 
-**Exit codes**
-
-| Code | 含義 |
-|------|------|
-| 0 | 比對完成（無 breaking changes；或無 `--ci` 即便有 breaking 也 0） |
-| 1 | `--ci` 模式偵測到 breaking changes |
-| 2 | caller error（檔案不存在 / 解析失敗 / 參數錯） |
+| 代碼 | 說明 |
+|---|---|
+| `0` | 比對完成；沒加 `--ci` 時，有會讓靜音失效的變動也是 0 |
+| `1` | 加了 `--ci`，而且有會讓靜音失效的變動 |
+| `2` | 參數錯誤，或檔案讀不了、不是合法的規則檔 |
 
 ---
 
 #### silencer-drift-check
 
-Alertmanager silence 對 v2 rule pack 漂移偵測——吃 `amtool silence query -o json` dump + rule pack source，列出**已沒有任何 v2 alert 命中所有 matchers** 的 silence。升級規則包後，若靜音沒跟著改，原本靜音的告警會重新通知。
+升級規則包後，找出已經對不到任何告警的靜音。這些靜音不會報錯，但原本靜音的告警會重新通知。
 
-`--rule-source` 照給的樣子判定一次（[#3901](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3901)）：不存在、進不去、選不到的項目，或沒有任何 YAML，結束碼 `2`、一行點名 `--rule-source` 與路徑。⚠️ **行為變更**：`--rule-source ''` 以前被當成目前目錄（結束碼 0），現在結束碼 `2`；檔案加尾斜線（`rules.yaml/`）以前照讀，現在結束碼 `2`；沒有 YAML 的目錄訊息由 `no YAML files found at <path>` 改為 `--rule-source <path>: selects nothing (…)`；選到的檔在讀取時消失或讀不了，結束碼 `2`、點名該檔、不輸出報告（以前輸出少了該檔的報告），`--rule-pack-dir` 亦同。
-
-**Offline-first 設計**：工具**不**直接連 AM——避免 VPN / Ingress / Auth-proxy 邊界踩雷，可在 CI / GitHub Action 等無 AM 網路連線環境直接跑。
+它不連線到 Alertmanager，要先把靜音匯出成檔案。
 
 ```bash
-da-tools silencer-drift-check --silences-file <silences.json> --rule-source <path> [options]
-da-tools silencer-drift-check --silences-file <silences.json> --rule-pack-dir <DIR> [options]
+da-tools silencer-drift-check --silences-file <FILE> --rule-pack-dir <DIR> [options]
+da-tools silencer-drift-check --silences-file <FILE> --rule-source <PATH> [options]
 ```
 
-**主要參數**
+<!-- DATOOLS_ARGS_START -->
 
-| 參數 | 用途 |
-|------|------|
-| `--silences-file <path>` | `amtool silence query -o json` 輸出的 JSON 檔（必須） |
-| `--rule-source <path>` | Rule pack YAML 檔或目錄（遞迴掃 `*.yaml`/`*.yml`，減去 `--exclude` 符合的）。每個檔裡有哪些 rule file 由讀者判定（[#3426](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3426)）：純 rule file、ConfigMap 的 data 值、PrometheusRule 的 `spec`，`kind: List`（`kubectl get … -o yaml` 的輸出）展開成 items 逐一讀。kubectl 讀得了、但不含 ConfigMap／PrometheusRule 的 manifest（例如 Deployment）沒有 rule file。選到的檔（減去 `--exclude`）都必須讀得成 rule file 或 manifest：不是的檔（例如 `_defaults.yaml`、`Chart.yaml`、把 `groups` 拼錯的 rule pack、缺 `kind` 的 manifest）、API server 會拒收的 ConfigMap／PrometheusRule（頂層寫 `groups` 的 PrometheusRule、`data` 不是 mapping 或 data key 少縮排成了頂層 key 的 ConfigMap），以及 rule loader 拒收的 rule file，都逐檔點名為錯誤（前者附「以 `--exclude` 排除」的建議），報告照印、結束碼 `2`。目錄走訪、讀不了的項目、`--exclude` 排光、零物件的檔：同 [`lint`](#lint)。⚠️ 已知例外：ConfigMap 的 data 值若兩個讀法（Kubernetes 的 YAML 讀法與 Prometheus 的 rule loader）都讀不了，視為不是 rule file 的檔（例如 Alertmanager 的 markdown 模板），不讀也不報錯；後果是縮排用了 tab 之類壞到兩者都讀不了的 rule 值，放在 ConfigMap 裡時不會被讀到、也不會報錯（整個檔本身是 rule file 時不在此列，會點名報錯）。 |
-| `--rule-pack-dir <DIR>` | 取代 `--rule-source`：依宣告取 rule-packs 目錄的 rule pack（`_lib_consumer_read.rule_pack_files`：頂層的 `rule-pack-*.yaml`／`*.yml`；旁邊的 `threshold-registry.yaml` 與 `pack-catalog.yaml` 也列在宣告裡；頂層其他 YAML（副檔名不分大小寫）、懸空 symlink 都點名，結束碼 2）。這是「rule-packs 目錄裡哪些是 rule pack」唯一的宣告，`validate-config --rule-packs`、CI 與 repo 內的 lint 都經它，不手寫 `--exclude`。不能與 `--exclude` 併用 |
-| `--exclude <GLOB>` | 排除 `--rule-source` 裡符合的檔（可重複；不讀）。語意與 [`lint`](#lint) 的 `--exclude` 相同：不含 `/` 比對檔名，含 `/` 比對相對於 `--rule-source` 的路徑，`fnmatch.fnmatchcase` |
-| `--include-inactive` | 包含 expired / pending silence。預設只檢 active 那批 |
-| `--json` | 輸出 JSON 結構化報告 |
-| `--ci` | 偵測到 orphan silence 時 exit 1（CI gate） |
+**選項**
 
-**Matcher 完整語意**
+| 選項 | 說明 | 預設值 |
+|------|------|--------|
+| `--silences-file <FILE>` | amtool 匯出的靜音檔（JSON） | 必填 |
+| `--rule-source <PATH>` | 你自己的規則檔，或放規則檔的目錄（含子目錄） | — |
+| `--rule-pack-dir <DIR>` | 平台的規則包目錄 | — |
+| `--exclude <GLOB>` | 搭配 `--rule-source`，略過符合的檔；含 / 時比對相對路徑，否則比對檔名；可重複 | — |
+| `--include-inactive` | 也檢查已過期與尚未開始的靜音 | — |
+| `--json` | 輸出 JSON | — |
+| `--ci` | 有對不到的靜音時，結束碼是 1 | — |
 
-工具實作 AM matcher 的 4 種組合（不是只比 `alertname=`）：
+<!-- DATOOLS_ARGS_END -->
 
-| `isEqual` | `isRegex` | 語意 |
-|---|---|---|
-| true | false | `label == value` |
-| false | false | `label != value` |
-| true | true | `label =~ value`（Go regex，**fullmatch**） |
-| false | true | `label !~ value` |
+`--rule-pack-dir` 與 `--rule-source` 要給一個：
 
-Silence 命中 alert 的條件：**所有 matchers 都對該 alert 的 label set 命中**。Label set 包含 implicit `alertname=<name>` + rule 的 `labels:` block。**Absent label 視為空字串**（AM 慣例）。
-
-**命中面回報**
-
-silence 有兩個相反的失效方向：orphan 命中零條、什麼都壓不到；而過寬的 matcher（掉了一個 label、留了一個 `.*`）命中遠超預期、壓掉沒人打算靜音的告警。orphan 偵測只看得見前者，所以報告同時列出每條 silence 實際命中的面：
-
-| 輸出 | 內容 |
-|------|------|
-| 文字「Match coverage」段落 | 每條 in-scope silence 命中幾條規則，依命中數由多到少排序；名單預覽上限 3 個並明寫 `+N more` |
-| `--json` 的 `coverage[]` | 每條 in-scope silence 一筆，四個欄位：`silence_id`、原樣帶出的 `matchers`（判定依據，不必回頭比對輸入檔）、`matched_rules`（rule 定義數）、去重後的 `matched_alertnames`（**不截斷**） |
-| 摘要行 / `counts.widest_match` | 所有 in-scope silence 中最大的命中數 |
-
-⚠️ `matched_rules` 是「rule 定義數」而非「當下 firing 的 alert 數」——後者需要 live Prometheus / Alertmanager 狀態，本工具刻意 offline-first。
-
-文字輸出中所有取自檔案的字串（alertname、silence id、matcher 值、comment、author）都會把控制字元轉義成 `\x1b` / `\u202e` 形式再印。rule pack 路徑由 `--rule-source` 指定（可含租戶自助 Custom Alerts）、silence dump 來自任何有 Alertmanager 寫入權的人，內含裸 ESC / CR 就能改寫終端機或 CI log 上那一行、讓某個名字**顯示成另一個名字**。轉義只發生在文字 renderer；`--json` 保持原字串（`json.dumps` 本來就會無損轉義），機器可讀的那份不被動過。
-
-**Exit codes**
-
-| Code | 含義 |
-|------|------|
-| 0 | 無 orphan silence（或有 orphan 但無 `--ci`） |
-| 1 | `--ci` 模式偵測到 orphan 或 malformed silence |
-| 2 | caller error（`--silences-file` 不存在或內容讀不了——不是 UTF-8（先前是 `unexpected internal error`，[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)）、不是合法 JSON、頂層不是陣列——一行點名旗標與路徑；`--rule-source` 空目錄、`--rule-source` 有讀不了的檔等） |
-
-**典型用法**
+- 平台的規則包目錄用 `--rule-pack-dir`，它只接受 `rule-pack-*.yaml`。
+- 你自己的規則檔或目錄用 `--rule-source`。它也讀得懂放在 ConfigMap 或 `PrometheusRule` 裡的規則。目錄裡有不是規則的 YAML 時會以 `2` 結束，用 `--exclude` 排除。
 
 ```bash
-# Step 1: 在有 AM 連線的環境抓 silences
-amtool silence query -o json --alertmanager.url=http://<am>:9093 > silences.json
-
-# Step 2: 離線比對（不需 AM 連線）
+amtool silence query -o json --alertmanager.url=http://localhost:9093 > silences.json
 da-tools silencer-drift-check --silences-file silences.json --rule-pack-dir rule-packs/
-
-# CI gate：merge 前擋住會 silently miss 的 silence
-da-tools silencer-drift-check --silences-file silences.json --rule-pack-dir rule-packs/ --ci
-
-# 自動化讀取
-da-tools silencer-drift-check --silences-file silences.json --rule-pack-dir rule-packs/ --json
 ```
 
-⛔ **不要把 `--ci` 接到線上 silence dump 上**（上面的 CI gate 用法針對的是 cutover 時人工抓下來的那一份）。實測 2026-08-27：`rule-packs/` 的 122 條 alert **全部帶 `tenant:` label 且全為 templated（0 個字面值）**，而為單一租戶開的 silence 通常帶字面 `tenant=<id>` matcher ⇒ 這類 silence 全部落在既有的 templated-label 假陽性裡（見工具 docstring 的 Known limitations），那道閘門會對**每一張租戶級 silence** 轉紅。
+報告還會列出每條靜音對到幾條規則，由多到少排序。數字遠大於預期，通常是條件寫得太寬，壓掉了別的告警。這個數字是規則數，不是正在響的告警數。
+
+⛔ 不要在 CI 對線上匯出的靜音加 `--ci`。規則包的 `tenant` label 是查詢時才填入的，所以指定單一租戶（例如 `tenant="shop"`）的靜音會被誤報成對不到。
+
+| 代碼 | 說明 |
+|---|---|
+| `0` | 檢查完成；沒加 `--ci` 時，有對不到的靜音也是 0 |
+| `1` | 加了 `--ci`，而且有對不到或格式不正確的靜音 |
+| `2` | 參數錯誤，或靜音檔、規則檔讀不了 |
+
+⚠️ v2.9.0 映像沒有 `--rule-pack-dir` 與 `--exclude`，請改用 `--rule-source`。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### operator-generate
 
-從 Rule Packs 產出 Kubernetes Operator CRD（PrometheusRule、ServiceMonitor）。不讀 conf.d。
-
-**不產生 Alertmanager 路由**（[#3572](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3572)）：路由只由 [`generate-routes`](#generate-routes) 渲染。AlertmanagerConfig CRD 承載不了它——Prometheus Operator 把 CR 的路由插在全域路由之前、強制 `continue: true`，預設還加上 `namespace` matcher，平台路由排不到最前面。Operator 路徑上的做法是 `generate-routes --output-alertmanager` 產出 `alertmanager.yaml`、放進 Secret、由 Alertmanager CR 的 `spec.configSecret` 載入，見 [Prometheus Operator 整合](integration/prometheus-operator-integration.md#4-設定告警路由)。`--components alertmanager` 與只供 AlertmanagerConfig 用的旗標（`--config-dir`、`--api-version`、`--receiver-template`、`--secret-name`、`--secret-key`）給了就結束碼 2（不論值）：stdout 為空、不寫任何檔，錯誤訊息點名旗標並附上述做法。`--json` 的 `summary` 沒有 `alertmanager_configs` 鍵。⚠️ v2.9.0 映像仍是舊行為：接受這些旗標，`all` 含 `alertmanager`、讀 conf.d、每個租戶產出一份 AlertmanagerConfig <!-- image-caveat: v2.9.0 -->
-
-**用途**：Prometheus Operator 叢集中的動態告警規則部署；GitOps 友好的 CRD YAML 產生。
-
-**語法**
+把規則包轉成 Prometheus Operator 用的 `PrometheusRule` 與 `ServiceMonitor`。整套設定流程見 [Prometheus Operator 整合](integration/prometheus-operator-integration.md)。
 
 ```bash
 da-tools operator-generate [options]
 ```
 
+<!-- DATOOLS_ARGS_START -->
+
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--rule-packs-dir <DIR>` | Rule Pack 目錄；pack 清單取自 `rule_pack_files` 這份宣告（頂層 `rule-pack-*.yaml`／`.yml`，旁邊的 `threshold-registry.yaml` 與 `pack-catalog.yaml` 也已宣告），目錄頂層其他 YAML（副檔名不分大小寫）或懸空 symlink 會被點名、結束碼 2（[#3426](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3426)）。明確給了卻不存在、不是目錄或是 symlink 迴圈 ⇒ exit `2`，任何東西產出之前點名（`--json` 時 stdout 為空（[#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558)）；先前印 WARNING 後照樣產出、rc 0，[#3392](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3392)）。目錄裡一個 rule pack 都沒有（空目錄、只有 `threshold-registry.yaml`）、或無法列出內容 ⇒ 同樣 exit `2`；沒給旗標時的預設 `rule-packs` 一樣判定（⚠️ **行為變更**，先前產出 0 個 PrometheusRule、rc 0，[#3462](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3462)）。只判定所選 `--components` 會讀的目錄。宣告為平台 pack 的（`_lib_consumer_read.PLATFORM_PACKS`，即 `rule-pack-platform.yaml`）也輸出，但去掉 kube-prometheus-stack 沒有其指標來源的 rule：由 `_lib_metric_sources.operator_split` 依 scrape 閘門的 metric family 表推導，去掉的每條在 stderr 印一行 `NOTE:` 並列在該 PrometheusRule 的 `dynamic-alerting.io/operator-excluded-rules` annotation（[#1595](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1595)；目前是哪幾條見 [Prometheus Operator 整合](integration/prometheus-operator-integration.md)）。 | `rule-packs` |
-| `--config-dir <DIR>` | ⛔ 不再使用：本工具不讀 conf.d。給了就結束碼 2（見上方），路由改用 `generate-routes --config-dir` | — |
-| `--output-dir <DIR>` | 把 CRD 寫進這個目錄。⚠️ **寫檔要同時滿足：給了本旗標 _且_ 沒帶 `--dry-run`**；任一不成立就改印到 **stdout**、一個檔也不寫。`-` 不是目錄，會被拒絕（結束碼 `2`，[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)） | 無 |
-| `--namespace <NS>` | 目標 K8s namespace | `monitoring` |
-| `--api-version <VER>` | ⛔ 只供已移除的 AlertmanagerConfig 產出；給了就結束碼 2 | — |
-| `--components <COMP>` | 要生成的元件：`all`（= `rules` + `servicemonitor`）/ `rules` / `servicemonitor`。`alertmanager` 結束碼 2（見上方） | `all` |
-| `--receiver-template <TYPE>` | ⛔ 只供已移除的 AlertmanagerConfig 產出；給了就結束碼 2。receiver 改由租戶 `_routing` 宣告、`generate-routes` 渲染 | — |
-| `--secret-name <NAME>` | ⛔ 只供已移除的 AlertmanagerConfig 產出；給了就結束碼 2。憑證改用租戶 `_routing` 的 `secretRef` | — |
-| `--secret-key <KEY>` | ⛔ 只供已移除的 AlertmanagerConfig 產出；給了就結束碼 2 | — |
-| `--selector-label <KEY=VALUE>` | 加在 PrometheusRule 與 ServiceMonitor 上的 label（可重複；同 key 覆寫預設），讓 Prometheus 的 `ruleSelector`／`serviceMonitorSelector` 對得上。Helm release 不叫 `kube-prometheus-stack` 時用 `release=<名稱>` | PrometheusRule：`prometheus=kube-prometheus`、`release=kube-prometheus-stack`；ServiceMonitor：`release=kube-prometheus-stack` |
-| `--gitops` | GitOps 模式（sorted keys、無 timestamps） | false |
-| `--dry-run` | 列印輸出而不寫入檔案 | false |
-| `--json` | 以 JSON 格式輸出結果報告 | false |
-| `--kustomize` | 一併產生 `kustomization.yaml`。⚠️ 沒有 `--output-dir` 時它會**混進 stdout 串流**，而 `Kustomization` 不能被 `kubectl apply -f -` 接受 | false |
+| `--rule-packs-dir <DIR>` | 規則包目錄 | `rule-packs` |
+| `--output-dir <DIR>` | 把結果寫進這個目錄；不給就印到標準輸出 | — |
+| `--namespace <NS>` | 寫進產出物件的 namespace | `monitoring` |
+| `--gitops` | 鍵值排序、不寫時間，讓每次輸出相同 | — |
+| `--dry-run` | 只印到標準輸出，不寫檔 | — |
+| `--json` | 輸出 JSON | — |
+| `--components {all\|rules\|servicemonitor}` | 要產生哪一種；all 是兩種都要 | `all` |
+| `--kustomize` | 一併產生 `kustomization.yaml`，要搭配 `--output-dir` | — |
+| `--selector-label <KEY=VALUE>` | 加在產出物件上的 label，讓 Prometheus 選得到；可重複 | `release=kube-prometheus-stack` |
 
-**範例**
+<!-- DATOOLS_ARGS_END -->
+
+- 規則包目錄裡只能有規則包（`rule-pack-*.yaml`）與它的索引檔；有其他 YAML 時會以 `2` 結束。
+- Prometheus 要能選到產生的物件。Helm release 不叫 `kube-prometheus-stack` 時，加上 `--selector-label release=<名稱>`。
+- 平台自我監控規則包裡，Operator 環境用不到的規則會被略過，並在 stderr 列出。
+- 這個命令不產生告警路由。路由用 [`generate-routes`](#generate-routes) 產生，做法見[設定告警路由](integration/prometheus-operator-integration.md#4-設定告警路由)。
 
 ```bash
-# 基本：CRD 走 stdout（不寫檔），可直接 apply
+# 寫成檔案
+da-tools operator-generate --rule-packs-dir rule-packs/ --output-dir deploy/rules --gitops
+
+# 直接套用
 da-tools operator-generate --rule-packs-dir rule-packs/ | kubectl apply -f -
-
-# 要寫成檔案就明確指定目錄（#1582：寫入是 opt-in）
-da-tools operator-generate --rule-packs-dir rule-packs/ --output-dir ./operator-crds
-
-# GitOps 模式
-da-tools operator-generate --rule-packs-dir rule-packs/ --output-dir ./operator-crds --gitops
-
-# 僅產出 PrometheusRule
-da-tools operator-generate --components rules --output-dir ./operator-crds
-
-# 路由不是本工具：用 generate-routes 產出 alertmanager.yaml，再交給 Alertmanager CR 的 configSecret
-da-tools generate-routes --config-dir conf.d --output-alertmanager \
-  --base-config alertmanager.base.yaml -o alertmanager.yaml
-
-# Dry-run JSON 報告 — stdout 為單一 JSON 文件：
-#   {"crds": [...], "kustomization": {...}|null, "summary": {...}}
-# （進度／摘要訊息走 stderr，故可安全 pipe 進 jq）
-da-tools operator-generate --dry-run --json | jq '.crds | length'
-da-tools operator-generate --dry-run --json | jq -r '.crds[].metadata.name'
 ```
+
+| 代碼 | 說明 |
+|---|---|
+| `0` | 產生完成 |
+| `2` | 參數錯誤、規則包目錄不能用，或寫不進輸出目錄 |
+
+⚠️ v2.9.0 映像會另外讀 conf.d，替每個租戶產生 `AlertmanagerConfig`；不要套用那些檔案。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### operator-check
 
-驗證 Prometheus Operator 叢集中 CRD 部署狀態，檢查 6 項指標並產生診斷報告。
-
-**用途**：Operator 整合健康檢查；部署完整性驗證；故障診斷。
-
-**語法**
+檢查平台的規則、抓取設定與 Secret 掛載，在 Prometheus Operator 叢集裡是不是都就緒。
 
 ```bash
 da-tools operator-check [options]
 ```
 
+<!-- DATOOLS_ARGS_START -->
+
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--namespace <NS>` | 列 PrometheusRule／ServiceMonitor／AlertmanagerConfig 的 namespace（不自動探索） | `monitoring` |
-| `--json` | JSON 格式輸出 | false |
-| `--rule-packs-dir <DIR>` | Rule Pack 目錄；pack 清單取自 `rule_pack_files` 這份宣告（頂層 `rule-pack-*.yaml`／`.yml`，旁邊的 `threshold-registry.yaml` 與 `pack-catalog.yaml` 也已宣告），目錄頂層其他 YAML（副檔名不分大小寫）或懸空 symlink 會被點名、結束碼 2（[#3426](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3426)）；PrometheusRule 檢查拿叢集裡已載入的數量與這裡的 pack 數比；宣告蓋不住目錄時結束碼 `2`、問叢集之前點名。明確給了卻不存在、不是目錄或是 symlink 迴圈 ⇒ 結束碼 `2`，問叢集之前點名（`--json` 時 stdout 為空（[#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558)）；先前當成 0 個、只報 `⚠ WARN PrometheusRule`、完全沒提到路徑，rc 0，[#3392](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3392)）。目錄裡一個 rule pack 都沒有、或無法列出內容（不論明確給的或預設的）⇒ 同樣結束碼 `2`（⚠️ **行為變更**，先前空目錄當成 0 個、rc 0，[#3462](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3462)）；沒給旗標時預設的 `rule-packs` 不存在，則不比對數量，該列註明預設目錄不存在（存在卻不是目錄則 `2`）。宣告為平台 pack 的（`_lib_consumer_read.PLATFORM_PACKS`，即 `rule-pack-platform.yaml`）也算在內：`operator-generate` 為它輸出一份 PrometheusRule（[#1595](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1595)）。 | `rule-packs` |
-| `--prometheus <URL>` | Prometheus API URL；給了才檢查 exporter target 健康，不給則該項略過。給了卻讀不到 targets（連不上、回錯或回應格式不對）時該項 FAIL、結束碼 2，先前只是 warn（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)） | （無） |
-| `--secret-mounts <FILE>` | `generate-routes --secret-mounts-out` 為 `configSecret` 那份設定寫出的 Secret 掛載清單；給了才跑第 5 項，不給則該項 SKIP（未判定，不算通過），並印出產生清單的指令。檔案不存在、不是一般檔，或不是那份清單（JSON 讀不了、`schema` 不是 `da-tools.secret-mounts/v1`、欄位形狀不對）⇒ 結束碼 `2`，問叢集之前點名（[#1560](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1560)） | （無） |
-| `--alertmanager <NAME>` | 與 `--secret-mounts` 同用：只拿這個 Alertmanager CR 比對（不給時比對 `--namespace` 裡每一個）。沒帶 `--secret-mounts` 卻給了它 ⇒ 結束碼 `2` | （全部） |
-| `--kubeconfig <FILE>` | kubeconfig 路徑 | （無） |
-| `--ci` | 任一檢查為 fail 時結束碼 1（不帶時 fail 也是 0；kubectl 沒有回答、或給了 `--prometheus` 卻讀不到 targets，一律 2，見下方與 [#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)） | false |
+| `--namespace <NS>` | 要檢查的 namespace | `monitoring` |
+| `--rule-packs-dir <DIR>` | 規則包目錄，用來比對數量；預設的目錄不存在時不比對 | `rule-packs` |
+| `--prometheus <URL>` | Prometheus 的位址；給了才檢查抓取目標 | — |
+| `--secret-mounts <FILE>` | generate-routes `--secret-mounts-out` 寫出的清單；給了才檢查 Secret 掛載 | — |
+| `--alertmanager <NAME>` | 只檢查這個 Alertmanager，要搭配 `--secret-mounts` | 全部 |
+| `--kubeconfig <FILE>` | kubeconfig 檔 | — |
+| `--json` | 輸出 JSON | — |
+| `--ci` | 有項目失敗時，結束碼是 1 | — |
 
-**檢查項目**
+<!-- DATOOLS_ARGS_END -->
 
-1. Operator 偵測：以名稱 `get` CRD `prometheusrules.monitoring.coreos.com`，叢集沒有這個 CRD 則 fail。
-2. PrometheusRule：`--namespace` 裡帶 `app.kubernetes.io/part-of=dynamic-alerting` 的數量，與 `--rule-packs-dir` 的 pack 數（`rule-pack-*.yaml`／`.yml`，同上宣告）比（相等 pass、少於但大於 0 warn、0 fail）；預設的 `rule-packs` 不存在時不比對（大於 0 warn、0 fail，並註明）；CRD 沒裝時為 0、fail，並註明 CRD 沒裝。
-3. ServiceMonitor：同一 namespace、同一 label 至少一個（否則 fail；CRD 沒裝時註明）。
-4. AlertmanagerConfig 殘留：平台不再產生 AlertmanagerConfig，同一 namespace、同一 label 的 AlertmanagerConfig 是舊版留下的——有則 warn（刪掉它們：`kubectl delete alertmanagerconfig -n <ns> -l app.kubernetes.io/part-of=dynamic-alerting`；它們的路由仍會被 Operator 插在 `configSecret` 的路由之前），沒有則 pass，CRD 沒裝時 pass。⚠️ v2.9.0 映像是反過來的：0 個 warn、CRD 沒裝 warn <!-- image-caveat: v2.9.0 -->
-5. Secret 掛載（給了 `--secret-mounts` 才跑，[#1560](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1560)）：清單與 Alertmanager CR 的 `spec.secrets` 比對。清單有、`spec.secrets` 沒有 ⇒ fail：讀那個 Secret 的 receiver 每則通知都會在送出當下失敗（Alertmanager 開不了 `*_file`）而遺失。`spec.secrets` 有、清單沒有且名稱以 `da-` 開頭（租戶自己的 Secret 字首）⇒ warn：沒人讀它，而那個 Secret 不存在時 Pod 起不來（Operator 掛 Secret 的 volume 不是 optional）；其他名稱可能是部署自己要掛的（TLS、sidecar），不報。清單列有 Secret、而它是以非預設 `--secret-mount-root` 產出的 ⇒ fail（Operator 一律掛在 `/etc/alertmanager/secrets/<名稱>/`；根目錄先經 `posixpath.normpath`，`/etc/alertmanager//secrets` 這類拼法視同預設）；清單是空的不判，沒有東西要掛。`--namespace` 裡沒有 Alertmanager CR（或沒裝 CRD）而清單不是空的 ⇒ fail；`--alertmanager` 指名的 CR 不存在 ⇒ fail，與清單是否為空無關（什麼都沒比對到）。每個 CR 各自判、名稱寫在說明裡；有多個 CR、沒帶 `--alertmanager` 且有漏列時，說明另提示可改帶 `--alertmanager <名稱>` 只比對使用這份 `configSecret` 的那一個；`other_files`（根目錄外的路徑）只報數量、不判。只讀 CR，不讀 Secret（不需要 secrets 的權限），所以 Secret 裡有沒有那個 key 不判。
-6. Target 健康（給了 `--prometheus` 才跑）：job 名含 `threshold` 或 `exporter` 的 target 是否都 `up`。
-
-**叢集讀取**（[#3207](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3207)）：每一次讀取都經 `_lib_kubectl`（`kubectl_get`／`kubectl_list`，`kubectl get … -o json`）。kubectl 沒有回答——叢集連不上、權限不足（forbidden）、kubectl 不在 PATH 或逾時——該列標 `caller_error`、結束碼 2，不再當成「not found」。CRD 有沒有裝是以名稱 `get` 該 CRD（`--ignore-not-found`，不存在時有回答、為 finding，不是讀取失敗）。需要的權限：`customresourcedefinitions` 的 `get`（叢集範圍），以及 `--namespace` 內 PrometheusRule／ServiceMonitor／AlertmanagerConfig 的 `list`；帶 `--secret-mounts` 時另需 Alertmanager 的 `list`（給了 `--alertmanager` 時是 `get`）。⚠️ **行為變更**：叢集連不上或權限不足時，先前三列報 `fail`／"not found"、結束碼 0（`--ci` 為 1），現在結束碼 2；AlertmanagerConfig 讀取失敗先前是 warn、結束碼 0，現在也是 2。
-
-**範例**
+| 檢查 | 失敗或警告代表什麼 |
+|---|---|
+| Operator | 叢集沒有安裝 Prometheus Operator |
+| `PrometheusRule` | 叢集裡的數量比規則包少，或一個都沒有 |
+| `ServiceMonitor` | 一個都沒有 |
+| `AlertmanagerConfig` | 還留著舊版產生的物件，會搶在你的路由前面；[清掉它們](integration/prometheus-operator-integration.md#清掉舊版留下的-alertmanagerconfig) |
+| Secret 掛載 | Alertmanager 少掛了收件者要用的 Secret，那些通知會送不出去。加了 `--secret-mounts` 才檢查 |
+| 抓取目標 | 有 exporter 抓不到。加了 `--prometheus` 才檢查 |
 
 ```bash
-# 檢查 monitoring namespace
-da-tools operator-check --namespace monitoring
-
-# JSON 格式輸出（CI gate 用）
-da-tools operator-check --json
+da-tools operator-check --namespace monitoring --prometheus http://localhost:9090
 ```
+
+執行身分要能讀取 CRD 清單，以及 `--namespace` 裡的上述物件。它不讀 Secret 的內容，所以查不出 Secret 裡少了哪個鍵。
+
+| 代碼 | 說明 |
+|---|---|
+| `0` | 檢查完成；沒加 `--ci` 時，有失敗的項目也是 0 |
+| `1` | 加了 `--ci`，而且有失敗的項目 |
+| `2` | 參數錯誤、連不上叢集或權限不足，或讀不到 Prometheus 的抓取目標 |
+
+⚠️ v2.9.0 映像沒有 `--secret-mounts`，而且沒有 `AlertmanagerConfig` 時反而會警告，可以忽略。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### runtime-audit
 
-Git 宣告的規則（`rule-packs/rule-pack-*.yaml`／`.yml`，取自 `rule_pack_files` 的宣告）↔ Prometheus 實際載入的規則（`GET /api/v1/rules`）之間的**唯讀**硬比對。補上 #711/#714 PR-期 drift gate 蓋不到的 **runtime 那條腿**。
-
-**用途**：incident 當下的對帳診斷鈕（`kubectl port-forward` 後跑，零新基礎設施）；排程 / CI gate（`--ci`）；reload 失敗 / 手改 configmap / 孤兒殘留偵測。
-
-> **邊界**：本工具**唯讀、不自癒**——偵測 → 報告（exit code）→ 由人決定。明確 reject 自癒 / 常駐 reconciliation Operator（避免機器回寫人類平面 + 觀測者悖論遞迴）。範式對齊 #631/#643/#652。詳見 [custom-rule-governance.md §7.1](custom-rule-governance.md)。
-
-**語法**
+比對規則包與 Prometheus 實際載入的規則，找出沒載入或執行失敗的規則。只讀取，不會修改任何東西。
 
 ```bash
-da-tools runtime-audit (--prometheus <url> | --runtime-json <file>) [options]
+da-tools runtime-audit --prometheus <URL> [options]
+da-tools runtime-audit --runtime-json <FILE> [options]
 ```
+
+<!-- DATOOLS_ARGS_START -->
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--prometheus <URL>` | Prometheus API URL，例如 `http://localhost:9090` | （無） |
-| `--runtime-json <FILE>` | 已存的 `/api/v1/rules` JSON（離線 / fixture） | （無） |
-| `--rule-packs-dir <DIR>` | Rule Pack 目錄；pack 清單取自 `rule_pack_files` 這份宣告（頂層 `rule-pack-*.yaml`／`.yml`，旁邊的 `threshold-registry.yaml` 與 `pack-catalog.yaml` 也已宣告），目錄頂層其他 YAML（副檔名不分大小寫）或懸空 symlink 會被點名、結束碼 2（[#3426](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3426)）。不論明確給的或預設的，不存在、不是目錄、無法列出內容，或一個 rule pack 都沒有，都是結束碼 `2`，訊息說的是哪一種（先前一律是「rule-packs dir not found or empty」，[#3462](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3462)） | `rule-packs` |
-| `--strict-orphan` | 將 ORPHAN（孤兒殘留規則）也升為 `--ci` 閘門失敗 | false |
-| `--json` | JSON 格式輸出 | false |
-| `--ci` | 偵測到 drift 即 exit 1（MISSING/UNHEALTHY；ORPHAN 需 `--strict-orphan`） | false |
+| `--rule-packs-dir <DIR>` | 規則包目錄 | `rule-packs` |
+| `--prometheus <URL>` | Prometheus 的位址 | — |
+| `--runtime-json <FILE>` | 不連線，改讀存成檔案的 `/api/v1/rules` 回應 | — |
+| `--strict-orphan` | ORPHAN 也算差異，要搭配 `--ci` | — |
+| `--json` | 輸出 JSON | — |
+| `--ci` | 有差異時，結束碼是 1 | — |
 
-**結束碼**：`0` 沒有 drift，或沒帶 `--ci`；`1` 帶 `--ci` 且有 drift；`2` 呼叫端錯誤：`--rule-packs-dir` 不能用（見上表）、rule pack 解析失敗、沒給 runtime 來源，或 `/api/v1/rules` 的答案讀不到（連不上、回錯，或 `data`／`data.groups`／group／rule 不是預期的型別；`--runtime-json` 的檔案同樣檢查）。`--runtime-json` 不存在、打不開或內容讀不了（不是 UTF-8——先前是 traceback，[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)——、不是合法 JSON、頂層不是物件）時，訊息點名旗標與路徑。`data: null` 先前被當成「沒有載入任何規則」，每條宣告的規則都報 MISSING（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)）。結束碼 `2` 時 `--json` 的 stdout 為空、原因只在 stderr（⚠️ Breaking，[#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)：先前是 `{"error": …}`）。
+<!-- DATOOLS_ARGS_END -->
 
-**偵測分類**
+| 結果 | 意義 | 常見原因 |
+|---|---|---|
+| `MISSING` | 規則包裡有，Prometheus 沒有載入 | 重新載入失敗、ConfigMap 還沒更新或被刪掉 |
+| `UNHEALTHY` | 已載入，但執行出錯 | 看訊息裡的 `lastError` |
+| `ORPHAN` | Prometheus 還載入著，規則包裡已經沒有 | 舊規則沒有清掉 |
 
-1. **MISSING** — Git 已宣告但 runtime 未載入（reload 失敗 / projected-volume lag / 手刪 configmap）
-2. **UNHEALTHY** — 已載入但 `health != ok`（帶 `lastError`；series 觀測無法與「metric 本就不存在」區分）
-3. **ORPHAN** — runtime 仍載入但 Git 不再宣告（孤兒殘留；限**已宣告群組**內，不誤報無關 infra 規則）
-
-> **⚠️ 限制（避免假陽性）**：`declared` = `--rule-packs-dir` 內**所有** `rule-pack-*.yaml`／`.yml`（其他 YAML 被點名、結束碼 2）。平台 pack 可選擇性啟用（Projected Volume `optional`）；若部署只載入子集，**停用的 pack 會被報成 MISSING**。對策：把 `--rule-packs-dir` 指向只含已啟用 pack 的目錄（ORPHAN 方向不受影響——它限已宣告群組）。`declared` 也包含平台 pack（`rule-pack-platform.yaml`，[#1595](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1595)）：Prometheus Operator 模式下 `operator-generate` 輸出它時去掉 kube-prometheus-stack 沒有指標來源的那幾條 rule（stderr 的 `NOTE:` 與 PrometheusRule 的 `dynamic-alerting.io/operator-excluded-rules` annotation 會點名），所以恰好那幾條會報成 MISSING——它們確實沒在跑。另：`unknown` health（reload 後尚未首次評估的暫態）**不**列 UNHEALTHY，只有確認的 `err` 才列。
-
-**範例**
+- `ORPHAN` 只看規則包裡有的群組，所以你自己的其他規則不會被列出來。
+- 只部署了部分規則包時，其他的會被報成 `MISSING`。請把 `--rule-packs-dir` 指到只放已部署規則包的目錄。
+- 用 `operator-generate` 部署時，它略過的平台規則也會被報成 `MISSING`，這是正常的。
 
 ```bash
-# incident 診斷（先 port-forward 到 9090）
 da-tools runtime-audit --prometheus http://localhost:9090
-
-# CI / 排程 gate
-da-tools runtime-audit --prometheus http://localhost:9090 --ci
-
-# 離線 fixture（無活叢集）
-da-tools runtime-audit --runtime-json rules.json --json
 ```
+
+| 代碼 | 說明 |
+|---|---|
+| `0` | 沒有差異，或沒加 `--ci` |
+| `1` | 加了 `--ci`，而且有 `MISSING` 或 `UNHEALTHY`；加了 `--strict-orphan` 時也包含 `ORPHAN` |
+| `2` | 參數錯誤、規則包讀不了，或讀不到 Prometheus 的規則 |
 
 ---
 
 #### migrate-to-operator
 
-讀取現有 ConfigMap 格式的 Prometheus 規則，產出等效的 PrometheusRule CRD YAML 及遷移清單。不讀 conf.d、不產出 AlertmanagerConfig：清單的路由步驟指向 `generate-routes --output-alertmanager` → Secret → Alertmanager CR 的 `spec.configSecret`（見 [Prometheus Operator 整合](integration/prometheus-operator-integration.md#4-設定告警路由)）。`--config-dir`、`--receiver-template`、`--secret-name`、`--secret-key` 給了就結束碼 2（與 [`operator-generate`](#operator-generate) 同一個拒絕）。⚠️ v2.9.0 映像仍讀 conf.d、為每個租戶產出 AlertmanagerConfig <!-- image-caveat: v2.9.0 -->
-
-**用途**：從 ConfigMap 原生格式遷移至 Operator 原生 CRD；GitOps 友好的轉換工具；遷移前置檢查與預覽。
-
-**語法**
+把放在 ConfigMap 裡的規則轉成 `PrometheusRule`，並附一份搬移檢核清單。平台的規則包請用 [`operator-generate`](#operator-generate) 產生；這個命令用在你自己寫的規則。
 
 ```bash
-da-tools migrate-to-operator [options]
+da-tools migrate-to-operator --source-dir <DIR> [options]
 ```
+
+<!-- DATOOLS_ARGS_START -->
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--source-dir <DIR>` | ConfigMap YAML 檔案所在目錄。讀的是頂層的 YAML 檔，清單取自 da-guard 只列檔模式（`parse-tree --list-only`）對這個目錄的走訪，所以需要 da-guard（找不到結束碼 `2`）；子目錄裡的檔不讀，stderr 會點名；頂層不讀的項目（以 `.` 開頭的隱藏檔或目錄、懸空 symlink、FIFO 等）也由一行 `WARNING:` 逐一點名並附原因。這個目錄不是 conf.d，不套用 conf.d 的拒絕；每個檔由讀者判定它是什麼（[#3426](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3426)）：先以 kubectl 的 manifest 讀法（`da-crdecode`）讀，其中 ConfigMap 的 data 值若是 rule file 就遷移；已經是 PrometheusRule 的物件不轉換、不算錯誤（結束碼不受影響），stderr 以一行 `NOTE:` 與 checklist 的「已是 PrometheusRule CRD（不需遷移）」段點名（`--json` 的 `already_crd`）；`kind: List`（`kubectl get cm -o yaml` 的輸出）照 kubectl 展開成它的 items 逐一讀，item 必須是帶 `apiVersion` 與 `kind` 的物件、不能再是 List；被拒收時，若以任意 YAML 讀法（`da-crdecode --any-shape`）讀出的是「單一 mapping、宣告 `groups`」的純 rule file，就當 rule file 遷移；兩種讀法都讀不了的檔（例如 annotation 值是 `.inf`）交給 Prometheus 的 rule loader（`da-read prometheus-rules`）判，讀得出 `groups` 就當 rule file；其餘的檔（YAML 壞掉、頂層是 list 或純量、沒有 `kind` 的 document、kubectl 不會套用的 List item）一律讓整次執行以結束碼 `2` 停下、一個檔都不寫，stderr 逐檔點名並附讀者的理由（`--json` 時 stdout 為空（[#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558)））。⚠️ 已知例外：ConfigMap 的 data 值若兩個讀法（Kubernetes 的 YAML 讀法與 Prometheus 的 rule loader）都讀不了，視為不是 rule file 的檔（例如 Alertmanager 的 markdown 模板），不讀也不報錯；後果是縮排用了 tab 之類壞到兩者都讀不了的 rule 值，放在 ConfigMap 裡時不會被讀到、也不會報錯（整個檔本身是 rule file 時不在此列，會點名報錯）。rule file 被 Prometheus 的 rule loader 拒收，或找不到 `da-crdecode`／`da-read` 時，同樣在寫任何檔之前以結束碼 `2` 停下，stderr 附原因（`--json` 時 stdout 為空）。⚠️ 先前這些情況只印 WARNING（或記進 `issues`／`errors`）並照常寫出其餘 CRD、結束碼 0。不存在、不是目錄或是 symlink 迴圈 ⇒ exit `2`，分析與寫檔之前點名（`--json` 時 stdout 為空（[#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558)）；先前列進 `issues` 後照樣寫出 checklist 與 CRD、rc 0，[#3392](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3392)）。存在卻無法列出內容（da-guard 的走訪把根目錄標為 `unlistable_dir`，例如權限 `0311`）⇒ exit `2`（`--json` 時 stdout 為空；⚠️ 先前只印一行 `WARNING:`、以 0 個來源檔產出遷移、rc 0，[#3446](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3446)）。判定時存在、讀取前才被刪掉 ⇒ exit `2`、什麼都不寫（先前記進 `issues`、照樣寫出 checklist、rc 0，[#3721](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3721)）。頂層沒有任何 da-guard 列為 config 檔的檔（空目錄、只有 `notes.txt`、檔案都在子目錄裡）⇒ exit `2`、什麼都不寫（⚠️ **行為變更**，先前以 0 個來源檔產出 checklist 與 CRD、rc 0，[#3462](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3462)） | （必填） |
-| `--config-dir <DIR>` | ⛔ 不再使用：本工具不讀 conf.d。給了就結束碼 2（見上方） | — |
-| `--output-dir <DIR>` | 把 CRD 與 checklist 寫進這個目錄。⚠️ **寫檔要同時滿足：給了本旗標 _且_ 沒帶 `--dry-run` _且_ 沒帶 `--checklist-only`**（與下面 `--json` 信封同一組判別條件）；任一不成立就改印到 **stdout**、一個檔也不寫。`-` 不是目錄，會被拒絕（結束碼 `2`，[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)） | 無 |
-| `--namespace <NS>` | 目標 K8s namespace | `monitoring` |
-| `--receiver-template <TYPE>` | ⛔ 只供已移除的 AlertmanagerConfig 產出；給了就結束碼 2 | — |
-| `--secret-name <NAME>` | ⛔ 只供已移除的 AlertmanagerConfig 產出；給了就結束碼 2 | — |
-| `--secret-key <KEY>` | ⛔ 只供已移除的 AlertmanagerConfig 產出；給了就結束碼 2 | — |
-| `--dry-run` | 僅預覽，不寫入檔案 | false |
-| `--checklist-only` | 僅產出遷移清單 | false |
-| `--json` | JSON 輸出模式 | false |
+| `--source-dir <DIR>` | 放 ConfigMap 或規則檔的目錄 | 必填 |
+| `--output-dir <DIR>` | 把結果與檢核清單寫進這個目錄；不給就印到標準輸出 | — |
+| `--namespace <NS>` | 寫進產出物件的 namespace | `monitoring` |
+| `--dry-run` | 只印到標準輸出，不寫檔 | — |
+| `--checklist-only` | 只印檢核清單，不寫檔 | — |
+| `--json` | 輸出 JSON | — |
 
-> ⚠️ **`--json` 的 top-level 結構有三種，判別順序如下**（#1582，8 組合逐一實測）：
-> 1. `--checklist-only` —— **壓過其他所有旗標**（含 `--dry-run` 與 `--output-dir`）⇒ **checklist 信封**（多 `checklist` / `status` 兩鍵，`prometheus_rules` 是**計數**）；
-> 2. 否則 `--dry-run` **或**沒給 `--output-dir` ⇒ **預覽信封**（`metadata` / `errors`，`prometheus_rules` 是 **CRD 清單**）；
-> 3. 否則（有 `--output-dir`、無 `--dry-run`、無 `--checklist-only`）⇒ **寫入報告**（`configmap_files` / `rule_groups` / `tenants` / `total_crds`，`prometheus_rules` 是**計數**；`already_crd` 列出來源目錄裡已是 PrometheusRule 的物件 `{file, name}`，未轉換）。
->
-> ⛔ 三者鍵名重疊而型別不同。消費端要按上面的順序判，**不能只看 `--output-dir`**——`--output-dir DIR --dry-run` 給的是預覽信封，不是報告。
+<!-- DATOOLS_ARGS_END -->
 
-**一個來源物件產出一個 PrometheusRule**（[#4041](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4041)）
-
-- 一個 ConfigMap 不論有幾個 rule 檔 key，都合併成**一個** PrometheusRule，group 依 manifest 裡 key 的順序串接（`data` 的 key 在前、`binaryData` 的在後；從叢集匯出的 manifest，key 是字母序，group 的順序因此可能與 repo 裡的檔不同；規則內容相同）；一個純 rule 檔是一個。`configmap_files` 與總結那行數的是這些來源物件。
-- 物件名稱：`prometheus-rules-<pack>` 這種名稱的 ConfigMap（本平台規則包的 ConfigMap）與 `rule-pack-<pack>.yaml` 產出 `da-rule-pack-<pack>`，與 `operator-generate` 對同一個規則包的物件同名；其他來源是 `da-rule-pack-<來源名稱小寫>`（名稱開頭的 `rule-pack-` 不重複）。
-- 以下情形結束碼 `2`，不寫任何檔、也不印預覽（`--dry-run`、`--json`、`--checklist-only` 相同），每一筆都點名：兩個來源會產出同名的物件；產出的名稱不是合法的 Kubernetes 物件名稱，或長到輸出檔名寫不出來；產出的名稱與來源目錄裡已有的 PrometheusRule 同名；同一個 ConfigMap 的兩個 key 有同名的 group（Prometheus 允許，因為是不同的 rule 檔；一個 PrometheusRule 裝不下）。
-- `--output-dir` 裡已有本工具命名的 PrometheusRule 檔（`da-rule-pack-*.yaml`）而這次不會寫它時，結束碼 `2`、不寫任何檔（`--dry-run` 相同；`--checklist-only` 不寫 CRD，不看這個目錄）：checklist 以整個目錄為對象的步驟（dry-run 驗證、回滾）會連它一起算進去。這次會寫的檔照舊覆寫。
-- ⚠️ 舊版把規則包的物件命名為 `da-rule-pack-prometheus-rules-<pack>`，也會把名稱中間的 `rule-pack-` 切掉（`my-rule-pack-foo` 舊名 `da-rule-pack-my-foo`，現在是 `da-rule-pack-my-rule-pack-foo`）。套用過舊版輸出的叢集，套用新輸出後新舊物件並存、同一批規則載入兩次；checklist 的 Phase 5 逐一列出這次計畫裡被改名的物件（舊名 → 新名）與找出舊名物件的指令；同一個舊名可能在不同 namespace 各有一個，只處理當初套用舊版輸出的那個 namespace 裡的；先備份，確認新名物件已載入、且舊名物件的每個 group 都在新名物件裡之後再刪除（有不在的就不是這次遷移的來源，不要刪）。帶同一個標籤的其他物件屬於別次遷移，不要動。
-
-**範例**
+- 只讀 `--source-dir` 第一層的 YAML，可以是 ConfigMap、`kubectl get cm -o yaml` 的輸出，或單純的規則檔。
+- 一個 ConfigMap 產生一個 `PrometheusRule`，名稱是 `da-rule-pack-<來源名稱>`。
+- 不會轉換已經是 `PrometheusRule` 的物件，只在檢核清單裡列出。
+- 不產生告警路由。完整步驟見[從 ConfigMap 模式搬過來](integration/prometheus-operator-integration.md#從-configmap-模式搬過來)，要退回也看那一頁。
 
 ```bash
-# 基本：checklist 與 CRD 走 stdout（不寫檔）
+# 先看結果
 da-tools migrate-to-operator --source-dir configmaps/
 
-# 要寫成檔案就明確指定目錄（#1582：寫入是 opt-in）
+# 寫成檔案
 da-tools migrate-to-operator --source-dir configmaps/ --output-dir ./migration-output
-
-# 預覽遷移計畫
-da-tools migrate-to-operator --source-dir configmaps/ --dry-run
-
-# 僅產出 checklist
-da-tools migrate-to-operator --source-dir configmaps/ --checklist-only
-
-# JSON 報告模式
-da-tools migrate-to-operator --source-dir configmaps/ --json
 ```
 
-#### Rollback 程序
+| 代碼 | 說明 |
+|---|---|
+| `0` | 轉換完成 |
+| `2` | 有問題，沒有寫出任何檔案，訊息會指出是哪一個 |
 
-若遷移至 Operator 後需回退至 ConfigMap 模式：
+會以 `2` 結束的情況：
 
-**Step 1: 停止 Operator 路徑**
-```bash
-# 移除 PrometheusRule CRDs
-kubectl delete prometheusrules -n monitoring -l app.kubernetes.io/part-of=dynamic-alerting
+- 來源目錄不能用、裡面沒有 YAML，或有檔案不是規則也不是 Kubernetes 物件。
+- 兩個來源會產生同名的物件，或名稱不合 Kubernetes 的規則。
+- 同一個 ConfigMap 的兩個檔案有同名的群組。先改掉其中一個名稱。
+- 輸出目錄裡有上一次留下、這次不會產生的 `da-rule-pack-*.yaml`。先移走它們。
 
-# 移除舊版留下的 AlertmanagerConfig CRDs (若有)
-kubectl delete alertmanagerconfigs -n monitoring -l app.kubernetes.io/part-of=dynamic-alerting
-```
-
-**Step 2: 恢復 ConfigMap 路徑**
-```bash
-# 切換 Helm values
-helm upgrade threshold-exporter ./charts/threshold-exporter \
-  --set rules.mode=configmap
-
-# 驗證 ConfigMap rules 已重新載入
-kubectl logs -n monitoring deployment/threshold-exporter | grep "SHA256"
-```
-
-**Step 3: 驗證**
-```bash
-# 確認 alerts 正常觸發
-da-tools drift-detect --dirs conf.d --mode configmap
-promtool query instant 'count(ALERTS{alertstate="firing"})'
-```
-
-> ⚠️ Rollback 不會刪除你先前以 `--output-dir` 寫出的 CRD 檔案，可隨時重新 apply；沒留檔時，用當初產生它的指令重跑（repo 不提交這份產物）：migration 的輸出用原本的 `--source-dir` 加 `--output-dir <dir>` 重跑 `da-tools migrate-to-operator`；從 rule pack 產生的 CRD 重跑 `da-tools operator-generate --output-dir <dir>`。
+⚠️ v2.9.0 映像會另外讀 conf.d 並產生 `AlertmanagerConfig`，沒給 `--output-dir` 時寫到 `migration-output`；產生的物件名稱也不同。改用新版重跑後，照檢核清單刪掉舊名稱的物件，否則同一批規則會載入兩次。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### migrate-credentials
 
-找出 conf.d 裡**明文寫出**的 receiver 憑證，把租戶自己的改寫成 Secret 參照，並列出要輪替的每一處（[#1560](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1560)）。⚠️ BREAKING（⑤-b）：產生器以同一個判定（`_lib_validation.plaintext_credential_findings`）拒收這些明文（`generate-routes --validate` 的 `credential_plaintext`，[規則](integration/notification-routing.md#憑證放在-secret)），這個工具是遷移的路。⚠️ v2.9.0 映像還沒有這個子命令，下方範例要等下一版映像。 <!-- image-caveat: v2.9.0 -->
-
-**判定**（owner 裁決，表在 `_lib_validation.CREDENTIAL_REF_SITES` 的 `plaintext` 欄與 `CREDENTIAL_PLAINTEXT_SITES`）：
-
-| 位置 | 明文 |
-|------|------|
-| slack `api_url`、teams `webhook_url`、rocketchat `url`、pagerduty `routing_key`／`service_key`、email `auth_password`、webhook `http_config` 底下可放參照的每一處 | 拒收，只收參照 |
-| webhook `url` | 收；但帶 userinfo（`user:pass@`、只有 `user@` 也算）時拒收 |
-| `http_config.proxy_connect_header`、`http_config.oauth2.proxy_connect_header` | 出現就拒收（不論值）：改由平台在 Alertmanager 以 Secret 帶入 `HTTPS_PROXY`，租戶寫 `proxy_from_environment: true` |
-| `http_config.proxy_url`、`http_config.oauth2.proxy_url` | 帶 userinfo 時拒收（替代寫法同上） |
-| email `headers`、`http_headers.*.values`、`oauth2.endpoint_params`、`oauth2.claims` | 允許 |
-
-讀的是每個檔**原本寫的** receiver（不是合併後的）：租戶的 `_routing`（receiver、`overrides[i]`、`routes[i]`）與 `tenants.<t>._routing_enforced`，以及平台的 `_routing_defaults`、routing profile、頂層 `_routing_enforced`——沒有任何 plane 讀的位置也列（寫在那裡的值一樣在 repo 裡）。讀不了的檔 ⇒ 結束碼 `2`。
-
-**輸出**
-
-1. **改寫計畫**：租戶 `_routing` 裡拒收的明文換成 `{secret: {key: <key>}}`。key 由位置與欄位路徑推導（`receiver.api_url`、`overrides.0.receiver.http_config.basic_auth.password`），須符合 Secret data key 規則且在租戶內唯一，推導不出或撞名就不改、列給人決定。預設印出結構化的計畫（`plan`：檔名、行號、位置路徑、租戶、改寫成的 data key `ref_key`），文字與 `--json` 兩種格式；不印任何取自檔案文字的內容，所以沒有 diff——要看實際差異，`--write` 之後自己跑 `git diff`。`--write` 經 `da-guard write` 寫回。⚠️ 被改寫的值在 list 裡（`overrides`／`routes`／`http_headers.*.secrets`）時整個 list 重寫，list 內的註解不保留。
-2. **Secret 清單**：`--manifests-out DIR` 搭配 `--write` 時為每個租戶寫一份 `da-<tenant>.yaml`（`kind: Secret`、`stringData`），建檔即 0600，與 conf.d 的改寫一起成敗：任一處被擋（`blocked_after_rewrite`、`rewrite_not_effective`、`rewrite_refused`）兩者都不寫。不帶 `--write` 時只檢查路徑，`manifests[].path` 顯示將會寫到哪裡（`written: false`）。
-3. **待輪替清單**：每一處明文的檔名、行號、欄位路徑、所屬租戶，不含值；處置見 [secret-leak-remediation-sop](internal/secret-leak-remediation-sop.md)。值在 list 裡時行號是那個 list 的鍵所在行（`--json` 的 `line_is_field: false`）。
-
-不自動處理、列給人決定（`decisions`，附原因）：平台位置的明文（含帶 userinfo 的 URL，建議文字另寫）、沒有任何 plane 讀的位置（租戶的 `_routing_enforced`、非 `_` 開頭檔頂層的 `_routing_enforced`、非 carrier 的 `_routing_defaults` 等：建議刪除，但照樣列進待輪替清單）、不合法的 tenant id（`tenant_id_invalid`，不改寫、不產生清單）、帶 userinfo 的 webhook url、四處代理憑證、推導不出或撞名的 key、list 裡有寫不回去的值（只有那個 list 退場）、改寫後讀回該位置仍是明文（`rewrite_not_effective`：整批不寫）。沒有任何 plane 讀的檔（例如同目錄第二個 defaults carrier）列在 `unread`，結束碼至少 1，不會印「No credential is written out」。
-
-改寫後的樹會在暫存複本上交給產生器判定（套 `--policy`；產生器只讀磁碟上的整棵樹，所以複本是整個 conf.d，放在權限 0700 的暫存目錄、判完即刪，期間其他位置的明文值也在其中）：仍會被擋的參照（例如 `auth_password` 需要 policy 的 `allowed_domains`、`http_config` 的參照需要 `follow_redirects: false`），以及改寫前有路由、改寫後消失的租戶，列在 `blocked_after_rewrite`（kind／field 只用封閉詞彙，對不上的寫 `other`）。這時不算完成，而且 **`--write` 什麼都不寫**（清單與 conf.d 都不寫）、結束碼 1：先修好 policy 或 `http_config` 再跑。
-
-⛔ 憑證值只會寫進 `--manifests-out` 的檔。報告裡的字串只來自工具自己的常數、檔案路徑、合法的 tenant id、推導出的 key 與位置路徑；位置路徑裡使用者自取的 map key（header 名稱、profile 名稱）只在是 64 字以內的 HTTP token 時照印，否則印 `<key>`；推導出的 key 也須符合同一條規則，否則判 `key_invalid`。
-
-⛔ **工具保證什麼、不保證什麼**（owner 裁決）：只保證**被改寫的憑證欄位本身**不再是明文——dry-run 改寫後以 parse-tree 讀回（anchor、alias、merge key 都解開）、用同一個判定重判，仍是明文就判 `rewrite_not_effective`、整批不寫；真的寫入後再把檔案讀回判一次，仍有明文就結束碼 `2`，訊息寫明「已寫入，但下列位置仍是明文」並列出位置（不含值）與已寫出的清單。**不保證**找得到其他副本：同檔的其他欄位、merge 來源（anchor）、註解、別的檔、git 歷史裡的舊值都可能還在。所以待輪替清單上的每個值都必須照 [secret-leak-remediation-sop](internal/secret-leak-remediation-sop.md) 輪替，輪替之後那些副本才失效。另外，被改寫那一行的行尾註解會被 `da-guard write` 丟掉。
-
-**語法**
+找出 conf.d 裡直接寫出來的通知憑證，把租戶的改成引用 Secret，並列出需要換新的憑證。操作步驟見[把既有的明文憑證換掉](integration/notification-routing.md#把既有的明文憑證換掉)，哪些欄位算憑證見[哪些欄位要用 Secret](integration/notification-routing.md#哪些欄位要用-secret)。
 
 ```bash
 da-tools migrate-credentials --config-dir <DIR> [options]
 ```
 
+<!-- DATOOLS_ARGS_START -->
+
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--config-dir <DIR>` | conf.d 根目錄；經 da-guard 讀（找不到 da-guard 結束碼 `2`） | （必填） |
-| `--write` | 把改寫寫回 conf.d（經 `da-guard write`，整批一起判、全有或全無）。必須同時給 `--manifests-out`，否則結束碼 `2`、什麼都不寫——值離開 conf.d 之後要有地方放；Secret 清單先寫，conf.d 後寫。`blocked_after_rewrite` 非空、或有檔不能改寫（`rewrite_not_effective`、`rewrite_refused`）時什麼都不寫（見上）。清單寫到一半失敗時結束碼 `2`，點名已寫出的清單並寫明 conf.d 未改；`da-guard write` 失敗時結束碼 `2`，點名「清單已寫出、conf.d 未改」（或部分寫入時改了哪些檔）與清單路徑；寫入後讀回仍有明文時結束碼 `2`（見上） | false |
-| `--manifests-out <DIR>` | 搭配 `--write` 時每個租戶一份 `da-<tenant>.yaml`（0600，以 `O_NOFOLLOW` 開檔），必須是 DIR 的直接子項、tenant id 必須合法。DIR 不是目錄、是 conf.d 或在它底下、在 git worktree 內；任一份清單的實際路徑在 git worktree 內；或清單路徑已存在且是 symlink、不是一般檔、有其他 hard link、或就是某個 conf.d 檔 ⇒ 結束碼 `2`，寫任何東西之前 | 無 |
-| `--policy <PATH>` | 部署端 policy（`allowed_domains`、`shared_secrets`），改寫後的綁定判定照它判；同 `generate-routes --policy` | 無 |
-| `--json` | 報告以一份 JSON 文件印到 stdout（`schema: da-tools.migrate-credentials/v1`；`plan`、`manifests`、`decisions`、`rotate`、`blocked_after_rewrite`、`unread`、`unjudged`、`notes`） | false |
+| `--config-dir <DIR>` | conf.d 的根目錄 | 必填 |
+| `--write` | 實際改寫 conf.d 並寫出 Secret 檔，要搭配 `--manifests-out` | — |
+| `--manifests-out <DIR>` | Secret 檔寫到哪個目錄，必須在 Git 工作目錄之外；不加 `--write` 時只檢查路徑 | — |
+| `--policy <PATH>` | 部署端的 policy 檔，各命令共用同一份。沒給時不套用 receiver 網域的允許清單 | — |
+| `--json` | 輸出 JSON | — |
 
-**結束碼**
+<!-- DATOOLS_ARGS_END -->
+
+不加 `--write` 只印出計畫。加了 `--write` 會做兩件事，任何一處不能改就兩件都不做：
+
+1. 在 `--manifests-out` 為每個租戶寫一個 Secret 檔 `da-<tenant>.yaml`，裡面是憑證原文。這個目錄必須在 Git 工作目錄之外。
+2. 把 conf.d 裡的憑證換成 Secret 的引用。
+
+憑證的值只會寫進 Secret 檔，不會出現在畫面或 JSON 報告裡。要看改了什麼，用 `git diff`。
+
+報告的內容：
+
+| JSON 欄位 | 內容 | 你要做的事 |
+|---|---|---|
+| `plan` | 會改寫的位置 | 確認後加 `--write` |
+| `decisions` | 工具不自動處理的位置與原因，例如平台檔案裡的憑證、網址帶帳號密碼 | 自己修改 |
+| `rotate` | 所有找到的明文憑證，列出檔名、行號與租戶 | 每一個都換新 |
+| `blocked_after_rewrite` | 改寫後仍會被拒絕的設定，通常是 policy 沒有允許那個目的地 | 先修好再執行 |
+| `unread`、`unjudged` | 沒有被讀取的檔案，或寫法有誤而無法判斷的收件者 | 修正後再執行 |
+
+⛔ 工具只保證它改寫的欄位不再是明文。註解、其他檔案與 Git 歷史裡可能還有同一個值，所以 `rotate` 列出的憑證都要換新。
 
 | 代碼 | 說明 |
-|------|------|
-| `0` | 沒有任何明文要處理、沒有判不了的 receiver，且每個 config 檔都讀了 |
-| `1` | 有發現、有判不了的 receiver（`unjudged`：`type` 不是已知型別、receiver 不是 mapping、`overrides`／`routes` 不是 list 或其中一項不是 mapping，列出檔名、位置與原因；先照 schema 修好再跑，產生器同樣擋下），或有沒有任何 plane 讀的檔（`unread`）（報告就是答案；`--write` 改寫完也是 1，待輪替清單仍在；改寫會被擋而 `--write` 什麼都沒寫時也是 1） |
-| `2` | 用法／I/O 錯誤、沒有可用的 da-guard、有讀不了的檔、`--manifests-out` 被拒、清單或 `da-guard write` 寫入失敗、寫入後讀回仍有明文 |
+|---|---|
+| `0` | 沒有找到明文憑證，而且全部檔案都讀到了 |
+| `1` | 有需要處理的項目。`--write` 成功後也是 1，因為憑證還沒換新 |
+| `2` | 參數錯誤、有檔案讀不了、`--manifests-out` 不能用，或寫入失敗。訊息會說明已經寫了哪些檔案 |
 
-**範例**
+在容器裡執行時，`--manifests-out` 的目錄要另外掛載。容器看不到主機的 Git，請自己確認那個目錄不在任何 Git 工作目錄裡：
 
 ```bash
-# 只看：改寫計畫、要建的 Secret、要輪替的位置
-da-tools migrate-credentials --config-dir conf.d
-
-# 套用：Secret 清單與 conf.d 一起寫；清單目錄在 repo 之外，另掛進容器
-# （da-tools 只掛當前目錄，而清單不得寫進 git worktree）。之後用 git diff 看改了什麼。
-# ⚠️ 容器看不到主機的 .git，工具在容器裡判不出 /secrets 是否位在主機的 git 倉庫內：
-# 請自行確認 $HOME/da-secrets 不在任何 git 倉庫裡（例如 $HOME 本身是 dotfiles repo）
 mkdir -m 700 -p "$HOME/da-secrets"
-docker run --rm --network=host --user "$(id -u):$(id -g)" \
+docker run --rm --user "$(id -u):$(id -g)" \
   -v "$(pwd):/workspace" -w /workspace -v "$HOME/da-secrets:/secrets" \
   ghcr.io/vencil/da-tools:v0.0.0-dev migrate-credentials --config-dir conf.d \
-  --manifests-out /secrets --write --policy policy.yaml
-
-# 機器讀：待輪替清單
-da-tools migrate-credentials --config-dir conf.d --json | jq -r '.rotate[] | "\(.file):\(.line) \(.location)"'
+  --manifests-out /secrets --write
 ```
+
+⚠️ v2.9.0 映像沒有這個命令，請用更新的映像。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### rule-pack-split
 
-將 Rule Pack 分層拆分為 edge（Part 1）和 central（Parts 2+3），支援 Federation Scenario B。
-
-**用途**：多叢集 Federation 場景；邊端（edge）與中央（central）分離部署。
-
-**語法**
+把規則包拆成兩份：在各個邊緣叢集計算的錄製規則，以及在中央叢集判斷的閾值與告警。什麼時候需要拆、怎麼載入，見[多叢集整合](integration/federation-integration.md#步驟-4把-kubernetes-規則包拆到邊緣)。
 
 ```bash
-da-tools rule-pack-split [--rule-packs-dir <dir>] [options]
+da-tools rule-pack-split [options]
 ```
+
+<!-- DATOOLS_ARGS_START -->
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--rule-packs-dir <DIR>` | Rule Pack 目錄；pack 清單取自 `rule_pack_files` 這份宣告（頂層 `rule-pack-*.yaml`／`.yml`，旁邊的 `threshold-registry.yaml` 與 `pack-catalog.yaml` 也已宣告），目錄頂層其他 YAML（副檔名不分大小寫）或懸空 symlink 會被點名、結束碼 2（[#3426](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3426)）。宣告為平台 pack 的（`_lib_consumer_read.PLATFORM_PACKS`，即 `rule-pack-platform.yaml`）不算在內：它是平台自監控，不屬於租戶 rule 的 edge／central 切分（[#1595](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1595)）。 | `rule-packs/` |
-| `--output-dir <DIR>` | 輸出目錄。`-` 不是目錄，會被拒絕（結束碼 `2`，[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)） | `split-output/` |
-| `--operator` | 改輸出 PrometheusRule CRD YAML | false |
-| `--namespace <NS>` | CRD 的 namespace | `monitoring` |
-| `--gitops` | GitOps 模式（key 排序、輸出可重現） | false |
-| `--dry-run` | 不寫檔 | false |
-| `--json` | 以 JSON 印出報告 | false |
+| `--rule-packs-dir <DIR>` | 規則包目錄 | `rule-packs` |
+| `--output-dir <DIR>` | 輸出目錄 | `split-output/` |
+| `--operator` | 輸出成 PrometheusRule | — |
+| `--namespace <NS>` | 搭配 `--operator`，寫進物件的 namespace | `monitoring` |
+| `--gitops` | 鍵值排序，讓每次輸出相同 | — |
+| `--dry-run` | 只看結果，不寫檔 | — |
+| `--json` | 輸出 JSON | — |
 
-工具只做 Scenario B 的 edge／central 拆分，選擇 Federation 場景的選項尚未實作；輸出格式改由 `--operator`／`--gitops` 決定。
-
-**輸出結構**
-
-```
-split-output/
-├── edge-rules/       (Part 1：正規化 recording rule)
-│   └── rule-pack-<db>.yaml
-└── central-rules/    (Parts 2+3：閾值正規化與告警)
-    └── rule-pack-<db>.yaml
-```
-
-group 名稱沒有 `-normalization`／`-threshold-normalization`／`-alerts` 後綴時，工具依資料位置逐條分配（recording rule 到 edge、alert 到 central），並印一行 WARN。
-
-edge 規則讀到只有中央才有的 threshold-exporter 序列時（例如 kubernetes pack 的租戶集合讀 `tenant_metadata_info`），每個檔印一行 `NOTE: edge must federate from central (<檔名>): <序列>`，`--json` 報告的 `validation.edge_central_inputs` 列同一份清單；最後再印一行涵蓋全部序列的 `match[]`；這些序列要加進邊緣的 federation job（[多叢集整合指南](integration/federation-integration.md#邊緣要從中央拉的序列)）。
-
-**範例**
+<!-- DATOOLS_ARGS_END -->
 
 ```bash
-# Scenario B 分層拆分
-da-tools rule-pack-split --rule-packs-dir rule-packs/ --output-dir federation-split/
+da-tools rule-pack-split --rule-packs-dir rule-packs/ --output-dir split-output/
 ```
+
+輸出目錄裡，`edge-rules/` 放到邊緣叢集，`central-rules/` 放到中央。平台自我監控的規則包不拆，照原樣留在中央。
+
+看到 `NOTE: edge must federate from central` 時，表示邊緣的規則需要只有中央才有的資料。照[邊緣要從中央拉的序列](integration/federation-integration.md#邊緣要從中央拉的序列)設定，否則那些規則不會有結果。
+
+| 代碼 | 說明 |
+|---|---|
+| `0` | 拆分完成 |
+| `1` | 已拆分，但中央的規則用到了邊緣沒有產生的序列，會列出是哪些 |
+| `2` | 參數錯誤、規則包目錄不能用，或寫不進輸出目錄 |
 
 ---
 

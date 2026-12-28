@@ -65,6 +65,7 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, partial_answer)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_i18n import i18n_text  # noqa: E402
 from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402
 import _lib_input  # noqa: E402  (#3445: --readiness-json is read by the lib)
 from _lib_shadow_report import READINESS_FIELDS  # noqa: E402  (#4227: the one definition)
@@ -486,16 +487,20 @@ def apply_cutover(readiness_doc, tenant, prometheus_url, *, config_dir,
 def build_parser():
     """Build argparse parser."""
     parser = ToolArgumentParser(
-        description="One-command Shadow Monitoring cutover (§7.1).",
+        description=i18n_text(
+            "比對一致後切換一個租戶，讓搬過來的告警開始通知",
+            "Cut one tenant over once the comparison agrees, so migrated alerts notify"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     _lib_input.add_input(
         parser, "--readiness-json", decode=READINESS_DOCUMENT, required=True,
-        help="Path to cutover-readiness.json from validate_migration.py",
+        metavar="FILE",
+        help=i18n_text("validate 產出的 cutover-readiness.json",
+                       "The cutover-readiness.json validate wrote"),
     )
     parser.add_argument(
-        "--tenant", required=True,
-        help="Tenant name: the one cut over (conf.d and the health verification)",
+        "--tenant", required=True, metavar="ID",
+        help=i18n_text("要切換的租戶", "The tenant to cut over"),
     )
     # #4227: the conf.d root step 2 writes `_routing_migrated: active` into,
     # judged once before any step (`declared_trees`): the path, a root
@@ -503,32 +508,35 @@ def build_parser():
     # naming the flag (rc 2).
     _lib_input.add_input(
         parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
-        empty=_lib_input.EMPTY_REFUSED, required=True,
-        help="conf.d root (read and written through da-guard): the tenant's file gets "
-             "_routing_migrated: active. The root generate-routes reads, not a directory "
-             "below it (its tenant files and platform files are judged together)",
+        empty=_lib_input.EMPTY_REFUSED, required=True, metavar="DIR",
+        help=i18n_text("conf.d 的根目錄，會寫入租戶的檔案",
+                       "The root of conf.d; the tenant's file is written"),
     )
     add_prometheus_arg(
         parser,
-        help_text="Prometheus URL (default: $PROMETHEUS_URL, else http://localhost:9090)",
+        help_text=i18n_text(
+        "Prometheus 的位址（預設：$PROMETHEUS_URL，否則 http://localhost:9090）",
+        "Prometheus address (default: $PROMETHEUS_URL, else http://localhost:9090)"),
     )
     parser.add_argument(
-        "--namespace", default="monitoring",
-        help="Kubernetes namespace (default: monitoring); also named in the "
-             "generate-routes command step 3 prints",
+        "--namespace", default="monitoring", metavar="NS",
+        help=i18n_text("比對 Job 與 Alertmanager 所在的 namespace（預設：monitoring）",
+                       "The namespace of the comparison Job and Alertmanager "
+                       "(default: monitoring)"),
     )
     parser.add_argument(
         "--dry-run", action="store_true",
-        help="Print the kubectl commands and the conf.d file step 2 would write, "
-             "without executing or writing",
+        help=i18n_text("只印出會執行的指令與會寫入的檔案",
+                       "Print the commands and the file that would be written, and do nothing"),
     )
     parser.add_argument(
         "--force", action="store_true",
-        help="Proceed even if readiness check shows not ready",
+        help=i18n_text("還沒一致也照樣切換",
+                       "Cut over even if the comparison does not agree yet"),
     )
     parser.add_argument(
         "--json-output", action="store_true",
-        help="Output structured JSON report to stdout",
+        help=i18n_text("另外印出 JSON 報告", "Also print a JSON report"),
     )
     return parser
 

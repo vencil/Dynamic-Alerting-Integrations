@@ -27,6 +27,7 @@ import textwrap
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
+from _lib_i18n import i18n_text  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
 from _lib_io import add_prometheus_arg, prometheus_url, exit_on_yaml_file_error  # noqa: E402
 # #4026, #4097: the exporter kinds a tenant is monitored for are the ones its
@@ -42,7 +43,7 @@ from _lib_tenant_values import (  # noqa: E402
     print_load_warnings,
 )
 from _lib_validation import shown_key  # noqa: E402  (#3961: a key from the tree, shown)
-from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, Report  # noqa: E402
+from _lib_exitcodes import EXIT_OK, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_prometheus import prometheus_targets  # noqa: E402
 import _lib_input  # noqa: E402
@@ -288,7 +289,9 @@ def render_report(results):
 def build_parser():
     """Build CLI argument parser."""
     parser = ToolArgumentParser(
-        description="Scan cluster targets and find unmonitored instances",
+        description=i18n_text(
+            "找出叢集裡有、但沒有租戶宣告的 exporter 種類",
+            "Find exporter kinds that run in the cluster but that no tenant declares"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=textwrap.dedent("""
             Examples:
@@ -304,16 +307,19 @@ def build_parser():
         """),
     )
     add_prometheus_arg(parser,
-                       help_text="Prometheus URL (default: $PROMETHEUS_URL or http://localhost:9090)")
+                       help_text=i18n_text(
+                           "Prometheus 的位址（預設：$PROMETHEUS_URL，否則 http://localhost:9090）",
+                           "Prometheus address (default: $PROMETHEUS_URL, else http://localhost:9090)"))
     # #3751: an empty conf.d is refused naming the flag (it was da-guard's
     # "no .yaml files found in <path>", rc 2, the flag unnamed).
     _lib_input.add_input(parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
-                         empty=_lib_input.EMPTY_REFUSED, required=True,
-                         help="Tenant config directory (conf.d/)")
+                         empty=_lib_input.EMPTY_REFUSED, required=True, metavar="DIR",
+                         help=i18n_text("要檢查的 conf.d 目錄", "The conf.d directory to check"))
     parser.add_argument("--json-output", action="store_true",
-                        help="Output JSON instead of text report")
-    parser.add_argument("--exclude-jobs", default=None,
-                        help="Comma-separated job names to exclude")
+                        help=i18n_text("輸出 JSON", "Print JSON"))
+    parser.add_argument("--exclude-jobs", default=None, metavar="LIST",
+                        help=i18n_text("不檢查的 job 名稱，以逗號分隔",
+                                       "Job names to leave out, comma-separated"))
     return parser
 
 
@@ -340,8 +346,6 @@ def _main(args):
     # conf.d da-guard validation names paths on ends the run through the
     # shared refusal before anything else is asked (Prometheus included).
     monitored = load_declared_kinds(config_dir)
-    if monitored is None:
-        sys.exit(EXIT_VIOLATION)
 
     # 2. Query Prometheus targets
     # #3528: --prometheus, else $PROMETHEUS_URL judged here (empty = unset)

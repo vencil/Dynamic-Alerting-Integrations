@@ -256,46 +256,44 @@ STRINGS = {
         "en": "--secret-mounts {path}: not a generate-routes --secret-mounts-out list ({why})",
     },
     "h_desc": {
-        "zh": "驗證 Prometheus Operator 的 CRD 部署狀態",
-        "en": "Verify Prometheus Operator CRD deployment status",
+        "zh": "檢查平台的規則、抓取設定與 Secret 掛載，在 Prometheus Operator 叢集裡是否就緒",
+        "en": "Check that the platform's rules, scrape configuration and Secret "
+              "mounts are in place in a Prometheus Operator cluster",
     },
     "h_namespace": {
-        "zh": "Kubernetes namespace（預設：monitoring）",
-        "en": "Kubernetes namespace (default: monitoring)",
+        "zh": "要檢查的 namespace（預設：monitoring）",
+        "en": "Namespace to check (default: monitoring)",
     },
     "h_rule_packs_dir": {
-        "zh": "Rule Pack YAML 所在目錄（預設：rule-packs；不存在時不比對 PrometheusRule 數量）",
-        "en": "Directory with rule pack YAML files (default: rule-packs; not "
-              "there: the PrometheusRule count is not compared)",
+        "zh": "規則包目錄，用來比對數量；預設的目錄不存在時不比對（預設：rule-packs）",
+        "en": "Rule pack directory, to compare the count; not compared when the "
+              "default directory does not exist (default: rule-packs)",
     },
     "h_prometheus": {
-        "zh": "Prometheus API URL，給了才檢查 target 健康（選用）",
-        "en": "Prometheus API URL for target health check (optional)",
+        "zh": "Prometheus 的位址；給了才檢查抓取目標",
+        "en": "Prometheus address; scrape targets are checked only when it is given",
     },
     "h_mount_list": {
-        "zh": "`generate-routes --secret-mounts-out` 為 configSecret 寫出的清單："
-              "與 Alertmanager CR 的 spec.secrets 比對（#1560）。不給則該項 SKIP（未判定）",
-        "en": "The list `generate-routes --secret-mounts-out` wrote for the "
-              "configSecret: compared with the Alertmanager CR's spec.secrets "
-              "(#1560). Without it that check is SKIP (not judged)",
+        "zh": "generate-routes --secret-mounts-out 寫出的清單；給了才檢查 Secret 掛載",
+        "en": "The list generate-routes --secret-mounts-out wrote; Secret mounts are "
+              "checked only when it is given",
     },
     "h_alertmanager": {
-        "zh": "與 --secret-mounts 同用：只比對這個 Alertmanager CR"
-              "（預設：--namespace 裡每一個）",
-        "en": "With --secret-mounts: judge this Alertmanager CR only "
-              "(default: every one in --namespace)",
+        "zh": "只檢查這個 Alertmanager，要搭配 --secret-mounts（預設：全部）",
+        "en": "Check this Alertmanager only; needs --secret-mounts (default: all of "
+              "them)",
     },
     "h_kubeconfig": {
-        "zh": "kubeconfig 路徑（選用）",
-        "en": "Path to kubeconfig file (optional)",
+        "zh": "kubeconfig 檔",
+        "en": "The kubeconfig file",
     },
     "h_json": {
-        "zh": "以 JSON 輸出結果",
-        "en": "Output results as JSON",
+        "zh": "輸出 JSON",
+        "en": "Print JSON",
     },
     "h_ci": {
-        "zh": "任一檢查失敗時以非 0 結束",
-        "en": "Exit non-zero if any check fails",
+        "zh": "有項目失敗時，結束碼是 1",
+        "en": "Exit 1 when something failed",
     },
 }
 
@@ -662,7 +660,8 @@ def build_parser(lang: str) -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
-    parser.add_argument("--namespace", default="monitoring", help=i18n("h_namespace", lang))
+    parser.add_argument("--namespace", default="monitoring", metavar="NS",
+                        help=i18n("h_namespace", lang))
     # #3462: the expected PrometheusRule count is what this selects (the
     # rule-pack declaration, RULE_PACKS). None selected is a caller error
     # (it was an expected count of 0 and a WARN that never named the path);
@@ -670,14 +669,16 @@ def build_parser(lang: str) -> argparse.ArgumentParser:
     _lib_input.add_input(
         parser, "--rule-packs-dir", select=_lib_consumer_read.RULE_PACKS,
         empty=_lib_input.EMPTY_REFUSED, default="rule-packs",
-        absent_default=_lib_input.ABSENT_EMPTY, help=i18n("h_rule_packs_dir", lang))
+        absent_default=_lib_input.ABSENT_EMPTY, metavar="DIR",
+        help=i18n("h_rule_packs_dir", lang))
     parser.add_argument("--prometheus", type=url_type(empty="refuse"),  # #3528
+                        metavar="URL",
                         help=i18n("h_prometheus", lang))
     _lib_input.add_input(parser, "--secret-mounts", decode=MOUNT_LIST_DOCUMENT,  # #3797
                          metavar="FILE", help=i18n("h_mount_list", lang))
     parser.add_argument("--alertmanager", default=None, metavar="NAME",
                         help=i18n("h_alertmanager", lang))
-    parser.add_argument("--kubeconfig", help=i18n("h_kubeconfig", lang))
+    parser.add_argument("--kubeconfig", metavar="FILE", help=i18n("h_kubeconfig", lang))
     add_json_arg(parser, i18n("h_json", lang))
     parser.add_argument("--ci", action="store_true", help=i18n("h_ci", lang))
     return parser

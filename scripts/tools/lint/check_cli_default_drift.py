@@ -60,17 +60,14 @@ _SCRUBBED_ENV = ("PROMETHEUS_URL", "TENANT_API_URL",
 
 # Header shapes that carry a default column, mapped to that column's index.
 # ⛔ PINNED, and an unrecognised header is an ERROR rather than a skip: the
-# columns are not in a fixed order (`| Flag | 預設 | 說明 |` puts the default in
-# the middle), so positional parsing silently reads the wrong cell, and a
+# columns are not in a fixed order by nature (a table may put the default in the
+# middle), so positional parsing could silently read the wrong cell, and a
 # renamed header would silently remove the table from the scan surface.
 _HEADER_DEFAULT_COL: dict[tuple[str, ...], int] = {
     ("選項", "說明", "預設值"): 2,
     ("參數", "說明", "預設值"): 2,
-    ("參數", "說明", "預設"): 2,
-    ("Flag", "預設", "說明"): 1,
     ("Option", "Description", "Default"): 2,
     ("Parameter", "Description", "Default"): 2,
-    ("Flag", "Default", "Description"): 1,
 }
 # Header shapes that legitimately carry NO default column.
 _HEADER_NO_DEFAULT: set[tuple[str, ...]] = {
