@@ -3,7 +3,7 @@ package testutil
 // FakeGenerator: a stand-in for the generator container's service
 // (`da-tools generator-service`, #2903) for Go unit tests — an HTTP server on
 // a Unix socket speaking the three endpoints with the service's shapes
-// (docs/cli-reference.md §generator-service). Each answer is the test's to
+// (scripts/tools/ops/_gsvc_proto.py and _gsvc_child.py). Each answer is the test's to
 // choose; the default validate answer is a `pass` that names exactly what
 // was sent, which is what the real service answers for a tree that passes.
 //

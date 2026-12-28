@@ -127,17 +127,12 @@ ENGLISH_ONLY: dict[str, str] = {
     "da_assembler.py": _R_OPS,
     "federation_check.py": _R_OPS,
     "federation_keygen.py": _R_OPS,
-    "generate_alertmanager_routes.py": _R_OPS,
-    # #2901: a long-running service the chart starts with fixed flags, never
-    # run by hand; its answers are HTTP JSON, not prose.
-    "generator_service.py": "container service started by the chart, not an operator CLI; English-only help",
     "grafana_import.py": _R_OPS,
     "lint_custom_rules.py": _R_OPS,
     "onboard_platform.py": _R_OPS,
     "rule_pack_diff.py": _R_OPS,
     "shadow_verify.py": _R_OPS,
     "silencer_drift_check.py": _R_OPS,
-    "state_reconcile.py": _R_OPS,
     # ── scripts/tools/dx ───────────────────────────────────────────────
     "add_frontmatter.py": _R_DX,
     "adr_refs.py": _R_DX,
@@ -146,7 +141,6 @@ ENGLISH_ONLY: dict[str, str] = {
     "bench_verdict.py": _R_DX,
     "axe_lite_static.py": _R_DX,
     "check_aria_references.py": _R_LINT,
-    "compile_custom_alerts.py": _R_DX,
     "coverage_delta.py": _R_DX,
     "converge_status.py": _R_DX,
     "describe_tenant.py": _R_DX,
@@ -186,7 +180,6 @@ ENGLISH_ONLY: dict[str, str] = {
     "scaffold_lint.py": _R_DX,
     "stamp_release.py": _R_DX,
     "sync_schema.py": _R_DX,
-    "tenant_verify.py": _R_DX,
     # #4999: maintainer reads CI job durations against their caps; output is
     # a table of workflow file, job id and minutes.
     "workflow_timeouts.py": _R_DX,

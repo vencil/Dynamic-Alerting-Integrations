@@ -299,8 +299,8 @@ _HELP = {
         "en": "Path to the da-guard binary (default: $DA_GUARD_BINARY, then $PATH)",
     },
     "timeout": {
-        "zh": "每次執行 da-guard 最多等幾秒",
-        "en": "Seconds each da-guard run may take",
+        "zh": "每次執行 da-guard 最多等幾秒（預設：600）",
+        "en": "Seconds each da-guard run may take (default: 600)",
     },
 }
 

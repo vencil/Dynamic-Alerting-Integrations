@@ -596,32 +596,34 @@ def main():
     # #3751: read by `snapshot` alone (declared: judged there, once); the
     # read-only subcommands read the history beside it (`_judge_history`).
     _lib_input.add_input(parser, '--config-dir', select=_lib_input.DA_GUARD_LISTS,
-                         required=True, help=_t('conf.d 目錄路徑', 'Path to conf.d directory'))
+                         required=True, metavar='DIR',
+                         help=_t('conf.d 根目錄，寫在子命令之前',
+                                 'The conf.d root; goes before the subcommand'))
     sub = parser.add_subparsers(dest='action')
 
     # snapshot
     snap_parser = sub.add_parser('snapshot',
                                  help=_t('建立配置快照', 'Take a config snapshot'))
-    snap_parser.add_argument('-m', '--message', default='',
-                             help=_t('快照訊息', 'Snapshot message'))
+    snap_parser.add_argument('-m', '--message', default='', metavar='TEXT',
+                             help=_t('這次快照的說明', 'A note for this snapshot'))
 
     # log
     log_parser = sub.add_parser('log',
                                 help=_t('顯示快照歷史', 'Show snapshot history'))
-    log_parser.add_argument('--limit', type=int, default=None,
-                            help=_t('顯示最近 N 筆', 'Show last N entries'))
+    log_parser.add_argument('--limit', type=int, default=None, metavar='N',
+                            help=_t('只列最近 N 筆（預設：全部）', 'List only the last N (default: all)'))
 
     # show
     show_parser = sub.add_parser('show',
                                  help=_t('顯示快照詳情', 'Show snapshot details'))
     show_parser.add_argument('id', type=int,
-                             help=_t('快照 ID', 'Snapshot ID'))
+                             help=_t('快照編號，見 log', 'Snapshot number, see log'))
 
     # diff
     diff_parser = sub.add_parser('diff',
                                  help=_t('比較兩個快照', 'Diff between two snapshots'))
-    diff_parser.add_argument('id_a', type=int, help=_t('快照 A ID', 'Snapshot A ID'))
-    diff_parser.add_argument('id_b', type=int, help=_t('快照 B ID', 'Snapshot B ID'))
+    diff_parser.add_argument('id_a', type=int, help=_t('較舊的快照編號', 'The older snapshot number'))
+    diff_parser.add_argument('id_b', type=int, help=_t('較新的快照編號', 'The newer snapshot number'))
 
     args = parser.parse_args()
 

@@ -57,6 +57,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, CallerError, Report, die_caller_error,
     exit_caller_error, partial_answer)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_i18n import i18n_text  # noqa: E402
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
 
@@ -222,17 +223,19 @@ def main() -> int:
     try_utf8_stdout()
     parser = ToolArgumentParser(
         prog="da-tools tenant-verify",
-        description=__doc__.split("\n\n")[0],
+        description=i18n_text("印出租戶生效設定的雜湊 merged_hash，或與指定的值比對",
+                              "Print merged_hash, the hash of a tenant's effective config, "
+                              "or compare it with a given value"),
     )
     parser.add_argument(
         "tenant_id",
         nargs="?",
-        help="Tenant ID to verify. Required unless --all is given.",
+        help=i18n_text("租戶 ID。沒給 --all 時必填", "Tenant ID. Required without --all"),
     )
     parser.add_argument(
         "--all",
         action="store_true",
-        help="Verify every tenant in the conf.d tree.",
+        help=i18n_text("列出 conf.d 裡的每個租戶", "List every tenant in the conf.d"),
     )
     # #3751: an empty conf.d is refused naming the flag (it was da-guard's
     # "no .yaml files found in <path>", rc 2, the flag unnamed); the default
@@ -241,16 +244,16 @@ def main() -> int:
         parser, "--conf-d", select=_lib_input.DA_GUARD_LISTS,
         empty=_lib_input.EMPTY_REFUSED, default="conf.d",
         absent_default=_lib_input.ABSENT_REFUSED,
-        help="Path to conf.d/ directory (default: ./conf.d).",
+        metavar="DIR",
+        help=i18n_text("conf.d 根目錄（預設：conf.d）", "The conf.d root (default: conf.d)"),
     )
     parser.add_argument(
         "--expect-merged-hash",
-        help=(
-            "Expected merged_hash. If given and the actual hash differs, "
-            "exit code 1. Useful for the rollback verification checklist."
-        ),
+        metavar="HASH",
+        help=i18n_text("預期的 merged_hash，不符時以 1 結束。不能和 --all 一起用",
+                       "The merged_hash to expect; exit 1 when it differs. Not with --all"),
     )
-    add_json_arg(parser, "Emit JSON instead of human-readable output.")
+    add_json_arg(parser, i18n_text("以 JSON 輸出", "Print the result as JSON"))
     args = parser.parse_args()
 
     if not args.all and not args.tenant_id:

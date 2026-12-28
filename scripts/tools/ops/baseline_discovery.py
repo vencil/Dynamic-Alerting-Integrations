@@ -296,18 +296,18 @@ def main():
                         help=i18n_text("租戶 ID", "Tenant ID"))
     add_prometheus_arg(parser)
     parser.add_argument("--duration", type=positive_int_seconds, default=600, metavar="SECONDS",
-                        help=i18n_text("觀測多久，正整數秒；不得小於 --interval",
-                                       "How long to watch, in whole seconds; not below --interval"))
+                        help=i18n_text("觀測多久，正整數秒；不得小於 --interval（預設：600）",
+                                       "How long to watch, in whole seconds; not below --interval (default: 600)"))
     parser.add_argument("--interval", type=positive_int_seconds, default=15, metavar="SECONDS",
-                        help=i18n_text("每隔幾秒採樣一次，正整數", "Seconds between samples, a whole number"))
+                        help=i18n_text("每隔幾秒採樣一次，正整數（預設：15）", "Seconds between samples, a whole number (default: 15)"))
     parser.add_argument("--metrics", default=None, metavar="LIST",
                         help=i18n_text("只觀測這些指標，逗號分隔（預設：全部）",
                                        "Watch only these metrics, comma-separated (default: all)"))
     parser.add_argument("-o", "--output-dir", default="baseline_output",
                         type=output_dir_type(),  # #3982: `-` names no directory
                         metavar="DIR",
-                        help=i18n_text("CSV 寫到哪個目錄，不存在會建立",
-                                       "Directory the CSV files go to, created if missing"))
+                        help=i18n_text("CSV 寫到哪個目錄，不存在會建立（預設：baseline_output）",
+                                       "Directory the CSV files go to, created if missing (default: baseline_output)"))
     parser.add_argument("--dry-run", action="store_true",
                         help=i18n_text("只列出要觀測的指標與查詢，不採樣",
                                        "Only list the metrics and their queries, without sampling"))

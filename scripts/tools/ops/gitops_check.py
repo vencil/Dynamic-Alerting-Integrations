@@ -183,9 +183,10 @@ def main() -> "Report | None":
     _lib_input.add_input(
         local_parser, "--dir", select=_lib_input.DA_GUARD_LISTS,
         empty=_lib_input.EMPTY_ALLOWED, required=True,
-        help=_h("配置目錄路徑", "Config directory path"),
+        metavar="DIR",
+        help=_h("conf.d 根目錄", "The conf.d root"),
     )
-    add_json_arg(local_parser, _h("輸出 JSON 格式", "Output JSON format"))
+    add_json_arg(local_parser, _h("以 JSON 輸出", "Print the result as JSON"))
 
     args = parser.parse_args()
 

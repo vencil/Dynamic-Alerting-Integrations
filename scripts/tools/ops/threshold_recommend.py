@@ -112,12 +112,12 @@ _HELP = {
         'en': 'Analyze only this tenant (default: all)',
     },
     'lookback': {
-        'zh': '回溯期間。下界 key（告警條件是 `<`）建議用 14d',
-        'en': 'Lookback period. Use 14d for lower-bound keys (the alert compares with `<`)',
+        'zh': '回溯期間。下界 key（告警條件是 `<`）建議用 14d（預設：7d）',
+        'en': 'Lookback period. Use 14d for lower-bound keys (the alert compares with `<`) (default: 7d)',
     },
     'min_samples': {
-        'zh': '信心等級 MEDIUM 與 HIGH 至少要有的樣本數，不得小於 100',
-        'en': 'Samples needed for MEDIUM or HIGH confidence, not below 100',
+        'zh': '信心等級 MEDIUM 與 HIGH 至少要有的樣本數，不得小於 100（預設：100）',
+        'en': 'Samples needed for MEDIUM or HIGH confidence, not below 100 (default: 100)',
     },
     'dry_run': {
         'zh': '只列出要分析的 key，不查 Prometheus；加 --json 可看到查詢語句',

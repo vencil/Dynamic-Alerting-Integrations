@@ -159,10 +159,11 @@ class TestRealRepo:
         stayed above any floor. A total cannot see one shape going blind; the
         set can.
 
-        ⚠️ One mapped shape appears in the docs and legitimately scores zero,
-        so it is NOT in this set and a column-index error in it would go
+        ⚠️ Two mapped shapes appear in the docs and legitimately score zero,
+        so they are NOT in this set and a column-index error in them would go
         unnoticed here (disclosed rather than papered over):
-          ('Flag','預設','說明')   — `guard` tables; flags owned by the Go binary
+          ('Flag','預設','說明') / ('Flag','Default','Description')
+                — `guard` tables; flags owned by the Go binary
         ('Flag','Default','Purpose') was the second until its only tables
         went with a retired Go-wrapper subcommand (#4228), and its mapping
         with them. ('參數','說明','預設') — `init` — used to be another: its listed flags
@@ -176,12 +177,8 @@ class TestRealRepo:
             ("Option", "Description", "Default"),
             ("參數", "說明", "預設值"),
             ("Parameter", "Description", "Default"),
-            ("Flag", "Default", "說明"),
-            ("Flag", "Default", "Description"),
-            ("參數", "用途", "預設"),
             ("參數", "說明", "預設"),
             ("Argument", "Description", "Default"),
-            ("Parameter", "Purpose", "Default"),
         }, (
             f"the set of header shapes yielding comparisons changed: "
             f"{sorted(productive)}. A shape dropping out means its rows are "
@@ -450,8 +447,8 @@ class TestSubParserDefaults:
 
     def test_a_wrong_sub_command_default_in_the_real_doc_is_reported(
             self, tmp_path, real_defaults):
-        old = "| `-m, --message <TEXT>` | `snapshot`：快照訊息 | （空） |"
-        new = "| `-m, --message <TEXT>` | `snapshot`：快照訊息 | `hello` |"
+        old = "| `-m, --message <TEXT>` | 這次快照的說明 | — |"
+        new = "| `-m, --message <TEXT>` | 這次快照的說明 | `hello` |"
         findings, _stats, _n, _b = mod.scan(
             (_mutated_reference(tmp_path, old, new),), real_defaults)
         assert [(f.command, f.flag) for f in findings] == [("config-history", "-m")], (
@@ -460,7 +457,7 @@ class TestSubParserDefaults:
 
     def test_the_unmutated_copy_is_clean(self, tmp_path, real_defaults):
         """Control for the test above: the copy itself is not what goes red."""
-        anchor = "| `-m, --message <TEXT>` | `snapshot`：快照訊息 | （空） |"
+        anchor = "| `-m, --message <TEXT>` | 這次快照的說明 | — |"
         findings, _s, _n, _b = mod.scan(
             (_mutated_reference(tmp_path, anchor, anchor),), real_defaults)
         assert findings == []
