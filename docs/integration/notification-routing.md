@@ -181,8 +181,6 @@ da-tools migrate-credentials --config-dir conf.d --manifests-out ../da-secrets -
 
 ⛔ 曾經進過 Git 的憑證都要換新，只從檔案刪掉沒有用。
 
-⚠️ v2.9.0 映像沒有 `migrate-credentials`，請用更新的映像。<!-- image-caveat: v2.9.0 -->
-
 ## 分流特定告警
 
 用 `overrides` 把某條告警或某一類指標送到別處；用 `routes` 依其他 label 分流：

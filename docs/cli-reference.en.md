@@ -242,8 +242,6 @@ da-tools onboard --alertmanager-config ./alertmanager.yml --rule-files ./rules/ 
 
 If `.onboard/conf.d/` in the output directory still holds a tenant file this run did not find, the run also ends with `2`, so old and new do not mix. Use another output directory, or remove the old files first.
 
-⚠️ In the v2.9.0 image `--rule-files` takes one value only, and it must be a quoted wildcard (for example `'rules/*.yaml'`), not a directory; it does not check tenant names either. <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### parser
@@ -360,8 +358,6 @@ da-tools migrate ./legacy-rules.yml --tenant shop --owner team-db --expiry 2027-
 | `0` | Done |
 | `2` | A problem with the arguments or the input file, a refused rule, output that fails its own check, or an output directory that cannot be written |
 
-⚠️ `migrate` in the v2.9.0 image works the old way: it rewrites rules into platform threshold keys, and its options differ. <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### scaffold
@@ -433,8 +429,6 @@ da-tools scaffold --tenant shop --db redis --topology N:1 --namespaces shop-web,
 |---|---|
 | `0` | Done |
 | `2` | A problem with the arguments, an unsupported `--db`, an invalid tenant ID, a generated config that fails its check, or an output directory that cannot be written. If a write fails partway, earlier files may already be there; see the file name in the message |
-
-⚠️ The v2.9.0 image does not check the tenant ID, and writes straight under `-o` instead of a draft directory. <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -539,8 +533,6 @@ da-tools init --ci both --tenants shop --dry-run
 | `1` | Refused per the table above; nothing was written |
 | `2` | A problem with the arguments, options given without `--tenants`, or conf.d has [a file or directory that cannot be read](#when-confd-has-a-file-that-cannot-be-read) |
 
-⚠️ `init` in the v2.9.0 image generates the old way of deploying and has no `--custom-alert-rules`; see [the note at the top of the deployment page](integration/gitops-deployment.en.md). <!-- image-caveat: v2.9.0 -->
-
 ---
 
 ### Validate — Check schema, routing, cardinality and policy before a commit or PR
@@ -613,8 +605,6 @@ da-tools lint my-rules/ --exclude 'templates/*' --ci
 | `1` | `--ci` was given and there is an `ERROR` |
 | `2` | Nothing was checked: bad arguments, an unusable path or policy file, or `--ci` with no file selected |
 
-⚠️ The v2.9.0 image has no `--exclude`, `--rule-pack-dir` or `--migrated`, and does not check tenant isolation. <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### analyze-gaps
@@ -669,8 +659,6 @@ da-tools analyze-gaps --tenant-config conf.d/db-a.yaml --json
 |------|---------|
 | `0` | Listed, also when there is no `custom_` metric |
 | `2` | No result: bad arguments, unusable input (for conf.d problems see the [shared refusal](#when-confd-has-a-file-that-cannot-be-read)), a report that cannot be written, or unreadable platform Rule Packs |
-
-⚠️ The v2.9.0 image matches by name similarity and has no `--at`; it exits `0` when the input path does not exist. <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -796,8 +784,6 @@ A key that is not always present is absent when its condition does not hold, so 
 
 When it cannot start at all (a path that does not exist, no da-guard), there is no report: `--json` leaves stdout empty and the reason is on stderr. Any other exit code `2` still prints the report, and the checks whose `caller_error` is `true` are the reason.
 
-⚠️ The v2.9.0 image has no `--strict` or `--lint-policy`, and reads the custom rule policy from `--policy` too. It has only `yaml_syntax`, `schema`, `routes`, `policy`, `custom_rules`, `profiles`, `policy_dsl` and `versions`, and does none of the other checks above. <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### config-diff
@@ -865,8 +851,6 @@ rc=0
 da-tools config-diff --old-dir base/conf.d --new-dir conf.d > report.md || rc=$?
 [ "$rc" -le 1 ] || exit "$rc"
 ```
-
-⚠️ The v2.9.0 image compares only what each tenant file itself says and lists platform files by name; it has no `--at`, and its JSON has another structure. <!-- image-caveat: v2.9.0 -->
 
 ##### config-diff platform settings
 
@@ -947,8 +931,6 @@ Operator mode matches files to PrometheusRules by name: `foo.yaml` is the Promet
 | `0` | The same, or only expected differences. ⚠️ Without `--ci`, also `0` on unexpected differences |
 | `1` | `--ci` was given and there is an unexpected difference |
 | `2` | Nothing was compared: bad arguments, an unusable directory (see the [shared refusal](#when-confd-has-a-file-that-cannot-be-read)), no da-guard, or a failing `kubectl` in operator mode |
-
-⚠️ The v2.9.0 image compares top-level files only; differences in subdirectories are not reported. <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -1047,8 +1029,6 @@ da-tools evaluate-policy --config-dir conf.d/ --policy policies/production.yaml 
 | `0` | No `error`-level violation, or no rules at all. ⚠️ Without `--ci`, also `0` on violations |
 | `1` | `--ci` was given and there is an `error`-level violation |
 | `2` | Nothing was evaluated: bad arguments, a wrongly written rule, an unusable rule file or conf.d (see the [shared refusal](#when-confd-has-a-file-that-cannot-be-read)), or no da-guard |
-
-⚠️ The v2.9.0 image skips rules that are written wrongly and still reports a pass. <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -1179,8 +1159,6 @@ da-tools opa-evaluate --config-dir conf.d/ --dry-run
 | `0` | No `error`-level violation. ⚠️ Without `--ci`, also `0` on violations |
 | `1` | `--ci` was given and there is an `error`-level violation |
 | `2` | Nothing was evaluated: bad arguments, an unusable conf.d (see the [shared refusal](#when-confd-has-a-file-that-cannot-be-read)), OPA unreachable or failing, no `<package>.violations`, or a result in the wrong form |
-
-⚠️ The v2.9.0 image still reports a pass when OPA is unreachable or `violations` does not exist, even with `--ci`; it also has no `--at`. <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -1399,8 +1377,6 @@ da-tools guard served-values --config-dir conf.d/ --tenant <TENANT> --at 2026-07
 da-tools guard effective --config-dir conf.d/ --tenant <TENANT> --overlay <TENANT>.yaml=draft.yaml
 ```
 
-⚠️ The v2.9.0 image only has `defaults-impact`, has no exit codes 3 and 4, and checks some routing itself; `--scope` starts at the working directory and `--cardinality-limit` defaults to no check. <!-- image-caveat: v2.9.0 -->
-
 **Internal subcommands**
 
 `da-guard` has more subcommands that only platform tools call. `da-tools guard` does not forward them, and their formats may change between versions:
@@ -1464,8 +1440,6 @@ da-tools validate --mapping migration_output/.migration/mapping/shop.yaml --watc
 | `0` | This round agrees; with `--auto-detect-convergence`, enough rounds in a row agreed |
 | `1` | Something disagrees or cannot be judged; with `--auto-detect-convergence`, the run ended without enough agreeing rounds in a row |
 | `2` | A problem with the arguments or the mapping file, a failed Prometheus query, rules that are not loaded, or a tenant condition that selects no data. `--watch` stops at once for the last two; after a failed query it goes on, and the last round decides |
-
-⚠️ `validate` in the v2.9.0 image works the old way: it compares values, and its options and exit codes differ. <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -1543,8 +1517,6 @@ These are not estimated and don't affect the exit code:
 
 `--skip-if-unavailable` turns only "Prometheus is unreachable" into `0`; other errors stay the same.
 
-⚠️ The v2.9.0 image guesses the metric from the key's name and queries the wrong one for about half of the thresholds. Don't rely on its result. <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### cutover
@@ -1596,8 +1568,6 @@ da-tools cutover --readiness-json cutover-readiness.json --tenant shop --config-
 | `0` | Done |
 | `1` | Not in agreement yet, the cluster rejected a step, or the tenant's thresholds are not in Prometheus |
 | `2` | A problem with the arguments or input file, a conf.d that [cannot be read](#when-confd-has-a-file-that-cannot-be-read) or written, or an unreachable cluster or Prometheus |
-
-⚠️ `cutover` in the v2.9.0 image deletes the `prometheus-rules-old` ConfigMap, other tenants' old rules included, and does not switch the routing. Don't use it. <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -1744,8 +1714,6 @@ Both checks are written for MariaDB and run only when the tenant's `_expected_ex
 | Pod | Whether every `app=mariadb` Pod is running in the namespaces the tenant's exporters are in | `kubectl` and cluster access; the da-tools image does not include `kubectl` |
 | exporter | Whether `mysql_up` of the `tenant-exporters` job is 1, judged per cluster | Prometheus |
 
-⚠️ The v2.9.0 image ignores what the tenant declares and always returns `status: error` for a non-MariaDB tenant; it also looks only in the namespace named after the tenant and does not tell clusters apart. <!-- image-caveat: v2.9.0 -->
-
 **A tenant in several clusters**
 
 The Pod check only sees the cluster of the current kubectl context, so use `--cluster` to say which one that is. Without it the Pod check is skipped and `pod_check` says so. The exporter check is unaffected; each cluster's result is in `exporter_clusters`.
@@ -1799,8 +1767,6 @@ da-tools diagnose db-a --cluster edge-b
 
 When a Prometheus query fails, stdout still holds a `status: error` JSON document. For every other exit code `2` stdout is empty and the reason is on stderr.
 
-⚠️ The v2.9.0 image does not use these exit codes: it returns `0` even with a problem. Read `status` in the output. <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### batch-diagnose
@@ -1852,8 +1818,6 @@ da-tools batch-diagnose --tenants db-a,db-b,db-c --output report.json
 | `2` | The check could not be completed: bad argument, ConfigMaps that cannot be read or hold settings that cannot be loaded, a tenant in `--tenants` that does not exist, a failed Prometheus query, no `kubectl`, a tenant that timed out, or a report file that cannot be written. It takes precedence over `1` |
 
 For a tenant in several clusters this command skips the Pod check; run `diagnose --cluster` for that tenant instead.
-
-⚠️ The v2.9.0 image does not use these exit codes (it returns `0` even with a problem) and has no `unchecked` status. Read each tenant's `status`. <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -2047,7 +2011,7 @@ da-tools baseline --tenant <name> [options]
 | `disk_io` | KiB/s | For reference only; no alert uses it |
 
 - The first three never produce a new threshold; they only tell you whether the platform default fits. When p99 already reaches the default, raise the resource limit instead; the output says by what factor.
-- `cpu`, `memory` and `disk_io` look at **the tenant's namespaces**. Before it starts, the tool asks Prometheus for the mapping threshold-exporter sends (`namespace_tenants:`). When it finds none, it assumes the namespace named like the tenant ID and says so; when that namespace is declared to be another tenant's, it does not observe these three. ⚠️ The v2.9.0 image looks only at the namespace of the same name. <!-- image-caveat: v2.9.0 -->
+- `cpu`, `memory` and `disk_io` look at **the tenant's namespaces**. Before it starts, the tool asks Prometheus for the mapping threshold-exporter sends (`namespace_tenants:`). When it finds none, it assumes the namespace named like the tenant ID and says so; when that namespace is declared to be another tenant's, it does not observe these three.
 - `cpu` and `memory` need kube-state-metrics; a container without a limit cannot be measured.
 
 **Output**: the summary goes to stdout, and `--output-dir` gets two CSV files: `baseline-<tenant>-timeseries.csv` with every sample, and `baseline-<tenant>-summary.csv` with each metric's statistics and suggestion. Failed samples and values that are not numbers are noted in the `note` column.
@@ -2065,8 +2029,6 @@ da-tools baseline --tenant db-a --duration 1800 --interval 30 -o baseline_out
 |------|-------------|
 | `0` | Every sample was read |
 | `2` | Bad argument, an output directory that cannot be written, or a sample query that failed. After a failed query the summary and CSV files are still produced, but incomplete |
-
-⚠️ The `patch-config` suggestions printed by the v2.9.0 image have wrong key names and units; do not copy them. <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -2123,8 +2085,6 @@ git diff conf.d/
 |------|-------------|
 | `0` | Written, already at that value, or only a preview |
 | `2` | Bad argument or a refusal; nothing was written. The exception is a message saying it stopped partway: check `git diff` first |
-
-⚠️ `patch-config` in the v2.9.0 image edits the ConfigMap in the cluster directly and has no `--config-dir`. <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -2212,8 +2172,6 @@ da-tools threshold-recommend --config-dir conf.d/ --prometheus http://prometheus
 |------|-------------|
 | `0` | The analysis finished, with or without suggestions |
 | `2` | Bad argument, a problem in the conf.d (see the [shared refusal](#when-confd-has-a-file-that-cannot-be-read)), or a key that could not be read. When only some could not be read, the report is still printed and `status` in `--json` is `partial`; when none could, `--json` prints nothing |
-
-⚠️ The v2.9.0 image does not calculate per cluster, and exits `0` even when a query failed. <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -2329,8 +2287,6 @@ da-tools explain-route --config-dir conf.d/ --tenant db-a --trace --alertname Hi
 |------|-------------|
 | `0` | Listed or traced |
 | `2` | Bad argument, a tenant that does not exist, a problem in the conf.d (see the [shared refusal](#when-confd-has-a-file-that-cannot-be-read)), a policy file that cannot be used, or no `amtool` with `--trace` |
-
-⚠️ The v2.9.0 image has no `amtool`, and no `--label`, `--base-config` or `--policy`. <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -2506,8 +2462,6 @@ Apply the ConfigMap with `kubectl apply --server-side`; with a large config, a p
 | `1` | The config has a problem, see the table above. Nothing was written or applied |
 | `2` | It could not run: no mode given, an option in a mode that does not read it, an unusable `--policy` or `--base-config`, no da-guard or da-read, an output that cannot be written, or a failed cluster operation. Two config problems also give `2`: `_routing_enforced` in a subdirectory, and one routing profile name defined in two files |
 
-⚠️ The v2.9.0 image differs a lot: it has no `--output-alertmanager`, `--findings-json` or `--secret-mounts-out`, does not read subdirectories, lets most problems through, and `--apply` wipes your own routes. Use a newer image. <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### config-history
@@ -2577,8 +2531,6 @@ da-tools config-history --config-dir conf.d/ diff 1 2
 
 When the message says `.da-history/snap-<id>/` holds files `left by a snapshot that did not finish`, an earlier snapshot failed halfway: move that directory away and run again. Any other message that names this path (not a directory, cannot be listed) is a different problem; look at what is there first and do not simply delete it.
 
-⚠️ The v2.9.0 image records only the top level of the conf.d; changes in subdirectories are missed. Do not mix it with a newer version on one history. <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### gitops-check
@@ -2609,8 +2561,6 @@ It looks at structure only. For wrong values or misspelled keys, use [`validate-
 | `0` | Passed |
 | `1` | The root has no `_defaults.yaml` |
 | `2` | No verdict: bad arguments, an unusable directory, no da-guard, or a conf.d file that cannot be read ([each one named](#when-confd-has-a-file-that-cannot-be-read)). stdout is empty; the reason is on stderr |
-
-⚠️ The v2.9.0 image looks only at the top level of the conf.d. It also has `repo` and `sidecar` subcommands, since removed; do not use them. <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -2749,8 +2699,6 @@ The chart's default resources and deadline are supported for a conf.d of **2500 
 | `0` | Ended normally on SIGTERM or SIGINT |
 | `2` | Could not start; the reason is on stderr. Common ones: `--repo` is not the root of a git repository, `--config-subdir` names a file, `--work-dir` is not private, `--socket` names an existing file of another kind, or limits that contradict each other |
 
-⚠️ The v2.9.0 image does not have this command. <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### compile-custom-alerts
@@ -2806,8 +2754,6 @@ da-tools compile-custom-alerts --config-dir conf.d/ --out rule-packs/rule-pack-c
 | `1` | `--check` found a difference; or the write was refused because it would drop rules by mistake or empty the rule pack |
 | `2` | Bad arguments, an unusable path, no da-guard, or a conf.d that cannot be read as a whole |
 
-⚠️ The v2.9.0 image does not have this command. <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### tenant-verify
@@ -2859,8 +2805,6 @@ da-tools tenant-verify db-a --conf-d conf.d/ --expect-merged-hash 0123456789abcd
 | `0` | The tenant exists and, with `--expect-merged-hash`, matches |
 | `1` | Verification failed: the hash differs, the tenant does not exist, or it is declared twice |
 | `2` | **Nothing was verified**: bad arguments, an unusable directory, no da-guard, or a conf.d file that cannot be read ([each one named](#when-confd-has-a-file-that-cannot-be-read)). Fix it and run again; do not decide on a rollback from this |
-
-⚠️ In the v2.9.0 image `1` and `2` mean the opposite: `2` is a failed verification, `1` is a bad argument or environment. <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -2954,8 +2898,6 @@ The report also lists how many rules each silence matches, largest first. A numb
 | `1` | `--ci` was given and a silence matches nothing or is malformed |
 | `2` | Wrong argument, or the silences file or a rule file cannot be read |
 
-⚠️ The v2.9.0 image has no `--rule-pack-dir` or `--exclude`; use `--rule-source` instead. <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### operator-generate
@@ -3001,8 +2943,6 @@ da-tools operator-generate --rule-packs-dir rule-packs/ | kubectl apply -f -
 |---|---|
 | `0` | Generated |
 | `2` | Wrong argument, the rule pack directory cannot be used, or the output directory cannot be written |
-
-⚠️ The v2.9.0 image also reads conf.d and generates an `AlertmanagerConfig` per tenant; do not apply those files. <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -3051,8 +2991,6 @@ The identity it runs as must be able to read the CRD list and the objects above 
 | `0` | Checked; without `--ci`, also 0 when something failed |
 | `1` | `--ci` was given and something failed |
 | `2` | Wrong argument, the cluster is unreachable or permission is missing, or the Prometheus targets cannot be read |
-
-⚠️ The v2.9.0 image has no `--secret-mounts`, and warns when there is no `AlertmanagerConfig`; ignore that warning. <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -3150,8 +3088,6 @@ It exits `2` when:
 - Two files in one ConfigMap have a group of the same name. Rename one of them first.
 - The output directory holds a `da-rule-pack-*.yaml` left by an earlier run that this run would not write. Move it away first.
 
-⚠️ The v2.9.0 image also reads conf.d and generates `AlertmanagerConfig` objects, writes to `migration-output` when `--output-dir` is not given, and names objects differently. After running a newer version again, delete the objects with the old names as the checklist says, or the same rules are loaded twice. <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### migrate-credentials
@@ -3210,8 +3146,6 @@ docker run --rm --user "$(id -u):$(id -g)" \
   ghcr.io/vencil/da-tools:v0.0.0-dev migrate-credentials --config-dir conf.d \
   --manifests-out /secrets --write
 ```
-
-⚠️ The v2.9.0 image does not have this command; use a newer image. <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -3384,8 +3318,6 @@ A number that equals the built-in value but changes the result when removed (for
 | `0` | The preview or the write is done |
 | `1` | An exporter's digest differs from this version's; nothing was written |
 | `2` | Bad argument, a conf.d that cannot be read, a refused write, or something to write without `--exporter-digest` |
-
-⚠️ The v2.9.0 image does not have this command. <!-- image-caveat: v2.9.0 -->
 
 ---
 

@@ -50,19 +50,11 @@ For how to run the commands see ["How to run it" in the CLI reference](cli-refer
 
 `da-tools migrate` handles one tenant at a time. Alert names, conditions and wait times stay the same; it only adds a tenant condition to every query and records an owner and an expiry date. For what it changes and when it refuses, see the [migration engine](migration-engine.en.md).
 
-⚠️ `migrate` in the v2.9.0 image is still the old version and works differently. Until the next image is published, run it from the repo, and build the binaries it needs first (Go required): <!-- image-caveat: v2.9.0 -->
+Preview, then write (for how to run `da-tools`, see the [CLI reference](cli-reference.en.md#how-to-run-it)):
 
 ```bash
-make da-read-build da-guard-build da-crdecode-build
-export DA_READ_BINARY="$PWD/.build/da-read" DA_GUARD_BINARY="$PWD/.build/da-guard" \
-       DA_CRDECODE_BINARY="$PWD/.build/da-crdecode"
-```
-
-Preview, then write:
-
-```bash
-python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 --dry-run
-python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 -o migration_output
+da-tools migrate legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 --dry-run
+da-tools migrate legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 -o migration_output
 ```
 
 **If one rule is refused, nothing is written.** The preview gives the reason for each. The most common are rules about nodes, or about series such as `up` that do not tell tenants apart: they belong to the whole platform, so take them out of the file and keep them where they are.

@@ -50,19 +50,11 @@ lang: zh
 
 `da-tools migrate` 一次處理一個租戶：告警名稱、條件與等待時間都不變，只在每個查詢加上租戶條件，並標上負責人與到期日。它改了什麼、什麼情況會拒絕，見[遷移引擎](migration-engine.md)。
 
-⚠️ v2.9.0 映像的 `migrate` 還是舊版，做法不同。下一版映像發布前，從 repo 執行，並先建好它需要的執行檔（要有 Go）： <!-- image-caveat: v2.9.0 -->
+先預覽，再產出（`da-tools` 怎麼執行見 [CLI 參考](cli-reference.md#怎麼執行)）：
 
 ```bash
-make da-read-build da-guard-build da-crdecode-build
-export DA_READ_BINARY="$PWD/.build/da-read" DA_GUARD_BINARY="$PWD/.build/da-guard" \
-       DA_CRDECODE_BINARY="$PWD/.build/da-crdecode"
-```
-
-先預覽，再產出：
-
-```bash
-python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 --dry-run
-python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 -o migration_output
+da-tools migrate legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 --dry-run
+da-tools migrate legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 -o migration_output
 ```
 
 **只要有一條被拒，整批都不會產出。** 預覽會逐條說明原因。最常見的是看節點、或看 `up` 這類不分租戶的規則：它們屬於整個平台，從檔案拿掉，另外保留在原處。

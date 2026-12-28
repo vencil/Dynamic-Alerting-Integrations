@@ -145,8 +145,6 @@ da-tools migrate rules/alert.yml --tenant db-a \
 
 搬完先和舊規則並行比對，一致後再切換，步驟見[影子比對與切換](../shadow-monitoring-sop.md)。
 
-⚠️ v2.9.0 的映像，`--rule-files` 不接受目錄，要寫成加引號的 `'rules/*.yaml'`。 <!-- image-caveat: v2.9.0 -->
-
 ### 檢查租戶自己寫的規則
 
 ```bash

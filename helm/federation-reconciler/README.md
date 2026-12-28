@@ -8,7 +8,7 @@
 - **收到告警怎麼辦**：[運維 runbook](../../docs/internal/federation-revocation-reconciler-runbook.md)
 - **為什麼需要**：[ADR-406](../../docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md)
 
-⛔ **目前沒有已發布的映像能執行它**：v2.9.0 da-tools 映像還不含這支程式。安裝前先[自行 build](../../components/da-tools/README.md)，並用 `image.repository`、`image.tag` 指過去。 <!-- image-caveat: v2.9.0 -->
+⛔ **安裝前先換映像版號**：chart 預設的 da-tools v2.9.0 不含這支程式，Pod 會起不來。把 `image.tag` 設成 [Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases) 上更新的版號。
 
 ## 安裝前提
 

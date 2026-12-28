@@ -90,7 +90,7 @@ da-tools byo-check prometheus --prometheus http://victoria-metrics:8428
 
 For a cluster the URL is `http://vmselect:8481/select/0/prometheus`. To read the result, see [Verify](byo-prometheus-integration.en.md#verify) on the Prometheus page. Two things differ with VM:
 
-- `cluster_identity` checks whether the stored data has `da_cluster`, not a configuration file. With several clusters in it you get a `⚠`. ⚠️ In the v2.9.0 image this check always fails against VM, with exit code 2. That is a bug in the tool; use the query in step 1 instead <!-- image-caveat: v2.9.0 -->.
+- `cluster_identity` checks whether the stored data has `da_cluster`, not a configuration file. With several clusters in it you get a `⚠`.
 - vmagent's configuration cannot be read, so two checks are missing. Make sure yourself that you copied `metric_relabel_configs`, and that `global.external_labels` has no `tenant`.
 
 ## Differences from Prometheus

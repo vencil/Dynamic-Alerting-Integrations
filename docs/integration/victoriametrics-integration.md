@@ -90,7 +90,7 @@ da-tools byo-check prometheus --prometheus http://victoria-metrics:8428
 
 叢集版的網址用 `http://vmselect:8481/select/0/prometheus`。怎麼看結果，見 Prometheus 那一頁的[驗證](byo-prometheus-integration.md#驗證)。VM 上有兩點不同：
 
-- `cluster_identity` 看的是資料有沒有帶 `da_cluster`，不是設定檔。裡面有多個叢集時會出現 `⚠`。⚠️ v2.9.0 映像在 VM 上這一項一定失敗、結束碼是 2；這是工具的錯，請改用步驟 1 的查詢確認 <!-- image-caveat: v2.9.0 -->。
+- `cluster_identity` 看的是資料有沒有帶 `da_cluster`，不是設定檔。裡面有多個叢集時會出現 `⚠`。
 - 讀不到 vmagent 的設定，所以少了兩項檢查。請自己確認：`metric_relabel_configs` 有照抄，而且 `global.external_labels` 裡沒有 `tenant`。
 
 ## 和 Prometheus 的差異

@@ -8,7 +8,7 @@ Every 5 minutes it compares the log of revoked federation tokens with the revoca
 - **When it alerts**: [operations runbook](../../docs/internal/federation-revocation-reconciler-runbook.md) (Chinese)
 - **Why it exists**: [ADR-406](../../docs/adr/406-detecting-a-silently-undone-federation-token-revocation.en.md)
 
-⛔ **No released image can run it yet**: the v2.9.0 image of da-tools does not contain the program. [Build it yourself](../../components/da-tools/README.md) first and point `image.repository` and `image.tag` at it. <!-- image-caveat: v2.9.0 -->
+⛔ **Change the image version before you install**: da-tools v2.9.0, the chart's default, does not contain the program, so the Pod cannot start. Set `image.tag` to a newer version from [Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases).
 
 ## Prerequisites
 

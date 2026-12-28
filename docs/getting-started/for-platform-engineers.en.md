@@ -49,9 +49,7 @@ kubectl get configmap -n monitoring | grep prometheus-rules
 
 ### Deploy tenant-api + da-portal (Tenant Manager)
 
-This lets tenants change their own thresholds, notifications, custom alerts and maintenance mode in a browser; each save becomes a pull request. First read ["Before you install" in the chart's README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.en.md): for now you build three images yourself, and the OAuth app and `oauth2-proxy-secrets` for login must exist beforehand.
-
-⚠️ The commands below fit the chart of the next release; the released 2.9.8 lacks these parameters. Until then, install from the repo with images you build; the [chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.en.md) says how. <!-- image-caveat: v2.9.0 -->
+This lets tenants change their own thresholds, notifications, custom alerts and maintenance mode in a browser; each save becomes a pull request. First read ["Before you install" in the chart's README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.en.md): the OAuth app and `oauth2-proxy-secrets` for login must exist beforehand.
 
 ```bash
 kubectl create namespace tenant-api
@@ -77,8 +75,6 @@ Turn on its Ingress to use it from a browser; the UI is already in the same pod.
 ⚠️ The Git repository holding conf.d cannot use filters such as git-lfs or git-crypt; tenant-api refuses to start ([why](../api/tenant-api-hardening.en.md#a-driver-in-the-git-configuration-git_driver_configured)).
 
 If you only need the offline tools, without login, install `helm install da-portal oci://ghcr.io/vencil/charts/da-portal --version 0.0.0-dev -n monitoring` instead.
-
-⚠️ v2.9.0 did not publish this chart. Until the next release, clone this repo, use `./helm/da-portal` instead, [build the image yourself](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/README.md#自己-build), push it to a registry the cluster can pull from, and point `image.repository` and `image.tag` at it. The chart in the repo cannot run the v2.9.0 image: nginx refuses to start. <!-- image-caveat: v2.9.0 -->
 
 ## Common operations
 
@@ -148,8 +144,6 @@ Delete its ConfigMap; see [Rule Packs](../rule-packs/README.md). `liveness`, `op
 | Whether the number of series will reach the limit | `da-tools cardinality-forecast --prometheus http://localhost:9090` |
 
 In CI, add `--ci` to the last three so that a failure returns non-zero. How to run `da-tools`, and every flag, is in the [CLI reference](../cli-reference.en.md).
-
-⚠️ `--strict` needs an image newer than v2.9.0; v2.9.0 does not know the flag. <!-- image-caveat: v2.9.0 -->
 
 ## Production security
 

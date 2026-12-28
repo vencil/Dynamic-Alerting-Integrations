@@ -11,8 +11,6 @@ lang: zh
 
 給已經用 `da-tools migrate` 把舊規則原樣搬過來的人：確認新舊兩邊響的告警一樣，再把通知切到新的這邊。還沒決定要不要搬，先看[遷移指南](migration-guide.md)；想改用平台閾值而不是搬規則，看[改用平台閾值的步驟](migrate-to-platform-thresholds.md)。
 
-⚠️ v2.9.0 映像還沒有這套流程，本頁的 `da-tools` 指令在那顆映像上不適用。下一版映像發布前，請從 repo 執行 `scripts/tools/ops/` 底下的同功能腳本，參數相同：`migrate_rule.py`、`generate_alertmanager_routes.py`、`validate_migration.py`、`shadow_verify.py`、`cutover_tenant.py`。先照[遷移指南](migration-guide.md#原樣搬規則)建好它們要用的執行檔。 <!-- image-caveat: v2.9.0 -->
-
 ## 哪個階段誰會收到通知
 
 搬過來的規則叫 migrated 規則，它的告警都帶 `da_migrated: "true"`。

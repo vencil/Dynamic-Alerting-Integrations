@@ -17,7 +17,7 @@ lang: zh
 | 不用 Docker，只要在 CI 檢查 conf.d | [執行檔](#路徑-bstatic-binary-download) | 只有 `da-guard`、`da-parser` |
 | 完全不能對外 | [離線匯入](#路徑-cair-gapped-tar-import) | 全部工具 |
 
-⚠️ **要遷移規則就選 Docker 或離線匯入。** 遷移用的 `da-tools migrate` 沒有單獨的執行檔。v2.9.0 映像裡的還是舊版，做法不同，新版映像發布前見[遷移指南](migration-guide.md#原樣搬規則)的替代做法。 <!-- image-caveat: v2.9.0 -->
+⚠️ **要遷移規則就選 Docker 或離線匯入。** 遷移用的 `da-tools migrate` 沒有單獨的執行檔。用法見[遷移指南](migration-guide.md#原樣搬規則)。
 
 升級就是用新版號重做一次同樣的步驟。跨主版號前先讀 Release 說明裡的 Breaking changes。
 

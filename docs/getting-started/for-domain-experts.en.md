@@ -145,8 +145,6 @@ da-tools migrate rules/alert.yml --tenant db-a \
 
 Then run them next to the old rules and switch once they agree; the steps are in [Shadow comparison and cutover](../shadow-monitoring-sop.en.md).
 
-⚠️ In the v2.9.0 image `--rule-files` does not take a directory; write a quoted `'rules/*.yaml'`. <!-- image-caveat: v2.9.0 -->
-
 ### Check rules a tenant wrote
 
 ```bash

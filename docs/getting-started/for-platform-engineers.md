@@ -49,9 +49,7 @@ kubectl get configmap -n monitoring | grep prometheus-rules
 
 ### 部署 tenant-api + da-portal（Tenant Manager）
 
-讓租戶在瀏覽器裡改自己的閾值、通知、自訂告警與維護模式，每次儲存都變成一個 PR。安裝前先看 [chart 說明的「安裝前要知道」](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.md)：目前要自行 build 三個映像，並先建好登入用的 OAuth app 與 `oauth2-proxy-secrets`。
-
-⚠️ 下面的指令適用下一次發布的 chart；已發布的 2.9.8 沒有這些參數。發布前要從 repo 安裝並自行 build 映像，做法見 [chart 的 README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.md)。 <!-- image-caveat: v2.9.0 -->
+讓租戶在瀏覽器裡改自己的閾值、通知、自訂告警與維護模式，每次儲存都變成一個 PR。安裝前先看 [chart 說明的「安裝前要知道」](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.md)：要先建好登入用的 OAuth app 與 `oauth2-proxy-secrets`。
 
 ```bash
 kubectl create namespace tenant-api
@@ -77,8 +75,6 @@ helm install tenant-api oci://ghcr.io/vencil/charts/tenant-api --version 0.0.0-d
 ⚠️ 放 conf.d 的 Git repo 不能用 git-lfs、git-crypt 這類 filter，tenant-api 會拒絕啟動（[原因](../api/tenant-api-hardening.md#git-設定有-drivergit_driver_configured)）。
 
 只需要不用登入的離線工具時，改裝 `helm install da-portal oci://ghcr.io/vencil/charts/da-portal --version 0.0.0-dev -n monitoring`。
-
-⚠️ v2.9.0 沒有發布這個 chart。下一次發布前請 clone 本 repo，改用 `./helm/da-portal`，並[自己 build 映像](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/README.md#自己-build)，推到叢集拉得到的映像庫，再用 `image.repository`、`image.tag` 指過去。repo 裡的 chart 不能配 v2.9.0 映像，nginx 會啟動失敗。 <!-- image-caveat: v2.9.0 -->
 
 ## 常見操作
 
@@ -148,8 +144,6 @@ profiles:
 | 指標數量會不會觸頂 | `da-tools cardinality-forecast --prometheus http://localhost:9090` |
 
 放進 CI 時，後三個加 `--ci`，不合格就回非零。`da-tools` 怎麼執行、每個命令的旗標見 [CLI 參考](../cli-reference.md)。
-
-⚠️ `--strict` 要用比 v2.9.0 新的映像，v2.9.0 不認得它。 <!-- image-caveat: v2.9.0 -->
 
 ## 正式環境安全
 

@@ -242,8 +242,6 @@ da-tools onboard --alertmanager-config ./alertmanager.yml --rule-files ./rules/ 
 
 輸出目錄的 `.onboard/conf.d/` 若留有這次沒找到的租戶檔，也會以 `2` 結束，避免新舊混在一起。請換一個輸出目錄，或先清掉舊檔。
 
-⚠️ v2.9.0 映像的 `--rule-files` 只收一個值，而且要給加引號的萬用字元（例如 `'rules/*.yaml'`），不能給目錄；它也不檢查租戶名稱。<!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### parser
@@ -360,8 +358,6 @@ da-tools migrate ./legacy-rules.yml --tenant shop --owner team-db --expiry 2027-
 | `0` | 完成 |
 | `2` | 參數或輸入檔有問題、有規則被拒絕、產出的規則沒通過檢查，或寫不進輸出目錄 |
 
-⚠️ v2.9.0 映像的 `migrate` 是舊的做法：把規則改寫成平台的閾值鍵，選項也不同。 <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### scaffold
@@ -433,8 +429,6 @@ da-tools scaffold --tenant shop --db redis --topology N:1 --namespaces shop-web,
 |---|---|
 | `0` | 完成 |
 | `2` | 參數有問題、不支援的 `--db`、租戶 ID 不合法、產生的設定沒通過檢查，或寫不進輸出目錄。寫檔途中失敗時，前面的檔可能已經寫好，看訊息裡的檔名 |
-
-⚠️ v2.9.0 映像不檢查租戶 ID，檔案也直接寫在 `-o` 底下，不是草稿目錄。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -539,8 +533,6 @@ da-tools init --ci both --tenants shop --dry-run
 | `1` | 依上表拒絕，沒有寫任何檔案 |
 | `2` | 參數有問題、給了選項卻沒給 `--tenants`，或 conf.d 裡有[讀不了的檔或目錄](#confd-裡有讀不了的檔) |
 
-⚠️ v2.9.0 映像的 `init` 產生的是舊的部署方式，也沒有 `--custom-alert-rules`，見[部署頁開頭的說明](integration/gitops-deployment.md)。 <!-- image-caveat: v2.9.0 -->
-
 ---
 
 ### Validate — commit／PR 前驗 schema、路由、基數、政策
@@ -613,8 +605,6 @@ da-tools lint my-rules/ --exclude 'templates/*' --ci
 | `1` | 帶 `--ci`，而且有 `ERROR` |
 | `2` | 沒有檢查：參數錯誤、路徑或政策檔不能用，或帶 `--ci` 卻一個檔都沒選到 |
 
-⚠️ v2.9.0 映像沒有 `--exclude`、`--rule-pack-dir`、`--migrated`，也不檢查租戶隔離。 <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### analyze-gaps
@@ -669,8 +659,6 @@ da-tools analyze-gaps --tenant-config conf.d/db-a.yaml --json
 |------|------|
 | `0` | 列出完成，沒有 `custom_` 指標也算 |
 | `2` | 沒有結果：參數錯誤、輸入不能用（conf.d 的問題見[共用的拒絕](#confd-裡有讀不了的檔)）、報告寫不出去，或讀不到平台的 Rule Pack |
-
-⚠️ v2.9.0 映像以名稱的相似度比對，沒有 `--at`；輸入路徑不存在時仍回 `0`。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -796,8 +784,6 @@ da-tools validate-config --config-dir conf.d --policy policy.yaml --strict --jso
 
 一開始就無法執行時（例如路徑不存在、找不到 da-guard），不會輸出報告，`--json` 的 stdout 是空的，原因在 stderr。其他結束碼 `2` 仍會輸出報告，`caller_error` 是 `true` 的項目就是原因。
 
-⚠️ v2.9.0 映像沒有 `--strict` 與 `--lint-policy`，自訂規則的政策也從 `--policy` 讀。它只有 `yaml_syntax`、`schema`、`routes`、`policy`、`custom_rules`、`profiles`、`policy_dsl` 與 `versions`，不檢查上面的其他項目。 <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### config-diff
@@ -865,8 +851,6 @@ rc=0
 da-tools config-diff --old-dir base/conf.d --new-dir conf.d > report.md || rc=$?
 [ "$rc" -le 1 ] || exit "$rc"
 ```
-
-⚠️ v2.9.0 映像只比較各租戶檔自己寫的值，平台檔只列檔名；沒有 `--at`，JSON 的結構也不同。 <!-- image-caveat: v2.9.0 -->
 
 ##### config-diff 的平台設定
 
@@ -947,8 +931,6 @@ operator 模式以檔名對應 PrometheusRule 的名稱：`foo.yaml` 對應名�
 | `0` | 一致，或只有預期內的不一致。⚠️ 沒帶 `--ci` 時，有預期外的不一致也是 `0` |
 | `1` | 帶 `--ci`，而且有預期外的不一致 |
 | `2` | 沒有比較：參數錯誤、目錄不能用（見[共用的拒絕](#confd-裡有讀不了的檔)）、找不到 da-guard，或 operator 模式下 `kubectl` 失敗 |
-
-⚠️ v2.9.0 映像只比較頂層的檔，子目錄的差異不會報出來。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -1047,8 +1029,6 @@ da-tools evaluate-policy --config-dir conf.d/ --policy policies/production.yaml 
 | `0` | 沒有 `error` 級違規，或沒有任何規則。⚠️ 沒帶 `--ci` 時，有違規也是 `0` |
 | `1` | 帶 `--ci`，而且有 `error` 級違規 |
 | `2` | 沒有評估：參數錯誤、規則寫錯、規則檔或 conf.d 不能用（見[共用的拒絕](#confd-裡有讀不了的檔)），或找不到 da-guard |
-
-⚠️ v2.9.0 映像會跳過寫錯的規則，仍然顯示通過。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -1179,8 +1159,6 @@ da-tools opa-evaluate --config-dir conf.d/ --dry-run
 | `0` | 沒有 `error` 級違規。⚠️ 沒帶 `--ci` 時，有違規也是 `0` |
 | `1` | 帶 `--ci`，而且有 `error` 級違規 |
 | `2` | 沒有評估：參數錯誤、conf.d 不能用（見[共用的拒絕](#confd-裡有讀不了的檔)）、連不到 OPA 或它執行失敗、找不到 `<package>.violations`，或回傳的格式不對 |
-
-⚠️ v2.9.0 映像在連不到 OPA 或找不到 `violations` 時仍然顯示通過，帶 `--ci` 也一樣；它也沒有 `--at`。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -1399,8 +1377,6 @@ da-tools guard served-values --config-dir conf.d/ --tenant <TENANT> --at 2026-07
 da-tools guard effective --config-dir conf.d/ --tenant <TENANT> --overlay <TENANT>.yaml=draft.yaml
 ```
 
-⚠️ v2.9.0 映像只有 `defaults-impact`，沒有結束碼 3 與 4，會自己檢查部分路由設定；`--scope` 從工作目錄算起，`--cardinality-limit` 預設不檢查。<!-- image-caveat: v2.9.0 -->
-
 **內部子命令**
 
 `da-guard` 還有一些只給平台工具呼叫的子命令，`da-tools guard` 不會轉發，格式也可能隨版本改變：
@@ -1464,8 +1440,6 @@ da-tools validate --mapping migration_output/.migration/mapping/shop.yaml --watc
 | `0` | 這一輪一致；加了 `--auto-detect-convergence` 時是已連續一致 |
 | `1` | 有不一致，或有無法判斷的項目；加了 `--auto-detect-convergence` 時是跑完仍沒有連續一致 |
 | `2` | 參數或對照檔有問題、Prometheus 查詢失敗、規則沒有載入，或加上租戶條件後選不到資料。`--watch` 遇到後兩種會直接停止；查詢失敗則繼續下一輪，以最後一輪為準 |
-
-⚠️ v2.9.0 映像的 `validate` 是舊的做法：比對數值，選項與結束碼都不同。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -1543,8 +1517,6 @@ da-tools backtest --config-dir conf.d --baseline base/conf.d
 
 `--skip-if-unavailable` 只把「連不上 Prometheus」改成 `0`，其他錯誤不變。
 
-⚠️ v2.9.0 映像查的是用鍵名猜出來的指標，約一半的閾值會查錯，結果不能當作依據。 <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### cutover
@@ -1596,8 +1568,6 @@ da-tools cutover --readiness-json cutover-readiness.json --tenant shop --config-
 | `0` | 完成 |
 | `1` | 還沒一致、叢集拒絕了某個步驟，或查不到這個租戶的閾值 |
 | `2` | 參數或輸入檔有問題、[conf.d 讀不了](#confd-裡有讀不了的檔)或不能寫，或連不上叢集或 Prometheus |
-
-⚠️ v2.9.0 映像的 `cutover` 會刪除 `prometheus-rules-old` ConfigMap，裡面其他租戶的舊規則也會一起消失，而且不會切換路由。不要使用。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -1744,8 +1714,6 @@ da-tools diagnose <tenant> [options]
 | Pod | 租戶的 exporter 所在 namespace 裡，`app=mariadb` 的 Pod 是否都在執行 | `kubectl` 與叢集存取權；da-tools 映像不含 `kubectl` |
 | exporter | `tenant-exporters` 這個 job 的 `mysql_up` 是不是 1，逐叢集判定 | Prometheus |
 
-⚠️ v2.9.0 映像不看租戶宣告了什麼，非 MariaDB 租戶一律回 `status: error`；它也只查與租戶同名的 namespace，不分叢集。 <!-- image-caveat: v2.9.0 -->
-
 **租戶跨多個叢集時**
 
 Pod 檢查只看得到目前 kubectl context 的那個叢集，所以要用 `--cluster` 告訴工具那是哪一個；沒給就略過 Pod 檢查，並在 `pod_check` 說明。exporter 檢查不受影響，每個叢集的結果列在 `exporter_clusters`。
@@ -1799,8 +1767,6 @@ da-tools diagnose db-a --cluster edge-b
 
 Prometheus 查詢失敗時 stdout 仍有一份 `status: error` 的 JSON；其他結束碼 `2` 的 stdout 是空的，原因在 stderr。
 
-⚠️ v2.9.0 映像不分結束碼，有問題也回 `0`，請讀輸出的 `status`。 <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### batch-diagnose
@@ -1852,8 +1818,6 @@ da-tools batch-diagnose --tenants db-a,db-b,db-c --output report.json
 | `2` | 沒辦法檢查完：參數錯誤、讀不到 ConfigMap 或裡面的設定無法載入、`--tenants` 有不存在的租戶、Prometheus 查詢失敗、缺少 `kubectl`、有租戶逾時，或報告檔寫不進去。同時有租戶出問題時，仍以 `2` 為準 |
 
 租戶跨多個叢集時，這個命令不做 Pod 檢查；要查就對那個租戶單獨跑 `diagnose --cluster`。
-
-⚠️ v2.9.0 映像不分結束碼，有問題也回 `0`，也沒有 `unchecked` 狀態，請讀各租戶的 `status`。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -2047,7 +2011,7 @@ da-tools baseline --tenant <name> [options]
 | `disk_io` | KiB/s | 只供參考，沒有對應的告警 |
 
 - 前三項不會算出新的閾值，只告訴你平台預設合不合用。p99 已經到達預設值時，該做的是加大資源上限，輸出會寫要加大幾倍。
-- `cpu`、`memory`、`disk_io` 查的是**租戶的 namespace**，開始前先向 Prometheus 問 threshold-exporter 送出的對照（`namespace_tenants:`）。查不到時假設與租戶 ID 同名，並印出提醒；同名的 namespace 已宣告給別的租戶時，不觀測這三項。⚠️ v2.9.0 映像一律只查同名的 namespace。 <!-- image-caveat: v2.9.0 -->
+- `cpu`、`memory`、`disk_io` 查的是**租戶的 namespace**，開始前先向 Prometheus 問 threshold-exporter 送出的對照（`namespace_tenants:`）。查不到時假設與租戶 ID 同名，並印出提醒；同名的 namespace 已宣告給別的租戶時，不觀測這三項。
 - `cpu` 與 `memory` 需要 kube-state-metrics；沒設 limit 的容器量不到。
 
 **輸出**：摘要印在 stdout，`--output-dir` 裡另有兩個 CSV：`baseline-<tenant>-timeseries.csv` 是每次採樣的值，`baseline-<tenant>-summary.csv` 是每個指標的統計與建議。有採樣失敗或值不是數字的，寫在 `note` 欄。
@@ -2065,8 +2029,6 @@ da-tools baseline --tenant db-a --duration 1800 --interval 30 -o baseline_out
 |------|------|
 | `0` | 每次採樣都查到了 |
 | `2` | 參數錯誤、輸出目錄寫不進去，或有採樣查詢失敗。查詢失敗時摘要與 CSV 照樣產出，只是資料不完整 |
-
-⚠️ v2.9.0 映像印出的 `patch-config` 建議，key 名稱與單位有錯，不要照抄。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -2123,8 +2085,6 @@ git diff conf.d/
 |------|------|
 | `0` | 已寫入、本來就是這個值，或只是預覽 |
 | `2` | 參數錯誤或被拒絕，沒有寫入。訊息說寫到一半停下時例外，請先看 `git diff` |
-
-⚠️ v2.9.0 映像的 `patch-config` 是直接改叢集裡的 ConfigMap，沒有 `--config-dir`。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -2212,8 +2172,6 @@ da-tools threshold-recommend --config-dir conf.d/ --prometheus http://prometheus
 |------|------|
 | `0` | 分析完成，不論有沒有建議 |
 | `2` | 參數錯誤、conf.d 有問題（見[共用的拒絕](#confd-裡有讀不了的檔)），或有 key 沒查到。部分沒查到時，報告照樣印出，`--json` 的 `status` 是 `partial`；全部沒查到時，`--json` 不輸出 |
-
-⚠️ v2.9.0 映像不分叢集計算，查詢失敗時結束碼仍是 `0`。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -2329,8 +2287,6 @@ da-tools explain-route --config-dir conf.d/ --tenant db-a --trace --alertname Hi
 |------|------|
 | `0` | 列出或追蹤完成 |
 | `2` | 參數錯誤、租戶不存在、conf.d 有問題（見[共用的拒絕](#confd-裡有讀不了的檔)）、policy 檔不能用，或 `--trace` 時沒有 `amtool` |
-
-⚠️ v2.9.0 映像沒有 `amtool`，也沒有 `--label`、`--base-config` 與 `--policy`。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -2506,8 +2462,6 @@ ConfigMap 要用 `kubectl apply --server-side` 套用；設定很大時，一般
 | `1` | 設定有問題，見上面的表。沒有寫檔，也沒有套用 |
 | `2` | 沒辦法執行：沒給模式、選項用在不讀它的模式、`--policy` 或 `--base-config` 不能用、找不到 da-guard 或 da-read、輸出寫不進去、叢集操作失敗。另有兩種設定問題也回 `2`：子目錄寫了 `_routing_enforced`，以及同名的 routing profile 定義在兩個檔 |
 
-⚠️ v2.9.0 映像差異很大：沒有 `--output-alertmanager`、`--findings-json` 與 `--secret-mounts-out`，不讀子目錄，多數問題不會擋，`--apply` 會清掉你自己的路由。請用較新的映像。 <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### config-history
@@ -2577,8 +2531,6 @@ da-tools config-history --config-dir conf.d/ diff 1 2
 
 訊息說 `.da-history/snap-<id>/` 裡有 `left by a snapshot that did not finish` 的檔時，是上一次快照寫到一半留下的：移走該目錄再重跑。其他點名這個路徑的訊息（例如不是目錄、列不出內容）是別的問題，先看清楚裡面是什麼，不要直接刪。
 
-⚠️ v2.9.0 映像只記 conf.d 頂層的檔，子目錄的變更不會進快照。不要和新版混用同一份歷史。 <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### gitops-check
@@ -2609,8 +2561,6 @@ da-tools gitops-check local --dir <conf.d> [--json]
 | `0` | 通過 |
 | `1` | 根目錄沒有 `_defaults.yaml` |
 | `2` | 沒有結論：參數錯誤、目錄不能用、找不到 da-guard，或 conf.d 有檔讀不了（[逐條點名](#confd-裡有讀不了的檔)）。stdout 是空的，原因在 stderr |
-
-⚠️ v2.9.0 映像只看 conf.d 頂層，另有已移除的 `repo` 與 `sidecar` 子命令，不要使用。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -2749,8 +2699,6 @@ chart 的預設資源與期限支援的 conf.d 規模是 **2500 個租戶**。�
 | `0` | 收到 SIGTERM 或 SIGINT，正常結束 |
 | `2` | 無法啟動，原因在 stderr。常見的有：`--repo` 不是 git repo 的根目錄、`--config-subdir` 指到檔案、`--work-dir` 不是私有目錄、`--socket` 的路徑上已有其他檔案，或上限的值互相矛盾 |
 
-⚠️ v2.9.0 映像沒有這個命令。 <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### compile-custom-alerts
@@ -2806,8 +2754,6 @@ da-tools compile-custom-alerts --config-dir conf.d/ --out rule-packs/rule-pack-c
 | `1` | `--check` 發現不一致；或寫入會誤刪規則、清空規則包，因此拒絕 |
 | `2` | 參數錯誤、路徑不能用、找不到 da-guard，或整棵 conf.d 讀不了 |
 
-⚠️ v2.9.0 映像沒有這個命令。 <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### tenant-verify
@@ -2859,8 +2805,6 @@ da-tools tenant-verify db-a --conf-d conf.d/ --expect-merged-hash 0123456789abcd
 | `0` | 租戶存在；有給 `--expect-merged-hash` 時也相符 |
 | `1` | 驗證失敗：雜湊不符、租戶不存在，或租戶重複宣告 |
 | `2` | **什麼都沒驗**：參數錯誤、目錄不能用、找不到 da-guard，或 conf.d 有檔讀不了（[逐條點名](#confd-裡有讀不了的檔)）。修正後重跑，不要據此決定退回 |
-
-⚠️ v2.9.0 映像的 `1` 與 `2` 意義相反：`2` 是驗證失敗，`1` 是參數或環境錯誤。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -2954,8 +2898,6 @@ da-tools silencer-drift-check --silences-file silences.json --rule-pack-dir rule
 | `1` | 加了 `--ci`，而且有對不到或格式不正確的靜音 |
 | `2` | 參數錯誤，或靜音檔、規則檔讀不了 |
 
-⚠️ v2.9.0 映像沒有 `--rule-pack-dir` 與 `--exclude`，請改用 `--rule-source`。 <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### operator-generate
@@ -3001,8 +2943,6 @@ da-tools operator-generate --rule-packs-dir rule-packs/ | kubectl apply -f -
 |---|---|
 | `0` | 產生完成 |
 | `2` | 參數錯誤、規則包目錄不能用，或寫不進輸出目錄 |
-
-⚠️ v2.9.0 映像會另外讀 conf.d，替每個租戶產生 `AlertmanagerConfig`；不要套用那些檔案。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -3051,8 +2991,6 @@ da-tools operator-check --namespace monitoring --prometheus http://localhost:909
 | `0` | 檢查完成；沒加 `--ci` 時，有失敗的項目也是 0 |
 | `1` | 加了 `--ci`，而且有失敗的項目 |
 | `2` | 參數錯誤、連不上叢集或權限不足，或讀不到 Prometheus 的抓取目標 |
-
-⚠️ v2.9.0 映像沒有 `--secret-mounts`，而且沒有 `AlertmanagerConfig` 時反而會警告，可以忽略。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -3150,8 +3088,6 @@ da-tools migrate-to-operator --source-dir configmaps/ --output-dir ./migration-o
 - 同一個 ConfigMap 的兩個檔案有同名的群組。先改掉其中一個名稱。
 - 輸出目錄裡有上一次留下、這次不會產生的 `da-rule-pack-*.yaml`。先移走它們。
 
-⚠️ v2.9.0 映像會另外讀 conf.d 並產生 `AlertmanagerConfig`，沒給 `--output-dir` 時寫到 `migration-output`；產生的物件名稱也不同。改用新版重跑後，照檢核清單刪掉舊名稱的物件，否則同一批規則會載入兩次。 <!-- image-caveat: v2.9.0 -->
-
 ---
 
 #### migrate-credentials
@@ -3210,8 +3146,6 @@ docker run --rm --user "$(id -u):$(id -g)" \
   ghcr.io/vencil/da-tools:v0.0.0-dev migrate-credentials --config-dir conf.d \
   --manifests-out /secrets --write
 ```
-
-⚠️ v2.9.0 映像沒有這個命令，請用更新的映像。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -3384,8 +3318,6 @@ da-tools migrate-builtin-defaults --config-dir conf.d --apply --exporter-digest 
 | `0` | 預覽或寫入完成 |
 | `1` | 有 exporter 的摘要和這個版本不同，什麼都沒寫 |
 | `2` | 參數錯誤、conf.d 讀不了、寫入被拒絕，或要寫入卻沒給 `--exporter-digest` |
-
-⚠️ v2.9.0 映像沒有這個命令。 <!-- image-caveat: v2.9.0 -->
 
 ---
 

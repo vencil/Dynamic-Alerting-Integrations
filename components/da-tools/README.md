@@ -17,8 +17,6 @@
 
 版號請填 [Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases) 上的；原始碼裡 `-dev` 結尾的是佔位值，映像庫沒有。
 
-⚠️ 目前請填 v2.9.0；v2.9.1 沒有發布映像。 <!-- image-caveat: v2.9.0 -->
-
 讀檔案的命令，把 conf.d 掛進容器：
 
 ```bash
@@ -40,15 +38,12 @@ docker run --rm --network=host \
 - **要寫檔的命令**加 `--user $(id -u):$(id -g)`，否則容器的使用者（uid 10001）可能寫不進掛載的目錄。
 - **說明文字的語言**：加 `-e DA_LANG=zh` 或 `en`。
 - **結束碼**：`0` 沒問題，`1` 檢查發現問題，`2` 用法或環境錯誤、沒有得到結論。少數命令另有其他碼，見 [CLI 參考](../../docs/cli-reference.md)。
-- ⛔ **v2.9.0 映像的 `tenant-verify` 相反**：`2` 是不一致，`1` 是用法錯誤。 <!-- image-caveat: v2.9.0 -->
 
 只需要 `guard` 與 `parser`、又不想跑容器時，可以[下載單一執行檔](../../docs/migration-toolkit-installation.md)；其他命令沒有單一執行檔，不用容器時從 repo 執行 `python3 components/da-tools/app/entrypoint.py <命令>`。
 
 ## 命令
 
 ⚠️ `validate` 與 `validate-config` 是兩個命令：前者比對新舊規則觸發的告警，後者檢查設定檔。
-
-⚠️ v2.9.0 映像還沒有 `threshold-govern`、`explain-keys`、`generator-service`、`compile-custom-alerts`、`migrate-credentials`、`migrate-builtin-defaults`。 <!-- image-caveat: v2.9.0 -->
 
 <!-- DATOOLS_STAGES_START -->
 <!-- 由 scripts/tools/dx/generate_datools_command_docs.py 從 components/da-tools/app/entrypoint.py 的 STAGES／COMMANDS／CORE_COMMANDS 產生；要改分組或用途，改那張表後跑 --generate，不要直接改這裡。 -->
@@ -132,5 +127,5 @@ cd components/da-tools/app
 
 - **新增命令**：在 [`app/entrypoint.py`](app/entrypoint.py) 的 `COMMANDS` 加一列，再跑 `python3 scripts/tools/dx/generate_datools_command_docs.py --generate`。命令用到的模組會自動打包進映像；要帶資料檔，在該模組宣告 `SHIPS_WITH`。
 - **內含的 Go 執行檔**列在 [`app/go-binaries.txt`](app/go-binaries.txt)。工具依序找：`--<名稱>-binary` 旗標、`DA_<名稱>_BINARY` 環境變數、`$PATH`。
-- **映像另含 `amtool`**，供 `explain-route --trace` 使用。⚠️ v2.9.0 映像不內含 `amtool` <!-- image-caveat: v2.9.0 -->
+- **映像另含 `amtool`**，供 `explain-route --trace` 使用。
 - **發版**：與其他元件一起、共用一個版號，見 [GitHub Release 操作手冊](../../docs/internal/github-release-playbook.md)。
