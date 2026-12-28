@@ -33,7 +33,8 @@ spec:
       # can still schedule — but without it the scheduler may co-locate
       # both replicas on one node, and a single node failure then takes out
       # the whole federation read path.
-      # Counts only this revision's Pods: helm/threshold-exporter's deployment.yaml.
+      # Counts only this revision's Pods. Why: the same block in
+      # helm/threshold-exporter/templates/deployment.yaml.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
