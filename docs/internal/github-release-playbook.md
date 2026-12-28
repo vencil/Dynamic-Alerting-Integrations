@@ -42,7 +42,7 @@ lang: zh
 
 1. 確認這一版要的變更都已合併，而且 main 最新 commit 的 CI 全綠。
 
-   效能數字不必每版重量。[`rule-scale-bench.json`](../assets/rule-scale-bench.json) 的 `measured_on` 之後，規則包的規則數或租戶告警的運算式有變，或 exporter 的效能有明顯變化，才照[規則評估成本](benchmark-playbook.md#規則評估成本make-bench-rule-scale)重量，要一小時以上。設定載入與端到端延遲取 CI 的結果，見[更新對外文件的數字](benchmark-playbook.md#更新對外文件的數字)。
+   效能數字不必每版重新量測。[`rule-scale-bench.json`](../assets/rule-scale-bench.json) 的 `measured_on` 之後，規則包的規則數或租戶告警的運算式有變，或 exporter 的效能有明顯變化，才照[規則評估成本](benchmark-playbook.md#規則評估成本make-bench-rule-scale)重新量測，要一小時以上。設定載入與端到端延遲取 CI 的結果，見[更新對外文件的數字](benchmark-playbook.md#更新對外文件的數字)。
 2. **Actions → Release → Run workflow**，分支選 `main`，不勾 rehearsal。
 3. `Plan` 會先檢查，任一項不過就停，並一次列出全部原因：
 
