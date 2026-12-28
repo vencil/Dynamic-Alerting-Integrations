@@ -3,7 +3,7 @@ title: "Windows／Dev Container 操作手冊"
 tags: [documentation]
 audience: [all]
 version: v2.9.0
-verified-at-version: v2.9.0
+verified-at: 2026-06-09
 lang: zh
 ---
 # Windows／Dev Container 操作手冊

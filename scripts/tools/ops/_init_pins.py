@@ -230,8 +230,7 @@ STICKY_COMMENT_ACTION = 'marocchino/sticky-pull-request-comment@c3e6139e1aa911ef
 # ⛔ NO FALLBACK TO `:latest`. Where VERSION cannot be read (a vendored
 # `scripts/` tree with no `components/`), or holds something that is not a
 # version (`_lib_compat.SEMVER_PATTERN`, pre-release suffix included), DA_TOOLS_IMAGE is None and a run
-# without `--da-tools-image` is refused at argument time — the convention of
-# `_lib_versions.require_platform_version`: a version written into a file is
+# without `--da-tools-image` is refused at argument time: a version written into a file is
 # read, never guessed.
 #
 # ⛔ The repository is spelled once (here) and the tag derived, so the defaults

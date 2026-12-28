@@ -271,7 +271,7 @@ repos:
         # (#4223: _lib_output does not; moving the import there is #3981's).
         additional_dependencies: [*pyyaml]
         pass_filenames: false
-        files: ^(scripts/tools/.*\.[pP][yY]|docs/internal/tool-map(\.en)?\.md|mkdocs\.yml|scripts/tools/_lib_versions\.py)$
+        files: ^(scripts/tools/.*\.[pP][yY]|docs/internal/tool-map(\.en)?\.md)$
 
       - id: devrules-size-check
         name: "Guard: dev-rules.md size cap"
@@ -419,7 +419,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_alert_reference.py --check
         language: python
         pass_filenames: false
-        files: (?:^rule-packs/(.*\.ya?ml|ALERT-REFERENCE(\.en)?\.md)$)|^(?:mkdocs\.yml|scripts/tools/_lib_(consumer_read|input|pack_catalog|versions)\.py|scripts/tools/dx/generate_alert_reference\.py|scripts/tools/ops/_rule_packs_generated\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
+        files: (?:^rule-packs/(.*\.ya?ml|ALERT-REFERENCE(\.en)?\.md)$)|^(?:scripts/tools/_lib_(consumer_read|input|pack_catalog)\.py|scripts/tools/dx/generate_alert_reference\.py|scripts/tools/ops/_rule_packs_generated\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
         additional_dependencies: [*pyyaml]
 
       - id: alert-coverage-check
@@ -525,8 +525,7 @@ repos:
         # inputs, of which `.json` 16, `.yml` 8 and `VERSION` 1 did not
         # match). One of the 25 is a source of truth
         # (`components/da-tools/app/VERSION`); `mkdocs.yml` is missed only
-        # because it is not spelled `.yaml`; and `tests/e2e/package.json` is
-        # where #1480 found real drift once the gate could see again.
+        # because it is not spelled `.yaml`.
         #
         # The `.py` clause covers the gate's own module closure, for one
         # narrow reason: editing the reader changes what the gate decides, and
@@ -538,16 +537,6 @@ repos:
         # written here. Measured marginal cost of the whole widening: replaying
         # both patterns over the 300 commits before this one, 2 would newly
         # trigger it.
-        # ⛔ ERRATA — an earlier revision justified this clause with "editing
-        # the reader is how #1480 happened", and a second revision said the
-        # editing commit "never runs it even once before landing". Both are
-        # false. `abe27478` touched 11 `.md` files — it is the commit that
-        # rewrote `## 專案概覽 (v2.6.0)` into a bare heading, i.e. it changed
-        # the SOURCE — and it never touched `validate_docs_versions.py` or
-        # `_version_patterns.py`. That commit DID fire this hook, and the hook
-        # went green anyway, because the two consumers sat behind
-        # `if "platform" in versions` and were skipped in silence. The
-        # fail-open is what #1480 was; #1493 is what fixed it.
         # ⚠️ Known gap, deliberately not closed here: the `_lib_.*` branch
         # only reaches `scripts/tools/` itself, so a helper split out into
         # `scripts/tools/lint/` does not match — not even named `_lib_*`.

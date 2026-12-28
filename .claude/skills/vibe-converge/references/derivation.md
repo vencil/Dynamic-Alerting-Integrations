@@ -3,7 +3,7 @@ title: "vibe-converge 的推導與出處"
 tags: [internal, dx, ai-agent]
 audience: [maintainers, ai-agents]
 version: v2.9.0
-verified-at-version: v2.9.0
+verified-at: 2026-06-09
 lang: zh
 ---
 <!-- 此檔為產生物，來源 .agents/skills/vibe-converge/references/derivation.md —— 請改那份 SSOT，再跑 `make agent-adapters`；不要直接編輯這份複本。 -->

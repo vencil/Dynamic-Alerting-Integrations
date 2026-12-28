@@ -20,15 +20,10 @@ sys.path.insert(0, str(SCRIPT_DIR))
 sys.path.insert(0, str(SCRIPT_DIR.parent))
 from _lib_io import exit_on_output_write_error, write_repo_artifacts  # noqa: E402  (#2128, #3981, #4250)
 from _lib_exitcodes import (  # noqa: E402
-    EXIT_CALLER_ERROR,
     EXIT_VIOLATION,
 )
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_toolcount import helper_scope, tool_map_scope  # noqa: E402
-from _lib_versions import (  # noqa: E402
-    PlatformVersionUnreadable,
-    require_platform_version,
-)
 
 REPO_ROOT = SCRIPT_DIR.parent.parent.parent
 TOOLS_ROOT = REPO_ROOT / "scripts" / "tools"
@@ -198,25 +193,12 @@ def _rel(subdir, path: Path) -> str:
 def generate_tool_map(categorized: dict, lang: str = "zh") -> str:
     """Generate tool-map.md content."""
     headers = CATEGORY_HEADERS[lang]
-    # ⛔ #1480: a generator must not stamp a guessed version. The
-    # shared reader's default is a hard-coded release string that
-    # nothing updates, so a broken anchor would silently write a
-    # stale `version:` into this file's frontmatter — the very field
-    # `check_platform_version` validates. Fail with one line and the
-    # caller-error code instead of a traceback.
-    try:
-        platform_version = require_platform_version()
-    except PlatformVersionUnreadable as exc:
-        print("ERROR: %s" % exc, file=sys.stderr)
-        sys.exit(EXIT_CALLER_ERROR)
-
     if lang == "en":
         lines = [
             "---",
             'title: "Tool Map"',
             "tags: [tooling, navigation, internal]",
             "audience: [maintainers, ai-agent]",
-            f"version: {platform_version}",
             "lang: en",
             "---",
             "",
@@ -233,7 +215,6 @@ def generate_tool_map(categorized: dict, lang: str = "zh") -> str:
             'title: "工具導覽 (Tool Map)"',
             "tags: [tooling, navigation, internal]",
             "audience: [maintainers, ai-agent]",
-            f"version: {platform_version}",
             "lang: zh",
             "---",
             "",

@@ -3,7 +3,7 @@ title: "Pint Lint Baseline — Prometheus rule static-analysis"
 tags: [internal, lint, prometheus, rule-packs, ci]
 audience: [platform-engineers, sre, contributors]
 version: v2.9.0
-verified-at-version: v2.9.0
+verified-at: 2026-06-09
 lang: zh
 status: active
 domain: observability

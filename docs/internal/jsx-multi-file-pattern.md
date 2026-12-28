@@ -3,7 +3,7 @@ title: "JSX 多檔寫法 (JSX Multi-File Pattern)"
 tags: [documentation, internal, portal]
 audience: [maintainers, ai-agent]
 version: v2.9.0
-verified-at-version: v2.9.0
+verified-at: 2026-06-09
 lang: zh
 ---
 

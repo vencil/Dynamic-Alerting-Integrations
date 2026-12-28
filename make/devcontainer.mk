@@ -69,5 +69,5 @@ contract-test: ## 跑 schemathesis 契約測試 (TRK-222) — build → start te
 		python3 tests/contract/run_contract_tests.py'
 
 .PHONY: playbook-freshness
-playbook-freshness: ## 檢查 Playbook 知識退火狀態（verified-at-version 是否跨版本過久）
+playbook-freshness: ## 檢查 Playbook 知識退火狀態（verified-at 日期是否過久）
 	@python3 scripts/tools/lint/check_playbook_freshness.py

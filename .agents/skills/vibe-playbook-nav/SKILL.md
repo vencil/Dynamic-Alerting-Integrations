@@ -44,7 +44,7 @@ Vibe 專案的 Playbook（`docs/internal/*-playbook.md`）篇幅很長。不讀�
 Playbook 是 **living documents**，跟隨專案演進持續更新：
 
 1. **踩到新坑就回寫**：寫進對應主題的那一節，格式是症狀／原因／做法；不要依版本另開「Lessons Learned」
-2. **擋住了就刪**：坑已經由 hook 或測試擋住、讀者不必先知道時，把那一條刪掉。`make playbook-freshness-ll` 列出落後目前版本的 Playbook，**只提醒、不擋**
+2. **擋住了就刪**：坑已經由 hook 或測試擋住、讀者不必先知道時，把那一條刪掉。`make playbook-freshness` 列出太久沒對照現況的 Playbook，**只提醒、不擋**
 3. **交叉引用**：Playbook 之間用相對連結互相引用，避免重複內容。環境層陷阱統一在 windows-mcp-playbook 維護
 4. **全局 vs 領域**：CLAUDE.md 只放指引級摘要（指向哪個 Playbook），詳細步驟和陷阱清單放 Playbook 內
 5. **驗證更新**：Playbook 內的數字（Rule Pack 數量、工具數量等）在版本升級時一併更新

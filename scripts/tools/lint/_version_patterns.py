@@ -9,7 +9,6 @@ Extracted in v2.4.0 Phase B to:
   - Reduce cognitive load in the main checker module
 """
 import re
-import sys
 from pathlib import Path
 from typing import Tuple, List, Dict, Any
 
@@ -18,22 +17,14 @@ from typing import Tuple, List, Dict, Any
 # ============================================================================
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent.parent
-if str(SCRIPT_DIR.parent) not in sys.path:  # scripts/tools, for _lib_versions
-    sys.path.insert(0, str(SCRIPT_DIR.parent))
-from _lib_versions import PLATFORM_VERSION_DOC  # noqa: E402
 
 # ============================================================================
 # Source-of-truth files (paths to read version info and counts from)
 # ============================================================================
 CHART_YAML = REPO_ROOT / "helm" / "threshold-exporter" / "Chart.yaml"
 DA_TOOLS_VERSION = REPO_ROOT / "components" / "da-tools" / "app" / "VERSION"
-PLATFORM_DOC = REPO_ROOT / PLATFORM_VERSION_DOC  # mkdocs.yml extra.platform_version (_lib_versions)
 RULE_PACKS_DIR = REPO_ROOT / "rule-packs"
 DOCS_DIR = REPO_ROOT / "docs"
-
-# The one tree whose `.jsx` front matter `version:` tracks the platform
-# version. Read by `validate_docs_versions.check_e2e_and_jsx_versions` (#1614).
-PORTAL_JSX_FRONTMATTER_ROOT = "tools/portal/src"
 
 # ============================================================================
 # File scan configuration: which directories and patterns to scan
@@ -62,9 +53,6 @@ EXPORTER_VERSION_PATTERNS: List[Tuple[str, str]] = [
     (r"charts/threshold-exporter:([0-9]+\.[0-9]+\.[0-9]+(?:-dev)?)",
      "OCI chart inline version"),
 ]
-
-# Platform version in frontmatter
-PLATFORM_VERSION_FRONTMATTER_PATTERN = r"^version:\s*v?([0-9]+\.[0-9]+[^\s]*)"
 
 # Docker image bare tag pattern (missing v-prefix).
 # Covers all 4 published component images (da-tools / threshold-exporter /
@@ -211,26 +199,11 @@ BILINGUAL_NUMBER_PATTERNS: List[Tuple[str, str]] = [
 # Source-of-truth pattern extraction
 # ============================================================================
 
-# Platform version extraction from the project overview — REMOVED in #1480.
-#
-# This was a second copy of the lookup, pinned to the pre-v2.6.0 inline
-# spelling; it silently stopped matching for five releases while its only
-# consumer kept exiting 0. ⛔ Do not reintroduce it: the reader is
-# `_lib_versions.read_platform_version`, which the doc-map / tool-map
-# generators and this module now share. Details in issue #1480.
-
 # da-tools version extraction from VERSION file
 DA_TOOLS_VERSION_PATTERN = r"^[0-9]+\.[0-9]+\.[0-9]+"
 
 # Exporter version extraction from Chart.yaml
 EXPORTER_VERSION_PATTERN = r'^appVersion:\s*"([0-9]+\.[0-9]+\.[0-9]+[^"]*)"'
-
-# mkdocs.yml extra version checks: (key_name, version_source_key)
-MKDOCS_EXTRA_CHECKS: List[Tuple[str, str]] = [
-    ("platform_version", "platform"),
-    ("exporter_version", "exporter"),
-    ("tools_version", "tools"),
-]
 
 # ============================================================================
 # Files to skip in various scans

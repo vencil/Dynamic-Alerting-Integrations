@@ -31,7 +31,6 @@ import _lib_pack_catalog  # noqa: E402  (required packs are not optional)
 # The metadata annotation templates' one spelling (#3483): the example below must
 # match what check_metadata_annotations enforces on the real packs.
 from check_metadata_annotations import METADATA_ANNOTATIONS  # noqa: E402
-from _lib_versions import read_platform_version  # noqa: E402  (#4251: frontmatter version)
 
 # Repo root = FOUR parents up (scripts/tools/dx/<file> → dx → tools → scripts →
 # repo). The original default used three (→ the non-existent scripts/rule-packs/),
@@ -89,7 +88,6 @@ README_TEMPLATE = """---
 title: "Rule Packs — 預先寫好的 Prometheus 規則"
 tags: [overview, introduction]
 audience: [all]
-version: {version}
 lang: zh
 ---
 # Rule Packs — 預先寫好的 Prometheus 規則
@@ -206,7 +204,6 @@ def generate_readme_content(rows: List[Dict], total_records: int, total_alerts: 
     required = [name for name, entry in _lib_pack_catalog.load_pack_catalog()["packs"].items()
                 if entry["required"]]
     return README_TEMPLATE.format(
-        version=read_platform_version(),
         table=render_pack_table(rows, total_records, total_alerts),
         required="、".join(f"`{n}`" for n in required),
         annotations="\n".join(f'          {label}: "{tpl}"'

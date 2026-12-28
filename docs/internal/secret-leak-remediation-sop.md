@@ -3,7 +3,7 @@ title: "Secret 洩漏處置 SOP"
 tags: [documentation, security, sop, incident-response]
 audience: [maintainers, on-call, contributors]
 version: v2.9.0
-verified-at-version: v2.9.0
+verified-at: 2026-06-09
 lang: zh
 ---
 # Secret 洩漏處置 SOP

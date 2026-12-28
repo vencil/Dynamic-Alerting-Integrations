@@ -954,7 +954,6 @@ def _b5_add_frontmatter(tmp_path, mp, request):
     for p in targets:
         p.parent.mkdir(exist_ok=True)
         p.write_text("# T\n", encoding="utf-8")
-    mp.setattr(mod, "extract_version", lambda path, base: "v0")
     mp.setattr(sys, "argv", ["add_frontmatter.py", "--base-dir", str(tmp_path)])
     return mod.main, targets
 
@@ -993,19 +992,6 @@ def _b5_check_doc_links(tmp_path, mp, request):
                for p in targets]
     return _lib_output.exit_on_output_write_error(
         lambda: mod._fix_broken_anchors(entries, tmp_path) and 0), targets
-
-
-def _b5_check_frontmatter_versions(tmp_path, mp, request):
-    """`--fix`'s writer, given two drifted docs."""
-    mod = importlib.import_module("check_frontmatter_versions")
-    targets = [tmp_path / "a.md", tmp_path / "b.md"]
-    for p in targets:
-        p.write_text("---\nversion: v1.0.0\n---\n# T\n", encoding="utf-8")
-    mp.setattr(mod, "REPO_ROOT", tmp_path)
-    items = [mod.DriftItem(file=p.name, line=2, current_version="1.0.0",
-                           expected_version="2.0.0") for p in targets]
-    return _lib_output.exit_on_output_write_error(
-        lambda: mod.fix_drift(items, "2.0.0") and 0), targets
 
 
 def _b5_check_includes_sync(tmp_path, mp, request):
@@ -1080,7 +1066,6 @@ _BATCH5 = {
     "generate_doc_map": _b5_generate_doc_map,
     "generate_tool_map": _b5_generate_tool_map,
     "check_doc_links": _b5_check_doc_links,
-    "check_frontmatter_versions": _b5_check_frontmatter_versions,
     "check_includes_sync": _b5_check_includes_sync,
     "check_repo_name": _b5_check_repo_name,
     "_registry_lib": _b5_registry_lib,
@@ -1194,25 +1179,12 @@ def test_batch5_check_doc_links_keeps_both_fixes_of_a_hard_linked_file(tmp_path,
     assert a.read_text(encoding="utf-8") == "[l](o.md#hello-world) and [m](o.md#goodbye-moon)\n"
 
 
-def test_batch5_check_frontmatter_versions_fixes_a_hard_linked_file_once(tmp_path, monkeypatch):
-    mod = importlib.import_module("check_frontmatter_versions")
-    a = tmp_path / "a.md"
-    a.write_text("---\nversion: v1.0.0\n---\n# T\n", encoding="utf-8")
-    os.link(a, tmp_path / "b.md")
-    monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
-    items = [mod.DriftItem(file=n, line=2, current_version="1.0.0", expected_version="2.0.0")
-             for n in ("a.md", "b.md")]
-    assert mod.fix_drift(items, "2.0.0") == 1
-    assert a.read_text(encoding="utf-8") == "---\nversion: v2.0.0\n---\n# T\n"
-
-
 def test_batch5_add_frontmatter_writes_a_hard_linked_file_from_its_first_name(tmp_path, monkeypatch):
     mod = importlib.import_module("add_frontmatter")
     (tmp_path / "docs").mkdir()
     first = tmp_path / "docs" / "alpha.md"
     first.write_text("# T\n", encoding="utf-8")
     os.link(first, tmp_path / "docs" / "zeta.en.md")
-    monkeypatch.setattr(mod, "extract_version", lambda path, base: "v0")
     monkeypatch.setattr(sys, "argv", ["add_frontmatter.py", "--base-dir", str(tmp_path)])
     assert _rc(mod.main) == 0
     text = first.read_text(encoding="utf-8")

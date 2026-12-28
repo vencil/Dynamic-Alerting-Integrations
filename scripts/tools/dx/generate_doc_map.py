@@ -35,12 +35,7 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), "..", "lint"))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_io import exit_on_output_write_error, write_repo_artifacts  # noqa: E402  (#2128, #3981, #4250)
-from _lib_versions import (  # noqa: E402
-    PlatformVersionUnreadable,
-    require_platform_version,
-)
 from _lib_exitcodes import (  # noqa: E402
-    EXIT_CALLER_ERROR,
     EXIT_VIOLATION,
 )
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
@@ -396,25 +391,12 @@ def gather_docs(lang: str = "zh", include_adr: bool = False) -> list:
 def generate_doc_map(lang: str = "zh", include_adr: bool = False) -> str:
     """Generate the full doc-map content."""
     entries = gather_docs(lang, include_adr=include_adr)
-    # ⛔ #1480: a generator must not stamp a guessed version. The
-    # shared reader's default is a hard-coded release string that
-    # nothing updates, so a broken anchor would silently write a
-    # stale `version:` into this file's frontmatter — the very field
-    # `check_platform_version` validates. Fail with one line and the
-    # caller-error code instead of a traceback.
-    try:
-        platform_version = require_platform_version()
-    except PlatformVersionUnreadable as exc:
-        print("ERROR: %s" % exc, file=sys.stderr)
-        sys.exit(EXIT_CALLER_ERROR)
-
     if lang == "en":
         lines = [
             "---",
             'title: "Documentation Map"',
             "tags: [documentation, navigation, internal]",
             "audience: [maintainers, ai-agent]",
-            f"version: {platform_version}",
             "lang: en",
             "---",
             "",
@@ -432,7 +414,6 @@ def generate_doc_map(lang: str = "zh", include_adr: bool = False) -> str:
             'title: "文件導覽 (Documentation Map)"',
             "tags: [documentation, navigation, internal]",
             "audience: [maintainers, ai-agent]",
-            f"version: {platform_version}",
             "lang: zh",
             "---",
             "",

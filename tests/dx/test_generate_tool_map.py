@@ -295,8 +295,6 @@ class TestGatherToolsUnreadableMember:
         (root / "_lib_bad.py").write_bytes(
             '"""_lib_bad.py — 舊"""\n'.encode("cp950"))
         monkeypatch.setattr(gtm, "TOOLS_ROOT", root)
-        monkeypatch.setattr(gtm, "require_platform_version",
-                            lambda *a, **k: "v0.0.0-test")
         empty = {c: [] for c in gtm.CATEGORY_ORDER}
 
         zh = gtm.generate_tool_map(empty, "zh")
@@ -328,7 +326,7 @@ class TestFixHintLeadsToGreen:
 
     @pytest.fixture
     def env(self, tmp_path, monkeypatch, capsys):
-        """A sandboxed generator: targets, tools root and version are all fake."""
+        """A sandboxed generator: targets and tools root are fake."""
         docs = tmp_path / "docs" / "internal"
         docs.mkdir(parents=True)
         tools = tmp_path / "scripts" / "tools"
@@ -342,10 +340,6 @@ class TestFixHintLeadsToGreen:
         fixed = {c: [] for c in gtm.CATEGORY_ORDER}
         fixed["ops"].append(("fixed_tool.py", "A fixed tool."))
         monkeypatch.setattr(gtm, "gather_tools", lambda: fixed)
-        # Imported by name (`from _lib_versions import require_platform_version`),
-        # so the module-level binding is what `generate_tool_map` looks up.
-        monkeypatch.setattr(gtm, "require_platform_version",
-                            lambda *a, **k: "v0.0.0-test")
 
         def run(*argv):
             """Drive `gtm.main()` with argv; return (rc, stdout)."""

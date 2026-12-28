@@ -6,7 +6,6 @@ Scans .md files in docs/, rule-packs/, and root level, adding front matter with:
 - title (extracted from filename or first H1)
 - tags (assigned by file pattern)
 - audience (assigned by file pattern)
-- version (extracted from content or the platform version in mkdocs.yml)
 - lang (zh/en based on filename)
 
 Supports --check and --dry-run modes.
@@ -26,7 +25,6 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
-from _lib_versions import PLATFORM_VERSION_DOC, read_platform_version  # noqa: E402  (#5022)
 
 # Files/paths excluded from front matter scanning.
 #
@@ -167,30 +165,6 @@ def detect_language(filepath: str) -> str:
     return 'zh'
 
 
-def extract_version(filepath: str, base_dir: str) -> str:
-    """Extract version from file content or fallback to v1.13.0"""
-    try:
-        with open(filepath, 'r', encoding='utf-8') as f:
-            content = f.read(2000)  # Read first 2000 chars
-            match = re.search(r'v(\d+\.\d+\.\d+)', content)
-            if match:
-                return f'v{match.group(1)}'
-    except OSError:
-        pass
-
-    # Fallback: the platform version, read by the shared reader from
-    # mkdocs.yml extra.platform_version (#5041).
-    try:
-        version = read_platform_version(
-            default="", doc=Path(base_dir) / PLATFORM_VERSION_DOC)
-    except (OSError, UnicodeDecodeError):
-        version = ""
-    if version:
-        return version
-
-    return 'v1.13.0'
-
-
 def extract_title(filepath: str, filename: str) -> str:
     """Extract title from first H1 or use filename"""
     try:
@@ -265,7 +239,7 @@ def write_files_content(items: List[Tuple[str, str]]) -> None:
 
 
 def generate_frontmatter(title: str, tags: List[str], audience: List[str],
-                        version: str, lang: str) -> str:
+                        lang: str) -> str:
     """Generate YAML front matter block"""
     tags_str = ', '.join(f'"{tag}"' if ' ' in tag else tag for tag in tags)
     audience_str = ', '.join(f'"{aud}"' if ' ' in aud else aud for aud in audience)
@@ -275,7 +249,6 @@ def generate_frontmatter(title: str, tags: List[str], audience: List[str],
         f'title: "{title}"\n'
         f'tags: [{tags_str}]\n'
         f'audience: [{audience_str}]\n'
-        f'version: {version}\n'
         f'lang: {lang}\n'
         f'---\n'
     )
@@ -305,12 +278,11 @@ def frontmatter_for(filepath: str, base_dir: str) -> Optional[str]:
     # Extract metadata
     filename = Path(filepath).name
     lang = detect_language(filepath)
-    version = extract_version(filepath, base_dir)
     title = extract_title(filepath, filename)
     tags, audience = get_tags_and_audience(filepath)
 
     # Generate front matter
-    return generate_frontmatter(title, tags, audience, version, lang)
+    return generate_frontmatter(title, tags, audience, lang)
 
 
 def _is_excluded(rel_path: str) -> bool:

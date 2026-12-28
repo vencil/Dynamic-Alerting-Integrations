@@ -697,8 +697,7 @@ class TestCheckInputs:
     #: Checks no hook runs: they run on every change. A new one here is a
     #: check whose inputs nobody declared -- give it a hook instead, or
     #: accept that --smart always runs it.
-    UNDECLARED = {"cli_default_drift", "frontmatter_versions", "mermaid",
-                  "rule_packs"}
+    UNDECLARED = {"cli_default_drift", "mermaid", "rule_packs"}
 
     def test_every_check_is_answered_and_only_these_declare_nothing(self):
         inputs = va._check_inputs()
@@ -775,11 +774,8 @@ class TestCheckInputs:
                       str(va.REPO_ROOT / "rule-packs"))]
         tool_map = [p.relative_to(va.REPO_ROOT).as_posix() for p in
                     (generate_tool_map.TOOL_MAP, generate_tool_map.TOOL_MAP_EN)]
-        # mkdocs.yml (_lib_versions.PLATFORM_VERSION_DOC, #5041) and its
-        # reader: the platform version both references print (#4820 review).
-        version = ["mkdocs.yml", "scripts/tools/_lib_versions.py"]
-        assert self._unselected("alerts", alerts + version) == []
-        assert self._unselected("tool_map", tool_map + version) == []
+        assert self._unselected("alerts", alerts) == []
+        assert self._unselected("tool_map", tool_map) == []
         # a tool's suffix compares case-insensitively (_lib_toolcount)
         assert self._unselected("tool_map", ["scripts/tools/ops/sample.PY"]) == []
 

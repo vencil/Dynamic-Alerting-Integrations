@@ -202,11 +202,6 @@ path = "scripts/tools/lint/lint_tool_consistency.py"
 reason = "cross-checks tool-registry.yaml ↔ JSX ↔ markdown; registry-graph lint, not single-file JS"
 
 [[exemption]]
-lint = "lint-toolchain-fit"
-path = "scripts/tools/lint/validate_docs_versions.py"
-reason = "version-literal consistency across many file types incl .jsx; version governance, not a JS rule"
-
-[[exemption]]
 lint = "makefile-targets"
 path = "scripts/tools/dx/generate_tenant_metadata.py"
 reason = "非獨立 build step — 由 generate_platform_data.py import 呼叫；metadata 已嵌入 platform-data.json (#1066)；所依賴的 import 路徑由 tests/lint/test_check_makefile_targets.py 的 TestTenantMetadataExemptionRationale 釘住"
