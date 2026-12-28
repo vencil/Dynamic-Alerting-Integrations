@@ -178,7 +178,6 @@ class TestRealRepo:
             ("參數", "說明", "預設值"),
             ("Parameter", "Description", "Default"),
             ("參數", "說明", "預設"),
-            ("Argument", "Description", "Default"),
         }, (
             f"the set of header shapes yielding comparisons changed: "
             f"{sorted(productive)}. A shape dropping out means its rows are "

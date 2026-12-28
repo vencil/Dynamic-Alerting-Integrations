@@ -61,7 +61,7 @@ CARRIER_LIBS = ("_lib_compat", "_lib_exitcodes", "_lib_godispatch")
 # silently becoming vacuous).
 CP950_CRASHERS = (
     "ops/da_assembler.py",
-    "ops/drift_detect.py",
+    "dx/pair_bench_ratio.py",
     # lint CLIs whose --help live-crashed on cp950 ('⚠' U+26A0), surfaced by
     # the W7 blind review and fixed by extending carrier adoption to lint/.
     "lint/check_vmalert_coverage.py",

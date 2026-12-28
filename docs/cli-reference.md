@@ -621,121 +621,129 @@ da-tools init --ci both --tenants db-a --dry-run
 
 #### lint
 
-依平台治理政策（deny-list）檢查租戶自訂的 Prometheus 規則檔。
-
-掃描目標（位置參數）每個各判定一次（[#3901](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3901)）：不存在、空字串（不是目前目錄）、本身是懸空連結（不論 `--exclude`）、進不去，或底下有選不到的項目（懸空連結、列不出內容的目錄）時，結束碼 `2`、一行點名路徑，有無 `--ci` 相同。⚠️ **行為變更**：選到的檔在判定之後讀不了或消失，以前是該檔的一筆 ERROR（不帶 `--ci` 時結束碼 0），現在結束碼 `2`、點名該檔；內容不是 UTF-8 或不是合法 YAML 仍是該檔的 ERROR。
-
-**用途**：CI/CD lint 檢查；Tier 3 自訂規則進平台前的護欄（見 [Custom Rule Governance](custom-rule-governance.md) §4）。
-
-**語法**
+檢查租戶自訂的 Prometheus 規則檔是否符合平台政策。規則上線前，放在 CI 裡擋不合規的寫法。政策的內容與每條規則的理由，見[自訂規則治理](custom-rule-governance.md#41-deny-list-規則)。
 
 ```bash
 da-tools lint <path...> [options]
 da-tools lint --rule-pack-dir <DIR> [options]
 ```
 
-**必需參數**
+<!-- DATOOLS_ARGS_START -->
+
+**參數**
 
 | 參數 | 說明 |
 |------|------|
-| `<path...>` | 一個或多個檔案或目錄路徑。底下的規則檔是租戶的：放在 `<目錄>/<租戶>/`，目錄名即所屬租戶（直接給的檔取它所在的目錄名），見下方「檢查項目」 |
+| `[<PATH>...]` | 規則檔或目錄，可給多個。目錄底下照 &lt;目錄&gt;/&lt;租戶&gt;/ 放 |
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--policy <FILE>` | 政策檔（`custom-rule-policy.yaml`）。只收內建政策的鍵（`denied_functions`、`preserved_labels`、`required_labels`、`isolated_label`、`max_range_duration`、`max_evaluation_interval`、`file_overrides`），其他鍵結束碼 `2`；部署端 policy 的鍵（`allowed_domains` 等）會指向 `generate-routes`／`validate-config --policy`（⚠️ Breaking，[#3797](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3797)）。`file_overrides` 的 entry 寫錯，不論有沒有檔案匹配，結束碼 `2`（⚠️ Breaking，[#3977](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3977)）；頂層的值型別不符（清單寫成字串、時長不是 Prometheus 時長）同樣結束碼 `2`（⚠️ Breaking，[#4061](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4061)；格式見 custom-rule-governance §4.1） | 內建政策 |
-| `--ci` | 有 ERROR 級違規時以結束碼 1 結束；一個檔都沒選到時結束碼 2（見下方） | false |
-| `--migrated` | 掃描路徑放的是 `migrate` 的產出（`.migration/migrated/`）：它的告警可以寫 `da_migrated="true"`。不帶時，寫 `da_migrated` 的規則是 `ERROR`（[#4355](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4355)）。不能與 `--rule-pack-dir` 併用 | false |
-| `--rule-pack-dir <DIR>` | 依宣告取 rule-packs 目錄的 rule pack（`_lib_consumer_read.rule_pack_files`：頂層的 `rule-pack-*.yaml`／`*.yml`；旁邊的 `threshold-registry.yaml` 與 `pack-catalog.yaml` 也列在宣告裡；頂層其他 YAML（副檔名不分大小寫）、懸空 symlink 都點名，結束碼 2）。這是「rule-packs 目錄裡哪些是 rule pack」唯一的宣告，`validate-config --rule-packs`、CI 與 repo 內的 lint 都經它，不手寫 `--exclude`。宣告為平台 pack 的（`_lib_consumer_read.PLATFORM_PACKS`，即 `rule-pack-platform.yaml`）不 lint：這份 policy 管的是租戶 pack，平台告警本來就沒有租戶（[#1595](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1595)）。選到的 pack 讀不到（判定後被刪、權限）⇒ 結束碼 2、一行點名旗標與檔（⚠️ **行為變更**，先前記成一條 ERROR、不帶 `--ci` 時 rc 0；位置參數給的檔仍是一條 ERROR，[#3724](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3724)）。取代 `<path...>`，不能與 `--exclude` 併用 | — |
-| `--exclude <GLOB>` | 排除符合的檔（可重複；被排除的檔不讀）。不含 `/` 的樣式比對檔名、任何深度都算（`Chart.yaml`、`*-values.yaml`）；含 `/` 的樣式比對相對於所給目錄的路徑（`recipes/*`；直接給的檔則比對給的路徑）。以 Python `fnmatch.fnmatchcase` 比對：分大小寫，`*` 也跨 `/`。`lint`、`silencer-drift-check`、`onboard` 三者語意相同（共用 `_lib_consumer_read.files_to_read`） | — |
+| `--rule-pack-dir <DIR>` | 改為檢查 rule-packs 目錄裡的 Rule Pack。不能與路徑或 `--exclude` 一起用 | — |
+| `--policy <FILE>` | 自己的政策檔，逐鍵蓋過內建政策 | 內建政策 |
+| `--ci` | 有 ERROR 時結束碼是 1，一個檔都沒選到時是 2。沒帶時兩者都是 0 | — |
+| `--exclude <GLOB>` | 不讀符合的檔，可重複指定。不含 / 時比對檔名，含 / 時比對相對於所給目錄的路徑 | — |
+| `--migrated` | 檢查的是 migrate 的產出，告警可以帶 `da_migrated`。不能與 `--rule-pack-dir` 一起用 | — |
 
-WARN 不會升級成 ERROR，也沒有 JSON 輸出（尚未實作）；CI 請用 `--ci`，輸出是逐條的 `ERROR:`／`WARN:` 文字。
+<!-- DATOOLS_ARGS_END -->
 
-**讀哪些檔、讀出哪些 rule file**（[#3426](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3426)）：讀哪些檔由路徑決定——給的檔照讀（不論副檔名），給的目錄遞迴取 `*.yaml`／`*.yml`，再減去 `--exclude` 符合的。選到的每個檔都必須讀得成 rule file 或 Kubernetes manifest，不會依內容判定「這不是 rule file、不用管」：純 rule file（有 `groups` 的 mapping）、ConfigMap（含 `kind: List` 裡的）宣告為 rule file 的 data 值、PrometheusRule 的 `spec` 都會被 lint；kubectl 讀得了、但不含這兩種物件的 manifest（例如 Deployment）沒有 rule file。不是 manifest 也不是 rule file 的檔（recipe、registry、`Chart.yaml`、把 `groups` 拼錯的 rule pack、缺 `kind` 的 manifest）、API server 會拒收的 ConfigMap／PrometheusRule（`data` 不是 mapping、`data:` 下少縮排一層而成了頂層 key 的 `rules.yml:`、頂層寫 `groups` 的 PrometheusRule），以及 rule loader 拒收的 rule file，都是點名的 `ERROR`；前者的訊息附「若這不是 rule file，以 `--exclude` 排除」。目錄走訪的副檔名比對不分大小寫（`.YAML`、`.Yml` 也算）；選到但讀不了的項目（懸空 symlink、不是一般檔案、列不出內容的目錄；直接給的目標或 glob 配到的懸空 symlink 也算）點名、結束碼 2，不略過；所給目錄底下名稱以 `.` 開頭的檔與目錄（以相對於所給目錄的路徑判斷）不讀，與 exporter 讀 conf.d 的規則相同；所給的目錄本身與直接給的檔不受此限（`.github/x.yaml` 照讀）。所以 Kubernetes ConfigMap 掛載目錄（`..2024_01_01/r.yaml`、`..data -> ..2024_01_01`、`r.yaml -> ..data/r.yaml`）只讀一次，以 `r.yaml` 回報；隱藏路徑下的 YAML 檔若沒有經其他路徑讀到（例如 `.hidden/x.yaml`）點名拒收，要讀就直接給成目標，否則以 `--exclude` 排除；兩條非隱藏名稱的 symlink 指向同一個檔時各讀一次。目錄裡指向目錄的 symlink 一律不跟進（避免迴圈與走出樹外）：指向樹內、相對路徑不經隱藏路段的（例如 `current -> team-b`、`loop -> .`）內容已經由實際路徑讀到，不點名；隱藏名稱的（例如 `..data`）指向樹內也不點名，它底下的檔照上面隱藏路徑的規則檢查；其餘——指向樹外、解析不了，或名稱不隱藏而目標經過隱藏路段（例如 ConfigMap `items[].path` 帶子目錄時的 `team-a -> ..data/team-a`）——點名並請改給它指向的目錄，被 `--exclude` 排除的不點名；`--exclude` 把找到的檔全部排除時也是結束碼 2，訊息寫明是 exclude 排光的；讀出零個 Kubernetes 物件也沒有 `groups` 的檔（空檔、只有註解、只有 `---`、沒有 item 的 List）比照 kubectl 的 `no objects passed to apply` 點名拒收。⚠️ Breaking：所給目錄底下隱藏路徑的 YAML 檔不再讀，沒有經其他路徑讀到的改為點名拒收（[#3460](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3460)）；目錄裡混有不是 rule file 的 YAML 時要加 `--exclude`（例如 `da-tools lint my-rules/ --exclude 'templates/*'`）；本 repo 的 `rule-packs/` 改用 `--rule-pack-dir rule-packs/`。⚠️ 已知例外：ConfigMap 的 data 值若兩個讀法（Kubernetes 的 YAML 讀法與 Prometheus 的 rule loader）都讀不了，視為不是 rule file 的檔（例如 Alertmanager 的 markdown 模板），不讀也不報錯；後果是縮排用了 tab 之類壞到兩者都讀不了的 rule 值，放在 ConfigMap 裡時不會被 lint、也不會報錯（整個檔本身是 rule file 時不在此列，會點名報錯）。
+規則檔照 `<目錄>/<租戶>/` 放，目錄名就是這些規則所屬的租戶。接受三種檔：Prometheus 規則檔、含規則的 ConfigMap、PrometheusRule。
 
-**檢查項目**（內建政策的值見 [custom-rule-governance §4.1](custom-rule-governance.md#41-deny-list-規則)，可用 `--policy` 覆寫）
+**檢查什麼**
 
-- 禁用函式（`denied_functions`；每個名字須是 Prometheus 認得且已啟用的函式或聚合，#4099）
-- 結果保留 `tenant`（`preserved_labels`）：依 Prometheus 語法樹判定每條 alert 的結果是否保留 tenant，`without(tenant)`、`sum by (a)`、不分組的 `sum(…)` 等丟掉 tenant 的寫法都是 `ERROR`（[#4098](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4098)；判定規則見 [custom-rule-governance §4.1](custom-rule-governance.md#41-deny-list-規則)）
-- 必備 label（`required_labels`）
-- 租戶隔離（`isolated_label`）：位置參數給的規則檔是 `<目錄>/<租戶>/` 那個租戶的，每個 selector 都要以等號寫 `tenant="<租戶>"`，`labels:` 的 tenant 只能是該租戶，不得從別處寫入 tenant；series 不帶 tenant 的指標（kube-state-metrics 等）寫 `tenant="<租戶>"` 也是 `ERROR`，要寫 `namespace="<租戶>", tenant=""`（[#4275](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4275)）；`--rule-pack-dir` 的平台 pack 不判定（⚠️ Breaking，[#4136](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4136)；判定規則見 [custom-rule-governance §4.1](custom-rule-governance.md#41-deny-list-規則)）
-- range vector 上限（`max_range_duration`）、rule group 的 `interval` 上限（`max_evaluation_interval`）
-- 租戶規則檔的每條 alert 都要有 `owner` 與 `expiry` 兩個 annotation，`expiry` 是 `YYYY-MM-DD` 的日期；缺、空值、寫在 labels 都是 `ERROR`，不拿 expiry 跟今天比（⚠️ Breaking：以前只在缺 label 時出 WARN，[#4275](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4275)）
-- 不寫 `da_migrated` label：每條平台路由（migrated 影子路由除外）都排除它，產生器寫的與 repo 自帶 base 的每條 inhibit rule，source 也都排除它，寫了它的規則就離開平台路由；只有 `migrate` 的 migrated 告警寫它，值為 `"true"`（`--migrated`）。其他值、寫在 recording rule、或沒帶 `--migrated` 都是 `ERROR`；運算式寫入它（`label_replace`／`label_join`、`count_values`、`group_left`／`group_right` 帶它）不論帶不帶 `--migrated` 都是 `ERROR`（⚠️ Breaking，[#4355](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4355)）
+| 項目 | 要求 |
+|------|------|
+| 租戶隔離 | 每個 selector 都寫 `tenant="<租戶>"`。指標本身沒有 `tenant` label 時（例如 kube-state-metrics），改寫 `namespace="<租戶>", tenant=""` |
+| 保留 `tenant` | 告警的結果要帶著 `tenant`，不能被 `sum()`、`without(tenant)` 之類的寫法丟掉 |
+| 必備欄位 | 政策要求的 label，以及 `owner` 與 `expiry` 兩個 annotation。`expiry` 寫成 `YYYY-MM-DD` |
+| 查詢成本 | 不用政策禁止的函式；查詢的時間範圍與規則群組的執行間隔不超過上限 |
+| `da_migrated` | 不能自己寫這個 label。它是 `migrate` 產出的告警專用的 |
+
+`--rule-pack-dir` 檢查的是平台的 Rule Pack，不屬於任何租戶，所以不檢查租戶隔離、`owner` 與 `expiry`。
+
+**哪些檔會被讀**
+
+- 給目錄時，讀底下所有的 `*.yaml` 與 `*.yml`，不讀名稱以 `.` 開頭的檔與目錄，也不跟進指向目錄的 symlink。
+- 目錄裡有不是規則的 YAML（例如 `Chart.yaml`、Helm 範本）時會報 `ERROR`，請用 `--exclude` 排除。
+- ConfigMap 裡的規則如果連 YAML 都解不開（例如用 tab 縮排），會被當成一般文字略過，不會報錯。
 
 **範例**
 
 ```bash
-da-tools lint rule-packs/custom/          # rule-packs/custom/db-a/*.yaml 是 db-a 的規則
-# 接進 CI 一定要帶 --ci：沒帶時即使有 ERROR 級違規也是結束碼 0
-da-tools lint --rule-pack-dir ./rule-packs --ci
+# 接進 CI 一定要帶 --ci
+da-tools lint rule-packs/custom/ --ci
+
+# 目錄裡混有 Helm 範本
+da-tools lint my-rules/ --exclude 'templates/*' --ci
 ```
 
 **結束碼**
 
 | 代碼 | 說明 |
 |------|------|
-| `0` | 沒有 ERROR 級違規。⚠️ **未加 `--ci` 時，即使有 ERROR 級違規也是 `0`**；WARN 級從不影響結束碼 |
-| `1` | `--ci` 模式下發現 ERROR 級違規（讀不到或 YAML 壞掉的規則檔也記成 ERROR） |
-| `2` | 呼叫端錯誤：`--policy` 供了但不可用（不是檔案／讀不到／不是 UTF-8／不是合法 YAML／頂層不是 mapping；一行點名旗標與路徑）。⚠️ **行為變更**（[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)）：頂層是 `[]`、`0`、`""`、`false` 先前被當成「沒有覆寫」、改用內建政策 lint、rc 0；空檔（或只有 `~`、註解）仍是沒有覆寫；掃描目標不存在（訊息指名哪一個，#1618）；帶 `--ci` 時一個檔都沒選到（目錄裡沒有 `*.yaml`／`*.yml`、`--rule-pack-dir` 只有平台 pack 等；⚠️ **行為變更**，先前印 `No YAML files found`、rc 0，[#3462](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3462)；不帶 `--ci` 仍是 0）。⛔ 不要靠拿掉 `--policy` 或路徑轉綠——那等於改用內建政策 lint、或把沒掃過的目標當乾淨 |
+| `0` | 沒有 `ERROR`。⚠️ 沒帶 `--ci` 時，有 `ERROR` 也是 `0` |
+| `1` | 帶 `--ci`，而且有 `ERROR` |
+| `2` | 沒有檢查：參數錯誤、路徑或政策檔不能用，或帶 `--ci` 卻一個檔都沒選到 |
+
+⚠️ v2.9.0 映像沒有 `--exclude`、`--rule-pack-dir`、`--migrated`，也不檢查租戶隔離。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### analyze-gaps
 
-比對 custom rule 與 Rule Pack，找出重複/缺口。
-
-conf.d 上有 da-guard 驗證會點名的路徑時，本工具在讀寫任何東西之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）。
-
-**用途**：評估 Rule Pack 涵蓋度；決定是否可刪除 custom rule。
-
-**語法**
+逐一列出租戶的 `custom_` 指標，以及哪些平台告警讀同一個原始指標。用來判斷自訂的閾值能不能改用平台的告警。
 
 ```bash
-da-tools analyze-gaps (--tenant-config <FILE> | --config-dir <DIR>) [options]
+da-tools analyze-gaps (--config-dir <DIR> | --tenant-config <FILE>) [options]
 ```
 
-**必需參數**
-
-| 參數 | 說明 |
-|------|------|
-| `--tenant-config <PATH>` | 單一租戶配置檔案（整個目錄用 `--config-dir <DIR>`）。`--config` 不是任何一個旗標的縮寫，是未識別參數（結束碼 `2`，[#4056](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4056)） |
-| `--config-dir <DIR>` | 整個租戶配置目錄（與 `--tenant-config` 二擇一）；讀的是 exporter 實際發出的閾值，見下方說明 |
+<!-- DATOOLS_ARGS_START -->
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `-o, --output <FILE>` | 另把 JSON 報告寫到檔案。`-`、空值與本次 stdout 已在寫的檔（如 `/dev/stdout`）是結束碼 `2`（stdout 已印報告；要名為 `-` 的檔請給 `./-`）；權限 `0600`，只對自己擁有的一般檔設定（[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)） | （無） |
-| `--json` | stdout 只印 JSON | false |
-| `--at <RFC3339>` | `--config-dir`：判斷 `expires:` 有沒有過期的時刻；其餘一律讀整個 UTC 日。值由 da-guard 判，不合格時結束碼 2；與 `--tenant-config` 一起給、或給空值，也是結束碼 2 | 現在 |
+| `--config-dir <DIR>` | conf.d 根目錄。與 `--tenant-config` 擇一 | — |
+| `--tenant-config <FILE>` | 單一租戶檔。只讀這個檔寫的值，不套用繼承 | — |
+| `-o, --output <FILE>` | 另外把 JSON 報告寫到這個檔 | — |
+| `--json` | stdout 只印 JSON | — |
+| `--at <RFC3339>` | 以這個時間判斷 expires 過期了沒，RFC 3339 格式。只用在 `--config-dir` | 現在 |
 
-`--config-dir` 讀的是 exporter 的 `/metrics` 對每個租戶整個 UTC 日實際發出的閾值與其值（經 `da-guard served-values --schedules-only`，#2115、[#4027](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4027)），不是執行那一刻的值：同一棵樹不論幾點跑，結果都一樣（只有 `expires:` 依 `--at`）。列入哪些鍵照 da-guard 的答案：一天中任一時段有發出，或被 `expires:` 限時（到期後才發出的也算）；有排程的鍵在 `--json` 的 `served` 逐段列出、文字報告標 `[scheduled: …]`；`expires:` 限時的鍵另帶 `expires` 與 `expired`（`--at` 那一刻是否已過期）；尚未到期時文字報告標 `[until …]`，結論只成立到那個時刻。一天中有 `/metrics` 收集不了的時段（例如同一條 series 有兩列）時，那段時間的值不可知，以結束碼 2 結束、`ERROR` 行點名時段，什麼都不判。繼承來的 `custom_` 閾值也列入，整天都 `disable` 的鍵、沒有預設值而不會發出的鍵不列；沒有 `tenants:` 的檔不是租戶，stderr 逐檔印 `WARN`；exporter 讀不到的檔或子目錄（權限不足、懸空 symlink、無法列出內容的子目錄）以結束碼 2 結束、`ERROR` 行指名該檔（或目錄）與原因（`stat_error`／`read_error`／`walk_error`／`special_file`），指向目錄的 symlink 例外（exporter 本來就不跟進，只跳過、不影響結束碼）；da-guard 在 stderr 印的內容逐行轉印到 stderr，每行前面加前綴 `da-guard|`（前面兩個空格、後面一個空格）；因檔案解析失敗或讀不到而結束時，`ERROR` 行下面附的 da-guard 訊息寫的 `exit 3` 是 da-guard 自己的結束碼，本工具以 2 結束。需要 da-guard（映像內建；repo 裡直接跑時用 `$DA_GUARD_BINARY` 或 `$PATH`）。
+<!-- DATOOLS_ARGS_END -->
 
-`--tenant-config` 讀單一檔案寫了什麼，不繼承 `defaults:` 或其他檔；有 `tenants:` 就逐一列出其下的租戶，沒有就以檔名（去掉副檔名）當租戶 id；頂層是清單或純量時結束碼 2、點名旗標與路徑（空檔仍是沒有鍵的租戶，[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)）。讀法是 exporter 的 yaml.v3（經 `da-guard parse-tree` 的單檔模式，#2906）：未加引號的 `yes` 是字串 `"yes"`、日期在 `--json` 的 `written` 是原文、租戶 id `010` 就是 `"010"`；同一 mapping 寫兩次同一個鍵（`123` 與 `"123"` 算同一個鍵）或一個檔有多份文件時，以結束碼 2 結束並指名該檔。一樣需要 da-guard。
+**兩種讀法**
 
-每個 `custom_` 指標去掉前綴、維度選擇器（`{queue="tasks"}`）與 critical 層的 `_critical` 後綴後的原始指標（`--json` 的 `tier` 是 `critical` 或 `warning`），比對的是平台 rule pack 本身（經 `da-read` 讀出；repo 裡直接跑時用 `$DA_READ_BINARY` 或 `$PATH`）：哪些平台告警讀這個指標、各自比對哪些門檻鍵，鍵的單位與平台預設值取自 threshold registry；指標名稱落在哪個 pack 的 `metric_prefixes` 下決定它屬於哪個 pack。不做名稱的模糊比對。rule pack 讀不到、或缺了 threshold registry 宣告的任何一份 pack 時以結束碼 2 結束，不會把「讀不到」或「只讀到一部分」當成「沒有告警讀它」。⚠️ **行為變更**（[#4519](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4519)）：`metric-dictionary.yaml` 與 `--metric-dictionary` 已移除，JSON 欄位也已改變（見下方）。
+| 參數 | 說明 |
+|------|----------|
+| `--config-dir` | exporter 一整天實際送出的閾值，含繼承來的。沒有送出的不列，例如整天 `disable` 或平台沒有宣告的 key |
+| `--tenant-config` | 這一個檔寫了什麼，不套用繼承 |
 
+**怎麼看結果**
 
-**輸出**
+| `coverage` | 意思 | 接著做什麼 |
+|------------|------|------------|
+| `read` | 有平台告警讀這個指標，報告會列出告警名稱、平台的 key、單位與預設值 | 比較單位與數值，合適就改用平台的 key |
+| `pack-only` | 名稱符合某個 Rule Pack 的前綴，但沒有平台告警讀它 | 保留自訂規則 |
+| `none` | 不屬於任何 Rule Pack | 保留自訂規則 |
 
-文字報告：先統計三類的數量（有平台告警讀、名稱落在某個 pack 的 `metric_prefixes` 下但沒有平台告警讀、不屬於任何 pack；落在 prefix 下只比對名稱，不代表該 pack 真的抓這個指標），再逐筆列出，例如 `read by MariaDBHighConnections — mysql_connection_usage_percent (% of max_connections; platform default 80)`；沒有平台預設值的鍵寫 `no platform default: off until the tenant sets it`。`custom_` 的值是原始指標的單位，平台的鍵可能換了量法（次數與百分比），報告最後提醒先比對再搬。租戶配置裡沒有 `custom_` 指標時只印 `No custom_ metrics found in tenant configs.`。`--json` 時是一個陣列，每個 `custom_` 指標一筆，含 `tenant`、`custom_metric`、`original_metric`、`tier`、`pack`（不屬於任何 pack 時為 `null`）、`coverage`（`read`／`pack-only`／`none`）、`platform_alerts`（`[{alert, keys: [{key, unit, default}]}]`，`default` 為 `null` 表示沒有平台預設值）；值依來源分欄：`--config-dir` 是 `served`（整天的 segment 清單，每段 `{from, to, value, severity}`，沒有列的段 `value` 為 `null`，da-guard 有給原因時帶 `reason`，例如 `disabled`、`value_unparsed`；限時的鍵另有 `expires`、`expired`），`--tenant-config` 是 `written`（檔案寫的原樣）。⚠️ 舊的 `current_value` 已移除（[#4027](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4027)）。
+⚠️ 搬數字前先看單位：自訂的值可能是次數，平台的 key 可能是百分比。
 
 **範例**
 
 ```bash
-da-tools analyze-gaps --tenant-config ./conf.d/db-a.yaml
+da-tools analyze-gaps --config-dir conf.d/
+da-tools analyze-gaps --tenant-config conf.d/db-a.yaml --json
 ```
 
 **結束碼**
 
 | 代碼 | 說明 |
 |------|------|
-| `0` | 成功 |
-| `2` | 呼叫端錯誤：參數錯誤；`--config-dir`／`--tenant-config` 指到不存在的路徑（訊息指名是哪一個旗標）；`-o/--output` 指到的輸出路徑寫不進去（#1641）；輸入檔讀不到（內容不是 UTF-8 或不是合法 YAML；`--tenant-config` 的檔另含重複鍵、多份文件；訊息指名哪一檔，#1654、#2906）；頂層型別不對，一行點名旗標與路徑（`--tenant-config` 是清單或純量——空檔仍是沒有鍵的租戶）。⚠️ **行為變更**（[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)）：先前以 rc 0 結束，被當成沒有鍵的租戶；平台 rule pack 讀不到（找不到 `da-read`、rule pack 被拒收、缺了 registry 宣告的 pack，#4519）；`--config-dir` 底下有 exporter 解析失敗而整份跳過的檔或讀不到的檔或子目錄（權限不足、懸空 symlink；指向目錄的 symlink 除外；`ERROR` 行指名哪一檔，da-guard 的 stderr 逐行附在下面，每行加固定前綴，見上方說明）、整棵樹被 exporter 拒收，或找不到 da-guard／da-guard 執行失敗（#2115；`--tenant-config` 亦同，#2906）。⚠️ v2.9.0 映像對不存在的輸入路徑回 `0`，當成沒有 `custom_` 指標 <!-- image-caveat: v2.9.0 --> |
+| `0` | 列出完成，沒有 `custom_` 指標也算 |
+| `2` | 沒有結果：參數錯誤、輸入不能用（conf.d 的問題見[共用的拒絕](#confd-refusal)）、報告寫不出去，或讀不到平台的 Rule Pack |
 
-`walk_error` 不看目錄裡有沒有設定檔：`--config-dir` 底下任何一個執行身分列不出內容的子目錄（例如權限不足的 `docs/`，或 conf.d 剛好是 ext4 volume 根目錄、以非 root 執行時的 `lost+found`）都會讓本工具以 2 結束；以 `.` 開頭的目錄（例如 `.git`）不算，exporter 的載入本來就不進去。解法是把 `--config-dir` 指向不含該目錄的子路徑，或調整權限讓執行身分可以列出它。
+⚠️ v2.9.0 映像以名稱的相似度比對，沒有 `--at`；輸入路徑不存在時仍回 `0`。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
@@ -837,305 +845,304 @@ da-tools validate-config --config-dir ./conf.d --policy ./policy.yaml
 
 #### config-diff
 
-比較兩個配置目錄（conf.d）各自「渲染」出來的結果，產出 blast radius 報告：每個變更影響哪些租戶。
-
-**用途**：GitOps PR review；平台檔（`_defaults.yaml`、`_profiles.yaml`、根目錄 `_platform.yaml`、路由預設）的變更也會報出它影響到的租戶。
-
-**語法**
+比較兩份 conf.d 實際產生的結果，列出每個變更影響哪些租戶。適合放在 PR 的 CI，讓審查的人看到改一行平台預設會動到誰。
 
 ```bash
-da-tools config-diff --old-dir <path> --new-dir <path> [options]
+da-tools config-diff --old-dir <DIR> --new-dir <DIR> [options]
 ```
 
-**必需參數**
-
-| 參數 | 說明 |
-|------|------|
-| `--old-dir <PATH>` | 舊配置目錄（base）。路徑上什麼都沒有、或沒有設定檔時視為第一次匯入，所有租戶都算新增。其他不能用的情況都是結束碼 `2`、stderr 一行點名旗標與路徑：一般檔案；symlink 迴圈（`ls` 看得到那個項目，先前與不存在逐字相同、被當成第一次匯入、結束碼 1，[#3392](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3392)）；懸空 symlink、一般檔案底下的路徑、目錄 stat 得到但列不出內容（例如 0311）——這三種先前都被當成第一次匯入、結束碼 1（[#3693](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3693)）；判定時存在、讀取前才被刪掉的目錄也是結束碼 `2`（先前被當成第一次匯入，[#3721](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3721)） |
-| `--new-dir <PATH>` | 新配置目錄（PR）。不存在、列不出內容、或沒有任何設定檔時是結束碼 `2`，stderr 一行點名旗標與路徑、不輸出報告（先前列不出內容與沒有設定檔都報成 `has no config file`，[#3693](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3693)） |
+<!-- DATOOLS_ARGS_START -->
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--at <RFC3339>` | 讀排程、靜默與維護時段的時間點，兩側共用並印在報告上；CI 建議傳 base commit 的時間（`git show -s --format=%cI <base>`） | 執行當下 |
-| `--format {markdown,json}` | 輸出格式 | `markdown` |
-| `--json-output` | 等同 `--format json` | false |
+| `--old-dir <DIR>` | 變更前的 conf.d。不存在或沒有設定檔時當成第一次匯入 | 必填 |
+| `--new-dir <DIR>` | 變更後的 conf.d | 必填 |
+| `--at <TIME>` | 以這個時間讀排程、靜默與維護時段，RFC 3339 格式，兩邊共用 | 現在 |
+| `--json-output` | 輸出 JSON | — |
+| `--format {markdown\|json}` | 輸出格式 | `markdown` |
 
-**比較什麼**（[ADR-204](adr/204-config-diff-compares-rendered-output.md)）：config-diff 不自己讀 YAML，而是兩側各跑一次把 conf.d 變成線上設定的兩支程式，再比較結果：
+<!-- DATOOLS_ARGS_END -->
 
-- `da-guard served-values --at <時間> --schedules --disable-effects`：exporter 對每個租戶實際送出的閾值、severity、設定、state filter、custom alert，以及每個 `disable` 是否真的少送了什麼。
-- 路由產生器 `generate_alertmanager_routes.py --output-configmap`：完整的 Alertmanager 設定。route 節點以 matcher 路徑為身分，比較 receiver、`group_by`、`group_wait`、`group_interval`、`repeat_interval`、`continue`；另比較 receiver 定義與 inhibit rules。
+它比的是結果，不是檔案文字：exporter 會送出的閾值與設定，以及完整的 Alertmanager 設定。所以改 `_defaults.yaml` 之類的平台檔，也會列出受影響的租戶；只改註解或排版則不算變更。
 
-兩支都需要 da-guard（映像內建；repo 內先 `make da-guard-build`，或設 `DA_GUARD_BINARY`）。
+在 CI 裡，`--at` 建議給 base commit 的時間（`git show -s --format=%cI <base>`），重跑時結果才會一樣。
 
-**報告區段**：Not Computed / Not Compared（有面向沒算出結果時）、Platform Settings、Tenants Added / Removed、Routing Changes、Custom Alert Changes、Tenant Setting Changes、Keys the Exporter Drops、Other Served Changes，以及閾值變更表（Threshold Changes）。每個區段裡同一個變更只列一次，後面寫它影響的租戶：一個時寫租戶名，多個時寫租戶數與前 5 個名字（其餘寫成「(+N more)」），所以一個平台預設改到 1000 個租戶也只占一行。值來自 PR 的檔案：表格以外放在 code span 裡，閾值表的欄位則跳脫 `|` 與換行；receiver 的憑證欄位只報「有變」，前後值都遮成 `<redacted>`；同一個憑證值（字串或數字）出現在其他欄位（YAML anchor／alias 或手抄）時也遮掉，報告頂端註記遮了幾處。比對的是完整的值，8 個字元以上的值出現在較長的字串裡也遮；只抄一部分、或改寫過（大小寫、URL 編碼）的副本遮不到。
+**怎麼看閾值表**
 
-**變更分類**（閾值表）
-
-| 分類 | 含義 | 影響 |
+| 分類 | 意思 | 影響 |
 |------|------|------|
-| `tighter` | 閾值下降 | 可能增加告警 |
-| `looser` | 閾值上升 | 可能減少告警 |
-| `added` | 新增 metric key | 新增 alert 覆蓋 |
-| `removed` | 移除 metric key | 失去 alert 覆蓋 |
-| `toggled` | enable ↔ disable（exporter 停用與否：served-values 的 `keys[].reason` 為 `disabled`） | 開啟或關閉 alert |
-| `modified` | 複雜值變更 | 需人工審閱 |
+| `tighter` | 閾值變低 | 告警可能變多 |
+| `looser` | 閾值變高 | 告警可能變少 |
+| `added` | 開始送出這個閾值 | 告警開始有作用 |
+| `removed` | 不再送出這個閾值 | 告警失去作用 |
+| `toggled` | 在啟用與 `disable` 之間切換 | 告警打開或關閉 |
+| `modified` | 其他改變，例如排程 | 要由人看 |
 
-租戶寫了、但 `/metrics` 沒有出列的閾值 key（served-values 的 `unserved`，例如 base 不在任何 defaults carrier 裡；值為 `disable` 等關掉的不算），在表裡的值後面標 `(not served)`，JSON 該筆另帶 `not_served`（沒出列的那一側，`"old"`／`"new"`）。exporter 停用的一側（served-values 的 `keys[].reason` 為 `disabled`，寫法不拘，例如 `OFF`；閾值列上的 `disable:critical` 不是停用）表裡顯示 `disabled`，JSON 該筆另帶 `disabled`（同樣是側別清單）；先前由工具自己讀值判斷（[#3140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3140)）。一側出列、另一側寫了但沒出列的 key，開始出列報成 `added`、停止出列報成 `removed`，即使寫的數字沒變——那正是告警開始或停止生效的變更（[#3022](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3022)）。
+- 值後面標 `(not served)` 表示檔案有寫，但 exporter 沒有送出。
+- 「`disable` With No Effect」一節列出沒有關掉任何東西的 `disable`，常見原因是 key 拼錯。
+- 「Custom Alert Changes」標 **DISABLED (alert silenced)** 的，是被 `disable` 關掉的自訂告警。
+- 收件者的憑證只顯示有沒有變，內容一律遮住。改寫過的副本（例如 URL 編碼）遮不到，不要把憑證寫在別的欄位。
 
-**平台設定（`_` 開頭檔的頂層鍵）**：兩側的 `_` 開頭檔（任何深度）逐鍵比較，值變了的鍵列在「Platform Settings」。哪些鍵比得出效果、報告怎麼分組、哪些算進結束碼，見下方 [config-diff 的平台設定](#config-diff-的平台設定)。
-
-**Custom Alert 區段不判定消音**：讀的是 exporter 送出的 row，`threshold` 是 `<值>:<severity>`，`op`／`window`／`for` 的變更以 `recipe_id` 不同呈現；不再送出的 recipe 列為 removed，註明原因取自 served-values 的 `custom_alerts[]`（[#3140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3140)）：沒有條目叫這個名字是刪除；每個同名條目的 `status` 都是 `disabled` 時標 **DISABLED (alert silenced)**；都因門檻被拒收（`refused`：`non_finite`／`unparsed`）時寫明，da-guard 以 `value_not_served` 報它；其他情形（其他欄位被拒、da-guard 太舊沒有 `custom_alerts`、租戶整個不見）仍註明分不出是刪除、停用或被拒收。
-
-**JSON 輸出**：頂層 `schema` 為 `da-tools.config-diff/v1`，另有 `at`、`exit_code`、`masked_by_value`（憑證值出現在非憑證欄位而被遮的處數）、`views`（`served` 與 `routes` 各自的 `status`：`computed`／`not_computed`／`not_compared`，與 `reason`）、`tenants_added`、`tenants_removed`、`uncovered_files`（有要審的平台設定的檔）、`platform_settings`（每個值變了的鍵一筆；沒有讀取端讀的檔與讀不了的檔整檔一筆，`key` 為 null：`file`、`key`、`change`、`status`、`note`、`views`）。`views` 另有 `platform`（parse-tree 的讀取結果），以及 base 側有渲染出來時的 `base_verdict`（base 側 `da-guard key-verdict` 的結果，`not_computed` 時結束碼 2）。`base_refused` 列出 base 側這一版拒收的設定（擋下整棵樹的判決，例如已移除的欄位；兩支渲染程式都不讀它們）：`file`、`key`、`line`、`tenants`、`changed_tenants`（本報告裡有變更的那幾個租戶）；整個檔被拒收時（解不開，或根目錄 `_policies` 讀不了）`tenants` 為空，解不開時 `key` 為空字串；Markdown 報告對應「Base Side Settings This Version Refuses」一節，最多列 20 條。它只是點名，不影響結束碼（[ADR-204](adr/204-config-diff-compares-rendered-output.md) §3，[#4600](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4600)）。各類變更一筆一個項目，帶它影響的租戶清單（`tenants`）：`threshold_changes`、`setting_changes`、`custom_alert_changes`、`dropped_key_changes`、`other_served_changes`、`route_changes`（另帶 `paths`）、`receiver_changes`（另帶 `receivers`）、`inhibit_changes`。同一個平台變更影響多個租戶時只有一筆。`disable_warnings`（同樣帶 `tenants`）列出這次變更新引入、沒有作用（`disable: noop`：拿掉它 exporter 送出的值完全不變，常見原因是 key 拼錯）的 `disable`，base 那側同樣狀態的不列；Markdown 報告對應「`disable` With No Effect」一節。被 base 的 `disable` 連帶關掉的同族鍵算停用，不算「沒送出」（[#3046](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3046)）。它只是提醒，不單獨讓結束碼變成 1（[ADR-205](adr/205-keys-no-reader-reads-are-judged-by-measurement.md) §8）。
-
-⚠️ v2.9.0 映像仍是舊行為：只比對頂層各租戶檔自己寫的值，平台檔只列檔名，沒有 `--at`，JSON 是沒有 `schema` 的舊結構（`metric_diffs`、`profile_diffs` 等）。 <!-- image-caveat: v2.9.0 -->
+`--format json` 的頂層有 `schema`（目前是 `da-tools.config-diff/v1`）、`exit_code` 與各類變更的清單。每筆變更都帶受影響的 `tenants`。
 
 **範例**
 
 ```bash
-da-tools config-diff --old-dir ./conf.d-old --new-dir ./conf.d-new
-da-tools config-diff --old-dir ./conf.d-old --new-dir ./conf.d-new --at 2026-10-10T03:00:00Z
-da-tools config-diff --old-dir ./conf.d-old --new-dir ./conf.d-new --json-output
+da-tools config-diff --old-dir base/conf.d --new-dir conf.d --at 2026-10-10T03:00:00Z
 ```
 
 **結束碼**
 
 | 代碼 | 說明 |
 |------|------|
-| `0` | 無配置變更 |
-| `1` | 偵測到變更；或有要審的平台設定（哪些算，見下方 [config-diff 的平台設定](#config-diff-的平台設定)）；或 base 側設定壞了、渲染不出來（該面向列為 Not Compared，不擋修好它的 PR；見下方[渲染失敗時的結束碼](#config-diff-渲染失敗時的結束碼)） |
-| `2` | 沒有算出結果：PR 側有檔讀不了（stderr 點名該檔與 exporter／產生器自己的原因）、任一側目錄列不出內容或 PR 側沒有設定檔（一行點名，不輸出報告）、找不到 da-guard 或工具本身失敗，或參數錯誤（例如 `--at` 不是 RFC3339、目錄位置是一個檔）。PR 側檔案讀不了、找不到 da-guard 或工具本身失敗時，報告仍會輸出並寫明哪個面向沒有計算（`da-guard parse-tree` 失敗時是平台設定面向沒有計算）；工具未預期的錯誤則只在 stderr 印一行 `ERROR:`，不輸出報告 |
+| `0` | 沒有變更 |
+| `1` | 有變更，或有要由人看的平台設定，或 base 的設定壞了而無法比較 |
+| `2` | 沒有結果：PR 的 conf.d 不能用、工具本身失敗，或參數錯誤 |
 
-> ⚠️ **`1` 是「有變更」，不是失敗。** 裸呼叫這個命令的 CI 步驟，會在它正常運作時失敗。
-> 自己寫 CI 時這樣接：
->
-> ```bash
-> rc=0
-> da-tools config-diff --old-dir base/conf.d --new-dir conf.d > report.md || rc=$?
-> [ "$rc" -le 1 ] || exit "$rc"
-> ```
+⚠️ `1` 表示「有變更」，不是失敗。CI 步驟要這樣接，否則每支有變更的 PR 都會失敗：
+
+```bash
+rc=0
+da-tools config-diff --old-dir base/conf.d --new-dir conf.d > report.md || rc=$?
+[ "$rc" -le 1 ] || exit "$rc"
+```
+
+⚠️ v2.9.0 映像只比較各租戶檔自己寫的值，平台檔只列檔名；沒有 `--at`，JSON 的結構也不同。 <!-- image-caveat: v2.9.0 -->
 
 ##### config-diff 的平台設定
 
-`_` 開頭檔的每個頂層鍵（`defaults`、`_routing_defaults` 等）稱為一個「載體」。兩側以 `da-guard parse-tree` 讀出的值逐鍵比較，只改註解、縮排、引號或鍵的順序不算變更。再對照下表（`scripts/tools/ops/config_diff.py` 的 `RENDERED_CARRIERS`）；為什麼這樣分，見 [ADR-204](adr/204-config-diff-compares-rendered-output.md) §3。
+`_` 開頭的檔裡，每個有變的頂層 key 都會列在「Platform Settings」，依能不能看出影響分組：
 
-| 載體 | 面向 | 涵蓋 | 部分涵蓋的原因 |
-|---|---|---|---|
-| `defaults`、`profiles` | exporter 值 | 完整 | |
-| `tenants` | exporter 值、路由 | 完整 | |
-| `_routing_enforced`、`routing_profiles` | 路由 | 完整 | |
-| `optional_overrides`、`dimensions` | exporter 值 | 部分 | 清單或宣告本身不會送出 |
-| `state_filters` | exporter 值 | 部分 | `reasons` 沒有渲染程式讀 |
-| `_routing_defaults` | 路由 | 部分 | 其中的 `routes` 不會被套用 |
-
-每個有變的載體列成一行（結束碼 1 是至少為 1；有面向沒算出結果時仍是 2）：
-
-| 情況 | 報告列為 | 結束碼 |
+| 報告的分組 | 意思 | 結束碼 |
 |---|---|---|
-| 涵蓋它的面向出現差異（見報告的其他區段；不判定哪一筆差異來自這個鍵） | `Rendered` | 1 |
-| 完整涵蓋、寫在讀取端會讀的位置，渲染沒有差異：真的沒有效果，例如改了一個所有租戶都自己覆寫的預設值（[#2962](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2962)） | `Changed, no effect on the renders that read it` | 不影響 |
-| 部分涵蓋，渲染沒有差異：可能沒有效果，也可能落在比較看不到的部分 | `Changed, but the renders show no difference` | 1 |
-| 寫在讀取端不讀的位置：例如非預設檔裡的 `defaults`、子目錄 `_` 檔裡的 `tenants:`；沒有讀取端讀的 `_` 檔（整檔一筆，以位元組比較） | `Not read where it is written` | 1 |
-| 沒有面向涵蓋，包括表上沒有的新鍵：平台層的 `_custom_alerts`、`max_metrics_per_tenant`，以及 tenant-api 相關檔裡的 `tenant_orgs`、`groups` 等（這類鍵的非字串值以原文比較）；讀不了的檔（整檔一筆） | `Not compared` | 1 |
-| 由 CI 檢查負責，且寫在檢查會讀的位置：根目錄預設檔的 `_policies`（`validate-config` 檢查）、`_domain_policy.yaml` 的 `domain_policies`（產生器的 `--validate --strict` 檢查） | `Checked by CI, not compared` | 不影響 |
+| `Rendered` | 有影響，內容在報告的其他段落 | `1` |
+| `Changed, no effect on the renders that read it` | 確定沒有影響，例如每個租戶都自己覆寫了這個預設值 | 不影響 |
+| `Changed, but the renders show no difference` | 比不出影響，請自己看。這個 key 有一部分內容不在比較範圍 | `1` |
+| `Not read where it is written` | 寫在沒有元件會讀的位置，例如把 `defaults` 寫在 `_platform.yaml` | `1` |
+| `Not compared` | 不在比較範圍，請自己看。例如 `max_metrics_per_tenant`，或 tenant-api 的 `groups` | `1` |
+| `Checked by CI, not compared` | 由別的檢查負責：`_policies` 由 `validate-config`，`domain_policies` 由 `generate-routes --validate --strict` | 不影響 |
 
-- 鍵寫在那裡有沒有人讀，取自 parse-tree 對每個鍵輸出的 `rendered_by`（改它會影響哪一份渲染結果）。parse-tree 本身失敗、或輸出沒有這個欄位（da-guard 比本工具舊）時，結束碼 2。
-- `_policies` 寫在別的位置時列為 `Not read where it is written`；`domain_policies` 寫在別的位置會讓路由產生器拒收整棵樹，PR 側因此沒有路由結果、結束碼 2，原因點名該檔。
-
-範例一：在根目錄加一個 `_platform.yaml`，內容是 `defaults: {cpu: 1}`（它不是預設檔，exporter 不讀它的 `defaults`）。結束碼 1，報告列出：
-
-```text
-**:warning: Not read where it is written** (1)
-
-- `_platform.yaml` `defaults` (added)
-  - no render reads this key where it is written
-```
-
-範例二：同一個檔改成只有 `tenants: {}`（這裡有人讀，但空的區塊不改變任何渲染結果）。結束碼 0，報告列出：
-
-```text
-**Changed, no effect on the renders that read it** (1)
-
-- `_platform.yaml` `tenants` (added)
-  - read here by the renders that show it in full, which show no difference: the change has no effect on them
-```
+只有一部分在比較範圍的 key：`optional_overrides`、`dimensions`、`state_filters`（其中的 `reasons`）、`_routing_defaults`（其中的 `routes`）。這樣分組的理由見 [ADR-204](adr/204-config-diff-compares-rendered-output.md)。
 
 ##### config-diff 渲染失敗時的結束碼
 
-為什麼這樣分，見 [ADR-204](adr/204-config-diff-compares-rendered-output.md) §4。
-
 | 情況 | 結束碼 | 報告 |
 |---|---|---|
-| PR 側某個面向渲染失敗（不論 base 側如何） | 2 | 該面向寫「not computed」，其他面向照常比較 |
-| PR 側沒有 conf.d，或裡面沒有設定檔 | 2 | 不輸出報告，stderr 點名 `--new-dir` |
-| base 側的設定壞了 | 1 | 該面向**整個**列為「not compared」並寫出原因；還渲染得出的部分也不拿來比 |
-| base 側沒有 conf.d，或裡面沒有設定檔（第一次匯入） | 1 | 把 base 當成空的，所有租戶都算新增 |
-| 任一側的目錄存在但讀不到（例如 symlink 迴圈） | 2 | 不輸出報告，stderr 點名路徑；不當成第一次匯入 |
-| 工具失敗（不論哪一側） | 2 | 寫「not computed」 |
-
-只有三種情況算「設定壞了」：served-values 回 3（有檔案解不開或讀不到）；served-values 認得參數卻回 2（例如同一個租戶在兩個檔重複宣告）；路由產生器拒收這棵樹。其他一律當成工具失敗（判不清就擋），例如找不到 da-guard、輸出格式不對、逾時、程式崩潰。
+| PR 的設定壞了 | `2` | 壞掉的部分寫「not computed」，其餘照常比較 |
+| PR 沒有 conf.d，或裡面沒有設定檔 | `2` | 不輸出 |
+| base 的設定壞了 | `1` | 該部分整個寫「not compared」，不會擋下修好它的 PR |
+| base 沒有 conf.d，或裡面沒有設定檔 | `1` | 當成第一次匯入，所有租戶都算新增 |
+| 任一邊的目錄存在但讀不到 | `2` | 不輸出 |
+| 工具失敗，例如找不到 da-guard | `2` | 寫「not computed」 |
 
 ---
 
 #### drift-detect
 
-比對多個 config-dir 目錄（來自不同叢集或 GitOps 分支），偵測意外的配置漂移。使用 SHA-256 manifest 進行目錄級比對。
-
-比對的是每個目錄整棵樹的設定檔（含子目錄，[ADR-200](adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md)），清單取自 da-guard 對該目錄的索引（exporter 的走訪），以相對於目錄的 POSIX 路徑為 key：`eu/t.yaml` 與 `us/t.yaml` 是兩個檔，檔案在子目錄間搬移算一刪一增；`--ignore-prefix` 比對的是檔名，不論在哪一層；建議的 `cp` 指令會先 `mkdir -p` 目標子目錄。⚠️ 先前只比對頂層、子目錄的檔只在 stderr 點名，兩棵只在子目錄不同的樹回報沒有漂移（[#4726](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4726)）。operator 模式拿這個路徑對 PrometheusRule 名稱加 `.yaml`，子目錄裡的檔因此只會列為叢集缺少。清單來自 da-guard，所以需要 da-guard（`$DA_GUARD_BINARY` → `$PATH`；da-tools 映像已內建），找不到結束碼 `2`。任一目錄上有 da-guard 驗證會點名的路徑時，本工具在比對之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）。
-
-**用法**
+比較多個 conf.d 目錄，找出不一致的檔案。適合檢查應該相同的叢集或分支有沒有走樣。也能比較一個目錄與叢集上的 PrometheusRule。
 
 ```bash
-da-tools drift-detect --dirs <DIR1>,<DIR2>[,<DIR3>...] [--labels <L1>,<L2>,...] [--ignore-prefix <PREFIX>] [--json] [--markdown] [--ci]
+da-tools drift-detect --dirs <DIR1>,<DIR2>[,...] [options]
 ```
 
-**參數**
+<!-- DATOOLS_ARGS_START -->
 
-| 參數 | 說明 | 預設值 |
+**選項**
+
+| 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--dirs <LIST>` | 以逗號分隔的配置目錄（至少 2 個）。每一項各自判定；空項（`a,,b`、結尾的 `,`）以 `2` 拒絕，項目前後的空白不去掉、算路徑的一部分（與 URL 清單旗標同一條規則；⚠️ Breaking，[#3751](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3751)：先前空項被略過、空白被去掉） | — |
-| `--labels <LIST>` | 對應每個目錄的標籤，與 `--dirs` 依位置配對、同一條清單規則（空項以 `2` 拒絕、空白不去掉，[#3751](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3751)） | `dir-1,dir-2,...` |
-| `--ignore-prefix <PREFIX>` | 視為預期漂移的檔案前綴 | `_cluster_,_local_` |
-| `--json` | JSON 輸出 | — |
-| `--markdown` | Markdown 報告輸出 | — |
-| `--ci` | CI 模式（有非預期漂移時 exit 1） | — |
-| `--mode <MODE>` | `configmap`：比對多個目錄（`--dirs` 至少 2 個）；`operator`：比對一個本地目錄與叢集內的 PrometheusRule CRD（`--dirs` 恰好 1 個） | `configmap` |
-| `--kubeconfig <FILE>` | kubeconfig 路徑（僅 operator 模式） | — |
-| `--context <NAME>` | Kubernetes context 名稱（僅 operator 模式） | — |
-| `--namespace <NS>` | 監控 namespace（僅 operator 模式） | `monitoring` |
+| `--dirs <LIST>` | 要比較的目錄，以逗號分隔。configmap 模式至少 2 個，operator 模式恰好 1 個 | 必填 |
+| `--mode {configmap\|operator}` | configmap：比較多個目錄；operator：比較一個目錄與叢集上的 PrometheusRule | `configmap` |
+| `--labels <LIST>` | 報告上每個目錄的名稱，以逗號分隔，順序與數量同 `--dirs` | dir-1,dir-2,… |
+| `--ignore-prefix <LIST>` | 檔名以這些字開頭時，不一致算預期內，以逗號分隔 | `_cluster_,_local_` |
+| `--kubeconfig <FILE>` | kubeconfig 的路徑。只用在 operator 模式 | — |
+| `--context <NAME>` | Kubernetes context 的名稱。只用在 operator 模式 | — |
+| `--namespace <NAME>` | PrometheusRule 所在的 namespace。只用在 operator 模式 | `monitoring` |
+| `--json` | 輸出 JSON | — |
+| `--markdown` | 輸出 Markdown | — |
+| `--ci` | 有預期外的不一致時，結束碼是 1 | — |
+
+<!-- DATOOLS_ARGS_END -->
+
+- 比的是檔案內容，連註解不同也算不一致。要看對告警的影響，請用 [`config-diff`](#config-diff)。
+- 子目錄也會比較，檔案以相對路徑對應。檔案搬到別的子目錄，算一個消失、一個新增。
+- 各叢集本來就不同的設定，放在 `_cluster_` 或 `_local_` 開頭的檔裡，就會算預期內。
+- 目錄以逗號直接相接，不要加空白。
 
 **範例**
 
 ```bash
-# 比對兩個叢集的配置
-da-tools drift-detect --dirs cluster-a/conf.d,cluster-b/conf.d --labels prod-a,prod-b
+# 在 CI 比較兩個叢集
+da-tools drift-detect --dirs cluster-a/conf.d,cluster-b/conf.d --labels prod-a,prod-b --ci
 
-# 三叢集 pairwise 比對，JSON 輸出
-da-tools drift-detect --dirs a/conf.d,b/conf.d,c/conf.d --json
-
-# CI gate — 有非預期漂移時失敗
-da-tools drift-detect --dirs staging/conf.d,prod/conf.d --ci
+# 比較本機目錄與叢集上的 PrometheusRule
+da-tools drift-detect --mode operator --dirs rules/ --namespace monitoring
 ```
+
+operator 模式以檔名對應 PrometheusRule 的名稱：`foo.yaml` 對應名為 `foo` 的 PrometheusRule。
 
 **結束碼**
 
 | 代碼 | 說明 |
 |------|------|
-| `0` | 無非預期漂移 |
-| `1` | CI 模式：偵測到非預期漂移 |
-| `2` | 呼叫端錯誤：`--dirs` 有空項、任一目錄不存在或 da-guard 列不出內容（點名 `--dirs` 與該目錄）、目錄上有 da-guard 驗證會點名的路徑、沒有可用的 da-guard、configmap 模式少於 2 個目錄、operator 模式不是恰好 1 個目錄、`--labels` 數量與 `--dirs` 不符；operator 模式下 `kubectl` 不在 PATH、在 PATH 上但起不來（沒有執行權限、`Exec format error`、`#!` 直譯器不存在；先前是 traceback，[#3539](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3539)）、逾時（30s）、被 signal 中止、非零結束（印出 `kubectl` 的 stderr——超過 4000 字元時印最後 4000 字元並註明——控制字元以 `?` 取代）、輸出不是 JSON 或不是物件清單（沒有 `items` 的 `{"kind":"List"}` 先前當成空叢集、結束碼 `0`）；argparse 拒絕的參數 |
+| `0` | 一致，或只有預期內的不一致。⚠️ 沒帶 `--ci` 時，有預期外的不一致也是 `0` |
+| `1` | 帶 `--ci`，而且有預期外的不一致 |
+| `2` | 沒有比較：參數錯誤、目錄不能用（見[共用的拒絕](#confd-refusal)）、找不到 da-guard，或 operator 模式下 `kubectl` 失敗 |
+
+⚠️ v2.9.0 映像只比較頂層的檔，子目錄的差異不會報出來。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### evaluate-policy
 
-宣告式策略引擎 — 使用內建 DSL 評估 tenant 配置合規性，零外部依賴。
-
-conf.d 上有 da-guard 驗證會點名的路徑時，本工具在讀寫任何東西之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）。
-
-**用法**
+用你寫的規則檢查租戶設定，例如「連線數的閾值不得高於 90」「每個租戶都要寫負責人」。不需要安裝別的東西；已經在用 OPA 的話，見 [`opa-evaluate`](#opa-evaluate)。
 
 ```bash
-da-tools evaluate-policy --config-dir <PATH> [--policy <FILE>] [--json] [--ci]
+da-tools evaluate-policy --config-dir <conf.d> [options]
 ```
 
-**參數**
+<!-- DATOOLS_ARGS_START -->
 
-| 參數 | 說明 | 預設值 |
+**選項**
+
+| 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--config-dir` | conf.d/ 目錄路徑（必填） | - |
-| `--policy` | 獨立策略檔路徑（頂層 `policies:` key） | `_defaults.yaml` 中的 `_policies` |
-| `--json` | JSON 輸出 | - |
-| `--ci` | CI 模式：有 error 違規時 exit 1 | - |
+| `--config-dir <DIR>` | conf.d 根目錄 | 必填 |
+| `--policy <FILE>` | 另外再套用這個檔的規則，寫在頂層的 policies 之下 | 只用 `_defaults.yaml` 的 `_policies` |
+| `--json` | 輸出 JSON | — |
+| `--ci` | 有 error 級違規時，結束碼是 1 | — |
 
-**支援的運算子**
+<!-- DATOOLS_ARGS_END -->
 
-`required`、`forbidden`、`equals`、`not_equals`、`gte`、`lte`、`gt`、`lt`、`matches`、`one_of`、`contains`
+**怎麼寫規則**
 
-欄位值是 list 時（`_expected_exporters`、`_metadata.tags`、`_metadata.groups`）逐元素比。**主規則**（違規判定）的 `equals`／`not_equals`／`matches`／`one_of`／`contains` 一律要**每個**元素都成立，列表不能夾帶規則以外的值：`one_of: [mariadb, postgresql]` 或 `equals: mariadb` 對 `[mariadb, oracle]` 都是違規；空 list 只滿足 `not_equals`。**`when` 條件**問的是「規則適不適用」：`equals`／`matches`／`one_of`／`contains` 有一個元素成立即成立（`when: {target: _expected_exporters, operator: one_of, value: [mariadb, postgresql]}` 對 `[mariadb, redis]` 成立，多 DB 租戶不會逃過主規則），`not_equals` 仍要每個元素都不等。一元素的 list 與它代表的純量同讀，所以 `equals: mariadb` 對 `_expected_exporters: [mariadb]` 成立。`_expected_exporters` 的元素是**整個條目**：逐叢集的寫法 `mariadb@east` 不等於 `mariadb`，`one_of: [mariadb]` 不接受它；沒有「以種類比對」的運算子，要以種類為準就寫 `matches: "^mariadb(@|$)"`。⚠️ 以 `_metadata.db_type` 為 `target` 的既有規則要改成 `_expected_exporters`：該欄位已移除（[#4097](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4097)），仍以它為 `target` 或 `when.target` 的規則會被拒收（見下）。⚠️ `tags`／`groups` 過去是把整個列表當成一個字串（`['a', 'b']`）比，對它們的 `equals`／`not_equals`／`one_of`／`matches`／`contains` 結果因此改變；拿 `equals`／`contains` 在主規則問「有沒有這個 tag」的政策，現在要求每個 tag 都等於／包含該值。單把它搬進 `when`，或改用 `one_of`，都不等價：`when` 只決定規則適不適用，本身不會產生違規；`one_of: [prod]` 拒收 `[prod, other]`。要「列表裡至少有 `prod`、其他值不限」，寫成 `when: {target: _metadata.tags, operator: not_equals, value: prod}` 加主規則 `{target: _metadata.tags, operator: equals, value: prod}`：沒有任何元素等於 `prod` 時 `when` 成立，主規則對這樣的列表必然違規；有 `prod` 的租戶 `when` 不成立而跳過。沒寫 `tags`、或寫成空列表的租戶不評估（空列表與沒寫同讀），與舊寫法相同；要一併抓，另加一條 `required`。舊的 `contains` 是對整串文字找子字串，「某個 tag 含有這段字」目前沒有對應寫法。
+寫在 conf.d 根目錄 `_defaults.yaml` 的 `_policies`，或另一個檔的 `policies`，用 `--policy` 指定。兩邊都有時，全部都會檢查：
 
-**哪些寫法會被拒**（[#2987](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2987)；主規則與 `when` 同一套，任一條命中即結束碼 `2`、不評估任何規則，訊息指名第幾條規則、哪個欄位、為什麼）：
+```yaml
+policies:
+  - name: connection-cap
+    target: mysql_connection_usage_percent
+    operator: lte
+    value: 90
+    severity: error
+  - name: owner-required
+    target: _metadata.owner
+    operator: required
+    severity: warning
+```
 
-- `required`／`forbidden` 只看有沒有值，不收 `value`（沒寫 `operator` 時缺省為 `required`，`value` 會被默默忽略）。
-- 其他運算子都要有 `value`：沒有時原本拿 null 比——`not_equals` 永遠成立、`when` 永遠不成立而跳過規則、主規則的 `gte`／`matches`／`contains` 每個租戶都報違規。
-- `one_of` 的 `value` 必須是非空清單（單一值也寫成 `[mariadb]`），項目為純量；`equals`／`not_equals`／`contains`／`matches` 與 `gte`／`lte`／`gt`／`lt` 的 `value` 是純量，後四者必須是有限的數字或 duration（`5m`），`inf` 不算。
-- `matches` 的 `value` 必須能編譯成 regex，且不是空字串、不超過 200 字、沒有 `(a+)+` 這類巢狀量詞（防護擋下兩種寫法：可重複超過一次的群組裡有次數不固定的量詞，例如 `(a+)+`、`((a+))+`、`(a+){2,}`、`(a?)+`；以及群組裡有 `+`／`*`、群組本身又帶量詞，連可選群組 `^(\d+)?$` 也算，改寫成 `^\d*$` 或改用 `one_of`。固定次數的 `(a{2})+` 不擋；引擎的 ReDoS 防護不會執行它們，規則等於永不匹配）；`contains` 的 `value` 不可為空字串。
-- 萬用字元 `target`（含 `*`）只比對頂層鍵：帶 `.` 的（例如 `_metadata.*`）原本被當字面路徑、找不到就跳過，現在拒收——改寫成具體欄位（`_metadata.owner`）。萬用字元 `when` 只收 `required`／`forbidden`。
-- 非有限數比閾值（[#4765](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4765)）：`target`（或 `when.target`）可能指到閾值鍵（不以 `_` 開頭；萬用字元除非以字面 `_` 開頭，否則也算，因為 `*`、`?`、`[...]` 會匹配開頭的 `_`）時，`equals`／`not_equals`／`one_of` 的值不可為 NaN／±Inf（`.nan`、`.inf`、`"Infinity"`、`1e999` 這類溢位都算）。exporter 發出的閾值一定是有限數，這類規則 `equals` 永不成立、`not_equals` 永遠成立。⚠️ 破壞性變更：這類規則原本照評估，現在結束碼 `2`。
-- 已移除的欄位：`target` 或 `when.target` 寫 `_metadata.db_type` 時拒收，訊息指名要改寫的 `_expected_exporters`（[#4097](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4097)）。該路徑再也找不到值，不拒收的話 `when` 永遠不成立、規則無聲地不再套用。
+| 欄位 | 說明 |
+|------|------|
+| `target` | 檢查哪個 key。巢狀欄位用 `.`，例如 `_metadata.owner`；頂層 key 可以用 `*`，例如 `mysql_*` |
+| `operator` | 見下表。沒寫時是 `required` |
+| `value` | 比較的值。`required` 與 `forbidden` 不能寫，其他一定要寫 |
+| `severity` | `error` 或 `warning`。沒寫時是 `error` |
+| `when` | 只在這個條件成立時檢查，同樣寫 `target`、`operator`、`value` |
+| `exclude_tenants` | 不檢查的租戶，寫成清單 |
 
-**規則讀的是哪一個值**（[#2115](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2115)）：`--config-dir` 讀生效值，不是租戶檔的字面內容；`target` 與 `when` 依 key 種類讀：
+| 運算子 | 要求 |
+|--------|------|
+| `required`、`forbidden` | 有值、沒有值 |
+| `equals`、`not_equals` | 等於、不等於 |
+| `gte`、`lte`、`gt`、`lt` | 比大小，可以是數字或時長（`5m`） |
+| `one_of` | 是清單裡的其中一個 |
+| `matches` | 符合正規表示式 |
+| `contains` | 包含這段文字 |
 
-- **閾值**（不以 `_` 開頭）：exporter 在 `/metrics` 整個 UTC 日實際發出的數字（經 `da-guard served-values --schedules-only`），不是執行那一刻的值：同一棵樹不論幾點跑，結論都相同，只有 `expires:` 依執行時刻判是否已過期。一天中有 `/metrics` 收集不了的時段時，那段什麼都不知道，所以整份不評估：結束碼 2，訊息點名那些時段（[#4073](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4073)）。值寫在根 `defaults:`、平台檔 `tenants:`、租戶檔或子目錄 `_defaults.yaml` 都一樣，子目錄裡的租戶也會評估。排程閾值逐時段比對，任一時段違規即違規（訊息附 UTC 時段）；某時段 `disable` 時該段只有 `required` 算違規。整天都不發出的鍵（`disable`、沒有預設值）視同沒有：`required` 對有寫但 exporter 不發的鍵報「已配置（值: …）但 exporter 不發出」，`when` 不論精確或萬用字元 target 都當它不存在，其他運算子略過。萬用字元 target 的 `when` 只支援 `required`／`forbidden`（取值運算子對一組鍵沒有意義）。數字以數值比較（`equals: 80` 等於發出的 `80.0`）。`target` 寫舊拼法（例如 `mysql_cpu`）時照 exporter 的拼法規則（`da-guard key-spellings`）換成現行拼法；寫成 `<key>_critical` 鍵的 critical 列以 `<key>_critical` 比對，寫成 `"95:critical"` 的值仍以 `<key>` 比對（該列 severity 為 critical）。`when` 對排程閾值：任一時段成立即成立。
-- **保留鍵**（`_` 開頭，`_routing` 除外）：寫法＋繼承（經 `da-guard effective`），只收租戶可寫的保留鍵（根層專用的 `_policies`、`_routing_defaults` 等不算租戶的）；exporter 自動補的預設值（`_severity_dedup: enable` 等）不算有寫。`_metadata` 例外：`/effective` 不帶它，改取 `/metrics` 的 `_metadata`（平台檔 `tenants:` 與租戶檔逐鍵合併，[#2370](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2370)），去掉 exporter 補的空欄位（空字串、空 list）後才算有寫——所以明寫的 `owner: ""` 也算沒寫（`forbidden`／`not_equals: ""` 不再對它報）；exporter 不認得的欄位（例如 `cost_center`）不在其中；`_metadata` 整份解析失敗時（例如 `tags: foo`）exporter 不送任何欄位，`required _metadata.owner` 照樣報「未配置或為空」（da-guard 沒有結構化訊號可分辨，原因只在 stderr 轉印的 da-guard WARN 裡）。只評估 exporter 認得的租戶保留鍵；其他 `_` 開頭的鍵（例如 `_foo`）不在 policy 的視野內，`forbidden: _foo` 不會響。
-- **`_routing`**：路由產生器解析後的結果（`_routing_defaults` 逐層、routing profile、租戶 `_routing` 合併，`{{tenant}}` 已代換）。
+任何一條規則寫錯，整份都不會評估，並列出每一條錯在哪裡。
 
-沒有 `tenants:` 的檔不是租戶，stderr 逐檔印 `WARN`；da-guard 的 stderr 逐行轉印（前綴 `da-guard|`）。需要 da-guard（映像內建；repo 裡直接跑時用 `$DA_GUARD_BINARY` 或 `$PATH`）。⚠️ 已知限制：根 `defaults:` 與租戶同時寫 `X_critical` 的樹，da-guard 拒收（結束碼 2），本工具不評估任何規則。
+**規則讀到的是哪個值**
+
+- **閾值**：exporter 一整天實際送出的數字，含繼承與排程。任何時段違規就算違規，什麼時候執行結果都一樣。整天沒有送出的 key 當成沒有。
+- **`_routing`**：合併平台預設與 routing profile 之後的結果。
+- **其他 `_` 開頭的 key**：租戶寫的值加上繼承。exporter 自己補的預設值不算有寫，不認得的 key 也不會檢查。
+
+**值是清單時**（例如 `_metadata.tags`、`_expected_exporters`）
+
+- 規則本身要求每個元素都符合。`one_of: [prod]` 遇到 `[prod, other]` 是違規。
+- `when` 只要有一個元素符合就成立；`not_equals` 例外，要全部都不等於。
+- 要求「清單裡至少有 `prod`」時，兩者一起用：
+
+```yaml
+policies:
+  - name: need-prod-tag
+    target: _metadata.tags
+    operator: equals
+    value: prod
+    when: {target: _metadata.tags, operator: not_equals, value: prod}
+```
+
+沒寫 `tags` 的租戶不會被這條規則檢查；要一併擋下，另加一條 `required`。
 
 **範例**
 
 ```bash
-# 評估預設策略
-da-tools evaluate-policy --config-dir conf.d/
-
-# 使用獨立策略檔
-da-tools evaluate-policy --config-dir conf.d/ --policy policies/production.yaml
-
-# CI gate
 da-tools evaluate-policy --config-dir conf.d/ --ci
+da-tools evaluate-policy --config-dir conf.d/ --policy policies/production.yaml --ci
 ```
 
 **結束碼**
 
 | 代碼 | 說明 |
 |------|------|
-| `0` | 無 error 違規 |
-| `1` | CI 模式：有 error 級別違規 |
-| `2` | 呼叫端錯誤：參數錯誤（含沒給 `--config-dir`）／**規則讀不懂**（[#2961](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2961)；`_policies` 或 `--policy` 檔裡任一條規則：不認得的鍵（例如 `check:`）、不認得的 `operator`／`severity`、缺 `target`、`exclude_tenants` 不是 id 清單（寫成單一字串會變成子字串比對）、`when` 不是 mapping 或帶不認得的鍵／缺 `target`／不認得的運算子、規則不是 mapping、`policies` 不是清單、運算子與 `value`／`target` 不搭（見上方「哪些寫法會被拒」，#2987）——不評估任何規則，stderr 逐條點名，`--json` 的 `reason` 為 `policy_rule_invalid`；先前這些規則被跳過或改讀成 `required`，結果算通過）／`--policy` 檔有 `policies:`（或 `_policies:`）以外的頂層鍵（例如拼錯的 `polices:`），或兩者同時出現（`reason` 為 `policy_file_invalid`；先前算「沒有規則」或只讀其一，回 0）。⚠️ v2.9.0 映像跳過或改讀這些規則 <!-- image-caveat: v2.9.0 -->／`--policy` 供了但不是檔案（含空字串）／`--config-dir` 不存在／`--policy` 檔或 `_defaults.yaml` 內容讀不到（不是 UTF-8、不是合法 YAML；訊息指名哪一檔，#1654）／（只在有 policy 規則時才讀租戶，沒有規則時回 0）沒有任何設定檔的目錄（例如空目錄配 `--policy`；原本回 0）、exporter 解析失敗而整份跳過的檔、讀不到的檔或子目錄（`ERROR` 行指名，da-guard 的 stderr 附在下面）、整棵樹被 da-guard 拒收、規則讀 `_routing` 而路由產生器拒收這棵樹、找不到 da-guard（#2115；`--json` 時 stdout 為空、原因只在 stderr，⚠️ Breaking，[#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)：先前以 `reason` 區分）。⛔ 不要靠拿掉 `--policy` 轉綠——那等於不帶你的策略檔評估（#1651） |
+| `0` | 沒有 `error` 級違規，或沒有任何規則。⚠️ 沒帶 `--ci` 時，有違規也是 `0` |
+| `1` | 帶 `--ci`，而且有 `error` 級違規 |
+| `2` | 沒有評估：參數錯誤、規則寫錯、規則檔或 conf.d 不能用（見[共用的拒絕](#confd-refusal)），或找不到 da-guard |
+
+⚠️ v2.9.0 映像會跳過寫錯的規則，仍然顯示通過。 <!-- image-caveat: v2.9.0 -->
+
+---
 
 #### opa-evaluate
 
-OPA (Open Policy Agent) 策略評估橋接 — 將 tenant 配置轉為 OPA input JSON，透過 OPA REST API 或本地二進位檔評估，回傳與 evaluate-policy 相容的結果格式。
-
-conf.d 上有 da-guard 驗證會點名的路徑時，本工具在讀寫任何東西之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）。
-
-**用法**
+把租戶設定轉成 OPA 的輸入，交給你的 OPA 政策判斷。適合已經用 OPA 管理政策的團隊；只需要簡單規則時，用 [`evaluate-policy`](#evaluate-policy)。
 
 ```bash
-da-tools opa-evaluate --config-dir <PATH> [options]
+da-tools opa-evaluate --config-dir <conf.d> (--opa-url <URL> | --policy-path <FILE>) [options]
 ```
 
-**參數**
+<!-- DATOOLS_ARGS_START -->
 
-| 參數 | 說明 | 預設值 |
+**選項**
+
+| 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--config-dir` | conf.d/ 目錄路徑（必填） | - |
-| `--opa-url` | OPA REST API 端點 | - |
-| `--opa-binary` | 本地 OPA 二進位檔路徑（da-tools 映像不含 `opa`，容器內請用 `--opa-url`） | `opa` |
-| `--policy-path` | .rego 策略檔路徑 | - |
-| `--policy-package` | rego 的 package；查 `<package>.violations`，`.` 與 `/` 分隔皆可 | `dynamic_alerting.policy` |
-| `--ci` | 有 error 級違規時以結束碼 1 結束 | - |
-| `--dry-run` | 僅顯示 input JSON，不呼叫 OPA | - |
-| `--at <RFC3339>` | 判斷 `expires:` 是否過期的時刻；`input.served` 一律讀整個 UTC 日。值由 da-guard 判，不合格或空值時結束碼 2 | 現在 |
-| `--json` | JSON 格式輸出 | - |
+| `--config-dir <DIR>` | conf.d 根目錄 | 必填 |
+| `--opa-url <URL>` | OPA server 的網址，例如 `http://localhost:8181`。給了就不用本機的 opa | — |
+| `--opa-binary <PATH>` | 本機 opa 執行檔的路徑 | `opa` |
+| `--policy-package <NAME>` | 政策的 package，讀其中的 violations | `dynamic_alerting.policy` |
+| `--policy-path <FILE>` | .rego 檔的路徑，給本機的 opa 用 | — |
+| `--json` | 輸出 JSON | — |
+| `--ci` | 有 error 級違規時，結束碼是 1 | — |
+| `--dry-run` | 只印出 OPA 的輸入，不呼叫 OPA | — |
+| `--at <RFC3339>` | 以這個時間判斷 expires 過期了沒，RFC 3339 格式 | 現在 |
 
-**OPA 沒有真的評估時結束碼 2**（[#2724](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2724)）：連不到 OPA server、回 HTTP 錯誤或轉址（不跟隨轉址；請把 `--opa-url` 指向 OPA 的最終位址）、HTTP 回應本身壞掉、找不到 `opa` 或它執行失敗／逾時（10 秒）、回應不是 JSON、`<package>.violations` 未定義（該 package 下沒有 `violations` 規則，例如 package 打錯或 policy 沒載入），一律以結束碼 2 結束，stderr 一行 `ERROR:` 指名原因，stdout 不輸出（含 `--json`）。`violations` 的每一項必須是物件 `{"msg", "severity", "tenant", "field"}`，`severity` 為字串（不分大小寫比對 `warning`（僅 ASCII）者算 warning 級，其餘字串與未寫 `severity` 都算 error 級）；不是物件的項目（例如 `violations contains msg if {...}` 的字串集合）或 `severity` 不是字串（例如 `null`）同樣結束碼 2。過去這些情形都印 `✓ All policies passed.` 並以 0 結束（含 `--ci`）。OPA 有評估時，所有項目都列入報告；沒有 error 級項目即通過——只有 warning 級項目時 `--ci` 仍以 0 結束（設計如此），空集合亦為通過。
+<!-- DATOOLS_ARGS_END -->
 
-**範例**
+da-tools 映像不含 `opa`，在容器裡請用 `--opa-url`。網址要直接指到 OPA，不會跟隨轉址。
 
-```bash
-# 透過 OPA REST API 評估
-da-tools opa-evaluate --config-dir conf.d/ --opa-url http://localhost:8181
+**政策要回傳什麼**
 
-# Dry-run：僅顯示 OPA input JSON
-da-tools opa-evaluate --config-dir conf.d/ --dry-run
-```
+工具讀 `<package>.violations`。每一筆是一個物件，欄位是 `msg`、`severity`、`tenant`、`field`。`severity` 是 `warning` 時算警告，其他值或沒寫都算 `error`。
 
-**OPA input**（[#2115](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2115)）：`input.tenants` 形狀不變（每個租戶一份「key → 寫法」），內容是寫法＋繼承（經 `da-guard effective`：`defaults:`、平台檔 `tenants:`、profile、子目錄 `_defaults.yaml`；保留鍵與 `_metadata` 的取法同 `evaluate-policy`），子目錄裡的租戶也在；key 照寫法（舊拼法不換）。⚠️ 同一閾值跨層用新舊兩種拼法寫時，`input.tenants` 只留勝出那一層的值與拼法（[#2720](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/2720) 之後的逐閾值 view），所以用現行拼法讀可能撲空；對閾值下判斷請讀 `input.served`。`input.served`：每個租戶整個 UTC 日在 `/metrics` 發出的閾值，key 為現行拼法（別名已正規化；寫成 `<key>_critical` 鍵的 critical 列在 `<key>_critical` 之下，寫成 `"95:critical"` 的值仍在 `<key>` 之下）。⚠️ 每個 key 一律是 segment 清單（[#4025](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4025)，之前是此刻的一個數字）：`[{"from": "00:00", "to": "24:00", "value": 70, "severity": "warning"}]`，值整天不變時只有一段；沒有列的段 `value` 為 `null`，da-guard 有給原因時帶 `reason`（例如 `disabled`）。同一棵樹不論幾點跑，`served` 都一樣；只有 `expires:` 依 `--at`（預設現在）判斷是否過期，尚未到期的限時鍵在 stderr 印一行 `NOTE` 點名期限。一天中有 `/metrics` 收集不了的時段時結束碼 2、點名時段。對閾值的值下判斷的 rego 請讀 `input.served`，逐段判，比較前先排除 `null`（見下方範例；`some … in` 在 OPA 0.x 需要 `import rego.v1`）。`input.unserved`（[#4108](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4108)）：每個租戶有寫或繼承、但一天中任一段都沒有送出的門檻鍵（da-guard 的 `unserved_thresholds`：根 `defaults:` 的維度預設與 build 送不出的鍵也在內），key 為現行拼法、同 `input.served`（舊拼法經 `da-guard key-spellings` 換成現行拼法），不含 `_` 鍵；`served` 某段有值的鍵不在其中，所以一個鍵只會落在三種之一：有送出（`input.served` 有值）、有設定但整天不發（`input.unserved`）、兩邊都沒有。值是 da-guard 對寫法的呈現：純量是它的文字（`"9"`、`"disable"`），帶排程的鍵是 `{default, overrides 或 expires, reason}`，不是 `input.tenants` 的型別值；不是門檻值的寫法（例如 `true`）兩邊都不在。`expires:` 同樣依 `--at` 判。要分辨「已配置但 exporter 不發」與「沒寫」時讀它，不必拿 `tenants` 與 `served` 自己相減。`input.tenants` 裡的 `_metadata` 取自 served-values 的 facts（不讀某一刻）。⚠️ 已知限制：`opa-evaluate` 的 `input.tenants` 裡的 `_routing` 是寫法＋繼承，不是路由產生器解析後的結果——不套 `_routing_defaults`、不代換 `{{tenant}}`，只靠 `_routing_defaults` 的租戶沒有 `_routing`；要讀解析後的路由請用 `evaluate-policy`（[#2724](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2724)）。`input.defaults` 是根 defaults 載體的頂層鍵（去掉 `_` 開頭者）照寫法、不拆包：一般的 `_defaults.yaml` 把閾值寫在 `defaults:` 底下，rego 要讀 `input.defaults.defaults.<key>`。沒有 `tenants:` 的檔不是租戶（stderr `WARN`）；exporter 解析失敗或讀不到的檔、被 da-guard 拒收的樹、找不到 da-guard 時以結束碼 2 結束（`ERROR` 行指名），沒有任何設定檔的目錄也是 2。
+**OPA 收到的輸入**
 
-**rego 範例**（[#4110](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4110)）：下面每一段都在 CI 上以真的 OPA（版本見 `toolchain/opa.env`）對 `tests/fixtures/opa/<名稱>/` 的樹跑 `--dry-run` 的 input 求值，結果的每一筆 `tenant`、`field`、`severity` 須與同目錄 `expected.json` 相同（`msg` 不比對）；中英兩份文件的範例必須逐字相同。各段報的是：任一時段送出的值高於 90 時報 error；低於 50 時報 error（[#4807](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4807)），這段的 `!= null` 防呆是必要的：Rego 把 `null` 排在所有數字之前，沒有列的段不排除就會被當成低於下限；有設定但整天都沒送出的鍵報 warning。
+| 欄位 | 內容 | 用途 |
+|------|------|------|
+| `input.served` | 每個租戶一整天實際送出的閾值，每個 key 是一串時段：`{"from", "to", "value", "severity"}` | 判斷閾值的數字 |
+| `input.unserved` | 有設定、但整天都沒有送出的閾值 | 找出沒有作用的設定 |
+| `input.tenants` | 租戶寫的值加上繼承 | 判斷 `_metadata` 等其他設定 |
+| `input.defaults` | 根目錄 `_defaults.yaml` 的內容，閾值在 `input.defaults.defaults` | 判斷平台預設 |
+
+- 某個時段沒有送出時，`value` 是 `null`。比大小前要先排除它，因為 Rego 把 `null` 排在所有數字之前。
+- `input.tenants` 的 `_routing` 沒有套用平台預設。要檢查最後的路由，請用 `evaluate-policy`。
+- 想看完整的輸入，用 `--dry-run`。
+
+**政策範例**
+
+任何時段的閾值高於 90：
 
 <!-- rego-example: served-over-threshold -->
 ```rego
@@ -1157,6 +1164,8 @@ violations contains v if {
 }
 ```
 
+任何時段的閾值低於 50：
+
 <!-- rego-example: served-under-floor -->
 ```rego
 package vibe.examples.served_under_floor
@@ -1177,6 +1186,8 @@ violations contains v if {
 }
 ```
 
+有設定但從來沒有送出：
+
 <!-- rego-example: configured-never-served -->
 ```rego
 package vibe.examples.configured_never_served
@@ -1194,6 +1205,25 @@ violations contains v if {
 	}
 }
 ```
+
+**範例**
+
+```bash
+da-tools opa-evaluate --config-dir conf.d/ --opa-url http://localhost:8181 --ci
+
+# 先看 OPA 會收到什麼
+da-tools opa-evaluate --config-dir conf.d/ --dry-run
+```
+
+**結束碼**
+
+| 代碼 | 說明 |
+|------|------|
+| `0` | 沒有 `error` 級違規。⚠️ 沒帶 `--ci` 時，有違規也是 `0` |
+| `1` | 帶 `--ci`，而且有 `error` 級違規 |
+| `2` | 沒有評估：參數錯誤、conf.d 不能用（見[共用的拒絕](#confd-refusal)）、連不到 OPA 或它執行失敗、找不到 `<package>.violations`，或回傳的格式不對 |
+
+⚠️ v2.9.0 映像在連不到 OPA 或找不到 `violations` 時仍然顯示通過，帶 `--ci` 也一樣；它也沒有 `--at`。 <!-- image-caveat: v2.9.0 -->
 
 ---
 

@@ -117,18 +117,15 @@ _R_LINT_RT = ("lint tool with detect_cli_lang wired for runtime messages "
 
 ENGLISH_ONLY: dict[str, str] = {
     # ── scripts/tools/ops ──────────────────────────────────────────────
-    "analyze_rule_pack_gaps.py": _R_OPS,
     "assemble_config_dir.py": _R_OPS,
     "backtest_threshold.py": _R_OPS,
     "blind_spot_discovery.py": _R_OPS,
     "byo_check.py": _R_OPS,
-    "config_diff.py": _R_OPS,
     "cutover_tenant.py": _R_OPS,
     "da_assembler.py": _R_OPS,
     "federation_check.py": _R_OPS,
     "federation_keygen.py": _R_OPS,
     "grafana_import.py": _R_OPS,
-    "lint_custom_rules.py": _R_OPS,
     "onboard_platform.py": _R_OPS,
     "rule_pack_diff.py": _R_OPS,
     "shadow_verify.py": _R_OPS,

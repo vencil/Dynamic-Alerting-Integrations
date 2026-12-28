@@ -70,7 +70,6 @@ _HEADER_DEFAULT_COL: dict[tuple[str, ...], int] = {
     ("Flag", "預設", "說明"): 1,
     ("Option", "Description", "Default"): 2,
     ("Parameter", "Description", "Default"): 2,
-    ("Argument", "Description", "Default"): 2,
     ("Flag", "Default", "Description"): 1,
 }
 # Header shapes that legitimately carry NO default column.
