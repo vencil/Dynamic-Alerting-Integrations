@@ -310,7 +310,7 @@ Also shipped, not counted: `NginxRequestRateSpike`
 | Performance | Job runs too long | **Deferred**: the normal duration depends on the job; no portable threshold |
 | Availability | Fewer healthy pods than the PodDisruptionBudget asks for | **Deferred**: happens together with fewer ready replicas; a second alert would only repeat it |
 
-Also shipped, not counted: `KubernetesTenantScopeMissing`, `VersionAwareThresholdInert`, `ContainerMetricsMissing`, `PodStateMetricsMissing`, `CustomRecipeDiskInert`, `ContainerMemoryLimitMissing`
+Also shipped, not counted: `KubernetesTenantScopeMissing`, `KubernetesTenantScopeStale`, `NamespaceTenantConflict`, `NamespaceTenantScrapeMismatch`, `VersionAwareThresholdInert`, `ContainerMetricsMissing`, `PodStateMetricsMissing`, `CustomRecipeDiskInert`, `ContainerMemoryLimitMissing`
 
 ### Blackbox
 

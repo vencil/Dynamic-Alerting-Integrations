@@ -715,6 +715,13 @@ class TestEdgeCentralInputs:
             "edge_central_inputs/tenant_metadata_info": "pass",
             "edge_central_inputs/da_partition_owner": "fail"}
 
+    @pytest.mark.parametrize("metric, status", [
+        ("tenant_metadata_info", "fail"), ("da_tenant_namespace", "warn")])
+    def test_a_series_the_exporter_always_serves_is_missed_on_central(self, metric, status):
+        """An older threshold-exporter serves no da_tenant_namespace: a warning."""
+        [c] = self._run([f"max by(tenant) ({metric})"], {("central", metric): [], ("edge", metric): []})
+        assert c["status"] == status and f"central has no {metric}" in c["detail"]
+
     def test_a_series_nobody_declares_passes(self):
         [c] = self._run([self.PARTITION], {
             ("central", "da_partition_owner"): [], ("edge", "da_partition_owner"): []})

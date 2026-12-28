@@ -80,8 +80,11 @@ _ALERT_COUNT = re.compile(
 #: KubernetesTenantScopeMissing is one of them by construction: with the whole
 #: pack loaded, central records the tenant set itself and the guard stays
 #: silent; it fires only on the split's central half
-#: (test_kubernetes_tenant_scope.py).
-UNREACHED_CEILING = 39
+#: (test_kubernetes_tenant_scope.py). KubernetesTenantScopeStale compares the
+#: same edge sets with central's mapping; its firing test writes two edges by
+#: hand (case I of rule-pack-kubernetes-tenant-scope_test.yaml), and a case
+#: that already carries `da_cluster` is not replayed.
+UNREACHED_CEILING = 40
 
 #: Alerts whose annotations name the cluster the alert is for. Read off the
 #: rule packs (`_cluster_naming`) and held equal to this, so one cannot be

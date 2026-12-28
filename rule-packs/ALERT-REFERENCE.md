@@ -315,6 +315,9 @@ lang: zh
 | 告警名稱 | 嚴重度 | `for` | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|---|
 | KubernetesTenantScopeMissing | warning | 10m | 照常觸發 | 叢集 {{ $labels.da_cluster }} 沒有租戶集合  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | up |
+| KubernetesTenantScopeStale | warning | 15m | 照常觸發 | 叢集 {{ $labels.da_cluster }} 的 namespace 對照與 conf.d 不同  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:namespace_declared:info |
+| NamespaceTenantConflict | warning | 15m | 照常觸發 | Namespace {{ $labels.tenant_namespace }} 同時屬於 {{ $value }} 個租戶  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | da_tenant_namespace |
+| NamespaceTenantScrapeMismatch | warning | 15m | 照常觸發 | {{ $labels.namespace }} 被抓成租戶 {{ $labels.scraped_tenant }}，conf.d 寫的是別的租戶  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | up |
 | PodContainerHighCPU | warning | 2m | 靜音 | [tier] {{ $labels.tenant }}: 容器 CPU 壓力過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:pod_container_high_cpu_warning:core |
 | PodContainerHighCPUCritical | critical | 2m | 靜音 | [tier] {{ $labels.tenant }}: 容器 CPU 達臨界  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:pod_container_high_cpu_critical:core |
 | PodContainerHighMemory | warning | 2m | 靜音 | [tier] {{ $labels.tenant }}: 容器記憶體壓力過高  | 檢查資源消耗、優化配置；考慮增加記憶體或啟用壓縮 | rule_pack_kubernetes:pod_container_high_memory_warning:core |

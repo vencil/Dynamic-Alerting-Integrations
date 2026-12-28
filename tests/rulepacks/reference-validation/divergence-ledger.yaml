@@ -133,6 +133,12 @@ absent_from_candidate:
         邊緣評估的部署契約守衛（#4990）：某叢集的租戶 exporter 有送到中央、卻沒送租戶集合
         時發出，讀的是 federation 拓樸而不是故障波形；harness 不建模多叢集。出貨規則由
         test_kubernetes_tenant_scope.py 對拆分後的中央規則測。
+    - alert: KubernetesTenantScopeStale
+      reason: 同 KubernetesTenantScopeMissing：比的是邊緣與中央的 namespace 對照，不是故障波形。
+    - alert: NamespaceTenantConflict
+      reason: 比的是兩個 threshold-exporter 送出的 namespace 對照（#5327），不是故障波形。
+    - alert: NamespaceTenantScrapeMismatch
+      reason: 比的是抓取設定寫的租戶與 conf.d 的宣告（#5327），不是故障波形。
     - alert: PodNotReady
       reason: >-
         波形庫沒有它讀的 KSM 指標（#5089），harness 不建模；出貨規則由 rule-pack-kubernetes-pods-stuck_test.yaml 對真規則測。

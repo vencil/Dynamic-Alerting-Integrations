@@ -157,8 +157,9 @@ da_tenant_namespace{tenant="shop", tenant_namespace="shop-read"} 1
 - **宣告不分叢集。** 同一個 namespace 名稱在兩個叢集屬於不同租戶時，無法宣告。
 - **沒宣告時，能建立租戶的人就能取得同名 namespace 的告警。** 要避免這件事，把那個 namespace 宣告給它真正的租戶。
 - **同一租戶的兩個 namespace 有同名的 Pod、PVC 或工作負載時，告警取較差的那個，不會分開。** 這類告警只帶租戶與物件名稱，不帶 `namespace`。
-- **忘了宣告時沒有告警提醒。** [ADR-105](105-custom-alert-engine.md) 的看門告警 `CustomRecipeDiskInert` 只看已對到租戶的 namespace 裡有沒有 Pod 在跑，所以不會指出漏掉的宣告；導入時要自己確認。
-- **分層評估多一份部署契約。** 邊緣要從中央拉 `da_tenant_namespace` 與 `tenant_metadata_info`。只拉後者時，邊緣以同名判定，不讀宣告，也沒有告警指出；兩個都漏設時中央的 `KubernetesTenantScopeMissing` 會響，但在它 `for: 10m` 之前，那個叢集的 Kubernetes 告警是靜默的。threshold-exporter 停止回報超過 5 分鐘時集合也會清空，這段期間由 `ThresholdExporterAbsent` 告警。
+- **根目錄的 `_defaults.yaml` 整份解析失敗時，宣告跟著失效，全部退回同名判定**，直到檔案修好；設定解析失敗本身會告警。
+- **忘了宣告時沒有告警提醒。** 宣告與抓取設定寫的租戶互相矛盾時，`NamespaceTenantScrapeMismatch` 會響；沒有宣告的 namespace 則無從比對。 [ADR-105](105-custom-alert-engine.md) 的看門告警 `CustomRecipeDiskInert` 只看已對到租戶的 namespace 裡有沒有 Pod 在跑，所以不會指出漏掉的宣告；導入時要自己確認。
+- **分層評估多一份部署契約。** 邊緣要從中央拉 `da_tenant_namespace` 與 `tenant_metadata_info`。只拉後者時，邊緣以同名判定，不讀宣告，中央的 `KubernetesTenantScopeStale` 會指出是哪個叢集；兩個都漏設時中央的 `KubernetesTenantScopeMissing` 會響，但在它 `for: 10m` 之前，那個叢集的 Kubernetes 告警是靜默的。threshold-exporter 停止回報超過 5 分鐘時集合也會清空，這段期間由 `ThresholdExporterAbsent` 告警。
 - **查詢成本。** 租戶範圍以 join 決定，Prometheus 要先選出全部 namespace 的序列再比對，無法在選擇器裡就濾掉；大叢集上規則評估讀的序列較多，抓取端的 `db-` 篩選仍在時差異有限。
 
 ## 考慮過的替代方案

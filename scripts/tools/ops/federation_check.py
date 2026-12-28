@@ -344,9 +344,11 @@ def _named(tenants):
 
 #: The series threshold-exporter always serves, and what central having none is.
 #: tenant_metadata_info has a row per tenant whatever the tenant declares; no
-#: user_threshold means no tenant has a threshold yet, which a new platform is.
+#: user_threshold means no tenant has a threshold yet, which a new platform is;
+#: no da_tenant_namespace, a threshold-exporter that does not serve it yet.
 #: The others are served only where a tenant declares them: none is an answer.
-_NONE_ON_CENTRAL = {"tenant_metadata_info": "fail", "user_threshold": "warn"}
+_NONE_ON_CENTRAL = {"tenant_metadata_info": "fail", "da_tenant_namespace": "warn",
+                    "user_threshold": "warn"}
 
 
 def _record_names(paths):
@@ -496,7 +498,8 @@ def check_edge_central_inputs(prom_url, edge_url, expected_records=None):
                 "check": check,
                 "status": _NONE_ON_CENTRAL[metric],
                 "detail": f"central has no {metric} at all, so neither has this edge. "
-                          "Look for a metric_relabel_configs on central that drops it",
+                          "Look for a metric_relabel_configs on central that drops it, or a "
+                          "threshold-exporter older than this tool",
             })
         elif extra:
             checks.append({

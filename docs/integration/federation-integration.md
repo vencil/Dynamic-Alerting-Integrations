@@ -281,6 +281,7 @@ count(count by(tenant, __name__) ({__name__=~".+:.+", tenant!=""}))
 | `edge_rules_loaded` 失敗 | 規則檔沒載入。先看副檔名是否符合 `rule_files` |
 | 每個租戶都響 `PodStateMetricsMissing` | 中央掛了整包 Kubernetes 規則，見步驟 4 |
 | 響 `KubernetesTenantScopeMissing` | 那個叢集沒從中央拉租戶清單，或沒載入 `edge-rules/` 的規則，見步驟 4 |
+| 響 `KubernetesTenantScopeStale` | 那個叢集的 namespace 對照與 conf.d 不同，多半是沒從中央拉 `da_tenant_namespace`，見步驟 4 |
 | 同一條告警響兩次 | 中央和邊緣算了同一個規則包 |
 | 檢查都通過但沒收到告警 | 租戶在靜音或維護中，或路由沒設好：`da-tools diagnose <租戶>` |
 | 中央 Prometheus 記憶體一直增加 | 序列數隨叢集增加。看 `prometheus_tsdb_head_series`，並確認只送了帶 `tenant` 的序列 |
