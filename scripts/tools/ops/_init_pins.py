@@ -3,7 +3,7 @@
 Every ref here lands in a file the CUSTOMER runs. Renovate reads the
 `# renovate:` anchors in this file (renovate.json), the image-ref gate
 (scripts/ops/check_image_refs_resolve.py) loads it to resolve every delivered
-ref, and `bump_docs.py --exporter` rewrites THRESHOLD_EXPORTER_CHART_VERSION.
+ref, and `stamp_release.py` stamps THRESHOLD_EXPORTER_CHART_VERSION.
 So this module imports nothing but `_lib_compat`: it is executed standalone.
 """
 from __future__ import annotations
@@ -210,8 +210,8 @@ STICKY_COMMENT_ACTION = 'marocchino/sticky-pull-request-comment@c3e6139e1aa911ef
 # judging the same tree with different generator versions disagree, and a
 # floating tag makes that disagreement change under them with no edit on either
 # side. So the default is `ghcr.io/vencil/da-tools:v<VERSION>`, the release this
-# very init ships in (the image carries VERSION beside this file; release.yaml
-# holds VERSION equal to the `tools/v*` tag, which publishes `:v<VERSION>`).
+# very init ships in (the image carries VERSION beside this file, stamped with the
+# release it was built for, ADR-504).
 #
 # ⚠️ The cost, stated: our lever no longer reaches EXISTING customers. A fixed
 # da-tools image reaches a generated project only when the customer moves the
@@ -229,8 +229,7 @@ STICKY_COMMENT_ACTION = 'marocchino/sticky-pull-request-comment@c3e6139e1aa911ef
 #
 # ⛔ NO FALLBACK TO `:latest`. Where VERSION cannot be read (a vendored
 # `scripts/` tree with no `components/`), or holds something that is not a
-# version (`_lib_compat.SEMVER_PATTERN`, the grammar bump_docs writes,
-# pre-release suffix included), DA_TOOLS_IMAGE is None and a run
+# version (`_lib_compat.SEMVER_PATTERN`, pre-release suffix included), DA_TOOLS_IMAGE is None and a run
 # without `--da-tools-image` is refused at argument time — the convention of
 # `_lib_versions.require_platform_version`: a version written into a file is
 # read, never guessed.
@@ -252,20 +251,14 @@ DA_TOOLS_IMAGE: Optional[str] = (
 # moment the job runs — the chart-shaped twin of the `:latest` image #2900
 # retired: the customer's deploy changes under them with no edit on their side.
 #
-# ⛔ The version is the threshold-exporter chart's OWN version line
-# (`exporter/v*`), NOT the da-tools VERSION read above (`tools/v*`). The six
-# release lines are independent; the chart's SSOT is `version:` in
-# helm/threshold-exporter/Chart.yaml, which release.yaml's `Verify Chart.yaml
-# version matches tag` gate holds equal to the `exporter/v*` tag that publishes
-# the chart (github-release-playbook.md §Step 3 ⛔ box).
+# The chart and da-tools are always released together under one version
+# (ADR-504), so this is the version of the image that runs init.
 #
 # ⛔ A LITERAL here, unlike DA_TOOLS_IMAGE, because this module cannot read the
 # SSOT where it actually runs: the da-tools image ships `scripts/tools` and
-# VERSION, not `helm/`. So the value is rewritten at release by
-# `bump_docs.py --exporter` together with Chart.yaml (its rule on this exact
-# line), and `bump_docs.py --check` plus the init-project suite fail on a
-# literal that disagrees with Chart.yaml. Net effect is the same contract as
-# DA_TOOLS_IMAGE: a project is pinned to the chart that was current in the
+# VERSION, not `helm/`. So the placeholder here is stamped
+# at release with everything else (ADR-504). Net effect is the same contract
+# as DA_TOOLS_IMAGE: a project is pinned to the chart that was current in the
 # release that generated it.
 #
 # ⚠️ No `--chart-version` flag, deliberately: upgrading the chart is editing the

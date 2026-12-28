@@ -529,12 +529,9 @@ def find_project_root(start) -> "Path | None":
 
 
 # The shape of a release version: `X.Y.Z` with an optional pre-release suffix
-# (`2.10.0-rc.1`). ⛔ THE one copy. `bump_docs.py` imports it as `_SEMVER` for
-# every rule it rewrites at release, and `read_shipped_da_tools_version` below
-# validates VERSION with it, so the version a release writes and the version a
-# shipped tool accepts cannot be two different grammars (#2900). It lives here
-# rather than in bump_docs because this module ships in the da-tools image and
-# bump_docs does not.
+# (`2.10.0-rc.1`). ⛔ THE one copy (#2900): `read_shipped_da_tools_version` below
+# validates VERSION with it. It lives here because this module ships in the
+# da-tools image.
 SEMVER_PATTERN = r"[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?"
 
 # The version the tree carries everywhere a release has to fill one in
@@ -550,8 +547,8 @@ def read_shipped_da_tools_version(start, problems=None) -> "str | None":
     *start* is a shipped module's directory. The image's flat layout puts
     ``VERSION`` beside every tool (``/opt/da-tools``); a repo tree keeps it at
     ``components/da-tools/app/VERSION`` under ``find_project_root(start)``.
-    Only a value matching ``SEMVER_PATTERN`` counts — the shape `bump_docs.py
-    --tools` writes and `release.yaml` holds equal to the ``tools/v*`` tag — so
+    Only a value matching ``SEMVER_PATTERN`` counts — the shape `stamp_release.py`
+    writes — so
     a blank, garbled or decoy file reads as None, never as a version.
 
     *problems*, when a list, receives one ``(path, text)`` per VERSION file

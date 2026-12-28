@@ -11,15 +11,9 @@ This gate holds them equal, over the two files together:
 
   * every final platform tag (``vX.Y.Z``, no pre-release suffix) has exactly
     one ``## [vX.Y.Z]`` heading;
-  * every heading has that tag — except a release being wrapped up (the
-    CHANGELOG is distilled before the tag is pushed), and a heading excused in
+  * every heading has that tag — except a heading excused in
     lint-exemptions.toml (lint "changelog-tag-parity", ``match`` = the heading
-    line's ``## [vX.Y.Z]``, with the reason it stays; #4941). The wrap-up excuse is
-    narrow: only the first release heading of CHANGELOG.md, and only when its
-    version is the next major, minor or patch of the newest tag. It is
-    computed from the tags alone (not from CLAUDE.md's platform version) so
-    the gate reads no second restatement; a far-future or archived heading
-    gets no excuse;
+    line's ``## [vX.Y.Z]``, with the reason it stays; #4941);
   * a heading's date is the date, in UTC, of the commit its tag points to
     (owner decision on #4396: not the tag object's date, not the GitHub
     Release's);
@@ -41,12 +35,8 @@ cannot turn every unrelated pull request red:
   * a tag without its heading and a heading date that is not its tag's date
     fail when a CHANGELOG file differs from the diff base
     (``_lint_helpers.resolve_diff_base``), and are a warning otherwise. A
-    hotfix tag pushed from a release branch (v2.9.1 was) leaves main short of
-    its heading, and a tag pushed a day after the wrap-up PR guessed its date
-    leaves that heading a day off, until a change to the CHANGELOG fixes it.
-
-``--pre-tag`` (``make pre-tag``) adds an advisory: the newest heading, still
-untagged, should carry the UTC date of HEAD — the commit about to be tagged.
+    tag pushed from a release branch (v2.9.1 was) leaves main short of its
+    heading until a change to the CHANGELOG fixes it.
 
 Date versions (``v2027.1.0``, ADR-504) have no heading: their changes are in the
 GitHub Release, put together from changelog.d/ (release_notes.py). Pre-release
@@ -58,7 +48,7 @@ a tag's commit cannot be read, or a shallow clone where a heading's tag is
 missing (only some tags fetched) cannot be judged and exits 2 naming that; it
 never passes as "nothing to compare", nor fails as a false "no tag".
 
-Usage:   python3 scripts/tools/lint/check_changelog_tag_parity.py [--ci] [--diff-base REF] [--pre-tag]
+Usage:   python3 scripts/tools/lint/check_changelog_tag_parity.py [--ci] [--diff-base REF]
 Exit:    0 equal (or only warned) | 1 a finding (with --ci) | 2 cannot judge
          (no tag, an unreadable tag commit or CHANGELOG file, a shallow clone
          missing tags, no diff base)
@@ -158,28 +148,16 @@ def final_tags(names: list[str]) -> set[Version]:
     return out
 
 
-def next_versions(v: Version) -> set[Version]:
-    """The next major, minor and patch of *v*."""
-    return {(v[0] + 1, 0, 0), (v[0], v[1] + 1, 0), (v[0], v[1], v[2] + 1)}
-
-
 def compare(heads: list[Heading], tags: dict[Version, str],
             excused: Callable[[Heading], bool] | None = None) -> Findings:
     """Every difference between the headings and the tags (tag -> UTC date).
 
-    *heads* in file order, CHANGELOG.md first: the wrap-up excuse goes only to
-    the first heading of CHANGELOG.md, when it is the next version of the
-    newest tag. *excused* is asked only about a heading without its tag (so a
+    *excused* is asked only about a heading without its tag (so a
     lint-exemptions.toml entry is used only while its version stays untagged);
     ``bad_exception`` is left for the caller's stale entries."""
     versions = Counter(h.version for h in heads)
-    first = heads[0] if heads else None
-    wrap_up = None
-    if (first is not None and first.source == CHANGELOGS[0] and tags
-            and first.version in next_versions(max(tags))):
-        wrap_up = first.version
     missing_tag = sorted({h.version for h in heads
-                          if h.version not in tags and h.version != wrap_up
+                          if h.version not in tags
                           and not (excused is not None and excused(h))})
     wrong_date = [(h, tags[h.version]) for h in heads
                   if h.version in tags and h.date != tags[h.version]]
@@ -234,10 +212,6 @@ def _is_shallow() -> bool:
     return _git("rev-parse", "--is-shallow-repository").strip() == "true"
 
 
-def _head_date() -> str:
-    return _utc_day(_git("log", "-1", "--format=%ct", "HEAD").strip())
-
-
 def changelog_changed(explicit_base: str | None) -> bool:
     """Whether a CHANGELOG file differs from the diff base (working tree included).
 
@@ -261,9 +235,6 @@ def main() -> int:
                     help="ref the CHANGELOG files are compared against to decide whether a "
                          "tag without its heading or a wrong heading date fails "
                          "(default: the repo's diff base)")
-    ap.add_argument("--pre-tag", action="store_true",
-                    help="also advise when the newest, untagged heading's date is not "
-                         "HEAD's commit date in UTC (the date its tag will carry)")
     args = ap.parse_args()
 
     try:
@@ -307,8 +278,6 @@ def main() -> int:
                   "hold only some tags; fetch them all (git fetch --tags --unshallow) — "
                   "the parity cannot be judged", file=sys.stderr)
             return EXIT_CALLER_ERROR
-    if args.pre_tag:
-        _advise_pre_tag(heads, tags)
     if not found.always() and not found.on_change() and not malformed:
         print(f"OK {len(heads)} CHANGELOG release heading(s) match the v* tags and "
               "their commit dates (UTC).")
@@ -354,26 +323,6 @@ def main() -> int:
     if not failing:
         return EXIT_OK
     return EXIT_VIOLATION if args.ci else EXIT_OK
-
-
-def _advise_pre_tag(heads: list[Heading], tags: dict[Version, str]) -> None:
-    """Advisory only: the date the newest heading will be checked against
-    once its tag is pushed onto HEAD."""
-    newest = max(heads, key=lambda h: h.version)
-    if newest.version in tags:
-        return
-    try:
-        day = _head_date()
-    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
-        print(f"⚠️  pre-tag: cannot read HEAD's commit date ({exc}); check the date of "
-              f"`## [{_fmt(newest.version)}]` by hand")
-        return
-    if newest.date != day:
-        print(f"⚠️  pre-tag: `## [{_fmt(newest.version)}]` is dated "
-              f"{newest.date or '(no date)'}, but HEAD — the commit a tag pushed now "
-              f"points to — is of {day} (UTC). After the tag, changelog-tag-parity "
-              f"checks the heading against that date; fix it now, or in a PR after "
-              "the tag.")
 
 
 if __name__ == "__main__":

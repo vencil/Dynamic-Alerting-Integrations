@@ -170,7 +170,7 @@ def count_rule_packs(rule_packs_dir: Path = None) -> Dict[str, object]:
     Returns dict with keys: pack_count, recording, alert, total,
     and per_pack detail list.
 
-    ⛔ The ONE pack counter (#1451): `bump_docs` writes the README badge and
+    ⛔ The ONE pack counter (#1451): `sync_counts` writes the README badge and
     `generate_rule_pack_readme` writes rule-packs/README.md from this same
     function. The directory defaults to the module constant, read at call
     time so tests that monkeypatch it still take effect.
@@ -370,8 +370,7 @@ def check_release_tag_currency(tools_expected: str,
                                exporter_expected: str = None) -> List[Issue]:
     """Flag stale RELEASE-TAG version references in docs (TB-F1 class).
 
-    Covers the forms bump_docs' bold-only rewrite rule misses and no check
-    previously caught: ``tools/vX`` (TAG= vars / release download URLs),
+    Covers ``tools/vX`` (TAG= vars / release download URLs),
     ``da-* vX`` (--version expected output), and ``--set image.tag=vX``.
     Image *tags* themselves stay with check_da_tools_version /
     check_exporter_version. Lines citing a past version on purpose
@@ -948,10 +947,6 @@ def check_e2e_and_jsx_versions(expected_platform: str) -> List[Issue]:
     # `--ci` non-zero, so even after the path was corrected nothing would
     # have stopped the drift from shipping.
     #
-    # ⛔ The root is shared with the writer (`bump_docs.py`) through
-    # PORTAL_JSX_FRONTMATTER_ROOT. A checker that sees more files than the
-    # writer fails the next platform bump with an error `--fix` cannot clear
-    # (#1614).
     jsx_dir = REPO_ROOT / PORTAL_JSX_FRONTMATTER_ROOT
     if not jsx_dir.is_dir():
         issues.append(Issue(
@@ -1035,7 +1030,7 @@ def main() -> "Report | None":
                         help="Output results as JSON")
     parser.add_argument("--fix", action="store_true",
                         help="Auto-fix bilingual badge and rule-pack count "
-                             "issues (delegates version fixes to bump_docs.py)")
+                             "issues")
 
     args = parser.parse_args()
 

@@ -368,11 +368,8 @@ def lint_changelog(changelog_path: str = "CHANGELOG.md") -> List[str]:
     has_subsection = False
     has_content = False
 
-    # ⛔ The `v` is REQUIRED on a released heading, because
-    # `bump_docs._RELEASED_CHANGELOG_HEADING` requires it to decide which part
-    # of the file is frozen history. `## [2.10.0]` linted clean here while
-    # bump_docs treated it as live in-flight content and would rewrite the
-    # version strings inside it. One predicate, two tools, same answer.
+    # ⛔ The `v` is REQUIRED on a released heading: check_changelog_tag_parity
+    # compares headings with the `v*` tags.
     # ⛔ The `v` stays outside the capture: issue text says `[2.9.0]`, and a
     # test pins that. Widening a pattern is also a chance to change what it
     # captures — those are two different edits.
@@ -382,8 +379,7 @@ def lint_changelog(changelog_path: str = "CHANGELOG.md") -> List[str]:
     # ⛔ Anything shaped like a section heading but NOT recognised above. Every
     # check here is gated on having entered a section, so an unrecognised
     # heading does not fail — it makes its whole section invisible, silently.
-    # `## [Unrelesed]` (typo) and `## [2.10.0]` (missing `v`, which
-    # `bump_docs._RELEASED_CHANGELOG_HEADING` requires) both linted clean.
+    # `## [Unrelesed]` (typo) and `## [2.10.0]` (missing `v`) both linted clean.
     # ⛔ `^##\s` not `^## \[`: `##  [Unreleased]` (two spaces) matched
     # neither pattern, so the section vanished from BOTH this lint and the
     # entry cap with no output at all (blind review, PR-C).
@@ -397,9 +393,8 @@ def lint_changelog(changelog_path: str = "CHANGELOG.md") -> List[str]:
     fence_re = re.compile(r"^\s*(```|~~~)")
 
     def close_section():
-        # An EMPTY `## [Unreleased]` is the shape release wrap-up leaves
-        # behind after cutting the section into `## [vX.Y.Z]`. Demanding a
-        # `###` there would make the gate red on the release commit itself.
+        # An EMPTY `## [Unreleased]` is the shape the file is in for good:
+        # changes go to `changelog.d/` fragments (#2102).
         # ⛔ The exemption is Unreleased-only: a RELEASED section with nothing
         # under it is a defect in its own right, and an existing test pins it.
         if current_version is None or has_subsection:
@@ -512,7 +507,7 @@ def lint_entry_caps(
         base = _section_size(base_text, section)
         if base is None:
             # ⛔ The base has the file but not the section (a heading typo
-            # being fixed; wrap-up here always leaves an empty [Unreleased],
+            # being fixed; the file always keeps an empty [Unreleased],
             # so that case is hypothetical): judged against zero, a
             # one-character diff was reported as ~4.5k chars of growth with
             # 3 new entries. The caller prints the notice.

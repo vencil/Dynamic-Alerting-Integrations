@@ -692,7 +692,6 @@ da-tools validate-config --config-dir <DIR> [options]
 | `--policy <PATH>` | Deployment policy file, the same one for every command. Without it the allowlist of receiver domains is not applied | — |
 | `--lint-policy <FILE>` | Policy file for custom rules, used with `--rule-packs` | the built-in policy |
 | `--rule-packs <DIR>` | Also check the Rule Packs in this directory | — |
-| `--version-check` | Also check that the version numbers in the docs agree (repo only) | — |
 | `--json` | Print JSON | — |
 | `--policy-dsl <FILE>` | Also apply the rules of this file, written under a top-level policies | only `_policies` in `_defaults.yaml` |
 | `--strict` | Check routing with `--strict`, where some warnings become failures; see generate-routes | — |
@@ -715,7 +714,6 @@ Each check in the report is `PASS`, `WARN` or `FAIL`. One that is not `PASS` com
 | `routes` | `generate-routes --validate` does not pass, see [`generate-routes`](#generate-routes); or a setting has no effect, see "Settings that have no effect" below |
 | `custom_rules` | A custom rule breaks the platform policy, see [`lint`](#lint). Checked only with `--rule-packs` |
 | `profiles` | A profile holds routing settings. A `_profile` that names a missing profile, or one written in `_defaults.yaml`, is a `WARN` |
-| `versions` | Version numbers in the docs disagree. Checked only with `--version-check`, and only in the repo; in the image it is a `WARN`, meaning skipped |
 | `policy_dsl` | A rule in `_policies` or `--policy-dsl` is broken. For how to write rules, see [`evaluate-policy`](#evaluate-policy) |
 | `tenant_uniqueness` | One tenant is written in two files. The exporter refuses to load the whole conf.d, and **every tenant** loses its alerts |
 | `tenant_file_name` | A tenant file is not named `<tenant ID>.yaml`, or one file holds several tenants |

@@ -83,7 +83,6 @@
 
 - `make squash-merge PR=<N> [MERGE=1]` — 合併 PR 的唯一路徑：從 PR 組出 squash 訊息、用同一支 commit 規則引擎驗過、釘 head sha 合併；落後 main 且兩邊改到同一個檔時拒絕，要先更新分支讓 CI 重跑（#4930）；繞過它合併的會被 main 上的 `Landed commit message` 抓到。
 - `make pr-preflight` — ⛔ PR merge 前必跑，寫 `.git/.preflight-ok.<SHA>` marker（marker 綁 sha，commit 後要重跑）。剛證 hooks 綠可用 `make pr-preflight-quick`。
-- `make pre-tag` — 選用：發版前在本機提早看文件、公告與自建映像的問題（需 docker / trivy / gh）。發版的關卡在 `release.yaml`，不在這裡。
 - `make lint-docs` — 一站式文件 lint。
 - `make session-cleanup` — session 結束清理。
 - `make agent-adapters` — 改完 `.agents/` 的 SSOT 後重生各家轉接檔（見下方〈這棵樹怎麼維護〉）。

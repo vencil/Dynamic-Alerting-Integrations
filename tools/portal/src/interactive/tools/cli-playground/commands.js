@@ -159,7 +159,6 @@ const COMMANDS = {
       { name: "--policy", help: t("部署端的 policy 檔，各命令共用同一份。", "Deployment policy file, the same one for every command.") },
       { name: "--lint-policy", help: t("自訂規則的政策檔，與 --rule-packs 一起用（預設：內建政策）", "Policy file for custom rules, used with --rule-packs (default: the built-in policy)") },
       { name: "--rule-packs", help: t("同時檢查這個目錄裡的 Rule Pack", "Also check the Rule Packs in this directory") },
-      { name: "--version-check", help: t("同時檢查文件裡的版號是否一致，只能在 repo 裡用", "Also check that the version numbers in the docs agree (repo only)"), type: "checkbox" },
       { name: "--json", help: t("輸出 JSON", "Print JSON"), type: "checkbox" },
       { name: "--policy-dsl", help: t("另外再套用這個檔的規則，寫在頂層的 policies 之下（預設：只用 _defaults.yaml 的 _policies）", "Also apply the rules of this file, written under a top-level policies (default: only _policies in _defaults.yaml)") },
       { name: "--strict", help: t("路由檢查加上 --strict，部分警告會變成不通過，見 generate-routes", "Check routing with --strict, where some warnings become failures; see generate-routes"), type: "checkbox" },

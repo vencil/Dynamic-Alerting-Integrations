@@ -327,8 +327,8 @@ def _write_chart(root: Path, values: str = _VALUES_YAML, template: str = _DEPLOY
 def test_helm_two_line_pin_is_recombined(tmp_path, monkeypatch):
     """`repository:` and `tag:` on separate lines must yield one pin.
 
-    This is the case no line-oriented regex can see — and the reason
-    bump_docs.py has never noticed the federation-reconciler pin.
+    This is the case no line-oriented regex can see ,
+    and how the federation-reconciler chart writes its pin.
     """
     _write_chart(tmp_path)
     monkeypatch.setattr(gate, "REPO_ROOT", tmp_path)

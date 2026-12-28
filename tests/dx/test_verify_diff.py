@@ -11,7 +11,7 @@ Coverage:
   - --check：未映射 fail 與例外表、殭屍例外條目、語法壞的 test 檔
   - test 檔解碼：BOM / PEP 263 cookie 依直譯器方式處理（#2641）
   - CLI：無輸入 → exit 2；--json 單一 JSON 文件；--check exit code
-  - 真實 repo 煙霧測試：bump_docs.py → test_bump_docs.py 映射存在
+  - 真實 repo 煙霧測試：sync_counts.py → test_sync_counts.py 映射存在
 """
 from __future__ import annotations
 
@@ -694,9 +694,9 @@ def real_rules():
 
 
 class TestRealRepoSmoke:
-    def test_bump_docs_maps_to_its_test(self, real_map):
-        assert "tests/dx/test_bump_docs.py" in \
-            real_map["import_map"]["scripts/tools/dx/bump_docs.py"]
+    def test_sync_counts_maps_to_its_test(self, real_map):
+        assert "tests/dx/test_sync_counts.py" in \
+            real_map["import_map"]["scripts/tools/dx/sync_counts.py"]
 
     def test_repo_check_is_green(self, real_rules):
         """全 test 檔可達（--check 的 repo 守門）。"""

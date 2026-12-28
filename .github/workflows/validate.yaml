@@ -327,7 +327,7 @@ jobs:
         with:
           python-version-file: .python-version
       - run: pip install pyyaml -c requirements/ci-constraints.txt
-      # bump_docs counts the rule packs with validate_docs_versions' counter.
+      # sync_counts counts the rule packs with validate_docs_versions' counter.
       - name: Set up Go (da-read / da-crdecode)
         uses: ./.github/actions/go-build-cache
       # #3206 (ADR-203 §12): rule files and ConfigMaps are read as Prometheus and
@@ -338,6 +338,5 @@ jobs:
           make da-read-build da-crdecode-build
           echo "DA_READ_BINARY=$PWD/.build/da-read" >> "$GITHUB_ENV"
           echo "DA_CRDECODE_BINARY=$PWD/.build/da-crdecode" >> "$GITHUB_ENV"
-      - run: python scripts/tools/dx/bump_docs.py --check
-      - name: Count consistency (hooks / tools / rule packs / JSX)
-        run: python scripts/tools/dx/bump_docs.py --sync-counts --check
+      - name: Count consistency (hooks / rule packs / JSX)
+        run: python scripts/tools/dx/sync_counts.py --check

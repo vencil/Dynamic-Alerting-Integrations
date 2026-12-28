@@ -19,7 +19,7 @@ skipped in silence. This module pins:
   family they watch (parity);
 * the declaration refuses two files of one member (``x.yaml`` beside
   ``x.yml``: every reader keys by member, one would replace the other), and
-  the callers name what it refuses (bump_docs, threshold reachability,
+  the callers name what it refuses (sync_counts, threshold reachability,
   benchmark.sh — which also lists before it deletes anything);
 * the copies in other languages — Go tests and ``.github/CODEOWNERS`` —
   spell every declared glob of a family they spell one of;
@@ -265,14 +265,14 @@ def _stray_repo(tmp_path):
     return tmp_path
 
 
-def test_bump_docs_names_an_undeclared_yaml(tmp_path, monkeypatch, capsys):
-    import bump_docs
+def test_sync_counts_names_an_undeclared_yaml(tmp_path, monkeypatch, capsys):
+    import sync_counts
     repo = _stray_repo(tmp_path)
-    real = bump_docs.count_rule_packs   # the module bump_docs itself imported
-    monkeypatch.setattr(bump_docs, "count_rule_packs", lambda: real(
+    real = sync_counts.count_rule_packs   # the module sync_counts itself imported
+    monkeypatch.setattr(sync_counts, "count_rule_packs", lambda: real(
         repo / cr.RULE_PACKS.directory))
     with pytest.raises(SystemExit) as exc:
-        bump_docs._count_rule_packs()
+        sync_counts._count_rule_packs()
     assert exc.value.code == 2
     err = capsys.readouterr().err
     assert "stray.yaml" in err and "Traceback" not in err

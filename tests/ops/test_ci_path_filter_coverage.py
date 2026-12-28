@@ -500,8 +500,8 @@ def _command_files(tokens: list[str]):
 
     # ⛔ An interpreter counts in COMMAND POSITION ONLY. Scanning every token
     # for one meant a message that SHOWS the fix became a dependency:
-    #   echo "::error::spec drift. Run python3 scripts/tools/dx/bump_docs.py"
-    # yielded `bump_docs.py`. Naming the fix command in `::error::` is this
+    #   echo "::error::spec drift. Run python3 scripts/tools/dx/sync_counts.py"
+    # yielded `sync_counts.py`. Naming the fix command in `::error::` is this
     # repo's convention (ci.yml does it), so this was live, not
     # hypothetical — safe only by the accident that ci.yml's instances
     # named `make`, which is not an interpreter. Third instance of the same
@@ -795,7 +795,7 @@ def test_run_script_extraction_rejects_the_documented_near_misses() -> None:
     # prose string with no interpreter token in it, so it held identically with
     # the extractor fully widened — it looked like it covered this and did not.
     assert files(
-        'echo "::error::spec drift. Run python3 scripts/tools/dx/bump_docs.py --fix"'
+        'echo "::error::spec drift. Run python3 scripts/tools/dx/sync_counts.py --fix"'
     ) == set()
     assert files('echo "::error::run bash scripts/ops/_verify_download.sh"') == set()
     # …while the wrappers that legitimately precede a command still resolve —
@@ -804,8 +804,8 @@ def test_run_script_extraction_rejects_the_documented_near_misses() -> None:
     # verb, so `sudo ./x.sh` silently found nothing (blind review).
     assert files("sudo bash scripts/ops/_verify_download.sh") == {
         "scripts/ops/_verify_download.sh"}
-    assert files("env FOO=1 python3 scripts/tools/dx/bump_docs.py") == {
-        "scripts/tools/dx/bump_docs.py"}
+    assert files("env FOO=1 python3 scripts/tools/dx/sync_counts.py") == {
+        "scripts/tools/dx/sync_counts.py"}
     assert files("sudo ./scripts/ops/_verify_download.sh") == {
         "scripts/ops/_verify_download.sh"}
     assert files("env FOO=1 ./scripts/ops/_verify_download.sh") == {

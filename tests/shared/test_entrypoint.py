@@ -641,36 +641,6 @@ class TestHelpTextConsistency:
             assert "<command>" in help_text
 
 
-# ── bump_docs tools rule coverage ──────────────────────────────────
-
-
-class TestBumpDocsToolsRuleCoverage:
-    """bump_docs.py tools rules 必須涵蓋 da-tools README 標題版號。"""
-
-    def test_readme_title_rule_exists(self):
-        """bump_docs tools rules 有規則匹配 da-tools README H1 標題版號。
-
-        Behavioural check — keyed on the rule *pattern*, not its ``desc``
-        string. The previous version asserted ``"version header" in desc``,
-        which broke the moment the rule was (correctly) renamed to
-        "da-tools README title version". A pattern-based check survives
-        future desc edits and tests what actually matters: that the
-        ``# da-tools (vX.Y.Z)`` title format is covered by some rule.
-        """
-        import re
-        import bump_docs
-        rules = bump_docs._build_rules()
-        sample = "# da-tools (v9.9.9)"
-        matched = [
-            r for r in rules["tools"]
-            if "pattern" in r and re.search(r["pattern"], sample, re.MULTILINE)
-        ]
-        assert len(matched) >= 1, (
-            "bump_docs 沒有涵蓋 da-tools README 標題版號 "
-            "(# da-tools (vX.Y.Z)) 的規則"
-        )
-
-
 def test_dispatcher_mirror_of_the_exit_code_ssot_does_not_drift():
     """entrypoint.py mirrors EXIT_CALLER_ERROR as a literal on purpose (it is
     zero-import from _lib_*); this is the one place the mirror is checked

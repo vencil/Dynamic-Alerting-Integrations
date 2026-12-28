@@ -80,7 +80,6 @@ lang: en
 | `analyze_bench_history.py` | Aggregate bench-record nightly history into per-benchmark stats. |
 | `axe_lite_static.py` | Axe-lite: static WCAG heuristics for JSX files (Phase .a0 Day 5 verification). |
 | `bench_verdict.py` | Turn a benchstat comparison into the bench gate's verdict (shared core). |
-| `bump_docs.py` | 版號一致性管理工具 |
 | `check_advisory_patched_versions.py` | every advisory's `patched_versions` names a version that exists (#1269). |
 | `compile_custom_alerts.py` | Compile Custom Alert recipes → rule-packs/recipes/examples/rule-pack-custom-alerts.yaml. |
 | `converge_status.py` | Judge whether a multi-round fix chain is converging, from its ROUNDS.jsonl ledger. |
@@ -134,6 +133,7 @@ lang: en
 | `scan_image_platforms.py` | the nightly scan of an image we pull, one platform at a time (#4657). |
 | `squash_merge.py` | the one merge path: compose the squash message, check |
 | `stamp_release.py` | write the release version over the placeholder (ADR-504). |
+| `sync_counts.py` | 把文件裡寫死的計數寫回與來源一致 |
 | `sync_schema.py` | Generate the reserved `_` key lists from the one registry. |
 | `tenant_verify.py` | Verify a tenant's effective config — print merged_hash and source_hash. |
 | `toolchain_fixup.py` | Finish a Renovate toolchain PR: recompute each bumped pin's sha256 and its mirrors (#5052). |

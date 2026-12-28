@@ -113,8 +113,8 @@ def test_reading_runs_no_recipe(tmp_path: Path, monkeypatch) -> None:
 def test_the_repo_database_matches_what_the_readers_read_before() -> None:
     """Anti-vacuity over the real tree: rules, recipes and variables are there."""
     db = lm.database(REPO)
-    assert {"help", "pr-preflight", "pre-tag"} <= set(db.rules)
-    assert db.rules["pre-tag"].phony and db.rules["pre-tag"].prerequisites
+    assert {"help", "pr-preflight", "trivy-scan-all"} <= set(db.rules)
+    assert db.rules["trivy-scan-all"].phony and db.rules["trivy-scan-all"].prerequisites
     assert db.variables["PYTHONUTF8"].value == "1"
     assert db.variables["MAKEFILE_LIST"].value.split()[0] == "Makefile"
 

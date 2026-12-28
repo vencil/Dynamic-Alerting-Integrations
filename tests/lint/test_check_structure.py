@@ -34,7 +34,7 @@ class TestCheckToolsRoot:
     def test_subdir_files_pass(self, tmp_path):
         tracked = _fake_tracked(
             "scripts/tools/ops/scaffold_tenant.py",
-            "scripts/tools/dx/bump_docs.py",
+            "scripts/tools/dx/sync_counts.py",
             "scripts/tools/lint/check_structure.py",
         )
         assert cs.check_tools_root(tmp_path, tracked) == []

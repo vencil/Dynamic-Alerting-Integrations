@@ -2,10 +2,10 @@
 """Every chart we TELL customers to pull must be a chart we actually push.
 
 #1352 case A is what the gap looks like: `components/da-portal/README.md`
-carried a `helm install … oci://…/charts/da-portal` line, `bump_docs.py` kept
-its version string fresh at every release wrap, and `release-portal` published
-a Docker image and nothing else. Packaging is not publishing, and a version
-string a bumper keeps fresh is not evidence that the artifact behind it exists.
+carried a `helm install … oci://…/charts/da-portal` line whose
+version string every release kept fresh, and the release published
+a Docker image and nothing else. Packaging is not publishing, and a fresh
+version string is not evidence that the artifact behind it exists.
 
 Both halves are derived from the repo, so no registry round-trip is needed and
 this runs in pre-commit like any other lint:
@@ -190,9 +190,9 @@ GIT_ONLY: Dict[str, str] = {
 
 #: Charts with a `helm push` call site whose tag line has never shipped it
 #: (#1269 review: a push site is not a publication). Advisories treat these like
-#: GIT_ONLY until the first release; drop the entry at that release wrap.
+#: GIT_ONLY until the first release; drop the entry after it.
 UNRELEASED: Dict[str, str] = {
-    "da-portal": "push step added by #1352 after the last portal/v* tag (portal/v2.9.0)",
+    "da-portal": "push step added by #1352 after its last release (portal/v2.9.0)",
 }
 
 _CHART_YAML_RE = re.compile(r"^helm/[^/]+/Chart\.yaml$")

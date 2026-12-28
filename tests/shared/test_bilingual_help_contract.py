@@ -277,8 +277,8 @@ _R_ZH = ("Chinese-only help, no detect_cli_lang wiring — internal tool under "
 CHINESE_ONLY_HELP: dict[str, str] = {
     # ── scripts/tools/ops ──────────────────────────────────────────────
     # ── scripts/tools/dx ───────────────────────────────────────────────
-    "bump_docs.py": _R_ZH,
     "generate_byo_rulepack_table.py": _R_ZH,
+    "sync_counts.py": _R_ZH,
     "generate_datools_command_docs.py": _R_ZH,
     "generate_doc_map.py": _R_ZH,
     "generate_portal_reference.py": _R_ZH,

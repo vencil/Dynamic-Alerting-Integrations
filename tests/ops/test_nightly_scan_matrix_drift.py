@@ -3533,8 +3533,8 @@ def test_the_three_selfbuilt_build_lists_agree() -> None:
         "`make docker-build-all` and the nightly `scan` matrix disagree.\n"
         f"  only in the matrix: {sorted(nightly - make_built)}\n"
         f"  only in the Makefile: {sorted(make_built - nightly)}\n"
-        "pre-tag is where a build break is supposed to surface before a tag; an "
-        "image the matrix scans but pre-tag never builds is half-covered."
+        "`make trivy-scan-all` is how a maintainer reproduces the scan; an image "
+        "the matrix scans but make never builds cannot be reproduced locally."
     )
 
     # trivy-scan-all iterates a hand-written name list in a shell `for`.

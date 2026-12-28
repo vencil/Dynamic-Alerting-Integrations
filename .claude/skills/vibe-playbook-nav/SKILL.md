@@ -16,7 +16,7 @@ Vibe 專案的 Playbook（`docs/internal/*-playbook.md`）篇幅很長。不讀�
 | 修 Go test race / flake | testing-playbook §Go 並發測試 flake | — | — |
 | 跑 benchmark / 效能分析 | [benchmark-playbook](../../../docs/internal/benchmark-playbook.md) 全文 | testing-playbook §負載注入 | — |
 | docker exec / K8s 操作 | [windows-mcp-playbook](../../../docs/internal/windows-mcp-playbook.md) §核心原則 + §已知陷阱 | — | 只跑 Python，不碰 docker 與 K8s |
-| Release / 推 tag | [github-release-playbook](../../../docs/internal/github-release-playbook.md) 全文 | — | — |
+| 發版 | [github-release-playbook](../../../docs/internal/github-release-playbook.md) 全文 | — | — |
 | 新增 Python 工具 | testing-playbook §SAST 合規 + test-map | — | 純修改現有工具（非新增） |
 | 修改 conf.d/ 相關邏輯 | testing-playbook §conf.d/ YAML 格式陷阱 | — | — |
 | **純文件修改** | **不需讀 Playbook** | — | ✅ pre-commit hooks 自動把關 |
@@ -38,14 +38,14 @@ Vibe 專案的 Playbook（`docs/internal/*-playbook.md`）篇幅很長。不讀�
 | [`benchmark-playbook.md`](../../../docs/internal/benchmark-playbook.md) | Benchmark 方法論、執行環境、踩坑記錄 |
 | [`test-map.md`](../../../docs/internal/test-map.md) | 測試架構：注入 seam、helper、markers、snapshot、怎麼只跑一部分 |
 | [`windows-mcp-playbook.md`](../../../docs/internal/windows-mcp-playbook.md) | Docker exec、Shell 陷阱、Port-forward、Helm 防衝突、FUSE Phantom Lock、Windows 逃生門 |
-| [`github-release-playbook.md`](../../../docs/internal/github-release-playbook.md) | 發版：收尾 PR、pre-tag、推 tag、GitHub Release、release gate 失敗排查、try-local 升版 |
+| [`github-release-playbook.md`](../../../docs/internal/github-release-playbook.md) | 發版：啟動 `release.yaml`、核准前要看的事、失敗排查、發布後的收尾 |
 
 ## Playbook 維護原則
 
 Playbook 是 **living documents**，跟隨專案演進持續更新：
 
 1. **踩到新坑就回寫**：寫進對應主題的那一節，格式是症狀／原因／做法；不要依版本另開「Lessons Learned」
-2. **擋住了就刪**：坑已經由 hook 或測試擋住、讀者不必先知道時，把那一條刪掉。`make playbook-freshness-ll` 列出落後目前版本的 Playbook；pre-tag 會跑它，但**只提醒、不擋**
+2. **擋住了就刪**：坑已經由 hook 或測試擋住、讀者不必先知道時，把那一條刪掉。`make playbook-freshness-ll` 列出落後目前版本的 Playbook，**只提醒、不擋**
 3. **交叉引用**：Playbook 之間用相對連結互相引用，避免重複內容。環境層陷阱統一在 windows-mcp-playbook 維護
 4. **全局 vs 領域**：CLAUDE.md 只放指引級摘要（指向哪個 Playbook），詳細步驟和陷阱清單放 Playbook 內
 5. **驗證更新**：Playbook 內的數字（Rule Pack 數量、工具數量等）在版本升級時一併更新

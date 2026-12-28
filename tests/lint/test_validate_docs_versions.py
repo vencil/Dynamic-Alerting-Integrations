@@ -852,7 +852,7 @@ class TestPlatformVersionSourceIsLoadBearing:
     def test_reads_extra_platform_version(self, tmp_path, monkeypatch):
         assert self._read(tmp_path, monkeypatch, (
             "site_name: x\nextra:\n  social: []\n"
-            '  platform_version: "3.4.5"  # bumped by bump_docs\n'
+            '  platform_version: "3.4.5"  # docs site version\n'
             "nav: []\n")) == "3.4.5"
 
     def test_an_unquoted_value_still_reads(self, tmp_path, monkeypatch):
@@ -867,7 +867,7 @@ class TestPlatformVersionSourceIsLoadBearing:
             '  platform_version: "3.4.5"\n')) == "3.4.5"
 
     def test_an_underscore_suffix_reads_back(self, tmp_path, monkeypatch):
-        """Every value `bump_docs --platform` writes (SEMVER_PATTERN) reads."""
+        """Every value of the SEMVER_PATTERN grammar reads."""
         assert self._read(tmp_path, monkeypatch,
                           'extra:\n  platform_version: "2.10.0-rc_1"\n'
                           ) == "2.10.0-rc_1"
@@ -1803,7 +1803,7 @@ class TestFixDoesNotSwitchOffJson:
 
 class TestCheckReleaseTagCurrency:
     """Pins the release-tag currency check added after #141 Track B / TB-F1:
-    stale `tools/v2.7.0` install examples drifted because bump_docs' bold-only
+    stale `tools/v2.7.0` install examples drifted because the old bump tool's bold-only
     rewrite + the image-tag-only checks left the release-tag form unguarded."""
 
     def _scan(self, tmp_path, monkeypatch, body, tools="2.8.0", exporter="2.8.0"):
@@ -2190,7 +2190,7 @@ class TestEveryCheckStillReadsSomething:
     Three count checks (`adr-count`, `doc-file-count`, `scenario-count`) read
     zero sentences on the shipped tree for months, because #1407 removed the
     sentences from CLAUDE.md and nothing on the read side noticed. The write
-    side (`bump_docs`) already fails closed on a rule that matches nothing;
+    side (`sync_counts`) already fails closed on a rule that matches nothing;
     this is the read-side twin.
 
     Method: hand each check an impossible expected value, so every subject it

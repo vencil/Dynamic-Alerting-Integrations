@@ -3,7 +3,7 @@
 
 為什麼存在
 ==========
-`bump_docs.py --sync-counts` 只改一個數字，卻在 Windows host 上把整個
+`sync_counts.py` 只改一個數字，卻在 Windows host 上把整個
 `CLAUDE.md` 改寫成 CRLF（實測 120 CRLF / 0 bare LF）。根因是
 `Path.write_text(..., encoding="utf-8")` 沒有 pin `newline=` — Python 的
 text layer 會把寫出的每個 `\\n` 轉成 `os.linesep`。
@@ -67,10 +67,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-import bump_docs  # noqa: E402  (sys.path wired by tests/conftest.py)
+import sync_counts  # noqa: E402  (sys.path wired by tests/conftest.py)
 import check_open_encoding as hook  # noqa: E402  (scripts/tools/lint on sys.path)
 
-REPO_ROOT = Path(bump_docs.__file__).resolve().parent.parent.parent.parent
+REPO_ROOT = Path(sync_counts.__file__).resolve().parent.parent.parent.parent
 HOOK_ID = "open-encoding-audit"
 
 # The CI-wiring pin is shared with `subprocess-timeout-audit` (#2643): one
@@ -377,7 +377,7 @@ class TestSharedWriteHelpersPinLF:
 
 
 class TestSyncCountsEmitsLF:
-    """端到端：跑真正的 --sync-counts 寫檔路徑。
+    """端到端：跑真正的 sync_counts 寫檔路徑。
 
     ⚠️ 只在 Windows host 上具鑑別力（見模組 docstring）。在 Linux CI 上這個
     測試恆綠 —— 它證明的是「路徑沒壞」，不是「CRLF 不會復發」。
@@ -410,7 +410,7 @@ class TestSyncCountsEmitsLF:
             "\n"
             "| 目錄 | 說明 | 數量 |\n"
             "| --- | --- | --- |\n"
-            "| `dx/` | DX 自動化（generate_*, bump_docs...） | 99 |\n"
+            "| `dx/` | DX 自動化（generate_*, sync_counts...） | 99 |\n"
             "\n"
             "## 品質閘門\n"
             "\n"
@@ -423,14 +423,14 @@ class TestSyncCountsEmitsLF:
         return claude_md
 
     def test_sync_counts_does_not_rewrite_file_as_crlf(self, monkeypatch, tmp_path):
-        monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(sync_counts, "REPO_ROOT", tmp_path)
         root = tmp_path
         claude_md = self._build_fixture_repo(root)
 
         before = claude_md.read_bytes()
         assert b"\r\n" not in before, "fixture must start as pure LF"
 
-        changes = bump_docs.apply_count_updates()
+        changes = sync_counts.apply_count_updates()
 
         # 沒有 UPDATE 就代表這個測試什麼都沒證明 —— 規則沒 fire、檔案沒被寫。
         updates = [c for c in changes if c[0] == "UPDATE"]
@@ -442,7 +442,7 @@ class TestSyncCountsEmitsLF:
         assert after != before, "file should have been rewritten"
         crlf_count = after.count(b"\r\n")
         assert crlf_count == 0, (
-            f"--sync-counts rewrote the whole file with CRLF "
+            f"sync_counts rewrote the whole file with CRLF "
             f"({crlf_count} occurrences) — the write path lost its "
             f'newline="\\n" pin'
         )
@@ -477,12 +477,12 @@ class TestSyncCountsEmitsLF:
         存在、整檔被改寫成 CRLF，逐行比對仍然只會看到 2 行不同。原本的寫法正是
         如此，它掛在名為 `...EmitsLF` 的 class 底下卻對 LF 毫無鑑別力。
         """
-        monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(sync_counts, "REPO_ROOT", tmp_path)
         root = tmp_path
         claude_md = self._build_fixture_repo(root)
         before_lines = claude_md.read_bytes().split(b"\n")
 
-        bump_docs.apply_count_updates()
+        sync_counts.apply_count_updates()
 
         after_lines = claude_md.read_bytes().split(b"\n")
         assert len(before_lines) == len(after_lines)

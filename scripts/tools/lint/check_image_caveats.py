@@ -37,8 +37,8 @@ compares each marker with the da-tools version in
 check knows those phrasings only. A caveat worded some other way and left
 unmarked is not seen — that is why the marker, not the phrasing, is the
 contract. Pinned image references (`ghcr.io/vencil/da-tools:vX.Y.Z`) are NOT
-this gate's job: `bump_docs.py --tools` rewrites them at release and
-`bump_docs.py --check` (first step of `make pre-tag`) fails on any it missed.
+this gate's job: the source tree writes the placeholder version and
+`stamp_release.py` stamps it at the release (ADR-504).
 
 Scanned: every `*.md` under `docs/`, `components/` and `helm/`, the root
 `README*.md`, and every `*.yml` / `*.yaml` directly in `.github/workflows/`

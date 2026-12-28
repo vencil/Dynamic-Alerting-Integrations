@@ -2,8 +2,8 @@
 """_shipped_set.py — The files the da-tools image ships, computed.
 
 ⛔ THE answer to "what does the image carry". build.sh copies what this prints;
-check_build_completeness, the dead-code ratchet, the flat-layout harness,
-check_image_pin_capability and bump_docs all ask it. Nothing lists the files
+check_build_completeness, the dead-code ratchet, the flat-layout harness and
+check_image_pin_capability all ask it. Nothing lists the files
 by hand any more: a list kept beside the code it describes drifts from it
 (TOOL_FILES, BUILD_EXEMPT and REQUIRED_DATA_FILES were three of them).
 

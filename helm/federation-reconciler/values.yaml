@@ -8,7 +8,7 @@
 # still the newest da-tools tag, so NO released image contains
 # /opt/da-tools/_federation_revocation_reconciler.py: the Deployment's
 # `command:` (templates/deployment.yaml) fails on a missing file. Bumping `tag`
-# below (and Chart.yaml `appVersion`) to the next tools/v* release is the whole
+# below (and Chart.yaml `appVersion`) to the next release is the whole
 # fix. The chart is deliberately left DEPLOYABLE rather than disabled:
 # FederationRevocationReconcileStale (
 # k8s/03-monitoring/configmap-rules-platform.yaml) is severity:critical / for:10m with an `or absent(...)` arm, so
@@ -24,8 +24,8 @@
 #
 # ⚠️ Keep `tag:` EXPLICIT here. Dropping it (letting the template fall back to
 # `.Chart.AppVersion`) is an error in that gate, not a pass: it cannot verify a
-# tag the values file does not state. `bump_docs.py --tools` rewrites this pin
-# and Chart.yaml `appVersion` together, so the two cannot drift apart.
+# tag the values file does not state. Move this pin and
+# Chart.yaml `appVersion` together.
 image:
   repository: ghcr.io/vencil/da-tools
   tag: "v2.9.0"

@@ -274,99 +274,6 @@ class TestCustomRulesCheck:
         assert any("extra.yaml" in d for d in result["details"]), result["details"]
 
 
-class TestVersionsCheck:
-    """Check 6: Version consistency."""
-
-    def test_version_check_runs(self):
-        """Version check should complete without error."""
-        result = vc.check_versions()
-        # May PASS or FAIL depending on repo state, but should not crash
-        assert result["status"] in (vc.PASS, vc.WARN, vc.FAIL)
-        assert "check" in result
-        assert result["check"] == "versions"
-
-    def test_it_actually_finds_the_tool_it_shells_out_to(self):
-        """⛔ The check above accepts PASS *or* FAIL, so it passed for years
-        while this check had never once run: `_THIS_DIR / "bump_docs.py"`
-        pointed at `scripts/tools/ops/`, and the tool has always lived in
-        `scripts/tools/dx/`. Every developer's `make validate-config` was red
-        with
-
-            [FAIL] versions
-                   can't open file '.../scripts/tools/ops/bump_docs.py':
-                   [Errno 2] No such file or directory
-
-        Reverting the path fix leaves the whole suite green again unless
-        something asserts the tool was *found*, which is what this does.
-        """
-        result = vc.check_versions()
-        detail = " ".join(str(v) for v in result.values())
-        assert "No such file or directory" not in detail, detail
-        assert "can't open file" not in detail, detail
-        assert result["status"] in (vc.PASS, vc.WARN), (
-            "the versions check reported FAIL — if that is real drift, fix the "
-            f"drift; if it is a missing file, fix the path.\n{result}")
-
-    def test_a_missing_bump_docs_degrades_instead_of_leaking_interpreter_output(
-            self, monkeypatch, tmp_path):
-        """⛔ The tool is genuinely ABSENT in the published da-tools image.
-
-        `build.sh` flattens the tool set into `/opt/da-tools/` and
-        `bump_docs.py` is not in the shipped list at all, so no path resolves
-        there. The failure mode that shipped for years is subtle:
-        `subprocess.run([sys.executable, "<missing>.py"])` does NOT raise
-        `FileNotFoundError` — the INTERPRETER exists, so it starts, prints
-        `can't open file ...` to stderr and exits 2. The `except
-        FileNotFoundError` branch is therefore unreachable, and a caller sees
-        a bare interpreter error dressed up as `[FAIL] versions` (#1461).
-
-        ⛔ Reverting the pre-flight existence check leaves the whole suite
-        green — measured: the guard was added with no control, and disabling
-        it scored `44 passed, 3 skipped`. This is that missing control.
-
-        Asserts the SHAPE of a degraded answer, not the wording: not FAIL,
-        no interpreter noise, and an actionable command the reader can run.
-        """
-        monkeypatch.setattr(vc, "_THIS_DIR", tmp_path / "ops")
-        result = vc.check_versions()
-        detail = " ".join(str(v) for v in result.values())
-
-        # ⛔ Assert the degraded branch was ACTUALLY TAKEN before asserting
-        # anything about its wording. This patch works by rebinding
-        # `_THIS_DIR`, which only bites while the path is resolved INSIDE the
-        # function; hoisting it to a module-level constant — a behaviour-
-        # preserving refactor this repo does everywhere — silently stops the
-        # patch from applying. Without this check the run reports `pass` and
-        # then fails further down with "the degraded answer does not say WHAT
-        # is missing", a message that is simply false when no degraded answer
-        # was produced at all.
-        assert result["status"] == vc.WARN, (
-            "the degraded branch was not exercised — `check_versions` did not "
-            "see a missing bump_docs.py. If the path is now resolved at import "
-            "time, patch that constant instead of `_THIS_DIR`; this test is "
-            f"about the MISSING-TOOL behaviour, not about where the path is "
-            f"computed.\n{result}")
-        for leak in ("can't open file", "No such file or directory",
-                     "Traceback"):
-            assert leak not in detail, (
-                f"raw interpreter/OS output leaked into the check result "
-                f"({leak!r}) — that is #1461's shape.\n{result}")
-        assert "bump_docs.py" in detail, (
-            f"the degraded answer does not say WHAT is missing.\n{result}")
-        # ⛔ "gives the reader something runnable", not a literal flag. The
-        # earlier form pinned `--check`, so redirecting the reader at
-        # `make version-check` — which this branch made the correct answer by
-        # teaching that target BOTH halves of the gate — failed with "gives the
-        # reader no command to run" while a command sat in the detail. The
-        # original rationale ("must not depend on make, the image has no
-        # Makefile") does not hold against that wording either: the sentence
-        # already says "In a repo checkout run:", i.e. it has redirected the
-        # reader somewhere a Makefile exists.
-        assert any(tok in detail for tok in ("bump_docs.py", "version-check")), (
-            "the degraded answer gives the reader nothing runnable — name the "
-            f"command or the make target that performs this check.\n{result}")
-
-
 class TestIntegration:
     """Integration test with real config dir."""
 
@@ -1129,14 +1036,12 @@ class TestNoCheckCanKillTheReport:
             raise yaml.scanner.ScannerError(
                 None, None, "while scanning a quoted scalar", None)
 
-        # The two checks that shell out are stubbed to something fast unless
-        # they are the target: this test is about the dispatch surviving, not
-        # about bump_docs.py being installed.
-        for slow in ("check_versions", "check_custom_rules"):
-            if slow != name and hasattr(vc, slow):
-                monkeypatch.setattr(
-                    vc, slow,
-                    lambda *_a, **_kw: vc._make_result("stub", vc.PASS, ["ok"]))
+        # The check that shells out is stubbed to something fast unless it is
+        # the target: this test is about the dispatch surviving.
+        if name != "check_custom_rules":
+            monkeypatch.setattr(
+                vc, "check_custom_rules",
+                lambda *_a, **_kw: vc._make_result("stub", vc.PASS, ["ok"]))
         monkeypatch.setattr(vc, name, boom)
 
         policy = tmp_path / "policy.yaml"
@@ -1145,8 +1050,7 @@ class TestNoCheckCanKillTheReport:
         packs = tmp_path / "rule-packs"
         packs.mkdir()
         cli_argv("validate_config", "--config-dir", self._conf_d(tmp_path),
-                 "--policy", str(policy), "--rule-packs", str(packs),
-                 "--version-check")
+                 "--policy", str(policy), "--rule-packs", str(packs))
         with pytest.raises(SystemExit) as exc:
             _as_run(vc.main())
         return exc.value.code, capsys.readouterr().out
@@ -1214,8 +1118,8 @@ class TestARegisteredCheckNeedsNoOtherEdit:
     def test_text_report(self, tmp_path, monkeypatch, capsys, cli_argv):
         rc, out = self._run(tmp_path, monkeypatch, capsys, cli_argv)
         # Every registered row this argv asks for, the probe included (`CHECKS`
-        # is still patched here); --rule-packs / --version-check are not given.
-        n = sum(1 for c in vc.CHECKS if c.name not in ("custom_rules", "versions"))
+        # is still patched here); --rule-packs is not given.
+        n = sum(1 for c in vc.CHECKS if c.name != "custom_rules")
         assert rc == vc.EXIT_VIOLATION, out
         assert "[FAIL] probe\n       probe finding\n" in out, out
         assert f"-> Suggested action: {self.HINT}" in out, out
@@ -1621,17 +1525,19 @@ class TestTheCaveatIsActuallyPrinted:
 
     def test_a_check_that_never_reads_config_dir_is_not_blamed(
             self, tmp_path, capsys, cli_argv, monkeypatch):
-        """⛔ `versions` shells out to bump_docs.py; `custom_rules` reads
-        `--rule-packs`. Neither has ever opened a file in `conf.d/`, and an
-        earlier draft gated the caveat on ``check != "yaml_syntax"`` — so
-        both were told that a broken tenant file was why they failed.
+        """⛔ `custom_rules` reads `--rule-packs`. It has never opened a file
+        in `conf.d/`, and an earlier draft gated the caveat on
+        ``check != "yaml_syntax"`` — so it was told that a broken tenant file
+        was why it failed.
         """
         monkeypatch.setattr(
-            vc, "check_versions",
-            lambda: vc._make_result("versions", vc.FAIL, ["bump_docs blew up"]))
+            vc, "check_custom_rules",
+            lambda *_a, **_kw: vc._make_result("custom_rules", vc.FAIL, ["lint blew up"]))
+        packs = tmp_path / "rule-packs"
+        packs.mkdir()
         rc, out = self._report(tmp_path, capsys, cli_argv,
-                               extra=("--version-check",))
-        block = _report_row(out, "versions")
+                               extra=("--rule-packs", str(packs)))
+        block = _report_row(out, "custom_rules")
         assert _caveat_fragment() not in block, block
 
     def test_a_check_that_does_read_config_dir_still_is(
@@ -1722,7 +1628,7 @@ class TestExitCodeAttributionIsPerRow:
 
     ⛔ The first version asked one global question — "was anything under
     `--config-dir` unreadable?" — and downgraded EVERY caller-error to exit
-    1. So a genuine `bump_docs.py not found` from `versions`, which never
+    1. So a genuine `lint_custom_rules.py not found` from `custom_rules`, which never
     opens anything in that tree, silently became "your config has a
     finding" because an unrelated tenant file was saved in the wrong code
     page. That is the same false attribution `_caveat_applies` exists to
@@ -1744,14 +1650,15 @@ class TestExitCodeAttributionIsPerRow:
     def _run(self, tmp_path, monkeypatch, capsys, cli_argv, *,
              unreadable, caller_error):
         if caller_error:
-            monkeypatch.setattr(vc, "check_versions", lambda: vc._make_result(
-                "versions", vc.FAIL, ["bump_docs.py not found"],
-                caller_error=True))
+            row = vc._make_result("custom_rules", vc.FAIL,
+                                  ["lint_custom_rules.py not found"], caller_error=True)
         else:
-            monkeypatch.setattr(vc, "check_versions", lambda: vc._make_result(
-                "versions", vc.PASS, ["ok"]))
+            row = vc._make_result("custom_rules", vc.PASS, ["ok"])
+        monkeypatch.setattr(vc, "check_custom_rules", lambda *_a, **_kw: dict(row))
+        packs = tmp_path / "rule-packs"
+        packs.mkdir()
         cli_argv("validate_config", "--config-dir",
-                 self._tree(tmp_path, unreadable), "--version-check")
+                 self._tree(tmp_path, unreadable), "--rule-packs", str(packs))
         with pytest.raises(SystemExit) as exc:
             _as_run(vc.main())
         capsys.readouterr()
@@ -1769,7 +1676,7 @@ class TestExitCodeAttributionIsPerRow:
                        unreadable=unreadable, caller_error=caller_error)
         assert rc == expected, (
             f"unreadable={unreadable} caller_error={caller_error}: got "
-            f"exit {rc}, expected {expected}. `versions` never reads "
+            f"exit {rc}, expected {expected}. `custom_rules` never reads "
             f"--config-dir, so an unreadable file there cannot explain its "
             f"failure.")
 

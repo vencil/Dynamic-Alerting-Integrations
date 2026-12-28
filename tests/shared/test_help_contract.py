@@ -54,7 +54,7 @@ HELP_CONTRACTS = {
     "validate_config": {
         "script": TOOLS_DIR / "ops" / "validate_config.py",
         "flags": [
-            "--config-dir", "--policy", "--rule-packs", "--version-check",
+            "--config-dir", "--policy", "--rule-packs",
             "--json", "--policy-dsl",
         ],
         "required": ["--config-dir"],

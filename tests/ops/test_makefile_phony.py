@@ -17,9 +17,7 @@ artifact — anything can put that file there, and the targets #1929 found this
 way include gates whose whole job is to say no: `sharded-assemble`, which
 writes the `.build/config-dir` the exporter reads and carries the #1794
 tenant-uniqueness question asked *before* assembly; `version-check`, the
-version/count gate `make pre-tag` runs (and `make pre-tag` does not run
-pytest, so nothing else stands between a drifted version reference and a
-pushed tag); `sharded-check`, `assembler-render`, `validate-config` and
+count gate; `sharded-check`, `assembler-render`, `validate-config` and
 `validate-routes`, all "refuse before you ship" steps.
 
 The predicate is asked of make's own rule database rather than of the Makefile
@@ -187,7 +185,7 @@ def test_every_target_defined_in_this_makefile_is_phony() -> None:
         "name in the working directory (a `touch`, an unpacked artifact, a "
         "directory someone made by hand) makes make answer `'<target>' is up "
         "to date.` and exit rc 0 WITHOUT RUNNING ONE LINE of the recipe. A "
-        "caller — CI, `make pre-tag`, a customer following the docs — cannot "
+        "caller — CI, a maintainer, a customer following the docs — cannot "
         "distinguish that from the gate having run and passed, and whatever "
         "artifact the previous run left behind is what the next step "
         "consumes.\n"

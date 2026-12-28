@@ -692,7 +692,6 @@ da-tools validate-config --config-dir <DIR> [options]
 | `--policy <PATH>` | 部署端的 policy 檔，各命令共用同一份。沒給時不套用 receiver 網域的允許清單 | — |
 | `--lint-policy <FILE>` | 自訂規則的政策檔，與 `--rule-packs` 一起用 | 內建政策 |
 | `--rule-packs <DIR>` | 同時檢查這個目錄裡的 Rule Pack | — |
-| `--version-check` | 同時檢查文件裡的版號是否一致，只能在 repo 裡用 | — |
 | `--json` | 輸出 JSON | — |
 | `--policy-dsl <FILE>` | 另外再套用這個檔的規則，寫在頂層的 policies 之下 | 只用 `_defaults.yaml` 的 `_policies` |
 | `--strict` | 路由檢查加上 `--strict`，部分警告會變成不通過，見 generate-routes | — |
@@ -715,7 +714,6 @@ da-tools validate-config --config-dir <DIR> [options]
 | `routes` | `generate-routes --validate` 不通過，見 [`generate-routes`](#generate-routes)；或有設定沒有作用，見下方「沒有作用的設定」 |
 | `custom_rules` | 自訂規則不符合平台政策，見 [`lint`](#lint)。有給 `--rule-packs` 才檢查 |
 | `profiles` | profile 裡寫了路由設定。`_profile` 指向不存在的 profile，或寫在 `_defaults.yaml` 裡時是 `WARN` |
-| `versions` | 文件裡的版號不一致。有給 `--version-check` 才檢查，只能在 repo 裡用；在映像裡是 `WARN`，表示略過 |
 | `policy_dsl` | 違反 `_policies` 或 `--policy-dsl` 的規則，寫法見 [`evaluate-policy`](#evaluate-policy) |
 | `tenant_uniqueness` | 同一個租戶寫在兩個檔裡。exporter 會拒絕載入整份 conf.d，**所有租戶**都會失去告警 |
 | `tenant_file_name` | 租戶檔的檔名不是 `<租戶 ID>.yaml`，或一個檔寫了多個租戶 |

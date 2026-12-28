@@ -56,7 +56,7 @@ bench-interleave: ## bench_interleave.sh 本機 smoke（base==pr、ROUNDS=2、�
 		.build/bench-interleave/bench-base.txt .build/bench-interleave/bench-pr.txt || true
 
 .PHONY: benchmark-report
-benchmark-report: ## 1000-scale baseline（flat、hierarchical、mixed-mode、churn 與 pkg/config library 各組） → .build/bench-baseline.txt（release-baseline source for release-attach-bench-baseline.yaml；起於 #60 Phase 1 informational pilot，Phase 2 gate 已轉 #435/#458；COUNT/BENCHTIME 可覆寫）
+benchmark-report: ## 1000-scale baseline（flat、hierarchical、mixed-mode、churn 與 pkg/config library 各組） → .build/bench-baseline.txt（release-baseline source for release.yaml；起於 #60 Phase 1 informational pilot，Phase 2 gate 已轉 #435/#458；COUNT/BENCHTIME 可覆寫）
 	@mkdir -p .build
 	@echo "[benchmark-report] running 1000-scale baseline (count=$${COUNT:-6}, benchtime=$${BENCHTIME:-3s}; samples 2..N treated as steady-state by Phase 2 median-of-5)"
 	@cd components/threshold-exporter/app && \
@@ -66,12 +66,7 @@ benchmark-report: ## 1000-scale baseline（flat、hierarchical、mixed-mode、ch
 		-timeout=20m -benchtime=$${BENCHTIME:-3s} ./...
 	@cp .build/bench.out.txt .build/bench-baseline.txt
 	@echo "[benchmark-report] wrote .build/bench-baseline.txt ($$(wc -l < .build/bench-baseline.txt) lines)"
-	@echo "[benchmark-report] Phase 1 informational — review trend manually before tagging (issue #60)"
-
-.PHONY: benchmark-report-warn
-benchmark-report-warn: ## benchmark-report 但失敗不阻擋（pre-tag 用，issue #60 Phase 1 informational）
-	@$(MAKE) benchmark-report || \
-		echo "[pre-tag] ⚠ benchmark-report failed (informational, not blocking — issue #60 Phase 1)"
+	@echo "[benchmark-report] Phase 1 informational — review trend manually (issue #60)"
 
 .PHONY: soak-readiness
 soak-readiness: $(DA_GUARD_PREREQ) ## v2.8.0 readiness chaos soak (4hr default; ARGS="--duration-min 240 --reload-interval-sec 60 --metrics-poll-sec 30"). 需先啟動 threshold-exporter 並指向 conf.d；需要 da-guard：DA_GUARD_BINARY，未設就建 .build/da-guard

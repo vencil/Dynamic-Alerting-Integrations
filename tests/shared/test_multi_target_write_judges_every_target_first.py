@@ -747,32 +747,17 @@ def _b4_exporter_presence(tmp_path, mp, request):
     return (lambda: mod.main(["--root", str(tmp_path), "--write"])), targets
 
 
-def _b4_bump_docs_rules(tmp_path, mp, request):
-    """`apply_rules` through `_Staged.commit`: two files, one rule each."""
-    import _lib_output as lo
-    mod = importlib.import_module("bump_docs")
+def _b4_sync_counts(tmp_path, mp, request):
+    """`apply_count_updates`: two files, one count rule each."""
+    mod = importlib.import_module("sync_counts")
     targets = [tmp_path / "a.md", tmp_path / "b.md"]
     for p in targets:
-        p.write_text("ghcr.io/vencil/da-tools:0.1.0\n", encoding="utf-8")
+        p.write_text("9 things\n", encoding="utf-8")
     mp.setattr(mod, "REPO_ROOT", tmp_path)
-    rules = [{"file": p.name, "desc": p.name,
-              "pattern": r"ghcr\.io/vencil/da-tools:[0-9]+\.[0-9]+\.[0-9]+",
-              "replacement": lambda v: f"ghcr.io/vencil/da-tools:{v}"} for p in targets]
-    return lo.exit_on_output_write_error(
-        lambda: mod.apply_rules(rules, "0.2.0", check_only=False) and 0), targets
-
-
-def _b4_bump_docs_changelog(tmp_path, mp, request):
-    """`_init_changelog_entry(lang="all")`: CHANGELOG.md changed, then
-    CHANGELOG.en.md created — refused by its directory."""
-    import _lib_output as lo
-    mod = importlib.import_module("bump_docs")
-    zh, en = tmp_path / "CHANGELOG.md", tmp_path / "CHANGELOG.en.md"
-    zh.write_text("# CL\n\n## [v1.0.0]\n", encoding="utf-8")
-    mp.setattr(mod, "REPO_ROOT", tmp_path)
-    return (lo.exit_on_output_write_error(
-        lambda: mod._init_changelog_entry("2.0.0", lang="all")), [zh, en],
-        (tmp_path, "takes no new file"))
+    mp.setattr(mod, "_build_count_rules", lambda: [
+        {"id": p.name, "file": p.name, "desc": p.name, "pattern": r"\d+ things",
+         "replacement": "3 things", "source": "src", "source_ok": True} for p in targets])
+    return (lambda: mod.main([])), targets
 
 
 def _b4_renovate_fixup(tmp_path, mp, request):
@@ -857,8 +842,7 @@ def _b4_init_project(tmp_path, mp, request):
 
 _BATCH4 = {
     "_lib_exporter_presence": _b4_exporter_presence,
-    "bump_docs_rules": _b4_bump_docs_rules,
-    "bump_docs_changelog": _b4_bump_docs_changelog,
+    "sync_counts": _b4_sync_counts,
     "renovate_fixup": _b4_renovate_fixup,
     "fix_file_hygiene": _b4_fix_file_hygiene,
     "check_head_blob_hygiene": _b4_check_head_blob_hygiene,
