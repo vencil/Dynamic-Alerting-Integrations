@@ -40,7 +40,9 @@ def _reason_table(rel: str) -> str:
     marker = _MARKERS[rel]
     assert text.count(marker) == 1, f"{rel}: expected the closed-set line exactly once"
     # The marker line, a blank line, then the table: up to the blank line after it.
-    lead, table = text[text.index(marker):].split("\n\n", 2)[:2]
+    parts = text[text.index(marker):].split("\n\n", 2)
+    assert len(parts) >= 2, f"{rel}: nothing follows the closed-set line"
+    lead, table = parts[:2]
     assert table.startswith("|"), f"{rel}: no table after {lead!r}"
     return table
 

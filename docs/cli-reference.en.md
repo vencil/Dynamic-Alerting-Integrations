@@ -765,7 +765,7 @@ da-tools validate-config --config-dir <DIR> [options]
 | `--policy <PATH>` | Deployment policy file, the same one for every command. Without it the allowlist of receiver domains is not applied | — |
 | `--lint-policy <FILE>` | Policy file for custom rules, used with `--rule-packs` | the built-in policy |
 | `--rule-packs <DIR>` | Also check the Rule Packs in this directory | — |
-| `--version-check` | Also check that the version numbers in the docs agree. Repo only | — |
+| `--version-check` | Also check that the version numbers in the docs agree (repo only) | — |
 | `--json` | Print JSON | — |
 | `--policy-dsl <FILE>` | Also apply the rules of this file, written under a top-level policies | only `_policies` in `_defaults.yaml` |
 | `--strict` | Check routing with `--strict`, where some warnings become failures; see generate-routes | — |
@@ -1329,8 +1329,8 @@ When several apply, the order is 3, 1, 4. Most trees have routing, so CI usually
 | Finding kind | Severity | Meaning and fix |
 |---|---|---|
 | `root_defaults_unwrapped` | error | The root file has no `defaults:`, so thresholds at its top level have no effect. Move them under `defaults:` |
-| `defaults_toplevel_ignored` | error | The file has `defaults:`, but also other settings at the top level; those have no effect |
-| `root_default_refused` | error | A value in the root `defaults:` is not a number, so tenants that do not set it themselves have no such threshold |
+| `defaults_toplevel_ignored` | error | The file has `defaults:`, but thresholds or similar keys sit outside it and have no effect. Move them under `defaults:` (keys that belong at the top level, such as `_routing_defaults` and `max_metrics_per_tenant`, are not affected) |
+| `root_default_refused` | error | A value in the root `defaults:` is not a number, so the line counts as absent: a threshold with a built-in platform value uses that value, any other is not served |
 | `root_defaults_reserved_key` | error | The root `defaults:` may only hold thresholds; keys starting with `_` have no effect there. Write them in the tenant's own file |
 | `root_defaults_critical_key` | warn | The root sets `<key>_critical` but `<key>` has no value, so it is not served |
 | `root_default_null_undeclared` | warn | The tenant sets a threshold that the root writes as null. Null means not declared, so it is not served |
@@ -1405,7 +1405,7 @@ Thresholds are always listed under their current name; if the config uses an old
 |---|---|---|
 | `--config-dir <path>` | Root of `conf.d/` | (required) |
 | `--tenant <id>` | List only this tenant; repeatable | all tenants |
-| `--overlay <rel-path>=<file>` | Pretend `<rel-path>` holds the content of `<file>`, to try a change before writing it. Nothing on disk changes; one per run | none |
+| `--overlay <rel-path>=<file>` | Pretend `<rel-path>` holds the content of `<file>`, to try a change before writing it. Nothing on disk changes; one per run. `config_hash` in the output is then `null` | none |
 
 The most useful fields of each tenant:
 

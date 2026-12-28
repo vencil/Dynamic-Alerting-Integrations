@@ -129,7 +129,7 @@ _HELP = {
     },
     'version_check': {
         'zh': '同時檢查文件裡的版號是否一致，只能在 repo 裡用',
-        'en': 'Also check that the version numbers in the docs agree. Repo only'
+        'en': 'Also check that the version numbers in the docs agree (repo only)'
     },
     'json': {
         'zh': '輸出 JSON',

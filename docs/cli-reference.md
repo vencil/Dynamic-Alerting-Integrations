@@ -1329,8 +1329,8 @@ JSON 報告的 `undetermined` 列出造成結束碼 4 的檔案與鍵；`reason`
 | Finding kind | 嚴重度 | 意義與修法 |
 |---|---|---|
 | `root_defaults_unwrapped` | error | 根目錄的檔沒有 `defaults:`，寫在頂層的閾值不會生效。請移到 `defaults:` 底下 |
-| `defaults_toplevel_ignored` | error | 已有 `defaults:`，但頂層還有其他設定鍵，那些鍵不會生效 |
-| `root_default_refused` | error | 根目錄 `defaults:` 的值不是數字，沒有自己設定的租戶就沒有這個閾值 |
+| `defaults_toplevel_ignored` | error | 已有 `defaults:`，但閾值之類的鍵寫在它外面，不會生效。請移到 `defaults:` 底下（`_routing_defaults`、`max_metrics_per_tenant` 這類本來就寫在頂層的不受影響） |
+| `root_default_refused` | error | 根目錄 `defaults:` 的值不是數字，這一行等於沒寫：有平台內建值的閾值改用內建值，沒有的就不會送出 |
 | `root_defaults_reserved_key` | error | 根目錄 `defaults:` 只能放閾值，`_` 開頭的鍵不會生效。請寫到租戶自己的檔 |
 | `root_defaults_critical_key` | warn | 根目錄寫了 `<key>_critical`，但 `<key>` 本身沒有值，所以不會送出 |
 | `root_default_null_undeclared` | warn | 租戶設了某個閾值，但根目錄把它寫成 null，等於沒宣告，不會送出 |
@@ -1405,7 +1405,7 @@ JSON 報告的 `undetermined` 列出造成結束碼 4 的檔案與鍵；`reason`
 |---|---|---|
 | `--config-dir <path>` | `conf.d/` 根目錄 | （必填） |
 | `--tenant <id>` | 只列這個租戶，可重複 | 全部租戶 |
-| `--overlay <rel-path>=<file>` | 假設 `<rel-path>` 的內容換成 `<file>`，用來在寫入前試算；不改動磁碟，一次只能給一個 | 無 |
+| `--overlay <rel-path>=<file>` | 假設 `<rel-path>` 的內容換成 `<file>`，用來在寫入前試算；不改動磁碟，一次只能給一個。這時輸出的 `config_hash` 是 `null` | 無 |
 
 每個租戶最常用的欄位：
 
