@@ -1,39 +1,11 @@
 {{- /*
-  The config-validation CronJob's memory (#3353 owner ruling): NOT a second
-  number to keep in step with the tree, but the exporter's own
-  `resources.limits.memory` × `configValidation.memoryFactor`. The operator
-  who raises the exporter for more tenants raises this with it. The default
-  factor is 4; what it leaves free at each size is measured in values.yaml,
-  `configValidation.memoryFactor`. Too small still fails LOUD: the Job is
-  OOM-killed, fails, and CronJobLastRunFailed fires.
-  The quantity must be an integer with a Kubernetes binary or decimal suffix
-  (Ki…Ti, k/M/G/T — the decimal kilo is a lowercase k) or plain bytes;
-  anything else fails the render rather than guessing.
-*/ -}}
-{{- define "threshold-exporter.validationMemory" -}}
-{{- $limits := (.Values.resources | default dict).limits | default dict -}}
-{{- $q := toString ($limits.memory | default "") -}}
-{{- if not $q -}}
-{{- fail "configValidation.enabled needs resources.limits.memory: the CronJob's memory is the exporter's limit × configValidation.memoryFactor (#3353)" -}}
-{{- end -}}
-{{- if not (regexMatch "^[0-9]+(Ki|Mi|Gi|Ti|k|M|G|T)?$" $q) -}}
-{{- fail (printf "resources.limits.memory %q: configValidation derives its memory from it and reads only an integer with an optional Ki/Mi/Gi/Ti/k/M/G/T suffix (#3353)" $q) -}}
-{{- end -}}
-{{- /* memoryFactor: a positive integer — values.schema.json's to enforce. */ -}}
-{{- $n := regexFind "^[0-9]+" $q | atoi -}}
-{{- $unit := regexReplaceAll "^[0-9]+" $q "" -}}
-{{- printf "%d%s" (mul $n (int64 .Values.configValidation.memoryFactor)) $unit -}}
-{{- end -}}
-
-{{- /*
   GOMEMLIMIT for the exporter: exporter.goMemLimit as given, else 75% of
   resources.limits.memory, so whoever raises the limit raises this with it. A
   fixed default would hold a large tree back: 5000 tenants under 1Gi took
   twice as long to scrape with 192MiB as with 768MiB. Empty (no env var) when
   extraEnv already sets GOMEMLIMIT (a second entry of the same name breaks
   server-side apply), or when the limit is missing or not an integer with a
-  Kubernetes suffix: unlike validationMemory above, an unset GOMEMLIMIT is
-  only a missing safety margin, not a reason to refuse the install.
+  Kubernetes suffix: an unset GOMEMLIMIT is only a missing safety margin, not a reason to refuse the install.
 */ -}}
 {{- define "threshold-exporter.goMemLimit" -}}
 {{- $given := false -}}
@@ -78,8 +50,7 @@
 {{- end -}}
 
 {{- /*
-  The `config` volume's source, for every reader of the conf.d tree (the
-  exporter's Deployment and the config-validation CronJob): one projected
+  The `config` volume's source for the exporter's Deployment: one projected
   volume over the assembler's list, each source required (no `optional`: a
   missing ConfigMap keeps the pod from starting instead of starting it with
   part of the tree).

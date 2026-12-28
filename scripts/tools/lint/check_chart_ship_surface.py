@@ -138,12 +138,6 @@ DECLARED: Dict[str, Dict[str, Tuple[str, str]]] = {
         "README.en.md": (EXCLUDE, _DOC_REASON),
         "VALUES.md": (EXCLUDE, _DOC_REASON),
         ".helmignore": (SHIP, "helm's own packing control file"),
-        "values-config-validation.yaml": (
-            EXCLUDE,
-            "#3353: the Container SAST L2 render variant that turns the "
-            "config-validation CronJob on so kube-linter judges it — an input "
-            "to that gate, not a deployment profile.",
-        ),
         "values-local.yaml": (
             EXCLUDE,
             "the overlay `make component-deploy ENV=local` installs with on a "

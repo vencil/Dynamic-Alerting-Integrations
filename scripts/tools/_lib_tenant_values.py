@@ -277,6 +277,7 @@ Raises (both loaders):
 """
 from __future__ import annotations
 
+import datetime
 import functools
 import json
 import math
@@ -726,6 +727,50 @@ class ServedSchedules(NamedTuple):
     unreadable: "tuple[UnreadableFile, ...] | list[UnreadableFile]" = ()
     absent: "tuple[str, ...]" = ()
     unserved_thresholds: "dict[str, dict[str, Any] | None]" = {}
+
+
+class ExpiryReads(NamedTuple):
+    """`expiry_reads`' answer: when to read the tree again so that every state
+    a tenant's thresholds take as its `expires:` pass is read once."""
+    reads: tuple[str, ...]  # `at` values (RFC3339), in order
+    by_tenant: "dict[str, tuple[tuple[datetime.datetime, str], ...]]"  # (read at, as written), in order
+
+    def last_passed(self, tenant: str, read: str) -> str | None:
+        """The *tenant*'s latest `expires:` (as written) that has passed at
+        *read*, one of `reads`; None when none of its own has."""
+        at = datetime.datetime.fromisoformat(read)
+        passed = [text for when, text in self.by_tenant.get(tenant, ()) if when <= at]
+        return passed[-1] if passed else None
+
+
+def expiry_reads(tenants: "dict[str, dict[str, KeySchedule]]") -> ExpiryReads:
+    """When to read a tree again to see it after each `expires:` that has not
+    passed yet, from the schedules of one reading of it (`load_served_schedules`):
+    a check that judges only the present passes a tree that goes wrong the
+    day a time-box ends, with no file changed and so no check run then.
+
+    The `expires:` are the exporter's own (`KeySchedule.expires`: those it
+    honours, `expired` its verdict); no YAML is read here. The exporter holds
+    a value up to and including its instant, so each is read one second after.
+
+    A tenant's thresholds depend on its own time-boxes alone, so one reading
+    after the latest of all covers every tenant that has one instant; only a
+    tenant with several needs the ones before its last read too. The number of
+    readings therefore does not grow with the number of tenants.
+    """
+    by_tenant: dict[str, tuple[tuple[datetime.datetime, str], ...]] = {}
+    for tenant, keys in tenants.items():
+        texts = {s.expires for s in keys.values() if s.expires is not None and s.expired is False}
+        when = {datetime.datetime.fromisoformat(t).astimezone(datetime.timezone.utc).replace(
+            microsecond=0) + datetime.timedelta(seconds=1): t for t in sorted(texts)}
+        if when:
+            by_tenant[tenant] = tuple(sorted(when.items()))
+    if not by_tenant:
+        return ExpiryReads((), {})
+    reads = {max(boxes[-1][0] for boxes in by_tenant.values())}
+    for boxes in by_tenant.values():
+        reads.update(at for at, _text in boxes[:-1])
+    return ExpiryReads(tuple(at.strftime("%Y-%m-%dT%H:%M:%SZ") for at in sorted(reads)), by_tenant)
 
 
 class RootDefaultRefused(NamedTuple):

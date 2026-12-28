@@ -99,8 +99,10 @@ from _lib_parse_tree import KeySpellings  # noqa: E402
 from _lib_tenant_values import (  # noqa: E402
     DaGuardError,
     DaGuardNotFoundError,
+    ExpiryReads,
     ParseFailedError,
     ServedValuesError,
+    expiry_reads,
     key_spellings,
     load_whole_day,
     print_load_error,
@@ -177,8 +179,10 @@ class Unserved(NamedTuple):
 class PolicyInputs(NamedTuple):
     """What `load_policy_inputs` reads: `views` is `{tenant: {key: value}}`
     in the shape `evaluate_policies` takes, threshold keys in the exporter's
-    canonical spelling."""
+    canonical spelling. `expiry` is when to read the tree again to see it
+    after each `expires:` that has not passed yet."""
     views: dict[str, dict[str, Any]]
+    expiry: ExpiryReads = ExpiryReads((), {})
 
 
 class RoutingTreeRefused(Exception):
@@ -228,7 +232,8 @@ def _resolved_routing(config_dir: str) -> dict[str, dict]:
     return tree.routing_configs
 
 
-def load_policy_inputs(config_dir: str, *, routing: bool = False) -> PolicyInputs:
+def load_policy_inputs(config_dir: str, *, routing: bool = False,
+                       at: Optional[str] = None) -> PolicyInputs:
     """Every tenant of the conf.d tree at `config_dir`, as the rules read it
     (#2115 (c), by kind of key):
 
@@ -246,12 +251,13 @@ def load_policy_inputs(config_dir: str, *, routing: bool = False) -> PolicyInput
       routing (`_resolved_routing`); absent otherwise.
 
     Nothing is read at one instant of the day: only whether an `expires:`
-    has passed depends on when it runs. Prints and raises what
+    has passed depends on when it runs, and *at* (RFC3339; None = now) is the
+    instant it is judged at. Prints and raises what
     `load_whole_day` does — `ServedValuesError` naming the parts of the day
     /metrics cannot be gathered in, whatever time it is — and
     `RoutingTreeRefused`.
     """
-    whole = load_whole_day(config_dir)
+    whole = load_whole_day(config_dir, at=at)
     days = whole.days
     if routing:
         # Raises ParseTreeError here, not as the generator's exit below.
@@ -277,7 +283,7 @@ def load_policy_inputs(config_dir: str, *, routing: bool = False) -> PolicyInput
             if any(v is not None for _s, _e, v in segments):
                 view[key] = ServedThreshold(segments)
         views[tenant] = view
-    return PolicyInputs(views)
+    return PolicyInputs(views, expiry_reads(days.tenants))
 
 
 # ---------------------------------------------------------------------------

@@ -47,16 +47,6 @@
 | [`rules.operator.serviceMonitor.interval`](values.yaml#L191) | `15s` |  |
 | [`rules.operator.serviceMonitor.labels`](values.yaml#L198) | （見 values.yaml） | Extra labels so Prometheus's serviceMonitorSelector picks it up. |
 | [`resources`](values.yaml#L202) | （見 values.yaml） | Raise for many threshold series or a second Prometheus: README.en.md, "How much memory and CPU". |
-| [`configValidation`](values.yaml#L226) |  | Config validation: a CronJob that runs `da-tools validate-config` — the rows CI runs, with the same severities (the shared key verdict, ADR-205; the yaml\_quoting row) — on the ConfigMap the exporter reads. |
-| [`configValidation.enabled`](values.yaml#L227) | `false` |  |
-| [`configValidation.schedule`](values.yaml#L228) | `*/15 * * * *` |  |
-| [`configValidation.memoryFactor`](values.yaml#L233) | `4` | The Job's memory limit = resources.limits.memory × this. |
-| [`configValidation.activeDeadlineSeconds`](values.yaml#L236) | `1800` | A run past this is killed and counts as failed (5000 tenants took ~7 minutes in the measurement above). |
-| [`configValidation.cpuRequest`](values.yaml#L237) | `100m` |  |
-| [`configValidation.image.repository`](values.yaml#L239) | `ghcr.io/vencil/da-tools` |  |
-| [`configValidation.image.tag`](values.yaml#L240) | `v0.0.0-dev` |  |
-| [`configValidation.image.digest`](values.yaml#L242) | `""` | Optional digest pin (supply-chain). |
-| [`configValidation.image.pullPolicy`](values.yaml#L243) | `IfNotPresent` |  |
-| [`startupProbe`](values.yaml#L258) | （見 values.yaml） | startupProbe covers the startup config load. |
-| [`livenessProbe`](values.yaml#L265) | （見 values.yaml） |  |
-| [`readinessProbe`](values.yaml#L272) | （見 values.yaml） |  |
+| [`startupProbe`](values.yaml#L223) | （見 values.yaml） | startupProbe covers the startup config load. |
+| [`livenessProbe`](values.yaml#L230) | （見 values.yaml） |  |
+| [`readinessProbe`](values.yaml#L237) | （見 values.yaml） |  |

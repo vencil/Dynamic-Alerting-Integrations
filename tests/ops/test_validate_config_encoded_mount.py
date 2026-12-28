@@ -1,6 +1,6 @@
 """validate-config on a mounted path-encoded ConfigMap (#4266 D′).
 
-The chart's config-validation CronJob mounts the exporter's ConfigMap; when
+validate-config may be pointed at the exporter's ConfigMap as mounted; when
 the assembly encoded a conf.d tree into it (`team/db-x.yaml` under the key
 `team..db-x.yaml`, beside the `.da-confd-encoding` marker), validate-config
 decodes it with `da-guard confd-decode` — the exporter's own Go decoder — and

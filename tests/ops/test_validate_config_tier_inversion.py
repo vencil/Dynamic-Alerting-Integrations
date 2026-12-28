@@ -288,3 +288,98 @@ def test_the_whole_day_is_only_parts_that_meet(parts, all_day):
     else:
         assert note == ["not judged where /metrics cannot be gathered (nothing is served): "
                         + ", ".join(f"{a}-{b} UTC" for a, b, _e in parts)]
+
+
+# ── `expires:`：到期後才倒置的樹 ─────────────────────────────────────────────
+
+_AT = "2030-01-01T00:00:00Z"
+_ROOT = {"_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n"}
+
+
+def _boxed(warning: str, expires: str, critical: str) -> str:
+    return (f"    mysql_connection_usage_percent:\n      default: \"{warning}\"\n"
+            f"      expires: \"{expires}\"\n"
+            f"    mysql_connection_usage_percent_critical: {critical}\n")
+
+
+def test_a_time_box_whose_end_inverts_the_tiers_fails_before_it_ends(tmp_path):
+    """70/75 today; once the time-box ends the platform's 80 is back above the
+    critical 75, on a day nobody changes a file."""
+    d = _tree(tmp_path, {**_ROOT, "tx.yaml": "tenants:\n  tx:\n"
+                         + _boxed("70", "2030-06-01T00:00:00Z", '"75"')})
+    r = vc.check_tier_inversion(d, at=_AT)
+    assert r["status"] == vc.FAIL and len(r["details"]) == 1, r
+    assert "after `expires: 2030-06-01T00:00:00Z` passes" in r["details"][0], r
+    assert "critical 75 is not above warning 80" in r["details"][0], r
+    # Once it has passed it is today's finding, and names no time-box.
+    now = vc.check_tier_inversion(d, at="2030-06-02T00:00:00Z")
+    assert now["status"] == vc.FAIL and "expires" not in now["details"][0], now
+
+
+def test_a_time_box_whose_end_is_harmless_passes(tmp_path):
+    r = vc.check_tier_inversion(_tree(tmp_path, {**_ROOT, "tx.yaml": "tenants:\n  tx:\n"
+                                + _boxed("70", "2030-06-01T00:00:00Z", '"95"')}), at=_AT)
+    assert r["status"] == vc.PASS, r
+
+
+def test_an_inversion_there_today_is_reported_once(tmp_path):
+    """tx is inverted now and after ty's time-box: one line, not two."""
+    r = vc.check_tier_inversion(_tree(tmp_path, {
+        **_ROOT, "tx.yaml": "tenants:\n  tx:\n    mysql_connection_usage_percent_critical: \"60\"\n",
+        "ty.yaml": "tenants:\n  ty:\n" + _boxed("70", "2030-06-01T00:00:00Z", '"95"')}), at=_AT)
+    assert r["status"] == vc.FAIL and len(r["details"]) == 1, r
+
+
+_TWO_KEYS = {"_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n"
+                               "  kafka_broker_count: 80\n"}
+
+
+def test_each_time_box_of_one_tenant_is_judged(tmp_path):
+    """tx: the first of two time-boxes inverts; the line names that one, not
+    the later one. ty's single later time-box must not hide it."""
+    r = vc.check_tier_inversion(_tree(tmp_path, {
+        **_TWO_KEYS,
+        "tx.yaml": "tenants:\n  tx:\n" + _boxed("70", "2030-03-01T00:00:00Z", '"75"')
+                   + "    kafka_broker_count:\n      default: \"60\"\n      expires: \"2030-04-01T00:00:00Z\"\n",
+        "ty.yaml": "tenants:\n  ty:\n" + _boxed("70", "2030-05-01T00:00:00Z", '"75"')}), at=_AT)
+    assert r["status"] == vc.FAIL and len(r["details"]) == 2, r
+    by = {t: next(d for d in r["details"] if f"tenant '{t}'" in d) for t in ("tx", "ty")}
+    assert "expires: 2030-03-01T00:00:00Z" in by["tx"], by
+    assert "expires: 2030-05-01T00:00:00Z" in by["ty"], by
+
+
+def test_readings_do_not_grow_with_the_tenants(tmp_path):
+    """One reading after the latest time-box covers every tenant that has one;
+    only a tenant with several adds the instants before its last."""
+    from _lib_tenant_values import expiry_reads, load_served_schedules
+    files = {f"t{i}.yaml": f"tenants:\n  t{i}:\n"
+             + _boxed("70", f"2030-06-{i + 1:02d}T00:00:00Z", '"95"') for i in range(8)}
+    one = expiry_reads(load_served_schedules(_tree(tmp_path / "one", {**_ROOT, **files}),
+                                             at=_AT).tenants)
+    assert one.reads == ("2030-06-08T00:00:01Z",), one.reads
+    assert one.last_passed("t0", one.reads[0]) == "2030-06-01T00:00:00Z"
+    files["tx.yaml"] = ("tenants:\n  tx:\n" + _boxed("70", "2030-03-01T00:00:00Z", '"95"')
+                        + "    kafka_broker_count:\n      default: \"60\"\n      expires: \"2030-04-01T00:00:00Z\"\n")
+    two = expiry_reads(load_served_schedules(_tree(tmp_path / "two", {**_TWO_KEYS, **files}),
+                                             at=_AT).tenants)
+    assert two.reads == ("2030-03-01T00:00:01Z", "2030-06-08T00:00:01Z"), two.reads
+
+
+def test_no_time_box_means_no_second_reading(tmp_path):
+    from _lib_tenant_values import expiry_reads, load_served_schedules
+    d = _tree(tmp_path, {**_ROOT, "tx.yaml": "tenants:\n  tx:\n"
+                         + _boxed("70", "2030-06-01T00:00:00Z", '"95"')})
+    assert expiry_reads(load_served_schedules(d, at="2030-07-01T00:00:00Z").tenants).reads == ()
+
+
+def test_policy_dsl_judges_after_the_time_box(tmp_path):
+    """A rule the tenant meets only while its time-box runs."""
+    d = _tree(tmp_path, {
+        "_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n_policies:\n"
+                          "  - name: cap\n    target: mysql_connection_usage_percent\n"
+                          "    operator: lte\n    value: 75\n    severity: error\n",
+        "tx.yaml": "tenants:\n  tx:\n" + _boxed("70", "2099-06-01T00:00:00Z", '"95"')})
+    r = vc.check_policy_dsl(d)
+    assert r["status"] == vc.FAIL, r
+    assert "after `expires: 2099-06-01T00:00:00Z` passes" in r["details"][0], r
+    assert "1 error(s)" in r["details"][1], r

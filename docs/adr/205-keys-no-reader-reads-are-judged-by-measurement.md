@@ -232,7 +232,7 @@ tenants:
 - **判決壞了，tenant-api 就不收寫入。** 產生器容器本來就是寫入的必要條件，判決增加的是工作量，不是新的依賴。工作量隨租戶數與排程數成長。
 - **沒有租戶綁的 profile 上的錯鍵進得了線上。** 等到有租戶綁定，只有整棵樹的 CI 擋得到；綁定那筆寫入只改租戶檔，不會被擋。
 - **平台檔的改動讓既有的鍵變成沒人讀，寫入閘門擋不到。** 例如根檔拿掉一個宣告，error 掛在寫那個鍵的檔，不是被改的根檔。由整棵樹的 CI 報出。
-- **沒經過 CI 就進了 exporter 所讀 ConfigMap 的樹，預設沒有人判。** threshold-exporter chart 的 `configValidation`（預設關閉）以 CronJob 定期跑同一支 `validate-config`。tenant-api 的 direct 寫入只留在它的 pod 裡，CronJob 也判不到。
+- **沒經過 CI 就進了 exporter 所讀 ConfigMap 的樹，沒有人判。** 叢集裡沒有定期檢查：設定切片建立後不變，重複判同一份只會得到同樣的結果；唯一會隨時間改變的是 `expires:`，`validate-config` 在 CI 就連到期之後一起判。跳過 CI 的緊急修改要自己先跑一次 `validate-config`，之後補開的 PR 也會再判。tenant-api 的 direct 寫入只留在它的 pod 裡，也沒有人判。
 - **拼錯的鍵寫成 `disable` 時寫入照收**，只附 warning（§4）。
 - **`disable` 連帶之後，沒有「整個關掉、只對某個維度告警」的寫法**：`X: disable` 會連 `X{db="a"}: 5` 一起關掉。要這個效果，得把 `X` 設成不會觸發的值。
 - **平台 `tenants:` 下的鍵被租戶檔同名鍵蓋掉時，平台那份不另報**：判決只判租戶那份。
