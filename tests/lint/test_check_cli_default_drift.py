@@ -163,7 +163,7 @@ class TestRealRepo:
         so they are NOT in this set and a column-index error in them would go
         unnoticed here (disclosed rather than papered over):
           ('Flag','預設','說明') / ('Flag','Default','Description')
-                — `guard` tables; flags owned by the Go binary
+                — `parser` tables; flags owned by the Go binary
         ('Flag','Default','Purpose') was the second until its only tables
         went with a retired Go-wrapper subcommand (#4228), and its mapping
         with them. ('參數','說明','預設') — `init` — used to be another: its listed flags
