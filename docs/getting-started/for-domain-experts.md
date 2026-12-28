@@ -154,7 +154,7 @@ da-tools migrate rules/alert.yml --tenant db-a \
 da-tools lint rule-packs/custom/ --policy .github/custom-rule-policy.yaml --ci
 ```
 
-它擋下太耗資源的寫法、會弄丟 `tenant` label 的運算式，以及沒寫 `owner` 或 `expiry` 的告警。沒加 `--ci` 時，有錯也會回 0。規則分哪三層、各層怎麼核准，見[自訂規則治理](../custom-rule-governance.md)。
+它擋下太耗資源的寫法、會弄丟 `tenant` label 的運算式，以及沒寫 `owner` 或 `expiry` 的告警。沒加 `--ci` 時，有錯也會回 0。什麼時候該自己寫規則、怎麼檢討，見[自訂規則治理](../custom-rule-governance.md)。
 
 ### 要求所有租戶遵守某些規定
 

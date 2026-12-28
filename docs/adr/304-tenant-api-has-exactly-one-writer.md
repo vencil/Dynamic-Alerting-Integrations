@@ -81,7 +81,7 @@ Kubernetes 預設的滾動更新會先起新 pod、等它就緒才停舊的，�
 
 設定守衛看不到部署之後的改動：`kubectl scale`、KEDA 在執行期產生的 HPA、GitOps 工具把被手改的 `replicas` 同步上去。
 
-告警 `TenantApiSingleWriterBreach`（`critical`）在 tenant-api Deployment 的宣告副本數或實際副本數大於 1、持續 2 分鐘時觸發，處置步驟寫在告警描述裡，背景見 [`tenant-api-hardening.md`](../api/tenant-api-hardening.md) §5.7。它同時是該動工做 Lease 的訊號。
+告警 `TenantApiSingleWriterBreach`（`critical`）在 tenant-api Deployment 的宣告副本數或實際副本數大於 1、持續 2 分鐘時觸發，處置步驟寫在告警描述裡，也整理在 [Tenant API：只能執行一個副本](../api/tenant-api-hardening.md#維運只能執行一個副本)。它同時是該動工做 Lease 的訊號。
 
 ### 寫入前抓最新 base
 
@@ -182,5 +182,5 @@ $ DA_CRDECODE_BINARY=.build/da-crdecode python3 scripts/tools/lint/check_single_
 
 - [ADR-301](301-tenant-api-writes-tenant-config-back-to-git.md)：寫回 Git 的兩種模式
 - [ADR-300](300-runtime-state-lives-in-a-configmap-state-store.md)：不寫回 Git 的執行期狀態
-- [`tenant-api-hardening.md`](../api/tenant-api-hardening.md) §5.6（Recreate 與讀取中斷）、§5.7（執行期多寫者偵測）
+- [Tenant API：只能執行一個副本](../api/tenant-api-hardening.md#維運只能執行一個副本)（更新時的中斷與兩條告警的處置）
 - 實作位置：`helm/tenant-api/templates/deployment.yaml`、`scripts/tools/lint/check_single_writer_invariant.py`、`components/tenant-api/internal/gitops/`（`admission.go` 過載卸載、`writer_base.go` 寫入前 fetch、`gitcmd.go` 逾時）、`components/tenant-api/internal/platform/circuitbreaker.go`（熔斷器）、`rule-packs/rule-pack-platform.yaml`（兩個告警）

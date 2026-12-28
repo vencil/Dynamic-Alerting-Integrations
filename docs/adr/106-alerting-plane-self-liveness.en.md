@@ -22,7 +22,7 @@ The platform keeps sending an always-firing heartbeat alert to a monitor outside
 
 A monitoring system cannot monitor itself. The platform ships one Prometheus and one Alertmanager, and every platform self-monitoring alert is evaluated by that Prometheus; when it or Alertmanager dies, none of those alerts fire. The screen is quiet and looks fine, but the whole alerting chain has stopped.
 
-The existing HA design covers only the data plane (threshold-exporter runs two replicas and the rules deduplicate with `max by(tenant)`, see [High Availability](../design/high-availability.en.md)). A tenant can watch its own metrics with an `absence` rule (see [Custom Rule Governance](../custom-rule-governance.en.md)), but cannot fix a dead platform Prometheus and should not be paged for it. This ADR covers the liveness of the monitoring plane itself, from the platform operator's perspective.
+The existing HA design covers only the data plane (threshold-exporter runs two replicas and the rules deduplicate with `max by(tenant)`, see [High Availability](../design/high-availability.en.md)). A tenant can watch its own metrics with an `absence` rule (see [A metric disappears](../integration/custom-alert-patterns.en.md#a-metric-disappears)), but cannot fix a dead platform Prometheus and should not be paged for it. This ADR covers the liveness of the monitoring plane itself, from the platform operator's perspective.
 
 ## Decision
 

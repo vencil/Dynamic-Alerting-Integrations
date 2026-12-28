@@ -192,8 +192,10 @@ plugins:
             GitOps 部署: GitOps Deployment
             遷移指南: Migration Guide
             遷移引擎: Migration Engine
-            Custom Rule 治理: Custom Rule Governance
-            跨租戶 ConfigMap 硬化: Cross-Tenant ConfigMap Hardening
+            自訂規則治理: Custom Rule Governance
+            自訂告警的常見寫法: Common Custom Alert Patterns
+            Tenant API 寫入規則與錯誤處理: "Tenant API: Write Rules and Error Handling"
+            保護叢集裡的告警設定: Protect the Alert Configuration in the Cluster
             影子比對與切換: Shadow Comparison and Cutover
             API 端點: API Endpoints
             Alert 速查: Alert Reference
@@ -218,7 +220,7 @@ plugins:
             動手實驗：從零到生產告警: "Hands-on Lab: From Zero to Production Alerts"
             告警設計入門: Alert Design Basics
             告警門檻與錯誤預算: Alert Thresholds and Error Budgets
-            告警動作與冪等: Alert Actions and Idempotency
+            告警接上自動化動作: Connecting Alerts to Automated Actions
             設計深潛: Design Deep Dives
             設定怎麼運作（conf.d）: How Configuration Works (conf.d)
             閾值怎麼寫: Writing Thresholds
@@ -397,7 +399,7 @@ nav:
     - 性能基準: benchmarks.md
     - 告警設計入門: alerting-design-fundamentals.md
     - 告警門檻與錯誤預算: alerting-slo-error-budget.md
-    - 告警動作與冪等: alerting-best-practices.md
+    - 告警接上自動化動作: alerting-best-practices.md
     - 設計深潛:
       - 設定怎麼運作（conf.d）: design/config-driven.md
       - 閾值怎麼寫: design/thresholds.md
@@ -468,6 +470,7 @@ nav:
   - 整合指南:
     - 整合指南導覽: integration/README.md
     - BYO Prometheus: integration/byo-prometheus-integration.md
+    - 自訂告警的常見寫法: integration/custom-alert-patterns.md
     - 磁碟與端點告警: integration/infrastructure-and-endpoint-alerts.md
     - BYO Alertmanager: integration/byo-alertmanager-integration.md
     - 通知路由與收件者: integration/notification-routing.md
@@ -490,13 +493,13 @@ nav:
     - 改用平台閾值的步驟: migrate-to-platform-thresholds.md
   - 治理與安全:
     - 治理與安全: governance-security.md
-    - Custom Rule 治理: custom-rule-governance.md
-    - 跨租戶 ConfigMap 硬化: cross-tenant-configmap-hardening.md
+    - 自訂規則治理: custom-rule-governance.md
+    - 保護叢集裡的告警設定: cross-tenant-configmap-hardening.md
   - 參考:
     - da-tools CLI: cli-reference.md
     - 互動式工具: interactive-tools.md
     - API 端點: api/README.md
-    - Tenant API Hardening: api/tenant-api-hardening.md
+    - Tenant API 寫入規則與錯誤處理: api/tenant-api-hardening.md
     - Grafana Dashboards: grafana-dashboards.md
     - Rule Packs: rule-packs/README.md
     - Alert 速查: rule-packs/ALERT-REFERENCE.md

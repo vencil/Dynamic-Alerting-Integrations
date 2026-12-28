@@ -43,7 +43,7 @@ You can mix them. For example, bring everything over as it is first, then replac
 
 2. **Take stock of the current setup.** [`onboard`](cli-reference.en.md#onboard) reads your Alertmanager, rule and scrape configuration and writes a migration plan. It changes nothing.
 3. **Check that the data tells tenants apart.** Every tenant's metrics must carry the `tenant` label; see [BYO Prometheus integration](integration/byo-prometheus-integration.en.md).
-4. **If alerts trigger automated actions (webhooks)**, read [§4–§5 of the alerting best practices](alerting-best-practices.en.md) first. While old and new run side by side the same event may notify twice, so the action runs twice.
+4. **If alerts trigger automated actions (webhooks)**, first read [Connecting alerts to automated actions](alerting-best-practices.en.md). While old and new run side by side the same event may notify twice, so the action runs twice.
 
 For how to run the commands see ["How to run it" in the CLI reference](cli-reference.en.md#how-to-run-it); for installation and signature checks see [Migration Toolkit installation](migration-toolkit-installation.en.md).
 

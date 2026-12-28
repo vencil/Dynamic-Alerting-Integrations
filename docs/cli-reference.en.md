@@ -548,7 +548,7 @@ da-tools init --ci both --tenants shop --dry-run
 
 #### lint
 
-Checks that tenants' own Prometheus rule files follow the platform policy. Run it in CI to stop non-compliant rules before they ship. For what the policy says and why, see [Custom Rule Governance](custom-rule-governance.en.md#41-deny-list-rules).
+Checks that tenants' own Prometheus rule files follow the platform policy. Run it in CI to stop non-compliant rules before they ship. For what the policy says and why, see [Custom Rule Governance](custom-rule-governance.en.md#the-policy-behind-the-check).
 
 ```bash
 da-tools lint <path...> [options]
@@ -2707,7 +2707,7 @@ da-tools generator-service --socket <path> --repo <git repo> --config-subdir con
 - Parsed files are cached, so unchanged files are not parsed again; each judgement still reads and writes out the whole tree, which takes longer the more tenants there are. At start it reads the tree of `--warm-ref` once.
 - `--work-dir` must be private: only the running user has access, and it is not a symlink. Its `jobs/` is emptied at start.
 
-For what an API user sees when a write is refused, see [Tenant API hardening §3.9](api/tenant-api-hardening.en.md#39-every-write-asks-the-generator-container-first-2903).
+For what an API user sees when a write is refused, see [Tenant API: when you get an error](api/tenant-api-hardening.en.md#when-you-get-an-error).
 
 **Endpoints**
 

@@ -44,7 +44,7 @@ export TA_GITLAB_TOKEN=...          # 要有 api scope
 export TA_GITLAB_PROJECT=infra/alerting-config
 ```
 
-設定 repo 不能使用 git 的 filter、diff 或 merge driver（git-lfs、git-crypt 都是），否則 tenant-api 拒絕啟動，原因見[安全強化 §3.11](../../docs/api/tenant-api-hardening.md)。
+設定 repo 不能使用 git 的 filter、diff 或 merge driver（git-lfs、git-crypt 都是），否則 tenant-api 拒絕啟動，原因見 [Git 設定有 driver](../../docs/api/tenant-api-hardening.md#git-設定有-drivergit_driver_configured)。
 
 ## 讀寫租戶設定
 
@@ -74,7 +74,7 @@ curl -s -X PUT $API/tenants/db-a -H "X-DA-Base-Hash: $HASH" --data-binary @db-a.
 
 ### 錯誤回應
 
-錯誤一律是 JSON，帶 `error`、`code` 與 `request_id`；程式請判斷 `code`，不要比對文字。`X-Request-ID` 也在回應 header，查 log 時用它。
+錯誤一律是 JSON，帶 `error`、`code` 與 `request_id`；程式請判斷 `code`，不要比對文字。全部的 `code` 見[收到錯誤時](../../docs/api/tenant-api-hardening.md#收到錯誤時)。`X-Request-ID` 也在回應 header，查 log 時用它。
 
 | 狀態碼 | 意思 | 怎麼辦 |
 |---|---|---|
@@ -125,4 +125,4 @@ go build -o tenant-api ./cmd/server
 
 - 映像從 repo 根目錄建：`docker build -t tenant-api -f components/tenant-api/Dockerfile .`
 - 改了 handler 標註跑 `make api-docs`；改了端點、設定或指標的說明跑 `make tenant-api-reference`。沒有同步時測試會失敗。
-- 錯誤碼的行為與各項防護的理由見[安全強化](../../docs/api/tenant-api-hardening.md)；為什麼寫回 Git 見 [ADR-301](../../docs/adr/301-tenant-api-writes-tenant-config-back-to-git.md)。
+- 每個錯誤碼要怎麼處理見[寫入規則與錯誤處理](../../docs/api/tenant-api-hardening.md)，增減錯誤碼時要一起改（有測試比對）；為什麼寫回 Git 見 [ADR-301](../../docs/adr/301-tenant-api-writes-tenant-config-back-to-git.md)。

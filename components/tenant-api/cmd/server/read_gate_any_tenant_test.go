@@ -593,8 +593,7 @@ func TestAnyTenantGate_StarGateRefusedScopedCallers(t *testing.T) {
 	}
 }
 
-// The accepted, documented bit (tenant-api-hardening §3.1 "group
-// visibility"): a group batch on a visible group with a member the caller can
+// The accepted, documented bit ("group visibility"): a group batch on a visible group with a member the caller can
 // neither read nor write is rejected whole, and the visible members are all
 // not_applied — "this group has a member you cannot write", the same bit
 // PUT/DELETE's "member tenants you cannot view" tells. The hidden member is

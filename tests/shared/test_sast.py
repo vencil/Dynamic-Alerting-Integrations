@@ -96,7 +96,7 @@ def _read_source(path):
         plain  1 failed / 1694 passed      ← 蓄意違規被抓到
         BOM    1689 passed / 6 skipped     ← rc=0，六條規則全部靜默
 
-    六條裡有兩條是 `governance-security.md` 標 Critical 的（`shell=True`、
+    六條裡有兩條是最嚴重的（`shell=True`、
     `eval/exec/pickle`）。⛔ `yaml.load` **不在本檔**（#1643 起由 bandit B506
     強制，見下面規則 4 的區塊）。⚠️ CI 那行沒有 `-rs`，所以
     FAILED→SKIPPED 只反映在一個數字上，沒有人會看見。

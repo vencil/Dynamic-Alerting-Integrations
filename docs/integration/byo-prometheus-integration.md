@@ -220,7 +220,7 @@ kubectl apply -f k8s/admission/platform-scrape-label.yaml
 # 4. 再跑一次步驟 1：套用前才貼上標籤的 Service 不會被移除
 ```
 
-要讓它有效，租戶不能建立 namespace、不能改 namespace 的標籤，也不能改這份政策（見[跨租戶 ConfigMap 硬化基線](../cross-tenant-configmap-hardening.md) §2.1）。平台 chart 也不要裝在租戶的 namespace。
+要讓它有效，租戶不能建立 namespace、不能改 namespace 的標籤，也不能改這份政策（見[不要給的權限](../cross-tenant-configmap-hardening.md#不要給的權限)）。平台 chart 也不要裝在租戶的 namespace。
 
 ### 限制誰能連 exporter
 

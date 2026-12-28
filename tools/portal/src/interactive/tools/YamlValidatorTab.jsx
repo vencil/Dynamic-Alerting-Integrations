@@ -172,7 +172,7 @@ function YamlValidatorTab() {
             target="_blank"
             rel="noopener noreferrer"
             className="underline"
-          >{t('〈告警該響之前〉', "'Before the Alert Fires'")}</a>
+          >{t('〈告警設計入門〉', "'Alert Design Basics'")}</a>
           {t('。', '.')}
         </p>
       )}

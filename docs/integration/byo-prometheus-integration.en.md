@@ -222,7 +222,7 @@ kubectl apply -f k8s/admission/platform-scrape-label.yaml
 # 4. Run step 1 again: a Service labelled before the policy applied is not removed
 ```
 
-It only works if tenants cannot create namespaces, change a namespace's labels, or change this policy (see the [Cross-Tenant ConfigMap Hardening Baseline](../cross-tenant-configmap-hardening.en.md) §2.1). Do not install a platform chart in a tenant's namespace either.
+It only works if tenants cannot create namespaces, change a namespace's labels, or change this policy (see [Permissions not to give](../cross-tenant-configmap-hardening.en.md#permissions-not-to-give)). Do not install a platform chart in a tenant's namespace either.
 
 ### Limit who can reach the exporter
 

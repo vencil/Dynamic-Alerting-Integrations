@@ -37,7 +37,7 @@ policy 的 `file_overrides` 取得逐檔豁免（例如 forecast recipe 的 pred
 manifest，否則以讀者理由回報 ERROR，不會當成「沒有 rule」略過。
 --ci 下一個檔都沒選到是呼叫端錯誤（rc 2，#3462）；不帶 --ci 時只印提示、rc 0。
 
-參考: docs/custom-rule-governance.md §4
+參考: docs/custom-rule-governance.md
 """
 
 import copy

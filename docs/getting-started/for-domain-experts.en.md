@@ -18,7 +18,7 @@ For whoever decides when something should alert: read the platform's alert rules
 | Look up the alerts there are | [Alert reference](../rule-packs/ALERT-REFERENCE.en.md) |
 | Add a metric or a database | [Common operations](#common-operations) |
 | Bring existing rules in | [Migration guide](../migration-guide.en.md) |
-| Decide what is worth an alert | [Alerting design fundamentals](../alerting-design-fundamentals.en.md) |
+| Decide what is worth an alert | [Alert design basics](../alerting-design-fundamentals.en.md) |
 
 ## Who is responsible for what
 
@@ -154,7 +154,7 @@ Then run them next to the old rules and switch once they agree; the steps are in
 da-tools lint rule-packs/custom/ --policy .github/custom-rule-policy.yaml --ci
 ```
 
-It stops expressions that cost too much, ones that lose the `tenant` label, and alerts without an `owner` or an `expiry`. Without `--ci` it returns 0 even when it finds errors. The three tiers of rules, and how each is approved, are in [Custom rule governance](../custom-rule-governance.en.md).
+It stops expressions that cost too much, ones that lose the `tenant` label, and alerts without an `owner` or an `expiry`. Without `--ci` it returns 0 even when it finds errors. When to write your own rule, and how to review such rules, is in [Custom rule governance](../custom-rule-governance.en.md).
 
 ### Make every tenant follow a rule
 

@@ -40,11 +40,11 @@ def _chart_selectors() -> set[str]:
 
 
 def _netpol_section(doc: Path) -> str:
-    # Other tables on the page (container images) also have a tenant-api row.
+    # Only this section's table; another one may name tenant-api too.
     text = doc.read_text(encoding="utf-8")
-    start = text.find("### NetworkPolicy")
-    assert start != -1, f"{doc.name}: no '### NetworkPolicy' section"
-    end = text.find("\n### ", start + 1)
+    start = text.find("\n## NetworkPolicy\n")
+    assert start != -1, f"{doc.name}: no '## NetworkPolicy' section"
+    end = text.find("\n## ", start + 1)
     return text[start:] if end == -1 else text[start:end]
 
 

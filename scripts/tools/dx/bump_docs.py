@@ -623,20 +623,6 @@ def _build_platform_rules():
     # Both docs still get their version bumped, via the front-matter glob
     # below (`version: v2.9.0` in their YAML header), so nothing lost cover.
 
-    # Governance doc version headers
-    rules.append({
-        "file": "docs/custom-rule-governance.md",
-        "desc": "governance doc (zh) version header",
-        "pattern": r"\*\*版本\*\*: v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?",
-        "replacement": lambda v: f"**版本**: v{v}",
-    })
-    rules.append({
-        "file": "docs/custom-rule-governance.en.md",
-        "desc": "governance doc (en) version header",
-        "pattern": r"\*\*Version\*\*: v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?",
-        "replacement": lambda v: f"**Version**: v{v}",
-    })
-
     # NOTE: Chart.yaml version 已移至 _build_exporter_rules()
 
     # ⚠️ Deleted (#5041): the agent context file's project-overview sentence

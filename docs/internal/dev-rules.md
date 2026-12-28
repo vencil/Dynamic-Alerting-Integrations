@@ -98,8 +98,6 @@ lang: zh
 
 **Suppression**：寫 `# nosec B<ID>  # 理由`（兩個 `#`）。⛔ `B<ID>` 不能省：bandit 讀不到編號時，會把那一行的**所有**規則都關掉，而且輸出看不出差別。沒有機器檢查這件事。要看目前壓住了什麼，加 `--ignore-nosec` 重跑。
 
-使用者面向的說明見 [governance-security.md](../governance-security.md)。
-
 ### 6. 推銷語言不進 repo
 
 **規則**：README、文件、commit message 不用推銷性語言（「業界領先」「革命性」「唯一」）。

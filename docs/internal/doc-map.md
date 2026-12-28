@@ -52,16 +52,16 @@ lang: zh
 | `docs/adr/504-releases-share-one-date-version-that-is-stamped-at-build-time.md` (.en.md) | Platform Engineers | ADR-504: 所有發布物共用一個日期版號，建置時才蓋上 |
 | `docs/adr/505-releases-are-published-from-main-behind-one-approval.md` (.en.md) | Platform Engineers | ADR-505: 只從 main 發布，核准一次才寫出正式內容 |
 | `docs/adr/threshold-journey.md` (.en.md) | Platform Engineers | 一個閾值的旅程 |
-| `docs/alerting-best-practices.md` (.en.md) | SREs, Platform Engineers | Actionable 之後：從告警決策到自動化動作的冪等光譜 |
-| `docs/alerting-design-fundamentals.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | 告警該響之前：從資源飽和到症狀導向的告警設計 |
-| `docs/alerting-slo-error-budget.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | 多嚴才算嚴：用 SLO 與錯誤預算決定告警門檻 |
+| `docs/alerting-best-practices.md` (.en.md) | SREs, Platform Engineers | 告警接上自動化動作 |
+| `docs/alerting-design-fundamentals.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | 告警設計入門 |
+| `docs/alerting-slo-error-budget.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | 告警門檻與錯誤預算 |
 | `docs/api/README.md` (.en.md) | Platform Engineers, SREs | Threshold Exporter API Reference |
-| `docs/api/tenant-api-hardening.md` (.en.md) | platform-ops, sre, security | Tenant API Hardening (v2.8.0) |
+| `docs/api/tenant-api-hardening.md` (.en.md) | Platform Engineers, SREs, DevOps | Tenant API：寫入規則與錯誤處理 |
 | `docs/architecture-and-design.md` (.en.md) | Platform Engineers, SREs, decision-maker | 架構與設計 |
 | `docs/benchmarks.md` (.en.md) | Platform Engineers, SREs, decision-maker | 性能基準 (Performance Benchmarks) |
 | `docs/cli-reference.md` (.en.md) | Platform Engineers, SREs, DevOps, Tenants | da-tools CLI Reference |
-| `docs/cross-tenant-configmap-hardening.md` (.en.md) | Platform Engineers, SREs, 安全合規 | 跨租戶 ConfigMap 硬化基線（operator RBAC + off-cluster 稽核） |
-| `docs/custom-rule-governance.md` (.en.md) | Platform Engineers | 多租戶客製化規則治理規範 (Custom Rule Governance Model) |
+| `docs/cross-tenant-configmap-hardening.md` (.en.md) | Platform Engineers, 安全合規 | 保護叢集裡的告警設定 |
+| `docs/custom-rule-governance.md` (.en.md) | Platform Engineers, Domain Experts (DBA) | 自訂規則治理 |
 | `docs/design/alert-coverage.md` (.en.md) | Platform Engineers, SREs, DevOps | 告警涵蓋範圍與覆蓋率基準 |
 | `docs/design/conf-d-configmap-shards.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d 切片規格 |
 | `docs/design/conf-d-inheritance.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d 繼承與合併規格 |
@@ -84,13 +84,14 @@ lang: zh
 | `docs/getting-started/for-tenants.md` (.en.md) | Tenants | 租戶指南 |
 | `docs/getting-started/hands-on-lab.md` (.en.md) | Platform Engineers, Tenants | 動手實驗：從零到生產告警 |
 | `docs/glossary.md` (.en.md) | All | 術語表 |
-| `docs/governance-security.md` (.en.md) | Platform Engineers, 安全合規 | 治理、稽核與安全合規 |
+| `docs/governance-security.md` (.en.md) | Platform Engineers, 安全合規 | 治理與安全 |
 | `docs/grafana-dashboards.md` (.en.md) | Platform Engineers, SREs, DevOps | Grafana Dashboard 導覽 |
 | `docs/index.md` (.en.md) | All | Dynamic Alerting Platform — 首頁 |
 | `docs/integration/alerting-plane-self-liveness.md` (.en.md) | Platform Engineers, SREs | 平台自己的告警 — 心跳與平台監控 |
 | `docs/integration/byo-alertmanager-integration.md` (.en.md) | Platform Engineers, SREs | 接上你自己的 Alertmanager |
 | `docs/integration/byo-prometheus-integration.md` (.en.md) | Platform Engineers, SREs | 接上你自己的 Prometheus |
 | `docs/integration/conf-d-directories.md` (.en.md) | Platform Engineers, DevOps | 把 conf.d 分成目錄 |
+| `docs/integration/custom-alert-patterns.md` (.en.md) | Tenants, Domain Experts (DBA), Platform Engineers | 自訂告警的常見寫法 |
 | `docs/integration/federation-integration.md` (.en.md) | Platform Engineers | 多個叢集：集中管理告警 |
 | `docs/integration/gitops-deployment.md` (.en.md) | Platform Engineers, DevOps | 用 Git 管理設定並自動部署 |
 | `docs/integration/infrastructure-and-endpoint-alerts.md` (.en.md) | Platform Engineers, SREs | 磁碟與端點告警 |
