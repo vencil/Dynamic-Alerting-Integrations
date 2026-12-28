@@ -70,7 +70,7 @@ make verify-release TAG=v<YYYY.M.N> ARTEFACT=da-parser-linux-amd64.tar.gz
 
 ```yaml
 - name: Import GPG signing key
-  uses: crazy-max/ghaction-import-gpg@v6
+  uses: crazy-max/ghaction-import-gpg@v7
   with:
     gpg_private_key: ${{ secrets.GPG_SIGNING_KEY }}
     passphrase: ${{ secrets.GPG_SIGNING_KEY_PASSPHRASE }}
