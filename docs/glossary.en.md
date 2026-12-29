@@ -116,7 +116,7 @@ Terms you will meet in the documentation, in alphabetical order. To search or fi
 ## N
 
 **N:1 Tenant Mapping**
-:   Counting several Kubernetes namespaces as one tenant. `da-tools scaffold --namespaces` generates the matching Prometheus relabel config.
+:   Counting several Kubernetes namespaces as one tenant. It is set in two places: for database metrics, `da-tools scaffold --namespaces` generates the Prometheus relabel config; for Kubernetes alerts, the platform declares the namespaces under `namespace_tenants:` in the conf.d root `_defaults.yaml`. See [ADR-402](adr/402-tenant-mapping-topologies.en.md).
 
 ## O
 
