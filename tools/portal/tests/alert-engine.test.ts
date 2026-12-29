@@ -18,7 +18,7 @@ import {
   simulateAlerts,
   resolveRoutingLayers,
 } from '../src/interactive/tools/_common/sim/alert-engine.js';
-import { getAllMetricKeys, getDeclaredKeys } from '../src/interactive/tools/_common/data/rule-packs.js';
+import { getAllMetricKeys, getDeclaredKeys, isLowerBoundKey } from '../src/interactive/tools/_common/data/rule-packs.js';
 
 // alert-engine.js ESM-imports ROUTING_DEFAULTS / ROUTING_PROFILES from
 // routing-profiles.js (TRK-230z Wave 2). Mock that module to inject the
@@ -122,7 +122,7 @@ describe('simulateAlerts', () => {
     const shipped = getAllMetricKeys();
     expect(shipped.length).toBeGreaterThan(0);
     for (const { key, value } of shipped) {
-      const [a] = simulateAlerts({}, { [key]: { current: value + 1, unit: 'x', packLabel: 'p' } });
+      const [a] = simulateAlerts({}, { [key]: { current: isLowerBoundKey(key) ? value - 1 : value + 1, unit: 'x', packLabel: 'p' } });
       expect(a, key).toMatchObject({ threshold: value, threshold_source: 'platform', firing: true });
     }
   });

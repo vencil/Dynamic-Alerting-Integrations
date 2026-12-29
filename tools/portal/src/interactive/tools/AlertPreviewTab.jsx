@@ -8,7 +8,7 @@ import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 // destructure of `window.__portalShared` crashed the whole bundle at
 // load time: no module in the graph imported portal-shared.jsx, so
 // the producer never ran.
-import { RULE_PACK_DATA, getPackThresholds, DEFAULT_ON_PACKS } from './_common/data/rule-packs.js';
+import { RULE_PACK_DATA, getPackThresholds, isLowerBoundKey, DEFAULT_ON_PACKS } from './_common/data/rule-packs.js';
 import { parseTenantYaml } from './_common/validation/yaml-parser.js';
 import { fetchPageData } from './_common/api/api-fetch.js';
 import { generateSampleYaml, simulateAlerts, unreadableThresholdMessage } from './_common/sim/alert-engine.js';
@@ -67,7 +67,8 @@ function AlertPreviewTab() {
     const initMetrics = {};
     for (const [key, meta] of Object.entries(packMetrics)) {
       initMetrics[key] = {
-        current: Math.round(meta.threshold * 0.9),
+        // Start on the side that does not fire.
+        current: isLowerBoundKey(key) ? Math.ceil(meta.threshold * 1.1) : Math.round(meta.threshold * 0.9),
         unit: meta.unit,
         packLabel: meta.packLabel,
       };
@@ -316,6 +317,9 @@ function AlertPreviewTab() {
                         <td className="px-3 py-1.5 text-center text-xs">
                           {a.threshold != null ? (
                             <span>
+                              {a.lower_bound && (
+                                <span title={t('低於這個值才告警', 'Fires below this value')} data-testid={`lower-bound-${a.metric}`}>{'< '}</span>
+                              )}
                               {a.threshold}
                               {a.critical_threshold != null ? ` / ${a.critical_threshold}` : ''}
                               {a.threshold_source === 'platform' && (

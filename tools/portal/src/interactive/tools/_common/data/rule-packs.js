@@ -53,6 +53,7 @@ purpose: |
                               where `value` is a REFERENCE number only
     KEY_TIERS                 base key → { critical: {key, value}, dimensions }:
                               what a tenant may add beside it
+    isLowerBoundKey(key)      true when the key's alert fires BELOW the threshold
 
   ⛔ DECLARED_KEYS is deliberately a separate accessor, not extra entries in
   getAllMetricKeys: consumers of that list read `value` as "the default the
@@ -121,6 +122,15 @@ const REQUIRED_PACKS = PACK_ORDER.filter((id) => RULE_PACK_DATA[id]?.required);
 // neither are absent.
 const KEY_TIERS = window.__PLATFORM_DATA?.keyTiers
   || RULE_PACKS_FALLBACK.keyTiers;
+
+// Keys whose alert fires BELOW the threshold (#5370). Generated from the
+// shipped alert expressions, so no tool lists them by hand.
+const LOWER_BOUND_KEYS = window.__PLATFORM_DATA?.lowerBoundKeys
+  || RULE_PACKS_FALLBACK.lowerBoundKeys;
+
+function isLowerBoundKey(key) {
+  return LOWER_BOUND_KEYS.includes(key);
+}
 
 function getAllMetricKeys(selectedPacks) {
   const keys = [];
@@ -381,7 +391,7 @@ function sameNumber(rawScalar, value) {
 export {
   RULE_PACK_DATA, CATEGORY_LABELS, getAllMetricKeys, PACK_ORDER,
   DEFAULT_ON_PACKS, REQUIRED_PACKS,
-  DECLARED_KEYS, KEY_TIERS, getDeclaredKeys, getPackThresholds, silentByDefaultPacks, getValueCounterexample,
+  DECLARED_KEYS, KEY_TIERS, isLowerBoundKey, getDeclaredKeys, getPackThresholds, silentByDefaultPacks, getValueCounterexample,
   counterexampleVerdict, counterexampleComment, counterexampleLabel,
   counterexampleObserved, annotateCounterexamples,
 };
