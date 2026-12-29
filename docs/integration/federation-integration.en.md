@@ -155,9 +155,9 @@ scrape_configs:
 
 Without this job, no Kubernetes alert fires for that cluster; central's `KubernetesTenantScopeMissing` names the cluster.
 
-After `namespace_tenants:` gives a namespace to another tenant, an edge follows about 5 minutes later. That is how long Prometheus keeps the old samples and nothing needs doing, but what happens at the switch depends on your choice in step 3:
+After `namespace_tenants:` gives a namespace to another tenant, the edge's Prometheus keeps the old mapping for about 5 minutes before it switches; nothing needs doing. What happens at the switch depends on your choice in step 3:
 
-- **Federation**: the former tenant keeps getting that namespace's Kubernetes alerts for about 10 minutes, overlapping with the new one.
+- **Federation**: central also keeps the old results for about 5 minutes, so the former tenant keeps getting that namespace's Kubernetes alerts until about 10 minutes after the change, overlapping with the new one.
 - **Remote write**: the former tenant's alerts stop at once, and the new tenant's wait out their `for:` again (2 minutes for CPU and memory). Neither gets them in between, so make the change while there is no incident.
 
 ## Verify
