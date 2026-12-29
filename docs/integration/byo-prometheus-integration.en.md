@@ -16,7 +16,6 @@ If you use Prometheus Operator (kube-prometheus-stack), follow [Prometheus Opera
 
 - **Prometheus ≥ 2.42**, with a ServiceAccount that can list and watch `endpointslices` in `discovery.k8s.io`. Without that permission it finds nothing to scrape.
 - **threshold-exporter installed in the same cluster**; see the [chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/README.md).
-- A copy of this repository: the rule files and the admission policy are applied from `k8s/`.
 - A way to run `da-tools`; see [Docker usage](../cli-reference.en.md#how-to-run-it).
 
 Replace `localhost:9090` in the commands with your Prometheus address, or port-forward first.
@@ -32,6 +31,8 @@ global:
 The label travels with alerts and with data sent across clusters. A central Prometheus that also scrapes tenants' exporters itself needs an extra step; see [tenants in several clusters](../design/multi-cluster-tenants.en.md).
 
 ## Step 1: Scrape the tenants' exporters
+
+💡 **Rather not write scrape config by hand?** With one namespace per tenant and Prometheus 2.43 or later, the chart in step 3 also creates the two jobs of steps 1 and 2. Read the table below, do step 3 first, then come back and run the checks of these two steps.
 
 The rules pair "the value now" with "this tenant's threshold" by the `tenant` label. Database exporters do not carry that label, so it is added at scrape time. ⛔ When the labels do not match there is no error message; the alerts simply never fire.
 
@@ -232,7 +233,7 @@ kubectl get svc -A -o json | jq -r '.items[]
   | "\(.metadata.namespace)/\(.metadata.name)"'
 # 2. Mark every platform namespace listed above
 kubectl label namespace monitoring dynamic-alerting.io/platform=true
-# 3. Apply the policy (a file in this repository)
+# 3. Apply the policy (the file is in this repository; clone it first)
 kubectl apply -f k8s/admission/platform-scrape-label.yaml
 # 4. Run step 1 again: a Service labelled before the policy applied is not removed
 ```
@@ -247,50 +248,57 @@ The chart's NetworkPolicy restricts the port but not the source by default. To a
 
 ⚠️ Alerts start going out as soon as the rules load. If your Prometheus is already connected to your Alertmanager, prepare the [silent-mode rules and the heartbeat receiver](byo-alertmanager-integration.en.md) first: `Watchdog` always fires, and `TenantSilentWarning` and `TenantSilentCritical` are signals for the silent-mode rules. Without that preparation they all go to your default receiver.
 
-**1. Create the rule ConfigMaps.**
+**1. Install the rule-packs chart.** For `-n`, use the namespace Prometheus runs in: a Pod can mount only ConfigMaps of its own namespace.
 
 ```bash
-for f in k8s/03-monitoring/configmap-rules-*.yaml; do kubectl apply -f "$f"; done
-kubectl get configmap -n monitoring | grep prometheus-rules
+helm install rule-packs oci://ghcr.io/vencil/charts/rule-packs --version 0.0.0-dev -n monitoring \
+  --set 'scrape.tenantNamespaces={shop,payments,db-a}'
 ```
 
-The files say `monitoring`. If your Prometheus is in another namespace, use:
+- For `--version`, use a version newer than v2.9.0 from [Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases); older ones do not have this chart. You can also clone this repository and use `./helm/rule-packs` without `--version`.
+- `scrape.tenantNamespaces` lists the tenants' namespaces; the chart writes scrape config only when it is set. If you wrote the jobs of steps 1 and 2 yourself, leave it out, or everything is scraped twice.
+- Each rule pack is one ConfigMap. You can keep the ones you do not use, because a pack without its exporter never fires. To leave one out, see the [chart's README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/rule-packs/README.en.md).
+- If you applied ConfigMaps of the same names with `kubectl apply` before, add `--take-ownership` (Helm 3.17 or later) so that the chart manages them.
 
-```bash
-for f in k8s/03-monitoring/configmap-rules-*.yaml; do
-  sed 's/^  namespace: monitoring$/  namespace: <the namespace Prometheus runs in>/' "$f" | kubectl apply -f -
-done
-```
+The install prints what to paste in steps 2 and 3 below, with every rule pack listed. To see it again, run `helm get notes rule-packs -n monitoring`.
 
-**2. Mount them into Prometheus.** `platform`, `liveness` and `operational` are required, without `optional`: if they are missing, silent mode and the "exporter is gone" alerts disappear without a trace. Pick the database packs you use; the full list is under [Rule pack list](#rule-pack-list).
+**2. Mount them into Prometheus.** `platform`, `liveness` and `operational` are required, without `optional`: if they are missing, silent mode and the "exporter is gone" alerts disappear without a trace. Excerpt:
 
 ```yaml
 volumes:
-  - name: dynamic-alert-rules
+  - name: dynamic-alerting
     projected:
       sources:
         # required: do not write optional
         - configMap: {name: prometheus-rules-platform}
         - configMap: {name: prometheus-rules-liveness}
         - configMap: {name: prometheus-rules-operational}
-        # pick what your environment uses
+        # the other packs
         - configMap: {name: prometheus-rules-mariadb, optional: true}
         - configMap: {name: prometheus-rules-redis, optional: true}
+        # ...
+  - name: dynamic-alerting-scrape          # only with scrape.tenantNamespaces
+    configMap: {name: prometheus-scrape-dynamic-alerting}
 ```
 
 ```yaml
 volumeMounts:
-  - name: dynamic-alert-rules
+  - name: dynamic-alerting
     mountPath: /etc/prometheus/rules/dynamic-alerts
+    readOnly: true
+  - name: dynamic-alerting-scrape
+    mountPath: /etc/prometheus/scrape/dynamic-alerts
     readOnly: true
 ```
 
-**3. Have Prometheus read that directory.**
+**3. Have Prometheus read those directories.**
 
 ```yaml
 rule_files:
   - "/etc/prometheus/rules/*.yml"                    # your existing rules
   - "/etc/prometheus/rules/dynamic-alerts/*.yml"     # added
+scrape_config_files:                                 # Prometheus 2.43 or later
+  - "/etc/prometheus/scrape/dynamic-alerts/*.yml"    # added
 ```
 
 **4. Reload.**
@@ -299,7 +307,7 @@ rule_files:
 curl -X POST http://localhost:9090/-/reload     # needs --web.enable-lifecycle
 ```
 
-If that is not enabled, send `SIGHUP` to the Prometheus process. Step 2 changes the Pod, so Prometheus restarts once. Later, when a ConfigMap changes, wait 1 to 2 minutes for it to reach the Pod, then reload.
+If that is not enabled, send `SIGHUP` to the Prometheus process. Step 2 changes the Pod, so Prometheus restarts once. Later, when you upgrade the chart or a ConfigMap changes, wait 1 to 2 minutes for it to reach the Pod, then reload.
 
 Some packs need more data:
 

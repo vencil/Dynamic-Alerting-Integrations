@@ -2529,6 +2529,23 @@ CONFIGMAP_RULES = RuleSource(
 #: pack holds.
 COMPILED_EXAMPLES = RuleSource(
     "rule-packs/recipes/examples", ("rule-pack-*.yaml", "rule-pack-*.yml"), ())
+#: helm/rule-packs/files/: byte copies of ``CONFIGMAP_RULES``' files, which
+#: the rule-packs chart installs. ⛔ Not in ``RULE_SOURCES``: the contracts
+#: judge each rule once, and ``generate_rule_packs_chart.py --check`` holds
+#: every copy equal to the file they judge and names one with no source.
+CHART_RULES = RuleSource("helm/rule-packs/files", CONFIGMAP_RULES.rule_files, ("chart-data.yaml",))
+#: Places that hold copies of declared rule files, each held equal to its
+#: source by a generator's ``--check``. The coverage tripwire does not ring on
+#: them; anything else beside them it still judges.
+RULE_COPIES: "tuple[RuleSource, ...]" = (CHART_RULES,)
+
+
+def is_rule_copy(rel: str) -> bool:
+    """Whether the repo-relative POSIX path *rel* is a declared copy."""
+    directory, _, name = rel.rpartition("/")
+    return any(directory == s.directory and s.member(name) is not None for s in RULE_COPIES)
+
+
 #: ⛔ Every place this repo keeps rule files its contracts judge. A rule file
 #: anywhere else is not read by them (``scripts/tools/lint/_rule_tree.py``);
 #: add it here, or to ``CHART_VALUES_RULES``.

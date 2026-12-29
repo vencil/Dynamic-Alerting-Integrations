@@ -15,7 +15,7 @@ publishing job as files, and this decides from those files:
         candidate with a finding, or one nobody scanned, cannot be published.
 
     pin-charts --digests <dir>
-        Write every image's digest into the three charts' Chart.yaml as an
+        Write every image's digest into every chart's Chart.yaml as an
         annotation (`release.dynamic-alerting.io/<image>`). The templates use
         it for a first-party image left at the chart's own version, so the
         chart runs exactly the bytes that were scanned, whatever happens to the tag.
@@ -97,7 +97,7 @@ from stamp_release import VERSION_RE  # noqa: E402
 
 #: What one release publishes, all at one version (ADR-504).
 IMAGES = ("threshold-exporter", "da-tools", "da-portal", "tenant-api", "recipe-preview")
-CHARTS = ("threshold-exporter", "da-portal", "tenant-api")
+CHARTS = ("threshold-exporter", "da-portal", "tenant-api", "rule-packs")
 REGISTRY = "ghcr.io/vencil"
 CHART_REGISTRY = f"{REGISTRY}/charts"
 #: Chart.yaml annotation prefix; helm/*/templates/_helpers.tpl reads it.

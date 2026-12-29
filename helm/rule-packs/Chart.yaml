@@ -1,0 +1,15 @@
+apiVersion: v2
+name: rule-packs
+description: Dynamic Alerting rule packs for your own Prometheus, as ConfigMaps or PrometheusRules, with the scrape jobs they need
+type: application
+# Both are filled in by scripts/tools/dx/stamp_release.py at release (ADR-504);
+# do not write a version here.
+version: 0.0.0-dev
+appVersion: "0.0.0-dev"
+keywords:
+  - dynamic-alerting
+  - prometheus
+  - alerting-rules
+home: https://github.com/vencil/Dynamic-Alerting-Integrations
+maintainers:
+  - name: vencil

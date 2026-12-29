@@ -147,6 +147,7 @@ ENGLISH_ONLY: dict[str, str] = {
     "generate_platform_data.py": _R_DX,
     "generate_rule_pack_readme.py": _R_DX,
     "generate_rulepack_configmaps.py": _R_DX,
+    "generate_rule_packs_chart.py": _R_DX,
     "generate_rulepack_derived.py": _R_DX,
     "generate_tenant_fixture.py": _R_DX,
     "generate_tenant_metadata.py": _R_DX,

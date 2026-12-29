@@ -71,7 +71,7 @@ helm show chart oci://ghcr.io/vencil/charts/threshold-exporter --version <版號
 
 ## 演練
 
-同一條流程，做到「三個 chart 都裝得起來」就結束，不簽章、不發布，也不需要核准。每週日 03:23（台北時間）自動跑一次，失敗會開追蹤票；手動跑就在 Run workflow 時勾 rehearsal。
+同一條流程，做到「每個 chart 都裝得起來」就結束，不簽章、不發布，也不需要核准。每週日 03:23（台北時間）自動跑一次，失敗會開追蹤票；手動跑就在 Run workflow 時勾 rehearsal。
 
 演練時 `Plan` 發現的問題只列成警告、不會停，所以隨時都能跑。
 

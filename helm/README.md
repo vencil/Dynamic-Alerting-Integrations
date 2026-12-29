@@ -7,6 +7,7 @@
 | 我要… | 裝哪個 | 還需要 |
 |---|---|---|
 | 送出每個租戶的閾值 | [`threshold-exporter`](threshold-exporter/README.md) | 一個 conf.d 目錄 |
+| 把告警規則裝進你的 Prometheus | [`rule-packs`](rule-packs/README.md) | 你自己的 Prometheus |
 | 讓租戶用畫面或 API 改設定 | [`tenant-api`](tenant-api/README.md) | 登入用的 OAuth app、放 conf.d 的 Git repo |
 | 只要離線工具，不登入 | [`da-portal`](da-portal/README.md) | — |
 | 讓租戶拉回自己的指標 | [`federation-gateway`](federation-gateway/README.md)＋[`federation-proxy`](federation-proxy/README.md) | `tenant-api` |
@@ -19,7 +20,7 @@
 ## 共通的事
 
 - **參數**：每個 chart 目錄的 `VALUES.md` 列出全部參數與預設值，由 `values.yaml` 產生。
-- **來源**：`threshold-exporter`、`tenant-api`、`da-portal` 隨版本發布到 `oci://ghcr.io/vencil/charts`，能不能拉到以各自的安裝說明為準；其他 chart 從這個 repo 安裝。
+- **來源**：`threshold-exporter`、`rule-packs`、`tenant-api`、`da-portal` 隨版本發布到 `oci://ghcr.io/vencil/charts`，能不能拉到以各自的安裝說明為準；其他 chart 從這個 repo 安裝。
 - **namespace**：文件的範例把 `tenant-api` 裝在 `tenant-api`、`vector` 裝在 `vector`，其餘裝在 `monitoring`。裝到別處時，各 chart 的 NetworkPolicy 要跟著改。
 - **Pod Security**：除了 `vector`（要以 root 讀節點日誌），所有 chart 的 pod 都符合 `restricted`。
 - **固定映像**：第三方映像以 digest 釘住。只改 `image.tag` 不會換版，要同時改 `image.digest`。

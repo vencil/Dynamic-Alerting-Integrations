@@ -26,6 +26,7 @@ CASES = {
     "threshold-exporter": (baseline_args("threshold-exporter"), {"threshold-exporter"}),
     "da-portal": ([], {"da-portal"}),
     "tenant-api": (TENANT_API, {"tenant-api", "da-portal", "da-tools", "recipe-preview"}),
+    "rule-packs": ([], set()),   # rules and scrape jobs; it runs no container
 }
 
 

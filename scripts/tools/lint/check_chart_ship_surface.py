@@ -160,6 +160,19 @@ DECLARED: Dict[str, Dict[str, Tuple[str, str]]] = {
         "README.en.md": (EXCLUDE, _DOC_REASON),
         "VALUES.md": (EXCLUDE, _DOC_REASON),
     },
+    "helm/rule-packs": {
+        "Chart.yaml": (SHIP, "chart metadata — helm requires it"),
+        "values.yaml": (SHIP, "the chart's default values"),
+        ".helmignore": (SHIP, "helm's own packing control file"),
+        "values.schema.json": (
+            SHIP,
+            "helm validates the installer's values against it: a misspelled key "
+            "or a namespace pattern fails the install instead of being ignored.",
+        ),
+        "README.md": (EXCLUDE, _DOC_REASON),
+        "README.en.md": (EXCLUDE, _DOC_REASON),
+        "VALUES.md": (EXCLUDE, _DOC_REASON),
+    },
     "helm/tenant-api": {
         "Chart.yaml": (SHIP, "chart metadata — helm requires it"),
         "values.yaml": (SHIP, "the chart's default values"),

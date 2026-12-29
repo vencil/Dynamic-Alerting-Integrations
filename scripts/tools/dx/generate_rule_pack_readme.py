@@ -117,6 +117,7 @@ lang: zh
 
 | 部署方式 | 交付物 | 怎麼產生 |
 |---|---|---|
+| Helm chart [`rule-packs`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/rule-packs/README.md)（接上你自己的 Prometheus） | 同下面兩種物件，由 `mode` 選；chart 帶的是 ConfigMap 檔的副本 | `make rulepack-configmaps` |
 | ConfigMap（`k8s/03-monitoring/` 的參考部署） | 每個 pack 一個 ConfigMap `prometheus-rules-<pack>`，檔案是 `k8s/03-monitoring/configmap-rules-<pack>.yaml` | `make rulepack-configmaps` |
 | Prometheus Operator | 每個 pack 一份 PrometheusRule `da-rule-pack-<pack>` | `da-tools operator-generate` |
 

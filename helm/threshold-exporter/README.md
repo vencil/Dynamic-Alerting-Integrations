@@ -12,7 +12,7 @@
 
 - **conf.d 不寫在 values 裡**。先用 `make configmap-assemble` 或 `da-tools guard confd-split` 把 conf.d 組成 ConfigMap 切片，再把產生的 `values.yaml` 交給 chart。沒給清單時 render 會失敗，並列出步驟。
 - **拼錯的參數會讓安裝失敗**，不會被忽略（`values.schema.json`）。
-- **chart 不含告警規則**。規則包另外掛進 Prometheus，見[帶你自己的 Prometheus](../../docs/integration/byo-prometheus-integration.md)。
+- **chart 不含告警規則**。規則包由 [`rule-packs`](../rule-packs/README.md) 安裝，見[帶你自己的 Prometheus](../../docs/integration/byo-prometheus-integration.md)。
 
 ## 最常改的參數
 

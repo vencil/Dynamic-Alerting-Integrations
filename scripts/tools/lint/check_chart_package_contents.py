@@ -37,7 +37,7 @@ is stated here so nobody mistakes a green run for evidence it caught something.
 Where it runs
 -------------
 Between `helm package` and `helm push` — in `.github/workflows/release.yaml`
-(three charts) and in the `chart-package` Makefile target. That placement is the
+(every published chart) and in the `chart-package` Makefile target. That placement is the
 only one that sees the published bytes; `check_chart_ship_surface.py` asserts
 that every `helm package` call site is followed by this verification, so the
 wiring cannot silently rot.
@@ -84,12 +84,14 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 # Which top-level subtrees each shipping chart's archive may contain. Declared,
 # not inferred: `charts/` appearing means a dependency now ships inside the
 # package, and that should be a decision someone made, not a surprise. Measured
-# from a real `helm package` of each chart — all three carry templates/ only.
+# from a real `helm package` of each chart.
 DECLARED_SUBTREES: Dict[str, Set[str]] = {
     # `files/` (relay_token.js) left with the reverse proxy (ADR-305 §5).
     "helm/da-portal": {"templates"},
     "helm/threshold-exporter": {"templates"},
     "helm/tenant-api": {"templates"},
+    # The rules and scrape jobs its templates read (generate_rule_packs_chart.py).
+    "helm/rule-packs": {"templates", "files"},
 }
 
 

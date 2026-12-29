@@ -25,7 +25,7 @@ lang: zh
 | 對象 | 怎麼簽 |
 |---|---|
 | 5 個映像 | 建立正式 tag **之前**，對 digest 簽章並驗回。不簽 tag，因為 tag 可以移動 |
-| 3 個 chart | 推上 registry、讀回確認內容後，對 digest 簽章並驗回 |
+| 每個 chart | 推上 registry、讀回確認內容後，對 digest 簽章並驗回 |
 | Release 上的檔案（CLI 壓縮檔、離線映像 tar、SBOM、`release.json`） | 算出 `SHA256SUMS`，只簽這一份，產出 `SHA256SUMS.sigstore.json` 並驗回 |
 
 寫任何正式內容之前，它會先真簽、真驗一個小檔（每次多一筆公開的 Rekor 紀錄）。演練沒有簽章的權限，不會走到這裡；PR 上的測試用本地金鑰跑同一個函式，GitHub 身分那一段只有正式發布測得到。

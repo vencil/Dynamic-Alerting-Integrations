@@ -1,0 +1,351 @@
+# ============================================================
+# oracle Rule Pack — Recording & Alert Rules (ConfigMap)
+# GENERATED from rule-packs/rule-pack-oracle.yaml by
+# scripts/tools/dx/generate_rulepack_configmaps.py — DO NOT EDIT.
+# Run `make rulepack-configmaps` after editing the rule pack.
+# ============================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-rules-oracle
+  namespace: monitoring
+  labels:
+    app: prometheus
+    rule-pack: oracle
+data:
+  oracle-recording.yml: "groups:\n- name: oracle-normalization\n  interval: 15s\n\
+    \  rules:\n  - record: tenant:oracle_sessions_active:max\n    expr: max by(tenant,\
+    \ da_cluster) (oracledb_sessions_active)\n  - record: tenant:oracle_tablespace_used_percent:max\n\
+    \    expr: \"max by(tenant, da_cluster) (\\n  label_replace(\\n    label_replace(\\\
+    n      oracledb_tablespace_used_percent\\n      * on(tenant, db_name, tablespace)\
+    \ group_left(partition_tenant)\\n      topk by(tenant, db_name, tablespace) (1,\\\
+    n        max by(tenant, db_name, tablespace, partition_tenant) (da_partition_owner{tablespace!=\\\
+    \"\\\"})\\n      ),\\n      \\\"partition_owner\\\", \\\"$1\\\", \\\"tenant\\\"\
+    , \\\"(.*)\\\"),\\n    \\\"tenant\\\", \\\"$1\\\", \\\"partition_tenant\\\", \\\
+    \"(.+)\\\")\\n  or\\n  (\\n    oracledb_tablespace_used_percent\\n    unless on(tenant,\
+    \ db_name, tablespace)\\n    max by(tenant, db_name, tablespace, partition_tenant)\
+    \ (da_partition_owner{tablespace!=\\\"\\\"})\\n  )\\n)\\n\"\n  - record: tenant:oracle_wait_time:rate5m\n\
+    \    expr: sum by(tenant, da_cluster) (rate(oracledb_wait_time_seconds_total[5m]))\n\
+    \  - record: tenant:oracle_process_usage:percent\n    expr: \"max by(tenant, da_cluster)\
+    \ (\\n  100 * oracledb_process_count\\n  / (oracledb_processes_limit > 0)\\n)\\\
+    n\"\n  - record: tenant:oracle_pga_usage:percent\n    expr: \"max by(tenant, da_cluster)\
+    \ (\\n  100 * oracledb_pga_allocated_bytes\\n  / (oracledb_pga_aggregate_limit_bytes\
+    \ > 0)\\n)\\n\"\n  - record: tenant:oracle_hard_parse_time:percent\n    expr:\
+    \ \"max by(tenant, da_cluster) (\\n  100 * rate(oracledb_hard_parse_elapsed_seconds_total[5m])\\\
+    n  / (rate(oracledb_db_time_seconds_total[5m]) >= 1)\\n)\\n\"\n  - record: tenant:oracle_session_utilization:ratio\n\
+    \    expr: \"max by(tenant, da_cluster) (\\n  oracledb_sessions_current / (oracledb_sessions_limit\
+    \ > 0)\\n)\\n\"\n- name: oracle-threshold-normalization\n  interval: 15s\n  rules:\n\
+    \  - record: tenant:alert_threshold:oracle_sessions_active\n    expr: max by(tenant)\
+    \ (user_threshold{component=\"oracle\", metric=\"sessions_active\", severity=\"\
+    warning\"})\n  - record: tenant:alert_threshold:oracle_sessions_active_critical\n\
+    \    expr: max by(tenant) (user_threshold{component=\"oracle\", metric=\"sessions_active\"\
+    , severity=\"critical\"})\n  - record: tenant:alert_threshold:oracle_tablespace_used_percent\n\
+    \    expr: max by(tenant) (user_threshold{component=\"oracle\", metric=\"tablespace_used_percent\"\
+    , severity=\"warning\"})\n  - record: tenant:alert_threshold:oracle_tablespace_used_percent_critical\n\
+    \    expr: max by(tenant) (user_threshold{component=\"oracle\", metric=\"tablespace_used_percent\"\
+    , severity=\"critical\"})\n  - record: tenant:alert_threshold:oracle_wait_time_rate\n\
+    \    expr: max by(tenant) (user_threshold{component=\"oracle\", metric=\"wait_time_rate\"\
+    , severity=\"warning\"})\n  - record: tenant:alert_threshold:oracle_process_usage_percent\n\
+    \    expr: max by(tenant) (user_threshold{component=\"oracle\", metric=\"process_usage_percent\"\
+    , severity=\"warning\"})\n  - record: tenant:alert_threshold:oracle_pga_usage_percent\n\
+    \    expr: max by(tenant) (user_threshold{component=\"oracle\", metric=\"pga_usage_percent\"\
+    , severity=\"warning\"})\n  - record: tenant:alert_threshold:oracle_hard_parse_time_percent\n\
+    \    expr: max by(tenant) (user_threshold{component=\"oracle\", metric=\"hard_parse_time_percent\"\
+    , severity=\"warning\"})\n"
+  oracle-alert.yml: "groups:\n- name: oracle-alerts\n  rules:\n  - alert: OracleDatabaseDown\n\
+    \    expr: \"max by(tenant, instance, da_cluster) (\\n  changes(query_timestamp{job=\\\
+    \"tenant-exporters\\\", query=\\\"oracle_liveness\\\"}[90s]) == 0\\n  and\\n \
+    \ count_over_time(query_timestamp{job=\\\"tenant-exporters\\\", query=\\\"oracle_liveness\\\
+    \"}[90s]) > 1\\n  and\\n  query_timestamp{job=\\\"tenant-exporters\\\", query=\\\
+    \"oracle_liveness\\\"} offset 90s\\n)\\nor\\nmax by(tenant, instance, da_cluster)\
+    \ (\\n  (\\n    query_interval{job=\\\"tenant-exporters\\\", query=\\\"oracle_liveness\\\
+    \"}\\n    unless on(tenant, instance, da_cluster)\\n    count_over_time(query_timestamp{job=\\\
+    \"tenant-exporters\\\", query=\\\"oracle_liveness\\\"}[90s])\\n  )\\n  and on(tenant,\
+    \ instance, da_cluster)\\n  query_interval{job=\\\"tenant-exporters\\\", query=\\\
+    \"oracle_liveness\\\"} offset 90s\\n)\\n\"\n    for: 15s\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: page\n      severity: critical\n      tenant: '{{\
+    \ $labels.tenant }}'\n    annotations:\n      description: The Oracle liveness\
+    \ query has not succeeded for 90s on {{ $labels.instance }}\n      description_zh:\
+    \ Oracle 存活查詢 90 秒內沒有成功，實例：{{ $labels.instance }}\n      owner: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      runbook_url: '{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ Oracle instance {{ $labels.instance }} is DOWN\n      summary_zh: Oracle 實例\
+    \ {{ $labels.instance }} 已關閉\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: OracleQueryStalled\n    expr: \"(\\n  max by(tenant, instance, query,\
+    \ da_cluster) (\\n    increase(queries_total{job=\\\"tenant-exporters\\\", query=~\\\
+    \"oracle_.+\\\", query!=\\\"oracle_liveness\\\", status=\\\"success\\\"}[5m])\
+    \ == 0\\n    and\\n    count_over_time(queries_total{job=\\\"tenant-exporters\\\
+    \", query=~\\\"oracle_.+\\\", query!=\\\"oracle_liveness\\\", status=\\\"success\\\
+    \"}[5m]) > 1\\n  )\\n  or\\n  max by(tenant, instance, query, da_cluster) (\\\
+    n    query_interval{job=\\\"tenant-exporters\\\", query=~\\\"oracle_.+\\\", query!=\\\
+    \"oracle_liveness\\\"}\\n    unless on(tenant, instance, query, da_cluster)\\\
+    n    queries_total{job=\\\"tenant-exporters\\\", query=~\\\"oracle_.+\\\", query!=\\\
+    \"oracle_liveness\\\", status=\\\"success\\\"}\\n  )\\n)\\nunless on(tenant, instance,\
+    \ da_cluster)\\nmax by(tenant, instance, da_cluster) (\\n  (\\n    changes(query_timestamp{job=\\\
+    \"tenant-exporters\\\", query=\\\"oracle_liveness\\\"}[5m]) == 0\\n    and\\n\
+    \    count_over_time(query_timestamp{job=\\\"tenant-exporters\\\", query=\\\"\
+    oracle_liveness\\\"}[5m]) > 1\\n  )\\n  or\\n  (query_interval{job=\\\"tenant-exporters\\\
+    \", query=\\\"oracle_liveness\\\"}\\n   unless on(tenant, instance, da_cluster)\\\
+    n   count_over_time(query_timestamp{job=\\\"tenant-exporters\\\", query=\\\"oracle_liveness\\\
+    \"}[5m]))\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\
+    \"} == 1)\\n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: query-exporter stopped running {{ $labels.query }} (or it\
+    \ never succeeded). When a result does not fit the declared metrics it drops the\
+    \ query for good; the cause is in its log at the default level (\"query failed\"\
+    ) and in queries_total{status=\"error\"}. Fix the SQL in rule-packs/exporters/oracle.yaml,\
+    \ then restart the exporter.\n      description_zh: query-exporter 不再執行 {{ $labels.query\
+    \ }}（或從未成功）。查詢結果與宣告的指標不符時，它會永久移除該查詢；原因記在預設等級的日誌（\"query failed\"）與 queries_total{status=\"\
+    error\"}。修正 rule-packs/exporters/oracle.yaml 的 SQL 後重啟 exporter。\n      owner:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: query {{ $labels.query }} stopped while the database answers — query-exporter\
+    \ dropped it; the alerts on its metrics are silent'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：資料庫有回應，但查詢 {{ $labels.query }} 已停止 — query-exporter 移除了它，讀它指標的告警不會響'\n  \
+    \    runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: Oracle query {{ $labels.query }} stopped on {{ $labels.instance\
+    \ }}\n      summary_zh: '{{ $labels.instance }} 上的 Oracle 查詢 {{ $labels.query\
+    \ }} 已停止'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: OracleHighActiveSessions\n    expr: \"(\\n  tenant:oracle_sessions_active:max\\\
+    n  > on(tenant) group_left\\n  tenant:alert_threshold:oracle_sessions_active\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: oracle_sessions_active\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: '{{\
+    \ $value | printf \"%.0f\" }} active sessions'\n      description_zh: '{{ $value\
+    \ | printf \"%.0f\" }} 個活動 session'\n      owner: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
+    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: Oracle active sessions elevated\
+    \ — connection pool review'\n      platform_summary_zh: '[{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：Oracle 活動 session\
+    \ 數升高 — connection pool 審查'\n      runbook_url: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
+    \ }}{{ end }}{{ end }}'\n      summary: Oracle high active sessions on {{ $labels.tenant\
+    \ }}\n      summary_zh: '{{ $labels.tenant }} 上 Oracle 活動 session 數過高'\n     \
+    \ tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: OracleHighActiveSessionsCritical\n\
+    \    expr: \"(\\n  tenant:oracle_sessions_active:max\\n  > on(tenant) group_left\\\
+    n  tenant:alert_threshold:oracle_sessions_active_critical\\n)\\nunless on(tenant)\\\
+    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n\
+    \      alert_source: tenant\n      maintenance: mute\n      metric_group: oracle_sessions_active\n\
+    \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: '{{ $value | printf \"%.0f\" }} active sessions (critical\
+    \ threshold exceeded)'\n      description_zh: '{{ $value | printf \"%.0f\" }}\
+    \ 個活動 session（超過嚴重閾值）'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: Oracle active sessions at critical level — check headroom\
+    \ to SESSIONS/PROCESSES (new logins fail past it; OracleHighSessionUtilization\
+    \ measures it); find blocking sessions'\n      platform_summary_zh: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：Oracle\
+    \ 活動 session 數達嚴重水位 — 請確認距 SESSIONS／PROCESSES 上限的餘裕（超過後新登入會失敗，比例見 OracleHighSessionUtilization）；找出阻塞的\
+    \ session'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: Oracle active sessions critical on {{ $labels.tenant }}\n\
+    \      summary_zh: '{{ $labels.tenant }} 上 Oracle 活動 session 數嚴重過高'\n      tier:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: OracleTablespaceAlmostFull\n\
+    \    expr: \"(\\n  tenant:oracle_tablespace_used_percent:max\\n  > on(tenant)\
+    \ group_left\\n  tenant:alert_threshold:oracle_tablespace_used_percent\\n)\\nunless\
+    \ on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n   \
+    \ for: 5m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
+    \      metric_group: oracle_tablespace_used_percent\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Tablespace\
+    \ usage: {{ $value | printf \"%.1f\" }}%'\n      description_zh: Tablespace 使用率：{{\
+    \ $value | printf \"%.1f\" }}%\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: Oracle tablespace nearing capacity — storage review'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：Oracle tablespace 即將滿容 — 儲存審查'\n      runbook_url: '{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ Oracle tablespace nearing capacity on {{ $labels.tenant }}\n      summary_zh:\
+    \ '{{ $labels.tenant }} 上 Oracle tablespace 即將滿容'\n      tier: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: OracleTablespaceAlmostFullCritical\n\
+    \    expr: \"(\\n  tenant:oracle_tablespace_used_percent:max\\n  > on(tenant)\
+    \ group_left\\n  tenant:alert_threshold:oracle_tablespace_used_percent_critical\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: oracle_tablespace_used_percent\n      severity: critical\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Tablespace\
+    \ usage: {{ $value | printf \"%.1f\" }}% (critical threshold exceeded)'\n    \
+    \  description_zh: Tablespace 使用率：{{ $value | printf \"%.1f\" }}%（超過嚴重閾值）\n  \
+    \    owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: Oracle tablespace almost out of space — inserts will fail\
+    \ with ORA-01653; add a datafile or enable autoextend now'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：Oracle tablespace 空間即將用盡 — 寫入將以 ORA-01653 失敗；請立即新增 datafile 或啟用 autoextend'\n\
+    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: Oracle tablespace critically full on {{ $labels.tenant }}\n\
+    \      summary_zh: '{{ $labels.tenant }} 上 Oracle tablespace 嚴重接近滿容'\n      tier:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: OracleHighWaitTime\n\
+    \    expr: \"(\\n  tenant:oracle_wait_time:rate5m\\n  > on(tenant) group_left\\\
+    n  tenant:alert_threshold:oracle_wait_time_rate\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n\
+    \      maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
+    \ }}'\n    annotations:\n      description: 'Wait time rate: {{ $value | printf\
+    \ \"%.1f\" }}s/s'\n      description_zh: 等待時間速率：{{ $value | printf \"%.1f\" }}秒/秒\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: Oracle wait time elevated — performance bottleneck review'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：Oracle 等待時間升高 — 效能瓶頸審查'\n      runbook_url: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: Oracle\
+    \ high wait time on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
+    \ }} 上 Oracle 等待時間過高'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: OracleHighProcessCount\n    expr: \"(\\n  tenant:oracle_process_usage:percent\\\
+    n  > on(tenant) group_left\\n  tenant:alert_threshold:oracle_process_usage_percent\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'Processes: {{ $value | printf \"%.1f\" }}% of the PROCESSES\
+    \ limit'\n      description_zh: Process 數：PROCESSES 上限的 {{ $value | printf \"\
+    %.1f\" }}%\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: Oracle processes near the PROCESSES limit — capacity review'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：Oracle process 數逼近 PROCESSES 上限 — 容量審查'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ Oracle processes approaching the PROCESSES limit on {{ $labels.tenant }}\n \
+    \     summary_zh: '{{ $labels.tenant }} 上 Oracle process 數逼近 PROCESSES 上限'\n \
+    \     tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: OracleHighPGAUsage\n    expr: \"(\\n  tenant:oracle_pga_usage:percent\\\
+    n  > on(tenant) group_left\\n  tenant:alert_threshold:oracle_pga_usage_percent\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 10m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'PGA allocated: {{ $value | printf \"%.1f\" }}% of PGA_AGGREGATE_LIMIT'\n\
+    \      description_zh: 配置的 PGA：PGA_AGGREGATE_LIMIT 的 {{ $value | printf \"%.1f\"\
+    \ }}%\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: Oracle PGA near PGA_AGGREGATE_LIMIT — sessions are terminated\
+    \ past it'\n      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：Oracle PGA 逼近 PGA_AGGREGATE_LIMIT — 超過時會終止 session'\n \
+    \     runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: Oracle PGA approaching PGA_AGGREGATE_LIMIT on {{ $labels.tenant\
+    \ }}\n      summary_zh: '{{ $labels.tenant }} 上 Oracle PGA 逼近 PGA_AGGREGATE_LIMIT'\n\
+    \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: OracleHighHardParseTime\n    expr: \"(\\n  tenant:oracle_hard_parse_time:percent\\\
+    n  > on(tenant) group_left\\n  tenant:alert_threshold:oracle_hard_parse_time_percent\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 10m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'Hard parse time: {{ $value | printf \"%.1f\" }}% of DB time'\n\
+    \      description_zh: Hard parse 耗時：DB time 的 {{ $value | printf \"%.1f\" }}%\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: Oracle hard parse share of DB time high — look for SQL\
+    \ without bind variables'\n      platform_summary_zh: '[{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：Oracle hard parse\
+    \ 佔 DB time 比例過高 — 查沒有使用 bind variable 的 SQL'\n      runbook_url: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: Oracle\
+    \ hard parsing takes a high share of DB time on {{ $labels.tenant }}\n      summary_zh:\
+    \ '{{ $labels.tenant }} 上 Oracle hard parse 佔 DB time 比例過高'\n      tier: '{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: OraclePGALimitNotSet\n\
+    \    expr: \"(\\n  max by(tenant, instance, da_cluster) (oracledb_pga_aggregate_limit_bytes\
+    \ == 0)\\n  and on(tenant)\\n  tenant:alert_threshold:oracle_pga_usage_percent\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: Database {{ $labels.instance }} of this tenant runs with PGA_AGGREGATE_LIMIT\
+    \ = 0 (no limit), so its PGA share is not computed and OracleHighPGAUsage cannot\
+    \ fire for it, although oracle_pga_usage_percent is set. Set PGA_AGGREGATE_LIMIT,\
+    \ or write \"disable\" for oracle_pga_usage_percent to end this notice.\n    \
+    \  description_zh: 這個租戶的資料庫 {{ $labels.instance }} 的 PGA_AGGREGATE_LIMIT 為 0（沒有上限），所以不計算它的\
+    \ PGA 比例，即使設了 oracle_pga_usage_percent，OracleHighPGAUsage 也不會為它而響。設定 PGA_AGGREGATE_LIMIT，或把\
+    \ oracle_pga_usage_percent 寫成 \"disable\" 就會結束這則提醒。\n      owner: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '{{ $labels.tenant }}: PGA_AGGREGATE_LIMIT is 0, so OracleHighPGAUsage cannot\
+    \ fire — set the limit or disable oracle_pga_usage_percent'\n      platform_summary_zh:\
+    \ '{{ $labels.tenant }}：PGA_AGGREGATE_LIMIT 為 0，OracleHighPGAUsage 不會響 — 設定上限，或停用\
+    \ oracle_pga_usage_percent'\n      runbook_url: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
+    \ }}{{ end }}{{ end }}'\n      summary: 'Oracle PGA_AGGREGATE_LIMIT is not set\
+    \ on {{ $labels.tenant }}: the PGA alert stays silent'\n      summary_zh: '{{\
+    \ $labels.tenant }} 的 Oracle 沒有設定 PGA_AGGREGATE_LIMIT：PGA 告警不會響'\n      tier:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: OracleHighSessionUtilization\n\
+    \    expr: 'tenant:oracle_session_utilization:ratio > 0.85\n\n      unless on(tenant)\n\
+    \n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    for:\
+    \ 5m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n     \
+    \ severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'Session utilization: {{ $value | humanizePercentage }}'\n\
+    \      description_zh: Session 使用率：{{ $value | humanizePercentage }}\n      owner:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: Oracle session limit approaching — capacity action needed'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：Oracle session 限制即將達到 — 需採取容量擴增行動'\n      runbook_url: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: Oracle session\
+    \ limit approaching on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
+    \ }} 上 Oracle session 限制即將達到'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    - name: oracle-unset-thresholds\n  rules:\n  - alert: OracleThresholdNotConfigured\n\
+    \    expr: \"(\\n  max without(instance, pod) (user_threshold_unset{pack=\\\"\
+    oracle\\\"})\\n  and on(tenant)\\n  (query_interval{query=\\\"oracle_liveness\\\
+    \", job=\\\"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: mute\n      severity: info\n      tenant: '{{ $labels.tenant\
+    \ }}'\n    annotations:\n      description: No threshold is served for {{ $labels.key\
+    \ }}, so the {{ $labels.pack }} alert that reads it never fires. Write a threshold\
+    \ to arm it, or \"disable\" to keep it off and end this notice.\n      description_zh:\
+    \ '{{ $labels.key }} 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"\
+    disable\" 則維持關閉並結束這則提醒。'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '{{ $labels.key }}: no threshold, so its alert never\
+    \ fires'\n      platform_summary_zh: '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n    \
+    \  runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: '{{ $labels.key }} has no threshold for {{ $labels.tenant\
+    \ }}: the alert on it stays silent'\n      summary_zh: '{{ $labels.tenant }} 沒有設定\
+    \ {{ $labels.key }}：讀它的告警不會響'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n"

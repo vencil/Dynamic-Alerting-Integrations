@@ -12,6 +12,8 @@
 #   da-portal                       default values
 #   tenant-api                      direct mode, conf.d cloned from this public
 #                                   repository, throwaway OAuth secret
+#   rule-packs                      default values; it has no pod, so this
+#                                   proves the API server takes every object
 #
 # Usage:  smoke_release_charts.sh <dir with the .tgz files> <version>
 # Needs:  docker, kind, helm. kubectl is the node image's own.
@@ -29,7 +31,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CLUSTER="release-smoke"
 CONFD="components/threshold-exporter/config/conf.d"
 TIMEOUT="${SMOKE_TIMEOUT:-6m}"
-for chart in threshold-exporter da-portal tenant-api; do
+for chart in threshold-exporter da-portal tenant-api rule-packs; do
   [ -f "$CHARTS/$chart-$VERSION.tgz" ] || { echo "::error::no $CHARTS/$chart-$VERSION.tgz" >&2; exit 2; }
 done
 # shellcheck source=/dev/null
@@ -72,7 +74,7 @@ install() {
 }
 
 # Every namespace at the level the charts declare (none declares another).
-for chart in threshold-exporter da-portal tenant-api; do
+for chart in threshold-exporter da-portal tenant-api rule-packs; do
   k create namespace "$chart"
   k label namespace "$chart" pod-security.kubernetes.io/enforce=restricted
 done
@@ -89,5 +91,6 @@ install tenant-api \
   --set gitRepoUrl=https://github.com/vencil/Dynamic-Alerting-Integrations.git \
   --set "confDir.configSubdir=$CONFD" \
   --set oauth2Proxy.createSecret=false --set oauth2Proxy.secretName=smoke-oauth2 || failed=1
+install rule-packs || failed=1
 [ "$failed" -eq 0 ] || exit 1
-echo "threshold-exporter, da-portal and tenant-api $VERSION are installed and ready"
+echo "threshold-exporter, da-portal, tenant-api and rule-packs $VERSION are installed and ready"
