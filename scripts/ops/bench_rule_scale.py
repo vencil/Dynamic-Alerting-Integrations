@@ -364,7 +364,7 @@ TEXT = {
                "評估時間是所有規則群組耗時的總和；群組會並行，實際等待時間較短。",
         "value": "| 100 個租戶，同樣的告警 | 每個租戶複製一套 | 一套共用（本平台） |",
         "value_rules": "要維護的規則", "value_eval": "算完一輪", "value_mem": "Prometheus 記憶體",
-        "value_how": "合成資料的實測（{date}），不是客戶環境的數字。最大測到 {largest} 個租戶，"
+        "value_how": "合成資料的實測（{date}），不是客戶環境的數字。用 {cpus} 顆 CPU 最大測到 {largest} 個租戶，"
                      "規則每 {interval} 秒評估一次，沒有漏掉任何一次，資料庫全部停機時也是。",
     },
     "en": {
@@ -384,7 +384,7 @@ TEXT = {
         "value_rules": "Rules to maintain", "value_eval": "One evaluation round",
         "value_mem": "Prometheus memory",
         "value_how": "Measured on synthetic data ({date}), not in a customer environment. The largest "
-                     "run had {largest} tenants: with an evaluation every {interval} s, none was missed, "
+                     "run had {largest} tenants on {cpus} CPUs: with an evaluation every {interval} s, none was missed, "
                      "also with every database down.",
     },
 }
@@ -434,7 +434,7 @@ def value_table(result: dict, lang: str) -> str:
               for label, key, unit in (("value_rules", "rules", ""), ("value_eval", "eval_ms", " ms"),
                                        ("value_mem", "prometheus_rss_mib", " MiB"))]
     lines += ["", t["value_how"].format(
-        date=result["measured_on"], interval=result["interval_s"],
+        date=result["measured_on"], interval=result["interval_s"], cpus=result["cpus"],
         largest=f"{max(r['tenants'] for r in rows.values()):,}")]
     return "\n".join(lines) + "\n"
 

@@ -16,7 +16,7 @@ This page answers three questions: how many tenants it can hold, how fast alerts
 
 | Your question | Answer | Details |
 |---|---|:-:|
-| How many tenants can it hold? | Measured up to 2,500 tenants without missing a rule evaluation, also with every database down | [§1](#1-scale-how-many-tenants) |
+| How many tenants can it hold? | Measured up to 2,500 tenants on 4 CPUs without missing a rule evaluation, also with every database down; on 2 CPUs, every database down did miss some | [§1](#1-scale-how-many-tenants) |
 | Does adding tenants slow it down? | Yes, but the rule count stays the same, and it is much faster than one copy of the rules per tenant | [§1.1](#11-platform-rules-a-fixed-rule-count-evaluation-time-that-grows-with-tenants) |
 | How fast do alerts arrive? | It depends mostly on the intervals and waits you set, very little on the tenant count | [§2](#2-speed-how-fast-do-alerts-arrive) |
 | How much memory do I need? | Start from the measured table, then calibrate with your own exporters | [§3](#3-capacity-how-to-size-it) |
@@ -34,28 +34,30 @@ One rule covers every tenant, so a new tenant adds no rules. Each evaluation has
 
 | Scenario | Rules | Evaluation time | Slowest group | Prometheus memory |
 |---|---:|---:|---:|---:|
-| 2 tenants | 536 | 60 ms | 5 ms | 123 MiB |
-| 100 tenants | 536 | 211 ms | 46 ms | 200 MiB |
-| 500 tenants | 536 | 830 ms | 166 ms | 517 MiB |
-| 1,000 tenants | 536 | 1,779 ms | 388 ms | 911 MiB |
-| 2,500 tenants | 536 | 5,659 ms | 1,093 ms | 2,340 MiB |
-| 500 tenants, every database down | 536 | 2,513 ms | 633 ms | 560 MiB |
-| 2,500 tenants, every database down | 536 | 31,222 ms | 7,907 ms | 2,743 MiB |
+| 2 tenants | 536 | 102 ms | 12 ms | 116 MiB |
+| 100 tenants | 536 | 293 ms | 36 ms | 189 MiB |
+| 500 tenants | 536 | 1,040 ms | 170 ms | 473 MiB |
+| 1,000 tenants | 536 | 2,410 ms | 356 ms | 890 MiB |
+| 2,500 tenants | 536 | 6,885 ms | 1,359 ms | 2,069 MiB |
+| 500 tenants, every database down | 536 | 4,089 ms | 1,036 ms | 509 MiB |
+| 2,500 tenants, every database down | 536 | 30,393 ms | 8,305 ms | 2,631 MiB |
 
 | 100 tenants, the same alerts | Rules | Evaluation time | Prometheus memory |
 |---|---:|---:|---:|
-| One shared rule set (this platform) | 113 | 44 ms | 191 MiB |
-| One copy per tenant | 11,300 | 685 ms | 238 MiB |
+| One shared rule set (this platform) | 113 | 57 ms | 181 MiB |
+| One copy per tenant | 11,300 | 1,399 ms | 223 MiB |
 
-For the same alerts, the shared set has 1/100 of the rules, evaluates about 15× faster and uses about 20% less memory.
+For the same alerts, the shared set has 1/100 of the rules, evaluates about 25× faster and uses about 19% less memory.
 
-Measured 2026-12-29 on Prometheus 3.17.0, 2 CPUs (x86_64), evaluating every 15 s as the reference deployment does, the median of 3 runs per scenario. Every tenant has MariaDB, Redis, PostgreSQL and Kubernetes metrics, 291 series in all (only the metrics the rules read; real exporters usually send more). Evaluation time is the sum over all rule groups; groups run in parallel, so the wall-clock time is shorter.
+Measured 2026-12-29 on Prometheus 3.17.0, 4 CPUs (x86_64), evaluating every 15 s as the reference deployment does, the median of 3 runs per scenario. Every tenant has MariaDB, Redis, PostgreSQL and Kubernetes metrics, 291 series in all (only the metrics the rules read; real exporters usually send more). Evaluation time is the sum over all rule groups; groups run in parallel, so the wall-clock time is shorter.
 
 <!-- RULE_SCALE_BENCH_END -->
 
 The tables are generated from [`rule-scale-bench.json`](assets/rule-scale-bench.json); do not edit them. To measure again, run `make bench-rule-scale`.
 
 - **Reading the headroom**: the slowest group must take less than the evaluation interval, or evaluations are skipped.
+- **Give Prometheus at least 4 CPUs for 2,500 tenants**: two runs on 2 CPUs the same day both missed evaluations with every database down; without the outage they missed none.
+- **Read the absolute times as orders of magnitude**: the speed of the cloud host varies, and the three runs of one scenario differed by up to about 1.6×.
 - **Unused rule packs can stay**: with no exporter there is no data to compute, so they take almost no time. You do not need to choose rule packs.
 
 ### 1.2 Tenant custom alerts: rules grow with the kinds of alert

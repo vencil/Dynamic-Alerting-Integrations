@@ -649,7 +649,7 @@ Intel Core 7 240H，`-count=5` 取中位數。數字自 2026-03 起沿用：
 
 結果只存在 [`rule-scale-bench.json`](../assets/rule-scale-bench.json)，[benchmarks.md §1.1](../benchmarks.md#11-平台規則規則數固定評估時間隨租戶數增加) 的表格由它產生，不要手改。只想重畫表格用 `python3 scripts/ops/bench_rule_scale.py render`。
 
-量測期間不要讓機器跑別的重工作。工具遇到規則評估失敗、漏評估、或健康租戶有告警觸發時會中止，不寫結果。
+量測期間不要讓機器跑別的重工作。工具遇到規則評估失敗、漏評估、或健康租戶有告警觸發時會中止，不寫結果。至少用 4 顆 CPU：只給 2 顆時，2,500 租戶全部停機的情境會漏評估而中止。
 
 ### Synthetic Fixture Generation 速率對照
 
