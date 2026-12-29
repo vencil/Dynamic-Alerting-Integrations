@@ -285,7 +285,8 @@ class TestCheckCentral:
         prom_mapping = {
             "cluster": (
                 {"status": "success", "data": {"result": [
-                    {"metric": {"cluster": "edge-1"}, "value": [1, "3"]},
+                    {"metric": {"da_cluster": "edge-1"}, "value": [1, "3"]},
+                    {"metric": {"da_cluster": "edge-2"}, "value": [1, "2"]},
                 ]}}, None),
             "user_threshold": (
                 {"status": "success", "data": {"result": [
@@ -313,6 +314,8 @@ class TestCheckCentral:
         statuses = {c["check"]: c["status"] for c in checks}
         assert statuses["central_prometheus_reachable"] == "pass"
         assert statuses["central_edge_metrics"] == "pass"
+        detail = next(c["detail"] for c in checks if c["check"] == "central_edge_metrics")
+        assert detail == "Metrics from 2 cluster(s): edge-1, edge-2"
 
     def test_no_cluster_label_fallback(self):
         mock_resp = _mock_urlopen_ok()
@@ -340,6 +343,14 @@ class TestCheckCentral:
         edge_check = next(c for c in checks if c["check"] == "central_edge_metrics")
         assert edge_check["status"] == "warn"
         assert "single-cluster" in edge_check["detail"]
+
+    def test_clusters_are_counted_by_the_label_the_rules_read(self):
+        """Edges that set `da_cluster` but not `cluster` used to be one passing
+        cluster called "local" on a real central; and rows without the label must
+        not answer the query, or the single-cluster warning is never reached."""
+        asked = []
+        _central(lambda q: asked.append(q) or _vector())
+        assert 'count by(da_cluster) (up{tenant!="", da_cluster!=""})' in asked
 
 
 # ---------------------------------------------------------------------------
@@ -491,7 +502,7 @@ class TestPrometheusEnvFallback:
 # ---------------------------------------------------------------------------
 def _vector(*samples):
     return ({"status": "success", "data": {"resultType": "vector", "result": [
-        {"metric": {"cluster": f"c{i}"}, "value": [1, v]} for i, v in enumerate(samples)]}},
+        {"metric": {"da_cluster": f"c{i}"}, "value": [1, v]} for i, v in enumerate(samples)]}},
         None)
 
 
@@ -572,7 +583,9 @@ def test_every_count_refuses_a_non_finite_count(query, check, value):
     def answer(q):
         if q == query:
             return _vector(value)
-        return _vector() if q == 'count by(cluster) (up{tenant!=""})' else _vector("1")
+        if q == 'count by(da_cluster) (up{tenant!="", da_cluster!=""})':
+            return _vector()
+        return _vector("1")
     c = _central(answer)[check]
     assert (c["status"], c.get("caller_error")) == ("fail", True)
 

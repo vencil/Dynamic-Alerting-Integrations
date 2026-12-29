@@ -230,19 +230,22 @@ def check_central(prom_url):
         })
         return checks
 
-    # 2. Edge metrics received (check for metrics with cluster label)
-    results, err = query_prometheus(prom_url, 'count by(cluster) (up{tenant!=""})')
+    # 2. Edge metrics received, counted by the label the rule packs tell clusters
+    # apart with (ADR-401). `da_cluster!=""` leaves the central's own targets out:
+    # an unlabelled row would read as one more cluster and hide the fallback below.
+    results, err = query_prometheus(
+        prom_url, 'count by(da_cluster) (up{tenant!="", da_cluster!=""})')
     if err:
         checks.append(_query_failed("central_edge_metrics", err))
     elif results:
-        clusters = sorted(r.get("metric", {}).get("cluster", "local") for r in results)
+        clusters = sorted(r.get("metric", {}).get("da_cluster", "") for r in results)
         checks.append({
             "check": "central_edge_metrics",
             "status": "pass",
             "detail": f"Metrics from {len(clusters)} cluster(s): {', '.join(clusters[:10])}",
         })
     else:
-        # Fallback: check tenant-labeled metrics without cluster. Its error is
+        # Fallback: check tenant-labeled metrics without da_cluster. Its error is
         # a failed check (#3133) — it was discarded and read as "none found".
         results2, err2 = query_prometheus(prom_url, 'count(up{tenant!=""})')
         count, failed = ((None, _query_failed("central_edge_metrics", err2)) if err2
@@ -253,7 +256,7 @@ def check_central(prom_url):
             checks.append({
                 "check": "central_edge_metrics",
                 "status": "warn",
-                "detail": f"{count} tenant-labeled targets (no cluster label — may be single-cluster)",
+                "detail": f"{count} tenant-labeled targets (no da_cluster label — may be single-cluster)",
             })
         else:
             checks.append({
