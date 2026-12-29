@@ -283,6 +283,11 @@ var defaultsDoNotRender = map[string]string{
 	"threshold-exporter": "thresholdConfig.configMaps is empty",
 }
 
+// noWorkload names the charts that install configuration objects only. Both
+// tests below hold them to it: no pod in any render, no workload kind in any
+// template.
+var noWorkload = map[string]bool{"rule-packs": true}
+
 // needsPrivilegedPrefix marks a ci/ value set as a DECLARED exception: a
 // configuration the chart offers that cannot run under restricted. It is
 // judged at privileged, and must really violate restricted — otherwise the
@@ -330,6 +335,12 @@ func TestChartsMeetTheirDeclaredLevel(t *testing.T) {
 				if _, err := render(t, helm, c, ""); err == nil {
 					t.Errorf("%s: listed in defaultsDoNotRender (%q) but its defaults render: drop the entry so they are judged", c.name, want)
 				}
+			}
+			if noWorkload[c.name] {
+				if rendered == 0 || total != 0 {
+					t.Fatalf("%s: listed in noWorkload, but %d value sets rendered %d pod specs: drop the entry so they are judged", c.name, rendered, total)
+				}
+				return
 			}
 			if rendered == 0 || total == 0 {
 				t.Fatalf("%s: %d value sets rendered, %d pod specs evaluated; nothing was checked", c.name, rendered, total)
@@ -492,6 +503,12 @@ func TestWorkloadConditionalsAreExercised(t *testing.T) {
 			b, err := os.ReadFile(tp)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if noWorkload[c.name] {
+				if workloadKindRE.Match(b) {
+					t.Errorf("%s: listed in noWorkload, but %s renders a workload: drop the entry so it is judged", c.name, filepath.Base(tp))
+				}
+				continue
 			}
 			if strings.HasSuffix(tp, ".yaml") && !workloadKindRE.Match(b) {
 				continue
