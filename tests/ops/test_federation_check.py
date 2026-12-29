@@ -346,11 +346,20 @@ class TestCheckCentral:
 
     def test_clusters_are_counted_by_the_label_the_rules_read(self):
         """Edges that set `da_cluster` but not `cluster` used to be one passing
-        cluster called "local" on a real central; and rows without the label must
-        not answer the query, or the single-cluster warning is never reached."""
-        asked = []
-        _central(lambda q: asked.append(q) or _vector())
-        assert 'count by(da_cluster) (up{tenant!="", da_cluster!=""})' in asked
+        cluster called "local" on a real central."""
+        def answer(names):
+            rows = [{"metric": {"da_cluster": n} if n else {}, "value": [1, "2"]} for n in names]
+            return _central(lambda q: (
+                {"status": "success", "data": {"resultType": "vector", "result": rows}}, None)
+                if q == 'count by(da_cluster) (up{tenant!=""})' else _vector("2"))["central_edge_metrics"]
+        both = answer(["edge-1", "edge-2"])
+        assert (both["status"], both["detail"]) == ("pass", "Metrics from 2 cluster(s): edge-1, edge-2")
+        # an unlabelled row is not a cluster, but it is said
+        mixed = answer(["", "edge-1"])
+        assert mixed["status"] == "pass"
+        assert mixed["detail"].startswith("Metrics from 1 cluster(s): edge-1; some targets have no da_cluster")
+        # and alone it reaches the warning
+        assert answer([""])["status"] == "warn"
 
 
 # ---------------------------------------------------------------------------
@@ -583,7 +592,7 @@ def test_every_count_refuses_a_non_finite_count(query, check, value):
     def answer(q):
         if q == query:
             return _vector(value)
-        if q == 'count by(da_cluster) (up{tenant!="", da_cluster!=""})':
+        if q == 'count by(da_cluster) (up{tenant!=""})':
             return _vector()
         return _vector("1")
     c = _central(answer)[check]
