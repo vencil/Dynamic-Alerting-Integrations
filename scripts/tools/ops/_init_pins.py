@@ -86,6 +86,9 @@ from _lib_compat import read_shipped_da_tools_version  # noqa: E402
 # Re-measured 2026-12-12 (same flags, trivy 0.74.0, linux/amd64 and
 # linux/arm64): alpine/kubectl 1.37.3 3 -> 1.37.4 0 on both platforms, which
 # is why this default moved to 1.37.4.
+# Re-measured 2026-12-29 (same flags, trivy 0.77.0, both platforms): 1.37.4 had
+# grown to 8; 1.38.0 carries 4 (busybox in the alpine base, golang.org/x/net in
+# the upstream binary), which is why this default moved to 1.38.0.
 # ⛔ Two images were rejected on measurement, not on preference:
 #   * `bitnami/kubectl` is no longer pinnable at all — Broadcom moved the
 #     versioned catalog behind a subscription and deleted the free version tags
@@ -96,14 +99,14 @@ from _lib_compat import read_shipped_da_tools_version  # noqa: E402
 #     entrypoint override. Pinnability is worthless if the job cannot start.
 # Same publisher as GITLAB_HELM_IMAGE below — one trust decision, not two.
 # ⚠️ Version skew: kubectl is supported within ±1 minor of the API server, so
-# this default covers clusters 1.36–1.38. `alpine/kubectl`'s 1.34 line stopped
+# this default covers clusters 1.37–1.39. `alpine/kubectl`'s 1.34 line stopped
 # at 1.34.2, so staying on an older minor would mean an unpatched image. A
 # customer whose control plane sits further back overrides DA_KUBECTL_IMAGE
-# (e.g. alpine/kubectl:1.36.4 covers 1.35–1.37).
+# (e.g. alpine/kubectl:1.37.4 covers 1.36–1.38).
 # ⛔ The anchor binds the NEXT TWO lines, in this order (renovate.json).
 # renovate: datasource=docker depName=delivered/alpine/kubectl packageName=alpine/kubectl
-GITLAB_KUBECTL_VERSION = '1.37.4'
-GITLAB_KUBECTL_DIGEST = 'sha256:136244cac5bf940974aaf48ff41e9a97337d1c48414609a0bdabad914f483fba'
+GITLAB_KUBECTL_VERSION = '1.38.0'
+GITLAB_KUBECTL_DIGEST = 'sha256:3aadfa9152cc8d7aa76b75aa6104f4ee182b07013209d04a1b292aac83b65a5b'
 GITLAB_KUBECTL_IMAGE = f'alpine/kubectl:{GITLAB_KUBECTL_VERSION}@{GITLAB_KUBECTL_DIGEST}'
 
 # ⛔ The MAJOR is a decision, pinned by `test_helm_image_stays_on_its_major_line`,

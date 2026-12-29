@@ -148,17 +148,18 @@ _BUILD_RE = re.compile(r"\b(?:kustomize build|kubectl kustomize)\b[^\n>|]*")
 
 # The standalone `kustomize` this module runs stands in for `kubectl kustomize`.
 # ⛔ That substitution is only honest while the two are the SAME kustomize:
-# kubectl 1.37.1 (GITLAB_KUBECTL_IMAGE) embeds kustomize v5.8.1 (measured with
-# `kubectl version --client` on the checksum-verified upstream binary), which
-# is KUSTOMIZE_PIN. Bumping the image's kubectl minor must re-check this.
+# the kubectl in GITLAB_KUBECTL_IMAGE must embed KUSTOMIZE_PIN.
+# 1.37.1 embeds v5.8.1 (measured with `kubectl version --client` on the
+# checksum-verified upstream binary). Bumping the image's kubectl minor must re-check this.
 # 1.37.2 (#1401): read from the `sigs.k8s.io/kustomize/kustomize/v5` require
 # in kubernetes' staging/src/k8s.io/kubectl/go.mod at tag v1.37.2 — the same
 # v5.8.1 as at v1.37.1 — not from running the binary. 1.37.3 the same way
 # (tag v1.37.3, still v5.8.1). 1.37.4 measured again by running the binary:
 # `kubectl version --client` on the sha256-verified dl.k8s.io v1.37.4
-# linux/amd64 kubectl prints `Kustomize Version: v5.8.1`.
+# linux/amd64 kubectl prints `Kustomize Version: v5.8.1`. 1.38.0 the same
+# way: `Kustomize Version: v5.8.3`.
 _KUBECTL_KUSTOMIZE = {"1.37.1": "5.8.1", "1.37.2": "5.8.1", "1.37.3": "5.8.1",
-                      "1.37.4": "5.8.1"}
+                      "1.37.4": "5.8.1", "1.38.0": "5.8.3"}
 
 
 def _build_args(argv: list[str]) -> list[str]:
