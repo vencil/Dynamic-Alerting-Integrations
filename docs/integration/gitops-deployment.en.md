@@ -443,10 +443,12 @@ Change the value in a clean checkout and commit. In helm mode, skip the `confd-s
 ```bash
 git status --porcelain        # must print nothing
 da-tools patch-config <tenant> <key> <value> --config-dir conf.d/
-da-tools validate-config --config-dir conf.d/        # fix any FAIL first
-da-tools guard confd-split --config-dir conf.d --render-config da-render.yaml
+da-tools validate-config --config-dir conf.d/ &&
+da-tools guard confd-split --config-dir conf.d --render-config da-render.yaml &&
 git add conf.d kustomize/base/rendered && git commit -m "break-glass: <tenant> <key>"
 ```
+
+A FAIL stops there and nothing is committed: fix it and run again.
 
 Then deploy with the commands in [step 3](#3-deploy). `patch-config` only edits the file; it does not contact the cluster. This path skips CI and nothing in the cluster checks the configuration, so do not leave out `validate-config`.
 

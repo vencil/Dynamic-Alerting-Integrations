@@ -59,9 +59,44 @@ func TestServedValues_NextExpiryWalksTheTree(t *testing.T) {
 	}
 }
 
+// TestServedValues_NextExpirySeesBeneathAValuePutBack: tx's own value has
+// expired and is served still, its profile's being no number; the profile's
+// ending is what brings the root's in, so it is named though no map of tx
+// shows it.
+func TestServedValues_NextExpirySeesBeneathAValuePutBack(t *testing.T) {
+	const key = `'redis_connected_clients{db="a"}'`
+	box := func(value, expires string) string {
+		return "    " + key + ":\n      default: \"" + value + "\"\n      expires: \"" + expires + "\"\n"
+	}
+	dir := writeTree(t, map[string]string{
+		"_defaults.yaml": "defaults:\n  " + key + ": 50\nprofiles:\n  gold:\n" + box("abc", "2031-01-01T00:00:00Z"),
+		"tx.yaml":        "tenants:\n  tx:\n    _profile: gold\n" + box("5", "2029-01-01T00:00:00Z"),
+	})
+	read := func(at string) (served string, next nextExpiry) {
+		code, out, errOut := runOnce(t, "served-values", "--config-dir", dir, "--schedules-only", "--at", at)
+		mustOK(t, code, errOut)
+		var doc struct {
+			Tenants    map[string]json.RawMessage `json:"tenants"`
+			NextExpiry nextExpiry                 `json:"next_expiry"`
+		}
+		if err := json.Unmarshal([]byte(out), &doc); err != nil {
+			t.Fatal(err)
+		}
+		return string(doc.Tenants["tx"]), doc.NextExpiry
+	}
+	before, next := read("2029-01-01T00:00:00Z")
+	if want := (nextExpiry{"2031-01-01T00:00:00Z", []string{"tx"}}); !reflect.DeepEqual(next, want) {
+		t.Errorf("next_expiry = %q, want %q", next, want)
+	}
+	after, last := read("2031-01-01T00:00:00Z")
+	if before == after || last.At != "" {
+		t.Errorf("tx did not change there, or the walk does not end:\n%s\n%s\n%q", before, after, last)
+	}
+}
+
 // TestServedValues_NextExpiryNamesEveryTenantThatChanges: over random trees
 // with time-boxes at every layer (tenant, profile, subtree defaults, a root
-// platform file's entry; disables and both spellings of a tier included), the
+// platform file's entry; disables, values no number and both spellings of a tier included), the
 // schedules read by following next_expiry — only its tenants, at its instant —
 // are at every moment those of a reading of the whole tree. No tree holds two
 // keys giving one series, which hides every schedule.
@@ -72,7 +107,7 @@ func TestServedValues_NextExpiryNamesEveryTenantThatChanges(t *testing.T) {
 	body := func(indent string) string {
 		var b strings.Builder
 		for _, key := range []string{"mysql_connections", "mysql_connections_critical", "redis_evicted_keys"} {
-			switch value := []string{"70", "90", "disable"}[rng.Intn(3)]; rng.Intn(4) {
+			switch value := []string{"70", "90", "disable", "abc"}[rng.Intn(4)]; rng.Intn(4) {
 			case 0:
 				fmt.Fprintf(&b, "%s%s: \"%s\"\n", indent, key, value)
 			case 1, 2:

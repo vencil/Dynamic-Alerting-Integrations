@@ -413,3 +413,42 @@ def test_policy_dsl_judges_after_the_time_box(tmp_path):
     assert r["status"] == vc.FAIL, r
     assert "at 2099-06-01T00:00:00Z passes" in r["details"][0], r
     assert "1 error(s)" in r["details"][1], r
+
+
+def test_a_warning_there_today_does_not_hide_an_error_to_come(tmp_path):
+    """Two sources may name a rule alike: the tree's warning `cap` is broken
+    now, the --policy-dsl error `cap` only once the time-box ends."""
+    d = _tree(tmp_path / "conf.d", {
+        "_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n  kafka_broker_count: 2\n"
+                          "_policies:\n  - name: cap\n    target: mysql_connection_usage_percent\n"
+                          "    operator: lte\n    value: 75\n    severity: warning\n",
+        "tx.yaml": "tenants:\n  tx:\n    kafka_broker_count:\n      default: \"1\"\n"
+                   "      expires: \"2099-06-01T00:00:00Z\"\n"})
+    dsl = tmp_path / "dsl.yaml"
+    dsl.write_text("policies:\n  - name: cap\n    target: mysql_connection_usage_percent\n"
+                   "    operator: lte\n    value: 75\n    severity: error\n"
+                   "    when:\n      target: kafka_broker_count\n      operator: gte\n      value: 2\n",
+                   encoding="utf-8")
+    r = vc.check_policy_dsl(d, str(dsl))
+    assert r["status"] == vc.FAIL, r
+    assert [x for x in r["details"] if x.startswith("[WARN]")] and any(
+        x.startswith("[ERROR]") and "at 2099-06-01T00:00:00Z passes" in x for x in r["details"]), r
+
+
+@pytest.mark.parametrize("critical,status", [('"75"', vc.FAIL), ('"95"', vc.WARN)])
+def test_a_later_reading_that_fails_takes_nothing_back(tmp_path, monkeypatch, critical, status):
+    """What was read before it is judged; what was not is named."""
+    d = _tree(tmp_path, {**_ROOT, "tx.yaml": "tenants:\n  tx:\n"
+                         + _boxed("70", "2030-03-01T00:00:00Z", critical),
+                         "ty.yaml": "tenants:\n  ty:\n" + _boxed("70", "2030-06-01T00:00:00Z", '"95"')})
+    real = vc.load_served_schedules
+
+    def fails_in_june(*a, **kw):
+        if kw["at"].startswith("2030-06"):
+            raise vc.DaGuardError("killed", 137, "")
+        return real(*a, **kw)
+    monkeypatch.setattr(vc, "load_served_schedules", fails_in_june)
+    r = vc.check_tier_inversion(d, at=_AT)
+    assert r["status"] == status, r
+    assert "not judged from 2030-06-01T00:00:00Z on: DaGuardError" in r["details"][-1], r
+    assert (status == vc.WARN) or "at 2030-03-01T00:00:00Z passes" in r["details"][0], r

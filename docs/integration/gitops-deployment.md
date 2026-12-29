@@ -443,10 +443,12 @@ curl -s localhost:8080/metrics | grep 'user_threshold.*tenant="<tenant>"'
 ```bash
 git status --porcelain        # 要沒有輸出
 da-tools patch-config <tenant> <key> <value> --config-dir conf.d/
-da-tools validate-config --config-dir conf.d/        # 有 FAIL 就先修好
-da-tools guard confd-split --config-dir conf.d --render-config da-render.yaml
+da-tools validate-config --config-dir conf.d/ &&
+da-tools guard confd-split --config-dir conf.d --render-config da-render.yaml &&
 git add conf.d kustomize/base/rendered && git commit -m "break-glass: <tenant> <key>"
 ```
+
+有 FAIL 就停在那裡、不會 commit，先修好再跑一次。
 
 接著照[第 3 步](#3-部署)的指令部署。`patch-config` 只改檔案，不會連到叢集。這條路跳過了 CI，叢集裡也沒有別的檢查，所以 `validate-config` 不要省。
 

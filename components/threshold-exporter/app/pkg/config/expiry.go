@@ -174,7 +174,9 @@ func (c *ThresholdConfig) ValidUntil() (time.Time, bool) {
 // time-boxed itself: only the build at the instant names it. Whether the
 // `expires:` can take effect (honoured) is not asked — honoured judges the
 // last value left, so it says no of a value that gives way to a time-boxed
-// one alone.
+// one alone. A tenant whose expired value was put back (decideExpiry) gets it
+// only while nothing beneath can be served, and what is beneath is not in its
+// map: it is named at the tree's next `expires:` whatever that ends.
 func (c *ThresholdConfig) NextLapse() (time.Time, []string) {
 	var next time.Time
 	var tenants []string
@@ -185,7 +187,10 @@ func (c *ThresholdConfig) NextLapse() (time.Time, []string) {
 	for tenant, overrides := range c.Tenants {
 		var first time.Time
 		eachTimed(overrides, func(_, _ string, _ ScheduledValue, t time.Time) {
-			if t.After(at) && (first.IsZero() || t.Before(first)) {
+			if !t.After(at) {
+				t = c.expiry.validUntil // put back
+			}
+			if !t.IsZero() && (first.IsZero() || t.Before(first)) {
 				first = t
 			}
 		})

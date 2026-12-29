@@ -749,7 +749,8 @@ def operator_unportable(tree: dict, produced: "dict[str, list[str]] | None" = No
     ⚠️ Of the labels a selector matches, only `job` is modelled. Other labels
     that exist in one mode only are not: the tenant exporters' `tenant`
     relabel (the docs teach it, nothing here checks it), or a `namespace="monitoring"` pin on an object this
-    repo's raw manifests put there (ConfigReloader*) — such a rule counts as portable
+    repo's raw manifests put there (ConfigReloader*, and the half of
+    CronJobLastRunFailed that takes every CronJob of that namespace) — such a rule counts as portable
     because its series exist, though it may watch nothing under the Operator.
     """
     produced = produced or {}

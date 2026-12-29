@@ -3,10 +3,11 @@
 規則以名稱點名 chart 附的 CronJob（`kube_job_owner{owner_name=…}`），那份名單是
 手寫的；這裡讓它不會落後 chart：渲染每個 chart 的全部組合（預設值＋每個
 `values-*.yaml`＋`ci/*.yaml`）到 `monitoring` 以外的 namespace，每個渲染出來的
-CronJob 都讓它的最近一次 Job 失敗，跑真的 promtool，規則必須為它響。
+CronJob 都必須在規則的選擇器裡。選擇器取自 da-read 的解析樹，不跑 promtool：Python Tests
+沒有 promtool，跑它的測試在那裡只會 skip。規則怎麼響由
+`platform-cronjob-failure_test.yaml` 釘住。
 
-防空轉：`helm/*/templates` 裡寫著 `kind: CronJob` 的 chart，必須真的渲染出至少一個；
-同一個 namespace 裡一個不是我們出貨的 CronJob 必須不響。
+防空轉：`helm/*/templates` 裡寫著 `kind: CronJob` 的 chart，必須真的渲染出至少一個。
 
 另一半釘住 ConfigReloader* 兩條為什麼可以只看 `monitoring`：帶 `config-reloader`
 容器的只有固定裝在 `monitoring` 的 manifest，沒有 chart 附它。
@@ -14,8 +15,6 @@ CronJob 都讓它的最近一次 Job 失敗，跑真的 promtool，規則必須�
 from __future__ import annotations
 
 import re
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 
@@ -26,11 +25,11 @@ _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "tests" / "helm"))
 
 import _helm  # noqa: E402
+import _lib_consumer_read  # noqa: E402
 from _render_baseline import baseline_args  # noqa: E402
 
 _CHARTS = sorted(p.parent for p in (_REPO / "helm").glob("*/Chart.yaml"))
 _ELSEWHERE = "somewhere-else"
-_FOREIGN = "nightly-backup"
 
 
 def _renders(chart: Path) -> list[dict]:
@@ -51,21 +50,24 @@ def _ships_cronjob(chart: Path) -> bool:
                for f in (chart / "templates").rglob("*.yaml"))
 
 
-def _failed_job(owner: str) -> list[dict]:
-    at = f'namespace="{_ELSEWHERE}",job_name="{owner}-1",job="kube-state-metrics"'
-    return [
-        {"series": f'kube_job_status_start_time{{{at}}}', "values": "200x30"},
-        {"series": f'kube_job_failed{{{at},condition="true"}}', "values": "1x30"},
-        {"series": f'kube_job_owner{{{at},owner_kind="CronJob",owner_name="{owner}"}}',
-         "values": "1x30"},
-    ]
+def _owner_selectors() -> list[dict[str, tuple[str, str]]]:
+    """The matchers of every kube_job_owner selector of CronJobLastRunFailed,
+    `{label: (operator, value)}`, off Prometheus' parse tree."""
+    doc = yaml.safe_load((_REPO / "rule-packs" / "rule-pack-platform.yaml").read_text(encoding="utf-8"))
+    exprs = [r["expr"] for g in doc["groups"] for r in g["rules"]
+             if r.get("alert") == "CronJobLastRunFailed"]
+    assert len(exprs) == 1
+    tree = _lib_consumer_read.promql_shape_each(exprs, raise_refused=True)[0]
+    selectors = [{m["name"]: (m["type"], m["value"]) for m in node["matchers"]}
+                 for node in _lib_consumer_read.shape_nodes(tree) if node["kind"] == "selector"]
+    return [s for s in selectors if s["__name__"] == ("=", "kube_job_owner")]
 
 
 @pytest.mark.needs_helm
-def test_every_shipped_cronjob_is_alerted_on_wherever_it_is_installed(tmp_path):
-    promtool = shutil.which("promtool")
-    if promtool is None:
-        pytest.skip("promtool not on PATH")
+@pytest.mark.usefixtures("da_read_env")
+def test_every_shipped_cronjob_is_alerted_on_wherever_it_is_installed():
+    """兩邊的比較各有一份 `kube_job_owner` 選擇器，每一邊都要：`monitoring` 的全部，
+    加上每個出貨的 CronJob 各一條、不限 namespace，此外沒有別的。"""
     names: set[str] = set()
     for chart in (c for c in _CHARTS if _ships_cronjob(c)):
         found = {d["metadata"]["name"] for d in _renders(chart) if d.get("kind") == "CronJob"}
@@ -73,31 +75,15 @@ def test_every_shipped_cronjob_is_alerted_on_wherever_it_is_installed(tmp_path):
                        "ci/*.yaml or values-*.yaml that switches it on")
         names |= found
     assert names, "no chart ships a CronJob: drop the name from the rule and this test"
-    assert _FOREIGN not in names
 
-    doc = {
-        "rule_files": [str(_REPO / "rule-packs" / "rule-pack-platform.yaml")],
-        "evaluation_interval": "1m",
-        "tests": [{
-            "interval": "1m",
-            "input_series": [s for n in sorted({*names, _FOREIGN}) for s in _failed_job(n)],
-            "promql_expr_test": [{
-                "expr": 'count by (owner_name) (ALERTS{alertname="CronJobLastRunFailed",'
-                        'alertstate="firing"})',
-                "eval_time": "20m",
-                "exp_samples": [{"labels": f'{{owner_name="{n}"}}', "value": 1}
-                                for n in sorted(names)],
-            }],
-        }],
-    }
-    case = tmp_path / "case.yaml"
-    case.write_text(yaml.safe_dump(doc), encoding="utf-8")
-    res = subprocess.run([promtool, "test", "rules", str(case)], capture_output=True, text=True,
-                         encoding="utf-8", errors="replace", timeout=60)
-    assert res.returncode == 0, (
-        f"shipped CronJobs: {sorted(names)}. CronJobLastRunFailed "
-        "(rule-packs/rule-pack-platform.yaml) must name each of them in its "
-        f"kube_job_owner selectors, and nothing else:\n{res.stdout}{res.stderr}")
+    base = {"__name__": ("=", "kube_job_owner"), "owner_kind": ("=", "CronJob")}
+    side = [{**base, "namespace": ("=", "monitoring")},
+            *({**base, "owner_name": ("=", n)} for n in sorted(names))]
+    got = _owner_selectors()
+    assert sorted(got, key=repr) == sorted(side * 2, key=repr), (
+        f"shipped CronJobs: {sorted(names)}. Each side of CronJobLastRunFailed "
+        "(rule-packs/rule-pack-platform.yaml) must select kube_job_owner of "
+        f"namespace=\"monitoring\" and of each of them by owner_name; it has {got}")
 
 
 def test_the_config_reloader_container_is_only_in_monitoring():

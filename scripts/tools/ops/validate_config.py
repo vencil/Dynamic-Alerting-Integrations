@@ -1549,12 +1549,15 @@ def _policy_dsl_row(config_dir: str, policy_dsl_file: str | None, policy_dsl_tex
         icon = "ERROR" if v.severity == "error" else "WARN"
         details.append(f"[{icon}] {v.tenant}: {v.rule_name} — {v.message}")
     errors, warnings_ = result.error_count, result.warning_count
-    seen = {(v.tenant, v.rule_name, v.target, v.message) for v in result.violations}
+    # The severity too: a warning there today must not hide an error to come of
+    # a rule of the same name in the other source.
+    seen = {(v.severity, v.tenant, v.rule_name, v.target, v.message) for v in result.violations}
     for read, after in results_after:
         for v in after.violations:
-            if (v.tenant, v.rule_name, v.target, v.message) in seen:
+            key = (v.severity, v.tenant, v.rule_name, v.target, v.message)
+            if key in seen:
                 continue
-            seen.add((v.tenant, v.rule_name, v.target, v.message))
+            seen.add(key)
             is_error = v.severity == "error"
             errors, warnings_ = errors + is_error, warnings_ + (not is_error)
             details.append(f"[{'ERROR' if is_error else 'WARN'}] {v.tenant}: {v.rule_name} — "
@@ -2262,6 +2265,11 @@ _TIER_INVERSION_NOT_CHECKED_HINT = (
     "whole) and run again (#3691).")
 
 
+_TIER_INVERSION_NOT_READ_LATER_HINT = (
+    "The tree is fine up to that instant; past it nothing was judged. Fix what the line "
+    "above names and run again.")
+
+
 _TIER_INVERSION_BREAKS_LATER_HINT = (
     "The tree is fine today; when that `expires:` passes, the exporter's scrape fails "
     "for every tenant. Change the value the time-box gives way to, or the key it collides with.")
@@ -2401,8 +2409,6 @@ def check_tier_inversion(config_dir: str, at: str | None = None) -> dict[str, ob
     try:
         observed = _observed_map_lib.load_observed_map()
         tree = load_served_schedules(config_dir, at=at, partial=True)
-        later, left_out = after_each_expiry(
-            tree, lambda step: load_served_schedules(config_dir, at=step.at, partial=True, tenants=step.tenants))
     except (DaGuardError, DaGuardNotFoundError, _observed_map_lib.ObservedMapError, OSError,
             YamlFileError) as exc:
         return not_checked(f"{type(exc).__name__}: {' '.join(str(exc).split())}")
@@ -2421,7 +2427,23 @@ def check_tier_inversion(config_dir: str, at: str | None = None) -> dict[str, ob
     found_by_tenant, pairs = _tier_inversions(tree.tenants, observed)
     found = [line for lines in found_by_tenant.values() for line in lines]
     shown_once = set(found)
+    # A reading that fails takes nothing back: what the ones before it show
+    # is still judged.
+    later: "list[tuple[str, ServedSchedules]]" = []
     broken: list[str] = []
+    left_out = reading_at = None
+    unread: list[str] = []
+
+    def load_after(step: NextExpiry) -> "ServedSchedules":
+        nonlocal reading_at
+        reading_at = step.at
+        after = load_served_schedules(config_dir, at=step.at, partial=True, tenants=step.tenants)
+        later.append((step.at, after))
+        return after
+    try:
+        _, left_out = after_each_expiry(tree, load_after)
+    except (DaGuardError, DaGuardNotFoundError, OSError, YamlFileError) as exc:
+        unread = [f"not judged from {reading_at} on: {type(exc).__name__}: {' '.join(str(exc).split())}"]
     for read, after in later:
         gone, unjudged = _ungathered_reading(after.ungathered)
         if gone or unjudged:
@@ -2433,7 +2455,9 @@ def check_tier_inversion(config_dir: str, at: str | None = None) -> dict[str, ob
                 if line not in shown_once:
                     shown_once.add(line)
                     found.append(f"{_after_expires(read)} {line}")
-    note = [*note, *broken[:WARN_LIMIT], *expiries_left_out(left_out)]
+    note = [*note, *broken[:WARN_LIMIT], *unread, *expiries_left_out(left_out)]
+    if not found and unread:
+        return _make_result("tier_inversion", WARN, note, hint=_TIER_INVERSION_NOT_READ_LATER_HINT)
     if not found and broken:
         return _make_result("tier_inversion", WARN, note, hint=_TIER_INVERSION_BREAKS_LATER_HINT)
     if not found:
