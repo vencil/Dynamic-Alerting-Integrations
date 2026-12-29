@@ -1,0 +1,48 @@
+# promtool unit test — tenant:es_cluster_health:status and the two alerts that
+# read it (rule-packs/rule-pack-elasticsearch.yaml), #5365.
+# Run: promtool test rules tests/rulepacks/rule-pack-elasticsearch-health-status_test.yaml
+#
+#   t-green    一套 green → 0，不響。
+#   t-yellow   一套 yellow → 1。
+#   t-red      一套 red → 2。
+#   t-mixed    一套 red、一套 yellow → 取最嚴重的 2，只響 Red（相加會是 3，兩條都不響）。
+#   t-split    兩個 exporter 對同一套讀到不同狀態 → 一樣取最嚴重的。
+rule_files:
+  - ../../rule-packs/rule-pack-elasticsearch.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-green", instance="a", cluster="c1", color="green"}', values: '1x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-green", instance="a", cluster="c1", color="yellow"}', values: '0x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-green", instance="a", cluster="c1", color="red"}', values: '0x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-yellow", instance="a", cluster="c1", color="yellow"}', values: '1x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-yellow", instance="a", cluster="c1", color="red"}', values: '0x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-red", instance="a", cluster="c1", color="yellow"}', values: '0x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-red", instance="a", cluster="c1", color="red"}', values: '1x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-mixed", instance="a", cluster="c1", color="yellow"}', values: '0x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-mixed", instance="a", cluster="c1", color="red"}', values: '1x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-mixed", instance="b", cluster="c2", color="yellow"}', values: '1x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-mixed", instance="b", cluster="c2", color="red"}', values: '0x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-split", instance="a", cluster="c1", color="yellow"}', values: '1x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-split", instance="a", cluster="c1", color="red"}', values: '0x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-split", instance="b", cluster="c1", color="yellow"}', values: '0x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-split", instance="b", cluster="c1", color="red"}', values: '1x30'}
+    promql_expr_test:
+      - expr: 'tenant:es_cluster_health:status'
+        eval_time: 20m
+        exp_samples:
+          - {labels: 'tenant:es_cluster_health:status{tenant="t-green"}', value: 0}
+          - {labels: 'tenant:es_cluster_health:status{tenant="t-yellow"}', value: 1}
+          - {labels: 'tenant:es_cluster_health:status{tenant="t-red"}', value: 2}
+          - {labels: 'tenant:es_cluster_health:status{tenant="t-mixed"}', value: 2}
+          - {labels: 'tenant:es_cluster_health:status{tenant="t-split"}', value: 2}
+      - expr: 'count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"ElasticsearchCluster.+"})'
+        eval_time: 20m
+        exp_samples:
+          - {labels: '{alertname="ElasticsearchClusterYellow", tenant="t-yellow"}', value: 1}
+          - {labels: '{alertname="ElasticsearchClusterRed", tenant="t-red"}', value: 1}
+          - {labels: '{alertname="ElasticsearchClusterRed", tenant="t-mixed"}', value: 1}
+          - {labels: '{alertname="ElasticsearchClusterRed", tenant="t-split"}', value: 1}

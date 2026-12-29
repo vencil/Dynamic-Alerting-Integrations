@@ -73,11 +73,16 @@ groups:
   - name: elasticsearch-normalization
     interval: 15s
     rules:
-      # Cluster health (0=green, 1=yellow, 2=red)
+      # Cluster health (0=green, 1=yellow, 2=red), the worst cluster of the tenant.
+      # The maximum, not a sum: one red and one yellow cluster would add up to 3,
+      # which neither alert below matches.
       - record: tenant:es_cluster_health:status
         expr: |
-          max by(tenant, da_cluster) (elasticsearch_cluster_health_status{color="red"}) * 2
-          + max by(tenant, da_cluster) (elasticsearch_cluster_health_status{color="yellow"})
+          max by(tenant, da_cluster) (
+            elasticsearch_cluster_health_status{color="red"} * 2
+            or
+            elasticsearch_cluster_health_status{color="yellow"}
+          )
 
       # JVM heap usage percent
       - record: tenant:es_heap_usage_percent:max
