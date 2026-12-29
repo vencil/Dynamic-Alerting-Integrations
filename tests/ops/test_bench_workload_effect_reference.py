@@ -19,6 +19,7 @@ job; that is executed here too, with a stub `go`.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -48,6 +49,31 @@ def _pinned_sha() -> str:
         if line.startswith("sha:"):
             return line.split(":", 1)[1].strip()
     raise AssertionError("no sha in bench-reference.yaml")
+
+
+@needs_bash
+@pytest.mark.parametrize("tag, ok", [
+    ("exporter/v2.9.0", True),
+    ("v2027.1.0", True),
+    ("v2027.12.10", True),
+    ("v2.9.0", False),           # the old platform line: not an exporter version
+    ("v2027.13.0", False),
+    ("v2027.01.0", False),
+    ("2027.1.0", False),
+    ("candidate-v2027.1.0", False),
+    ("", False),
+])
+def test_both_readers_take_the_same_reference_tags(tag: str, ok: bool) -> None:
+    """The nightly run and the diagnostic one each check the tag's shape. Both
+    take the date versions releases use now (ADR-504), and the older line the
+    pin is on today."""
+    for name in ("bench-record.yaml", "bench-workload-effect.yaml"):
+        text = (WORKFLOW.parent / name).read_text(encoding="utf-8")
+        shapes = re.findall(r"""_?tag" \| grep -qE '([^']+)'""", text)
+        assert len(shapes) == 1, f"{name}: {shapes}"
+        rc = subprocess.run([BASH, "-c", 'printf "%s" "$1" | grep -qE "$2"',
+                             "_", tag, shapes[0]], timeout=30).returncode
+        assert (rc == 0) is ok, f"{name}: {tag!r} -> rc {rc}"
 
 
 def _run(tmp_path: Path, script: str, env: dict, gh: str | None = None,

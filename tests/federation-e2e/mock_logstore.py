@@ -27,7 +27,7 @@ store's partition engine. A full-stack VictoriaLogs + Vector projection E2E is a
 heavier, separate follow-up (see README §victorialogs fidelity boundary).
 
 Pure stdlib (no pip deps): the harness runs it as the upstream compose service from
-a python:3.12-alpine image, no requirements install.
+the python image that compose file pins, no requirements install.
 """
 from __future__ import annotations
 
