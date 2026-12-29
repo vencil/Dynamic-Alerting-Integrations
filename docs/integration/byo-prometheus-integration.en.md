@@ -153,12 +153,13 @@ namespace_tenants:
   shop-read: shop
 ```
 
+- threshold-exporter must be newer than v2.9.0; v2.9.0 and older do not read this declaration, so upgrade first.
 - A listed tenant has only the namespaces listed for it; to keep the one named like its ID, list it too.
-- Only this file counts; the section has no effect in a tenant file. The threshold-exporter of v2.9.0 does not know this section yet <!-- image-caveat: v2.9.0 -->.
+- Only this file counts; the section has no effect in a tenant file.
 - Alerts a tenant writes in `_custom_alerts` read this section too, once the rule pack is recompiled with the new da-tools.
 - For [PromQL rules a tenant writes itself](../custom-rule-governance.en.md) on metrics such as disk and CPU, `da-tools lint` needs `--config-dir` to check them against this section.
 - Before giving a namespace to another tenant, change or remove the former tenant's PromQL rules that name that namespace and reload them; rules already loaded do not follow the declaration.
-- Afterwards, confirm with `da-tools byo-check prometheus`: it lists the tenants that have no Pod in a namespace of their own (the v2.9.0 image does not have this check yet) <!-- image-caveat: v2.9.0 -->.
+- Afterwards, confirm with `da-tools byo-check prometheus`: it lists the tenants that have no Pod in a namespace of their own.
 
 For the reasons and limits, see [ADR-402](../adr/402-tenant-mapping-topologies.en.md).
 

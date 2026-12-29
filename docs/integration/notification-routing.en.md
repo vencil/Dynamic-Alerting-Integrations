@@ -181,8 +181,6 @@ da-tools migrate-credentials --config-dir conf.d --manifests-out ../da-secrets -
 
 ⛔ Every credential that was ever in Git must be replaced with a new one. Deleting it from the file is not enough.
 
-⚠️ The v2.9.0 image has no `migrate-credentials`; use a newer image.<!-- image-caveat: v2.9.0 -->
-
 ## Send specific alerts elsewhere
 
 Use `overrides` to send one alert, or one kind of metric, somewhere else; use `routes` to split by other labels:

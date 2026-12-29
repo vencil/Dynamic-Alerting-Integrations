@@ -94,7 +94,7 @@ tenant-api 讀到壞掉的設定時，會繼續用上一份正確的，並發出
 | 登入 | tenant-api 只接受同一個 pod 裡 oauth2-proxy 轉來的請求，其他元件不能冒用使用者身分（[ADR-305](adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md)） |
 | 憑證 | 通知用的憑證放在 [Secret](integration/notification-routing.md#憑證放在-secret)，直接寫在設定裡會被拒絕 |
 | 容器權限 | 除了 Vector，所有 chart 都符合 Pod Security 的 `restricted` |
-| 映像 | 基底寫死版本、建置時更新系統套件。發布前先掃描，有已經可以修的高風險漏洞就不發布；之後每晚再掃一次 |
+| 映像 | 基底寫死版本、建置時更新系統套件。發布前先掃描，有已經可以修的高風險漏洞就不發布；之後每晚再掃一次。例外是包在上游執行檔裡、上游還沒出修正版的漏洞：逐筆登記原因與到期日後才放行，清單在映像原始碼目錄的 `.trivyignore.yaml` |
 | portal | 每個回應都帶[安全標頭](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/security-headers.conf)，不允許頁面內嵌的 script 與 style |
 
 ⚠️ 自訂 portal 的 nginx 設定時，不要在 `location` 裡寫 `add_header`：nginx 會因此不送出整組安全標頭。

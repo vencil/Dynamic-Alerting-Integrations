@@ -15,8 +15,8 @@
 # package path == the linker dead-code-eliminated it; a non-zero count is a
 # positive result and FORBIDS a `vulnerable_code_not_present` claim. Both
 # commands for this image are below. These rules are the canonical copy: the
-# mariadb register (.github/trivy-waivers/mariadb/) points here. They lived in
-# components/recipe-preview/.trivyignore.yaml until #4702 removed that register.
+# mariadb register (.github/trivy-waivers/mariadb/) and recipe-preview's
+# (components/recipe-preview/.trivyignore.yaml) point here.
 #
 # ⛔ govulncheck SILENCE IS NOT EVIDENCE. It only reports what the Go
 # vulnerability database carries. An advisory the DB has not yet ingested
@@ -27,7 +27,10 @@
 # enforced in tests/ops/test_nightly_scan_matrix_drift.py; of the OpenVEX
 # justifications, always use the WEAKEST one the evidence supports
 # (`vulnerable_code_not_present` > `vulnerable_code_not_in_execute_path` >
-# `risk_accepted`). Re-validate whenever the pinned binary changes or an entry
+# `risk_accepted`). `risk_accepted` is for a CVE govulncheck reports `affected`:
+# only the owner can accept it, and the statement says so with the date
+# (`accepted by the owner on YYYY-MM-DD`; tests/ops/test_trivy_waiver_evidence.py).
+# Re-validate whenever the pinned binary changes or an entry
 # expires. Consumed via the workflows' `trivyignores:` input. The hard gate
 # (exit-code 1) is unchanged — only these entries are waived.
 #
@@ -47,15 +50,18 @@
 # the action gains the input; the justification vocabulary is already aligned
 # so the migration is mechanical.
 
-# Evidence (1), govulncheck binary mode against the pinned binary, is committed
-# alongside as ./amtool.openvex.json. Regenerate after any Alertmanager re-pin:
-#   cid=$(docker create <the COPY --from ref in app/Dockerfile>)
+# Measured 2026-12-28 against prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+# (tests/ops/test_trivy_waiver_evidence.py holds that ref to the Dockerfile's, so
+# a re-pin stays red until both kinds of evidence are re-run). Evidence (1) is
+# committed alongside, one file per arch: ./amtool-<arch>.openvex.json.
+# Regenerate, for amd64 and arm64:
+#   cid=$(docker create --platform linux/<arch> <the ref above>)
 #   docker cp "$cid:/bin/amtool" /tmp/amtool
 #   docker rm "$cid"
 #   govulncheck -mode binary -format openvex /tmp/amtool \
-#     > components/da-tools/amtool.openvex.json
-# Evidence (2), symbol presence in the same binary:
-#   go tool nm /tmp/amtool | grep -c '<vulnerable package path>'
+#     > components/da-tools/amtool-<arch>.openvex.json
+# Evidence (2), symbols in the same binary:
+#   go tool nm /tmp/amtool | grep '<vulnerable package path>'
 #   rm /tmp/amtool
 
 vulnerabilities:
@@ -63,12 +69,93 @@ vulnerabilities:
     paths:
       - usr/local/bin/amtool
     statement: >-
-      golang.org/x/net/html (GO-2026-6860). amtool from Alertmanager v0.34.2
-      links x/net v0.60.0 but none of x/net/html: govulncheck binary mode
-      reports not_affected (amtool.openvex.json) and `go tool nm` finds 0
-      golang.org/x/net/html symbols, on both linux/amd64 and linux/arm64.
-      Alertmanager v0.35.0 still ships x/net v0.61.0, so a re-pin does not
-      clear it. Lever at expiry: re-pin once upstream ships x/net >= 0.62.0,
-      else re-run both checks before extending.
-    justification: vulnerable_code_not_present
+      golang.org/x/net/html (GO-2026-6860). amtool from Alertmanager v0.35.1
+      links x/net v0.61.0. govulncheck binary mode reports not_affected /
+      vulnerable_code_not_in_execute_path on linux/amd64 and linux/arm64
+      (amtool-<arch>.openvex.json). `go tool nm` finds 3 x/net/html symbols on
+      each: the package's init, its init task and one table; none of its
+      parser or renderer. The package is present, so this is not
+      vulnerable_code_not_present. Lever at expiry: re-pin once upstream ships
+      x/net >= 0.62.0, else re-run both checks before extending.
+    justification: vulnerable_code_not_in_execute_path
+    expired_at: 2027-02-12
+  - id: CVE-2026-97044
+    paths:
+      - usr/local/bin/amtool
+    statement: >-
+      net/http, golang.org/x/net/idna (GO-2026-7051): excessive CPU in IDNA
+      processing of a hostname. Risk accepted by the owner on 2026-12-29.
+      amtool from Alertmanager v0.35.1 is built with go1.27.4; the fix is
+      go1.27.5 and x/net 0.64.0, and upstream has not released a build with
+      it. govulncheck reports it affected on linux/amd64 and linux/arm64, so
+      this is not a claim that it is unreachable. da-tools itself runs
+      amtool only as `config routes show` and `config routes test`, on a
+      local file, with no network. A user who runs amtool from this image
+      against an Alertmanager URL or through a proxy is exposed. Lever:
+      re-pin when upstream ships the fix, then delete this entry.
+    justification: risk_accepted
+    expired_at: 2027-02-12
+  - id: CVE-2026-97048
+    paths:
+      - usr/local/bin/amtool
+    statement: >-
+      mime and mime/multipart through net/http (GO-2026-7037): excessive
+      allocations when parsing a media type header. Risk accepted by the
+      owner on 2026-12-29. amtool from Alertmanager v0.35.1 is built with
+      go1.27.4; the fix is go1.27.5, and upstream has not released a build
+      with it. govulncheck reports it affected on linux/amd64 and
+      linux/arm64, so this is not a claim that it is unreachable. da-tools
+      itself runs amtool only as `config routes show` and `config routes
+      test`, on a local file, with no network. A user who runs amtool from
+      this image against an Alertmanager URL or through a proxy is exposed.
+      Lever: re-pin when upstream ships the fix, then delete this entry.
+    justification: risk_accepted
+    expired_at: 2027-02-12
+  - id: CVE-2026-97049
+    paths:
+      - usr/local/bin/amtool
+    statement: >-
+      mime/multipart (GO-2026-7039): small field names keep large
+      Content-Disposition headers in memory. Risk accepted by the owner on
+      2026-12-29. amtool from Alertmanager v0.35.1 is built with go1.27.4;
+      the fix is go1.27.5, and upstream has not released a build with it.
+      govulncheck reports it affected on linux/amd64 and linux/arm64, so
+      this is not a claim that it is unreachable. da-tools itself runs
+      amtool only as `config routes show` and `config routes test`, on a
+      local file, with no network. A user who runs amtool from this image
+      against an Alertmanager URL or through a proxy is exposed. Lever:
+      re-pin when upstream ships the fix, then delete this entry.
+    justification: risk_accepted
+    expired_at: 2027-02-12
+  - id: CVE-2026-97050
+    paths:
+      - usr/local/bin/amtool
+    statement: >-
+      encoding/json (GO-2026-7038): excessive memory from unused JSON errors
+      in decoding. Risk accepted by the owner on 2026-12-29. amtool from
+      Alertmanager v0.35.1 is built with go1.27.4; the fix is go1.27.5, and
+      upstream has not released a build with it. govulncheck reports it
+      affected on linux/amd64 and linux/arm64, so this is not a claim that
+      it is unreachable. da-tools itself runs amtool only as `config routes
+      show` and `config routes test`, on a local file, with no network. A
+      user who runs amtool from this image against an Alertmanager URL or
+      through a proxy is exposed. Lever: re-pin when upstream ships the fix,
+      then delete this entry.
+    justification: risk_accepted
+    expired_at: 2027-02-12
+  - id: CVE-2026-97053
+    paths:
+      - usr/local/bin/amtool
+    statement: >-
+      net/http (GO-2026-7049): an HTTPS proxy's HTTP/2 connection is pooled
+      under the target's authority. Risk accepted by the owner on
+      2026-12-29. amtool from Alertmanager v0.35.1 is built with go1.27.4;
+      the fix is go1.27.5, and upstream has not released a build with it.
+      govulncheck reports it affected on linux/amd64 and linux/arm64, so
+      this is not a claim that it is unreachable. da-tools itself runs
+      amtool only as `config routes show` and `config routes test`, on a
+      local file, with no network. A user who runs amtool from this image
+      against an Alertmanager URL or through a proxy is exposed. Lever:
+      re-pin when upstream ships the fix, then delete this entry.
+    justification: risk_accepted
     expired_at: 2027-02-12

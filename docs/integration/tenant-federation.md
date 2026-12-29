@@ -26,7 +26,7 @@ lang: zh
 
 ## 拿到 token
 
-需要這個租戶的 **admin** 權限，而且只能在 portal 操作，目前不支援用腳本簽發。v2.9.0 的 portal 映像還沒有這個畫面。<!-- image-caveat: v2.9.0 -->
+需要這個租戶的 **admin** 權限，而且只能在 portal 操作，目前不支援用腳本簽發。
 
 1. 登入 portal，開 **Tenant Manager**，只勾選自己的租戶。
 2. 按 **Federation token**，選類型 `metrics` 或 `logs`，說明填用途（例如 `grafana-prod`），按 **簽發**。

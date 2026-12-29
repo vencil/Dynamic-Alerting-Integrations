@@ -78,8 +78,6 @@ da-tools generate-routes --config-dir conf.d --output-alertmanager --strict \
 - Deal with every `WARN` it prints: each one is a setting that may lose or wrongly mute notifications.
 - To preview only, replace `-o` with `--dry-run` and drop `--secret-mounts-out`.
 
-⚠️ The v2.9.0 image has neither `--output-alertmanager` nor `--secret-mounts-out`; use a newer image.<!-- image-caveat: v2.9.0 -->
-
 Pick the output mode by how you deploy:
 
 | Your Alertmanager | Mode | Notes |

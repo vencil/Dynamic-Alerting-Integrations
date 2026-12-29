@@ -11,7 +11,7 @@ Deploys tenant-api with its login and management UI. All external traffic goes t
 
 ## Before you install
 
-- ⛔ **Until the chart is released, an install from the repo needs four images set by you**: the chart in the repo carries only a placeholder version, so its default images cannot be pulled. Build [tenant-api](../../components/tenant-api/README.md#開發), [da-tools](../../components/da-tools/README.md), recipe-preview and the [portal](../../components/da-portal/README.md#自己-build), and point `image`, `generator.image`, `recipePreview.image` and `portal.image` at them (or set `recipePreview.enabled: false`). The portal cannot be the v2.9.0 image: nginx refuses to start. <!-- image-caveat: v2.9.0 -->
+- **An install from the repo instead of the published chart needs four images set by you**: the chart in the repo carries only a placeholder version, so its default images cannot be pulled. Build [tenant-api](../../components/tenant-api/README.md#開發), [da-tools](../../components/da-tools/README.md), recipe-preview and the [portal](../../components/da-portal/README.md#自己-build), and point `image`, `generator.image`, `recipePreview.image` and `portal.image` at them (or set `recipePreview.enabled: false`).
 - **`writeBack.mode` is required**; without it the render fails. Use `pr-github` or `pr-gitlab` in production. With `direct`, a write stays in the pod and never reaches the exporter.
 - **Create an OAuth app with your identity provider first**, and replace the values in `oauth2-proxy-secrets`: the chart creates placeholders.
 - **Exactly one replica**: tenant-api keeps commits in order by being the only writer.

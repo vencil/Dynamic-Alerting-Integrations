@@ -1,0 +1,205 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "govulncheck/vex:40f6ff3d2cc0232c73bc6ffcc3059188fd277b9b16888e2c5ec4292e9ee914f6",
+  "author": "Unknown Author",
+  "timestamp": "2026-12-28T23:20:30.523757669Z",
+  "version": 1,
+  "tooling": "https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck",
+  "statements": [
+    {
+      "vulnerability": {
+        "@id": "https://pkg.go.dev/vuln/GO-2026-5932",
+        "name": "GO-2026-5932",
+        "description": "The golang.org/x/crypto/openpgp package is unmaintained, unsafe by design, and has known security issues"
+      },
+      "products": [
+        {
+          "@id": "Unknown Product",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/golang.org%2Fx%2Fcrypto@v0.58.0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Govulncheck determined that the vulnerable code isn't called"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://pkg.go.dev/vuln/GO-2026-6860",
+        "name": "GO-2026-6860",
+        "description": "Avoid quadratic complexity when coalescing text nodes in html in golang.org/x/net",
+        "aliases": [
+          "CVE-2026-78661"
+        ]
+      },
+      "products": [
+        {
+          "@id": "Unknown Product",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/golang.org%2Fx%2Fnet@v0.61.0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Govulncheck determined that the vulnerable code isn't called"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://pkg.go.dev/vuln/GO-2026-6866",
+        "name": "GO-2026-6866",
+        "description": "Check all ancestor namespace transitions when rendering raw text in html in golang.org/x/net",
+        "aliases": [
+          "CVE-2026-97045"
+        ]
+      },
+      "products": [
+        {
+          "@id": "Unknown Product",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/golang.org%2Fx%2Fnet@v0.61.0"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Govulncheck determined that the vulnerable code isn't called"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://pkg.go.dev/vuln/GO-2026-7037",
+        "name": "GO-2026-7037",
+        "description": "Excessive allocations in media type parsing in net/http, net/http/httputil, and mime/multipart",
+        "aliases": [
+          "CVE-2026-97048"
+        ]
+      },
+      "products": [
+        {
+          "@id": "Unknown Product",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/stdlib@v1.27.4"
+            }
+          ]
+        }
+      ],
+      "status": "affected"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://pkg.go.dev/vuln/GO-2026-7038",
+        "name": "GO-2026-7038",
+        "description": "Excessive memory consumption from unused JSON errors in decoding in encoding/json",
+        "aliases": [
+          "CVE-2026-97050"
+        ]
+      },
+      "products": [
+        {
+          "@id": "Unknown Product",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/stdlib@v1.27.4"
+            }
+          ]
+        }
+      ],
+      "status": "affected"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://pkg.go.dev/vuln/GO-2026-7039",
+        "name": "GO-2026-7039",
+        "description": "Small field names can pin large Content-Disposition headers in memory in mime/multipart",
+        "aliases": [
+          "CVE-2026-97049"
+        ]
+      },
+      "products": [
+        {
+          "@id": "Unknown Product",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/stdlib@v1.27.4"
+            }
+          ]
+        }
+      ],
+      "status": "affected"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://pkg.go.dev/vuln/GO-2026-7049",
+        "name": "GO-2026-7049",
+        "description": "HTTPS proxy HTTP/2 connection pooled under target authority in net/http",
+        "aliases": [
+          "CVE-2026-97053"
+        ]
+      },
+      "products": [
+        {
+          "@id": "Unknown Product",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/stdlib@v1.27.4"
+            }
+          ]
+        }
+      ],
+      "status": "affected"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://pkg.go.dev/vuln/GO-2026-7051",
+        "name": "GO-2026-7051",
+        "description": "Excessive CPU consumption in IDNA processing in net/http",
+        "aliases": [
+          "CVE-2026-97044"
+        ]
+      },
+      "products": [
+        {
+          "@id": "Unknown Product",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/stdlib@v1.27.4"
+            },
+            {
+              "@id": "pkg:golang/golang.org%2Fx%2Fnet@v0.61.0"
+            }
+          ]
+        }
+      ],
+      "status": "affected"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://pkg.go.dev/vuln/GO-2026-7052",
+        "name": "GO-2026-7052",
+        "description": "Excessive CPU usage in ReverseProxy when forwarding many trailers in net/http/httputil",
+        "aliases": [
+          "CVE-2026-97047"
+        ]
+      },
+      "products": [
+        {
+          "@id": "Unknown Product",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/stdlib@v1.27.4"
+            }
+          ]
+        }
+      ],
+      "status": "affected"
+    }
+  ]
+}

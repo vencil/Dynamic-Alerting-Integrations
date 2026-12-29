@@ -11,8 +11,6 @@ lang: en
 
 For anyone who has brought old rules over as they are with `da-tools migrate`: confirm that both sides raise the same alerts, then switch the notifications to the new side. If you have not decided whether to migrate, start with the [migration guide](migration-guide.en.md); to use platform thresholds instead of bringing rules over, see [the steps for platform thresholds](migrate-to-platform-thresholds.en.md).
 
-⚠️ The v2.9.0 image does not have this flow yet, so the `da-tools` commands on this page do not apply to it. Until the next image is published, run the scripts with the same function in `scripts/tools/ops/` from the repo, with the same arguments: `migrate_rule.py`, `generate_alertmanager_routes.py`, `validate_migration.py`, `shadow_verify.py`, `cutover_tenant.py`. Build the binaries they need first, as in the [migration guide](migration-guide.en.md#bring-rules-over-as-they-are). <!-- image-caveat: v2.9.0 -->
-
 ## Who is notified at each stage
 
 The rules brought over are called migrated rules. All their alerts carry `da_migrated: "true"`.

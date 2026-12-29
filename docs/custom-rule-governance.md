@@ -67,7 +67,7 @@ da-tools lint rule-packs/custom/ --ci
 | `labels` 沒有寫 `tenant` | 通知送不到租戶 | `tenant: shop-a` |
 | 查詢範圍很長，或用了禁止的函式 | 拖慢所有人的規則 | 縮短範圍，或改用 [`forecast`](integration/custom-alert-patterns.md) |
 
-租戶的 namespace 名稱和租戶 ID 不同時，先[在 conf.d 宣告](integration/byo-prometheus-integration.md)，再讓 `lint` 帶 `--config-dir <conf.d>`，它才知道哪些 namespace 是這個租戶的。`da-tools init` 產生的 CI 已經帶了。⚠️ v2.9.0 映像沒有這個選項 <!-- image-caveat: v2.9.0 -->。
+租戶的 namespace 名稱和租戶 ID 不同時，先[在 conf.d 宣告](integration/byo-prometheus-integration.md)，再讓 `lint` 帶 `--config-dir <conf.d>`，它才知道哪些 namespace 是這個租戶的。`da-tools init` 產生的 CI 已經帶了。
 
 ⚠️ 這項檢查防的是失誤，不是安全邊界。能改 CI 的人可以拿掉它，Prometheus 不會替你擋。
 

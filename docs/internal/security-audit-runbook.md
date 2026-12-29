@@ -104,6 +104,7 @@ trivy image --severity HIGH,CRITICAL --ignore-unfixed da-portal-test
 
 - 登記位置：自建映像在 `components/<image>/.trivyignore.yaml`；第三方在 `.github/trivy-waivers/<映像>/.trivyignore.yaml`。
 - 證據要求、必填欄位與理由等級，寫在 `components/da-tools/.trivyignore.yaml` 的檔頭；測試會檢查。
+- 查證結果是「碰得到」的漏洞，只有 owner 能接受風險（`risk_accepted`），說明裡要寫接受日期。
 - 每筆都有到期日。到期或升級該執行檔時要重新驗證。
 - 掃描沒報出來的東西不要預先登記。
 

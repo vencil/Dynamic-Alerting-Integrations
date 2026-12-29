@@ -8,8 +8,6 @@
 
 [`tenant-api` chart](../../helm/tenant-api/README.md) 預設就帶它，`recipePreview.enabled: false` 可關掉。try-local 也包含它。
 
-⚠️ 沒有 v2.9.0 映像：映像從 da-tools 的下一個版本起一併發布，在那之前自行 build [`Dockerfile`](Dockerfile) 並設 `recipePreview.image`，或先關掉它。 <!-- image-caveat: v2.9.0 -->
-
 它沒有網路埠，只在 pod 內的 Unix socket 上服務，而且只接受同一個使用者（uid）的程序。權限由 tenant-api 先檢查，它自己不看身分。
 
 ## 它回答什麼、不回答什麼

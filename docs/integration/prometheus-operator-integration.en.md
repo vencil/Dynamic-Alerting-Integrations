@@ -20,8 +20,6 @@ Still choosing between ConfigMaps and the Operator? Read the [deployment decisio
 
 Routes do not use `AlertmanagerConfig`; [ADR-403](../adr/403-operator-native-integration-path.en.md) explains why.
 
-⚠️ This page needs a da-tools and rule packs newer than v2.9.0. v2.9.0 does not have the `--output-alertmanager`, `--secret-mounts` and `--selector-label` flags used here, nor the platform rule pack. <!-- image-caveat: v2.9.0 -->
-
 ## Before you start
 
 - Prometheus ≥ 2.42 and Prometheus Operator ≥ 0.66.0. `helm upgrade` does not update CRDs; if you upgraded from an older version, [update them separately](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack#upgrading-chart). Both CRDs below must be found:

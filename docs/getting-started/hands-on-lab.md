@@ -14,8 +14,6 @@ lang: zh
 - 想先看產品跑起來的樣子：走 [try-local](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md)，用瀏覽器看畫面與真實告警。
 - 已經熟悉命令：每一步都可以單獨執行，直接跳到[步驟 3](#步驟-3驗證設定)之後的指令即可。
 
-> ⚠️ 本頁輸出以最新原始碼為準。目前的 `:latest` 映像是 v2.9.0，比本頁舊：步驟 1 少產生 `da-render.yaml`、`environments/` 與 `kustomize/base/rendered/`；步驟 3 列出的檢查較少，還會把幾個閾值鍵列為不認得；步驟 5 的欄位順序與步驟 6 的報告格式不同；步驟 4 的 `--output-alertmanager` 與步驟 8 的 `--strict` 要等下一版才有。 <!-- image-caveat: v2.9.0 -->
-
 ## 準備
 
 建立工作目錄，並定義一個 `da-tools` 函式，之後的指令都用它。函式只在目前的終端機有效，請一直待在 `~/da-lab`。

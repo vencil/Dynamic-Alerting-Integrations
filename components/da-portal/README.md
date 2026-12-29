@@ -29,14 +29,10 @@ helm install da-portal \
   -n monitoring --create-namespace
 
 # 只要離線工具：Docker
-docker run -p 8080:80 \
-  --add-host tenant-api.monitoring.svc.cluster.local:127.0.0.1 \
-  ghcr.io/vencil/da-portal:v0.0.0-dev
+docker run -p 8080:80 ghcr.io/vencil/da-portal:v0.0.0-dev
 ```
 
 版號請填 [Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases) 上的；原始碼裡 `-dev` 結尾的是佔位值，映像庫沒有。
-
-⚠️ v2.9.0 有兩點不同：映像啟動時會找 tenant-api，所以上面多了 `--add-host`；chart 沒有發布，請 clone 本 repo 改用 `./helm/da-portal`，並[自己 build](#自己-build) 映像，推到叢集拉得到的映像庫，再用 `image.repository`、`image.tag` 指過去。repo 裡的 chart 不能配 v2.9.0 映像，nginx 會啟動失敗。 <!-- image-caveat: v2.9.0 -->
 
 這個映像不登入，也不轉送任何請求。單獨執行時，Tenant Manager 等需要 API 的工具會顯示示範資料或離線提示。
 
@@ -48,12 +44,11 @@ docker run -p 8080:80 \
 |---|---|---|
 | `platform-data.json` | 工具裡的規則包與預設值 | `make platform-data` |
 | `flows.json` | 引導流程的步驟 | 手寫 |
-| `dist/tool-registry.json` | 首頁列出哪些工具、文字、角色入口。只能隱藏或改寫，不能新增工具 | 從映像裡的同名檔改。v2.9.0 映像的檔名是 `tool-registry.yaml` <!-- image-caveat: v2.9.0 --> |
+| `dist/tool-registry.json` | 首頁列出哪些工具、文字、角色入口。只能隱藏或改寫，不能新增工具 | 從映像裡的同名檔改 |
 | `design-tokens.css` | 顏色、字型、間距 | 從映像裡的同名檔改 |
 
 ```bash
 docker run -p 8080:80 \
-  --add-host tenant-api.monitoring.svc.cluster.local:127.0.0.1 \
   -v ./my-platform-data.json:/usr/share/nginx/html/assets/platform-data.json \
   ghcr.io/vencil/da-portal:v0.0.0-dev
 ```
@@ -81,7 +76,7 @@ make portal-image     # 從 repo 根目錄執行；工具在映像 build 時一�
 | 症狀 | 處理 |
 |---|---|
 | 首頁正常，工具白屏或 404 | 映像缺 `/assets/dist/`。用 repo 的 Dockerfile 重新 build |
-| Tenant Manager 顯示 `prod-mariadb-01` 等示範租戶 | 離線時，確認 `platform-data.json` 有載入且裡面有租戶；有登入時，確認 tenant-api 在跑，且你有讀取權限。v2.9.0 映像離線時一律會混入示範租戶 <!-- image-caveat: v2.9.0 --> |
+| Tenant Manager 顯示 `prod-mariadb-01` 等示範租戶 | 離線時，確認 `platform-data.json` 有載入且裡面有租戶；有登入時，確認 tenant-api 在跑，且你有讀取權限 |
 | 工具顯示舊資料 | 重新產生 `platform-data.json` 再掛載 |
 | 頁面底部提示「入口網站可能剛更新」 | 重新整理。常見於滾動更新期間 |
 | 「此部署不提供模擬預覽」 | 正常，模擬由 threshold-exporter 提供，這個網站不轉送 |

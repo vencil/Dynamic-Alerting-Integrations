@@ -18,8 +18,6 @@ For the platform engineer installing tenant-api (the management UI and its API).
 
 The two can use different platforms, for example GitLab for sign-in and GitHub for write-back.
 
-This page follows the tenant-api chart in the repo, which is not released yet; the released 2.9.8 lacks the parameters used here. Until it is released, install `./helm/tenant-api` from the repo instead (without `--version`) and supply the images yourself; the [chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.en.md) says how. <!-- image-caveat: v2.9.0 -->
-
 ## Before you start
 
 - A Git repo holding `conf.d/`, with an `https://` URL. It must not use git-lfs or git-crypt, or tenant-api refuses to start.

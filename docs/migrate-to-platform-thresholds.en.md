@@ -90,7 +90,6 @@ amtool config routes test --config.file=alertmanager.merged.yaml \
 The second command must print `legacy-default,tenant-shop-cache`. If it does, deploy `alertmanager.merged.yaml` as in [connect your own Alertmanager](integration/byo-alertmanager-integration.en.md); with Prometheus Operator, see [set up the alert routes](integration/prometheus-operator-integration.en.md#4-set-up-the-alert-routes).
 
 - For later routing changes, edit `alertmanager.yaml` and generate again. `alertmanager.merged.yaml` is output: do not edit it by hand, and it cannot be used as `--base-config`.
-- ⚠️ The v2.9.0 image has no `--output-alertmanager`, and its merge drops your existing child routes, so it cannot be used for this step. <!-- image-caveat: v2.9.0 -->
 
 **Run both for one to two weeks**, covering peak hours, a weekend and backup windows. Meanwhile, check the quality of the platform's alerts:
 

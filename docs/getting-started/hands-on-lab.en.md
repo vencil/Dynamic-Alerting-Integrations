@@ -14,8 +14,6 @@ Take an alerting configuration from scaffold to validation to an Alertmanager co
 - To see the product running first, take [try-local](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md): the UI and a real alert in your browser.
 - Already know the commands? Every step runs on its own; jump to any command from [Step 3](#step-3-validate-the-configuration) on.
 
-> ⚠️ The output on this page comes from the latest source. The current `:latest` image is v2.9.0, which is older: Step 1 does not write `da-render.yaml`, `environments/` or `kustomize/base/rendered/`; Step 3 lists fewer checks and reports a few threshold keys as unknown; Step 5 orders the fields differently and Step 6 formats the report differently; `--output-alertmanager` (Step 4) and `--strict` (Step 8) arrive with the next release. <!-- image-caveat: v2.9.0 -->
-
 ## Set up
 
 Create a working directory and define a `da-tools` function; every command below uses it. The function lives in this terminal only, so stay in `~/da-lab`.
