@@ -263,17 +263,28 @@ _PY_IMAGE_RE = re.compile(
     r"(?:docker\.io/)?(?:library/)?python:([^\s\"'@]+)", re.MULTILINE)
 
 
+_SH_VARIABLE_TAG_RE = re.compile(r"\$(?:\w+|\{\w+\})(?:-|$)")
+
+
+@pytest.mark.parametrize("tag, variable", [
+    ("${python_version}-alpine", True), ("$PY-slim", True), ("${PY}", True),
+    ("${PY:-3.12}-alpine", False), ("${PY-3.12}", False), ("3.12-alpine", False),
+])
+def test_only_a_plain_variable_counts_as_reading_the_file(tag: str, variable: bool) -> None:
+    assert bool(_SH_VARIABLE_TAG_RE.match(tag)) is variable
+
+
 def test_every_python_image_is_the_version_file() -> None:
     """`FROM python:<tag>` in every Dockerfile and `image: python:<tag>` in every
     YAML (compose stubs and doc examples included — each is a copy someone runs)
     or in a manifest a shell script writes must carry the .python-version patch
     as its version part. A script can read the file instead: its tag then starts
-    with a variable, and is no copy."""
+    with a plain variable, and is no copy. `${VAR:-3.12}` still is one."""
     want = _python_version()
     sites, bad = [], []
     for path in repo_files("Dockerfile", ".yaml", ".yml", ".sh"):
         for tag in _PY_IMAGE_RE.findall(path.read_text(encoding="utf-8")):
-            if path.suffix == ".sh" and tag.startswith("$"):
+            if path.suffix == ".sh" and _SH_VARIABLE_TAG_RE.match(tag):
                 continue
             rel = path.relative_to(_REPO).as_posix()
             sites.append(rel)
