@@ -39,7 +39,6 @@ from _lib_compat import require_project_root, try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, ToolArgumentParser)
 from _lib_output import exit_on_output_write_error, write_repo_artifacts  # noqa: E402
-from _lib_yaml_strict import strict_safe_load_all  # noqa: E402
 
 DATA_FILE = "chart-data.yaml"
 #: What the tenant job's namespace pattern reads until the template puts the
@@ -105,7 +104,7 @@ def build(repo: Path) -> Dict[str, str]:
         _kept, dropped = _lib_metric_sources.operator_split(rules.groups)
         excluded[_lib_consumer_read.RULE_PACKS.member(path)] = [name for name, _why in dropped]
 
-    (doc,) = strict_safe_load_all((repo / PROMETHEUS_CONFIGMAP).read_text(encoding="utf-8"))
+    (doc,) = _lib_consumer_read.kubernetes_documents(str(repo / PROMETHEUS_CONFIGMAP))
     config = _lib_consumer_read.prometheus_config(doc["data"]["prometheus.yml"])
     data = {
         "requiredPacks": required,
@@ -132,8 +131,7 @@ def main() -> int:
     try:
         files = build(repo)
         stale = [n for n in chart.names_in(out_dir) if n not in files]
-    except (_lib_consumer_read.ConsumerReadError, SourceShape, OSError, ValueError,
-            yaml.YAMLError) as exc:
+    except (_lib_consumer_read.ConsumerReadError, SourceShape, OSError, ValueError) as exc:
         text = (_lib_consumer_read.error_text(exc)
                 if isinstance(exc, _lib_consumer_read.ConsumerReadError) else str(exc))
         print(f"ERROR: {text}", file=sys.stderr)
