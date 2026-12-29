@@ -91,7 +91,25 @@ scrape_configs:
 
 用 kube-prometheus-stack 時，把這個 job 放進 `prometheus.prometheusSpec.additionalScrapeConfigs`。
 
-資料會晚一個 `scrape_interval` 才到中央，告警也跟著晚。需要更即時就用 remote write。
+**資料會晚到。** 新的值最多晚一個 `scrape_interval`。邊緣上**消失**的序列更久：中央最多再看到它約 5 分鐘，所以靠它解除的告警會晚約 5 分鐘解除，「沒有資料」這類告警也會晚這麼久才響。需要更即時就用 remote write。
+
+⛔ 不要為了縮短這 5 分鐘打開 `track_timestamps_staleness`。打開後，只要有一次抓取失敗，那個邊緣正在響的告警就會全部解除，恢復後再重新計時。Prometheus 2.48 以前也不認得這個設定，會拒絕載入整份設定檔。
+
+**替抓取失敗設告警。** 中央抓不到某個邊緣時，約 5 分鐘後那個叢集的資料就會消失。在中央載入這條規則：
+
+```yaml
+groups:
+  - name: federation-scrape
+    rules:
+      - alert: FederationEdgeUnreachable
+        expr: up{job=~"federation-edge-.+"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          alert_source: platform
+        annotations:
+          summary: "中央抓不到 {{ $labels.job }}（{{ $labels.instance }}），那個叢集的告警不可信"
+```
 
 ### 方式二：邊緣來送（remote write）
 

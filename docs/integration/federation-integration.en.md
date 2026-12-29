@@ -91,7 +91,25 @@ scrape_configs:
 
 With kube-prometheus-stack, put this job in `prometheus.prometheusSpec.additionalScrapeConfigs`.
 
-Data reaches central up to one `scrape_interval` late, and so do the alerts. Use remote write if you need them sooner.
+**Data arrives late.** A new value is up to one `scrape_interval` late. A series that **disappears** at the edge takes longer: central still sees it for up to about 5 more minutes, so an alert that resolves when it goes away resolves about 5 minutes late, and a "no data" alert fires that much later. Use remote write if you need either sooner.
+
+⛔ Do not turn on `track_timestamps_staleness` to shorten those 5 minutes. With it on, a single failed scrape resolves every firing alert of that edge, and they start counting again once it recovers. Prometheus before 2.48 does not know the setting either, and refuses to load the whole configuration file.
+
+**Set an alert for failed scrapes.** When central cannot reach an edge, that cluster's data is gone after about 5 minutes. Load this rule in central:
+
+```yaml
+groups:
+  - name: federation-scrape
+    rules:
+      - alert: FederationEdgeUnreachable
+        expr: up{job=~"federation-edge-.+"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          alert_source: platform
+        annotations:
+          summary: "Central cannot scrape {{ $labels.job }} ({{ $labels.instance }}); do not trust that cluster's alerts"
+```
 
 ### Option 2: Edges push (remote write)
 
