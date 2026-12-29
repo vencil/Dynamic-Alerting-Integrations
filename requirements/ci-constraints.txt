@@ -257,7 +257,6 @@ structlog==26.1.0
     #   query-exporter
 typing-extensions==4.16.0
     # via
-    #   anyio
     #   pydantic
     #   pydantic-core
     #   schemathesis

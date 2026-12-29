@@ -2441,9 +2441,10 @@ def test_no_reference_is_split_across_implicit_concatenation(monkeypatch) -> Non
     assert not offenders, _implicit_concat_message(offenders)
 
 
-# Interpreters the cross-version check below asks. 3.11 is the dev container's
-# default `python3` and 3.13 is CI's — the pair the old predicate disagreed on.
-_SIBLING_INTERPRETERS = ("python3.11", "python3.12", "python3.13", "python3.14")
+# Interpreters the cross-version check below asks, whichever of them a machine
+# has. 3.11 and 3.13 are the pair the old predicate disagreed on.
+_SIBLING_INTERPRETERS = ("python3.11", "python3.12", "python3.13", "python3.14",
+                         "python3.15")
 
 # Run by a SIBLING interpreter: load this module from its path and print the
 # verdict on every `_exact_predicate_cases` source. `pytest` is stubbed because
