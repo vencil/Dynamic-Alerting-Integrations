@@ -205,9 +205,15 @@ groups:
       #     reach the join and a second KSM replica turns group_left into an
       #     illegal many-to-many, and a fired alert would carry a KSM pod's
       #     meaningless `instance` label as part of its identity.
-      #   - Generic over the monitoring namespace rather than pinned to one
-      #     cronjob name: "the next CronJob repeats the gap" is precisely
-      #     what #1242 is about. Tenant namespaces are out of scope.
+      #   - Which CronJobs: every one in `monitoring` ("the next CronJob
+      #     repeats the gap" is what #1242 is about), and those this
+      #     platform's charts ship, by name, in whatever namespace the chart
+      #     is installed into (#3802). Other CronJobs elsewhere (a tenant's
+      #     backup) are not the platform's to alert on. Only kube_job_owner
+      #     carries the CronJob's name, so the scope is written there alone
+      #     and the joins restrict the rest. A chart that ships a CronJob
+      #     this expression does not name fails
+      #     tests/rulepacks/test_cronjob_alert_covers_shipped_cronjobs.py.
       # severity:warning — a failed platform CronJob is a next-business-day
       # repair, not a 3am page. Behaviour pinned by
       # tests/rulepacks/platform-cronjob-failure_test.yaml.
@@ -217,45 +223,49 @@ groups:
             max by (owner_name, namespace, da_cluster) (
               (
                 max by (job_name, namespace, da_cluster) (
-                  kube_job_status_start_time{namespace="monitoring"}
+                  kube_job_status_start_time
                 )
                 and on (job_name, namespace, da_cluster)
                   max by (job_name, namespace, da_cluster) (
-                    kube_job_failed{namespace="monitoring", condition="true"}
+                    kube_job_failed{condition="true"}
                   ) == 1
               )
               * on (job_name, namespace, da_cluster) group_left (owner_name)
                 max by (job_name, namespace, owner_name, da_cluster) (
                   kube_job_owner{namespace="monitoring", owner_kind="CronJob"}
+                  or
+                  kube_job_owner{owner_kind="CronJob", owner_name="chargeback-aggregator"}
                 )
             )
             ==
             max by (owner_name, namespace, da_cluster) (
               (
                 max by (job_name, namespace, da_cluster) (
-                  kube_job_status_start_time{namespace="monitoring"}
+                  kube_job_status_start_time
                 )
                 and on (job_name, namespace, da_cluster)
                   (
                     max by (job_name, namespace, da_cluster) (
-                      kube_job_failed{namespace="monitoring", condition="true"}
+                      kube_job_failed{condition="true"}
                     )
                     or
                     max by (job_name, namespace, da_cluster) (
-                      kube_job_complete{namespace="monitoring", condition="true"}
+                      kube_job_complete{condition="true"}
                     )
                   ) == 1
               )
               * on (job_name, namespace, da_cluster) group_left (owner_name)
                 max by (job_name, namespace, owner_name, da_cluster) (
                   kube_job_owner{namespace="monitoring", owner_kind="CronJob"}
+                  or
+                  kube_job_owner{owner_kind="CronJob", owner_name="chargeback-aggregator"}
                 )
             )
           )
           unless on (owner_name, namespace, da_cluster)
             label_replace(
               max by (cronjob, namespace, da_cluster) (
-                kube_cronjob_spec_suspend{namespace="monitoring"}
+                kube_cronjob_spec_suspend
               ) == 1,
               "owner_name", "$1", "cronjob", "(.*)"
             )

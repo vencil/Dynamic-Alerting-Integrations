@@ -23,7 +23,6 @@ MUST_BE_STAMPED = {
     "helm/da-portal/Chart.yaml": f'appVersion: "{VERSION}"',
     "helm/tenant-api/Chart.yaml": f'appVersion: "{VERSION}"',
     "helm/tenant-api/values.yaml": f'tag: "v{VERSION}"',
-    "helm/threshold-exporter/values.yaml": f'tag: "v{VERSION}"',
     "scripts/tools/ops/_init_pins.py": f"THRESHOLD_EXPORTER_CHART_VERSION = '{VERSION}'",
     "docs/assets/platform-data.json": f"ghcr.io/vencil/tenant-api:v{VERSION}",
     "tools/portal/src/interactive/tools/_common/data/charts.js": f"'tenant-api': '{VERSION}'",

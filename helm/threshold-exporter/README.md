@@ -22,7 +22,6 @@
 | `rules.mode` | 用 Prometheus Operator 時設 `operator`，會建立 ServiceMonitor |
 | `rules.operator.serviceMonitor.labels` | kube-prometheus-stack 的 release 不叫 `kube-prometheus-stack` 時 |
 | `networkPolicy.allowExternal` | 只准你的 Prometheus 連進來時設 `false`，並填它的 namespace 與 pod label |
-| `configValidation.enabled` | 有人會繞過 CI 直接改 ConfigMap 時，開啟定期檢查 |
 | `resources` | 閾值很多，或有兩個 Prometheus 時，見[要給多少記憶體與 CPU](#要給多少記憶體與-cpu) |
 | `startupProbe.failureThreshold` | 設定很大、載入超過 10 分鐘時調高 |
 | `logProjectionReader.enabled` | 要用 [`vector`](../vector/README.md) 把日誌分給租戶時 |

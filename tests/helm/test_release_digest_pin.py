@@ -23,7 +23,7 @@ OWN = re.compile(r"ghcr\.io/vencil/([a-z-]+):([^@\s\"]+)(?:@(\S+))?")
 TENANT_API = baseline_args("tenant-api")
 #: chart → (arguments that render every first-party container, the images it runs)
 CASES = {
-    "threshold-exporter": ([*baseline_args("threshold-exporter"), "--set", "configValidation.enabled=true"], {"threshold-exporter", "da-tools"}),
+    "threshold-exporter": (baseline_args("threshold-exporter"), {"threshold-exporter"}),
     "da-portal": ([], {"da-portal"}),
     "tenant-api": (TENANT_API, {"tenant-api", "da-portal", "da-tools", "recipe-preview"}),
 }

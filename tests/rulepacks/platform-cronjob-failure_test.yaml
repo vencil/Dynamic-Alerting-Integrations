@@ -297,3 +297,33 @@ tests:
       - eval_time: 30m
         alertname: CronJobLastRunFailed
         exp_alerts: []
+
+  # ── scope (#3802): a CronJob our chart ships fires outside `monitoring`,
+  # and suspending it there silences it; another team's CronJob in the same
+  # namespace never fires. ─────────────────────────────────────────────────
+  - interval: 1m
+    name: cronjob-shipped-by-a-chart-fires-in-any-namespace
+    input_series:
+      - series: 'kube_job_status_start_time{job_name="cb-1",namespace="billing",job="kube-state-metrics"}'
+        values: "200x60"
+      - series: 'kube_job_failed{job_name="cb-1",namespace="billing",condition="true",job="kube-state-metrics"}'
+        values: "1x60"
+      - series: 'kube_job_owner{job_name="cb-1",namespace="billing",owner_kind="CronJob",owner_name="chargeback-aggregator",job="kube-state-metrics"}'
+        values: "1x60"
+      - series: 'kube_cronjob_spec_suspend{cronjob="chargeback-aggregator",namespace="billing",job="kube-state-metrics"}'
+        values: "0x30 1x30"
+      - series: 'kube_job_status_start_time{job_name="bk-1",namespace="billing",job="kube-state-metrics"}'
+        values: "200x60"
+      - series: 'kube_job_failed{job_name="bk-1",namespace="billing",condition="true",job="kube-state-metrics"}'
+        values: "1x60"
+      - series: 'kube_job_owner{job_name="bk-1",namespace="billing",owner_kind="CronJob",owner_name="backup",job="kube-state-metrics"}'
+        values: "1x60"
+    promql_expr_test:
+      - expr: 'count by (owner_name, namespace) (ALERTS{alertname="CronJobLastRunFailed",alertstate="firing"})'
+        eval_time: 20m
+        exp_samples:
+          - labels: '{owner_name="chargeback-aggregator", namespace="billing"}'
+            value: 1
+      - expr: 'count by (owner_name, namespace) (ALERTS{alertname="CronJobLastRunFailed",alertstate="firing"})'
+        eval_time: 45m
+        exp_samples: []

@@ -173,7 +173,6 @@ spec:
       {{- end }}
       {{- /* The conf.d tree, in both rules modes: operator mode delivers Rule Packs */}}
       {{- /* as PrometheusRule CRDs, and the exporter still reads conf.d. */}}
-      {{- /* One definition with the config-validation CronJob: _helpers.tpl. */}}
       - name: config
         {{- include "threshold-exporter.configSource" . | nindent 8 }}
       {{- if include "threshold-exporter.shardOwner" . }}

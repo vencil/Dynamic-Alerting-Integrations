@@ -172,7 +172,7 @@ The platform pack, `da-rule-pack-platform`, leaves out the rules that have no us
 | `PrometheusConfigReloadFailed` | kube-prometheus-stack's own `PrometheusBadConfig` covers the same failure |
 <!-- operator-excluded-rules:end -->
 
-⚠️ `CronJobLastRunFailed`, `ConfigReloaderHighRestarts` and `ConfigReloaderNotStarting` watch only the namespace named `monitoring`.
+⚠️ `ConfigReloaderHighRestarts` and `ConfigReloaderNotStarting` watch only the namespace named `monitoring`. `CronJobLastRunFailed` watches every CronJob in `monitoring`, and the CronJobs this project's charts ship in whatever namespace they are installed.
 
 ## 4. Set up the alert routes
 

@@ -19,7 +19,6 @@ ConfigParseFailure              # alert name in rule-packs
 ConfigScanFailing               # alert name in rule-packs
 ConstMetric                     # client_golang (prometheus.MustNewConstMetric)
 convertToJSONableObject         # third-party (sigs.k8s.io/yaml internal)
-CronJob                         # k8s kind
 customAlertInstance             # JSON schema definition (tenant-config.schema.json)
 CustomAlertReplicasDisagree     # alert name in rule-packs
 CustomAlertRulesNotLoaded       # alert name in rule-packs

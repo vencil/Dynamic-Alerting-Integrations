@@ -55,8 +55,9 @@ const servedValuesCmd = "served-values"
 // `_metadata`; v7 adds each --config-facts tenant's `severity_dedup`
 // and the document's `severity_dedup_problems` / `severity_dedup_schedules`,
 // which replace the retired `da-guard severity-dedup`; v8 adds each
-// --config-facts tenant's `namespaces`.
-const servedValuesSchema = "da-guard.served-values/v8"
+// --config-facts tenant's `namespaces`; v9 adds `next_expiry` to a
+// --schedules-only document.
+const servedValuesSchema = "da-guard.served-values/v9"
 
 // customAlertsKey is the reserved key whose rows are the tenant's custom
 // alerts; its value is the list of those rows rather than one number.
@@ -108,6 +109,14 @@ type servedValuesDoc struct {
 	// a tree that cannot be gathered all day (every tenant's schedules {}),
 	// is read here. With --tenant, over the requested tenants alone.
 	Ungathered *[]ungatheredPart `json:"ungathered,omitempty"`
+	// NextExpiry, only with --schedules-only (absent otherwise): the first
+	// `expires:` after --at of a value a tenant gets, and the tenants that
+	// get one ending then (config.ThresholdConfig.NextLapse); at "" and no
+	// tenants when none is to come. Every other tenant's schedules hold past
+	// it, so a reader that asks for those tenants at that instant, and so on
+	// until "", reads every state the tree takes. The tree's, whatever
+	// --tenant is.
+	NextExpiry *nextExpiry `json:"next_expiry,omitempty"`
 	// ⛔ No alias table: Values, Severities, Schedules and Dropped
 	// are keyed by the canonical spelling, and a reader holding a key in a
 	// retired spelling asks `key-spellings` for it. The table this field
@@ -876,12 +885,31 @@ func runServedValuesFilled(c *cmdCtx, args []string, fill scheduleFiller) int {
 		RootDefaultsRefused: rootDefaultsRefusedOf(rep),
 		tenantSubset:        subset(requested, present),
 	}
+	if f.schedulesOnly {
+		doc.NextExpiry = nextExpiryOf(cfg)
+	}
 	if f.configFacts {
 		doc.At = "" // reads no instant (#3918): omitted
 		problems, schedules := severityDedupReport(rep)
 		doc.SeverityDedupProblems, doc.SeverityDedupSchedules = &problems, &schedules
 	}
 	return c.emitJSONDoc(doc, parseFailed, unreadable)
+}
+
+// nextExpiry is servedValuesDoc.NextExpiry: At in UTC, as --at takes it.
+type nextExpiry struct {
+	At      string   `json:"at"`
+	Tenants []string `json:"tenants"`
+}
+
+// nextExpiryOf is cfg's NextLapse. An instant past the year 9999 in UTC has
+// no RFC 3339 text: it is none to come.
+func nextExpiryOf(cfg *config.ThresholdConfig) *nextExpiry {
+	at, tenants := cfg.NextLapse()
+	if len(tenants) == 0 || at.UTC().Year() > 9999 {
+		return &nextExpiry{Tenants: []string{}}
+	}
+	return &nextExpiry{At: at.UTC().Format(time.RFC3339Nano), Tenants: tenants}
 }
 
 // loadJSONTree is the load every JSON subcommand that reads a whole tree as

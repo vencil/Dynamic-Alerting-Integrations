@@ -47,7 +47,7 @@ Kubernetes 對單一 ConfigMap 的資料上限是 1 MiB。平台支援的規模�
 2. **分組邊界由 key 決定，大小只決定要不要對半切。** 所以改一個檔的內容通常只讓它所在的那一片改名，增刪一個檔只影響前後的切片（那組若對半切過，可能整組改名），不會整串跟著變（[切法](../design/conf-d-configmap-shards.md#2-切分算法)）。
 3. **名稱取內容雜湊。** 每片名為 `threshold-config-<雜湊>`，雜湊取自該片的全部 key 與內容，不含 namespace。內容沒變名稱就不變，重跑不會產生新物件。
 4. **先建 ConfigMap，再升級 chart。** assembler 寫出 `configmaps.yaml`（切片）與 `values.yaml`（只含 `thresholdConfig.configMaps` 清單）。部署步驟先以 server-side apply 套用前者，再 `helm upgrade -f` 後者。順序反過來時，新 pod 會停在建立中、等 ConfigMap 出現後自己起來；風險在 `helm upgrade --wait`／`--atomic`，等不到就逾時、甚至自動回滾。
-5. **讀設定的元件都由這份清單得知有哪些切片，每一片都必要。** exporter 的 Deployment 與 config-validation CronJob（chart 附的定時工作，對掛載的設定跑 `validate-config`）以同一份清單掛 projected volume，不設 `optional`：少一片，pod 就不會啟動，而不是帶著半棵樹啟動。清單為空時 chart 渲染失敗，訊息列出要做的步驟。
+5. **讀設定的元件都由這份清單得知有哪些切片，每一片都必要。** exporter 的 Deployment 以這份清單掛 projected volume，不設 `optional`：少一片，pod 就不會啟動，而不是帶著半棵樹啟動。清單為空時 chart 渲染失敗，訊息列出要做的步驟。
 
    跑在別的 namespace、掛不到這些切片的 log-projection 產生器（[ADR-405](405-tenants-query-their-own-logs-on-the-platform.md)）經 API 讀：exporter chart 另外渲染一份固定名字的索引，以及只准讀索引與那幾片的 Role。名稱只有掛載它們的這張 chart 知道，所以授權也由它給（[細節](../design/conf-d-configmap-shards.md#5-log-projection-產生器怎麼讀切片)）。
 6. **滾動重啟的安全條件。** chart 預設 `replicaCount: 2`，固定 `maxUnavailable: 0`、`maxSurge: 1`，`replicaCount` 大於 1 時另有 PodDisruptionBudget（限制維護時可同時撤下的 pod 數）。新 pod 第一次載入失敗時程式結束、永遠不 ready，舊 pod 留著繼續服務，rollout 停住，不會自動回滾。個別檔案解不開時 exporter 會略過該檔、照常 ready，所以這種錯要靠第 1 點在部署前擋下。

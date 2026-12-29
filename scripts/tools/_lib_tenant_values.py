@@ -356,7 +356,7 @@ __all__ = [
 
 SUBCOMMAND = "served-values"
 # The `schema` value load_served_tree reads; any other is refused (ADR-204).
-SERVED_VALUES_SCHEMA = "da-guard.served-values/v8"
+SERVED_VALUES_SCHEMA = "da-guard.served-values/v9"
 #: Earlier versions of the document: a da-guard writing one is older than
 #: this tool (v1: `key_checks` as sentences that quoted the key — #3703;
 #: v2: no `ungathered` beside the schedules — #3991; v3: no
@@ -365,11 +365,12 @@ SERVED_VALUES_SCHEMA = "da-guard.served-values/v8"
 #: declared exporter kinds as `_metadata.db_type`, no `_expected_exporters` —
 #: #4097; v6: no `severity_dedup` among a --config-facts tenant's fields, no
 #: `severity_dedup_problems` / `severity_dedup_schedules` — #4535; v7: no
-#: `namespaces` among a --config-facts tenant's fields — #5327).
+#: `namespaces` among a --config-facts tenant's fields — #5327; v8: no
+#: `next_expiry` in a --schedules-only document — #3802).
 SERVED_VALUES_OLDER_SCHEMAS = ("da-guard.served-values/v1", "da-guard.served-values/v2",
                                "da-guard.served-values/v3", "da-guard.served-values/v4",
                                "da-guard.served-values/v5", "da-guard.served-values/v6",
-                               "da-guard.served-values/v7")
+                               "da-guard.served-values/v7", "da-guard.served-values/v8")
 #: The fields of every --config-facts tenant (#3918), and those it may lack:
 #: `custom_alerts_error` only beside a block that does not decode, `routing`
 #: when the resolver accepts no `_routing` (#4109).
@@ -717,7 +718,9 @@ class ServedSchedules(NamedTuple):
     no minute of the day — written or inherited, keyed and valued as
     `TenantValues.unserved` (an `expires:` judged at `at`) — or None for
     every tenant when `ungathered` is not empty: what would have been served
-    in such a part is not known."""
+    in such a part is not known. `next_expiry` is where the
+    tree next changes by itself, None when nowhere (`after_each_expiry`); the
+    whole tree's, whatever `tenants` was asked for."""
     tenants: dict[str, dict[str, KeySchedule]]
     skipped: list[SkippedFile]
     stderr_lines: list[str]
@@ -726,6 +729,50 @@ class ServedSchedules(NamedTuple):
     unreadable: "tuple[UnreadableFile, ...] | list[UnreadableFile]" = ()
     absent: "tuple[str, ...]" = ()
     unserved_thresholds: "dict[str, dict[str, Any] | None]" = {}
+    next_expiry: NextExpiry | None = None
+
+
+class NextExpiry(NamedTuple):
+    """A --schedules-only document's `next_expiry`: the first `expires:` to
+    come of a value a tenant gets, and the tenants that get one ending then.
+    Every other tenant's schedules hold past it."""
+    at: str  # RFC3339, as `at=` takes it
+    tenants: "tuple[str, ...]"
+
+
+#: How many `expires:` a check looks past (`after_each_expiry`), nearest
+#: first: each costs a reading of the tree, and a tree may hold any number.
+EXPIRY_READINGS = 100
+
+
+def after_each_expiry(first: Any, load: "Callable[[NextExpiry], Any]") -> "tuple[list[tuple[str, Any]], str | None]":
+    """The tree after each `expires:` still to come: `(instant, load(next))`
+    in order, *load* reading the tenants that change there and no other; and
+    the instant from which nothing was read because `EXPIRY_READINGS` were
+    (None: nothing left out). A check that judges only the present passes a
+    tree that goes wrong the day a time-box ends, with no file changed and so
+    no check run then.
+
+    *first* is the reading at the present; it and what *load* returns carry
+    `next_expiry`. ⛔ The instants and the tenants are da-guard's, one reading
+    naming the next, never worked out here from the `expires:` a reading
+    shows: what a time-box gives way to may be time-boxed itself, and only
+    the reading after the first ends shows it."""
+    steps: list[tuple[str, Any]] = []
+    step = first.next_expiry
+    while step is not None:
+        if len(steps) == EXPIRY_READINGS:
+            return steps, step.at
+        reading = load(step)
+        steps.append((step.at, reading))
+        step = reading.next_expiry
+    return steps, None
+
+
+def expiries_left_out(at: str | None) -> list[str]:
+    """The line naming what `after_each_expiry` did not read ([] for None)."""
+    return [] if at is None else [
+        f"not judged from {at} on: only the first {EXPIRY_READINGS} `expires:` to come are"]
 
 
 class RootDefaultRefused(NamedTuple):
@@ -1478,6 +1525,14 @@ def _subset_args(tenants: "Iterable[str] | None") -> "tuple[list[str], list[str]
     return [a for t in requested for a in ("--tenant", t)], requested
 
 
+def _next_expiry(raw: Any) -> "NextExpiry | None":
+    """`next_expiry` of a --schedules-only document, checked."""
+    at, tenants = raw["at"], raw["tenants"]
+    if not isinstance(at, str) or not isinstance(tenants, list) or bool(at) != bool(tenants):
+        raise _ShapeError("next_expiry is not an instant and the tenants that change at it")
+    return NextExpiry(at, tuple(str(t) for t in tenants)) if at else None
+
+
 def _subset_absent(doc: dict[str, Any], requested: "list[str] | None") -> "tuple[str, ...]":
     """The document's `tenants_absent`, checked: it answers exactly the
     tenants asked for (every one in `tenants` or absent, never both, none
@@ -1641,14 +1696,14 @@ def load_served_schedules(
     extra.append("--schedules-only")
     subset, requested = _subset_args(tenants)
     extra += subset
-    (days, skipped, dropped, absent, ungathered), returncode, stderr = _run_da_guard(
+    (days, skipped, dropped, absent, ungathered, next_expiry), returncode, stderr = _run_da_guard(
         SUBCOMMAND, extra, conf_d, binary, timeout, ServedValuesError, schema=SERVED_VALUES_SCHEMA,
         read=lambda doc: (doc["tenants"],
                           [SkippedFile(str(e["file"]), str(e["reason"])) for e in doc["skipped"]],
                           ([str(f) for f in doc["parse_failed"]],
                            [UnreadableFile(str(e["file"]), str(e["reason"])) for e in doc["unreadable"]]),
                           _subset_absent(doc, requested),
-                          doc["ungathered"]),
+                          doc["ungathered"], _next_expiry(doc["next_expiry"])),
         reads_unreadable=True, dropped_ok=partial,
         older_schemas=SERVED_VALUES_OLDER_SCHEMAS, fields_added_since=())
     _check_tenant_map(days, returncode, stderr)
@@ -1686,7 +1741,7 @@ def load_served_schedules(
             raise ServedValuesError(
                 f"da-guard {SUBCOMMAND}: tenant '{shown_key(tenant_id)}' carries a schedule that is not of its shape ({error_text(e)})",
                 returncode, stderr, broken=True) from e
-    return ServedSchedules(out, skipped, child_lines(stderr), parts, *dropped, absent, unserved)
+    return ServedSchedules(out, skipped, child_lines(stderr), parts, *dropped, absent, unserved, next_expiry)
 
 
 class TenantFacts(NamedTuple):

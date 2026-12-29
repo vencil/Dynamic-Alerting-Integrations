@@ -169,10 +169,14 @@ from _lib_tenant_values import (  # noqa: E402
     GUARD_REPORT_SEVERITY_ERROR,
     DaGuardError,
     DaGuardNotFoundError,
+    NextExpiry,
     ParseFailedError,
     UngatheredPart,
+    after_each_expiry,
+    expiries_left_out,
     load_effective_tree,
     load_guard_report,
+    KeySchedule,
     load_served_schedules,
     print_load_error,
 )
@@ -1498,13 +1502,27 @@ def _policy_dsl_row(config_dir: str, policy_dsl_file: str | None, policy_dsl_tex
     # same reader as `policy-engine --config-dir`. A tree it cannot read that
     # way is a FAIL naming the file / da-guard's words, never a pass over the
     # tenants that happened to be readable; da-guard missing is a caller error.
+    # Judged now and again after each `expires:` still to come
+    # (`after_each_expiry`), as `tier_inversion` is: a rule the platform
+    # default breaks is broken the day the tenant's time-box ends.
+    routing = pe.rules_read_routing(rules)
+    reading_at = None  # the instant being read; None: the present
+
+    def load_after(step: "NextExpiry") -> "pe.PolicyInputs":
+        nonlocal reading_at
+        reading_at = step.at
+        return pe.policy_inputs_after(inputs, config_dir, step)
     try:
-        inputs = pe.load_policy_inputs(config_dir, routing=pe.rules_read_routing(rules))
+        inputs = pe.load_policy_inputs(config_dir, routing=routing)
+        later, left_out = after_each_expiry(inputs, load_after)
     except (DaGuardNotFoundError, DaGuardError, ParseFailedError) as exc:
-        return _tenant_load_failure_row(
+        row = _tenant_load_failure_row(
             "policy_dsl", exc, config_dir,
             (_POLICY_DSL_TREE_UNREADABLE_HINT, _POLICY_DSL_NO_CONFIG_FILE_HINT,
              _POLICY_DSL_NO_DA_GUARD_HINT))
+        if reading_at is not None:
+            row["details"].insert(0, f"{_after_expires(reading_at)} the tree cannot be judged:")
+        return row
     except pe.RoutingTreeRefused as exc:
         return _make_result("policy_dsl", FAIL,
                             ["the route generator refuses this tree, so `_routing` cannot "
@@ -1518,6 +1536,7 @@ def _policy_dsl_row(config_dir: str, policy_dsl_file: str | None, policy_dsl_tex
     try:
         # It asks da-guard for the #1231 spellings (#3556): the load's failure.
         result = pe.evaluate_policies(rules, tenant_configs)
+        results_after = [(read, pe.evaluate_policies(rules, after.views)) for read, after in later]
     except (DaGuardNotFoundError, DaGuardError) as exc:
         return _tenant_load_failure_row(
             "policy_dsl", exc, config_dir,
@@ -1529,14 +1548,28 @@ def _policy_dsl_row(config_dir: str, policy_dsl_file: str | None, policy_dsl_tex
     for v in result.violations:
         icon = "ERROR" if v.severity == "error" else "WARN"
         details.append(f"[{icon}] {v.tenant}: {v.rule_name} — {v.message}")
-    notes = _policy_dsl_threshold_notes(tenant_configs)
+    errors, warnings_ = result.error_count, result.warning_count
+    # The severity too: a warning there today must not hide an error to come of
+    # a rule of the same name in the other source.
+    seen = {(v.severity, v.tenant, v.rule_name, v.target, v.message) for v in result.violations}
+    for read, after in results_after:
+        for v in after.violations:
+            key = (v.severity, v.tenant, v.rule_name, v.target, v.message)
+            if key in seen:
+                continue
+            seen.add(key)
+            is_error = v.severity == "error"
+            errors, warnings_ = errors + is_error, warnings_ + (not is_error)
+            details.append(f"[{'ERROR' if is_error else 'WARN'}] {v.tenant}: {v.rule_name} — "
+                           f"{_after_expires(read)} {v.message}")
+    notes = _policy_dsl_threshold_notes(tenant_configs) + expiries_left_out(left_out)
 
-    if result.error_count > 0:
-        details.append(f"{result.error_count} error(s), {result.warning_count} warning(s) "
+    if errors > 0:
+        details.append(f"{errors} error(s), {warnings_} warning(s) "
                        f"across {result.tenants_evaluated} tenants")
         return _make_result("policy_dsl", FAIL, details + notes)
-    if result.warning_count > 0:
-        details.append(f"{result.warning_count} warning(s) "
+    if warnings_ > 0:
+        details.append(f"{warnings_} warning(s) "
                        f"across {result.tenants_evaluated} tenants")
         return _make_result("policy_dsl", WARN, details + notes)
     return _make_result("policy_dsl", PASS,
@@ -2232,76 +2265,34 @@ _TIER_INVERSION_NOT_CHECKED_HINT = (
     "whole) and run again (#3691).")
 
 
+_TIER_INVERSION_NOT_READ_LATER_HINT = (
+    "The tree is fine up to that instant; past it nothing was judged. Fix what the line "
+    "above names and run again.")
+
+
+_TIER_INVERSION_BREAKS_LATER_HINT = (
+    "The tree is fine today; when that `expires:` passes, the exporter's scrape fails "
+    "for every tenant. Change the value the time-box gives way to, or the key it collides with.")
+
+
 def _hhmm(t: str) -> int:
     h, _, m = t.partition(":")
     return int(h) * 60 + int(m)
 
 
-def check_tier_inversion(config_dir: str, at: str | None = None) -> dict[str, object]:
-    """A tenant whose served critical threshold is not stricter than its
-    warning one, across files (#3691): a profile's `<base>_critical` against a
-    platform file's `<base>`, a tenant's value against a profile's, a window of
-    one against the other's default.
+def _after_expires(at: str) -> str:
+    """How a line names a state the tree takes only later (`after_each_expiry`)."""
+    return f"after the `expires:` at {at} passes:"
 
-    ⛔ Judged on what /metrics serves each tenant over the whole UTC day
-    (da-guard served-values `--schedules-only`: every part of the day in which
-    some schedule changes, and nothing read at the run's instant, so the time
-    of day the check runs at cannot change its verdict, #3877), never on one file: check_threshold_unit_sanity's
-    TIER-INVERSION judges each file alone, which is what let a profile's
-    critical land under a platform default's warning unseen. Per tenant and
-    `metric_key`, the largest warning value served is compared with the
-    largest critical value served, minute range by minute range — what the
-    shipped alert compares, its threshold recording rule being
-    `max by(tenant)` over the tier's series, dimensional ones included.
 
-    Which way is stricter is the shipped alerts' comparison (`direction` in
-    `metric_observed_map.yaml`, generated from the rule packs): `>` needs
-    critical above warning, `<` below. Judged only when a shipped alert
-    compares BOTH tiers — the map holds `<base>` and `<base>_critical` as
-    entries of their own, and a pack that normalises only the warning tier
-    has no `_critical` entry: no critical alert fires there, so there is
-    nothing to invert — and the two entries agree on the direction. A key
-    the map defers (`_observed_map_lib.KNOWN_DEFERRED`: its alerts compare a
-    version-aware recording rule) has no direction and is not judged.
-    Not covered: a profile no tenant binds (no tenant is served from it).
-
-    FAIL on an inverted pair. A tree served-values or the map cannot read,
-    or one whose files the exporter's load drops (the dropped files' tenants
-    are not served, so not judged), is a WARN saying it was not checked. A
-    part of the day /metrics cannot be gathered in (nothing is served then)
-    is named as not judged — wherever in the day the check runs — and a day
-    with no part that gathers is not checked (#3991).
-
-    `at` (RFC3339; None = now) is the instant time-boxes (`expires:`) are
-    judged at; its time of day changes nothing.
-    """
+def _tier_inversions(tenants: "dict[str, dict[str, KeySchedule]]",
+                     observed) -> "tuple[dict[str, list[str]], int]":
+    """`check_tier_inversion`'s verdict on one reading of the tree: tenant ->
+    a line per inverted pair, and how many pair-windows were compared."""
     import _observed_map_lib  # ops/: the observed-map the recommender reads
-
-    def not_checked(why: str) -> dict[str, object]:
-        return _make_result("tier_inversion", WARN, [
-            f"not checked: tier inversion across files was not judged ({why})"],
-            hint=_TIER_INVERSION_NOT_CHECKED_HINT)
-    try:
-        observed = _observed_map_lib.load_observed_map()
-        tree = load_served_schedules(config_dir, at=at, partial=True)
-    except (DaGuardError, DaGuardNotFoundError, _observed_map_lib.ObservedMapError, OSError,
-            YamlFileError) as exc:
-        return not_checked(f"{type(exc).__name__}: {' '.join(str(exc).split())}")
-    dropped = [*tree.parse_failed, *(u.file for u in tree.unreadable)]
-    if dropped:
-        # #3691: a tenant of a dropped file is not served, so not judged —
-        # a PASS would read as "every tenant checked".
-        return not_checked(f"the exporter's load drops {', '.join(sorted(dropped))}; "
-                           "their tenants are not served")
-    # A part of the day /metrics cannot be gathered in serves nothing, so
-    # nothing is inverted there — but it was not judged either (#3691).
-    all_day, note = _ungathered_reading(tree.ungathered)
-    if all_day:
-        return not_checked(_ALL_DAY_UNGATHERED)
-
-    found: list[str] = []
+    found: dict[str, list[str]] = {}
     pairs = 0
-    for tenant, days in sorted(tree.tenants.items()):
+    for tenant, days in sorted(tenants.items()):
         # metric_key -> severity -> [(start, end, value)]. Dimensions are
         # pooled: every shipped threshold recording rule is
         # `max by(tenant)(user_threshold{…, severity=…})` (the
@@ -2356,12 +2347,119 @@ def check_tier_inversion(config_dir: str, at: str | None = None) -> dict[str, ob
                 else:
                     run = None
             for a, b, wv, cv in spans:
-                found.append(
+                found.setdefault(tenant, []).append(
                     f"tier_inversion tenant {tenant!r} `{metric_key}` "
                     f"{a // 60:02d}:{a % 60:02d}-{b // 60:02d}:{b % 60:02d} UTC: "
                     f"critical {cv:g} is not {'above' if direction == '>' else 'below'} "
                     f"warning {wv:g} (the shipped alert compares the tenant's largest of each "
                     f"and fires when the value is {direction} the threshold)")
+    return found, pairs
+
+
+def check_tier_inversion(config_dir: str, at: str | None = None) -> dict[str, object]:
+    """A tenant whose served critical threshold is not stricter than its
+    warning one, across files (#3691): a profile's `<base>_critical` against a
+    platform file's `<base>`, a tenant's value against a profile's, a window of
+    one against the other's default.
+
+    ⛔ Judged on what /metrics serves each tenant over the whole UTC day
+    (da-guard served-values `--schedules-only`: every part of the day in which
+    some schedule changes, and nothing read at the run's instant, so the time
+    of day the check runs at cannot change its verdict, #3877), never on one file: check_threshold_unit_sanity's
+    TIER-INVERSION judges each file alone, which is what let a profile's
+    critical land under a platform default's warning unseen. Per tenant and
+    `metric_key`, the largest warning value served is compared with the
+    largest critical value served, minute range by minute range — what the
+    shipped alert compares, its threshold recording rule being
+    `max by(tenant)` over the tier's series, dimensional ones included.
+
+    Which way is stricter is the shipped alerts' comparison (`direction` in
+    `metric_observed_map.yaml`, generated from the rule packs): `>` needs
+    critical above warning, `<` below. Judged only when a shipped alert
+    compares BOTH tiers — the map holds `<base>` and `<base>_critical` as
+    entries of their own, and a pack that normalises only the warning tier
+    has no `_critical` entry: no critical alert fires there, so there is
+    nothing to invert — and the two entries agree on the direction. A key
+    the map defers (`_observed_map_lib.KNOWN_DEFERRED`: its alerts compare a
+    version-aware recording rule) has no direction and is not judged.
+    Not covered: a profile no tenant binds (no tenant is served from it).
+
+    FAIL on an inverted pair. A tree served-values or the map cannot read,
+    or one whose files the exporter's load drops (the dropped files' tenants
+    are not served, so not judged), is a WARN saying it was not checked. A
+    part of the day /metrics cannot be gathered in (nothing is served then)
+    is named as not judged — wherever in the day the check runs — and a day
+    with no part that gathers is not checked (#3991).
+
+    `at` (RFC3339; None = now) is the instant time-boxes (`expires:`) are
+    judged at; its time of day changes nothing. The tree is judged there and
+    again after each `expires:` still to come (`after_each_expiry`): a
+    lowered warning that ends can put the platform's default above the
+    tenant's critical, on a day nobody changes a file. Such a line names the
+    `expires:`. A state still to come in which /metrics cannot be gathered
+    for part or all of the day is a WARN naming when: today's `guard_errors`
+    row does not see it, and nothing in it was judged.
+    """
+    import _observed_map_lib  # ops/: the observed-map the recommender reads
+
+    def not_checked(why: str) -> dict[str, object]:
+        return _make_result("tier_inversion", WARN, [
+            f"not checked: tier inversion across files was not judged ({why})"],
+            hint=_TIER_INVERSION_NOT_CHECKED_HINT)
+    try:
+        observed = _observed_map_lib.load_observed_map()
+        tree = load_served_schedules(config_dir, at=at, partial=True)
+    except (DaGuardError, DaGuardNotFoundError, _observed_map_lib.ObservedMapError, OSError,
+            YamlFileError) as exc:
+        return not_checked(f"{type(exc).__name__}: {' '.join(str(exc).split())}")
+    dropped = [*tree.parse_failed, *(u.file for u in tree.unreadable)]
+    if dropped:
+        # #3691: a tenant of a dropped file is not served, so not judged —
+        # a PASS would read as "every tenant checked".
+        return not_checked(f"the exporter's load drops {', '.join(sorted(dropped))}; "
+                           "their tenants are not served")
+    # A part of the day /metrics cannot be gathered in serves nothing, so
+    # nothing is inverted there — but it was not judged either (#3691).
+    all_day, note = _ungathered_reading(tree.ungathered)
+    if all_day:
+        return not_checked(_ALL_DAY_UNGATHERED)
+
+    found_by_tenant, pairs = _tier_inversions(tree.tenants, observed)
+    found = [line for lines in found_by_tenant.values() for line in lines]
+    shown_once = set(found)
+    # A reading that fails takes nothing back: what the ones before it show
+    # is still judged.
+    later: "list[tuple[str, ServedSchedules]]" = []
+    broken: list[str] = []
+    left_out = reading_at = None
+    unread: list[str] = []
+
+    def load_after(step: NextExpiry) -> "ServedSchedules":
+        nonlocal reading_at
+        reading_at = step.at
+        after = load_served_schedules(config_dir, at=step.at, partial=True, tenants=step.tenants)
+        later.append((step.at, after))
+        return after
+    try:
+        _, left_out = after_each_expiry(tree, load_after)
+    except (DaGuardError, DaGuardNotFoundError, OSError, YamlFileError) as exc:
+        unread = [f"not judged from {reading_at} on: {type(exc).__name__}: {' '.join(str(exc).split())}"]
+    for read, after in later:
+        gone, unjudged = _ungathered_reading(after.ungathered)
+        if gone or unjudged:
+            broken.append(f"{_after_expires(read)} "
+                          + (f"not judged ({_ALL_DAY_UNGATHERED})" if gone else unjudged[0])
+                          + f" — {after.ungathered[0].error}")
+        for tenant, lines in _tier_inversions(after.tenants, observed)[0].items():
+            for line in lines:
+                if line not in shown_once:
+                    shown_once.add(line)
+                    found.append(f"{_after_expires(read)} {line}")
+    note = [*note, *broken[:WARN_LIMIT], *unread, *expiries_left_out(left_out)]
+    if not found and unread:
+        return _make_result("tier_inversion", WARN, note, hint=_TIER_INVERSION_NOT_READ_LATER_HINT)
+    if not found and broken:
+        return _make_result("tier_inversion", WARN, note, hint=_TIER_INVERSION_BREAKS_LATER_HINT)
     if not found:
         if not pairs:
             # Nothing compared is not "compared and fine" (#3691).
@@ -3334,8 +3432,7 @@ _DECODED: "tempfile.TemporaryDirectory | None" = None
 
 def _decode_mounted_configmap(args) -> None:
     """#4266 D′: a `--config-dir` that is a mounted path-encoded ConfigMap
-    (the chart's config-validation CronJob mounts the exporter's ConfigMap)
-    is decoded into a temporary conf.d tree by `da-guard confd-decode` — the
+    (what the exporter's pod mounts) is decoded into a temporary conf.d tree by `da-guard confd-decode` — the
     same Go decoder the exporter runs — and every row reads that tree. Without
     this, da-guard refuses the mount by name (it would read as flat files
     called `team..db-x.yaml`). A key that breaks the encoding is exit 1; no

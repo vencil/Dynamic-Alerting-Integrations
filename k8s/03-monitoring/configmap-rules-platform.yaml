@@ -50,42 +50,43 @@ data:
     \      summary: Alertmanager {{ $labels.integration }} notifications are failing\n\
     \  - alert: CronJobLastRunFailed\n    expr: \"(\\n  max by (owner_name, namespace,\
     \ da_cluster) (\\n    (\\n      max by (job_name, namespace, da_cluster) (\\n\
-    \        kube_job_status_start_time{namespace=\\\"monitoring\\\"}\\n      )\\\
-    n      and on (job_name, namespace, da_cluster)\\n        max by (job_name, namespace,\
-    \ da_cluster) (\\n          kube_job_failed{namespace=\\\"monitoring\\\", condition=\\\
-    \"true\\\"}\\n        ) == 1\\n    )\\n    * on (job_name, namespace, da_cluster)\
+    \        kube_job_status_start_time\\n      )\\n      and on (job_name, namespace,\
+    \ da_cluster)\\n        max by (job_name, namespace, da_cluster) (\\n        \
+    \  kube_job_failed{condition=\\\"true\\\"}\\n        ) == 1\\n    )\\n    * on\
+    \ (job_name, namespace, da_cluster) group_left (owner_name)\\n      max by (job_name,\
+    \ namespace, owner_name, da_cluster) (\\n        kube_job_owner{namespace=\\\"\
+    monitoring\\\", owner_kind=\\\"CronJob\\\"}\\n        or\\n        kube_job_owner{owner_kind=\\\
+    \"CronJob\\\", owner_name=\\\"chargeback-aggregator\\\"}\\n      )\\n  )\\n  ==\\\
+    n  max by (owner_name, namespace, da_cluster) (\\n    (\\n      max by (job_name,\
+    \ namespace, da_cluster) (\\n        kube_job_status_start_time\\n      )\\n \
+    \     and on (job_name, namespace, da_cluster)\\n        (\\n          max by\
+    \ (job_name, namespace, da_cluster) (\\n            kube_job_failed{condition=\\\
+    \"true\\\"}\\n          )\\n          or\\n          max by (job_name, namespace,\
+    \ da_cluster) (\\n            kube_job_complete{condition=\\\"true\\\"}\\n   \
+    \       )\\n        ) == 1\\n    )\\n    * on (job_name, namespace, da_cluster)\
     \ group_left (owner_name)\\n      max by (job_name, namespace, owner_name, da_cluster)\
     \ (\\n        kube_job_owner{namespace=\\\"monitoring\\\", owner_kind=\\\"CronJob\\\
-    \"}\\n      )\\n  )\\n  ==\\n  max by (owner_name, namespace, da_cluster) (\\\
-    n    (\\n      max by (job_name, namespace, da_cluster) (\\n        kube_job_status_start_time{namespace=\\\
-    \"monitoring\\\"}\\n      )\\n      and on (job_name, namespace, da_cluster)\\\
-    n        (\\n          max by (job_name, namespace, da_cluster) (\\n         \
-    \   kube_job_failed{namespace=\\\"monitoring\\\", condition=\\\"true\\\"}\\n \
-    \         )\\n          or\\n          max by (job_name, namespace, da_cluster)\
-    \ (\\n            kube_job_complete{namespace=\\\"monitoring\\\", condition=\\\
-    \"true\\\"}\\n          )\\n        ) == 1\\n    )\\n    * on (job_name, namespace,\
-    \ da_cluster) group_left (owner_name)\\n      max by (job_name, namespace, owner_name,\
-    \ da_cluster) (\\n        kube_job_owner{namespace=\\\"monitoring\\\", owner_kind=\\\
-    \"CronJob\\\"}\\n      )\\n  )\\n)\\nunless on (owner_name, namespace, da_cluster)\\\
-    n  label_replace(\\n    max by (cronjob, namespace, da_cluster) (\\n      kube_cronjob_spec_suspend{namespace=\\\
-    \"monitoring\\\"}\\n    ) == 1,\\n    \\\"owner_name\\\", \\\"$1\\\", \\\"cronjob\\\
-    \", \\\"(.*)\\\"\\n  )\\n\"\n    for: 15m\n    labels:\n      alert_source: platform\n\
-    \      severity: warning\n    annotations:\n      description: 'The most recent\
-    \ Job created by CronJob {{ $labels.owner_name }}\n\n        in namespace {{ $labels.namespace\
-    \ }} ended in a Failed\n\n        condition. Unlike a staleness alert — which\
-    \ needs a PREVIOUS\n\n        success to measure staleness against — this fires\
-    \ the first\n\n        time a run fails, including for a CronJob that has never\n\
-    \n        succeeded even once.\n\n        NOT urgent: a platform CronJob carries\
-    \ no 3am action. Triage\n\n        in business hours.\n\n        Check: (a) `kubectl\
-    \ get jobs -n {{ $labels.namespace }}` and the\n\n        failing pod''s logs;\
-    \ (b) whether the CronJob''s pinned image\n\n        actually contains the program\
-    \ it invokes — that failure mode is\n\n        what motivated this alert and is\
-    \ now also gated at CI time by\n\n        scripts/tools/lint/check_image_pin_capability.py;\
-    \ (c) whether a\n\n        dependency the Job talks to (Alertmanager, Prometheus)\
-    \ is\n\n        reachable from this namespace.\n\n        Self-resolving: a subsequent\
-    \ successful run clears this without\n\n        anyone deleting the failed Job.\
-    \ Suspending the CronJob also\n\n        silences it.\n\n        '\n      runbook_url:\
-    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#cronjoblastrunfailed\n\
+    \"}\\n        or\\n        kube_job_owner{owner_kind=\\\"CronJob\\\", owner_name=\\\
+    \"chargeback-aggregator\\\"}\\n      )\\n  )\\n)\\nunless on (owner_name, namespace,\
+    \ da_cluster)\\n  label_replace(\\n    max by (cronjob, namespace, da_cluster)\
+    \ (\\n      kube_cronjob_spec_suspend\\n    ) == 1,\\n    \\\"owner_name\\\",\
+    \ \\\"$1\\\", \\\"cronjob\\\", \\\"(.*)\\\"\\n  )\\n\"\n    for: 15m\n    labels:\n\
+    \      alert_source: platform\n      severity: warning\n    annotations:\n   \
+    \   description: 'The most recent Job created by CronJob {{ $labels.owner_name\
+    \ }}\n\n        in namespace {{ $labels.namespace }} ended in a Failed\n\n   \
+    \     condition. Unlike a staleness alert — which needs a PREVIOUS\n\n       \
+    \ success to measure staleness against — this fires the first\n\n        time\
+    \ a run fails, including for a CronJob that has never\n\n        succeeded even\
+    \ once.\n\n        NOT urgent: a platform CronJob carries no 3am action. Triage\n\
+    \n        in business hours.\n\n        Check: (a) `kubectl get jobs -n {{ $labels.namespace\
+    \ }}` and the\n\n        failing pod''s logs; (b) whether the CronJob''s pinned\
+    \ image\n\n        actually contains the program it invokes — that failure mode\
+    \ is\n\n        what motivated this alert and is now also gated at CI time by\n\
+    \n        scripts/tools/lint/check_image_pin_capability.py; (c) whether a\n\n\
+    \        dependency the Job talks to (Alertmanager, Prometheus) is\n\n       \
+    \ reachable from this namespace.\n\n        Self-resolving: a subsequent successful\
+    \ run clears this without\n\n        anyone deleting the failed Job. Suspending\
+    \ the CronJob also\n\n        silences it.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#cronjoblastrunfailed\n\
     \      summary: 'CronJob {{ $labels.owner_name }}: most recent run failed'\n \
     \ - alert: ThresholdExporterDown\n    expr: min without (tenant) (up{job=\"threshold-exporter\"\
     }) == 0\n    for: 1m\n    labels:\n      alert_source: platform\n      severity:\

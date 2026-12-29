@@ -30,6 +30,7 @@ package config
 // exporter does on the first scrape past it.
 
 import (
+	"sort"
 	"strings"
 	"time"
 )
@@ -163,6 +164,46 @@ func (c *ThresholdConfig) ValidUntil() (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return c.expiry.validUntil, true
+}
+
+// NextLapse is the first `expires:` after the instant the config was built
+// for of a value some tenant gets, and the tenants that get one ending then,
+// sorted; no tenants when none is to come. Every other tenant's thresholds
+// are the same on both sides of it: a value beneath the one a tenant gets
+// ends unseen (ValidUntil counts it, this does not). What takes over may be
+// time-boxed itself: only the build at the instant names it. Whether the
+// `expires:` can take effect (honoured) is not asked — honoured judges the
+// last value left, so it says no of a value that gives way to a time-boxed
+// one alone. A tenant whose expired value was put back (decideExpiry) gets it
+// only while nothing beneath can be served, and what is beneath is not in its
+// map: it is named at the tree's next `expires:` whatever that ends.
+func (c *ThresholdConfig) NextLapse() (time.Time, []string) {
+	var next time.Time
+	var tenants []string
+	at, decided := c.ExpiryAt()
+	if !decided {
+		return next, nil
+	}
+	for tenant, overrides := range c.Tenants {
+		var first time.Time
+		eachTimed(overrides, func(_, _ string, _ ScheduledValue, t time.Time) {
+			if !t.After(at) {
+				t = c.expiry.validUntil // put back
+			}
+			if !t.IsZero() && (first.IsZero() || t.Before(first)) {
+				first = t
+			}
+		})
+		if first.IsZero() || (len(tenants) > 0 && first.After(next)) {
+			continue
+		}
+		if len(tenants) == 0 || first.Before(next) {
+			next, tenants = first, nil
+		}
+		tenants = append(tenants, tenant)
+	}
+	sort.Strings(tenants)
+	return next, tenants
 }
 
 // expiryInstant is sv's `expires:` instant; ok false when it has none or one
