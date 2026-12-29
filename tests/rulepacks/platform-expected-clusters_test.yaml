@@ -1,0 +1,153 @@
+# promtool unit test — ExpectedClusterAbsent / ClusterUndeclared
+# (rule-packs/rule-pack-platform.yaml), #5357.
+# Run: promtool test rules tests/rulepacks/platform-expected-clusters_test.yaml
+#
+#   declared   兩個 threshold-exporter 副本送同一份清單。west 中途消失 → 只有一則、
+#              二十小時後還在響；north 從沒送到過 → 一樣響；south 的 exporter 全是
+#              up=0 → 不響；east 健康 → 不響；extra 有資料沒列 → 警告；沒帶
+#              da_cluster 的 up 不算任何叢集，也不會被說沒列。
+#   retired    west 失聯、告警已經在響，從清單拿掉後下一次評估就解除。
+#   no-list    沒有清單 → 兩條都不響。
+#   short-gap  斷線短於 for: → 不響。
+rule_files:
+  - ../../rule-packs/rule-pack-platform.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    name: declared
+    input_series:
+      - series: 'da_expected_cluster{expected_cluster="east", instance="te-0"}'
+        values: '1x1300'
+      - series: 'da_expected_cluster{expected_cluster="east", instance="te-1"}'
+        values: '1x1300'
+      - series: 'da_expected_cluster{expected_cluster="west", instance="te-0"}'
+        values: '1x1300'
+      - series: 'da_expected_cluster{expected_cluster="west", instance="te-1"}'
+        values: '1x1300'
+      - series: 'da_expected_cluster{expected_cluster="north", instance="te-0"}'
+        values: '1x1300'
+      - series: 'da_expected_cluster{expected_cluster="south", instance="te-0"}'
+        values: '1x1300'
+      - series: 'up{job="tenant-exporters", tenant="shop", instance="a:9104", da_cluster="east"}'
+        values: '1x1300'
+      - series: 'up{job="tenant-exporters", tenant="shop", instance="b:9104", da_cluster="west"}'
+        values: '1x30'
+      - series: 'up{job="tenant-exporters", tenant="shop", instance="c:9104", da_cluster="south"}'
+        values: '0x1300'
+      - series: 'up{job="tenant-exporters", tenant="shop", instance="d:9104", da_cluster="extra"}'
+        values: '1x1300'
+      - series: 'up{job="tenant-exporters", tenant="shop", instance="e:9104"}'
+        values: '1x1300'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ExpectedClusterAbsent
+        exp_alerts:
+          - exp_labels: &north_labels
+              severity: critical
+              alert_source: platform
+              da_cluster: north
+            exp_annotations: &north_annotations
+              summary: "No tenant exporter data arrives from cluster north — its tenants' alerts cannot fire"
+              description: |
+                The platform lists cluster north under `clusters:`
+                and no `up{job="tenant-exporters"}` series with that da_cluster
+                reaches this Prometheus. Alerts of that cluster that were firing
+                resolve because their data is gone, not because anything recovered.
+                Check that the cluster's Prometheus runs, that its remote write or
+                the federation job that scrapes it works, that its
+                external_labels.da_cluster is this id, and that its
+                tenant-exporters job has targets. If the cluster was retired, take
+                it off `clusters:` in the conf.d root _defaults.yaml.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/federation-integration.md"
+      - eval_time: 1240m
+        alertname: ExpectedClusterAbsent
+        exp_alerts:
+          - exp_labels: *north_labels
+            exp_annotations: *north_annotations
+          - exp_labels: &west_labels
+              severity: critical
+              alert_source: platform
+              da_cluster: west
+            exp_annotations: &west_annotations
+              summary: "No tenant exporter data arrives from cluster west — its tenants' alerts cannot fire"
+              description: |
+                The platform lists cluster west under `clusters:`
+                and no `up{job="tenant-exporters"}` series with that da_cluster
+                reaches this Prometheus. Alerts of that cluster that were firing
+                resolve because their data is gone, not because anything recovered.
+                Check that the cluster's Prometheus runs, that its remote write or
+                the federation job that scrapes it works, that its
+                external_labels.da_cluster is this id, and that its
+                tenant-exporters job has targets. If the cluster was retired, take
+                it off `clusters:` in the conf.d root _defaults.yaml.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/federation-integration.md"
+      - eval_time: 20m
+        alertname: ClusterUndeclared
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              alert_source: platform
+              da_cluster: extra
+            exp_annotations:
+              summary: "Cluster extra sends tenant exporter data but is not listed under clusters: — nothing says when it goes silent"
+              description: |
+                Tenant exporter series with da_cluster extra reach
+                this Prometheus, and `clusters:` in the conf.d root _defaults.yaml
+                lists other clusters but not this one, so ExpectedClusterAbsent
+                cannot fire for it. Add it to the list, or correct
+                external_labels.da_cluster on that cluster's Prometheus if the id is
+                misspelt.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/federation-integration.md"
+
+  - interval: 1m
+    name: retired
+    input_series:
+      - series: 'da_expected_cluster{expected_cluster="east", instance="te-0"}'
+        values: '1x100'
+      - series: 'da_expected_cluster{expected_cluster="west", instance="te-0"}'
+        values: '1x40 stale'
+      - series: 'up{job="tenant-exporters", tenant="shop", instance="a:9104", da_cluster="east"}'
+        values: '1x100'
+      - series: 'up{job="tenant-exporters", tenant="shop", instance="b:9104", da_cluster="west"}'
+        values: '1x20 stale'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: ExpectedClusterAbsent
+        exp_alerts:
+          - exp_labels: *west_labels
+            exp_annotations: *west_annotations
+      - eval_time: 41m
+        alertname: ExpectedClusterAbsent
+        exp_alerts: []
+
+  - interval: 1m
+    name: no-list
+    input_series:
+      - series: 'up{job="tenant-exporters", tenant="shop", instance="a:9104", da_cluster="east"}'
+        values: '1x100'
+      - series: 'up{job="tenant-exporters", tenant="shop", instance="b:9104", da_cluster="west"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: ExpectedClusterAbsent
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: ClusterUndeclared
+        exp_alerts: []
+
+  - interval: 1m
+    name: short-gap
+    input_series:
+      - series: 'da_expected_cluster{expected_cluster="west", instance="te-0"}'
+        values: '1x100'
+      - series: 'up{job="tenant-exporters", tenant="shop", instance="b:9104", da_cluster="west"}'
+        values: '1x20 stale _x2 1x60'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: ExpectedClusterAbsent
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: ExpectedClusterAbsent
+        exp_alerts: []
