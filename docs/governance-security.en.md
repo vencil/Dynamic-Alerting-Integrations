@@ -94,7 +94,7 @@ The alert's `component` label says which kind of setting it is. `RBAC` is permis
 | Sign-in | tenant-api accepts only requests passed on by oauth2-proxy in the same pod, so no other component can pose as a user ([ADR-305](adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.en.md)) |
 | Credentials | Credentials for notifications are kept in a [Secret](integration/notification-routing.en.md#keep-credentials-in-a-secret); written out in the configuration, they are refused |
 | Container permissions | Every chart except Vector meets the Pod Security level `restricted` |
-| Images | Base images have fixed versions, and system packages are updated at build time. Images are scanned before release, and are not released with a high-risk vulnerability that already has a fix; after that they are scanned every night |
+| Images | Base images have fixed versions, and system packages are updated at build time. Images are scanned before release, and are not released with a high-risk vulnerability that already has a fix; after that they are scanned every night. The exception is a vulnerability inside an upstream binary that upstream has not fixed yet: it passes only once it is registered with a reason and an expiry date, in `.trivyignore.yaml` in the image's source directory |
 | portal | Every response carries [security headers](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/security-headers.conf); scripts and styles embedded in a page are not allowed |
 
 ⚠️ If you write your own nginx configuration for the portal, do not put `add_header` in a `location`: nginx would then leave out the whole set of security headers.

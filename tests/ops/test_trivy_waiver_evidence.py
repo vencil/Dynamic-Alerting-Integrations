@@ -26,7 +26,11 @@ So, for every register in the tree:
 4. the da-tools register does the same for the Alertmanager image its
    Dockerfile copies amtool from. Its evidence was still v0.34.2's when the pin
    was v0.35.1, whose amtool does contain the package the entry said was absent
-   (#4702).
+   (#4702);
+5. the recipe-preview register does the same for the promtool tarballs that
+   toolchain/promtool.env pins;
+6. a ``risk_accepted`` entry is one govulncheck reports ``affected``, and says
+   the owner accepted it and when. It is the only way past an ``affected``.
 
 Pure file parsing; the tools that produce the evidence are not run here.
 """
@@ -48,6 +52,9 @@ _THIRD_PARTY_ROOT = Path(".github") / "trivy-waivers"
 _EVIDENCE_JUSTIFICATIONS = ("vulnerable_code_not_present", "vulnerable_code_not_in_execute_path")
 _DA_TOOLS_REGISTER = _REPO / "components" / "da-tools" / ".trivyignore.yaml"
 _DA_TOOLS_DOCKERFILE = _REPO / "components" / "da-tools" / "app" / "Dockerfile"
+_RECIPE_PREVIEW_REGISTER = _REPO / "components" / "recipe-preview" / ".trivyignore.yaml"
+_PROMTOOL_ENV = _REPO / "toolchain" / "promtool.env"
+_OWNER_ACCEPTED = re.compile(r"accepted by the owner on \d{4}-\d{2}-\d{2}\b")
 _FULL_DIGEST_REF = re.compile(r"\S+@sha256:[0-9a-f]{64}")
 
 
@@ -59,12 +66,12 @@ def _rel(p: Path) -> Path:
     return p.relative_to(_REPO)
 
 
-def _not_affected(vex: Path) -> dict[str, str]:
-    """CVE / GO id → the justification govulncheck gave, for not_affected statements."""
+def _statements(vex: Path, status: str) -> dict[str, str]:
+    """CVE / GO id → the justification govulncheck gave, for statements of *status*."""
     doc = json.loads(vex.read_text(encoding="utf-8"))
     out: dict[str, str] = {}
     for st in doc.get("statements") or []:
-        if st.get("status") != "not_affected":
+        if st.get("status") != status:
             continue
         vuln = st.get("vulnerability") or {}
         for name in (*(vuln.get("aliases") or []), vuln.get("name", "")):
@@ -105,15 +112,36 @@ def test_every_evidence_backed_entry_is_not_affected_in_every_openvex(register: 
         _rel(vex).as_posix(): {
             cve: f"register {just}, evidence {found.get(cve, 'no not_affected statement')}"
             for cve, just in claimed.items() if not _supported(just, found.get(cve))}
-        for vex in vex_files for found in [_not_affected(vex)]
+        for vex in vex_files for found in [_statements(vex, "not_affected")]
     }
     unsupported = {k: v for k, v in unsupported.items() if v}
     assert not unsupported, (
         f"{_rel(register).as_posix()}: entries claim more than the committed evidence "
         f"supports: {unsupported}. Regenerate "
         "the OpenVEX file(s) against the pinned binary (the register header gives "
-        "the commands); if govulncheck says affected, the CVE is reachable and "
-        "must not be waived.")
+        "the commands); if govulncheck says affected, the CVE is reachable: "
+        "only the owner can accept that, as risk_accepted.")
+
+
+@pytest.mark.parametrize("register", _registers(), ids=lambda p: _rel(p).as_posix())
+def test_every_accepted_risk_is_a_measured_one_the_owner_accepted(register: Path) -> None:
+    entries = [e for e in yaml.safe_load(register.read_text(encoding="utf-8"))["vulnerabilities"]
+               if e.get("justification") not in _EVIDENCE_JUSTIFICATIONS]
+    affected: set[str] = set()
+    for vex in register.parent.glob("*.openvex.json"):
+        affected |= set(_statements(vex, "affected"))
+    bad = [f"{e['id']}: {why}" for e in entries for why, wrong in (
+        ("justification is not risk_accepted", e.get("justification") != "risk_accepted"),
+        ("no OpenVEX file reports it affected", e["id"] not in affected),
+        ("the statement does not say 'accepted by the owner on YYYY-MM-DD'",
+         not _OWNER_ACCEPTED.search(e.get("statement") or "")),
+    ) if wrong]
+    assert not bad, f"{_rel(register).as_posix()}: {bad}"
+
+
+def test_an_acceptance_without_its_date_is_not_one() -> None:
+    assert _OWNER_ACCEPTED.search("Risk accepted by the owner on 2026-12-29.")
+    assert not _OWNER_ACCEPTED.search("Risk accepted.")
 
 
 def _header_refs(register: Path) -> set[str]:
@@ -132,6 +160,18 @@ def test_da_tools_register_names_the_amtool_image_it_was_measured_against() -> N
         f"header names {sorted(named) or 'no full-digest ref'} as what the evidence "
         "was measured against. Re-run the evidence for the new pin and update the "
         "'Measured … against' line.")
+
+
+def test_recipe_preview_register_names_the_promtool_it_was_measured_against() -> None:
+    pin = dict(re.findall(r"^([A-Z0-9_]+)=(\S+)$",
+                          _PROMTOOL_ENV.read_text(encoding="utf-8"), re.MULTILINE))
+    want = {f"prometheus-{pin['PROMTOOL_VERSION']}.linux-{arch} sha256:{pin[key]}"
+            for arch, key in (("amd64", "PROMTOOL_SHA256"), ("arm64", "PROMTOOL_ARM64_SHA256"))}
+    named = set(re.findall(r"^#\s+(prometheus-\S+ sha256:[0-9a-f]{64})$",
+                           _RECIPE_PREVIEW_REGISTER.read_text(encoding="utf-8"), re.MULTILINE))
+    assert named == want, (
+        f"toolchain/promtool.env pins {sorted(want)} but the register was measured "
+        f"against {sorted(named)}. Re-run the evidence for the new pin and update the header.")
 
 
 @pytest.mark.parametrize(
