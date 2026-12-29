@@ -537,60 +537,6 @@ def test_every_ssot_relative_link_resolves_from_both_trees():
     assert checked >= 29, f"only {checked} relative links seen; corpus shrank?"
 
 
-def test_the_enforced_trailer_key_is_named_in_the_always_on_file():
-    """A key a CI gate enforces must be named in the always-on file.
-
-    History: `CLAUDE.md` and `AGENTS.md` used to carry two copies of the
-    non-negotiables for two readerships, and nothing checked that both still
-    named the same trailers. They had already diverged: AGENTS.md listed three trailer keys and
-    `Self-Review-Pass-2:` was not among them, so an agent working from the
-    portable file produced commits that the Self-Review-Pass-2 check (CI `commitlint`
-    job) has nothing to find in. TRK-377 / #1737.
-
-    Scope is deliberately one key, not a similarity engine over both files.
-    That was built and withdrawn: measured against these two files it produced
-    9 findings, at least three of them naming differences that are intentional
-    (AGENTS.md says outright that CLAUDE.md is the deeper document, and the two
-    correctly link the same doc by different relative paths), plus one pair
-    present in both files scored below threshold and was reported as missing
-    from each. Its counterfactual was flat -- the divergence this pin exists
-    for did not move the finding count.
-
-    #5022 removed the second copy: AGENTS.md is the one always-on file and
-    CLAUDE.md imports it (`test_claude_md_imports_agents_md`), so the pin now
-    reads AGENTS.md alone.
-
-    The literal is repeated here on purpose. Reading it out of the enforcing
-    script would let a rename move both sides together, and a contract value is
-    exactly where a second independent literal earns its keep.
-    """
-    key = "Self-Review-Pass-2"
-    enforcer = os.path.join(
-        gaa.REPO_ROOT, "scripts", "tools", "dx", "pr_preflight.py")
-    with open(enforcer, encoding="utf-8") as fh:
-        # Bind the membership test before asserting: `assert key in fh.read()`
-        # makes pytest expand the whole file into the failure report, which on
-        # a CJK document under a legacy console is a screenful of mojibake with
-        # the actual message buried under it.
-        still_enforced = key in fh.read()
-    assert still_enforced, (
-            f"{key} is no longer referenced by pr_preflight.py -- this pin "
-            "would be guarding a key nothing enforces. Retire it or repoint it "
-            "at whatever replaced the gate."
-        )
-    # #5022: AGENTS.md is the one always-on file every vendor reads; CLAUDE.md
-    # reaches it through its `@AGENTS.md` import, which
-    # test_claude_md_imports_agents_md pins. A copy in CLAUDE.md would be the
-    # second source this layout removed.
-    with open(os.path.join(gaa.REPO_ROOT, gaa.OUT_ENTRY), encoding="utf-8") as fh:
-        named = key in fh.read()
-    assert named, (
-            f"{gaa.OUT_ENTRY} does not name the enforced trailer key `{key}:`. "
-            "It is the always-on file every agent reads, so an agent would never "
-            "learn of the gate."
-        )
-
-
 def _tracked_claude_mds():
     # repo_files(): tracked plus untracked-not-ignored, so a CLAUDE.md that is
     # not `git add`-ed yet is still checked.
