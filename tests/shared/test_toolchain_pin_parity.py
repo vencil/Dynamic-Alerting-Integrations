@@ -266,11 +266,15 @@ _PY_IMAGE_RE = re.compile(
 def test_every_python_image_is_the_version_file() -> None:
     """`FROM python:<tag>` in every Dockerfile and `image: python:<tag>` in every
     YAML (compose stubs and doc examples included — each is a copy someone runs)
-    must carry the .python-version patch as its version part."""
+    or in a manifest a shell script writes must carry the .python-version patch
+    as its version part. A script can read the file instead: its tag then starts
+    with a variable, and is no copy."""
     want = _python_version()
     sites, bad = [], []
-    for path in repo_files("Dockerfile", ".yaml", ".yml"):
+    for path in repo_files("Dockerfile", ".yaml", ".yml", ".sh"):
         for tag in _PY_IMAGE_RE.findall(path.read_text(encoding="utf-8")):
+            if path.suffix == ".sh" and tag.startswith("$"):
+                continue
             rel = path.relative_to(_REPO).as_posix()
             sites.append(rel)
             if tag != want and not tag.startswith(want + "-"):
