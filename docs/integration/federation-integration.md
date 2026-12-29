@@ -173,6 +173,8 @@ scrape_configs:
 
 少了這個 job，那個叢集的 Kubernetes 告警都不會響；中央會以 `KubernetesTenantScopeMissing` 指出是哪個叢集。
 
+在 `namespace_tenants:` 把 namespace 改給別的租戶時，邊緣約 5 分鐘後才換過去。用聯邦抓取把結果送到中央時，原租戶約 10 分鐘內仍會收到那個 namespace 的 Kubernetes 告警，與新租戶重疊；這是 Prometheus 保留舊資料的時間，不用處理。
+
 ## 驗證
 
 依序跑，前一步過了再跑下一步：

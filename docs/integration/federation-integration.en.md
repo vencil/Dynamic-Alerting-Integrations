@@ -173,6 +173,8 @@ scrape_configs:
 
 Without this job, no Kubernetes alert fires for that cluster; central's `KubernetesTenantScopeMissing` names the cluster.
 
+After `namespace_tenants:` gives a namespace to another tenant, an edge follows about 5 minutes later. When central scrapes the results by federation, the former tenant keeps getting that namespace's Kubernetes alerts for about 10 minutes, overlapping with the new one; that is how long Prometheus keeps the old samples, and nothing needs doing.
+
 ## Verify
 
 Run these in order, moving on once a step passes:
