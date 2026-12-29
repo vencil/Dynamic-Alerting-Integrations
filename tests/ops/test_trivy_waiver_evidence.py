@@ -27,7 +27,7 @@ So, for every register in the tree:
    Dockerfile copies amtool from. Its evidence was still v0.34.2's when the pin
    was v0.35.1, whose amtool does contain the package the entry said was absent
    (#4702);
-5. the recipe-preview register does the same for the promtool tarballs that
+5. the recipe-preview register does the same for the promtool version that
    toolchain/promtool.env pins;
 6. a ``risk_accepted`` entry is one govulncheck reports ``affected``, and says
    the owner accepted it and when. It is the only way past an ``affected``.
@@ -163,15 +163,16 @@ def test_da_tools_register_names_the_amtool_image_it_was_measured_against() -> N
 
 
 def test_recipe_preview_register_names_the_promtool_it_was_measured_against() -> None:
-    pin = dict(re.findall(r"^([A-Z0-9_]+)=(\S+)$",
-                          _PROMTOOL_ENV.read_text(encoding="utf-8"), re.MULTILINE))
-    want = {f"prometheus-{pin['PROMTOOL_VERSION']}.linux-{arch} sha256:{pin[key]}"
-            for arch, key in (("amd64", "PROMTOOL_SHA256"), ("arm64", "PROMTOOL_ARM64_SHA256"))}
-    named = set(re.findall(r"^#\s+(prometheus-\S+ sha256:[0-9a-f]{64})$",
-                           _RECIPE_PREVIEW_REGISTER.read_text(encoding="utf-8"), re.MULTILINE))
-    assert named == want, (
-        f"toolchain/promtool.env pins {sorted(want)} but the register was measured "
-        f"against {sorted(named)}. Re-run the evidence for the new pin and update the header.")
+    pinned = re.findall(r"^PROMTOOL_VERSION=(\S+)$",
+                        _PROMTOOL_ENV.read_text(encoding="utf-8"), re.MULTILINE)
+    assert len(pinned) == 1, pinned
+    # The version, not the digests: only toolchain/ may carry those.
+    named = re.findall(r"^# Measured \S+ against promtool v(\S+),",
+                       _RECIPE_PREVIEW_REGISTER.read_text(encoding="utf-8"), re.MULTILINE)
+    assert named == pinned, (
+        f"toolchain/promtool.env pins {pinned} but the register was measured "
+        f"against {named}. Re-run the evidence for the new pin and update the "
+        "'Measured … against' line.")
 
 
 @pytest.mark.parametrize(

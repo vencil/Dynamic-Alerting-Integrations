@@ -7,12 +7,11 @@
 # usr/local/bin/promtool. The evidence rules, the justification order and who may
 # accept a risk are in components/da-tools/.trivyignore.yaml.
 #
-# Measured 2026-12-28 against the pin's own tarballs:
-#   prometheus-3.17.0.linux-amd64 sha256:9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
-#   prometheus-3.17.0.linux-arm64 sha256:149efa3659ecb9b656f49ed1c3f6527e5d069730a0f7f54e072afa8f2377ae04
-# (tests/ops/test_trivy_waiver_evidence.py holds both to toolchain/promtool.env,
-# so a new promtool stays red until the evidence is re-run.) Regenerate, for
-# amd64 and arm64, with promtool extracted from that tarball:
+# Measured 2026-12-28 against promtool v3.17.0, from the linux-amd64 and
+# linux-arm64 tarballs whose sha256 toolchain/promtool.env pins
+# (tests/ops/test_trivy_waiver_evidence.py holds this version to the pin, so a
+# new promtool stays red until the evidence is re-run). Regenerate, for amd64 and
+# arm64, with promtool extracted from that tarball:
 #   govulncheck -mode binary -format openvex promtool \
 #     > components/recipe-preview/promtool-<arch>.openvex.json
 
