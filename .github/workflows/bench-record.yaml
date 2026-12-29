@@ -70,7 +70,7 @@ jobs:
           sha=$(sed -n 's/^sha:[[:space:]]*//p' .github/bench-reference.yaml 2>/dev/null | head -n1)
           # Shape-check before `checkout`: both come from a file. The SHA is what is checked
           # out (a tag is mutable); `tag` is a label.
-          if printf '%s' "$tag" | grep -qE '^exporter/v[0-9]+\.[0-9]+\.[0-9]+$' \
+          if printf '%s' "$tag" | grep -qE '^(exporter/v[0-9]+\.[0-9]+\.[0-9]+|v20[0-9]{2}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*))$' \
              && printf '%s' "$sha" | grep -qE '^[0-9a-f]{40}$'; then
             echo "ok=true" >> "$GITHUB_OUTPUT"
             echo "tag=$tag" >> "$GITHUB_OUTPUT"
