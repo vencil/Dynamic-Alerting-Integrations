@@ -34,22 +34,22 @@ One rule covers every tenant, so a new tenant adds no rules. Each evaluation has
 
 | Scenario | Rules | Evaluation time | Slowest group | Prometheus memory |
 |---|---:|---:|---:|---:|
-| 2 tenants | 533 | 56 ms | 5 ms | 126 MiB |
-| 100 tenants | 533 | 202 ms | 39 ms | 214 MiB |
-| 500 tenants | 533 | 800 ms | 168 ms | 522 MiB |
-| 1,000 tenants | 533 | 1,591 ms | 364 ms | 913 MiB |
-| 2,500 tenants | 533 | 6,222 ms | 1,322 ms | 2,108 MiB |
-| 500 tenants, every database down | 533 | 2,812 ms | 648 ms | 496 MiB |
-| 2,500 tenants, every database down | 533 | 34,084 ms | 6,017 ms | 2,848 MiB |
+| 2 tenants | 536 | 60 ms | 5 ms | 123 MiB |
+| 100 tenants | 536 | 211 ms | 46 ms | 200 MiB |
+| 500 tenants | 536 | 830 ms | 166 ms | 517 MiB |
+| 1,000 tenants | 536 | 1,779 ms | 388 ms | 911 MiB |
+| 2,500 tenants | 536 | 5,659 ms | 1,093 ms | 2,340 MiB |
+| 500 tenants, every database down | 536 | 2,513 ms | 633 ms | 560 MiB |
+| 2,500 tenants, every database down | 536 | 31,222 ms | 7,907 ms | 2,743 MiB |
 
 | 100 tenants, the same alerts | Rules | Evaluation time | Prometheus memory |
 |---|---:|---:|---:|
-| One shared rule set (this platform) | 113 | 41 ms | 189 MiB |
-| One copy per tenant | 11,300 | 696 ms | 234 MiB |
+| One shared rule set (this platform) | 113 | 44 ms | 191 MiB |
+| One copy per tenant | 11,300 | 685 ms | 238 MiB |
 
-For the same alerts, the shared set has 1/100 of the rules, evaluates about 17× faster and uses about 19% less memory.
+For the same alerts, the shared set has 1/100 of the rules, evaluates about 15× faster and uses about 20% less memory.
 
-Measured 2026-12-26 on Prometheus 3.17.0, 2 CPUs (x86_64), evaluating every 15 s as the reference deployment does, the median of 3 runs per scenario. Every tenant has MariaDB, Redis, PostgreSQL and Kubernetes metrics, 291 series in all (only the metrics the rules read; real exporters usually send more). Evaluation time is the sum over all rule groups; groups run in parallel, so the wall-clock time is shorter.
+Measured 2026-12-29 on Prometheus 3.17.0, 2 CPUs (x86_64), evaluating every 15 s as the reference deployment does, the median of 3 runs per scenario. Every tenant has MariaDB, Redis, PostgreSQL and Kubernetes metrics, 291 series in all (only the metrics the rules read; real exporters usually send more). Evaluation time is the sum over all rule groups; groups run in parallel, so the wall-clock time is shorter.
 
 <!-- RULE_SCALE_BENCH_END -->
 
