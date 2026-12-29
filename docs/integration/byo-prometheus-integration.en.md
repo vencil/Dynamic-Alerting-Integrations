@@ -153,6 +153,7 @@ namespace_tenants:
   shop-read: shop
 ```
 
+- threshold-exporter must be newer than v2.9.0; v2.9.0 and older do not read this declaration, so upgrade first.
 - A listed tenant has only the namespaces listed for it; to keep the one named like its ID, list it too.
 - Only this file counts; the section has no effect in a tenant file.
 - Alerts a tenant writes in `_custom_alerts` read this section too, once the rule pack is recompiled with the new da-tools.
