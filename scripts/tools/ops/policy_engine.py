@@ -99,13 +99,15 @@ from _lib_parse_tree import KeySpellings  # noqa: E402
 from _lib_tenant_values import (  # noqa: E402
     DaGuardError,
     DaGuardNotFoundError,
-    ExpiryReads,
+    NextExpiry,
     ParseFailedError,
     ServedValuesError,
-    expiry_reads,
+    ServedSchedules,
     key_spellings,
+    load_served_schedules,
     load_whole_day,
     print_load_error,
+    ungathered_refusal,
 )
 
 
@@ -179,10 +181,10 @@ class Unserved(NamedTuple):
 class PolicyInputs(NamedTuple):
     """What `load_policy_inputs` reads: `views` is `{tenant: {key: value}}`
     in the shape `evaluate_policies` takes, threshold keys in the exporter's
-    canonical spelling. `expiry` is when to read the tree again to see it
-    after each `expires:` that has not passed yet."""
+    canonical spelling. `next_expiry` is `ServedSchedules`': where the
+    tree next changes by itself."""
     views: dict[str, dict[str, Any]]
-    expiry: ExpiryReads = ExpiryReads((), {})
+    next_expiry: NextExpiry | None = None
 
 
 class RoutingTreeRefused(Exception):
@@ -232,8 +234,42 @@ def _resolved_routing(config_dir: str) -> dict[str, dict]:
     return tree.routing_configs
 
 
-def load_policy_inputs(config_dir: str, *, routing: bool = False,
-                       at: Optional[str] = None) -> PolicyInputs:
+def _policy_views(days: ServedSchedules,
+                  reserved: "dict[str, dict[str, Any]]") -> "dict[str, dict[str, Any]]":
+    """The views of *days*' tenants: their thresholds beside *reserved*,
+    which holds each one's `_` keys."""
+    # The exporter's canonical spelling of every unserved threshold key, in
+    # one `da-guard key-spellings` run (#3556). A day with an ungathered part
+    # was refused, the only one whose lists are null.
+    unserved = days.unserved_thresholds
+    spellings = key_spellings(str(k) for u in unserved.values() for k in u)
+    views: dict[str, dict[str, Any]] = {}
+    for tenant, schedules in days.tenants.items():
+        view = dict(reserved[tenant])
+        for key, raw in unserved[tenant].items():
+            view[spellings.canonical(str(key))] = Unserved(raw)
+        for key, day in schedules.items():
+            segments = tuple((seg.start, seg.end, seg.value) for seg in day.segments)
+            if any(v is not None for _s, _e, v in segments):
+                view[key] = ServedThreshold(segments)
+        views[tenant] = view
+    return views
+
+
+def policy_inputs_after(base: PolicyInputs, config_dir: str, step: NextExpiry) -> PolicyInputs:
+    """*base* (`load_policy_inputs`) once *step* has passed, holding the
+    tenants it changes alone. Only thresholds lapse: the reserved keys are
+    *base*'s, so nothing but the schedules is read again. Raises as
+    `load_policy_inputs` does."""
+    days = load_served_schedules(config_dir, at=step.at, tenants=step.tenants)
+    refusal = ungathered_refusal(days.ungathered)
+    if refusal is not None:
+        raise ServedValuesError(refusal, None, "")
+    reserved = {t: {k: v for k, v in base.views[t].items() if k.startswith("_")} for t in days.tenants}
+    return PolicyInputs(_policy_views(days, reserved), days.next_expiry)
+
+
+def load_policy_inputs(config_dir: str, *, routing: bool = False) -> PolicyInputs:
     """Every tenant of the conf.d tree at `config_dir`, as the rules read it
     (#2115 (c), by kind of key):
 
@@ -251,39 +287,26 @@ def load_policy_inputs(config_dir: str, *, routing: bool = False,
       routing (`_resolved_routing`); absent otherwise.
 
     Nothing is read at one instant of the day: only whether an `expires:`
-    has passed depends on when it runs, and *at* (RFC3339; None = now) is the
-    instant it is judged at. Prints and raises what
+    has passed depends on when it runs (`policy_inputs_after`: once it has).
+    Prints and raises what
     `load_whole_day` does — `ServedValuesError` naming the parts of the day
     /metrics cannot be gathered in, whatever time it is — and
     `RoutingTreeRefused`.
     """
-    whole = load_whole_day(config_dir, at=at)
+    whole = load_whole_day(config_dir)
     days = whole.days
     if routing:
         # Raises ParseTreeError here, not as the generator's exit below.
         _lib_parse_cache.reader_for(config_dir).require()
     routed = _resolved_routing(config_dir) if routing else {}
 
-    # The exporter's canonical spelling of every unserved threshold key, in
-    # one `da-guard key-spellings` run (#3556).
-    # load_whole_day refused a day with an ungathered part, the only one
-    # whose lists are null.
-    unserved = days.unserved_thresholds
-    spellings = key_spellings(str(k) for u in unserved.values() for k in u)
-    views: dict[str, dict[str, Any]] = {}
-    for tenant, schedules in days.tenants.items():
-        view: dict[str, Any] = {
-            k: v for k, v in whole.tenants[tenant].items() if k.startswith("_") and k != _ROUTING}
-        for key, raw in unserved[tenant].items():
-            view[spellings.canonical(str(key))] = Unserved(raw)
+    reserved: dict[str, dict[str, Any]] = {}
+    for tenant in days.tenants:
+        view = {k: v for k, v in whole.tenants[tenant].items() if k.startswith("_") and k != _ROUTING}
         if tenant in routed:
             view[_ROUTING] = routed[tenant]
-        for key, day in schedules.items():
-            segments = tuple((seg.start, seg.end, seg.value) for seg in day.segments)
-            if any(v is not None for _s, _e, v in segments):
-                view[key] = ServedThreshold(segments)
-        views[tenant] = view
-    return PolicyInputs(views, expiry_reads(days.tenants))
+        reserved[tenant] = view
+    return PolicyInputs(_policy_views(days, reserved), days.next_expiry)
 
 
 # ---------------------------------------------------------------------------

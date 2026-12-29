@@ -723,7 +723,7 @@ Each check in the report is `PASS`, `WARN` or `FAIL`. One that is not `PASS` com
 | `platform_defaults` | Information only: how this conf.d treats each threshold the platform enables by default, see "Platform default thresholds" below |
 | `tier_inversion` | The critical threshold a tenant actually gets is not stricter than its warning one, so the warning is always silenced |
 
-- **The state after each `expires` is judged too**: `tier_inversion` and `policy_dsl` judge the present and what is left once each `expires` has passed. A problem that appears only then says `after expires: … passes`.
+- **The state after each `expires` is judged too**: `tier_inversion` and `policy_dsl` judge the present and what is left once each threshold's `expires` has passed (the nearest 100 instants; past those, the row says from when nothing was judged). A problem that appears only then says `after the expires: at … passes`.
 - **Not checked is not the same as passed**: when `no_alert`, `platform_defaults` or `tier_inversion` cannot decide, it is a `WARN` that says `not checked`.
 - When a file cannot be read, fix it first. The other checks do not cover it, and their results may change.
 

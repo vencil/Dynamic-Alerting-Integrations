@@ -309,7 +309,7 @@ def test_a_time_box_whose_end_inverts_the_tiers_fails_before_it_ends(tmp_path):
                          + _boxed("70", "2030-06-01T00:00:00Z", '"75"')})
     r = vc.check_tier_inversion(d, at=_AT)
     assert r["status"] == vc.FAIL and len(r["details"]) == 1, r
-    assert "after `expires: 2030-06-01T00:00:00Z` passes" in r["details"][0], r
+    assert "at 2030-06-01T00:00:00Z passes" in r["details"][0], r
     assert "critical 75 is not above warning 80" in r["details"][0], r
     # Once it has passed it is today's finding, and names no time-box.
     now = vc.check_tier_inversion(d, at="2030-06-02T00:00:00Z")
@@ -344,32 +344,62 @@ def test_each_time_box_of_one_tenant_is_judged(tmp_path):
         "ty.yaml": "tenants:\n  ty:\n" + _boxed("70", "2030-05-01T00:00:00Z", '"75"')}), at=_AT)
     assert r["status"] == vc.FAIL and len(r["details"]) == 2, r
     by = {t: next(d for d in r["details"] if f"tenant '{t}'" in d) for t in ("tx", "ty")}
-    assert "expires: 2030-03-01T00:00:00Z" in by["tx"], by
-    assert "expires: 2030-05-01T00:00:00Z" in by["ty"], by
+    assert "at 2030-03-01T00:00:00Z passes" in by["tx"], by
+    assert "at 2030-05-01T00:00:00Z passes" in by["ty"], by
 
 
-def test_readings_do_not_grow_with_the_tenants(tmp_path):
-    """One reading after the latest time-box covers every tenant that has one;
-    only a tenant with several adds the instants before its last."""
-    from _lib_tenant_values import expiry_reads, load_served_schedules
+def _profile_boxed(expires: str, value: str = "72") -> dict[str, str]:
+    """A root whose profile `gold` time-boxes the warning tier itself."""
+    return {"_defaults.yaml": _ROOT["_defaults.yaml"] + "profiles:\n  gold:\n"
+            f"    mysql_connection_usage_percent:\n      default: \"{value}\"\n"
+            f"      expires: \"{expires}\"\n"}
+
+
+def test_a_time_box_that_gives_way_to_another_is_followed_to_the_end(tmp_path):
+    """tx: its own 70 ends in March, the profile's 72 takes over and ends in
+    June, and only then is the platform's 80 above the critical 75. Today's
+    reading shows the March one alone. ty's later one must not take the blame."""
+    r = vc.check_tier_inversion(_tree(tmp_path, {
+        **_profile_boxed("2030-06-01T00:00:00Z"),
+        "tx.yaml": "tenants:\n  tx:\n    _profile: gold\n" + _boxed("70", "2030-03-01T00:00:00Z", '"75"'),
+        "ty.yaml": "tenants:\n  ty:\n" + _boxed("70", "2030-09-01T00:00:00Z", '"95"')}), at=_AT)
+    assert r["status"] == vc.FAIL and len(r["details"]) == 1, r
+    assert "at 2030-06-01T00:00:00Z passes" in r["details"][0], r
+
+
+@pytest.mark.parametrize("expires", [
+    "9999-12-31T23:59:59Z", "9999-12-31T23:59:59-08:00", "2099-01-01T00:00:00+24:00",
+    "2099-01-01T00:00:00.123456789Z"])
+def test_every_expires_the_exporter_takes_is_judged(tmp_path, expires):
+    """The instants are da-guard's: none is parsed or added to here."""
+    d = _tree(tmp_path, {**_ROOT, "tx.yaml": "tenants:\n  tx:\n" + _boxed("70", expires, '"95"')})
+    assert vc.check_tier_inversion(d, at=_AT)["status"] == vc.PASS
+
+
+def test_a_later_state_that_cannot_be_gathered_is_named(tmp_path):
+    """tx's time-box gives way in June to a profile's `50:critical`, which
+    collides with its own `_critical`: /metrics fails for every tenant from
+    then on. ty's inversion, there from March to then, is still found."""
+    files = {**_profile_boxed("2030-09-01T00:00:00Z", "50:critical"),
+             "tx.yaml": "tenants:\n  tx:\n    _profile: gold\n" + _boxed("70", "2030-06-01T00:00:00Z", '"95"')}
+    alone = vc.check_tier_inversion(_tree(tmp_path / "alone", files), at=_AT)
+    assert alone["status"] == vc.WARN and "at 2030-06-01T00:00:00Z passes" in alone["details"][0], alone
+    files["ty.yaml"] = "tenants:\n  ty:\n" + _boxed("70", "2030-03-01T00:00:00Z", '"75"')
+    both = vc.check_tier_inversion(_tree(tmp_path / "both", files), at=_AT)
+    assert both["status"] == vc.FAIL and "tenant 'ty'" in both["details"][0], both
+    assert any("at 2030-06-01T00:00:00Z passes" in d for d in both["details"][1:]), both
+
+
+def test_the_readings_are_bounded_and_say_what_is_left_out(tmp_path, monkeypatch):
+    import _lib_tenant_values as tv
+    monkeypatch.setattr(tv, "EXPIRY_READINGS", 2)
     files = {f"t{i}.yaml": f"tenants:\n  t{i}:\n"
-             + _boxed("70", f"2030-06-{i + 1:02d}T00:00:00Z", '"95"') for i in range(8)}
-    one = expiry_reads(load_served_schedules(_tree(tmp_path / "one", {**_ROOT, **files}),
-                                             at=_AT).tenants)
-    assert one.reads == ("2030-06-08T00:00:01Z",), one.reads
-    assert one.last_passed("t0", one.reads[0]) == "2030-06-01T00:00:00Z"
-    files["tx.yaml"] = ("tenants:\n  tx:\n" + _boxed("70", "2030-03-01T00:00:00Z", '"95"')
-                        + "    kafka_broker_count:\n      default: \"60\"\n      expires: \"2030-04-01T00:00:00Z\"\n")
-    two = expiry_reads(load_served_schedules(_tree(tmp_path / "two", {**_TWO_KEYS, **files}),
-                                             at=_AT).tenants)
-    assert two.reads == ("2030-03-01T00:00:01Z", "2030-06-08T00:00:01Z"), two.reads
-
-
-def test_no_time_box_means_no_second_reading(tmp_path):
-    from _lib_tenant_values import expiry_reads, load_served_schedules
-    d = _tree(tmp_path, {**_ROOT, "tx.yaml": "tenants:\n  tx:\n"
-                         + _boxed("70", "2030-06-01T00:00:00Z", '"95"')})
-    assert expiry_reads(load_served_schedules(d, at="2030-07-01T00:00:00Z").tenants).reads == ()
+             + _boxed("70", f"2030-06-{i + 1:02d}T00:00:00Z", '"95"') for i in range(4)}
+    d = _tree(tmp_path, {**_ROOT, **files})
+    r = vc.check_tier_inversion(d, at=_AT)
+    assert r["status"] == vc.PASS and "not judged from 2030-06-03T00:00:00Z on" in r["details"][-1], r
+    last = vc.check_tier_inversion(d, at="2030-06-02T00:00:00Z")
+    assert not any("not judged from" in x for x in last["details"]), last
 
 
 def test_policy_dsl_judges_after_the_time_box(tmp_path):
@@ -381,5 +411,5 @@ def test_policy_dsl_judges_after_the_time_box(tmp_path):
         "tx.yaml": "tenants:\n  tx:\n" + _boxed("70", "2099-06-01T00:00:00Z", '"95"')})
     r = vc.check_policy_dsl(d)
     assert r["status"] == vc.FAIL, r
-    assert "after `expires: 2099-06-01T00:00:00Z` passes" in r["details"][0], r
+    assert "at 2099-06-01T00:00:00Z passes" in r["details"][0], r
     assert "1 error(s)" in r["details"][1], r
