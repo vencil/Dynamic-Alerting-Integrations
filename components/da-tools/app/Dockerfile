@@ -1,4 +1,4 @@
-FROM python:3.14.11-alpine3.25 AS builder
+FROM python:3.15.3-alpine3.25 AS builder
 
 # ── Security: apk upgrade over the base (history: the python:3.13.15-alpine3.23 base shipped libcrypto3 3.5.8-r0
 # and libuuid 2.41.6-r1 — #1401 found 3.5.6 / 2.41-r9 on the alpine3.22 base).
@@ -34,7 +34,7 @@ RUN pip install --no-cache-dir --only-binary=rpds-py \
     python -m pip uninstall -y pip
 
 # ── Runtime Stage ──────────────────────────────────────────────────
-FROM python:3.14.11-alpine3.25
+FROM python:3.15.3-alpine3.25
 
 LABEL org.opencontainers.image.title="da-tools" \
       org.opencontainers.image.description="Dynamic Alerting CLI Toolkit — portable verification and migration tools" \
