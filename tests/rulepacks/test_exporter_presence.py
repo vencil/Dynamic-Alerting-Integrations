@@ -259,6 +259,20 @@ def test_presence_reads_every_table_metric_on_the_tenant_exporters_job():
                     presence.presence_over_time_expr()) == (kind in undeclared)
 
 
+def test_presence_rows_carry_exactly_the_labels_the_alerts_join_on():
+    """One presence row per (tenant, da_cluster) and kind. A label more is a
+    row per value of it (`instance`, a JVM's `area` / `id`), for every tenant,
+    in each of the copies of the table; a label fewer breaks a join."""
+    rules = [presence.absent_expr(), presence.mass_outage_expr()]
+    joined = {label for expr in rules for labels, _ in _presence_joins(expr) for label in labels}
+    assert joined - {presence.KIND_LABEL} == {"tenant", presence.CLUSTER_LABEL}
+    for expr in (presence.presence_expr(), presence.presence_expr(unlabelled=True),
+                 presence.presence_over_time_expr()):
+        terms = expr.split("\nor ")
+        assert terms and all(t.startswith("label_replace(group by(tenant, da_cluster) (")
+                             for t in terms), expr
+
+
 def test_no_rule_reads_a_record_another_rule_must_load_first():
     """#3771 review: the liveness alerts and MassExporterOutage read raw series
     only — no recording rule of their own, none of another pack."""
@@ -339,7 +353,7 @@ def test_unlabelled_presence_is_the_same_table_with_one_more_matcher():
     for a, b in zip(full, bare):
         assert b == a.replace('job="tenant-exporters"}', 'job="tenant-exporters", da_cluster=""}'), (a, b)
         assert b.count('da_cluster=""') == a.count('job="tenant-exporters"') >= 1
-    assert 'da_cluster' not in presence.presence_expr()
+    assert 'da_cluster=' not in presence.presence_expr()
     for metric in ("mysql_up", 'query_interval{query="oracle_liveness"}'):
         assert presence.selector(metric, unlabelled=True).endswith(', da_cluster=""}')
 
@@ -349,8 +363,8 @@ def test_per_cluster_rows_are_reduced_before_the_cluster_is_copied():
     `da_cluster` an edge stamped must not both reach label_replace — the
     alert reduces `by (tenant, pack, expected_cluster)` and drops
     `expected_cluster`; MassExporterOutage reduces `without (…, da_cluster)`
-    and keeps no `tenant`, which the platform-alert guard would otherwise
-    also probe as a tenant label on a platform alert."""
+    and its result keeps no `tenant`, which the platform-alert guard would
+    otherwise probe as a tenant label on a platform alert."""
     absent = presence.absent_expr()
     assert ('max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!=""}),\n'
             '      "da_cluster", "$1", "expected_cluster", "(.+)"),\n'
@@ -359,8 +373,8 @@ def test_per_cluster_rows_are_reduced_before_the_cluster_is_copied():
     mass = presence.mass_outage_expr()
     assert ('max without(instance, pod, da_cluster) (tenant_expected_exporter{expected_cluster!=""}),'
             in mass)
-    assert not re.search(r"\bby\s*\(", mass), "a `by (...)` in the platform alert's expr"
-    # #4264: what the platform-alert guard reads is the parse tree's label flow.
+    # What the platform-alert guard reads is the parse tree's label flow
+    # (#4264): the `by (tenant, …)` inside the anti-joins does not reach the result.
     assert [f["result"] for f in ms.label_flow("tenant", [mass, absent])] == ["dropped", "kept"]
 
 
