@@ -4,8 +4,8 @@
 所以每一頁教一個工作，就要教「抓不到」的告警（`up{job=…} == 0`），或點名已經出貨、
 會響的那條（`_COVERED_BY_SHIPPED`）。
 
-`track_timestamps_staleness: true` 會讓一次抓取失敗就解除那個來源正在響的告警，
-且低於 2.48 的 Prometheus 拒絕整份設定；本專案的最低版本見
+`track_timestamps_staleness: true` 會讓一次抓取失敗就解除那個來源正在響的告警
+（設了 `keep_firing_for` 的除外），且低於 2.48 的 Prometheus 拒絕整份設定；本專案的最低版本見
 `toolchain/prometheus-floor.env`。
 
 掃的是 docs/ 全部頁面的 YAML 區塊，不是點名的幾頁：新的一頁教 `/federate` 就在範圍內。
@@ -20,8 +20,11 @@ from pathlib import Path
 import pytest
 import yaml
 
+from _tree import repo_files
+
 _REPO = Path(__file__).resolve().parents[2]
-_FENCE = re.compile(r"^([ \t]*)```yaml[^\n]*\n(.*?)^\1```", re.M | re.S)
+_FENCE = re.compile(
+    r"^[ \t]*(`{3,}|~{3,})[ \t]*ya?ml\b[^\n]*\n(.*?)^[ \t]*\1[`~]*[ \t]*$", re.M | re.S | re.I)
 _UP_ALERT = re.compile(r'up\{job(=~?)"([^"]+)"\}\s*==\s*0')
 
 #: 工作 -> 已出貨、會為它響的告警；那一頁要點名它。
@@ -29,8 +32,12 @@ _COVERED_BY_SHIPPED = {"federation-central-inputs": "KubernetesTenantScopeMissin
 
 
 def _blocks(page: Path) -> "list[object]":
+    return _yaml_blocks(page.read_text(encoding="utf-8"), page)
+
+
+def _yaml_blocks(text: str, page: object = "text") -> "list[object]":
     out = []
-    for m in _FENCE.finditer(page.read_text(encoding="utf-8")):
+    for m in _FENCE.finditer(text):
         try:
             out.append(yaml.safe_load(m.group(2)))
         except yaml.YAMLError:
@@ -40,13 +47,22 @@ def _blocks(page: Path) -> "list[object]":
 
 def _federate_jobs() -> "list[tuple[Path, dict]]":
     found = []
-    for page in sorted((_REPO / "docs").rglob("*.md")):
+    for page in sorted(p for p in repo_files(".md") if (_REPO / "docs") in p.parents):
         for doc in _blocks(page):
             jobs = doc.get("scrape_configs") if isinstance(doc, dict) else doc
             for job in jobs if isinstance(jobs, list) else []:
                 if isinstance(job, dict) and job.get("metrics_path") == "/federate":
                     found.append((page, job))
     return found
+
+
+@pytest.mark.parametrize("opening,closing", [
+    ("```yaml", "```"), ("```yml", "```"), ("``` yaml title=\"x\"", "```"),
+    ("````yaml", "````"), ("~~~yaml", "~~~")])
+def test_every_way_to_fence_yaml_is_read(opening, closing):
+    body = "- job_name: x\n  metrics_path: /federate\n  track_timestamps_staleness: true\n"
+    assert _yaml_blocks(f"a\n\n{opening}\n{body}{closing}\n\nb\n") == [
+        [{"job_name": "x", "metrics_path": "/federate", "track_timestamps_staleness": True}]]
 
 
 _JOBS = _federate_jobs()
@@ -82,7 +98,7 @@ def test_a_failed_scrape_of_the_job_is_alerted_on(page, job):
 @pytest.mark.parametrize("page,job", _JOBS, ids=_IDS)
 def test_the_job_does_not_track_timestamp_staleness(page, job):
     assert "track_timestamps_staleness" not in job, (
-        f"{page}: one failed scrape would resolve every firing alert of that source")
+        f"{page}: one failed scrape would resolve that source's firing alerts")
 
 
 @pytest.mark.parametrize("lang", ["md", "en.md"])

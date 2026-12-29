@@ -93,7 +93,7 @@ With kube-prometheus-stack, put this job in `prometheus.prometheusSpec.additiona
 
 **Data arrives late.** A new value is up to one `scrape_interval` late. A series that **disappears** at the edge takes longer: central still sees it for up to about 5 more minutes, so an alert that resolves when it goes away resolves about 5 minutes late, and a "no data" alert fires that much later. Use remote write if you need either sooner.
 
-⛔ Do not turn on `track_timestamps_staleness` to shorten those 5 minutes. With it on, a single failed scrape resolves every firing alert of that edge, and they start counting again once it recovers. Prometheus before 2.48 does not know the setting either, and refuses to load the whole configuration file.
+⛔ Do not turn on `track_timestamps_staleness` to shorten those 5 minutes. With it on, a single failed scrape resolves that edge's firing alerts (except those with `keep_firing_for`), and they start counting again once it recovers. Prometheus before 2.48 does not know the setting either, and refuses to load the whole configuration file.
 
 **Set an alert for failed scrapes.** When central cannot reach an edge, that cluster's data is gone after about 5 minutes. Load this rule in central:
 
