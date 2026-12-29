@@ -136,6 +136,7 @@ DEFERRED_CARRIERS = {
     "_custom_alerts": "no reader: the exporter does not serve a platform recipe, so the compiler does not compile it",
     "max_metrics_per_tenant": "served-values does not serve the cap itself",
     "namespace_tenants": "served-values does not show the namespaces; /metrics does, as da_tenant_namespace",
+    "clusters": "served-values does not show the list; /metrics does, as da_expected_cluster",
 }
 
 

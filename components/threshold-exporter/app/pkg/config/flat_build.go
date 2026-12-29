@@ -661,7 +661,7 @@ func judgedPartial(decode func([]byte) (ThresholdConfig, error), name, path stri
 }
 
 // applyBoundaryRules enforces the boundary convention: state_filters,
-// optional_overrides, dimensions, namespace_tenants and defaults only in a defaults CARRIER, profiles only
+// optional_overrides, dimensions, namespace_tenants, clusters and defaults only in a defaults CARRIER, profiles only
 // in a platform (`_`-prefixed) file. logger may be nil → falls back to
 // log.Default() (production safety).
 //
@@ -716,6 +716,10 @@ func applyBoundaryRules(name string, partial *ThresholdConfig, logger *log.Logge
 			logger.Printf("WARN: namespace_tenants found in %s — platform-scoped, not a defaults carrier (only _defaults.yaml / _defaults.yml is), ignoring", name)
 			partial.NamespaceTenants = nil
 		}
+		if len(partial.Clusters) > 0 {
+			logger.Printf("WARN: clusters found in %s — platform-scoped, not a defaults carrier (only _defaults.yaml / _defaults.yml is), ignoring", name)
+			partial.Clusters = nil
+		}
 		if partial.MaxMetricsPerTenant != 0 {
 			logger.Printf("WARN: max_metrics_per_tenant found in %s — not a defaults carrier (only the ROOT _defaults.yaml / _defaults.yml is), ignoring", name)
 			partial.MaxMetricsPerTenant = 0
@@ -748,6 +752,10 @@ func applyBoundaryRules(name string, partial *ThresholdConfig, logger *log.Logge
 		if len(partial.NamespaceTenants) > 0 {
 			logger.Printf("WARN: namespace_tenants found in %s — platform-scoped, should only be in _defaults.yaml, ignoring", name)
 			partial.NamespaceTenants = nil
+		}
+		if len(partial.Clusters) > 0 {
+			logger.Printf("WARN: clusters found in %s — platform-scoped, should only be in _defaults.yaml, ignoring", name)
+			partial.Clusters = nil
 		}
 		if len(partial.Defaults) > 0 {
 			logger.Printf("WARN: defaults found in %s — should only be in _defaults.yaml, ignoring", name)
@@ -1080,6 +1088,7 @@ func mergePartialInto(merged *ThresholdConfig, partial ThresholdConfig) {
 		}
 		merged.NamespaceTenants[ns] = tenant
 	}
+	merged.Clusters = append(merged.Clusters, partial.Clusters...)
 	// This field was never copied, so in directory mode (the mode the
 	// Helm chart runs) the cap was always the built-in DefaultMaxMetricsPerTenant
 	// whatever `_defaults.yaml` said. Order-independent by construction:

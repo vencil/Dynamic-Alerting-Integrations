@@ -545,6 +545,7 @@ func init() {
 			logConfigStats(m.getLogger(), c.config, c.logHeader)
 			warnInvalidTenantIDs(m.getLogger(), c.config)
 			config.WarnNamespaceTenants(c.config, m.getLogger())
+			config.WarnClusters(c.config, m.getLogger())
 		},
 		// The entries that still write `_metadata` as a string.
 		func(m *ConfigManager, c *commit) {

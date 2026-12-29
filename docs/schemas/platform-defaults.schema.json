@@ -36,6 +36,13 @@
       "propertyNames": {"pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"},
       "additionalProperties": {"type": "string", "minLength": 1}
     },
+    "clusters": {
+      "type": ["array", "null"],
+      "title": "The clusters whose tenant exporters must reach the central Prometheus",
+      "description": "Cluster ids (ADR-401), each the `da_cluster` external label of that cluster's Prometheus: `[edge-asia-1, edge-europe-1]`. threshold-exporter serves each as da_expected_cluster{expected_cluster}. When the list declares any, a tenant's `_expected_exporters` entry `kind@cluster` may only name a listed cluster (da-guard: expected_exporter_cluster_undeclared, error). An entry that is no cluster id is left out alone (da-guard: clusters_unread, error). Absent, null or empty declares nothing. Platform-scoped: only the root `_defaults.yaml` may set it.",
+      "items": {"type": "string", "pattern": "^[A-Za-z0-9]([A-Za-z0-9._-]{0,61}[A-Za-z0-9])?$"},
+      "uniqueItems": true
+    },
     "state_filters": {
       "type": ["object", "null"],
       "title": "Platform default state filters",

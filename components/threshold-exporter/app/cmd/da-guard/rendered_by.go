@@ -15,7 +15,7 @@ import (
 // answered here", never "nothing reads it". max_metrics_per_tenant is not
 // in it: no render shows the cap itself.
 var renderedByKeys = []string{
-	"defaults", "state_filters", "optional_overrides", "dimensions", "namespace_tenants", "profiles", "tenants",
+	"defaults", "state_filters", "optional_overrides", "dimensions", "namespace_tenants", "clusters", "profiles", "tenants",
 	"_routing_defaults", "_routing_enforced", "routing_profiles",
 }
 
@@ -86,7 +86,7 @@ func reservedReaders(key, base string, root, carrier bool) []string {
 		if carrier {
 			return []string{readerExporter}
 		}
-	case "state_filters", "optional_overrides", "dimensions", "namespace_tenants":
+	case "state_filters", "optional_overrides", "dimensions", "namespace_tenants", "clusters":
 		if carrier && root {
 			return []string{readerExporter}
 		}

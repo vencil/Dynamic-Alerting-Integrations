@@ -184,7 +184,7 @@ RETIRED_MARKER_RE = re.compile(r"<!--\s*md-yaml-drift\s*:")
 #: permits `tenants:`, so a doc that stacks L0 + a tenant block in one file
 #: still routes correctly.
 PLATFORM_KEYS = frozenset({
-    "defaults", "state_filters", "optional_overrides", "dimensions", "namespace_tenants", "profiles",
+    "defaults", "state_filters", "optional_overrides", "dimensions", "namespace_tenants", "clusters", "profiles",
     "max_metrics_per_tenant", "_routing_defaults", "_routing_enforced",
 })
 
