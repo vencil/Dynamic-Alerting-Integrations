@@ -86,10 +86,10 @@ The counts are computed from the source rule files. Alerts that tenants define t
 | Rule Pack | ConfigMap Name | Recording Rules | Alert Rules |
 |-----------|----------------|-----------------|-------------|
 | MariaDB / MySQL | `prometheus-rules-mariadb` | 19 | 24 |
-| PostgreSQL | `prometheus-rules-postgresql` | 15 | 18 |
+| PostgreSQL | `prometheus-rules-postgresql` | 16 | 18 |
 | Redis | `prometheus-rules-redis` | 17 | 20 |
 | MongoDB | `prometheus-rules-mongodb` | 11 | 13 |
-| Elasticsearch | `prometheus-rules-elasticsearch` | 16 | 17 |
+| Elasticsearch | `prometheus-rules-elasticsearch` | 18 | 17 |
 | Oracle Database | `prometheus-rules-oracle` | 15 | 13 |
 | IBM DB2 | `prometheus-rules-db2` | 18 | 13 |
 | ClickHouse | `prometheus-rules-clickhouse` | 20 | 15 |
@@ -102,7 +102,7 @@ The counts are computed from the source rule files. Alerts that tenants define t
 | Exporter Liveness | `prometheus-rules-liveness` | 1 | 7 |
 | Operational | `prometheus-rules-operational` | 0 | 3 |
 | Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 70 |
-| **Total** | | **248** | **290** (= **538** rules) |
+| **Total** | | **251** | **290** (= **541** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 ## Notifications in Chinese and English

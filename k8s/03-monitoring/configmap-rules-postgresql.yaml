@@ -48,8 +48,10 @@ data:
     \    expr: max by(tenant) (user_threshold{component=\"pg\", metric=\"replication_lag\"\
     , severity=\"warning\"})\n  - record: tenant:alert_threshold:pg_replication_lag_critical\n\
     \    expr: max by(tenant) (user_threshold{component=\"pg\", metric=\"replication_lag\"\
-    , severity=\"critical\"})\n  - record: tenant:alert_threshold:pg_deadlocks\n \
-    \   expr: max by(tenant) (user_threshold{component=\"pg\", metric=\"deadlocks\"\
+    , severity=\"critical\"})\n  - record: tenant:alert_threshold:pg_connected_standbys\n\
+    \    expr: max by(tenant) (user_threshold{component=\"pg\", metric=\"connected_standbys\"\
+    , severity=\"warning\"})\n  - record: tenant:alert_threshold:pg_deadlocks\n  \
+    \  expr: max by(tenant) (user_threshold{component=\"pg\", metric=\"deadlocks\"\
     , severity=\"warning\"})\n  - record: tenant:alert_threshold:pg_rollback_ratio\n\
     \    expr: max by(tenant) (user_threshold{component=\"pg\", metric=\"rollback_ratio\"\
     , severity=\"warning\"})\n  - record: tenant:alert_threshold:pg_long_transaction_seconds\n\
@@ -271,61 +273,59 @@ data:
     \ }} 主從角色改變'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: PostgreSQLStandbyDisconnected\n    expr: \"(\\n  tenant:pg_connected_standbys:count\\\
-    n  < on(tenant, da_cluster)\\n  count by(tenant, da_cluster) (pg_replication_is_replica\
-    \ == 1)\\n)\\nand\\n(\\n  tenant:pg_connected_standbys:count + 0.5\\n  < avg_over_time(tenant:pg_connected_standbys:count[1h]\
-    \ offset 1h)\\n  or\\n  tenant:pg_connected_standbys:count + 0.5\\n  < avg_over_time(tenant:pg_connected_standbys:count[1h]\
-    \ offset 1d)\\n)\\nand on(tenant, da_cluster)\\npg_replication_is_replica == 0\\\
-    nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\
-    \n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
-    \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: Only {{ $value }} standbys are connected, fewer than are running.\
-    \ A disconnected standby reports a replication lag of 0 once it has replayed what\
-    \ it received, so PostgreSQLHighReplicationLag does not see it. This alert ends\
-    \ after a day even if the standby is still disconnected.\n      description_zh:\
-    \ 只有 {{ $value }} 個 standby 連著，少於正在執行的數量。斷線的 standby 重播完收到的資料後，複寫延遲會回報 0，所以 PostgreSQLHighReplicationLag\
-    \ 看不到。就算 standby 還沒接回來，這則告警大約一天後也會結束。\n      owner: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
-    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
-    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: a standby lost its primary — its\
-    \ copy is going stale and cannot take over'\n      platform_summary_zh: '[{{ with\
-    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：standby\
-    \ 與 primary 斷線 — 它的資料正在過期，不能接手'\n      runbook_url: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
-    \ }}{{ end }}{{ end }}'\n      summary: A PostgreSQL standby is disconnected on\
-    \ {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 有 PostgreSQL standby\
-    \ 與 primary 斷線'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: PostgreSQLUnusedReplicationSlot\n    expr: \"max without(alertname,\
-    \ alert_source, maintenance, metric_group, severity) (\\n  pg_replication_slots_active\
-    \ == 0\\n  and\\n  pg_replication_slots_pg_wal_lsn_diff > 0\\n  and on(tenant,\
-    \ da_cluster, instance)\\n  pg_replication_is_replica == 0\\n)\\nunless on(tenant)\\\
-    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 1h\n    labels:\n\
-    \      alert_source: tenant\n      maintenance: mute\n      severity: warning\n\
-    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: No\
-    \ consumer has been connected to slot {{ $labels.slot_name }} on {{ $labels.instance\
-    \ }} for an hour; PostgreSQL keeps every WAL segment the slot still needs\n  \
-    \    description_zh: 已經一小時沒有消費端連著 {{ $labels.instance }} 上的 slot {{ $labels.slot_name\
-    \ }}；PostgreSQL 會保留這個 slot 還需要的所有 WAL\n      owner: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
-    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
-    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: an unused replication slot keeps\
-    \ WAL until the disk is full — reconnect its consumer, or drop the slot if the\
-    \ consumer is gone for good'\n      platform_summary_zh: '[{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：沒人用的 replication\
-    \ slot 會讓 WAL 一直保留到磁碟滿 — 請讓消費端接回來；消費端確定不再使用時才刪掉 slot'\n      runbook_url: '{{\
-    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    n  < on(tenant) group_left\\n  tenant:alert_threshold:pg_connected_standbys\\\
+    n)\\nand on(tenant, da_cluster)\\npg_replication_is_replica == 0\\nunless on(tenant)\\\
+    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n\
+    \      alert_source: tenant\n      maintenance: mute\n      severity: critical\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: Only\
+    \ {{ $value }} standbys are connected, fewer than pg_connected_standbys. A disconnected\
+    \ standby reports a replication lag of 0 once it has replayed what it received,\
+    \ so PostgreSQLHighReplicationLag does not see it. If a standby was removed on\
+    \ purpose, lower pg_connected_standbys.\n      description_zh: 只有 {{ $value }}\
+    \ 個 standby 連著，少於 pg_connected_standbys。斷線的 standby 重播完收到的資料後，複寫延遲會回報 0，所以 PostgreSQLHighReplicationLag\
+    \ 看不到。如果是刻意移除 standby，請調低 pg_connected_standbys。\n      owner: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: a standby lost its primary — its copy is going stale and cannot take over'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：standby 與 primary 斷線 — 它的資料正在過期，不能接手'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
-    \ Replication slot {{ $labels.slot_name }} is unused on {{ $labels.tenant }}\n\
-    \      summary_zh: '{{ $labels.tenant }} 的 replication slot {{ $labels.slot_name\
-    \ }} 沒有人使用'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: PostgreSQLHighLockUsage\n    expr: 'tenant:pg_lock_usage:ratio > 0.2\n\
-    \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
-    \ == 1)\n\n      '\n    for: 5m\n    labels:\n      alert_source: tenant\n   \
+    \ A PostgreSQL standby is disconnected on {{ $labels.tenant }}\n      summary_zh:\
+    \ '{{ $labels.tenant }} 有 PostgreSQL standby 與 primary 斷線'\n      tier: '{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: PostgreSQLUnusedReplicationSlot\n\
+    \    expr: \"max without(alertname, alert_source, maintenance, metric_group, severity)\
+    \ (\\n  pg_replication_slots_active == 0\\n  and\\n  pg_replication_slots_pg_wal_lsn_diff\
+    \ > 0\\n  and on(tenant, da_cluster, instance)\\n  pg_replication_is_replica ==\
+    \ 0\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} ==\
+    \ 1)\\n\"\n    for: 1h\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: No consumer has been connected to slot {{ $labels.slot_name\
+    \ }} on {{ $labels.instance }} for an hour; PostgreSQL keeps every WAL segment\
+    \ the slot still needs\n      description_zh: 已經一小時沒有消費端連著 {{ $labels.instance\
+    \ }} 上的 slot {{ $labels.slot_name }}；PostgreSQL 會保留這個 slot 還需要的所有 WAL\n      owner:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: an unused replication slot keeps WAL until the disk is full — reconnect\
+    \ its consumer, or drop the slot if the consumer is gone for good'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：沒人用的 replication slot 會讓 WAL 一直保留到磁碟滿 — 請讓消費端接回來；消費端確定不再使用時才刪掉 slot'\n  \
+    \    runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: Replication slot {{ $labels.slot_name }} is unused on {{\
+    \ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 的 replication slot\
+    \ {{ $labels.slot_name }} 沒有人使用'\n      tier: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}'\n  - alert: PostgreSQLHighLockUsage\n    expr: 'tenant:pg_lock_usage:ratio\
+    \ > 0.2\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
+    } == 1)\n\n      '\n    for: 5m\n    labels:\n      alert_source: tenant\n   \
     \   maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
     \ }}'\n    annotations:\n      description: Locks held equal {{ $value | humanizePercentage\
     \ }} of the shared lock table on the fullest server\n      description_zh: 最滿的伺服器持有的鎖達共用鎖表的\

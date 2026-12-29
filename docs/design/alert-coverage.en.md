@@ -108,7 +108,7 @@ Also shipped, not counted: `MariaDBSemiSyncDegraded`, `MariaDBSemiSyncReplicasGo
 | Capacity exhaustion | An unused replication slot keeps WAL piling up | `PostgreSQLUnusedReplicationSlot` |
 | Capacity exhaustion | Locks near the limit | `PostgreSQLHighLockUsage` |
 | Data safety | Replication lag | `PostgreSQLHighReplicationLag` |
-| Data safety | Standby lost its primary in the same cluster (its lag then reads 0) | `PostgreSQLStandbyDisconnected` |
+| Data safety | Fewer connected standbys than declared (needs `pg_connected_standbys`; a disconnected standby's lag reads 0) | `PostgreSQLStandbyDisconnected` |
 | Performance | Long-running transaction | `PostgreSQLLongRunningTransaction` |
 | Performance | Slow queries | **Deferred**: needs pg_stat_statements and a custom query |
 | Performance | Low cache hit ratio | **Deferred**: the normal value depends on the workload; no portable threshold |
@@ -163,7 +163,7 @@ Also shipped, not counted: `MongoDBHighOperations`
 |---|---|---|
 | Availability | Cluster unreachable | `ElasticsearchDown`, `ElasticsearchAllDown` |
 | Availability | Cluster status red | `ElasticsearchClusterRed` |
-| Availability | Fewer data nodes than on average one to two hours ago (ends about two hours into a lasting loss; a node missing since before monitoring began is not seen) | `ElasticsearchDataNodeLost` |
+| Availability | Fewer data nodes than declared (needs `es_data_nodes`) | `ElasticsearchDataNodeLost` |
 | Capacity exhaustion | High heap usage | `ElasticsearchHighHeapUsage` |
 | Capacity exhaustion | Low disk space | `ElasticsearchHighDiskUsage` |
 | Data safety | Replica shards unassigned (cluster status yellow) | `ElasticsearchClusterYellow`, `ElasticsearchUnassignedShards` |

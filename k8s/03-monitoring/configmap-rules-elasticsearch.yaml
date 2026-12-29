@@ -28,8 +28,10 @@ data:
     \n      * 1000\n\n      '\n  - record: tenant:es_pending_tasks:max\n    expr:\
     \ max by(tenant, da_cluster) (elasticsearch_cluster_health_number_of_pending_tasks)\n\
     \  - record: tenant:es_unassigned_shards:count\n    expr: max by(tenant, da_cluster)\
-    \ (elasticsearch_cluster_health_unassigned_shards)\n  - record: tenant:es_thread_pool_rejections:increase5m\n\
-    \    expr: \"max by(tenant, da_cluster) (\\n  increase(elasticsearch_thread_pool_rejected_count{type=~\\\
+    \ (elasticsearch_cluster_health_unassigned_shards)\n  - record: tenant:es_data_nodes:min\n\
+    \    expr: min by(tenant, da_cluster) (elasticsearch_cluster_health_number_of_data_nodes)\n\
+    \  - record: tenant:es_thread_pool_rejections:increase5m\n    expr: \"max by(tenant,\
+    \ da_cluster) (\\n  increase(elasticsearch_thread_pool_rejected_count{type=~\\\
     \"write|bulk|index|search|get\\\"}[5m])\\n  and elasticsearch_thread_pool_rejected_count{type=~\\\
     \"write|bulk|index|search|get\\\"} offset 5m\\n)\\n\"\n  - record: tenant:es_breakers_tripped:increase5m\n\
     \    expr: \"max by(tenant, da_cluster) (\\n  increase(elasticsearch_breakers_tripped[5m])\\\
@@ -46,7 +48,9 @@ data:
     \    expr: max by(tenant) (user_threshold{component=\"es\", metric=\"search_latency_ms\"\
     , severity=\"warning\"})\n  - record: tenant:alert_threshold:es_search_latency_ms_critical\n\
     \    expr: max by(tenant) (user_threshold{component=\"es\", metric=\"search_latency_ms\"\
-    , severity=\"critical\"})\n  - record: tenant:alert_threshold:es_pending_tasks\n\
+    , severity=\"critical\"})\n  - record: tenant:alert_threshold:es_data_nodes\n\
+    \    expr: max by(tenant) (user_threshold{component=\"es\", metric=\"data_nodes\"\
+    , severity=\"warning\"})\n  - record: tenant:alert_threshold:es_pending_tasks\n\
     \    expr: max by(tenant) (user_threshold{component=\"es\", metric=\"pending_tasks\"\
     , severity=\"warning\"})\n  - record: tenant:alert_threshold:es_pending_tasks_critical\n\
     \    expr: max by(tenant) (user_threshold{component=\"es\", metric=\"pending_tasks\"\
@@ -320,27 +324,25 @@ data:
     \ is unavailable on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
     \ }} 的 Elasticsearch 無法使用'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: ElasticsearchDataNodeLost\n    expr: \"max by(tenant, da_cluster)\
-    \ (\\n  max by(tenant, da_cluster, cluster) (avg_over_time(elasticsearch_cluster_health_number_of_data_nodes[1h]\
-    \ offset 1h))\\n  - on(tenant, da_cluster, cluster)\\n  max by(tenant, da_cluster,\
-    \ cluster) (elasticsearch_cluster_health_number_of_data_nodes)\\n) > 0.5\\nunless\
+    \  - alert: ElasticsearchDataNodeLost\n    expr: \"(\\n  tenant:es_data_nodes:min\\\
+    n  < on(tenant) group_left\\n  tenant:alert_threshold:es_data_nodes\\n)\\nunless\
     \ on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n   \
     \ for: 5m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
     \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: Fewer data nodes than on average one to two hours ago. This\
-    \ alert ends within two hours even if the node is still gone.\n      description_zh:\
-    \ data node 比一到兩小時前的平均少。就算節點還沒回來，這則告警兩小時內也會結束。\n      owner: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
-    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
-    \ fewer Elasticsearch data nodes than before — check the missing node before a\
-    \ second one takes shards with it'\n      platform_summary_zh: '[{{ with query\
-    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
-    \ index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：Elasticsearch\
-    \ data node 變少了 — 請在第二個節點也離開、帶走 shard 之前檢查少掉的節點'\n      runbook_url: '{{ with\
-    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \      description: The smallest cluster has {{ $value }} data nodes, fewer than\
+    \ es_data_nodes. If a node was removed on purpose, lower es_data_nodes.\n    \
+    \  description_zh: 最小的叢集只有 {{ $value }} 個 data node，少於 es_data_nodes。如果是刻意移除節點，請調低\
+    \ es_data_nodes。\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: fewer Elasticsearch data nodes than declared — check the\
+    \ missing node before a second one takes shards with it'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：Elasticsearch data node 少於宣告的數量 — 請在第二個節點也離開、帶走 shard 之前檢查少掉的節點'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
     \ An Elasticsearch data node left the cluster on {{ $labels.tenant }}\n      summary_zh:\
     \ '{{ $labels.tenant }} 有 Elasticsearch data node 離開叢集'\n      tier: '{{ with\
     \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\

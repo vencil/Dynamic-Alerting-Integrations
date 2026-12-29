@@ -84,7 +84,7 @@
       "category": "database",
       "exporter": "postgres_exporter",
       "configMap": "prometheus-rules-postgresql",
-      "recordingRules": 15,
+      "recordingRules": 16,
       "alertRules": 18,
       "required": false,
       "defaultOn": false,
@@ -93,7 +93,8 @@
         "pg_replication_lag",
         "pg_deadlocks",
         "pg_rollback_ratio",
-        "pg_long_transaction_seconds"
+        "pg_long_transaction_seconds",
+        "pg_connected_standbys"
       ],
       "display": "PostgreSQL (postgres_exporter)",
       "exporterFull": "prometheus-community/postgres_exporter",
@@ -188,7 +189,7 @@
       "category": "database",
       "exporter": "elasticsearch_exporter",
       "configMap": "prometheus-rules-elasticsearch",
-      "recordingRules": 16,
+      "recordingRules": 18,
       "alertRules": 17,
       "required": false,
       "defaultOn": false,
@@ -196,7 +197,8 @@
         "es_heap_usage_percent",
         "es_disk_usage_percent",
         "es_pending_tasks",
-        "es_search_latency_ms"
+        "es_search_latency_ms",
+        "es_data_nodes"
       ],
       "display": "Elasticsearch (elasticsearch_exporter)",
       "exporterFull": "prometheus-community/elasticsearch_exporter",
@@ -639,6 +641,13 @@
         "unit": "seconds",
         "desc": "Age of the oldest open client transaction (autovacuum and walsenders left out)",
         "metricClass": "latency"
+      },
+      {
+        "key": "pg_connected_standbys",
+        "value": 1,
+        "unit": "count",
+        "desc": "Minimum connected standbys, per da_cluster that has a primary (fires below it); count every standby that connects to a server of the cluster, cascading ones included, not Aurora readers or standbys fed from a WAL archive",
+        "metricClass": "replication"
       }
     ],
     "redis": [
@@ -708,6 +717,13 @@
         "unit": "ms",
         "desc": "Avg search latency warning (rate(query_time)/rate(query_total), per-query mean); 1000 = Awesome Prometheus Alerts ElasticsearchHighQueryLatency anchor (same formula, 1s/5m warning) — the only community rule semantically identical to ours; full derivation + calibration caveat in the pack header",
         "metricClass": "latency"
+      },
+      {
+        "key": "es_data_nodes",
+        "value": 3,
+        "unit": "count",
+        "desc": "Minimum data node count (fires below it), compared with the smallest cluster of the tenant",
+        "metricClass": "state"
       }
     ],
     "oracle": [
@@ -1194,10 +1210,10 @@
   },
   "totals": {
     "packs": 17,
-    "recordingRules": 248,
+    "recordingRules": 251,
     "alertRules": 290,
     "tenantAlertRules": 220,
-    "total": 538
+    "total": 541
   },
   "tenant_groups": {},
   "tenant_metadata": {

@@ -69,10 +69,11 @@ tests:
               tier: ""
   # Standbys (one sample a minute; what is lost is lost at 150m). t-lost loses one
   # of two, t-only its only one, t-barman its only one while barman keeps
-  # receiving WAL. t-aurora has two readers that never connect. t-cdc is Aurora
-  # with a logical consumer that stops: its slot belongs to a database; the slots
+  # receiving WAL. t-aurora has two readers that never connect and declares
+  # nothing. t-cdc is Aurora with a logical consumer that stops: its slot belongs to a database; the slots
   # collector misses one scrape before. t-back's standby stays in catchup after a
-  # reconnect. t-gone's standby stops together with its exporter. t-casc is a
+  # reconnect. t-gone's standby stops together with its exporter. t-lower removes its
+  # only standby and lowers the number to 0 at 200m. t-casc is a
   # cascade (p to r1 to r2) whose primary's exporter stops.
   - interval: 1m
     input_series:
@@ -107,6 +108,15 @@ tests:
       - {series: 'pg_replication_is_replica{tenant="t-casc", instance="r2"}', values: '1x1700'}
       - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-casc", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name=""}', values: '0x150 stale'}
       - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-casc", instance="r1", pid="2", state="streaming", application_name="walreceiver", slot_name=""}', values: '0x1700'}
+      - {series: 'user_threshold{tenant="t-lost", component="pg", metric="connected_standbys", severity="warning"}', values: '2x1700'}
+      - {series: 'user_threshold{tenant="t-only", component="pg", metric="connected_standbys", severity="warning"}', values: '1x1700'}
+      - {series: 'user_threshold{tenant="t-barman", component="pg", metric="connected_standbys", severity="warning"}', values: '1x1700'}
+      - {series: 'user_threshold{tenant="t-back", component="pg", metric="connected_standbys", severity="warning"}', values: '1x1700'}
+      - {series: 'user_threshold{tenant="t-gone", component="pg", metric="connected_standbys", severity="warning"}', values: '1x1700'}
+      - {series: 'user_threshold{tenant="t-casc", component="pg", metric="connected_standbys", severity="warning"}', values: '2x1700'}
+      - {series: 'user_threshold{tenant="t-lower", component="pg", metric="connected_standbys", severity="warning"}', values: '1x199 0x1500'}
+      - {series: 'pg_replication_is_replica{tenant="t-lower", instance="p"}', values: '0x1700'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-lower", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name=""}', values: '0x150 stale'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLStandbyDisconnected"})'
         eval_time: 149m
@@ -115,22 +125,26 @@ tests:
         eval_time: 165m
         exp_samples:
           - {labels: '{tenant="t-barman"}', value: 1}
+          - {labels: '{tenant="t-gone"}', value: 1}
           - {labels: '{tenant="t-lost"}', value: 1}
+          - {labels: '{tenant="t-lower"}', value: 1}
           - {labels: '{tenant="t-only"}', value: 1}
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLStandbyDisconnected"})'
         eval_time: 270m
-        exp_samples: []
-      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLStandbyDisconnected"})'
-        eval_time: 26h
         exp_samples:
           - {labels: '{tenant="t-barman"}', value: 1}
+          - {labels: '{tenant="t-gone"}', value: 1}
           - {labels: '{tenant="t-lost"}', value: 1}
           - {labels: '{tenant="t-only"}', value: 1}
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLStandbyDisconnected"})'
         eval_time: 28h
-        exp_samples: []
+        exp_samples:
+          - {labels: '{tenant="t-barman"}', value: 1}
+          - {labels: '{tenant="t-gone"}', value: 1}
+          - {labels: '{tenant="t-lost"}', value: 1}
+          - {labels: '{tenant="t-only"}', value: 1}
     alert_rule_test:
-      - eval_time: 165m
+      - eval_time: 28h
         alertname: PostgreSQLStandbyDisconnected
         exp_alerts:
           - exp_labels:
@@ -139,8 +153,8 @@ tests:
               severity: "critical"
               tenant: "t-barman"
             exp_annotations:
-              description: "Only 0 standbys are connected, fewer than are running. A disconnected standby reports a replication lag of 0 once it has replayed what it received, so PostgreSQLHighReplicationLag does not see it. This alert ends after a day even if the standby is still disconnected."
-              description_zh: "只有 0 個 standby 連著，少於正在執行的數量。斷線的 standby 重播完收到的資料後，複寫延遲會回報 0，所以 PostgreSQLHighReplicationLag 看不到。就算 standby 還沒接回來，這則告警大約一天後也會結束。"
+              description: "Only 0 standbys are connected, fewer than pg_connected_standbys. A disconnected standby reports a replication lag of 0 once it has replayed what it received, so PostgreSQLHighReplicationLag does not see it. If a standby was removed on purpose, lower pg_connected_standbys."
+              description_zh: "只有 0 個 standby 連著，少於 pg_connected_standbys。斷線的 standby 重播完收到的資料後，複寫延遲會回報 0，所以 PostgreSQLHighReplicationLag 看不到。如果是刻意移除 standby，請調低 pg_connected_standbys。"
               owner: ""
               platform_summary: "[] t-barman: a standby lost its primary — its copy is going stale and cannot take over"
               platform_summary_zh: "[] t-barman：standby 與 primary 斷線 — 它的資料正在過期，不能接手"
@@ -152,10 +166,25 @@ tests:
               alert_source: "tenant"
               maintenance: "mute"
               severity: "critical"
+              tenant: "t-gone"
+            exp_annotations:
+              description: "Only 0 standbys are connected, fewer than pg_connected_standbys. A disconnected standby reports a replication lag of 0 once it has replayed what it received, so PostgreSQLHighReplicationLag does not see it. If a standby was removed on purpose, lower pg_connected_standbys."
+              description_zh: "只有 0 個 standby 連著，少於 pg_connected_standbys。斷線的 standby 重播完收到的資料後，複寫延遲會回報 0，所以 PostgreSQLHighReplicationLag 看不到。如果是刻意移除 standby，請調低 pg_connected_standbys。"
+              owner: ""
+              platform_summary: "[] t-gone: a standby lost its primary — its copy is going stale and cannot take over"
+              platform_summary_zh: "[] t-gone：standby 與 primary 斷線 — 它的資料正在過期，不能接手"
+              runbook_url: ""
+              summary: "A PostgreSQL standby is disconnected on t-gone"
+              summary_zh: "t-gone 有 PostgreSQL standby 與 primary 斷線"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "critical"
               tenant: "t-lost"
             exp_annotations:
-              description: "Only 1 standbys are connected, fewer than are running. A disconnected standby reports a replication lag of 0 once it has replayed what it received, so PostgreSQLHighReplicationLag does not see it. This alert ends after a day even if the standby is still disconnected."
-              description_zh: "只有 1 個 standby 連著，少於正在執行的數量。斷線的 standby 重播完收到的資料後，複寫延遲會回報 0，所以 PostgreSQLHighReplicationLag 看不到。就算 standby 還沒接回來，這則告警大約一天後也會結束。"
+              description: "Only 1 standbys are connected, fewer than pg_connected_standbys. A disconnected standby reports a replication lag of 0 once it has replayed what it received, so PostgreSQLHighReplicationLag does not see it. If a standby was removed on purpose, lower pg_connected_standbys."
+              description_zh: "只有 1 個 standby 連著，少於 pg_connected_standbys。斷線的 standby 重播完收到的資料後，複寫延遲會回報 0，所以 PostgreSQLHighReplicationLag 看不到。如果是刻意移除 standby，請調低 pg_connected_standbys。"
               owner: ""
               platform_summary: "[] t-lost: a standby lost its primary — its copy is going stale and cannot take over"
               platform_summary_zh: "[] t-lost：standby 與 primary 斷線 — 它的資料正在過期，不能接手"
@@ -169,8 +198,8 @@ tests:
               severity: "critical"
               tenant: "t-only"
             exp_annotations:
-              description: "Only 0 standbys are connected, fewer than are running. A disconnected standby reports a replication lag of 0 once it has replayed what it received, so PostgreSQLHighReplicationLag does not see it. This alert ends after a day even if the standby is still disconnected."
-              description_zh: "只有 0 個 standby 連著，少於正在執行的數量。斷線的 standby 重播完收到的資料後，複寫延遲會回報 0，所以 PostgreSQLHighReplicationLag 看不到。就算 standby 還沒接回來，這則告警大約一天後也會結束。"
+              description: "Only 0 standbys are connected, fewer than pg_connected_standbys. A disconnected standby reports a replication lag of 0 once it has replayed what it received, so PostgreSQLHighReplicationLag does not see it. If a standby was removed on purpose, lower pg_connected_standbys."
+              description_zh: "只有 0 個 standby 連著，少於 pg_connected_standbys。斷線的 standby 重播完收到的資料後，複寫延遲會回報 0，所以 PostgreSQLHighReplicationLag 看不到。如果是刻意移除 standby，請調低 pg_connected_standbys。"
               owner: ""
               platform_summary: "[] t-only: a standby lost its primary — its copy is going stale and cannot take over"
               platform_summary_zh: "[] t-only：standby 與 primary 斷線 — 它的資料正在過期，不能接手"

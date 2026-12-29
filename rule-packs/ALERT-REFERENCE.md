@@ -146,7 +146,7 @@ lang: zh
 | ElasticsearchPendingTasksCritical | critical | 5m | 靜音 | [tier] {{ $labels.tenant }}: Elasticsearch master 工作嚴重堆積  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:es_pending_tasks:max |
 | ElasticsearchDown | warning | 2m | 靜音 | [tier] {{ $labels.tenant }}：exporter {{ $labels.instance }} 後面的 Elasticsearch 沒有回應，或有回應但沒有選出 master  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | elasticsearch_scrape_success |
 | ElasticsearchAllDown | critical | 2m | 照常觸發 | [tier] {{ $labels.tenant }}：Elasticsearch 沒有回應，或有回應但沒有選出 master  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | elasticsearch_scrape_success |
-| ElasticsearchDataNodeLost | warning | 5m | 靜音 | [tier] {{ $labels.tenant }}：Elasticsearch data node 變少了  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | elasticsearch_cluster_health_number_of_data_nodes |
+| ElasticsearchDataNodeLost | warning | 5m | 靜音 | [tier] {{ $labels.tenant }}：Elasticsearch data node 少於宣告的數量  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:es_data_nodes:min |
 | ElasticsearchThreadPoolRejections | warning | 5m | 靜音 | [tier] {{ $labels.tenant }}：Elasticsearch 拒絕搜尋或寫入  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:es_thread_pool_rejections:increase5m |
 | ElasticsearchCircuitBreakerTripped | warning | 5m | 靜音 | [tier] {{ $labels.tenant }}：為了保護 heap 而拒絕請求  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:es_breakers_tripped:increase5m |
 | ElasticsearchThresholdNotConfigured | info | 30m | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |

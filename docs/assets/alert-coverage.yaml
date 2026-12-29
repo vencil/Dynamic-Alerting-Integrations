@@ -78,7 +78,7 @@ packs:
       - {id: replication-slot, class: capacity, zh: 沒人用的 replication slot 讓 WAL 一直堆積, en: An unused replication slot keeps WAL piling up, alerts: [PostgreSQLUnusedReplicationSlot]}
       - {id: locks, class: capacity, zh: 鎖的數量接近上限, en: Locks near the limit, alerts: [PostgreSQLHighLockUsage]}
       - {id: replication-lag, class: data-safety, zh: 複寫落後, en: Replication lag, alerts: [PostgreSQLHighReplicationLag]}
-      - {id: replication-stopped, class: data-safety, zh: 複本與同叢集的主節點斷線（落後量會讀成 0）, en: Standby lost its primary in the same cluster (its lag then reads 0), alerts: [PostgreSQLStandbyDisconnected]}
+      - {id: replication-stopped, class: data-safety, zh: 連線中的複本少於宣告的數量（要設定 `pg_connected_standbys`；斷線的複本落後量會讀成 0）, en: Fewer connected standbys than declared (needs `pg_connected_standbys`; a disconnected standby's lag reads 0), alerts: [PostgreSQLStandbyDisconnected]}
       - {id: long-transaction, class: performance, zh: 交易開著太久, en: Long-running transaction, alerts: [PostgreSQLLongRunningTransaction]}
       - id: slow-queries
         class: performance
@@ -151,7 +151,7 @@ packs:
     modes:
       - {id: down, class: availability, zh: 服務連不上, en: Cluster unreachable, alerts: [ElasticsearchDown, ElasticsearchAllDown]}
       - {id: red, class: availability, zh: 叢集狀態 red, en: Cluster status red, alerts: [ElasticsearchClusterRed]}
-      - {id: data-nodes, class: availability, zh: data node 比一到兩小時前的平均少（一直缺席約兩小時後不再告警；開始監控前就缺席的看不到）, en: Fewer data nodes than on average one to two hours ago (ends about two hours into a lasting loss; a node missing since before monitoring began is not seen), alerts: [ElasticsearchDataNodeLost]}
+      - {id: data-nodes, class: availability, zh: data node 少於宣告的數量（要設定 `es_data_nodes`）, en: Fewer data nodes than declared (needs `es_data_nodes`), alerts: [ElasticsearchDataNodeLost]}
       - {id: heap, class: capacity, zh: heap 使用率高, en: High heap usage, alerts: [ElasticsearchHighHeapUsage]}
       - {id: disk, class: capacity, zh: 磁碟空間不足, en: Low disk space, alerts: [ElasticsearchHighDiskUsage]}
       - {id: replicas, class: data-safety, zh: 複本分片未配置（叢集狀態 yellow）, en: Replica shards unassigned (cluster status yellow), alerts: [ElasticsearchClusterYellow, ElasticsearchUnassignedShards]}

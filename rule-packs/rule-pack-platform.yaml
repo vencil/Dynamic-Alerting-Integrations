@@ -3438,7 +3438,7 @@ groups:
       - record: rule_pack_builtin_defaults_info
         expr: vector(1)
         labels:
-          rulepack_digest: "2be51b7de5d9"
+          rulepack_digest: "c02693024b7e"
       # <<< GENERATED:threshold-registry:platform-builtin-digest
       # A component that serves no digest series is a release older than the
       # built-in layer (#3832): it has no built-in value at all, so it counts

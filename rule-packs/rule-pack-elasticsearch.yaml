@@ -33,6 +33,10 @@
 #       — the only community rule semantically identical to ours; full derivation + calibration
 #       caveat in the pack header
 #       未啟用（依部署而定）：可接受的搜尋延遲是各部署的服務等級選擇
+#   es_data_nodes: 3
+#       count — Minimum data node count (fires below it), compared with the smallest cluster of the
+#       tenant
+#       未啟用（依部署而定）：應有的 data node 數是各部署的拓撲
 #
 # <base>_critical（critical 層；沒有平台值）：租戶、子目錄或 profile 寫了就送一條
 # severity=critical 的列，根目錄寫的是每個租戶的 critical 預設值（#4173）；
@@ -117,6 +121,11 @@ groups:
       - record: tenant:es_unassigned_shards:count
         expr: max by(tenant, da_cluster) (elasticsearch_cluster_health_unassigned_shards)
 
+      # Data nodes of the tenant's smallest cluster: the maximum would let a large
+      # cluster hide a node lost in a small one.
+      - record: tenant:es_data_nodes:min
+        expr: min by(tenant, da_cluster) (elasticsearch_cluster_health_number_of_data_nodes)
+
       # Requests the pools clients use refused in the last 5 minutes, worst node
       # and pool; `and X offset 5m` counts only series that existed 5 minutes ago,
       # because MetricsQL reads a new series as rising from 0. bulk and index are
@@ -159,6 +168,9 @@ groups:
 
       - record: tenant:alert_threshold:es_search_latency_ms_critical
         expr: max by(tenant) (user_threshold{component="es", metric="search_latency_ms", severity="critical"})
+
+      - record: tenant:alert_threshold:es_data_nodes
+        expr: max by(tenant) (user_threshold{component="es", metric="data_nodes", severity="warning"})
 
       - record: tenant:alert_threshold:es_pending_tasks
         expr: max by(tenant) (user_threshold{component="es", metric="pending_tasks", severity="warning"})
@@ -507,18 +519,18 @@ groups:
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
-      # Against the average of the hour that ended an hour ago, so there is no node
-      # count to fill in; removing a node on purpose raises it too. Per cluster, not
-      # per exporter: the exporter may have gone with the same machine. Known limit:
-      # two clusters of a tenant with one name (the default is "elasticsearch") are
-      # read as one, the larger; give them different names.
+      # Fewer data nodes than the tenant says it runs (es_data_nodes); a tenant that
+      # says nothing gets no alert. Compared with a declared number, not with the
+      # past, so it lasts until the node is back or the number is lowered.
+      # Cluster health does not replace it: replicas rebuilt within minutes turn
+      # the cluster green again with one node less.
       - alert: ElasticsearchDataNodeLost
         expr: |
-          max by(tenant, da_cluster) (
-            max by(tenant, da_cluster, cluster) (avg_over_time(elasticsearch_cluster_health_number_of_data_nodes[1h] offset 1h))
-            - on(tenant, da_cluster, cluster)
-            max by(tenant, da_cluster, cluster) (elasticsearch_cluster_health_number_of_data_nodes)
-          ) > 0.5
+          (
+            tenant:es_data_nodes:min
+            < on(tenant) group_left
+            tenant:alert_threshold:es_data_nodes
+          )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m
@@ -530,10 +542,10 @@ groups:
         annotations:
           summary: "An Elasticsearch data node left the cluster on {{ $labels.tenant }}"
           summary_zh: "{{ $labels.tenant }} 有 Elasticsearch data node 離開叢集"
-          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: fewer Elasticsearch data nodes than before — check the missing node before a second one takes shards with it"
-          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：Elasticsearch data node 變少了 — 請在第二個節點也離開、帶走 shard 之前檢查少掉的節點"
-          description: "Fewer data nodes than on average one to two hours ago. This alert ends within two hours even if the node is still gone."
-          description_zh: "data node 比一到兩小時前的平均少。就算節點還沒回來，這則告警兩小時內也會結束。"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: fewer Elasticsearch data nodes than declared — check the missing node before a second one takes shards with it"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：Elasticsearch data node 少於宣告的數量 — 請在第二個節點也離開、帶走 shard 之前檢查少掉的節點"
+          description: "The smallest cluster has {{ $value }} data nodes, fewer than es_data_nodes. If a node was removed on purpose, lower es_data_nodes."
+          description_zh: "最小的叢集只有 {{ $value }} 個 data node，少於 es_data_nodes。如果是刻意移除節點，請調低 es_data_nodes。"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"

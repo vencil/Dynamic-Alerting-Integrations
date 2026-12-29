@@ -162,36 +162,45 @@ tests:
               summary: "Elasticsearch is unavailable on t-nomaster"
               summary_zh: "t-nomaster 的 Elasticsearch 無法使用"
               tier: ""
-  # Data nodes, one sample a minute. t-lost goes from 3 to 2 at 150m, t-back
-  # returns after 3 minutes, t-new grew from 2 to 3, t-young is 30 minutes old.
-  # t-moved loses the node together with the machine of its exporter.
+  # Data nodes, one sample a minute, three declared. t-lost goes from 3 to 2 at 10m
+  # and stays there: still firing a day later. t-lower does the same and lowers the
+  # number at 60m. t-back returns after 3 minutes. t-small loses a node in the
+  # smaller of two clusters. t-never had two from the start. t-none declares
+  # nothing.
   - interval: 1m
     input_series:
-      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-lost", instance="a", cluster="c"}', values: '3x149 2x300'}
-      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-back", instance="a", cluster="c"}', values: '3x149 2x3 3x300'}
-      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-new", instance="a", cluster="c"}', values: '2x149 3x300'}
-      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-young", instance="a", cluster="c"}', values: '_x149 3x30 2x300'}
-      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-moved", instance="a", cluster="c"}', values: '3x149 stale'}
-      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-moved", instance="b", cluster="c"}', values: '_x150 2x300'}
+      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-lost", instance="a", cluster="c"}', values: '3x9 2x1600'}
+      - {series: 'user_threshold{tenant="t-lost", component="es", metric="data_nodes", severity="warning"}', values: '3x1700'}
+      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-lower", instance="a", cluster="c"}', values: '3x9 2x1600'}
+      - {series: 'user_threshold{tenant="t-lower", component="es", metric="data_nodes", severity="warning"}', values: '3x59 2x1600'}
+      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-back", instance="a", cluster="c"}', values: '3x9 2x2 3x1600'}
+      - {series: 'user_threshold{tenant="t-back", component="es", metric="data_nodes", severity="warning"}', values: '3x1700'}
+      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-small", instance="a", cluster="big"}', values: '5x1700'}
+      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-small", instance="b", cluster="small"}', values: '3x9 2x1600'}
+      - {series: 'user_threshold{tenant="t-small", component="es", metric="data_nodes", severity="warning"}', values: '3x1700'}
+      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-never", instance="a", cluster="c"}', values: '2x1700'}
+      - {series: 'user_threshold{tenant="t-never", component="es", metric="data_nodes", severity="warning"}', values: '3x1700'}
+      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-none", instance="a", cluster="c"}', values: '3x9 2x1600'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ElasticsearchDataNodeLost"})'
-        eval_time: 149m
-        exp_samples: []
+        eval_time: 9m
+        exp_samples:
+          - {labels: '{tenant="t-never"}', value: 1}
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ElasticsearchDataNodeLost"})'
-        eval_time: 158m
+        eval_time: 20m
         exp_samples:
           - {labels: '{tenant="t-lost"}', value: 1}
-          - {labels: '{tenant="t-moved"}', value: 1}
+          - {labels: '{tenant="t-lower"}', value: 1}
+          - {labels: '{tenant="t-never"}', value: 1}
+          - {labels: '{tenant="t-small"}', value: 1}
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ElasticsearchDataNodeLost"})'
-        eval_time: 190m
+        eval_time: 26h
         exp_samples:
           - {labels: '{tenant="t-lost"}', value: 1}
-          - {labels: '{tenant="t-moved"}', value: 1}
-      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ElasticsearchDataNodeLost"})'
-        eval_time: 270m
-        exp_samples: []
+          - {labels: '{tenant="t-never"}', value: 1}
+          - {labels: '{tenant="t-small"}', value: 1}
     alert_rule_test:
-      - eval_time: 158m
+      - eval_time: 26h
         alertname: ElasticsearchDataNodeLost
         exp_alerts:
           - exp_labels:
@@ -200,11 +209,11 @@ tests:
               severity: "warning"
               tenant: "t-lost"
             exp_annotations:
-              description: "Fewer data nodes than on average one to two hours ago. This alert ends within two hours even if the node is still gone."
-              description_zh: "data node 比一到兩小時前的平均少。就算節點還沒回來，這則告警兩小時內也會結束。"
+              description: "The smallest cluster has 2 data nodes, fewer than es_data_nodes. If a node was removed on purpose, lower es_data_nodes."
+              description_zh: "最小的叢集只有 2 個 data node，少於 es_data_nodes。如果是刻意移除節點，請調低 es_data_nodes。"
               owner: ""
-              platform_summary: "[] t-lost: fewer Elasticsearch data nodes than before — check the missing node before a second one takes shards with it"
-              platform_summary_zh: "[] t-lost：Elasticsearch data node 變少了 — 請在第二個節點也離開、帶走 shard 之前檢查少掉的節點"
+              platform_summary: "[] t-lost: fewer Elasticsearch data nodes than declared — check the missing node before a second one takes shards with it"
+              platform_summary_zh: "[] t-lost：Elasticsearch data node 少於宣告的數量 — 請在第二個節點也離開、帶走 shard 之前檢查少掉的節點"
               runbook_url: ""
               summary: "An Elasticsearch data node left the cluster on t-lost"
               summary_zh: "t-lost 有 Elasticsearch data node 離開叢集"
@@ -213,16 +222,31 @@ tests:
               alert_source: "tenant"
               maintenance: "mute"
               severity: "warning"
-              tenant: "t-moved"
+              tenant: "t-never"
             exp_annotations:
-              description: "Fewer data nodes than on average one to two hours ago. This alert ends within two hours even if the node is still gone."
-              description_zh: "data node 比一到兩小時前的平均少。就算節點還沒回來，這則告警兩小時內也會結束。"
+              description: "The smallest cluster has 2 data nodes, fewer than es_data_nodes. If a node was removed on purpose, lower es_data_nodes."
+              description_zh: "最小的叢集只有 2 個 data node，少於 es_data_nodes。如果是刻意移除節點，請調低 es_data_nodes。"
               owner: ""
-              platform_summary: "[] t-moved: fewer Elasticsearch data nodes than before — check the missing node before a second one takes shards with it"
-              platform_summary_zh: "[] t-moved：Elasticsearch data node 變少了 — 請在第二個節點也離開、帶走 shard 之前檢查少掉的節點"
+              platform_summary: "[] t-never: fewer Elasticsearch data nodes than declared — check the missing node before a second one takes shards with it"
+              platform_summary_zh: "[] t-never：Elasticsearch data node 少於宣告的數量 — 請在第二個節點也離開、帶走 shard 之前檢查少掉的節點"
               runbook_url: ""
-              summary: "An Elasticsearch data node left the cluster on t-moved"
-              summary_zh: "t-moved 有 Elasticsearch data node 離開叢集"
+              summary: "An Elasticsearch data node left the cluster on t-never"
+              summary_zh: "t-never 有 Elasticsearch data node 離開叢集"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-small"
+            exp_annotations:
+              description: "The smallest cluster has 2 data nodes, fewer than es_data_nodes. If a node was removed on purpose, lower es_data_nodes."
+              description_zh: "最小的叢集只有 2 個 data node，少於 es_data_nodes。如果是刻意移除節點，請調低 es_data_nodes。"
+              owner: ""
+              platform_summary: "[] t-small: fewer Elasticsearch data nodes than declared — check the missing node before a second one takes shards with it"
+              platform_summary_zh: "[] t-small：Elasticsearch data node 少於宣告的數量 — 請在第二個節點也離開、帶走 shard 之前檢查少掉的節點"
+              runbook_url: ""
+              summary: "An Elasticsearch data node left the cluster on t-small"
+              summary_zh: "t-small 有 Elasticsearch data node 離開叢集"
               tier: ""
   # Rejections. t-force is a pool no client uses. t-once is one burst at 10m.
   # t-new's counter first appears at 100, from before.
