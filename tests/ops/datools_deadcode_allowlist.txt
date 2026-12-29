@@ -65,6 +65,7 @@ scripts/tools/_lib_constants.py variable RESERVED_PREFIX_READERS
 scripts/tools/_lib_consumer_read.py function any_yaml_documents
 scripts/tools/_lib_consumer_read.py function any_yaml_text_documents_each
 scripts/tools/_lib_consumer_read.py function configmap_rules_object_name
+scripts/tools/_lib_consumer_read.py function is_rule_copy
 scripts/tools/_lib_consumer_read.py function kubernetes_text_documents_each
 scripts/tools/_lib_consumer_read.py function rule_pack_stats
 scripts/tools/_lib_consumer_read.py function tenant_rule_pack_files
