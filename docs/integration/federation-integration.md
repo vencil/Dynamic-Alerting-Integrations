@@ -176,7 +176,7 @@ scrape_configs:
 在 `namespace_tenants:` 把 namespace 改給別的租戶時，邊緣的 Prometheus 會保留舊對照約 5 分鐘，之後才換過去，不用處理。換過去時會怎樣，依步驟 3 的做法而不同：
 
 - **聯邦抓取**：中央也會保留舊結果約 5 分鐘，所以改完後約 10 分鐘內，原租戶仍會收到那個 namespace 的 Kubernetes 告警，與新租戶重疊。
-- **remote write**：沒有重疊。那個 namespace 引起的告警，原租戶的當下就停，新租戶的要重新等滿 `for:` 才響（CPU、記憶體是 2 分鐘），這段時間兩邊都收不到，請挑沒有事故的時段改。CPU、記憶體告警以租戶為單位：原租戶別的 namespace 也超標時不會停，新租戶本來就在響時也不必重等。
+- **remote write**：沒有重疊。那個 namespace 引起的告警，原租戶的當下就停，新租戶的要重新等滿 `for:` 才響（CPU、記憶體是 2 分鐘），這段時間兩邊都收不到，請挑沒有事故的時段改。CPU、記憶體告警依租戶、叢集與 Pod 的版本分組：同一組裡，原租戶別的 namespace 也超標時不會停，新租戶本來就在響時也不必重等。
 
 ## 驗證
 
@@ -216,7 +216,7 @@ clusters: [edge-asia-1, edge-europe-1]
 ```
 
 - **`ExpectedClusterAbsent`（critical）**：列出的叢集沒有任何租戶 exporter 的資料送到中央，失聯後 5–10 分鐘響，直到叢集恢復，或從清單拿掉為止。
-- **`ClusterUndeclared`（warning）**：有資料送到、卻沒列在清單裡的叢集。沒寫 `clusters:` 時兩條都不會響。
+- **`ClusterUndeclared`（warning）**：有租戶 exporter 的資料送到、卻沒列在清單裡的叢集；只送其他指標的不算。沒寫 `clusters:` 時兩條都不會響。
 
 用聯邦抓取時，再載入[方式一](#方式一中央來拉聯邦抓取)的 `FederationEdgeUnreachable`：中央抓不到邊緣約 2 分鐘就響，比較快，但看不出「抓得到，卻沒有租戶 exporter 資料」。用 remote write 時，那條規則不會響，要靠上面這份清單。
 

@@ -6,7 +6,7 @@
 #              二十小時後還在響；north 從沒送到過 → 一樣響；south 的 exporter 全是
 #              up=0 → 不響；east 健康 → 不響；extra 有資料沒列 → 警告；沒帶
 #              da_cluster 的 up 不算任何叢集，也不會被說沒列。
-#   retired    west 從清單拿掉後就解除，不必等。
+#   retired    west 失聯、告警已經在響，從清單拿掉後下一次評估就解除。
 #   no-list    沒有清單 → 兩條都不響。
 #   short-gap  斷線短於 for: → 不響。
 rule_files:
@@ -66,11 +66,11 @@ tests:
         exp_alerts:
           - exp_labels: *north_labels
             exp_annotations: *north_annotations
-          - exp_labels:
+          - exp_labels: &west_labels
               severity: critical
               alert_source: platform
               da_cluster: west
-            exp_annotations:
+            exp_annotations: &west_annotations
               summary: "No tenant exporter data arrives from cluster west — its tenants' alerts cannot fire"
               description: |
                 The platform lists cluster west under `clusters:`
@@ -111,9 +111,14 @@ tests:
       - series: 'up{job="tenant-exporters", tenant="shop", instance="a:9104", da_cluster="east"}'
         values: '1x100'
       - series: 'up{job="tenant-exporters", tenant="shop", instance="b:9104", da_cluster="west"}'
-        values: '1x40 stale'
+        values: '1x20 stale'
     alert_rule_test:
-      - eval_time: 60m
+      - eval_time: 40m
+        alertname: ExpectedClusterAbsent
+        exp_alerts:
+          - exp_labels: *west_labels
+            exp_annotations: *west_annotations
+      - eval_time: 41m
         alertname: ExpectedClusterAbsent
         exp_alerts: []
 

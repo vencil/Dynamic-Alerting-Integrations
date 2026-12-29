@@ -180,7 +180,7 @@ max by(tenant, da_cluster, instance) (db_up == 1)
 - **自訂告警不能只針對某一個叢集。** recipe 的 selector 不接受 `da_cluster`，這一條自訂告警在載入時被拒。
 - **只寫種類的租戶可能沒有任何訊號。** 某個叢集的抓取目標已經不在（例如 Service 被移除）、另一個叢集還有回應時，`TenantExporterReplicaDown` 與 `TenantExporterAbsent` 都不響，要逐叢集宣告才有。
 - **逐叢集的存在判定要在序列帶 `da_cluster` 的地方評估。** 也就是收了各叢集資料的中央 Prometheus。各叢集拿同一份租戶設定、各自評估告警規則的部署請只寫種類，否則本地沒有這一種 exporter 時，會對每一個宣告的叢集各發一則。中央 Prometheus 自己直接抓、沒帶 `da_cluster` 的 exporter 序列，會讓那一種在所有宣告的叢集都不告警，要在那個抓取 job 寫上 `da_cluster`（[各種部署的結果](../design/multi-cluster-tenants.md#在哪裡評估)）。
-- **叢集失聯的告警只看有租戶 exporter 的叢集。** 沒有租戶 exporter 的叢集列進 `clusters:` 會一直響；各叢集自己評估告警規則的部署，會對其他每個列出的叢集告警，請不要在那裡寫這份清單。
+- **叢集失聯的告警只看有租戶 exporter 的叢集。** 沒有租戶 exporter 的叢集列進 `clusters:` 會一直響；各叢集自己評估告警規則的部署，會對其他每個列出的叢集告警，本地抓取沒寫 `da_cluster` 時連自己也算在內，請不要在那裡寫這份清單。
 - **兩項 Kubernetes「設定了卻沒有對應資料」檢查可能誤報或漏報。** 它們假設同一個叢集的兩種資料帶同一個 `da_cluster`，假設不成立時就會誤報或漏報（[情形](../design/multi-cluster-tenants.md#誤報與漏報)）。另外，`VersionAwareThresholdInert` 只看容器 CPU 的版本閾值，只設 memory 的租戶不會被指出來。
 - **通知預設不按叢集拆。** 同一條告警在幾個叢集同時觸發時是一則通知，內建的 Slack 模板看不出是哪幾個叢集。要每個叢集各收一則，把 `da_cluster` 加進 `group_by`；租戶自助告警（`Custom_*`）的分組固定，不受這個設定影響。做法與代價見 [通知路由與收件者](../integration/notification-routing.md#一個租戶跑在多個叢集)，預設不改的原因見[規格 §5](../design/multi-cluster-tenants.md#5-告警上的叢集去重與通知)。
 - **遷移來的客戶規則不會自動按叢集計算。** `da-tools migrate` 保留客戶原本的分組、不補 `da_cluster`，只在報告標出。

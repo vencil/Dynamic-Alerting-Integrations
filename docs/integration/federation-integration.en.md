@@ -176,7 +176,7 @@ Without this job, no Kubernetes alert fires for that cluster; central's `Kuberne
 After `namespace_tenants:` gives a namespace to another tenant, the edge's Prometheus keeps the old mapping for about 5 minutes before it switches; nothing needs doing. What happens at the switch depends on your choice in step 3:
 
 - **Federation**: central also keeps the old results for about 5 minutes, so the former tenant keeps getting that namespace's Kubernetes alerts until about 10 minutes after the change, overlapping with the new one.
-- **Remote write**: no overlap. For alerts caused by that namespace, the former tenant's stop at once and the new tenant's wait out their `for:` again (2 minutes for CPU and memory); neither gets them in between, so make the change while there is no incident. CPU and memory alerts are per tenant: the former tenant's keep firing if another of its namespaces is over the threshold, and the new tenant's do not wait again if they were firing already.
+- **Remote write**: no overlap. For alerts caused by that namespace, the former tenant's stop at once and the new tenant's wait out their `for:` again (2 minutes for CPU and memory); neither gets them in between, so make the change while there is no incident. CPU and memory alerts are grouped by tenant, cluster and pod version: within one group, the former tenant's keep firing if another of its namespaces is over the threshold, and the new tenant's do not wait again if they were firing already.
 
 ## Verify
 
@@ -216,7 +216,7 @@ clusters: [edge-asia-1, edge-europe-1]
 ```
 
 - **`ExpectedClusterAbsent` (critical)**: no tenant exporter data from a listed cluster reaches central. It fires 5–10 minutes after the edge goes silent, until the cluster is back or is taken off the list.
-- **`ClusterUndeclared` (warning)**: a cluster sends data but is not on the list. Without `clusters:`, neither alert fires.
+- **`ClusterUndeclared` (warning)**: tenant exporter data arrives from a cluster that is not on the list; a cluster that sends only other metrics does not count. Without `clusters:`, neither alert fires.
 
 With federation, also load `FederationEdgeUnreachable` from [Option 1](#option-1-central-pulls-federation): it fires about 2 minutes after central stops reaching an edge, which is faster, but it does not notice an edge that answers and has no tenant exporter data. With remote write that rule never fires; rely on the list above.
 
