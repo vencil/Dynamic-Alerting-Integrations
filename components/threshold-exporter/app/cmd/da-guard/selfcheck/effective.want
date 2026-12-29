@@ -131,7 +131,7 @@
   "root_defaults_refused": [],
   "root_defaults_reserved": [],
   "builtin_defaults": {
-    "digest": "2be51b7de5d9",
+    "digest": "c02693024b7e",
     "keys": {
       "blackbox_cert_expiry_days": {
         "value": 14,
@@ -295,6 +295,11 @@
         "state": "off",
         "configured": 0
       },
+      "es_data_nodes": {
+        "pack": "elasticsearch",
+        "state": "off",
+        "configured": 0
+      },
       "es_pending_tasks": {
         "pack": "elasticsearch",
         "state": "off",
@@ -397,6 +402,11 @@
       },
       "oracle_wait_time_rate": {
         "pack": "oracle",
+        "state": "off",
+        "configured": 0
+      },
+      "pg_connected_standbys": {
+        "pack": "postgresql",
         "state": "off",
         "configured": 0
       },

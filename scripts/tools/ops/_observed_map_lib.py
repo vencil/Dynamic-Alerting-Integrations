@@ -206,7 +206,9 @@ MODE_FIELD = "recommendation_mode"
 #       drift-guard fails, naming the stale pick (#3017).
 NOT_APPLICABLE_KEYS: dict[str, str] = {
     "blackbox_cert_expiry_days": "剩餘天數由憑證的更新時程決定",
+    "es_data_nodes": "拓撲下限",
     "kafka_broker_count": "拓撲下限",
+    "pg_connected_standbys": "拓撲下限",
 }
 LOWER_BOUND_RESOLVED: dict[str, str] = {
     "db2_bufferpool_hit_ratio": "tenant:db2_bufferpool_hit_ratio:min",

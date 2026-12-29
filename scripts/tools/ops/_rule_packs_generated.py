@@ -121,6 +121,17 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                                        '(autovacuum and walsenders '
                                                                        'left out)',
                                                                'metric_class': 'latency'},
+                               'pg_connected_standbys': {'value': 1,
+                                                         'unit': 'count',
+                                                         'desc': 'Minimum connected standbys, per '
+                                                                 'da_cluster that has a primary '
+                                                                 '(fires below it); count every '
+                                                                 'standby that connects to a '
+                                                                 'server of the cluster, cascading '
+                                                                 'ones included, not Aurora '
+                                                                 'readers or standbys fed from a '
+                                                                 'WAL archive',
+                                                         'metric_class': 'replication'},
                                'pg_connections_critical': {'value': 90,
                                                            'unit': '% of max_connections',
                                                            'desc': 'Critical tier connections',
@@ -435,6 +446,12 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                                    'calibration caveat in the pack '
                                                                    'header',
                                                            'metric_class': 'latency'},
+                                  'es_data_nodes': {'value': 3,
+                                                    'unit': 'count',
+                                                    'desc': 'Minimum data node count (fires below '
+                                                            'it), compared with the smallest '
+                                                            'cluster of the tenant',
+                                                    'metric_class': 'state'},
                                   'es_disk_usage_percent_critical': {'value': 90,
                                                                      'unit': '%',
                                                                      'desc': 'Disk usage critical',

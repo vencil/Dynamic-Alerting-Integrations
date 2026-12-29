@@ -133,6 +133,13 @@ keys:
     scope: tenant
     direction: '>'
     observed_series: tenant:db2_tablespace_used_percent:max
+  es_data_nodes:
+    pack: rule-pack-elasticsearch.yaml
+    scope: tenant
+    direction: <
+    observed_series: tenant:es_data_nodes:min
+    recommendation_mode: not-applicable
+    reason: by-design not-applicable — 拓撲下限 (#916)
   es_disk_usage_percent:
     pack: rule-pack-elasticsearch.yaml
     scope: tenant
@@ -377,6 +384,13 @@ keys:
     scope: tenant
     direction: '>'
     observed_series: tenant:oracle_wait_time:rate5m
+  pg_connected_standbys:
+    pack: rule-pack-postgresql.yaml
+    scope: tenant
+    direction: <
+    observed_series: tenant:pg_connected_standbys:count
+    recommendation_mode: not-applicable
+    reason: by-design not-applicable — 拓撲下限 (#916)
   pg_connections:
     pack: rule-pack-postgresql.yaml
     scope: tenant

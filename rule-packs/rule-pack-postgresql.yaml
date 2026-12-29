@@ -27,6 +27,11 @@
 #   pg_long_transaction_seconds: 300
 #       seconds — Age of the oldest open client transaction (autovacuum and walsenders left out)
 #       未啟用（依部署而定）：交易可以開多久取決於應用：網頁服務是幾秒，批次作業可以是幾小時
+#   pg_connected_standbys: 1
+#       count — Minimum connected standbys, per da_cluster that has a primary (fires below it);
+#       count every standby that connects to a server of the cluster, cascading ones included, not
+#       Aurora readers or standbys fed from a WAL archive
+#       未啟用（依部署而定）：會連上來的 standby 數是各部署的拓撲
 #
 # <base>_critical（critical 層；沒有平台值）：租戶、子目錄或 profile 寫了就送一條
 # severity=critical 的列，根目錄寫的是每個租戶的 critical 預設值（#4173）；
@@ -197,6 +202,9 @@ groups:
 
       - record: tenant:alert_threshold:pg_replication_lag_critical
         expr: max by(tenant) (user_threshold{component="pg", metric="replication_lag", severity="critical"})
+
+      - record: tenant:alert_threshold:pg_connected_standbys
+        expr: max by(tenant) (user_threshold{component="pg", metric="connected_standbys", severity="warning"})
 
       - record: tenant:alert_threshold:pg_deadlocks
         expr: max by(tenant) (user_threshold{component="pg", metric="deadlocks", severity="warning"})
@@ -512,27 +520,18 @@ groups:
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
-      # Fewer connected standbys than running ones, and fewer than the average of
-      # an hour that ended one hour or one day ago. The second half leaves out
-      # standbys that never connect to a server of this cluster (Aurora readers,
-      # standbys fed from a WAL archive, a primary in another da_cluster); an
-      # average, so that a walsender counted twice while it reconnects does not
-      # raise it. It is also why the alert ends after a day, and after about an
-      # hour and a half in a cluster less than a day old.
+      # Fewer connected standbys than the tenant says connect
+      # (pg_connected_standbys); a tenant that says nothing gets no alert. Counting
+      # the running standbys instead would fire for good on those that never
+      # connect to a server of this cluster (Aurora readers, standbys fed from a
+      # WAL archive, a primary in another da_cluster). Only where a primary
+      # answers: without one PostgreSQLNoPrimary or PostgreSQLDown has it.
       - alert: PostgreSQLStandbyDisconnected
         expr: |
           (
             tenant:pg_connected_standbys:count
-            < on(tenant, da_cluster)
-            count by(tenant, da_cluster) (pg_replication_is_replica == 1)
-          )
-          and
-          (
-            tenant:pg_connected_standbys:count + 0.5
-            < avg_over_time(tenant:pg_connected_standbys:count[1h] offset 1h)
-            or
-            tenant:pg_connected_standbys:count + 0.5
-            < avg_over_time(tenant:pg_connected_standbys:count[1h] offset 1d)
+            < on(tenant) group_left
+            tenant:alert_threshold:pg_connected_standbys
           )
           and on(tenant, da_cluster)
           pg_replication_is_replica == 0
@@ -549,8 +548,8 @@ groups:
           summary_zh: "{{ $labels.tenant }} 有 PostgreSQL standby 與 primary 斷線"
           platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: a standby lost its primary — its copy is going stale and cannot take over"
           platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：standby 與 primary 斷線 — 它的資料正在過期，不能接手"
-          description: "Only {{ $value }} standbys are connected, fewer than are running. A disconnected standby reports a replication lag of 0 once it has replayed what it received, so PostgreSQLHighReplicationLag does not see it. This alert ends after a day even if the standby is still disconnected."
-          description_zh: "只有 {{ $value }} 個 standby 連著，少於正在執行的數量。斷線的 standby 重播完收到的資料後，複寫延遲會回報 0，所以 PostgreSQLHighReplicationLag 看不到。就算 standby 還沒接回來，這則告警大約一天後也會結束。"
+          description: "Only {{ $value }} standbys are connected, fewer than pg_connected_standbys. A disconnected standby reports a replication lag of 0 once it has replayed what it received, so PostgreSQLHighReplicationLag does not see it. If a standby was removed on purpose, lower pg_connected_standbys."
+          description_zh: "只有 {{ $value }} 個 standby 連著，少於 pg_connected_standbys。斷線的 standby 重播完收到的資料後，複寫延遲會回報 0，所以 PostgreSQLHighReplicationLag 看不到。如果是刻意移除 standby，請調低 pg_connected_standbys。"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"

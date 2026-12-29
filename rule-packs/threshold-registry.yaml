@@ -633,6 +633,19 @@ keys:
     portability: site_specific
     portability_reason: "How long a transaction may stay open depends on the application: seconds for a web service, hours for a batch job"
     portability_reason_zh: "交易可以開多久取決於應用：網頁服務是幾秒，批次作業可以是幾小時"
+  pg_connected_standbys:
+    pack: postgresql
+    value: 1
+    unit: count
+    desc: Minimum connected standbys, per da_cluster that has a primary (fires
+      below it); count every standby that connects to a server of the cluster,
+      cascading ones included, not Aurora readers or standbys fed from a WAL
+      archive
+    metric_class: replication
+    arming: operator
+    portability: site_specific
+    portability_reason: "How many standbys connect is the deployment's topology"
+    portability_reason_zh: "會連上來的 standby 數是各部署的拓撲"
   pg_connections_critical:
     pack: postgresql
     value: 90
@@ -979,6 +992,17 @@ keys:
     portability: site_specific
     portability_reason: "Acceptable search latency is a service-level choice of the deployment"
     portability_reason_zh: "可接受的搜尋延遲是各部署的服務等級選擇"
+  es_data_nodes:
+    pack: elasticsearch
+    value: 3
+    unit: count
+    desc: Minimum data node count (fires below it), compared with the smallest
+      cluster of the tenant
+    metric_class: state
+    arming: operator
+    portability: site_specific
+    portability_reason: "The expected data node count is the deployment's topology"
+    portability_reason_zh: "應有的 data node 數是各部署的拓撲"
   es_disk_usage_percent_critical:
     pack: elasticsearch
     value: 90
