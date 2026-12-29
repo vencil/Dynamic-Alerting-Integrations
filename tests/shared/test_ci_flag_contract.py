@@ -256,23 +256,33 @@ def _critical_alerts_json(tmp: Path) -> str:
     ]))
 
 
-def _denied_function_rules_dir(tmp: Path) -> str:
-    """A custom-rules dir using a denied PromQL function => lint ERROR."""
+def _custom_rules_dir(tmp: Path, expr: str) -> str:
+    """A custom-rules dir with one tenant's one alert on *expr*. The file sits
+    in the tenant's own directory: one directly in the scan dir is an ERROR
+    for its place alone, whatever the rule says."""
     d = tmp / "custom-rules"
-    _write(d / "bad-rules.yaml", (
+    _write(d / "tenant-one" / "forecast.yaml", (
         "groups:\n"
         "  - name: tenant-custom\n"
         "    rules:\n"
         "      - alert: ForecastBreach\n"
-        "        expr: holt_winters(node_filesystem_avail_bytes[1h], 0.5, 0.5) < 0\n"
+        f"        expr: {expr}\n"
         "        for: 5m\n"
         "        labels:\n"
         "          severity: warning\n"
         "          tenant: tenant-one\n"
         "        annotations:\n"
         "          summary: forecasted breach\n"
+        "          owner: team-one\n"
+        "          expiry: '2099-12-31'\n"
     ))
     return str(d)
+
+
+def _denied_function_rules_dir(tmp: Path) -> str:
+    """A custom-rules dir using a denied PromQL function => lint ERROR."""
+    return _custom_rules_dir(
+        tmp, "holt_winters(node_filesystem_avail_bytes[1h], 0.5, 0.5) < 0")
 
 
 def _drifting_dir_pair(tmp: Path) -> tuple[str, str]:
@@ -510,6 +520,20 @@ def _params():
             ))
         out.append(pytest.param(r, id=r.id, marks=marks))
     return out
+
+
+def test_the_lint_fixture_is_red_for_its_rule_only(tmp_path: Path):
+    """The same tree with a rule that is fine exits 0 under --ci, so the
+    lint_custom_rules recipe is red for the denied function, not for where
+    the file sits or how it is written."""
+    rules = _custom_rules_dir(
+        tmp_path, "node_filesystem_avail_bytes{tenant='tenant-one'} < 5")
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    proc = _run([rules], "lint_custom_rules", cwd, env, extra_flag="--ci")
+    assert proc.returncode == EXIT_OK, (
+        proc.stdout + proc.stderr).decode("utf-8", "replace")
 
 
 @pytest.mark.parametrize("recipe", _params())
