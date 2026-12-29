@@ -174,6 +174,10 @@ var zeroTenantTreeLevelCases = map[string]zeroTenantPlatformCase{
 		scope:   "empty",
 		finding: findingkind.FindingNamespaceTenantsDisplaced,
 	},
+	"clusters entry that is no cluster id": {
+		files:   map[string]string{"_defaults.yaml": "defaults:\n  cpu: 80\nclusters: [east, 'a b']\n"},
+		finding: findingkind.FindingClustersUnread,
+	},
 	// One series two keys share fails the whole tree's scrape,
 	// whatever the scope; the tenant is outside it.
 	"/metrics not gatherable": {
@@ -215,11 +219,12 @@ var zeroTenantKindClass = map[string]string{
 	// config.ScopedTenants.ScheduleNulls is collected along the in-scope
 	// tenants' defaults chains: a subtree defaults file no tenant inherits
 	// yields none, in the exporter's input, not in the guard.
-	"schedule_null_value":           kindNeedsTenant,
-	"value_not_served":              kindNeedsTenant,
-	"custom_alert_duplicate_series": kindNeedsTenant,
-	"custom_alert_rejected":         kindNeedsTenant,
-	"custom_alert_over_cap":         kindNeedsTenant,
+	"schedule_null_value":                  kindNeedsTenant,
+	"value_not_served":                     kindNeedsTenant,
+	"custom_alert_duplicate_series":        kindNeedsTenant,
+	"custom_alert_rejected":                kindNeedsTenant,
+	"custom_alert_over_cap":                kindNeedsTenant,
+	"expected_exporter_cluster_undeclared": kindNeedsTenant,
 
 	// The defaults carriers (DefaultsFiles).
 	"root_defaults_unwrapped":       kindTreeLevel,
@@ -232,6 +237,7 @@ var zeroTenantKindClass = map[string]string{
 	"root_dimensions_critical_base": kindTreeLevel,
 	"namespace_tenants_unread":      kindTreeLevel,
 	"namespace_tenants_displaced":   kindTreeLevel,
+	"clusters_unread":               kindTreeLevel,
 	// The whole tree's /metrics.
 	"metrics_not_gatherable": kindTreeLevel,
 }

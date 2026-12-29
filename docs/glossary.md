@@ -145,7 +145,7 @@ lang: zh
 ## N
 
 **N:1 Tenant Mapping（多對一租戶對應）**
-:   把多個 Kubernetes namespace 算成同一個租戶。用 `da-tools scaffold --namespaces` 產生對應的 Prometheus relabel 設定。
+:   把多個 Kubernetes namespace 算成同一個租戶，要設定兩處：資料庫指標用 `da-tools scaffold --namespaces` 產生 Prometheus relabel 設定；Kubernetes 告警由平台在 conf.d 根目錄 `_defaults.yaml` 的 `namespace_tenants:` 宣告。見 [ADR-402](adr/402-tenant-mapping-topologies.md)。
     <!-- portal: config | related: Tenant -->
 
 ## O

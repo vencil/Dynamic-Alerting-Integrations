@@ -110,6 +110,9 @@ load_connections() {
   local target_host="mariadb.${tenant}.svc.cluster.local"
   local num_connections=95
   local sleep_duration=600
+  # The interpreter CI and the images use; never a literal here.
+  local python_version
+  python_version="$(cat "${SCRIPT_DIR}/../.python-version")"
 
   info "Scenario A: Connection Storm → ${tenant}"
   info "Opening ${num_connections} idle connections to ${target_host}:3306..."
@@ -145,7 +148,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: conn-storm
-          image: python:3.12-alpine
+          image: python:${python_version}-alpine
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

@@ -87,7 +87,7 @@ From highest to lowest:
 | File | Written by | May contain |
 |---|---|---|
 | `<tenant id>.yaml` | Tenant | `tenants:` |
-| Root `_defaults.yaml` | Platform | `defaults:`, `dimensions:`, `namespace_tenants:`, `state_filters:`, `optional_overrides:`, `max_metrics_per_tenant:`, `profiles:`, `tenants:`, `_routing_defaults`, `_routing_enforced` |
+| Root `_defaults.yaml` | Platform | `defaults:`, `dimensions:`, `namespace_tenants:`, `clusters:`, `state_filters:`, `optional_overrides:`, `max_metrics_per_tenant:`, `profiles:`, `tenants:`, `_routing_defaults`, `_routing_enforced` |
 | Other root `_*.yaml` files (such as `_profiles.yaml`) | Platform | `profiles:`, `tenants:`, `_routing_defaults`, `_routing_enforced` |
 | `_defaults.yaml` in a subdirectory | Platform | `defaults:`, `_routing_defaults` |
 | `_routing_profiles.yaml`, `_domain_policy.yaml` | Platform | Shared notification settings and limits on them; see [ADR-104](../adr/104-cross-domain-routing-profiles-and-domain-policies.en.md) |

@@ -47,6 +47,8 @@ func CheckDefaultsImpact(input CheckInput) (*GuardReport, error) {
 	findings = append(findings, checkRootReservedKeys(input)...)
 	findings = append(findings, checkRootDimensionsCriticalBase(input)...)
 	findings = append(findings, checkNamespaceTenants(input)...)
+	findings = append(findings, checkClusters(input)...)
+	findings = append(findings, checkExpectedExporterClusters(input)...)
 	findings = append(findings, checkSubtreeUndeliverable(input)...)
 	findings = append(findings, checkSubtreeReservedKeys(input)...)
 	findings = append(findings, checkRootNullUndeclared(input)...)

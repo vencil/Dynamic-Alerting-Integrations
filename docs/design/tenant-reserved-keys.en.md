@@ -170,5 +170,5 @@ Once declared, `TenantExporterAbsent` fires when that kind of exporter disappear
 
 - The available names are under `exporterKind` in [`tenant-config.schema.json`](../schemas/tenant-config.schema.json).
 - When a tenant runs in several clusters and each must have one, write `kind@cluster`: `[mariadb@east, mariadb@west]`. The cluster name is the `da_cluster` of that cluster's Prometheus: 1–63 letters, digits, `.`, `_` or `-`, starting and ending with a letter or digit, case-sensitive. With the kind alone, an answer from any cluster is enough. Do not use both forms for one kind.
-- ⚠️ A misspelled cluster name is not refused; it becomes an absence alert for that cluster. For the conditions, see [tenants in several clusters](multi-cluster-tenants.en.md).
+- When the platform lists its clusters under `clusters:` in the root `_defaults.yaml` (for example `clusters: [east, west]`), da-guard refuses a cluster name that is not on the list. ⚠️ Without that list, a misspelled name is not refused; it becomes an absence alert for that cluster. For the conditions, see [tenants in several clusters](multi-cluster-tenants.en.md).
 - ⚠️ If any entry in the list is wrong, the whole list is ignored.

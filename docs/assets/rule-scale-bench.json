@@ -1,91 +1,91 @@
 {
-  "measured_on": "2026-12-26",
+  "measured_on": "2026-12-29",
   "repeat": 3,
   "interval_s": 15,
-  "cpus": 2,
+  "cpus": 4,
   "arch": "x86_64",
   "prometheus": "3.17.0",
   "scenarios": {
     "all-2": {
       "tenants": 2,
       "outage": false,
-      "rules": 533,
+      "rules": 536,
       "tenant_series": 582,
-      "eval_ms": 56.5,
-      "slowest_group_ms": 4.9,
-      "prometheus_rss_mib": 126
+      "eval_ms": 101.6,
+      "slowest_group_ms": 11.8,
+      "prometheus_rss_mib": 116
     },
     "all-100": {
       "tenants": 100,
       "outage": false,
-      "rules": 533,
+      "rules": 536,
       "tenant_series": 29100,
-      "eval_ms": 202.3,
-      "slowest_group_ms": 39.3,
-      "prometheus_rss_mib": 214
+      "eval_ms": 292.7,
+      "slowest_group_ms": 36.2,
+      "prometheus_rss_mib": 189
     },
     "all-500": {
       "tenants": 500,
       "outage": false,
-      "rules": 533,
+      "rules": 536,
       "tenant_series": 145500,
-      "eval_ms": 799.5,
-      "slowest_group_ms": 167.7,
-      "prometheus_rss_mib": 522
+      "eval_ms": 1040.1,
+      "slowest_group_ms": 170.1,
+      "prometheus_rss_mib": 473
     },
     "all-1000": {
       "tenants": 1000,
       "outage": false,
-      "rules": 533,
+      "rules": 536,
       "tenant_series": 291000,
-      "eval_ms": 1591.4,
-      "slowest_group_ms": 364.0,
-      "prometheus_rss_mib": 913
+      "eval_ms": 2410.0,
+      "slowest_group_ms": 356.4,
+      "prometheus_rss_mib": 890
     },
     "all-2500": {
       "tenants": 2500,
       "outage": false,
-      "rules": 533,
+      "rules": 536,
       "tenant_series": 727500,
-      "eval_ms": 6222.2,
-      "slowest_group_ms": 1322.1,
-      "prometheus_rss_mib": 2108
+      "eval_ms": 6885.4,
+      "slowest_group_ms": 1358.7,
+      "prometheus_rss_mib": 2069
     },
     "outage-500": {
       "tenants": 500,
       "outage": true,
-      "rules": 533,
+      "rules": 536,
       "tenant_series": 145500,
-      "eval_ms": 2812.0,
-      "slowest_group_ms": 648.2,
-      "prometheus_rss_mib": 496
+      "eval_ms": 4089.0,
+      "slowest_group_ms": 1035.6,
+      "prometheus_rss_mib": 509
     },
     "outage-2500": {
       "tenants": 2500,
       "outage": true,
-      "rules": 533,
+      "rules": 536,
       "tenant_series": 727500,
-      "eval_ms": 34084.4,
-      "slowest_group_ms": 6016.8,
-      "prometheus_rss_mib": 2848
+      "eval_ms": 30392.6,
+      "slowest_group_ms": 8305.1,
+      "prometheus_rss_mib": 2631
     },
     "shared-100": {
       "tenants": 100,
       "outage": false,
       "rules": 113,
       "tenant_series": 29100,
-      "eval_ms": 41.3,
-      "slowest_group_ms": 8.7,
-      "prometheus_rss_mib": 189
+      "eval_ms": 56.6,
+      "slowest_group_ms": 12.3,
+      "prometheus_rss_mib": 181
     },
     "copied-100": {
       "tenants": 100,
       "outage": false,
       "rules": 11300,
       "tenant_series": 29100,
-      "eval_ms": 696.1,
-      "slowest_group_ms": 15.3,
-      "prometheus_rss_mib": 234
+      "eval_ms": 1399.3,
+      "slowest_group_ms": 36.7,
+      "prometheus_rss_mib": 223
     }
   }
 }

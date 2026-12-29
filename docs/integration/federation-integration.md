@@ -91,7 +91,25 @@ scrape_configs:
 
 用 kube-prometheus-stack 時，把這個 job 放進 `prometheus.prometheusSpec.additionalScrapeConfigs`。
 
-資料會晚一個 `scrape_interval` 才到中央，告警也跟著晚。需要更即時就用 remote write。
+**資料會晚到。** 新的值最多晚一個 `scrape_interval`。邊緣上**消失**的序列更久：中央最多再看到它約 5 分鐘，所以靠它解除的告警會晚約 5 分鐘解除，「沒有資料」這類告警也會晚這麼久才響。需要更即時就用 remote write。
+
+⛔ 不要為了縮短這 5 分鐘打開 `track_timestamps_staleness`。打開後，只要有一次抓取失敗，那個邊緣正在響的告警就會解除（設了 `keep_firing_for` 的除外），恢復後再重新計時。Prometheus 2.48 以前也不認得這個設定，會拒絕載入整份設定檔。
+
+**替抓取失敗設告警。** 中央抓不到某個邊緣時，約 5 分鐘後那個叢集的資料就會消失。在中央載入這條規則：
+
+```yaml
+groups:
+  - name: federation-scrape
+    rules:
+      - alert: FederationEdgeUnreachable
+        expr: up{job=~"federation-edge-.+"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          alert_source: platform
+        annotations:
+          summary: "中央抓不到 {{ $labels.job }}（{{ $labels.instance }}），那個叢集的告警不可信"
+```
 
 ### 方式二：邊緣來送（remote write）
 
@@ -155,7 +173,10 @@ scrape_configs:
 
 少了這個 job，那個叢集的 Kubernetes 告警都不會響；中央會以 `KubernetesTenantScopeMissing` 指出是哪個叢集。
 
-在 `namespace_tenants:` 把 namespace 改給別的租戶時，邊緣約 5 分鐘後才換過去。用聯邦抓取把結果送到中央時，原租戶約 10 分鐘內仍會收到那個 namespace 的 Kubernetes 告警，與新租戶重疊；這是 Prometheus 保留舊資料的時間，不用處理。
+在 `namespace_tenants:` 把 namespace 改給別的租戶時，邊緣的 Prometheus 會保留舊對照約 5 分鐘，之後才換過去，不用處理。換過去時會怎樣，依步驟 3 的做法而不同：
+
+- **聯邦抓取**：中央也會保留舊結果約 5 分鐘，所以改完後約 10 分鐘內，原租戶仍會收到那個 namespace 的 Kubernetes 告警，與新租戶重疊。
+- **remote write**：沒有重疊。那個 namespace 引起的告警，原租戶的當下就停，新租戶的要重新等滿 `for:` 才響（CPU、記憶體是 2 分鐘），這段時間兩邊都收不到，請挑沒有事故的時段改。CPU、記憶體告警依租戶、叢集與 Pod 的版本分組：同一組裡，原租戶別的 namespace 也超標時不會停，新租戶本來就在響時也不必重等。
 
 ## 驗證
 
@@ -185,6 +206,35 @@ count by(da_cluster) ({tenant!="", da_cluster!=""})
 ```bash
 da-tools diagnose <租戶> --prometheus http://central:9090
 ```
+
+### 讓邊緣失聯時有告警
+
+⛔ 一個邊緣整個停掉或送不出資料時，那個叢集正在響的告警約 5 分鐘後會自己解除，看起來像恢復正常。要收到通知，請在 `conf.d` 根目錄的 `_defaults.yaml` 列出全部叢集，名稱填各台的 `da_cluster`，並讓中央載入平台規則包（`rule-pack-platform.yaml`）：
+
+```yaml
+clusters: [edge-asia-1, edge-europe-1]
+```
+
+- **`ExpectedClusterAbsent`（critical）**：列出的叢集沒有任何租戶 exporter 的資料送到中央，失聯後 5–10 分鐘響，直到叢集恢復，或從清單拿掉為止。
+- **`ClusterUndeclared`（warning）**：有租戶 exporter 的資料送到、卻沒列在清單裡的叢集；只送其他指標的不算。沒寫 `clusters:` 時兩條都不會響。
+
+用聯邦抓取時，再載入[方式一](#方式一中央來拉聯邦抓取)的 `FederationEdgeUnreachable`：中央抓不到邊緣約 2 分鐘就響，比較快，但看不出「抓得到，卻沒有租戶 exporter 資料」。用 remote write 時，那條規則不會響，要靠上面這份清單。
+
+列叢集時要注意：
+
+- 沒有租戶 exporter 的叢集不要列，否則會一直響。
+- 中央自己也抓租戶 exporter 時，那個 job 要加上中央自己的 `da_cluster`，才能把中央列進來。
+- exporter 還抓得到目標、只是全部掛掉（`up` 是 0）時不響；那由租戶的宣告負責。
+
+清單只看整個叢集。要在某個叢集少了某一種 exporter 時收到通知，租戶要用 `種類@叢集` 宣告：
+
+```yaml
+tenants:
+  shop:
+    _expected_exporters: [mariadb@edge-asia-1]
+```
+
+這樣 `TenantExporterAbsent` 會響並帶上叢集名稱。只寫 `mariadb` 時，租戶在其他叢集還有同種的 exporter 就不會響。中央自己也抓這個租戶的同種 exporter、而那個 job 沒加 `da_cluster` 時，也不會響。寫法見[宣告有哪些 exporter](../design/tenant-reserved-keys.md#宣告有哪些-exporter)。
 
 ## 邊緣評估
 
@@ -284,6 +334,7 @@ count(count by(tenant, __name__) ({__name__=~".+:.+", tenant!=""}))
 | 每個租戶都響 `PodStateMetricsMissing` | 中央掛了整包 Kubernetes 規則，見步驟 4 |
 | 響 `KubernetesTenantScopeMissing` | 那個叢集沒從中央拉租戶清單，或沒載入 `edge-rules/` 的規則，見步驟 4 |
 | 響 `KubernetesTenantScopeStale` | 那個叢集的 namespace 對照與 conf.d 不同，多半是沒從中央拉 `da_tenant_namespace`，見步驟 4 |
+| 響 `ExpectedClusterAbsent`，或某個叢集的告警全部解除但問題還在 | 那個邊緣可能停了或送不出資料，見[讓邊緣失聯時有告警](#讓邊緣失聯時有告警) |
 | 同一條告警響兩次 | 中央和邊緣算了同一個規則包 |
 | 檢查都通過但沒收到告警 | 租戶在靜音或維護中，或路由沒設好：`da-tools diagnose <租戶>` |
 | 中央 Prometheus 記憶體一直增加 | 序列數隨叢集增加。看 `prometheus_tsdb_head_series`，並確認只送了帶 `tenant` 的序列 |

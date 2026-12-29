@@ -1243,6 +1243,8 @@ JSON 報告的 `undetermined` 列出造成結束碼 4 的檔案與鍵；`reason`
 | `root_dimensions_critical_base` | error | `dimensions:` 只能宣告 `<key>`，不能宣告 `<key>_critical` |
 | `namespace_tenants_unread` | error | `namespace_tenants:` 有一列 exporter 不讀，該 namespace 不屬於任何租戶。namespace 名稱與租戶 ID 要合法，租戶要先在 conf.d 宣告 |
 | `namespace_tenants_displaced` | warn | 與某個租戶同名的 namespace 給了別的租戶，前者因此沒有自己的 namespace。請在 `namespace_tenants:` 為它加一列 |
+| `clusters_unread` | error | `clusters:` 有一項 exporter 不讀：不是合法的叢集 ID，或與前面重複。請寫該叢集的 `da_cluster` |
+| `expected_exporter_cluster_undeclared` | error | `_expected_exporters` 的 `種類@叢集` 寫了 `clusters:` 沒列的叢集。請改正叢集名稱，或請平台把它加進 `clusters:`；`clusters:` 沒寫時不檢查 |
 | `subtree_default_undeliverable` | error | 子目錄設了根目錄沒宣告的閾值，不會送出。請在根目錄的 `defaults:` 或 `optional_overrides:` 宣告；`<key>_critical` 則需要 `<key>` 在根目錄有值 |
 | `subtree_default_reserved_key` | error | 子目錄的 `_defaults.yaml` 寫了 `_` 開頭的鍵，不會生效。請寫到租戶自己的檔 |
 

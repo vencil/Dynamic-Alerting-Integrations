@@ -83,8 +83,10 @@ _ALERT_COUNT = re.compile(
 #: (test_kubernetes_tenant_scope.py). KubernetesTenantScopeStale compares the
 #: same edge sets with central's mapping; its firing test writes two edges by
 #: hand (case I of rule-pack-kubernetes-tenant-scope_test.yaml), and a case
-#: that already carries `da_cluster` is not replayed.
-UNREACHED_CEILING = 40
+#: that already carries `da_cluster` is not replayed. ExpectedClusterAbsent and
+#: ClusterUndeclared compare clusters by name, so their test
+#: (platform-expected-clusters_test.yaml) writes the clusters by hand too.
+UNREACHED_CEILING = 42
 
 #: Alerts whose annotations name the cluster the alert is for. Read off the
 #: rule packs (`_cluster_naming`) and held equal to this, so one cannot be

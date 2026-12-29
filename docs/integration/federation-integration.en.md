@@ -91,7 +91,25 @@ scrape_configs:
 
 With kube-prometheus-stack, put this job in `prometheus.prometheusSpec.additionalScrapeConfigs`.
 
-Data reaches central up to one `scrape_interval` late, and so do the alerts. Use remote write if you need them sooner.
+**Data arrives late.** A new value is up to one `scrape_interval` late. A series that **disappears** at the edge takes longer: central still sees it for up to about 5 more minutes, so an alert that resolves when it goes away resolves about 5 minutes late, and a "no data" alert fires that much later. Use remote write if you need either sooner.
+
+⛔ Do not turn on `track_timestamps_staleness` to shorten those 5 minutes. With it on, a single failed scrape resolves that edge's firing alerts (except those with `keep_firing_for`), and they start counting again once it recovers. Prometheus before 2.48 does not know the setting either, and refuses to load the whole configuration file.
+
+**Set an alert for failed scrapes.** When central cannot reach an edge, that cluster's data is gone after about 5 minutes. Load this rule in central:
+
+```yaml
+groups:
+  - name: federation-scrape
+    rules:
+      - alert: FederationEdgeUnreachable
+        expr: up{job=~"federation-edge-.+"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          alert_source: platform
+        annotations:
+          summary: "Central cannot scrape {{ $labels.job }} ({{ $labels.instance }}); do not trust that cluster's alerts"
+```
 
 ### Option 2: Edges push (remote write)
 
@@ -155,7 +173,10 @@ scrape_configs:
 
 Without this job, no Kubernetes alert fires for that cluster; central's `KubernetesTenantScopeMissing` names the cluster.
 
-After `namespace_tenants:` gives a namespace to another tenant, an edge follows about 5 minutes later. When central scrapes the results by federation, the former tenant keeps getting that namespace's Kubernetes alerts for about 10 minutes, overlapping with the new one; that is how long Prometheus keeps the old samples, and nothing needs doing.
+After `namespace_tenants:` gives a namespace to another tenant, the edge's Prometheus keeps the old mapping for about 5 minutes before it switches; nothing needs doing. What happens at the switch depends on your choice in step 3:
+
+- **Federation**: central also keeps the old results for about 5 minutes, so the former tenant keeps getting that namespace's Kubernetes alerts until about 10 minutes after the change, overlapping with the new one.
+- **Remote write**: no overlap. For alerts caused by that namespace, the former tenant's stop at once and the new tenant's wait out their `for:` again (2 minutes for CPU and memory); neither gets them in between, so make the change while there is no incident. CPU and memory alerts are grouped by tenant, cluster and pod version: within one group, the former tenant's keep firing if another of its namespaces is over the threshold, and the new tenant's do not wait again if they were firing already.
 
 ## Verify
 
@@ -185,6 +206,35 @@ Every edge's name has to appear; a missing one is not arriving. Finally, look at
 ```bash
 da-tools diagnose <tenant> --prometheus http://central:9090
 ```
+
+### Get an alert when an edge goes silent
+
+⛔ When a whole edge stops or cannot send its data, that cluster's firing alerts resolve by themselves after about 5 minutes, which looks like a recovery. To be told, list every cluster in the root `_defaults.yaml` of `conf.d`, using each one's `da_cluster`, and load the platform pack (`rule-pack-platform.yaml`) on central:
+
+```yaml
+clusters: [edge-asia-1, edge-europe-1]
+```
+
+- **`ExpectedClusterAbsent` (critical)**: no tenant exporter data from a listed cluster reaches central. It fires 5–10 minutes after the edge goes silent, until the cluster is back or is taken off the list.
+- **`ClusterUndeclared` (warning)**: tenant exporter data arrives from a cluster that is not on the list; a cluster that sends only other metrics does not count. Without `clusters:`, neither alert fires.
+
+With federation, also load `FederationEdgeUnreachable` from [Option 1](#option-1-central-pulls-federation): it fires about 2 minutes after central stops reaching an edge, which is faster, but it does not notice an edge that answers and has no tenant exporter data. With remote write that rule never fires; rely on the list above.
+
+When you list clusters:
+
+- Do not list a cluster that has no tenant exporter, or the alert fires forever.
+- If central itself also scrapes tenant exporters, that job needs central's own `da_cluster` label before central can be listed.
+- It does not fire when the exporters are still scrape targets but all down (`up` is 0); that is covered by what the tenants declare.
+
+The list covers whole clusters only. To be told when one cluster lacks one kind of exporter, the tenant declares `kind@cluster`:
+
+```yaml
+tenants:
+  shop:
+    _expected_exporters: [mariadb@edge-asia-1]
+```
+
+`TenantExporterAbsent` then fires and carries the cluster name. With plain `mariadb` it does not fire while the tenant still has an exporter of that kind in another cluster. Nor does it fire when central itself scrapes an exporter of that kind for the tenant in a job without `da_cluster`. See [Declaring exporters](../design/tenant-reserved-keys.en.md#declaring-exporters).
 
 ## Edge evaluation
 
@@ -284,6 +334,7 @@ At the switch, firing alerts resolve and wait out their `for:` again before firi
 | Every tenant gets `PodStateMetricsMissing` | Central has the whole Kubernetes pack; see step 4 |
 | `KubernetesTenantScopeMissing` fires | That cluster does not pull the tenant list from central, or did not load the `edge-rules/` file; see step 4 |
 | `KubernetesTenantScopeStale` fires | That cluster's namespace mapping differs from the conf.d, mostly because it does not pull `da_tenant_namespace` from central; see step 4 |
+| `ExpectedClusterAbsent` fires, or all alerts of one cluster resolve but the problem is still there | That edge may have stopped or cannot send its data; see [Get an alert when an edge goes silent](#get-an-alert-when-an-edge-goes-silent) |
 | The same alert fires twice | Central and an edge compute the same pack |
 | Every check passes but no alert arrives | The tenant is silenced or in maintenance, or its route is wrong: `da-tools diagnose <tenant>` |
 | The central Prometheus' memory keeps growing | Series grow with the number of clusters. Watch `prometheus_tsdb_head_series`, and check that only series with `tenant` are sent |

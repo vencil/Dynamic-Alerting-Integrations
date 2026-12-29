@@ -295,7 +295,12 @@ type ThresholdConfig struct {
 	//
 	// ⛔ PLATFORM-scoped, as Dimensions, and for isolation: an entry claims a
 	// namespace's series for a tenant.
-	NamespaceTenants    NamespaceTenants                     `yaml:"namespace_tenants"`
+	NamespaceTenants NamespaceTenants `yaml:"namespace_tenants"`
+	// Clusters lists the clusters whose tenant exporters must reach the
+	// central Prometheus (clusters.go).
+	//
+	// ⛔ PLATFORM-scoped, as Dimensions.
+	Clusters            Clusters                             `yaml:"clusters"`
 	StateFilters        map[string]StateFilter               `yaml:"state_filters"`
 	Tenants             map[string]map[string]ScheduledValue `yaml:"tenants"`
 	Profiles            map[string]map[string]ScheduledValue `yaml:"profiles"`

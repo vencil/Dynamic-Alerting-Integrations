@@ -375,6 +375,7 @@ jobs:
             tests/dx/test_fleet_threshold_dashboard.py \
             tests/dx/test_tenant_log_query_dashboard.py \
             tests/dx/test_waveform_compile.py \
+            tests/rulepacks/test_doc_federate_jobs.py \
             -q -rs
 
       # #1200: every `arming: default` key is bound to a promtool test;

@@ -758,8 +758,16 @@ func buildCheckInput(scoped *config.ScopedTenants, f *flags, now time.Time) (gua
 	var rowCounts map[string]int
 	exporterCap := 0
 	var namespaceTenants []config.NamespaceTenantProblem
+	var clusterProblems []config.ClusterProblem
+	exporterClusters := map[string][]string{}
 	if scoped.Config != nil {
 		namespaceTenants = scoped.Config.NamespaceTenantProblems()
+		clusterProblems = scoped.Config.ClusterProblems()
+		for _, ec := range scoped.Tenants {
+			if entries := scoped.Config.UndeclaredExporterClusters(ec.TenantID); len(entries) > 0 {
+				exporterClusters[ec.TenantID] = entries
+			}
+		}
 	}
 	if f.cardinalityLimit > 0 {
 		rowCounts = predictedRowCounts(scoped, now)
@@ -796,6 +804,9 @@ func buildCheckInput(scoped *config.ScopedTenants, f *flags, now time.Time) (gua
 		DeclaredStateFilters: scoped.DeclaredStateFilters,
 		RootNullUndeclared:   scoped.RootNullUndeclared,
 		NamespaceTenants:     namespaceTenants,
+		ClusterProblems:      clusterProblems,
+		// In-scope tenants only, judged by the whole tree's list.
+		UndeclaredExporterClusters: exporterClusters,
 		// Nulls inside a schedule with windows, in-scope only.
 		ScheduleNulls: scoped.ScheduleNulls,
 		// The effective configs' not_served, in-scope tenants only.

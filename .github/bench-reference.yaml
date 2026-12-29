@@ -26,6 +26,8 @@
 #    （順帶解掉 CodeQL 的 cache-poisoning 告警：夜跑 job 跑在 default branch
 #    的特權情境，執行一份由可變 ref 決定的程式碼是它點名的模式。）
 #
+# tag 可以是舊的 `exporter/vX.Y.Z`，或現在發版用的 `vYYYY.M.N`（ADR-504）。
+#
 # 換版時兩個欄位都要改，取得方式：
 #    git rev-parse <新 tag>^{commit}
 #

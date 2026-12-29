@@ -39,7 +39,7 @@ import "sort"
 // Patched tenants get a fresh map (reclaimTenantFrom), never a parse's own.
 //
 // prev is not modified. Defaults, Profiles, StateFilters, Dimensions,
-// NamespaceTenants and OptionalOverrides are shared with prev, not copied.
+// NamespaceTenants, Clusters and OptionalOverrides are shared with prev, not copied.
 func PatchTenants(prev *ThresholdConfig, newConfigs, oldConfigs map[string]ThresholdConfig, changed, added, removed []string, exists map[string]struct{}) ThresholdConfig {
 	merged := *prev
 	// patchRebuiltFields: what prev decided for its own tenant set or its own

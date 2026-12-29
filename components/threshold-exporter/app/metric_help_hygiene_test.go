@@ -81,8 +81,9 @@ func helpFixtures(t *testing.T) []*ThresholdConfig {
 			// user_state_filter, user_silent_mode, user_severity_dedup,
 			// tenant_metadata_info, da_custom_alert_parse_errors,
 			// user_slo_objective, tenant_expected_exporter, da_partition_owner,
-			// da_tenant_namespace
+			// da_tenant_namespace, da_expected_cluster
 			Defaults: map[string]float64{"mysql_connections": 80},
+			Clusters: config.Clusters{"edge-1"},
 			Tenants: map[string]map[string]ScheduledValue{
 				"tenant-a": {
 					"mysql_connections":   SV("90"),

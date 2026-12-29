@@ -106,6 +106,16 @@ var (
 	// entry names that tenant, so it has no namespace left. Field as above.
 	FindingNamespaceTenantsDisplaced = register("namespace_tenants_displaced",
 		"judges an entry of the conf.d root `namespace_tenants:` that leaves a declared tenant with no namespace")
+	// FindingClustersUnread (error, TenantID ""; ADR-401): an entry of the
+	// conf.d root `clusters:` the exporter does not read, so nothing says
+	// when that cluster stops sending. Field is `clusters[<index>]`.
+	FindingClustersUnread = register("clusters_unread",
+		"judges an entry of the conf.d root `clusters:` the exporter does not read")
+	// FindingExpectedExporterClusterUndeclared (error; ADR-401): the tenant's
+	// `_expected_exporters` names a cluster the conf.d root `clusters:` does
+	// not list. Only when that list declares any.
+	FindingExpectedExporterClusterUndeclared = register("expected_exporter_cluster_undeclared",
+		"judges an `_expected_exporters` entry naming a cluster the conf.d root `clusters:` does not list")
 	// FindingRootDefaultNullUndeclared (warn; #2518): the tenant's config sets
 	// Field, which the conf.d root `_defaults.yaml` writes as null — not
 	// declared — so the exporter serves no series for it. Field may also be a
