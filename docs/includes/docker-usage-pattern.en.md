@@ -23,4 +23,3 @@ docker run --rm --network=host --user "$(id -u):$(id -g)" \
 
 - **Run it from the root of your repository.** The container sees only the current directory, and relative paths such as `conf.d/` start there.
 - **Keep `--user`.** Without it, commands that write files have no permission to write to your directory.
-- Where the docs say something needs an image newer than v2.9.0, change the version above to the newer one. <!-- image-caveat: v2.9.0 -->

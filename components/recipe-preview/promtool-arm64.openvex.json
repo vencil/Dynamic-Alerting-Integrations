@@ -1,0 +1,253 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "govulncheck/vex:b75e23ca9d7c6477e276897c7096fe5fe53138bebccd808fb358f523ce168477",
+  "author": "Unknown Author",
+  "timestamp": "2026-12-28T23:20:30.449102758Z",
+  "version": 1,
+  "tooling": "https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck",
+  "statements": [
+    {
+      "vulnerability": {
+        "@id": "https://pkg.go.dev/vuln/GO-2022-0635",
+        "name": "GO-2022-0635",
+        "description": "In-band key negotiation issue in AWS S3 Crypto SDK for golang in github.com/aws/aws-sdk-go",
+        "aliases": [
+          "CVE-2020-8912",
+          "GHSA-7f33-f4f5-xwgw"
+        ]
+      },
+      "products": [
+        {
+          "@id": "Unknown Product",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/github.com%2Faws%2Faws-sdk-go@v1.55.8"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Govulncheck determined that the vulnerable code isn't called"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://pkg.go.dev/vuln/GO-2022-0646",
+        "name": "GO-2022-0646",
+        "description": "CBC padding oracle issue in AWS S3 Crypto SDK for golang in github.com/aws/aws-sdk-go",
+        "aliases": [
+          "CVE-2020-8911",
+          "GHSA-f5pg-7wfw-84q9"
+        ]
+      },
+      "products": [
+        {
+          "@id": "Unknown Product",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/github.com%2Faws%2Faws-sdk-go@v1.55.8"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Govulncheck determined that the vulnerable code isn't called"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://pkg.go.dev/vuln/GO-2026-5264",
+        "name": "GO-2026-5264",
+        "description": "Prometheus: Remote read endpoint allows denial of service via crafted snappy payload in github.com/prometheus/prometheus",
+        "aliases": [
+          "CVE-2026-42154",
+          "GHSA-8rm2-7qqf-34qm"
+        ]
+      },
+      "products": [
+        {
+          "@id": "Unknown Product",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/github.com%2Fprometheus%2Fprometheus@v0.0.0-20261211081718-09044a3c117f+dirty"
+            }
+          ]
+        }
+      ],
+      "status": "affected"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://pkg.go.dev/vuln/GO-2026-5381",
+        "name": "GO-2026-5381",
+        "description": "Prometheus vulnerable to stored XSS via crafted histogram bucket label values in the old web UI heatmap display in github.com/prometheus/prometheus",
+        "aliases": [
+          "CVE-2026-44903",
+          "GHSA-fw8g-cg8f-9j28"
+        ]
+      },
+      "products": [
+        {
+          "@id": "Unknown Product",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/github.com%2Fprometheus%2Fprometheus@v0.0.0-20261211081718-09044a3c117f+dirty"
+            }
+          ]
+        }
+      ],
+      "status": "affected"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://pkg.go.dev/vuln/GO-2026-5662",
+        "name": "GO-2026-5662",
+        "description": "Prometheus has Stored XSS via metric names and label values in Prometheus web UI in github.com/prometheus/prometheus",
+        "aliases": [
+          "CVE-2026-40179",
+          "GHSA-vffh-x6r8-xx99"
+        ]
+      },
+      "products": [
+        {
+          "@id": "Unknown Product",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/github.com%2Fprometheus%2Fprometheus@v0.0.0-20261211081718-09044a3c117f+dirty"
+            }
+          ]
+        }
+      ],
+      "status": "affected"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://pkg.go.dev/vuln/GO-2026-7037",
+        "name": "GO-2026-7037",
+        "description": "Excessive allocations in media type parsing in net/http, net/http/httputil, and mime/multipart",
+        "aliases": [
+          "CVE-2026-97048"
+        ]
+      },
+      "products": [
+        {
+          "@id": "Unknown Product",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/stdlib@v1.27.4"
+            }
+          ]
+        }
+      ],
+      "status": "affected"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://pkg.go.dev/vuln/GO-2026-7038",
+        "name": "GO-2026-7038",
+        "description": "Excessive memory consumption from unused JSON errors in decoding in encoding/json",
+        "aliases": [
+          "CVE-2026-97050"
+        ]
+      },
+      "products": [
+        {
+          "@id": "Unknown Product",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/stdlib@v1.27.4"
+            }
+          ]
+        }
+      ],
+      "status": "affected"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://pkg.go.dev/vuln/GO-2026-7039",
+        "name": "GO-2026-7039",
+        "description": "Small field names can pin large Content-Disposition headers in memory in mime/multipart",
+        "aliases": [
+          "CVE-2026-97049"
+        ]
+      },
+      "products": [
+        {
+          "@id": "Unknown Product",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/stdlib@v1.27.4"
+            }
+          ]
+        }
+      ],
+      "status": "affected"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://pkg.go.dev/vuln/GO-2026-7049",
+        "name": "GO-2026-7049",
+        "description": "HTTPS proxy HTTP/2 connection pooled under target authority in net/http",
+        "aliases": [
+          "CVE-2026-97053"
+        ]
+      },
+      "products": [
+        {
+          "@id": "Unknown Product",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/stdlib@v1.27.4"
+            }
+          ]
+        }
+      ],
+      "status": "affected"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://pkg.go.dev/vuln/GO-2026-7051",
+        "name": "GO-2026-7051",
+        "description": "Excessive CPU consumption in IDNA processing in net/http",
+        "aliases": [
+          "CVE-2026-97044"
+        ]
+      },
+      "products": [
+        {
+          "@id": "Unknown Product",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/stdlib@v1.27.4"
+            },
+            {
+              "@id": "pkg:golang/golang.org%2Fx%2Fnet@v0.63.0"
+            }
+          ]
+        }
+      ],
+      "status": "affected"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://pkg.go.dev/vuln/GO-2026-7052",
+        "name": "GO-2026-7052",
+        "description": "Excessive CPU usage in ReverseProxy when forwarding many trailers in net/http/httputil",
+        "aliases": [
+          "CVE-2026-97047"
+        ]
+      },
+      "products": [
+        {
+          "@id": "Unknown Product",
+          "subcomponents": [
+            {
+              "@id": "pkg:golang/stdlib@v1.27.4"
+            }
+          ]
+        }
+      ],
+      "status": "affected"
+    }
+  ]
+}

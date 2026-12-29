@@ -14,8 +14,6 @@ lang: zh
 改 conf.d/ → 開 PR → CI 檢查並貼出影響範圍 → 合併 → 部署 → exporter 換上新設定
 ```
 
-⚠️ 本頁需要比 v2.9.0 新的 da-tools 映像與 threshold-exporter chart。v2.9.0 的映像不會切設定；2.9.0 的 chart 會忽略切好的設定，部署後所有租戶的閾值都會消失。 <!-- image-caveat: v2.9.0 -->
-
 用 Prometheus Operator 時，`conf.d/` 照本頁做，告警規則與路由改看 [Prometheus Operator 整合](prometheus-operator-integration.md)。
 
 ## 開始前
@@ -229,7 +227,7 @@ git add conf.d kustomize/base/rendered
 
 ⛔ `production` environment 要設定必須核准的人，並限制只能從預設分支部署。沒設的話，有寫入權限的人就能部署還沒合併的分支。
 
-自己執行時，指令如下。⛔ `--version` 一定要比 2.9.0 新，否則會執行成功，但所有租戶的閾值都消失；還沒有更新的版本就先不要部署。
+自己執行時，指令如下。⛔ `--version` 一定要比 2.9.0 新，否則會執行成功，但所有租戶的閾值都消失。
 
 ```bash
 kubectl apply --server-side --force-conflicts -n monitoring -k kustomize/overlays/prod
@@ -458,7 +456,7 @@ git add conf.d kustomize/base/rendered && git commit -m "break-glass: <tenant> <
 
 適用 2.9.0 與更早的 chart。較新的 chart 不再從 values 產生設定：`thresholdConfig` 只收 `configMaps` 與 `pathEncoded`，留著 `tenants`、`defaults`、`existingConfigMap` 會被拒絕。
 
-⛔ 等比 2.9.0 新的 chart 發布後才升級。2.9.0 會忽略切片清單，舊的鍵又已經刪掉，所有租戶的閾值都會消失。
+⛔ 要升級到比 2.9.0 新的版本。2.9.0 會忽略切片清單，舊的鍵又已經刪掉，所有租戶的閾值都會消失。
 
 1. 存下目前的設定值，再刪掉下面三處，其他照留：
 
@@ -532,7 +530,7 @@ git add conf.d kustomize/base/rendered && git commit -m "break-glass: <tenant> <
 | GitLab 的 `apply-shards` 說找不到 artifacts | 切好的設定只留一週。在預設分支重跑 pipeline，再從新的那次啟動 |
 | GitLab 從自己的 registry 拉不到 kubectl 或 helm 映像 | 映像以 digest 固定。用 `skopeo copy --all --preserve-digests` 搬，digest 才不會變 |
 
-用 v2.9.0 映像的 init 產生的 pipeline 有幾個已知問題：映像寫 `:latest`、chart 沒有固定版本、GitLab 的部署不等檢查通過。建議用新版映像在空目錄重新產生，再合併你的修改。GitHub 的部署工作另外要在 checkout 之後加上 `- uses: azure/setup-helm@v5` 與 `with: {version: v3.22.1}`，以免 runner 換版時 helm 跟著變。 <!-- image-caveat: v2.9.0 -->
+用 v2.9.0 或更早的 da-tools 產生的 pipeline 有幾個已知問題：映像寫 `:latest`、chart 沒有固定版本、GitLab 的部署不等檢查通過。建議用新版映像在空目錄重新產生，再合併你的修改。GitHub 的部署工作另外要在 checkout 之後加上 `- uses: azure/setup-helm@v5` 與 `with: {version: v3.22.1}`，以免 runner 換版時 helm 跟著變。
 
 ## 相關文件
 

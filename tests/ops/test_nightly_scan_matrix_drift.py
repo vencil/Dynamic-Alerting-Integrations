@@ -1991,6 +1991,7 @@ def test_summarizer_waiver_count_equals_a_yaml_parse_of_each_register(tmp_path) 
 # Keyed by register so a new register has to be argued here.
 _WAIVER_BINARY = {
     "components/da-tools/.trivyignore.yaml": "usr/local/bin/amtool",
+    "components/recipe-preview/.trivyignore.yaml": "usr/local/bin/promtool",
     # Third-party: the official mariadb image's pre-compiled gosu (#1243). No
     # components/ directory exists for an image we do not build, so the
     # register sits under .github/trivy-waivers/<matrix name>/ — the directory

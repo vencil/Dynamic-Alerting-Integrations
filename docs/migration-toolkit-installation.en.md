@@ -17,7 +17,7 @@ For platform engineers who install the tools in their own environment or need to
 | No Docker, only checking conf.d in CI | [Binaries](#path-b-static-binary-download) | Only `da-guard` and `da-parser` |
 | No outside access at all | [Offline import](#path-c-air-gapped-tar-import) | Every tool |
 
-⚠️ **To migrate rules, choose Docker or the offline import.** `da-tools migrate`, which does the migration, has no standalone binary. The one in the v2.9.0 image is the old version and works differently; until the next image is published, use the alternative in the [migration guide](migration-guide.en.md#bring-rules-over-as-they-are). <!-- image-caveat: v2.9.0 -->
+⚠️ **To migrate rules, choose Docker or the offline import.** `da-tools migrate`, which does the migration, has no standalone binary. For how to use it, see the [migration guide](migration-guide.en.md#bring-rules-over-as-they-are).
 
 To upgrade, repeat the same steps with the new version. Before crossing a major version, read the Breaking changes in the Release notes.
 

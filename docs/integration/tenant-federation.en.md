@@ -26,7 +26,7 @@ This feature is not generally available yet, and a platform can currently offer 
 
 ## Get a token
 
-You need the **admin** permission on the tenant. Tokens are issued in the portal only; issuing one from a script is not supported. The v2.9.0 portal image does not have this screen yet. <!-- image-caveat: v2.9.0 -->
+You need the **admin** permission on the tenant. Tokens are issued in the portal only; issuing one from a script is not supported.
 
 1. Sign in to the portal, open **Tenant Manager** and select only your tenant.
 2. Click **Federation tokens**, choose the type `metrics` or `logs`, describe its use (for example `grafana-prod`), and click **Issue**.

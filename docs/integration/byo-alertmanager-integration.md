@@ -78,8 +78,6 @@ da-tools generate-routes --config-dir conf.d --output-alertmanager --strict \
 - 印出的 `WARN` 要逐條處理，那是可能漏送或誤靜音的設定。
 - 只想預覽就把 `-o` 換成 `--dry-run`，並拿掉 `--secret-mounts-out`。
 
-⚠️ v2.9.0 映像沒有 `--output-alertmanager`、`--secret-mounts-out`，請用更新的映像。<!-- image-caveat: v2.9.0 -->
-
 依部署方式選輸出模式：
 
 | 你的 Alertmanager | 模式 | 說明 |

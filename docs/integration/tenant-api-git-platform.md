@@ -18,8 +18,6 @@ lang: zh
 
 兩個接點可以用不同的平台，例如用 GitLab 登入、寫回 GitHub。
 
-本頁依 repo 裡的 tenant-api chart 撰寫，它還沒發布；已發布的 2.9.8 沒有這裡用到的參數。發布前，下面的安裝指令要改用 repo 裡的 `./helm/tenant-api`（不帶 `--version`），並自行準備映像，做法見 [chart 的 README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.md)。 <!-- image-caveat: v2.9.0 -->
-
 ## 開始前
 
 - 一個放 `conf.d/` 的 Git repo，網址是 `https://`。不能用 git-lfs 或 git-crypt，否則 tenant-api 拒絕啟動。

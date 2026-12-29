@@ -20,8 +20,6 @@ lang: zh
 
 路由不用 `AlertmanagerConfig`，原因見 [ADR-403](../adr/403-operator-native-integration-path.md)。
 
-⚠️ 本頁需要比 v2.9.0 新的 da-tools 與規則包。v2.9.0 還沒有這裡用到的 `--output-alertmanager`、`--secret-mounts`、`--selector-label`，也沒有平台規則包。 <!-- image-caveat: v2.9.0 -->
-
 ## 開始前
 
 - Prometheus ≥ 2.42，Prometheus Operator ≥ 0.66.0。`helm upgrade` 不會更新 CRD，從舊版升上來的要[另外更新](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack#upgrading-chart)。下面兩個 CRD 都要查得到：

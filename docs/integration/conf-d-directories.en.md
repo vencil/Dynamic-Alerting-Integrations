@@ -80,8 +80,6 @@ shop-mysql
 
 (Excerpt. Keys whose `source` is `—` use the platform's built-in value.)
 
-⚠️ The v2.9.0 image has no `explain-keys` yet, and it generates notification routes only for tenants in the root. Move to a newer image and chart before you split. <!-- image-caveat: v2.9.0 -->
-
 ## Move the files
 
 Move the files first and confirm that nothing changes; add the `_defaults.yaml` of each level in a separate PR. If you do both at once, you cannot tell what caused a difference.

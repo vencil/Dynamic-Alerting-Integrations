@@ -11,7 +11,7 @@
 
 ## 安裝前要知道
 
-- ⛔ **chart 發布前，從 repo 安裝要自己指定四個映像**：repo 裡的 chart 只寫佔位版號，不改就拉不到映像。[tenant-api](../../components/tenant-api/README.md#開發)、[da-tools](../../components/da-tools/README.md)、recipe-preview、[portal](../../components/da-portal/README.md#自己-build) 要自行 build，分別用 `image`、`generator.image`、`recipePreview.image`、`portal.image` 指過去（recipe-preview 也可以設 `recipePreview.enabled: false`）。portal 不能用 v2.9.0 映像，nginx 會啟動失敗。 <!-- image-caveat: v2.9.0 -->
+- **從 repo 而不是已發布的 chart 安裝時，要自己指定四個映像**：repo 裡的 chart 只寫佔位版號，不改就拉不到映像。[tenant-api](../../components/tenant-api/README.md#開發)、[da-tools](../../components/da-tools/README.md)、recipe-preview、[portal](../../components/da-portal/README.md#自己-build) 要自行 build，分別用 `image`、`generator.image`、`recipePreview.image`、`portal.image` 指過去（recipe-preview 也可以設 `recipePreview.enabled: false`）。
 - **`writeBack.mode` 必填**，不設就 render 失敗。正式環境用 `pr-github` 或 `pr-gitlab`；`direct` 的寫入只留在 pod 裡，不會送到 exporter。
 - **先在 Git 或 Google 等身分提供者建好 OAuth app**，並把 `oauth2-proxy-secrets` 換成真的值；chart 建的是佔位內容。
 - **副本數固定為 1**：tenant-api 以單一寫入者保證 commit 順序。

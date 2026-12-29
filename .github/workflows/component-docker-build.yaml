@@ -383,8 +383,8 @@ jobs:
           exit-code: 0
           severity: CRITICAL,HIGH
           ignore-unfixed: true
-          # da-tools: the release gate's waiver register; empty → no-op.
-          trivyignores: ${{ matrix.name == 'da-tools' && 'components/da-tools/.trivyignore.yaml' || '' }}
+          # da-tools, recipe-preview: the release gate's waiver registers; empty → no-op.
+          trivyignores: ${{ matrix.name == 'da-tools' && 'components/da-tools/.trivyignore.yaml' || matrix.name == 'recipe-preview' && 'components/recipe-preview/.trivyignore.yaml' || '' }}
         continue-on-error: true
 
       # #3756: every tracked file this leg read must be in `on.pull_request.paths`.

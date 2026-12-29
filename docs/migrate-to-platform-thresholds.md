@@ -90,7 +90,6 @@ amtool config routes test --config.file=alertmanager.merged.yaml \
 第二個指令要印出 `legacy-default,tenant-shop-cache`。沒問題就部署 `alertmanager.merged.yaml`，方法見[接上你自己的 Alertmanager](integration/byo-alertmanager-integration.md)；用 Prometheus Operator 時見[設定告警路由](integration/prometheus-operator-integration.md#4-設定告警路由)。
 
 - 之後要改路由，都改 `alertmanager.yaml` 再重新產生。`alertmanager.merged.yaml` 是產物，不要手動改，也不能拿來當 `--base-config`。
-- ⚠️ v2.9.0 映像沒有 `--output-alertmanager`，而且合併時會丟掉你原有的子路由，不能用在這一步。 <!-- image-caveat: v2.9.0 -->
 
 **並行一到兩週**，要包含業務高峰、週末與備份時段。期間看平台告警的品質：
 
