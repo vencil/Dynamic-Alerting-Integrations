@@ -48,7 +48,7 @@ const t = window.__t || ((zh, en) => en);
 // `tenants` aside — a pasted conf.d tenant file is confd-tenants-wrapper's).
 // They are no tenant: pasting a _defaults.yaml made `state_filters` and
 // `dimensions` invalid tenant ids.
-const PLATFORM_DEFAULTS_KEYS = ['defaults', 'optional_overrides', 'dimensions', 'namespace_tenants', 'state_filters', 'profiles', 'max_metrics_per_tenant'];
+const PLATFORM_DEFAULTS_KEYS = ['defaults', 'optional_overrides', 'dimensions', 'namespace_tenants', 'clusters', 'state_filters', 'profiles', 'max_metrics_per_tenant'];
 const isPlatformBlock = (key) => PLATFORM_DEFAULTS_KEYS.includes(key);
 
 // The page's tenants: every top-level entry as parseYaml reads it, a

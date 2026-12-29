@@ -219,6 +219,7 @@ type oracleShape struct {
 	OptionalOverrides   []string                             `yaml:"optional_overrides"`
 	Dimensions          map[string][]string                  `yaml:"dimensions"`
 	NamespaceTenants    map[string]string                    `yaml:"namespace_tenants"`
+	Clusters            []string                             `yaml:"clusters"`
 	StateFilters        map[string]StateFilter               `yaml:"state_filters"`
 	Tenants             map[string]map[string]ScheduledValue `yaml:"tenants"`
 	Profiles            map[string]map[string]ScheduledValue `yaml:"profiles"`

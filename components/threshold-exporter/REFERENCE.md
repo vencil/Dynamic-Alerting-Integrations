@@ -83,6 +83,7 @@
 | [`da_config_valid_until_unixtime_seconds`](#da_config_valid_until_unixtime_seconds) | gauge | — |
 | [`da_config_values_not_served`](#da_config_values_not_served) | gauge | `reason` |
 | [`da_custom_alert_parse_errors`](#da_custom_alert_parse_errors) | gauge | `tenant` |
+| [`da_expected_cluster`](#da_expected_cluster) | gauge | `expected_cluster` |
 | [`da_partition_owner`](#da_partition_owner) | gauge | 依設定，見說明 |
 | [`da_shard_owner_unowned_shards`](#da_shard_owner_unowned_shards) | gauge | `replicaset` |
 | [`da_tenant_metrics_over_limit`](#da_tenant_metrics_over_limit) | gauge | `tenant` |
@@ -244,6 +245,10 @@ Number of threshold values in the committed config that /metrics does not serve 
 ### `da_custom_alert_parse_errors`
 
 Per-tenant count of malformed _custom_alerts entries dropped at resolve time (ADR-105): a series for every tenant whose _custom_alerts serves at least one alert or drops at least one entry. 0 = all parsed+validated. Fail-loud: a silently-skipped custom alert surfaces here. The tenant-api write check and da-guard's custom_alert_rejected finding refuse these first; this is the defense-in-depth last line for a direct-push bypass.
+
+### `da_expected_cluster`
+
+A cluster whose tenant exporters must reach the central Prometheus (always 1), one series per cluster id listed under clusters in the root _defaults.yaml; no series when it lists none (ADR-401).
 
 ### `da_partition_owner`
 

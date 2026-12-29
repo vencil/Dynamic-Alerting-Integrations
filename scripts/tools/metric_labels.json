@@ -294,6 +294,12 @@
       ],
       "type": ""
     },
+    "da_expected_cluster": {
+      "labels": [
+        "expected_cluster"
+      ],
+      "type": ""
+    },
     "da_partition_owner": {
       "labels": null,
       "type": ""

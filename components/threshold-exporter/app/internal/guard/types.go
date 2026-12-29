@@ -254,6 +254,17 @@ type CheckInput struct {
 	// tree whatever the scope; nil skips the check.
 	NamespaceTenants []config.NamespaceTenantProblem `json:"-"`
 
+	// ClusterProblems is the entries of the root `clusters:` the exporter
+	// does not read (config.ThresholdConfig.ClusterProblems), whatever the
+	// scope; nil skips the check.
+	ClusterProblems []config.ClusterProblem `json:"-"`
+
+	// UndeclaredExporterClusters is, per in-scope tenant, the
+	// `_expected_exporters` entries naming a cluster `clusters:` does not
+	// list (config.ThresholdConfig.UndeclaredExporterClusters); nil skips
+	// the check.
+	UndeclaredExporterClusters map[string][]string `json:"-"`
+
 	// ScheduleNulls are the thresholds, in the files the exporter reads that
 	// bear on the scope, written as a schedule with override windows and a
 	// null in it (config.ScopedTenants.ScheduleNulls). Each becomes a

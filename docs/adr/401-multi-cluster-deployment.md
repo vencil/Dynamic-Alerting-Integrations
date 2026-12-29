@@ -8,7 +8,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-04-07
-updated_at: 2026-12-25
+updated_at: 2026-12-29
 ---
 # ADR-401: 多叢集部署
 
@@ -117,7 +117,7 @@ da-tools rule-pack-split --rule-packs-dir my-packs/ --output-dir split-output/
 3. **閾值仍是租戶一份。** 閾值、維護狀態、租戶 metadata 由 threshold-exporter 送出，一個租戶一組，不分叢集；規則一律先以 `by(tenant)` 收成一份，再套到該租戶的每個叢集。前提是各叢集送上來的閾值內容一致（[不一致時](../design/multi-cluster-tenants.md#3-閾值收成一份)）。
 4. **規則的寫法。** 輸入是租戶 exporter 序列的聚合，`by(...)` 只要含 `tenant`、`instance`、`pod`、`namespace`、`node` 任一個，就必須同時含 `da_cluster`；兩邊都是這類序列的配對（`on(...)`）也一樣。pre-commit 檢查這一點，刻意跨叢集看的規則要在規則正上方宣告理由（[寫法](../design/multi-cluster-tenants.md#4-規則的寫法)）。
 5. **告警帶 `da_cluster`。** 送到 Alertmanager 的告警都有這個 label：規則算出來就帶著的，是序列所屬的叢集；沒有的，送出時補上評估它的那台 Prometheus 的叢集。Alertmanager 的 warning／critical 去重（[ADR-103](./103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md)）把它納入，兩個叢集的同名告警互不壓制，所以同一個 `metric_group` 裡的 warning 與 critical 必須有相同的叢集範圍；通知的分組（`group_by`）預設不變（[細節](../design/multi-cluster-tenants.md#5-告警上的叢集去重與通知)）。
-6. **「該有卻沒有」逐叢集判定。** 租戶在 `_expected_exporters`（見 [ADR-302](./302-multi-tenant-grouping-architecture.md)）把條目寫成 `種類@叢集`（`mariadb@edge-a`），就是宣告那個叢集要有這一種 exporter 在回報，沒有回報就對那個叢集告警；只寫種類（`mariadb`）時，在至少一個叢集出現就算存在。平台沒有叢集清單，叢集 ID 打錯的結果是對那個不存在的叢集發缺席告警（[寫法與範例](../design/multi-cluster-tenants.md#6-逐叢集的存在判定)）。
+6. **「該有卻沒有」逐叢集判定。** 租戶在 `_expected_exporters`（見 [ADR-302](./302-multi-tenant-grouping-architecture.md)）把條目寫成 `種類@叢集`（`mariadb@edge-a`），就是宣告那個叢集要有這一種 exporter 在回報，沒有回報就對那個叢集告警；只寫種類（`mariadb`）時，在至少一個叢集出現就算存在。有哪些叢集由平台在 `conf.d` 根目錄 `_defaults.yaml` 的 `clusters:` 宣告，不從收到的資料推測；列了之後，da-guard 擋下清單外的叢集 ID。`clusters:` 選填，沒寫時叢集 ID 打錯的結果是對那個不存在的叢集發缺席告警（[寫法與範例](../design/multi-cluster-tenants.md#6-逐叢集的存在判定)）。
 7. **沒設 `da_cluster` 的 Prometheus 在上線時被指出來。** `da-tools federation-check edge` 與 `byo-check prometheus` 讀實際那台 Prometheus 的設定，沒有值就失敗；`da-tools onboard --scrape-config` 分析既有的 `prometheus.yml` 時印出 WARN。`byo-check` 對著查詢層（Thanos Querier、VictoriaMetrics）時略過這一項，要改用 `federation-check edge` 逐台檢查。這些檢查都只看一個地方，不需要推算 relabel 的結果（[各項檢查](../design/multi-cluster-tenants.md#7-上線檢查)）。
 
 守住這些條款的測試列在[規格〈測試〉](../design/multi-cluster-tenants.md#測試)。

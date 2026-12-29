@@ -170,5 +170,5 @@ tenants:
 
 - 可用的名稱見 [`tenant-config.schema.json`](../schemas/tenant-config.schema.json) 的 `exporterKind`。
 - 租戶跑在多個叢集、要每個叢集都有時，寫成 `種類@叢集`：`[mariadb@east, mariadb@west]`。叢集名稱是該叢集 Prometheus 的 `da_cluster`：1–63 個英文字母、數字、`.`、`_` 或 `-`，頭尾要是字母或數字，大小寫有別。只寫種類時，任一個叢集有回應就算存在。同一種不能兩種寫法並用。
-- ⚠️ 叢集名稱打錯不會被擋下，會變成那個叢集的缺席告警。使用條件見[多叢集同租戶規格](multi-cluster-tenants.md)。
+- 平台在根目錄 `_defaults.yaml` 用 `clusters:` 列出叢集時（例如 `clusters: [east, west]`），da-guard 會擋下清單外的叢集名稱。⚠️ 平台沒列清單時，打錯的名稱不會被擋下，會變成那個叢集的缺席告警。使用條件見[多叢集同租戶規格](multi-cluster-tenants.md)。
 - ⚠️ 清單裡有任何一項寫錯，整份清單都不生效。

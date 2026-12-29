@@ -20,8 +20,9 @@ package config
 // value asks one of them per kind: a kind written both ways is refused,
 // since the bare entry would be satisfied by the very cluster the other
 // entry says must not be enough. Whether a named cluster exists is not
-// judged here — nothing in a conf.d tree lists the clusters; a cluster
-// nobody reports from shows as TenantExporterAbsent naming it.
+// judged here: da-guard judges it by the platform's list when there is one
+// (clusters.go); a cluster nobody reports from shows as TenantExporterAbsent
+// naming it.
 //
 // The key is layered as every other exporter-read reserved key: a root
 // platform file's `tenants.<id>` entry, the tenant's own file over it, a

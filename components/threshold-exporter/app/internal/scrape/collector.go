@@ -169,6 +169,7 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	c.collectTenantExpectedExporter(ch, cfg.ResolveExpectedExporters())
 	c.collectPartitionOwners(ch, cfg.ResolvePartitionOwners())
 	c.collectTenantNamespaces(ch, cfg.ResolveTenantNamespaces())
+	c.collectExpectedClusters(ch, cfg.DeclaredClusters())
 	unset := cfg.UnsetThresholdsAt(now, config.UnsetThresholdsSubscribed(ops.StateFilters))
 	c.collectUnsetThresholds(ch, unset)
 
@@ -246,6 +247,28 @@ func (c *Collector) collectTenantNamespaces(ch chan<- prometheus.Metric, rows []
 		m, err := prometheus.NewConstMetric(tenantNamespaceDesc, prometheus.GaugeValue, 1.0, r.Tenant, r.Namespace)
 		if err != nil {
 			c.logf("WARN: failed to create da_tenant_namespace metric for tenant=%s: %v", r.Tenant, err)
+			continue
+		}
+		ch <- m
+	}
+}
+
+// expectedClusterDesc describes da_expected_cluster (ADR-401).
+//
+// The label is `expected_cluster`, not `da_cluster`: that one is the external
+// label of the Prometheus scraping this exporter, so a scrape writing it here
+// would keep the central's own (as tenant_expected_exporter).
+var expectedClusterDesc = prometheus.NewDesc("da_expected_cluster",
+	"A cluster whose tenant exporters must reach the central Prometheus (always 1), one series per cluster id listed under "+
+		"clusters in the root _defaults.yaml; no series when it lists none (ADR-401).",
+	[]string{"expected_cluster"}, nil)
+
+// collectExpectedClusters emits da_expected_cluster.
+func (c *Collector) collectExpectedClusters(ch chan<- prometheus.Metric, ids []string) {
+	for _, id := range ids {
+		m, err := prometheus.NewConstMetric(expectedClusterDesc, prometheus.GaugeValue, 1.0, id)
+		if err != nil {
+			c.logf("WARN: failed to create da_expected_cluster metric for expected_cluster=%s: %v", id, err)
 			continue
 		}
 		ch <- m
