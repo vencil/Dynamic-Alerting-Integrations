@@ -91,7 +91,25 @@ scrape_configs:
 
 With kube-prometheus-stack, put this job in `prometheus.prometheusSpec.additionalScrapeConfigs`.
 
-Data reaches central up to one `scrape_interval` late, and so do the alerts. Use remote write if you need them sooner.
+**Data arrives late.** A new value is up to one `scrape_interval` late. A series that **disappears** at the edge takes longer: central still sees it for up to about 5 more minutes, so an alert that resolves when it goes away resolves about 5 minutes late, and a "no data" alert fires that much later. Use remote write if you need either sooner.
+
+⛔ Do not turn on `track_timestamps_staleness` to shorten those 5 minutes. With it on, a single failed scrape resolves that edge's firing alerts (except those with `keep_firing_for`), and they start counting again once it recovers. Prometheus before 2.48 does not know the setting either, and refuses to load the whole configuration file.
+
+**Set an alert for failed scrapes.** When central cannot reach an edge, that cluster's data is gone after about 5 minutes. Load this rule in central:
+
+```yaml
+groups:
+  - name: federation-scrape
+    rules:
+      - alert: FederationEdgeUnreachable
+        expr: up{job=~"federation-edge-.+"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          alert_source: platform
+        annotations:
+          summary: "Central cannot scrape {{ $labels.job }} ({{ $labels.instance }}); do not trust that cluster's alerts"
+```
 
 ### Option 2: Edges push (remote write)
 
@@ -191,7 +209,12 @@ da-tools diagnose <tenant> --prometheus http://central:9090
 
 ### Get an alert when an edge goes silent
 
-⛔ When a whole edge stops or cannot send its data, central has **no alert** for it by default: that cluster's firing alerts resolve by themselves after about 5 minutes, which looks like a recovery. To be told, at least one tenant in each cluster has to declare an exporter as `kind@cluster`, with that edge's `da_cluster` as the cluster name:
+⛔ When a whole edge stops or cannot send its data, central has **no alert** for it by default: that cluster's firing alerts resolve by themselves after about 5 minutes, which looks like a recovery. Close the gap according to your choice in step 3:
+
+- **Federation**: load `FederationEdgeUnreachable` from [option 1](#option-1-central-pulls-federation). It fires about 2 minutes after central stops reaching that edge.
+- **Remote write**: central does not scrape the edges, so that rule never fires; use the declaration below. It works with federation too, but is slower.
+
+To use the declaration, at least one tenant in each cluster has to declare an exporter as `kind@cluster`, with that edge's `da_cluster` as the cluster name:
 
 ```yaml
 tenants:

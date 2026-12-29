@@ -91,7 +91,25 @@ scrape_configs:
 
 用 kube-prometheus-stack 時，把這個 job 放進 `prometheus.prometheusSpec.additionalScrapeConfigs`。
 
-資料會晚一個 `scrape_interval` 才到中央，告警也跟著晚。需要更即時就用 remote write。
+**資料會晚到。** 新的值最多晚一個 `scrape_interval`。邊緣上**消失**的序列更久：中央最多再看到它約 5 分鐘，所以靠它解除的告警會晚約 5 分鐘解除，「沒有資料」這類告警也會晚這麼久才響。需要更即時就用 remote write。
+
+⛔ 不要為了縮短這 5 分鐘打開 `track_timestamps_staleness`。打開後，只要有一次抓取失敗，那個邊緣正在響的告警就會解除（設了 `keep_firing_for` 的除外），恢復後再重新計時。Prometheus 2.48 以前也不認得這個設定，會拒絕載入整份設定檔。
+
+**替抓取失敗設告警。** 中央抓不到某個邊緣時，約 5 分鐘後那個叢集的資料就會消失。在中央載入這條規則：
+
+```yaml
+groups:
+  - name: federation-scrape
+    rules:
+      - alert: FederationEdgeUnreachable
+        expr: up{job=~"federation-edge-.+"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          alert_source: platform
+        annotations:
+          summary: "中央抓不到 {{ $labels.job }}（{{ $labels.instance }}），那個叢集的告警不可信"
+```
 
 ### 方式二：邊緣來送（remote write）
 
@@ -191,7 +209,12 @@ da-tools diagnose <租戶> --prometheus http://central:9090
 
 ### 讓邊緣失聯時有告警
 
-⛔ 一個邊緣整個停掉或送不出資料時，中央預設**沒有告警**：那個叢集正在響的告警約 5 分鐘後會自己解除，看起來像恢復正常。要收到通知，每個叢集至少要有一個租戶用 `種類@叢集` 宣告 exporter，叢集名稱填那台的 `da_cluster`：
+⛔ 一個邊緣整個停掉或送不出資料時，中央預設**沒有告警**：那個叢集正在響的告警約 5 分鐘後會自己解除，看起來像恢復正常。依步驟 3 的做法補上：
+
+- **聯邦抓取**：載入[方式一](#方式一中央來拉聯邦抓取)的 `FederationEdgeUnreachable`，中央抓不到那個邊緣約 2 分鐘後就響。
+- **remote write**：中央不去抓邊緣，那條規則不會響，要用下面的宣告。聯邦抓取也可以加，但比較慢。
+
+用宣告的做法時，每個叢集至少要有一個租戶用 `種類@叢集` 宣告 exporter，叢集名稱填那台的 `da_cluster`：
 
 ```yaml
 tenants:
