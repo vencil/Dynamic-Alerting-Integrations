@@ -273,8 +273,7 @@ def _deploy_variants() -> list[Variant]:
     variants = [(c, v, sets) for c in _iac.find_charts() for v, sets in _iac.render_variants(c)]
     # Anti-vacuity, and literal paths so verify_diff maps these files to this test.
     for known in (("helm/tenant-api", None, ()),
-                  ("helm/vector", "helm/vector/values-projection.yaml", ()),
-                  ("helm/threshold-exporter", "helm/threshold-exporter/values-config-validation.yaml", ())):
+                  ("helm/vector", "helm/vector/values-projection.yaml", ())):
         assert known in variants, f"{known} is no longer a render variant"
     return variants
 
@@ -360,7 +359,7 @@ def test_every_helm_values_pin_is_rendered() -> None:
         + "\n".join(f"  {p}: {r}" for p, r in sorted(missing.items()))
         + "\nThe image is behind a switch that is off in values.yaml and in every "
           "values-*.yaml. Add a values-<feature>.yaml that turns it on (as "
-          "helm/threshold-exporter/values-config-validation.yaml does), or delete the pin."
+          "helm/vector/values-projection.yaml does), or delete the pin."
     )
 
 
@@ -653,7 +652,7 @@ def test_every_container_a_template_declares_renders() -> None:
                 declared.add((chart, name))
     assert not unnamed, f"image lines whose container has no literal name: {unnamed}"
     for known in (("helm/tenant-api", "git-gc-off"), ("helm/threshold-exporter", "shard-owner"),
-                  ("helm/threshold-exporter", "validate-config")):
+                  ("helm/vector", "log-projection")):
         assert known in declared, f"the container scan missed {known}: {sorted(declared)}"
     def _names(variants: list[Variant]) -> set[tuple[str, str]]:
         out: set[tuple[str, str]] = set()

@@ -810,6 +810,27 @@ def _old_da_guard(tmp_path: Path, doc: str) -> str:
     return str(fake)
 
 
+@pytest.mark.parametrize("raw, want", [
+    ('{"at": "", "tenants": []}', None),
+    ('{"at": "2030-01-01T00:00:00Z", "tenants": ["t"]}', tv.NextExpiry("2030-01-01T00:00:00Z", ("t",))),
+    ('{"at": "2030-01-01T00:00:00Z", "tenants": []}', "refused"),
+    ('{"at": "", "tenants": ["t"]}', "refused"),
+    ('{"at": "2030-01-01T00:00:00Z", "tenants": "t"}', "refused"),
+    ('null', "refused"),
+], ids=["none", "one", "no-tenants", "no-instant", "string", "null"])
+def test_next_expiry_is_an_instant_and_who_changes_or_neither(tmp_path, raw, want):
+    """#3802：下一個到期時刻與那時會變的租戶要嘛都有、要嘛都沒有；別的形狀是壞輸出，
+    不能讀成「之後不會再變」。"""
+    doc = _WHOLE_SV_HEAD.replace('{"at": "", "tenants": []}', raw) + '"tenants": {}}'
+    fake = _old_da_guard(tmp_path, doc)
+    if want != "refused":
+        assert tv.load_served_schedules(tmp_path, binary=fake).next_expiry == want
+        return
+    with pytest.raises(tv.ServedValuesError) as ei:
+        tv.load_served_schedules(tmp_path, binary=fake)
+    assert ei.value.broken, ei.value
+
+
 def test_output_without_schedules_is_refused(tmp_path):
     fake = _old_da_guard(tmp_path, '{"schema": "' + tv.SERVED_VALUES_SCHEMA + '", "config_hash": null, "at": "x", "parse_failed": [], "skipped": [], "unreadable": [], '
                                    '"aliases": {}, "root_defaults_refused": [], "tenants": {"t": {"values": {}, "severities": {}, '
@@ -850,7 +871,7 @@ def test_output_without_schedules_is_fine_when_not_asked_for(tmp_path):
 
 
 _WHOLE_SV_HEAD = ('{"schema": "' + tv.SERVED_VALUES_SCHEMA + '", "config_hash": null, "at": "x", "parse_failed": [], "skipped": [], '
-            '"unreadable": [], "aliases": {}, "root_defaults_refused": [], "ungathered": [], ')
+            '"unreadable": [], "aliases": {}, "root_defaults_refused": [], "ungathered": [], "next_expiry": {"at": "", "tenants": []}, ')
 _WHOLE_SV_TENANT = ('"values": {}, "severities": {}, "series": {}, "unserved": {}, "dropped": {}, '
               '"state_filters": {}, "time_boxes": {}, "keys": {}, "key_checks": [], "custom_alert_rows": 0, "custom_alerts": [], "custom_alerts_finding": null')
 
@@ -885,7 +906,7 @@ def test_a_document_wrong_inside_is_broken_output_and_recorded(tmp_path, load, t
         _lib_tool_fault.clear()
 
 
-_ARGV_DOC = ('{"schema": "' + tv.SERVED_VALUES_SCHEMA + '", "config_hash": null, "at": "x", "parse_failed": [], "skipped": [], "unreadable": [], "aliases": {}, "root_defaults_refused": [], "ungathered": [], '
+_ARGV_DOC = ('{"schema": "' + tv.SERVED_VALUES_SCHEMA + '", "config_hash": null, "at": "x", "parse_failed": [], "skipped": [], "unreadable": [], "aliases": {}, "root_defaults_refused": [], "ungathered": [], "next_expiry": {"at": "", "tenants": []}, '
              '"tenants": {"t": {"values": {}, "severities": {}, "series": {}, "unserved": {}, '
              '"dropped": {}, "schedules": {}, "state_filters": {}, "time_boxes": {}, "keys": {}, "key_checks": [], "custom_alert_rows": 0, "custom_alerts": [], "custom_alerts_finding": null}}}')
 
@@ -1066,7 +1087,7 @@ def test_real_da_guard_names_the_schema_this_reader_reads(tmp_path, da_guard):
     conf_d = _tree(tmp_path, {"t.yaml": "tenants:\n  t:\n    _silent_mode: disable\n"})
     proc = subprocess.run([da_guard, "served-values", "--config-dir", str(conf_d)],
                           capture_output=True, text=True, encoding="utf-8", check=True, timeout=120)
-    assert json.loads(proc.stdout)["schema"] == tv.SERVED_VALUES_SCHEMA == "da-guard.served-values/v8"
+    assert json.loads(proc.stdout)["schema"] == tv.SERVED_VALUES_SCHEMA == "da-guard.served-values/v9"
     assert tv.load_served_values(conf_d, binary=da_guard)["t"].state_filters == {}
 
 
@@ -1107,7 +1128,7 @@ def test_output_with_an_older_schema_is_refused_as_older(tmp_path, schema, load)
     doc = _sv_doc(schema, tenant)
     if load is tv.load_served_schedules:
         doc = doc.replace(_SV_TENANT, '"schedules": {}, "unserved_thresholds": {}').replace(
-            '"tenants"', '"ungathered": [], "tenants"')
+            '"tenants"', '"ungathered": [], "next_expiry": {"at": "", "tenants": []}, "tenants"')
     fake = _old_da_guard(tmp_path, doc)
     with pytest.raises(tv.ServedValuesError) as ei:
         load(tmp_path, binary=fake)

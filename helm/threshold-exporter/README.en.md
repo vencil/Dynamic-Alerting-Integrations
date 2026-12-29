@@ -22,7 +22,6 @@ Deploys threshold-exporter, which turns each tenant's thresholds in conf.d into 
 | `rules.mode` | `operator` with the Prometheus Operator: creates a ServiceMonitor |
 | `rules.operator.serviceMonitor.labels` | Your kube-prometheus-stack release has another name than `kube-prometheus-stack` |
 | `networkPolicy.allowExternal` | `false` to admit only your Prometheus; then set its namespace and pod labels |
-| `configValidation.enabled` | Someone may change the ConfigMaps without going through CI: checks them on a schedule |
 | `resources` | You serve many thresholds, or two Prometheus servers scrape: see [How much memory and CPU](#how-much-memory-and-cpu) |
 | `startupProbe.failureThreshold` | Raise it when a large configuration takes over 10 minutes to load |
 | `logProjectionReader.enabled` | You use [`vector`](../vector/README.en.md) to give tenants their own logs |

@@ -3268,6 +3268,11 @@ _PLATFORM_LOCAL_BY_SELECTOR: dict[str, str] = {
         'reads kube_pod_container_status_restarts_total{container='
         '"threshold-exporter"} with no namespace selector; the exporter '
         f'({THRESHOLD_EXPORTER_CHART}) runs beside the platform rules on CENTRAL',
+    "CronJobLastRunFailed":
+        'reads kube_job_* of every CronJob in "monitoring" and, with no namespace '
+        'selector, of owner_name="chargeback-aggregator" '
+        "(helm/chargeback-aggregator): its input is the log store beside the "
+        "platform (victorialogs.url defaults to *.monitoring.svc), so it runs on CENTRAL",
     # The two presence guards (#1595 D1b review): the federation components'
     # absence arms are AND-ed with a kube-state-metrics check that the
     # component is deployed, with no namespace selector (charts render into
@@ -3461,8 +3466,9 @@ class TestPlatformAlertPlaneContract:
                     f"{alert} no longer reads a cluster-local metric family, so its "
                     f"plane is derivable now — remove it from {table_name} "
                     "instead of pinning a verdict by hand")
-                assert not any(ns for _m, ns in selectors), (
-                    f"{alert} pins a namespace again, so its plane derives from "
+                assert any((m or "").startswith(_CLUSTER_LOCAL_PREFIXES)
+                           and ns not in _CENTRAL_NAMESPACES for m, ns in selectors), (
+                    f"{alert} pins a central namespace everywhere again, so its plane derives from "
                     f"the selector — remove it from {table_name}")
         assert not set(_EDGE_LOCAL_BY_SELECTOR) & set(_PLATFORM_LOCAL_BY_SELECTOR)
 

@@ -1,8 +1,8 @@
 """test_threshold_exporter_configmaps_list.py — ADR-207: the chart mounts the assembler's list
 
 `thresholdConfig.configMaps` is the list `da-guard confd-split` writes as
-values.yaml, and the only source of the conf.d tree: every reader of it (the
-exporter's Deployment and the config-validation CronJob) mounts each listed
+values.yaml, and the only source of the conf.d tree: the exporter's
+Deployment mounts each listed
 ConfigMap through ONE projected volume, each source required; the chart
 renders no ConfigMap of its own and no `checksum/config` annotation (the
 names carry the content hash); the decode emptyDir's sizeLimit follows the
@@ -50,28 +50,20 @@ def _one(docs: list[dict], kind: str) -> dict:
 
 
 def _pod(docs: list[dict], kind: str) -> dict:
-    obj = _one(docs, kind)
-    if kind == "CronJob":
-        return obj["spec"]["jobTemplate"]["spec"]["template"]
-    return obj["spec"]["template"]
+    return _one(docs, kind)["spec"]["template"]
 
 
 def _volumes(docs: list[dict], kind: str) -> dict:
     return {v["name"]: v for v in _pod(docs, kind)["spec"]["volumes"]}
 
 
-def _with_cronjob(*args: str) -> list[str]:
-    return [*args, "--set", "configValidation.enabled=true"]
-
-
 # ── the list is mounted ─────────────────────────────────────────────────────
 
 @_needs_helm
 @pytest.mark.parametrize("mode", ["configmap", "operator"])
-@pytest.mark.parametrize("kind", ["Deployment", "CronJob"])
-def test_every_reader_mounts_the_list_as_one_projected_volume(mode, kind):
-    docs = _docs(*_with_cronjob(*_list_args(), "--set", f"rules.mode={mode}"))
-    config = _volumes(docs, kind)["config"]
+def test_the_exporter_mounts_the_list_as_one_projected_volume(mode):
+    docs = _docs(*_list_args(), "--set", f"rules.mode={mode}")
+    config = _volumes(docs, "Deployment")["config"]
     assert set(config) == {"name", "projected"}, config
     # In the order the assembler wrote them; no source may be optional: a
     # missing ConfigMap must keep the pod from starting.
@@ -138,19 +130,18 @@ class TestTheChartMountsTheAssemblersList:
             (out / "configmaps.yaml").read_text(encoding="utf-8")) if d]
         listed = yaml.safe_load((out / "values.yaml").read_text(
             encoding="utf-8"))["thresholdConfig"]["configMaps"]
-        return defined, listed, _docs(*_with_cronjob("-f", str(out / "values.yaml")))
+        return defined, listed, _docs("-f", str(out / "values.yaml"))
 
     @staticmethod
     def _config_sources(pod_spec) -> list[str]:
         (vol,) = [v for v in pod_spec["volumes"] if v["name"] == "config"]
         return [s["configMap"]["name"] for s in vol["projected"]["sources"]]
 
-    def test_every_reader_mounts_exactly_the_shards_the_manifest_defines(
+    def test_the_exporter_mounts_exactly_the_shards_the_manifest_defines(
             self, tmp_path, da_guard_binary):
         defined, listed, rendered = self._rendered(tmp_path, da_guard_binary)
         assert len(defined) > 1 and listed == defined
         assert self._config_sources(_pod(rendered, "Deployment")["spec"]) == defined
-        assert self._config_sources(_pod(rendered, "CronJob")["spec"]) == defined
         assert not [d for d in rendered if d["kind"] == "ConfigMap"], (
             "the chart rendered a ConfigMap of its own beside the shards")
 
@@ -179,7 +170,7 @@ _REFUSED = [
 @_needs_helm
 @pytest.mark.parametrize("args, why", _REFUSED)
 def test_the_template_guard_refuses(args, why):
-    proc = _render("--skip-schema-validation", *_with_cronjob(*args))
+    proc = _render("--skip-schema-validation", *args)
     assert proc.returncode != 0, proc.stdout[:400]
     assert why in proc.stderr, proc.stderr
 
@@ -190,7 +181,7 @@ def test_the_normal_install_refuses(args, why):
     """The schema refuses first where it can; the template guard otherwise.
     Either way the refusal names the list, so an unrelated render failure
     does not pass for this one."""
-    proc = _render(*_with_cronjob(*args))
+    proc = _render(*args)
     assert proc.returncode != 0, proc.stdout[:400]
     assert "at '/thresholdConfig/configMaps" in proc.stderr or why in proc.stderr, proc.stderr
 

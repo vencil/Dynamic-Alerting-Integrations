@@ -83,9 +83,9 @@ thresholdConfig:
   # `da-guard confd-split --config-dir <conf.d> --out-dir DIR` (what
   # `make configmap-assemble` runs) writes DIR/configmaps.yaml
   # (apply it first, server-side) and DIR/values.yaml holding this list
-  # (then `helm upgrade -f DIR/values.yaml`). The Deployment and the
-  # config-validation CronJob mount every listed ConfigMap through one
-  # projected volume, each required. Their names carry the content hash, so
+  # (then `helm upgrade -f DIR/values.yaml`). The Deployment
+  # mounts every listed ConfigMap through one projected volume, each
+  # required. Their names carry the content hash, so
   # a new list is a new pod template: a configuration change is a rolling
   # restart. Empty: the render fails and names these steps.
   configMaps: []
@@ -206,41 +206,6 @@ resources:
   limits:
     cpu: 200m
     memory: 256Mi
-
-# Config validation (#3353): a CronJob that runs `da-tools validate-config` —
-# the rows CI runs, with the same severities (the shared key verdict,
-# ADR-205; the yaml_quoting row, #3764) — on the ConfigMap the exporter
-# reads. It judges a tree that reached that ConfigMap WITHOUT CI — a commit
-# straight to git, a ConfigMap sync. (tenant-api's `direct` writes stay in
-# its pod and never reach this ConfigMap; they are not judged here, nor
-# served.) A FAIL row fails the Job, and
-# the platform rule CronJobLastRunFailed (rule-pack-platform) fires —
-# ⚠️ that rule watches the `monitoring` namespace only, so install this
-# release there for the alert to cover it. The findings are in the Job's log
-# (`kubectl logs job/<name>`).
-#
-# Memory is NOT a second number: it is resources.limits.memory above ×
-# memoryFactor (templates/_helpers.tpl), so raising the exporter for more
-# tenants raises this with it; a factor too small fails the Job (OOM), and
-# the same alert fires.
-configValidation:
-  enabled: false
-  schedule: "*/15 * * * *"
-  # The Job's memory limit = resources.limits.memory × this. With the exporter
-  # sized as in README.en.md, "How much memory and CPU", the Job peaked at
-  # 383 MiB of 1Gi at 1000 tenants, 850 MiB of 2Gi at 2500 and 1.6 GiB of 4Gi
-  # at 5000 (synthetic-v2). A positive integer.
-  memoryFactor: 4
-  # A run past this is killed and counts as failed (5000 tenants took ~7
-  # minutes in the measurement above).
-  activeDeadlineSeconds: 1800
-  cpuRequest: 100m
-  image:
-    repository: ghcr.io/vencil/da-tools
-    tag: "v0.0.0-dev"
-    # Optional digest pin (supply-chain). Empty = tag only.
-    digest: ""
-    pullPolicy: IfNotPresent
 
 # startupProbe covers the startup config load (#2153). The exporter loads
 # the whole conf.d tree BEFORE its HTTP server starts, so /health refuses

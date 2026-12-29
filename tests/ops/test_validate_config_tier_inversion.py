@@ -288,3 +288,167 @@ def test_the_whole_day_is_only_parts_that_meet(parts, all_day):
     else:
         assert note == ["not judged where /metrics cannot be gathered (nothing is served): "
                         + ", ".join(f"{a}-{b} UTC" for a, b, _e in parts)]
+
+
+# ── `expires:`：到期後才倒置的樹 ─────────────────────────────────────────────
+
+_AT = "2030-01-01T00:00:00Z"
+_ROOT = {"_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n"}
+
+
+def _boxed(warning: str, expires: str, critical: str) -> str:
+    return (f"    mysql_connection_usage_percent:\n      default: \"{warning}\"\n"
+            f"      expires: \"{expires}\"\n"
+            f"    mysql_connection_usage_percent_critical: {critical}\n")
+
+
+def test_a_time_box_whose_end_inverts_the_tiers_fails_before_it_ends(tmp_path):
+    """70/75 today; once the time-box ends the platform's 80 is back above the
+    critical 75, on a day nobody changes a file."""
+    d = _tree(tmp_path, {**_ROOT, "tx.yaml": "tenants:\n  tx:\n"
+                         + _boxed("70", "2030-06-01T00:00:00Z", '"75"')})
+    r = vc.check_tier_inversion(d, at=_AT)
+    assert r["status"] == vc.FAIL and len(r["details"]) == 1, r
+    assert "at 2030-06-01T00:00:00Z passes" in r["details"][0], r
+    assert "critical 75 is not above warning 80" in r["details"][0], r
+    # Once it has passed it is today's finding, and names no time-box.
+    now = vc.check_tier_inversion(d, at="2030-06-02T00:00:00Z")
+    assert now["status"] == vc.FAIL and "expires" not in now["details"][0], now
+
+
+def test_a_time_box_whose_end_is_harmless_passes(tmp_path):
+    r = vc.check_tier_inversion(_tree(tmp_path, {**_ROOT, "tx.yaml": "tenants:\n  tx:\n"
+                                + _boxed("70", "2030-06-01T00:00:00Z", '"95"')}), at=_AT)
+    assert r["status"] == vc.PASS, r
+
+
+def test_an_inversion_there_today_is_reported_once(tmp_path):
+    """tx is inverted now and after ty's time-box: one line, not two."""
+    r = vc.check_tier_inversion(_tree(tmp_path, {
+        **_ROOT, "tx.yaml": "tenants:\n  tx:\n    mysql_connection_usage_percent_critical: \"60\"\n",
+        "ty.yaml": "tenants:\n  ty:\n" + _boxed("70", "2030-06-01T00:00:00Z", '"95"')}), at=_AT)
+    assert r["status"] == vc.FAIL and len(r["details"]) == 1, r
+
+
+_TWO_KEYS = {"_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n"
+                               "  kafka_broker_count: 80\n"}
+
+
+def test_each_time_box_of_one_tenant_is_judged(tmp_path):
+    """tx: the first of two time-boxes inverts; the line names that one, not
+    the later one. ty's single later time-box must not hide it."""
+    r = vc.check_tier_inversion(_tree(tmp_path, {
+        **_TWO_KEYS,
+        "tx.yaml": "tenants:\n  tx:\n" + _boxed("70", "2030-03-01T00:00:00Z", '"75"')
+                   + "    kafka_broker_count:\n      default: \"60\"\n      expires: \"2030-04-01T00:00:00Z\"\n",
+        "ty.yaml": "tenants:\n  ty:\n" + _boxed("70", "2030-05-01T00:00:00Z", '"75"')}), at=_AT)
+    assert r["status"] == vc.FAIL and len(r["details"]) == 2, r
+    by = {t: next(d for d in r["details"] if f"tenant '{t}'" in d) for t in ("tx", "ty")}
+    assert "at 2030-03-01T00:00:00Z passes" in by["tx"], by
+    assert "at 2030-05-01T00:00:00Z passes" in by["ty"], by
+
+
+def _profile_boxed(expires: str, value: str = "72") -> dict[str, str]:
+    """A root whose profile `gold` time-boxes the warning tier itself."""
+    return {"_defaults.yaml": _ROOT["_defaults.yaml"] + "profiles:\n  gold:\n"
+            f"    mysql_connection_usage_percent:\n      default: \"{value}\"\n"
+            f"      expires: \"{expires}\"\n"}
+
+
+def test_a_time_box_that_gives_way_to_another_is_followed_to_the_end(tmp_path):
+    """tx: its own 70 ends in March, the profile's 72 takes over and ends in
+    June, and only then is the platform's 80 above the critical 75. Today's
+    reading shows the March one alone. ty's later one must not take the blame."""
+    r = vc.check_tier_inversion(_tree(tmp_path, {
+        **_profile_boxed("2030-06-01T00:00:00Z"),
+        "tx.yaml": "tenants:\n  tx:\n    _profile: gold\n" + _boxed("70", "2030-03-01T00:00:00Z", '"75"'),
+        "ty.yaml": "tenants:\n  ty:\n" + _boxed("70", "2030-09-01T00:00:00Z", '"95"')}), at=_AT)
+    assert r["status"] == vc.FAIL and len(r["details"]) == 1, r
+    assert "at 2030-06-01T00:00:00Z passes" in r["details"][0], r
+
+
+@pytest.mark.parametrize("expires", [
+    "9999-12-31T23:59:59Z", "9999-12-31T23:59:59-08:00", "2099-01-01T00:00:00+24:00",
+    "2099-01-01T00:00:00.123456789Z"])
+def test_every_expires_the_exporter_takes_is_judged(tmp_path, expires):
+    """The instants are da-guard's: none is parsed or added to here."""
+    d = _tree(tmp_path, {**_ROOT, "tx.yaml": "tenants:\n  tx:\n" + _boxed("70", expires, '"95"')})
+    assert vc.check_tier_inversion(d, at=_AT)["status"] == vc.PASS
+
+
+def test_a_later_state_that_cannot_be_gathered_is_named(tmp_path):
+    """tx's time-box gives way in June to a profile's `50:critical`, which
+    collides with its own `_critical`: /metrics fails for every tenant from
+    then on. ty's inversion, there from March to then, is still found."""
+    files = {**_profile_boxed("2030-09-01T00:00:00Z", "50:critical"),
+             "tx.yaml": "tenants:\n  tx:\n    _profile: gold\n" + _boxed("70", "2030-06-01T00:00:00Z", '"95"')}
+    alone = vc.check_tier_inversion(_tree(tmp_path / "alone", files), at=_AT)
+    assert alone["status"] == vc.WARN and "at 2030-06-01T00:00:00Z passes" in alone["details"][0], alone
+    files["ty.yaml"] = "tenants:\n  ty:\n" + _boxed("70", "2030-03-01T00:00:00Z", '"75"')
+    both = vc.check_tier_inversion(_tree(tmp_path / "both", files), at=_AT)
+    assert both["status"] == vc.FAIL and "tenant 'ty'" in both["details"][0], both
+    assert any("at 2030-06-01T00:00:00Z passes" in d for d in both["details"][1:]), both
+
+
+def test_the_readings_are_bounded_and_say_what_is_left_out(tmp_path, monkeypatch):
+    import _lib_tenant_values as tv
+    monkeypatch.setattr(tv, "EXPIRY_READINGS", 2)
+    files = {f"t{i}.yaml": f"tenants:\n  t{i}:\n"
+             + _boxed("70", f"2030-06-{i + 1:02d}T00:00:00Z", '"95"') for i in range(4)}
+    d = _tree(tmp_path, {**_ROOT, **files})
+    r = vc.check_tier_inversion(d, at=_AT)
+    assert r["status"] == vc.PASS and "not judged from 2030-06-03T00:00:00Z on" in r["details"][-1], r
+    last = vc.check_tier_inversion(d, at="2030-06-02T00:00:00Z")
+    assert not any("not judged from" in x for x in last["details"]), last
+
+
+def test_policy_dsl_judges_after_the_time_box(tmp_path):
+    """A rule the tenant meets only while its time-box runs."""
+    d = _tree(tmp_path, {
+        "_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n_policies:\n"
+                          "  - name: cap\n    target: mysql_connection_usage_percent\n"
+                          "    operator: lte\n    value: 75\n    severity: error\n",
+        "tx.yaml": "tenants:\n  tx:\n" + _boxed("70", "2099-06-01T00:00:00Z", '"95"')})
+    r = vc.check_policy_dsl(d)
+    assert r["status"] == vc.FAIL, r
+    assert "at 2099-06-01T00:00:00Z passes" in r["details"][0], r
+    assert "1 error(s)" in r["details"][1], r
+
+
+def test_a_warning_there_today_does_not_hide_an_error_to_come(tmp_path):
+    """Two sources may name a rule alike: the tree's warning `cap` is broken
+    now, the --policy-dsl error `cap` only once the time-box ends."""
+    d = _tree(tmp_path / "conf.d", {
+        "_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n  kafka_broker_count: 2\n"
+                          "_policies:\n  - name: cap\n    target: mysql_connection_usage_percent\n"
+                          "    operator: lte\n    value: 75\n    severity: warning\n",
+        "tx.yaml": "tenants:\n  tx:\n    kafka_broker_count:\n      default: \"1\"\n"
+                   "      expires: \"2099-06-01T00:00:00Z\"\n"})
+    dsl = tmp_path / "dsl.yaml"
+    dsl.write_text("policies:\n  - name: cap\n    target: mysql_connection_usage_percent\n"
+                   "    operator: lte\n    value: 75\n    severity: error\n"
+                   "    when:\n      target: kafka_broker_count\n      operator: gte\n      value: 2\n",
+                   encoding="utf-8")
+    r = vc.check_policy_dsl(d, str(dsl))
+    assert r["status"] == vc.FAIL, r
+    assert [x for x in r["details"] if x.startswith("[WARN]")] and any(
+        x.startswith("[ERROR]") and "at 2099-06-01T00:00:00Z passes" in x for x in r["details"]), r
+
+
+@pytest.mark.parametrize("critical,status", [('"75"', vc.FAIL), ('"95"', vc.WARN)])
+def test_a_later_reading_that_fails_takes_nothing_back(tmp_path, monkeypatch, critical, status):
+    """What was read before it is judged; what was not is named."""
+    d = _tree(tmp_path, {**_ROOT, "tx.yaml": "tenants:\n  tx:\n"
+                         + _boxed("70", "2030-03-01T00:00:00Z", critical),
+                         "ty.yaml": "tenants:\n  ty:\n" + _boxed("70", "2030-06-01T00:00:00Z", '"95"')})
+    real = vc.load_served_schedules
+
+    def fails_in_june(*a, **kw):
+        if kw["at"].startswith("2030-06"):
+            raise vc.DaGuardError("killed", 137, "")
+        return real(*a, **kw)
+    monkeypatch.setattr(vc, "load_served_schedules", fails_in_june)
+    r = vc.check_tier_inversion(d, at=_AT)
+    assert r["status"] == status, r
+    assert "not judged from 2030-06-01T00:00:00Z on: DaGuardError" in r["details"][-1], r
+    assert (status == vc.WARN) or "at 2030-03-01T00:00:00Z passes" in r["details"][0], r

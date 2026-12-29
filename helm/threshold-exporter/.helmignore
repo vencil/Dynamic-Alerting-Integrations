@@ -26,11 +26,6 @@ config/
 # helm template/-f reads them from the source tree regardless of this line.
 ci/
 
-# #3353: the Container SAST L2 render variant (check_iac_helm.py lints every
-# root values*.yaml) that turns the config-validation CronJob on. An input to
-# that gate, not a deployment profile; not in the .tgz.
-values-config-validation.yaml
-
 # The local kind overlay (`make component-deploy ENV=local`); not in the .tgz.
 values-local.yaml
 

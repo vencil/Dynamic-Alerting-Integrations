@@ -169,12 +169,12 @@ kubectl get prometheusrules -n monitoring --show-labels
 
 ## CronJobLastRunFailed
 
-The latest run of a CronJob in `monitoring` failed. The alert's `owner_name` is its name. **Not urgent**; handle it in working hours.
+The latest run of a CronJob in `monitoring`, or of one this project's charts ship, failed. The alert's `owner_name` is its name and `namespace` is where it runs. **Not urgent**; handle it in working hours.
 
 ```bash
-kubectl get jobs -n monitoring --sort-by=.status.startTime | grep <owner_name>   # newest at the bottom
-kubectl logs -n monitoring job/<failed job> --tail=50
-kubectl get cronjob <owner_name> -n monitoring \
+kubectl get jobs -n <namespace> --sort-by=.status.startTime | grep <owner_name>   # newest at the bottom
+kubectl logs -n <namespace> job/<failed job> --tail=50
+kubectl get cronjob <owner_name> -n <namespace> \
   -o jsonpath='{.spec.jobTemplate.spec.template.spec.containers[*].image}{"\n"}'
 ```
 
@@ -182,12 +182,12 @@ kubectl get cronjob <owner_name> -n monitoring \
 |---|---|
 | `No such file or directory`, or an unknown command | The image is too old to contain the program the job runs. Use a newer image |
 | It cannot reach a service | Check that the service is healthy and that NetworkPolicy allows the traffic |
-| You do not need this CronJob for now | `kubectl patch cronjob <owner_name> -n monitoring -p '{"spec":{"suspend":true}}'`; the alert clears once it is suspended |
+| You do not need this CronJob for now | `kubectl patch cronjob <owner_name> -n <namespace> -p '{"spec":{"suspend":true}}'`; the alert clears once it is suspended |
 
 After the fix, run it once by hand to confirm. One success clears the alert, and you do not have to delete the failed job:
 
 ```bash
-kubectl create job --from=cronjob/<owner_name> <owner_name>-manual-$(date +%s) -n monitoring
+kubectl create job --from=cronjob/<owner_name> <owner_name>-manual-$(date +%s) -n <namespace>
 ```
 
 ## MassExporterOutage

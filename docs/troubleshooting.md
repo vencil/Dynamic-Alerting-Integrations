@@ -169,12 +169,12 @@ kubectl get prometheusrules -n monitoring --show-labels
 
 ## CronJobLastRunFailed
 
-`monitoring` 裡的某個 CronJob，最近一次執行失敗。告警的 `owner_name` 就是它的名稱。**不急**，上班時間處理即可。
+`monitoring` 裡的某個 CronJob，或本專案 chart 附的 CronJob，最近一次執行失敗。告警的 `owner_name` 是它的名稱，`namespace` 是它所在的 namespace。**不急**，上班時間處理即可。
 
 ```bash
-kubectl get jobs -n monitoring --sort-by=.status.startTime | grep <owner_name>   # 最新的在最下面
-kubectl logs -n monitoring job/<失敗的 Job> --tail=50
-kubectl get cronjob <owner_name> -n monitoring \
+kubectl get jobs -n <namespace> --sort-by=.status.startTime | grep <owner_name>   # 最新的在最下面
+kubectl logs -n <namespace> job/<失敗的 Job> --tail=50
+kubectl get cronjob <owner_name> -n <namespace> \
   -o jsonpath='{.spec.jobTemplate.spec.template.spec.containers[*].image}{"\n"}'
 ```
 
@@ -182,12 +182,12 @@ kubectl get cronjob <owner_name> -n monitoring \
 |---|---|
 | `No such file or directory`，或不認得的指令 | 映像太舊，裡面沒有 Job 要跑的程式。換成較新的映像 |
 | 連不上某個服務 | 看那個服務是否正常、NetworkPolicy 有沒有放行 |
-| 這個 CronJob 暫時不需要 | `kubectl patch cronjob <owner_name> -n monitoring -p '{"spec":{"suspend":true}}'`，暫停後告警會解除 |
+| 這個 CronJob 暫時不需要 | `kubectl patch cronjob <owner_name> -n <namespace> -p '{"spec":{"suspend":true}}'`，暫停後告警會解除 |
 
 修好後手動跑一次確認。成功一次，告警就會自己解除，不用刪掉失敗的 Job：
 
 ```bash
-kubectl create job --from=cronjob/<owner_name> <owner_name>-manual-$(date +%s) -n monitoring
+kubectl create job --from=cronjob/<owner_name> <owner_name>-manual-$(date +%s) -n <namespace>
 ```
 
 ## MassExporterOutage

@@ -3,7 +3,7 @@ package main
 // confd-encode / confd-decode (ADR-207): the path-encoded ConfigMap
 // that carries a conf.d tree, for the Python side. The assemblies ask
 // confd-encode for the keys of the files they ship; a tool that reads a
-// mounted ConfigMap (validate-config in the chart's CronJob) asks
+// mounted ConfigMap (validate-config) asks
 // confd-decode to write it out as a tree first.
 //
 // ⛔ NO SEMANTICS OF ITS OWN. Every rule is pkg/confdmount's — the same code

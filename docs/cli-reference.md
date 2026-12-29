@@ -723,6 +723,7 @@ da-tools validate-config --config-dir <DIR> [options]
 | `platform_defaults` | 只是說明，列出平台預設啟用的閾值在這份 conf.d 裡怎麼處理，見下方「平台預設的閾值」 |
 | `tier_inversion` | 租戶實際拿到的 critical 閾值沒有比 warning 嚴格，warning 會一直被靜音 |
 
+- **到期後的結果也會判**：`tier_inversion` 與 `policy_dsl` 除了判現在，也判每個閾值的 `expires` 到期之後（最近的 100 個到期時刻，超過會寫明從哪一刻起沒判）。那時才會出錯的，訊息會寫 `after the expires: at … passes`。
 - **沒檢查不等於通過**：`no_alert`、`platform_defaults`、`tier_inversion` 判斷不了時是 `WARN`，並寫 `not checked`。
 - 有檔案讀不了時，先修那些檔。其他項目的結果不包含它們，可能會跟著改變。
 

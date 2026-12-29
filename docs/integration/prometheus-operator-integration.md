@@ -174,7 +174,7 @@ kubectl apply -f deploy/rules/
 | `PrometheusConfigReloadFailed` | kube-prometheus-stack 自帶的 `PrometheusBadConfig` 涵蓋同一件事 |
 <!-- operator-excluded-rules:end -->
 
-⚠️ `CronJobLastRunFailed`、`ConfigReloaderHighRestarts`、`ConfigReloaderNotStarting` 只看名為 `monitoring` 的 namespace。
+⚠️ `ConfigReloaderHighRestarts`、`ConfigReloaderNotStarting` 只看名為 `monitoring` 的 namespace。`CronJobLastRunFailed` 看 `monitoring` 裡的全部 CronJob，以及本專案 chart 附的 CronJob（不論裝在哪個 namespace）。
 
 ## 4. 設定告警路由
 

@@ -11,11 +11,8 @@ extraEnv:
 extraEnvFrom:
   - configMapRef:
       name: pss-gate
-# ADR-207: the conf.d shards the Deployment and the CronJob mount.
+# ADR-207: the conf.d shards the Deployment mounts.
 thresholdConfig:
   configMaps:
     - pss-gate-threshold-config-a
     - pss-gate-threshold-config-b
-# #3353: the config-validation CronJob's pod.
-configValidation:
-  enabled: true
