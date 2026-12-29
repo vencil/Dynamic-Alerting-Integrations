@@ -19,12 +19,12 @@ reachable (``mysql_up`` is 0 when MariaDB is down and still present; a target
 that does not answer leaves no series at all). A KIND is a rule pack of
 rule-packs/threshold-registry.yaml that names such a metric in ``presence:``
 — the one table (:func:`presence_table`); :func:`presence_expr` turns it into
-``<presence>``: one ``label_replace(<metric>{job="tenant-exporters"}, "pack",
-"<kind>", "", "")`` per kind, joined by ``or``. No aggregation: ``unless
-on(tenant, pack)`` matches many right-hand series as well as one, and an
-aggregation ``by (tenant)`` in MassExporterOutage would read to the
-platform-alert guard (_grar_validate) as an alert that carries a tenant
-label, which it does not.
+``<presence>``: one ``label_replace(group by(tenant, da_cluster)
+(<metric>{job="tenant-exporters"}), "pack", "<kind>", "", "")`` per kind,
+joined by ``or``. The aggregation keeps the labels the alerts join on and no
+other (:func:`_terms`). Each metric stays spelled by name: the tools that ask
+which metrics a rule reads (``_lib_consumer_read.promql_metric_names``) do not
+see names inside a ``__name__=~`` matcher.
 
 The expression is written INTO each alert that needs it — TenantExporterAbsent
 and TenantExporterUndeclared (liveness pack) and MassExporterOutage (platform
@@ -300,14 +300,18 @@ def _indent(text: str, depth: int) -> str:
 
 
 def _terms(kinds, wrap, unlabelled: bool = False) -> str:
-    """⛔ `max without(pack)`: an exporter serving two series that differ only
-    in a `pack` label of its own would become two equal label sets here, and
-    Prometheus would fail the rule for every tenant (#5140)."""
+    """⛔ Aggregated to exactly the labels the alerts join on: an exporter
+    serving two series that differ only in a `pack` label of its own would
+    otherwise become two equal label sets here, and Prometheus would fail the
+    rule for every tenant (#5140). `by (…)`, not `without (pack)`: every other
+    label an exporter serves (`instance`, `area`, `id`, …) costs a row and a
+    label set per evaluation, times the number of tenants and of copies of
+    the table (six in MassExporterOutage), and no join reads one."""
     table = presence_table()
     terms = []
     for kind in kinds:
         inner = " or ".join(wrap(selector(m, unlabelled)) for m in table[kind])
-        terms.append(f'label_replace(max without({KIND_LABEL}) ({inner}), "{KIND_LABEL}", "{kind}", "", "")')
+        terms.append(f'label_replace(group by(tenant, {CLUSTER_LABEL}) ({inner}), "{KIND_LABEL}", "{kind}", "", "")')
     return "\nor ".join(terms)
 
 
@@ -390,9 +394,8 @@ def absent_expr(aggregate_by: bool = True) -> str:
       ``expected_cluster`` is dropped. One alert per (tenant, pack, cluster)
       whatever else the rows carry.
     * False (MassExporterOutage, which only asks which PAIRS have a row):
-      ``max without(instance, pod, da_cluster)``. The platform-alert guard
-      (_grar_validate) reads any ``by (… tenant …)`` in a platform alert's
-      expr as "this alert carries a tenant label", which it does not.
+      ``max without(instance, pod, da_cluster)``, ``expected_cluster`` left
+      on: the rows are only matched on (tenant, pack), never shown.
     """
     declared = f'tenant_expected_exporter{{{EXPECTED_CLUSTER_LABEL}!=""}}'
     if aggregate_by:
