@@ -176,7 +176,7 @@ scrape_configs:
 在 `namespace_tenants:` 把 namespace 改給別的租戶時，邊緣的 Prometheus 會保留舊對照約 5 分鐘，之後才換過去，不用處理。換過去時會怎樣，依步驟 3 的做法而不同：
 
 - **聯邦抓取**：中央也會保留舊結果約 5 分鐘，所以改完後約 10 分鐘內，原租戶仍會收到那個 namespace 的 Kubernetes 告警，與新租戶重疊。
-- **remote write**：原租戶的告警當下就停，新租戶的要重新等滿 `for:` 才響（CPU、記憶體是 2 分鐘）。這段時間兩邊都收不到，請挑沒有事故的時段改。
+- **remote write**：沒有重疊。那個 namespace 引起的告警，原租戶的當下就停，新租戶的要重新等滿 `for:` 才響（CPU、記憶體是 2 分鐘），這段時間兩邊都收不到，請挑沒有事故的時段改。CPU、記憶體告警以租戶為單位：原租戶別的 namespace 也超標時不會停，新租戶本來就在響時也不必重等。
 
 ## 驗證
 
@@ -209,12 +209,24 @@ da-tools diagnose <租戶> --prometheus http://central:9090
 
 ### 讓邊緣失聯時有告警
 
-⛔ 一個邊緣整個停掉或送不出資料時，中央預設**沒有告警**：那個叢集正在響的告警約 5 分鐘後會自己解除，看起來像恢復正常。依步驟 3 的做法補上：
+⛔ 一個邊緣整個停掉或送不出資料時，那個叢集正在響的告警約 5 分鐘後會自己解除，看起來像恢復正常。要收到通知，請在 `conf.d` 根目錄的 `_defaults.yaml` 列出全部叢集，名稱填各台的 `da_cluster`，並讓中央載入平台規則包（`rule-pack-platform.yaml`）：
 
-- **聯邦抓取**：載入[方式一](#方式一中央來拉聯邦抓取)的 `FederationEdgeUnreachable`，中央抓不到那個邊緣約 2 分鐘後就響。
-- **remote write**：中央不去抓邊緣，那條規則不會響，要用下面的宣告。聯邦抓取也可以加，但比較慢。
+```yaml
+clusters: [edge-asia-1, edge-europe-1]
+```
 
-用宣告的做法時，每個叢集至少要有一個租戶用 `種類@叢集` 宣告 exporter，叢集名稱填那台的 `da_cluster`：
+- **`ExpectedClusterAbsent`（critical）**：列出的叢集沒有任何租戶 exporter 的資料送到中央，失聯後 5–10 分鐘響，直到叢集恢復，或從清單拿掉為止。
+- **`ClusterUndeclared`（warning）**：有資料送到、卻沒列在清單裡的叢集。沒寫 `clusters:` 時兩條都不會響。
+
+用聯邦抓取時，再載入[方式一](#方式一中央來拉聯邦抓取)的 `FederationEdgeUnreachable`：中央抓不到邊緣約 2 分鐘就響，比較快，但看不出「抓得到，卻沒有租戶 exporter 資料」。用 remote write 時，那條規則不會響，要靠上面這份清單。
+
+列叢集時要注意：
+
+- 沒有租戶 exporter 的叢集不要列，否則會一直響。
+- 中央自己也抓租戶 exporter 時，那個 job 要加上中央自己的 `da_cluster`，才能把中央列進來。
+- exporter 還抓得到目標、只是全部掛掉（`up` 是 0）時不響；那由租戶的宣告負責。
+
+清單只看整個叢集。要在某個叢集少了某一種 exporter 時收到通知，租戶要用 `種類@叢集` 宣告：
 
 ```yaml
 tenants:
@@ -222,7 +234,7 @@ tenants:
     _expected_exporters: [mariadb@edge-asia-1]
 ```
 
-失聯約 8 分鐘後，`TenantExporterAbsent` 會響並帶上叢集名稱。只寫 `mariadb` 時，租戶在其他叢集還有同種的 exporter 就不會響。寫法見[宣告有哪些 exporter](../design/tenant-reserved-keys.md#宣告有哪些-exporter)。
+這樣 `TenantExporterAbsent` 會響並帶上叢集名稱。只寫 `mariadb` 時，租戶在其他叢集還有同種的 exporter 就不會響。中央自己也抓這個租戶的同種 exporter、而那個 job 沒加 `da_cluster` 時，也不會響。寫法見[宣告有哪些 exporter](../design/tenant-reserved-keys.md#宣告有哪些-exporter)。
 
 ## 邊緣評估
 
@@ -322,7 +334,7 @@ count(count by(tenant, __name__) ({__name__=~".+:.+", tenant!=""}))
 | 每個租戶都響 `PodStateMetricsMissing` | 中央掛了整包 Kubernetes 規則，見步驟 4 |
 | 響 `KubernetesTenantScopeMissing` | 那個叢集沒從中央拉租戶清單，或沒載入 `edge-rules/` 的規則，見步驟 4 |
 | 響 `KubernetesTenantScopeStale` | 那個叢集的 namespace 對照與 conf.d 不同，多半是沒從中央拉 `da_tenant_namespace`，見步驟 4 |
-| 某個叢集的告警全部解除，但問題還在 | 那個邊緣可能停了或送不出資料，見[讓邊緣失聯時有告警](#讓邊緣失聯時有告警) |
+| 響 `ExpectedClusterAbsent`，或某個叢集的告警全部解除但問題還在 | 那個邊緣可能停了或送不出資料，見[讓邊緣失聯時有告警](#讓邊緣失聯時有告警) |
 | 同一條告警響兩次 | 中央和邊緣算了同一個規則包 |
 | 檢查都通過但沒收到告警 | 租戶在靜音或維護中，或路由沒設好：`da-tools diagnose <租戶>` |
 | 中央 Prometheus 記憶體一直增加 | 序列數隨叢集增加。看 `prometheus_tsdb_head_series`，並確認只送了帶 `tenant` 的序列 |
