@@ -10,7 +10,7 @@ source of the numbers in docs/benchmarks{,.en}.md: `render` writes the tables
 from it, and tests/ops/test_bench_rule_scale.py fails when they differ.
 
 Usage:
-  make bench-rule-scale                    # measure, record, render (over an hour)
+  make bench-rule-scale                    # measure, record, render (hours: run it in the background)
   bench_rule_scale.py render [--check]     # tables from the recorded run
 """
 from __future__ import annotations
@@ -58,7 +58,12 @@ VALUE_START, VALUE_END = "<!-- RULE_SCALE_VALUE_START -->", "<!-- RULE_SCALE_VAL
 DB_PACKS = ("mariadb", "redis", "postgresql")
 DATA_PACKS = DB_PACKS + ("kubernetes",)
 DB_INSTANCES, PODS = 2, 3
-WARMUP_INTERVALS, SAMPLES = 7, 3
+# Seconds before the first sample: a range window costs its full price only
+# once it is full, so a sample taken earlier reads too fast.
+WARMUP_S = 600
+# Seconds sampled, one sample per evaluation. Whole minutes, so that a group
+# the packs evaluate every 60 s weighs in the CPU figure as often as it runs.
+SAMPLED_S = 120
 DEPLOYED = _REPO / "k8s" / "03-monitoring" / "configmap-prometheus.yaml"
 PLACEHOLDER = "TENANTPLACEHOLDER"
 
@@ -194,8 +199,7 @@ def write_rules(layout: str, packs: dict, tenants: list[str], out: Path) -> int:
         return len(rules) * len(tenants)
     names = DB_PACKS if layout == "shared" else tuple(packs)
     for n in names:
-        groups = [{k: v for k, v in g.items() if k != "interval"} for g in packs[n]["groups"]]
-        (out / f"{n}.yaml").write_text(yaml.safe_dump({"groups": groups}),
+        (out / f"{n}.yaml").write_text(yaml.safe_dump({"groups": packs[n]["groups"]}),
                                        encoding="utf-8", newline="\n")
     return len(rules_of(packs, names))
 
@@ -221,6 +225,18 @@ def _free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
+
+
+def cpu_cores(samples: list) -> float:
+    """Average CPUs used between the first and the last of a counter's samples
+    ([[unix time, "seconds"], …]), which hold their own scrape times."""
+    if len(samples) < 2:
+        raise BenchError("fewer than two samples of process_cpu_seconds_total")
+    (start, before), (end, after) = samples[0], samples[-1]
+    used = float(after) - float(before)
+    if used < 0:
+        raise BenchError("process_cpu_seconds_total went down: Prometheus restarted")
+    return used / (end - start)
 
 
 def measure(layout: str, n: int, outage: bool, packs: dict, prometheus: str,
@@ -275,12 +291,14 @@ def measure(layout: str, n: int, outage: bool, packs: dict, prometheus: str,
                          f"--storage.tsdb.path={work}/tsdb",
                          f"--web.listen-address=127.0.0.1:{prom_port}"]):
                     procs.append(subprocess.Popen(cmd, stdout=log, stderr=log))
-            time.sleep(WARMUP_INTERVALS * interval)
+            time.sleep(WARMUP_S)
             evals, slowest = [], []
-            for _ in range(SAMPLES):  # one per evaluation: a sample reads the last one
+            for _ in range(SAMPLED_S // interval):  # a sample reads the last evaluation
                 time.sleep(interval)
                 evals.append(value("sum(prometheus_rule_group_last_duration_seconds)"))
                 slowest.append(value("max(prometheus_rule_group_last_duration_seconds)"))
+            cpu = query('process_cpu_seconds_total{job="prometheus"}'
+                        f"[{SAMPLED_S + interval}s]")  # n intervals lie between n + 1 samples
 
             # What makes a cheap number worthless: rules with nothing to
             # compute, rules that failed or were skipped, alerts firing that a
@@ -300,6 +318,7 @@ def measure(layout: str, n: int, outage: bool, packs: dict, prometheus: str,
                 'count by(alertname) (ALERTS{alertstate="firing",severity=~"warning|critical"})')]
             if noisy and not outage:
                 raise BenchError(f"alerts fire on healthy tenants: {sorted(noisy)}")
+            cores = cpu_cores(cpu[0]["values"] if cpu else [])
             rss = value('process_resident_memory_bytes{job="prometheus"}')
         finally:
             for p in procs:
@@ -310,6 +329,7 @@ def measure(layout: str, n: int, outage: bool, packs: dict, prometheus: str,
     return {"rules": n_rules, "tenant_series": n_series,
             "eval_ms": round(statistics.median(evals) * 1e3, 1),
             "slowest_group_ms": round(statistics.median(slowest) * 1e3, 1),
+            "prometheus_cpu_cores": round(cores, 3),
             "prometheus_rss_mib": round(rss / 2 ** 20)}
 
 
@@ -341,6 +361,7 @@ def record(args) -> dict:
         "measured_on": time.strftime("%Y-%m-%d", time.gmtime()),
         "repeat": args.repeat,
         "interval_s": interval,
+        "warmup_s": WARMUP_S,
         "cpus": len(os.sched_getaffinity(0)),
         "arch": platform.machine(),
         "prometheus": prometheus_version(args.prometheus),
@@ -352,34 +373,36 @@ def record(args) -> dict:
 
 TEXT = {
     "zh": {
-        "scale": "| 情境 | 規則數 | 評估時間 | 最慢群組 | Prometheus 記憶體 |",
-        "copy": "| 100 租戶，同樣的告警 | 規則數 | 評估時間 | Prometheus 記憶體 |",
-        "tenants": "{n} 租戶", "outage": "{n} 租戶，資料庫全部停機",
+        "scale": "| 情境 | 規則數 | 評估時間 | 最慢群組 | Prometheus CPU | Prometheus 記憶體 |",
+        "copy": "| 100 租戶，同樣的告警 | 規則數 | 評估時間 | Prometheus CPU | Prometheus 記憶體 |",
+        "cores": "{n} 顆", "tenants": "{n} 租戶", "outage": "{n} 租戶，資料庫全部停機",
         "shared": "一套規則共用（本平台）", "copied": "每個租戶複製一套",
         "ratio": "同樣的告警，共用一套的規則數是逐租戶複製的 1/{rules}，評估快約 {speed} 倍，"
                  "記憶體少約 {mem}%。",
-        "how": "量測條件：{date}，Prometheus {prom}，{cpus} 顆 CPU（{arch}），評估間隔 {interval} 秒（同參考部署），每個情境跑 {repeat} 次取中位數。"
+        "how": "量測條件：{date}，Prometheus {prom}，{cpus} 顆 CPU（{arch}），評估間隔 {interval} 秒（同參考部署；規則包另訂間隔的群組照原樣），每個情境跑 {repeat} 次取中位數，每次啟動 {warmup} 分鐘後才取樣。"
                "每個租戶都有 MariaDB、Redis、PostgreSQL 與 Kubernetes 的監控資料，共 {series} 條序列"
                "（只含規則會讀的指標，真實 exporter 通常送得更多）。"
-               "評估時間是所有規則群組耗時的總和；群組會並行，實際等待時間較短。",
+               "評估時間是所有規則群組耗時的總和；群組會並行，實際等待時間較短。"
+               "CPU 是取樣期間 Prometheus 平均用掉的核數，含抓取。",
         "value": "| 100 個租戶，同樣的告警 | 每個租戶複製一套 | 一套共用（本平台） |",
         "value_rules": "要維護的規則", "value_eval": "算完一輪", "value_mem": "Prometheus 記憶體",
         "value_how": "合成資料的實測（{date}），不是客戶環境的數字。用 {cpus} 顆 CPU 最大測到 {largest} 個租戶，"
                      "規則每 {interval} 秒評估一次，沒有漏掉任何一次，資料庫全部停機時也是。",
     },
     "en": {
-        "scale": "| Scenario | Rules | Evaluation time | Slowest group | Prometheus memory |",
-        "copy": "| 100 tenants, the same alerts | Rules | Evaluation time | Prometheus memory |",
-        "tenants": "{n} tenants", "outage": "{n} tenants, every database down",
+        "scale": "| Scenario | Rules | Evaluation time | Slowest group | Prometheus CPU | Prometheus memory |",
+        "copy": "| 100 tenants, the same alerts | Rules | Evaluation time | Prometheus CPU | Prometheus memory |",
+        "cores": "{n} CPUs", "tenants": "{n} tenants", "outage": "{n} tenants, every database down",
         "shared": "One shared rule set (this platform)", "copied": "One copy per tenant",
         "ratio": "For the same alerts, the shared set has 1/{rules} of the rules, evaluates about "
                  "{speed}× faster and uses about {mem}% less memory.",
         "how": "Measured {date} on Prometheus {prom}, {cpus} CPUs ({arch}), evaluating every "
-               "{interval} s as the reference deployment does, the median of {repeat} runs per "
-               "scenario. Every tenant has MariaDB, Redis, PostgreSQL and Kubernetes "
+               "{interval} s as the reference deployment does (groups with their own interval keep it), the median of {repeat} runs per "
+               "scenario, each sampled {warmup} minutes after start. Every tenant has MariaDB, Redis, PostgreSQL and Kubernetes "
                "metrics, {series} series in all (only the metrics the rules read; real exporters "
                "usually send more). Evaluation time is the sum over all rule groups; groups run in parallel, "
-               "so the wall-clock time is shorter.",
+               "so the wall-clock time is shorter. CPU is what Prometheus used on average while "
+               "sampled, scraping included.",
         "value": "| 100 tenants, the same alerts | One copy per tenant | One shared set (this platform) |",
         "value_rules": "Rules to maintain", "value_eval": "One evaluation round",
         "value_mem": "Prometheus memory",
@@ -395,17 +418,21 @@ def tables(result: dict, lang: str) -> str:
 
     def ms(v):
         return f"{v:,.0f} ms"
-    lines = [t["scale"], "|---|---:|---:|---:|---:|"]
+
+    def cores(r):
+        return t["cores"].format(n=f"{r['prometheus_cpu_cores']:.2f}")
+    lines = [t["scale"], "|---|---:|---:|---:|---:|---:|"]
     for name, layout, n, outage in SCENARIOS:
         if layout != "all":
             continue
         r = rows[name]
         lines.append(f"| {t['outage' if outage else 'tenants'].format(n=f'{n:,}')} "
-                     f"| {r['rules']:,} | {ms(r['eval_ms'])} | {ms(r['slowest_group_ms'])} "
+                     f"| {r['rules']:,} | {ms(r['eval_ms'])} | {ms(r['slowest_group_ms'])} | {cores(r)} "
                      f"| {r['prometheus_rss_mib']:,} MiB |")
     shared, copied = rows["shared-100"], rows["copied-100"]
-    lines += ["", t["copy"], "|---|---:|---:|---:|"]
-    lines += [f"| {t[k]} | {r['rules']:,} | {ms(r['eval_ms'])} | {r['prometheus_rss_mib']:,} MiB |"
+    lines += ["", t["copy"], "|---|---:|---:|---:|---:|"]
+    lines += [f"| {t[k]} | {r['rules']:,} | {ms(r['eval_ms'])} | {cores(r)} "
+              f"| {r['prometheus_rss_mib']:,} MiB |"
               for k, r in (("shared", shared), ("copied", copied))]
     lines += ["", t["ratio"].format(
         rules=round(copied["rules"] / shared["rules"]),
@@ -414,6 +441,7 @@ def tables(result: dict, lang: str) -> str:
     lines += ["", t["how"].format(
         date=result["measured_on"], prom=result["prometheus"], cpus=result["cpus"],
         arch=result["arch"], repeat=result["repeat"], interval=result["interval_s"],
+        warmup=result["warmup_s"] // 60,
         series=round(shared["tenant_series"] / shared["tenants"]))]
     return "\n".join(lines) + "\n"
 

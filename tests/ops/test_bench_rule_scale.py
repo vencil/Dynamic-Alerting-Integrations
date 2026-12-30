@@ -87,3 +87,37 @@ def test_every_tenant_gets_the_same_series_on_both_pages():
 def test_an_outage_takes_the_databases_down():
     db, _k8s, _n = bench.exposition({"mysql_up": {}}, ["t-0"], outage=True)
     assert {line.split()[-1] for line in db.decode().splitlines()} == {"0"}
+
+
+def test_the_recorded_run_waited_as_long_as_the_tool_does_now(result):
+    """A shorter wait reads rules whose windows are not full, so changing it
+    asks for a new run."""
+    assert result["warmup_s"] == bench.WARMUP_S
+    for lang, minutes in (("zh", "分鐘後才取樣"), ("en", "minutes after start")):
+        assert f"{bench.WARMUP_S // 60} {minutes}" in bench.tables(result, lang)
+
+
+def test_every_scenario_records_the_cpu_and_the_tables_show_it(result):
+    for name, row in result["scenarios"].items():
+        assert 0 < row["prometheus_cpu_cores"] <= result["cpus"], name
+        assert f"| {row['prometheus_cpu_cores']:.2f} CPUs |" in bench.tables(result, "en"), name
+
+
+def test_sampling_covers_whole_rounds_of_every_group(da_read_env):
+    """A group on a longer interval than the sampled time would weigh in the
+    CPU figure by chance."""
+    seconds = {int(g["interval"][:-1]) * {"s": 1, "m": 60}[g["interval"][-1]]
+               for pack in bench.load_packs().values()
+               for g in pack["groups"] if "interval" in g}
+    assert max(seconds) > bench.deployed_interval()
+    assert [s for s in seconds if bench.SAMPLED_S % s] == []
+
+
+def test_cpu_cores_is_the_counter_over_its_own_scrape_times():
+    assert bench.cpu_cores([[100.0, "10"], [115.0, "11"], [130.0, "25"]]) == 0.5
+
+
+@pytest.mark.parametrize("samples", [[], [[100.0, "10"]], [[100.0, "10"], [115.0, "3"]]])
+def test_cpu_cores_refuses_what_it_cannot_divide(samples):
+    with pytest.raises(bench.BenchError):
+        bench.cpu_cores(samples)
