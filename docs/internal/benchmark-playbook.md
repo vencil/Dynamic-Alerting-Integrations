@@ -645,11 +645,13 @@ Intel Core 7 240H，`-count=5` 取中位數。數字自 2026-03 起沿用：
 
 ### 規則評估成本（`make bench-rule-scale`）
 
-在本機起真正的 Prometheus 與 threshold-exporter，用有監控資料的合成租戶量規則評估時間與記憶體。不需要叢集，需要 `prometheus`（或設 `PROMETHEUS_BINARY`）與 `promtool`。
+在本機起真正的 Prometheus 與 threshold-exporter，用有監控資料的合成租戶量規則評估時間、CPU 與記憶體。不需要叢集，需要 `prometheus`（或設 `PROMETHEUS_BINARY`）與 `promtool`。
 
 結果只存在 [`rule-scale-bench.json`](../assets/rule-scale-bench.json)，[benchmarks.md §1.1](../benchmarks.md#11-平台規則規則數固定評估時間隨租戶數增加) 的表格由它產生，不要手改。只想重畫表格用 `python3 scripts/ops/bench_rule_scale.py render`。
 
-量測期間不要讓機器跑別的重工作。工具遇到規則評估失敗、漏評估、或健康租戶有告警觸發時會中止，不寫結果。至少用 4 顆 CPU：只給 2 顆時，2,500 租戶全部停機的情境會漏評估而中止。
+全部跑完約 5.5 小時：每個情境啟動後先等 10 分鐘再取樣，因為評估時間在頭 10 分鐘還會上升，太早取樣會低估。
+
+量測期間不要讓機器跑別的重工作。工具遇到規則評估失敗、漏評估、或健康租戶有告警觸發時會中止，不寫結果。至少用 4 顆 CPU：只給 2 顆時，2,500 租戶全部停機的情境可能漏評估而中止。
 
 ### Synthetic Fixture Generation 速率對照
 

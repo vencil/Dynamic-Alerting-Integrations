@@ -8,7 +8,7 @@ lang: zh
 
 > **Language / 語言：** | **中文（當前）** | [English](./benchmarks.en.md)
 
-這頁回答三件事：能撐多少租戶、告警多久會到、記憶體要抓多少。
+這頁回答三件事：能撐多少租戶、告警多久會到、記憶體與 CPU 要抓多少。
 
 **所有數字都是合成資料的實測，不是客戶環境的數字，也不是 SLA。** 表格由量測結果檔產生，條件寫在各表下方。
 
@@ -16,10 +16,10 @@ lang: zh
 
 | 你的問題 | 答案 | 詳細 |
 |---|---|:-:|
-| 能撐多少租戶？ | 用 4 顆 CPU 量到 2,500 個租戶，規則評估沒有漏過，資料庫全部停機時也一樣；只給 2 顆時，全部停機會漏 | [§1](#1-規模能撐多少租戶) |
+| 能撐多少租戶？ | 用 4 顆 CPU 量到 2,500 個租戶，規則評估沒有漏過，資料庫全部停機時也一樣；只給 2 顆時，全部停機可能會漏 | [§1](#1-規模能撐多少租戶) |
 | 加租戶會變慢嗎？ | 會，但規則數不變；同樣的告警，比每個租戶複製一套規則快得多 | [§1.1](#11-平台規則規則數固定評估時間隨租戶數增加) |
 | 告警多久會到？ | 主要看你設的間隔與等待時間，和租戶數關係很小 | [§2](#2-速度告警多久會到) |
-| 記憶體要抓多少？ | 先看實測表，接上自己的 exporter 後再校準 | [§3](#3-容量怎麼-sizing) |
+| 記憶體與 CPU 要抓多少？ | 先看實測表，接上自己的 exporter 後再校準 | [§3](#3-容量怎麼-sizing) |
 | 長時間執行會洩漏記憶體嗎？ | 60 分鐘壓力測試沒有發現洩漏 | [§4](#4-穩定長時間會洩漏記憶體嗎) |
 
 ---
@@ -32,31 +32,31 @@ lang: zh
 
 <!-- RULE_SCALE_BENCH_START -->
 
-| 情境 | 規則數 | 評估時間 | 最慢群組 | Prometheus 記憶體 |
+| 情境 | 規則數 | 評估時間 | 最慢群組 | Prometheus CPU | Prometheus 記憶體 |
+|---|---:|---:|---:|---:|---:|
+| 2 租戶 | 541 | 84 ms | 8 ms | 0.01 顆 | 123 MiB |
+| 100 租戶 | 541 | 301 ms | 36 ms | 0.03 顆 | 199 MiB |
+| 500 租戶 | 541 | 1,167 ms | 157 ms | 0.13 顆 | 491 MiB |
+| 1,000 租戶 | 541 | 2,694 ms | 349 ms | 0.29 顆 | 913 MiB |
+| 2,500 租戶 | 541 | 6,771 ms | 1,016 ms | 0.77 顆 | 2,319 MiB |
+| 500 租戶，資料庫全部停機 | 541 | 3,122 ms | 731 ms | 0.34 顆 | 533 MiB |
+| 2,500 租戶，資料庫全部停機 | 541 | 18,924 ms | 4,216 ms | 1.88 顆 | 2,647 MiB |
+
+| 100 租戶，同樣的告警 | 規則數 | 評估時間 | Prometheus CPU | Prometheus 記憶體 |
 |---|---:|---:|---:|---:|
-| 2 租戶 | 536 | 102 ms | 12 ms | 116 MiB |
-| 100 租戶 | 536 | 293 ms | 36 ms | 189 MiB |
-| 500 租戶 | 536 | 1,040 ms | 170 ms | 473 MiB |
-| 1,000 租戶 | 536 | 2,410 ms | 356 ms | 890 MiB |
-| 2,500 租戶 | 536 | 6,885 ms | 1,359 ms | 2,069 MiB |
-| 500 租戶，資料庫全部停機 | 536 | 4,089 ms | 1,036 ms | 509 MiB |
-| 2,500 租戶，資料庫全部停機 | 536 | 30,393 ms | 8,305 ms | 2,631 MiB |
+| 一套規則共用（本平台） | 114 | 82 ms | 0.01 顆 | 193 MiB |
+| 每個租戶複製一套 | 11,400 | 1,023 ms | 0.10 顆 | 236 MiB |
 
-| 100 租戶，同樣的告警 | 規則數 | 評估時間 | Prometheus 記憶體 |
-|---|---:|---:|---:|
-| 一套規則共用（本平台） | 113 | 57 ms | 181 MiB |
-| 每個租戶複製一套 | 11,300 | 1,399 ms | 223 MiB |
+同樣的告警，共用一套的規則數是逐租戶複製的 1/100，評估快約 12 倍，記憶體少約 18%。
 
-同樣的告警，共用一套的規則數是逐租戶複製的 1/100，評估快約 25 倍，記憶體少約 19%。
-
-量測條件：2026-12-29，Prometheus 3.17.0，4 顆 CPU（x86_64），評估間隔 15 秒（同參考部署），每個情境跑 3 次取中位數。每個租戶都有 MariaDB、Redis、PostgreSQL 與 Kubernetes 的監控資料，共 291 條序列（只含規則會讀的指標，真實 exporter 通常送得更多）。評估時間是所有規則群組耗時的總和；群組會並行，實際等待時間較短。
+量測條件：2026-12-30，Prometheus 3.17.0，4 顆 CPU（x86_64），評估間隔 15 秒（同參考部署；規則包另訂間隔的群組照原樣），每個情境跑 3 次取中位數，每次啟動 10 分鐘後才取樣。每個租戶都有 MariaDB、Redis、PostgreSQL 與 Kubernetes 的監控資料，共 291 條序列（只含規則會讀的指標，真實 exporter 通常送得更多）。評估時間是所有規則群組耗時的總和；群組會並行，實際等待時間較短。CPU 是取樣期間 Prometheus 平均用掉的核數，含抓取。
 
 <!-- RULE_SCALE_BENCH_END -->
 
 表格由 [`rule-scale-bench.json`](assets/rule-scale-bench.json) 產生，不要手改；重跑用 `make bench-rule-scale`。
 
 - **怎麼看餘裕**：最慢群組的時間要小於評估間隔，否則會漏掉評估。
-- **2,500 個租戶請給 Prometheus 至少 4 顆 CPU**：同一天只給 2 顆 CPU 量了兩次，資料庫全部停機時都漏掉評估；沒有停機時沒漏。
+- **2,500 個租戶請給 Prometheus 至少 4 顆 CPU**：同一天只給 2 顆 CPU，資料庫全部停機量了兩次，其中一次漏掉評估；沒有停機時量兩次都沒漏。
 - **絕對時間只能當量級**：量測用的雲端主機速度會變，同一個情境的三次結果最多差約 1.6 倍。
 - **沒用到的規則包可以留著**：沒有對應 exporter 時沒有資料可算，評估幾乎不花時間，不需要挑選規則包。
 
@@ -131,7 +131,7 @@ flowchart LR
 
 ## 3. 容量：怎麼 sizing？
 
-**Prometheus 記憶體**：以 [§1.1 的實測表](#11-平台規則規則數固定評估時間隨租戶數增加)為起點。用量主要取決於租戶 exporter 送出的序列數，接上真實 exporter 後，用自己的 `prometheus_tsdb_head_series` 校準。
+**Prometheus 記憶體與 CPU**：以 [§1.1 的實測表](#11-平台規則規則數固定評估時間隨租戶數增加)為起點。用量主要取決於租戶 exporter 送出的序列數，接上真實 exporter 後，用自己的 `prometheus_tsdb_head_series` 校準。CPU 要以全部停機時的用量估，會比平時高。
 
 **threshold-exporter**：每個租戶送出的 `user_threshold` 序列數約等於它生效的閾值數；用 `count by(tenant) (user_threshold)` 查實際值。
 
@@ -153,7 +153,7 @@ flowchart LR
 
 | 數字 | 怎麼量 | 結果存在 |
 |---|---|---|
-| 規則評估與 Prometheus 記憶體（§1.1） | `make bench-rule-scale` 啟動真正的 Prometheus 與 threshold-exporter | [`rule-scale-bench.json`](assets/rule-scale-bench.json) |
+| 規則評估、Prometheus CPU 與記憶體（§1.1） | `make bench-rule-scale` 啟動真正的 Prometheus 與 threshold-exporter | [`rule-scale-bench.json`](assets/rule-scale-bench.json) |
 | 載入設定的時間（§1.3） | 每晚在 CI 上跑的 Go benchmark | [`latency-bench.json`](assets/latency-bench.json) |
 | 告警多久會到（§2） | 在 CI 上跑完整鏈路，到收到 webhook 為止 | [`latency-bench.json`](assets/latency-bench.json) |
 | 記憶體洩漏（§4） | `make soak-readiness` | [Benchmark Playbook](internal/benchmark-playbook.md#memory-characteristics-under-reload-pressure-459) |
