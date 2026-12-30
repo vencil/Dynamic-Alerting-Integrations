@@ -66,7 +66,9 @@ lang: zh
 
 ## 停用一個 pack
 
-刪掉它的 ConfigMap 即可，Prometheus 照常執行。這會影響**所有租戶**；只想關某個租戶的告警，改那個租戶的閾值設定。
+用 chart 安裝的，把它列進 `disabledPacks`，見 [chart 說明](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/rule-packs/README.md)；直接刪物件，下次升級又會裝回來。用參考部署的，刪掉它的 ConfigMap 即可，Prometheus 照常執行。
+
+兩種都會影響**所有租戶**；只想關某個租戶的告警，改那個租戶的閾值設定。參考部署的指令：
 
 ```bash
 kubectl delete cm prometheus-rules-mongodb -n monitoring               # 停用

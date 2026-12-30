@@ -266,8 +266,8 @@ jobs:
 
       # Asked without a login, as a customer pulls. A new package on ghcr.io
       # starts private and stops here until the owner makes it public.
-      # rule-packs is not listed: it runs no container (tests/ops/
-      # test_check_image_refs_resolve.py holds that).
+      # rule-packs is not listed: it runs no container, as held by
+      # tests/ops/test_check_image_refs_resolve.py.
       - name: Every image a default install runs can be pulled
         run: |
           bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/ops/check_image_refs_resolve.py --scope rendered --chart helm/threshold-exporter

@@ -11,8 +11,8 @@ writes, from the files that already are the source of each:
     required (rule-packs/pack-catalog.yaml), which rules an Operator install
     leaves out (`_lib_metric_sources.operator_split`, as `operator-generate`),
     the reserved series names, and the `tenant-exporters` and
-    `platform-components` scrape jobs of k8s/03-monitoring/
-    configmap-prometheus.yaml, less what only the reference deployment sets.
+    `platform-components` scrape jobs of
+    k8s/03-monitoring/configmap-prometheus.yaml, less what only the reference deployment sets.
 
 `--check` compares byte for byte, and names a copy whose pack is gone.
 
