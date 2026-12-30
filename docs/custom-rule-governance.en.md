@@ -122,7 +122,7 @@ One person can have several roles. What matters is that someone is responsible f
 
 Rules can drift after deployment, for example when a reload fails or someone edits a ConfigMap directly. Git is the only source, so when they differ, change Git and deploy.
 
-**Rule Packs**: compare with [`da-tools runtime-audit`](cli-reference.en.md#runtime-audit). It reads only `rule-pack-*.yaml` in the directory you name, and checks whether each rule is loaded and healthy; it does not compare expressions. It only reports and does not repair anything.
+**Rule Packs**: compare with [`da-tools runtime-audit`](cli-reference.en.md#runtime-audit). It reads only `rule-pack-*.yaml` and `rule-pack-*.yml` in the directory you name, and checks whether each rule is loaded and healthy; it does not compare expressions. It only reports and does not repair anything.
 
 **Rules you wrote yourself**: ask Prometheus directly and compare with `expr` in Git. No output means the rule is not loaded.
 
