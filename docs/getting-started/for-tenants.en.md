@@ -36,7 +36,7 @@ tenants:
 
 As long as your exporter is running, the matching alert rules are already loaded. But **not every threshold has a default**. A few common ones are built into the readers (so you do not see them in a file); the rest fall into two groups:
 
-- **Keys the platform ships no value for** (44 today): they alert only once you set them. **Until then they never fire, and nothing tells you**, because the right value depends on your environment; `mysql_threads_running`, for example, depends on the host's CPU cores.
+- **Keys the platform ships no value for** (46 today): they alert only once you set them. **Until then they never fire, and nothing tells you**, because the right value depends on your environment; `mysql_threads_running`, for example, depends on the host's CPU cores.
 - **`<key>_critical`** (37 today): adds a critical alert. You can write it without writing the plain key. The "Add critical" button in Tenant Manager shows which keys have one.
 
 To see which protections you are missing:

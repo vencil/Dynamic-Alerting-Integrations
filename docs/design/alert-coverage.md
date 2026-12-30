@@ -108,7 +108,7 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 | 容量耗盡 | 沒人用的 replication slot 讓 WAL 一直堆積 | `PostgreSQLUnusedReplicationSlot` |
 | 容量耗盡 | 鎖的數量接近上限 | `PostgreSQLHighLockUsage` |
 | 資料安全 | 複寫落後 | `PostgreSQLHighReplicationLag` |
-| 資料安全 | 複本與同叢集的主節點斷線（落後量會讀成 0） | `PostgreSQLStandbyDisconnected` |
+| 資料安全 | 連線中的複本少於宣告的數量（要設定 `pg_connected_standbys`；斷線的複本落後量會讀成 0） | `PostgreSQLStandbyDisconnected` |
 | 效能 | 交易開著太久 | `PostgreSQLLongRunningTransaction` |
 | 效能 | 慢查詢 | **暫不補**：要裝 pg_stat_statements 並自訂查詢 |
 | 效能 | 快取命中率低 | **暫不補**：正常值隨工作負載差很多，沒有可攜的門檻 |
@@ -163,7 +163,7 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 |---|---|---|
 | 可用性 | 服務連不上 | `ElasticsearchDown`, `ElasticsearchAllDown` |
 | 可用性 | 叢集狀態 red | `ElasticsearchClusterRed` |
-| 可用性 | data node 比一到兩小時前的平均少（一直缺席約兩小時後不再告警；開始監控前就缺席的看不到） | `ElasticsearchDataNodeLost` |
+| 可用性 | data node 少於宣告的數量（要設定 `es_data_nodes`） | `ElasticsearchDataNodeLost` |
 | 容量耗盡 | heap 使用率高 | `ElasticsearchHighHeapUsage` |
 | 容量耗盡 | 磁碟空間不足 | `ElasticsearchHighDiskUsage` |
 | 資料安全 | 複本分片未配置（叢集狀態 yellow） | `ElasticsearchClusterYellow`, `ElasticsearchUnassignedShards` |
