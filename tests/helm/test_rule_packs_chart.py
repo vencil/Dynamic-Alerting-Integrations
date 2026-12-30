@@ -133,6 +133,16 @@ def test_a_value_the_chart_would_ignore_is_refused(change: str) -> None:
     assert "values don't meet the specifications" in _refused("--set", change)
 
 
+def test_the_default_service_label_can_be_replaced_but_not_just_dropped() -> None:
+    """Helm merges maps, so null is the way out of the default label; with
+    none left the ServiceMonitor would select every Service."""
+    drop = ("--set", r"scrape.serviceMonitor.matchLabels.prometheus\.io/scrape=null")
+    other = ("--set", "scrape.serviceMonitor.matchLabels.team=db")
+    (monitor,) = _by_name(_render(*OPERATOR, *NAMESPACES, *drop, *other), "ServiceMonitor").values()
+    assert monitor["spec"]["selector"]["matchLabels"] == {"team": "db"}
+    assert "values don't meet the specifications" in _refused(*OPERATOR, *NAMESPACES, *drop)
+
+
 def test_the_installers_labels_do_not_replace_the_charts() -> None:
     got = _by_name(_render("--set", "labels.app=x,labels.sidecar=y"), "ConfigMap")
     for doc in got.values():

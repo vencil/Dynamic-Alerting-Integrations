@@ -6,7 +6,7 @@
 mode: configmap    # configmap | operator
 
 # Packs to leave out, for example [oracle, db2]. A pack whose exporter you do
-# not run has no data and never fires, so this can stay empty. The platform,
+# not run has no data to alert on, so this can stay empty. The platform,
 # liveness and operational packs cannot be left out.
 disabledPacks: []
 
@@ -22,7 +22,8 @@ scrape:
   serviceMonitor:
     # Name of the Service port that serves the metrics.
     port: metrics
-    # Labels (not annotations) the exporter's Service carries.
+    # Labels (not annotations) the exporter's Service carries. Yours are added to
+    # the default; to drop the default, set `prometheus.io/scrape: null`.
     matchLabels:
       prometheus.io/scrape: "true"
 

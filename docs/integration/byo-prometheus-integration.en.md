@@ -32,7 +32,7 @@ The label travels with alerts and with data sent across clusters. A central Prom
 
 ## Step 1: Scrape the tenants' exporters
 
-💡 **Rather not write scrape config by hand?** With one namespace per tenant and Prometheus 2.43 or later, the chart in step 3 also creates the two jobs of steps 1 and 2. Read the table below, do step 3 first, then come back and run the checks of these two steps.
+💡 **Rather not write scrape config by hand?** With one namespace per tenant and Prometheus 2.43 or later, the chart in step 3 also creates the two jobs of steps 1 and 2. Read the table below, follow [Limit who can set the platform label](#limit-who-can-set-the-platform-label) in step 2, then do step 3 and come back to run the checks of these two steps.
 
 The rules pair "the value now" with "this tenant's threshold" by the `tenant` label. Database exporters do not carry that label, so it is added at scrape time. ⛔ When the labels do not match there is no error message; the alerts simply never fire.
 
@@ -257,7 +257,7 @@ helm install rule-packs oci://ghcr.io/vencil/charts/rule-packs --version 0.0.0-d
 
 - For `--version`, use a version newer than v2.9.0 from [Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases); older ones do not have this chart. You can also clone this repository and use `./helm/rule-packs` without `--version`.
 - `scrape.tenantNamespaces` lists the tenants' namespaces; the chart writes scrape config only when it is set. If you wrote the jobs of steps 1 and 2 yourself, leave it out, or everything is scraped twice.
-- Each rule pack is one ConfigMap. You can keep the ones you do not use, because a pack without its exporter never fires. To leave one out, see the [chart's README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/rule-packs/README.en.md).
+- Each rule pack is one ConfigMap. You can keep the ones you do not use, because a pack without its exporter does not fire. The exception is `kubernetes`: if you scrape cAdvisor but not kube-state-metrics, `PodStateMetricsMissing` tells you so. To leave a pack out, see the [chart's README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/rule-packs/README.en.md).
 - If you applied ConfigMaps of the same names with `kubectl apply` before, add `--take-ownership` (Helm 3.17 or later) so that the chart manages them.
 
 The install prints what to paste in steps 2 and 3 below, with every rule pack listed. To see it again, run `helm get notes rule-packs -n monitoring`.
@@ -286,7 +286,7 @@ volumeMounts:
   - name: dynamic-alerting
     mountPath: /etc/prometheus/rules/dynamic-alerts
     readOnly: true
-  - name: dynamic-alerting-scrape
+  - name: dynamic-alerting-scrape          # only with scrape.tenantNamespaces
     mountPath: /etc/prometheus/scrape/dynamic-alerts
     readOnly: true
 ```
@@ -297,7 +297,7 @@ volumeMounts:
 rule_files:
   - "/etc/prometheus/rules/*.yml"                    # your existing rules
   - "/etc/prometheus/rules/dynamic-alerts/*.yml"     # added
-scrape_config_files:                                 # Prometheus 2.43 or later
+scrape_config_files:                                 # only with scrape.tenantNamespaces; Prometheus 2.43 or later
   - "/etc/prometheus/scrape/dynamic-alerts/*.yml"    # added
 ```
 

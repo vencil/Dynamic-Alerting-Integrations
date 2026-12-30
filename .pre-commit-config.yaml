@@ -1609,7 +1609,7 @@ repos:
         language: python
         additional_dependencies: [*pyyaml]
         pass_filenames: false
-        files: (?:^(rule-packs/(rule-pack-.*|pack-catalog)\.ya?ml|k8s/03-monitoring/configmap-(rules-.*|prometheus)\.ya?ml|helm/rule-packs/files/.*)$)|^(?:scripts/tools/_lib_(consumer_read|input|metric_sources|pack_catalog)\.py|scripts/tools/dx/generate_rule_packs_chart\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
+        files: (?:^(rule-packs/(rule-pack-.*|pack-catalog)\.ya?ml|k8s/03-monitoring/configmap-(rules-.*|prometheus)\.ya?ml|helm/rule-packs/files/.*)$)|^(?:scripts/tools/metric_labels\.json|scripts/tools/_lib_(consumer_read|input|metric_sources|pack_catalog)\.py|scripts/tools/dx/generate_rule_packs_chart\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
 
       # A comment in a rule pack, the registry or a recipe states what is true
       # now; when it happened (PR sequence, stage, wave, phase, dated ruling,

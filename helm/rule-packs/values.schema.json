@@ -32,7 +32,7 @@
           "additionalProperties": false,
           "properties": {
             "port": {"type": "string", "minLength": 1},
-            "matchLabels": {"$ref": "#/definitions/labels", "minProperties": 1}
+            "matchLabels": {"allOf": [{"$ref": "#/definitions/labels"}], "minProperties": 1}
           }
         }
       }

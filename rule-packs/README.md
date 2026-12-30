@@ -59,7 +59,7 @@ lang: zh
 用 ConfigMap 時要知道：
 
 - **檔案怎麼分**：不含告警的 group 進 `<pack>-recording.yml`，含告警的進 `<pack>-alert.yml`，都掛在 `/etc/prometheus/rules/`。
-- **更新不必重啟**：config-reloader 看到檔案變了就重新載入。主設定 `prometheus.yml` 以 `subPath` 掛載，改它才要重啟 Pod。
+- **更新不必重啟**：參考部署的 config-reloader 看到檔案變了就重新載入；你的 Prometheus 沒有 reloader 時，照[整合指南](../docs/integration/byo-prometheus-integration.md)步驟 3 的最後一步手動重新載入。主設定 `prometheus.yml` 以 `subPath` 掛載，改它才要重啟 Pod。
 - **語法錯誤會影響全部**：任何一個規則檔有錯時，Prometheus 起不來；已在執行的則拒絕整批更新，所有 pack 停在上一次成功載入的版本。
 - **新增 pack**：在 `deployment-prometheus.yaml` 的 `rules` volume 加一個來源；漏掛由 `check_configmap_mount_completeness.py` 擋下。
 - **租戶自訂告警**：不在本 repo 出貨，由 `make configmap-assemble` 從你的 conf.d 編成 ConfigMap `prometheus-rules-custom-alerts`。

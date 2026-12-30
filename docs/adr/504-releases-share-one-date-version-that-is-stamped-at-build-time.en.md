@@ -15,7 +15,7 @@ lang: en
 
 ## Decision in brief
 
-**The 5 images and 3 Helm charts of a release share one date version, `YYYY.M.N`, and are built from one commit. The source names no version: it holds `0.0.0-dev` everywhere, and a release runs `stamp_release.py` to replace it with the real version before anything is built.**
+**The 5 images and 4 Helm charts of a release share one date version, `YYYY.M.N`, and are built from one commit. The source names no version: it holds `0.0.0-dev` everywhere, and a release runs `stamp_release.py` to replace it with the real version before anything is built.**
 
 ## Terms
 

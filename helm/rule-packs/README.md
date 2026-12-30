@@ -34,7 +34,7 @@ helm install rule-packs oci://ghcr.io/vencil/charts/rule-packs --version 0.0.0-d
 | `scrape.tenantNamespaces` | 一個 namespace 一個租戶時，列出它們，chart 就產生抓取設定。只收名稱，不收 regex |
 | `disabledPacks` | 要拿掉某些規則包，例如 `{oracle,db2}`。`platform`、`liveness`、`operational` 不能拿掉 |
 | `operator.labels.release` | kube-prometheus-stack 的 release 不叫 `kube-prometheus-stack` 時 |
-| `scrape.serviceMonitor` | Operator 模式下，exporter 的 Service 用別的 label 或 port 名稱時 |
+| `scrape.serviceMonitor` | Operator 模式下，exporter 的 Service 用別的 label 或 port 名稱時。`matchLabels` 會和預設的 label 合併，要拿掉預設的，把 `prometheus.io/scrape` 設成 `null` |
 
 `configmap` 模式的抓取設定要 Prometheus 2.43 以上（`scrape_config_files`）。多個 namespace 屬於同一個租戶，或多個租戶共用 namespace 時，不要設 `scrape.tenantNamespaces`，照[其他對應方式](../../docs/integration/byo-prometheus-integration.md#其他對應方式)自己寫。
 

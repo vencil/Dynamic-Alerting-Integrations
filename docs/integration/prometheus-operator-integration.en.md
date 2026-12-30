@@ -159,7 +159,7 @@ helm install rule-packs oci://ghcr.io/vencil/charts/rule-packs --version 0.0.0-d
   --set mode=operator --set 'scrape.tenantNamespaces={db-a,db-b}'
 ```
 
-- `scrape.tenantNamespaces` also creates the tenants' ServiceMonitor of step 2. Leave it out if you wrote your own. The exporters' Services need the label `prometheus.io/scrape: "true"` and a port named `metrics`; if yours differ, change `scrape.serviceMonitor`.
+- `scrape.tenantNamespaces` also creates the tenants' ServiceMonitor of step 2. Leave it out if you wrote your own. The exporters' Services need the label `prometheus.io/scrape: "true"` and a port named `metrics`; if yours differ, change `scrape.serviceMonitor`. `matchLabels` merges with the default label; to replace the default, also pass `--set 'scrape.serviceMonitor.matchLabels.prometheus\.io/scrape=null'`.
 - If your kube-prometheus-stack release has another name, add `--set operator.labels.release=<name>`.
 - For `--version`, use a version newer than v2.9.0 from [Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases); older ones do not have this chart. You can also clone this repository and use `./helm/rule-packs` without `--version`.
 - If you applied the output of `operator-generate` with `kubectl apply` before, add `--take-ownership` (Helm 3.17 or later) so that the chart manages it.
@@ -170,8 +170,8 @@ helm install rule-packs oci://ghcr.io/vencil/charts/rule-packs --version 0.0.0-d
 da-tools compile-custom-alerts --config-dir conf.d \
   --out custom-rules/rule-pack-custom-alerts.yaml
 da-tools operator-generate --components rules --gitops \
-  --rule-packs-dir custom-rules/ --output-dir deploy/rules/
-kubectl apply -f deploy/rules/
+  --rule-packs-dir custom-rules/ --output-dir deploy/custom-rules/
+kubectl apply -f deploy/custom-rules/
 ```
 
 ⛔ Without this block, custom alerts never fire and nothing reports an error; when a tenant changes a custom alert, run it again. When the last custom alert is removed, the first command refuses to empty the rule pack, exits 1, and the old rules stay in effect; if the removal is intended, run it again with `--allow-empty`. If your release has another name, `operator-generate` also needs `--selector-label release=<name>`.
@@ -377,7 +377,7 @@ spec:
 
 1. Re-apply the old rule ConfigMaps and Alertmanager config from Git.
 2. Set the chart's `rules.mode` back to `configmap`, and let the old Prometheus send alerts again.
-3. Restore the Alertmanager CR's `configSecret`, then delete the new rules: `kubectl delete -f deploy/rules/`. With Argo CD or Flux, remove `deploy/rules/` from Git instead; a direct delete is synced back.
+3. Restore the Alertmanager CR's `configSecret`, then delete the new rules: `helm uninstall rule-packs -n monitoring` for the chart, and `kubectl delete -f deploy/custom-rules/` for custom alerts; if `operator-generate` wrote every pack, `kubectl delete -f deploy/rules/`. With Argo CD or Flux, remove `deploy/rules/` from Git instead; a direct delete is synced back.
 
 ⚠️ Do not use `kubectl get -o yaml` output as the backup: it carries `resourceVersion`, so it cannot be applied once the object is deleted.
 

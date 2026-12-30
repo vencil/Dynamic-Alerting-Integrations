@@ -14,5 +14,5 @@
 | [`scrape.tenantNamespaces`](values.yaml#L20) | `[]` | The namespaces your tenants' exporters run in, for example \[db-a, db-b\]. |
 | [`scrape.serviceMonitor`](values.yaml#L22) |  | How the ServiceMonitor finds an exporter's Service (mode operator only). |
 | [`scrape.serviceMonitor.port`](values.yaml#L24) | `metrics` | Name of the Service port that serves the metrics. |
-| [`scrape.serviceMonitor.matchLabels`](values.yaml#L26) | （見 values.yaml） | Labels (not annotations) the exporter's Service carries. |
-| [`operator.labels`](values.yaml#L32) | （見 values.yaml） | Labels your Prometheus selects rules and ServiceMonitors by (mode operator only). |
+| [`scrape.serviceMonitor.matchLabels`](values.yaml#L27) | （見 values.yaml） | Labels (not annotations) the exporter's Service carries. |
+| [`operator.labels`](values.yaml#L33) | （見 values.yaml） | Labels your Prometheus selects rules and ServiceMonitors by (mode operator only). |

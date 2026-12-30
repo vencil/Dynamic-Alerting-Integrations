@@ -34,7 +34,7 @@ For `--version`, use a version from [Releases](https://github.com/vencil/Dynamic
 | `scrape.tenantNamespaces` | With one namespace per tenant, list them and the chart writes the scrape config. Names only, no regex |
 | `disabledPacks` | To leave packs out, for example `{oracle,db2}`. `platform`, `liveness` and `operational` cannot be left out |
 | `operator.labels.release` | Your kube-prometheus-stack release has another name than `kube-prometheus-stack` |
-| `scrape.serviceMonitor` | In operator mode, the exporters' Services use another label or port name |
+| `scrape.serviceMonitor` | In operator mode, the exporters' Services use another label or port name. `matchLabels` merges with the default label; set `prometheus.io/scrape` to `null` to drop it |
 
 The scrape config of `configmap` mode needs Prometheus 2.43 or later (`scrape_config_files`). If several namespaces belong to one tenant, or tenants share a namespace, leave `scrape.tenantNamespaces` empty and write the job yourself: see [other mappings](../../docs/integration/byo-prometheus-integration.en.md#other-mappings).
 

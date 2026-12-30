@@ -32,7 +32,7 @@ global:
 
 ## 步驟 1：抓租戶的 exporter
 
-💡 **不想手寫抓取設定**：一個 namespace 一個租戶、Prometheus 2.43 以上時，步驟 3 的 chart 會一併產生步驟 1、2 的兩個 job。看完下面的對照表就先做步驟 3，裝好再回來跑這兩步的確認指令。
+💡 **不想手寫抓取設定**：一個 namespace 一個租戶、Prometheus 2.43 以上時，步驟 3 的 chart 會一併產生步驟 1、2 的兩個 job。看完下面的對照表，先照步驟 2 的[限制誰能貼平台標籤](#限制誰能貼平台標籤)做完，再做步驟 3，裝好後回來跑這兩步的確認指令。
 
 規則用 `tenant` 標籤把「現在的數值」和「這個租戶的閾值」配成一對。資料庫的 exporter 本身沒有這個標籤，要在抓取時加上。⛔ 標籤對不上時沒有任何錯誤訊息，告警就是不會響。
 
@@ -255,7 +255,7 @@ helm install rule-packs oci://ghcr.io/vencil/charts/rule-packs --version 0.0.0-d
 
 - `--version` 填 [Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases) 上比 v2.9.0 新的版號，更早的版本沒有這個 chart。也可以 clone 這個 repo，改用 `./helm/rule-packs`、不帶 `--version`。
 - `scrape.tenantNamespaces` 列出租戶的 namespace，chart 才會產生抓取設定。已經照步驟 1、2 自己寫了，就不要帶這個參數，否則會抓兩份。
-- 每個規則包是一個 ConfigMap。用不到的可以留著，沒有對應的 exporter 就不會告警；要拿掉，見 [chart 說明](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/rule-packs/README.md)。
+- 每個規則包是一個 ConfigMap。用不到的可以留著，沒有對應的 exporter 就不會告警。例外是 `kubernetes`：抓了 cAdvisor 卻沒抓 kube-state-metrics 時，`PodStateMetricsMissing` 會提醒你。要拿掉，見 [chart 說明](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/rule-packs/README.md)。
 - 以前用 `kubectl apply` 套用過同名的 ConfigMap，加 `--take-ownership`（Helm 3.17 以上）交給 chart 管。
 
 裝完會印出下面第 2、3 步要貼的內容，已列好每個規則包，照貼即可。要再看一次，執行 `helm get notes rule-packs -n monitoring`。
@@ -284,7 +284,7 @@ volumeMounts:
   - name: dynamic-alerting
     mountPath: /etc/prometheus/rules/dynamic-alerts
     readOnly: true
-  - name: dynamic-alerting-scrape
+  - name: dynamic-alerting-scrape          # 有設 scrape.tenantNamespaces 才加
     mountPath: /etc/prometheus/scrape/dynamic-alerts
     readOnly: true
 ```
@@ -295,7 +295,7 @@ volumeMounts:
 rule_files:
   - "/etc/prometheus/rules/*.yml"                    # 你現有的規則
   - "/etc/prometheus/rules/dynamic-alerts/*.yml"     # 新增
-scrape_config_files:                                 # Prometheus 2.43 以上
+scrape_config_files:                                 # 有設 scrape.tenantNamespaces 才加；Prometheus 2.43 以上
   - "/etc/prometheus/scrape/dynamic-alerts/*.yml"    # 新增
 ```
 

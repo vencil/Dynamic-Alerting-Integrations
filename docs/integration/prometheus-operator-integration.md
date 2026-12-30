@@ -159,7 +159,7 @@ helm install rule-packs oci://ghcr.io/vencil/charts/rule-packs --version 0.0.0-d
   --set mode=operator --set 'scrape.tenantNamespaces={db-a,db-b}'
 ```
 
-- `scrape.tenantNamespaces` 會一併產生第 2 步的租戶 ServiceMonitor。你已經自己寫了，就不要帶。exporter 的 Service 要有 label `prometheus.io/scrape: "true"`，port 要叫 `metrics`；不同時改 `scrape.serviceMonitor`。
+- `scrape.tenantNamespaces` 會一併產生第 2 步的租戶 ServiceMonitor。你已經自己寫了，就不要帶。exporter 的 Service 要有 label `prometheus.io/scrape: "true"`，port 要叫 `metrics`；不同時改 `scrape.serviceMonitor`；`matchLabels` 會和預設的 label 合併，要換掉預設的，另加 `--set 'scrape.serviceMonitor.matchLabels.prometheus\.io/scrape=null'`。
 - 你的 kube-prometheus-stack release 不叫 `kube-prometheus-stack` 時，加 `--set operator.labels.release=<名稱>`。
 - `--version` 填 [Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases) 上比 v2.9.0 新的版號，更早的版本沒有這個 chart。也可以 clone 這個 repo，改用 `./helm/rule-packs`、不帶 `--version`。
 - 以前用 `kubectl apply` 套用過 `operator-generate` 的輸出，加 `--take-ownership`（Helm 3.17 以上）交給 chart 管。
@@ -170,8 +170,8 @@ helm install rule-packs oci://ghcr.io/vencil/charts/rule-packs --version 0.0.0-d
 da-tools compile-custom-alerts --config-dir conf.d \
   --out custom-rules/rule-pack-custom-alerts.yaml
 da-tools operator-generate --components rules --gitops \
-  --rule-packs-dir custom-rules/ --output-dir deploy/rules/
-kubectl apply -f deploy/rules/
+  --rule-packs-dir custom-rules/ --output-dir deploy/custom-rules/
+kubectl apply -f deploy/custom-rules/
 ```
 
 ⛔ 少了這一段，自訂告警不會響，也沒有任何錯誤；租戶改了自訂告警就要重跑。刪掉最後一筆自訂告警時，第一條會拒絕清空、結束碼 1，舊規則繼續生效；確認是刻意移除，再加 `--allow-empty` 重跑。release 名稱不同時，`operator-generate` 也要加 `--selector-label release=<名稱>`。
@@ -377,7 +377,7 @@ spec:
 
 1. 從 Git 重新套用舊的規則 ConfigMap 與 Alertmanager 設定。
 2. 把 chart 的 `rules.mode` 改回 `configmap`，並讓舊的 Prometheus 恢復送告警。
-3. 還原 Alertmanager CR 的 `configSecret`，再刪除新的規則：`kubectl delete -f deploy/rules/`。用 Argo CD 或 Flux 時，改成從 Git 移除 `deploy/rules/`，直接刪會被同步回來。
+3. 還原 Alertmanager CR 的 `configSecret`，再刪除新的規則：用 chart 裝的執行 `helm uninstall rule-packs -n monitoring`，自訂告警執行 `kubectl delete -f deploy/custom-rules/`；全部由 `operator-generate` 產生的執行 `kubectl delete -f deploy/rules/`。用 Argo CD 或 Flux 時，改成從 Git 移除 `deploy/rules/`，直接刪會被同步回來。
 
 ⚠️ 不要用 `kubectl get -o yaml` 的輸出當備份：裡面帶著 `resourceVersion`，物件刪掉後就套用不回去。
 
