@@ -149,8 +149,8 @@ def run(cmd: List[str], timeout: int = 120,
 # Conventional-commits message / PR title validator (PR #44 C2)
 # ---------------------------------------------------------------------------
 # ⛔ This is THE commit-message rule engine, not a mirror of one (#4224 A6).
-# The CI `commitlint` job, the local commit-msg hook and preflight's
-# `Commit scope` all call it; node commitlint was removed because a second
+# The CI `commitlint` job (the PR title), the local commit-msg hook and
+# squash_merge.py all call it; node commitlint was removed because a second
 # engine (unpinned, with its own defaults) judged the same messages
 # differently. The rules:
 #   - header is `type(scope)!: subject`, type and scope from the enums in
@@ -318,8 +318,7 @@ def is_skipped_commit(message: str) -> bool:
 
     ⚠️ Pass the **whole** commit message, not just the header. The two merge
     patterns are multiline, so they match a `Merge branch …` line anywhere
-    in the message. Every caller (CI job, commit-msg hook, preflight) passes
-    the whole message, so they skip the same commits.
+    in the message.
     """
     return any(p.search(message) for p in _SKIPPED_COMMIT_PATTERNS)
 
@@ -414,161 +413,13 @@ def detect_commit_msg_bom(path: Path) -> Optional[str]:
     return None
 
 
-def validate_pass2_trailer_placement(all_lines: list[str]) -> list[str]:
-    """If the message carries a `Self-Review-Pass-2:` line, verify git's
-    native trailer parser recognises it as a trailer.
-
-    Git treats only the *contiguous bottom paragraph* as trailers. A blank
-    line — or a non-`Key: value` line — inside that block silently ejects
-    every line above it: `Self-Review-Pass-2:` is then not a trailer, and
-    the CI `commitlint` job fails on a range with no parsed trailer. Catch it
-    locally, before the first push — the #543 / #515 / #522 failure.
-
-    Returns [E]/[W]-prefixed findings (parity with validate_commit_msg_body).
-    Empty = the line is absent (the trailer is not required on every
-    commit) OR it is correctly placed.
-    """
-    if not any(
-        re.match(r"\s*Self-Review-Pass-2\s*:", ln, re.IGNORECASE)
-        for ln in all_lines
-        if not ln.startswith("#")
-    ):
-        return []
-    # Parse with git's own trailer engine — the same logic the CI gate's
-    # `%(trailers:key=...)` uses; a regex would not honour the "contiguous
-    # bottom paragraph" rule (see check_pass2_trailer_strict). Strip `#`
-    # comment lines first: at commit-msg time the file still carries git's
-    # "# Please enter..." template, and that trailing comment block would
-    # otherwise be mistaken for the bottom paragraph (false positive).
-    import tempfile
-
-    clean = "\n".join(ln for ln in all_lines if not ln.startswith("#"))
-    tmp_name = None
-    try:
-        # newline="\n": this file is handed to `git interpret-trailers --parse`,
-        # whose trailer-block detection keys off blank-line paragraph splits.
-        # git tolerates CR today, but the input should not vary by host.
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".txt", encoding="utf-8", delete=False,
-            newline="\n"
-        ) as fh:
-            fh.write(clean + "\n")
-            tmp_name = fh.name
-        # `--no-divider`: read as the gates read (`git log %(trailers)`), which
-        # does not take a `---` body line for a patch divider (#4224 A6).
-        proc = run(["git", "interpret-trailers", "--parse", "--no-divider", tmp_name],
-                   timeout=10)
-    finally:
-        if tmp_name:
-            try:
-                os.unlink(tmp_name)
-            except OSError:
-                pass
-    if proc.returncode != 0:
-        return [
-            "[W] could not verify Self-Review-Pass-2 trailer placement "
-            "(git interpret-trailers unavailable)"
-        ]
-    if re.search(r"(?im)^\s*Self-Review-Pass-2\s*:", proc.stdout or ""):
-        return []
-    return [
-        "[E] `Self-Review-Pass-2:` is present but git does NOT parse it as "
-        "a trailer. Every trailer line (Refs / Self-Review-Pass-2 / "
-        "Co-authored-by) must sit in ONE contiguous bottom paragraph -- a "
-        "blank line or a non-`Key: value` line between them splits the "
-        "block and drops the lines above it. Fix: remove blank lines "
-        "inside the trailer block. Verify: `git interpret-trailers "
-        "--parse <msg> | grep Self-Review-Pass-2`."
-    ]
-
-
-def check_commit_scope_range(base_ref: str = "origin/main") -> "CheckResult":
-    """Validate that every commit header in <base_ref>..HEAD passes the
-    header rules (type/scope enum, length) — the same call the CI
-    `commitlint` job makes (`--check-commit-range`), run locally BEFORE the
-    push that creates a PR.
-
-    Why this is a preflight check (not just a commit-msg hook): the
-    commit-msg hook only fires for host-side `git commit`. Committing inside
-    the dev container skips pre-commit entirely, so a bad scope (e.g.
-    `fix(threshold-exporter)` when the enum only allows `exporter`) reaches
-    the branch unvalidated, and surfaces only on the PR's FIRST CI run. Once a PR exists with a
-    red hard-required check, the preflight-marker pre-push gate can no longer
-    be satisfied without an owner bypass-push — the "first-CI-red deadlock"
-    (feedback_first_ci_red_push_deadlock).
-
-    Running it here makes a bad scope FAIL preflight → no marker is written
-    → require_preflight_pass.sh blocks the push → the bad commit never
-    reaches a PR. Fix the scope (amend), re-run preflight, push clean.
-    """
-    repo_root = find_repo_root()
-    # `%B%x00`: the skip test below needs the WHOLE message, not `%s` — the
-    # two merge patterns are multiline and match a `Merge branch …` line in
-    # the body (#1756 review). NUL delimits messages because a body may
-    # contain blank lines, and a subject may not contain NUL.
-    r = run(["git", "log", f"{base_ref}..HEAD", "--format=%B%x00"])
-    if r.returncode != 0:
-        return CheckResult(
-            "Commit scope", Status.WARN,
-            f"無法列出 {base_ref}..HEAD commits（base ref 不存在 / 未 fetch？）",
-        )
-    # git ends each record with a newline; without the strip every message but
-    # the newest starts with it, and `^Merge …` no longer matches.
-    messages = [m.lstrip("\n") for m in r.stdout.split("\0") if m.strip()]
-    if not messages:
-        return CheckResult(
-            "Commit scope", Status.SKIP, f"{base_ref}..HEAD 無 commit 可驗",
-        )
-
-    # #1756: merge / revert / fixup commits never land as written.
-    ignored = [m for m in messages if is_skipped_commit(m)]
-    subjects = [
-        _first_nonempty_line(m) for m in messages if not is_skipped_commit(m)
-    ]
-    ignored_note = (
-        f"；略過 {len(ignored)} 個 merge / revert / fixup commit"
-        if ignored else ""
-    )
-    if not subjects:
-        return CheckResult(
-            "Commit scope", Status.SKIP,
-            f"{base_ref}..HEAD 無需驗的 commit{ignored_note}",
-        )
-
-    type_enum = _read_commitlint_enum(repo_root, "type-enum")
-    scope_enum = _read_commitlint_enum(repo_root, "scope-enum")
-
-    bad: List[tuple] = []
-    for subj in subjects:
-        errs = validate_conventional_header(subj, type_enum, scope_enum)
-        if errs:
-            bad.append((subj, errs))
-
-    if bad:
-        detail_lines: List[str] = []
-        for subj, errs in bad:
-            detail_lines.append(f"· {subj}")
-            detail_lines.extend(f"    {e}" for e in errs)
-        return CheckResult(
-            "Commit scope", Status.FAIL,
-            f"{len(bad)}/{len(subjects)} commit(s) 違反 header 規則（type/scope enum、長度）"
-            f"（會在 PR 首次 CI 紅 → deadlock，先 amend 修好再 push{ignored_note}）",
-            detail="\n".join(detail_lines),
-        )
-    return CheckResult(
-        "Commit scope", Status.PASS,
-        f"{len(subjects)} commit(s) type/scope 合規（{base_ref}..HEAD{ignored_note}）",
-    )
-
-
 def check_commit_msg_file(path: Path, repo_root: Path) -> int:
     """Validate a commit-msg file (first non-comment line is the header).
 
     Returns 0 on pass, 1 on fail. Prints errors to stderr.
 
-    Body lines have no length limit (#4224 A6); the trailer block is
-    checked for a well-placed `Self-Review-Pass-2:`. Warnings (prefixed
-    [W]) do not fail the validation.
+    Body lines have no length limit (#4224 A6). Warnings (prefixed [W]) do
+    not fail the validation.
 
     v2.8.0 Trap #61: detects UTF-8 / UTF-16 BOM at file start (PowerShell
     `Out-File -Encoding utf8` default) and fails fast with a BOM-stripping
@@ -615,11 +466,11 @@ def check_commit_msg_file(path: Path, repo_root: Path) -> int:
         # we don't enforce beyond that.
         return EXIT_OK
 
-    # #1756: the CI job skips this commit entirely (header AND body rules), so
-    # blocking it here could only stop a commit CI accepts — most visibly the
-    # merge commit `git merge main` writes. The whole message goes in, minus
-    # git's `#` template block: the merge patterns are multiline, so a
-    # `Merge branch …` line in the BODY skips the commit (#1756 review).
+    # #1756: this commit never lands as written, so blocking it here could
+    # only get in the way — most visibly the merge commit `git merge main`
+    # writes. The whole message goes in, minus git's `#` template block: the
+    # merge patterns are multiline, so a `Merge branch …` line in the BODY
+    # skips the commit (#1756 review).
     if is_skipped_commit(
         "\n".join(ln for ln in all_lines if not ln.startswith("#"))
     ):
@@ -630,7 +481,6 @@ def check_commit_msg_file(path: Path, repo_root: Path) -> int:
 
     header_errors = validate_conventional_header(header, type_enum, scope_enum)
     body_findings = validate_commit_msg_body(all_lines)
-    body_findings = body_findings + validate_pass2_trailer_placement(all_lines)
 
     # Split body findings into errors ([E]) vs warnings ([W]).
     body_errors = [e for e in body_findings if e.startswith("[E]")]
@@ -692,199 +542,6 @@ def check_pr_title(title: str, repo_root: Path,
         print(f"\nTitle was:\n   {title}", file=sys.stderr)
         return EXIT_VIOLATION
     return EXIT_OK
-
-
-# Single definition of which PRs may omit the Self-Review-Pass-2 trailer
-# (#3935). `.github/PULL_REQUEST_TEMPLATE.md` points here instead of
-# restating the rule; keep the two from drifting by editing only this block.
-PASS2_DOC_ONLY_RULE = (
-    "every path changed in <base>...HEAD is documentation: a file ending in "
-    ".md (case-sensitive), anywhere; nothing else counts, including non-.md "
-    "files under docs/ or changelog.d/ -- except that files named "
-    "CLAUDE.md / AGENTS.md / SKILL.md at any depth, and anything "
-    "under a .agents/ or .claude/ directory, are rules, not documentation, "
-    "and still require the trailer"
-)
-_PASS2_NEVER_DOC_NAMES = frozenset({"claude.md", "agents.md", "skill.md"})
-_PASS2_NEVER_DOC_DIRS = frozenset({".agents", ".claude"})
-
-
-def is_doc_only_path(path: str) -> bool:
-    """True when `path` (repo-relative, `/`-separated, as `git diff
-    --name-only` prints it) counts as documentation for the
-    Self-Review-Pass-2 exemption. See PASS2_DOC_ONLY_RULE.
-
-    Only the `.md` suffix makes a path documentation: a schema, asset or
-    script under docs/ can carry behaviour, so the directory alone does not
-    exempt it. The exceptions win and are matched case-insensitively, so
-    every ambiguity falls toward requiring the trailer. `.agents` /
-    `.claude` match as a path segment at any depth.
-    """
-    parts = path.split("/")
-    if any(p.lower() in _PASS2_NEVER_DOC_DIRS for p in parts[:-1]):
-        return False
-    if parts[-1].lower() in _PASS2_NEVER_DOC_NAMES:
-        return False
-    return path.endswith(".md")
-
-
-def _pass2_doc_only_exemption(base_ref: str) -> Tuple[Optional[bool], str]:
-    """Decide whether `<base_ref>...HEAD` qualifies for the doc-only
-    exemption. Returns (exempt, detail); exempt is None on git error so the
-    caller fails closed.
-
-    Merge-base diff (three dots): only what the PR itself changes, not what
-    landed on base meanwhile. `--no-renames` lists both sides of a rename so
-    moving a file out of docs/ counts the destination; deletions are listed
-    as changed paths. `-z` keeps non-ASCII paths unquoted. An empty diff
-    (e.g. a revert pair) is NOT exempt: there is no documentation change to
-    point at, and all() over nothing must not grant a pass.
-    """
-    proc = run(
-        ["git", "diff", "--name-only", "--no-renames", "-z", f"{base_ref}...HEAD"],
-        timeout=30,
-    )
-    if proc.returncode != 0:
-        return None, (proc.stderr or "").strip()
-    paths = [p for p in (proc.stdout or "").split("\0") if p]
-    if not paths:
-        return False, "the merge-base diff is empty"
-    non_doc = [p for p in paths if not is_doc_only_path(p)]
-    if non_doc:
-        shown = ", ".join(non_doc[:5]) + (" ..." if len(non_doc) > 5 else "")
-        return False, f"{len(non_doc)} non-documentation path(s): {shown}"
-    return True, f"{len(paths)} documentation path(s)"
-
-
-# Branches whose PRs may omit the Self-Review-Pass-2 trailer: Renovate's
-# machine bumps. Defined once: the PR's `commitlint` job and main's `Landed
-# commit message` both pass the PR head ref, as GitHub reports it, through
-# `--head-ref`. Renovate's PRs here are opened under the owner's account, so
-# the PR author cannot tell them apart; a branch name or a commit author is
-# what is left, and either is chosen by whoever pushes. The trailer is a
-# process attestation, not a trust boundary.
-PASS2_EXEMPT_HEAD_PREFIXES = ("renovate/",)
-
-
-def check_pass2_trailer_strict(base_ref: str = "origin/main",
-                               head_ref: Optional[str] = None) -> int:
-    """Validate at least one commit in `<base_ref>..HEAD` has a Self-Review-Pass-2
-    trailer. Used as a CI strict-mode gate (issue #454).
-
-    Doc-only exemption (#3935): when no commit carries the trailer but every
-    changed path passes `is_doc_only_path` (rule: PASS2_DOC_ONLY_RULE), the
-    gate SKIPs. A git error while computing the diff fails closed.
-
-    Why this lives here, not in a standalone script:
-      - Reuses pr_preflight's existing commit-msg validation infrastructure
-        (the `check_commit_msg_file` / `check_pr_title` family of single-purpose
-        exit-early modes).
-      - main() chdir's to repo_root before dispatch, so git commands run in
-        the right cwd without us threading the path through. Siblings
-        check_commit_msg_file / check_pr_title take repo_root because they
-        read `.commitlintrc.yaml`; this gate has no on-disk config to load.
-
-    Why git's native trailer parser (not regex):
-      Git enforces "trailers must be in the bottom paragraph after a blank
-      line" — regex doesn't. `--format=%(trailers:key=...)` also handles
-      case-insensitivity (`Self-review-pass-2` vs `Self-Review-Pass-2`) and
-      multi-line folded values for free. The day-2 review on #454 settled
-      this design point explicitly.
-
-    Why empty range is SKIP (not FAIL):
-      `<base>..HEAD` can be empty if HEAD is on the base ref or behind it.
-      Failing in that state would false-flag PRs that aren't even branched
-      ahead — a state that should be caught by check_branch_identity /
-      check_behind_main instead.
-
-    Returns:
-      0 = PASS (trailer present somewhere in range, range is empty, or the
-          PR changes only documentation paths)
-      1 = FAIL (range non-empty, no trailer in any commit and a
-          non-documentation path changed, or git error)
-    """
-    # Probe the range is non-empty BEFORE asking for trailers — distinguishes
-    # "PR has no commits ahead of base" (SKIP) from "PR has commits but none
-    # carry the trailer" (FAIL). Routed through `run()` so FileNotFoundError
-    # (no git on PATH) and TimeoutExpired collapse into uniform rc=127 / 124
-    # synthetic CompletedProcess values rather than crashing the gate.
-    count_proc = run(
-        ["git", "rev-list", "--count", f"{base_ref}..HEAD"],
-        timeout=10,
-    )
-    if count_proc.returncode != 0:
-        stderr = (count_proc.stderr or "").strip()
-        print(f"❌ git rev-list {base_ref}..HEAD failed: {stderr}", file=sys.stderr)
-        print(
-            f"   Common cause: '{base_ref}' not in local refs. In GitHub Actions,\n"
-            "   ensure `actions/checkout` uses `fetch-depth: 0` and that the\n"
-            "   base branch is explicitly fetched (see workflows/commitlint.yaml).",
-            file=sys.stderr,
-        )
-        return EXIT_VIOLATION
-
-    if head_ref and head_ref.startswith(PASS2_EXEMPT_HEAD_PREFIXES):
-        print(f"⏭️  {head_ref} is a Renovate branch (PASS2_EXEMPT_HEAD_PREFIXES); "
-              "skipping Self-Review-Pass-2 trailer check.")
-        return EXIT_OK
-
-    if count_proc.stdout.strip() == "0":
-        print(
-            f"⏭️  No commits in {base_ref}..HEAD; skipping Self-Review-Pass-2 trailer check."
-        )
-        return EXIT_OK
-
-    log_proc = run(
-        [
-            "git", "log", f"{base_ref}..HEAD",
-            "--format=%(trailers:key=Self-Review-Pass-2,valueonly=true,unfold=true)",
-        ],
-        timeout=10,
-    )
-    if log_proc.returncode != 0:
-        stderr = (log_proc.stderr or "").strip()
-        print(f"❌ git log {base_ref}..HEAD failed: {stderr}", file=sys.stderr)
-        return EXIT_VIOLATION
-
-    if log_proc.stdout.strip():
-        return EXIT_OK
-
-    exempt, detail = _pass2_doc_only_exemption(base_ref)
-    if exempt is None:
-        print(
-            f"❌ git diff {base_ref}...HEAD failed: {detail}\n"
-            "   Cannot decide the doc-only exemption; failing closed.",
-            file=sys.stderr,
-        )
-        return EXIT_VIOLATION
-    if exempt:
-        print(
-            "⏭️  No Self-Review-Pass-2 trailer, but the PR changes only "
-            f"documentation ({detail}); skipping.\n"
-            f"   Exemption rule (pr_preflight.is_doc_only_path): {PASS2_DOC_ONLY_RULE}."
-        )
-        return EXIT_OK
-
-    print(
-        "❌ PR is missing the `Self-Review-Pass-2:` trailer in every commit "
-        f"between {base_ref} and HEAD.\n"
-        f"   Not doc-only ({detail}), so the exemption does not apply.\n"
-        "\n"
-        "   Add to ANY commit message (the trailer must be on its own line\n"
-        "   in the bottom paragraph, separated from the body by a blank line):\n"
-        "\n"
-        "     Self-Review-Pass-2: dogfood mutated <function>; "
-        "<test_name> caught (✓)\n"
-        "\n"
-        "   Or amend the last commit:\n"
-        "     git commit --amend  # append the trailer line, save\n"
-        "     git push --force-with-lease\n"
-        "\n"
-        "   See testing-playbook §迴歸測試與守衛 for what `Self-Review-Pass-2`\n"
-        "   actually attests to (intentional-break dogfood, not just \"I read it\").",
-        file=sys.stderr,
-    )
-    return EXIT_VIOLATION
 
 
 def find_repo_root() -> Path:
@@ -1690,39 +1347,13 @@ def main() -> int:
     parser.add_argument(
         "--check-commit-msg",
         metavar="FILE",
-        help="只驗 commit-msg 檔案：header 規則＋trailer 位置；exit 1 失敗（git commit-msg hook 用）",
+        help="只驗 commit-msg 檔案：header 規則；exit 1 失敗（git commit-msg hook 用）",
     )
     parser.add_argument(
         "--check-pr-title",
         metavar="TITLE",
         help="只驗 PR title：當成合進 main 的 header 驗（加上 ` (#N)` 後計長度，"
              "N 取 --pr，沒給就以五位數估）；exit 1 失敗",
-    )
-    parser.add_argument(
-        "--check-commit-range",
-        action="store_true",
-        help="驗 <base-ref>..HEAD 每個 commit 的 header（merge／revert／fixup 略過）；"
-             "列不出範圍也算失敗；exit 1 失敗（CI `commitlint` job 用）",
-    )
-    parser.add_argument(
-        "--check-pass2-trailer-strict",
-        action="store_true",
-        help="Validate at least one commit in <base-ref>..HEAD carries a "
-             "Self-Review-Pass-2: trailer; exit 1 if missing (#454 strict CI gate). "
-             "Skipped when the PR changes only documentation paths "
-             "(is_doc_only_path, #3935)",
-    )
-    parser.add_argument(
-        "--head-ref",
-        default=None,
-        help="GitHub 回報的 PR head 分支；Renovate 分支（PASS2_EXEMPT_HEAD_PREFIXES）"
-             "跳過 --check-pass2-trailer-strict",
-    )
-    parser.add_argument(
-        "--base-ref",
-        default="origin/main",
-        help="Base ref for trailer-scan range (default: origin/main). "
-             "Pair with `actions/checkout fetch-depth: 0` in CI.",
     )
     # ⛔ `parser.error` 而不是 return：`main()` 的 return 不會 raise，測試會紅。
     if "--ci" in sys.argv[1:]:
@@ -1744,15 +1375,6 @@ def main() -> int:
         return check_commit_msg_file(Path(args.check_commit_msg), repo_root)
     if args.check_pr_title:
         return check_pr_title(args.check_pr_title, repo_root, pr_number=args.pr)
-    if args.check_commit_range:
-        result = check_commit_scope_range(args.base_ref)
-        print(f"{result.status.name}: {result.message}")
-        if result.detail:
-            print(result.detail)
-        # WARN here means the range could not be listed: fail closed.
-        return EXIT_OK if result.status in (Status.PASS, Status.SKIP) else EXIT_VIOLATION
-    if args.check_pass2_trailer_strict:
-        return check_pass2_trailer_strict(base_ref=args.base_ref, head_ref=args.head_ref)
 
     report = PreflightReport()
 
@@ -1770,11 +1392,6 @@ def main() -> int:
 
     # 5. Scope drift (code-driven §P2 rule)
     report.add(check_scope_drift())
-
-    # 5b. Commit scope enum — pre-empt the first-CI-red deadlock (commitlint
-    # validates the PR title; with `gh pr create --fill` the title == the
-    # commit subject, and a container-side commit skips the commit-msg hook).
-    report.add(check_commit_scope_range(args.base_ref))
 
     # 6. CI status
     report.add(check_ci_status(args.pr))

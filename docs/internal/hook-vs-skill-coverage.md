@@ -120,7 +120,7 @@ commit 時**不會**跑，`make lint-docs` 也不跑；CI 會擋。觸發：`pre
 
 ### 刻意重複的
 
-- **Commit trailer**：dev-rules §P1、`AGENTS.md`、commit-msg hook 三處都有，真正會擋的只有 hook。
+- **Commit trailer**：dev-rules §P1 與 `AGENTS.md` 都有，沒有東西會擋；`check_planning_status_sync.py` 在 CI 只警告。
 - **`sed -i`**：文字規則之外，`preflight_bash.py`（執行前）與 `sed-damage-guard`（commit 時）各擋一次；web session 沒載入設定時只剩後者。
 - **文中提到的東西要真的存在**：三支檢查各管一塊，沒有一支看全 repo。
 

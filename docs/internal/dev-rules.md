@@ -459,7 +459,7 @@ const t = window.__t || ((zh, en) => en);
 
 ### P1. 修復舊編號追蹤項目時 commit 必含 `Resolves <ID>`
 
-**規則**：修好**舊編號**的追蹤項目（三位數 `TRK-NNN`，或 `windows-mcp-playbook.md` 的 `Trap #N`）時，commit 加 trailer：`Resolves: TRK-205`、`Fixes: Trap #12` 或 `Closes: TRK-103`。
+**規則**：修好**舊編號**的追蹤項目（三位數 `TRK-NNN`，或 `windows-mcp-playbook.md` 的 `Trap #N`）時，commit 加 trailer：`Resolves: TRK-205`、`Fixes: Trap #12` 或 `Closes: TRK-103`，並在 PR 說明寫同一行。CI 讀的是 commit，進 main 的是 PR 說明。
 
 - ⛔ 冒號不能省，否則 git 會把整段 trailer 當成散文丟掉（[`commit-convention.md` §Trailer block traps](commit-convention.md#trailer-block-traps)）。
 - 新式 `TRK-<issue 號>` 有 `Refs: #<issue 號>` 就夠，不必再寫 `Resolves:`。
@@ -470,7 +470,7 @@ const t = window.__t || ((zh, en) => en);
 
 **由誰擋**：`check_planning_status_sync.py` 在 CI 只警告、不擋合併。編號與 frontmatter 規格見 [ADR-501](../adr/501-one-source-for-planning-items.md)。
 
-**在 main 上查歷史**：用 `git log --grep`，不要用 `%(trailers:key=...)`。squash merge 會在 trailer 前插入空行，git 就讀不到它們了。
+**在 main 上查歷史**：用 `git log --grep`，不要用 `%(trailers:key=...)`。squash 訊息的最後會被 GitHub 另加一段，git 就讀不到前面的 trailer 了。
 
 ### P2. PR Scope Drift
 

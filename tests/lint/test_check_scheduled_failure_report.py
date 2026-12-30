@@ -144,7 +144,7 @@ def test_exemption_scope_is_a_tracked_scheduled_workflow() -> None:
     """check_lint_exemptions.py refuses an entry this answers False for: a
     workflow without `schedule:`, a file that is not a workflow, a missing one."""
     assert csfr.in_exemption_scope(".github/workflows/nightly-race.yaml")
-    assert not csfr.in_exemption_scope(".github/workflows/main-commit-message.yaml")
+    assert not csfr.in_exemption_scope(".github/workflows/commitlint.yaml")
     assert not csfr.in_exemption_scope(".github/workflows/no-such-workflow.yaml")
     assert not csfr.in_exemption_scope("scripts/ops/file_failure_issue.py")
 

@@ -1,6 +1,6 @@
 # The two enums of the commit-message rules — data only. The engine is
 # scripts/tools/dx/pr_preflight.py (CI `commitlint` job, commit-msg hook,
-# preflight); it reads `type-enum` and `scope-enum` here and nothing else
+# squash_merge.py); it reads `type-enum` and `scope-enum` here and nothing else
 # (#4224 A6). Every other rule — header shape, length counted with the
 # ` (#N)` a squash appends, no body-line limit — lives in that file.
 # The commitlint-shaped layout is kept so editor plugins that read

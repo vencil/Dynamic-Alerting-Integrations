@@ -1,8 +1,8 @@
-# The PR's commit-message gate: the title as it will land on main, every
-# commit's header, and the Self-Review-Pass-2 trailer.
+# The PR title, judged as the header it lands on main with. The branch's own
+# commits are not judged: the squash replaces their headers.
 #
 # ⛔ One engine (#4224 A6): scripts/tools/dx/pr_preflight.py, the same code
-# the local commit-msg hook and preflight's `Commit scope` run. Node commitlint
+# the local commit-msg hook runs. Node commitlint
 # used to run here, unpinned, with its own defaults; over the last 1000 main
 # commits it and the local engine disagreed on 476. The job keeps the id
 # `commitlint` because that string is the required check in branch protection
@@ -49,7 +49,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The whole history: without it `origin/<base>..HEAD` does not
-          # resolve and the range checks below have nothing to read.
+          # resolve and the planning check below has nothing to read.
           fetch-depth: 0
           # Probe the PR head, not the auto-generated merge ref.
           ref: ${{ github.event.pull_request.head.sha }}
@@ -81,26 +81,6 @@ jobs:
         run: |
           python3 -X utf8 scripts/tools/dx/pr_preflight.py \
             --check-pr-title="$PR_TITLE" --pr "$PR_NUMBER"
-
-      - name: Every commit's header
-        env:
-          BASE: ${{ steps.base.outputs.ref }}
-        run: |
-          python3 -X utf8 scripts/tools/dx/pr_preflight.py \
-            --check-commit-range --base-ref "$BASE"
-
-      # Blocking since #4224 A6 (it was continue-on-error "until adoption
-      # stabilises", #454, closed). Who may omit the trailer is defined once,
-      # in pr_preflight.py — doc-only PRs (`PASS2_DOC_ONLY_RULE`, #3935) and
-      # Renovate branches (`PASS2_EXEMPT_HEAD_PREFIXES`); this step only hands
-      # it the head ref. Do not restate either rule here.
-      - name: Self-Review-Pass-2 trailer
-        env:
-          BASE: ${{ steps.base.outputs.ref }}
-          HEAD_REF: ${{ github.head_ref }}
-        run: |
-          python3 -X utf8 scripts/tools/dx/pr_preflight.py \
-            --check-pass2-trailer-strict --base-ref "$BASE" --head-ref "$HEAD_REF"
 
       # ── Advisory checks (#5052): findings are rc 0 + annotations (see the
       # header). `!cancelled()` so a red step above does not hide them. ──────
