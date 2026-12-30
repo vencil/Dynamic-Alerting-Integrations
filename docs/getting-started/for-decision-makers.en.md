@@ -51,15 +51,15 @@ graph LR
 
 | 100 tenants, the same alerts | One copy per tenant | One shared set (this platform) |
 |---|---:|---:|
-| Rules to maintain | 11,300 | 113 |
-| One evaluation round | 1,399 ms | 57 ms |
-| Prometheus memory | 223 MiB | 181 MiB |
+| Rules to maintain | 11,400 | 114 |
+| One evaluation round | 1,023 ms | 82 ms |
+| Prometheus memory | 236 MiB | 193 MiB |
 
-Measured on synthetic data (2026-12-29), not in a customer environment. The largest run had 2,500 tenants on 4 CPUs: with an evaluation every 15 s, none was missed, also with every database down.
+Measured on synthetic data (2026-12-30), not in a customer environment. The largest run had 2,500 tenants on 4 CPUs: with an evaluation every 15 s, none was missed, also with every database down.
 
 <!-- RULE_SCALE_VALUE_END -->
 
-On 2 CPUs, 2,500 tenants with every database down did miss evaluations. For the measurement conditions and other sizes, see [Benchmarks](../benchmarks.en.md).
+On 2 CPUs, 2,500 tenants with every database down can miss evaluations. For the measurement conditions and other sizes, see [Benchmarks](../benchmarks.en.md).
 
 ## What it costs
 

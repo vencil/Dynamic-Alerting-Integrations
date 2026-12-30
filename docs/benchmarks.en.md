@@ -8,7 +8,7 @@ lang: en
 
 > **Language / 語言：** | [中文](./benchmarks.md) | **English (current)**
 
-This page answers three questions: how many tenants it can hold, how fast alerts arrive, and how much memory to plan for.
+This page answers three questions: how many tenants it can hold, how fast alerts arrive, and how much memory and CPU to plan for.
 
 **Every number was measured on synthetic data. None comes from a customer environment, and none is an SLA.** The tables are generated from the recorded results; the conditions are under each table.
 
@@ -16,10 +16,10 @@ This page answers three questions: how many tenants it can hold, how fast alerts
 
 | Your question | Answer | Details |
 |---|---|:-:|
-| How many tenants can it hold? | Measured up to 2,500 tenants on 4 CPUs without missing a rule evaluation, also with every database down; on 2 CPUs, every database down did miss some | [§1](#1-scale-how-many-tenants) |
+| How many tenants can it hold? | Measured up to 2,500 tenants on 4 CPUs without missing a rule evaluation, also with every database down; on 2 CPUs, every database down can miss some | [§1](#1-scale-how-many-tenants) |
 | Does adding tenants slow it down? | Yes, but the rule count stays the same, and it is much faster than one copy of the rules per tenant | [§1.1](#11-platform-rules-a-fixed-rule-count-evaluation-time-that-grows-with-tenants) |
 | How fast do alerts arrive? | It depends mostly on the intervals and waits you set, very little on the tenant count | [§2](#2-speed-how-fast-do-alerts-arrive) |
-| How much memory do I need? | Start from the measured table, then calibrate with your own exporters | [§3](#3-capacity-how-to-size-it) |
+| How much memory and CPU do I need? | Start from the measured table, then calibrate with your own exporters | [§3](#3-capacity-how-to-size-it) |
 | Does it leak memory over time? | A 60-minute stress test found no leak | [§4](#4-stability-does-it-leak-memory-over-time) |
 
 ---
@@ -32,31 +32,31 @@ One rule covers every tenant, so a new tenant adds no rules. Each evaluation has
 
 <!-- RULE_SCALE_BENCH_START -->
 
-| Scenario | Rules | Evaluation time | Slowest group | Prometheus memory |
+| Scenario | Rules | Evaluation time | Slowest group | Prometheus CPU | Prometheus memory |
+|---|---:|---:|---:|---:|---:|
+| 2 tenants | 541 | 84 ms | 8 ms | 0.01 CPUs | 123 MiB |
+| 100 tenants | 541 | 301 ms | 36 ms | 0.03 CPUs | 199 MiB |
+| 500 tenants | 541 | 1,167 ms | 157 ms | 0.13 CPUs | 491 MiB |
+| 1,000 tenants | 541 | 2,694 ms | 349 ms | 0.29 CPUs | 913 MiB |
+| 2,500 tenants | 541 | 6,771 ms | 1,016 ms | 0.77 CPUs | 2,319 MiB |
+| 500 tenants, every database down | 541 | 3,122 ms | 731 ms | 0.34 CPUs | 533 MiB |
+| 2,500 tenants, every database down | 541 | 18,924 ms | 4,216 ms | 1.88 CPUs | 2,647 MiB |
+
+| 100 tenants, the same alerts | Rules | Evaluation time | Prometheus CPU | Prometheus memory |
 |---|---:|---:|---:|---:|
-| 2 tenants | 536 | 102 ms | 12 ms | 116 MiB |
-| 100 tenants | 536 | 293 ms | 36 ms | 189 MiB |
-| 500 tenants | 536 | 1,040 ms | 170 ms | 473 MiB |
-| 1,000 tenants | 536 | 2,410 ms | 356 ms | 890 MiB |
-| 2,500 tenants | 536 | 6,885 ms | 1,359 ms | 2,069 MiB |
-| 500 tenants, every database down | 536 | 4,089 ms | 1,036 ms | 509 MiB |
-| 2,500 tenants, every database down | 536 | 30,393 ms | 8,305 ms | 2,631 MiB |
+| One shared rule set (this platform) | 114 | 82 ms | 0.01 CPUs | 193 MiB |
+| One copy per tenant | 11,400 | 1,023 ms | 0.10 CPUs | 236 MiB |
 
-| 100 tenants, the same alerts | Rules | Evaluation time | Prometheus memory |
-|---|---:|---:|---:|
-| One shared rule set (this platform) | 113 | 57 ms | 181 MiB |
-| One copy per tenant | 11,300 | 1,399 ms | 223 MiB |
+For the same alerts, the shared set has 1/100 of the rules, evaluates about 12× faster and uses about 18% less memory.
 
-For the same alerts, the shared set has 1/100 of the rules, evaluates about 25× faster and uses about 19% less memory.
-
-Measured 2026-12-29 on Prometheus 3.17.0, 4 CPUs (x86_64), evaluating every 15 s as the reference deployment does, the median of 3 runs per scenario. Every tenant has MariaDB, Redis, PostgreSQL and Kubernetes metrics, 291 series in all (only the metrics the rules read; real exporters usually send more). Evaluation time is the sum over all rule groups; groups run in parallel, so the wall-clock time is shorter.
+Measured 2026-12-30 on Prometheus 3.17.0, 4 CPUs (x86_64), evaluating every 15 s as the reference deployment does (groups with their own interval keep it), the median of 3 runs per scenario, each sampled 10 minutes after start. Every tenant has MariaDB, Redis, PostgreSQL and Kubernetes metrics, 291 series in all (only the metrics the rules read; real exporters usually send more). Evaluation time is the sum over all rule groups; groups run in parallel, so the wall-clock time is shorter. CPU is what Prometheus used on average while sampled, scraping included.
 
 <!-- RULE_SCALE_BENCH_END -->
 
 The tables are generated from [`rule-scale-bench.json`](assets/rule-scale-bench.json); do not edit them. To measure again, run `make bench-rule-scale`.
 
 - **Reading the headroom**: the slowest group must take less than the evaluation interval, or evaluations are skipped.
-- **Give Prometheus at least 4 CPUs for 2,500 tenants**: two runs on 2 CPUs the same day both missed evaluations with every database down; without the outage they missed none.
+- **Give Prometheus at least 4 CPUs for 2,500 tenants**: on 2 CPUs the same day, one of two runs with every database down missed evaluations; two runs without the outage missed none.
 - **Read the absolute times as orders of magnitude**: the speed of the cloud host varies, and the three runs of one scenario differed by up to about 1.6×.
 - **Unused rule packs can stay**: with no exporter there is no data to compute, so they take almost no time. You do not need to choose rule packs.
 
@@ -131,7 +131,7 @@ This is the size of the alert path. Writing config through tenant-api has its ow
 
 ## 3. Capacity: how to size it?
 
-**Prometheus memory**: start from the [measured table in §1.1](#11-platform-rules-a-fixed-rule-count-evaluation-time-that-grows-with-tenants). It depends mostly on how many series your tenants' exporters send; once real exporters are connected, calibrate with your own `prometheus_tsdb_head_series`.
+**Prometheus memory and CPU**: start from the [measured table in §1.1](#11-platform-rules-a-fixed-rule-count-evaluation-time-that-grows-with-tenants). Memory depends mostly on how many series your tenants' exporters send; once real exporters are connected, calibrate with your own `prometheus_tsdb_head_series`. Size CPU for every database down, which needs more than normal operation.
 
 **threshold-exporter**: a tenant's `user_threshold` series are roughly its effective thresholds; `count by(tenant) (user_threshold)` shows the real number.
 
@@ -153,7 +153,7 @@ For the data and the settings you can change, see the [Benchmark Playbook](inter
 
 | Number | How it is measured | Recorded in |
 |---|---|---|
-| Rule evaluation and Prometheus memory (§1.1) | `make bench-rule-scale` starts a real Prometheus and threshold-exporter | [`rule-scale-bench.json`](assets/rule-scale-bench.json) |
+| Rule evaluation, Prometheus CPU and memory (§1.1) | `make bench-rule-scale` starts a real Prometheus and threshold-exporter | [`rule-scale-bench.json`](assets/rule-scale-bench.json) |
 | Time to load the config (§1.3) | Go benchmarks that run on CI every night | [`latency-bench.json`](assets/latency-bench.json) |
 | How fast alerts arrive (§2) | The whole chain on CI, until the webhook is received | [`latency-bench.json`](assets/latency-bench.json) |
 | Memory leaks (§4) | `make soak-readiness` | [Benchmark Playbook](internal/benchmark-playbook.md#memory-characteristics-under-reload-pressure-459) |
