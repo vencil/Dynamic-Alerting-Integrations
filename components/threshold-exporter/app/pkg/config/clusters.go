@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -118,6 +119,44 @@ func (c *ThresholdConfig) UndeclaredExporterClusters(tenant string) []string {
 		}
 	}
 	return out
+}
+
+// undeclaredClusterFix is what to do about an undeclaredClusterFindings entry.
+const undeclaredClusterFix = "Correct the cluster name, or ask the platform to add it to `clusters:`"
+
+// undeclaredClusterFindings is one finding per UndeclaredExporterClusters
+// entry of tenant, so Ratchet judges each entry on its own.
+//
+// ⛔ validateOverrideKeys asks only under judgeExporterClusters: the exporter
+// runs it on every load, where the declaration is served as written.
+func (c *ThresholdConfig) undeclaredClusterFindings(tenant string) []ValueFinding {
+	var out []ValueFinding
+	for _, e := range c.UndeclaredExporterClusters(tenant) {
+		problem := fmt.Sprintf("%s entry `%s` names a cluster the platform's `clusters:` does not list (listed: %s), "+
+			"so the alert for that missing exporter would never stop",
+			expectedExportersKey, e, strings.Join(c.DeclaredClusters(), ", "))
+		out = append(out, ValueFinding{
+			Tenant:  tenant,
+			Key:     expectedExportersKey,
+			Value:   c.Tenants[tenant][expectedExportersKey],
+			Problem: problem,
+			Message: fmt.Sprintf("WARN: tenant=%s: %s. %s", tenant, problem, undeclaredClusterFix),
+			offList: e,
+		})
+	}
+	return out
+}
+
+// declaresExporterEntry reports whether sv, an `_expected_exporters` value,
+// has entry, as written.
+func declaresExporterEntry(sv ScheduledValue, entry string) bool {
+	entries, _ := expectedExportersOf(sv)
+	for _, e := range entries {
+		if e.String() == entry {
+			return true
+		}
+	}
+	return false
 }
 
 // WarnClusters logs c's ClusterProblems, one line each.

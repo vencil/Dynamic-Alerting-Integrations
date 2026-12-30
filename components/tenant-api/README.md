@@ -67,6 +67,7 @@ curl -s -X PUT $API/tenants/db-a -H "X-DA-Base-Hash: $HASH" --data-binary @db-a.
 - **只改幾個值**用 `POST /tenants/batch`，不必送整份檔案；一批全部通過才寫，任何一筆不行就整批不寫（422）。
 - **自訂告警與通知路由**各有端點：`PUT /tenants/{id}/custom-alerts`、`/tenants/{id}/routing`。
 - **先看自訂告警會不會觸發**用 `POST /tenants/{id}/recipe-preview`，由同一個 pod 的 [recipe-preview](../recipe-preview/README.md) 容器試算；沒有裝就回 503。
+- **叢集要先由平台列出**：根目錄 `_defaults.yaml` 有寫 `clusters:` 時，`_expected_exporters` 新加的 `種類@叢集` 只能用清單裡的叢集，否則回 400；原本就在檔案裡的不擋，只在 `warnings` 提醒。PR 模式看的是基底分支上的清單，而且 `/validate` 不檢查這一項，送出 `PUT` 時才會擋。
 - **有些租戶只能在 Git 裡改**（回應的 `managed_by` 是 `git`）：與別的租戶共用一個檔、檔名與 id 不同，或用了 YAML anchor。寫入回 409 `TENANT_GIT_MANAGED`。
 - **看不到憑證**：沒有寫入權限的人，webhook、密碼這類值會換成 `<masked: write permission required>`。
 

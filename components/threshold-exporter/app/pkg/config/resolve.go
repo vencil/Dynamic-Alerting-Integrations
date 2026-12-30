@@ -2072,6 +2072,12 @@ func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 					v.Errors = append(v.Errors, f.Message)
 					v.Values = append(v.Values, f)
 				}
+				if canonKey == expectedExportersKey && c.judgeExporterClusters {
+					for _, f := range c.undeclaredClusterFindings(tenant) {
+						v.Errors = append(v.Errors, f.Message)
+						v.Values = append(v.Values, f)
+					}
+				}
 				// A schedule on a reserved key is read by no one —
 				// every reader takes the `default` alone (servedValue).
 				// Refused where it is written; an unchanged one already on
