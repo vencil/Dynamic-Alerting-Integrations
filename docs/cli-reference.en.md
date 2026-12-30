@@ -159,7 +159,7 @@ Give at least one of the three inputs:
 | Input | What is analyzed |
 |---|---|
 | Alertmanager config | Each tenant's notification routes |
-| Alerting rules | Which rules convert automatically, and suggested default thresholds |
+| Alerting rules | Which rules convert automatically, suggested default thresholds, and how many different alerts the per-tenant copies are |
 | Scrape config | Which jobs are not mapped to a tenant yet, and suggested `relabel_configs` |
 
 <!-- DATOOLS_ARGS_START -->
@@ -213,6 +213,23 @@ Before merging, check that:
 - Thresholds of rules marked `complex` in `migration-plan.csv` are also written to `_defaults.yaml`; verify each one. Rules marked `unparseable` need manual work.
 - The `platform_alerts` column lists alerts the platform already has for the same metric. See first whether one of them will do.
 - `onboard-hints.json` attaches every database kind it found to every tenant; delete the ones a tenant does not use.
+
+**How many alerts the per-tenant copies are**
+
+When alert rules are analyzed, the summary has one more line:
+
+```text
+Per-tenant copies: 120 alert rule(s) name a tenant and follow 6 distinct pattern(s); 8 name no tenant; 3 could not be compared
+```
+
+It means that the 120 alerts that name a tenant are only 6 different ones. Each can be rewritten as one shared rule, with every tenant setting only its own threshold. It does not mean the platform already has these 6.
+
+- **The same pattern**: the expression, severity, `for` and `keep_firing_for` are identical and only the tenant and the threshold differ. The number after `==` or `!=` is not a threshold. Two such alerts for one tenant are two patterns.
+- **Names no tenant**: the rule may be shared already, or tenants may be told apart by another label. In that case pass `--tenant-label`.
+- **Could not be compared**: the rule could not be split, mixes different tenants, or adds several tenants up.
+- **The number of patterns can be too high**: rules that also differ in `instance`, `job` or another matcher are different patterns.
+
+The second line says how many of the patterns read the same metric as a platform alert, and how many have an expression to check by hand. Other labels, such as `priority`, are listed when they differ inside a pattern. The `pattern` column of `migration-plan.csv` says which one each rule follows: `no-tenant` names no tenant, `not-compared` could not be compared. With `--json` the counts are in `phases.phase2.summary.alert_patterns`.
 
 **Cluster name**
 

@@ -159,7 +159,7 @@ da-tools onboard [--alertmanager-config <FILE>] [--rule-files <PATH>...] [--scra
 | 輸入 | 分析內容 |
 |---|---|
 | Alertmanager 設定 | 每個租戶的通知路由 |
-| 告警規則 | 哪些規則能自動轉換，以及建議的預設閾值 |
+| 告警規則 | 哪些規則能自動轉換、建議的預設閾值，以及逐租戶複製的告警其實是幾種 |
 | 抓取設定 | 哪些 job 還沒有對應到租戶，以及建議的 `relabel_configs` |
 
 <!-- DATOOLS_ARGS_START -->
@@ -213,6 +213,23 @@ da-tools validate-config --config-dir onboard_output/.onboard/conf.d
 - `migration-plan.csv` 標為 `complex` 的規則，閾值也會寫進 `_defaults.yaml`，請逐條核對。標為 `unparseable` 的規則需要人工處理。
 - `platform_alerts` 欄列出平台已有、讀同一個指標的告警。先看有沒有現成的可用。
 - `onboard-hints.json` 會把找到的所有資料庫種類都掛到每個租戶上，請刪掉租戶沒有用到的。
+
+**逐租戶複製的告警有幾種**
+
+分析告警規則時，摘要會多一行：
+
+```text
+Per-tenant copies: 120 alert rule(s) name a tenant and follow 6 distinct pattern(s); 8 name no tenant; 3 could not be compared
+```
+
+意思是：寫明租戶的 120 條告警其實只有 6 種，每一種可以改寫成一條共用規則，各租戶只填自己的閾值。這不代表平台已經有這 6 條。
+
+- **同一種**：運算式、嚴重度、`for` 與 `keep_firing_for` 都相同，只差租戶和閾值。`==`、`!=` 右邊的數字不算閾值。同一個租戶有兩條同種的告警，就算兩種。
+- **沒寫租戶**：可能本來就是共用的，或用別的 label 分辨租戶。後者請給 `--tenant-label`。
+- **無法比較**：解析不了、一條規則混了不同租戶，或把多個租戶加總。
+- **種數可能偏多**：各租戶的規則若連 `instance`、`job` 等條件也不同，會算成不同種。
+
+第二行說明這幾種裡，有幾種和平台告警讀同一個指標、幾種的運算式要人工核對。`priority` 之類的其他標籤在同一種裡不一致時，會再列出來。每條規則屬於哪一種，見 `migration-plan.csv` 的 `pattern` 欄：`no-tenant` 是沒寫租戶，`not-compared` 是無法比較。`--json` 的計數在 `phases.phase2.summary.alert_patterns`。
 
 **叢集名稱**
 
