@@ -16,6 +16,15 @@ import { RulePackSelector } from './portal-shared.jsx';
 
 const t = window.__t || ((zh, en) => en);
 
+/** Where a slider starts: 10% off the threshold, on the side that does not fire. A ratio stays in 0–1. */
+function startValue(key, { threshold, unit }) {
+  const lower = isLowerBoundKey(key);
+  if (unit === 'ratio') {
+    return lower ? Math.min(1, Math.ceil(threshold * 110) / 100) : Math.floor(threshold * 90) / 100;
+  }
+  return lower ? Math.ceil(threshold * 1.1) : Math.round(threshold * 0.9);
+}
+
 function AlertPreviewTab() {
   // The catalog's default_on packs (#4989: was typed here as ['mariadb', 'kubernetes']).
   const [selectedPacks, setSelectedPacks] = useState(() => [...DEFAULT_ON_PACKS]);
@@ -67,8 +76,7 @@ function AlertPreviewTab() {
     const initMetrics = {};
     for (const [key, meta] of Object.entries(packMetrics)) {
       initMetrics[key] = {
-        // Start on the side that does not fire.
-        current: isLowerBoundKey(key) ? Math.ceil(meta.threshold * 1.1) : Math.round(meta.threshold * 0.9),
+        current: startValue(key, meta),
         unit: meta.unit,
         packLabel: meta.packLabel,
       };
@@ -117,6 +125,7 @@ function AlertPreviewTab() {
   // Determine slider max based on unit
   const getSliderMax = (key, meta) => {
     if (meta.unit === '%') return 100;
+    if (meta.unit === 'ratio') return 1;
     const threshold = packMetrics[key]?.threshold || 100;
     return Math.max(threshold * 2, 200);
   };
@@ -195,7 +204,7 @@ function AlertPreviewTab() {
                         <label className="text-xs font-mono w-44 text-[color:var(--da-color-muted)] truncate" title={key}>{key}</label>
                         <input
                           type="range"
-                          min="0" max={sliderMax}
+                          min="0" max={sliderMax} step={val.unit === 'ratio' ? 0.01 : 1}
                           value={val.current}
                           onChange={(e) => updateMetric(key, e.target.value)}
                           className="flex-1"

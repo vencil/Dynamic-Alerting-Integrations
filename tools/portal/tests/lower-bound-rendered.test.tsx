@@ -34,4 +34,18 @@ describe('Alert Preview — a lower-bound key', () => {
     const row = screen.getByTestId('lower-bound-kafka_broker_count').closest('tr')!;
     expect(within(row).getByText('FIRING')).toBeInTheDocument();
   });
+
+  it('a ratio slider runs 0–1 in hundredths and starts inside it', () => {
+    render(<AlertPreviewTab />);
+    if (!screen.queryByLabelText('redis_hit_ratio')) fireEvent.click(screen.getByText(RULE_PACK_DATA.redis.label));
+    fireEvent.change(screen.getByLabelText('Tenant Config YAML'), { target: { value: 'redis_hit_ratio: "0.9"\n' } });
+    const slider = screen.getByLabelText('redis_hit_ratio') as HTMLInputElement;
+    expect([slider.max, slider.step]).toEqual(['1', '0.01']);
+    expect(Number(slider.value)).toBeGreaterThan(0.9);
+    expect(Number(slider.value)).toBeLessThanOrEqual(1);
+    fireEvent.change(slider, { target: { value: '0.85' } });
+    fireEvent.click(screen.getByText('Simulate All Alerts'));
+    const row = screen.getByTestId('lower-bound-redis_hit_ratio').closest('tr')!;
+    expect(within(row).getByText('FIRING')).toBeInTheDocument();
+  });
 });
