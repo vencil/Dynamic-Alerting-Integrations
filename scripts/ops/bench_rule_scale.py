@@ -64,6 +64,9 @@ WARMUP_S = 600
 # Seconds sampled, one sample per evaluation. Whole minutes, so that a group
 # the packs evaluate every 60 s weighs in the CPU figure as often as it runs.
 SAMPLED_S = 120
+# The reference deployment runs two, and each serves every threshold; with one,
+# ThresholdExporterTooFewReplicas fires after 5 minutes.
+EXPORTERS = 2
 DEPLOYED = _REPO / "k8s" / "03-monitoring" / "configmap-prometheus.yaml"
 PLACEHOLDER = "TENANTPLACEHOLDER"
 
@@ -256,17 +259,18 @@ def measure(layout: str, n: int, outage: bool, packs: dict, prometheus: str,
         n_rules = write_rules(layout, packs, tenants, work / "rules")
 
         srv = _serve(db, k8s)
-        prom_port, exp_port, data_port = _free_port(), _free_port(), srv.server_address[1]
+        prom_port, data_port = _free_port(), srv.server_address[1]
+        exp_ports = [_free_port() for _ in range(EXPORTERS)]
 
-        def job(name, port, path="/metrics"):
+        def job(name, *ports, path="/metrics"):
             return {"job_name": name, "honor_labels": True, "metrics_path": path,
-                    "static_configs": [{"targets": [f"127.0.0.1:{port}"]}]}
+                    "static_configs": [{"targets": [f"127.0.0.1:{p}" for p in ports]}]}
         (work / "prometheus.yml").write_text(yaml.safe_dump({
             "global": {"scrape_interval": f"{interval}s", "evaluation_interval": f"{interval}s"},
             "rule_files": [f"{work}/rules/*.yaml"],
             "scrape_configs": [
-                job("prometheus", prom_port), job("threshold-exporter", exp_port),
-                job("tenant-exporters", data_port, "/db"), job("kube", data_port, "/k8s")],
+                job("prometheus", prom_port), job("threshold-exporter", *exp_ports),
+                job("tenant-exporters", data_port, path="/db"), job("kube", data_port, path="/k8s")],
         }), encoding="utf-8", newline="\n")
 
         def query(expr: str) -> list:
@@ -285,8 +289,8 @@ def measure(layout: str, n: int, outage: bool, packs: dict, prometheus: str,
         try:
             with open(work / "log", "w", encoding="utf-8", newline="\n") as log:
                 for cmd in (
-                        [exporter, "-config-dir", f"{work}/conf.d",
-                         "-listen", f"127.0.0.1:{exp_port}"],
+                        *([exporter, "-config-dir", f"{work}/conf.d",
+                           "-listen", f"127.0.0.1:{p}"] for p in exp_ports),
                         [prometheus, f"--config.file={work}/prometheus.yml",
                          f"--storage.tsdb.path={work}/tsdb",
                          f"--web.listen-address=127.0.0.1:{prom_port}"]):
@@ -307,7 +311,7 @@ def measure(layout: str, n: int, outage: bool, packs: dict, prometheus: str,
                             "prometheus_rule_group_iterations_missed_total"):
                 if value(f"sum({counter})"):
                     raise BenchError(f"{counter} is not 0")
-            if value("count(up == 1)") != 4:
+            if value("count(up == 1)") != 3 + EXPORTERS:
                 raise BenchError("a scrape target is down")
             recorded = {r["record"] for r in rules_of(packs, DB_PACKS) if "record" in r}
             per_tenant = value(
