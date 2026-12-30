@@ -143,6 +143,8 @@ def build_fallback(data: dict) -> dict:
         "declaredKeys": data.get("declaredKeys") or {},
         # Offline arm of rule-packs.js KEY_TIERS (#5196).
         "keyTiers": data["keyTiers"],
+        # Offline arm of rule-packs.js LOWER_BOUND_KEYS (#5370).
+        "lowerBoundKeys": data["lowerBoundKeys"],
         # Offline arm of rule-packs.js CATEGORY_LABELS (#4989: it was a
         # hand-typed table there and had drifted from the catalog's labels).
         "categories": data["categories"],
@@ -547,6 +549,20 @@ def build_declared_keys(scaffold_packs: dict, order: "list | None" = None) -> di
     return declared
 
 
+def build_lower_bound_keys() -> list:
+    """Top-level `lowerBoundKeys`: keys whose alert fires BELOW the threshold (#5370).
+
+    Read off the shipped alert expressions by the observed-map extractor, not
+    listed by hand: the portal's alert preview compared every key with `>` and
+    showed these the wrong way round.
+    """
+    sys.path.insert(0, str(SCAFFOLD_PATH.parent))
+    from _observed_map_lib import build_map, default_pack_paths  # noqa: E402
+
+    observed = build_map(default_pack_paths())
+    return sorted(k for k, e in observed.items() if e.get("direction") == "<")
+
+
 def build_key_tiers(registry_keys: dict) -> dict:
     """Top-level `keyTiers`: what a tenant may add beside a base key (#5196).
 
@@ -697,6 +713,7 @@ def build_platform_data(at: str | None = None) -> dict:
         "rulePacks": rule_packs,
         "declaredKeys": build_declared_keys(scaffold_packs, order),
         "keyTiers": build_key_tiers(registry_keys),
+        "lowerBoundKeys": build_lower_bound_keys(),
         "categories": catalog["categories"],
         "totals": {
             "packs": len(order),

@@ -8,13 +8,22 @@ import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 // destructure of `window.__portalShared` crashed the whole bundle at
 // load time: no module in the graph imported portal-shared.jsx, so
 // the producer never ran.
-import { RULE_PACK_DATA, getPackThresholds, DEFAULT_ON_PACKS } from './_common/data/rule-packs.js';
+import { RULE_PACK_DATA, getPackThresholds, isLowerBoundKey, DEFAULT_ON_PACKS } from './_common/data/rule-packs.js';
 import { parseTenantYaml } from './_common/validation/yaml-parser.js';
 import { fetchPageData } from './_common/api/api-fetch.js';
 import { generateSampleYaml, simulateAlerts, unreadableThresholdMessage } from './_common/sim/alert-engine.js';
 import { RulePackSelector } from './portal-shared.jsx';
 
 const t = window.__t || ((zh, en) => en);
+
+/** Where a slider starts: 10% off the threshold, on the side that does not fire. A ratio stays in 0–1. */
+function startValue(key, { threshold, unit }) {
+  const lower = isLowerBoundKey(key);
+  if (unit === 'ratio') {
+    return lower ? Math.min(1, Math.ceil(threshold * 110) / 100) : Math.floor(threshold * 90) / 100;
+  }
+  return lower ? Math.ceil(threshold * 1.1) : Math.round(threshold * 0.9);
+}
 
 function AlertPreviewTab() {
   // The catalog's default_on packs (#4989: was typed here as ['mariadb', 'kubernetes']).
@@ -67,7 +76,7 @@ function AlertPreviewTab() {
     const initMetrics = {};
     for (const [key, meta] of Object.entries(packMetrics)) {
       initMetrics[key] = {
-        current: Math.round(meta.threshold * 0.9),
+        current: startValue(key, meta),
         unit: meta.unit,
         packLabel: meta.packLabel,
       };
@@ -116,6 +125,7 @@ function AlertPreviewTab() {
   // Determine slider max based on unit
   const getSliderMax = (key, meta) => {
     if (meta.unit === '%') return 100;
+    if (meta.unit === 'ratio') return 1;
     const threshold = packMetrics[key]?.threshold || 100;
     return Math.max(threshold * 2, 200);
   };
@@ -194,7 +204,7 @@ function AlertPreviewTab() {
                         <label className="text-xs font-mono w-44 text-[color:var(--da-color-muted)] truncate" title={key}>{key}</label>
                         <input
                           type="range"
-                          min="0" max={sliderMax}
+                          min="0" max={sliderMax} step={val.unit === 'ratio' ? 0.01 : 1}
                           value={val.current}
                           onChange={(e) => updateMetric(key, e.target.value)}
                           className="flex-1"
@@ -316,6 +326,9 @@ function AlertPreviewTab() {
                         <td className="px-3 py-1.5 text-center text-xs">
                           {a.threshold != null ? (
                             <span>
+                              {a.lower_bound && (
+                                <span title={t('低於這個值才告警', 'Fires below this value')} data-testid={`lower-bound-${a.metric}`}>{'< '}</span>
+                              )}
                               {a.threshold}
                               {a.critical_threshold != null ? ` / ${a.critical_threshold}` : ''}
                               {a.threshold_source === 'platform' && (
