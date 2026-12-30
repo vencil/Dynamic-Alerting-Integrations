@@ -28,7 +28,6 @@ Adds an upper bound on cross-product cardinality during PromQL rule
 evaluation so that misbehaving rule packs cannot OOM the exporter.
 
 Refs: #242
-Self-Review-Pass-2: <第二輪自審的結論>
 Co-Authored-By: Name <email>
 ```
 
@@ -53,7 +52,7 @@ Co-Authored-By: Name <email>
 
 ### Trailer block traps
 
-trailer 必須是**最後一段、連續、每行都是 `Key: value`**。以下任一種都會讓整段失效，git 讀不到同段的其他 trailer，CI 因此紅：
+trailer 必須是**最後一段、連續、每行都是 `Key: value`**。以下任一種都會讓整段失效，git 讀不到同段的其他 trailer：
 
 - 中間夾空行。
 - 有一行沒有冒號，例如 `Resolves TRK-228`、`Fixes #228`。
@@ -63,7 +62,6 @@ trailer 必須是**最後一段、連續、每行都是 `Key: value`**。以下�
 
 | Trailer | 何時寫 |
 |---|---|
-| `Self-Review-Pass-2:` | PR 至少一個 commit 要有；純文件 PR 與 `renovate/*` 分支免 |
 | `Refs: #N` | 關聯 issue，不關閉它 |
 | `Fixes: #N`／`Closes: #N` | 合併時關閉 issue |
 | `Resolves: TRK-NNN`、`Fixes: Trap #N` | 修好**舊編號**的追蹤項目時必寫，見 [`dev-rules.md` §P1](dev-rules.md)。新式 `TRK-<issue 號>` 有 `Refs:` 就夠 |
@@ -116,25 +114,17 @@ python3 scripts/tools/dx/generate_changelog.py --fragments
 
 ## CI 怎麼檢查
 
-必要檢查 `commitlint` 在 PR 開啟、改標題、推新 commit 時都會跑，與本地 commit-msg hook 是同一支程式（`scripts/tools/dx/pr_preflight.py`）。三項都要過：
-
-1. PR 標題（加上 ` (#N)` 之後）。
-2. 每個 commit 的標題。merge、revert、fixup commit 略過。
-3. 至少一個 commit 有 `Self-Review-Pass-2`。
+必要檢查 `commitlint` 只看 **PR 標題**（加上 ` (#N)` 之後），因為 squash 後它就是 main 上的標題。開 PR、改標題、推新 commit 時都會跑，與本地 commit-msg hook 是同一支程式（`scripts/tools/dx/pr_preflight.py`）。分支上各個 commit 的標題只由本地 hook 檢查，CI 不看。
 
 ### commitlint 紅了怎麼修
 
-| 哪裡不合規 | 做法 |
-|---|---|
-| 只有 PR 標題 | 在 GitHub 改標題，會自動重跑 |
-| 最後一個 commit | `git commit --amend`，再 `git push --force-with-lease` |
-| 更早的 commit | `python3 scripts/tools/dx/reword_chain.py`（不開編輯器，用法見 [Windows／Dev Container 手冊](windows-mcp-playbook.md#只需要改-commit-訊息時)）或 `git rebase -i origin/main`，再 `git push --force-with-lease` |
-
-⚠️ 改 PR 標題不會修好 commit 的標題，兩邊各自檢查。
+在 GitHub 改 PR 標題，會自動重跑，不必動 commit。
 
 ## 合併
 
-用 `make squash-merge PR=<N>` 預覽訊息，加 `MERGE=1` 才真的合併。它從 PR 組出 squash 訊息、用同一套規則檢查，再合併。
+檢查都過了，就按 GitHub 的 **Squash and merge**，訊息用它帶出來的就好。
 
-- 分支落後 main，而且兩邊改到同一個檔時，它會拒絕。先更新分支，讓 CI 重跑。
-- 從 GitHub 按鈕合併會繞過這些檢查。`Landed commit message` 會事後發現並開 issue，但已經進 main 的 commit 救不回來。
+- **main 上的 commit 就是 PR 標題加 PR 說明。** 要留在歷史裡的東西（理由、自審結果、舊編號的 `Resolves:`）寫在 PR 說明；分支上各 commit 的內文不會進 main。這靠 repo 設定：Settings → General → Pull Requests，squash 的預設訊息選「Pull request title and description」，merge commit 與 rebase merge 關閉。
+- **PR 上的 `Up to date where main changed the same files` 紅了，先更新分支再合併。** 它表示分支落後 main，而且兩邊改到同一個檔，現有的檢查結果是在舊的 main 上跑的。main 剛有新 commit 時，等它重算完才準。
+
+agent 用 `make squash-merge PR=<N> MERGE=1`：做同樣的合併，遇到上面那種情況會自己拒絕。不加 `MERGE=1` 只檢查。

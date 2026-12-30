@@ -1,0 +1,69 @@
+name: Stale overlap
+
+# Shows on each PR what `make squash-merge` refuses for: the branch is behind
+# main and both sides changed the same file since they split, so its checks
+# ran on an older main (#4930). GitHub's merge button does not know that; the
+# commit status posted here puts it in front of whoever presses it.
+#
+# Two triggers, because the verdict changes with either side: the PR (one PR)
+# and main (every open PR). The result is a commit STATUS, not this job's
+# colour: a job's result belongs to the event that ran it, and main's push has
+# to change what an already-finished PR shows. A stale PR therefore leaves
+# this job green and its status red.
+#
+# Whether the status blocks a merge is .github/required-checks.yaml's to say;
+# one that is not listed there warns, and the button still works. Left open
+# either way: the time between a push to main and the new status. `strict`
+# branch protection would close it, at the cost of making nearly every PR
+# update first (68 of 80 measured in #4930, against 18 for this rule).
+
+on:
+  pull_request:
+    branches: [main]
+    # `edited`: a PR retargeted to main has no status yet.
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    name: Report stale overlap
+    # A fork's PR runs with a read-only token and cannot post; main's push
+    # reports it.
+    if: >-
+      github.event_name == 'push' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge base of main and each PR must be there.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+
+      - name: Post the verdict
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ -n "$PR_NUMBER" ]; then which=(--pr "$PR_NUMBER"); else which=(--all); fi
+          python3 -X utf8 scripts/tools/dx/stale_overlap_status.py \
+            "${which[@]}" --repo "$GITHUB_REPOSITORY" --target-url "$RUN_URL"

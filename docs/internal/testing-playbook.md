@@ -320,7 +320,7 @@ await expect(page.getByTestId('my-input')).toHaveValue('expected-value');
 2. 跑測試，確認它**紅**，而且紅的原因就是那個缺陷。
 3. 恢復修法，確認轉綠。
 
-沒做過第 2 步的測試可能根本抓不到問題。實例：一支 deadlock 迴歸測試用 300 筆資料，修法還原後照樣綠；改成 1000 筆才重現。`Self-Review-Pass-2:` trailer 要寫的就是這一輪的結果，不是「我看過了」。
+沒做過第 2 步的測試可能根本抓不到問題。實例：一支 deadlock 迴歸測試用 300 筆資料，修法還原後照樣綠；改成 1000 筆才重現。PR 說明的 Evidence 要寫的就是這一輪的結果，不是「我看過了」。
 
 會卡死的缺陷，再加 `@pytest.mark.timeout(N)`，讓它幾分鐘內紅掉，而不是等 CI 逾時。
 

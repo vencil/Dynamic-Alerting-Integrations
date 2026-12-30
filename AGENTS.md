@@ -13,7 +13,7 @@
 違反這幾條會燒掉至少一輪。每條都附機制理由，不是慣例偏好。文件之間引用時用行首的穩定 ID（例如 `NN-evidence`），不要用編號。
 
 - **NN-lang**｜**回應語言** — 對人的輸出一律**繁體中文**（回應、PR / issue 留言、commit 訊息、`docs/**`）。⚠️ **repo 內工具印給 operator 的字串不在此列**，沿用該工具既有語言慣例（`scripts/tools/**` 目前為英文）；改既有字串時不得只翻被改到的那幾行。詳 [`dev-rules.md` §9c](docs/internal/dev-rules.md)。
-- **NN-trailer**｜**Commit trailer block** — trailer 行（`Refs:` / `Resolves:` / `Self-Review-Pass-2:` / `Co-authored-by:`）須為**最底部單一連續段落、全 `Key: value` 格式**。夾空行或無冒號的裸行（例如 `Resolves TRK-205`）會劈裂 block，git 丟棄其上各行，CI gate 因此紅。`Resolves:` 只在修**舊編號**追蹤項時必寫；新式 `TRK-<issue 號>` 有 `Refs: #<issue 號>` 就夠；多項目／純文件 commit 改在 body prose 列 ID——規則全文在 [`dev-rules.md` §P1](docs/internal/dev-rules.md)。⛔ `Self-Review-Pass-2` 這個字串是被釘住的：`pr_preflight.py` 強制它，`test_the_enforced_trailer_key_is_named_in_the_always_on_file` 要求本檔指名它，否則只讀本檔的 agent 永遠不會知道有這道閘門（TRK-377）。刪掉它會讓 Python Tests 轉紅。
+- **NN-trailer**｜**Commit trailer block** — trailer 行（`Refs:` / `Resolves:` / `Co-authored-by:`）須為**最底部單一連續段落、全 `Key: value` 格式**。夾空行或無冒號的裸行（例如 `Resolves TRK-205`）會劈裂 block，git 丟棄其上各行。`Resolves:` 只在修**舊編號**追蹤項時必寫；新式 `TRK-<issue 號>` 有 `Refs: #<issue 號>` 就夠；多項目／純文件 commit 改在 body prose 列 ID——規則全文在 [`dev-rules.md` §P1](docs/internal/dev-rules.md)。
 - **NN-worktree**｜**Worktree edit path** — 在 worktree 內編輯須 anchor worktree 路徑。main repo 同時 checked out，用 main-repo 路徑會**悄悄**落到 main。
 - **NN-glob**｜**`git add` 括號 glob** — bash `[01]` 只配 `0`/`1` 不配 `2`。任何括號 glob 後必跑 `git diff --cached --stat` 驗 staged set。
 - **NN-evidence**｜**⛔ 宣稱要配證據區塊，沒有就不准宣稱** — 「測試過了」「lint 乾淨」「build 成功」「修好了」「CI 綠」每一句都是**主張**，同一則訊息裡要配一個證據區塊：以 `$ <指令>` 開頭的 fenced block，接該次實際輸出的節錄（≤ 8 行，不含 `$` 那行與 fence；含 rc 或 pass/fail 那行）。指令必須是**這一輪**跑過的：上一輪的結果不算、部分檢查不算、「應該會過」不算、agent 回報成功不算（自己看 diff）。沒跑就寫一行 `[未驗] <宣稱>`；跑不了的補一句擋住它的那件事，不寫辯解——**「量不到」與「量了沒事」必須可區分**。過程敘事（第一次怎麼錯、後來怎麼改）只進 commit body，不進回覆、PR body 與 CHANGELOG。判別語：讀者要拿這段做什麼？拍板 → 結論＋改變裁決的量測；重做或驗證 → 指令與輸出；不再重蹈 → commit／docstring／CHANGELOG。 ⚠️ 本 repo 燒過的具體形狀是**管線遮蔽 exit code**：`cmd | head; echo $?` 讀到的是 `head` 的 rc；要 rc 就別接管線。
@@ -81,7 +81,7 @@
 
 必記的 Makefile 入口：
 
-- `make squash-merge PR=<N> [MERGE=1]` — 合併 PR 的唯一路徑：從 PR 組出 squash 訊息、用同一支 commit 規則引擎驗過、釘 head sha 合併；落後 main 且兩邊改到同一個檔時拒絕，要先更新分支讓 CI 重跑（#4930）；繞過它合併的會被 main 上的 `Landed commit message` 抓到。
+- `make squash-merge PR=<N> [MERGE=1]` — agent 合併 PR 用這支：驗 PR 標題、釘 head sha 做 squash 合併；落後 main 且兩邊改到同一個檔時拒絕，要先更新分支讓 CI 重跑（#4930）。人直接按 GitHub 的合併按鈕即可，見 [`commit-convention.md`](docs/internal/commit-convention.md#合併)。
 - `make pr-preflight` — ⛔ PR merge 前必跑，寫 `.git/.preflight-ok.<SHA>` marker（marker 綁 sha，commit 後要重跑）。剛證 hooks 綠可用 `make pr-preflight-quick`。
 - `make lint-docs` — 一站式文件 lint。
 - `make session-cleanup` — session 結束清理。

@@ -169,7 +169,7 @@ def test_streak_needs_the_branch():
 
 def test_the_action_fetches_every_file_the_script_needs_to_start(tmp_path):
     """The action's sparse checkout is all the script has: run it from a copy
-    holding exactly those files. ⛔ main-commit-message's fallback once fetched
+    holding exactly those files. ⛔ One workflow's fallback once fetched
     the script alone, and its `import _lib_exitcodes` would have died."""
     action = yaml.safe_load(ACTION.read_text(encoding="utf-8"))
     fetch = [s for s in action["runs"]["steps"] if str(s.get("uses", "")).startswith("actions/checkout@")]
@@ -214,4 +214,4 @@ def test_no_workflow_files_issues_through_an_inline_copy():
                     users.append(path.name)
     assert not copies, f"inline copies of the failure-issue reporter: {copies}"
     assert {"generator-supported-scale.yaml", "nightly-vm-replay.yaml", "try-local-smoke.yaml",
-            "required-checks-drift.yml", "main-commit-message.yaml"} <= set(users), users
+            "required-checks-drift.yml"} <= set(users), users

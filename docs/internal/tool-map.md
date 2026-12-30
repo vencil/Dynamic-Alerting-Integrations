@@ -130,7 +130,8 @@ lang: zh
 | `scaffold_lint.py` | generate a new pre-commit lint script from template. |
 | `scan_dep_manifests.py` | scan the repo's dependency manifests for known vulnerabilities (#5009). |
 | `scan_image_platforms.py` | the nightly scan of an image we pull, one platform at a time (#4657). |
-| `squash_merge.py` | the one merge path: compose the squash message, check |
+| `squash_merge.py` | squash-merge a PR from the shell, unless its checks are stale. |
+| `stale_overlap_status.py` | post squash_merge.py's stale-overlap verdict as a PR status. |
 | `stamp_release.py` | write the release version over the placeholder (ADR-504). |
 | `sync_counts.py` | 把文件裡寫死的計數寫回與來源一致 |
 | `sync_schema.py` | Generate the reserved `_` key lists from the one registry. |

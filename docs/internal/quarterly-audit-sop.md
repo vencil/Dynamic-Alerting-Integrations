@@ -34,7 +34,7 @@ bash scripts/session-guards/run-hooks.sh skill_usage.py --stats --since-days 180
 
 ⚠️ 帳本只記錄這台機器上、project root 是本 repo 的 Claude Code session；雲端 session 的帳本不會留下來，其他 agent 也不記。帳本沒有涵蓋滿兩季的主要使用環境時，0 次代表「沒量到」，不能據以刪除；改查 PR 與 CHANGELOG 有沒有使用紀錄。
 
-合併或刪除重複的規則前，先確認重複不是刻意的（例如 trailer 規則同時寫在 `dev-rules.md`、`AGENTS.md` 與 commit-msg hook 的檢查裡）。
+合併或刪除重複的規則前，先確認重複不是刻意的（例如 trailer 規則同時寫在 `dev-rules.md` 與 `AGENTS.md`）。
 
 ## 照文件實際走一遍
 
