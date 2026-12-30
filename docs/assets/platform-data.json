@@ -1186,6 +1186,14 @@
       }
     }
   },
+  "lowerBoundKeys": [
+    "blackbox_cert_expiry_days",
+    "db2_bufferpool_hit_ratio",
+    "es_data_nodes",
+    "kafka_broker_count",
+    "pg_connected_standbys",
+    "redis_hit_ratio"
+  ],
   "categories": {
     "database": {
       "en": "Databases",

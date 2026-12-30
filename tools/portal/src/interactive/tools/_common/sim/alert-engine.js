@@ -28,7 +28,8 @@ purpose: |
 
   simulateAlerts(config, metricValues, platform?)
     Given current metric readings, compute which alerts fire and at what
-    severity (strict `>`, via isFiring). The `_critical` companion key
+    severity (strict `>`, or `<` for a key whose shipped alert fires below
+    its threshold, marked `lower_bound: true`). The `_critical` companion key
     escalates the same reading, and so does a `:critical` suffix on the
     base key. Returns array of {metric, current, threshold,
     critical_threshold, firing, critical_firing, severity, ...}.
@@ -80,7 +81,7 @@ purpose: |
 // before anyone reviewed it. The fix is where it is defined, not another
 // factoring inside one caller (#1344).
 import {
-  RULE_PACK_DATA, getAllMetricKeys, getDeclaredKeys, counterexampleComment,
+  RULE_PACK_DATA, getAllMetricKeys, getDeclaredKeys, counterexampleComment, isLowerBoundKey,
 } from '../data/rule-packs.js';
 import { ROUTING_DEFAULTS, ROUTING_PROFILES, DOMAIN_POLICIES } from '../data/routing-profiles.js';
 import { RECEIVER_TYPES, TIMING_GUARDRAILS } from '../validation/constants.js';
@@ -372,17 +373,19 @@ function simulateAlerts(config, metricValues, platform = platformValues()) {
     if (row.kind === 'structured') continue;
 
     const currentVal = val.current;
+    // Which side of the threshold fires is the shipped alert's (#5370).
+    const lowerBound = isLowerBoundKey(metric);
     // The `_critical` companion key: the whole value is the number. One the
     // exporter cannot read gives no critical tier; `critical_unreadable`
     // carries its text so the page can say so. An unreadable base does not
     // switch the tier off; a disabled one does (handled above).
     const crit = readThresholdRow(config[`${metric}_critical`], 'critical');
     const critThreshold = crit.kind === 'number' ? crit.number : null;
-    const critTierFiring = critThreshold !== null && isFiring(currentVal, critThreshold);
+    const critTierFiring = critThreshold !== null && isFiring(currentVal, critThreshold, lowerBound);
 
     let alert;
     if (servedAtPlatform) {
-      const firing = isFiring(currentVal, platformValue);
+      const firing = isFiring(currentVal, platformValue, lowerBound);
       alert = {
         metric, current: currentVal, threshold: platformValue, threshold_source: 'platform',
         critical_threshold: critThreshold, firing, critical_firing: critTierFiring,
@@ -405,7 +408,7 @@ function simulateAlerts(config, metricValues, platform = platformValues()) {
       };
     } else {
       const thresholdNum = row.number;
-      const firing = isFiring(currentVal, thresholdNum);
+      const firing = isFiring(currentVal, thresholdNum, lowerBound);
       // `80:critical` on the base key is a critical-severity row at 80.
       const critFiring = critTierFiring || (firing && row.severity === 'critical');
       alert = {
@@ -415,6 +418,7 @@ function simulateAlerts(config, metricValues, platform = platformValues()) {
         unit: val.unit, packLabel: val.packLabel,
       };
     }
+    if (lowerBound) alert.lower_bound = true;
     if (crit.kind === 'unreadable') alert.critical_unreadable = crit.raw;
     alerts.push(alert);
   }
