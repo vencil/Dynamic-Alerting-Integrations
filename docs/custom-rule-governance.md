@@ -122,7 +122,7 @@ kubectl create configmap prometheus-rules-custom-shop-a -n monitoring \
 
 規則可能在部署後才走樣，例如重新載入失敗，或有人直接改了 ConfigMap。Git 是唯一的來源，發現不一致就改 Git 再部署。
 
-**Rule Pack**：用 [`da-tools runtime-audit`](cli-reference.md#runtime-audit) 比對。它只看指定目錄下的 `rule-pack-*.yaml`，比對規則有沒有載入、執行是否正常，不比對運算式。它只回報，不會自動修正。
+**Rule Pack**：用 [`da-tools runtime-audit`](cli-reference.md#runtime-audit) 比對。它只看指定目錄下的 `rule-pack-*.yaml` 與 `rule-pack-*.yml`，比對規則有沒有載入、執行是否正常，不比對運算式。它只回報，不會自動修正。
 
 **自己寫的規則**：直接向 Prometheus 查，再和 Git 裡的 `expr` 比對。沒有輸出就是沒有載入。
 

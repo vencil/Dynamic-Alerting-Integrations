@@ -2883,7 +2883,7 @@ da-tools silencer-drift-check --silences-file <FILE> --rule-source <PATH> [optio
 
 Give either `--rule-pack-dir` or `--rule-source`:
 
-- For the platform's rule pack directory use `--rule-pack-dir`, which accepts `rule-pack-*.yaml` only.
+- For the platform's rule pack directory use `--rule-pack-dir`, which accepts `rule-pack-*.yaml` and `rule-pack-*.yml` only.
 - For your own rule file or directory use `--rule-source`. It also reads rules held in a ConfigMap or a `PrometheusRule`. YAML that is not rules makes it exit `2`; leave such files out with `--exclude`.
 
 ```bash
@@ -2929,7 +2929,7 @@ da-tools operator-generate [options]
 
 <!-- DATOOLS_ARGS_END -->
 
-- The rule pack directory may hold only rule packs (`rule-pack-*.yaml`) and their index files; any other YAML makes it exit `2`.
+- The rule pack directory may hold only rule packs (`rule-pack-*.yaml` and `rule-pack-*.yml`) and their index files; any other YAML makes it exit `2`.
 - Prometheus must be able to select the generated objects. If your Helm release is not called `kube-prometheus-stack`, add `--selector-label release=<name>`.
 - Rules in the platform's self-monitoring pack that an Operator setup does not need are left out and listed on stderr.
 - This command does not generate alert routing. Generate it with [`generate-routes`](#generate-routes), as described in [Set up the alert routes](integration/prometheus-operator-integration.en.md#4-set-up-the-alert-routes).

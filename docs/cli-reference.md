@@ -2883,7 +2883,7 @@ da-tools silencer-drift-check --silences-file <FILE> --rule-source <PATH> [optio
 
 `--rule-pack-dir` 與 `--rule-source` 要給一個：
 
-- 平台的規則包目錄用 `--rule-pack-dir`，它只接受 `rule-pack-*.yaml`。
+- 平台的規則包目錄用 `--rule-pack-dir`，它只接受 `rule-pack-*.yaml` 與 `rule-pack-*.yml`。
 - 你自己的規則檔或目錄用 `--rule-source`。它也讀得懂放在 ConfigMap 或 `PrometheusRule` 裡的規則。目錄裡有不是規則的 YAML 時會以 `2` 結束，用 `--exclude` 排除。
 
 ```bash
@@ -2929,7 +2929,7 @@ da-tools operator-generate [options]
 
 <!-- DATOOLS_ARGS_END -->
 
-- 規則包目錄裡只能有規則包（`rule-pack-*.yaml`）與它的索引檔；有其他 YAML 時會以 `2` 結束。
+- 規則包目錄裡只能有規則包（`rule-pack-*.yaml` 與 `rule-pack-*.yml`）與它的索引檔；有其他 YAML 時會以 `2` 結束。
 - Prometheus 要能選到產生的物件。Helm release 不叫 `kube-prometheus-stack` 時，加上 `--selector-label release=<名稱>`。
 - 平台自我監控規則包裡，Operator 環境用不到的規則會被略過，並在 stderr 列出。
 - 這個命令不產生告警路由。路由用 [`generate-routes`](#generate-routes) 產生，做法見[設定告警路由](integration/prometheus-operator-integration.md#4-設定告警路由)。
