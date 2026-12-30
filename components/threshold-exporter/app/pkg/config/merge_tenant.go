@@ -260,7 +260,8 @@ func (m *TenantMerge) platformLayerNotices(tid string) []string {
 // ⚠️ It judges what validateOverrideKeys judges — key names, `expires:`,
 // `_critical` bases, version labels, a reserved value its reader ignores and
 // a threshold value the row resolvers refuse
-// (`mysql_connection_usage_percent: abc`) — and nothing else.
+// (`mysql_connection_usage_percent: abc`) — plus the clusters
+// `_expected_exporters` names, and nothing else.
 func (m *TenantMerge) profileLayerNotices() []string {
 	if len(m.display.Profiles) == 0 || len(m.own) == 0 {
 		return nil
@@ -546,6 +547,8 @@ func mergeTenantConfig(root rootPlatform, tenantCfg ThresholdConfig) TenantMerge
 		StateFilters: make(map[string]StateFilter),
 		Tenants:      make(map[string]map[string]ScheduledValue),
 		Profiles:     make(map[string]map[string]ScheduledValue),
+
+		judgeExporterClusters: true,
 	}
 	out := TenantMerge{own: make(map[string]map[string]ScheduledValue, len(tenantCfg.Tenants))}
 
@@ -602,6 +605,9 @@ func mergeTenantConfig(root rootPlatform, tenantCfg ThresholdConfig) TenantMerge
 			for k, v := range defaults.StateFilters {
 				merged.StateFilters[k] = v
 			}
+			// What a `kind@cluster` of `_expected_exporters` is judged by.
+			// The root carrier's alone, as on /metrics.
+			merged.Clusters = defaults.Clusters
 			// The per-tenant cap /metrics truncates at, so GET's
 			// ResolveAt cuts where the exporter cuts. Only the ROOT carrier
 			// (this one) may set it — the exporter's rule and

@@ -98,3 +98,16 @@ func TestWarnClusters_NamesTheEntryNotTheValue(t *testing.T) {
 	}
 	WarnClusters(&ThresholdConfig{Clusters: Clusters{"x y"}}, nil)
 }
+
+// The write gate's question (TenantMerge), not the exporter's: it serves the
+// declaration as written, and da-guard judges the tree.
+func TestValidateTenantKeys_ExporterClusterIsNotJudgedOnLoad(t *testing.T) {
+	t.Parallel()
+	c, err := ParseConfigFile([]byte("clusters: [east]\ntenants:\n  shop:\n    _expected_exporters: [mariadb@wset]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := c.ValidateTenantKeys(); len(v.Errors) != 0 || len(v.Notices) != 0 {
+		t.Errorf("errors %q notices %q, want none", v.Errors, v.Notices)
+	}
+}

@@ -347,6 +347,11 @@ type ThresholdConfig struct {
 	// layer still judges `_partition_owners` against every tenant.
 	knownTenants    map[string]bool
 	universeTenants map[string]map[string]ScheduledValue
+
+	// judgeExporterClusters makes validateOverrideKeys judge the clusters
+	// `_expected_exporters` names by Clusters: the tenant-api merge sets it
+	// (mergeTenantConfig), a config the exporter loads does not.
+	judgeExporterClusters bool
 }
 
 // fileNotes is what one file's decode records, without changing any value

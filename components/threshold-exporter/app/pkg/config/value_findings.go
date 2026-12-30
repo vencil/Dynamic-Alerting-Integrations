@@ -46,6 +46,10 @@ type ValueFinding struct {
 	// threshold key's schedule with a `window:` parseTimeWindow refuses.
 	// nil for any other kind.
 	invalid []invalidWindow
+	// offList is the kind's one entry (undeclaredClusterFindings): an
+	// `_expected_exporters` entry, as written, naming a cluster `clusters:`
+	// does not declare. "" for any other kind.
+	offList string
 }
 
 // newThresholdFinding is the finding for sv, the value of threshold key key
@@ -302,6 +306,11 @@ func (f ValueFinding) unchanged(prev ScheduledValue) bool {
 		// (thresholdRefusalIn), so a write that changes it is new.
 		return invalidWindowsReading(invalidWindowsOf(prev)) == invalidWindowsReading(f.invalid)
 	}
+	if f.offList != "" {
+		// The entry, not the whole list: a tenant whose cluster the platform
+		// took off `clusters:` can still add another exporter.
+		return declaresExporterEntry(prev, f.offList)
+	}
 	return readAlike(f.Key, prev, f.Value)
 }
 
@@ -321,6 +330,10 @@ func (f ValueFinding) notice() string {
 			"It is already in the tenant file, so it does not block a write that leaves it exactly as it is; "+
 			"fix or remove %s the next time %s is changed",
 			f.Tenant, f.Key, f.Problem, invalidWindowsText(f.invalid), invalidWindowWhat(f.invalid), f.Key)
+	}
+	if f.offList != "" {
+		return fmt.Sprintf("NOTICE: tenant=%s: %s. It is already in the tenant file, so it does not block a write that keeps it. %s",
+			f.Tenant, f.Problem, undeclaredClusterFix)
 	}
 	if f.schedule {
 		return fmt.Sprintf("NOTICE: tenant=%s: %s writes %s (%s) — only its default %q is read, the rest is ignored. "+
