@@ -7,7 +7,7 @@ id: ADR-505
 tracking_kind: adr
 status: accepted
 created_at: 2026-12-27
-updated_at: 2026-12-27
+updated_at: 2026-12-29
 ---
 
 # ADR-505: 只從 main 發布，核准一次才寫出正式內容
@@ -33,7 +33,7 @@ updated_at: 2026-12-27
 
 ## 背景
 
-發布要產出 5 個映像、3 個 chart 與一批下載檔（範圍見 [ADR-504](504-releases-share-one-date-version-that-is-stamped-at-build-time.md)）。由人推 git tag 啟動、一種東西一條流程時：
+發布要產出 一組映像與 chart、一批下載檔（範圍見 [ADR-504](504-releases-share-one-date-version-that-is-stamped-at-build-time.md)）。由人推 git tag 啟動、一種東西一條流程時：
 
 - 順序與「這次要發哪幾條」要靠人記。
 - 品質檢查有一半在人的電腦上跑，沒有東西強制它真的跑過。
@@ -49,9 +49,9 @@ updated_at: 2026-12-27
 |---|---|---|
 | `plan` | 確認在 main 上、必要檢查全綠、核准設定沒被拿掉、文件沒有過期的「映像還沒有這個行為」註記；算出版號、組出發布說明 | 無 |
 | `build` | 蓋上版號、建置 5 個映像、對每個平台掃漏洞 | 候選 tag |
-| `charts` | 把通過掃描的 digest 寫進三個 chart 並打包；確認預設安裝用到的映像都匿名拉得到 | 無 |
+| `charts` | 把通過掃描的 digest 寫進每個 chart 並打包；確認預設安裝用到的映像都匿名拉得到 | 無 |
 | `assets` | 命令列工具、軟體物料清單、離線用的映像檔 | 無 |
-| `install` | 在全新的 kind 叢集安裝要發布的那三個 chart 檔，等每個 Pod 就緒 | 無 |
+| `install` | 在全新的 kind 叢集安裝要發布的那些 chart 檔，等每個 Pod 就緒 | 無 |
 | `publish` | **等 owner 核准**；簽章、寫正式 tag、發布 chart 與 GitHub Release | 全部正式內容 |
 
 只有 `publish` 有發布與簽章的權限。它最後才公開 GitHub Release，git tag 也在那時由 GitHub 建立，所以看得到 tag 就代表整組都在。

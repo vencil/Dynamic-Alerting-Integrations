@@ -1,0 +1,38 @@
+{{- /* One PrometheusRule per pack: same name and same rules as
+`da-tools operator-generate` writes. */}}
+{{- if eq .Values.mode "operator" }}
+{{- $excluded := (.Files.Get "files/chart-data.yaml" | fromYaml).operatorExcludedRules }}
+{{- range $pack := include "rule-packs.packs" . | fromJsonArray }}
+{{- $source := $.Files.Get (printf "files/configmap-rules-%s.yaml" $pack) | fromYaml }}
+{{- $skip := get $excluded $pack | default list }}
+{{- $groups := list }}
+{{- range $_, $text := $source.data }}
+{{- range $group := (fromYaml $text).groups }}
+{{- $rules := list }}
+{{- range $group.rules }}
+{{- if not (has (.alert | default .record) $skip) }}
+{{- $rules = append $rules . }}
+{{- end }}
+{{- end }}
+{{- if $rules }}
+{{- $groups = append $groups (set $group "rules" $rules) }}
+{{- end }}
+{{- end }}
+{{- end }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: da-rule-pack-{{ $pack }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "rule-packs.labels" (dict "root" $ "extra" (mergeOverwrite (dict) $.Values.operator.labels $.Values.labels) "own" dict) | nindent 4 }}
+  {{- with $skip }}
+  annotations:
+    dynamic-alerting.io/operator-excluded-rules: {{ join "," . | quote }}
+  {{- end }}
+spec:
+  groups:
+    {{- toYaml $groups | nindent 4 }}
+{{- end }}
+{{- end }}

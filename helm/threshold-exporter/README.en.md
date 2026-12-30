@@ -12,7 +12,7 @@ Deploys threshold-exporter, which turns each tenant's thresholds in conf.d into 
 
 - **conf.d is not written in values.** Assemble it into ConfigMap shards with `make configmap-assemble` or `da-tools guard confd-split`, then hand the generated `values.yaml` to the chart. Without the list the render fails and names the steps.
 - **A misspelled value fails the install** instead of being ignored (`values.schema.json`).
-- **The chart ships no alerting rules.** Mount the Rule Packs into Prometheus yourself: [bring your own Prometheus](../../docs/integration/byo-prometheus-integration.en.md).
+- **The chart ships no alerting rules.** [`rule-packs`](../rule-packs/README.en.md) installs them: [bring your own Prometheus](../../docs/integration/byo-prometheus-integration.en.md).
 
 ## Values you are most likely to change
 

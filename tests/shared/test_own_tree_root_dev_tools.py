@@ -38,6 +38,7 @@ ROOT_FNS = [
     ("gen_recipe_contract", "dx"),
     ("gen_tenant_id_json", "dx"),
     ("generate_rulepack_configmaps", "dx"),
+    ("generate_rule_packs_chart", "dx"),
     ("check_ha_threshold_aggregation", "lint"),
     ("check_ksm_version_allowlist", "lint"),
     ("check_metadata_annotations", "lint"),

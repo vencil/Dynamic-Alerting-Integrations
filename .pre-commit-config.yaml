@@ -1600,6 +1600,17 @@ repos:
         # but forget to regenerate its configmap → this fails locally before the
         # CI hard gate does. Fix: `make rulepack-configmaps`, then commit both.
 
+      - id: rule-packs-chart-drift
+        name: "helm/rule-packs/files must match its sources (hard gate)"
+        # The chart's rules, required packs and scrape jobs are copies: of the
+        # rules ConfigMaps, pack-catalog.yaml and configmap-prometheus.yaml.
+        # Fix: `make rulepack-configmaps`, then commit both.
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_rule_packs_chart.py --check
+        language: python
+        additional_dependencies: [*pyyaml]
+        pass_filenames: false
+        files: (?:^(rule-packs/(rule-pack-.*|pack-catalog)\.ya?ml|k8s/03-monitoring/configmap-(rules-.*|prometheus)\.ya?ml|helm/rule-packs/files/.*)$)|^(?:scripts/tools/metric_labels\.json|scripts/tools/_lib_(consumer_read|input|metric_sources|pack_catalog)\.py|scripts/tools/dx/generate_rule_packs_chart\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
+
       # A comment in a rule pack, the registry or a recipe states what is true
       # now; when it happened (PR sequence, stage, wave, phase, dated ruling,
       # release) goes to the commit body. Generated blocks are fixed at their source.

@@ -16,7 +16,6 @@ lang: zh
 
 - **Prometheus ≥ 2.42**，它的 ServiceAccount 能 list、watch `discovery.k8s.io` 的 `endpointslices`。少了這個權限，會找不到任何抓取對象。
 - **threshold-exporter 已裝在同一個叢集**，見 [chart 說明](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/README.md)。
-- 手邊有這個 repo：規則檔與准入政策都從 `k8s/` 套用。
 - 能執行 `da-tools`，見 [Docker 用法](../cli-reference.md#怎麼執行)。
 
 指令裡的 `localhost:9090` 換成你的 Prometheus 位址，或先 port-forward。
@@ -32,6 +31,8 @@ global:
 這個標籤會跟著告警與跨叢集的資料送出去。中央 Prometheus 若也自己抓租戶的 exporter，要另外處理，見[多叢集的租戶](../design/multi-cluster-tenants.md)。
 
 ## 步驟 1：抓租戶的 exporter
+
+💡 **不想手寫抓取設定**：一個 namespace 一個租戶、Prometheus 2.43 以上時，步驟 3 的 chart 會一併產生步驟 1、2 的兩個 job。看完下面的對照表，先照步驟 2 的[限制誰能貼平台標籤](#限制誰能貼平台標籤)做完，再做步驟 3，裝好後回來跑這兩步的確認指令。
 
 規則用 `tenant` 標籤把「現在的數值」和「這個租戶的閾值」配成一對。資料庫的 exporter 本身沒有這個標籤，要在抓取時加上。⛔ 標籤對不上時沒有任何錯誤訊息，告警就是不會響。
 
@@ -230,7 +231,7 @@ kubectl get svc -A -o json | jq -r '.items[]
   | "\(.metadata.namespace)/\(.metadata.name)"'
 # 2. 上面列出的每個平台 namespace 都標為平台
 kubectl label namespace monitoring dynamic-alerting.io/platform=true
-# 3. 套用政策（repo 內的檔案）
+# 3. 套用政策（檔案在這個 repo 裡，先 clone）
 kubectl apply -f k8s/admission/platform-scrape-label.yaml
 # 4. 再跑一次步驟 1：套用前才貼上標籤的 Service 不會被移除
 ```
@@ -245,50 +246,57 @@ chart 建的 NetworkPolicy 預設只限 port、不限來源。只想放行你的
 
 ⚠️ 規則一載入就會開始送告警。Prometheus 若已接到你的 Alertmanager，先把[靜音規則與心跳收件者](byo-alertmanager-integration.md)準備好：`Watchdog` 永遠在響，`TenantSilentWarning` 與 `TenantSilentCritical` 是給靜音規則用的訊號，沒準備好會全部送到預設收件者。
 
-**1. 建立規則的 ConfigMap。**
+**1. 安裝規則包 chart。** `-n` 填 Prometheus 所在的 namespace，因為 Pod 只能掛同一個 namespace 的 ConfigMap：
 
 ```bash
-for f in k8s/03-monitoring/configmap-rules-*.yaml; do kubectl apply -f "$f"; done
-kubectl get configmap -n monitoring | grep prometheus-rules
+helm install rule-packs oci://ghcr.io/vencil/charts/rule-packs --version 0.0.0-dev -n monitoring \
+  --set 'scrape.tenantNamespaces={shop,payments,db-a}'
 ```
 
-檔案寫的是 `monitoring`。Prometheus 在別的 namespace 時改用：
+- `--version` 填 [Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases) 上比 v2.9.0 新的版號，更早的版本沒有這個 chart。也可以 clone 這個 repo，改用 `./helm/rule-packs`、不帶 `--version`。
+- `scrape.tenantNamespaces` 列出租戶的 namespace，chart 才會產生抓取設定。已經照步驟 1、2 自己寫了，就不要帶這個參數，否則會抓兩份。
+- 每個規則包是一個 ConfigMap。用不到的可以留著，沒有對應的 exporter 就不會告警。例外是 `kubernetes`：抓了 cAdvisor 卻沒抓 kube-state-metrics 時，`PodStateMetricsMissing` 會提醒你。要拿掉，見 [chart 說明](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/rule-packs/README.md)。
+- 以前用 `kubectl apply` 套用過同名的 ConfigMap，加 `--take-ownership`（Helm 3.17 以上）交給 chart 管。
 
-```bash
-for f in k8s/03-monitoring/configmap-rules-*.yaml; do
-  sed 's/^  namespace: monitoring$/  namespace: <Prometheus 的 namespace>/' "$f" | kubectl apply -f -
-done
-```
+裝完會印出下面第 2、3 步要貼的內容，已列好每個規則包，照貼即可。要再看一次，執行 `helm get notes rule-packs -n monitoring`。
 
-**2. 掛到 Prometheus。** `platform`、`liveness`、`operational` 三個一定要掛，而且不要寫 `optional`：少了它們，靜音模式與「exporter 不見了」的告警會無聲消失。資料庫的規則包挑你用到的，完整清單見[規則包清單](#規則包清單)。
+**2. 掛到 Prometheus。** `platform`、`liveness`、`operational` 三個一定要掛，而且不要寫 `optional`：少了它們，靜音模式與「exporter 不見了」的告警會無聲消失。節錄：
 
 ```yaml
 volumes:
-  - name: dynamic-alert-rules
+  - name: dynamic-alerting
     projected:
       sources:
         # 必掛，不要寫 optional
         - configMap: {name: prometheus-rules-platform}
         - configMap: {name: prometheus-rules-liveness}
         - configMap: {name: prometheus-rules-operational}
-        # 依你的環境挑選
+        # 其他規則包
         - configMap: {name: prometheus-rules-mariadb, optional: true}
         - configMap: {name: prometheus-rules-redis, optional: true}
+        # ...
+  - name: dynamic-alerting-scrape          # 有設 scrape.tenantNamespaces 才有
+    configMap: {name: prometheus-scrape-dynamic-alerting}
 ```
 
 ```yaml
 volumeMounts:
-  - name: dynamic-alert-rules
+  - name: dynamic-alerting
     mountPath: /etc/prometheus/rules/dynamic-alerts
+    readOnly: true
+  - name: dynamic-alerting-scrape          # 有設 scrape.tenantNamespaces 才加
+    mountPath: /etc/prometheus/scrape/dynamic-alerts
     readOnly: true
 ```
 
-**3. 讓 Prometheus 讀這個目錄。**
+**3. 讓 Prometheus 讀這些目錄。**
 
 ```yaml
 rule_files:
   - "/etc/prometheus/rules/*.yml"                    # 你現有的規則
   - "/etc/prometheus/rules/dynamic-alerts/*.yml"     # 新增
+scrape_config_files:                                 # 有設 scrape.tenantNamespaces 才加；Prometheus 2.43 以上
+  - "/etc/prometheus/scrape/dynamic-alerts/*.yml"    # 新增
 ```
 
 **4. 重新載入。**
@@ -297,7 +305,7 @@ rule_files:
 curl -X POST http://localhost:9090/-/reload     # 要先啟用 --web.enable-lifecycle
 ```
 
-沒啟用的話，對 Prometheus 的程序送 `SIGHUP`。第 2 步改了 Pod，Prometheus 會重啟一次；之後 ConfigMap 有更新，等 1 到 2 分鐘同步到 Pod 再重新載入即可。
+沒啟用的話，對 Prometheus 的程序送 `SIGHUP`。第 2 步改了 Pod，Prometheus 會重啟一次；之後升級 chart 或 ConfigMap 有更新，等 1 到 2 分鐘同步到 Pod 再重新載入即可。
 
 有些規則包還需要其他資料：
 

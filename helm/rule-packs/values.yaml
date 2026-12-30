@@ -1,0 +1,35 @@
+# Install into the namespace of your Prometheus: a Pod mounts only ConfigMaps
+# of its own namespace.
+
+# How your Prometheus gets its rules: `configmap` for one you configure with a
+# prometheus.yml, `operator` for Prometheus Operator (kube-prometheus-stack).
+mode: configmap    # configmap | operator
+
+# Packs to leave out, for example [oracle, db2]. A pack whose exporter you do
+# not run has no data to alert on, so this can stay empty. The platform,
+# liveness and operational packs cannot be left out.
+disabledPacks: []
+
+# Extra labels on every object, for example the one a rules sidecar looks for.
+labels: {}
+
+scrape:
+  # The namespaces your tenants' exporters run in, for example [db-a, db-b].
+  # Each name becomes the `tenant` label, so it must equal the tenant's name in
+  # conf.d. Empty: the chart writes no scrape config and you bring your own.
+  tenantNamespaces: []
+  # How the ServiceMonitor finds an exporter's Service (mode operator only).
+  serviceMonitor:
+    # Name of the Service port that serves the metrics.
+    port: metrics
+    # Labels (not annotations) the exporter's Service carries. Yours are added to
+    # the default; to drop the default, set `prometheus.io/scrape: null`.
+    matchLabels:
+      prometheus.io/scrape: "true"
+
+operator:
+  # Labels your Prometheus selects rules and ServiceMonitors by (mode operator
+  # only). Set `release` to the name of your kube-prometheus-stack release.
+  labels:
+    prometheus: kube-prometheus
+    release: kube-prometheus-stack

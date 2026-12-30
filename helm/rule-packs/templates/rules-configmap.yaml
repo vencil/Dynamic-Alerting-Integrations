@@ -1,0 +1,17 @@
+{{- /* One ConfigMap per pack: same name and same data as
+k8s/03-monitoring/configmap-rules-<pack>.yaml, which files/ copies. */}}
+{{- if eq .Values.mode "configmap" }}
+{{- range $pack := include "rule-packs.packs" . | fromJsonArray }}
+{{- $source := $.Files.Get (printf "files/configmap-rules-%s.yaml" $pack) | fromYaml }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $source.metadata.name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "rule-packs.labels" (dict "root" $ "extra" $.Values.labels "own" $source.metadata.labels) | nindent 4 }}
+data:
+  {{- toYaml $source.data | nindent 2 }}
+{{- end }}
+{{- end }}

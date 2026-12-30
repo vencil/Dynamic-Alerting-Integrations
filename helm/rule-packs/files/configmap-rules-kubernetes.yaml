@@ -1,0 +1,1162 @@
+# ============================================================
+# kubernetes Rule Pack — Recording & Alert Rules (ConfigMap)
+# GENERATED from rule-packs/rule-pack-kubernetes.yaml by
+# scripts/tools/dx/generate_rulepack_configmaps.py — DO NOT EDIT.
+# Run `make rulepack-configmaps` after editing the rule pack.
+# ============================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-rules-kubernetes
+  namespace: monitoring
+  labels:
+    app: prometheus
+    rule-pack: kubernetes
+data:
+  kubernetes-recording.yml: "groups:\n- name: kubernetes-tenant-scope-normalization\n\
+    \  interval: 15s\n  rules:\n  - record: tenant:namespace_declared:info\n    expr:\
+    \ \"topk by(namespace) (1,\\n  max by(tenant, namespace) (\\n    label_replace(\\\
+    n      da_tenant_namespace{tenant_namespace!=\\\"\\\"}\\n      or on() last_over_time(da_tenant_namespace{tenant_namespace!=\\\
+    \"\\\"}[5m]),\\n      \\\"namespace\\\", \\\"$1\\\", \\\"tenant_namespace\\\"\
+    , \\\"(.+)\\\"\\n    )\\n    or on()\\n    label_replace(\\n      max by(tenant)\
+    \ (last_over_time(tenant_metadata_info[5m])),\\n      \\\"namespace\\\", \\\"\
+    $1\\\", \\\"tenant\\\", \\\"(.+)\\\"\\n    )\\n  )\\n)\\n\"\n- name: kubernetes-container-normalization\n\
+    \  interval: 15s\n  rules:\n  - record: namespace_pod:app_version:info\n    expr:\
+    \ \"topk by(namespace, pod, da_cluster) (1,\\n  max by(namespace, pod, da_cluster,\
+    \ version) (\\n    label_replace(\\n      kube_pod_labels and on(namespace) tenant:namespace_declared:info,\\\
+    n      \\\"version\\\", \\\"$1\\\", \\\"label_app_kubernetes_io_version\\\", \\\
+    \"(.+)\\\"\\n    )\\n  )\\n)\\nor on(namespace, pod, da_cluster)\\nmax by(namespace,\
+    \ pod, da_cluster) (\\n  kube_pod_info and on(namespace) tenant:namespace_declared:info\\\
+    n)\\n\"\n  - record: namespace_pod:container_resource_limit:max\n    expr: \"\
+    max by(namespace, pod, container, resource, da_cluster) (\\n  (\\n    kube_pod_container_resource_limits{resource=~\\\
+    \"cpu|memory\\\"}\\n    or\\n    kube_pod_init_container_resource_limits{resource=~\\\
+    \"cpu|memory\\\"}\\n  )\\n  and on(namespace) tenant:namespace_declared:info\\\
+    n) > 0\\n\"\n  - record: tenant:container_cpu_percent:by_container\n    expr:\
+    \ \"(\\n  (\\n    (\\n      sum by(namespace, pod, container, da_cluster) (\\\
+    n        rate(container_cpu_usage_seconds_total{container!=\\\"\\\", container!=\\\
+    \"POD\\\"}[5m])\\n      )\\n      and on(namespace) tenant:namespace_declared:info\\\
+    n    )\\n    /\\n    sum by(namespace, pod, container, da_cluster) (\\n      namespace_pod:container_resource_limit:max{resource=\\\
+    \"cpu\\\"}\\n    )\\n    * 100\\n  )\\n  * on(namespace, pod, da_cluster) group_left(version)\\\
+    n    namespace_pod:app_version:info\\n)\\n* on(namespace) group_left(tenant) tenant:namespace_declared:info\\\
+    n\"\n  - record: tenant:pod_cpu_node_share:limitless\n    expr: \"(\\n  (\\n \
+    \   (\\n      sum by(namespace, pod, da_cluster) (\\n        sum by(namespace,\
+    \ pod, container, da_cluster) (\\n          rate(container_cpu_usage_seconds_total{container!=\\\
+    \"\\\", container!=\\\"POD\\\"}[5m])\\n        )\\n        unless on(namespace,\
+    \ pod, container, da_cluster)\\n        sum by(namespace, pod, container, da_cluster)\
+    \ (\\n          namespace_pod:container_resource_limit:max{resource=\\\"cpu\\\"\
+    }\\n        )\\n      )\\n      and on(namespace) tenant:namespace_declared:info\\\
+    n    )\\n    /\\n    max by(namespace, pod, da_cluster) (\\n      max by(node,\
+    \ da_cluster) (kube_node_status_allocatable{resource=\\\"cpu\\\"})\\n      * on(node,\
+    \ da_cluster) group_right()\\n        kube_pod_info\\n    )\\n    * 100\\n  )\\\
+    n  * on(namespace, pod, da_cluster) group_left(version)\\n    namespace_pod:app_version:info\\\
+    n)\\n* on(namespace) group_left(tenant) tenant:namespace_declared:info\\n\"\n\
+    \  - record: tenant:container_memory_percent:by_container\n    expr: \"(\\n  (\\\
+    n    (\\n      sum by(namespace, pod, container, da_cluster) (\\n        container_memory_working_set_bytes{container!=\\\
+    \"\\\", container!=\\\"POD\\\"}\\n      )\\n      and on(namespace) tenant:namespace_declared:info\\\
+    n    )\\n    /\\n    sum by(namespace, pod, container, da_cluster) (\\n      namespace_pod:container_resource_limit:max{resource=\\\
+    \"memory\\\"}\\n    )\\n    * 100\\n  )\\n  * on(namespace, pod, da_cluster) group_left(version)\\\
+    n    namespace_pod:app_version:info\\n)\\n* on(namespace) group_left(tenant) tenant:namespace_declared:info\\\
+    n\"\n  - record: tenant:pod_weakest_cpu_percent:max\n    expr: \"max by(tenant,\
+    \ pod, version, da_cluster) (\\n  tenant:container_cpu_percent:by_container\\\
+    n  or\\n  tenant:pod_cpu_node_share:limitless\\n)\\n\"\n  - record: tenant:pod_weakest_memory_percent:max\n\
+    \    expr: max by(tenant, pod, version, da_cluster) (tenant:container_memory_percent:by_container)\n\
+    \  - record: tenant:container_cpu_throttle_percent:by_container\n    expr: \"\
+    (\\n  (\\n    (\\n      sum by(namespace, pod, container, da_cluster) (\\n   \
+    \     rate(container_cpu_cfs_throttled_periods_total{container!=\\\"\\\", container!=\\\
+    \"POD\\\"}[5m])\\n      )\\n      and on(namespace) tenant:namespace_declared:info\\\
+    n    )\\n    /\\n    (\\n      sum by(namespace, pod, container, da_cluster) (\\\
+    n        rate(container_cpu_cfs_periods_total{container!=\\\"\\\", container!=\\\
+    \"POD\\\"}[5m])\\n      ) > 0\\n    )\\n    * 100\\n  )\\n  * on(namespace, pod,\
+    \ da_cluster) group_left(version)\\n    namespace_pod:app_version:info\\n)\\n*\
+    \ on(namespace) group_left(tenant) tenant:namespace_declared:info\\n\"\n  - record:\
+    \ tenant:pod_weakest_cpu_throttle_percent:max\n    expr: \"max by(tenant, pod,\
+    \ version, da_cluster) (\\n  tenant:container_cpu_throttle_percent:by_container\\\
+    n  and on(namespace, pod, container, da_cluster)\\n  (tenant:container_cpu_percent:by_container\
+    \ > 20)\\n)\\n\"\n- name: kubernetes-oom-normalization\n  interval: 1m\n  rules:\n\
+    \  - record: tenant:container_oom_events_1h:by_container\n    expr: \"(\\n  sum\
+    \ by(namespace, pod, container, da_cluster) (\\n    max_over_time(container_oom_events_total{container!=\\\
+    \"\\\", container!=\\\"POD\\\"}[1h])\\n    -\\n    min_over_time(container_oom_events_total{container!=\\\
+    \"\\\", container!=\\\"POD\\\"}[1h])\\n  )\\n)\\n* on(namespace) group_left(tenant)\
+    \ tenant:namespace_declared:info\\n\"\n- name: kubernetes-restart-normalization\n\
+    \  interval: 1m\n  rules:\n  - record: tenant:container_restarts_1h:by_container\n\
+    \    expr: \"(\\n  sum by(namespace, pod, container, da_cluster) (\\n    max by(namespace,\
+    \ pod, uid, container, da_cluster) (\\n      (\\n        max_over_time(kube_pod_container_status_restarts_total[1h])\\\
+    n        -\\n        min_over_time(kube_pod_container_status_restarts_total[1h])\\\
+    n        unless\\n        resets(kube_pod_container_status_restarts_total[1h])\
+    \ > 0\\n      )\\n      or\\n      (\\n        last_over_time(kube_pod_container_status_restarts_total[1h])\\\
+    n        and\\n        resets(kube_pod_container_status_restarts_total[1h]) >\
+    \ 0\\n      )\\n    )\\n  )\\n)\\n* on(namespace) group_left(tenant) tenant:namespace_declared:info\\\
+    n\"\n  - record: tenant:container_loop_now:by_container\n    expr: \"(\\n  (\\\
+    n    label_replace(tenant:container_restarts_1h:by_container, \\\"event\\\", \\\
+    \"restart\\\", \\\"\\\", \\\"\\\")\\n    and on(namespace, pod, container, da_cluster)\\\
+    n    (max by(namespace, pod, container, da_cluster) (changes(kube_pod_container_status_restarts_total[20m]))\
+    \ > 0)\\n  )\\n  or\\n  (\\n    label_replace(tenant:container_oom_events_1h:by_container,\
+    \ \\\"event\\\", \\\"oom\\\", \\\"\\\", \\\"\\\")\\n    and on(namespace, pod,\
+    \ container, da_cluster)\\n    (max by(namespace, pod, container, da_cluster)\
+    \ (changes(container_oom_events_total{container!=\\\"\\\", container!=\\\"POD\\\
+    \"}[20m])) > 0)\\n  )\\n) >= 3\\n\"\n- name: kubernetes-state-matching\n  interval:\
+    \ 15s\n  rules:\n  - record: tenant:container_waiting_reason:count\n    expr:\
+    \ \"(\\n  count by(namespace, reason, da_cluster) (\\n    kube_pod_container_status_waiting_reason\
+    \ > 0\\n  )\\n)\\n* on(namespace) group_left(tenant) tenant:namespace_declared:info\\\
+    n\"\n  - record: tenant:container_crashloop_waiting:by_container\n    expr: \"\
+    (\\n  max by(namespace, pod, container, da_cluster) (\\n    kube_pod_container_status_waiting_reason{reason=\\\
+    \"CrashLoopBackOff\\\"} > 0\\n  )\\n)\\n* on(namespace) group_left(tenant) tenant:namespace_declared:info\\\
+    n\"\n- name: kubernetes-threshold-normalization\n  interval: 15s\n  rules:\n \
+    \ - record: tenant:container_loop_unmuted:by_container\n    expr: 'tenant:container_loop_now:by_container\n\
+    \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
+    \ == 1)\n\n      '\n  - record: tenant:container_loop:by_container\n    expr:\
+    \ 'max_over_time(tenant:container_loop_unmuted:by_container[30m])\n\n      '\n\
+    \  - record: tenant_version:alert_threshold:container_cpu\n    expr: \"label_replace(\\\
+    n  max by(tenant, version, severity) (\\n    user_threshold{component=\\\"container\\\
+    \", metric=\\\"cpu\\\"}\\n  ),\\n  \\\"version\\\", \\\"default\\\", \\\"version\\\
+    \", \\\"^$\\\"\\n)\\n\"\n  - record: tenant_version:pod_weakest_cpu_percent:vlabeled\n\
+    \    expr: \"label_replace(\\n  max by(tenant, version, da_cluster) (tenant:pod_weakest_cpu_percent:max),\\\
+    n  \\\"version\\\", \\\"default\\\", \\\"version\\\", \\\"^$\\\"\\n)\\n\"\n  -\
+    \ record: tenant_version:alert_threshold:container_memory\n    expr: \"label_replace(\\\
+    n  max by(tenant, version, severity) (\\n    user_threshold{component=\\\"container\\\
+    \", metric=\\\"memory\\\"}\\n  ),\\n  \\\"version\\\", \\\"default\\\", \\\"version\\\
+    \", \\\"^$\\\"\\n)\\n\"\n  - record: tenant_version:pod_weakest_memory_percent:vlabeled\n\
+    \    expr: \"label_replace(\\n  max by(tenant, version, da_cluster) (tenant:pod_weakest_memory_percent:max),\\\
+    n  \\\"version\\\", \\\"default\\\", \\\"version\\\", \\\"^$\\\"\\n)\\n\"\n  -\
+    \ record: tenant:alert_threshold:quota_usage_percent\n    expr: max by(tenant)\
+    \ (user_threshold{component=\"quota\", metric=\"usage_percent\", severity=\"warning\"\
+    })\n  - record: tenant:alert_threshold:volume_usage_percent\n    expr: max by(tenant)\
+    \ (user_threshold{component=\"volume\", metric=\"usage_percent\", severity=\"\
+    warning\"})\n  - record: tenant:alert_threshold:volume_usage_percent_critical\n\
+    \    expr: max by(tenant) (user_threshold{component=\"volume\", metric=\"usage_percent\"\
+    , severity=\"critical\"})\n  - record: tenant_version:alert_threshold:container_cpu_throttle\n\
+    \    expr: \"label_replace(\\n  max by(tenant, version, severity) (\\n    user_threshold{component=\\\
+    \"container\\\", metric=\\\"cpu_throttle\\\"}\\n  ),\\n  \\\"version\\\", \\\"\
+    default\\\", \\\"version\\\", \\\"^$\\\"\\n)\\n\"\n  - record: tenant_version:pod_weakest_cpu_throttle_percent:vlabeled\n\
+    \    expr: \"label_replace(\\n  max by(tenant, version, da_cluster) (tenant:pod_weakest_cpu_throttle_percent:max),\\\
+    n  \\\"version\\\", \\\"default\\\", \\\"version\\\", \\\"^$\\\"\\n)\\n\"\n  -\
+    \ record: rule_pack_kubernetes:pod_container_high_cpu_warning:core\n    expr:\
+    \ \"(\\n  (\\n    tenant_version:pod_weakest_cpu_percent:vlabeled\\n    > on(tenant,\
+    \ version) group_left()\\n      tenant_version:alert_threshold:container_cpu{severity=\\\
+    \"warning\\\"}\\n  )\\n  or\\n  (\\n    (\\n      tenant_version:pod_weakest_cpu_percent:vlabeled\\\
+    n      unless on(tenant, version)\\n        tenant_version:alert_threshold:container_cpu{severity=\\\
+    \"warning\\\"}\\n    )\\n    > on(tenant) group_left()\\n      tenant_version:alert_threshold:container_cpu{version=\\\
+    \"default\\\", severity=\\\"warning\\\"}\\n  )\\n)\\n\"\n  - record: rule_pack_kubernetes:pod_container_high_cpu_critical:core\n\
+    \    expr: \"(\\n  (\\n    tenant_version:pod_weakest_cpu_percent:vlabeled\\n\
+    \    > on(tenant, version) group_left()\\n      tenant_version:alert_threshold:container_cpu{severity=\\\
+    \"critical\\\"}\\n  )\\n  or\\n  (\\n    (\\n      tenant_version:pod_weakest_cpu_percent:vlabeled\\\
+    n      unless on(tenant, version)\\n        tenant_version:alert_threshold:container_cpu{severity=\\\
+    \"critical\\\"}\\n    )\\n    > on(tenant) group_left()\\n      tenant_version:alert_threshold:container_cpu{version=\\\
+    \"default\\\", severity=\\\"critical\\\"}\\n  )\\n)\\n\"\n  - record: rule_pack_kubernetes:pod_container_high_memory_warning:core\n\
+    \    expr: \"(\\n  (\\n    tenant_version:pod_weakest_memory_percent:vlabeled\\\
+    n    > on(tenant, version) group_left()\\n      tenant_version:alert_threshold:container_memory{severity=\\\
+    \"warning\\\"}\\n  )\\n  or\\n  (\\n    (\\n      tenant_version:pod_weakest_memory_percent:vlabeled\\\
+    n      unless on(tenant, version)\\n        tenant_version:alert_threshold:container_memory{severity=\\\
+    \"warning\\\"}\\n    )\\n    > on(tenant) group_left()\\n      tenant_version:alert_threshold:container_memory{version=\\\
+    \"default\\\", severity=\\\"warning\\\"}\\n  )\\n)\\n\"\n  - record: rule_pack_kubernetes:pod_container_high_memory_critical:core\n\
+    \    expr: \"(\\n  (\\n    tenant_version:pod_weakest_memory_percent:vlabeled\\\
+    n    > on(tenant, version) group_left()\\n      tenant_version:alert_threshold:container_memory{severity=\\\
+    \"critical\\\"}\\n  )\\n  or\\n  (\\n    (\\n      tenant_version:pod_weakest_memory_percent:vlabeled\\\
+    n      unless on(tenant, version)\\n        tenant_version:alert_threshold:container_memory{severity=\\\
+    \"critical\\\"}\\n    )\\n    > on(tenant) group_left()\\n      tenant_version:alert_threshold:container_memory{version=\\\
+    \"default\\\", severity=\\\"critical\\\"}\\n  )\\n)\\n\"\n  - record: rule_pack_kubernetes:pod_cpu_throttled_warning:core\n\
+    \    expr: \"(\\n  (\\n    tenant_version:pod_weakest_cpu_throttle_percent:vlabeled\\\
+    n    > on(tenant, version) group_left()\\n      tenant_version:alert_threshold:container_cpu_throttle{severity=\\\
+    \"warning\\\"}\\n  )\\n  or\\n  (\\n    (\\n      tenant_version:pod_weakest_cpu_throttle_percent:vlabeled\\\
+    n      unless on(tenant, version)\\n        tenant_version:alert_threshold:container_cpu_throttle{severity=\\\
+    \"warning\\\"}\\n    )\\n    > on(tenant) group_left()\\n      tenant_version:alert_threshold:container_cpu_throttle{version=\\\
+    \"default\\\", severity=\\\"warning\\\"}\\n  )\\n)\\n\"\n  - record: rule_pack_kubernetes:pod_cpu_throttled_critical:core\n\
+    \    expr: \"(\\n  (\\n    tenant_version:pod_weakest_cpu_throttle_percent:vlabeled\\\
+    n    > on(tenant, version) group_left()\\n      tenant_version:alert_threshold:container_cpu_throttle{severity=\\\
+    \"critical\\\"}\\n  )\\n  or\\n  (\\n    (\\n      tenant_version:pod_weakest_cpu_throttle_percent:vlabeled\\\
+    n      unless on(tenant, version)\\n        tenant_version:alert_threshold:container_cpu_throttle{severity=\\\
+    \"critical\\\"}\\n    )\\n    > on(tenant) group_left()\\n      tenant_version:alert_threshold:container_cpu_throttle{version=\\\
+    \"default\\\", severity=\\\"critical\\\"}\\n  )\\n)\\n\"\n  - record: rule_pack_kubernetes:container_oom_killed_warning:core\n\
+    \    expr: \"(\\n  max by(tenant, da_cluster) (tenant:container_oom_events_1h:by_container)\
+    \ > 0\\n)\\n\"\n  - record: rule_pack_kubernetes:container_oom_killed_critical:core\n\
+    \    expr: \"(\\n  max by(tenant, da_cluster) (tenant:container_loop:by_container{event=\\\
+    \"oom\\\"})\\n)\\n\"\n- name: kubernetes-workload-state\n  rules:\n  - record:\
+    \ rule_pack_kubernetes:pod_not_ready:by_pod\n    expr: \"group by(tenant, pod,\
+    \ da_cluster) (\\n  (\\n    (\\n      (\\n        max by(namespace, pod, uid,\
+    \ da_cluster) (\\n          max_over_time(kube_pod_status_ready{condition=\\\"\
+    true\\\"}[15m])\\n        ) == 0\\n        and on(namespace, pod, uid, da_cluster)\\\
+    n        kube_pod_status_ready{condition=\\\"true\\\"} offset 15m\\n      )\\\
+    n      or on(namespace, pod, uid, da_cluster)\\n      (\\n        min_over_time(kube_pod_status_phase{phase=\\\
+    \"Pending\\\"}[15m]) == 1\\n        and on(namespace, pod, uid, da_cluster)\\\
+    n        kube_pod_status_phase{phase=\\\"Pending\\\"} offset 15m == 1\\n     \
+    \ )\\n    )\\n    and on(namespace, pod, uid, da_cluster)\\n    kube_pod_status_phase{phase=~\\\
+    \"Pending|Running|Unknown\\\"} == 1\\n    unless on(namespace, pod, uid, da_cluster)\\\
+    n    kube_pod_owner{owner_kind=\\\"Job\\\"}\\n    unless on(namespace, pod, uid,\
+    \ da_cluster)\\n    (\\n      max_over_time(kube_pod_container_status_waiting_reason{reason!~\\\
+    \"ContainerCreating|PodInitializing\\\"}[15m]) > 0\\n      or\\n      max_over_time(kube_pod_init_container_status_waiting_reason{reason!~\\\
+    \"ContainerCreating|PodInitializing\\\"}[15m]) > 0\\n    )\\n  )\\n  * on(namespace)\
+    \ group_left(tenant) tenant:namespace_declared:info\\n)\\n\"\n  - record: rule_pack_kubernetes:container_stuck_waiting:by_container\n\
+    \    expr: \"max by(tenant, pod, container, reason, da_cluster) (\\n  (\\n   \
+    \ (\\n      (\\n        max_over_time(kube_pod_container_status_waiting_reason{reason!~\\\
+    \"CrashLoopBackOff|ImagePullBackOff|InvalidImageName|ErrImagePull|ContainerCreating|PodInitializing\\\
+    \"}[10m]) > 0\\n        and on(namespace, pod, container, uid, da_cluster)\\n\
+    \        max_over_time(kube_pod_container_status_waiting_reason{reason!~\\\"CrashLoopBackOff|ImagePullBackOff|InvalidImageName|ErrImagePull|ContainerCreating|PodInitializing\\\
+    \"}[10m] offset 10m) > 0\\n      )\\n      or\\n      (\\n        max_over_time(kube_pod_init_container_status_waiting_reason{reason!~\\\
+    \"ErrImagePull|ContainerCreating|PodInitializing\\\"}[10m]) > 0\\n        and\
+    \ on(namespace, pod, container, uid, da_cluster)\\n        max_over_time(kube_pod_init_container_status_waiting_reason{reason!~\\\
+    \"ErrImagePull|ContainerCreating|PodInitializing\\\"}[10m] offset 10m) > 0\\n\
+    \      )\\n    )\\n    and on(namespace, pod, uid, da_cluster)\\n    (kube_pod_status_phase{phase=\\\
+    \"Pending\\\"} == 1 or kube_pod_status_ready{condition=\\\"true\\\"} == 0)\\n\
+    \  )\\n  * on(namespace) group_left(tenant) tenant:namespace_declared:info\\n)\\\
+    n\"\n  - record: rule_pack_kubernetes:rollout_stuck:by_workload\n    expr: \"\
+    max by(tenant, workload_kind, workload, da_cluster) (\\n  label_replace(\\n  \
+    \  label_replace(\\n      (\\n        (\\n          kube_deployment_status_condition{condition=\\\
+    \"Progressing\\\", status=\\\"false\\\"} == 1\\n          or\\n          kube_deployment_status_condition{condition=\\\
+    \"ReplicaFailure\\\", status=\\\"true\\\"} == 1\\n        )\\n        and on(namespace,\
+    \ deployment, da_cluster)\\n        (kube_deployment_spec_replicas > 0)\\n   \
+    \   )\\n      * on(namespace) group_left(tenant) tenant:namespace_declared:info,\\\
+    n      \\\"workload_kind\\\", \\\"deployment\\\", \\\"\\\", \\\"\\\"\\n    ),\\\
+    n    \\\"workload\\\", \\\"$1\\\", \\\"deployment\\\", \\\"(.+)\\\"\\n  )\\n \
+    \ or\\n  label_replace(\\n    label_replace(\\n      (\\n        (kube_statefulset_status_replicas\
+    \ < kube_statefulset_replicas)\\n        and on(namespace, statefulset, da_cluster)\\\
+    n        (changes(kube_statefulset_status_replicas[10m]) == 0)\\n      )\\n  \
+    \    * on(namespace) group_left(tenant) tenant:namespace_declared:info,\\n   \
+    \   \\\"workload_kind\\\", \\\"statefulset\\\", \\\"\\\", \\\"\\\"\\n    ),\\\
+    n    \\\"workload\\\", \\\"$1\\\", \\\"statefulset\\\", \\\"(.+)\\\"\\n  )\\n)\\\
+    n\"\n  - record: namespace_job:cronjob_start_time:max\n    expr: \"max by(namespace,\
+    \ owner_name, result, da_cluster) (\\n  (\\n    label_replace(\\n      max by(namespace,\
+    \ job_name, da_cluster) (kube_job_status_start_time)\\n      and on(namespace,\
+    \ job_name, da_cluster)\\n      (kube_job_failed{condition=\\\"true\\\"} == 1),\\\
+    n      \\\"result\\\", \\\"failed\\\", \\\"\\\", \\\"\\\"\\n    )\\n    or\\n\
+    \    label_replace(\\n      max by(namespace, job_name, da_cluster) (kube_job_status_start_time)\\\
+    n      and on(namespace, job_name, da_cluster)\\n      (kube_job_complete{condition=\\\
+    \"true\\\"} == 1),\\n      \\\"result\\\", \\\"complete\\\", \\\"\\\", \\\"\\\"\
+    \\n    )\\n  )\\n  * on(namespace, job_name, da_cluster) group_left(owner_name)\\\
+    n  max by(namespace, job_name, owner_name, da_cluster) (\\n    kube_job_owner{owner_kind=\\\
+    \"CronJob\\\"} and on(namespace) tenant:namespace_declared:info\\n  )\\n)\\n\"\
+    \n  - record: namespace_job:cronjob_completion_time:max\n    expr: \"max by(namespace,\
+    \ owner_name, da_cluster) (\\n  max by(namespace, job_name, da_cluster) (kube_job_status_completion_time)\\\
+    n  * on(namespace, job_name, da_cluster) group_left(owner_name)\\n  max by(namespace,\
+    \ job_name, owner_name, da_cluster) (\\n    kube_job_owner{owner_kind=\\\"CronJob\\\
+    \"} and on(namespace) tenant:namespace_declared:info\\n  )\\n)\\n\"\n  - record:\
+    \ rule_pack_kubernetes:job_failed:by_job\n    expr: \"max by(tenant, job_kind,\
+    \ job, da_cluster) (\\n  label_replace(\\n    label_replace(\\n      (\\n    \
+    \    (\\n          max by(namespace, owner_name, da_cluster) (\\n            namespace_job:cronjob_start_time:max{result=\\\
+    \"failed\\\"}\\n          )\\n          ==\\n          max by(namespace, owner_name,\
+    \ da_cluster) (\\n            namespace_job:cronjob_start_time:max\\n        \
+    \  )\\n        )\\n        unless on(namespace, owner_name, da_cluster)\\n   \
+    \     label_replace(kube_cronjob_spec_suspend == 1, \\\"owner_name\\\", \\\"$1\\\
+    \", \\\"cronjob\\\", \\\"(.+)\\\")\\n        unless on(namespace, owner_name,\
+    \ da_cluster)\\n        (\\n          max by(namespace, owner_name, da_cluster)\
+    \ (\\n            label_replace(kube_cronjob_status_last_successful_time, \\\"\
+    owner_name\\\", \\\"$1\\\", \\\"cronjob\\\", \\\"(.+)\\\")\\n          )\\n  \
+    \        > on(namespace, owner_name, da_cluster)\\n          max by(namespace,\
+    \ owner_name, da_cluster) (\\n            namespace_job:cronjob_start_time:max{result=\\\
+    \"failed\\\"}\\n          )\\n          unless on(namespace, owner_name, da_cluster)\\\
+    n          (\\n            max by(namespace, owner_name, da_cluster) (\\n    \
+    \          label_replace(kube_cronjob_status_last_successful_time, \\\"owner_name\\\
+    \", \\\"$1\\\", \\\"cronjob\\\", \\\"(.+)\\\")\\n            )\\n            <=\
+    \ on(namespace, owner_name, da_cluster)\\n            namespace_job:cronjob_completion_time:max\\\
+    n          )\\n        )\\n      )\\n      * on(namespace) group_left(tenant)\
+    \ tenant:namespace_declared:info,\\n      \\\"job_kind\\\", \\\"cronjob\\\", \\\
+    \"\\\", \\\"\\\"\\n    ),\\n    \\\"job\\\", \\\"$1\\\", \\\"owner_name\\\", \\\
+    \"(.+)\\\"\\n  )\\n  or\\n  label_replace(\\n    label_replace(\\n      (\\n \
+    \       kube_job_failed{condition=\\\"true\\\"} == 1\\n        unless on(namespace,\
+    \ job_name, da_cluster)\\n        kube_job_owner{owner_kind=\\\"CronJob\\\"}\\\
+    n        unless on(namespace, job_name, da_cluster)\\n        (\\n          kube_job_failed{condition=\\\
+    \"true\\\"} offset 1d == 1\\n          and on(namespace, job_name, da_cluster)\\\
+    n          kube_job_status_start_time < time() - 86400\\n        )\\n      )\\\
+    n      * on(namespace) group_left(tenant) tenant:namespace_declared:info,\\n \
+    \     \\\"job_kind\\\", \\\"job\\\", \\\"\\\", \\\"\\\"\\n    ),\\n    \\\"job\\\
+    \", \\\"$1\\\", \\\"job_name\\\", \\\"(.+)\\\"\\n  )\\n)\\n\"\n  - record: rule_pack_kubernetes:hpa_at_max:by_hpa\n\
+    \    expr: \"max by(tenant, horizontalpodautoscaler, da_cluster) (\\n  (\\n  \
+    \  (kube_horizontalpodautoscaler_status_condition{condition=\\\"ScalingLimited\\\
+    \", status=\\\"true\\\"} == 1)\\n    and on(namespace, horizontalpodautoscaler,\
+    \ da_cluster)\\n    (kube_horizontalpodautoscaler_status_current_replicas >= kube_horizontalpodautoscaler_spec_max_replicas)\\\
+    n    and on(namespace, horizontalpodautoscaler, da_cluster)\\n    (kube_horizontalpodautoscaler_spec_max_replicas\
+    \ > kube_horizontalpodautoscaler_spec_min_replicas)\\n  )\\n  * on(namespace)\
+    \ group_left(tenant) tenant:namespace_declared:info\\n)\\n\"\n  - record: rule_pack_kubernetes:pvc_pending:by_claim\n\
+    \    expr: \"max by(tenant, persistentvolumeclaim, da_cluster) (\\n  (\\n    (kube_persistentvolumeclaim_status_phase{phase=~\\\
+    \"Pending|Lost\\\"} == 1)\\n    and on(namespace, persistentvolumeclaim, da_cluster)\\\
+    n    kube_pod_spec_volumes_persistentvolumeclaims_info\\n  )\\n  * on(namespace)\
+    \ group_left(tenant) tenant:namespace_declared:info\\n)\\n\"\n  - record: tenant:quota_usage_percent:by_resource\n\
+    \    expr: \"max by(tenant, resourcequota, resource, da_cluster) (\\n  (\\n  \
+    \  100\\n    * kube_resourcequota{type=\\\"used\\\"}\\n    / ignoring(type)\\\
+    n    (kube_resourcequota{type=\\\"hard\\\"} > 0)\\n  )\\n  * on(namespace) group_left(tenant)\
+    \ tenant:namespace_declared:info\\n)\\n\"\n  - record: tenant:quota_usage_percent:max\n\
+    \    expr: max by(tenant, da_cluster) (tenant:quota_usage_percent:by_resource)\n\
+    \  - record: tenant:volume_usage_percent:by_claim\n    expr: \"max by(tenant,\
+    \ persistentvolumeclaim, resource, da_cluster) (\\n  (\\n    (\\n      label_replace(\\\
+    n        100 * (1 - kubelet_volume_stats_available_bytes / (kubelet_volume_stats_capacity_bytes\
+    \ > 0)),\\n        \\\"resource\\\", \\\"space\\\", \\\"\\\", \\\"\\\"\\n    \
+    \  )\\n      or\\n      label_replace(\\n        100 * kubelet_volume_stats_inodes_used\
+    \ / (kubelet_volume_stats_inodes > 0),\\n        \\\"resource\\\", \\\"inodes\\\
+    \", \\\"\\\", \\\"\\\"\\n      )\\n    )\\n    unless on(namespace, persistentvolumeclaim,\
+    \ da_cluster)\\n    (\\n      kube_persistentvolumeclaim_access_mode{access_mode=\\\
+    \"ReadOnlyMany\\\"} == 1\\n      unless on(namespace, persistentvolumeclaim, da_cluster)\\\
+    n      kube_persistentvolumeclaim_access_mode{access_mode!=\\\"ReadOnlyMany\\\"\
+    } == 1\\n    )\\n  )\\n  * on(namespace) group_left(tenant) tenant:namespace_declared:info\\\
+    n)\\n\"\n  - record: tenant:volume_usage_percent:max\n    expr: max by(tenant,\
+    \ da_cluster) (tenant:volume_usage_percent:by_claim)\n"
+  kubernetes-alert.yml: "groups:\n- name: kubernetes-tenant-scope-alerts\n  rules:\n\
+    \  - alert: KubernetesTenantScopeMissing\n    expr: 'group by(da_cluster) (up{job=\"\
+    tenant-exporters\", da_cluster!=\"\"})\n\n      unless on(da_cluster)\n\n    \
+    \  group by(da_cluster) (tenant:namespace_declared:info{da_cluster!=\"\"})\n\n\
+    \      unless on()\n\n      group(tenant:namespace_declared:info{da_cluster=\"\
+    \"})\n\n      and on()\n\n      group(tenant_metadata_info)\n\n      '\n    for:\
+    \ 10m\n    labels:\n      alert_source: tenant\n      maintenance: page\n    \
+    \  severity: warning\n      tenant: ''\n    annotations:\n      description: Tenant\
+    \ exporters of cluster {{ $labels.da_cluster }} reach central, but that cluster\
+    \ sends no tenant:namespace_declared:info. Its Prometheus evaluates the Kubernetes\
+    \ pack's recordings against an empty tenant set, so CPU, memory, restart, node\
+    \ and replica alerts cannot fire for its tenants. Add the federation job that\
+    \ pulls threshold-exporter's tenant metadata series from central to that Prometheus\
+    \ (docs/integration/federation-integration.md, edge evaluation).\n      description_zh:\
+    \ 叢集 {{ $labels.da_cluster }} 的租戶 exporter 有送到中央，但該叢集沒有送 tenant:namespace_declared:info。它的\
+    \ Prometheus 以空的租戶集合評估 Kubernetes pack 的錄製規則，該叢集租戶的 CPU、記憶體、重啟、節點與副本告警都不會響。請在那台\
+    \ Prometheus 加上從中央拉 threshold-exporter 租戶 metadata 序列的 federation job（docs/integration/federation-integration.md\
+    \ 的邊緣評估一節）。\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/federation-integration.md\n\
+    \      platform_summary: Cluster {{ $labels.da_cluster }} sends no tenant set\
+    \ — its Prometheus does not federate threshold-exporter's tenant metadata series\
+    \ from central, so every Kubernetes alert of the tenants there is silent\n   \
+    \   platform_summary_zh: 叢集 {{ $labels.da_cluster }} 沒有租戶集合 — 它的 Prometheus 沒有從中央\
+    \ federate threshold-exporter 的租戶 metadata 序列，該叢集上租戶的 Kubernetes 告警全部不會響\n   \
+    \   runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: Kubernetes alerts are blind in cluster {{ $labels.da_cluster\
+    \ }} — no tenant set on its Prometheus\n      summary_zh: 叢集 {{ $labels.da_cluster\
+    \ }} 的 Kubernetes 告警看不到任何租戶 — 它的 Prometheus 沒有租戶集合\n      tier: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: KubernetesTenantScopeStale\n\
+    \    expr: \"group by(da_cluster) (\\n  tenant:namespace_declared:info{da_cluster!=\\\
+    \"\\\"}\\n  unless on(tenant, namespace)\\n  label_replace(da_tenant_namespace{tenant_namespace!=\\\
+    \"\\\"}, \\\"namespace\\\", \\\"$1\\\", \\\"tenant_namespace\\\", \\\"(.+)\\\"\
+    )\\n)\\nand on()\\ngroup(da_tenant_namespace)\\n\"\n    for: 15m\n    labels:\n\
+    \      alert_source: tenant\n      maintenance: page\n      severity: warning\n\
+    \      tenant: ''\n    annotations:\n      description: tenant:namespace_declared:info\
+    \ of cluster {{ $labels.da_cluster }} has a (tenant, namespace) pair that threshold-exporter\
+    \ on central does not serve. Most often that Prometheus does not pull da_tenant_namespace\
+    \ from central, so it takes each tenant for the namespace of the same name. Add\
+    \ it to the federation job (docs/integration/federation-integration.md, step 4).\n\
+    \      description_zh: 叢集 {{ $labels.da_cluster }} 的 tenant:namespace_declared:info\
+    \ 有一組 (tenant, namespace) 是中央的 threshold-exporter 沒有送出的。最常見的原因是那台 Prometheus 沒有從中央拉\
+    \ da_tenant_namespace，於是把每個租戶當成同名的 namespace。請把它加進 federation job（docs/integration/federation-integration.md\
+    \ 的步驟 4）。\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/federation-integration.md\n\
+    \      platform_summary: Cluster {{ $labels.da_cluster }} maps a namespace to\
+    \ another tenant than conf.d does — its Kubernetes alerts reach the wrong tenant,\
+    \ or nobody\n      platform_summary_zh: 叢集 {{ $labels.da_cluster }} 的 namespace\
+    \ 對照與 conf.d 不同 — 它的 Kubernetes 告警會送錯租戶，或沒有人收到\n      runbook_url: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: Cluster\
+    \ {{ $labels.da_cluster }} uses an outdated namespace-to-tenant mapping\n    \
+    \  summary_zh: 叢集 {{ $labels.da_cluster }} 用的 namespace 對照不是最新的\n      tier: '{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: NamespaceTenantConflict\n\
+    \    expr: \"count by(tenant_namespace) (\\n  group by(tenant_namespace, tenant)\
+    \ (da_tenant_namespace{tenant_namespace!=\\\"\\\"})\\n) > 1\\n\"\n    for: 15m\n\
+    \    labels:\n      alert_source: tenant\n      maintenance: page\n      severity:\
+    \ warning\n      tenant: ''\n    annotations:\n      description: 'da_tenant_namespace\
+    \ names {{ $value }} tenants for namespace {{ $labels.tenant_namespace }}. A single\
+    \ conf.d cannot say that, so this Prometheus reads threshold-exporters that load\
+    \ different configurations. Compare their config source and version: da_tenant_namespace{tenant_namespace=\"\
+    {{ $labels.tenant_namespace }}\"} shows which instance says what.'\n      description_zh:\
+    \ da_tenant_namespace 說 namespace {{ $labels.tenant_namespace }} 屬於 {{ $value\
+    \ }} 個租戶。同一份 conf.d 寫不出這種結果，所以這台 Prometheus 讀到的 threshold-exporter 載入了不同的設定。請比對它們的設定來源與版本：查\
+    \ da_tenant_namespace{tenant_namespace=\"{{ $labels.tenant_namespace }}\"} 看哪個\
+    \ instance 說了什麼。\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md\n\
+    \      platform_summary: Namespace {{ $labels.tenant_namespace }} is served as\
+    \ {{ $value }} tenants' — only one of them gets its Kubernetes alerts\n      platform_summary_zh:\
+    \ Namespace {{ $labels.tenant_namespace }} 同時屬於 {{ $value }} 個租戶 — 只有其中一個收得到它的\
+    \ Kubernetes 告警\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: Namespace {{ $labels.tenant_namespace }} belongs to more\
+    \ than one tenant\n      summary_zh: Namespace {{ $labels.tenant_namespace }}\
+    \ 屬於不只一個租戶\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: NamespaceTenantScrapeMismatch\n    expr: \"group by(da_cluster, namespace,\
+    \ scraped_tenant) (\\n  label_replace(\\n    up{job=\\\"tenant-exporters\\\",\
+    \ tenant!=\\\"\\\"}\\n    and on(namespace)\\n    label_replace(da_tenant_namespace{tenant_namespace!=\\\
+    \"\\\"}, \\\"namespace\\\", \\\"$1\\\", \\\"tenant_namespace\\\", \\\"(.+)\\\"\
+    )\\n    unless on(tenant, namespace)\\n    label_replace(da_tenant_namespace{tenant_namespace!=\\\
+    \"\\\"}, \\\"namespace\\\", \\\"$1\\\", \\\"tenant_namespace\\\", \\\"(.+)\\\"\
+    ),\\n    \\\"scraped_tenant\\\", \\\"$1\\\", \\\"tenant\\\", \\\"(.+)\\\"\\n \
+    \ )\\n)\\n\"\n    for: 15m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ page\n      severity: warning\n      tenant: ''\n    annotations:\n      description:\
+    \ 'The tenant-exporters job writes tenant={{ $labels.scraped_tenant }} on the\
+    \ exporters of namespace {{ $labels.namespace }}, and da_tenant_namespace names\
+    \ another tenant for it. Database alerts go to the first, CPU, memory, disk and\
+    \ Pod alerts to the second. Make the job''s relabel_configs and namespace_tenants:\
+    \ in the conf.d root _defaults.yaml agree (docs/integration/byo-prometheus-integration.md,\
+    \ step 1).'\n      description_zh: 'tenant-exporters job 在 namespace {{ $labels.namespace\
+    \ }} 的 exporter 上寫了 tenant={{ $labels.scraped_tenant }}，而 da_tenant_namespace\
+    \ 說它屬於別的租戶。資料庫告警會送給前者，CPU、記憶體、磁碟與 Pod 告警送給後者。請讓該 job 的 relabel_configs 與 conf.d\
+    \ 根目錄 _defaults.yaml 的 namespace_tenants: 一致（docs/integration/byo-prometheus-integration.md\
+    \ 的步驟 1）。'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md\n\
+    \      platform_summary: '{{ $labels.namespace }} is scraped as {{ $labels.scraped_tenant\
+    \ }}, conf.d names another tenant — its alerts are split between the two'\n  \
+    \    platform_summary_zh: '{{ $labels.namespace }} 被抓成租戶 {{ $labels.scraped_tenant\
+    \ }}，conf.d 寫的是別的租戶 — 它的告警會分送給這兩個租戶'\n      runbook_url: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: 'Namespace\
+    \ {{ $labels.namespace }}: the scrape and conf.d name different tenants'\n   \
+    \   summary_zh: Namespace {{ $labels.namespace }}：抓取設定與 conf.d 說的租戶不同\n      tier:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: kubernetes-container-alerts\n\
+    \  rules:\n  - alert: PodContainerHighCPU\n    expr: 'rule_pack_kubernetes:pod_container_high_cpu_warning:core\n\
+    \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
+    \ == 1)\n\n      '\n    for: 2m\n    labels:\n      alert_source: tenant\n   \
+    \   maintenance: mute\n      metric_group: container_cpu\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Max\
+    \ container CPU usage: {{ $value | printf \"%.1f\" }}% (threshold exceeded)'\n\
+    \      description_zh: '最大容器 CPU 使用率: {{ $value | printf \"%.1f\" }}% (超過閾值)'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: container CPU pressure — evaluate resource limits'\n \
+    \     platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: 容器 CPU 壓力過高 — 請評估資源限制'\n      runbook_url: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: High\
+    \ container CPU in {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
+    \ }} 的容器 CPU 使用率過高'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: PodContainerHighCPUCritical\n    expr: 'rule_pack_kubernetes:pod_container_high_cpu_critical:core\n\
+    \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
+    \ == 1)\n\n      '\n    for: 2m\n    labels:\n      alert_source: tenant\n   \
+    \   maintenance: mute\n      metric_group: container_cpu\n      severity: critical\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Max\
+    \ container CPU usage: {{ $value | printf \"%.1f\" }}% (critical threshold exceeded)'\n\
+    \      description_zh: '最大容器 CPU 使用率: {{ $value | printf \"%.1f\" }}% (超過臨界閾值)'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: container CPU CRITICAL — evaluate resource limits'\n \
+    \     platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: 容器 CPU 達臨界 — 請評估資源限制'\n      runbook_url: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: CRITICAL\
+    \ container CPU in {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
+    \ }} 的容器 CPU 使用率達臨界'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: PodContainerHighMemory\n    expr: 'rule_pack_kubernetes:pod_container_high_memory_warning:core\n\
+    \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
+    \ == 1)\n\n      '\n    for: 2m\n    labels:\n      alert_source: tenant\n   \
+    \   maintenance: mute\n      metric_group: container_memory\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Max\
+    \ container memory usage: {{ $value | printf \"%.1f\" }}% (threshold exceeded)'\n\
+    \      description_zh: '最大容器記憶體使用率: {{ $value | printf \"%.1f\" }}% (超過閾值)'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: container memory pressure — evaluate resource limits'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: 容器記憶體壓力過高 — 請評估資源限制'\n      runbook_url: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: High\
+    \ container memory in {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
+    \ }} 的容器記憶體使用率過高'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: PodContainerHighMemoryCritical\n    expr: 'rule_pack_kubernetes:pod_container_high_memory_critical:core\n\
+    \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
+    \ == 1)\n\n      '\n    for: 2m\n    labels:\n      alert_source: tenant\n   \
+    \   maintenance: mute\n      metric_group: container_memory\n      severity: critical\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Max\
+    \ container memory usage: {{ $value | printf \"%.1f\" }}% (critical threshold\
+    \ exceeded)'\n      description_zh: '最大容器記憶體使用率: {{ $value | printf \"%.1f\" }}%\
+    \ (超過臨界閾值)'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: container memory CRITICAL — evaluate resource limits'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: 容器記憶體達臨界 — 請評估資源限制'\n      runbook_url: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: CRITICAL\
+    \ container memory in {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
+    \ }} 的容器記憶體使用率達臨界'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: PodContainerCPUThrottled\n    expr: 'rule_pack_kubernetes:pod_cpu_throttled_warning:core\n\
+    \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
+    \ == 1)\n\n      '\n    for: 15m\n    labels:\n      alert_source: tenant\n  \
+    \    maintenance: mute\n      metric_group: container_cpu_throttle\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ '{{ $value | printf \"%.1f\" }}% of the container''s active CFS periods were\
+    \ throttled (sustained; usage may look fine — this is quota enforcement, see also\
+    \ PodContainerHighCPU)'\n      description_zh: 容器活躍 CFS 週期中有 {{ $value | printf\
+    \ \"%.1f\" }}% 被核心限流（持續發生；平均使用率可能看似正常 — 這是配額壓制，另見 PodContainerHighCPU）\n     \
+    \ owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: sustained CFS throttling — first spread the burst / tune worker concurrency\
+    \ (e.g. GOMAXPROCS); raise the cpu limit only if genuinely under-provisioned;\
+    \ drill down via tenant:container_cpu_throttle_percent:by_container'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: CFS 持續掐頸 — 請先攤平突發負載／調降併發（如 GOMAXPROCS）；確屬容量不足才提高 cpu limit；以 tenant:container_cpu_throttle_percent:by_container\
+    \ 定位容器'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: Chronic CPU throttling in {{ $labels.tenant }}\n      summary_zh:\
+    \ '{{ $labels.tenant }} 的容器 CPU 遭核心持續掐頸'\n      tier: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}'\n  - alert: PodContainerCPUThrottledCritical\n    expr:\
+    \ 'rule_pack_kubernetes:pod_cpu_throttled_critical:core\n\n      unless on(tenant)\n\
+    \n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    for:\
+    \ 15m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n    \
+    \  metric_group: container_cpu_throttle\n      severity: critical\n      tenant:\
+    \ '{{ $labels.tenant }}'\n    annotations:\n      description: '{{ $value | printf\
+    \ \"%.1f\" }}% of the container''s active CFS periods were throttled (critical\
+    \ threshold exceeded; quota enforcement, see also PodContainerHighCPU)'\n    \
+    \  description_zh: 容器活躍 CFS 週期中有 {{ $value | printf \"%.1f\" }}% 被核心限流（超過臨界閾值；配額壓制，另見\
+    \ PodContainerHighCPU）\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: CFS throttling CRITICAL — raise the cpu limit now as emergency\
+    \ mitigation, then right-size and spread the burst (limit inflation erodes node\
+    \ headroom); drill down via tenant:container_cpu_throttle_percent:by_container'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: CFS 掐頸達臨界 — 緊急緩解可先提高 cpu limit，事後請右調容量並攤平突發（limit 膨脹會侵蝕節點餘裕）；以\
+    \ tenant:container_cpu_throttle_percent:by_container 定位容器'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ CRITICAL CPU throttling in {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
+    \ }} 的容器 CPU 掐頸達臨界'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: ContainerOOMKilled\n    expr: 'rule_pack_kubernetes:container_oom_killed_warning:core\n\
+    \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
+    \ == 1)\n\n      '\n    for: 30s\n    labels:\n      alert_source: tenant\n  \
+    \    maintenance: mute\n      metric_group: container_oom_killed\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ '{{ $value | printf \"%.0f\" }} OOM kill(s) in the last hour on the worst-affected\
+    \ container. Note this counts cgroup OOM events: if the kernel killed a CHILD\
+    \ process the pod stays Running and kubectl shows no OOMKilled reason.'\n    \
+    \  description_zh: 過去一小時內受影響最嚴重的容器發生 {{ $value | printf \"%.0f\" }} 次 OOM 終止。此處計的是\
+    \ cgroup OOM 事件：若核心殺掉的是子行程，Pod 仍為 Running，kubectl 也看不到 OOMKilled。\n      owner:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: kernel OOM-killed a container in the last hour — compare the memory limit\
+    \ against the real working set (PodContainerHighMemory may be clean: a spike-and-die\
+    \ never shows up in a 15s scrape); drill down via tenant:container_oom_events_1h:by_container'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: 過去一小時內有容器被核心 OOM 終止 — 請比對記憶體 limit 與實際工作集（PodContainerHighMemory\
+    \ 可能無異常：瞬間暴衝在 15s 取樣間隔中看不到）；以 tenant:container_oom_events_1h:by_container 定位容器'\n\
+    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: Container OOM-killed in {{ $labels.tenant }}\n      summary_zh:\
+    \ '{{ $labels.tenant }} 有容器遭 OOM 終止'\n      tier: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}'\n  - alert: ContainerOOMKilledCritical\n    expr: 'rule_pack_kubernetes:container_oom_killed_critical:core\n\
+    \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
+    \ == 1)\n\n      '\n    for: 30s\n    labels:\n      alert_source: tenant\n  \
+    \    maintenance: mute\n      metric_group: container_oom_killed\n      severity:\
+    \ critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ Up to {{ $value | printf \"%.0f\" }} OOM kills within an hour on a single container,\
+    \ the latest within 20m at some point in the last 30m — this is a repeating kill/restart\
+    \ loop, not a one-off tuning event.\n      description_zh: 過去 30 分鐘內曾有單一容器在一小時內遭\
+    \ OOM 終止達 {{ $value | printf \"%.0f\" }} 次、且 20 分鐘內仍有一次 — 這是反覆的終止／重啟迴圈，並非一次性的調校事件。\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: >=3 OOM kills on one container within 1h — it is not converging\
+    \ on its memory limit. Raise the limit as emergency mitigation, then find the\
+    \ real driver (leak / unbounded query / cache sizing); check ContainerCrashLoop\
+    \ too, and drill down via tenant:container_loop:by_container{event=\"oom\"} and\
+    \ tenant:container_oom_events_1h:by_container'\n      platform_summary_zh: '[{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: 單一容器 1 小時內遭 OOM 終止 >=3 次 — 容器無法收斂在現有記憶體 limit 內。緊急緩解可先提高 limit，事後務必找出真因（記憶體洩漏／無界查詢／快取設定）；並一併查看\
+    \ ContainerCrashLoop，以 tenant:container_loop:by_container{event=\"oom\"} 與 tenant:container_oom_events_1h:by_container\
+    \ 定位容器'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: CRITICAL repeated OOM kills in {{ $labels.tenant }}\n  \
+    \    summary_zh: '{{ $labels.tenant }} 反覆遭 OOM 終止達臨界'\n      tier: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: kubernetes-pod-state-alerts\n\
+    \  rules:\n  - alert: ContainerCrashLoop\n    expr: \"(\\n  count by(tenant, da_cluster)\
+    \ (\\n    tenant:container_crashloop_waiting:by_container\\n    or on(namespace,\
+    \ pod, container, da_cluster)\\n    tenant:container_loop:by_container{event=\\\
+    \"restart\\\"}\\n  )\\n  * on(tenant) group_left\\n  max by(tenant) (user_state_filter{filter=\\\
+    \"container_crashloop\\\"})\\n) > 0\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 30s\n    keep_firing_for: 10m\n    labels:\n\
+    \      alert_source: tenant\n      maintenance: mute\n      severity: critical\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: '{{\
+    \ $value }} container(s) crash-looping: in CrashLoopBackOff now, or restarted\
+    \ >=3 times within an hour with one restart within 20m at some point in the last\
+    \ 30m — per container in tenant:container_crashloop_waiting:by_container and tenant:container_loop:by_container{event=\"\
+    restart\"}'\n      description_zh: '{{ $value }} 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或在過去\
+    \ 30 分鐘內曾有一小時內重啟 >=3 次且 20 分鐘內仍有重啟 — 逐容器見 tenant:container_crashloop_waiting:by_container\
+    \ 與 tenant:container_loop:by_container{event=\"restart\"}'\n      owner: '{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: crash loop detected — check deployment and image health'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態'\n      runbook_url: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
+    \ }}{{ end }}{{ end }}'\n      summary: Container crash loop detected in {{ $labels.tenant\
+    \ }}\n      summary_zh: '{{ $labels.tenant }} 偵測到容器崩潰迴圈'\n      tier: '{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: ContainerImagePullFailure\n\
+    \    expr: \"(\\n  (\\n    tenant:container_waiting_reason:count{reason=~\\\"\
+    ImagePullBackOff|InvalidImageName\\\"}\\n    * on(tenant) group_left\\n    max\
+    \ by(tenant) (user_state_filter{filter=\\\"container_imagepull\\\"})\\n  ) > 0\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 30s\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: '{{ $value }} container(s) in ImagePullBackOff/InvalidImageName\
+    \ state'\n      description_zh: '{{ $value }} 個容器處於 ImagePullBackOff/InvalidImageName\
+    \ 狀態'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: image pull failing — verify registry and image availability'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: 映像檔案拉取失敗 — 請檢查 registry 和映像檔案可用性'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ Image pull failure detected in {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
+    \ }} 偵測到映像檔案拉取失敗'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    - name: kubernetes-version-aware-sentinel\n  rules:\n  - record: tenant:kube_pod_info:count\n\
+    \    expr: \"count by(tenant, da_cluster) (\\n  (kube_pod_info) * on(namespace)\
+    \ group_left(tenant) tenant:namespace_declared:info\\n)\\n\"\n  - record: tenant:kube_pod_labels:count\n\
+    \    expr: \"count by(tenant, da_cluster) (\\n  (kube_pod_labels) * on(namespace)\
+    \ group_left(tenant) tenant:namespace_declared:info\\n)\\n\"\n  - alert: VersionAwareThresholdInert\n\
+    \    expr: \"count(max by(tenant, version, severity) (user_threshold{component=\\\
+    \"container\\\", metric=\\\"cpu\\\", version=~\\\".+\\\"}))\\n* on() group_right()\\\
+    n(\\n  group by(da_cluster) (\\n    tenant:kube_pod_info:count\\n    and on(tenant)\\\
+    n    max by(tenant) (user_threshold{component=\\\"container\\\", metric=\\\"cpu\\\
+    \", version=~\\\".+\\\"})\\n  )\\n  unless on(da_cluster)\\n  group by(da_cluster)\
+    \ (tenant:kube_pod_labels:count)\\n)\\n\"\n    for: 10m\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: page\n      severity: warning\n      tenant: ''\n\
+    \    annotations:\n      description: '{{ $value | printf \"%.0f\" }} version-specific\
+    \ container CPU threshold(s) declared and tenant pods are running{{ with $labels.da_cluster\
+    \ }} in cluster {{ . }}{{ end }}, but {{ with $labels.da_cluster }}that cluster''s\
+    \ {{ end }}kube-state-metrics emits no pod labels at all. Set KSM --metric-labels-allowlist=pods=[app.kubernetes.io/version]{{\
+    \ with $labels.da_cluster }} there{{ end }}.'\n      description_zh: 已宣告 {{ $value\
+    \ | printf \"%.0f\" }} 個版本專屬容器 CPU 閾值且{{ with $labels.da_cluster }}叢集 {{ . }}\
+    \ 有{{ end }}租戶 Pod 正在運行，但{{ with $labels.da_cluster }}該叢集的{{ end }} kube-state-metrics\
+    \ 完全未暴露 pod 標籤。請為{{ with $labels.da_cluster }}該叢集的{{ end }} KSM 設定 --metric-labels-allowlist=pods=[app.kubernetes.io/version]。\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/version-aware-thresholds.md#for-platform-operators-ksm-allowlist-remediation\n\
+    \      platform_summary: kube-state-metrics exposes no pod labels, so version-specific\
+    \ CPU thresholds never match — set --metric-labels-allowlist=pods=[app.kubernetes.io/version]\
+    \ on it{{ with $labels.da_cluster }} in cluster {{ . }}{{ end }}\n      platform_summary_zh:\
+    \ kube-state-metrics 沒有暴露 pod 標籤，版本專屬 CPU 閾值永遠對不上 — 請為{{ with $labels.da_cluster\
+    \ }}叢集 {{ . }} 的{{ end }} kube-state-metrics 設定 --metric-labels-allowlist=pods=[app.kubernetes.io/version]\n\
+    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: Version-aware thresholds declared but kube-state-metrics\
+    \ exposes no pod labels{{ with $labels.da_cluster }} in cluster {{ . }}{{ end\
+    \ }} — feature inert\n      summary_zh: 已宣告版本專屬閾值，但{{ with $labels.da_cluster\
+    \ }}叢集 {{ . }} 的{{ end }} kube-state-metrics 未暴露 pod 標籤 — 功能靜默失效\n      tier:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: kubernetes-metric-source-sentinels\n\
+    \  rules:\n  - record: tenant:containers_without_metrics:count\n    expr: \"count\
+    \ by(tenant, da_cluster) (\\n  (\\n    (\\n      (kube_pod_container_status_running\
+    \ == 1)\\n      and on(namespace, pod, container, da_cluster)\\n        (kube_pod_container_status_running\
+    \ offset 5m == 1)\\n      and on(namespace) tenant:namespace_declared:info\\n\
+    \    )\\n    unless on(namespace, pod, container, da_cluster)\\n      last_over_time(container_memory_working_set_bytes[5m])\\\
+    n  )\\n  * on(namespace) group_left(tenant) tenant:namespace_declared:info\\n)\\\
+    n\"\n  - record: tenant:containers_without_memory_limit:count\n    expr: \"count\
+    \ by(tenant, container, da_cluster) (\\n  (\\n    max by(namespace, pod, container,\
+    \ da_cluster) (\\n      (\\n        (kube_pod_container_status_running == 1)\\\
+    n        or\\n        (kube_pod_init_container_status_running == 1)\\n      )\\\
+    n      and on(namespace) tenant:namespace_declared:info\\n    )\\n    unless on(namespace,\
+    \ pod, container, da_cluster)\\n      namespace_pod:container_resource_limit:max{resource=\\\
+    \"memory\\\"}\\n  )\\n  * on(namespace) group_left(tenant) tenant:namespace_declared:info\\\
+    n)\\n\"\n  - record: tenant:container_metrics:count\n    expr: \"count by(tenant,\
+    \ da_cluster) (\\n  (container_memory_working_set_bytes{container!=\\\"\\\", container!=\\\
+    \"POD\\\"}) * on(namespace) group_left(tenant) tenant:namespace_declared:info\\\
+    n)\\n\"\n  - record: tenant:pod_state_metrics:count\n    expr: \"count by(tenant,\
+    \ da_cluster) (\\n  (kube_pod_info) * on(namespace) group_left(tenant) tenant:namespace_declared:info\\\
+    n)\\n\"\n  - alert: ContainerMetricsMissing\n    expr: '(tenant:containers_without_metrics:count\
+    \ > 0)\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
+    } == 1)\n\n      '\n    for: 1m\n    labels:\n      alert_source: tenant\n   \
+    \   maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
+    \ }}'\n    annotations:\n      description: '{{ $value }} container(s) are running\
+    \ according to kube-state-metrics but have had no container metrics for 5 minutes.\
+    \ CPU, memory, throttling and OOM alerts cannot fire for them until the metrics\
+    \ return.'\n      description_zh: kube-state-metrics 回報 {{ $value }} 個容器在運行，但它們已\
+    \ 5 分鐘沒有容器指標。指標回來之前，CPU、記憶體、節流與 OOM 告警對它們都不會響。\n      owner: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
+    \ {{ $value }} running container(s) with no cAdvisor sample for 5m — check the\
+    \ kubelet / cAdvisor scrape (target down, node kubelet dead, or a relabel dropping\
+    \ the series)'\n      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：{{ $value }} 個運行中的容器已 5 分鐘沒有 cAdvisor 樣本 — 請查 kubelet／cAdvisor\
+    \ 的抓取（target 掛掉、節點 kubelet 死亡，或 relabel 把序列丟掉）'\n      runbook_url: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: No\
+    \ container metrics for running container(s) of {{ $labels.tenant }} — container\
+    \ alerts are blind\n      summary_zh: '{{ $labels.tenant }} 有運行中的容器沒有容器指標 — 容器告警看不到它們'\n\
+    \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: ContainerMemoryLimitMissing\n    expr: \"(\\n  sum by(tenant, da_cluster)\
+    \ (tenant:containers_without_memory_limit:count)\\n  and on(tenant)\\n  max by(tenant)\
+    \ (user_threshold{component=\\\"container\\\", metric=\\\"memory\\\"})\\n  and\
+    \ on(tenant)\\n  (user_state_filter{filter=\\\"unset_thresholds\\\"} == 1)\\n)\\\
+    nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\
+    \n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
+    \      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: Containers without resources.limits.memory (up to 10 names,\
+    \ with counts):{{ range query (printf `sort_desc(topk(10, tenant:containers_without_memory_limit:count{tenant=%q,\
+    \ da_cluster=%q}))` $labels.tenant $labels.da_cluster) }} {{ .Labels.container\
+    \ }} ({{ .Value }}){{ end }}. PodContainerHighMemory compares usage with the limit,\
+    \ so it never fires for them. Set a memory limit to arm it, or set _state_unset_thresholds\
+    \ to disable to end this notice (that also ends the ThresholdNotConfigured notices).\
+    \ A limit set only on the pod (spec.resources) is not seen and is listed here\
+    \ too.\n      description_zh: 沒設 resources.limits.memory 的容器（最多列 10 個名稱，附數量）：{{\
+    \ range query (printf `sort_desc(topk(10, tenant:containers_without_memory_limit:count{tenant=%q,\
+    \ da_cluster=%q}))` $labels.tenant $labels.da_cluster) }} {{ .Labels.container\
+    \ }} ({{ .Value }}){{ end }}。PodContainerHighMemory 比的是用量佔上限的百分比，所以對它們永遠不會響。設定記憶體上限就會啟用；不想收這則提醒，把\
+    \ _state_unset_thresholds 設為 disable（ThresholdNotConfigured 的提醒會一併停掉）。只在 Pod 層級（spec.resources）設的上限看不到，也會列在這裡。\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: {{ $value }} running container(s) without a memory limit\
+    \ — PodContainerHighMemory cannot fire for them'\n      platform_summary_zh: '[{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：{{ $value }} 個運行中的容器沒設記憶體上限 — PodContainerHighMemory 對它們不會響'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ '{{ $value }} running container(s) of {{ $labels.tenant }} have no memory limit\
+    \ — no memory-usage alert covers them'\n      summary_zh: '{{ $labels.tenant }}\
+    \ 有 {{ $value }} 個運行中的容器沒設記憶體上限 — 沒有記憶體用量告警涵蓋它們'\n      tier: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: PodStateMetricsMissing\n\
+    \    expr: \"(\\n  tenant:container_metrics:count\\n  unless on(tenant, da_cluster)\\\
+    n  tenant:pod_state_metrics:count\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n\
+    \      maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
+    \ }}'\n    annotations:\n      description: cAdvisor reports {{ $value }} container(s)\
+    \ for this tenant, but kube-state-metrics reports no pod. Crash-loop, image-pull,\
+    \ node and replica alerts cannot fire until it returns.\n      description_zh:\
+    \ cAdvisor 回報這個租戶有 {{ $value }} 個容器，但 kube-state-metrics 沒有回報任何 Pod。它回來之前，重啟迴圈、映像拉取、節點與副本類告警都不會響。\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: kube-state-metrics shows no pod while {{ $value }} container(s)\
+    \ run — pod-state alerts are blind; check kube-state-metrics and its scrape'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：{{ $value }} 個容器在跑，但 kube-state-metrics 沒有這個租戶的任何 Pod —\
+    \ Pod 狀態類告警不會響；請查 kube-state-metrics 與它的抓取'\n      runbook_url: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: No\
+    \ pod state metrics for {{ $labels.tenant }} while its containers run — pod-state\
+    \ alerts are blind\n      summary_zh: '{{ $labels.tenant }} 的容器在跑，卻沒有 Pod 狀態指標\
+    \ — Pod 狀態類告警看不到它'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    - name: kubernetes-custom-disk-recipe-sentinel\n  rules:\n  - record: tenant:kube_pods_running:count\n\
+    \    expr: \"count by(tenant, da_cluster) (\\n  (kube_pod_status_phase{phase=\\\
+    \"Running\\\"} == 1) * on(namespace) group_left(tenant) tenant:namespace_declared:info\\\
+    n)\\n\"\n  - record: tenant:kubelet_volume_stats:count\n    expr: \"count by(tenant,\
+    \ da_cluster) (\\n  (kubelet_volume_stats_available_bytes) * on(namespace) group_left(tenant)\
+    \ tenant:namespace_declared:info\\n)\\nand on(tenant, da_cluster)\\ncount by(tenant,\
+    \ da_cluster) (\\n  (kubelet_volume_stats_capacity_bytes) * on(namespace) group_left(tenant)\
+    \ tenant:namespace_declared:info\\n)\\n\"\n  - alert: CustomRecipeDiskInert\n\
+    \    expr: \"(\\n  max by(tenant, da_cluster) (tenant:kube_pods_running:count)\\\
+    n  and on(tenant)\\n  max by(tenant) (\\n    user_threshold{component=\\\"custom\\\
+    \", metric=\\\"kubelet_volume_stats_available_bytes\\\"}\\n    or\\n    user_threshold{component=\\\
+    \"custom\\\", metric=\\\"kubelet_volume_stats_used_bytes\\\"}\\n  )\\n)\\nunless\
+    \ on(tenant, da_cluster)\\ntenant:kubelet_volume_stats:count\\nunless on(tenant)\\\
+    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 15m\n   \
+    \ labels:\n      alert_source: tenant\n      maintenance: mute\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ You declared a disk-fill custom alert, but the platform sees no disk (volume)\
+    \ metrics for your workload{{ with $labels.da_cluster }} in cluster {{ . }}{{\
+    \ end }}, so the alert can never fire{{ with $labels.da_cluster }} there{{ end\
+    \ }}. This usually means your service mounts no PersistentVolumeClaim{{ with $labels.da_cluster\
+    \ }} in that cluster{{ end }} — check your deployment. If you DO use a PVC, contact\
+    \ the platform team to investigate disk-metric collection.\n      description_zh:\
+    \ 您設定了磁碟填滿告警，但平台偵測不到您工作負載{{ with $labels.da_cluster }}在叢集 {{ . }} {{ end }}的磁碟(volume)指標，該告警{{\
+    \ with $labels.da_cluster }}在該叢集{{ end }}永遠不會觸發。這通常表示您的服務{{ with $labels.da_cluster\
+    \ }}在該叢集{{ end }}沒有掛載 PersistentVolumeClaim — 請確認您的部署。若您確實使用 PVC，請聯繫平台團隊排查磁碟指標收集。\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/infrastructure-and-endpoint-alerts.md\n\
+    \      platform_summary: '[SRE] {{ $labels.tenant }} disk recipe inert — volume-stats\
+    \ absent{{ with $labels.da_cluster }} in cluster {{ . }}{{ end }}. Check in order:\
+    \ (1) tenant mounts no PVC (most common, tenant-side); (2) kubelet volume-stats\
+    \ scrape job (series keep their `namespace`); (3) CSI NodeGetVolumeStats support\
+    \ (kind''s default local-path does not).'\n      platform_summary_zh: '[SRE] 租戶\
+    \ {{ $labels.tenant }} disk recipe inert — volume-stats 缺席{{ with $labels.da_cluster\
+    \ }}（叢集 {{ . }}）{{ end }}。依序查:(1) 租戶根本沒掛 PVC(最常見、屬租戶端);(2) kubelet volume-stats\
+    \ scrape job 是否存在、序列是否保留 `namespace`;(3) CSI 是否實作 NodeGetVolumeStats(kind 預設 local-path\
+    \ 不實作)。'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: Disk alert declared but no disk data is visible for {{ $labels.tenant\
+    \ }}{{ with $labels.da_cluster }} in cluster {{ . }}{{ end }}\n      summary_zh:\
+    \ 已設定磁碟告警，但偵測不到 {{ $labels.tenant }}{{ with $labels.da_cluster }} 在叢集 {{ . }}{{\
+    \ end }} 的磁碟資料\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    - name: kubernetes-node-health\n  rules:\n  - record: tenant:node_owner:info\n\
+    \    expr: \"max by(node, tenant, da_cluster) (\\n  (\\n    kube_pod_info\\n \
+    \   and on(namespace, pod, uid, da_cluster)\\n      (kube_pod_status_phase{phase=\\\
+    \"Running\\\"} == 1)\\n  )\\n  * on(namespace) group_left(tenant) tenant:namespace_declared:info\\\
+    n)\\n\"\n  - record: rule_pack_kubernetes:node_not_ready:core\n    expr: \"(\\\
+    n  tenant:node_owner:info\\n  and on(node, da_cluster)\\n    (kube_node_status_condition{condition=\\\
+    \"Ready\\\", status=\\\"true\\\"} == 0)\\n)\\n\"\n  - alert: NodeNotReady\n  \
+    \  expr: 'rule_pack_kubernetes:node_not_ready:core\n\n      unless on(tenant)\n\
+    \n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    for:\
+    \ 3m\n    keep_firing_for: 10m\n    labels:\n      alert_source: tenant\n    \
+    \  maintenance: mute\n      node: '{{ $labels.node }}'\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: A\
+    \ Kubernetes node hosting this tenant's running pod(s) is NotReady; the workload\
+    \ may be rescheduled or unavailable.\n      description_zh: 承載此租戶運行中 Pod 的 Kubernetes\
+    \ 節點處於 NotReady 狀態；工作負載可能被重新調度或無法使用。\n      owner: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
+    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: node {{ $labels.node }} NotReady\
+    \ — check node health / pod rescheduling'\n      platform_summary_zh: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
+    \ 節點 {{ $labels.node }} NotReady — 請檢查節點健康 / Pod 重新調度'\n      runbook_url: '{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ Kubernetes node {{ $labels.node }} NotReady — affects {{ $labels.tenant }}\n\
+    \      summary_zh: Kubernetes 節點 {{ $labels.node }} NotReady — 影響 {{ $labels.tenant\
+    \ }}\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - record: rule_pack_kubernetes:node_readiness_flapping:core\n    expr: \"(\\\
+    n  tenant:node_owner:info\\n  and on(node, da_cluster)\\n    (\\n      max by(node,\
+    \ da_cluster) (\\n        changes(kube_node_status_condition{condition=\\\"Ready\\\
+    \", status=\\\"true\\\"}[15m])\\n      ) > 2\\n    )\\n)\\n\"\n  - alert: NodeReadinessFlapping\n\
+    \    expr: 'rule_pack_kubernetes:node_readiness_flapping:core\n\n      unless\
+    \ on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n   \
+    \   '\n    for: 15m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      node: '{{ $labels.node }}'\n      severity: warning\n      tenant:\
+    \ '{{ $labels.tenant }}'\n    annotations:\n      description: A Kubernetes node\
+    \ hosting this tenant's running pod(s) keeps switching between Ready and NotReady;\
+    \ the workload on it is intermittently unreachable and may be rescheduled.\n \
+    \     description_zh: 承載此租戶運行中 Pod 的 Kubernetes 節點在 Ready 與 NotReady 之間反覆切換；其上的工作負載會間歇性無法連線，並可能被重新調度。\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: node {{ $labels.node }} readiness flapping, more than\
+    \ 2 changes in 15m — check kubelet / node network / node pressure'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: 節點 {{ $labels.node }} 就緒狀態反覆變動（15 分鐘內超過 2 次）— 請檢查 kubelet／節點網路／節點資源壓力'\n\
+    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: Kubernetes node {{ $labels.node }} readiness is flapping\
+    \ — affects {{ $labels.tenant }}\n      summary_zh: Kubernetes 節點 {{ $labels.node\
+    \ }} 的就緒狀態反覆變動 — 影響 {{ $labels.tenant }}\n      tier: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}'\n- name: kubernetes-ha-replicas\n  rules:\n  - record:\
+    \ rule_pack_kubernetes:ha_replicas_degraded:by_kind\n    expr: \"(\\n  max by(tenant,\
+    \ workload_kind, da_cluster) (\\n    label_replace(\\n      (\\n        (\\n \
+    \         kube_statefulset_status_replicas_ready\\n          < kube_statefulset_status_replicas\\\
+    n        )\\n        and on(namespace, statefulset, da_cluster)\\n          (changes(kube_statefulset_status_replicas_updated[10m])\
+    \ == 0)\\n        and on(namespace, statefulset, da_cluster)\\n          (kube_statefulset_replicas\
+    \ >= 2)\\n      )\\n      * on(namespace) group_left(tenant) tenant:namespace_declared:info,\\\
+    n      \\\"workload_kind\\\", \\\"statefulset\\\", \\\"\\\", \\\"\\\"\\n    )\\\
+    n  )\\n  or\\n  max by(tenant, workload_kind, da_cluster) (\\n    label_replace(\\\
+    n      (\\n        (\\n          kube_deployment_status_replicas_available\\n\
+    \          < kube_deployment_spec_replicas\\n        )\\n        and on(namespace,\
+    \ deployment, da_cluster)\\n          (changes(kube_deployment_status_replicas_updated[10m])\
+    \ == 0)\\n        and on(namespace, deployment, da_cluster)\\n          (kube_deployment_spec_replicas\
+    \ >= 2)\\n      )\\n      * on(namespace) group_left(tenant) tenant:namespace_declared:info,\\\
+    n      \\\"workload_kind\\\", \\\"deployment\\\", \\\"\\\", \\\"\\\"\\n    )\\\
+    n  )\\n)\\n\"\n  - alert: TenantHAReplicasDegraded\n    expr: 'max by(tenant,\
+    \ da_cluster) (rule_pack_kubernetes:ha_replicas_degraded:by_kind)\n\n      unless\
+    \ on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n   \
+    \   '\n    for: 15m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      degraded_workload_kinds: '{{ range $i, $s := query (printf `rule_pack_kubernetes:ha_replicas_degraded:by_kind{tenant=%q,\
+    \ da_cluster=%q}` $labels.tenant $labels.da_cluster) | sortByLabel `workload_kind`\
+    \ }}{{ if $i }}, {{ end }}{{ $s.Labels.workload_kind }}{{ end }}'\n      description:\
+    \ Your HA database has fewer ready replicas than desired — redundancy is reduced\
+    \ or lost (at zero ready the workload is down, with a critical alert also firing).\
+    \ A node/pod failure or a stuck reschedule is the usual cause; one more failure\
+    \ could take the service down.\n      description_zh: 您的 HA 資料庫就緒副本數少於期望值 — 備援已降低或失去（就緒數為\
+    \ 0 時工作負載已中斷，並應同時有 critical 告警）。通常成因是節點/Pod 故障或排程卡住；再壞一個就可能導致服務中斷。\n      owner:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: ready replicas < desired on an HA set (≥2) — a replica is missing or not-ready.\
+    \ A vanished or stuck-rescheduled pod is invisible to the value-based DB liveness\
+    \ rules (#875), so this is the K8s-layer complement. Check kube_statefulset/deployment\
+    \ status + node health / scheduling.'\n      platform_summary_zh: '[{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: HA 工作負載（≥2）就緒副本數\
+    \ < 期望數 — 有副本消失或未就緒。消失或重排卡住的 pod 對 value-based DB 存活規則（#875）不可見，故為 K8s 層互補。請查\
+    \ kube_statefulset/deployment 狀態 + 節點健康 / 排程。'\n      runbook_url: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: HA\
+    \ workload for {{ $labels.tenant }} is running with reduced redundancy\n     \
+    \ summary_zh: '{{ $labels.tenant }} 的 HA 工作負載正以降級（失去備援）狀態運行'\n      tier: '{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: kubernetes-workload-alerts\n\
+    \  rules:\n  - alert: PodNotReady\n    expr: 'count by(tenant, da_cluster) (rule_pack_kubernetes:pod_not_ready:by_pod)\n\
+    \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
+    \ == 1)\n\n      '\n    for: 1m\n    labels:\n      alert_source: tenant\n   \
+    \   maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
+    \ }}'\n    annotations:\n      description: '{{ $value | printf \"%.0f\" }} pod(s)\
+    \ not ready for 15 minutes: {{ range $i, $s := query (printf `topk(5, rule_pack_kubernetes:pod_not_ready:by_pod{tenant=%q,\
+    \ da_cluster=%q})` $labels.tenant $labels.da_cluster) | sortByLabel `pod` }}{{\
+    \ if $i }}, {{ end }}{{ $s.Labels.pod }}{{ end }}'\n      description_zh: '{{\
+    \ $value | printf \"%.0f\" }} 個 Pod 超過 15 分鐘沒有就緒：{{ range $i, $s := query (printf\
+    \ `topk(5, rule_pack_kubernetes:pod_not_ready:by_pod{tenant=%q, da_cluster=%q})`\
+    \ $labels.tenant $labels.da_cluster) | sortByLabel `pod` }}{{ if $i }}, {{ end\
+    \ }}{{ $s.Labels.pod }}{{ end }}'\n      owner: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
+    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: pods not ready for 15 minutes —\
+    \ check events (scheduling, volumes) and the readiness probe'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：Pod 超過 15 分鐘沒有就緒 — 請檢查事件（排程、磁碟區）與 readiness probe'\n      runbook_url: '{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ Pods of {{ $labels.tenant }} have not been ready for 15 minutes\n      summary_zh:\
+    \ '{{ $labels.tenant }} 有 Pod 超過 15 分鐘沒有就緒'\n      tier: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: ContainerStuckWaiting\n\
+    \    expr: \"count by(tenant, da_cluster) (\\n  group by(tenant, pod, container,\
+    \ da_cluster) (rule_pack_kubernetes:container_stuck_waiting:by_container)\\n)\\\
+    nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\
+    \n    for: 1m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
+    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: '{{ $value | printf \"%.0f\" }} container(s) cannot start:\
+    \ {{ range $i, $s := query (printf `topk(5, rule_pack_kubernetes:container_stuck_waiting:by_container{tenant=%q,\
+    \ da_cluster=%q})` $labels.tenant $labels.da_cluster) | sortByLabel `reason` |\
+    \ sortByLabel `container` | sortByLabel `pod` }}{{ if $i }}, {{ end }}{{ $s.Labels.pod\
+    \ }}/{{ $s.Labels.container }} ({{ $s.Labels.reason }}){{ end }}'\n      description_zh:\
+    \ '{{ $value | printf \"%.0f\" }} 個容器無法啟動：{{ range $i, $s := query (printf `topk(5,\
+    \ rule_pack_kubernetes:container_stuck_waiting:by_container{tenant=%q, da_cluster=%q})`\
+    \ $labels.tenant $labels.da_cluster) | sortByLabel `reason` | sortByLabel `container`\
+    \ | sortByLabel `pod` }}{{ if $i }}, {{ end }}{{ $s.Labels.pod }}/{{ $s.Labels.container\
+    \ }} ({{ $s.Labels.reason }}){{ end }}'\n      owner: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
+    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: containers cannot start — a missing\
+    \ Secret or ConfigMap, a bad command, or a failing init container'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：容器無法啟動 — 缺少 Secret 或 ConfigMap、指令錯誤，或 init container 失敗'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ Containers of {{ $labels.tenant }} cannot start\n      summary_zh: '{{ $labels.tenant\
+    \ }} 有容器無法啟動'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: WorkloadRolloutStuck\n    expr: 'count by(tenant, da_cluster) (rule_pack_kubernetes:rollout_stuck:by_workload)\n\
+    \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
+    \ == 1)\n\n      '\n    for: 15m\n    labels:\n      alert_source: tenant\n  \
+    \    maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
+    \ }}'\n    annotations:\n      description: '{{ $value | printf \"%.0f\" }} workload(s)\
+    \ make no progress: {{ range $i, $s := query (printf `topk(5, rule_pack_kubernetes:rollout_stuck:by_workload{tenant=%q,\
+    \ da_cluster=%q})` $labels.tenant $labels.da_cluster) | sortByLabel `workload`\
+    \ }}{{ if $i }}, {{ end }}{{ $s.Labels.workload_kind }}/{{ $s.Labels.workload\
+    \ }}{{ end }}. The previous version may still be serving.'\n      description_zh:\
+    \ '{{ $value | printf \"%.0f\" }} 個工作負載沒有進展：{{ range $i, $s := query (printf `topk(5,\
+    \ rule_pack_kubernetes:rollout_stuck:by_workload{tenant=%q, da_cluster=%q})` $labels.tenant\
+    \ $labels.da_cluster) | sortByLabel `workload` }}{{ if $i }}, {{ end }}{{ $s.Labels.workload_kind\
+    \ }}/{{ $s.Labels.workload }}{{ end }}。舊版本可能還在服務。'\n      owner: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: a rollout makes no progress — check the new pods, and whether quota or an\
+    \ admission policy refuses them'\n      platform_summary_zh: '[{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：更新沒有進展 — 請檢查新的\
+    \ Pod，以及是否被 quota 或 admission policy 拒絕'\n      runbook_url: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: An update or\
+    \ scale-up of {{ $labels.tenant }} is stuck\n      summary_zh: '{{ $labels.tenant\
+    \ }} 的更新或擴充卡住了'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: TenantJobFailed\n    expr: 'count by(tenant, da_cluster) (rule_pack_kubernetes:job_failed:by_job)\n\
+    \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
+    \ == 1)\n\n      '\n    for: 5m\n    labels:\n      alert_source: tenant\n   \
+    \   maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
+    \ }}'\n    annotations:\n      description: '{{ $value | printf \"%.0f\" }} failed:\
+    \ {{ range $i, $s := query (printf `topk(5, rule_pack_kubernetes:job_failed:by_job{tenant=%q,\
+    \ da_cluster=%q})` $labels.tenant $labels.da_cluster) | sortByLabel `job` }}{{\
+    \ if $i }}, {{ end }}{{ $s.Labels.job_kind }}/{{ $s.Labels.job }}{{ end }}. A\
+    \ CronJob clears with its next good run, a single Job after a day or when it is\
+    \ deleted.'\n      description_zh: '{{ $value | printf \"%.0f\" }} 個失敗：{{ range\
+    \ $i, $s := query (printf `topk(5, rule_pack_kubernetes:job_failed:by_job{tenant=%q,\
+    \ da_cluster=%q})` $labels.tenant $labels.da_cluster) | sortByLabel `job` }}{{\
+    \ if $i }}, {{ end }}{{ $s.Labels.job_kind }}/{{ $s.Labels.job }}{{ end }}。CronJob\
+    \ 下次執行成功後解除；單獨的 Job 在一天後或刪除後解除。'\n      owner: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
+    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: a Job failed, or a CronJob''s last\
+    \ run did — read the failed pod''s log'\n      platform_summary_zh: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：Job\
+    \ 失敗，或 CronJob 最近一次執行失敗 — 請看失敗 Pod 的 log'\n      runbook_url: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: A job of {{\
+    \ $labels.tenant }} failed\n      summary_zh: '{{ $labels.tenant }} 的工作執行失敗'\n\
+    \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: HorizontalAutoscalerAtMax\n    expr: 'count by(tenant, da_cluster)\
+    \ (rule_pack_kubernetes:hpa_at_max:by_hpa)\n\n      unless on(tenant)\n\n    \
+    \  (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    for: 15m\n\
+    \    labels:\n      alert_source: tenant\n      maintenance: mute\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ '{{ $value | printf \"%.0f\" }} autoscaler(s) at the maximum: {{ range $i, $s\
+    \ := query (printf `topk(5, rule_pack_kubernetes:hpa_at_max:by_hpa{tenant=%q,\
+    \ da_cluster=%q})` $labels.tenant $labels.da_cluster) | sortByLabel `horizontalpodautoscaler`\
+    \ }}{{ if $i }}, {{ end }}{{ $s.Labels.horizontalpodautoscaler }}{{ end }}'\n\
+    \      description_zh: '{{ $value | printf \"%.0f\" }} 個自動擴充停在上限：{{ range $i,\
+    \ $s := query (printf `topk(5, rule_pack_kubernetes:hpa_at_max:by_hpa{tenant=%q,\
+    \ da_cluster=%q})` $labels.tenant $labels.da_cluster) | sortByLabel `horizontalpodautoscaler`\
+    \ }}{{ if $i }}, {{ end }}{{ $s.Labels.horizontalpodautoscaler }}{{ end }}'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: likely more load than maxReplicas can take — raise it\
+    \ or find what grew; if scale-down is disabled, check that'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：負載可能超過 maxReplicas 的承受範圍 — 請調高上限，或找出負載成長的原因；若停用了縮減，請先檢查該設定'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ An autoscaler of {{ $labels.tenant }} is held at its maximum\n      summary_zh:\
+    \ '{{ $labels.tenant }} 的自動擴充停在上限'\n      tier: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}'\n  - alert: PersistentVolumeClaimPending\n    expr: 'count\
+    \ by(tenant, da_cluster) (rule_pack_kubernetes:pvc_pending:by_claim)\n\n     \
+    \ unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"} == 1)\n\
+    \n      '\n    for: 15m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: '{{ $value | printf \"%.0f\" }} claim(s) without a volume,\
+    \ so their pods cannot start: {{ range $i, $s := query (printf `topk(5, rule_pack_kubernetes:pvc_pending:by_claim{tenant=%q,\
+    \ da_cluster=%q})` $labels.tenant $labels.da_cluster) | sortByLabel `persistentvolumeclaim`\
+    \ }}{{ if $i }}, {{ end }}{{ $s.Labels.persistentvolumeclaim }}{{ end }}'\n  \
+    \    description_zh: '{{ $value | printf \"%.0f\" }} 個 PVC 沒有磁碟區，使用它們的 Pod 無法啟動：{{\
+    \ range $i, $s := query (printf `topk(5, rule_pack_kubernetes:pvc_pending:by_claim{tenant=%q,\
+    \ da_cluster=%q})` $labels.tenant $labels.da_cluster) | sortByLabel `persistentvolumeclaim`\
+    \ }}{{ if $i }}, {{ end }}{{ $s.Labels.persistentvolumeclaim }}{{ end }}'\n  \
+    \    owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: a claim in use has no volume — check its StorageClass,\
+    \ the provisioner and the storage quota'\n      platform_summary_zh: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：使用中的\
+    \ PVC 沒有磁碟區 — 請檢查 StorageClass、provisioner 與儲存 quota'\n      runbook_url: '{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ A volume claim of {{ $labels.tenant }} has no volume\n      summary_zh: '{{\
+    \ $labels.tenant }} 的 PVC 沒有取得磁碟區'\n      tier: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}'\n  - alert: ResourceQuotaNearLimit\n    expr: \"(\\n \
+    \ tenant:quota_usage_percent:max\\n  > on(tenant) group_left\\n  tenant:alert_threshold:quota_usage_percent\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 15m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'Highest use {{ $value | printf \"%.1f\" }}%: {{ range $i,\
+    \ $s := query (printf `topk(3, tenant:quota_usage_percent:by_resource{tenant=%q,\
+    \ da_cluster=%q})` $labels.tenant $labels.da_cluster) | sortByLabel `resource`\
+    \ }}{{ if $i }}, {{ end }}{{ $s.Labels.resourcequota }} {{ $s.Labels.resource\
+    \ }} {{ $s.Value | printf \"%.0f\" }}%{{ end }}'\n      description_zh: 最高使用率\
+    \ {{ $value | printf \"%.1f\" }}%：{{ range $i, $s := query (printf `topk(3, tenant:quota_usage_percent:by_resource{tenant=%q,\
+    \ da_cluster=%q})` $labels.tenant $labels.da_cluster) | sortByLabel `resource`\
+    \ }}{{ if $i }}, {{ end }}{{ $s.Labels.resourcequota }} {{ $s.Labels.resource\
+    \ }} {{ $s.Value | printf \"%.0f\" }}%{{ end }}\n      owner: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
+    \ at the limit new pods are refused — raise the quota or lower requests'\n   \
+    \   platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：到上限後新的 Pod 會被拒絕 — 請調高 quota，或降低 requests'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ A resource quota of {{ $labels.tenant }} is nearly used up\n      summary_zh:\
+    \ '{{ $labels.tenant }} 的 ResourceQuota 快用完了'\n      tier: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: PersistentVolumeFilling\n\
+    \    expr: \"(\\n  tenant:volume_usage_percent:max\\n  > on(tenant) group_left\\\
+    n  tenant:alert_threshold:volume_usage_percent\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n\
+    \      maintenance: mute\n      metric_group: volume_usage_percent\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ 'Highest use {{ $value | printf \"%.1f\" }}% (warning threshold exceeded): {{\
+    \ range $i, $s := query (printf `topk(3, tenant:volume_usage_percent:by_claim{tenant=%q,\
+    \ da_cluster=%q})` $labels.tenant $labels.da_cluster) | sortByLabel `persistentvolumeclaim`\
+    \ }}{{ if $i }}, {{ end }}{{ $s.Labels.persistentvolumeclaim }} {{ $s.Labels.resource\
+    \ }} {{ $s.Value | printf \"%.0f\" }}%{{ end }}'\n      description_zh: 最高使用率\
+    \ {{ $value | printf \"%.1f\" }}%（超過警告閾值）：{{ range $i, $s := query (printf `topk(3,\
+    \ tenant:volume_usage_percent:by_claim{tenant=%q, da_cluster=%q})` $labels.tenant\
+    \ $labels.da_cluster) | sortByLabel `persistentvolumeclaim` }}{{ if $i }}, {{\
+    \ end }}{{ $s.Labels.persistentvolumeclaim }} {{ $s.Labels.resource }} {{ $s.Value\
+    \ | printf \"%.0f\" }}%{{ end }}\n      owner: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
+    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: a volume runs out of space or inodes\
+    \ — free some or grow the volume'\n      platform_summary_zh: '[{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：磁碟區的空間或\
+    \ inode 快用完 — 請清理或加大磁碟區'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: A volume of {{ $labels.tenant }} is filling up\n      summary_zh:\
+    \ '{{ $labels.tenant }} 的磁碟區快滿了'\n      tier: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}'\n  - alert: PersistentVolumeFillingCritical\n    expr:\
+    \ \"(\\n  tenant:volume_usage_percent:max\\n  > on(tenant) group_left\\n  tenant:alert_threshold:volume_usage_percent_critical\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: volume_usage_percent\n      severity: critical\n \
+    \     tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Highest\
+    \ use {{ $value | printf \"%.1f\" }}% (critical threshold exceeded): {{ range\
+    \ $i, $s := query (printf `topk(3, tenant:volume_usage_percent:by_claim{tenant=%q,\
+    \ da_cluster=%q})` $labels.tenant $labels.da_cluster) | sortByLabel `persistentvolumeclaim`\
+    \ }}{{ if $i }}, {{ end }}{{ $s.Labels.persistentvolumeclaim }} {{ $s.Labels.resource\
+    \ }} {{ $s.Value | printf \"%.0f\" }}%{{ end }}'\n      description_zh: 最高使用率\
+    \ {{ $value | printf \"%.1f\" }}%（超過嚴重閾值）：{{ range $i, $s := query (printf `topk(3,\
+    \ tenant:volume_usage_percent:by_claim{tenant=%q, da_cluster=%q})` $labels.tenant\
+    \ $labels.da_cluster) | sortByLabel `persistentvolumeclaim` }}{{ if $i }}, {{\
+    \ end }}{{ $s.Labels.persistentvolumeclaim }} {{ $s.Labels.resource }} {{ $s.Value\
+    \ | printf \"%.0f\" }}%{{ end }}\n      owner: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
+    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: a volume is almost out of space\
+    \ or inodes — writes fail when it is; act now'\n      platform_summary_zh: '[{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：磁碟區的空間或 inode 即將用盡 — 用盡時寫入會失敗；請立刻處理'\n      runbook_url: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: A volume of\
+    \ {{ $labels.tenant }} is almost full\n      summary_zh: '{{ $labels.tenant }}\
+    \ 的磁碟區即將用盡'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n"

@@ -96,6 +96,7 @@
         "helm/federation-proxy",
         "helm/federation-reconciler",
         "helm/mariadb-instance",
+        "helm/rule-packs",
         "helm/tenant-api",
         "helm/threshold-exporter",
         "helm/vector",

@@ -8,7 +8,7 @@ tracking_kind: adr
 status: accepted
 domain: k8s
 created_at: 2026-04-04
-updated_at: 2026-12-25
+updated_at: 2026-12-29
 ---
 # ADR-403: Operator-Native 整合路徑
 
@@ -45,6 +45,7 @@ Prometheus Operator（kube-prometheus-stack）是 Kubernetes 上部署 Prometheu
 - **Rule Pack 以 `rule-packs/rule-pack-<pack>.yaml` 為唯一來源，每個 pack 各自交付一份。** Rule Pack 是平台隨附的一組 Prometheus 規則（recording rule 與告警規則），一個檔案對應一種資料庫或用途。
   - **ConfigMap 路徑**：每個 pack 一個 ConfigMap `prometheus-rules-<pack>`（由 `make rulepack-configmaps` 從來源產生），以 projected volume 一起掛進 Prometheus 的規則目錄。選用的 pack 設 `optional: true`：它的 ConfigMap 不存在時 Pod 照常啟動，所以刪掉 ConfigMap 就是卸載這個 pack。必載的 pack（`rule-packs/pack-catalog.yaml` 標 `required: true`）不設 `optional`：少了它們，Silent Mode 與租戶 exporter 存活這類告警會無聲消失，所以 ConfigMap 不在時 Pod 起不來，而不是靜默少掉規則。
   - **Operator 路徑**：`da-tools operator-generate` 為每個 pack 產一份 PrometheusRule，另產 threshold-exporter 的 ServiceMonitor；`da-tools operator-check` 驗證它們有沒有被 Operator 載入。
+  - **兩條路徑共用一個 Helm chart `rule-packs`**：`mode` 選 ConfigMap 或 PrometheusRule，仍是每個 pack 一個物件，名稱與內容和上面兩種相同。`disabledPacks` 拿掉個別 pack，列到必載的 pack 就拒絕安裝。給了租戶的 namespace，它也產生抓取租戶 exporter 的設定（ConfigMap 路徑還有抓平台元件的）。chart 裡的規則與抓取設定由 `make rulepack-configmaps` 從同一個來源寫入，不手寫。
 - **Alertmanager 路由只有一個產生器：`da-tools generate-routes`。** 輸出＝合併（你自己的 Alertmanager 設定, conf.d 租戶設定目錄），順序固定是：平台路由（Watchdog 心跳、`component="custom"` 隔離子樹、合成探測、平台內部用的 sentinel 告警、遷移期間與舊規則並行的告警 `migrated-alerts-shadow`）→ 你自己的路由（原順序）→ 租戶路由。ConfigMap 路徑把結果放進 Alertmanager 的 ConfigMap（或 `--apply`）；Operator 路徑把同一份結果放進 Secret，再讓 Alertmanager CR 的 `spec.configSecret` 指向它。兩條路徑套用的是**同一份**設定檔，不是兩個各自產生、要保持一致的版本。
 
 ### 範例：Rule Pack 掛載
@@ -129,6 +130,7 @@ kube-prometheus-stack 用 `alertmanager.alertmanagerSpec.configSecret: alertmana
 
 - **ConfigMap 路徑的 manifest 要逐一列出每個 pack**：新增 pack 要在 projected volume 加一個來源。`check_configmap_mount_completeness.py`（pre-commit）擋下沒掛上的 rule ConfigMap、沒投影的 key、投影了不存在的 key，以及設了 `optional: true` 的必載 pack。
 - **卸載作用在整個 Prometheus**：刪掉一個 pack 的 ConfigMap，所有租戶一起少掉這個 pack，不是逐租戶的開關。參考部署預設全部載入：沒部署對應 exporter 的 pack 沒有指標可算，不會觸發告警。例外是必載的 `platform` pack：它的 `ThresholdExporterAbsent`（`absent(up{job="threshold-exporter"} == 1)`）在 threshold-exporter 不在時就觸發，這是它的用途。
+- **chart 不改你的 Prometheus**：ConfigMap 路徑的掛載與 `rule_files` 仍要自己加，安裝後會印出要貼的內容。租戶自訂的告警不在 chart 裡。
 - **`optional` 只涵蓋「ConfigMap 不存在」**：任何一個 pack 的規則檔有語法錯誤時，Prometheus 啟動會失敗；執行中的 reload 則整批拒絕，所有 pack 都停在上一次成功載入的版本。
 - **Rule Pack 改了自動生效，主設定不會**：Prometheus 本身不監看規則檔；同一個 Pod 裡的 config-reloader sidecar 監看規則目錄，內容一變就呼叫 Prometheus 的 `/-/reload`，調整 Rule Pack 不必重啟。主設定 `prometheus.yml` 以 `subPath` 掛載，Kubernetes 不會把 ConfigMap 的更新傳進以 `subPath` 掛載的檔案，改它仍要重啟 Pod。
 - **租戶自訂告警的規則由部署者的 conf.d 編譯，本 repo 不出貨**：ConfigMap 路徑由 `make configmap-assemble` 產出 `prometheus-rules-custom-alerts`，參考部署已掛載（`optional: true`，還沒產出時 Prometheus 照常啟動）；Operator 路徑把 `da-tools compile-custom-alerts` 編出的規則包放進 `operator-generate` 讀的目錄，產出 PrometheusRule `da-rule-pack-custom-alerts`。
@@ -156,6 +158,7 @@ kube-prometheus-stack 用 `alertmanager.alertmanagerSpec.configSecret: alertmana
 - **所有 Rule Pack 放進單一 ConfigMap**：設定簡單，但無法只拿掉其中一個，各 pack 的更新週期不同也很難一起管理版本。不採用。
 - **自訂 controller 在執行時注入規則**：可以在執行時調整 Rule Pack 組合，但要引入並維護一個自訂 controller，複雜度高。不採用。
 - **每個 Rule Pack 一個 Helm subchart**：每個 pack 可以各自安裝，但 Helm release 會變得零碎，chart 之間的依賴也難管理。不採用。
+- **把 Rule Pack 併進 threshold-exporter 的 chart**：少裝一個 chart，但規則的 ConfigMap 必須和 Prometheus 在同一個 namespace，exporter 不必；兩者綁在一起就只能一起搬、一起升級。不採用。
 - **把 threshold-exporter 改成 Kubernetes Operator**（監聽 `DynamicAlertTenant` CRD）：核心要引入 controller 與 CRD，複雜度大增，也綁死 Kubernetes；現有的檔案熱重載已驗證可用。不採用。
 - **只寫文件、不做工具**：使用者回報手工把每個 Rule Pack 轉成 PrometheusRule 費時易錯，GitOps 也需要可重現的輸出。不採用。
 - **Operator 路徑每個租戶產一份 `AlertmanagerConfig`**：因上方「背景」第 4 點的合併方式，平台路由排不到最前面、租戶路由受 namespace matcher 限制、custom 告警會流進全域路由。改為 configSecret。

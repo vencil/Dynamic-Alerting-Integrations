@@ -44,6 +44,8 @@ OTHERWISE_BOUND = {
                         "is a single image string Renovate moves",
     # Envoy; the chart sets no appVersion at all.
     "federation-gateway": "no appVersion",
+    # Rules and scrape jobs, no image; stamp_release.py writes its appVersion.
+    "rule-packs": "no image",
 }
 
 

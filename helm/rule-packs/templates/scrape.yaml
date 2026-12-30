@@ -1,0 +1,49 @@
+{{- with .Values.scrape.tenantNamespaces }}
+{{- $data := $.Files.Get "files/chart-data.yaml" | fromYaml }}
+{{- if eq $.Values.mode "configmap" }}
+{{- /* A file for `scrape_config_files`: the reference deployment's two jobs. */}}
+{{- $jobs := toYaml (dict "scrape_configs" $data.scrapeConfigs) | replace "TENANT_NAMESPACES" (join "|" .) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-scrape-dynamic-alerting
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "rule-packs.labels" (dict "root" $ "extra" $.Values.labels "own" dict) | nindent 4 }}
+data:
+  dynamic-alerting.yml: |
+    {{- $jobs | nindent 4 }}
+{{- else }}
+{{- /* The platform's own components bring their ServiceMonitors in their charts. */}}
+{{- $tenantJob := index $data.scrapeConfigs 0 }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: tenant-exporters
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "rule-packs.labels" (dict "root" $ "extra" (mergeOverwrite (dict) $.Values.operator.labels $.Values.labels) "own" dict) | nindent 4 }}
+spec:
+  namespaceSelector:
+    matchNames:
+      {{- toYaml . | nindent 6 }}
+  selector:
+    matchLabels:
+      {{- toYaml $.Values.scrape.serviceMonitor.matchLabels | nindent 6 }}
+  endpoints:
+    - port: {{ $.Values.scrape.serviceMonitor.port | quote }}
+      interval: {{ $tenantJob.scrape_interval }}
+      relabelings:
+        # The namespace is the tenant.
+        - sourceLabels: [__meta_kubernetes_namespace]
+          targetLabel: tenant
+        # The rules select this job name.
+        - targetLabel: job
+          replacement: {{ $tenantJob.job_name }}
+      metricRelabelings:
+        # Names only the platform serves.
+        - sourceLabels: [__name__]
+          action: drop
+          regex: {{ $data.reservedSeriesRegex | quote }}
+{{- end }}
+{{- end }}

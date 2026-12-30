@@ -173,10 +173,10 @@ logProjectionReader:
 # Rules deployment mode: configmap (default) or operator (CRD-based).
 # This chart does NOT ship Rule Packs in either mode — the mode only decides
 # whether it renders a ServiceMonitor for the exporter (operator) or not.
-# - configmap (Path A): mount k8s/03-monitoring/configmap-rules-*.yaml into
-#   your Prometheus yourself.
-# - operator (Path B): generate PrometheusRule / ServiceMonitor CRDs with
-#   `da-tools operator-generate`; Alertmanager routing is rendered by
+# - configmap (Path A): install helm/rule-packs and mount its ConfigMaps into
+#   your Prometheus.
+# - operator (Path B): install helm/rule-packs with `mode: operator`, or
+#   generate the CRDs with `da-tools operator-generate`; Alertmanager routing is rendered by
 #   `da-tools generate-routes` into alertmanager.yaml and given to the
 #   Alertmanager as its configSecret, not AlertmanagerConfig CRDs (#3572) —
 #   per ADR-403 the chart stays path-agnostic (#2073).

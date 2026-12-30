@@ -193,6 +193,7 @@ GIT_ONLY: Dict[str, str] = {
 #: GIT_ONLY until the first release; drop the entry after it.
 UNRELEASED: Dict[str, str] = {
     "da-portal": "push step added by #1352 after its last release (portal/v2.9.0)",
+    "rule-packs": "added after the last release",
 }
 
 _CHART_YAML_RE = re.compile(r"^helm/[^/]+/Chart\.yaml$")

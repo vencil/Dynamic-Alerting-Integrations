@@ -179,7 +179,8 @@ def rule_shaped_outside_declaration(repo_root: str, tracked_yaml: "list[str]",
     not a *declared* rule file, not declared to ship no rules
     (``declared_not_rules``), and looks like rules — the empty tuple when
     nothing does. A registered chart values file (`CHART_VALUES_RULES`) is
-    judged without its registered keys. Raises `ConsumerReadError` when
+    judged without its registered keys; a declared copy of a rule file
+    (`RULE_COPIES`) is not judged, its generator holds it. Raises `ConsumerReadError` when
     da-crdecode cannot be had (an any-YAML refusal is no error: such a file
     is judged on its text). With *honour_exemptions* False, `NOT_RULE_FILES`
     is judged too — the check that an exemption is still needed
@@ -188,7 +189,8 @@ def rule_shaped_outside_declaration(repo_root: str, tracked_yaml: "list[str]",
     registered: "dict[str, list[tuple[str, ...]]]" = {}
     for reg in _lib_consumer_read.CHART_VALUES_RULES:
         registered.setdefault(reg.values, []).append(reg.key_path)
-    todo = [rel for rel in tracked_yaml if rel not in skip]
+    todo = [rel for rel in tracked_yaml
+            if rel not in skip and not _lib_consumer_read.is_rule_copy(rel)]
     # A file gone from the work tree (deleted, not yet staged) or unreadable
     # is refused by the reader itself (#3943), and rings below by name.
     readings = _lib_consumer_read.any_yaml_documents_of(

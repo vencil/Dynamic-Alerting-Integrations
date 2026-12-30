@@ -326,7 +326,10 @@ def test_a_release_resolves_every_image_the_charts_run() -> None:
     (at,) = [i for i, r in enumerate(runs) if "check_image_refs_resolve.py" in r]
     assert "release_publish.py pin-charts" in "".join(runs[:at])
     assert "helm package" in "".join(runs[at:])
-    for chart in release_publish.CHARTS:
+    runs_images = [c for c in release_publish.CHARTS if "image:" in "".join(
+        t.read_text(encoding="utf-8") for t in (_REPO / "helm" / c / "templates").rglob("*.yaml"))]
+    assert set(release_publish.CHARTS) - set(runs_images) == {"rule-packs"}
+    for chart in runs_images:
         assert (f"bash scripts/ops/with_da_binaries.sh python3 -X utf8 "
                 f"scripts/ops/check_image_refs_resolve.py --scope rendered --chart helm/{chart}\n") in runs[at]
 

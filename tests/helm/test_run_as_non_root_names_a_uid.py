@@ -31,6 +31,10 @@ def _shapes() -> list[tuple[str, str | None]]:
     return out
 
 
+#: Charts that install configuration objects only.
+NO_WORKLOAD = {"rule-packs"}
+
+
 def _pod_specs(rendered: str):
     """(object, pod spec) of every workload in the render."""
     for doc in yaml.safe_load_all(rendered):
@@ -68,7 +72,7 @@ def test_run_as_non_root_comes_with_a_numeric_uid(chart: str, values: str | None
     res = _helm.render(path, *(["-f", str(path / "ci" / values)] if values else []))
     assert res.returncode == 0, res.stderr
     pods = list(_pod_specs(res.stdout))
-    assert pods, f"{chart} renders no workload"
+    assert bool(pods) != (chart in NO_WORKLOAD), f"{chart} renders {len(pods)} workloads"
     bad = {obj: names for obj, pod in pods if (names := _unnumbered(pod))}
     assert not bad, (
         f"{chart} ({values or 'defaults'}): runAsNonRoot without a numeric "

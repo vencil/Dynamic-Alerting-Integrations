@@ -108,6 +108,7 @@ lang: en
 | `generate_portal_reference.py` | 互動工具總覽頁的工具表、Portal 術語表資料與 CLI 互動場命令目錄的產生器 |
 | `generate_rule_pack_readme.py` | Generate rule-packs/README.md from actual YAML rule pack files. |
 | `generate_rule_pack_stats.py` | Rule Pack 統計單一來源產生器 |
+| `generate_rule_packs_chart.py` | Generate helm/rule-packs/files/ — what the rule-packs chart installs. |
 | `generate_rulepack_configmaps.py` | Generate k8s/03-monitoring/configmap-rules-<pack>.yaml from rule-packs/. |
 | `generate_rulepack_derived.py` | Write the parts of a tenant rule-pack alert that are derived from its labels (#3309). |
 | `generate_tenant_fixture.py` | Synthetic tenant fixture generator — produce N-tenant conf.d/ for benchmark & integration testing. |

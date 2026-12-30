@@ -266,6 +266,8 @@ jobs:
 
       # Asked without a login, as a customer pulls. A new package on ghcr.io
       # starts private and stops here until the owner makes it public.
+      # rule-packs is not listed: it runs no container, as held by
+      # tests/ops/test_check_image_refs_resolve.py.
       - name: Every image a default install runs can be pulled
         run: |
           bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/ops/check_image_refs_resolve.py --scope rendered --chart helm/threshold-exporter
@@ -279,6 +281,7 @@ jobs:
           helm package helm/threshold-exporter -d .build/charts
           helm package helm/da-portal -d .build/charts
           helm package helm/tenant-api -d .build/charts
+          helm package helm/rule-packs -d .build/charts
 
       # ⛔ #1755: what the .tgz CONTAINS — the only place a package-time
       # surprise is visible.
@@ -289,6 +292,7 @@ jobs:
           python3 -X utf8 scripts/tools/lint/check_chart_package_contents.py --chart helm/threshold-exporter --tgz ".build/charts/threshold-exporter-${VERSION}.tgz"
           python3 -X utf8 scripts/tools/lint/check_chart_package_contents.py --chart helm/da-portal --tgz ".build/charts/da-portal-${VERSION}.tgz"
           python3 -X utf8 scripts/tools/lint/check_chart_package_contents.py --chart helm/tenant-api --tgz ".build/charts/tenant-api-${VERSION}.tgz"
+          python3 -X utf8 scripts/tools/lint/check_chart_package_contents.py --chart helm/rule-packs --tgz ".build/charts/rule-packs-${VERSION}.tgz"
 
       - name: Hand over the charts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

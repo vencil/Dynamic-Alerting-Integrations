@@ -1,0 +1,44 @@
+{{- $packs := include "rule-packs.packs" . | fromJsonArray -}}
+{{- $required := (.Files.Get "files/chart-data.yaml" | fromYaml).requiredPacks -}}
+{{ len $packs }} rule packs are in namespace {{ .Release.Namespace }}{{ if eq .Values.mode "operator" }} as PrometheusRules.
+{{- if not .Values.scrape.tenantNamespaces }}
+
+No ServiceMonitor for your tenants' exporters: scrape.tenantNamespaces is empty.
+{{- end }}
+{{- else }} as ConfigMaps. Prometheus does not read them yet.
+
+1. Add to the Prometheus Pod:
+
+volumes:
+  - name: dynamic-alerting
+    projected:
+      sources:
+{{- range $packs }}
+        - configMap: {name: prometheus-rules-{{ . }}{{ if not (has . $required) }}, optional: true{{ end }}}
+{{- end }}
+        # Alerts your tenants write themselves, once you compile them:
+        - configMap: {name: prometheus-rules-custom-alerts, optional: true}
+{{- if .Values.scrape.tenantNamespaces }}
+  - name: dynamic-alerting-scrape
+    configMap: {name: prometheus-scrape-dynamic-alerting}
+{{- end }}
+volumeMounts:
+  - {name: dynamic-alerting, mountPath: /etc/prometheus/rules/dynamic-alerts, readOnly: true}
+{{- if .Values.scrape.tenantNamespaces }}
+  - {name: dynamic-alerting-scrape, mountPath: /etc/prometheus/scrape/dynamic-alerts, readOnly: true}
+{{- end }}
+
+2. Add to prometheus.yml:
+
+rule_files:
+  - /etc/prometheus/rules/dynamic-alerts/*.yml
+{{- if .Values.scrape.tenantNamespaces }}
+scrape_config_files:          # Prometheus 2.43 or later
+  - /etc/prometheus/scrape/dynamic-alerts/*.yml
+{{- else }}
+
+No scrape config: scrape.tenantNamespaces is empty.
+{{- end }}
+{{- end }}
+
+Then check: da-tools byo-check prometheus --prometheus <your Prometheus URL>

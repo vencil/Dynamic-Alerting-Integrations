@@ -92,6 +92,7 @@ class TestLiveRepoIsClean:
             # this list — and that is what makes the DECLARED entry for it, and
             # the .tgz-contents wiring below, load-bearing rather than decorative.
             "helm/da-portal",
+            "helm/rule-packs",
         }
         # tenant-api is discovered from the release workflow, not from DECLARED.
         assert any(

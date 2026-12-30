@@ -15,7 +15,7 @@ lang: en
 
 ## Decision in brief
 
-**The 5 images and 3 Helm charts of a release share one date version, `YYYY.M.N`, and are built from one commit. The source names no version: it holds `0.0.0-dev` everywhere, and a release runs `stamp_release.py` to replace it with the real version before anything is built.**
+**The 5 images and 4 Helm charts of a release share one date version, `YYYY.M.N`, and are built from one commit. The source names no version: it holds `0.0.0-dev` everywhere, and a release runs `stamp_release.py` to replace it with the real version before anything is built.**
 
 ## Terms
 
@@ -44,11 +44,11 @@ The version says only which release came first. It says nothing about compatibil
 | Kind | Contents |
 |---|---|
 | Images | `threshold-exporter`, `da-tools`, `da-portal`, `tenant-api`, `recipe-preview` |
-| Charts | `threshold-exporter`, `da-portal`, `tenant-api` |
+| Charts | `threshold-exporter`, `da-portal`, `tenant-api`, `rule-packs` |
 
-All eight are released every time, changed or not. Charts installed from git are not part of this: nothing publishes them, so they keep their own versions and may refer only to images already released.
+All of them are released every time, changed or not. Charts installed from git are not part of this: nothing publishes them, so they keep their own versions and may refer only to images already released.
 
-The three released charts are supported only when installed from the registry. The chart in the source points at the image `v0.0.0-dev`, which does not exist; local development overrides it with an image built locally.
+The released charts are supported only when installed from the registry. The chart in the source points at the image `v0.0.0-dev`, which does not exist; local development overrides it with an image built locally.
 
 ### Stamping
 
@@ -94,7 +94,7 @@ rc=1
 
 | Alternative | Why not |
 |---|---|
-| Staying with semantic versions (`3.0.0`) | Somebody has to judge which digit moves each time; eight artifacts have different users, and one number cannot state compatibility for each of them |
+| Staying with semantic versions (`3.0.0`) | Somebody has to judge which digit moves each time; the artifacts have different users, and one number cannot state compatibility for each of them |
 | A version per component | The matching problem from the background: combinations grow with the components, and nobody tests each one |
 | A PR before each release that writes the real version into the source | Between that merge and the next release the source holds an old version; and each release needs one more manual merge |
 | A list of files to stamp, with a rule per file | A new place needs a new rule; forgetting it raises no error and ships an old version |

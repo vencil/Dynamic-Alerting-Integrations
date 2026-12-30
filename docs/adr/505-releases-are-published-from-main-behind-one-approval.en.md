@@ -28,7 +28,7 @@ lang: en
 
 ## Background
 
-A release produces 5 images, 3 charts and a set of downloads (the scope is in [ADR-504](504-releases-share-one-date-version-that-is-stamped-at-build-time.en.md)). When a person starts it by pushing git tags, with one flow per kind of thing:
+A release produces a set of images and charts, and a set of downloads (the scope is in [ADR-504](504-releases-share-one-date-version-that-is-stamped-at-build-time.en.md)). When a person starts it by pushing git tags, with one flow per kind of thing:
 
 - The order, and which flows to run this time, have to be remembered.
 - Half of the quality checks run on somebody's computer, and nothing makes sure they ran.
@@ -44,9 +44,9 @@ A release produces 5 images, 3 charts and a set of downloads (the scope is in [A
 |---|---|---|
 | `plan` | Checks that this is main, that every required check is green, that the approval setting is still there and that no doc carries an outdated "the image does not do this yet" note; computes the version and puts the release notes together | Nothing |
 | `build` | Stamps the version, builds the 5 images, scans every platform for vulnerabilities | Candidate tags |
-| `charts` | Writes the digests that passed the scan into the three charts and packages them; checks that every image a default install uses can be pulled without a login | Nothing |
+| `charts` | Writes the digests that passed the scan into every chart and packages them; checks that every image a default install uses can be pulled without a login | Nothing |
 | `assets` | Command-line tools, software bills of materials, the image file for offline sites | Nothing |
-| `install` | Installs the three chart files to be published on a new kind cluster and waits until every Pod is ready | Nothing |
+| `install` | Installs the chart files to be published on a new kind cluster and waits until every Pod is ready | Nothing |
 | `publish` | **Waits for the owner's approval**; signs, writes the official tags, publishes the charts and the GitHub Release | Everything official |
 
 Only `publish` has the permission to publish and to sign. It makes the GitHub Release public last, and GitHub creates the git tag at that moment, so a visible tag means the whole set is there.

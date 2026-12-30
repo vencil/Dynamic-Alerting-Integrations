@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "rule-packs values",
+  "description": "additionalProperties is false, so a misspelled key fails the install instead of being ignored.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "global": {"type": "object"},
+    "mode": {"type": "string", "enum": ["configmap", "operator"]},
+    "disabledPacks": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1}
+    },
+    "labels": {"$ref": "#/definitions/labels"},
+    "scrape": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tenantNamespaces": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "description": "A namespace name, not a pattern.",
+            "type": "string",
+            "maxLength": 63,
+            "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+          }
+        },
+        "serviceMonitor": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "port": {"type": "string", "minLength": 1},
+            "matchLabels": {"allOf": [{"$ref": "#/definitions/labels"}], "minProperties": 1}
+          }
+        }
+      }
+    },
+    "operator": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "labels": {"$ref": "#/definitions/labels"}
+      }
+    }
+  },
+  "definitions": {
+    "labels": {
+      "type": "object",
+      "additionalProperties": {"type": "string"}
+    }
+  }
+}

@@ -573,7 +573,8 @@ def _values_repositories(chart: str) -> set[str]:
 
     for docs in mod._consumer_read().any_yaml_documents_of(paths).values():
         walk(docs)
-    assert out, f"{chart}: its values files name no image repository"
+    # Empty for a chart without images (rule-packs); an image any other chart
+    # renders is then an offender in the caller.
     return out
 
 

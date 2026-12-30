@@ -517,6 +517,11 @@ jobs:
       - name: "Rule-pack configmap drift (HARD gate)"
         run: python scripts/tools/dx/generate_rulepack_configmaps.py --check
 
+      # helm/rule-packs/files/ must match the ConfigMaps above, the pack
+      # catalog and the reference scrape jobs; same fix.
+      - name: "Rule-packs chart drift (HARD gate)"
+        run: python scripts/tools/dx/generate_rule_packs_chart.py --check
+
       # #3206 (ADR-203 §12): the manifests are read through da-crdecode
       # (kubectl's reading); the wrapper builds it with the setup-go above.
       - name: "ConfigMap mount completeness (#869 dead-rule guard)"
