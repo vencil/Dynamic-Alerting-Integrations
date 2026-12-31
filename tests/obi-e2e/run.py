@@ -95,18 +95,20 @@ class Cluster:
 
 
 def wait(what: str, check, timeout: int) -> None:
-    """Until check() is true; its AssertionError text says what was seen."""
-    start, seen = time.monotonic(), ""
+    """Until check() is true; its AssertionError text says what was seen. A
+    query may fail in between (a restart); one that still fails at the end is
+    the environment's failure, not the scenario's."""
+    start, seen, broken = time.monotonic(), "", False
     while time.monotonic() - start < timeout:
         try:
             if check():
                 print(f"  ok   {what} ({time.monotonic() - start:.0f}s)", flush=True)
                 return
-            seen = "condition false"
+            seen, broken = "condition false", False
         except (AssertionError, SetupFailed) as exc:
-            seen = str(exc)
+            seen, broken = str(exc), isinstance(exc, SetupFailed)
         time.sleep(3)
-    raise AssertionError(f"{what}: not within {timeout}s; last: {seen}")
+    raise (SetupFailed if broken else AssertionError)(f"{what}: not within {timeout}s; last: {seen}")
 
 
 def alerts(cluster: Cluster, want: set[tuple[str, str]]):
