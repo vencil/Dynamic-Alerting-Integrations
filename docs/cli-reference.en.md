@@ -254,7 +254,7 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --dry-run
 
 | Problem | Meaning |
 |---|---|
-| `reads-every-tenant` | The expression has no tenant condition, so every copy alerts on other tenants' data |
+| `reads-every-tenant` | The expression is not limited to a tenant, so every copy alerts on other tenants' data |
 | `metric-without-tenant` | In one rule, some metrics have a tenant condition and others do not |
 | `regex-never-matches` | A regex has text after `$`, so it never matches |
 | `duplicate-alert` | One tenant has two alerts with exactly the same condition |

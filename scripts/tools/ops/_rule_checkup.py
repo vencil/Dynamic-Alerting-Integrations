@@ -199,9 +199,25 @@ def dead_regex(value: str) -> bool:
     return False
 
 
+def _severity(alert: Alert) -> Any:
+    return (alert.rule.get("labels") or {}).get("severity")
+
+
 def _label_tenant(rule: dict, label: str) -> "str | None":
     value = (rule.get("labels") or {}).get(label)
     return value if isinstance(value, str) and value and "{{" not in value else None
+
+
+def _reads_everyone(alert: Alert, label: str) -> bool:
+    """Whether an alert that names no tenant reads series of all of them: no
+    condition on *label*, or, when the alert says it is one tenant's, only
+    conditions that take any (``!=""``, ``=~".*"``)."""
+    nodes = [n for n in _lib_consumer_read.shape_nodes(alert.tree) if n["kind"] == "selector"]
+    limits = [m for n in nodes for m in n["matchers"] if m["name"] == label]
+    if not limits:
+        return bool(nodes)   # `vector(1)` reads none
+    return _label_tenant(alert.rule, label) is not None and all(
+        (m["type"], m["value"]) in (("!=", ""), ("=~", ".*"), ("=~", ".+")) for m in limits)
 
 
 def _some(names: Iterable[str]) -> str:
@@ -293,9 +309,7 @@ def checkup(alerts: "list[Alert]", label: str,
                 found(MIXED_SCOPE, a.name, f"reads {', '.join(loose)} without `{label}`, beside "
                       "metrics that have it; other tenants' series count too if they carry it",
                       a.tenants or ())
-        elif a.tenants is None and not any(
-                m["name"] == label for n in _lib_consumer_read.shape_nodes(a.tree)
-                for m in n.get("matchers") or []):
+        elif a.tenants is None and _reads_everyone(a, label):
             labels = a.rule.get("labels") or {}
             everywhere[(a.name, a.tree["canonical"], labels.get("severity"),
                         a.rule.get("for") or "0s", a.rule.get("keep_firing_for") or "0s")].append(a)
@@ -314,28 +328,30 @@ def checkup(alerts: "list[Alert]", label: str,
         about = {t for t in (_label_tenant(a.rule, label) for a in copies) if t}
         if not about and len({a.source for a in copies}) < 2:
             continue   # one rule for everyone, and it does not say otherwise
-        found(READS_EVERY_TENANT, name, f"no condition on `{label}`: each copy alerts on every "
+        found(READS_EVERY_TENANT, name, f"nothing limits `{label}`: each copy alerts on every "
               "tenant's series" + (" and labels them as its own" if about else ""), about,
               len(copies))
         unscoped.append({"kind": "", "alerts": [name], "rules": len(copies), "tenants": about,
-                         "shared": FIX_FIRST, "reason": f"no condition on `{label}`"})
+                         "shared": FIX_FIRST, "reason": f"nothing limits `{label}`"})
 
     for (names, detail), tenants in _duplicates(alerts, label).items():
         found(DUPLICATE, names, detail, tenants, max(1, len(tenants)))
 
-    installs = defaultdict(set)      # (tenant, alert name) → the objects defining it
+    # (tenant, alert name, severity) → the objects defining it; a chart may put
+    # each severity of an alert in an object of its own.
+    installs = defaultdict(set)
     for a in alerts:
         for t in a.tenants or ():
-            installs[(t, a.name)].add(a.source)
-    crowded = {t for (t, _n), sources in installs.items() if len(sources) > 1}
+            installs[(t, a.name, _severity(a))].add(a.source)
+    crowded = {t for (t, *_), sources in installs.items() if len(sources) > 1}
     if crowded:
         found(SEVERAL_INSTALLS, "", "more than one object defines the same alert for the same "
               f"`{label}`; a shared rule cannot tell the installs apart", crowded, len(crowded))
     named = defaultdict(dict)        # (alert name, severity) → pattern → one of its alerts
     for a in alerts:
         if a.pattern in kinds:
-            named[(a.name, (a.rule.get("labels") or {}).get("severity"))].setdefault(a.pattern, a)
-    for (name, _severity), of_kind in named.items():
+            named[(a.name, _severity(a))].setdefault(a.pattern, a)
+    for (name, _), of_kind in named.items():
         tenants = set().union(*(kinds[p]["tenants"] for p in of_kind))
         if len(of_kind) > 1 and len(tenants) > 1:
             found(SEVERAL_KINDS, name, f"{len(of_kind)} kinds, not one: "
@@ -349,7 +365,7 @@ def checkup(alerts: "list[Alert]", label: str,
     for kind in kinds.values():
         of = kind.pop("of")
         shared, reason = _verdict(of, label)
-        if all(len(installs[(t, of.name)]) > 1 for t in kind["tenants"]):
+        if all(len(installs[(t, of.name, _severity(of))]) > 1 for t in kind["tenants"]):
             shared, reason = BY_HAND, f"every `{label}` that has it has more than one install"
         rows.append({**kind, "shared": shared, "reason": reason})
     return {

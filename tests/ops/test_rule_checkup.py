@@ -83,6 +83,33 @@ def test_two_installs_in_one_namespace_are_not_shared(tmp_path):
     assert (rc.SEVERAL_INSTALLS, "") not in findings
 
 
+def test_severities_in_objects_of_their_own_are_one_install(tmp_path):
+    def one(severity, n):
+        doc = _install("ns-1")
+        doc["metadata"]["name"] = severity
+        doc["spec"]["groups"][0]["rules"] = [
+            {"alert": "A", "labels": {"severity": severity}, "expr": f'x{{namespace="ns-1"}} > {n}'}]
+        return doc
+    kinds, findings, _ = _checkup(tmp_path, one("warning", 1), one("critical", 2))
+    assert not findings and kinds["A"]["shared"] == rc.SHARED
+
+
+@pytest.mark.parametrize("expr, said", [
+    ("vector(1)", False),                        # 不讀任何資料
+    ('x{namespace!=""} > 0', True), ('x{namespace=~".+"} > 0', True),
+    ('x{namespace=~"ns-1-.*"} > 0', False),      # 一個租戶的好幾個 namespace
+])
+def test_copies_that_say_they_are_one_tenants(tmp_path, expr, said):
+    def one(ns):
+        doc = _install(ns)
+        doc["spec"]["groups"][0]["rules"] = [
+            {"alert": "A", "labels": {"severity": "warning", "namespace": ns}, "expr": expr}]
+        return doc
+    kinds, findings, _ = _checkup(tmp_path, one("ns-1"), one("ns-2"))
+    assert ((rc.READS_EVERY_TENANT, "A") in findings) is said
+    assert bool(kinds) is said
+
+
 def test_install_names_in_the_conditions_make_more_kinds(tmp_path):
     _, findings, _ = _checkup(tmp_path, _install("ns-1", "a"), _install("ns-2", "b"))
     said = findings[(rc.SEVERAL_KINDS, "HighConn")]

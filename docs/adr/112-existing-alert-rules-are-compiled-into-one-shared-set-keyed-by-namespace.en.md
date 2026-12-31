@@ -120,6 +120,7 @@ All three tenants use 90% of their connections. `shop-001` keeps the threshold, 
 ## Consequences and known limitations
 
 - **When the exporter is down for more than an hour, tenants' adjustments are lost.** Alerts that were raised or disabled may fire more; ones that were lowered go back to the higher number and may fire late or not at all. `ThresholdExporterAbsent` notifies the platform about a minute into the outage.
+- **An alert disabled within the hour before the outage may fire again during it.** Its old threshold is still inside the one-hour window, so layer 2 takes it as the last value until it is more than an hour old. A number changed in that time is not affected; the new value is used.
 - **One tenant's bad data can fail a whole shared rule.** When two metrics are divided or matched and one tenant has duplicate series, Prometheus fails the entire rule, and no tenant gets that alert. The old rules were computed separately and did not have this risk. Failed evaluations therefore need an alert.
 - **Deploy conf.d first, then the rules.** The other way round, the exporter already serves the tenant but not yet the new threshold, which reads as disabled. Check 1 in section 5 stops this.
 - **A replay proves only what triggered.** A wrong threshold that was not crossed in that period does not show, which is why thresholds are compared separately.

@@ -254,7 +254,7 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --dry-run
 
 | 問題 | 意思 |
 |---|---|
-| `reads-every-tenant` | 運算式沒有租戶條件，每一份都會對別人的資料告警 |
+| `reads-every-tenant` | 運算式沒有限定租戶，每一份都會對別人的資料告警 |
 | `metric-without-tenant` | 同一條規則裡，有的指標寫了租戶條件，有的沒寫 |
 | `regex-never-matches` | 正規式的 `$` 後面還有字，永遠比對不到 |
 | `duplicate-alert` | 同一個租戶有兩條告警的條件完全相同 |
