@@ -41,7 +41,7 @@ Adding a missing namespace condition changes behaviour, so each case is listed i
 
 ### 2. Only the `namespace` written at scrape time identifies a tenant
 
-Prometheus writes `namespace` from the target when it scrapes, and renames a label of the same name that the application sends, so an application cannot pose as another. **This does not hold when the scrape configuration sets `honorLabels: true`**: the application's label then overrides the scrape's, and such targets are not converted. Labels an application writes itself (such as `team`) cannot identify a tenant.
+Prometheus writes `namespace` from the target when it scrapes, and renames a label of the same name that the application sends, so an application cannot pose as another. **This does not hold when the scrape configuration sets `honorLabels: true`**: the application's label then overrides the scrape's. A rule does not say which target it reads, so the tool only lists the targets with this setting for the customer to confirm; components that report other workloads' data, such as kube-state-metrics, need it. Labels an application writes itself (such as `team`) cannot identify a tenant.
 
 Which tenant a namespace belongs to follows the declaration in [ADR-402](./402-tenant-mapping-topologies.en.md). The first version supports one install of the chart per namespace; namespaces with two or more are listed in the report and not converted.
 
@@ -81,6 +81,7 @@ Input, one copy per namespace:
       / max by (pod) (cnpg_pg_settings_setting{name="max_connections",namespace="shop-002"}) * 100
     > 80
   for: 5m
+  labels: {severity: warning}
 ```
 
 Output, one copy for all tenants; `migrated:tenant_namespace:info` has one row per namespace, of which one is shown:
@@ -89,24 +90,32 @@ Output, one copy for all tenants; `migrated:tenant_namespace:info` has one row p
 - record: migrated:tenant_namespace:info
   expr: vector(1)
   labels: {tenant: shop-002, namespace: shop-002}
-- record: migrated:threshold:connections_pct_warning
-  expr: |
-    max by (tenant) (user_threshold{component="cnpg",metric="connections_pct",severity="warning"})
+- record: migrated:threshold:warning_high_conn
+  expr: |-
+    max by (tenant) (user_threshold{component="migrated",metric="warning_high_conn",severity="warning"})
     or on (tenant) (
-      max by (tenant) (last_over_time(user_threshold{component="cnpg",metric="connections_pct",severity="warning"}[1h]))
+      max by (tenant) (last_over_time(user_threshold{component="migrated",metric="warning_high_conn",severity="warning"}[1h]))
       unless on (tenant) da_tenant_namespace
     )
     or on (tenant) (
-      max by (tenant) (0 * migrated:tenant_namespace:info + 80)
+      (max by (tenant) (0 * migrated:tenant_namespace:info + 80))
       unless on (tenant) last_over_time(da_tenant_namespace[1h])
     )
 - alert: HighConn
-  expr: |
-    (sum by (pod, namespace) (cnpg_backends_total{namespace!=""})
-      / max by (pod, namespace) (cnpg_pg_settings_setting{name="max_connections",namespace!=""}) * 100)
-    > on (namespace) group_left (tenant)
-    (migrated:tenant_namespace:info * on (tenant) group_left () migrated:threshold:connections_pct_warning)
+  expr: |-
+    (sum by (pod, namespace) (cnpg_backends_total{namespace!=""}) / max by (pod, namespace) (cnpg_pg_settings_setting{name="max_connections",namespace!=""}) * 100)
+    > on (namespace) group_left (tenant) (
+      migrated:tenant_namespace:info * on (tenant) group_left () migrated:threshold:warning_high_conn
+    )
   for: 5m
+  labels: {severity: warning}
+```
+
+The chart's number goes into conf.d, under the key `migrated_<severity>_<alert name>`:
+
+```yaml
+defaults:
+  migrated_warning_high_conn: 80
 ```
 
 All three tenants use 90% of their connections. `shop-001` keeps the threshold, `shop-002` sets 95, and `shop-003` disables this alert. The exporter goes down at minute 60:

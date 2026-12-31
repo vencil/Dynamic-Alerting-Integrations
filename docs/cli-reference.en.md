@@ -175,6 +175,8 @@ Give at least one of the three inputs:
 | `--da-crdecode-binary <PATH>` | The da-crdecode binary | `$DA_CRDECODE_BINARY`, else PATH |
 | `--da-read-binary <PATH>` | The da-read binary | `$DA_READ_BINARY`, else PATH |
 | `--tenant-label <NAME>` | The label your configs use to tell tenants apart | `tenant` |
+| `--share-rules` | Turn the alert rules every tenant has a copy of into one shared set, with the thresholds in conf.d. Needs `--rule-files` and `--tenant-label` namespace | — |
+| `--config-dir <DIR>` | The conf.d directory, where `--share-rules` looks up whose a namespace is. Needed when a namespace is not named like its tenant's ID | the same name |
 | `-o, --output-dir <DIR>` | Output directory | `onboard_output` |
 | `--dry-run` | Print the summary only, write no files | — |
 | `--json` | Print the report as JSON on standard output; other files are still written, except `onboard-hints.json` | — |
@@ -267,6 +269,38 @@ Jobs with `honor_labels: true` in the scrape config (`--scrape-config`) are list
 These are notes and do not change the exit code. The full list is in `phase2-rules/rule-checkup.csv`, and under `phases.phase2.summary.checkup` with `--json`.
 
 ⚠️ This looks only at how the rules are written. It does not compare old and new alerts on data.
+
+**Making one shared set**
+
+After the checks, add `--share-rules` to turn the alert rules every tenant has a copy of into one set ([ADR-112](adr/112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.en.md)):
+
+```bash
+da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules -o shared_output
+```
+
+| Path | Content |
+|---|---|
+| `phase2-rules/shared-rules.yaml` | The rule file all tenants share; Prometheus can load it as it is |
+| `phase2-rules/shared-rules.csv` | Each shared rule's threshold key and default, and each rule that was not converted, with the reason |
+| `.onboard/conf.d/_defaults.yaml` | The rules' own thresholds; the number most tenants use is the default |
+| `.onboard/conf.d/<tenant>.yaml` | The overrides of a tenant whose number is not the default |
+
+Alert names, `for` and the other labels stay the same, and every alert also carries `namespace` and `tenant`. A namespace name written into the text is replaced by the alert's own. When a rule ends in `>`, `>=`, `<` or `<=` and a number, its threshold comes from conf.d under the key `migrated_<severity>_<alert name>`; other rules are shared but cannot be tuned.
+
+- **Rules that cannot be converted stay where they are** and do not hold up the others. Examples are `absent()`, more than one install in a namespace, a rule that reads a recording rule of the same files, and one where only some metrics have a tenant condition.
+- **A missing tenant condition is added**, which changes behavior: each copy used to alert on every tenant's data, and now each tenant has its own. The `detail` column of `shared-rules.csv` marks these with `changed:`.
+- **Several alerts can have the same name**, for example with an old and a new version of a chart. Each applies only to the namespaces that run that version. `promtool check rules` warns about duplicate alerts; nothing needs doing.
+- **A threshold written into the text does not follow**, such as "above 80%". Change such text before tuning the threshold.
+- When namespaces are not named like the tenant IDs, give the live conf.d with `--config-dir`; `namespace_tenants` says whose they are.
+- If any rule file cannot be read, nothing is written, because the missing tenants would have no alerts.
+
+⚠️ The order for going live:
+
+1. Merge `.onboard/conf.d/` into the live conf.d and deploy it, then load `shared-rules.yaml`. The other way round, an alert without a threshold counts as disabled.
+2. Do not load the shared rules while the old ones are still there: the same event would notify twice.
+3. Have an alert for failed rule evaluations, such as the platform rule pack's `PrometheusRuleEvaluationFailing`. When a shared rule fails, no tenant gets that alert.
+
+This command does not compare old and new alerts on your data.
 
 **Cluster name**
 

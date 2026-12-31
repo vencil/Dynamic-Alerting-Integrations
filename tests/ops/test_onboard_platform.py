@@ -1345,6 +1345,29 @@ class TestAWriteThatFailsExitsTwo:
         assert exc_info.value.code == 2
         self._one_line(capsys, blocked)
 
+    def test_the_shared_rules_csv(self, tmp_path, capsys):
+        import onboard_platform as op
+        blocked = tmp_path / "shared-rules.csv"
+        blocked.mkdir()
+        with pytest.raises(SystemExit) as exc_info:
+            op.write_shared_csv([], str(blocked))
+        assert exc_info.value.code == 2
+        self._one_line(capsys, blocked)
+
+    def test_the_shared_rules(self, tmp_path, capsys, monkeypatch):
+        import onboard_platform as op
+        blocked = tmp_path / op._PHASE2_DIR / "shared-rules.yaml"
+        blocked.mkdir(parents=True)
+        monkeypatch.setattr(op._rule_share, "render", lambda _plan: "groups: []\n")
+        plan = op._rule_share.Plan()
+        plan.kinds = [object()]
+        report = {"files_written": [], "phases": {}}
+        with pytest.raises(SystemExit) as exc_info:
+            op._write_phase2_outputs(str(tmp_path), ([], [], {"shared_rules": []}), report,
+                                     confd=[], shared=plan)
+        assert exc_info.value.code == 2
+        self._one_line(capsys, blocked)
+
     def test_the_phase_1_summary(self, tmp_path, capsys):
         """A row does reach this call, but from the command line `main()`'s
         handler for the hints file would catch a raising form too: in

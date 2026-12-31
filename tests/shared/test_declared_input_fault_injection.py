@@ -791,6 +791,14 @@ LIVE.update({
         "box": {"rules.yaml": _file(_reads_namespace("shop-prod"))},
         **_NAMESPACE_TREES,
     },
+    "onboard --config-dir": {
+        "argv": ["--rule-files", "{BOX}/rules.yaml", "--tenant-label", "namespace",
+                 "--share-rules", "--config-dir", "{D}", "-o", "{BOX}/shared"],
+        "box": {"rules.yaml": _file(
+            "groups:\n- name: g\n  rules:\n  - alert: PodsGone\n"
+            "    expr: 'x{namespace=\"shop-prod\"} > 1'\n")},
+        **_NAMESPACE_TREES,
+    },
     # One threshold changed between the two trees, against none.
     "backtest --baseline": {
         "argv": ["--config-dir", "{BOX}/cur", "--baseline", "{D}", "--prometheus", "{PROM}",

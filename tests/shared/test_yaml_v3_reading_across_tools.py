@@ -314,7 +314,9 @@ _NOT_PROBED: dict[str, str] = {
                                    "ROUTING_READ), changed only through `da-guard write`; it "
                                    "judges credential strings, which yes / \"yes\" / true "
                                    "never are — tests/ops/test_migrate_credentials.py"),
-    "ops/onboard_platform.py": _GO_WRITER, "ops/operator_generate.py": _GO_KEYS,
+    "ops/_rule_share.py": _LIB,
+    "ops/onboard_platform.py": _GO_WRITER + "; reads each tenant's namespaces (--config-dir)",
+    "ops/operator_generate.py": _GO_KEYS,
     "ops/patch_config.py": _GO_EDIT,
     "ops/scaffold_tenant.py": _GO_WRITER,
     # Read-only since ADR-305 §4: it reads conf.d only through

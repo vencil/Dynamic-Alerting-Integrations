@@ -175,6 +175,8 @@ da-tools onboard [--alertmanager-config <FILE>] [--rule-files <PATH>...] [--scra
 | `--da-crdecode-binary <PATH>` | da-crdecode 執行檔 | `$DA_CRDECODE_BINARY`，否則 PATH |
 | `--da-read-binary <PATH>` | da-read 執行檔 | `$DA_READ_BINARY`，否則 PATH |
 | `--tenant-label <NAME>` | 現有設定用哪個 label 分辨租戶 | `tenant` |
+| `--share-rules` | 把各租戶相同的告警規則合成一套共用規則，閾值移到 conf.d。要搭配 `--rule-files` 與 `--tenant-label` namespace | — |
+| `--config-dir <DIR>` | conf.d 目錄，`--share-rules` 用來查 namespace 屬於哪個租戶。namespace 與租戶 ID 不同名時要給 | 同名 |
 | `-o, --output-dir <DIR>` | 輸出目錄 | `onboard_output` |
 | `--dry-run` | 只印出摘要，不寫檔 | — |
 | `--json` | 把報告以 JSON 印到標準輸出；其他檔照寫，但不寫 `onboard-hints.json` | — |
@@ -267,6 +269,38 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --dry-run
 這些都是提醒，不影響結束碼。完整清單在 `phase2-rules/rule-checkup.csv`，`--json` 在 `phases.phase2.summary.checkup`。
 
 ⚠️ 這裡只看規則怎麼寫，沒有拿資料比對新舊告警是否一致。
+
+**合成一套共用規則**
+
+體檢之後，加上 `--share-rules` 就會把各租戶相同的告警規則合成一套（[ADR-112](adr/112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.md)）：
+
+```bash
+da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules -o shared_output
+```
+
+| 路徑 | 內容 |
+|---|---|
+| `phase2-rules/shared-rules.yaml` | 所有租戶共用的規則檔，Prometheus 可直接載入 |
+| `phase2-rules/shared-rules.csv` | 每條共用規則的閾值鍵與預設值，以及每條沒有轉換的規則與原因 |
+| `.onboard/conf.d/_defaults.yaml` | 規則原本的閾值，多數租戶用的那個數字當預設值 |
+| `.onboard/conf.d/<tenant>.yaml` | 數字和預設值不同的租戶，各自的覆寫 |
+
+告警名稱、`for` 與其他標籤都不變，每條告警多了 `namespace` 與 `tenant`。說明文字裡寫死的 namespace 名稱會換成告警自己的。最外層是 `>`、`>=`、`<`、`<=` 某個數字的規則，閾值改由 conf.d 供給，鍵是 `migrated_<嚴重度>_<告警名>`；其他規則只共用，不能調整。
+
+- **不能轉換的規則留在原處**，不影響其他規則。例如 `absent()`、同一個 namespace 裝了不只一份、讀同一批檔裡的 recording rule，或只有部分指標寫了租戶條件。
+- **漏了租戶條件的規則會補上**，行為因此改變：原本每一份都會對所有租戶的資料告警，之後各看各的。`shared-rules.csv` 的 `detail` 會以 `changed:` 標出。
+- **同名的告警可能有好幾條**，例如 chart 有新舊版本時。每條只套用到裝了那個版本的 namespace。`promtool check rules` 會提醒告警重複，不必處理。
+- **說明文字裡寫死的閾值不會跟著改**，例如「超過 80%」。之後調整閾值前，先改掉這種文字。
+- namespace 和租戶 ID 不同名時，用 `--config-dir` 給正式的 conf.d，從 `namespace_tenants` 查出屬於誰。
+- 有任何一個規則檔讀不了就不產出，因為少了的租戶不會有告警。
+
+⚠️ 上線的順序：
+
+1. 先把 `.onboard/conf.d/` 併入正式的 conf.d 並部署，再載入 `shared-rules.yaml`。順序反過來，沒有閾值的告警會被當成停用。
+2. 舊規則還在時不要直接載入共用規則，同一件事會通知兩次。
+3. 替規則評估失敗設告警，例如平台規則包的 `PrometheusRuleEvaluationFailing`。共用規則出錯時，所有租戶都收不到那條告警。
+
+這個指令沒有拿你的資料比對新舊告警。
 
 **叢集名稱**
 

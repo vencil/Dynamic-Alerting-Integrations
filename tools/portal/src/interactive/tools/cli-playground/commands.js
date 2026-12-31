@@ -35,6 +35,8 @@ const COMMANDS = {
       { name: "--da-crdecode-binary", help: t("da-crdecode 執行檔（預設：$DA_CRDECODE_BINARY，否則 PATH）", "The da-crdecode binary (default: $DA_CRDECODE_BINARY, else PATH)") },
       { name: "--da-read-binary", help: t("da-read 執行檔（預設：$DA_READ_BINARY，否則 PATH）", "The da-read binary (default: $DA_READ_BINARY, else PATH)") },
       { name: "--tenant-label", help: t("現有設定用哪個 label 分辨租戶（預設：tenant）", "The label your configs use to tell tenants apart (default: tenant)") },
+      { name: "--share-rules", help: t("把各租戶相同的告警規則合成一套共用規則，閾值移到 conf.d。", "Turn the alert rules every tenant has a copy of into one shared set, with the thresholds in conf.d. Needs --rule-files and --tenant-label namespace"), type: "checkbox" },
+      { name: "--config-dir", help: t("conf.d 目錄，--share-rules 用來查 namespace 屬於哪個租戶。", "The conf.d directory, where --share-rules looks up whose a namespace is.") },
       { name: "--output-dir", help: t("輸出目錄（預設：onboard_output）", "Output directory (default: onboard_output)") },
       { name: "--dry-run", help: t("只印出摘要，不寫檔", "Print the summary only, write no files"), type: "checkbox" },
       { name: "--json", help: t("把報告以 JSON 印到標準輸出；其他檔照寫，但不寫 onboard-hints.json", "Print the report as JSON on standard output; other files are still written, except onboard-hints.json"), type: "checkbox" },

@@ -1,0 +1,330 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"slices"
+	"strconv"
+
+	"github.com/prometheus/common/model"
+	"github.com/prometheus/prometheus/model/labels"
+	"github.com/prometheus/prometheus/promql/parser"
+)
+
+// `da-read promql-share -`: each PromQL expression that is about one tenant,
+// rewritten into the one that answers for every tenant at once (ADR-112,
+// share-rules) — on Prometheus' own parse tree, printed by its own printer.
+//
+// Standard input is one JSON object:
+//
+//	{"label": "namespace", "enrolled": "<metric>",
+//	 "expressions": [{"expr": "…", "value": "shop-001"}, …]}
+//
+// *label* is what tells the tenants apart, and *value* the one the
+// expression is about. *enrolled* is a metric with one series of value 1 per
+// tenant, carrying *label*. The rewrite:
+//
+//   - `label="<value>"` becomes `label!=""`; a selector without a condition
+//     on *label* gets it, and the answer says so ("unlimited");
+//   - *label* joins every `by (…)` and every `on (…)`;
+//   - `… or vector(N)` becomes `… or N * max by (label) (enrolled)`: one
+//     default per tenant.
+//
+// Every series the result yields carries *label*, and those of one tenant are
+// what the expression yields for it. An expression the rewrite cannot say
+// that of is a "conflict", never a guess. The engine-backed test
+// (promql_share_test.go) holds the two against each other.
+//
+// Stdout is {"documents": [[<answer>, …]]}, one per expression in input
+// order: {"expr", "unlimited", "left", "op", "number"} or {"conflict"}.
+// "left", "op" and "number" are there when the whole expression is
+// `<left> <op> <number>` for an ordering comparison: the number is then a
+// threshold a tenant can have its own of. An expression Prometheus' parser
+// refuses refuses the input, as in promql-pin.
+type shareRequest struct {
+	Label       string      `json:"label"`
+	Enrolled    string      `json:"enrolled"`
+	Expressions []shareExpr `json:"expressions"`
+}
+
+type shareExpr struct {
+	Expr  string `json:"expr"`
+	Value string `json:"value"`
+}
+
+type shareAnswer struct {
+	Expr      *string  `json:"expr,omitempty"`
+	Unlimited []string `json:"unlimited,omitempty"`
+	Left      string   `json:"left,omitempty"`
+	Op        string   `json:"op,omitempty"`
+	Number    string   `json:"number,omitempty"`
+	Conflict  *string  `json:"conflict,omitempty"`
+}
+
+func shareRequestOf(data []byte) (shareRequest, error) {
+	var req shareRequest
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		return req, err
+	}
+	if dec.More() {
+		return req, errors.New("more than one JSON value")
+	}
+	if req.Label == "" || req.Enrolled == "" {
+		return req, errors.New(`"label" or "enrolled" is missing or empty`)
+	}
+	if req.Expressions == nil {
+		return req, errors.New(`"expressions" is missing`)
+	}
+	for i, e := range req.Expressions {
+		if e.Value == "" {
+			return req, fmt.Errorf(`expression %d has no "value"`, i)
+		}
+	}
+	return req, nil
+}
+
+func readPromQLShare(req shareRequest) ([]byte, error) {
+	out := make([]shareAnswer, 0, len(req.Expressions))
+	for i, e := range req.Expressions {
+		node, err := parseExpr(e.Expr)
+		if err != nil {
+			return nil, fmt.Errorf("expression %d: %w", i, err)
+		}
+		s := sharer{label: req.Label, value: e.Value, enrolled: req.Enrolled}
+		node, err = s.vector(node)
+		if err != nil {
+			why := err.Error()
+			out = append(out, shareAnswer{Conflict: &why})
+			continue
+		}
+		text := node.String()
+		a := shareAnswer{Expr: &text, Unlimited: s.unlimited}
+		a.Left, a.Op, a.Number = thresholdOf(node)
+		out = append(out, a)
+	}
+	return json.Marshal(struct {
+		Documents [][]shareAnswer `json:"documents"`
+	}{Documents: [][]shareAnswer{out}})
+}
+
+// thresholdOf is *e* as `<left> <op> <number>`, or three empty strings.
+func thresholdOf(e parser.Expr) (left, op, number string) {
+	b, ok := unparen(e).(*parser.BinaryExpr)
+	if !ok || b.ReturnBool || b.LHS.Type() != parser.ValueTypeVector {
+		return "", "", ""
+	}
+	switch b.Op {
+	case parser.GTR, parser.GTE, parser.LSS, parser.LTE:
+	default:
+		return "", "", ""
+	}
+	n, ok := numberOf(b.RHS)
+	if !ok {
+		return "", "", ""
+	}
+	return b.LHS.String(), b.Op.String(), strconv.FormatFloat(n, 'f', -1, 64)
+}
+
+func unparen(e parser.Expr) parser.Expr {
+	for {
+		p, ok := e.(*parser.ParenExpr)
+		if !ok {
+			return e
+		}
+		e = p.Expr
+	}
+}
+
+// numberOf is the finite number *e* is written as.
+func numberOf(e parser.Expr) (float64, bool) {
+	sign := 1.0
+	e = unparen(e)
+	if u, ok := e.(*parser.UnaryExpr); ok {
+		if u.Op == parser.SUB {
+			sign = -1
+		}
+		e = unparen(u.Expr)
+	}
+	n, ok := e.(*parser.NumberLiteral)
+	if !ok || math.IsNaN(n.Val) || math.IsInf(n.Val, 0) {
+		return 0, false
+	}
+	return sign * n.Val, true
+}
+
+// sharer rewrites one expression.
+type sharer struct {
+	label, value, enrolled string
+	unlimited              []string // the metrics read without a condition on label
+}
+
+// vector rewrites *e*, an instant or range vector, so that each of its series
+// carries the label; an error says why it cannot.
+func (s *sharer) vector(e parser.Expr) (parser.Expr, error) {
+	var err error
+	switch n := e.(type) {
+	case *parser.ParenExpr:
+		n.Expr, err = s.vector(n.Expr)
+	case *parser.UnaryExpr:
+		n.Expr, err = s.vector(n.Expr)
+	case *parser.StepInvariantExpr:
+		n.Expr, err = s.vector(n.Expr)
+	case *parser.SubqueryExpr:
+		n.Expr, err = s.vector(n.Expr)
+	case *parser.MatrixSelector:
+		n.VectorSelector, err = s.vector(n.VectorSelector)
+	case *parser.VectorSelector:
+		err = s.selector(n)
+	case *parser.AggregateExpr:
+		err = s.aggregate(n)
+	case *parser.Call:
+		err = s.call(n)
+	case *parser.BinaryExpr:
+		err = s.binary(n)
+	default: // a number, a string: no series
+		err = fmt.Errorf("`%s` returns no series", e)
+	}
+	return e, err
+}
+
+// operand rewrites *e* if it is a vector; a scalar must read no series.
+func (s *sharer) operand(e parser.Expr) (parser.Expr, error) {
+	if t := e.Type(); t == parser.ValueTypeVector || t == parser.ValueTypeMatrix {
+		return s.vector(e)
+	}
+	reads := false
+	parser.Inspect(e, func(n parser.Node, _ []parser.Node) error {
+		if _, ok := n.(*parser.VectorSelector); ok {
+			reads = true
+		}
+		return nil
+	})
+	if reads {
+		return e, fmt.Errorf("`%s` is one number read from the data: it drops the tenant", e)
+	}
+	return e, nil
+}
+
+func (s *sharer) selector(vs *parser.VectorSelector) error {
+	kept := make([]*labels.Matcher, 0, len(vs.LabelMatchers)+1)
+	limited := false
+	for _, m := range vs.LabelMatchers {
+		if m.Name != s.label {
+			kept = append(kept, m)
+			continue
+		}
+		// A regex that is the name alone says the same as the equality.
+		if m.Value != s.value || (m.Type != labels.MatchEqual && m.Type != labels.MatchRegexp) {
+			return fmt.Errorf("`%s` is not a condition on `%s` being %q", m, s.label, s.value)
+		}
+		limited = true
+	}
+	if !limited {
+		if name := selectorName(vs); !slices.Contains(s.unlimited, name) {
+			s.unlimited = append(s.unlimited, name)
+		}
+	}
+	vs.LabelMatchers = append(kept, labels.MustNewMatcher(labels.MatchNotEqual, s.label, ""))
+	return nil
+}
+
+func (s *sharer) aggregate(n *parser.AggregateExpr) error {
+	named := slices.Contains(n.Grouping, s.label)
+	if n.Without && named {
+		return fmt.Errorf("`without (%s)` drops the tenant", s.label)
+	}
+	if n.Op.IsExperimentalAggregator() {
+		return fmt.Errorf("`%s` is experimental", n.Op)
+	}
+	if p, ok := n.Param.(*parser.StringLiteral); ok && n.Op == parser.COUNT_VALUES && p.Val == s.label {
+		return fmt.Errorf("`count_values` writes `%s`", s.label)
+	}
+	if n.Param != nil {
+		if _, err := s.operand(n.Param); err != nil {
+			return err
+		}
+	}
+	if !n.Without && !named {
+		n.Grouping = append(n.Grouping, s.label)
+	}
+	var err error
+	n.Expr, err = s.vector(n.Expr)
+	return err
+}
+
+func (s *sharer) call(n *parser.Call) error {
+	switch name := n.Func.Name; {
+	case name == "absent" || name == "absent_over_time":
+		return fmt.Errorf("`%s()` does not say which tenant is missing", name)
+	case name == "vector" || len(n.Args) == 0: // hour(), minute(), …
+		return fmt.Errorf("`%s()` returns a sample without labels", name)
+	case n.Func.Experimental:
+		return fmt.Errorf("`%s()` is experimental", name)
+	case name == "label_replace" || name == "label_join":
+		if to, ok := n.Args[1].(*parser.StringLiteral); !ok || to.Val == s.label {
+			return fmt.Errorf("`%s()` writes `%s`", name, s.label)
+		}
+	}
+	for i := range n.Args {
+		var err error
+		if n.Args[i], err = s.operand(n.Args[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *sharer) binary(n *parser.BinaryExpr) error {
+	if m := n.VectorMatching; m != nil && n.LHS.Type() == parser.ValueTypeVector && n.RHS.Type() == parser.ValueTypeVector {
+		if m.FillValues.LHS != nil || m.FillValues.RHS != nil {
+			return errors.New("`fill` is experimental")
+		}
+		if slices.Contains(m.Include, s.label) {
+			return fmt.Errorf("a matching copies `%s` from the other side", s.label)
+		}
+		if named := slices.Contains(m.MatchingLabels, s.label); m.On && !named {
+			m.MatchingLabels = append(m.MatchingLabels, s.label)
+		} else if !m.On && named {
+			return fmt.Errorf("a matching ignores `%s`", s.label)
+		}
+		if n.Op == parser.LOR {
+			if d := s.defaultPerTenant(n.RHS); d != nil {
+				n.RHS = d
+				var err error
+				n.LHS, err = s.vector(n.LHS)
+				return err
+			}
+		}
+	}
+	var err error
+	if n.LHS, err = s.operand(n.LHS); err != nil {
+		return err
+	}
+	n.RHS, err = s.operand(n.RHS)
+	return err
+}
+
+// defaultPerTenant is `vector(N)`, *e*, as one sample of value N per enrolled
+// tenant; nil when *e* is anything else.
+func (s *sharer) defaultPerTenant(e parser.Expr) parser.Expr {
+	c, ok := unparen(e).(*parser.Call)
+	if !ok || c.Func.Name != "vector" {
+		return nil
+	}
+	n, ok := numberOf(c.Args[0])
+	if !ok {
+		return nil
+	}
+	return &parser.ParenExpr{Expr: &parser.BinaryExpr{
+		Op:  parser.MUL,
+		LHS: &parser.NumberLiteral{Val: n},
+		RHS: &parser.AggregateExpr{Op: parser.MAX, Grouping: []string{s.label},
+			Expr: &parser.VectorSelector{Name: s.enrolled, LabelMatchers: []*labels.Matcher{
+				labels.MustNewMatcher(labels.MatchEqual, model.MetricNameLabel, s.enrolled)}}},
+	}}
+}
