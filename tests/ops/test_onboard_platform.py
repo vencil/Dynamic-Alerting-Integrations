@@ -1336,6 +1336,15 @@ class TestAWriteThatFailsExitsTwo:
         assert exc_info.value.code == 2
         self._one_line(capsys, blocked)
 
+    def test_the_rule_checkup_csv(self, tmp_path, capsys):
+        import onboard_platform as op
+        blocked = tmp_path / "rule-checkup.csv"
+        blocked.mkdir()
+        with pytest.raises(SystemExit) as exc_info:
+            op.write_checkup_csv({"kinds": [], "findings": []}, str(blocked))
+        assert exc_info.value.code == 2
+        self._one_line(capsys, blocked)
+
     def test_the_phase_1_summary(self, tmp_path, capsys):
         """A row does reach this call, but from the command line `main()`'s
         handler for the hints file would catch a raising form too: in
