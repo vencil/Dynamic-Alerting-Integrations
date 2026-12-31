@@ -346,6 +346,7 @@ lang: en
 - `scripts/tools/ops/_observed_map_lib.py`: Shared SoT extractor for the threshold observed-map (#719).
 - `scripts/tools/ops/_registry_lib.py`: threshold-registry SoT loader / validator / query lib (TRK-339 WS1a / #1200).
 - `scripts/tools/ops/_render_diff.py`: Render both sides of a config change and compare what they render to (ADR-204).
+- `scripts/tools/ops/_rule_checkup.py`: What stands in the way of turning per-tenant copies of alert rules into one
 - `scripts/tools/ops/_rule_packs_generated.py`: GENERATED from rule-packs/threshold-registry.yaml and pack-catalog.yaml — DO NOT EDIT.
 - `scripts/tools/ops/_threshold_alerts.py`: Which alerts read a threshold key — looked up in the rule packs, not guessed.
 - `scripts/tools/dx/_cli_catalog.py`: da-tools CLI 互動場的命令目錄，讀自 da-tools 本身

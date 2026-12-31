@@ -4538,6 +4538,7 @@ UNREACHED_WRITER_CALLS: dict[tuple[str, str, str], int] = {
     ("ops/onboard_platform.py", "_write_phase2_outputs", "ensure_dir_or_die"): 1,
     ("ops/onboard_platform.py", "_write_phase3_outputs", "ensure_dir_or_die"): 1,
     ("ops/onboard_platform.py", "_write_phase3_outputs", "write_operator_output_or_die"): 2,
+    ("ops/onboard_platform.py", "write_checkup_csv", "write_operator_output_or_die"): 1,
     ("ops/onboard_platform.py", "write_migration_csv", "write_operator_output_or_die"): 1,
     ("ops/onboard_platform.py", "write_outputs", "write_onboard_hints"): 1,
     ("ops/operator_generate.py", "write_crds", "write_yaml_crd"): 1,
