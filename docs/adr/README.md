@@ -39,6 +39,7 @@ lang: zh
 5. [ADR-101 change recipe — gauge 在一段時間內的變化量，以差值或比例判定](./101-change-recipe.md)
 6. [ADR-108 租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後](./108-cross-tenant-query-isolation-for-tenant-custom-alerts.md)
 7. [ADR-111 端點探測——由 blackbox_exporter 探測租戶端點，出貨的規則包判定](./111-endpoint-probes.md)
+8. [ADR-112 既有的告警規則編成一套共用規則，以 namespace 認租戶](./112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.md)
 
 ### 3. 告警送到人
 
@@ -135,6 +136,7 @@ pre-commit 的 `adr-index-check` 檢查：
 | ADR-109 | [告警規則的故障注入驗證：遷移驗證，也是出貨 rule pack 的回歸量測](./109-fault-injection-validation-of-alert-rules.md) | ✅ Accepted |
 | ADR-110 | [共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md) | ✅ Accepted |
 | ADR-111 | [端點探測——由 blackbox_exporter 探測租戶端點，出貨的規則包判定](./111-endpoint-probes.md) | ✅ Accepted |
+| ADR-112 | [既有的告警規則編成一套共用規則，以 namespace 認租戶](./112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.md) | 🟡 Proposed |
 
 **設定樹與交付（200–299）**
 

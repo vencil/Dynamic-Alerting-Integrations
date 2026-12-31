@@ -39,6 +39,7 @@ Once the configuration is read, a threshold becomes an alert by being compared w
 5. [ADR-101 Change recipe](./101-change-recipe.en.md)
 6. [ADR-108 Cross-tenant query isolation for tenant custom alerts: neutralized at the compile-time boundary, evaluation-time ruler isolation deferred](./108-cross-tenant-query-isolation-for-tenant-custom-alerts.en.md)
 7. [ADR-111 Endpoint probes: tenants' endpoints are probed by blackbox_exporter and judged by a shipped rule pack](./111-endpoint-probes.en.md)
+8. [ADR-112 Existing alert rules are compiled into one shared set keyed by namespace](./112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.en.md)
 
 ### 3. From alerts to people
 
@@ -135,6 +136,7 @@ The `adr-index-check` pre-commit hook checks:
 | ADR-109 | [Fault-injection validation of alert rules: for migrations, and as the regression measurement of the shipped rule packs](./109-fault-injection-validation-of-alert-rules.en.md) | ✅ Accepted |
 | ADR-110 | [The owner of a shared database hands its partitions to other tenants; rules move the tenant with a join at evaluation time](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.en.md) | ✅ Accepted |
 | ADR-111 | [Endpoint probes: tenants' endpoints are probed by blackbox_exporter and judged by a shipped rule pack](./111-endpoint-probes.en.md) | ✅ Accepted |
+| ADR-112 | [Existing alert rules are compiled into one shared set keyed by namespace](./112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.en.md) | 🟡 Proposed |
 
 **Config tree and delivery (200–299)**
 

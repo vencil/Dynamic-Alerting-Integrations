@@ -14,7 +14,7 @@ topics:
     range: [100, 199]
     zh: 告警規則與通知
     en: Alerting rules and notification
-    issued: 111
+    issued: 112
   - id: config
     range: [200, 299]
     zh: 設定樹與交付
@@ -85,6 +85,7 @@ reading:
       - ADR-101
       - ADR-108
       - ADR-111
+      - ADR-112
   - id: alerts-to-people
     zh: 告警送到人
     en: From alerts to people

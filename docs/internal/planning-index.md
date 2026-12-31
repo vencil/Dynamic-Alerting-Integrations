@@ -56,5 +56,11 @@ lang: zh
 | `ADR-504` | adr | ADR-504: 所有發布物共用一個日期版號，建置時才蓋上 | — | — | [docs/adr/504-releases-share-one-date-version-that-is-stamped-at-build-time.md](../adr/504-releases-share-one-date-version-that-is-stamped-at-build-time.md) |
 | `ADR-505` | adr | ADR-505: 只從 main 發布，核准一次才寫出正式內容 | — | — | [docs/adr/505-releases-are-published-from-main-behind-one-approval.md](../adr/505-releases-are-published-from-main-behind-one-approval.md) |
 
+### proposed (1)
+
+| ID | Kind | Title | Domain | PR | Source |
+|----|------|-------|--------|------|--------|
+| `ADR-112` | adr | ADR-112: 既有的告警規則編成一套共用規則，以 namespace 認租戶 | — | — | [docs/adr/112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.md](../adr/112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.md) |
+
 
 <!-- PLANNING_INDEX_END -->
