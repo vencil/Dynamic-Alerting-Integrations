@@ -93,6 +93,8 @@ scrape_configs:
 
 ⛔ Do not scrape OBI with the `tenant-exporters` job either: every metric would belong to one tenant.
 
+⛔ **The job that scrapes tenant exporters must drop names starting with `obi_`.** Otherwise a tenant can serve metrics of the same name and keep its own alerts quiet during an incident. Replace that job's `metric_relabel_configs` with [the current example](byo-prometheus-integration.en.md), then check that `reserved_series` passes in `da-tools byo-check`.
+
 ## 3. Add the rule for the error count
 
 A `ratio` alert applies its selectors to both the numerator and the denominator, so the 5xx responses need a metric of their own before their share of all requests can be computed. Load this rule into Prometheus:

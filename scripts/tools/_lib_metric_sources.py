@@ -321,10 +321,11 @@ SCRAPE_WRITTEN = ("up",)
 
 def _reserved_names() -> "tuple[list[str], list[str]]":
     """(prefixes, whole names) of the series that come from somewhere else
-    than a tenant's exporter: FAMILY_TABLE's and FAMILY_EXACT's. `user_` is
+    than a tenant's exporter: FAMILY_TABLE's, FAMILY_EXACT's and the optional
+    sources'. `user_` is
     threshold-exporter's prefix in the table, but an application may count
     `user_logins_total`, so its families are named one by one instead."""
-    prefixes = sorted(p for p, _, _ in FAMILY_TABLE if p != "user_")
+    prefixes = sorted({*(p for p, _, _ in FAMILY_TABLE if p != "user_"), *OPTIONAL_SOURCE_PREFIXES})
     prefixes = [p for p in prefixes if not any(p != q and p.startswith(q) for q in prefixes)]
     names = {*FAMILY_EXACT, *RECORDED_WITHOUT_COLON, *SCRAPE_WRITTEN, *declared_labels()[THRESHOLD_EXPORTER_CHART]}
     return prefixes, sorted(n for n in names if not n.startswith(tuple(prefixes)))
@@ -342,6 +343,8 @@ def reserved_series_regex() -> str:
       conf.d says;
     * kube-state-metrics' and the kubelet's: node series are matched by node,
       not by tenant, so a forged one reaches every tenant on that node;
+    * an optional source's (OBI): a tenant's own copy would keep its alerts
+      quiet, `absence` too, whatever OBI measures;
     * the other platform components'."""
     prefixes, names = _reserved_names()
     return "|".join([f"({'|'.join(RECORDED_PREFIXES)}):.*",

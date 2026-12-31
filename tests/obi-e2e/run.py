@@ -17,8 +17,8 @@ Scenarios:
                the guide states), and clears once OBI is back
 
 Needs docker, kubectl, kind, go (or $DA_GUARD_BINARY), and a kernel with
-kprobes and BTF. With --context an existing cluster is used and kept; it must
-be able to pull the images or hold them already.
+kprobes and BTF. Every run creates a kind cluster of its own and never touches
+another: it installs a privileged DaemonSet and its own Prometheus.
 
 Exit: 0 every scenario held / 1 one did not / 2 the environment could not be
 set up (no scenario ran).
@@ -29,6 +29,7 @@ import argparse
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import time
@@ -42,7 +43,6 @@ from _lib_yaml_strict import strict_safe_load  # noqa: E402
 
 GUIDE = ROOT / "docs" / "integration" / "ebpf-request-metrics.md"
 MANIFESTS = HERE / "manifests.yaml"
-CLUSTER = "obi-e2e"
 TEAMS = {"team-a": "alpha", "team-b": "beta", "team-evil": "mallory"}
 HTTP = "obi_http_server_request_duration_seconds_count"
 ERRORS = "obi_http_server_request_errors_count"
@@ -218,28 +218,24 @@ def diagnostics(cluster: Cluster) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="End-to-end test of the eBPF request-metrics guide.")
-    ap.add_argument("--context", help="kubectl context of an existing cluster (default: a new kind cluster)")
     ap.add_argument("--keep", action="store_true", help="keep the kind cluster")
     args = ap.parse_args()
-    cluster = Cluster(args.context or f"kind-{CLUSTER}")
+    name = f"obi-e2e-{secrets.token_hex(4)}"  # one per run: two at once cannot delete each other's
+    cluster = Cluster(f"kind-{name}")
     images = image_refs()
     created = False
     try:
-        if not args.context and CLUSTER in run("kind", "get", "clusters").split():
-            raise SetupFailed(f"a kind cluster {CLUSTER} already exists (a run with --keep?): "
-                              f"kind delete cluster --name {CLUSTER}")
         da_guard = os.environ.get("DA_GUARD_BINARY")
         if not da_guard:
             run("make", "-C", str(ROOT), "da-guard-build")
             da_guard = str(ROOT / ".build" / "da-guard")
-        if not args.context:
-            KIND_NODE_IMAGE = re.search(r"^KIND_NODE_IMAGE=(\S+)", (ROOT / "toolchain/kind-node-image.env").read_text(
-                encoding="utf-8"), re.M).group(1)
-            run("docker", "build", "-t", images["THRESHOLD_EXPORTER_IMAGE"],
-                "-f", str(ROOT / "components/threshold-exporter/app/Dockerfile"), str(ROOT))
-            created = True  # before the call: a failed create can leave a cluster
-            run("kind", "create", "cluster", "--name", CLUSTER, "--image", KIND_NODE_IMAGE, "--wait", "120s")
-            run("kind", "load", "docker-image", images["THRESHOLD_EXPORTER_IMAGE"], "--name", CLUSTER)
+        KIND_NODE_IMAGE = re.search(r"^KIND_NODE_IMAGE=(\S+)", (ROOT / "toolchain/kind-node-image.env").read_text(
+            encoding="utf-8"), re.M).group(1)
+        run("docker", "build", "-t", images["THRESHOLD_EXPORTER_IMAGE"],
+            "-f", str(ROOT / "components/threshold-exporter/app/Dockerfile"), str(ROOT))
+        created = True  # before the call: a failed create can leave a cluster
+        run("kind", "create", "cluster", "--name", name, "--image", KIND_NODE_IMAGE, "--wait", "120s")
+        run("kind", "load", "docker-image", images["THRESHOLD_EXPORTER_IMAGE"], "--name", name)
         deploy(cluster, images, da_guard)
         try:
             scenarios(cluster)
@@ -254,9 +250,11 @@ def main() -> int:
         print(f"could not run: {exc}", file=sys.stderr)
         return 2
     finally:
-        if created and not args.keep:
+        if created and args.keep:
+            print(f"kept: kind delete cluster --name {name}")
+        elif created:
             try:
-                run("kind", "delete", "cluster", "--name", CLUSTER)
+                run("kind", "delete", "cluster", "--name", name)
             except SetupFailed as exc:  # does not replace the scenarios' exit code
                 print(f"the cluster was not deleted: {exc}", file=sys.stderr)
 

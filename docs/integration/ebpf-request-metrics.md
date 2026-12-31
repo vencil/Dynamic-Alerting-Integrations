@@ -93,6 +93,8 @@ scrape_configs:
 
 ⛔ 也不要用 `tenant-exporters` job 抓 OBI：所有指標會變成同一個租戶。
 
+⛔ **抓租戶 exporter 的 job 要擋掉 `obi_` 開頭的名稱**，否則租戶能自己送出同名指標，讓自己的告警在出事時不響。把那個 job 的 `metric_relabel_configs` 換成[最新的範例](byo-prometheus-integration.md)，再用 `da-tools byo-check` 確認 `reserved_series` 通過。
+
 ## 3. 加上錯誤數的規則
 
 `ratio` 告警的篩選條件會同時套在分子與分母，所以 5xx 要先另存成一個指標，才算得出它佔全部請求的比例。把這條規則載入 Prometheus：

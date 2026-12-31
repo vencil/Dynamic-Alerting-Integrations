@@ -3,12 +3,11 @@
 驗證[用 eBPF 看請求錯誤與延遲](../../docs/integration/ebpf-request-metrics.md)這份指南：在 kind 叢集裡跑真的 OBI、Prometheus 與 threshold-exporter，OBI 設定檔、抓取 job 與錯誤數的規則直接從指南讀出來，所以測的就是讀者會複製的內容。
 
 ```bash
-python3 tests/obi-e2e/run.py                    # 建一個 kind 叢集，跑完刪掉
-python3 tests/obi-e2e/run.py --keep             # 留著叢集查問題
-python3 tests/obi-e2e/run.py --context <名稱>   # 用現有叢集，不會刪除它
+python3 tests/obi-e2e/run.py          # 建一個 kind 叢集，跑完刪掉
+python3 tests/obi-e2e/run.py --keep   # 留著叢集查問題，最後會印出刪除指令
 ```
 
-需要 docker、kind、kubectl、go，以及支援 kprobe 與 BTF 的核心。用 `--context` 時，叢集要先有 `obi-e2e/threshold-exporter:test` 映像，或用環境變數 `THRESHOLD_EXPORTER_IMAGE` 指定別的。
+需要 docker、kind、kubectl、go，以及支援 kprobe 與 BTF 的核心。每次都建自己的叢集、名稱不重複，不能指定現有叢集：它會裝特權 DaemonSet 和自己的 Prometheus，會蓋掉叢集裡原有的監控。
 
 | 情境 | 要成立的事 |
 |---|---|
