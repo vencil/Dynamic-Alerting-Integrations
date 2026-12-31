@@ -19,10 +19,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-OPS = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "ops"
-sys.path.insert(0, str(OPS))
+import _rule_share
 
-import _rule_share  # noqa: E402
+OPS = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "ops"
 
 SHOPS = ("shop-1", "shop-2", "shop-3")
 
