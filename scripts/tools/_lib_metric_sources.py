@@ -555,6 +555,13 @@ MANUFACTURED = PER_TARGET_EXACT | ALERT_SERIES
 TENANT_LABEL = "tenant"
 
 
+#: The metric prefixes of the registry's `optional_sources:` (OBI), whose scrape
+#: writes `namespace` and no `tenant`. Pinned to the registry by
+#: tests/rulepacks/test_exporter_metric_prefixes.py; not read from it here,
+#: since the da-tools image ships no registry YAML.
+OPTIONAL_SOURCE_PREFIXES = ("obi_",)
+
+
 def tenant_presence(metric: str) -> "str | None":
     """⛔ THE one answer to "do the series of this raw metric carry
     ``tenant``" (#4137), as ``da-read promql-label-flow`` takes it:
@@ -564,7 +571,8 @@ def tenant_presence(metric: str) -> "str | None":
     tests/lint/test_check_scrape_reachability.py). The infrastructure
     families name the tenant only as ``namespace``, on every install (#4178):
     a rule that needs ``tenant`` derives it from ``namespace``
-    (``_lib_consumer_read.LABEL_ALIASES``); also ``"without"`` — a family of
+    (``_lib_consumer_read.LABEL_ALIASES``), and so do the registry's
+    ``optional_sources:`` (OBI); also ``"without"`` — a family of
     a chart in CHART_SOURCES whose Go source declares its label names and no
     ``tenant`` among them (#4387: the platform-components job writes no
     tenant, so only the emitter can); ``"by-job"`` — a per-target series
@@ -579,6 +587,8 @@ def tenant_presence(metric: str) -> "str | None":
         return "by-job"
     fam = resolve_family(metric)
     if fam is not None and fam[1] in ("static", "service", "name-filtered", "compiled"):
+        return "without"
+    if metric.startswith(OPTIONAL_SOURCE_PREFIXES):
         return "without"
     if fam is not None and fam[1] == "helm-service":
         labels = _declared_family_labels(fam[2], metric)

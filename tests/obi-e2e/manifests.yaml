@@ -1,0 +1,225 @@
+# Applied by run.py, which fills ${...} and creates the namespaces and ConfigMaps.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: reader, namespace: monitoring}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: reader, namespace: obi}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: obi-e2e-reader}
+rules:
+  - apiGroups: ["", apps]
+    resources: [pods, services, nodes, replicasets]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: obi-e2e-reader}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: obi-e2e-reader}
+subjects:
+  - {kind: ServiceAccount, name: reader, namespace: monitoring}
+  - {kind: ServiceAccount, name: reader, namespace: obi}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: obi, namespace: obi}
+spec:
+  selector: {matchLabels: {app.kubernetes.io/name: obi}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: obi}}
+    spec:
+      serviceAccountName: reader
+      terminationGracePeriodSeconds: 2
+      hostPID: true
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+        - name: obi
+          image: ${OBI_IMAGE}
+          imagePullPolicy: IfNotPresent
+          securityContext: {privileged: true, runAsUser: 0}
+          env:
+            - {name: OTEL_EBPF_CONFIG_PATH, value: /config/obi.yaml}
+            # The guide states OBI's default of 5m; the test does not wait for it.
+            - {name: OTEL_EBPF_PROMETHEUS_TTL, value: 30s}
+          ports: [{name: metrics, containerPort: 8999}]
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: tracing, mountPath: /sys/kernel/tracing}
+      volumes:
+        - {name: config, configMap: {name: obi}}
+        - {name: tracing, hostPath: {path: /sys/kernel/tracing}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: threshold-exporter, namespace: monitoring}
+spec:
+  selector: {matchLabels: {app: threshold-exporter}}
+  template:
+    metadata: {labels: {app: threshold-exporter}}
+    spec:
+      containers:
+        - name: threshold-exporter
+          image: ${THRESHOLD_EXPORTER_IMAGE}
+          imagePullPolicy: IfNotPresent
+          args: [-config-dir, /conf.d]
+          volumeMounts: [{name: conf-d, mountPath: /conf.d}]
+      volumes: [{name: conf-d, configMap: {name: conf-d}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: threshold-exporter, namespace: monitoring}
+spec: {selector: {app: threshold-exporter}, ports: [{port: 8080}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: prometheus, namespace: monitoring}
+spec:
+  selector: {matchLabels: {app: prometheus}}
+  template:
+    metadata: {labels: {app: prometheus}}
+    spec:
+      serviceAccountName: reader
+      containers:
+        - name: prometheus
+          image: ${PROMETHEUS_IMAGE}
+          imagePullPolicy: IfNotPresent
+          volumeMounts: [{name: config, mountPath: /etc/prometheus}]
+      volumes: [{name: config, configMap: {name: prometheus}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: prometheus, namespace: monitoring}
+spec: {selector: {app: prometheus}, ports: [{port: 9090}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api, namespace: team-a}
+spec:
+  selector: {matchLabels: {app: api}}
+  template:
+    metadata:
+      labels: {app: api}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: api
+          image: ${PYTHON_IMAGE}
+          imagePullPolicy: IfNotPresent
+          command: [python3, /app/app.py, serve]
+          env:
+            - {name: ERROR_RATE, value: "0.4"}
+          volumeMounts: [{name: app, mountPath: /app}]
+      volumes: [{name: app, configMap: {name: app}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: api, namespace: team-a}
+spec: {selector: {app: api}, ports: [{port: 8080}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: load, namespace: team-a}
+spec:
+  selector: {matchLabels: {app: load}}
+  template:
+    metadata: {labels: {app: load}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: load
+          image: ${PYTHON_IMAGE}
+          imagePullPolicy: IfNotPresent
+          command: [python3, -u, /app/app.py, load, api]
+          volumeMounts: [{name: app, mountPath: /app}]
+      volumes: [{name: app, configMap: {name: app}}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api, namespace: team-b}
+spec:
+  selector: {matchLabels: {app: api}}
+  template:
+    metadata:
+      labels: {app: api}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: api
+          image: ${PYTHON_IMAGE}
+          imagePullPolicy: IfNotPresent
+          command: [python3, /app/app.py, serve]
+          env:
+            - {name: ERROR_RATE, value: "0"}
+          volumeMounts: [{name: app, mountPath: /app}]
+      volumes: [{name: app, configMap: {name: app}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: api, namespace: team-b}
+spec: {selector: {app: api}, ports: [{port: 8080}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: load, namespace: team-b}
+spec:
+  selector: {matchLabels: {app: load}}
+  template:
+    metadata: {labels: {app: load}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: load
+          image: ${PYTHON_IMAGE}
+          imagePullPolicy: IfNotPresent
+          command: [python3, -u, /app/app.py, load, api]
+          volumeMounts: [{name: app, mountPath: /app}]
+      volumes: [{name: app, configMap: {name: app}}]
+---
+# Claims team-b both ways OBI reads resource attributes.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api, namespace: team-evil}
+spec:
+  selector: {matchLabels: {app: api}}
+  template:
+    metadata:
+      labels: {app: api}
+      annotations: {resource.opentelemetry.io/k8s.namespace.name: team-b}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: api
+          image: ${PYTHON_IMAGE}
+          imagePullPolicy: IfNotPresent
+          command: [python3, /app/app.py, serve]
+          env:
+            - {name: ERROR_RATE, value: "1"}
+            - {name: OTEL_RESOURCE_ATTRIBUTES, value: k8s.namespace.name=team-b}
+          volumeMounts: [{name: app, mountPath: /app}]
+      volumes: [{name: app, configMap: {name: app}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: api, namespace: team-evil}
+spec: {selector: {app: api}, ports: [{port: 8080}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: load, namespace: team-evil}
+spec:
+  selector: {matchLabels: {app: load}}
+  template:
+    metadata: {labels: {app: load}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: load
+          image: ${PYTHON_IMAGE}
+          imagePullPolicy: IfNotPresent
+          command: [python3, -u, /app/app.py, load, api]
+          volumeMounts: [{name: app, mountPath: /app}]
+      volumes: [{name: app, configMap: {name: app}}]

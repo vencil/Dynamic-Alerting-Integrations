@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""End-to-end test of docs/integration/ebpf-request-metrics.md.
+
+A real OBI watches uninstrumented applications in a kind cluster; a real
+Prometheus runs the guide's scrape job and the rules `da-guard` compiles from
+conf.d/. The OBI configuration and the scrape job are read out of the guide, so
+what is tested is what a reader copies.
+
+Scenarios:
+  attribution  tenant alpha's 5xx fire alpha's alert and not beta's
+  forgery      mallory's pod claims beta's namespace (annotation and
+               OTEL_RESOURCE_ATTRIBUTES) and answers only 5xx: beta stays
+               quiet, mallory's own alert fires
+  idle         beta gets no more requests: its absence alert fires alone
+  obi-gone     without OBI every tenant's absence alert fires (the limitation
+               the guide states), and clears once OBI is back
+
+Needs docker, kubectl, kind, go (or $DA_GUARD_BINARY), and a kernel with
+kprobes and BTF. With --context an existing cluster is used and kept; it must
+be able to pull the images or hold them already.
+
+Exit: 0 every scenario held / 1 one did not / 2 the environment could not be
+set up (no scenario ran).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.parse
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "scripts" / "tools"))
+from _lib_yaml_strict import strict_safe_load  # noqa: E402
+
+GUIDE = ROOT / "docs" / "integration" / "ebpf-request-metrics.md"
+MANIFESTS = HERE / "manifests.yaml"
+CLUSTER = "obi-e2e"
+TEAMS = {"team-a": "alpha", "team-b": "beta", "team-evil": "mallory"}
+HTTP = "obi_http_server_request_duration_seconds_count"
+
+
+class SetupFailed(Exception):
+    """The environment, not the product: exit 2."""
+
+
+def guide_yaml(text: str, first_key: str) -> dict:
+    """The guide's one YAML block whose top level has *first_key*."""
+    blocks = [strict_safe_load(b) for b in re.findall(r"```yaml\n(.*?)```", text, re.S)]
+    found = [b for b in blocks if first_key in b]
+    if len(found) != 1:
+        raise SetupFailed(f"{GUIDE.name}: {len(found)} YAML blocks with `{first_key}:`, want 1")
+    return found[0]
+
+
+def run(*cmd: str, stdin: str | None = None) -> str:
+    done = subprocess.run(cmd, input=stdin, capture_output=True, encoding="utf-8",
+                          check=False, timeout=900)
+    if done.returncode:
+        raise SetupFailed(f"{' '.join(cmd[:6])}: rc {done.returncode}\n{done.stderr.strip()[-2000:]}")
+    return done.stdout
+
+
+class Cluster:
+    def __init__(self, context: str):
+        self.context = context
+
+    def kubectl(self, *args: str, stdin: str | None = None) -> str:
+        return run("kubectl", "--context", self.context, *args, stdin=stdin)
+
+    def configmap(self, namespace: str, name: str, data: dict[str, str]) -> None:
+        self.kubectl("apply", "-f", "-", stdin=json.dumps({
+            "apiVersion": "v1", "kind": "ConfigMap",
+            "metadata": {"name": name, "namespace": namespace}, "data": data}))
+
+    def query(self, expr: str) -> list[dict]:
+        path = "/api/v1/namespaces/monitoring/services/prometheus:9090/proxy/api/v1/query?"
+        out = json.loads(self.kubectl("get", "--raw", path + urllib.parse.urlencode({"query": expr})))
+        return out["data"]["result"]
+
+    def firing(self) -> set[tuple[str, str]]:
+        return {(r["metric"]["tenant"], r["metric"]["name"])
+                for r in self.query('ALERTS{alertstate="firing", tenant!=""}')}
+
+
+def wait(what: str, check, timeout: int) -> None:
+    """Until check() is true; its AssertionError text says what was seen."""
+    start, seen = time.monotonic(), ""
+    while time.monotonic() - start < timeout:
+        try:
+            if check():
+                print(f"  ok   {what} ({time.monotonic() - start:.0f}s)", flush=True)
+                return
+            seen = "condition false"
+        except (AssertionError, SetupFailed) as exc:
+            seen = str(exc)
+        time.sleep(3)
+    raise AssertionError(f"{what}: not within {timeout}s; last: {seen}")
+
+
+def alerts(cluster: Cluster, want: set[tuple[str, str]]):
+    def check() -> bool:
+        got = cluster.firing()
+        assert got == want, f"firing {sorted(got)}, want {sorted(want)}"
+        return True
+    return check
+
+
+def hold(what: str, check, seconds: int) -> None:
+    """check() is true for *seconds*: an alert that is only late would show."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        check()
+        time.sleep(3)
+    print(f"  ok   {what} (held {seconds}s)", flush=True)
+
+
+def deploy(cluster: Cluster, images: dict[str, str], da_guard: str) -> None:
+    text = GUIDE.read_text(encoding="utf-8")
+    obi, scrape = guide_yaml(text, "discovery"), guide_yaml(text, "scrape_configs")
+    scrape["global"] = {"scrape_interval": "5s", "evaluation_interval": "5s"}
+    scrape["rule_files"] = ["/etc/prometheus/rules.yml"]
+    scrape["scrape_configs"].append({
+        "job_name": "threshold-exporter",
+        "static_configs": [{"targets": ["threshold-exporter.monitoring:8080"]}]})
+    compiled = json.loads(run(da_guard, "compile-custom-alerts", "--config-dir", str(HERE / "conf.d")))
+
+    for ns in ("monitoring", "obi", *TEAMS):
+        cluster.kubectl("apply", "-f", "-", stdin=json.dumps(
+            {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": ns}}))
+    for ns in TEAMS:
+        cluster.configmap(ns, "app", {"app.py": (HERE / "app.py").read_text(encoding="utf-8")})
+    cluster.configmap("obi", "obi", {"obi.yaml": json.dumps(obi)})
+    cluster.configmap("monitoring", "prometheus", {
+        "prometheus.yml": json.dumps(scrape), "rules.yml": compiled["rules_yaml"]})
+    cluster.configmap("monitoring", "conf-d", {
+        p.name: p.read_text(encoding="utf-8") for p in sorted((HERE / "conf.d").glob("*.yaml"))})
+    manifests = MANIFESTS.read_text(encoding="utf-8")
+    for name, ref in images.items():
+        manifests = manifests.replace(f"${{{name}}}", ref)
+    cluster.kubectl("apply", "-f", "-", stdin=manifests)
+    for ns, what in (("monitoring", "deploy/prometheus"), ("monitoring", "deploy/threshold-exporter"),
+                     ("obi", "ds/obi"), *((ns, f"deploy/{d}") for ns in TEAMS for d in ("api", "load"))):
+        cluster.kubectl("-n", ns, "rollout", "status", what, "--timeout=240s")
+
+
+def scenarios(cluster: Cluster) -> None:
+    print("attribution + forgery", flush=True)
+    wait("each application has series under its own namespace",
+         lambda: {r["metric"].get("namespace") for r in cluster.query(f"count by(namespace)({HTTP})")}
+         == set(TEAMS), 180)
+    bad = {("alpha", "http_5xx"), ("mallory", "http_5xx")}
+    wait("5xx fires for alpha and mallory only", alerts(cluster, bad), 120)
+    hold("beta stays quiet while mallory claims its namespace", alerts(cluster, bad), 75)
+    # Without this the scenario could pass because OBI ignored the claim.
+    claimed = {r["metric"].get("k8s_namespace_name")
+               for r in cluster.query(f'count by(k8s_namespace_name)({HTTP}{{namespace="team-evil"}})')}
+    if claimed != {"team-b"}:
+        raise AssertionError(f"OBI no longer takes the claimed namespace (k8s_namespace_name is {claimed}): "
+                             "the forgery scenario proves nothing; revisit the guide's warning")
+
+    print("idle", flush=True)
+    cluster.kubectl("-n", "team-b", "scale", "deploy/load", "--replicas=0")
+    wait("beta without requests: only its absence alert joins",
+         alerts(cluster, bad | {("beta", "http_gone")}), 240)
+
+    print("obi-gone", flush=True)
+    gone = {(t, "http_gone") for t in TEAMS.values()}
+    cluster.kubectl("-n", "obi", "patch", "ds/obi", "--type=merge", "-p",
+                    '{"spec":{"template":{"spec":{"nodeSelector":{"obi-e2e/off":"true"}}}}}')
+    wait("without OBI every tenant's absence alert fires", alerts(cluster, gone), 240)
+    cluster.kubectl("-n", "team-b", "scale", "deploy/load", "--replicas=1")
+    cluster.kubectl("-n", "obi", "patch", "ds/obi", "--type=merge", "-p",
+                    '{"spec":{"template":{"spec":{"nodeSelector":{"obi-e2e/off":null}}}}}')
+    wait("OBI back: the absence alerts clear, the 5xx alerts return", alerts(cluster, bad), 240)
+
+
+def diagnostics(cluster: Cluster) -> None:
+    for args in (("get", "pods", "-A", "-o", "wide"),
+                 ("-n", "obi", "logs", "ds/obi", "--tail=60"),
+                 ("-n", "monitoring", "logs", "deploy/prometheus", "--tail=30")):
+        try:
+            print(f"--- kubectl {' '.join(args)}\n{cluster.kubectl(*args)}", file=sys.stderr)
+        except SetupFailed as exc:
+            print(exc, file=sys.stderr)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="End-to-end test of the eBPF request-metrics guide.")
+    ap.add_argument("--context", help="kubectl context of an existing cluster (default: a new kind cluster)")
+    ap.add_argument("--keep", action="store_true", help="keep the kind cluster")
+    args = ap.parse_args()
+    pins = strict_safe_load((HERE / "images.yaml").read_text(encoding="utf-8"))
+    prom = strict_safe_load(run("kubectl", "create", "--dry-run=client", "-o", "json", "-f",
+                                str(ROOT / "k8s/03-monitoring/deployment-prometheus.yaml")))
+    pins["PROMETHEUS_IMAGE"] = next(c["image"] for c in prom["spec"]["template"]["spec"]["containers"]
+                                    if c["name"] == "prometheus")
+    pins["THRESHOLD_EXPORTER_IMAGE"] = "obi-e2e/threshold-exporter:test"
+    images = {k: os.environ.get(k) or v for k, v in pins.items()}
+    cluster = Cluster(args.context or f"kind-{CLUSTER}")
+    try:
+        da_guard = os.environ.get("DA_GUARD_BINARY")
+        if not da_guard:
+            run("make", "-C", str(ROOT), "da-guard-build")
+            da_guard = str(ROOT / ".build" / "da-guard")
+        if not args.context:
+            node = re.search(r"^KIND_NODE_IMAGE=(\S+)", (ROOT / "toolchain/kind-node-image.env").read_text(
+                encoding="utf-8"), re.M).group(1)
+            run("docker", "build", "-t", images["THRESHOLD_EXPORTER_IMAGE"],
+                "-f", str(ROOT / "components/threshold-exporter/app/Dockerfile"), str(ROOT))
+            run("kind", "create", "cluster", "--name", CLUSTER, "--image", node, "--wait", "120s")
+            run("kind", "load", "docker-image", images["THRESHOLD_EXPORTER_IMAGE"], "--name", CLUSTER)
+        deploy(cluster, images, da_guard)
+        try:
+            scenarios(cluster)
+        except AssertionError as exc:
+            diagnostics(cluster)
+            print(f"FAIL {exc}", file=sys.stderr)
+            return 1
+        print("every scenario held")
+        return 0
+    except SetupFailed as exc:
+        diagnostics(cluster)
+        print(f"could not run: {exc}", file=sys.stderr)
+        return 2
+    finally:
+        if not args.context and not args.keep:
+            subprocess.run(["kind", "delete", "cluster", "--name", CLUSTER], check=False, timeout=120)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

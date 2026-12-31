@@ -865,6 +865,8 @@ func TestARecipeDerivesTheTenantOfANamespaceKeyedMetric(t *testing.T) {
 			absencePresent, []string{derived(`count_over_time(kube_pod_infoSEL[5m])`)}},
 		{"p99_latency", `- {recipe: p99_latency, name: a, metric: kubelet_http_requests_duration_seconds, window: 5m, threshold: "1"}`,
 			"custom:metric:", []string{derived(`rate(kubelet_http_requests_duration_seconds_bucketSEL[5m])`)}},
+		{"optional source", `- {recipe: p99_latency, name: a, metric: obi_db_client_operation_duration_seconds, window: 5m, threshold: "1"}`,
+			"custom:metric:", []string{derived(`rate(obi_db_client_operation_duration_seconds_bucketSEL[5m])`)}},
 		{"forecast raw mode", `- {recipe: forecast, name: a, metric: kubelet_volume_stats_used_bytes, op: ">", horizon: 4h, threshold: "10"}`,
 			"custom:fcinst:", []string{derived(`kubelet_volume_stats_used_bytesSEL`)}},
 		{"slo ratio window", `- {recipe: slo_burn_rate, name: a, metric: container_fs_reads_total, denominator_metric: container_fs_writes_total, objective: "99.9"}`,
@@ -906,7 +908,7 @@ func TestARecipeDerivesTheTenantOfANamespaceKeyedMetric(t *testing.T) {
 func TestNamespaceKeyedPrefixesNameTheKubernetesFamilies(t *testing.T) {
 	t.Parallel()
 
-	for _, m := range []string{"container_fs_reads_total", "kubelet_volume_stats_available_bytes", "kube_pod_info"} {
+	for _, m := range []string{"container_fs_reads_total", "kubelet_volume_stats_available_bytes", "kube_pod_info", "obi_http_server_request_duration_seconds_count"} {
 		if !namespaceKeyed(m) {
 			t.Errorf("%s is not namespace-keyed", m)
 		}

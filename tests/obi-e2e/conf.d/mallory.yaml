@@ -1,0 +1,18 @@
+tenants:
+  mallory:
+    _custom_alerts:
+      - recipe: ratio
+        name: http_5xx
+        metric: obi_http_server_request_duration_seconds_count
+        selectors_re: {http_response_status_code: "5.."}
+        denominator_metric: obi_http_server_request_duration_seconds_count
+        op: ">"
+        window: 1m
+        threshold: "0.05:critical"
+        for: 0s
+      - recipe: absence
+        name: http_gone
+        metric: obi_http_server_request_duration_seconds_count
+        window: 1m
+        threshold: "0:critical"
+        for: 0s

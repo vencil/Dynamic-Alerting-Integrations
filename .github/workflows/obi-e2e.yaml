@@ -1,0 +1,73 @@
+# End-to-end test of docs/integration/ebpf-request-metrics.md: a real OBI in a
+# kind cluster, scraped by the guide's own job (tests/obi-e2e/README.md).
+# Weekly, since OBI runs on the runner's kernel, which moves without a PR;
+# and on a PR that changes what it tests.
+name: OBI E2E (weekly)
+
+on:
+  schedule:
+    - cron: "23 4 * * 3"
+  workflow_dispatch: {}
+  pull_request:
+    paths:
+      - 'tests/obi-e2e/**'
+      - 'docs/integration/ebpf-request-metrics.md'
+      - 'components/threshold-exporter/app/pkg/config/custom_alert_compile.go'
+      - 'components/threshold-exporter/app/pkg/config/namespace_keyed_prefixes_gen.go'
+      - '.github/workflows/obi-e2e.yaml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: obi-e2e-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  obi-e2e:
+    name: OBI series reach the right tenant
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: components/threshold-exporter/app/go.mod
+          cache: false
+
+      - name: Install kind
+        run: bash scripts/ops/install_tool.sh kind
+
+      - name: Install PyYAML
+        run: pip install pyyaml -c requirements/ci-constraints.txt
+
+      - name: Run the scenarios
+        run: python3 tests/obi-e2e/run.py
+
+  # A scheduled red opens or comments on one tracking issue; only this job holds
+  # `issues: write` (check_scheduled_failure_report.py).
+  report-failure:
+    name: Report a scheduled failure
+    needs: [obi-e2e]
+    if: github.event_name == 'schedule' && !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Fetch the reporter action
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/actions/report-scheduled-failure
+          persist-credentials: false
+
+      - uses: ./.github/actions/report-scheduled-failure
+        with:
+          title-prefix: "Weekly OBI E2E failed"
+          body: |
+            The weekly end-to-end test of docs/integration/ebpf-request-metrics.md failed.
+            Reproduce with `python3 tests/obi-e2e/run.py`. Exit 1 names the scenario that did not hold; exit 2 is the environment (an image pull, kind, the runner's kernel).
