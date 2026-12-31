@@ -99,3 +99,16 @@ def test_the_prefix_is_the_registrys():
 
 def test_both_languages_carry_the_same_configuration():
     assert _blocks(GUIDES[0]) == _blocks(GUIDES[1])
+
+
+def test_a_ratio_divides_by_all_requests():
+    """A recipe's selectors apply to both sides of a ratio: the same metric on
+    both sides is always 1. The errors come from the guide's recording rule."""
+    (group,) = _with_key("groups")["groups"]
+    recorded = {r["record"]: r["expr"] for r in group["rules"]}
+    ratios = [a for t in _with_key("tenants")["tenants"].values()
+              for a in t["_custom_alerts"] if a["recipe"] == "ratio"]
+    assert ratios
+    for alert in ratios:
+        assert "selectors" not in alert and "selectors_re" not in alert, alert
+        assert recorded[alert["metric"]].startswith(alert["denominator_metric"] + "{"), alert

@@ -93,7 +93,21 @@ scrape_configs:
 
 ⛔ 也不要用 `tenant-exporters` job 抓 OBI：所有指標會變成同一個租戶。
 
-## 3. 租戶設定告警
+## 3. 加上錯誤數的規則
+
+`ratio` 告警的篩選條件會同時套在分子與分母，所以 5xx 要先另存成一個指標，才算得出它佔全部請求的比例。把這條規則載入 Prometheus：
+
+```yaml
+groups:
+  - name: obi-http-errors
+    rules:
+      - record: obi_http_server_request_errors_count
+        expr: obi_http_server_request_duration_seconds_count{http_response_status_code=~"5.."}
+```
+
+名稱要以 `obi_` 開頭，也不要拿掉 `namespace`，否則認不出租戶。
+
+## 4. 租戶設定告警
 
 ```yaml
 tenants:
@@ -101,8 +115,7 @@ tenants:
     _custom_alerts:
       - recipe: ratio                 # 5xx 超過 5%
         name: http_5xx
-        metric: obi_http_server_request_duration_seconds_count
-        selectors_re: {http_response_status_code: "5.."}
+        metric: obi_http_server_request_errors_count
         denominator_metric: obi_http_server_request_duration_seconds_count
         op: ">"
         window: 5m
@@ -122,12 +135,13 @@ tenants:
 | 指標 | 量的是 | 主要標籤 |
 |---|---|---|
 | `obi_http_server_request_duration_seconds` | 服務收到的 HTTP 請求 | `http_route`、`http_response_status_code` |
+| `obi_http_server_request_errors_count`（步驟 3 的規則，只有這一個） | 其中回 5xx 的次數 | 同上 |
 | `obi_http_client_request_duration_seconds` | 服務發出的 HTTP 請求 | `http_response_status_code` |
 | `obi_db_client_operation_duration_seconds` | 服務對資料庫的呼叫 | `db_system_name`、`db_operation_name`、`server_address`、`error_type` |
 
 管理介面的指標選單不會列出它們，請照上表填。`db_system_name` 對 MariaDB 也是 `mysql`。
 
-## 4. 確認
+## 5. 確認
 
 每個 namespace 一列：
 

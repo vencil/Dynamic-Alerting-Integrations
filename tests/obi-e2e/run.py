@@ -3,11 +3,12 @@
 
 A real OBI watches uninstrumented applications in a kind cluster; a real
 Prometheus runs the guide's scrape job and the rules `da-guard` compiles from
-conf.d/. The OBI configuration and the scrape job are read out of the guide, so
-what is tested is what a reader copies.
+conf.d/. The OBI configuration, the scrape job and the error-count rule are read
+out of the guide, so what is tested is what a reader copies.
 
 Scenarios:
-  attribution  tenant alpha's 5xx fire alpha's alert and not beta's
+  attribution  half of alpha's requests fail: its alert fires. 2% of beta's do,
+               under the 5% threshold: beta stays quiet
   forgery      mallory's pod claims beta's namespace (annotation and
                OTEL_RESOURCE_ATTRIBUTES) and answers only 5xx: beta stays
                quiet, mallory's own alert fires
@@ -44,6 +45,7 @@ MANIFESTS = HERE / "manifests.yaml"
 CLUSTER = "obi-e2e"
 TEAMS = {"team-a": "alpha", "team-b": "beta", "team-evil": "mallory"}
 HTTP = "obi_http_server_request_duration_seconds_count"
+ERRORS = "obi_http_server_request_errors_count"
 
 
 class SetupFailed(Exception):
@@ -60,8 +62,11 @@ def guide_yaml(text: str, first_key: str) -> dict:
 
 
 def run(*cmd: str, stdin: str | None = None) -> str:
-    done = subprocess.run(cmd, input=stdin, capture_output=True, encoding="utf-8",
-                          check=False, timeout=900)
+    try:
+        done = subprocess.run(cmd, input=stdin, capture_output=True, encoding="utf-8",
+                              check=False, timeout=900)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise SetupFailed(f"{' '.join(cmd[:6])}: {exc}") from exc
     if done.returncode:
         raise SetupFailed(f"{' '.join(cmd[:6])}: rc {done.returncode}\n{done.stderr.strip()[-2000:]}")
     return done.stdout
@@ -136,7 +141,7 @@ def deploy(cluster: Cluster, images: dict[str, str], da_guard: str) -> None:
     text = GUIDE.read_text(encoding="utf-8")
     obi, scrape = guide_yaml(text, "discovery"), guide_yaml(text, "scrape_configs")
     scrape["global"] = {"scrape_interval": "5s", "evaluation_interval": "5s"}
-    scrape["rule_files"] = ["/etc/prometheus/rules.yml"]
+    scrape["rule_files"] = ["/etc/prometheus/errors.yml", "/etc/prometheus/rules.yml"]
     scrape["scrape_configs"].append({
         "job_name": "threshold-exporter",
         "static_configs": [{"targets": ["threshold-exporter.monitoring:8080"]}]})
@@ -149,7 +154,8 @@ def deploy(cluster: Cluster, images: dict[str, str], da_guard: str) -> None:
         cluster.configmap(ns, "app", {"app.py": (HERE / "app.py").read_text(encoding="utf-8")})
     cluster.configmap("obi", "obi", {"obi.yaml": json.dumps(obi)})
     cluster.configmap("monitoring", "prometheus", {
-        "prometheus.yml": json.dumps(scrape), "rules.yml": compiled["rules_yaml"]})
+        "prometheus.yml": json.dumps(scrape), "rules.yml": compiled["rules_yaml"],
+        "errors.yml": json.dumps(guide_yaml(text, "groups"))})
     cluster.configmap("monitoring", "conf-d", {
         p.name: p.read_text(encoding="utf-8") for p in sorted((HERE / "conf.d").glob("*.yaml"))})
     manifests = MANIFESTS.read_text(encoding="utf-8")
@@ -169,6 +175,12 @@ def scenarios(cluster: Cluster) -> None:
     bad = {("alpha", "http_5xx"), ("mallory", "http_5xx")}
     wait("5xx fires for alpha and mallory only", alerts(cluster, bad), 120)
     hold("beta stays quiet while mallory claims its namespace", alerts(cluster, bad), 75)
+    # Without errors of its own, beta would be quiet whatever the rule divides by.
+    share = [float(r["value"][1]) for r in cluster.query(
+        f'sum(rate({ERRORS}{{namespace="team-b"}}[1m])) / sum(rate({HTTP}{{namespace="team-b"}}[1m]))')]
+    if len(share) != 1 or not 0 < share[0] < 0.05:
+        raise AssertionError(f"beta's share of 5xx is {share}, want one value between 0 and 0.05")
+    print(f"  ok   beta answers {share[0]:.1%} with 5xx and does not alert", flush=True)
     # Without this the scenario could pass because OBI ignored the claim.
     claimed = {r["metric"].get("k8s_namespace_name")
                for r in cluster.query(f'count by(k8s_namespace_name)({HTTP}{{namespace="team-evil"}})')}
@@ -209,7 +221,11 @@ def main() -> int:
     args = ap.parse_args()
     cluster = Cluster(args.context or f"kind-{CLUSTER}")
     images = image_refs()
+    created = False
     try:
+        if not args.context and CLUSTER in run("kind", "get", "clusters").split():
+            raise SetupFailed(f"a kind cluster {CLUSTER} already exists (a run with --keep?): "
+                              f"kind delete cluster --name {CLUSTER}")
         da_guard = os.environ.get("DA_GUARD_BINARY")
         if not da_guard:
             run("make", "-C", str(ROOT), "da-guard-build")
@@ -219,6 +235,7 @@ def main() -> int:
                 encoding="utf-8"), re.M).group(1)
             run("docker", "build", "-t", images["THRESHOLD_EXPORTER_IMAGE"],
                 "-f", str(ROOT / "components/threshold-exporter/app/Dockerfile"), str(ROOT))
+            created = True  # before the call: a failed create can leave a cluster
             run("kind", "create", "cluster", "--name", CLUSTER, "--image", KIND_NODE_IMAGE, "--wait", "120s")
             run("kind", "load", "docker-image", images["THRESHOLD_EXPORTER_IMAGE"], "--name", CLUSTER)
         deploy(cluster, images, da_guard)
@@ -235,8 +252,11 @@ def main() -> int:
         print(f"could not run: {exc}", file=sys.stderr)
         return 2
     finally:
-        if not args.context and not args.keep:
-            subprocess.run(["kind", "delete", "cluster", "--name", CLUSTER], check=False, timeout=120)
+        if created and not args.keep:
+            try:
+                run("kind", "delete", "cluster", "--name", CLUSTER)
+            except SetupFailed as exc:  # does not replace the scenarios' exit code
+                print(f"the cluster was not deleted: {exc}", file=sys.stderr)
 
 
 if __name__ == "__main__":

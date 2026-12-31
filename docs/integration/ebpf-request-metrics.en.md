@@ -93,7 +93,21 @@ scrape_configs:
 
 ⛔ Do not scrape OBI with the `tenant-exporters` job either: every metric would belong to one tenant.
 
-## 3. Tenants set alerts
+## 3. Add the rule for the error count
+
+A `ratio` alert applies its selectors to both the numerator and the denominator, so the 5xx responses need a metric of their own before their share of all requests can be computed. Load this rule into Prometheus:
+
+```yaml
+groups:
+  - name: obi-http-errors
+    rules:
+      - record: obi_http_server_request_errors_count
+        expr: obi_http_server_request_duration_seconds_count{http_response_status_code=~"5.."}
+```
+
+Keep the `obi_` prefix and the `namespace` label; without them the tenant is not recognised.
+
+## 4. Tenants set alerts
 
 ```yaml
 tenants:
@@ -101,8 +115,7 @@ tenants:
     _custom_alerts:
       - recipe: ratio                 # more than 5% are 5xx
         name: http_5xx
-        metric: obi_http_server_request_duration_seconds_count
-        selectors_re: {http_response_status_code: "5.."}
+        metric: obi_http_server_request_errors_count
         denominator_metric: obi_http_server_request_duration_seconds_count
         op: ">"
         window: 5m
@@ -122,6 +135,7 @@ Afterwards recompile the rules and load them, as in [GitOps deployment](gitops-d
 | Metric | Measures | Main labels |
 |---|---|---|
 | `obi_http_server_request_duration_seconds` | HTTP requests the service receives | `http_route`, `http_response_status_code` |
+| `obi_http_server_request_errors_count` (the rule in step 3; this name only) | How many of them answered 5xx | As above |
 | `obi_http_client_request_duration_seconds` | HTTP requests the service sends | `http_response_status_code` |
 | `obi_db_client_operation_duration_seconds` | The service's database calls | `db_system_name`, `db_operation_name`, `server_address`, `error_type` |
 

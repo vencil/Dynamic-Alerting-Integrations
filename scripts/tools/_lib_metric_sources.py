@@ -644,7 +644,8 @@ def pin_form(metric: str) -> "tuple[str | None, str | None]":
     one tenant" (#4226, migrate-rule): → ``("tenant", None)`` — its series
     carry ``tenant`` (``tenant_presence`` None); ``("namespace", None)`` —
     kube-state-metrics' series of a namespaced object, or an infrastructure
-    family's (cAdvisor, the kubelet's volume stats, #4178), which name the
+    family's (cAdvisor, the kubelet's volume stats, #4178) or an optional
+    source's (``OPTIONAL_SOURCE_PREFIXES``), which name the
     tenant by ``namespace`` and carry no ``tenant``; ``(None, why)`` — no pin
     selects one tenant's series (a cluster-scoped object, Prometheus' or
     Alertmanager's own, a per-target series whose job decides, an alert's)."""
@@ -656,6 +657,8 @@ def pin_form(metric: str) -> "tuple[str | None, str | None]":
                       "its job's business, not this metric's")
     if presence == "unknown":
         return None, "an alert's own series: whether it carries tenant is each alert's business"
+    if metric.startswith(OPTIONAL_SOURCE_PREFIXES):
+        return "namespace", None
     fam = resolve_family(metric)
     if fam is not None and fam[1] == "name-filtered":
         # cAdvisor's and the kubelet's volume stats: the tenant is the

@@ -111,7 +111,7 @@ spec:
           imagePullPolicy: IfNotPresent
           command: [python3, /app/app.py, serve]
           env:
-            - {name: ERROR_RATE, value: "0.4"}
+            - {name: ERROR_EVERY, value: "2"}
           volumeMounts: [{name: app, mountPath: /app}]
       volumes: [{name: app, configMap: {name: app}}]
 ---
@@ -153,7 +153,7 @@ spec:
           imagePullPolicy: IfNotPresent
           command: [python3, /app/app.py, serve]
           env:
-            - {name: ERROR_RATE, value: "0"}
+            - {name: ERROR_EVERY, value: "50"}
           volumeMounts: [{name: app, mountPath: /app}]
       volumes: [{name: app, configMap: {name: app}}]
 ---
@@ -197,7 +197,7 @@ spec:
           imagePullPolicy: IfNotPresent
           command: [python3, /app/app.py, serve]
           env:
-            - {name: ERROR_RATE, value: "1"}
+            - {name: ERROR_EVERY, value: "1"}
             - {name: OTEL_RESOURCE_ATTRIBUTES, value: k8s.namespace.name=team-b}
           volumeMounts: [{name: app, mountPath: /app}]
       volumes: [{name: app, configMap: {name: app}}]

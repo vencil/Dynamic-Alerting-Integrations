@@ -1555,9 +1555,12 @@ def optional_source_prefixes(doc: dict) -> "tuple[str, ...]":
     """The prefixes of the registry's `optional_sources:` (OBI): metrics the
     deployer's own component serves and a platform scrape reads, with no rule
     pack. As with ``platform_scraped_prefixes``, their series name the tenant
-    only by `namespace`."""
-    return tuple(p for meta in (doc.get("optional_sources") or {}).values()
-                 for p in meta["metric_prefixes"])
+    only by `namespace`. A malformed entry yields nothing: the registry check
+    renders from an invalid document too, after reporting its schema errors."""
+    sources = doc.get("optional_sources")
+    entries = sources.values() if isinstance(sources, dict) else ()
+    lists = [e.get("metric_prefixes") for e in entries if isinstance(e, dict)]
+    return tuple(p for found in lists if isinstance(found, list) for p in found if isinstance(p, str))
 
 
 NAMESPACE_KEYED_GO_PATH = _in_repo(

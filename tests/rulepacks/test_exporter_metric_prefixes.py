@@ -203,6 +203,10 @@ def test_an_optional_sources_series_carry_no_tenant():
         assert (ROOT / meta["guide"]).is_file(), source
 
 
+def test_a_selector_of_an_optional_source_is_pinned_by_namespace():
+    assert ms.pin_form("obi_http_server_request_duration_seconds_count") == ("namespace", None)
+
+
 def test_no_optional_source_overlaps_a_pack_or_platform_family():
     doc = _registry_lib.load_registry()
     taken = [p for ps in _registry_lib.pack_metric_prefixes(doc["packs"]).values() for p in ps]
