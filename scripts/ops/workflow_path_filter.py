@@ -367,7 +367,7 @@ ADVISORY_PATH_GATES: dict[str, tuple[str, str]] = {
         "the benchmark test files whose workload it records"),
     "obi-e2e.yaml": (
         DIFF_DRIVEN,
-        "the guide it tests and the test itself. The weekly run covers the "
+        "the guide it tests, the test and its kind installer. The weekly run covers the "
         "code it builds"),
 }
 
