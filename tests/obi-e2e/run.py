@@ -212,9 +212,8 @@ def main() -> int:
     try:
         da_guard = os.environ.get("DA_GUARD_BINARY")
         if not da_guard:
+            run("make", "-C", str(ROOT), "da-guard-build")
             da_guard = str(ROOT / ".build" / "da-guard")
-            run("go", "build", "-C", str(ROOT / "components/threshold-exporter/app"),
-                "-o", da_guard, "./cmd/da-guard")
         if not args.context:
             KIND_NODE_IMAGE = re.search(r"^KIND_NODE_IMAGE=(\S+)", (ROOT / "toolchain/kind-node-image.env").read_text(
                 encoding="utf-8"), re.M).group(1)
