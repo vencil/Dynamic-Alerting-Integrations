@@ -31,4 +31,4 @@
 | **VictoriaLogs 與租戶日誌查詢** | 每個使用端都要帶帳密，Vector 沒帶會丟掉日誌。升級時先設 `auth.mode: observe`，確認每個使用端都接上了，再拿掉這個設定，步驟見[日誌管線手冊](docs/internal/platform-log-aggregation-runbook.md#12-消費端認證vmauth)；租戶查詢要帶 `limit` |
 | **呼叫 da-tools 的腳本與 CI** | 旗標要寫全名。結束碼多半是 `1` 檢查出問題、`2` 沒能完成檢查，`guard` 另有 `3`、`4`。`batch-pr` 已移除。驗證下載檔要用新的[簽章指令](docs/migration-toolkit-installation.md#signature-verification) |
 
-`threshold-exporter`、`tenant-api`、`da-portal`、`rule-packs` 四個 chart 只支援從 `oci://ghcr.io/vencil/charts/` 安裝，不再支援從 git checkout 安裝。
+`threshold-exporter`、`tenant-api`、`da-portal` 三個 chart 只支援從 `oci://ghcr.io/vencil/charts/` 安裝，不再支援從 git checkout 安裝。
