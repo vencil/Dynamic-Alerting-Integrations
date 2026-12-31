@@ -367,8 +367,8 @@ ADVISORY_PATH_GATES: dict[str, tuple[str, str]] = {
         "the benchmark test files whose workload it records"),
     "obi-e2e.yaml": (
         DIFF_DRIVEN,
-        "the guide it tests, the test itself and the compiler's namespace "
-        "derivation. The weekly run covers everything else it builds"),
+        "the guide it tests and the test itself. The weekly run covers the "
+        "code it builds"),
 }
 
 # The order the AWAITS_READ_ASSERTION workflows are wired in (ruling point 4).

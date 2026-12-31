@@ -12,8 +12,6 @@ on:
     paths:
       - 'tests/obi-e2e/**'
       - 'docs/integration/ebpf-request-metrics.md'
-      - 'components/threshold-exporter/app/pkg/config/custom_alert_compile.go'
-      - 'components/threshold-exporter/app/pkg/config/namespace_keyed_prefixes_gen.go'
       - '.github/workflows/obi-e2e.yaml'
 
 permissions:

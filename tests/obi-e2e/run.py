@@ -210,11 +210,11 @@ def main() -> int:
             run("make", "-C", str(ROOT), "da-guard-build")
             da_guard = str(ROOT / ".build" / "da-guard")
         if not args.context:
-            node = re.search(r"^KIND_NODE_IMAGE=(\S+)", (ROOT / "toolchain/kind-node-image.env").read_text(
+            KIND_NODE_IMAGE = re.search(r"^KIND_NODE_IMAGE=(\S+)", (ROOT / "toolchain/kind-node-image.env").read_text(
                 encoding="utf-8"), re.M).group(1)
             run("docker", "build", "-t", images["THRESHOLD_EXPORTER_IMAGE"],
                 "-f", str(ROOT / "components/threshold-exporter/app/Dockerfile"), str(ROOT))
-            run("kind", "create", "cluster", "--name", CLUSTER, "--image", node, "--wait", "120s")
+            run("kind", "create", "cluster", "--name", CLUSTER, "--image", KIND_NODE_IMAGE, "--wait", "120s")
             run("kind", "load", "docker-image", images["THRESHOLD_EXPORTER_IMAGE"], "--name", CLUSTER)
         deploy(cluster, images, da_guard)
         try:

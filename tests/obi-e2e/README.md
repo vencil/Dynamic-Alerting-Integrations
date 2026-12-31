@@ -19,4 +19,4 @@ python3 tests/obi-e2e/run.py --context <名稱>   # 用現有叢集，不會刪�
 
 結束碼：`0` 全部成立，`1` 有情境不成立，`2` 環境架不起來、沒有跑任何情境。
 
-CI 由 [`obi-e2e.yaml`](../../.github/workflows/obi-e2e.yaml) 每週跑一次，改到相關檔案的 PR 也會跑。抓取 job 的規則另有每支 PR 都跑的 `tests/ops/test_obi_guide.py`。資料庫呼叫的指標不在這支測試裡。
+CI 由 [`obi-e2e.yaml`](../../.github/workflows/obi-e2e.yaml) 每週跑一次，改到指南或這支測試的 PR 也會跑。抓取 job 的規則另有每支 PR 都跑的 `tests/ops/test_obi_guide.py`。資料庫呼叫的指標不在這支測試裡。
