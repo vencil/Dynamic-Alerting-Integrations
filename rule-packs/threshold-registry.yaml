@@ -110,7 +110,18 @@
 #   的名稱 [{metric, reason}]。雙向鎖定：沒列的會被擋，列了卻有供應或沒在讀的也會被擋。
 # 每個 pack 必須是 exporters、queries（query-exporter 路徑）、或列在
 # check_exporter_capture.py 的 COVERED_ELSEWHERE／UNVERIFIED 其中之一。
+#
+# optional_sources.<source>：部署方自備、由平台自己抓的選用指標來源，沒有規則包。
+#   {exporter: <元件名>, metric_prefixes: [...], guide: <docs/integration 下的指南>}。
+# 抓取不寫 tenant，只有 namespace；自訂告警的編譯器與規則 lint 照 packs 裡沒有 presence
+# 的 pack 同一條規則，從 namespace 推出租戶（ADR-402）。前綴不得與任何 pack 或平台元件的
+# 指標重疊（tests/rulepacks/test_exporter_metric_prefixes.py）。
 version: 1
+optional_sources:
+  obi:
+    exporter: OpenTelemetry eBPF Instrumentation (OBI)
+    metric_prefixes: [obi_]
+    guide: docs/integration/ebpf-request-metrics.md
 packs:
   kubernetes:
     exporter: cAdvisor + kube-state-metrics
