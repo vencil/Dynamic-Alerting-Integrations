@@ -27,6 +27,7 @@ from onboard_platform import (
     _alert_core,
     _enrich_parsed_result,
     extract_threshold_candidates,
+    alert_pattern_lines,
     analyze_rule_files,
     generate_defaults_from_candidates,
     _render_critical_suggestion,
@@ -769,6 +770,143 @@ class TestAnalyzeRuleFiles:
         path = write_yaml(config_dir, "cm.yaml", yaml.dump(cm, default_flow_style=False))
         candidates, _, summary = analyze_rule_files([path])
         assert summary["alert_rules"] == 1
+
+
+class TestAlertPatterns:
+    """逐租戶複製的告警歸成幾種（`alert_patterns`）。"""
+
+    @staticmethod
+    def _analyze(config_dir, rules, label=DEFAULT_TENANT_LABEL, readers=None, **group):
+        """*rules*：運算式，或規則的部分欄位（severity 預設 warning）。"""
+        full = []
+        for i, rule in enumerate(rules):
+            rule = {"expr": rule} if isinstance(rule, str) else dict(rule)
+            full.append({"alert": f"A{i}", "labels": {"severity": "warning"}, **rule})
+        path = write_yaml(config_dir, "copies.yaml", yaml.dump(
+            {"groups": [{"name": "g", "rules": full, **group}]}))
+        candidates, _, summary = analyze_rule_files([path], label, readers or (lambda _m: {}))
+        return [c["pattern"] for c in candidates], summary["alert_patterns"]
+
+    def test_copies_that_differ_in_tenant_and_threshold_are_one(self, config_dir):
+        cells, counts = self._analyze(config_dir, [
+            'rate(x{job="db", tenant="t-1"}[5m]) > 80',
+            '(rate(x{tenant="t-2",job="db"}[300s])) > 95.5',
+            'rate(x{tenant=~"t-3",job="db"}[5m]) > 1e3'])
+        assert cells == ["1", "2", "1"]  # the extra parentheses are not normalised
+        assert (counts["naming_a_tenant"], counts["patterns"]) == (3, 2)
+        assert counts["patterns_to_check_by_hand"] == 2
+
+    @pytest.mark.parametrize("other", [
+        'x{tenant="t-2"} < 80',                       # the other direction
+        'x{tenant="t-2",queue="q"} > 80',             # another matcher
+        'x{tenant="t-2"} offset 5m > 80',
+        'y{tenant="t-2"} > 80',
+        {"expr": 'x{tenant="t-2"} > 80', "for": "5m"},
+        {"expr": 'x{tenant="t-2"} > 80', "keep_firing_for": "5m"},
+        {"expr": 'x{tenant="t-2"} > 80', "labels": {"severity": "critical"}},
+        {"expr": 'x{tenant="t-2"} > 80', "labels": {}},  # none is not "warning"
+    ])
+    def test_anything_else_that_differs_keeps_them_apart(self, config_dir, other):
+        _, counts = self._analyze(config_dir, ['x{tenant="t-1"} > 80', other])
+        assert (counts["naming_a_tenant"], counts["patterns"]) == (2, 2)
+
+    @pytest.mark.parametrize("order", [(0, 1, 2), (1, 0, 2), (2, 1, 0), (0, 2, 1)])
+    def test_a_rule_for_two_tenants_leaves_their_free_patterns_free(self, config_dir, order):
+        rules = ['x{tenant="t-1"} > 80', 'x{tenant=~"t-1|t-2"} > 90', 'x{tenant="t-2"} > 100']
+        _, counts = self._analyze(config_dir, [rules[i] for i in order])
+        assert counts["patterns"] == 2
+
+    def test_a_tenant_label_the_printer_quotes_is_one_too(self, config_dir):
+        _, counts = self._analyze(config_dir, [
+            'x{"tenant.id"="t-1"} > 80', 'x{"tenant.id"=~"t-2"} > 90'], label="tenant.id")
+        assert (counts["naming_a_tenant"], counts["patterns"]) == (2, 1)
+
+    def test_no_label_hint_while_a_rule_could_not_be_compared(self, config_dir):
+        _, counts = self._analyze(config_dir, ['x > 1', 'sum(x{tenant=~"t-1|t-2"}) > 1'])
+        assert counts["not_compared"] == 1
+        assert not any("--tenant-label" in line for line in alert_pattern_lines(counts))
+
+    def test_the_range_keeps_them_apart(self, config_dir):
+        _, counts = self._analyze(config_dir, [
+            'rate(x{tenant="t-1"}[5m]) > 1', 'rate(x{tenant="t-2"}[1h]) > 1'])
+        assert counts["patterns"] == 2
+
+    def test_a_state_compared_with_is_not_a_threshold(self, config_dir):
+        _, counts = self._analyze(config_dir, [
+            'x{tenant="t-1"} == 1', 'x{tenant="t-2"} == 1', 'x{tenant="t-3"} == 2'])
+        assert (counts["naming_a_tenant"], counts["patterns"]) == (3, 2)
+
+    def test_one_tenant_with_two_of_a_kind_needs_two(self, config_dir):
+        cells, counts = self._analyze(config_dir, [
+            'x{tenant="t-1"} > 80', 'x{tenant="t-1"} > 90', 'x{tenant="t-2"} > 70'])
+        assert cells == ["1", "2", "1"]
+        assert counts["patterns"] == 2
+
+    @pytest.mark.parametrize("expr", [
+        "x > 80", 'x{tenant!="t-1"} > 80', 'x{tenant=~"t-.*"} > 80', 'x{tenant=""} > 80',
+        'x{note="tenant=\\"t-1\\""} > 80'])
+    def test_a_rule_that_names_no_tenant_is_counted_apart(self, config_dir, expr):
+        cells, counts = self._analyze(config_dir, [expr])
+        assert cells == ["no-tenant"]
+        assert (counts["naming_a_tenant"], counts["patterns"], counts["naming_no_tenant"]) == (0, 0, 1)
+
+    @pytest.mark.parametrize("expr", [
+        'absent(x{tenant="t-1"})',                         # no threshold to take out
+        'x{tenant="t-1"} / x{tenant="t-2"} > 5',           # two tenants
+        'x{tenant="t-1"} / x{tenant!="t-1"} > 5',
+        'sum(x{tenant=~"t-1|t-2"}) > 100',                 # their total
+        'topk(1, x{tenant=~"t-1|t-2"}) > 100'])
+    def test_a_rule_that_cannot_be_compared_is_counted_apart(self, config_dir, expr):
+        cells, counts = self._analyze(config_dir, [expr])
+        assert cells == ["not-compared"]
+        assert (counts["naming_a_tenant"], counts["patterns"], counts["not_compared"]) == (0, 0, 1)
+
+    def test_a_list_of_tenants_without_an_aggregation_is_compared(self, config_dir):
+        _, counts = self._analyze(config_dir, [
+            'x{tenant=~"t-1|t-2"} > 80', 'x{tenant="t-3"} > 90', 'x{tenant="t-2"} > 95'])
+        assert (counts["naming_a_tenant"], counts["patterns"]) == (3, 2)  # t-2 has two
+
+    def test_the_tenant_label_is_the_one_given(self, config_dir):
+        rules = ['x{ns="t-1"} > 80', 'x{ns="t-2"} > 90']
+        assert self._analyze(config_dir, rules)[1]["naming_no_tenant"] == 2
+        assert self._analyze(config_dir, rules, label="ns")[1]["patterns"] == 1
+
+    def test_group_labels_are_the_rules_labels(self, config_dir):
+        path = write_yaml(config_dir, "g.yaml", yaml.dump({"groups": [{
+            "name": "g", "labels": {"severity": "critical"}, "rules": [
+                {"alert": "A", "expr": "x > 1"},
+                {"alert": "B", "expr": "x > 1", "labels": {"severity": "info"}}]}]}))
+        candidates, _, _ = analyze_rule_files([path], readers=lambda _m: {})
+        assert [c["severity"] for c in candidates] == ["critical", "info"]
+
+    def test_other_labels_that_differ_are_named(self, config_dir):
+        _, counts = self._analyze(config_dir, [
+            {"expr": f'x{{tenant="{t}"}} > 80',
+             "labels": {"severity": "warning", "tenant": t, "team": "dba", "priority": p}}
+            for t, p in (("t-1", "P1"), ("t-2", "P3"))])
+        assert counts["patterns"] == 1
+        assert counts["patterns_by_differing_label"] == {"priority": 1}
+
+    def test_the_platform_lookup_keeps_unknown_apart_from_none(self, config_dir):
+        rules = ['x{tenant="t-1"} > 80', 'y{tenant="t-1"} > 80']
+        _, counts = self._analyze(config_dir, rules,
+                                  readers=lambda m: {"P": ("k",)} if m == "x" else {})
+        assert counts["patterns_on_a_platform_alert_metric"] == 1
+        assert "1 read a metric" in alert_pattern_lines(counts)[1]
+        _, counts = self._analyze(config_dir, rules, readers=lambda _m: None)
+        assert counts["patterns_platform_unknown"] == 2
+        assert "unknown" in alert_pattern_lines(counts)[1]
+
+    def test_the_summary_never_gives_the_reduction_alone(self, config_dir):
+        _, counts = self._analyze(config_dir, [
+            'x{tenant="t-1"} > 80', 'x{tenant="t-2"} > 90', "x > 1", "absent(x)"])
+        assert alert_pattern_lines(counts)[0] == (
+            "Per-tenant copies: 2 alert rule(s) name a tenant and follow 1 distinct pattern(s); "
+            "1 name no tenant; 1 could not be compared")
+
+    def test_without_a_named_tenant_the_summary_points_at_the_label(self, config_dir):
+        _, counts = self._analyze(config_dir, ["x > 1"])
+        assert "--tenant-label" in alert_pattern_lines(counts)[1]
 
 
 class TestBuildOnboardHintsDbTypes:

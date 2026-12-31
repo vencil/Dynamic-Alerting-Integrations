@@ -40,6 +40,7 @@ Usage:
 import argparse
 import csv
 import io
+import itertools
 from collections import Counter
 import math
 import os
@@ -282,12 +283,22 @@ def _excluded_tenants(target_matchers, tenant_label):
         hit = re.match(r'^\s*(\w+)\s*!~\s*"((?:[^"\\]|\\.)*)"\s*$', m)
         if not hit or hit.group(1) != tenant_label:
             continue
-        value = re.sub(r'\\(.)', r'\1', hit.group(2))  # matcher quoting
-        for alt in value.split("|"):
-            literal = re.sub(r"\\(.)", r"\1", alt)       # regex escaping
-            if not literal or re.escape(literal).replace("\\-", "-") != alt:
-                return None
-            out.add(literal)
+        names = _literal_alternatives(re.sub(r'\\(.)', r'\1', hit.group(2)))  # matcher quoting
+        if names is None:
+            return None
+        out |= names
+    return out
+
+
+def _literal_alternatives(pattern):
+    """The names a regex matches when it is an alternation of literal,
+    non-empty names (``a|b``), as a set; None for any other regex."""
+    out = set()
+    for alt in pattern.split("|"):
+        literal = re.sub(r"\\(.)", r"\1", alt)       # regex escaping
+        if not literal or re.escape(literal).replace("\\-", "-") != alt:
+            return None
+        out.add(literal)
     return out
 
 
@@ -819,6 +830,8 @@ def analyze_rule_files(file_paths, tenant_label=DEFAULT_TENANT_LABEL, readers=No
 
             for rule in group.get("rules", []):
                 total_rules += 1
+                if group.get("labels"):  # Prometheus adds them; the rule's own win
+                    rule = {**rule, "labels": {**group["labels"], **(rule.get("labels") or {})}}
                 rtype = classify_rule(rule)
 
                 if rtype == "recording":
@@ -839,6 +852,9 @@ def analyze_rule_files(file_paths, tenant_label=DEFAULT_TENANT_LABEL, readers=No
         candidate["group"] = group_name
         candidate["file"] = fname
         candidates.append(candidate)
+    patterns = group_alert_patterns(
+        [(rule, tree, c) for (rule, _g, _f), tree, c in zip(alerts, trees, candidates)],
+        tenant_label)
 
     summary = {
         "files_scanned": len(file_paths),
@@ -848,10 +864,143 @@ def analyze_rule_files(file_paths, tenant_label=DEFAULT_TENANT_LABEL, readers=No
         "recording_rules": len(recording_rules),
         "parseable": sum(1 for c in candidates if c["status"] != "unparseable"),
         "unparseable": sum(1 for c in candidates if c["status"] == "unparseable"),
+        "alert_patterns": patterns,
         "errors": errors,
     }
 
     return candidates, recording_rules, summary
+
+
+#: Why a rule is in no pattern (its ``pattern`` cell in migration-plan.csv).
+NO_TENANT, NOT_COMPARED = "no-tenant", "not-compared"
+#: What a tenant matcher's value is spelled as while two rules are compared.
+_ANY_TENANT = "__any_tenant__"
+
+
+def _tenants_named(tree, tenant_label):
+    """The tenants an alert's expression is about: a frozenset of names,
+    NO_TENANT when no selector names any (no matcher on *tenant_label*, a
+    negated one, ``=""``, or a regex that is not a list of names), or
+    NOT_COMPARED when its selectors disagree, or when it names several tenants
+    and aggregates: ``sum(x{tenant=~"a|b"}) > 5`` is about their total, which
+    no per-tenant threshold expresses."""
+    said = set()
+    for node in _lib_consumer_read.shape_nodes(tree):
+        for m in node.get("matchers") or []:
+            if m["name"] != tenant_label:
+                continue
+            names = (({m["value"]} if m["value"] else None) if m["type"] == "="
+                     else _literal_alternatives(m["value"]) if m["type"] == "=~" else None)
+            said.add(frozenset(names) if names else None)
+    if said <= {None}:
+        return NO_TENANT
+    if len(said) > 1:
+        return NOT_COMPARED
+    (names,) = said
+    if len(names) > 1 and any(n["kind"] == "aggregate"
+                              for n in _lib_consumer_read.shape_nodes(tree)):
+        return NOT_COMPARED
+    return names
+
+
+def _without_tenant_and_threshold(expr, tree, tenant_label):
+    """*expr* with every tenant matcher's value and the threshold replaced by
+    fixed ones, spliced at the parser's own offsets. ``==`` / ``!=`` compare
+    with a state, not a threshold: that number stays."""
+    core = _alert_core(tree)
+    edits = [(m["start"], m["end"], f'"{_ANY_TENANT}"')
+             for node in _lib_consumer_read.shape_nodes(tree)
+             for m in node.get("matchers") or [] if m["name"] == tenant_label]
+    if core["op"] not in ("==", "!="):
+        edits.append((core["rhs"]["start"], core["rhs"]["end"], "0"))
+    src = expr.encode("utf-8")
+    for start, end, text in sorted(edits, reverse=True):
+        src = src[:start] + text.encode("utf-8") + src[end:]
+    return src.decode("utf-8")
+
+
+def group_alert_patterns(alerts, tenant_label=DEFAULT_TENANT_LABEL):
+    """How many distinct alerts the per-tenant copies among *alerts* are.
+
+    *alerts*: ``[(rule, tree, candidate)]``, the rule's labels already holding
+    its group's. Two rules follow one pattern when their expression (as the
+    parser prints it), severity, ``for`` and ``keep_firing_for`` are the same
+    and only the tenant and the threshold differ — what makes one shared rule
+    of them possible (ADR-105 draws a shape the same way). A tenant with k such
+    rules needs k, so they are k patterns.
+
+    Sets each candidate's ``pattern`` and returns the counts. Only rules that
+    name tenants are compared; the others are counted apart, never dropped."""
+    compared = []
+    for rule, tree, candidate in alerts:
+        tenants = (NOT_COMPARED if candidate["status"] == "unparseable"
+                   else _tenants_named(tree, tenant_label))
+        candidate["pattern"] = tenants
+        if isinstance(tenants, frozenset):
+            compared.append((rule, tree, candidate, tenants))
+    blanked = _lib_consumer_read.promql_shape_each([
+        _without_tenant_and_threshold(str(rule.get("expr", "")), tree, tenant_label)
+        for rule, tree, _c, _t in compared]) if compared else []
+
+    patterns, taken = {}, set()
+    for (rule, _tree, candidate, tenants), shape in zip(compared, blanked):
+        if isinstance(shape, _lib_consumer_read.InputRefused):
+            candidate["pattern"] = NOT_COMPARED
+            continue
+        labels = rule.get("labels") or {}
+        # `=~"a"` and `="b"` each name one tenant. The printer quotes a label
+        # name that is not a legacy one (`"tenant.id"`).
+        expr = shape["canonical"]
+        for name in (tenant_label, f'"{tenant_label}"'):
+            expr = expr.replace(f'{name}=~"{_ANY_TENANT}"', f'{name}="{_ANY_TENANT}"')
+        key = (expr, labels.get("severity"), rule.get("for") or "0s",
+               rule.get("keep_firing_for") or "0s")
+        nth = next(i for i in itertools.count() if all((key, t, i) not in taken for t in tenants))
+        taken |= {(key, t, nth) for t in tenants}
+        number, members = patterns.setdefault((key, nth), (len(patterns) + 1, []))
+        members.append((labels, candidate))
+        candidate["pattern"] = str(number)
+
+    differing = Counter()
+    for _number, members in patterns.values():
+        names = {n for labels, _c in members for n in labels} - {"severity", tenant_label}
+        differing.update(n for n in names if len({labels.get(n) for labels, _c in members}) > 1)
+    firsts = [members[0][1] for _number, members in patterns.values()]
+    said = Counter(c["pattern"] for _r, _t, c in alerts)
+    return {
+        "naming_a_tenant": len(alerts) - said[NO_TENANT] - said[NOT_COMPARED],
+        "patterns": len(patterns),
+        "naming_no_tenant": said[NO_TENANT],
+        "not_compared": said[NOT_COMPARED],
+        "patterns_on_a_platform_alert_metric": sum(1 for c in firsts if c["platform_alerts"]),
+        "patterns_platform_unknown": sum(1 for c in firsts if c["platform_alerts"] is None),
+        "patterns_to_check_by_hand": sum(1 for c in firsts if c["status"] == "complex"),
+        "patterns_by_differing_label": dict(sorted(differing.items())),
+    }
+
+
+def alert_pattern_lines(counts, tenant_label=DEFAULT_TENANT_LABEL):
+    """What the summary says about *counts*: the four numbers always together,
+    so that a reduction is never read without what was left out of it."""
+    named, patterns = counts["naming_a_tenant"], counts["patterns"]
+    lines = [f"Per-tenant copies: {named} alert rule(s) name a tenant and follow {patterns} "
+             f"distinct pattern(s); {counts['naming_no_tenant']} name no tenant; "
+             f"{counts['not_compared']} could not be compared"]
+    if not named:
+        if counts["naming_no_tenant"] and not counts["not_compared"]:  # those may name one
+            lines.append(f"  No rule names a tenant by the label '{safe_label(tenant_label)}'. "
+                         "If yours use another label, pass --tenant-label")
+        return lines
+    known = ("the rule packs could not be read, so which metrics platform alerts read is unknown"
+             if counts["patterns_platform_unknown"] else
+             f"{counts['patterns_on_a_platform_alert_metric']} read a metric that a platform "
+             "alert reads too")
+    lines.append(f"  Of the {patterns}: {known}; {counts['patterns_to_check_by_hand']} have an "
+                 "expression to check by hand")
+    if counts["patterns_by_differing_label"]:
+        lines.append("  Labels that differ inside a pattern: " + ", ".join(
+            f"{safe_label(n)} ({k})" for n, k in counts["patterns_by_differing_label"].items()))
+    return lines
 
 
 def generate_defaults_from_candidates(candidates):
@@ -1066,7 +1215,7 @@ def write_migration_csv(candidates, output_path):
     fieldnames = [
         "alert_name", "file", "group", "status", "severity",
         "metric_key", "threshold_value", "operator",
-        "aggregation", "agg_reason", "metric_group", "platform_alerts",
+        "aggregation", "agg_reason", "metric_group", "platform_alerts", "pattern",
     ]
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=fieldnames, extrasaction="ignore")
@@ -1877,6 +2026,8 @@ def main():
         print(f"  Alert rules: {summary['alert_rules']} "
               f"(parseable: {summary['parseable']}, unparseable: {summary['unparseable']})",
               file=sys.stderr)
+        for line in alert_pattern_lines(summary["alert_patterns"], args.tenant_label):
+            print(f"  {line}", file=sys.stderr)
         print(f"  Recording rules: {summary['recording_rules']}", file=sys.stderr)
         for e in summary["errors"]:
             print(f"  ERROR: {e}", file=sys.stderr)
