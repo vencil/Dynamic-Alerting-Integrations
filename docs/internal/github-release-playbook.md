@@ -42,6 +42,11 @@ lang: zh
 1. 確認這一版要的變更都已合併，而且 main 最新 commit 的 CI 全綠。
 
    效能數字不必每版重新量測。[`rule-scale-bench.json`](../assets/rule-scale-bench.json) 的 `measured_on` 之後，規則包的規則數或租戶告警的運算式有變，或 exporter 的效能有明顯變化，才照[規則評估成本](benchmark-playbook.md#規則評估成本make-bench-rule-scale)重新量測，約 5.5 小時。設定載入與端到端延遲取 CI 的結果，見[更新對外文件的數字](benchmark-playbook.md#更新對外文件的數字)。
+   變更很多時（預覽的不相容變更只剩標題，就是太多了），先開 PR 更新 [`.github/release-summary.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.github/release-summary.md)：這一版的重點、升級前要做的事，一到兩頁。它會成為發布說明的開頭；沒更新過的舊摘要不會被用到。預覽：
+
+   ```bash
+   python3 scripts/tools/dx/release_notes.py --version <版號> --out .build/notes
+   ```
 2. **Actions → Release → Run workflow**，分支選 `main`，不勾 rehearsal。
 3. `Plan` 會先檢查，任一項不過就停，並一次列出全部原因：
 
@@ -54,11 +59,12 @@ lang: zh
 
 4. 其餘階段約需一小時，全部通過後會停在 `Publish` 等核准。核准前看兩件事（連結在該次執行的摘要頁）：
    - **還沒公開的資安公告**：這一版有沒有修好其中哪一則。CI 的權杖看不到草稿，只能由人看。
-   - **不相容的變更**：摘要頁列出的那些，就是發布說明的開頭；每一項都要說得清楚怎麼改。全部變更在該次執行的 `notes` 附件。要改就 Reject，改片段後重新啟動。
+   - **不相容的變更**：摘要頁顯示的就是發布說明的開頭；要動手的地方都要說得清楚怎麼改。全部變更在該次執行的 `notes` 附件。要改就 Reject，改片段或摘要後重新啟動。
 5. 按 **Review deployments → Approve**。`Publish` 完成後，Release 頁面、tag 與文件站會自己更新。
 6. 發布後：
    - 這一版修好的資安公告：填上修正版號再公開。`make advisory-patched-check` 會檢查版號存在。只從 git 安裝的 chart 沒有版號，寫修法的 commit。
-   - Release 說明是程式組好的，不用寫；要補充可以再編輯，檔案不行。
+   - Release 說明是程式組好的，不用再寫；要補充可以再編輯，檔案不行。
+   - 有寫 `.github/release-summary.md` 的話，開 PR 刪掉它：它的連結只對這一版成立，之後文件改標題會讓檢查失敗。
    - 更新 [try-local](#try-local-升版)。
 
 ### 確認發布的內容
