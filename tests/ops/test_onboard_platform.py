@@ -810,6 +810,22 @@ class TestAlertPatterns:
         _, counts = self._analyze(config_dir, ['x{tenant="t-1"} > 80', other])
         assert (counts["naming_a_tenant"], counts["patterns"]) == (2, 2)
 
+    @pytest.mark.parametrize("order", [(0, 1, 2), (1, 0, 2), (2, 1, 0), (0, 2, 1)])
+    def test_a_rule_for_two_tenants_leaves_their_free_patterns_free(self, config_dir, order):
+        rules = ['x{tenant="t-1"} > 80', 'x{tenant=~"t-1|t-2"} > 90', 'x{tenant="t-2"} > 100']
+        _, counts = self._analyze(config_dir, [rules[i] for i in order])
+        assert counts["patterns"] == 2
+
+    def test_a_tenant_label_the_printer_quotes_is_one_too(self, config_dir):
+        _, counts = self._analyze(config_dir, [
+            'x{"tenant.id"="t-1"} > 80', 'x{"tenant.id"=~"t-2"} > 90'], label="tenant.id")
+        assert (counts["naming_a_tenant"], counts["patterns"]) == (2, 1)
+
+    def test_no_label_hint_while_a_rule_could_not_be_compared(self, config_dir):
+        _, counts = self._analyze(config_dir, ['x > 1', 'sum(x{tenant=~"t-1|t-2"}) > 1'])
+        assert counts["not_compared"] == 1
+        assert not any("--tenant-label" in line for line in alert_pattern_lines(counts))
+
     def test_the_range_keeps_them_apart(self, config_dir):
         _, counts = self._analyze(config_dir, [
             'rate(x{tenant="t-1"}[5m]) > 1', 'rate(x{tenant="t-2"}[1h]) > 1'])

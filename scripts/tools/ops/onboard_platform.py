@@ -40,6 +40,7 @@ Usage:
 import argparse
 import csv
 import io
+import itertools
 from collections import Counter
 import math
 import os
@@ -941,20 +942,21 @@ def group_alert_patterns(alerts, tenant_label=DEFAULT_TENANT_LABEL):
         _without_tenant_and_threshold(str(rule.get("expr", "")), tree, tenant_label)
         for rule, tree, _c, _t in compared]) if compared else []
 
-    patterns, copies = {}, Counter()
+    patterns, taken = {}, set()
     for (rule, _tree, candidate, tenants), shape in zip(compared, blanked):
         if isinstance(shape, _lib_consumer_read.InputRefused):
             candidate["pattern"] = NOT_COMPARED
             continue
         labels = rule.get("labels") or {}
-        # `=~"a"` and `="b"` each name one tenant.
-        expr = shape["canonical"].replace(f'{tenant_label}=~"{_ANY_TENANT}"',
-                                          f'{tenant_label}="{_ANY_TENANT}"')
+        # `=~"a"` and `="b"` each name one tenant. The printer quotes a label
+        # name that is not a legacy one (`"tenant.id"`).
+        expr = shape["canonical"]
+        for name in (tenant_label, f'"{tenant_label}"'):
+            expr = expr.replace(f'{name}=~"{_ANY_TENANT}"', f'{name}="{_ANY_TENANT}"')
         key = (expr, labels.get("severity"), rule.get("for") or "0s",
                rule.get("keep_firing_for") or "0s")
-        nth = max(copies[key, t] for t in tenants)
-        for t in tenants:
-            copies[key, t] = nth + 1
+        nth = next(i for i in itertools.count() if all((key, t, i) not in taken for t in tenants))
+        taken |= {(key, t, nth) for t in tenants}
         number, members = patterns.setdefault((key, nth), (len(patterns) + 1, []))
         members.append((labels, candidate))
         candidate["pattern"] = str(number)
@@ -985,7 +987,7 @@ def alert_pattern_lines(counts, tenant_label=DEFAULT_TENANT_LABEL):
              f"distinct pattern(s); {counts['naming_no_tenant']} name no tenant; "
              f"{counts['not_compared']} could not be compared"]
     if not named:
-        if counts["naming_no_tenant"]:
+        if counts["naming_no_tenant"] and not counts["not_compared"]:  # those may name one
             lines.append(f"  No rule names a tenant by the label '{safe_label(tenant_label)}'. "
                          "If yours use another label, pass --tenant-label")
         return lines
