@@ -40,7 +40,7 @@ lang: zh
     da-tools alert-quality --prometheus http://localhost:9090 --period 30d
     ```
 
-2. **盤點現有設定。** [`onboard`](cli-reference.md#onboard) 讀你的 Alertmanager、規則與抓取設定，產出遷移計畫，不改動任何東西。
+2. **盤點現有設定。** [`onboard`](cli-reference.md#onboard) 讀你的 Alertmanager、規則與抓取設定，產出遷移計畫，不改動任何東西。同一份 Helm chart 裝給很多租戶時，它還會說哪些規則能共用、哪些寫錯了。
 3. **確認資料分得出租戶。** 每個租戶的指標都要帶 `tenant` label，見 [BYO Prometheus 整合](integration/byo-prometheus-integration.md)。
 4. **告警有接自動化動作（webhook）的**，先讀[告警接上自動化動作](alerting-best-practices.md)。新舊並行時，同一件事可能通知兩次，動作也就會執行兩次。
 

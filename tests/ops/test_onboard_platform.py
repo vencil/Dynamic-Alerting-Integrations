@@ -851,7 +851,6 @@ class TestAlertPatterns:
         assert (counts["naming_a_tenant"], counts["patterns"], counts["naming_no_tenant"]) == (0, 0, 1)
 
     @pytest.mark.parametrize("expr", [
-        'absent(x{tenant="t-1"})',                         # no threshold to take out
         'x{tenant="t-1"} / x{tenant="t-2"} > 5',           # two tenants
         'x{tenant="t-1"} / x{tenant!="t-1"} > 5',
         'sum(x{tenant=~"t-1|t-2"}) > 100',                 # their total
@@ -860,6 +859,12 @@ class TestAlertPatterns:
         cells, counts = self._analyze(config_dir, [expr])
         assert cells == ["not-compared"]
         assert (counts["naming_a_tenant"], counts["patterns"], counts["not_compared"]) == (0, 0, 1)
+
+    def test_a_rule_without_one_threshold_is_compared_as_it_stands(self, config_dir):
+        cells, _ = self._analyze(config_dir, [
+            f'x{{tenant="{t}"}} > {n} or y{{tenant="{t}"}} > 2'
+            for t, n in (("t-1", 1), ("t-2", 1), ("t-3", 9))])
+        assert cells == ["1", "1", "2"]
 
     def test_a_list_of_tenants_without_an_aggregation_is_compared(self, config_dir):
         _, counts = self._analyze(config_dir, [
@@ -899,7 +904,7 @@ class TestAlertPatterns:
 
     def test_the_summary_never_gives_the_reduction_alone(self, config_dir):
         _, counts = self._analyze(config_dir, [
-            'x{tenant="t-1"} > 80', 'x{tenant="t-2"} > 90', "x > 1", "absent(x)"])
+            'x{tenant="t-1"} > 80', 'x{tenant="t-2"} > 90', "x > 1", 'sum(x{tenant=~"t-1|t-2"}) > 1'])
         assert alert_pattern_lines(counts)[0] == (
             "Per-tenant copies: 2 alert rule(s) name a tenant and follow 1 distinct pattern(s); "
             "1 name no tenant; 1 could not be compared")

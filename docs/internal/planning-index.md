@@ -12,7 +12,7 @@ lang: zh
 **兩個標記之間的表由程式產生，不要手改。** 要改狀態，改「Source」欄那個檔的 frontmatter，再跑 `make planning-index`；忘了跑，pre-commit 的 `planning-index-check` 會擋。項目怎麼登記、欄位有哪些值見 [ADR-501](../adr/501-one-source-for-planning-items.md)；舊編號查[對照表](planning-id-mapping.md)。
 
 <!-- PLANNING_INDEX_START -->
-### accepted (39)
+### accepted (40)
 
 | ID | Kind | Title | Domain | PR | Source |
 |----|------|-------|--------|------|--------|
@@ -28,6 +28,7 @@ lang: zh
 | `ADR-109` | adr | ADR-109: 告警規則的故障注入驗證：遷移驗證，也是出貨 rule pack 的回歸量測 | rule-packs | — | [docs/adr/109-fault-injection-validation-of-alert-rules.md](../adr/109-fault-injection-validation-of-alert-rules.md) |
 | `ADR-110` | adr | ADR-110: 共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶 | exporter | — | [docs/adr/110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md](../adr/110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md) |
 | `ADR-111` | adr | ADR-111: 端點探測——由 blackbox_exporter 探測租戶端點，出貨的規則包判定 | rule-packs | — | [docs/adr/111-endpoint-probes.md](../adr/111-endpoint-probes.md) |
+| `ADR-112` | adr | ADR-112: 既有的告警規則編成一套共用規則，以 namespace 認租戶 | — | — | [docs/adr/112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.md](../adr/112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.md) |
 | `ADR-200` | adr | ADR-200: conf.d/ 目錄分層 + 混合模式 + 遷移策略 | exporter | — | [docs/adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md) |
 | `ADR-201` | adr | ADR-201: conf.d 預設值逐層繼承、租戶檔只寫差異，並以雙雜湊判斷變更影響了誰 | exporter | — | [docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md](../adr/201-conf-d-defaults-are-inherited-level-by-level.md) |
 | `ADR-202` | adr | ADR-202: tenant id 合法字元集的單一來源 | platform | — | [docs/adr/202-single-source-for-the-legal-tenant-id-character-set.md](../adr/202-single-source-for-the-legal-tenant-id-character-set.md) |
@@ -55,12 +56,6 @@ lang: zh
 | `ADR-503` | adr | ADR-503: 刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測 | dx | — | [docs/adr/503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md](../adr/503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md) |
 | `ADR-504` | adr | ADR-504: 所有發布物共用一個日期版號，建置時才蓋上 | — | — | [docs/adr/504-releases-share-one-date-version-that-is-stamped-at-build-time.md](../adr/504-releases-share-one-date-version-that-is-stamped-at-build-time.md) |
 | `ADR-505` | adr | ADR-505: 只從 main 發布，核准一次才寫出正式內容 | — | — | [docs/adr/505-releases-are-published-from-main-behind-one-approval.md](../adr/505-releases-are-published-from-main-behind-one-approval.md) |
-
-### proposed (1)
-
-| ID | Kind | Title | Domain | PR | Source |
-|----|------|-------|--------|------|--------|
-| `ADR-112` | adr | ADR-112: 既有的告警規則編成一套共用規則，以 namespace 認租戶 | — | — | [docs/adr/112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.md](../adr/112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.md) |
 
 
 <!-- PLANNING_INDEX_END -->

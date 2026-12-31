@@ -11,7 +11,7 @@ lang: en
 
 ## Status
 
-**Proposed** (2026-12-31)
+**Accepted** (2026-12-31)
 
 ## Decision in brief
 

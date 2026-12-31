@@ -5,7 +5,7 @@ audience: [platform-engineers]
 lang: zh
 id: ADR-112
 tracking_kind: adr
-status: proposed
+status: accepted
 created_at: 2026-12-31
 updated_at: 2026-12-31
 ---
@@ -16,7 +16,7 @@ updated_at: 2026-12-31
 
 ## 狀態
 
-**Proposed**（2026-12-31）
+**Accepted**（2026-12-31）
 
 ## 決策摘要
 

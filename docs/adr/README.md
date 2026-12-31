@@ -136,7 +136,7 @@ pre-commit 的 `adr-index-check` 檢查：
 | ADR-109 | [告警規則的故障注入驗證：遷移驗證，也是出貨 rule pack 的回歸量測](./109-fault-injection-validation-of-alert-rules.md) | ✅ Accepted |
 | ADR-110 | [共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md) | ✅ Accepted |
 | ADR-111 | [端點探測——由 blackbox_exporter 探測租戶端點，出貨的規則包判定](./111-endpoint-probes.md) | ✅ Accepted |
-| ADR-112 | [既有的告警規則編成一套共用規則，以 namespace 認租戶](./112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.md) | 🟡 Proposed |
+| ADR-112 | [既有的告警規則編成一套共用規則，以 namespace 認租戶](./112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.md) | ✅ Accepted |
 
 **設定樹與交付（200–299）**
 
