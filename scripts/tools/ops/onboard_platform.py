@@ -88,6 +88,7 @@ import _lib_confedit  # noqa: E402  (ADR-203 §2: Go writes conf.d, #3206)
 import _lib_write_check  # noqa: E402  (the draft conf.d's name and layout check, #4014)
 import _lib_input  # noqa: E402  (#3463: the one wording of "selected nothing")
 import _lib_metric_sources  # noqa: E402  (#4434: `tenant` among the external labels)
+import _rule_checkup  # noqa: E402  (ADR-112: can the copies be one shared rule)
 # #4097: the one reading of a Prometheus' cluster identity (federation_check's
 # and byo_check's) — judged here on the document Phase 3 already parsed.
 from _lib_cluster_identity import (  # noqa: E402
@@ -759,6 +760,14 @@ def extract_threshold_candidates(alert_rule, readers=None, tree=None):
     return result
 
 
+class _Group(dict):
+    """A rule group, and the rule file (or Kubernetes object) it is from."""
+
+    def __init__(self, group, source):
+        super().__init__(group)
+        self.source = source
+
+
 def _read_rule_files(file_paths):
     """[(path, groups | None, error | None)] for every path, in order, each
     read the way Prometheus loads it (#3206, ADR-203 §12).
@@ -788,7 +797,8 @@ def _read_rule_files(file_paths):
                 out.append((fpath, None, f"Failed to load: {where}: {rf.problem}"))
                 failed = True
             else:
-                groups.extend(rf.groups)
+                source = f"{fpath}#{rf.document}" if rf.kind == "PrometheusRule" else rf.path
+                groups.extend(_Group(g, source) if isinstance(g, dict) else g for g in rf.groups)
         if groups:
             out.append((fpath, groups, None))
         elif not failed:
@@ -811,6 +821,7 @@ def analyze_rule_files(file_paths, tenant_label=DEFAULT_TENANT_LABEL, readers=No
     candidates = []
     recording_rules = []
     alerts = []
+    sources = []  # where each of `alerts` is defined
     errors = []
     total_groups = 0
     total_rules = 0
@@ -843,6 +854,7 @@ def analyze_rule_files(file_paths, tenant_label=DEFAULT_TENANT_LABEL, readers=No
                     })
                 elif rtype == "alert":
                     alerts.append((rule, group_name, Path(fpath).name))
+                    sources.append(getattr(group, "source", fpath))
 
     # Every alert's expression read into its parse tree in one run (#4215).
     trees = (_lib_consumer_read.promql_shape_each([str(r.get("expr", "")) for r, _g, _f in alerts])
@@ -855,6 +867,10 @@ def analyze_rule_files(file_paths, tenant_label=DEFAULT_TENANT_LABEL, readers=No
     patterns = group_alert_patterns(
         [(rule, tree, c) for (rule, _g, _f), tree, c in zip(alerts, trees, candidates)],
         tenant_label)
+    checkup = _rule_checkup.checkup(
+        [_rule_checkup.Alert(rule, tree, *_kind_of(tree, c, tenant_label), source)
+         for (rule, _g, _f), tree, c, source in zip(alerts, trees, candidates, sources)],
+        tenant_label, _honoring(file_paths))
 
     summary = {
         "files_scanned": len(file_paths),
@@ -865,10 +881,28 @@ def analyze_rule_files(file_paths, tenant_label=DEFAULT_TENANT_LABEL, readers=No
         "parseable": sum(1 for c in candidates if c["status"] != "unparseable"),
         "unparseable": sum(1 for c in candidates if c["status"] == "unparseable"),
         "alert_patterns": patterns,
+        "checkup": checkup,
         "errors": errors,
     }
 
     return candidates, recording_rules, summary
+
+
+def _kind_of(tree, candidate, tenant_label):
+    """(tenants, pattern) of an alert as `_rule_checkup.Alert` takes them."""
+    if candidate["pattern"] == NO_TENANT:
+        return None, ""
+    if candidate["pattern"] == NOT_COMPARED:
+        return None, _rule_checkup.MANY_TENANTS
+    return _tenants_named(tree, tenant_label), candidate["pattern"]
+
+
+def _honoring(file_paths):
+    """The scrape objects beside the rules that keep the application's labels.
+    A file kubectl's reading refuses (a plain rule file) holds none."""
+    docs = _lib_consumer_read.kubernetes_documents_of(file_paths, keep_refusals=True)
+    return [name for found in docs.values() if isinstance(found, list)
+            for name in _rule_checkup.honor_labels_in(found)]
 
 
 #: Why a rule is in no pattern (its ``pattern`` cell in migration-plan.csv).
@@ -906,12 +940,14 @@ def _tenants_named(tree, tenant_label):
 def _without_tenant_and_threshold(expr, tree, tenant_label):
     """*expr* with every tenant matcher's value and the threshold replaced by
     fixed ones, spliced at the parser's own offsets. ``==`` / ``!=`` compare
-    with a state, not a threshold: that number stays."""
+    with a state, not a threshold: that number stays. So does every number of
+    an expression that does not end in one comparison (``a > 1 or b > 2``)."""
     core = _alert_core(tree)
     edits = [(m["start"], m["end"], f'"{_ANY_TENANT}"')
              for node in _lib_consumer_read.shape_nodes(tree)
              for m in node.get("matchers") or [] if m["name"] == tenant_label]
-    if core["op"] not in ("==", "!="):
+    if (core["kind"] == "binary" and core["op"] in (">", ">=", "<", "<=")
+            and core["rhs"]["kind"] == "number"):
         edits.append((core["rhs"]["start"], core["rhs"]["end"], "0"))
     src = expr.encode("utf-8")
     for start, end, text in sorted(edits, reverse=True):
@@ -933,7 +969,7 @@ def group_alert_patterns(alerts, tenant_label=DEFAULT_TENANT_LABEL):
     name tenants are compared; the others are counted apart, never dropped."""
     compared = []
     for rule, tree, candidate in alerts:
-        tenants = (NOT_COMPARED if candidate["status"] == "unparseable"
+        tenants = (NOT_COMPARED if tree is None or isinstance(tree, _lib_consumer_read.InputRefused)
                    else _tenants_named(tree, tenant_label))
         candidate["pattern"] = tenants
         if isinstance(tenants, frozenset):
@@ -972,9 +1008,10 @@ def group_alert_patterns(alerts, tenant_label=DEFAULT_TENANT_LABEL):
         "patterns": len(patterns),
         "naming_no_tenant": said[NO_TENANT],
         "not_compared": said[NOT_COMPARED],
-        "patterns_on_a_platform_alert_metric": sum(1 for c in firsts if c["platform_alerts"]),
-        "patterns_platform_unknown": sum(1 for c in firsts if c["platform_alerts"] is None),
-        "patterns_to_check_by_hand": sum(1 for c in firsts if c["status"] == "complex"),
+        "patterns_on_a_platform_alert_metric": sum(1 for c in firsts if c.get("platform_alerts")),
+        "patterns_platform_unknown": sum(
+            1 for c in firsts if c["status"] != "unparseable" and c["platform_alerts"] is None),
+        "patterns_to_check_by_hand": sum(1 for c in firsts if c["status"] != "perfect"),
         "patterns_by_differing_label": dict(sorted(differing.items())),
     }
 
@@ -1210,6 +1247,20 @@ def platform_alerts_cell(by=NOT_LOOKED_UP):
     return "; ".join(f"{alert}({' '.join(keys)})" for alert, keys in sorted(by.items()))
 
 
+def write_checkup_csv(checkup, output_path):
+    """rule-checkup.csv: a row per kind of alert (``check`` is ``kind``), then
+    one per problem."""
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["check", "alert", "shared", "rules", "tenants", "detail", "pattern"])
+    for k in checkup["kinds"]:
+        writer.writerow(["kind", " | ".join(k["alerts"]), k["shared"], k["rules"], k["tenants"],
+                         k["reason"], k["kind"]])
+    for f in checkup["findings"]:
+        writer.writerow([f["check"], f["alert"], "", f["copies"], f["tenants"], f["detail"], ""])
+    write_operator_output_or_die(output_path, buf.getvalue(), flag=_OUTPUT_FLAG)
+
+
 def write_migration_csv(candidates, output_path):
     """Write migration plan CSV from candidates."""
     fieldnames = [
@@ -1393,6 +1444,9 @@ def analyze_scrape_configs(scrape_configs, tenant_label=DEFAULT_TENANT_LABEL):
         "with_tenant_mapping": sum(1 for j in job_analyses if j["has_tenant_mapping"]),
         "without_tenant_mapping": sum(1 for j in job_analyses if not j["has_tenant_mapping"]),
         "mapping_types": {},
+        # The scraped application's own labels win: it can name another tenant.
+        "honor_labels_jobs": [str(sc.get("job_name", "unknown")) for sc in scrape_configs
+                              if isinstance(sc, dict) and sc.get("honor_labels") is True],
     }
 
     for j in job_analyses:
@@ -1662,6 +1716,10 @@ def _write_phase2_outputs(output_dir, phase2_results, report, confd=None):
     csv_path = str(p2 / "migration-plan.csv")
     write_migration_csv(candidates, csv_path)
     report["files_written"].append(csv_path)
+    if summary.get("checkup"):
+        checkup_path = str(p2 / "rule-checkup.csv")
+        write_checkup_csv(summary["checkup"], checkup_path)
+        report["files_written"].append(checkup_path)
 
     # Suggested _defaults.yaml (`_phase2_confd`, written by da-guard)
     for entry in confd:
@@ -2028,6 +2086,8 @@ def main():
               file=sys.stderr)
         for line in alert_pattern_lines(summary["alert_patterns"], args.tenant_label):
             print(f"  {line}", file=sys.stderr)
+        for line in _rule_checkup.lines(summary["checkup"]):
+            print(f"  {safe_label(line)}", file=sys.stderr)
         print(f"  Recording rules: {summary['recording_rules']}", file=sys.stderr)
         for e in summary["errors"]:
             print(f"  ERROR: {e}", file=sys.stderr)
@@ -2061,6 +2121,11 @@ def main():
             print(f"  Found {summary['total_jobs']} job(s): "
                   f"{summary['with_tenant_mapping']} with tenant mapping, "
                   f"{summary['without_tenant_mapping']} without", file=sys.stderr)
+            if summary["honor_labels_jobs"]:
+                print("  WARN: honor_labels: true in "
+                      + ", ".join(safe_label(j) for j in summary["honor_labels_jobs"])
+                      + ": the application sets the labels, so it can name another "
+                      f"'{safe_label(args.tenant_label)}'", file=sys.stderr)
         # Said whether or not the file has jobs. A finding like a job without
         # a tenant mapping: reported, the exit code unchanged.
         print("  " + {"set": "Cluster identity: ", "missing": "WARN: cluster identity: ",

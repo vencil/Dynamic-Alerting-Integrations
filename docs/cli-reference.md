@@ -159,7 +159,7 @@ da-tools onboard [--alertmanager-config <FILE>] [--rule-files <PATH>...] [--scra
 | 輸入 | 分析內容 |
 |---|---|
 | Alertmanager 設定 | 每個租戶的通知路由 |
-| 告警規則 | 哪些規則能自動轉換、建議的預設閾值，以及逐租戶複製的告警其實是幾種 |
+| 告警規則 | 哪些規則能自動轉換、建議的預設閾值，逐租戶複製的告警其實是幾種、能不能共用，以及規則本身的錯誤 |
 | 抓取設定 | 哪些 job 還沒有對應到租戶，以及建議的 `relabel_configs` |
 
 <!-- DATOOLS_ARGS_START -->
@@ -196,6 +196,7 @@ da-tools onboard [--alertmanager-config <FILE>] [--rule-files <PATH>...] [--scra
 |---|---|
 | `phase1-routing/routing-summary.csv` | 每個租戶路由的通知方式與時間設定 |
 | `phase2-rules/migration-plan.csv` | 每條規則的指標、閾值，以及能否自動轉換 |
+| `phase2-rules/rule-checkup.csv` | 每種告警能不能共用，以及規則本身的問題 |
 | `.onboard/conf.d/<tenant>.yaml` | 可併入租戶檔的路由設定 |
 | `.onboard/conf.d/_defaults.yaml` | 由規則推得的預設閾值 |
 | `.onboard/scrape-analysis.yaml` | 每個 job 是否對應到租戶，以及有沒有設定叢集名稱 |
@@ -222,14 +223,50 @@ da-tools validate-config --config-dir onboard_output/.onboard/conf.d
 Per-tenant copies: 120 alert rule(s) name a tenant and follow 6 distinct pattern(s); 8 name no tenant; 3 could not be compared
 ```
 
-意思是：寫明租戶的 120 條告警其實只有 6 種，每一種可以改寫成一條共用規則，各租戶只填自己的閾值。這不代表平台已經有這 6 條。
+意思是：寫明租戶的 120 條告警其實只有 6 種，每一種都可能改寫成一條共用規則，各租戶只填自己的閾值；哪幾種可以，看下一節。這不代表平台已經有這 6 條。
 
 - **同一種**：運算式、嚴重度、`for` 與 `keep_firing_for` 都相同，只差租戶和閾值。`==`、`!=` 右邊的數字不算閾值。同一個租戶有兩條同種的告警，就算兩種。
 - **沒寫租戶**：可能本來就是共用的，或用別的 label 分辨租戶。後者請給 `--tenant-label`。
-- **無法比較**：解析不了、一條規則混了不同租戶，或把多個租戶加總。
-- **種數可能偏多**：各租戶的規則若連 `instance`、`job` 等條件也不同，會算成不同種。
+- **無法比較**：一條規則混了不同租戶，或把多個租戶加總。
+- **種數可能偏多**：各租戶的規則若連 `instance`、`job` 等條件也不同，會算成不同種。閾值不在最外層時（例如 `a > 1 or b > 2`），閾值不同也算不同種。
 
 第二行說明這幾種裡，有幾種和平台告警讀同一個指標、幾種的運算式要人工核對。`priority` 之類的其他標籤在同一種裡不一致時，會再列出來。每條規則屬於哪一種，見 `migration-plan.csv` 的 `pattern` 欄：`no-tenant` 是沒寫租戶，`not-compared` 是無法比較。`--json` 的計數在 `phases.phase2.summary.alert_patterns`。
+
+**能不能共用，規則有沒有錯**
+
+同一套規則（例如同一份 Helm chart）裝給很多租戶時，摘要會接著列出兩段。輸入可以是 `helm template` 的輸出，或從叢集匯出的 `PrometheusRule`：
+
+```bash
+kubectl get prometheusrules,podmonitors,servicemonitors -A -o yaml > rules.yaml
+da-tools onboard --rule-files rules.yaml --tenant-label namespace --dry-run
+```
+
+`Shared rules` 說每一種告警能不能改成一條共用規則：
+
+| 結果 | 意思 |
+|---|---|
+| `yes` | 可以，改成依租戶分組就行 |
+| `check` | 可以，但要先確認一件事，會列出是哪一件：某個沒寫租戶條件的指標是不是真的不分租戶（例如節點資訊），或 `on(...)` 配對會不會有重複的資料。後者只要一個租戶有重複，共用規則就對所有租戶都失效 |
+| `by-hand` | 不能直接改，會附原因，例如 `absent()` 說不出是哪個租戶的資料不見，或同一個租戶裝了不只一份 |
+| `fix-first` | 規則漏了租戶條件，現在就會對所有租戶的資料告警，要先修 |
+
+`Problems in the rules` 列出規則本身的問題。同一個問題只列一次，並附份數與租戶：
+
+| 問題 | 意思 |
+|---|---|
+| `reads-every-tenant` | 運算式沒有限定租戶，每一份都會對別人的資料告警 |
+| `metric-without-tenant` | 同一條規則裡，有的指標寫了租戶條件，有的沒寫 |
+| `regex-never-matches` | 正規式的 `$` 後面還有字，永遠比對不到 |
+| `duplicate-alert` | 同一個租戶有兩條告警的條件完全相同 |
+| `several-installs` | 同一個租戶裝了不只一份，共用規則分不出是哪一份 |
+| `several-kinds` | 同名的告警在各租戶不一樣，會說差在哪個條件。常見原因是安裝名稱寫進了 `pod` 條件 |
+| `honor-labels` | 抓取設定保留應用程式自己的標籤，應用程式就能冒充別的租戶 |
+
+抓取設定（`--scrape-config`）裡有 `honor_labels: true` 的 job 也會列出來。Prometheus 不接受的規則會連同原因報成錯誤，結束碼是 `2`；同一個物件或規則檔裡的其他規則也不會被分析。
+
+這些都是提醒，不影響結束碼。完整清單在 `phase2-rules/rule-checkup.csv`，`--json` 在 `phases.phase2.summary.checkup`。
+
+⚠️ 這裡只看規則怎麼寫，沒有拿資料比對新舊告警是否一致。
 
 **叢集名稱**
 

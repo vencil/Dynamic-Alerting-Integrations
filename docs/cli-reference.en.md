@@ -159,7 +159,7 @@ Give at least one of the three inputs:
 | Input | What is analyzed |
 |---|---|
 | Alertmanager config | Each tenant's notification routes |
-| Alerting rules | Which rules convert automatically, suggested default thresholds, and how many different alerts the per-tenant copies are |
+| Alerting rules | Which rules convert automatically, suggested default thresholds, how many different alerts the per-tenant copies are, whether they can be shared, and mistakes in the rules |
 | Scrape config | Which jobs are not mapped to a tenant yet, and suggested `relabel_configs` |
 
 <!-- DATOOLS_ARGS_START -->
@@ -196,6 +196,7 @@ All are under `--output-dir`, and only those for the inputs you gave are written
 |---|---|
 | `phase1-routing/routing-summary.csv` | The receiver type and timing of each tenant route |
 | `phase2-rules/migration-plan.csv` | Each rule's metric and threshold, and whether it converts automatically |
+| `phase2-rules/rule-checkup.csv` | Whether each kind of alert can be shared, and the problems in the rules |
 | `.onboard/conf.d/<tenant>.yaml` | Routing settings to merge into the tenant file |
 | `.onboard/conf.d/_defaults.yaml` | Default thresholds derived from the rules |
 | `.onboard/scrape-analysis.yaml` | Whether each job is mapped to a tenant, and whether a cluster name is set |
@@ -222,14 +223,50 @@ When alert rules are analyzed, the summary has one more line:
 Per-tenant copies: 120 alert rule(s) name a tenant and follow 6 distinct pattern(s); 8 name no tenant; 3 could not be compared
 ```
 
-It means that the 120 alerts that name a tenant are only 6 different ones. Each can be rewritten as one shared rule, with every tenant setting only its own threshold. It does not mean the platform already has these 6.
+It means that the 120 alerts that name a tenant are only 6 different ones. Each is a candidate for one shared rule, with every tenant setting only its own threshold; the next section says which ones can be. It does not mean the platform already has these 6.
 
 - **The same pattern**: the expression, severity, `for` and `keep_firing_for` are identical and only the tenant and the threshold differ. The number after `==` or `!=` is not a threshold. Two such alerts for one tenant are two patterns.
 - **Names no tenant**: the rule may be shared already, or tenants may be told apart by another label. In that case pass `--tenant-label`.
-- **Could not be compared**: the rule could not be split, mixes different tenants, or adds several tenants up.
-- **The number of patterns can be too high**: rules that also differ in `instance`, `job` or another matcher are different patterns.
+- **Could not be compared**: the rule mixes different tenants, or adds several tenants up.
+- **The number of patterns can be too high**: rules that also differ in `instance`, `job` or another matcher are different patterns. So are rules with different thresholds that do not end in one comparison (`a > 1 or b > 2`, for example).
 
 The second line says how many of the patterns read the same metric as a platform alert, and how many have an expression to check by hand. Other labels, such as `priority`, are listed when they differ inside a pattern. The `pattern` column of `migration-plan.csv` says which one each rule follows: `no-tenant` names no tenant, `not-compared` could not be compared. With `--json` the counts are in `phases.phase2.summary.alert_patterns`.
+
+**Whether they can be shared, and what is wrong in them**
+
+When one set of rules (one Helm chart, say) is installed for many tenants, the summary goes on with two sections. The input can be the output of `helm template`, or `PrometheusRule` objects exported from the cluster:
+
+```bash
+kubectl get prometheusrules,podmonitors,servicemonitors -A -o yaml > rules.yaml
+da-tools onboard --rule-files rules.yaml --tenant-label namespace --dry-run
+```
+
+`Shared rules` says whether each kind of alert can become one shared rule:
+
+| Result | Meaning |
+|---|---|
+| `yes` | It can, by grouping by tenant |
+| `check` | It can, once one thing is checked, and it says which: whether a metric without a tenant condition really never belongs to a tenant (node information, for example), or whether an `on(...)` match can have duplicate data. In the second case one tenant with a duplicate stops the shared rule for every tenant |
+| `by-hand` | Not directly; the reason is given, for example `absent()` cannot say whose data is missing, or a tenant has more than one install |
+| `fix-first` | The tenant condition is missing, so the rule already alerts on every tenant's data. Fix it first |
+
+`Problems in the rules` lists what is wrong in the rules themselves. Each problem is listed once, with the number of copies and the tenants:
+
+| Problem | Meaning |
+|---|---|
+| `reads-every-tenant` | The expression is not limited to a tenant, so every copy alerts on other tenants' data |
+| `metric-without-tenant` | In one rule, some metrics have a tenant condition and others do not |
+| `regex-never-matches` | A regex has text after `$`, so it never matches |
+| `duplicate-alert` | One tenant has two alerts with exactly the same condition |
+| `several-installs` | A tenant has more than one install; a shared rule cannot tell which one it is about |
+| `several-kinds` | Alerts of the same name differ between tenants; it says which condition differs. A common cause is the install's name in the `pod` condition |
+| `honor-labels` | The scrape config keeps the labels the application sets, so the application can pose as another tenant |
+
+Jobs with `honor_labels: true` in the scrape config (`--scrape-config`) are listed too. A rule Prometheus rejects is reported as an error with the reason, and the exit code is `2`; the other rules in the same object or rule file are not analyzed either.
+
+These are notes and do not change the exit code. The full list is in `phase2-rules/rule-checkup.csv`, and under `phases.phase2.summary.checkup` with `--json`.
+
+⚠️ This looks only at how the rules are written. It does not compare old and new alerts on data.
 
 **Cluster name**
 

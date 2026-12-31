@@ -264,6 +264,7 @@ plugins:
             "ADR-109 告警規則的故障注入驗證：遷移驗證，也是出貨 rule pack 的回歸量測": "ADR-109 Fault-injection validation of alert rules: for migrations, and as the regression measurement of the shipped rule packs"
             "ADR-110 共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶": "ADR-110 The owner of a shared database hands its partitions to other tenants; rules move the tenant with a join at evaluation time"
             "ADR-111 端點探測——由 blackbox_exporter 探測租戶端點，出貨的規則包判定": "ADR-111 Endpoint probes: tenants' endpoints are probed by blackbox_exporter and judged by a shipped rule pack"
+            "ADR-112 既有的告警規則編成一套共用規則，以 namespace 認租戶": "ADR-112 Existing alert rules are compiled into one shared set keyed by namespace"
             "ADR-200 conf.d/ 目錄分層 + 混合模式 + 遷移策略": "ADR-200 conf.d/ Directory Hierarchy + Mixed Mode + Migration Strategy"
             "ADR-201 conf.d 預設值逐層繼承、租戶檔只寫差異，並以雙雜湊判斷變更影響了誰": "ADR-201 conf.d Defaults Are Inherited Level by Level, Tenant Files Hold Only Differences, and Two Hashes Tell Whom a Change Affects"
             "ADR-202 tenant id 合法字元集的單一來源": "ADR-202 Single Source for the Legal Tenant-ID Character Set"
@@ -428,6 +429,7 @@ nav:
         - "ADR-101 change recipe — gauge 在一段時間內的變化量，以差值或比例判定": adr/101-change-recipe.md
         - "ADR-108 租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後": adr/108-cross-tenant-query-isolation-for-tenant-custom-alerts.md
         - "ADR-111 端點探測——由 blackbox_exporter 探測租戶端點，出貨的規則包判定": adr/111-endpoint-probes.md
+        - "ADR-112 既有的告警規則編成一套共用規則，以 namespace 認租戶": adr/112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.md
       - "3. 告警送到人":
         - "ADR-103 通知層抑制——嚴重度去重與租戶靜默": adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md
         - "ADR-104 跨域路由設定檔與域策略": adr/104-cross-domain-routing-profiles-and-domain-policies.md
