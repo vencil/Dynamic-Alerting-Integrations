@@ -121,6 +121,17 @@ def hold(what: str, check, seconds: int) -> None:
     print(f"  ok   {what} (held {seconds}s)", flush=True)
 
 
+def image_refs() -> dict[str, str]:
+    """Each manifest placeholder's image; an environment variable of the same
+    name replaces it."""
+    pins = strict_safe_load((HERE / "images.yaml").read_text(encoding="utf-8"))
+    prom = strict_safe_load((ROOT / "k8s/03-monitoring/deployment-prometheus.yaml").read_text(encoding="utf-8"))
+    pins["PROMETHEUS_IMAGE"] = next(c["image"] for c in prom["spec"]["template"]["spec"]["containers"]
+                                    if c["name"] == "prometheus")
+    pins["THRESHOLD_EXPORTER_IMAGE"] = "obi-e2e/threshold-exporter:test"
+    return {name: os.environ.get(name) or ref for name, ref in pins.items()}
+
+
 def deploy(cluster: Cluster, images: dict[str, str], da_guard: str) -> None:
     text = GUIDE.read_text(encoding="utf-8")
     obi, scrape = guide_yaml(text, "discovery"), guide_yaml(text, "scrape_configs")
@@ -196,19 +207,14 @@ def main() -> int:
     ap.add_argument("--context", help="kubectl context of an existing cluster (default: a new kind cluster)")
     ap.add_argument("--keep", action="store_true", help="keep the kind cluster")
     args = ap.parse_args()
-    pins = strict_safe_load((HERE / "images.yaml").read_text(encoding="utf-8"))
-    prom = strict_safe_load(run("kubectl", "create", "--dry-run=client", "-o", "json", "-f",
-                                str(ROOT / "k8s/03-monitoring/deployment-prometheus.yaml")))
-    pins["PROMETHEUS_IMAGE"] = next(c["image"] for c in prom["spec"]["template"]["spec"]["containers"]
-                                    if c["name"] == "prometheus")
-    pins["THRESHOLD_EXPORTER_IMAGE"] = "obi-e2e/threshold-exporter:test"
-    images = {k: os.environ.get(k) or v for k, v in pins.items()}
     cluster = Cluster(args.context or f"kind-{CLUSTER}")
+    images = image_refs()
     try:
         da_guard = os.environ.get("DA_GUARD_BINARY")
         if not da_guard:
-            run("make", "-C", str(ROOT), "da-guard-build")
             da_guard = str(ROOT / ".build" / "da-guard")
+            run("go", "build", "-C", str(ROOT / "components/threshold-exporter/app"),
+                "-o", da_guard, "./cmd/da-guard")
         if not args.context:
             KIND_NODE_IMAGE = re.search(r"^KIND_NODE_IMAGE=(\S+)", (ROOT / "toolchain/kind-node-image.env").read_text(
                 encoding="utf-8"), re.M).group(1)
