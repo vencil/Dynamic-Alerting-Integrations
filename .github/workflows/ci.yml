@@ -402,50 +402,11 @@ jobs:
           python -m pytest tests/ops/test_generated_kustomize_build.py \
             tests/ops/test_init_customer_instructions.py -q -rsx
 
-      - name: Install vmalert-tool (VictoriaMetrics MetricsQL unit-test engine)
-        # Not continue-on-error: without vmalert-tool the parity gate self-skips into a
-        # green no-op (#947). Steady state is a cache hit.
-        run: |
-          pip install pytest pytest-xdist -c requirements/ci-constraints.txt
-          # VM engine version comes from the single pins SSOT
-          # (toolchain/victoriametrics.env) shared with the equivalence
-          # anchor (test_vm_backend_parity.py)
-          # so the gate's engine and the anchor-verified engine can't drift (pin-coupling guard).
-          . toolchain/victoriametrics.env
-          # VICTORIAMETRICS_VMUTILS_SHA256 (vmutils-linux-amd64-v${VICTORIAMETRICS_VERSION}.tar.gz) comes from the same
-          # file; a version/hash mismatch fails _verify_download.sh below.
-          # Download to /tmp; mkdir+mv into the cache dir ONLY on full curl success —
-          # keeps the cache post-save from freezing an empty/partial entry under an
-          # exact-hit key if the download is interrupted (the dir stays absent until
-          # success, so the post-save no-ops rather than caching a corrupt tarball).
-          # A hard curl/verify failure now reddens the required job (fail-closed;
-          # --retry rides out transient blips first).
-          DL="$HOME/.cache/vibe-dl-vmutils"
-          if [ ! -f "$DL/vmutils-v${VICTORIAMETRICS_VERSION}.tgz" ]; then
-            curl -fsSL --retry 3 --retry-connrefused --retry-delay 5 "https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v${VICTORIAMETRICS_VERSION}/vmutils-linux-amd64-v${VICTORIAMETRICS_VERSION}.tar.gz" -o /tmp/vmutils.tgz.part
-            mkdir -p "$DL"
-            mv /tmp/vmutils.tgz.part "$DL/vmutils-v${VICTORIAMETRICS_VERSION}.tgz"
-          fi
-          bash scripts/ops/_verify_download.sh "$DL/vmutils-v${VICTORIAMETRICS_VERSION}.tgz" "$VICTORIAMETRICS_VMUTILS_SHA256"
-          tar xzf "$DL/vmutils-v${VICTORIAMETRICS_VERSION}.tgz" -C /tmp
-          sudo cp /tmp/vmalert-tool-prod /usr/local/bin/vmalert-tool
-          vmalert-tool --version
-
-      - name: Rule-pack vmalert (MetricsQL) parity + deviation-catalog gate
-        # vmalert (MetricsQL) deviates from PromQL by design
-        # (docs/integration/victoriametrics-integration.md): every promtool fixture
-        # runs through vmalert-tool and an uncatalogued divergence fails
-        # (tests/rulepacks/vm_deviation_catalog.yaml; required since #947). Scope:
-        # rule-eval parity, not TSDB staleness (test_vm_replay_staleness.py).
-        # --durations shows fixtures nearing _VMALERT_TIMEOUT_S (#4118). Parallel pays
-        # only with GOMAXPROCS=1 per vmalert-tool (_VMALERT_GOMAXPROCS, #4224).
-        run: python -m pytest tests/rulepacks/test_vm_alert_parity.py -v -n auto --dist worksteal --durations=15 --durations-min=5.0
-
       # Reference validation (ADR-109, #1182): the waveform libraries are injected
       # into a real vmsingle, candidate rules replayed, and outcomes compared with
       # outcome-baseline.yaml; a difference fails naming the case. Per PR and
       # unfiltered, so a change is seen with its record update. vmsingle from the
-      # pinned release tarball (no registry pull). Runs even if the parity gate failed.
+      # pinned release tarball (no registry pull). Runs even if an earlier step failed.
       - name: Start vmsingle (pinned release tarball) for the reference validation
         if: always()
         run: |
@@ -459,8 +420,7 @@ jobs:
           fi
           bash scripts/ops/_verify_download.sh "$DL/victoria-metrics-v${VICTORIAMETRICS_VERSION}.tgz" "$VICTORIAMETRICS_VMSINGLE_SHA256"
           tar xzf "$DL/victoria-metrics-v${VICTORIAMETRICS_VERSION}.tgz" -C /tmp
-          # vmalert: the same verified vmutils tarball the vmalert-tool step unpacked.
-          sudo cp /tmp/vmalert-prod /usr/local/bin/vmalert
+          bash scripts/ops/install_vmutils.sh vmalert
           # -retentionPeriod=100y: the libraries are injected at a fixed past epoch.
           nohup /tmp/victoria-metrics-prod -retentionPeriod=100y -httpListenAddr=127.0.0.1:8428 \
             -storageDataPath="$RUNNER_TEMP/vmdata" > "$RUNNER_TEMP/vmsingle.log" 2>&1 &
@@ -558,6 +518,55 @@ jobs:
       # #5209: rendered from `da-tools init --ci github`; fix: `make cicd-workflow-json`.
       - name: "The portal's cicd-workflow.json matches da-tools init (HARD gate — #5209)"
         run: python scripts/tools/dx/gen_cicd_workflow_json.py --check
+
+  lint-rule-packs-vmalert:
+    # The slowest check of the rule packs, in its own job: in one with the rest it
+    # made `Lint Rule Packs — run` the last job of half the PRs. The required
+    # 'Lint Rule Packs' waits for both. Pulls no image, so it does not wait for
+    # image-mirror.
+    name: Lint Rule Packs — vmalert parity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    env:
+      # The fixture translation reads da-guard; see lint-rule-packs.
+      VIBE_TEST_GO_BINARIES: build
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+
+      - name: Install dependencies
+        run: pip install pytest pytest-xdist pyyaml -c requirements/ci-constraints.txt
+
+      - name: Set up Go (da-guard / da-read / da-crdecode)
+        uses: ./.github/actions/go-build-cache
+
+      - name: Cache pinned binary downloads (vmutils)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/vibe-dl-vmutils
+          key: ${{ runner.os }}-vibe-dl-vmutils-${{ hashFiles('toolchain/victoriametrics.env') }}
+
+      # Not continue-on-error: without vmalert-tool the parity gate self-skips into
+      # a green no-op (#947).
+      - name: Install vmalert-tool (VictoriaMetrics MetricsQL unit-test engine)
+        run: bash scripts/ops/install_vmutils.sh vmalert-tool
+
+      - name: Rule-pack vmalert (MetricsQL) parity + deviation-catalog gate
+        # vmalert (MetricsQL) deviates from PromQL by design
+        # (docs/integration/victoriametrics-integration.md): every promtool fixture
+        # runs through vmalert-tool and an uncatalogued divergence fails
+        # (tests/rulepacks/vm_deviation_catalog.yaml; required since #947). Scope:
+        # rule-eval parity, not TSDB staleness (test_vm_replay_staleness.py).
+        # --durations shows fixtures nearing _VMALERT_TIMEOUT_S (#4118). Parallel pays
+        # only with GOMAXPROCS=1 per vmalert-tool (_VMALERT_GOMAXPROCS, #4224).
+        run: python -m pytest tests/rulepacks/test_vm_alert_parity.py -v -n auto --dist worksteal --durations=15 --durations-min=5.0
 
   exporter-queries:
     # #3833: the runtime half of check_exporter_queries.py — each
@@ -1057,19 +1066,23 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions: {}
-    needs: [lint-rule-packs]
+    needs: [lint-rule-packs, lint-rule-packs-vmalert]
     if: always()
     steps:
-      - name: Verify lint-rule-packs succeeded
+      - name: Verify both rule-pack jobs succeeded
         env:
-          RUN_RESULT: ${{ needs.lint-rule-packs.result }}
+          R_RUN: ${{ needs.lint-rule-packs.result }}
+          R_VMALERT: ${{ needs.lint-rule-packs-vmalert.result }}
         run: |
-          echo "lint-rule-packs: $RUN_RESULT"
-          if [ "$RUN_RESULT" = "success" ]; then
-            exit 0
-          fi
-          echo "::error::lint-rule-packs did not succeed (result=$RUN_RESULT)"
-          exit 1
+          echo "lint-rule-packs:         $R_RUN"
+          echo "lint-rule-packs-vmalert: $R_VMALERT"
+          for r in "$R_RUN" "$R_VMALERT"; do
+            if [ "$r" = "success" ]; then
+              continue
+            fi
+            echo "::error::a rule-pack job did not succeed (result=$r)"
+            exit 1
+          done
 
   exporter-queries-gate:
     # Reports the required check (#4917): a skipped `needs:` job would read as
