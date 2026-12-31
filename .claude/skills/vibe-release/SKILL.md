@@ -29,4 +29,5 @@ description: Vibe 發版 SOP（main 上手動啟動 release.yaml → 核准前�
 
 1. 這一版修好的公告：填修正版號、跑 `make advisory-patched-check`、請 owner 公開。
 2. 從 git 安裝的 chart 若在等這一版的映像（例如 `helm/vector` 的 `logProjection.generator.image.tag`），開 PR 換成新版號。
-3. 用手冊的〈確認發布的內容〉抽查一個檔案。
+3. 這一版有 `.github/release-summary.md` 的話，開 PR 刪掉。
+4. 用手冊的〈確認發布的內容〉抽查一個檔案。

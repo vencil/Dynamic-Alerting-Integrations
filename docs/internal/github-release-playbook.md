@@ -64,6 +64,7 @@ lang: zh
 6. 發布後：
    - 這一版修好的資安公告：填上修正版號再公開。`make advisory-patched-check` 會檢查版號存在。只從 git 安裝的 chart 沒有版號，寫修法的 commit。
    - Release 說明是程式組好的，不用再寫；要補充可以再編輯，檔案不行。
+   - 有寫 `.github/release-summary.md` 的話，開 PR 刪掉它：它的連結只對這一版成立，之後文件改標題會讓檢查失敗。
    - 更新 [try-local](#try-local-升版)。
 
 ### 確認發布的內容

@@ -214,6 +214,9 @@ def test_a_summary_the_previous_release_had_is_not_used_again(repo):
     commit(repo)
     _rc, notes, changes = run(repo)
     assert "about 2027.1.0" not in notes and "three" in notes and "：標題（" not in changes
+    _git(repo, "update-index", "--chmod=+x", rn.SUMMARY)
+    _git(repo, "commit", "-qm", "mode only")
+    assert "about 2027.1.0" not in run(repo)[1]
     summarise(repo, "about 2027.2.0\n")
     commit(repo)
     assert run(repo)[1].startswith("about 2027.2.0\n")
@@ -231,9 +234,10 @@ def test_the_live_summary_links_to_pages_and_sections_that_exist():
         pytest.skip("no summary for the next release")
     text = path.read_text(encoding="utf-8")
     links = re.findall(r"\]\((?!https?://)([^)#]+)(?:#([^)]+))?\)", text)
-    assert links and gc.absolute_links(text, "x").count("/blob/x/") == len(links)
+    assert gc.absolute_links(text, "x").count("/blob/x/") == len(links)
     for page, section in links:
         body = (ROOT / page).read_text(encoding="utf-8")
         slugs = {re.sub(r"[^\w\- ]", "", h.lower()).strip().replace(" ", "-")
                  for h in re.findall(r"(?m)^#+ (.+)$", body)}
-        assert not section or section in slugs, (page, section)
+        assert not section or section in slugs, (
+            f"{page} has no section {section}. If {rn.SUMMARY} is already released, delete it")

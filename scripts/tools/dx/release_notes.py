@@ -95,7 +95,7 @@ def summary_of(root: Path, previous: Optional[str]) -> Optional[str]:
     """The hand-written summary in HEAD, unless there is none or the commit
     *previous* holds the same one: then it is about that release."""
     def blob(commit: str) -> str:
-        return rp._run(["git", "-C", str(root), "ls-tree", commit, SUMMARY], timeout=60)
+        return rp._run(["git", "-C", str(root), "ls-tree", "--object-only", commit, SUMMARY], timeout=60)
     now = blob("HEAD")
     if not now or (previous and blob(previous) == now):
         return None
