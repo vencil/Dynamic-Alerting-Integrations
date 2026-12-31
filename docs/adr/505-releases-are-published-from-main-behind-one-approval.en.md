@@ -61,7 +61,11 @@ A published chart keeps these digests in the annotations of `Chart.yaml`. When t
 
 ### Release notes
 
-The notes are put together from the fragment files (`changelog.d/`) that every change adds; nobody writes a second text at release time. The changes of a release are the fragments the previous release's commit does not have, so nothing has to be moved or deleted afterwards. A change that makes users act when they upgrade is marked `breaking: true` by its author and comes first in the notes, and that part is what the approver sees before approving. Every change in full is in the attached `CHANGES.md`, signed with the other files.
+The notes are put together from the fragment files (`changelog.d/`) that every change adds. The changes of a release are the fragments the previous release's commit does not have, so nothing has to be moved or deleted afterwards. A change that makes users act when they upgrade is marked `breaking: true` by its author and comes first in the notes. Every change in full is in the attached `CHANGES.md`, signed with the other files.
+
+A release with more changes than anyone can read gets a separate summary, `.github/release-summary.md`: what matters in this release, and what to do before upgrading. It is reviewed in an ordinary PR before the release. With a summary, the notes hold only the summary and the number of changes of each kind, and the headlines of the breaking changes move to the start of `CHANGES.md`, so a change the summary leaves out can still be found. Which release a summary belongs to is decided as for fragments: if the previous release's commit already has the same content, it is not used again. A release does not need a summary.
+
+Either way, what the approver sees before approving is the text that will be published.
 
 ### Verification
 
@@ -96,6 +100,7 @@ The Pod that chart renders:
 - **The approval and "a published release cannot be changed" are repo settings, not code.** `plan` checks the approval setting every time and stops without it; a GitHub Release that is not immutable only gets a warning.
 - **Unchanged components have to pass too.** A fixable high-severity vulnerability in any one image holds back the whole release.
 - **"Breaking" is the author's judgement.** A fragment that mentions breaking or removes something without setting `breaking` is refused; one that says nothing about it is not caught.
+- **No check notices an important change missing from the summary.** The program only guarantees that the number and the headlines of the breaking changes are listed; whether the summary is right is up to its reviewer.
 - **Numbers can have gaps.** A number voided half way is skipped.
 - **The first release of an image stops at `charts`.** GitHub makes a new package private, and it has to be made public by hand first.
 - **If main's workflow files change while a run waits for approval, a new run is needed.** GitHub does not let the flow's token create a Release for such a commit; `publish` checks this before it writes anything, so it does not stop half way.
@@ -110,7 +115,7 @@ The Pod that chart renders:
 | Publishing on every merge | Users cannot tell which version is worth an upgrade, and somebody has to decide when a security advisory becomes public |
 | One flow per kind of thing, each publishing by itself | See the background: a failure leaves versions outside that do not fit each other |
 | A long-lived signing key | It has to be kept, rotated and handled when it leaks; a short-lived identity leaves nothing to leak |
-| A person condensing the changes into notes at release time | Rewritten every time, and nothing notices what was left out |
+| A person condensing the changes into notes for every release | With few changes the fragments are readable as they are, and a rewrite only adds a chance to leave something out |
 | Listing digests only in the release notes, with charts still using tags | Whoever installs with the defaults gets no protection |
 
 ## Related

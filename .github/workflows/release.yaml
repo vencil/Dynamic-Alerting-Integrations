@@ -86,10 +86,10 @@ jobs:
             echo "核准 publish 之前："
             echo
             echo "- [還沒公開的資安公告](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/security/advisories?state=draft)：這一版修好的，發布後要填上修正版號並公開。CI 的權杖讀不到草稿，只能由人看。"
-            echo "- 下面的不相容變更，就是發布說明會寫的；全部變更在本次執行的 notes 附件（CHANGES.md）。"
+            echo "- 下面就是發布說明的開頭；全部變更在本次執行的 notes 附件（CHANGES.md）。"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # The breaking changes also land on the run's summary page.
+      # The top of the notes also lands on the run's summary page.
       - name: Write the release notes
         env:
           VERSION: ${{ steps.plan.outputs.version }}

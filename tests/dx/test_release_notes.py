@@ -2,6 +2,7 @@
 release's commit does not have (ADR-505)."""
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -188,3 +189,51 @@ def test_notes_github_would_refuse_stop_it(repo, monkeypatch, capsys):
 def test_the_live_tree_fits_in_a_release_text():
     names = [p.name for p in gc.fragment_paths(ROOT)]
     assert len(rn.notes(rn.read(ROOT, names), "a" * 40)) < rn.NOTES_MAX
+
+
+def summarise(work: Path, text: str) -> None:
+    path = work / rn.SUMMARY
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def test_a_summary_opens_the_notes_and_the_headlines_move(repo):
+    summarise(repo, "short\n\n- [x](docs/a.md)\n")
+    revision = commit(repo)
+    _rc, notes, changes = run(repo)
+    assert notes.startswith("short\n") and f"/blob/{revision}/docs/a.md)" in notes
+    assert "共 2 項：Changed 2。" in notes and "其中 1 項不相容" in notes and "ci 1。" in notes
+    assert "two" not in notes
+    assert changes.index("## 不相容的變更：標題（1）\n\n**ci**\n\n- two\n") < changes.index("change it")
+
+
+def test_a_summary_the_previous_release_had_is_not_used_again(repo):
+    summarise(repo, "about 2027.1.0\n")
+    commit(repo, "v2027.1.0")
+    add(repo, "three", fragment("- **three**：y", breaking=True))
+    commit(repo)
+    _rc, notes, changes = run(repo)
+    assert "about 2027.1.0" not in notes and "three" in notes and "：標題（" not in changes
+    summarise(repo, "about 2027.2.0\n")
+    commit(repo)
+    assert run(repo)[1].startswith("about 2027.2.0\n")
+
+
+def test_an_empty_summary_stops_it(repo, capsys):
+    summarise(repo, "\n")
+    commit(repo)
+    assert run(repo)[0] == 1 and rn.SUMMARY in capsys.readouterr().err
+
+
+def test_the_live_summary_links_to_pages_and_sections_that_exist():
+    path = ROOT / rn.SUMMARY
+    if not path.is_file():
+        pytest.skip("no summary for the next release")
+    text = path.read_text(encoding="utf-8")
+    links = re.findall(r"\]\((?!https?://)([^)#]+)(?:#([^)]+))?\)", text)
+    assert links and gc.absolute_links(text, "x").count("/blob/x/") == len(links)
+    for page, section in links:
+        body = (ROOT / page).read_text(encoding="utf-8")
+        slugs = {re.sub(r"[^\w\- ]", "", h.lower()).strip().replace(" ", "-")
+                 for h in re.findall(r"(?m)^#+ (.+)$", body)}
+        assert not section or section in slugs, (page, section)

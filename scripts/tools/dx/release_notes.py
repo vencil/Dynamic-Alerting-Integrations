@@ -4,12 +4,17 @@
 A fragment under changelog.d/ belongs to the release whose commit first holds
 it, so nothing has to be deleted or moved after a release: the changes of this
 one are the fragments the previous release's commit does not have. Two files
-come out, both put together from the fragments alone:
+come out, both put together from the fragments:
 
   notes.md    the top of the GitHub Release text: the breaking changes, and
               how many others there are
   CHANGES.md  every change in full; a file of the release, covered by its
               signature
+
+A release with too many changes to read that way gets a hand-written
+SUMMARY, reviewed in its own PR. It then opens notes.md, only counts follow
+it, and the headlines of the breaking changes open CHANGES.md. The same rule
+says whose it is: a summary the previous release already had is not used.
 
 A fragment that was already released and was edited since is left out and
 listed: what changed after a release needs a fragment of its own.
@@ -46,6 +51,8 @@ import release_publish as rp  # noqa: E402
 REPO_ROOT = Path(_THIS_DIR).resolve().parents[2]
 NOTES = "notes.md"
 CHANGES = rp.CHANGES
+#: Outside changelog.d/, where every *.md is a fragment.
+SUMMARY = ".github/release-summary.md"
 #: GitHub refuses a Release text over 125,000 characters, and the digests and
 #: the verification steps follow. Past this, a breaking change is its headline.
 FULL_TEXT_MAX = 60_000
@@ -84,6 +91,20 @@ def previous_release(root: Path, version: str) -> Tuple[Optional[str], Dict[str,
     return last, _tree(root, "FETCH_HEAD")
 
 
+def summary_of(root: Path, previous: Optional[str]) -> Optional[str]:
+    """The hand-written summary in HEAD, unless there is none or the commit
+    *previous* holds the same one: then it is about that release."""
+    def blob(commit: str) -> str:
+        return rp._run(["git", "-C", str(root), "ls-tree", commit, SUMMARY], timeout=60)
+    now = blob("HEAD")
+    if not now or (previous and blob(previous) == now):
+        return None
+    text = rp._run(["git", "-C", str(root), "show", f"HEAD:{SUMMARY}"], timeout=60).strip()
+    if not text:
+        raise rp.Violation(f"{SUMMARY} is empty: write the summary or delete the file")
+    return text
+
+
 def split(now: Dict[str, str], before: Dict[str, str]) -> Tuple[List[str], List[str]]:
     """(the fragments of this release, the released ones edited since)."""
     return (sorted(set(now) - set(before)),
@@ -105,7 +126,37 @@ def read(root: Path, names: List[str]) -> List[Fragment]:
     return found
 
 
-def notes(fragments: List[Fragment], revision: str) -> str:
+def by_topic(breaking: List[Fragment], revision: str) -> List[str]:
+    """The headlines of *breaking*, under their topics."""
+    out: List[str] = []
+    topic = None
+    for f in breaking:
+        if f.meta["topic"] != topic:
+            topic = f.meta["topic"]
+            out += [*([""] if out else []), f"**{topic}**", ""]
+        out.append(f"- {gc.absolute_links(gc.headline(f.entry), revision)}")
+    return [*out, ""]
+
+
+def counts(sections: Counter) -> str:
+    return "、".join(f"{s} {sections[s]}" for s in gc.FRAGMENT_SECTIONS if sections[s])
+
+
+def summarised(fragments: List[Fragment], revision: str, summary: str) -> str:
+    breaking = gc.breaking_of(fragments)
+    out = [gc.absolute_links(summary, revision), "", "## 全部變更", "",
+           f"共 {len(fragments)} 項：{counts(Counter(f.meta['section'] for f in fragments))}。"
+           f"全文在附檔 `{CHANGES}`。", ""]
+    if breaking:
+        topics = Counter(f.meta["topic"] for f in breaking).most_common()
+        out += [f"其中 {len(breaking)} 項不相容，標題列在附檔開頭，依主題分組："
+                + "、".join(f"{t} {n}" for t, n in topics) + "。", ""]
+    return "\n".join(out)
+
+
+def notes(fragments: List[Fragment], revision: str, summary: Optional[str] = None) -> str:
+    if summary:
+        return summarised(fragments, revision, summary)
     breaking = gc.breaking_of(fragments)
     others = Counter(f.meta["section"] for f in fragments if not gc.is_breaking(f.meta))
     out = [f"## 不相容的變更（{len(breaking)}）", ""]
@@ -117,23 +168,20 @@ def notes(fragments: List[Fragment], revision: str) -> str:
             out += [entry, ""]
     else:
         out += [f"這一版項目很多，這裡只列標題；影響與改法看附檔 `{CHANGES}`。", ""]
-        topic = None
-        for f in breaking:
-            if f.meta["topic"] != topic:
-                topic = f.meta["topic"]
-                out += [*([""] if out[-1] else []), f"**{topic}**", ""]
-            out.append(f"- {gc.absolute_links(gc.headline(f.entry), revision)}")
-        out.append("")
+        out += by_topic(breaking, revision)
     if others:
-        count = "、".join(f"{s} {others[s]}" for s in gc.FRAGMENT_SECTIONS if others[s])
-        out += ["## 其他變更", "", f"{count}。全文在附檔 `{CHANGES}`。", ""]
+        out += ["## 其他變更", "", f"{counts(others)}。全文在附檔 `{CHANGES}`。", ""]
     return "\n".join(out)
 
 
-def changes(fragments: List[Fragment], version: str, last: Optional[str], revision: str) -> str:
+def changes(fragments: List[Fragment], version: str, last: Optional[str], revision: str,
+            headlines: bool = False) -> str:
+    breaking = gc.breaking_of(fragments)
     since = f"自 v{last} 以來" if last else "自 v2.9.0 以來"
     return (f"# v{version} 的變更\n\n{since}的全部變更，由 "
             f"[changelog.d](https://github.com/{GITHUB_REPO}/tree/{revision}/{gc.FRAGMENT_DIR}) 組成。\n\n"
+            + ("\n".join([f"## 不相容的變更：標題（{len(breaking)}）", "", *by_topic(breaking, revision), ""])
+               if headlines and breaking else "")
             + gc.absolute_links(gc.assemble(fragments), revision))
 
 
@@ -156,6 +204,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         last, before = previous_release(REPO_ROOT, args.version)
         names, edited = split(_tree(REPO_ROOT, "HEAD"), before)
         fragments = read(REPO_ROOT, names)
+        summary = summary_of(REPO_ROOT, "FETCH_HEAD" if last else None)
     except rp.Violation as exc:
         workflow_command("error", exc, file=sys.stderr)
         return EXIT_VIOLATION
@@ -165,17 +214,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     if edited:
         workflow_command("warning", f"already in v{last} and edited since, so left out of these notes: "
                          f"{', '.join(edited)}. A change made after a release needs its own fragment")
-    text = notes(fragments, revision)
+    text = notes(fragments, revision, summary)
     if len(text) > NOTES_MAX:
         workflow_command("error", f"the notes are {len(text)} characters, over {NOTES_MAX}: GitHub "
-                         "would refuse the Release. Merge breaking fragments about one change", file=sys.stderr)
+                         f"would refuse the Release. Write a shorter summary in {SUMMARY}", file=sys.stderr)
         return EXIT_VIOLATION
     ensure_dir(args.out)
     write_operator_output(str(args.out / NOTES), text, flag=None)
-    write_operator_output(str(args.out / CHANGES), changes(fragments, args.version, last, revision), flag=None)
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary:
-        write_operator_output(summary, text, flag=None, append=True)
+    write_operator_output(str(args.out / CHANGES), changes(fragments, args.version, last, revision, bool(summary)), flag=None)
+    page = os.environ.get("GITHUB_STEP_SUMMARY")
+    if page:
+        write_operator_output(page, text, flag=None, append=True)
     print(f"{len(fragments)} change(s) since {f'v{last}' if last else 'v2.9.0'}, "
           f"{sum(gc.is_breaking(f.meta) for f in fragments)} breaking")
     return EXIT_OK

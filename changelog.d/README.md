@@ -1,6 +1,6 @@
 # changelog.d — 還沒發布的變更
 
-`CHANGELOG.md` 的 `## [Unreleased]` 已經凍結（[#2102](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2102)）：往裡面**新增**條目會被 `changelog-format` 擋下。還沒發布的變更，一律在這個目錄各寫一個片段檔，發版時由程式組成 GitHub Release 的說明與附檔 `CHANGES.md`。
+`CHANGELOG.md` 的 `## [Unreleased]` 已經凍結（[#2102](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2102)）：往裡面**新增**條目會被 `changelog-format` 擋下。還沒發布的變更，一律在這個目錄各寫一個片段檔，發版時由程式組成 GitHub Release 的說明與附檔 `CHANGES.md`。變更太多的那一版，說明的開頭改用 `.github/release-summary.md` 的摘要。
 
 為什麼：每支 PR 都把條目接在同一個檔案、同幾段的末尾，任兩支並行的 PR 就一定在 CHANGELOG 衝突，前一支合進去、其餘都得 rebase。一個變更一個檔案，就不會改到同一行。
 

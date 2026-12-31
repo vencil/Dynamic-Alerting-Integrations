@@ -14,7 +14,7 @@ description: Vibe 發版 SOP（main 上手動啟動 release.yaml → 核准前�
 
 ## 啟動前
 
-1. **發布說明**：由 `changelog.d/` 的片段組成，不另外寫。先預覽：`python3 scripts/tools/dx/release_notes.py --version <YYYY.M.N> --out .build/notes`。逐條確認 `breaking: true` 的項目真的要使用者動手、有說清楚怎麼改；該標而沒標的補上。
+1. **發布說明**：由 `changelog.d/` 的片段組成。不相容變更多到只列得出標題時，另寫一到兩頁的摘要 `.github/release-summary.md`，開 PR 給 owner 看過。先預覽：`python3 scripts/tools/dx/release_notes.py --version <YYYY.M.N> --out .build/notes`。逐條確認 `breaking: true` 的項目真的要使用者動手、有說清楚怎麼改；該標而沒標的補上。
 2. **`image-caveat` 註記**：發版會讓「已發布的映像還是舊行為」全部變成假話，`Plan` 看到任何一個就停。先開 PR 把註記與它標的句子拿掉。
 3. **門面**：新支柱才更新 `README.md`／`README.en.md`；元件、資料流或核心設計改了才更新 `architecture-and-design.md`。兩份都不寫版本歷程。
 4. **方向表**：`docs/design/roadmap-future.md` 中這一版做完的方向整列刪掉；新決定延後的補一列，動手條件照 ADR 或 issue 寫。
