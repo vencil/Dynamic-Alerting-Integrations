@@ -62,6 +62,7 @@ var selfCheckCases = []selfCheckCase{
 	{"promql-names", []string{"promql-names", "-"}, exitOK},
 	{"promql-shape", []string{"promql-shape", "-"}, exitOK},
 	{"promql-pin", []string{"promql-pin", "-"}, exitOK},
+	{"promql-share", []string{"promql-share", "-"}, exitOK},
 	{"prometheus-features", []string{"prometheus-features", "-"}, exitOK},
 }
 

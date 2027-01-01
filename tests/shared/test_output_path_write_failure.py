@@ -4529,11 +4529,13 @@ UNREACHED_WRITER_CALLS: dict[tuple[str, str, str], int] = {
     # test_a_group_we_cannot_set_is_kept_where_it_decides_access).
     ("dx/run_chaos_soak.py", "trigger_reload", "write_repo_artifact"): 1,
     ("ops/onboard_platform.py", "_write_phase2_outputs", "ensure_dir_or_die"): 1,
+    ("ops/onboard_platform.py", "_write_phase2_outputs", "write_operator_output_or_die"): 1,
     ("ops/onboard_platform.py", "_write_phase3_outputs", "ensure_dir_or_die"): 1,
     ("ops/onboard_platform.py", "_write_phase3_outputs", "write_operator_output_or_die"): 2,
     ("ops/onboard_platform.py", "write_checkup_csv", "write_operator_output_or_die"): 1,
     ("ops/onboard_platform.py", "write_migration_csv", "write_operator_output_or_die"): 1,
     ("ops/onboard_platform.py", "write_outputs", "write_onboard_hints"): 1,
+    ("ops/onboard_platform.py", "write_shared_csv", "write_operator_output_or_die"): 1,
     ("ops/operator_generate.py", "write_crds", "write_yaml_crd"): 1,
     # #4250, batch guard: the migrated state files, one batch — `--state-dir`
     # has no row (NO_ROW: `MIGRATIONS` is empty, no control run migrates

@@ -20,6 +20,7 @@
 //	da-read promql-names -
 //	da-read promql-shape -
 //	da-read promql-pin -
+//	da-read promql-share -
 //	da-read prometheus-features -
 //	da-read self-check
 //
@@ -181,6 +182,7 @@ func usage(stderr io.Writer) int {
 	say(stderr, "       %s promql-names -\n", programName)
 	say(stderr, "       %s promql-shape -\n", programName)
 	say(stderr, "       %s promql-pin -\n", programName)
+	say(stderr, "       %s promql-share -\n", programName)
 	say(stderr, "       %s prometheus-features -\n", programName)
 	say(stderr, "       %s %s\n", programName, selfCheckCmd)
 	say(stderr, "Reads an Alertmanager config, a prometheus.yml or Prometheus rule files with "+
@@ -198,6 +200,8 @@ func usage(stderr io.Writer) int {
 		"per name, whether a rule can call it (a function or aggregation the rule loader's "+
 		"parser accepts); promql-pin reads {\"tenant\", \"namespace_form\", \"expressions\"} and prints, "+
 		"per expression, it with every selector pinned to the tenant (or the selector a pin conflicts with); "+
+		"promql-share reads {\"label\", \"enrolled\", \"expressions\"} and prints, per expression about one tenant, "+
+		"the one that answers for every tenant (or why there is none); "+
 		"prometheus-features reads a JSON array of --enable-feature values "+
 		"and prints how each option bears on what da-read reads, beside the options its "+
 		"rule parser is built from. Exit 2 when the input is refused, "+
@@ -232,6 +236,7 @@ var subcommands = map[string]subcommand{
 	"promql-names":      runNames,
 	"promql-shape":      runShape,
 	"promql-pin":        runPin,
+	"promql-share":      runShare,
 
 	"prometheus-features": runFeatures,
 }
@@ -396,6 +401,30 @@ func runPin(operands []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return exitCallerErr
 	}
 	out, err := readPromQLPin(req)
+	if err != nil {
+		say(stderr, "%s: %s: %v\n", programName, stdinName, err)
+		return refuse(stdout, stderr)
+	}
+	return write(stdout, stderr, append(out, '\n'), exitOK)
+}
+
+// runShare is `promql-share -` (promql_share.go).
+func runShare(operands []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(operands) != 1 || operands[0] != "-" {
+		return usage(stderr)
+	}
+	data, err := io.ReadAll(stdin)
+	if err != nil {
+		say(stderr, "%s: %v\n", programName, err)
+		return exitCallerErr
+	}
+	req, err := shareRequestOf(data)
+	if err != nil {
+		// the caller's framing: no answer about the input
+		say(stderr, "%s: standard input is not a promql-share request: %v\n", programName, err)
+		return exitCallerErr
+	}
+	out, err := readPromQLShare(req)
 	if err != nil {
 		say(stderr, "%s: %s: %v\n", programName, stdinName, err)
 		return refuse(stdout, stderr)

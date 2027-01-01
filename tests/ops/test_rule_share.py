@@ -1,0 +1,391 @@
+"""``onboard --share-rules`` (ADR-112 step 2): every tenant's copy of an alert
+rule turned into one shared rule.
+
+The rewrite of the expression is judged on Prometheus' own engine in
+``components/da-read/promql_share_test.go``. Here the whole output is: the
+shared rules and the originals, given the same series, raise the same alerts
+in a real Prometheus (promtool), and a shared rule that is wrong is seen.
+"""
+from __future__ import annotations
+
+import csv
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+import _rule_share
+from _lib_validation import threshold_number
+
+OPS = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "ops"
+
+SHOPS = ("shop-1", "shop-2", "shop-3")
+
+
+def _rule(alert, expr, **more):
+    return {"alert": alert, "expr": expr, "labels": {"severity": "warning"}, **more}
+
+
+def _chart(ns, connections="80"):
+    """One tenant's copy: a threshold, a rule with none, a default for no data."""
+    return [
+        _rule("HighConnections", f'max by (pod) (conn{{namespace="{ns}"}}) > {connections}',
+              **{"for": "1m", "annotations": {"summary": f"{ns}/db has {{{{ $value }}}}"}}),
+        _rule("Restarted", f'changes(started{{namespace="{ns}"}}[5m]) == 1',
+              labels={"severity": "critical", "namespace": ns}),
+        _rule("Offline", f'(count(up_db{{namespace="{ns}"}}) or on() vector(0)) == 0'),
+    ]
+
+
+def _write(where, tenants):
+    where.mkdir(exist_ok=True)
+    for name, rules in tenants.items():
+        (where / f"{name}.yaml").write_text(yaml.safe_dump(
+            {"groups": [{"name": name, "rules": rules}]}), encoding="utf-8")
+    return where
+
+
+def _run(rules, out, *more):
+    return subprocess.run(
+        [sys.executable, str(OPS / "onboard_platform.py"), "--rule-files", str(rules),
+         "--tenant-label", "namespace", "--share-rules", "-o", str(out), *more],
+        capture_output=True, text=True, encoding="utf-8", timeout=120)
+
+
+def _share(tmp_path, tenants, *more):
+    """(shared rule groups or None, conf.d documents, report rows)"""
+    out = tmp_path / "out"
+    proc = _run(_write(tmp_path / "in", tenants), out, *more)
+    assert proc.returncode == 0, proc.stderr
+    rules = out / "phase2-rules" / "shared-rules.yaml"
+    confd = {p.name: yaml.safe_load(p.read_text(encoding="utf-8"))
+             for p in sorted((out / ".onboard" / "conf.d").glob("*.yaml"))}
+    with (out / "phase2-rules" / "shared-rules.csv").open(encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    return (yaml.safe_load(rules.read_text(encoding="utf-8")) if rules.exists() else None), confd, rows
+
+
+def _kept(rows):
+    return {r["alert"]: r["detail"] for r in rows if r["result"] == "kept"}
+
+
+def _alerts(doc):
+    return [r for g in doc["groups"] for r in g["rules"] if "alert" in r]
+
+
+def _promtool(tmp_path, rule_files, series, alert_tests, interval="1m"):
+    exe = shutil.which("promtool")
+    if exe is None and os.environ.get("RULE_SHARE_PROMTOOL_REQUIRE") == "1":
+        pytest.fail("RULE_SHARE_PROMTOOL_REQUIRE=1 but promtool is not on PATH")
+    if exe is None and os.environ.get("CLAUDE_CODE_REMOTE") == "true":
+        pytest.fail("promtool is not on PATH (session-start installs it)")
+    if exe is None:
+        pytest.skip("promtool is not on PATH")
+    path = tmp_path / "t.yml"
+    path.write_text(yaml.safe_dump(
+        {"rule_files": [str(f) for f in rule_files], "evaluation_interval": "1m",
+         "tests": [{"interval": interval, "input_series": series,
+                    "alert_rule_test": alert_tests}]}), encoding="utf-8")
+    return subprocess.run([exe, "test", "rules", str(path)], capture_output=True, text=True,
+                          encoding="utf-8", timeout=120)
+
+
+SERIES = [
+    {"series": 'conn{namespace="shop-1",pod="a"}', "values": "90x10"},
+    {"series": 'conn{namespace="shop-1",pod="b"}', "values": "10x10"},
+    {"series": 'conn{namespace="shop-2",pod="a"}', "values": "90x10"},   # its own number is 95
+    {"series": 'conn{namespace="shop-3",pod="a"}', "values": "97x10"},
+    {"series": 'conn{namespace="other",pod="a"}', "values": "99x10"},    # no tenant of the chart's
+    {"series": 'started{namespace="shop-2",pod="a"}', "values": "1 1 1 2x7"},
+    {"series": 'up_db{namespace="shop-1",pod="a"}', "values": "1x10"},
+    {"series": 'up_db{namespace="shop-3",pod="a"}', "values": "1x10"},   # shop-2 has no data
+]
+
+
+def _expected(shared):
+    """What the originals raise at 5m, and the shared rules, which add the tenant."""
+    def of(ns, severity, summary=None, **labels):
+        own = {"namespace": ns, "tenant": ns} if shared else {}
+        return {"exp_labels": {"severity": severity, **own, **labels},
+                **({"exp_annotations": {"summary": summary}} if summary else {})}
+    return [
+        {"eval_time": "5m", "alertname": "HighConnections", "exp_alerts": [
+            of("shop-1", "warning", "shop-1/db has 90", pod="a"),
+            of("shop-3", "warning", "shop-3/db has 97", pod="a")]},
+        {"eval_time": "5m", "alertname": "Restarted", "exp_alerts": [
+            of("shop-2", "critical", namespace="shop-2", pod="a")]},
+        {"eval_time": "5m", "alertname": "Offline", "exp_alerts": [of("shop-2", "warning")]},
+    ]
+
+
+THREE = {"shop-1": _chart("shop-1"), "shop-2": _chart("shop-2", "95"), "shop-3": _chart("shop-3")}
+
+
+def test_the_shared_rules_raise_the_alerts_the_copies_raise(tmp_path):
+    shared, confd, rows = _share(tmp_path, THREE)
+    assert len(_alerts(shared)) == 3 and not _kept(rows)
+    assert confd == {"_defaults.yaml": {"defaults": {"migrated_warning_high_connections": 80}},
+                     "shop-2.yaml": {"tenants": {"shop-2": {
+                         "migrated_warning_high_connections": "95"}}}}
+    before = _promtool(tmp_path, sorted((tmp_path / "in").iterdir()), SERIES, _expected(False))
+    assert before.returncode == 0, before.stdout + before.stderr
+    path = tmp_path / "out" / "phase2-rules" / "shared-rules.yaml"
+    after = _promtool(tmp_path, [path], SERIES, _expected(True))
+    assert after.returncode == 0, after.stdout + after.stderr
+
+
+@pytest.mark.parametrize("right, wrong", [
+    ("+ 95", "+ 80"), ("max by (pod, namespace)", "max by (namespace)"),
+    ('namespace!=""', 'namespace="shop-1"'), ("$labels.namespace", "$labels.pod"),
+    ("group_left (tenant)", "group_left ()"), ("for: 1m", "for: 9m"),
+])
+def test_that_comparison_sees_a_wrong_shared_rule(tmp_path, right, wrong):
+    _share(tmp_path, THREE)
+    path = tmp_path / "out" / "phase2-rules" / "shared-rules.yaml"
+    text = path.read_text(encoding="utf-8")
+    assert right in text
+    path.write_text(text.replace(right, wrong), encoding="utf-8")
+    assert _promtool(tmp_path, [path], SERIES, _expected(True)).returncode != 0
+
+
+def test_the_threshold_is_live_then_the_last_one_then_the_charts(tmp_path):
+    """ADR-112 §4: conf.d's number while the exporter is up, its last one for
+    an hour after it stops, then the chart's. A tenant the exporter serves
+    without the key has switched the alert off."""
+    _share(tmp_path, {"shop-1": _chart("shop-1"), "shop-2": _chart("shop-2")})
+    user = 'user_threshold{component="migrated",metric="warning_high_connections",severity="warning",tenant="shop-1"}'
+    series = [{"series": f'conn{{namespace="{ns}",pod="a"}}', "values": "85x40"} for ns in SHOPS[:2]]
+    series += [{"series": user, "values": "90x4 _x36"},      # up for 20 minutes
+               {"series": 'da_tenant_namespace{tenant="shop-1",namespace="shop-1"}', "values": "1x4 _x36"},
+               {"series": 'da_tenant_namespace{tenant="shop-2",namespace="shop-2"}', "values": "1x40"}]
+
+    def at(when, *who):
+        return {"eval_time": when, "alertname": "HighConnections", "exp_alerts": [
+            {"exp_labels": {"severity": "warning", "namespace": ns, "tenant": ns, "pod": "a"},
+             "exp_annotations": {"summary": f"{ns}/db has 85"}} for ns in who]}
+    path = tmp_path / "out" / "phase2-rules" / "shared-rules.yaml"
+    got = _promtool(tmp_path, [path], series,
+                    [at("10m"), at("60m"), at("100m", "shop-1")], interval="5m")
+    assert got.returncode == 0, got.stdout + got.stderr
+
+
+def test_what_cannot_be_shared_stays_and_says_why(tmp_path):
+    def rules(ns):
+        return [
+            _rule("Gone", f'absent(up{{namespace="{ns}"}})'),
+            _rule("Everyone", "sum(x) > 1"),
+            _rule("Two", 'x{namespace=~"shop-1|shop-2"} > 1'),
+            _rule("Partly", f'x{{namespace="{ns}"}} * on(node) group_left() kube_node_labels > 1'),
+            _rule("Recorded", f'job:x:sum{{namespace="{ns}"}} > 1'),
+            _rule("InTemplate", f'x{{namespace="{ns}"}} > 1',
+                  annotations={"d": '{{ query "y{namespace=\'%s\'}" }}' % ns}),
+            _rule("OthersLabel", f'x{{namespace="{ns}"}} > 1', labels={"tenant": "someone"}),
+            _rule("Fine", f'x{{namespace="{ns}"}} > 2'),
+            {"record": "job:x:sum", "expr": "sum by (namespace) (x)"},
+        ]
+    shared, _, rows = _share(tmp_path, {ns: rules(ns) for ns in SHOPS[:2]})
+    assert [r["alert"] for r in _alerts(shared)] == ["Fine"]
+    kept = _kept(rows)
+    for alert, why in {"Gone": "which tenant is missing", "Everyone": "does not say which",
+                       "Two": "several tenants", "Partly": "reads kube_node_labels without",
+                       "Recorded": "recording rule job:x:sum", "InTemplate": "a template",
+                       "OthersLabel": "label `tenant`"}.items():
+        assert why in kept.pop(alert)
+    assert not kept
+
+
+def test_a_rule_that_read_every_tenant_is_shared_and_said(tmp_path):
+    shared, _, rows = _share(tmp_path, {ns: [_rule("Open", "x > 1", labels={"namespace": ns})]
+                                        for ns in SHOPS})
+    [alert] = _alerts(shared)
+    assert 'x{namespace!=""}' in alert["expr"]
+    assert "each copy alerted on every tenant's series" in rows[0]["detail"]
+
+
+def test_a_second_install_in_a_namespace_is_left_alone(tmp_path):
+    shared, _, rows = _share(tmp_path, {"a": _chart("shop-1"), "b": _chart("shop-1"),
+                                        "c": _chart("shop-2")})
+    assert "more than one install" in _kept(rows)["HighConnections"]
+    enrolled = [r["labels"]["namespace"] for r in shared["groups"][0]["rules"] if "labels" in r]
+    assert enrolled == ["shop-2"]
+
+
+def test_a_kind_only_some_tenants_have_does_not_reach_the_others(tmp_path):
+    shared, _, _ = _share(tmp_path, {
+        "shop-1": [_rule("A", 'x{namespace="shop-1"} > 1'), _rule("B", 'y{namespace="shop-1"} == 1')],
+        "shop-2": [_rule("A", 'x{namespace="shop-2"} > 1')],
+        "shop-3": [_rule("A", 'x{namespace="shop-3"} > 1', **{"for": "5m"})]})
+    exprs = [(r["alert"], r["expr"]) for r in _alerts(shared)]
+    assert len(exprs) == 3
+    assert 'info{namespace!~"shop-3"}' in exprs[0][1]
+    assert exprs[1][0] == "B" and 'info{namespace=~"shop-1"}' in exprs[1][1]
+    assert 'info{namespace=~"shop-3"}' in exprs[2][1]
+
+
+def test_two_alerts_of_one_name_in_a_tenant_have_a_threshold_each(tmp_path):
+    shared, confd, rows = _share(tmp_path, {ns: [
+        _rule("Lag", f'x{{namespace="{ns}"}} > 1'), _rule("Lag", f'y{{namespace="{ns}"}} > 9')]
+        for ns in SHOPS})
+    assert sorted(confd["_defaults.yaml"]["defaults"].values()) == [1, 9]
+    assert len(_alerts(shared)) == 2
+    assert all("key is not migrated_warning_lag" in r["detail"] for r in rows)
+
+
+def test_one_rule_read_at_two_intervals_is_two_alerts(tmp_path):
+    rules = _write(tmp_path / "in", {})
+    (rules / "a.yaml").write_text(yaml.safe_dump({"groups": [
+        {"name": each, "interval": each, "rules": [_rule("Lag", f'x{{namespace="shop-1"}} > {n}')]}
+        for each, n in (("1m", 5), ("5m", 9))]}), encoding="utf-8")
+    proc = _run(rules, tmp_path / "out")
+    assert proc.returncode == 0, proc.stderr
+    groups = yaml.safe_load((tmp_path / "out" / "phase2-rules" / "shared-rules.yaml").read_text(
+        encoding="utf-8"))["groups"]
+    assert [g.get("interval") for g in groups[1:]] == ["1m", "5m"]
+
+
+def test_groups_that_differ_in_their_timing_have_their_own_names(tmp_path):
+    rules = _write(tmp_path / "in", {})
+    for name, timing in (("a", {"interval": "1m"}), ("b", {"query_offset": "1m"})):
+        (rules / f"{name}.yaml").write_text(yaml.safe_dump({"groups": [
+            {"name": name, **timing, "rules": [_rule(name, 'x{namespace="shop-1"} > 1')]}]}),
+            encoding="utf-8")
+    proc = _run(rules, tmp_path / "out")
+    assert proc.returncode == 0, proc.stderr
+    groups = yaml.safe_load((tmp_path / "out" / "phase2-rules" / "shared-rules.yaml").read_text(
+        encoding="utf-8"))["groups"]
+    assert [g["name"] for g in groups[1:]] == ["migrated-alerts-interval-1m",
+                                               "migrated-alerts-query_offset-1m"]
+
+
+@pytest.mark.parametrize("number", ["1e20", "0.00012345678901234567", "-3", "0.5"])
+def test_an_override_is_a_number_the_exporter_reads(tmp_path, number):
+    _, confd, _ = _share(tmp_path, {
+        "shop-1": _chart("shop-1"), "shop-2": _chart("shop-2", number), "shop-3": _chart("shop-3")})
+    [text] = confd["shop-2.yaml"]["tenants"]["shop-2"].values()
+    assert threshold_number(text) == float(number)
+
+
+def test_a_second_threshold_on_the_same_alert_is_not_lost(tmp_path):
+    shared, confd, rows = _share(tmp_path, {ns: [
+        _rule("Lag", f'x{{namespace="{ns}"}} > 1'), _rule("Lag", f'x{{namespace="{ns}"}} > 9')]
+        for ns in SHOPS})
+    assert len(_alerts(shared)) == 1
+    assert confd["_defaults.yaml"]["defaults"] == {"migrated_warning_lag": 1}
+    assert "another threshold" in _kept(rows)["Lag"]
+    # which of the originals stays: the one rule to leave in place
+    assert [(r["namespace"], r["expr"]) for r in rows if r["result"] == "kept"] == [
+        (ns, f'x{{namespace="{ns}"}} > 9') for ns in SHOPS]
+    assert all(r["source"].endswith(".yaml") for r in rows if r["result"] == "kept")
+
+
+def test_the_tenant_of_a_namespace_comes_from_conf_d(tmp_path):
+    confd = tmp_path / "live"
+    confd.mkdir()
+    (confd / "_defaults.yaml").write_text(
+        "namespace_tenants: {shop-1: acme, shop-2: acme}\n", encoding="utf-8")
+    (confd / "acme.yaml").write_text(
+        'tenants:\n  acme:\n    mysql_connections: "1"\n', encoding="utf-8")
+    shared, written, rows = _share(tmp_path, {
+        "1": _chart("shop-1"), "2": _chart("shop-2", "95"), "3": _chart("shop-3"),
+        "4": _chart("acme")}, "--config-dir", str(confd))
+    enrolled = {r["labels"]["namespace"]: r["labels"]["tenant"]
+                for r in shared["groups"][0]["rules"] if "labels" in r}
+    assert enrolled == {"shop-1": "acme", "shop-2": "acme", "shop-3": "shop-3"}
+    # acme's two namespaces have two numbers, conf.d holds one per tenant; and
+    # the namespace named `acme` is not acme's.
+    said = [(r["alert"], r["detail"], r["namespace"]) for r in rows if r["result"] == "kept"]
+    for ns in ("shop-1", "shop-2"):
+        assert ("HighConnections", "one tenant's namespaces have different thresholds for it", ns) in said
+    assert ("Offline", "its `namespace` belongs to no tenant", "acme") in said
+    assert written == {"_defaults.yaml": {"defaults": {"migrated_warning_high_connections": 80}}}
+
+
+def test_a_namespace_conf_d_gives_to_an_undeclared_tenant_is_no_tenants(tmp_path):
+    """The exporter leaves it unassigned; enrolling it under its own name
+    would send its alerts to whoever that name's route notifies."""
+    confd = tmp_path / "live"
+    confd.mkdir()
+    (confd / "_defaults.yaml").write_text(
+        "namespace_tenants: {shop-1: nobody, other: shop-2, shop-4: [x], another: 0123}\n", encoding="utf-8")
+    (confd / "acme.yaml").write_text(
+        'tenants:\n  acme:\n    mysql_connections: "1"\n', encoding="utf-8")
+    shared, _, rows = _share(tmp_path, {ns: _chart(ns) for ns in (*SHOPS, "shop-4", "0123")},
+                             "--config-dir", str(confd))
+    assert [r["labels"] for r in shared["groups"][0]["rules"] if "labels" in r] == [
+        {"tenant": "shop-3", "namespace": "shop-3"}]
+    assert {r["namespace"] for r in rows if r["detail"] == "its `namespace` belongs to no tenant"} == {
+        "shop-1", "shop-2", "shop-4", "0123"}
+
+
+def test_one_rule_of_one_namespace_can_go_back_to_its_original(tmp_path):
+    """Left out of the input, it is out of that shared rule alone."""
+    shared, _, _ = _share(tmp_path, {
+        ns: [_rule("A", f'a{{namespace="{ns}"}} == 1'), _rule("B", f'b{{namespace="{ns}"}} == 1')]
+            [1 if ns == "shop-2" else 0:] for ns in SHOPS})
+    exprs = {r["alert"]: r["expr"] for r in _alerts(shared)}
+    assert 'namespace!~"shop-2"' in exprs["A"] or 'namespace!="shop-2"' in exprs["A"]
+    assert "shop-2" not in exprs["B"]
+    assert "shop-2" in {r["labels"]["namespace"] for r in shared["groups"][0]["rules"]}
+
+
+def test_nothing_to_share_writes_no_rule_file(tmp_path):
+    shared, confd, rows = _share(tmp_path, {"shop-1": [_rule("Gone", 'absent(up{namespace="shop-1"})')]})
+    assert shared is None and confd == {} and len(rows) == 1
+
+
+def test_an_earlier_runs_override_does_not_stay_in_the_draft(tmp_path):
+    _share(tmp_path, THREE)
+    _share(tmp_path, THREE)     # its own files: replaced
+    proc = _run(_write(tmp_path / "in", {ns: _chart(ns) for ns in SHOPS}), tmp_path / "out")
+    assert proc.returncode == 2 and "holds shop-2.yaml" in proc.stderr
+
+
+@pytest.mark.parametrize("argv, why", [
+    (["--share-rules"], "needs --rule-files"),
+    (["--share-rules", "--rule-files", "r", "--tenant-label", "cluster"], "needs --tenant-label namespace"),
+    (["--rule-files", "r", "--config-dir", "c"], "read by --share-rules only"),
+    (["--share-rules", "--rule-files", "r", "--tenant-label", "namespace",
+      "--alertmanager-config", "a.yml"], "run them apart"),
+])
+def test_what_it_cannot_run_with_is_exit_2(tmp_path, argv, why):
+    (tmp_path / "s.yml").write_text("scrape_configs: []\n", encoding="utf-8")
+    proc = subprocess.run([sys.executable, str(OPS / "onboard_platform.py"), "--scrape-config",
+                           "s.yml", "-o", "out", *argv], cwd=tmp_path, capture_output=True,
+                          text=True, encoding="utf-8", timeout=60)
+    assert proc.returncode == 2 and why in proc.stderr, proc.stderr
+    assert not (tmp_path / "out").exists()
+
+
+def test_an_unread_rule_file_ends_the_run(tmp_path):
+    rules = _write(tmp_path / "in", {"shop-1": _chart("shop-1")})
+    (rules / "bad.yaml").write_text("groups: [{name: g, rules: [{alert: A, expr: 'sum('}]}]\n",
+                                    encoding="utf-8")
+    proc = _run(rules, tmp_path / "out")
+    assert proc.returncode == 2 and "needs every rule file read" in proc.stderr
+    assert not (tmp_path / "out").exists()
+
+
+def test_json_carries_the_rows_and_dry_run_writes_nothing(tmp_path):
+    proc = _run(_write(tmp_path / "in", THREE), tmp_path / "out", "--dry-run", "--json")
+    assert proc.returncode == 0, proc.stderr
+    rows = json.loads(proc.stdout)["phases"]["phase2"]["summary"]["shared_rules"]
+    assert {r["alert"]: r["overrides"] for r in rows} == {
+        "HighConnections": 1, "Restarted": 0, "Offline": 0}
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("alert, severity, key", [
+    ("CNPGClusterHighConnectionsWarning", "warning", "migrated_warning_cnpg_cluster_high_connections"),
+    ("HighLoad", "critical", "migrated_critical_high_load"),
+    ("disk full (90%)", None, "migrated_disk_full_90"),
+    ("Lag", "{{ $labels.level }}", "migrated_lag"),
+    ("HighLoadCritical", None, "migrated_high_load_critical_alert"),
+    ("HighLoadCritical", "warning", "migrated_warning_high_load_critical_alert"),
+])
+def test_threshold_keys(alert, severity, key):
+    assert _rule_share.threshold_key(alert, severity) == key

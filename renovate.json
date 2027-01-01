@@ -248,10 +248,17 @@
     {
       "description": "#5052 — the toolchain/ pins get their own PR. It opens red by design: Renovate moves _VERSION (and _DIGEST) but not the release asset's _SHA256, nor the mirrors _lib_toolchain.MIRRORS lists; `make toolchain-fixup` writes both. Red is mechanical: tests/shared/test_toolchain_single_source.py fails on a mirror that differs, and scripts/ops/install_tool.sh exits 3 on a stale checksum, which .github/actions/install-tool fails on even for the best-effort installs (pint, kube-linter; tests/ops/test_install_tool.py). No digest pinning: a pin without a _DIGEST line has nowhere to put one. Majors wait for the Dependency Dashboard (next rule).",
       "matchManagers": ["custom.regex"],
-      "matchFileNames": ["toolchain/**"],
+      "matchFileNames": ["toolchain/**", "!toolchain/obi.env"],
       "groupName": "Toolchain binaries",
       "pinDigests": false,
       "prBodyNotes": ["⚠️ #5052: on this branch run `make toolchain-fixup`: it recomputes each bumped pin's `_SHA256` from the release asset and rewrites the copies a file that cannot read a pin keeps (the actionlint hook's `rev:`, the dev container's golangciLintVersion and helm). Check the new checksums against upstream's published ones, then push."]
+    },
+    {
+      "description": "OBI (toolchain/obi.env) gets its own PR: what judges it is the end-to-end test that runs it (obi-e2e.yaml, which lists the pin file in its paths), and a failure there must not hold back the tool binaries. Nothing to fix up on the branch: version and digest are the whole pin. Majors wait for the Dependency Dashboard (next rule).",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["toolchain/obi.env"],
+      "groupName": "OBI",
+      "prBodyNotes": ["`OBI series reach the right tenant` runs the new version against docs/integration/ebpf-request-metrics.md. If it is red, the guide's configuration or its warnings no longer hold for this release: fix the guide in this PR, do not merge around it."]
     },
     {
       "description": "#5052 — a toolchain/ major waits for the Dependency Dashboard whatever its datasource: the docker major rule below covers the image-tagged pins, not the github-releases ones (golangci-lint, crane, helm).",

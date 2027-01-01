@@ -140,11 +140,13 @@ EXTRA_ARGS: dict[str, list[str]] = {
     "patch_config.py": ["--diff", "alpha", "pg_connections", "90"],
     "cutover_tenant.py": ["--readiness-json", "ready.json", "--tenant", "alpha",
                           "--dry-run"],
-    # Both read --config-dir for the tenant's namespaces; the rules come from
+    # These read --config-dir for the tenants' namespaces; the rules come from
     # SANDBOX_FILES'.
     "lint_custom_rules.py": ["alpha/rules.yaml"],
     "migrate_rule.py": ["rules.yaml", "--tenant", "alpha", "--owner", "team",
                         "--expiry", "2099-12-31", "--dry-run"],
+    "onboard_platform.py": ["--rule-files", "rules.yaml", "--tenant-label", "namespace",
+                            "--share-rules", "--dry-run", "--json"],
 }
 
 #: One threshold alert, for the tools that take a rule file.
@@ -157,6 +159,7 @@ SANDBOX_FILES: dict[str, dict[str, str]] = {
     "cutover_tenant.py": {"ready.json": '{"ready": true, "timestamp": "2026-11-28T00:00:00+00:00", "tenant": "alpha", "round_count": 3, "stability_window": 3, "clean_rounds": 3, "last_round": {}, "recommendation": "cut over"}'},
     "lint_custom_rules.py": {"alpha/rules.yaml": _RULES},
     "migrate_rule.py": {"rules.yaml": _RULES},
+    "onboard_platform.py": {"rules.yaml": _RULES.replace("_connected >", '_connected{namespace="alpha"} >')},
 }
 
 # Tools that query Prometheus while they read the conf.d. #3133: one that
@@ -769,8 +772,8 @@ KNOWN_UNMEASURABLE: dict[str, str] = {
 # root copy, so every tree has none and the report is the same with the tenant
 # files removed. A tenant writing the built-in value would make it visible.
 #
-# ⚠️ `lint_custom_rules.py` and `migrate_rule.py` entered with their
-# --config-dir (ADR-402). They read one thing off the tree, a tenant's
+# ⚠️ `lint_custom_rules.py`, `migrate_rule.py` and `onboard_platform.py`
+# entered with their --config-dir (ADR-402). They read one thing off the tree, a tenant's
 # namespaces, and the fixture's tenants have the ones named like them, which is
 # also the answer for a tenant the tree does not declare. A fixture tenant
 # with a `namespace_tenants:` entry, and a rule reading that namespace, would
@@ -785,6 +788,7 @@ KNOWN_INSENSITIVE: set[str] = {
     "migrate_builtin_defaults.py",
     "migrate_credentials.py",
     "migrate_rule.py",
+    "onboard_platform.py",
     "tenant_verify.py",
 }
 

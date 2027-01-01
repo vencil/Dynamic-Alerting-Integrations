@@ -175,6 +175,8 @@ Give at least one of the three inputs:
 | `--da-crdecode-binary <PATH>` | The da-crdecode binary | `$DA_CRDECODE_BINARY`, else PATH |
 | `--da-read-binary <PATH>` | The da-read binary | `$DA_READ_BINARY`, else PATH |
 | `--tenant-label <NAME>` | The label your configs use to tell tenants apart | `tenant` |
+| `--share-rules` | Turn the alert rules every tenant has a copy of into one shared set, with the thresholds in conf.d. Needs `--rule-files` and `--tenant-label` namespace | — |
+| `--config-dir <DIR>` | The conf.d directory, where `--share-rules` looks up whose a namespace is; needed when its name is not the tenant ID | the same name |
 | `-o, --output-dir <DIR>` | Output directory | `onboard_output` |
 | `--dry-run` | Print the summary only, write no files | — |
 | `--json` | Print the report as JSON on standard output; other files are still written, except `onboard-hints.json` | — |
@@ -267,6 +269,43 @@ Jobs with `honor_labels: true` in the scrape config (`--scrape-config`) are list
 These are notes and do not change the exit code. The full list is in `phase2-rules/rule-checkup.csv`, and under `phases.phase2.summary.checkup` with `--json`.
 
 ⚠️ This looks only at how the rules are written. It does not compare old and new alerts on data.
+
+**Making one shared set**
+
+After the checks, add `--share-rules` to turn the alert rules every tenant has a copy of into one set ([ADR-112](adr/112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.en.md)):
+
+```bash
+da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules -o shared_output
+```
+
+| Path | Content |
+|---|---|
+| `phase2-rules/shared-rules.yaml` | The rule file all tenants share; Prometheus can load it as it is |
+| `phase2-rules/shared-rules.csv` | Each shared rule's threshold key and default, and each original rule that was not converted: the reason, its source and its expression |
+| `.onboard/conf.d/_defaults.yaml` | The rules' own thresholds; the number most tenants use is the default |
+| `.onboard/conf.d/<tenant>.yaml` | The overrides of a tenant whose number is not the default |
+
+Alert names, `for` and the other labels stay the same, and every alert also carries `namespace` and `tenant`. A namespace name written into the text is replaced by the alert's own. When a rule ends in `>`, `>=`, `<` or `<=` and a number, its threshold comes from conf.d under a key made of `migrated_`, the severity and the alert name (`shared-rules.csv` has the actual keys); other rules are shared but cannot be tuned.
+
+- **Rules that cannot be converted stay where they are** and do not hold up the others. Examples are `absent()`, more than one install in a namespace, a rule that reads a recording rule of the same files, one where only some metrics have a tenant condition, and `or vector(0)` inside a subquery.
+- **A missing tenant condition is added**, which changes behavior: each copy used to alert on every tenant's data, and now each tenant has its own. The `detail` column of `shared-rules.csv` marks these with `changed:`.
+- **Several alerts can have the same name**, for example with an old and a new version of a chart. Each applies only to the namespaces that run that version. `promtool check rules` warns about duplicate alerts; nothing needs doing.
+- **A threshold written into the text does not follow**, such as "above 80%". Change such text before tuning the threshold.
+- When namespaces are not named like the tenant IDs, give the live conf.d with `--config-dir`; `namespace_tenants` says whose they are. A namespace given to a tenant that does not exist is not converted.
+- **Which tenant a namespace belongs to is fixed in the rule file.** When you later give a namespace to another tenant, run this again; changing conf.d alone has no effect.
+- **To roll back one rule of one namespace**, load the old rule again, leave it out of the input and run this again: that shared rule no longer covers the namespace.
+- It cannot be given with `--alertmanager-config`, because both write tenant files. Run them apart, each with its own output directory.
+- **After every later run**, put the new `.onboard/conf.d/` and `shared-rules.yaml` live together, in the order below. For a threshold you have tuned, the live conf.d is right: do not let the draft overwrite it. When no rule could be shared this time, no new `shared-rules.yaml` is written and the old file stays, with a warning: delete it, unload the shared rules from Prometheus, and then load the original rules again.
+- If a later run finds a second alert of the same name in a tenant, the threshold key gets a suffix and `detail` says so; move numbers you tuned to the new key.
+- If any rule file cannot be read, nothing is written, because the missing tenants would have no alerts.
+
+⚠️ The order for going live:
+
+1. Merge `.onboard/conf.d/` into the live conf.d, run [`guard defaults-impact`](#guard), deploy it, and only then load `shared-rules.yaml`. The other way round, an alert without a threshold counts as disabled. The new defaults apply to every tenant; if `guard` reports `cardinality_exceeded`, raise `max_metrics_per_tenant` first, or even tenants that are not migrating can lose thresholds.
+2. Do not load the shared rules while the old ones are still there: the same event would notify twice.
+3. Have an alert for failed rule evaluations, such as the platform rule pack's `PrometheusRuleEvaluationFailing`. When a shared rule fails, no tenant gets that alert.
+
+This command does not compare old and new alerts on your data.
 
 **Cluster name**
 
