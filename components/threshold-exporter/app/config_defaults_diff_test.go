@@ -384,6 +384,22 @@ func TestClassifyDefaultsNoOpEffect_ShadowedWhenTenantOverridesChangedKey(t *tes
 	}
 }
 
+// A platform `tenants:` entry's changed key is shadowed only for a tenant whose
+// own file writes that key; for any other tenant the change is cosmetic.
+func TestClassifyDefaultsNoOpEffect_PlatformKey(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, line, want string }{
+		{"the tenant writes the key", "mysql_threads_running: 90", "shadowed"},
+		{"the tenant writes another key", "redis_connections: 5", "cosmetic"},
+	} {
+		got, err := classifyDefaultsNoOpEffect([]byte("tenants:\n  t1:\n    "+tc.line+"\n"), "t1", nil, nil, nil, nil, nil, nil, nil,
+			[]string{"mysql_threads_running"}, nil, nil, nil)
+		if err != nil || string(got) != tc.want {
+			t.Errorf("%s: got %q (err %v), want %q", tc.name, got, err, tc.want)
+		}
+	}
+}
+
 func TestClassifyDefaultsNoOpEffect_ErrorWhenTenantSourceUnparseable(t *testing.T) {
 	t.Parallel()
 	dp := "/conf.d/_defaults.yaml"

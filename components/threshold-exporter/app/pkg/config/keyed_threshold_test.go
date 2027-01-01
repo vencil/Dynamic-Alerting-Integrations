@@ -18,8 +18,7 @@ import (
 )
 
 // keyedTree reaches every row source the resolver has — base, `:severity`,
-// `_critical`, dimensional (exact and regex), declared, a alias (and so
-// a legacy twin), custom alerts, a schedule — with tenant-a over the
+// `_critical`, dimensional (exact and regex), declared, custom alerts, a schedule — with tenant-a over the
 // cardinality cap, so the sorted-and-cut path runs with keys too.
 var keyedTree = map[string]string{
 	"conf.d/_defaults.yaml": `dimensions:
@@ -37,8 +36,8 @@ max_metrics_per_tenant: 6
 	"conf.d/tenant-a.yaml": `tenants:
   tenant-a:
     mysql_connections: "70:critical"
-    mysql_cpu: 44
-    mysql_cpu{version="v2"}: 7
+    mysql_threads_running: 44
+    mysql_threads_running{version="v2"}: 7
     kafka_lag: 1000
     redis_queue_length{queue="tasks"}: "5"
     redis_queue_length{queue=~"t.*"}: "6:critical"
@@ -115,8 +114,7 @@ func TestResolveKeys_SameRowsAndStatsAsPublicResolve(t *testing.T) {
 			t.Errorf("%s: keyed rows differ from the resolve without Keys:\n got %v\nwant %v", at, got, want)
 		}
 		if !reflect.DeepEqual(keyedStats.PerTenantOverLimit, pubStats.PerTenantOverLimit) ||
-			!reflect.DeepEqual(keyedStats.PerTenantCustomAlertErrors, pubStats.PerTenantCustomAlertErrors) ||
-			!reflect.DeepEqual(keyedStats.PerTenantDeprecatedKeys, pubStats.PerTenantDeprecatedKeys) {
+			!reflect.DeepEqual(keyedStats.PerTenantCustomAlertErrors, pubStats.PerTenantCustomAlertErrors) {
 			t.Errorf("%s: stats differ: keyed %+v, public %+v", at, keyedStats, pubStats)
 		}
 		if pubStats.PerTenantOverLimit["tenant-a"] == 0 {
@@ -155,15 +153,6 @@ func TestResolveAtWithKeys_EveryKeyDescribesItsRow(t *testing.T) {
 		checkedOverCap := 0
 		for _, k := range keyed {
 			component, metric, custom, regex, critical := expectedIdentity(k.Key)
-			if k.legacyTwinOf != "" {
-				// A twin carries its key's value under the legacy name.
-				legacy, ok := LegacySpellingFor(k.legacyTwinOf)
-				if !ok {
-					t.Errorf("%s: twin of %q has no legacy spelling", at, k.legacyTwinOf)
-					continue
-				}
-				component, metric = parseMetricKey(legacy)
-			}
 			switch k.Key {
 			case customAlertsKey:
 				if k.Component != "custom" {
@@ -195,8 +184,7 @@ func nilIfEmpty(m map[string]string) map[string]string {
 }
 
 // TestResolveAtWithKeys_ReportsTheServedKey pins what the keys are: the whole
-// canonical key, the legacy twin under its canonical key, and custom alerts
-// under `_custom_alerts`.
+// canonical key, and custom alerts under `_custom_alerts`.
 func TestResolveAtWithKeys_ReportsTheServedKey(t *testing.T) {
 	t.Parallel()
 	cfg := &ThresholdConfig{
@@ -207,7 +195,7 @@ func TestResolveAtWithKeys_ReportsTheServedKey(t *testing.T) {
 		Tenants: map[string]map[string]ScheduledValue{
 			"tenant-a": {
 				"mysql_connections_critical":        {Default: "95"},
-				"mysql_cpu":                         {Default: "44"},
+				"mysql_threads_running":             {Default: "44"},
 				"kafka_lag":                         {Default: "1000"},
 				`redis_queue_length{queue="tasks"}`: {Default: "5"},
 				"_custom_alerts":                    valueAsWritten("- {recipe: threshold, name: q_high, metric: qd, op: \">\", window: 5m, threshold: \"100:warning\"}\n"),
@@ -225,7 +213,7 @@ func TestResolveAtWithKeys_ReportsTheServedKey(t *testing.T) {
 	want := map[string]int{
 		"mysql_connections":                 1,
 		"mysql_connections_critical":        1,
-		"mysql_threads_running":             2, // the row and its legacy twin
+		"mysql_threads_running":             1,
 		"kafka_lag":                         1,
 		`redis_queue_length{queue="tasks"}`: 1,
 		"_custom_alerts":                    1,

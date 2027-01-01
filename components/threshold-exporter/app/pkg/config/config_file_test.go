@@ -9,16 +9,14 @@ package config
 //     parsetree.Parse refuses is refused with its kind, whatever yaml.v3
 //     would answer), then a plain yaml.Unmarshal into ThresholdConfig — the
 //     flat plane's historical decode — for accept/reject AND for the decoded
-//     content, with TWO listed exceptions: a value written as null is no
+//     content, with ONE listed exception: a value written as null is no
 //     write (a `defaults:` key, and a threshold key of a `tenants:` /
-//     `profiles:` body), and a `defaults:` spelling that the file does not
-//     write (±Inf, NaN) beside another spelling of the same threshold that
-//     it does write is dropped. And one rule for every row:
+//     `profiles:` body). And one rule for every row:
 //     a `defaults:` value is its text through parseThresholdNumber, not
 //     yaml.v3's float64 — a value it refuses is refusedDefault(its reason), and no
 //     longer the whole file's error (oracleDefaults). The oracle is written out here rather
 //     than calling ParseConfigFile twice, so the SSOT cannot drift from it
-//     quietly; the exceptions are the explicit per-row list decodeDrops, not
+//     quietly; the exception is the explicit per-row list decodeDrops, not
 //     a call into the code under test.
 //  2. The walker (ScanDirTree) judges each file by that decode: ParseFailed
 //     iff the oracle errors, TenantIDs == the sorted keys of the oracle's
@@ -31,8 +29,6 @@ package config
 
 import (
 	"errors"
-	"io"
-	"log"
 	"math"
 	"os"
 	"path/filepath"
@@ -84,15 +80,12 @@ var configFileCorpus = map[string]string{
 	"duplicate tenant key":                "tenants:\n  tx:\n    cpu: \"80\"\n  tx:\n    cpu: \"90\"\n",
 	"duplicate metric key":                "tenants:\n  tx:\n    cpu: \"80\"\n    cpu: \"90\"\n",
 	"integer tenant key":                  "tenants:\n  123:\n    cpu: \"80\"\n",
-	// The exceptions to "plain decode" (decodeDrops): a spelling that writes
-	// nothing beside the other spelling's value is dropped …
-	"defaults canonical null beside legacy value": "defaults:\n  mysql_threads_running: null\n  " + legacyThreadsRunning + ": 30\ntenants:\n  tx: {}\n",
-	"defaults canonical .inf beside legacy value": "defaults:\n  mysql_threads_running: .inf\n  " + legacyThreadsRunning + ": 30\ntenants:\n  tx: {}\n",
-	// … and a null is no write, with or without a twin, at every layer.
-	"defaults both spellings null": "defaults:\n  mysql_threads_running: null\n  " + legacyThreadsRunning + ": null\ntenants:\n  tx: {}\n",
-	"defaults null alone":          "defaults:\n  cpu: ~\n  mem: 80\ntenants:\n  tx: {}\n",
-	"tenant threshold null":        "tenants:\n  tx:\n    cpu: null\n    cpu{env=\"a\"}: ~\n    cpu_critical:\n    mem: \"80\"\n",
-	"profile threshold null":       "profiles:\n  std:\n    cpu: null\n    mem: \"70\"\ntenants:\n  tx: {}\n",
+	"defaults value .inf":                 "defaults:\n  cpu: .inf\n  mem: 80\ntenants:\n  tx: {}\n",
+	// The exception to "plain decode" (decodeDrops): a null is no write, at
+	// every layer.
+	"defaults null alone":    "defaults:\n  cpu: ~\n  mem: 80\ntenants:\n  tx: {}\n",
+	"tenant threshold null":  "tenants:\n  tx:\n    cpu: null\n    cpu{env=\"a\"}: ~\n    cpu_critical:\n    mem: \"80\"\n",
+	"profile threshold null": "profiles:\n  std:\n    cpu: null\n    mem: \"70\"\ntenants:\n  tx: {}\n",
 	// A reserved key's null deletes an inherited value (ADR-201): kept, as
 	// reservedNullMarker (decodeNullMarks). Not an exception: an
 	// empty string is a written value.
@@ -100,27 +93,13 @@ var configFileCorpus = map[string]string{
 	"tenant threshold empty str": "tenants:\n  tx:\n    cpu: \"\"\n",
 }
 
-// legacyThreadsRunning is the retired spelling of mysql_threads_running.
-const legacyThreadsRunning = "mysql_cpu"
-
 // decodeDrops is the ONE place the oracle departs from yaml.Unmarshal: per
 // corpus row, the entries ParseConfigFile drops, as "defaults/<key>" or
 // "<tenants|profiles>/<id>/<key>".
 var decodeDrops = map[string][]string{
-	"defaults canonical null beside legacy value": {"defaults/mysql_threads_running"},
-	"defaults canonical .inf beside legacy value": {"defaults/mysql_threads_running"},
-	"defaults both spellings null":                {"defaults/mysql_threads_running", "defaults/" + legacyThreadsRunning},
-	"defaults null alone":                         {"defaults/cpu"},
-	"tenant threshold null":                       {"tenants/tx/cpu", "tenants/tx/cpu{env=\"a\"}", "tenants/tx/cpu_critical"},
-	"profile threshold null":                      {"profiles/std/cpu"},
-}
-
-// decodeFolds is where the oracle moves a retired spelling into its
-// canonical key, as the root decode folds it (foldSpellings) — after
-// decodeDrops, in decodeDrops' notation (the retired key's ref).
-var decodeFolds = map[string][]string{
-	"defaults canonical null beside legacy value": {"defaults/" + legacyThreadsRunning},
-	"defaults canonical .inf beside legacy value": {"defaults/" + legacyThreadsRunning},
+	"defaults null alone":    {"defaults/cpu"},
+	"tenant threshold null":  {"tenants/tx/cpu", "tenants/tx/cpu{env=\"a\"}", "tenants/tx/cpu_critical"},
+	"profile threshold null": {"profiles/std/cpu"},
 }
 
 // decodeNullMarks is the other place the oracle departs from yaml.Unmarshal:
@@ -202,12 +181,6 @@ func oracleDecode(name string, data []byte) (ThresholdConfig, error) {
 	for _, ref := range decodeNullMarks[name] {
 		parts := strings.SplitN(ref, "/", 3)
 		cfg.Tenants[parts[1]][parts[2]] = reservedNullMarker
-	}
-	for _, ref := range decodeFolds[name] {
-		key := strings.TrimPrefix(ref, "defaults/")
-		canon, _ := canonicalKeyFor(key)
-		cfg.Defaults[canon] = cfg.Defaults[key]
-		delete(cfg.Defaults, key)
 	}
 	return cfg, nil
 }
@@ -294,10 +267,8 @@ func sameConfig(a, b ThresholdConfig) bool {
 			return false
 		}
 	}
-	// rootFolds and spelled are the decode's record of what it folded and
-	// re-spelled, not content: the
-	// folds themselves are decodeFolds' (the record is pinned by
-	// spelling_fold_test.go).
+	// rootFolds and spelled are the decode's record of what it re-spelled,
+	// not content.
 	a.Defaults, b.Defaults = nil, nil
 	a.rootFolds, b.rootFolds = nil, nil
 	a.spelled, b.spelled = false, false
@@ -318,9 +289,6 @@ func TestConfigFileCorpus_ExceptionRowsDifferFromThePlainDecode(t *testing.T) {
 		exceptions[name] = append(exceptions[name], refs...)
 	}
 	for name, refs := range decodeNullMarks {
-		exceptions[name] = append(exceptions[name], refs...)
-	}
-	for name, refs := range decodeFolds {
 		exceptions[name] = append(exceptions[name], refs...)
 	}
 	for name, refs := range exceptions {
@@ -519,76 +487,28 @@ func TestTreeScan_PartialsAreLazyAndReleased(t *testing.T) {
 	}
 }
 
-// TestParseConfigFile_NullDoesNotShadowTheOtherSpelling pins, at the decode,
-// that a spelling which writes nothing does not shadow the other one: inside one `defaults:` block the canonical-wins dedup is among the
-// lines the root TAKES (foldSpellings). A null or non-finite line
-// beside the other spelling's value is no line, so that value is the
-// threshold's — under the canonical key, as every retired spelling is folded;
-// a null is dropped with no twin too (it is no write, not a 0
-// threshold); every other shape decodes exactly as a plain yaml.Unmarshal
-// does.
-func TestParseConfigFile_NullDoesNotShadowTheOtherSpelling(t *testing.T) {
+// TestParseConfigFile_NullIsNoWrite: a null under the root `defaults:` is
+// dropped — no write, not a 0 threshold — and the keys beside it decode as
+// written.
+func TestParseConfigFile_NullIsNoWrite(t *testing.T) {
 	t.Parallel()
-	C, L := "mysql_threads_running", "mysql_cpu"
-	cases := []struct {
+	const k = "mysql_threads_running"
+	for _, tc := range []struct {
 		name, body string
 		want       map[string]float64
 	}{
-		{"canonical null, legacy value", C + ": null\n  " + L + ": 30", map[string]float64{C: 30}},
-		{"legacy null, canonical value", L + ": ~\n  " + C + ": 30", map[string]float64{C: 30}},
-		{"critical: canonical null, legacy value", C + "_critical: null\n  " + L + "_critical: 30", map[string]float64{C + "_critical": 30}},
-		// A non-finite number is no threshold either (levelWritesSpelling).
-		{"canonical .inf, legacy value", C + ": .inf\n  " + L + ": 30", map[string]float64{C: 30}},
-		{"canonical -.inf, legacy value", C + ": -.inf\n  " + L + ": 30", map[string]float64{C: 30}},
-		{"canonical .nan, legacy value", C + ": .nan\n  " + L + ": 30", map[string]float64{C: 30}},
-		// A null is no write, twin or not.
-		{"both null", C + ": null\n  " + L + ": null", map[string]float64{}},
-		{"canonical null alone", C + ": null", map[string]float64{}},
-		{"non-aliased null", "pg_connections: null", map[string]float64{}},
-		// Unchanged shapes: plain yaml.Unmarshal.
-		{"both values", C + ": 40\n  " + L + ": 30", map[string]float64{C: 40}},
-		{"zero is a value", C + ": 0", map[string]float64{C: 0}},
-	}
-	for _, tc := range cases {
+		{"null", k + ": null", map[string]float64{}},
+		{"tilde", k + ": ~", map[string]float64{}},
+		{"null beside its _critical", k + ": null\n  " + k + "_critical: 30", map[string]float64{k + "_critical": 30}},
+		{"null _critical beside its base", k + ": 30\n  " + k + "_critical: null", map[string]float64{k: 30}},
+		{"zero is a value", k + ": 0", map[string]float64{k: 0}},
+	} {
 		got, err := ParseConfigFile([]byte("defaults:\n  " + tc.body + "\n"))
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
 		if !reflect.DeepEqual(got.Defaults, tc.want) {
 			t.Errorf("%s: Defaults = %v, want %v", tc.name, got.Defaults, tc.want)
-		}
-	}
-}
-
-// TestLoadDir_RootNonThresholdSpellingBesideAValueServesTheValue pins the same
-// rule on /metrics (LoadDirAt + Resolve) for every root spelling that writes
-// nothing: null, ±Inf and NaN in the canonical spelling beside the retired
-// spelling at 30 serve the 30.
-func TestLoadDir_RootNonThresholdSpellingBesideAValueServesTheValue(t *testing.T) {
-	t.Parallel()
-	for _, canonVal := range []string{"null", ".inf", "-.inf", ".nan"} {
-		root := t.TempDir()
-		files := map[string]string{
-			"_defaults.yaml": "defaults:\n  mysql_threads_running: " + canonVal + "\n  " + legacyThreadsRunning + ": 30\n",
-			"tx.yaml":        "tenants:\n  tx:\n    redis_x: \"1\"\n",
-		}
-		for n, body := range files {
-			if err := os.WriteFile(filepath.Join(root, n), []byte(body), 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
-		cfg, _, err := LoadDirAt(root, log.New(io.Discard, "", 0), fixedNow)
-		if err != nil {
-			t.Fatalf("%s: LoadDirAt: %v", canonVal, err)
-		}
-		var got []float64
-		for _, r := range cfg.ResolveAt(fixedNow) {
-			if r.Tenant == "tx" && r.Component == "mysql" && r.Metric == "threads_running" && r.Severity == "warning" {
-				got = append(got, r.Value)
-			}
-		}
-		if len(got) != 1 || got[0] != 30 {
-			t.Errorf("canonical %s beside the retired spelling at 30: served %v, want [30]", canonVal, got)
 		}
 	}
 }

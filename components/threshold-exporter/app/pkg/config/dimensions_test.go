@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -33,7 +34,7 @@ func TestDimensionDeclared(t *testing.T) {
 		{`container_cpu{version="v2",pod="a"}`, false}, // one label undeclared
 		{`container_cpu{env="prod"}`, false},           // label not declared for this base
 		{`container_memory{version="v2"}`, false},      // label not declared for this base
-		{`mysql_cpu{instance="a"}`, true},              // retired spelling of a declared base
+		{`mysql_cpu{instance="a"}`, false},             // a retired key is no spelling of the declared base
 		{`mysql_threads_running{instance="a"}`, true},
 		{`container_cpu{}`, false}, // no label
 		{`container_cpu`, false},   // not dimensional
@@ -45,10 +46,6 @@ func TestDimensionDeclared(t *testing.T) {
 	}
 	if dimensionDeclared(`container_cpu{version="v2"}`, nil) {
 		t.Error("no `dimensions:` must declare nothing")
-	}
-	// A declaration under a retired spelling names the canonical base too.
-	if !dimensionDeclared(`mysql_threads_running{instance="a"}`, map[string][]string{"mysql_cpu": {"instance"}}) {
-		t.Error("a declaration under the retired spelling must name the canonical base")
 	}
 }
 
@@ -150,17 +147,15 @@ func TestMergeTenant_CarriesRootDimensions(t *testing.T) {
 }
 
 // A `<base>_critical` base under `dimensions:` is a tier, not a base.
-// It declares nothing, in either spelling, so no `<base>_critical{…}`
+// It declares nothing, so no `<base>_critical{…}`
 // key is served — the exporter used to serve one, when declared, as a metric
 // of its own (`<base>_critical`, severity=warning) no rule pack reads.
 func TestDimensionBaseRefused(t *testing.T) {
 	t.Parallel()
 	cases := map[string]bool{
 		"mysql_threads_running_critical": true,
-		"mysql_cpu_critical":             true, // retired spelling of the same tier
 		"container_cpu_critical":         true,
 		"mysql_threads_running":          false,
-		"mysql_cpu":                      false,
 		"_critical":                      false, // no base before the suffix
 		"criticality":                    false,
 		"container_cpu":                  false,
@@ -174,27 +169,19 @@ func TestDimensionBaseRefused(t *testing.T) {
 
 func TestResolve_CriticalTierBaseDeclaresNothing(t *testing.T) {
 	t.Parallel()
-	for _, declared := range []string{"mysql_threads_running_critical", "mysql_cpu_critical"} {
-		cfg := &ThresholdConfig{
-			Defaults:   map[string]float64{"mysql_threads_running": 10},
-			Dimensions: map[string][]string{declared: {"db"}, "mysql_threads_running": {"db"}},
-			Tenants: map[string]map[string]ScheduledValue{"t-a": {
-				`mysql_threads_running_critical{db="x"}`: {Default: "30"},
-				`mysql_cpu_critical{db="y"}`:             {Default: "31"},
-				// The per-dimension critical threshold, still served.
-				`mysql_threads_running{db="z"}`: {Default: "40:critical"},
-			}},
-		}
-		rows := dimRows(t, cfg)
-		if _, ok := rows["mysql/threads_running/critical"]; !ok || len(rows) != 2 {
-			// the z row and its twin (mysql/cpu/critical)
-			t.Errorf("declared %q: want only the z row and its twin, got %v", declared, rows)
-		}
-		for k := range rows {
-			if strings.Contains(k, "_critical") {
-				t.Errorf("declared %q: a `_critical{…}` key was served as %s", declared, k)
-			}
-		}
+	cfg := &ThresholdConfig{
+		Defaults: map[string]float64{"mysql_threads_running": 10},
+		Dimensions: map[string][]string{"mysql_threads_running_critical": {"db"},
+			"mysql_threads_running": {"db"}},
+		Tenants: map[string]map[string]ScheduledValue{"t-a": {
+			`mysql_threads_running_critical{db="x"}`: {Default: "30"},
+			// The per-dimension critical threshold, still served.
+			`mysql_threads_running{db="z"}`: {Default: "40:critical"},
+		}},
+	}
+	want := map[string]float64{"mysql/threads_running/critical": 40}
+	if rows := dimRows(t, cfg); !reflect.DeepEqual(rows, want) {
+		t.Errorf("dimensional rows %v, want only the z row %v", rows, want)
 	}
 }
 

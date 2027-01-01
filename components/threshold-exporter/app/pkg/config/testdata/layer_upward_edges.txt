@@ -143,7 +143,6 @@ ThresholdConfig.resolveMaintenanceExpiriesAt -> maintenanceFilterName
 ThresholdConfig.resolveRows -> KeyedThreshold
 ThresholdConfig.resolveRows -> ResolveStats
 ThresholdConfig.resolveRows -> ResolveStats.PerTenantCustomAlertErrors
-ThresholdConfig.resolveRows -> ResolveStats.PerTenantDeprecatedKeys
 ThresholdConfig.resolveRows -> ResolveStats.PerTenantOverLimit
 ThresholdConfig.resolveRows -> ResolveStats.PerTenantRowCount
 ThresholdConfig.resolveRows -> ResolveStats.SloObjectives

@@ -95,4 +95,5 @@ KeyValidation
 PlatformOverlaySource
 ProfileOverlaySource
 ResolveEffective
+RetiredThresholdHint
 TreeFile

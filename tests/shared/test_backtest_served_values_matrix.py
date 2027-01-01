@@ -752,7 +752,7 @@ def test_a_change_with_nothing_to_query_is_not_reported_as_no_data(
     (#2750 N2)."""
     b = _tree(tmp_path / "base", {"_defaults.yaml": _DEFAULTS, "tx.yaml": _wrapper("50")})
     c = _tree(tmp_path / "cur", {"_defaults.yaml": _DEFAULTS, "tx.yaml": _wrapper("60")})
-    twin_only = [_ident("mysql_cpu", "warning", metric="cpu", twin=True)]
+    twin_only = [_ident("k_old", "warning", metric="old", twin=True)]
     monkeypatch.setattr(bt, "extract_changes_from_dirs", lambda cur, base, **kw: [
         {"tenant": "tx", "metric": "k", "old_value": "50", "new_value": "60", "series": twin_only}])
     _, out, asked = _run_main(monkeypatch, capsys, cli_argv, b, c, "--json")
@@ -762,45 +762,21 @@ def test_a_change_with_nothing_to_query_is_not_reported_as_no_data(
     assert asked == []
 
 
-def test_alert_keys_read_the_series_never_the_twin() -> None:
+def test_alert_keys_read_the_series_severity() -> None:
     """A critical row is compared by `<metric_key>_critical`'s alert, any other
-    by `metric_key`'s; an alias target's legacy twin is never read (#2750
-    review F1). A key as written (`--tenant`) is canonicalized and loses its
-    dimension part (#3017); one no shipped alert compares is no threshold
+    by `metric_key`'s (#2750 review F1). A key as written (`--tenant`) loses
+    its dimension part (#3017); one no shipped alert compares is no threshold
     (#3111 (e))."""
     change = {"tenant": "tx", "metric": "mysql_threads_running_critical", "series": [
-        tv.Series("user_threshold", {"severity": "critical"}, "mysql_threads_running", False, {}, {}),
-        tv.Series("user_threshold", {"severity": "critical"}, "mysql_cpu", True, {}, {})]}
+        tv.Series("user_threshold", {"severity": "critical"}, "mysql_threads_running", False, {}, {})]}
     assert bt._alert_keys(change) == (["mysql_threads_running_critical"], None)
 
     def written(metric: str) -> dict:
         return {"tenant": "tx", "metric": metric, "old_value": "1", "new_value": "2"}
     assert bt._alert_keys(written("mysql_connection_usage_percent")) == (["mysql_connection_usage_percent"], None)
-    assert bt._alert_keys(written("mysql_cpu")) == (["mysql_threads_running"], None)
     assert bt._alert_keys(written('mysql_connection_usage_percent{db="a"}')) == (["mysql_connection_usage_percent"], None)
     assert bt._alert_keys(written("k")) == (
         None, "no shipped alert compares this key (not in metric_observed_map.yaml)")
-
-
-def test_a_retired_name_with_data_is_not_backtested_against(
-        tmp_path: Path, monkeypatch, capsys, cli_argv) -> None:
-    """`mysql_cpu` 40 -> 90 (the retired spelling of mysql_threads_running) with
-    Prometheus holding data under `mysql_cpu` only: the twin's name is not
-    this threshold's data (#1231 renamed it because it reads as host CPU%), so
-    the change is no_data and nothing is asked about `mysql_cpu` (#2750 F1)."""
-    def files(v: int) -> dict[str, str]:
-        return {"_defaults.yaml": _DEFAULTS + "  mysql_threads_running: 30\n",
-                "tx.yaml": f"tenants:\n  tx:\n    mysql_cpu: \"{v}\"\n"}
-    b, c = _tree(tmp_path / "base", files(40)), _tree(tmp_path / "cur", files(90))
-    changes = _backtest(monkeypatch, b, c)
-    assert [(ch["metric"], ch["series"]) for ch in changes] == [
-        ("mysql_threads_running",
-         [_ident("mysql_threads_running", "warning", metric="threads_running")])]
-    _, out, asked = _run_main(monkeypatch, capsys, cli_argv, b, c, "--json",
-                              has_data=lambda q: q.startswith("mysql_cpu"))
-    rows = json.loads(out.out)["changes"]
-    assert [(r["metric"], r["status"]) for r in rows] == [("mysql_threads_running", "no_data")]
-    assert asked == ['tenant:mysql_threads_running:avg1m{tenant="tx"}'], asked
 
 
 @pytest.mark.parametrize("side", ["baseline", "current", "both"])

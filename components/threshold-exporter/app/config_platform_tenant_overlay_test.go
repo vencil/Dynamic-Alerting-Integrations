@@ -52,12 +52,9 @@ const (
 type overlayMatrix struct {
 	Comment []string `json:"_comment"`
 	Trees   []struct {
-		Name string `json:"name"`
-		// MetricKey is the threshold the metric / tenant_api columns read
-		// (the alias rows set it); empty = overlayMetricKey.
-		MetricKey string            `json:"metric_key"`
-		Files     map[string]string `json:"files"`
-		Expect    map[string]struct {
+		Name   string            `json:"name"`
+		Files  map[string]string `json:"files"`
+		Expect map[string]struct {
 			Metric        *float64       `json:"metric"`
 			TenantAPI     *float64       `json:"tenant_api"` // the tenant-api merge core (GET / write gate)
 			Dedup         *string        `json:"dedup"`      // Python routing plane
@@ -132,29 +129,16 @@ func newOverlayManager(t *testing.T, dir string) (*ConfigManager, *bytes.Buffer)
 // resolved warning-severity row the collector emits, or ok=false when the
 // tenant has none.
 func servedValue(m *ConfigManager, tenant string) (float64, bool) {
-	return servedValueFor(m, tenant, overlayMetricKey)
-}
-
-// servedValueFor is servedValue for any threshold key (the alias rows).
-func servedValueFor(m *ConfigManager, tenant, key string) (float64, bool) {
 	cfg := m.GetConfig()
 	if cfg == nil {
 		return 0, false
 	}
 	for _, r := range cfg.ResolveAt(fixedNow) {
-		if r.Tenant == tenant && r.Component+"_"+r.Metric == key && r.Severity == "warning" {
+		if r.Tenant == tenant && r.Component+"_"+r.Metric == overlayMetricKey && r.Severity == "warning" {
 			return r.Value, true
 		}
 	}
 	return 0, false
-}
-
-// metricKeyOf is the threshold a matrix tree's metric columns read.
-func metricKeyOf(key string) string {
-	if key == "" {
-		return overlayMetricKey
-	}
-	return key
 }
 
 // exporterDedup is the exporter's resolved _severity_dedup for a tenant:
@@ -228,29 +212,14 @@ func showOpt(s *string) string {
 
 func assertServed(t *testing.T, m *ConfigManager, where, tenant string, want *float64) {
 	t.Helper()
-	assertServedKey(t, m, where, tenant, overlayMetricKey, want)
-}
-
-// assertServedKey is assertServed for any threshold key. For a key that is
-// the target of an alias it also checks the legacy twin series
-// (`metric="cpu"` for mysql_threads_running): the transition-window
-// dual-emit must carry the same value, or a stale twin passes unseen.
-func assertServedKey(t *testing.T, m *ConfigManager, where, tenant, key string, want *float64) {
-	t.Helper()
-	keys := []string{key}
-	if legacy, ok := config.LegacySpellingFor(key); ok {
-		keys = append(keys, legacy)
-	}
-	for _, k := range keys {
-		got, ok := servedValueFor(m, tenant, k)
-		switch {
-		case want == nil && ok:
-			t.Errorf("%s: %s is served with %s=%v, want the tenant ABSENT from /metrics", where, tenant, k, got)
-		case want != nil && !ok:
-			t.Errorf("%s: %s serves no %s, want %v", where, tenant, k, *want)
-		case want != nil && got != *want:
-			t.Errorf("%s: %s serves %s=%v, want %v", where, tenant, k, got, *want)
-		}
+	got, ok := servedValue(m, tenant)
+	switch {
+	case want == nil && ok:
+		t.Errorf("%s: %s is served with %s=%v, want the tenant ABSENT from /metrics", where, tenant, overlayMetricKey, got)
+	case want != nil && !ok:
+		t.Errorf("%s: %s serves no %s, want %v", where, tenant, overlayMetricKey, *want)
+	case want != nil && got != *want:
+		t.Errorf("%s: %s serves %s=%v, want %v", where, tenant, overlayMetricKey, got, *want)
 	}
 }
 
@@ -264,8 +233,7 @@ func TestPlatformTenantOverlayMatrix(t *testing.T) {
 			writeOverlayTree(t, dir, tree.Files)
 			mgr, _ := newOverlayManager(t, dir)
 			for tenant, want := range tree.Expect {
-				key := metricKeyOf(tree.MetricKey)
-				assertServedKey(t, mgr, tree.Name, tenant, key, want.Metric)
+				assertServed(t, mgr, tree.Name, tenant, want.Metric)
 				// ⛔ Not the metric alone: every per-tenant value the
 				// exporter resolves goes through the same merge, and a
 				// table that checks one threshold would stay green if a
@@ -286,10 +254,10 @@ func TestPlatformTenantOverlayMatrix(t *testing.T) {
 				// against the /metrics columns of the same row, so a row
 				// cannot pin a walker answer that disagrees with /metrics.
 				assertWalkerRow(t, dir, tree.Name, tenant, want.Walker)
-				assertWalkerAgreesWithMetrics(t, tree.Name, tenant, key, want.Walker, want.Metric, want.SilentMode, want.ExporterDedup)
+				assertWalkerAgreesWithMetrics(t, tree.Name, tenant, want.Walker, want.Metric, want.SilentMode, want.ExporterDedup)
 				assertWalkerCriticalRowsServed(t, mgr, tree.Name, tenant, want.Walker)
 				// The tenant-api merge core, and why it may differ.
-				assertTenantAPIRow(t, dir, tree.Name, tenant, key, want.TenantAPI)
+				assertTenantAPIRow(t, dir, tree.Name, tenant, want.TenantAPI)
 				assertTenantAPIAgreesWithMetrics(t, tree.Name, tenant, want.TenantAPI, want.Metric, want.Walker)
 			}
 			// No tenant the table does not name is served — otherwise an
@@ -305,14 +273,14 @@ func TestPlatformTenantOverlayMatrix(t *testing.T) {
 
 // tenantAPIServed is what the tenant-api merge core — the one behind GET
 // /api/v1/tenants/{id}, POST …/validate and the write gate — resolves for
-// (tenant, key) when handed the tenant's declaring file.
+// (tenant, overlayMetricKey) when handed the tenant's declaring file.
 // reached=false when tenant-api never gets that far: the tenant is declared
 // by no file, or by one below the root (tenant-api serves top-level files).
 //
 // ⚠️ Not the whole GET: which top-level file GET opens is confd's
 // filename-addressed lookup in the tenant-api module, which this module
 // cannot import. The column pins the merge given the declaring file's bytes.
-func tenantAPIServed(t *testing.T, dir, tenant, key string) (value float64, served, reached bool) {
+func tenantAPIServed(t *testing.T, dir, tenant string) (value float64, served, reached bool) {
 	t.Helper()
 	scan, err := config.ScanDirTree(dir, nil, nil, log.New(io.Discard, "", 0))
 	if err != nil {
@@ -329,7 +297,7 @@ func tenantAPIServed(t *testing.T, dir, tenant, key string) (value float64, serv
 	decoded, _ := config.DecodeTenantBody(body)
 	merged := config.LoadRootPlatform(dir).Merge(decoded, fixedNow)
 	for _, r := range merged.ResolveAt(fixedNow) {
-		if r.Tenant == tenant && r.Component+"_"+r.Metric == key && r.Severity == "warning" && len(r.CustomLabels) == 0 {
+		if r.Tenant == tenant && r.Component+"_"+r.Metric == overlayMetricKey && r.Severity == "warning" && len(r.CustomLabels) == 0 {
 			return r.Value, true, true
 		}
 	}
@@ -338,16 +306,16 @@ func tenantAPIServed(t *testing.T, dir, tenant, key string) (value float64, serv
 
 // assertTenantAPIRow checks the tenant-api merge core against the
 // tenant_api column: null ⇔ not reached.
-func assertTenantAPIRow(t *testing.T, dir, tree, tenant, key string, want *float64) {
+func assertTenantAPIRow(t *testing.T, dir, tree, tenant string, want *float64) {
 	t.Helper()
-	got, served, reached := tenantAPIServed(t, dir, tenant, key)
+	got, served, reached := tenantAPIServed(t, dir, tenant)
 	switch {
 	case want == nil && reached:
-		t.Errorf("%s: tenant-api merge core reaches %s (%s=%v, served=%v), want not reached", tree, tenant, key, got, served)
+		t.Errorf("%s: tenant-api merge core reaches %s (%s=%v, served=%v), want not reached", tree, tenant, overlayMetricKey, got, served)
 	case want != nil && !served:
-		t.Errorf("%s: tenant-api merge core serves no %s for %s (reached=%v), want %v", tree, key, tenant, reached, *want)
+		t.Errorf("%s: tenant-api merge core serves no %s for %s (reached=%v), want %v", tree, overlayMetricKey, tenant, reached, *want)
 	case want != nil && got != *want:
-		t.Errorf("%s: tenant-api merge core serves %s=%v for %s, want %v", tree, key, got, tenant, *want)
+		t.Errorf("%s: tenant-api merge core serves %s=%v for %s, want %v", tree, overlayMetricKey, got, tenant, *want)
 	}
 }
 
@@ -456,13 +424,10 @@ func assertWalkerCriticalRowsServed(t *testing.T, m *ConfigManager, tree, tenant
 // the /metrics columns say the exporter resolves (absent `_severity_dedup` =
 // "enable", absent `_silent_mode` = "").
 //
-// For an alias target key (the alias rows) the walker's effective config
-// carries the threshold under exactly ONE spelling — the winning layer's:
-// both spellings present is a failure on its own, whatever their values.
 // A schedule value is compared by its `default:` and only when it has no
 // window (the metric column is read at the wall clock, so a window would
 // make the row time-dependent).
-func assertWalkerAgreesWithMetrics(t *testing.T, tree, tenant, key string, w *overlayWalker, metric *float64, silent, dedup *string) {
+func assertWalkerAgreesWithMetrics(t *testing.T, tree, tenant string, w *overlayWalker, metric *float64, silent, dedup *string) {
 	t.Helper()
 	if (w == nil) != (metric == nil) {
 		t.Errorf("%s: %s walker present=%v but metric present=%v", tree, tenant, w != nil, metric != nil)
@@ -471,27 +436,16 @@ func assertWalkerAgreesWithMetrics(t *testing.T, tree, tenant, key string, w *ov
 	if w == nil {
 		return
 	}
-	wk := key
-	if legacy, ok := config.LegacySpellingFor(key); ok {
-		_, canonSet := w.EffectiveConfig[key]
-		_, legacySet := w.EffectiveConfig[legacy]
-		if canonSet && legacySet {
-			t.Errorf("%s: %s walker carries both %s and %s; /metrics serves one threshold", tree, tenant, key, legacy)
-		}
-		if legacySet {
-			wk = legacy
-		}
-	}
-	wv := w.EffectiveConfig[wk]
+	wv := w.EffectiveConfig[overlayMetricKey]
 	if sched, isMap := wv.(map[string]any); isMap {
 		if ov, has := sched["overrides"]; has && ov != nil {
-			t.Errorf("%s: %s walker %s=%v carries windows; the row's metric column cannot check them", tree, tenant, wk, wv)
+			t.Errorf("%s: %s walker %s=%v carries windows; the row's metric column cannot check them", tree, tenant, overlayMetricKey, wv)
 		}
 		wv = sched["default"]
 	}
 	v, err := strconv.ParseFloat(fmt.Sprint(wv), 64)
 	if err != nil || v != *metric {
-		t.Errorf("%s: %s walker %s=%v, metric column %v", tree, tenant, wk, w.EffectiveConfig[wk], *metric)
+		t.Errorf("%s: %s walker %s=%v, metric column %v", tree, tenant, overlayMetricKey, w.EffectiveConfig[overlayMetricKey], *metric)
 	}
 	sm, _ := w.EffectiveConfig["_silent_mode"].(string)
 	if silent == nil || sm != *silent {

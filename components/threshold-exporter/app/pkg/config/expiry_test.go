@@ -95,14 +95,13 @@ func (c lapseCase) files(deleted bool) map[string]string {
 
 // lapseCases is every expiring line × the layer beneath it × key shape. The
 // shapes are a key the platform ships no value for (redis_connected_clients:
-// nothing beneath is then possible), its `_critical`, a dimensional key and
-// a retired spelling (mysql_cpu).
+// nothing beneath is then possible), its `_critical` and a dimensional
+// key.
 func lapseCases() []lapseCase {
 	shapes := []struct{ name, key, base string }{
 		{"base", "redis_connected_clients", "redis_connected_clients"},
 		{"critical", "redis_connected_clients_critical", "redis_connected_clients"},
 		{"dimensional", `redis_connected_clients{db="a"}`, "redis_connected_clients"},
-		{"retired", "mysql_cpu", "mysql_cpu"},
 	}
 	var out []lapseCase
 	for _, s := range shapes {
@@ -138,8 +137,8 @@ func TestExpiry_ExpiredLineServesAsDeleted(t *testing.T) {
 			got := tenantRows(loadTree(t, c.files(false)), "tx", expiryAt)
 			deleted := tenantRows(loadTree(t, c.files(true)), "tx", expiryAt)
 			// Nothing beneath: no layer, or a root `disable` the root does
-			// not read (a retired spelling: RootDisableText) — a
-			// refused root value, which reads as off.
+			// not read (RootDisableText) — a refused root value, which
+			// reads as off.
 			nothing := c.beneath == "" || (c.beneath == "root-disable" && !RootDisableText(c.key, "disable"))
 			if nothing {
 				if strings.Join(got, "|") == strings.Join(deleted, "|") {
@@ -228,7 +227,6 @@ func loadTreeAt(t *testing.T, files map[string]string, at time.Time) *ThresholdC
 	if err != nil {
 		t.Fatalf("LoadDirAt: %v", err)
 	}
-	assertCanonicalMaps(t, cfg) // every threshold under its canonical key
 	return cfg
 }
 
@@ -382,37 +380,6 @@ func TestExpiry_PastValidUntilTheBuiltInstantStands(t *testing.T) {
 	}
 	if expired != 1 {
 		t.Errorf("%d expired events for one key past ValidUntil, want 1 (two identical ones fail the whole Gather)", expired)
-	}
-}
-
-// DescribedTenant keeps both spellings a tenant writes and serves
-// (renamed_shadowed is reported on them), and puts the served spelling in
-// place of a written one the merge left out.
-func TestExpiry_DescribedTenantsSpellings(t *testing.T) {
-	t.Parallel()
-	const retired = "mysql_cpu"
-	canon, _ := CanonicalKeyFor(retired)
-	cfg := loadTree(t, map[string]string{
-		"_defaults.yaml": "defaults:\n  " + canon + ": 50\n",
-		"_profiles.yaml": "profiles:\n  p:\n    " + canon + ": \"70\"\n",
-		"t.yaml": "tenants:\n  tx:\n    " + canon + ": \"9\"\n    " + retired + ": \"8\"\n" +
-			"    pg_connections: \"60\"\n  ty:\n    _profile: p\n    " + retired + ":\n      default: \"5\"\n" +
-			"      expires: \"2020-01-01T00:00:00Z\"\n    pg_connections: \"61\"\n",
-	})
-	for i := 0; i < 20; i++ { // map order: the result must not depend on it
-		d := map[string]map[string]ScheduledValue{"tx": cfg.DescribedTenant("tx"), "ty": cfg.DescribedTenant("ty")}
-		if _, a := d["tx"][canon]; !a {
-			t.Fatalf("tx: %s missing from %v", canon, d["tx"])
-		}
-		if _, b := d["tx"][retired]; !b {
-			t.Fatalf("tx: %s missing from %v (both spellings are written and served)", retired, d["tx"])
-		}
-		if v, ok := d["ty"][canon]; !ok || v.Default != "70" {
-			t.Fatalf("ty: %s = %+v %v, want the profile's 70 served in the expired line's place", canon, v, ok)
-		}
-		if _, gone := d["ty"][retired]; gone {
-			t.Fatalf("ty: the expired %s is described beside the %s it gave way to", retired, canon)
-		}
 	}
 }
 

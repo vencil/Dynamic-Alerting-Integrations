@@ -35,7 +35,6 @@ HOOKS = {
     "aria-references-check": "dangling aria-*/htmlFor id references in portal JSX",
     "md-yaml-crd-check": "k8s objects embedded in docs vs their real CRD schema",
     "forbid-legacy-mariadb-threshold-name": "the retired bare mariadb threshold names (#731)",
-    "forbid-legacy-mysql-cpu-key": "the retired mysql_cpu threshold key (#1231)",
     "forbid-legacy-mysql-cpu-selector": "the retired mysql/cpu user_threshold selector (#1231)",
     "skip-a11y-justification-check": "unjustified `skipA11y: true` in E2E specs",
     # #1269: its pytest builds throwaway repos; only the Lint line applies it

@@ -173,12 +173,6 @@
       ],
       "type": "gauge"
     },
-    "da_config_deprecated_keys": {
-      "labels": [
-        "tenant"
-      ],
-      "type": ""
-    },
     "da_config_event": {
       "labels": [
         "event",

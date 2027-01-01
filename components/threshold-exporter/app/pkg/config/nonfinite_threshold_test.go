@@ -58,7 +58,7 @@ func rowsAndNotServed(t *testing.T, files map[string]string) ([]string, map[stri
 		if _, builtin := builtinDefaults[k.Key]; builtin {
 			continue
 		}
-		if k.Tenant == "tx" && !k.LegacyTwin {
+		if k.Tenant == "tx" {
 			rows = append(rows, fmt.Sprintf("%s=%g/%s", k.Key, k.Value, k.Severity))
 		}
 	}

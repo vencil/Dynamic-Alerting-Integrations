@@ -330,22 +330,6 @@ class TestAnalyzeTenant:
         assert "tenant:mysql_threads_connected:max" in rec.promql
         assert "dry-run" in rec.reason
 
-    def test_retired_spelling_is_looked_up_by_the_exporters_rule(self, da_guard_env):
-        """#3556: a key in a #1231 retired spelling — a dimensional `_critical`
-        included — is looked up in the observed-map by its canonical spelling,
-        which the exporter's rule gives (`da-guard key-spellings`)."""
-        from _registry_lib import DEPRECATED_KEY_ALIASES
-        legacy, canon = next(iter(DEPRECATED_KEY_ALIASES.items()))
-        key, canonical = legacy + '_critical{db="a"}', canon + '_critical{db="a"}'
-        observed_map = {canonical: {"scope": "tenant", "direction": ">",
-                                    "observed_series": "tenant:mysql_threads_running:avg1m"}}
-        report = tr.analyze_tenant("db-a", {key: 5}, dry_run=True, observed_map=observed_map)
-        rec = report.keys[0]
-        assert (rec.key, rec.canonical_key) == (key, canonical), rec
-        # The observed-map is keyed by the canonical spelling only: the
-        # lookup found it, so the query names its series.
-        assert "tenant:mysql_threads_running:avg1m" in rec.promql, rec
-
     def test_unmapped_key_skipped(self):
         """未對映的 key fail-loud skip。"""
         config = {"totally_unknown": 5}
@@ -2185,15 +2169,16 @@ class TestNoInstantRead3990:
             assert rec.force_manual and not rec.queried and manual in rec.guardrail_reason, rec
             assert rec.served_value is None, rec
 
-    def test_a_dimensional_key_in_a_retired_spelling_does_not_end_the_run(self, tmp_path):
-        """#3990 review: the schedule of `mysql_cpu{db="a"}` is named by its
-        base's canonical spelling, so the base is asked of key-spellings too
-        — a run of a real tree is never ended by a KeyError."""
+    def test_a_dimensional_key_with_no_base_does_not_end_the_run(self, tmp_path):
+        """#3990 review: a schedule is looked up by the key's base too, which
+        this tenant does not write — a run of a real tree is never ended by a
+        KeyError."""
         write_yaml(str(tmp_path), "_defaults.yaml", "defaults:\n  mysql_threads_running: 80\n"
                                                     "dimensions:\n  mysql_threads_running: [db]\n")
-        write_yaml(str(tmp_path), "ta.yaml", 'tenants:\n  ta:\n    mysql_cpu{db="a"}: "5"\n')
+        write_yaml(str(tmp_path), "ta.yaml", 'tenants:\n  ta:\n    mysql_threads_running{db="a"}: "5"\n')
         [report] = tr.run_analysis(str(tmp_path), dry_run=True)
-        assert [k.key for k in report.keys] == ['mysql_cpu{db="a"}'], report.keys
+        assert [(k.key, k.canonical_key) for k in report.keys] == [
+            ('mysql_threads_running{db="a"}', "")], report.keys  # written as the exporter spells it
 
     def test_a_whole_threshold_keeps_whole_recommendations(self, tmp_path):
         """#3990 review: the served number is a float; a whole one is

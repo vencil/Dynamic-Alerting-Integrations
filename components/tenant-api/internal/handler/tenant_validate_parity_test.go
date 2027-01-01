@@ -56,6 +56,7 @@ func TestValidateTenant_VerdictMatchesWrite(t *testing.T) {
 	cases := []struct {
 		name      string
 		files     map[string]string // extra conf.d files besides _defaults.yaml
+		platform  string            // _platform.yaml, committed like _defaults.yaml
 		body      string
 		wantValid bool
 	}{
@@ -83,17 +84,21 @@ func TestValidateTenant_VerdictMatchesWrite(t *testing.T) {
 		{name: "ambiguous_file",
 			files: map[string]string{tid + ".yaml": body("    container_cpu: \"1\"\n"), tid + ".yml": body("    container_cpu: \"2\"\n")},
 			body:  body("    container_cpu: \"70\"\n")},
-		// Accepted bodies: a plain one, and a deprecated alias that must stay
-		// valid while carrying the same notice the write returns.
+		// Accepted bodies: a plain one, and one a platform file's problem gives
+		// a notice, which the dry-run carries as the write does.
 		{name: "valid_body", body: body("    container_cpu: \"70\"\n"), wantValid: true},
-		{name: "deprecated_alias_notice", body: body("    mysql_cpu: \"70\"\n"), wantValid: true},
+		{name: "platform_file_notice", platform: body("    mysql_threads_running: {default: \"75\", expires: not-a-date}\n"),
+			body: body("    container_cpu: \"70\"\n"), wantValid: true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			dir := initGitConfigDir(t)
 			testutil.WriteYAML(t, dir, "_defaults.yaml", defaults)
-			runGit(t, dir, "add", "--", "_defaults.yaml")
+			if c.platform != "" {
+				testutil.WriteYAML(t, dir, "_platform.yaml", c.platform)
+			}
+			runGit(t, dir, "add", "-A")
 			runGit(t, dir, "commit", "-q", "-m", "seed defaults") // #3685: a root file differing from HEAD refuses a direct write
 			for name, content := range c.files {
 				testutil.WriteYAML(t, dir, name, content)
@@ -137,8 +142,8 @@ func TestValidateTenant_VerdictMatchesWrite(t *testing.T) {
 			if werr == nil && !reflect.DeepEqual(vresp.Notices, notices) {
 				t.Errorf("notices differ: validate %q, write %q", vresp.Notices, notices)
 			}
-			if c.name == "deprecated_alias_notice" && len(vresp.Notices) == 0 {
-				t.Error("deprecated alias produced no notice — the case no longer exercises the advisory channel")
+			if c.name == "platform_file_notice" && len(vresp.Notices) == 0 {
+				t.Error("the platform file produced no notice — the case no longer exercises the advisory channel")
 			}
 		})
 	}

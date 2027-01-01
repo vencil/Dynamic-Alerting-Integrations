@@ -107,9 +107,6 @@ func helpFixtures(t *testing.T) []*ThresholdConfig {
 				"tenant-a": {"_silent_mode": SVYAML("target: warning\nexpires: \"2020-01-01T00:00:00Z\"\n")},
 			},
 		},
-		// da_config_deprecated_keys
-		decodedYAML(t, "defaults:\n  mysql_threads_running: 80\n"+
-			"tenants:\n  tenant-a:\n    "+retiredBase+": \"60\"\n"),
 		{
 			// user_threshold_unset
 			Defaults:          map[string]float64{"container_cpu": 80},
