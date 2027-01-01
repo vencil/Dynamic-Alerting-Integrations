@@ -176,7 +176,7 @@ Give at least one of the three inputs:
 | `--da-read-binary <PATH>` | The da-read binary | `$DA_READ_BINARY`, else PATH |
 | `--tenant-label <NAME>` | The label your configs use to tell tenants apart | `tenant` |
 | `--share-rules` | Turn the alert rules every tenant has a copy of into one shared set, with the thresholds in conf.d. Needs `--rule-files` and `--tenant-label` namespace | — |
-| `--config-dir <DIR>` | The conf.d directory, where `--share-rules` looks up whose a namespace is. Needed when a namespace is not named like its tenant's ID | the same name |
+| `--config-dir <DIR>` | The conf.d directory, where `--share-rules` looks up whose a namespace is; needed when its name is not the tenant ID | the same name |
 | `-o, --output-dir <DIR>` | Output directory | `onboard_output` |
 | `--dry-run` | Print the summary only, write no files | — |
 | `--json` | Print the report as JSON on standard output; other files are still written, except `onboard-hints.json` | — |

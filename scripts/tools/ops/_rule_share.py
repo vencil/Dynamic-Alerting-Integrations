@@ -285,7 +285,7 @@ def _name_thresholds(out: Plan, tenant_of: "Callable[[str], str | None]") -> Non
 def _fingerprint(kind: Kind) -> str:
     """Six characters that stay the same for the same rule, whatever else a
     later run reads."""
-    said = [kind.answer["left"], kind.answer["op"], kind.rule]
+    said = [kind.answer["left"], kind.answer["op"], kind.rule, kind.interval]
     return hashlib.sha256(repr(_ordered(said)).encode()).hexdigest()[:6]
 
 

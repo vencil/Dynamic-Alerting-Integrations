@@ -175,8 +175,8 @@ da-tools onboard [--alertmanager-config <FILE>] [--rule-files <PATH>...] [--scra
 | `--da-crdecode-binary <PATH>` | da-crdecode 執行檔 | `$DA_CRDECODE_BINARY`，否則 PATH |
 | `--da-read-binary <PATH>` | da-read 執行檔 | `$DA_READ_BINARY`，否則 PATH |
 | `--tenant-label <NAME>` | 現有設定用哪個 label 分辨租戶 | `tenant` |
-| `--share-rules` | 把各租戶相同的告警規則合成一套共用規則，閾值移到 conf.d。要搭配 `--rule-files` 與 `--tenant-label` namespace | — |
-| `--config-dir <DIR>` | conf.d 目錄，`--share-rules` 用來查 namespace 屬於哪個租戶。namespace 與租戶 ID 不同名時要給 | 同名 |
+| `--share-rules` | 把各租戶相同的告警規則合成一套共用規則，閾值移到 conf.d，要搭配 `--rule-files` 與 `--tenant-label` namespace | — |
+| `--config-dir <DIR>` | conf.d 目錄，`--share-rules` 用來查 namespace 屬於哪個租戶，兩者不同名就要給 | 同名 |
 | `-o, --output-dir <DIR>` | 輸出目錄 | `onboard_output` |
 | `--dry-run` | 只印出摘要，不寫檔 | — |
 | `--json` | 把報告以 JSON 印到標準輸出；其他檔照寫，但不寫 `onboard-hints.json` | — |

@@ -234,6 +234,18 @@ def test_two_alerts_of_one_name_in_a_tenant_have_a_threshold_each(tmp_path):
     assert all("key is not migrated_warning_lag" in r["detail"] for r in rows)
 
 
+def test_one_rule_read_at_two_intervals_is_two_alerts(tmp_path):
+    rules = _write(tmp_path / "in", {})
+    (rules / "a.yaml").write_text(yaml.safe_dump({"groups": [
+        {"name": each, "interval": each, "rules": [_rule("Lag", f'x{{namespace="shop-1"}} > {n}')]}
+        for each, n in (("1m", 5), ("5m", 9))]}), encoding="utf-8")
+    proc = _run(rules, tmp_path / "out")
+    assert proc.returncode == 0, proc.stderr
+    groups = yaml.safe_load((tmp_path / "out" / "phase2-rules" / "shared-rules.yaml").read_text(
+        encoding="utf-8"))["groups"]
+    assert [g.get("interval") for g in groups[1:]] == ["1m", "5m"]
+
+
 def test_groups_that_differ_in_their_timing_have_their_own_names(tmp_path):
     rules = _write(tmp_path / "in", {})
     for name, timing in (("a", {"interval": "1m"}), ("b", {"query_offset": "1m"})):

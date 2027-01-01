@@ -92,8 +92,10 @@ func forTenant(expr, tenant string) string {
 // shared expression yields for each enrolled tenant is what the tenant's own
 // expression yields, sample for sample, and nothing else.
 func TestShareYieldsWhatEachTenantsRuleYields(t *testing.T) {
+	t.Parallel()
 	for _, tmpl := range shareCorpus {
 		t.Run(tmpl, func(t *testing.T) {
+			t.Parallel()
 			a := shareOne(t, forTenant(tmpl, "shop-1"), "shop-1")
 			if a.Conflict != nil {
 				t.Fatalf("conflict: %s", *a.Conflict)
@@ -118,6 +120,7 @@ func TestShareYieldsWhatEachTenantsRuleYields(t *testing.T) {
 // The comparison sees a rewrite that is wrong: each of these is the shared
 // expression with one part of the rewrite left out.
 func TestShareComparisonSeesAWrongRewrite(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ tmpl, from, to string }{
 		{`max(x{N}) > 50`, "by (namespace)", "by ()"},
 		{`topk(1, x{N}) > 50`, "by (namespace)", ""},
@@ -137,6 +140,7 @@ func TestShareComparisonSeesAWrongRewrite(t *testing.T) {
 }
 
 func TestShareRefusesWhatLosesTheTenant(t *testing.T) {
+	t.Parallel()
 	for expr, want := range map[string]string{
 		`(max by (namespace) (x{namespace="a"}) or vector(0)) == 0`:          "one side of `or` has `namespace`",
 		`max by (namespace) (x{namespace="a"}) unless max(y{namespace="a"})`: "one side of `unless`",
@@ -177,6 +181,7 @@ func TestShareRefusesWhatLosesTheTenant(t *testing.T) {
 }
 
 func TestShareSaysWhichMetricsHadNoCondition(t *testing.T) {
+	t.Parallel()
 	a := shareOne(t, `max by (pod) (x) / max by (pod) (y{namespace="a"}) + max by (pod) (x) > 1`, "a")
 	if got := strings.Join(a.Unlimited, ","); got != "x" {
 		t.Errorf("unlimited %q", got)
@@ -187,6 +192,7 @@ func TestShareSaysWhichMetricsHadNoCondition(t *testing.T) {
 }
 
 func TestShareReadsTheThreshold(t *testing.T) {
+	t.Parallel()
 	for expr, want := range map[string][3]string{
 		`x{namespace="a"} > 80`:                     {`x{namespace!=""}`, ">", "80"},
 		`(max(x{namespace="a"}) <= (-0.5))`:         {`max by (namespace) (x{namespace!=""})`, "<=", "-0.5"},
@@ -210,6 +216,7 @@ func TestShareReadsTheThreshold(t *testing.T) {
 }
 
 func TestShareRequestFraming(t *testing.T) {
+	t.Parallel()
 	for _, in := range []string{
 		`[]`, `{}`, `{"label":"n","enrolled":"m"}`, `{"label":"n","enrolled":"m","expressions":[{"expr":"x"}]}`,
 		`{"label":"","enrolled":"m","expressions":[]}`, `{"label":"n","enrolled":"m","expressions":[],"more":1}`,

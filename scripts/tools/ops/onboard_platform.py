@@ -2069,7 +2069,7 @@ def main():
                                        f"(default: {DEFAULT_TENANT_LABEL})"))
     parser.add_argument("--share-rules", action="store_true",
                         help=i18n_text(
-                            "把各租戶相同的告警規則合成一套共用規則，閾值移到 conf.d。"
+                            "把各租戶相同的告警規則合成一套共用規則，閾值移到 conf.d，"
                             f"要搭配 --rule-files 與 --tenant-label {_rule_share.LABEL}",
                             "Turn the alert rules every tenant has a copy of into one shared set, "
                             "with the thresholds in conf.d. Needs --rule-files and "
@@ -2077,11 +2077,11 @@ def main():
     _lib_input.add_input(parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
                          empty=_lib_input.EMPTY_REFUSED, metavar="DIR",
                          help=i18n_text(
-                             "conf.d 目錄，--share-rules 用來查 namespace 屬於哪個租戶。"
-                             "namespace 與租戶 ID 不同名時要給（預設：同名）",
+                             "conf.d 目錄，--share-rules 用來查 namespace 屬於哪個租戶，"
+                             "兩者不同名就要給（預設：同名）",
                              "The conf.d directory, where --share-rules looks up whose a "
-                             "namespace is. Needed when a namespace is not named like its "
-                             "tenant's ID (default: the same name)"))
+                             "namespace is; needed when its name is not the tenant ID "
+                             "(default: the same name)"))
     parser.add_argument("-o", "--output-dir", default="onboard_output", type=output_dir_type(),
                         metavar="DIR",
                         help=i18n_text("輸出目錄（預設：onboard_output）",
