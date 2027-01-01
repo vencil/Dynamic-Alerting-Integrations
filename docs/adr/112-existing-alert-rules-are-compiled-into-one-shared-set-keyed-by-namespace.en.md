@@ -65,10 +65,10 @@ When the exporter still serves a tenant's `da_tenant_namespace` but not a given 
 
 ### 5. Checks to pass before switching
 
-1. **Thresholds compared per tenant**: for every tenant and rule, the value in conf.d equals the chart's number, or the alert is explicitly disabled. The new defaults apply to every tenant, so also check that none goes over the limit on threshold rows because of them, including tenants that are not migrating.
-2. **History replay**: the old and new expressions are each queried over the same period on the customer's Prometheus and compared per tenant; rules that never triggered in that period are listed.
-3. **Fault injection**: for rules that never triggered, data that triggers them is injected and the old and new results are compared. A rule that does not pass stays on the old copy and does not hold up the others.
-4. **A short parallel run**: the new rules go live without notifying, and are compared with the old alerts before the switch.
+1. **Thresholds and rule contents compared per tenant**: for every tenant and rule, the value in conf.d equals the chart's number, or the alert is explicitly disabled; `for`, labels and annotations match the old rule too. The new defaults apply to every tenant, so also check that none goes over the limit on threshold rows because of them, including tenants that are not migrating.
+2. **Old and new rules compared offline**: promtool (Prometheus' own tool for testing rules) evaluates the complete old and new rule files on the same data, and the alerts that fire are compared per tenant. From the customer's Prometheus the tool reads only which series exist now, not their values; it generates the values, on both sides of every threshold and with data missing altogether. A rule that was not seen both firing and not firing for a tenant is listed as unproven and stays on the old copy for that tenant; it does not hold up the others.
+3. **Expected differences listed**: some behaviour is meant to change, for example an old rule without a namespace condition that fires for other tenants. Each such difference is listed for the customer to confirm; any difference not on the list fails the check.
+4. **A short parallel run**: the new rules go live without notifying and are compared with the old alerts before the switch, together with the rules the cluster has actually loaded and their evaluation errors. The offline comparison cannot see deployment problems, so this step cannot be skipped.
 
 [ADR-109](./109-fault-injection-validation-of-alert-rules.en.md) does not require old and new to be equivalent, because it deals with migrations where the old rules are not available. Here they are, so they are compared directly.
 
@@ -134,7 +134,7 @@ All three tenants use 90% of their connections. `shop-001` keeps the threshold, 
 - **An alert disabled within the hour before the outage may fire again during it.** Its old threshold is still inside the one-hour window, so layer 2 takes it as the last value until it is more than an hour old. A number changed in that time is not affected; the new value is used.
 - **One tenant's bad data can fail a whole shared rule.** When two metrics are divided or matched and one tenant (or a namespace not enrolled yet) has duplicate series, Prometheus fails the entire rule, and no tenant gets that alert. The old rules were computed separately and did not have this risk. Failed evaluations therefore need an alert.
 - **Deploy conf.d first, then the rules.** The other way round, the exporter already serves the tenant but not yet the new threshold, which reads as disabled. Check 1 in section 5 stops this.
-- **A replay proves only what triggered.** A wrong threshold that was not crossed in that period does not show, which is why thresholds are compared separately.
+- **The offline comparison proves only what it tested.** A small error (4 written as 4.2, say) does not show unless a generated value falls between the two, which is why thresholds are also compared directly. It computes the way promtool does; when another compatible system evaluates the customer's rules, the short parallel run decides.
 - **Not every rule has a tunable threshold.** Rules that judge missing data or a boolean state have no number to tune; they are shared but not adjustable.
 - **The platform's rule packs still read the `tenant` label.** A customer who later moves to a rule pack still has to change the scrape configuration.
 
@@ -146,6 +146,7 @@ All three tenants use 90% of their connections. `shop-001` keeps the threshold, 
 - **Switch straight to the platform's rule packs**: the customer's rules need no more maintenance. But the alert conditions differ, so comparing old with new cannot validate them; customers can choose this after moving.
 - **Use the chart's number whenever there is no live threshold**: a shorter rule. But a disabled alert has no live threshold either, and would start firing again.
 - **Fill in nothing while the exporter is down**: the shortest rule. But all shared alerts of all tenants go silent together, including "the database is offline".
+- **Replay history on the customer's Prometheus and compare old with new**: it uses real values. But a healthy environment has almost no faults in it, so rules that never triggered stay unproven, and every old rule of every tenant has to be recomputed over days of data. It is a supplement for when the offline comparison leaves too many rules unproven.
 - **An in-cluster operator that converts automatically**: customers run no command. But the result bypasses the review of configuration changes, and the operator permanently holds permission to read and write rules. A command-line tool comes first.
 
 ## Related
