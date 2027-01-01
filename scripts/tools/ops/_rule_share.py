@@ -59,7 +59,7 @@ class Kind:
         self.sources: "dict[str, Source]" = {}  # namespace → the rule it came from
         self.note = ""
         self.key = ""       # its threshold's conf.d key, "" when it has none
-        self.told_by = ""   # what its copies' threshold keys tell them apart by
+        self.says = ""      # what each of its copies says (`_Copy.says`)
 
     @property
     def namespaces(self) -> "set[str]":
@@ -115,8 +115,8 @@ def threshold_key(alert: str, severity: Any) -> str:
 
 def _for_every_tenant(text: str, namespace: str, install: str) -> "str | None":
     """A label's or annotation's *text* with the namespace's name, and the
-    *install*'s ("": none), taken from the alert; None when one is inside a
-    template action, where the text cannot be replaced."""
+    *install*'s ("": none), taken from the alert; None when one is where a
+    template action cannot be written: inside another, or after a ``{``."""
     said = [(namespace, r"(?![\w-])", LABEL)]
     if install and install != namespace:
         said.append((install, r"(?!\w)", INSTALL))   # `pg-rw` is the install's too
@@ -124,6 +124,8 @@ def _for_every_tenant(text: str, namespace: str, install: str) -> "str | None":
     names = re.compile(r"(?<![\w.-])(?:%s)" % "|".join(
         f"({re.escape(name)}{end})" for name, end, _ in said))
     if any(names.search(a) for a in _ACTION.findall(text)):
+        return None
+    if any(text[:m.start()].endswith("{") for m in names.finditer(text)):
         return None
     return names.sub(lambda m: "{{ $labels.%s }}" % said[m.lastindex - 1][2], text)
 
@@ -138,7 +140,7 @@ def _texts(rule: dict, namespace: str, tenant: str, install: str = "") -> "tuple
     for texts in (labels, rule.get("annotations") or {}):
         new = {k: _for_every_tenant(str(v), namespace, install) for k, v in texts.items()}
         if None in new.values():
-            return f"a template in its text names the {LABEL}"
+            return f"its text names the {LABEL} inside a template, or after a `{{`"
         out.append(new)
     return out[0], out[1]
 
@@ -286,7 +288,6 @@ def plan(sources: "list[Source]", records: Iterable[str],
         if copy is None:
             out.keep(s, answer["conflict"], [namespace])
             continue
-        told_by = (other or copy).says
         if other and len(apart[other.says]) > 1:
             copy = other
             out.installs[namespace] = installs[namespace]
@@ -294,7 +295,7 @@ def plan(sources: "list[Source]", records: Iterable[str],
         kind = kinds.get(copy.says)
         if kind is None:
             kind = kinds[copy.says] = Kind(copy.rule, answer, copy.timing)
-            kind.note, kind.told_by = _note(s.alert, answer), told_by
+            kind.note, kind.says = _note(s.alert, answer), copy.says
         number = _number(answer["number"]) if answer.get("number") else None
         if kind.numbers.get(namespace, number) != number:
             out.keep(s, "the same alert, with another threshold, is shared already", [namespace])
@@ -376,10 +377,10 @@ def _name_thresholds(out: Plan, tenant_of: "Callable[[str], str | None]") -> Non
 
 
 def _fingerprint(kind: Kind) -> str:
-    """Six characters that stay the same for the same rule, whatever else a
-    later run reads: also when that run is the first to see another install's
-    name, and takes the name out."""
-    return hashlib.sha256(kind.told_by.encode()).hexdigest()[:6]
+    """Six characters that stay the same for the same shared rule, whatever
+    else a later run reads. A rule that gets its install's name taken out,
+    because another name joined, is another rule."""
+    return hashlib.sha256(kind.says.encode()).hexdigest()[:6]
 
 
 # ---- what is written ----

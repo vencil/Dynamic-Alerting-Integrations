@@ -591,6 +591,10 @@ func TestShareTakesTheInstallsNameOut(t *testing.T) {
 		{`pod=~"pg{2}"`, "pg", false},
 		{`pod=~"[pg]-0"`, "pg", false},
 		{`pod=~"(?i)pg-0"`, "pg", false},
+		{`pod=~"my-(?i)pg-0"`, "pg", false},
+		{`pod=~"(?U)my-pg(-[0-9]+)+"`, "pg", false},
+		{`pod=~"\\Qmy-pg-0"`, "pg", false},
+		{`pod=~"w0{2}"`, "2", false},
 		{`pod=~"pgbouncer-0"`, "pg", false},
 		{`pod=~"pgbouncer-pg-0"`, "pg", true},
 		{`pod!~"pg-.*"`, "pg", false},
@@ -608,9 +612,16 @@ func TestShareTakesTheInstallsNameOut(t *testing.T) {
 			t.Errorf("%s as %s: taken %v (%+v)", c.m, c.name, ok, got)
 		}
 	}
-	// A subquery reads back to when nothing was enrolled.
-	a := shareOne(t, `max_over_time(x{namespace="shop-1",pod=~"pg-[0-9]+"}[10m:1m]) > 1`, "shop-1")
-	if a.Conflict != nil || !strings.Contains(*a.Expr, `"pg-[0-9]+"`) || strings.Contains(*a.Expr, "install") {
-		t.Errorf("%+v", a)
+	for _, expr := range []string{
+		// A subquery reads back to when nothing was enrolled.
+		`max_over_time(x{namespace="shop-1",pod=~"pg-[0-9]+"}[10m:1m]) > 1`,
+		// Two metrics of another app's pod have the same labels without their names.
+		`rate({__name__=~"c_total|d_total",namespace="shop-1",pod=~"pg-[0-9]+"}[5m]) > 1`,
+		`timestamp({__name__!="x",namespace="shop-1",pod=~"pg-[0-9]+"}) > 1`,
+	} {
+		a := shareOne(t, expr, "shop-1")
+		if a.Conflict != nil || !strings.Contains(*a.Expr, `"pg-[0-9]+"`) || strings.Contains(*a.Expr, "install") {
+			t.Errorf("%+v", a)
+		}
 	}
 }

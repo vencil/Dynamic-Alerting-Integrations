@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/prometheus/common/model"
 	"github.com/prometheus/prometheus/model/labels"
 	"github.com/prometheus/prometheus/promql/parser"
 )
@@ -314,9 +315,9 @@ func (s *sharer) vector(e parser.Expr) (parser.Expr, error) {
 		s.past = outer
 	case *parser.MatrixSelector:
 		// The function that reads the range puts the condition on the name.
-		err = s.selector(n.VectorSelector.(*parser.VectorSelector))
+		err = s.selector(n.VectorSelector.(*parser.VectorSelector), true)
 	case *parser.VectorSelector:
-		if err = s.selector(n); err == nil {
+		if err = s.selector(n, false); err == nil {
 			e = s.ofInstall(n)
 		}
 	case *parser.AggregateExpr:
@@ -351,13 +352,23 @@ func (s *sharer) operand(e parser.Expr) (parser.Expr, error) {
 	return e, nil
 }
 
-func (s *sharer) selector(vs *parser.VectorSelector) error {
+// selector rewrites *vs*. *inside*: a function that drops the metric's name
+// reads it before the condition on the install's name is put on. Two metrics of
+// any one pod then have the same labels, which fails the rule for every
+// tenant: a selector of more than one metric keeps the name in it.
+func (s *sharer) selector(vs *parser.VectorSelector, inside bool) error {
+	name := s.name
+	if inside && !slices.ContainsFunc(vs.LabelMatchers, func(m *labels.Matcher) bool {
+		return m.Name == model.MetricNameLabel && m.Type == labels.MatchEqual
+	}) {
+		name = ""
+	}
 	kept := make([]*labels.Matcher, 0, len(vs.LabelMatchers)+1)
 	limited := false
 	for _, m := range vs.LabelMatchers {
 		if m.Name != s.label {
 			// The enrollment has no past when it is first loaded.
-			if t, ok := takeName(m, s.name); ok && !s.past {
+			if t, ok := takeName(m, name); ok && !s.past {
 				var err error
 				if m, err = t.matcher(); err != nil {
 					return err
@@ -423,7 +434,7 @@ func (s *sharer) call(n *parser.Call) error {
 		// timestamp() of a selector is the samples' time, of anything else the
 		// evaluation's: the condition on the name goes around it.
 		if vs, ok := unparen(n.Args[i]).(*parser.VectorSelector); ok && n.Func.Name == "timestamp" {
-			if err := s.selector(vs); err != nil {
+			if err := s.selector(vs, true); err != nil {
 				return err
 			}
 			continue

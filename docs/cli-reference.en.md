@@ -297,7 +297,7 @@ Alert names, `for` and the other labels stay the same, and every alert also carr
 - **To roll back one rule of one namespace**, load the old rule again, leave it out of the input and run this again: that shared rule no longer covers the namespace.
 - It cannot be given with `--alertmanager-config`, because both write tenant files. Run them apart, each with its own output directory.
 - **After every later run**, put the new `.onboard/conf.d/` and `shared-rules.yaml` live together, in the order below. For a threshold you have tuned, the live conf.d is right: do not let the draft overwrite it. When no rule could be shared this time, no new `shared-rules.yaml` is written and the old file stays, with a warning: delete it, unload the shared rules from Prometheus, and then load the original rules again.
-- If a later run finds a second alert of the same name in a tenant, the threshold key gets a suffix and `detail` says so; move numbers you tuned to the new key.
+- If a later run finds a second alert of the same name in a tenant, the threshold key gets a suffix, and a key that has one gets another when the first install with a different name joins; `detail` says so. Move numbers you tuned to the new key.
 - If any rule file cannot be read, nothing is written, because the missing tenants would have no alerts.
 
 ⚠️ The order for going live:

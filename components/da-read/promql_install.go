@@ -83,12 +83,14 @@ func wordIndex(s, name string) int {
 	}
 }
 
+// isLiteral is whether *re* is plain text, escaped where it has to be. What
+// acts on the text after it (`(?i)`, `\Q`, the `{` of a repeat) is not.
 func isLiteral(re string) bool {
 	if re == "" {
 		return true
 	}
 	p, err := syntax.Parse(re, syntax.Perl)
-	return err == nil && p.Op == syntax.OpLiteral && p.Flags&syntax.FoldCase == 0
+	return err == nil && p.Op == syntax.OpLiteral && regexp.QuoteMeta(string(p.Rune)) == re
 }
 
 // standsAlone is whether *re*, the rest of a regular expression, means the

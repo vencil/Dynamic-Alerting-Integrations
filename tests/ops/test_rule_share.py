@@ -234,17 +234,36 @@ def test_a_name_that_cannot_be_read_back_keeps_its_rule_apart(tmp_path):
     assert 'pod=~"pg-1-[0-9]+.*"' in _alerts(shared)[1]["expr"]
 
 
-def test_a_tuned_threshold_is_still_read_when_another_name_joins(tmp_path):
-    """Two alerts of one name have keys of their own, which do not depend on
-    whether the install's name is in the rule."""
+def test_a_threshold_key_does_not_depend_on_what_else_is_read(tmp_path):
+    """Two alerts of one name have keys of their own: neither a tenant read
+    before them nor one that says its install's name changes them."""
+    def chart(ns):
+        return [_rule("High", f'{m}{{namespace="{ns}",pod=~"pg-[0-9]+"}} > {n}')
+                for m, n in (("conn", 80), ("disk", 90))]
+    says = [_rule("Other", 'x{namespace="shop-2"} > 1', labels={"cluster": "pg"})]
+    keys = []
+    for i, tenants in enumerate((
+            {"shop-2": chart("shop-2")}, {"shop-2": chart("shop-2") + says},
+            {"shop-1": chart("shop-1"), "shop-2": chart("shop-2") + says},
+            {"shop-2": chart("shop-2") + says, "shop-3": chart("shop-3")})):
+        (tmp_path / str(i)).mkdir()
+        defaults = _share(tmp_path / str(i), tenants)[1]["_defaults.yaml"]["defaults"]
+        keys.append(sorted(k for k in defaults if "high" in k))
+    assert len(keys[0]) == 2 and keys == [keys[0]] * 4
+
+
+@pytest.mark.parametrize("text, kept", [("see {%s} now", True), ("${%s}", True), ("{ %s }", False)])
+def test_a_name_in_braces_does_not_end_the_run(tmp_path, text, kept):
+    """An action after a `{` is no template Prometheus reads."""
     def chart(ns, name):
-        return [_rule("High", f'{m}{{namespace="{ns}",pod=~"{name}-[0-9]+"}} > {n}',
-                      labels={"cluster": name}) for m, n in (("conn", 80), ("disk", 90))]
-    first = _share(tmp_path, {"shop-1": chart("shop-1", "pg")})[1]
-    (tmp_path / "again").mkdir()
-    second = _share(tmp_path / "again", {"shop-1": chart("shop-1", "pg"),
-                                         "shop-2": chart("shop-2", "db")})[1]
-    assert first == second and len(first["_defaults.yaml"]["defaults"]) == 2
+        return [_rule("High", f'conn{{namespace="{ns}",pod=~"{name}-[0-9]+"}} > 1',
+                      annotations={"summary": text % name}, labels={"cluster": name}),
+                _rule("Low", f'conn{{namespace="{ns}"}} < 1', annotations={"summary": text % ns})]
+    _, _, rows = _share(tmp_path, {
+        "shop-1": chart("shop-1", "pg"), "shop-2": chart("shop-2", "db")})
+    # the install's name stays in a rule per name, the namespace's in the original
+    assert sum(r["alert"] == "High" and r["result"] == "shared" for r in rows) == (2 if kept else 1)
+    assert ("Low" in _kept(rows)) is kept
 
 
 def test_the_threshold_is_live_then_the_last_one_then_the_charts(tmp_path):
