@@ -1314,7 +1314,8 @@ tests:
       - series: 'user_threshold{tenant="db-v", component="oracle", metric="wait_time_rate", severity="warning"}'
         values: '25x60'
     promql_expr_test:
-      - expr: round(tenant:oracle_wait_time:rate5m, 0.1)
+      # max by(): MetricsQL round() keeps the metric name, PromQL drops it.
+      - expr: max by(tenant) (round(tenant:oracle_wait_time:rate5m, 0.1))
         eval_time: 12m
         exp_samples:
           - labels: '{tenant="db-u"}'
