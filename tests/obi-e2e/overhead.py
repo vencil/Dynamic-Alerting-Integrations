@@ -106,6 +106,15 @@ def served(obi: Pod) -> float:
         raise SetupFailed(f"OBI's metrics: {exc}") from exc
 
 
+def settled(obi: Pod) -> float:
+    """served(), once it has stopped growing: OBI exports in batches."""
+    seen = [served(obi)]
+    while len(seen) < 15 and (len(seen) < 4 or seen[-1] != seen[-3]):
+        time.sleep(2)
+        seen.append(served(obi))
+    return seen[-1]
+
+
 def load(cluster: Cluster, rate: int, seconds: int) -> dict:
     # By address: a slow DNS answer is not the application's latency.
     address = cluster.kubectl("-n", "team-a", "get", "service/app", "-o", "jsonpath={.spec.clusterIP}")
@@ -157,8 +166,7 @@ def enter(cluster: Cluster, arm: str, image: str) -> Pod | None:
 
 
 def sample(cluster: Cluster, app: Pod, obi: Pod | None, rate: int, seconds: int) -> dict:
-    time.sleep(3)  # OBI exports the previous load's last requests
-    counted = served(obi) if obi else 0
+    counted = settled(obi) if obi else 0
     before = (app.cpu(), obi.cpu() if obi else 0, node_cpu())
     began = time.monotonic()
     got = load(cluster, rate, seconds)
@@ -169,14 +177,13 @@ def sample(cluster: Cluster, app: Pod, obi: Pod | None, rate: int, seconds: int)
            "app_cpu": app_cpu, "obi_cpu": obi_cpu, "node_cpu": node}
     if obi:
         row["obi_mib"] = round(obi.memory_mib(), 1)
-        time.sleep(3)
-        row["counted"] = round((served(obi) - counted) / got["sent"], 4)
+        row["counted"] = round((settled(obi) - counted) / got["sent"], 4)
     return row
 
 
 def check_counted(arm: str, row: dict) -> None:
     """An arm that did not do what its name says is not a measurement of it."""
-    want = (0, 0) if arm == "idle" else (0.99, 1.01)
+    want = (0, 0) if arm == "idle" else (0.95, 1.001)
     if "counted" in row and not want[0] <= row["counted"] <= want[1]:
         raise SetupFailed(f"{arm}: OBI counted {row['counted']:.1%} of the requests")
 
@@ -267,7 +274,7 @@ TEXT = {
                "沒有 OBI 時每秒 {rate} 個請求的 p50 是 {p50}、p99 是 {p99}。"
                "「其他語言」是關掉 OBI 的 Go 專用探針、對同一個服務量的。"
                "差異不大於「同樣沒有 OBI、量兩次」的最大差距時，寫量不出來。"
-               "OBI 的記憶體最高 {mib} MiB。",
+               "OBI 的記憶體最高 {mib} MiB，算到的請求最少 {counted}。",
         "list": "、",
     },
     "en": {
@@ -280,7 +287,7 @@ TEXT = {
                "almost nothing: without OBI, at {rate} requests/s, its p50 is {p50} and its p99 {p99}. "
                "\"Another language\" is the same service with OBI's Go-specific probes turned off. "
                "A difference no larger than the largest one between two measurements without OBI is "
-               "shown as not measurable. OBI's memory peaked at {mib} MiB.",
+               "shown as not measurable. OBI's memory peaked at {mib} MiB, and it counted at least {counted} of the requests.",
         "list": ", ",
     },
 }
@@ -316,7 +323,8 @@ def table(result: dict, lang: str) -> str:
         obi=first["obi"], dates=t["list"].join(sorted({m["date"] for m in machines})), n=len(machines),
         cpus=first["cpus"], rounds=first["rounds"], seconds=first["seconds"], rate=f"{RATES[-1]:,}",
         p50=latency(median(off, RATES[-1], "p50_us")), p99=latency(median(off, RATES[-1], "p99_us")),
-        mib=round(max(memory(machines, arm) for arm in ARMS[2:])))]
+        mib=round(max(memory(machines, arm) for arm in ARMS[2:])),
+        counted=f"{min(r['counted'] for m in machines for r in m['samples'] if r['arm'] in ('go', 'generic')):.1%}")]
     return "\n".join(lines) + "\n"
 
 

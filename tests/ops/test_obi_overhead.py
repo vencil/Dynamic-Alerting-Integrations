@@ -32,7 +32,7 @@ def overhead():
 
 def _machine(overhead, **per_arm) -> dict:
     """One machine, two rounds; *per_arm* is each arm's app_cpu."""
-    base = {"p50_us": 100.0, "p99_us": 200.0, "obi_cpu": 0.0, "node_cpu": 1.0, "obi_mib": 50.0}
+    base = {"p50_us": 100.0, "p99_us": 200.0, "obi_cpu": 0.0, "node_cpu": 1.0, "obi_mib": 50.0, "counted": 1.0}
     arms = {"off-1": 0.10, "off-2": 0.12, "idle": 0.11, "go": 0.11, "generic": 0.11, **per_arm}
     return {"date": "2026-01-02", "obi": "v1", "cpus": 4, "rounds": 2, "seconds": 5,
             "samples": [{"round": n, "arm": arm, "rate": rate, **base, "app_cpu": cpu}
@@ -68,7 +68,7 @@ def test_a_cost_is_told_from_the_noise(overhead):
 
 
 @pytest.mark.parametrize("arm,counted,fine", [
-    ("go", 1.0, True), ("go", 0.5, False), ("go", 0.0, False),
+    ("go", 1.0, True), ("go", 0.9, False), ("go", 0.0, False),
     ("idle", 0.0, True), ("idle", 0.3, False)])
 def test_an_arm_that_did_not_do_its_job_is_refused(overhead, arm, counted, fine):
     if fine:
