@@ -6,6 +6,10 @@ of that compiler has to show here. So the list of rules to answer for comes
 from the original files, and a shared rule that is missing, renamed or for
 other namespaces is a mismatch, not a rule nobody asks about.
 
+First, they have to be what onboard writes from those originals: a stale or
+edited file is a mismatch, whatever it says (``_check_written``). That cannot
+show a fault of the compiler, so what they say is compared too.
+
 Two comparisons. What can be read is read: name, ``for``, labels, texts, whose
 namespace is whose. What cannot is run: each original and its shared rule in
 one real Prometheus (promtool), on data worked out to make the original fire
@@ -31,6 +35,7 @@ from typing import Any, Callable, Iterable, NamedTuple
 import _lib_consumer_read
 import _lib_engine
 import _rule_checkup
+import _rule_share
 from _lib_exitcodes import encode_json
 from _lib_validation import am_duration_seconds
 from _rule_share import (ENROLLED, INSTALL, KEPT, KEY_PREFIX, LABEL, OWN_TENANT, SHARED, Source,
@@ -81,6 +86,8 @@ class Row:
         self.assumed: "list[str]" = []     # series made up for it
         self.untested: "list[str]" = []    # sides of an `or` that never fired alone
         self.fired = self.quiet = False
+        self.listed: "set[str]" = set()    # what it did on listed series alone
+        self.partly: "list[str]" = []      # not all of its series were tried
 
     @property
     def status(self) -> str:
@@ -93,7 +100,8 @@ class Row:
     def document(self) -> dict:
         return {"alert": self.alert, "namespace": self.namespace, "source": self.source.alert.source,
                 "status": self.status, "different": self.different, "why": self.why,
-                "assumed_series": self.assumed, "untested_branches": self.untested}
+                "assumed_series": self.assumed, "untested_branches": self.untested,
+                "partly_tried": self.partly}
 
 
 class Result:
@@ -243,22 +251,68 @@ def _pair(rows: "list[Row]", shared: Shared, tenant_of: "Callable[[str], str | N
                                  "which has no such rule of its own")
 
 
+def _of_report(row: dict) -> "tuple[str, ...]":
+    """What tells a kept rule from the others. Of the source only the file's
+    name: onboard may have been given the path from another directory."""
+    return (row["alert"], row["expr"].replace("\r\n", "\n").strip(), row["namespace"],
+            re.split(r"[/\\]", row["source"])[-1])
+
+
+def _check_written(sources: "list[Source]", records: "list[str]",
+                   tenant_of: "Callable[[str], str | None]", groups: "list[dict]",
+                   report: "list[dict]", out: Result) -> None:
+    """The files against what onboard writes from the originals today."""
+    plan = _rule_share.plan(sources, records, tenant_of)
+    (read,) = _lib_consumer_read.prometheus_rule_text_results(
+        [("shared-rules.yaml", _rule_share.render(plan))])
+    for what, now, then in (
+            ("shared-rules.yaml", read.groups, groups),
+            ("shared-rules.csv", _rule_share.rows(plan), report)):
+        names = sorted({n for n, _ in _entries(now) ^ _entries(then)})
+        if names:
+            some = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+            out.different.append(f"{what} is not what onboard --share-rules writes from these rules: "
+                                 f"{some}. Run it again with the same inputs")
+
+
+def _entries(of: "list[dict]") -> "set[tuple[str, str]]":
+    """{(what to call it, all it says)} of a rule file's groups or a report's
+    rows, without their order but for the rules of one group and name."""
+    out, seen = set(), Counter()
+    for x in of:
+        if "result" in x:
+            says = {k: "" if v is None else str(v).replace("\r\n", "\n") for k, v in x.items()}
+            says["source"] = _of_report(says)[-1]
+            entries = [(x["alert"], says)]
+        else:
+            group = {k: v for k, v in x.items() if k != "rules"}
+            entries = [(f"group {x['name']}", group)]
+            entries += [(r.get("alert") or r.get("record"), {**r, "group": x["name"]}) for r in x["rules"]]
+        for name, says in entries:
+            text = json.dumps(says, sort_keys=True, default=str)
+            seen[(name, text)] += 1
+            out.add((name, f"{text}#{seen[(name, text)]}"))
+    return out
+
+
 def _to_replace(sources: "list[Source]", report: "list[dict]", out: Result) -> "list[Row]":
     """The originals the report does not keep."""
-    kept = Counter((r["alert"], r["expr"].strip()) for r in report if r["result"] == KEPT)
+    kept = Counter(_of_report(r) for r in report if r["result"] == KEPT)
     rows = []
     for s in sources:
-        name = (s.alert.name, str(s.alert.rule.get("expr")).replace("\r\n", "\n").strip())
+        namespace, why = _namespace_of(s.alert)
+        name = _of_report({"alert": s.alert.name, "expr": str(s.alert.rule.get("expr")),
+                           "source": s.alert.source,
+                           "namespace": namespace or ", ".join(sorted(s.alert.tenants or ()))})
         if kept[name]:
             kept[name] -= 1
             out.kept += 1
             continue
-        namespace, why = _namespace_of(s.alert)
         row = Row(s, namespace or "")
         if namespace is None:
             row.different.append(f"neither shared nor listed as kept, and it {why}")
         rows.append(row)
-    lost = sorted({name for (name, _), n in kept.items() if n > 0})
+    lost = sorted({name for (name, *_), n in kept.items() if n > 0})
     if lost:
         raise CannotVerify(f"the report keeps {', '.join(lost)}, which the original rules do not have: "
                            "give the files the shared rules were made from")
@@ -395,8 +449,20 @@ def _chosen(cases: "list[dict]") -> "list[dict]":
     first = list({c["branch"]: c for c in reversed(fires) if c["branch"] != "?"}.values())
     fires = (first + [c for c in fires if c not in first])[:max(_FIRES, len(first))]
     quiet = [c for c in cases if c["want"] == "quiet"]
-    return (fires + [c for c in quiet if not c["absent"] and c["series"]][:_QUIETS]
-            + [c for c in quiet if c["absent"] or not c["series"]][:1])
+    return (fires + [c for c in quiet if _has_data(c)][:_QUIETS]
+            + [c for c in quiet if not _has_data(c)][:1])
+
+
+def _with_others(cases: "list[dict]", beside: "list[dict[str, str]]") -> "list[dict]":
+    """*cases*, and some of them again with data on *beside*, the listed series
+    that only the shared rule reads, once far up and once at 0. The original
+    cannot tell, so the shared rule must not either."""
+    if not beside:
+        return cases
+    first = {(c["want"], _has_data(c)): c for c in reversed(cases)}
+    return cases + [{**c, "series": c["series"] + [{"labels": labels, **gen} for labels in beside]}
+                    for (want, data), c in first.items() if want == "fire" or data
+                    for gen in ({"kind": "slope", "v": 1e6}, {"kind": "const", "v": 0.0})]
 
 
 def _samples(s: dict, minutes: int, at: int) -> str:
@@ -555,7 +621,7 @@ def _try_rule(run: _Run, rows: "list[Row]", answers: "list[dict]", shared: Share
     """Try *rows*, the originals one shared rule stands for, on their cases;
     → what is wrong with the shared rule itself."""
     new = rows[0].new
-    cases = {r.namespace: _chosen(a["cases"]) for r, a in zip(rows, answers)}
+    cases = {r.namespace: _with_others(_chosen(a["cases"]), a["beside"]) for r, a in zip(rows, answers)}
     told = [ns for ns, c in cases.items() if c]
     # Everyone's at once, and not the same one: reading another's data shows.
     together = [{ns: cases[ns][(i + t * (len(cases[ns]) // 2) + t // 2) % len(cases[ns])]
@@ -583,6 +649,9 @@ def _try_rule(run: _Run, rows: "list[Row]", answers: "list[dict]", shared: Share
         ns = row.namespace
         fired = _sides_fired(tried[0], ns)
         row.assumed = a["synth"]
+        if row.listed != {"fire", "quiet"}:
+            row.assumed = row.assumed + sorted({x for c in cases[ns] for x in c["extra"]})
+        row.partly = a["partly"]
         row.untested = [b["expr"] for b in a["branches"] if b["id"] not in fired] if row.fired else []
         if row.fired and row.quiet:
             continue
@@ -618,6 +687,9 @@ def _read(rows: "list[Row]", tried: _Tried) -> "list[str]":
             if case is not None:
                 row.fired |= case["want"] == "fire" and "firing" in old[ns]
                 row.quiet |= case["want"] == "quiet" and _has_data(case) and not old[ns]
+                if not case["extra"] and (case["want"] == "fire" and "firing" in old[ns]
+                                          or case["want"] == "quiet" and _has_data(case) and not old[ns]):
+                    row.listed.add(case["want"])
     return found
 
 
@@ -686,12 +758,14 @@ def _risks(shared: Shared, rows: "list[Row]") -> "list[str]":
 
 def verify(sources: "list[Source]", groups: "list[dict]", report: "list[dict]",
            series: "list[dict[str, str]]", tenant_of: "Callable[[str], str | None]",
-           served: _Served) -> Result:
-    """*sources*: the original alerts; *groups* and *report*: what onboard
+           served: _Served, records: "list[str]") -> Result:
+    """*sources*: the original alerts, *records* the recording rules of the
+    same files; *groups* and *report*: what onboard
     wrote; *series*: the labels of the tenants' series; *served*: conf.d."""
     out = Result()
     out.series = len(series)
     rows = out.rows = _to_replace(sources, report, out)
+    _check_written(sources, records, tenant_of, groups, report, out)
     shared = Shared(groups, out)
     _pair([r for r in rows if r.namespace], shared, tenant_of, out)
     out.expected = [f"{r['alert']}: {part}" for r in report if r["result"] == SHARED
@@ -708,8 +782,10 @@ def verify(sources: "list[Source]", groups: "list[dict]", report: "list[dict]",
         every = [r for b in batches for r in b]
         wanted = {r.namespace for r in every}
         answers = {id(r): a for r, a in zip(every, _lib_consumer_read.promql_cases(
-            LABEL, [s for s in series if s.get(LABEL) in wanted],
-            [(str(r.source.alert.rule["expr"]), r.namespace) for r in every], synth=True))} if every else {}
+            LABEL, [s for s in series if s.get(LABEL) in wanted    # ours are made by the rules
+                    and not s.get("__name__", "").startswith("migrated:")],
+            [(str(r.source.alert.rule["expr"]), r.namespace, str(r.new.rule["expr"]))
+             for r in every], synth=True))} if every else {}
         with ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
             for found in pool.map(lambda b: _try_rule(run, b, [answers[id(r)] for r in b], shared, served),
                                   batches):
@@ -750,6 +826,8 @@ def lines(result: Result) -> "list[str]":
          by[ASSUMED], lambda r: _label_names(r.assumed))
     part("An `or` with a side that never fired alone",
          [r for r in by[PROVED] + by[ASSUMED] if r.untested], lambda r: r.untested)
+    part("Not every series was tried", [r for r in by[PROVED] + by[ASSUMED] if r.partly],
+         lambda r: r.partly)
     for head, said in (("Expected differences", result.expected), ("To know before switching", result.risks)):
         if said:
             out += ["", f"{head} ({len(said)}):", *(f"  {x}" for x in said)]

@@ -118,12 +118,22 @@ FAULTS = [
      "label `severity`"),
     ("a text", RULES, "{{ $labels.namespace }}/db", "{{ $labels.pod }}/db", "annotation `summary`"),
     ("the name", RULES, "alert: Offline", "alert: Online", "no shared rule of this name"),
-    ("the aggregation", RULES, "max by (pod, namespace) (conn", "sum by (pod, namespace) (conn", None),
+    # one pod in each of its groups: no data of theirs tells max() from sum()
+    ("the aggregation", RULES, "max by (pod, namespace) (conn", "sum by (pod, namespace) (conn",
+     "shared-rules.yaml is not what onboard --share-rules writes from these rules: HighConnections."),
     ("another aggregation, on assumed labels", RULES, "max by (namespace, pod) (lag",
      "max by (namespace) (lag", "the original raises"),
     ("the comparison", RULES, ") == 0", ") < 0", "does not raise an alert the original raises"),
     ("the tenants' data is not told apart", RULES, 'conn{namespace!=""}', 'conn{namespace="shop-1"}',
      "does not raise an alert the original raises"),
+    ("the switched off tenants' condition", RULES, "unless on (tenant) da_tenant_namespace", "",
+     "writes from these rules: migrated:threshold:"),
+    ("a limit on everyone's alerts", RULES, "- name: migrated-alerts\n", "- name: migrated-alerts\n  limit: 1\n",
+     "writes from these rules: group migrated-alerts"),
+    ("an alert nobody had", RULES, "- name: migrated-alerts\n  rules:\n",
+     "- name: migrated-alerts\n  rules:\n  - alert: Boom\n    expr: vector(1)\n", "writes from these rules: Boom"),
+    ("a change that is not announced", REPORT, "changed: lag had", "lag had",
+     "shared-rules.csv is not what onboard --share-rules writes from these rules: Lagging"),
 ]
 
 
@@ -132,15 +142,61 @@ def test_one_fault_is_seen(right, tmp_path, name, text, fault, says):
     out = tmp_path / "out"
     shutil.copytree(right / "out", out)
     before = (out / name).read_text(encoding="utf-8")
-    # one pod in each of its groups: there, max() and sum() are the same
-    changes_nothing = says is None
     assert text in before
     (out / name).write_text(before.replace(text, fault), encoding="utf-8")
     proc = _verify(right, "--json", out=out)
-    got = _document(proc, 0 if changes_nothing else 1)
-    if not changes_nothing:
-        assert says in proc.stdout
-        assert got["status"] == "different" and (got["different"] or got["summary"]["different"])
+    got = _document(proc, 1)
+    assert says in proc.stdout
+    assert got["status"] == "different" and (got["different"] or got["summary"]["different"])
+
+
+#: (the original, a listed series it does not read, what the shared rule says, the fault)
+WIDER = [
+    ('max by (pod) (conn{NS,state="active"}) > 80', {"state": "idle"}, ',state="active"', ""),
+    ('(count(conn{NS,state="active"}) or on() vector(0)) == 0', {"state": "idle"}, 'state="active"', 'state=~".+"'),
+    ('sum by (pod) (conn{NS,state="active"}) > 80', {"state": "idle"}, 'state="active"', 'state=~"active|idle"'),
+    ('max by (pod) (conn{NS}) > 80', {"__name__": "off"}, '(conn{namespace!=""})',
+     '(conn{namespace!=""}) unless on (namespace) off'),
+]
+
+
+@pytest.mark.parametrize("expr, other, text, fault", WIDER)
+def test_a_listed_series_only_the_shared_rule_reads_is_given_data(tmp_path, expr, other, text, fault):
+    """The fault a compiler would make: the row itself is different, not only
+    the file another than the one written."""
+    base = [{"__name__": "conn", "namespace": ns, "pod": pod, "state": "active"}
+            for ns in SHOPS for pod in ("db-1", "db-2")]
+    where = _made(tmp_path, {ns: [_rule("R", expr.replace("NS", f'namespace="{ns}"'))] for ns in SHOPS},
+                  base + [{**s, **other} for s in base])
+    assert _document(_verify(where, "--json"), 0)["summary"]["proved"] == 3
+    shared = where / "out" / RULES
+    before = shared.read_text(encoding="utf-8")
+    assert text in before, before
+    shared.write_text(before.replace(text, fault), encoding="utf-8")
+    assert _document(_verify(where, "--json"), 1)["summary"]["different"] == 3
+
+
+def test_what_was_not_listed_or_not_tried_is_told(tmp_path):
+    """More pods than there are, for count(); more series than are tried."""
+    where = _made(tmp_path, {ns: [
+        _rule("Many", f'count(up_db{{namespace="{ns}"}}) > 5'),
+        _rule("High", f'conn{{namespace="{ns}"}} > 5')] for ns in SHOPS},
+        [{"__name__": "up_db", "namespace": ns, "pod": "db-1"} for ns in SHOPS]
+        + [{"__name__": "conn", "namespace": ns, "pod": f"db-{i}"} for ns in SHOPS for i in range(45)])
+    got = _document(_verify(where, "--json"), 0)
+    assert _by_alert(got) == {"Many": "assumed", "High": "proved"}
+    assert all(r["assumed_series"] for r in got["rules"] if r["alert"] == "Many")
+    assert all("40 of the 45 series" in r["partly_tried"][0] for r in got["rules"] if r["alert"] == "High")
+
+
+def test_a_kept_rule_is_known_by_its_file(tmp_path):
+    """The same expression in every tenant's file, one of which is kept."""
+    everyone = {ns: [_rule("Lag", "max by (namespace, pod) (conn) > 5", labels={"severity": "x", "namespace": ns})]
+                for ns in SHOPS}
+    everyone["shop-3"][0]["labels"]["tenant"] = "{{ $labels.pod }}"
+    where = _made(tmp_path, everyone)
+    got = _document(_verify(where, "--json"), 0)
+    assert got["summary"]["kept"] == 1 and {r["namespace"] for r in got["rules"]} == {"shop-1", "shop-2"}
 
 
 def test_a_shared_rule_that_fails_where_the_originals_do_not(right, tmp_path):

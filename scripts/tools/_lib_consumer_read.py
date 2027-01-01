@@ -1189,29 +1189,31 @@ def promql_share(label: str, enrolled: str, exprs: "list[tuple[str, str, str]]",
 
 def _cases_answer_ok(a: Any) -> bool:
     """One expression's answer of ``promql-cases``, of the shape read here."""
-    texts = ("synth", "no_data", "why")
-    return (isinstance(a, dict) and set(a) == {"cases", "branches", "window", *texts}
+    texts = ("synth", "no_data", "why", "partly")
+    return (isinstance(a, dict) and set(a) == {"cases", "branches", "window", "beside", *texts}
             and all(isinstance(x, str) for k in texts for x in a[k])
             and isinstance(a["window"], (int, float))
             and all(set(b) == {"id", "expr"} for b in a["branches"])
-            and all(set(c) == {"want", "absent", "branch", "series"}
+            and all(set(c) == {"want", "absent", "branch", "extra", "series"}
                     and all({"labels", "kind", "v"} <= set(s) for s in c["series"])
                     for c in a["cases"]))
 
 
-def promql_cases(label: str, series: "list[dict[str, str]]", exprs: "list[tuple[str, str]]",
+def promql_cases(label: str, series: "list[dict[str, str]]", exprs: "list[tuple[str, str, str]]",
                  *, synth: bool, binary: str | None = None) -> "list[dict]":
     """Data to try an alert's expression on (ADR-112 §5, ``da-read
-    promql-cases``): per ``(expr, value)`` of *exprs*, *value* being the
-    tenant's *label*, ``{"cases", "synth", "no_data", "window", "why",
-    "branches"}``. A case is ``{"want": "fire" | "quiet", "absent", "branch",
-    "series": [{"labels", "kind", "v", "w"?}]}`` on the *series* listed; with
-    *synth*, one that is not there is made up and named in "synth". ⛔ A case
+    promql-cases``): per ``(expr, value, beside)`` of *exprs*, *value* being
+    the tenant's *label*, ``{"cases", "synth", "no_data", "window", "why",
+    "branches", "beside", "partly"}``. A case is ``{"want": "fire" | "quiet",
+    "absent", "branch", "extra", "series": [{"labels", "kind", "v", "w"?}]}``
+    on the *series* listed; with *synth*, one that is not there is made up and
+    named in "synth" ("extra": for this case alone). The answer's "beside":
+    the listed series that the expression *beside* reads and *expr* does not. ⛔ A case
     says what it is meant to do, not that it does: only Prometheus says that.
     An expression the parser refuses raises ``InputRefused``."""
     resolved = da_read_binary(binary)
     data = json.dumps({"label": label, "series": series, "synth": synth, "expressions": [
-        {"expr": e, "value": v} for e, v in exprs]}).encode("utf-8")
+        {"expr": e, "value": v, "beside": b} for e, v, b in exprs]}).encode("utf-8")
     out = _run(resolved, DA_READ_BINARY_NAME, DA_READ_ENV, "make da-read-build",
                ["promql-cases", "-"], data)
     docs = out.get("documents")

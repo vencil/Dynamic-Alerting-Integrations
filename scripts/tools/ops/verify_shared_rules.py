@@ -105,14 +105,15 @@ def _served_draft(args, tenants):
 
 
 def _originals(args):
-    """Every alert of --rule-files, as onboard reads them."""
+    """(every alert of --rule-files, the names of their recording rules), as
+    onboard reads them."""
     sources = []
     files = _lib_input.selected(args, "rule_files", lang="en", exclude=args.exclude)
-    *_, summary = onboard_platform.analyze_rule_files(files, _rule_share.LABEL, sources_out=sources)
+    _, records, summary = onboard_platform.analyze_rule_files(files, _rule_share.LABEL, sources_out=sources)
     if summary["errors"]:
         raise CallerError("every rule file must be read: " + safe_label("; ".join(summary["errors"])),
                           "file_unreadable")
-    return sources
+    return sources, [r["name"] for r in records]
 
 
 def _parser():
@@ -163,7 +164,7 @@ def main():
     series = _series_list(_lib_input.document(args, "series", lang="en"))
     try:
         groups, report = _onboard_files(args)
-        sources = _originals(args)
+        sources, records = _originals(args)
         with _lib_parse_cache.session():
             tenant_of = onboard_platform._tenant_of_namespace(args)
             if args.config_dir is not None:
@@ -171,7 +172,7 @@ def main():
             else:
                 about = {_rule_share._namespace_of(s.alert)[0] for s in sources} - {None}
                 served = _served_draft(args, about)
-        result = _rule_verify.verify(sources, groups, report, series, tenant_of, served)
+        result = _rule_verify.verify(sources, groups, report, series, tenant_of, served, records)
     except (_rule_verify.CannotVerify, _lib_consumer_read.ConsumerReadError) as e:
         said = _lib_consumer_read.error_text(e) if isinstance(
             e, _lib_consumer_read.ConsumerReadError) else str(e)

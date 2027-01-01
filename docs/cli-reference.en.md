@@ -1757,6 +1757,10 @@ Every original rule gets one result:
 
 Changes that are expected, and risks to know before switching, are listed separately.
 
+- **Give the inputs onboard was given**: the tool writes the shared rules again from the original ones, and any difference from `shared-rules.yaml` or `shared-rules.csv` is a mismatch. After a change to the original rules or an upgrade of da-tools, run `onboard --share-rules` again first.
+- **Give the whole list**: every series of each tenant, not only those the rules read. Only the others show that a shared rule reads too much.
+- **The list limits what can be tested**: with one series in every group, for example, `max` and `sum` give the same result and no data tells them apart. Of a condition that matches more than 40 series, 40 are used, and that is listed.
+
 ```bash
 da-tools verify-shared-rules --rule-files rules.yaml --onboard-dir shared_output --series series.json
 ```

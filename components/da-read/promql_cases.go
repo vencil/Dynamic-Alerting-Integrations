@@ -30,7 +30,14 @@ type casesRequest struct {
 	Label       string              `json:"label"`
 	Series      []map[string]string `json:"series"`
 	Synth       bool                `json:"synth"`
-	Expressions []shareExpr         `json:"expressions"`
+	Expressions []casesExpr         `json:"expressions"`
+}
+
+// casesExpr: Beside is the expression that is to stand for Expr, "" for none.
+type casesExpr struct {
+	Expr   string `json:"expr"`
+	Value  string `json:"value"`
+	Beside string `json:"beside"`
 }
 
 // gen is how one series' samples go.
@@ -55,17 +62,22 @@ type caseSeries struct {
 }
 
 // caseOut: Want is "fire" or "quiet"; Absent says a metric was left out to get
-// it; Branch is the side of the expression's `or`s that alone returns.
+// it; Branch is the side of the expression's `or`s that alone returns; Extra
+// are the series made for this case beside the listed ones.
 type caseOut struct {
 	Want   string       `json:"want"`
 	Absent bool         `json:"absent"`
 	Branch string       `json:"branch"`
+	Extra  []string     `json:"extra"`
 	Series []caseSeries `json:"series"`
 }
 
 // casesAnswer: Synth are the series made up, NoData the selectors nothing
 // matches, Window the minutes the expression looks back, Why what could not
-// be worked out, Branches the sides of its `or`s (one, "", without).
+// be worked out, Branches the sides of its `or`s (one, "", without). Beside
+// are listed series the other expression reads and this one does not: they
+// must not change its answer. Partly says which selectors match more series
+// than were given data.
 type casesAnswer struct {
 	Cases    []caseOut    `json:"cases"`
 	Synth    []string     `json:"synth"`
@@ -73,6 +85,9 @@ type casesAnswer struct {
 	Window   float64      `json:"window"`
 	Why      []string     `json:"why"`
 	Branches []caseBranch `json:"branches"`
+
+	Beside []map[string]string `json:"beside"`
+	Partly []string            `json:"partly"`
 }
 type caseBranch struct {
 	ID   string `json:"id"`
@@ -102,6 +117,8 @@ type caser struct {
 	made         []labels.Labels
 	les          []float64
 	nodata       []string
+	partly       []string
+	extra        map[string]bool // true: another() made it; false: it is listed
 	why          map[string]bool
 	lone         map[string]bool // selectors a second series would break a match of
 }
@@ -119,9 +136,13 @@ func (c *caser) sel(vs *parser.VectorSelector) []labels.Labels {
 	}
 	var out []labels.Labels
 	for _, l := range c.byNS {
-		if len(out) < capSeries && matchAll(vs.LabelMatchers, l) {
+		if matchAll(vs.LabelMatchers, l) {
 			out = append(out, l)
 		}
+	}
+	if len(out) > capSeries {
+		c.partly = append(c.partly, fmt.Sprintf("%d of the %d series of %s", capSeries, len(out), k))
+		out = spread(out)
 	}
 	if len(out) == 0 && c.synth {
 		for _, l := range c.made {
@@ -139,6 +160,37 @@ func (c *caser) sel(vs *parser.VectorSelector) []labels.Labels {
 		c.nodata = append(c.nodata, k)
 	}
 	c.matched[k] = out
+	return out
+}
+
+// spread is capSeries of *ls*, from all over it: its end has other names.
+func spread(ls []labels.Labels) []labels.Labels {
+	if len(ls) <= capSeries {
+		return ls
+	}
+	out := make([]labels.Labels, capSeries)
+	for i := range out {
+		out[i] = ls[i*(len(ls)-1)/(capSeries-1)]
+	}
+	return out
+}
+
+// beside is the listed series a selector of *other* matches and none of *e*.
+func (c *caser) beside(e, other parser.Expr) []map[string]string {
+	mine, others := parser.ExtractSelectors(e), parser.ExtractSelectors(other)
+	takes := func(of [][]*labels.Matcher, l labels.Labels) bool {
+		return slices.ContainsFunc(of, func(ms []*labels.Matcher) bool { return matchAll(ms, l) })
+	}
+	var found []labels.Labels
+	for _, l := range c.byNS {
+		if takes(others, l) && !takes(mine, l) {
+			found = append(found, l)
+		}
+	}
+	out := []map[string]string{}
+	for _, l := range spread(found) {
+		out = append(out, l.Map())
+	}
 	return out
 }
 
@@ -648,6 +700,9 @@ func (c *caser) count(n *parser.AggregateExpr, g goal) []assign {
 				return c.no("no other series for count")
 			}
 			a.m[c.key(l)] = a.m[c.key(ls[0])]
+			if _, listed := c.extra[c.key(l)]; !listed {
+				c.extra[c.key(l)] = true
+			}
 		}
 	}
 	return []assign{a}
@@ -982,14 +1037,24 @@ func readPromQLCases(req casesRequest) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("expression %d: %w", i, err)
 		}
-		out = append(out, casesOf(node, req.Label, e.Value, all[e.Value], req.Synth))
+		var other parser.Expr
+		if e.Beside != "" {
+			if other, err = parseExpr(e.Beside); err != nil {
+				return nil, fmt.Errorf("expression %d, beside: %w", i, err)
+			}
+		}
+		out = append(out, casesOf(node, other, req.Label, e.Value, all[e.Value], req.Synth))
 	}
 	return json.Marshal(map[string]any{"documents": [][]casesAnswer{out}})
 }
 
-func casesOf(node parser.Expr, label, value string, series []labels.Labels, synth bool) casesAnswer {
+func casesOf(node, other parser.Expr, label, value string, series []labels.Labels, synth bool) casesAnswer {
 	c := &caser{label: label, value: value, synth: synth, byNS: series, lone: loneSelectors(node),
-		matched: map[string][]labels.Labels{}, keys: map[string]labels.Labels{}, why: map[string]bool{}}
+		matched: map[string][]labels.Labels{}, keys: map[string]labels.Labels{}, why: map[string]bool{},
+		extra: map[string]bool{}}
+	for _, l := range series {
+		c.extra[l.String()] = false
+	}
 	a := casesAnswer{Window: 5, Branches: branches(node), Cases: []caseOut{}}
 	parser.Inspect(node, func(x parser.Node, _ []parser.Node) error {
 		switch n := x.(type) {
@@ -1020,12 +1085,15 @@ func casesOf(node parser.Expr, label, value string, series []labels.Labels, synt
 	seen := map[string]bool{}
 	add := func(want string, as []assign) {
 		for _, x := range as {
-			o := caseOut{Want: want, Absent: x.absent, Branch: x.branch, Series: []caseSeries{}}
+			o := caseOut{Want: want, Absent: x.absent, Branch: x.branch, Extra: []string{}, Series: []caseSeries{}}
 			finite := true
 			for _, k := range slices.Sorted(maps.Keys(x.m)) {
 				if g := x.m[k]; g.Kind != absentKind {
 					finite = finite && !math.IsNaN(g.V) && !math.IsInf(g.V, 0)
 					o.Series = append(o.Series, caseSeries{c.keys[k].Map(), g})
+					if c.extra[k] {
+						o.Extra = append(o.Extra, k)
+					}
 				}
 			}
 			k := fmt.Sprintf("%+v", o)
@@ -1038,6 +1106,10 @@ func casesOf(node parser.Expr, label, value string, series []labels.Labels, synt
 	add("fire", c.some(node))
 	add("quiet", c.none(node))
 	a.Synth, a.NoData = append([]string{}, c.synthed...), append([]string{}, c.nodata...)
+	a.Partly, a.Beside = append([]string{}, c.partly...), []map[string]string{}
+	if other != nil {
+		a.Beside = c.beside(node, other)
+	}
 	a.Why = append([]string{}, slices.Sorted(maps.Keys(c.why))...)
 	return a
 }
