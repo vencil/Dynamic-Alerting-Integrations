@@ -236,6 +236,8 @@ if argv[:2] == ["auth", "status"]:
     sys.exit(0)
 if argv[:2] == ["repo", "view"]:
     emit(json.dumps({{"nameWithOwner": "vencil/Dynamic-Alerting-Integrations"}}))
+if argv[:2] == ["pr", "list"]:
+    emit(json.dumps([{{"number": 1, "body": "x"}}]))
 if argv[:1] == ["api"]:
     path = next((a for a in argv[1:] if not a.startswith("-")), "")
     if "/rate_limit" in path:
@@ -353,25 +355,11 @@ class Recipe:
         return f"{self.tool}[{self.mode}]"
 
 
-def _changelog(tmp: Path) -> str:
-    """A two-section CHANGELOG with one nested entry (shape agent_output_metrics parses)."""
-    return _write(tmp / "CHANGELOG.md", (
-        "# Changelog\n\n## [Unreleased]\n\n### Added\n\n"
-        "- **one** first line\n  second line\n  - nested\n"
-        "- **two** only line\n\n## [v0.0.1] - 2026-01-01\n\n- old\n"
-    ))
-
-
 R = Recipe
 RECIPES: list[Recipe] = [
-    # ── agent_output_metrics — changelog path only (pr-bodies needs real gh) ─
-    R("agent_output_metrics", "changelog-json",
-      lambda t: ["--json", "changelog", "--path", _changelog(t)],
-      expect_exit=EXIT_OK),
-    # A section that does not exist is a caller error: exit 2, nothing on stdout.
-    R("agent_output_metrics", "reject-missing-section",
-      lambda t: ["--json", "changelog", "--path", _changelog(t), "--section", "v9.9.9"],
-      expect_caller_error=True),
+    # ── agent_output_metrics  (gh-facing; fake gh answers `pr list`) ────────
+    R("agent_output_metrics", "pr-bodies-json",
+      lambda t: ["--json", "pr-bodies"], expect_exit=EXIT_OK, needs_gh=True),
 
     # ── coverage_delta ──────────────────────────────────────────────────────
     R("coverage_delta", "json",

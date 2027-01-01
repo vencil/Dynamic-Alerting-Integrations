@@ -61,9 +61,9 @@ A published chart keeps these digests in the annotations of `Chart.yaml`. When t
 
 ### Release notes
 
-The notes are put together from the fragment files (`changelog.d/`) that every change adds. The changes of a release are the fragments the previous release's commit does not have, so nothing has to be moved or deleted afterwards. A change that makes users act when they upgrade is marked `breaking: true` by its author and comes first in the notes. Every change in full is in the attached `CHANGES.md`, signed with the other files.
+The notes are put together from the fragment files (`changelog.d/`) that every change adds. The changes of a release are the fragments the previous release's commit does not have. After a release, one command deletes the fragments it took: their full text is attached to that release, and keeping them only invites edits to text that will not be published again. A change that makes users act when they upgrade is marked `breaking: true` by its author and comes first in the notes. Every change in full is in the attached `CHANGES.md`, signed with the other files.
 
-A release with more changes than anyone can read gets a separate summary, `.github/release-summary.md`: what matters in this release, and what to do before upgrading. It is reviewed in an ordinary PR before the release. With a summary, the notes hold only the summary and the number of changes of each kind, and the headlines of the breaking changes move to the start of `CHANGES.md`, so a change the summary leaves out can still be found. Which release a summary belongs to is decided as for fragments: if the previous release's commit already has the same content, it is not used again. A release does not need a summary.
+A release whose direction is worth telling gets a section in `CHANGELOG.md`: what matters in this release, and what to do before upgrading. It is reviewed in an ordinary PR before the release, and its text opens the release notes as it is, so it is written once. The notes then add only the number of changes of each kind, and the headlines of the breaking changes move to the start of `CHANGES.md`, so a change the section leaves out can still be found. The heading of a section is its version; when it names a version that is not released yet and is not the one being released, the flow stops, so the text is not left behind. A small release of mostly fixes needs no section.
 
 Either way, what the approver sees before approving is the text that will be published.
 
@@ -100,7 +100,7 @@ The Pod that chart renders:
 - **The approval and "a published release cannot be changed" are repo settings, not code.** `plan` checks the approval setting every time and stops without it; a GitHub Release that is not immutable only gets a warning.
 - **Unchanged components have to pass too.** A fixable high-severity vulnerability in any one image holds back the whole release.
 - **"Breaking" is the author's judgement.** A fragment that mentions breaking or removes something without setting `breaking` is refused; one that says nothing about it is not caught.
-- **No check notices an important change missing from the summary.** The program only guarantees that the number and the headlines of the breaking changes are listed; whether the summary is right is up to its reviewer.
+- **No check notices an important change missing from the `CHANGELOG.md` section.** The program only guarantees that the number and the headlines of the breaking changes are listed; whether the section is right is up to its reviewer.
 - **Numbers can have gaps.** A number voided half way is skipped.
 - **The first release of an image stops at `charts`.** GitHub makes a new package private, and it has to be made public by hand first.
 - **If main's workflow files change while a run waits for approval, a new run is needed.** GitHub does not let the flow's token create a Release for such a commit; `publish` checks this before it writes anything, so it does not stop half way.

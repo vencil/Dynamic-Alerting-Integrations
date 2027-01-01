@@ -84,6 +84,8 @@ ALLOWED = {
         (1, '.agents/model-tiers.yaml, role tier -> vendor model (#5022); the agent-adapter generator is its only reader'),
     ('scripts/tools/dx/generate_changelog.py', 'parse_fragment'):
         (1, 'changelog.d fragment frontmatter; only the changelog tool reads it'),
+    ('scripts/tools/dx/release_notes.py', 'released_digest'):
+        (1, "rule-packs/threshold-registry.yaml at the released commit, from git; the repo's own registry read only by Python tools"),
     ('scripts/tools/dx/generate_crd_schemas.py', 'run'):
         (1, "SOURCES.yaml, the generator's own list of upstream CRD URLs"),
     ('scripts/tools/dx/generate_chart_values.py', 'rows'):

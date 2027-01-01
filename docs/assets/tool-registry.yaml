@@ -782,31 +782,6 @@ tools:
     en: Generate the config for integrating with Prometheus Operator
     zh: 產生與 Prometheus Operator 整合的設定
   journey_phase: deploy
-- key: release-notes-generator
-  title:
-    en: Release Notes Generator
-    zh: 發布說明產生器
-  file: tools/portal/src/interactive/tools/release-notes-generator.jsx
-  # 內部工具：從 CHANGELOG 產生本平台的發布說明，只有發版的團隊用得到。
-  # journey_phase: internal 讓它不出現在公開 Hub。
-  audience:
-  - maintainer
-  icon: chart
-  tags:
-    en:
-    - release
-    - changelog
-    - automation
-    - communication
-    zh:
-    - 發版
-    - 變更紀錄
-    - 自動化
-    - 溝通
-  desc:
-    en: Automate release notes from commits
-    zh: 自動從提交產生發布說明
-  journey_phase: internal
 - key: threshold-heatmap
   title:
     en: Threshold Heatmap

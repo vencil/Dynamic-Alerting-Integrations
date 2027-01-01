@@ -81,10 +81,9 @@
       "id": "changelog",
       "paths": ["CHANGELOG.md"],
       "read": [
-        {"file": "docs/internal/commit-convention.md", "section": "Editing `CHANGELOG.md` by hand"},
-        {"file": "docs/internal/hook-vs-skill-coverage.md", "section": "3. Pre-commit auto hooks"}
+        {"file": "docs/internal/commit-convention.md", "section": "Release sections in `CHANGELOG.md`"}
       ],
-      "note": "`## [Unreleased]` 已凍結（#2102）：新增條目會被 `changelog-format` 擋下，還沒發布的變更改寫成 `changelog.d/` 片段檔（格式見 `changelog.d/README.md`）。只剩修正既有條目會動這個檔；驗：`python3 scripts/tools/dx/generate_changelog.py --base origin/main --lint CHANGELOG.md`。"
+      "note": "一版一段 `## vYYYY.M.N`，只寫重點，發版時會成為 Release 說明的開頭；單項變更寫 `changelog.d/` 片段檔。`latest-release` 那行由 `make changelog-tidy` 維護，不要手改。驗：`python3 scripts/tools/dx/release_notes.py --lint`。"
     },
     {
       "id": "changelog-fragments",

@@ -8,7 +8,6 @@ paths:
 # vibe-paths-changelog
 
 先讀：
-- `docs/internal/commit-convention.md` §Editing `CHANGELOG.md` by hand
-- `docs/internal/hook-vs-skill-coverage.md` §3. Pre-commit auto hooks
+- `docs/internal/commit-convention.md` §Release sections in `CHANGELOG.md`
 
-約束：`## [Unreleased]` 已凍結（#2102）：新增條目會被 `changelog-format` 擋下，還沒發布的變更改寫成 `changelog.d/` 片段檔（格式見 `changelog.d/README.md`）。只剩修正既有條目會動這個檔；驗：`python3 scripts/tools/dx/generate_changelog.py --base origin/main --lint CHANGELOG.md`。
+約束：一版一段 `## vYYYY.M.N`，只寫重點，發版時會成為 Release 說明的開頭；單項變更寫 `changelog.d/` 片段檔。`latest-release` 那行由 `make changelog-tidy` 維護，不要手改。驗：`python3 scripts/tools/dx/release_notes.py --lint`。

@@ -102,11 +102,6 @@
       "count": 9
     }
   },
-  "src/interactive/tools/release-notes-generator.jsx": {
-    "da/no-hardcoded-px": {
-      "count": 11
-    }
-  },
   "src/interactive/tools/rule-pack-detail.jsx": {
     "da/no-tailwind-palette": {
       "count": 28

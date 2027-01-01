@@ -36,7 +36,7 @@ Co-Authored-By: Name <email>
 | 選 type 與 scope | [標題](#標題) |
 | 寫 trailer、關 issue | [Trailer](#trailer) |
 | 記錄這次變更 | [Changelog fragments](#changelog-fragments-changelogd) |
-| 更正舊版的 CHANGELOG 條目 | [手改 `CHANGELOG.md`](#editing-changelogmd-by-hand) |
+| 寫一版的重點 | [`CHANGELOG.md` 的版本段落](#release-sections-in-changelogmd) |
 | 合併 PR | [合併](#合併) |
 
 ## 標題
@@ -84,7 +84,7 @@ PR 內文可以寫 `Fixes #N`；commit 的 trailer 段落裡一定要有冒號�
 
 ### Changelog fragments (`changelog.d/`)
 
-還沒發布的變更，寫成 `changelog.d/` 底下的**一個檔案**。`CHANGELOG.md` 的 `[Unreleased]` 已凍結，直接加會被擋。
+還沒發布的變更，寫成 `changelog.d/` 底下的**一個檔案**，不寫進 `CHANGELOG.md`。
 
 格式與範例見 [`changelog.d/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/changelog.d/README.md)。寫完檢查：
 
@@ -94,18 +94,15 @@ python3 scripts/tools/dx/generate_changelog.py --fragments
 
 ⛔ **修改還沒發布的變更時，改它原本的片段，不要再加一份。** 發布說明寫的是「跟上一版比，淨變更是什麼」。使用者升級要動手的，寫 `breaking: true`。修改已發布的東西才寫新片段。
 
-### Editing `CHANGELOG.md` by hand
+### Release sections in `CHANGELOG.md`
 
-它只收到 v2.9.1 為止；之後每一版的變更在 GitHub Release，由片段組成。只有更正既有條目才會手改。
+一版一段，標題是 `## vYYYY.M.N`，最新的在最上面。只寫大方向：這一版的重點、升級前要做的事。單項變更寫片段；以修正為主的小版本不用寫。
 
-- rebase 之後看一次 `git diff origin/main -- CHANGELOG.md`，應該只有你要改的那幾行。多出來的 `-` 是條目被吃掉，多出來的 `+` 是重複。
-- 在段落交界處編輯，容易把下一個 `### 標題` 吃掉，後面的條目就歸錯類，而且沒有檢查會紅。改完列出最新一版的標題核對：
+- 發版前以一般的 PR 加上，發版時原文成為 GitHub Release 說明的開頭。段落裡的小標題用 `###`。
+- 連到 repo 裡的檔案寫 `docs/…` 這種從根目錄算的相對路徑；`docs/` 以外的檔案寫 GitHub 絕對網址，否則網站建置失敗。
+- 發版後跑 `make changelog-tidy`：刪掉已發布的片段、把這一段的連結固定到該版的 commit、更新 `latest-release` 那一行（不要手改）。
 
-  ```bash
-  awk '/^## \[/{n++} n==2 && /^### /' CHANGELOG.md
-  ```
-
-- 連到 `docs/` 以外的檔案，或 `docs/` 裡不是 `.md` 的檔案，用 GitHub 絕對網址。相對連結會讓網站建置失敗。
+檢查：`python3 scripts/tools/dx/release_notes.py --lint`
 
 ### After a rebase or a merge from `main`
 

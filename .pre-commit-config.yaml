@@ -478,27 +478,26 @@ repos:
         files: ^(scripts/|components/da-tools/app/|tests/)
         additional_dependencies: [*pyyaml]
 
-      # ⛔ The name used to be "Changelog format", which is what a reader
-      # assumes it verifies. It walks `git log`; it never opens the file
-      # (#1765). The file's structure is the hook below.
+      # Walks `git log`, not the file (#1765): a CHANGELOG.md edit only triggers it.
       - id: changelog-lint
         name: Conventional commit format (walks git log, does NOT read the file)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_changelog.py --check
         language: python
         pass_filenames: false
-        files: ^CHANGELOG.*\.md$
+        files: ^CHANGELOG\.md$
         additional_dependencies: [*pyyaml]
 
+      # One `## vYYYY.M.N` section per release worth telling about (ADR-505):
+      # release.yaml opens the release notes with the one it releases.
       - id: changelog-format
-        name: Changelog file structure (headers, dates, subsections) + new-entry cap vs base ($LINT_DIFF_BASE / origin/$GITHUB_BASE_REF / origin/main)
-        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_changelog.py --lint
+        name: CHANGELOG.md structure (release sections newest first, latest-release line)
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/release_notes.py --lint
         language: python
-        files: ^CHANGELOG.*\.md$
+        files: ^CHANGELOG\.md$
         additional_dependencies: [*pyyaml]
 
-      # #2102: in-flight entries are one file each under changelog.d/ (the
-      # [Unreleased] freeze above refuses new ones in CHANGELOG.md). Front
-      # matter keys/values, exactly one entry, the same per-entry cap. The
+      # #2102: in-flight entries are one file each under changelog.d/. Front
+      # matter keys/values, exactly one entry, the per-entry cap. The
       # tool skips changelog.d/README.md itself, so the pattern need not.
       - id: changelog-fragments
         name: Changelog fragments (changelog.d/ front matter, one entry, entry cap)
@@ -1855,7 +1854,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_changelog_no_tbd.py --ci
         language: python
         pass_filenames: false
-        files: ^(CHANGELOG\.md|CHANGELOG-archive\.md|changelog\.d/.*\.md)$
+        files: ^(CHANGELOG\.md|changelog\.d/.*\.md)$
         # Auto-stage, FATAL on findings (default for new lints when
         # post-rewrite violation count is 0; mirrors PR #169 / #170).
         # If existing codebase has violations, add granular `--strict-changelog_no_tbd`
@@ -2078,24 +2077,6 @@ repos:
         # `--all-files`, so the gap was local-only — and local is where it
         # is supposed to be cheap to find out.)
         files: ^(k8s/.*\.ya?ml|rule-packs/(?:recipes/examples/)?rule-pack-.*\.ya?ml|scripts/tools/(ops/generate_rule_pack_split|lint/check_scrape_reachability|_lib_(consumer_read|delegated_metrics|metric_sources))\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/cmd/da-crdecode/.*)$
-
-      - id: changelog-tag-parity
-        name: "CHANGELOG + archive release headings match the v* platform tags and dates (#4294, #4396)"
-        # A released version is a git fact; the `## [vX.Y.Z] ... (date)` heading
-        # restates it, so the two are held equal instead of trusted (#4294: a
-        # note contradicted three existing tags; #4396: the archive and seven
-        # heading dates had drifted). The date is the tag's commit date in UTC.
-        # Needs the tags: a checkout without any final v* tag exits 2. CI runs
-        # it in the Lint job, whose checkout has fetch-depth: 0.
-        # verbose: a tag-side difference on a run that touches no CHANGELOG
-        # file is a `::warning` on a passing (rc 0) run; pre-commit drops a
-        # passing hook's output unless verbose, and the warning never reached
-        # CI (#4396). Pinned by test_the_hook_shows_its_warnings_on_a_pass.
-        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_changelog_tag_parity.py --ci
-        language: python
-        pass_filenames: false
-        verbose: true
-        files: ^(CHANGELOG(-archive)?\.md|scripts/tools/lint/(check_changelog_tag_parity|_lint_exemptions)\.py|lint-exemptions\.toml)$
 
       - id: image-pin-capability-check
         name: "image-pin capability — a pinned da-tools image must CONTAIN the program the workload runs"

@@ -893,9 +893,16 @@ def test_builtin_digest_announced_by_a_breaking_fragment(tmp_path):
 
 
 def test_builtin_digest_announced_by_the_released_changelog(tmp_path):
-    paths = _announce_dirs(tmp_path, None, changelog=f"## [v3.0.0]\n- table {_digest()}\n")
+    paths = _announce_dirs(tmp_path, None, changelog=(
+        f"<!-- latest-release: v2027.1.0; builtin-thresholds: {_digest()} -->\n"))
     result = gate.run_check(changelog_paths=paths)
     assert not any(e.startswith("unannounced:") for e in result["errors"]), result
+
+
+def test_builtin_digest_in_the_changelog_text_is_no_announcement(tmp_path):
+    paths = _announce_dirs(tmp_path, None, changelog=f"## v2027.1.0\n- table {_digest()}\n")
+    result = gate.run_check(changelog_paths=paths)
+    assert any(e.startswith("unannounced:") for e in result["errors"]), result
 
 
 def test_a_new_table_is_not_announced_by_the_old_fragment(tmp_path):

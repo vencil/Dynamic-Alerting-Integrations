@@ -13,8 +13,8 @@ lint is the gate for one specific failure mode:
 
 What it flags
 -------------
-On any non-fenced, non-comment-suppressed line in ``CHANGELOG.md`` /
-``CHANGELOG-archive.md``:
+On any non-fenced, non-comment-suppressed line in ``CHANGELOG.md``
+and the changelog.d/ fragments:
 
 - Bare ``TBD`` (word boundary, all-caps, not part of identifier).
 - Bracketed forms: ``[TBD]`` / ``(TBD)``.
@@ -89,7 +89,7 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 _IGNORE_MARKER = "<!-- changelog-no-tbd: ignore -->"
 _IGNORE_LOOKBACK_LINES = 3
 
-_DEFAULT_TARGET_FILES = ("CHANGELOG.md", "CHANGELOG-archive.md")
+_DEFAULT_TARGET_FILES = ("CHANGELOG.md",)
 # In-flight entries live here since #2102; a placeholder in a fragment ships
 # into the release notes the same way one in CHANGELOG.md did.
 _FRAGMENT_DIR = "changelog.d"
@@ -255,7 +255,7 @@ def main(argv: list[str] | None = None) -> int:
         "paths",
         nargs="*",
         help="Files or directories to scan. Defaults to CHANGELOG.md + "
-             "CHANGELOG-archive.md + changelog.d/*.md.",
+             "changelog.d/*.md.",
     )
     parser.add_argument(
         "--ci",

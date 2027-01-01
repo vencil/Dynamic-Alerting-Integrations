@@ -223,7 +223,7 @@ MARKDOWN_EXCLUDES: tuple[tuple[str, str, str], ...] = (
     ("dir", "changelog.d/",
      "unreleased changelog fragments, which cite the issues and planning ids they close"),
     ("name", "CHANGELOG*",
-     "release history (CHANGELOG.md, CHANGELOG-archive.md and the docs/CHANGELOG.md "
+     "release history (CHANGELOG.md and the docs/CHANGELOG.md "
      "copy the site publishes): it records which ticket shipped what"),
     ("dir", ".github/",
      "workflow notes for contributors, and the issue / PR templates; a template's text "

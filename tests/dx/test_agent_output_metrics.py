@@ -46,83 +46,12 @@ SAMPLE = """# Changelog
 
 
 # ============================================================
-# section_lines
-# ============================================================
-
-
-def test_section_bracketed_and_bare_heading():
-    assert aom.section_lines(SAMPLE, "Unreleased") is not None
-    assert aom.section_lines("## Notes\n- a\n", "Notes") == (1, ["- a"])
-
-
-def test_section_ends_at_next_h2_and_keeps_h3():
-    no, block = aom.section_lines(SAMPLE, "Unreleased")
-    assert no == 3
-    joined = "\n".join(block)
-    assert "### Added" in joined
-    assert "old entry" not in joined
-
-
-def test_section_does_not_end_at_a_fenced_h2_line():
-    text = "## [Unreleased]\n- a\n```md\n## [v1.0.0]\n```\n- b\n## [v2.0.0]\n- c\n"
-    no, block = aom.section_lines(text, "Unreleased")
-    assert no == 1 and block == ["- a", "```md", "## [v1.0.0]", "```", "- b"]
-
-
-def test_heading_is_found_even_below_an_unclosed_fence():
-    """Fence tracking while looking for the heading let one unclosed fence
-    above it hide the whole section (blind review, PR-C round 2)."""
-    text = "```\n## [Unreleased]\n- a\n"
-    assert aom.section_lines(text, "Unreleased") == (2, ["- a"])
-
-
-def test_a_fenced_example_above_the_real_heading_is_not_the_heading():
-    """Round 3: a fence-blind heading lookup took the fenced example as the
-    heading and then read the example's closing fence as an opener, so the
-    section ran to EOF (false red, and `new` stuck at 0)."""
-    text = ("```md\n## [Unreleased]\n- example\n```\n\n## [Unreleased]\n- real\n\n"
-            "## [v1.0.0] (2026-01-01)\n- released\n")
-    assert aom.section_lines(text, "Unreleased") == (6, ["- real", ""])
-
-
-def test_fallback_to_a_fenced_heading_keeps_the_fence_state():
-    """When every match is fenced (unclosed fence above), the first match
-    counts AND the end scan starts inside that fence, so the fence's closer
-    closes it and the next `## ` really ends the section."""
-    text = "```\n## [Unreleased]\n- a\n```\n## [v1.0.0]\n- b\n"
-    assert aom.section_lines(text, "Unreleased") == (2, ["- a", "```"])
-
-
-def test_longest_head_is_the_real_first_line():
-    text = "## [Unreleased]\n- head\u2028tail " + "x" * 30 + "\n"
-    r = aom.measure_changelog(text, "Unreleased", 1000, 1)
-    assert r["longest"][0]["head"].startswith("- head\u2028tail")
-
-
-def test_prose_len_splits_only_on_real_line_breaks():
-    entry = "- head\u2028  ```\u2028hidden\u2028  ```"
-    assert aom.prose_len(entry) == len(entry)
-
-
-def test_section_splits_only_on_real_line_breaks():
-    text = "## [Unreleased]\n- a\u2028## [v1.0.0]\n- b\n"
-    no, block = aom.section_lines(text, "Unreleased")
-    assert block == ["- a\u2028## [v1.0.0]", "- b"]
-    assert aom.split_lines("a\r\nb\rc\nd\n") == ["a", "b", "c", "d"]
-
-
-def test_section_missing_is_none():
-    assert aom.section_lines(SAMPLE, "v3.0.0") is None
-
-
-# ============================================================
 # iter_entries
 # ============================================================
 
 
 def _entries():
-    no, block = aom.section_lines(SAMPLE, "Unreleased")
-    return list(aom.iter_entries(block, no + 1))
+    return list(aom.iter_entries(aom.split_lines(SAMPLE), 1))
 
 
 def test_entry_count_and_line_numbers_are_bullets():
@@ -133,6 +62,7 @@ def test_entry_count_and_line_numbers_are_bullets():
         "- **entry three** only line",
         "- **entry four** in Added",
         "- **entry five** after the fence",
+        "- old entry",
     ]
     lines = SAMPLE.splitlines()
     for no, body in ents:
@@ -168,19 +98,9 @@ def test_one_space_indent_closes_entry():
     assert [b for _, b in aom.iter_entries(block, 1)] == ["- one\n  cont", "- two"]
 
 
-def test_section_name_with_spaces_is_reachable():
-    assert aom.section_lines("## [Release Notes] - x\n- a\n", "Release Notes") == (1, ["- a"])
-
-
 # ============================================================
 # prose_len
 # ============================================================
-
-
-def test_prose_len_drops_indented_fences_and_table_rows():
-    entry = "- head\n  prose\n  ```\n  $ cmd\n  out\n  ```\n  | a | b |\n  |---|---|\n  tail"
-    assert aom.prose_len(entry) == len("- head\n  prose\n  tail")
-    assert aom.prose_len("- only") == len("- only")
 
 
 # ============================================================
@@ -272,30 +192,8 @@ def test_blank_lines_inside_an_entry_count_but_trailing_ones_do_not():
 def test_longer_fence_may_contain_shorter_one():
     assert aom.has_evidence_fence("````\n```\n$ ls\n```\n````\n") is False
     assert aom.has_evidence_fence("````\n$ ls\n```\n````\n") is True
-    entry = "- head\n  ````\n  ```\n  $ out\n  ```\n  ````\n  tail"
-    assert aom.prose_len(entry) == len("- head\n  tail")
     block = ["- e1", "````", "```", "- inner", "```", "````", "- e2"]
     assert [b for _, b in aom.iter_entries(block, 1)] == ["- e1", "- e2"]
-
-
-# ============================================================
-# measure_changelog
-# ============================================================
-
-
-def test_measure_changelog_counts_cap_and_longest():
-    r = aom.measure_changelog(SAMPLE, "Unreleased", cap=40, top=2)
-    assert r["entries"] == 5
-    assert r["over_cap"] == sum(1 for _, b in _entries() if len(b) > 40) == 1
-    assert [e["head"] for e in r["longest"]][0].startswith("- **entry two**")
-    assert len(r["longest"]) == 2
-    assert r["prose_chars"]["max"] == r["chars"]["max"]   # SAMPLE has no evidence lines
-    assert r["over_cap_prose"] == 1
-    assert r["longest"][0]["prose_chars"] == r["longest"][0]["chars"]
-
-
-def test_top_zero_lists_nothing():
-    assert aom.measure_changelog(SAMPLE, "Unreleased", cap=40, top=0)["longest"] == []
 
 
 # ============================================================
@@ -318,48 +216,7 @@ def test_no_subcommand_is_caller_error():
     assert "subcommand" in p.stderr
 
 
-def test_missing_file_and_missing_section_are_caller_errors(tmp_path):
-    assert _run(["changelog", "--path", str(tmp_path / "nope.md")]).returncode == 2
-    f = tmp_path / "CHANGELOG.md"
-    f.write_text(SAMPLE, encoding="utf-8")
-    p = _run(["changelog", "--path", str(f), "--section", "v9.9.9"])
-    assert p.returncode == 2
-    assert "v9.9.9" in p.stderr
-
-
-def test_json_stdout_is_one_document(tmp_path):
-    f = tmp_path / "CHANGELOG.md"
-    f.write_text(SAMPLE, encoding="utf-8")
-    p = _run(["--json", "changelog", "--path", str(f), "--cap", "40"])
-    assert p.returncode == 0, p.stderr
-    # One document — `json.loads` of the whole stdout; its layout is run()'s
-    # one format (two-space indent), not one line (#3216 owner ruling 3).
-    doc = json.loads(p.stdout)
-    assert doc["status"] == "ok" and doc["entries"] == 5 and doc["over_cap"] == 1
-
-
-def test_text_output_mentions_counts(tmp_path):
-    f = tmp_path / "CHANGELOG.md"
-    f.write_text(SAMPLE, encoding="utf-8")
-    p = _run(["changelog", "--path", str(f)])
-    assert p.returncode == 0
-    assert "5 entries" in p.stdout
-
-
-def test_json_flag_is_accepted_after_the_subcommand(tmp_path):
-    """The module docstring's own example puts --json last; it must work."""
-    f = tmp_path / "CHANGELOG.md"
-    f.write_text(SAMPLE, encoding="utf-8")
-    p = _run(["changelog", "--path", str(f), "--json"])
-    assert p.returncode == 0, p.stderr
-    assert json.loads(p.stdout)["entries"] == 5
-
-
-def test_negative_top_or_cap_is_a_caller_error(tmp_path):
-    f = tmp_path / "CHANGELOG.md"
-    f.write_text(SAMPLE, encoding="utf-8")
-    assert _run(["changelog", "--path", str(f), "--top", "-1"]).returncode == 2
-    assert _run(["changelog", "--path", str(f), "--cap", "-5"]).returncode == 2
+def test_a_negative_limit_is_a_caller_error():
     assert _run(["pr-bodies", "--limit", "-1"]).returncode == 2
 
 

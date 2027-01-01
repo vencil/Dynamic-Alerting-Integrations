@@ -29,7 +29,7 @@
 #   owner:       GitHub team / handle responsible for root-cause fix.
 #   tracked_by:  Issue or backlog ref (HA-NN, issue #NNN, etc.) — must exist.
 #   expire_at:   Platform version after which this entry FAILS CI (drives fix).
-#                Format matches CHANGELOG version (`v2.9.0`, `exporter/v2.9.0`).
+#                A release's version (`v2027.3.0`).
 #
 # Adding a new entry: every entry MUST have tracked_by + expire_at; the
 # expire_at gate is what prevents this list from growing unbounded.

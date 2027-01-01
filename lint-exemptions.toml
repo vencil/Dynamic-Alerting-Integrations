@@ -128,12 +128,6 @@ match = "- alert: RedisRejectedConnections"
 reason = "the condition is a 5m or longer window over events that already happened: waiting only delays the notification"
 
 [[exemption]]
-lint = "changelog-tag-parity"
-path = "CHANGELOG-archive.md"
-match = "## [v0.13.0]"
-reason = "committed as a release (8adec6471 bumped the version strings) but never tagged and never given a GitHub Release; its content first shipped in tag v1.0.0, whose section refers to the v0.12.0 -> v0.13.0 changes (#4396)"
-
-[[exemption]]
 lint = "datools-version-literals"
 path = "scripts/tools/ops/_grar_render.py"
 match = "\"usually an older output passed back as the source (no output v2.9.0 \""

@@ -26,8 +26,8 @@ For each entry under `known_flakes:`:
     - pattern is a valid regex
 
   Lifecycle (FATAL on stale):
-    - expire_at version > current shipped version (read from CHANGELOG.md
-      latest `## [vX.Y.Z]` heading, or `--current-version` override).
+    - expire_at version > current shipped version (read from the
+      `latest-release` line of CHANGELOG.md, or `--current-version` override).
       An entry where current >= expire_at MUST be removed; this is the
       forcing function for root-cause fixes.
 
@@ -145,24 +145,20 @@ def parse_version(s: str) -> Version:
     )
 
 
-def latest_version_from_changelog(path: Path) -> Optional[Version]:
-    """Find the latest `## [vX.Y.Z]` heading in CHANGELOG.md.
+_LATEST_RE = re.compile(r"^<!-- latest-release: (v\d+\.\d+\.\d+);")
 
-    The CHANGELOG is reverse-chronological (newest at top), so the FIRST
-    matching heading is the current shipped version. Returns None if no
-    matching heading is found.
-    """
+
+def latest_version_from_changelog(path: Path) -> Optional[Version]:
+    """The version on CHANGELOG.md's `latest-release` line, which
+    `release_notes.py --tidy` moves after every release (a small release has
+    no section of its own). None if there is no such line."""
     if not path.is_file():
         return None
-    pattern = re.compile(r"^##\s+\[(v\d+\.\d+\.\d+)\]")
     with open(path, encoding="utf-8") as f:
         for line in f:
-            m = pattern.match(line)
+            m = _LATEST_RE.match(line)
             if m:
-                try:
-                    return parse_version(m.group(1))
-                except ValueError:
-                    continue
+                return parse_version(m.group(1))
     return None
 
 
@@ -304,7 +300,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument(
         "--current-version", default=None,
         help="Override the current-shipped version (for testing). If "
-             "omitted, parsed from CHANGELOG.md latest `## [vX.Y.Z]` heading.",
+             "omitted, read from the `latest-release` line of CHANGELOG.md.",
     )
     parser.add_argument(
         "--ci", action="store_true",

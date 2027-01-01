@@ -232,7 +232,6 @@ on:
       - "tools/portal/src/interactive/tools/rbac-setup-wizard/fixtures/*"
       - "tools/portal/src/interactive/tools/rbac-setup-wizard/utils/*"
       - "tools/portal/src/interactive/tools/recipe-builder/*"
-      - "tools/portal/src/interactive/tools/release-notes-generator/*"
       - "tools/portal/src/interactive/tools/routing-trace/*"
       - "tools/portal/src/interactive/tools/template-gallery/*"
       - "tools/portal/src/interactive/tools/tenant-manager/*"

@@ -11,7 +11,7 @@ lang: zh
 
 這頁只列**還沒做**的方向，以及什麼情況下會動手。每一列都不是承諾，也沒有排時間。
 
-- 已經發布了什麼：看 [CHANGELOG](../CHANGELOG.md)。
+- 已經發布了什麼：看 [CHANGELOG](../CHANGELOG.md)，細項看 [GitHub Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases)。
 - 已合併、還沒發布的變更：看 repo 的 [`changelog.d/`](https://github.com/vencil/Dynamic-Alerting-Integrations/tree/main/changelog.d)。
 
 ## 方向

@@ -101,22 +101,8 @@ TOOLS = [
     ("rule_packs", "dx/generate_rule_pack_readme.py", ["--check"], "Rule Pack README drift"),
     ("includes", "lint/check_includes_sync.py", ["--check"], "Include snippet zh/en sync"),
     ("changelog", "dx/generate_changelog.py", ["--check"], "Conventional commit format"),
-    # ⛔ Separate entry on purpose: `--check` walks git log and never opens the
-    # file. Until #1765 that was the ONLY thing a CHANGELOG.md edit triggered,
-    # so a green run meant "commit messages are well formed", not "this file's
-    # structure is intact" — and nothing was checking the latter.
-    # ⛔ Paths are explicit. A bare `--lint` defaults to CHANGELOG.md, so this
-    # row would have linted THAT file even when it was selected because
-    # CHANGELOG-archive.md changed — the same "checks a file it was not
-    # pointed at" shape #1765 is about, one layer up.
-    # ⛔ These targets and the files the changelog-format hook selects
-    # (`^CHANGELOG.*\.md$`, which is what selects this check, see
-    # _check_inputs) must stay in step: a selected file absent from this list
-    # is claimed coverage that does not exist. Only existing files are
-    # listed — naming a missing one would make every run exit 2 ("not a
-    # readable file"); a test fires the moment another such file appears.
-    ("changelog_format", "dx/generate_changelog.py",
-     ["--lint", "CHANGELOG.md", "CHANGELOG-archive.md"], "Changelog file structure"),
+    # Separate entry: `--check` walks git log and never opens the file (#1765).
+    ("changelog_format", "dx/release_notes.py", ["--lint", "CHANGELOG.md"], "CHANGELOG.md structure"),
     ("versions", "lint/validate_docs_versions.py", ["--ci"], "Version/count consistency"),
     ("rule_pack_stats", "dx/generate_rule_pack_stats.py", ["--check", "--lang", "all"], "Rule Pack stats include drift"),
     ("byo_rulepack_table", "dx/generate_byo_rulepack_table.py", ["--check", "--lang", "all"], "BYO Prometheus rule-pack table drift"),
