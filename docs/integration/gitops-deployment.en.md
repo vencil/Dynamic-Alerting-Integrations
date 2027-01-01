@@ -458,6 +458,8 @@ For charts 2.9.0 and older. Newer charts no longer build configuration from valu
 
 ⛔ Upgrade to a version newer than 2.9.0. Chart 2.9.0 ignores the list of shards, and with the old keys gone, every tenant's thresholds disappear.
 
+⛔ Upgrade the rule packs at the same time. Some thresholds changed name; old rule packs still read the old names, so those alerts stop firing, with no error. Newer versions also have built-in platform thresholds, so keys missing from `conf.d/` take effect. Before you start, read [the upgrade order for the built-in thresholds](upgrade-and-rollback.en.md#upgrade-order-for-the-built-in-thresholds).
+
 1. Save the current values, then delete these three things and keep everything else:
 
     - The old keys under `thresholdConfig`.
