@@ -117,7 +117,7 @@ groups:
           group by (node) (up{job="obi"})
             unless on (node) group by (node) (obi_http_server_request_duration_seconds_count{namespace="obi"})
           or absent(up{job="obi"})
-          or max(kube_daemonset_status_desired_number_scheduled{namespace="obi"}) > count(up{job="obi"})
+          or max(kube_daemonset_status_desired_number_scheduled{namespace="obi"}) > count(group by (node) (up{job="obi"}))
         for: 5m
         labels:
           severity: warning
@@ -185,6 +185,8 @@ curl -s http://localhost:9090/api/v1/query \
 1. `kubectl -n obi get pods -o wide`：那個節點有沒有 OBI、是不是一直重啟或排不上去。
 2. 有在跑：看 `kubectl -n obi logs <pod>`，並確認步驟 1 設定檔裡 `obi` 那一項與 `default_exclude_instrument` 都在。
 3. 都正常就刪掉那個 Pod 讓它重啟。重啟後約一分鐘內要能在上面的查詢看到它。
+
+告警解除只表示 OBI 又量得到自己。再看一次上面的查詢，確認有流量的服務都在。
 
 ## 負擔
 

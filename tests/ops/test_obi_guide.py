@@ -147,7 +147,9 @@ def _series(up: "dict[str, str]", measured: "dict[str, str]", desired: int = 2) 
     (_series({}, {}), [{"job": "obi"}]),                                                       # no OBI
     (_series({"a": "1x40"}, {"a": "1x40"}), [{}]),                                             # no pod on node b
     (_series({"a": "1x40"}, {"a": "1x40"}, desired=1), []),
-], ids=["healthy", "blind", "crash-loop", "restart", "gone", "unscheduled", "one-node"])
+    (_series({"a": "1x40"}, {"a": "1x40"})                                                     # two on a, none on b
+     + [{"series": 'up{job="obi",node="a",instance="second"}', "values": "1x40"}], [{}]),
+], ids=["healthy", "blind", "crash-loop", "restart", "gone", "unscheduled", "one-node", "doubled"])
 def test_obi_not_measuring(tmp_path, series, fires_for):
     exe = shutil.which("promtool")
     if exe is None and os.environ.get("CLAUDE_CODE_REMOTE") == "true":

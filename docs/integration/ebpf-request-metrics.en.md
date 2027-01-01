@@ -117,7 +117,7 @@ groups:
           group by (node) (up{job="obi"})
             unless on (node) group by (node) (obi_http_server_request_duration_seconds_count{namespace="obi"})
           or absent(up{job="obi"})
-          or max(kube_daemonset_status_desired_number_scheduled{namespace="obi"}) > count(up{job="obi"})
+          or max(kube_daemonset_status_desired_number_scheduled{namespace="obi"}) > count(group by (node) (up{job="obi"}))
         for: 5m
         labels:
           severity: warning
@@ -185,6 +185,8 @@ While it fires, error-rate and latency alerts from that node cannot be trusted. 
 1. `kubectl -n obi get pods -o wide`: does the node have an OBI pod, and is it restarting or unschedulable?
 2. If it runs, read `kubectl -n obi logs <pod>` and check that the configuration of step 1 still has the `obi` entry and `default_exclude_instrument`.
 3. If both are fine, delete the pod so that it restarts. It should be back in the query above within about a minute.
+
+When the alert clears, OBI measures itself again, no more than that. Run the query above once more and check that every service with traffic is there.
 
 ## What it costs
 
