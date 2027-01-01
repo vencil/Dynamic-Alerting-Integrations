@@ -62,7 +62,9 @@
 #   ALTER USER c##monitor SET CONTAINER_DATA=ALL CONTAINER=CURRENT
 # Without it v$session and v$process leave the PDBs' rows out, with no error:
 # on Oracle Free 23 the root then read 2 active sessions while 20 more were
-# active in two PDBs.
+# active in two PDBs. Check as that user, in the root; the PDBs (con_id 3 and up)
+# must be listed, the one each PDB's own exporter is connected to at least:
+#   SELECT con_id, COUNT(*) FROM v$session GROUP BY con_id
 #
 # Every query has a `timeout` below its interval. Each database entry has ONE
 # connection by default, and a query that times out keeps it until the
