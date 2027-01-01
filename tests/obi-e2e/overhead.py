@@ -103,9 +103,11 @@ def served(obi: Pod) -> float:
 
 
 def load(cluster: Cluster, rate: int, seconds: int) -> dict:
+    # By address: a slow DNS answer is not the application's latency.
+    address = cluster.kubectl("-n", "team-a", "get", "service/app", "-o", "jsonpath={.spec.clusterIP}")
     got = json.loads(cluster.kubectl(
         "-n", "load", "exec", "deploy/load", "--", "/httpload", "load",
-        "-url", "http://app.team-a:8080/orders", "-rate", str(rate), "-seconds", str(seconds)))
+        "-url", f"http://{address}:8080/orders", "-rate", str(rate), "-seconds", str(seconds)))
     if got["failed"] or got["rps"] < 0.98 * rate:
         raise SetupFailed(f"the load did not hold at {rate}/s: {got}")
     return got
@@ -204,6 +206,7 @@ def measure(rounds: int, seconds: int, keep: bool) -> dict:
         cluster.kubectl("-n", "team-a", "expose", "deploy/app", "--port=8080")
         for ns, app in (("team-a", "app"), ("load", "load")):
             cluster.kubectl("-n", ns, "rollout", "status", f"deploy/{app}", "--timeout=120s")
+        e2e.wait("the load reaches the application", lambda: load(cluster, RATES[0], 2), 120)
         app_pod = Pod(cluster, "team-a")
         for number in range(rounds):
             for arm in order.sample(ARMS, len(ARMS)):
