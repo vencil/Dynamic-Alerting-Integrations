@@ -120,6 +120,7 @@ type caser struct {
 	partly       []string
 	extra        map[string]bool // true: another() made it; false: it is listed
 	why          map[string]bool
+	plain        int             // >0: one way to split a sum is enough
 	lone         map[string]bool // selectors a second series would break a match of
 }
 
@@ -315,10 +316,12 @@ func (c *caser) invent(vs *parser.VectorSelector) (labels.Labels, bool) {
 			continue
 		}
 		cands := []string{m.Value, "x"}
+		if m.Type == labels.MatchRegexp { // `a_.*` matches itself, and is no name
+			cands = []string{sampleOf(vs, m.Name), "x"}
+		}
 		for _, l := range c.byNS {
 			cands = append(cands, l.Get(m.Name))
 		}
-		cands = append(cands, sampleOf(vs, m.Name))
 		i := slices.IndexFunc(cands, m.Matches)
 		if i < 0 {
 			return best, false
@@ -588,6 +591,17 @@ func (c *caser) fill(ls []labels.Labels, f func(labels.Labels) gen) []assign {
 	return []assign{a}
 }
 
+// orElse is *first*, and *second* worked out with one way at every step: the
+// terms of a long sum would double the work each.
+func (c *caser) orElse(first []assign, second func() []assign) []assign {
+	if c.plain > 0 {
+		return first
+	}
+	c.plain++
+	defer func() { c.plain-- }()
+	return more(first, second())
+}
+
 // val is data for which every series of *e* has the value *g* says.
 func (c *caser) val(e parser.Expr, g goal) []assign {
 	switch n := e.(type) {
@@ -608,7 +622,7 @@ func (c *caser) val(e parser.Expr, g goal) []assign {
 		in := func(l labels.Labels) float64 { return g(project(l, n)) }
 		switch n.Op {
 		case parser.MAX, parser.MIN:
-			return more(c.val(n.Expr, c.apart(n, in)), c.val(n.Expr, in))
+			return c.orElse(c.val(n.Expr, c.apart(n, in)), func() []assign { return c.val(n.Expr, in) })
 		case parser.AVG, parser.QUANTILE, parser.TOPK, parser.BOTTOMK:
 			return c.val(n.Expr, in)
 		case parser.SUM:
@@ -831,6 +845,9 @@ func (c *caser) binVal(n *parser.BinaryExpr, g goal) []assign {
 				}
 				return nil
 			})
+			if sel == nil {
+				return c.no("time() less no metric")
+			}
 			return c.fill(c.sel(sel), func(l labels.Labels) gen { return gen{Kind: "clock", V: g(l)} })
 		}
 		k, ok := constant(n.LHS)
@@ -860,13 +877,16 @@ func (c *caser) binVal(n *parser.BinaryExpr, g goal) []assign {
 	case parser.LUNLESS:
 		return cross(c.val(n.LHS, g), c.none(n.RHS))
 	case parser.SUB:
-		return more(with(0, func(v float64) float64 { return v }), with(1, func(v float64) float64 { return v + 1 }))
+		return c.orElse(with(0, func(v float64) float64 { return v }),
+			func() []assign { return with(1, func(v float64) float64 { return v + 1 }) })
 	case parser.ADD:
-		return more(with(0, func(v float64) float64 { return v }), cross(c.val(n.LHS, same(0)), c.val(n.RHS, g)))
+		return c.orElse(with(0, func(v float64) float64 { return v }),
+			func() []assign { return cross(c.val(n.LHS, same(0)), c.val(n.RHS, g)) })
 	case parser.MUL:
 		return with(1, func(v float64) float64 { return v })
 	case parser.DIV:
-		return more(with(100, func(v float64) float64 { return v * 100 }), with(1, func(v float64) float64 { return v }))
+		return c.orElse(with(100, func(v float64) float64 { return v * 100 }),
+			func() []assign { return with(1, func(v float64) float64 { return v }) })
 	}
 	if compares(n) {
 		var out []assign

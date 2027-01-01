@@ -1759,7 +1759,8 @@ da-tools verify-shared-rules --rule-files <PATH>... --onboard-dir <DIR> --series
 
 - **輸入要和產生時相同**：工具會用同一份原規則重新產生一次，`shared-rules.yaml` 與 `shared-rules.csv` 有任何差別都算不一致。改過原規則或升級過 da-tools，就先重跑 `onboard --share-rules`。
 - **清單要完整**：給每個租戶的全部序列，不要只給規則讀得到的。共用規則多讀了什麼，要靠其他序列才看得出來。
-- **測得到的以清單為限**：例如每組只有一筆序列時，`max` 與 `sum` 的結果相同，資料分不出來。一個條件符合超過 40 筆序列時只取 40 筆，會另外列出。
+- **測得到的以清單為限**：例如每組只有一筆序列時，`max` 與 `sum` 的結果相同，資料分不出來。一個條件符合超過 40 筆序列時只取 40 筆，會另外列出。回看好幾天的規則可能太大而跑不動，列為 `unproved`。
+- **conf.d 停用的告警**：用 `--config-dir` 時，某個租戶把閾值設成 `disable` 的規則列為 `unproved` 並註明，不算不一致。
 
 ```bash
 da-tools verify-shared-rules --rule-files rules.yaml --onboard-dir shared_output --series series.json

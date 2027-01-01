@@ -299,3 +299,63 @@ def test_it_says_when_it_cannot_compare(right, tmp_path):
                            str(right / "series.json")], capture_output=True, text=True,
                           encoding="utf-8", timeout=120, env=bare)
     assert proc.returncode == 2 and proc.stdout == "" and "promtool" in proc.stderr
+
+
+def _listed(metric, pods=2, **more):
+    return [{"__name__": metric, "namespace": ns, "pod": f"db-{i}", **more} for ns in SHOPS for i in range(pods)]
+
+
+#: (what, a tenant's rules, the series, the statuses): right files, each once called different or
+#: the end of the whole run.
+RIGHT = [
+    ("names of series that need quotes", lambda ns: [
+        _rule("Dash", f'conn{{namespace="{ns}"}} > 5'),
+        _rule("Set", f'{{__name__=~"pg_settings_.*",namespace="{ns}"}} > 5')],
+     _listed("conn", **{"k8s-pod": "x", "a b": 'q"\\'}), {"Dash": "proved", "Set": "assumed"}),
+    ("a label's text that fails", lambda ns: [
+        _rule("Text", f'conn{{namespace="{ns}"}} > 5', labels={"team": "{{ $labels.pod | humanize }}"})],
+     _listed("conn"), {"Text": "proved"}),
+    ("a week's wait", lambda ns: [_rule("Slow", f'conn{{namespace="{ns}"}} > 5', **{"for": "1w"})],
+     _listed("conn"), {"Slow": "proved"}),
+    ("a rule too long to run beside one that is not", lambda ns: [
+        _rule("Week", f'avg_over_time(conn{{namespace="{ns}"}}[7d]) > 5'),
+        _rule("Now", f'conn{{namespace="{ns}"}} > 5')], _listed("conn"), {"Week": "unproved", "Now": "proved"}),
+    ("more samples than promtool takes", lambda ns: [
+        _rule("Many", f'max_over_time(rate(conn{{namespace="{ns}"}}[5m])[2h:1m]) > 3'),
+        _rule("Now", f'conn{{namespace="{ns}"}} > 5')],
+     _listed("conn", 30), {"Many": "proved", "Now": "proved"}),
+    ("a long sum", lambda ns: [
+        _rule("Sum", " + ".join(f'sum(m{i}{{namespace="{ns}"}})' for i in range(24)) + " > 5")],
+     [s for i in range(24) for s in _listed(f"m{i}")], {"Sum": "proved"}),
+    ("two alerts of one name, in another order", lambda ns: [
+        _rule("Range", f'conn{{namespace="{ns}"}} {x}') for x in (("> 80", "< 10") if ns == "shop-2" else ("< 10", "> 80"))],
+     _listed("conn"), {"Range": "proved"}),
+    ("one rule twice", lambda ns: [_rule("Twice", f'conn{{namespace="{ns}"}} > 5')] * 2,
+     _listed("conn"), {"Twice": "proved"}),
+]
+
+
+@pytest.mark.parametrize("rules, series, want", [r[1:] for r in RIGHT], ids=[r[0] for r in RIGHT])
+def test_right_files_once_mistaken(tmp_path, rules, series, want):
+    where = _made(tmp_path, {ns: rules(ns) for ns in SHOPS}, series)
+    got = _document(_verify(where, "--json"), 0)
+    assert _by_alert(got) == want, json.dumps(got["rules"], indent=1)
+    assert all(r["why"] for r in got["rules"] if r["status"] == "unproved")
+
+
+def test_a_rule_conf_d_switches_off_is_told(right, tmp_path):
+    conf = tmp_path / "conf.d"
+    shutil.copytree(right / "out" / ".onboard" / "conf.d", conf)
+    for ns in ("shop-1", "shop-3"):
+        (conf / f"{ns}.yaml").write_text(
+            f"tenants:\n  {ns}: {{{'migrated_warning_high_connections: disable' if ns == 'shop-1' else ''}}}\n",
+            encoding="utf-8")
+    got = _document(_verify(right, "--json", "--config-dir", conf), 0)
+    (off,) = [r for r in got["rules"] if r["status"] == "unproved"]
+    assert (off["alert"], off["namespace"]) == ("HighConnections", "shop-1") and "switches it off" in off["why"][0]
+
+
+def test_nothing_shared_is_nothing_to_compare(tmp_path):
+    where = _made(tmp_path, {"shop-1": [_rule("Gone", 'absent(up{namespace="shop-1"})')]})
+    proc = _verify(where)
+    assert proc.returncode == 2 and "onboard shared no rule" in proc.stderr

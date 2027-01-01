@@ -48,15 +48,31 @@ PROVED, ASSUMED, UNPROVED, DIFFERENT = "proved", "assumed", "unproved", "differe
 _TOGETHER = 8
 #: The one with data and no shared rules.
 _STRANGER = "verify-not-enrolled"
-_FIRES, _QUIETS = 6, 3      # cases tried for each answer
+_FIRES, _QUIETS = 12, 6      # cases tried for each answer
 _RETRIES = 8                # data a run may have to give up before it is given up
-_TIMEOUT = 600.0
+_TIMEOUT = 300.0
+#: `for` is compared by reading it. Where both sides have the same, a longer
+#: one is tried as this: a week of minutes would show nothing more.
+_LONGEST_FOR = 600.0
+#: Minutes of data in one run: cases are left out above the first, and the run
+#: is not made above the second.
+_MINUTES, _MOST_MINUTES = 30_000, 60_000
+_TESTED = "tested"           # both alerts' name: it shows in a text that fails
 _SRC, _NS, _WHAT = "verify_src", "verify_ns", "verify_what"
 _COMPARISONS = ("==", "!=", ">", "<", ">=", "<=")
 
 
 class CannotVerify(Exception):
     """The comparison could not be made: no verdict on the rules."""
+
+
+class _NotRun(CannotVerify):
+    """One run could not be made: no verdict on its rules. *fewer*: one with
+    fewer tenants may be."""
+
+    def __init__(self, text: str, fewer: bool = False) -> None:
+        super().__init__(text)
+        self.fewer = fewer
 
 
 class New:
@@ -217,8 +233,22 @@ def _metrics(tree: dict) -> "set[str]":
     return {n for n in _lib_consumer_read.shape_metric_names(tree) if not n.startswith("migrated:")}
 
 
+def _ops(tree: dict) -> Counter:
+    return Counter(n["op"] for n in _lib_consumer_read.shape_nodes(tree) if n["kind"] == "binary")
+
+
+def _unlike(row: Row, new: New, served: "_Served", tenant: "str | None") -> int:
+    """How much of the original's expression the shared rule does not have:
+    what tells two alerts of one name apart."""
+    number = _number(row.source.alert)
+    keys = {n[len(_RECORD_PREFIX):] for n in new.thresholds}
+    other = bool(keys) and number not in {v for labels, v in served.thresholds
+                                          if labels.get("tenant") == tenant and labels.get("metric") in keys}
+    return sum((_ops(row.source.alert.tree) - _ops(new.tree)).values()) + other
+
+
 def _pair(rows: "list[Row]", shared: Shared, tenant_of: "Callable[[str], str | None]",
-          out: Result) -> None:
+          served: "_Served", out: Result) -> None:
     """Give every original its shared rule, or say what is wrong with it."""
     named, used = defaultdict(list), set()
     for i, new in enumerate(shared.alerts):
@@ -238,7 +268,8 @@ def _pair(rows: "list[Row]", shared: Shared, tenant_of: "Callable[[str], str | N
             continue
         metrics = _metrics(row.source.alert.tree)
         said = {i: _differences(row, n, tenant or "", shared.installs[ns]) for i, n in mine}
-        i, row.new = min(mine, key=lambda x: (len(said[x[0]]), _metrics(x[1].tree) != metrics, x[0]))
+        i, row.new = min(mine, key=lambda x: (len(said[x[0]]), _metrics(x[1].tree) != metrics,
+                                                _unlike(row, x[1], served, tenant), x[0]))
         used.add((ns, i))
         row.different += said[i]
     about = {row.namespace for row in rows}
@@ -298,7 +329,7 @@ def _entries(of: "list[dict]") -> "set[tuple[str, str]]":
 def _to_replace(sources: "list[Source]", report: "list[dict]", out: Result) -> "list[Row]":
     """The originals the report does not keep."""
     kept = Counter(_of_report(r) for r in report if r["result"] == KEPT)
-    rows = []
+    rows, seen = [], set()
     for s in sources:
         namespace, why = _namespace_of(s.alert)
         name = _of_report({"alert": s.alert.name, "expr": str(s.alert.rule.get("expr")),
@@ -308,6 +339,10 @@ def _to_replace(sources: "list[Source]", report: "list[dict]", out: Result) -> "
             kept[name] -= 1
             out.kept += 1
             continue
+        twice = (namespace, encode_json(s.alert.rule), repr(_timing(s.group)))
+        if namespace and twice in seen:
+            continue    # the very same alert again: to Alertmanager, they are one
+        seen.add(twice)
         row = Row(s, namespace or "")
         if namespace is None:
             row.different.append(f"neither shared nor listed as kept, and it {why}")
@@ -358,7 +393,7 @@ class _Run:
                               cwd=str(work), timeout=_TIMEOUT, no_stdin=True,
                               expect={"junit": str(work / "junit.xml"), "cases": [name]})
         if isinstance(ran, _lib_engine.NoVerdict):
-            raise CannotVerify(ran.message())
+            raise _NotRun(ran.message())
         answers, errors = {}, []
         for text in ran.data[name]:
             error = re.match(r'\s*rule: (\S+), time: (\S+), err: (.*)', text, re.S)
@@ -370,7 +405,9 @@ class _Run:
                     (dict(re.findall(r'(\w+)="([^"]*)"', s[1])), float(s[2]))
                     for s in re.finditer(r"\{([^{}]*)\} (\S+?),?(?=\s|$)", asked[3])]
             else:
-                raise CannotVerify(f"promtool could not run the comparison: {' '.join(text.split())[:300]}")
+                raise _NotRun(f"promtool could not run the comparison: {' '.join(text.split())[:300]}")
+        if any("too many samples" in text for _, _, text in errors):
+            raise _NotRun("it reads more samples at once than promtool's tests allow (10,000)", fewer=True)
         if not errors and ("verify:loaded", 0) not in answers:
             raise CannotVerify("promtool did not load the rules it was given")
         return answers, errors
@@ -385,8 +422,8 @@ def _quoted(value: str) -> str:
 
 
 def _selector(labels: "dict[str, str]") -> str:
-    return labels.get("__name__", "") + "{" + ",".join(
-        f"{k}={_quoted(v)}" for k, v in labels.items() if k != "__name__") + "}"
+    return "{" + ",".join(f"{_quoted(k) if k != '__name__' else k}={_quoted(v)}"
+                          for k, v in labels.items()) + "}"
 
 
 class _Served(NamedTuple):
@@ -394,6 +431,7 @@ class _Served(NamedTuple):
     tenants' ``migrated`` thresholds and their namespaces."""
     thresholds: "list[tuple[dict, float]]"
     namespaces: "list[dict]"
+    off: "set[tuple[str, str]]" = frozenset()   # (tenant, metric) that conf.d says `disable` of
 
     def series(self, minutes: int, tenants: "Iterable[str] | None" = None) -> "list[tuple[dict, str]]":
         mine = None if tenants is None else set(tenants)
@@ -426,6 +464,9 @@ def _check_thresholds(run: _Run, rows: "list[Row]", shared: Shared, served: _Ser
         number, tenant = _number(row.source.alert), shared.tenants[row.namespace]
         if number is None:
             row.why.append("its threshold is not one number to compare with")
+            continue
+        if any((tenant, n[len(_RECORD_PREFIX):]) in served.off for n in row.new.thresholds):
+            row.why.append("conf.d switches it off for this tenant")
             continue
         for name in row.new.thresholds:
             for at, when in _PHASES:
@@ -505,18 +546,22 @@ def _series_of(slots: "list[_Slot]") -> "list[tuple[dict, str]]":
     return out
 
 
+def _held(rule: dict) -> "dict[str, str]":
+    """How long *rule* waits and stays, in the run."""
+    return {k: f"{min(_seconds(rule[k]), _LONGEST_FOR):g}s" for k in ("for", "keep_firing_for") if rule.get(k)}
+
+
 def _rules_of(rows: "list[Row]", new: New, shared: Shared) -> "list[dict]":
     """The originals, the shared rule and what compares them."""
     mine = {r.namespace: shared.tenants[r.namespace] for r in rows}
     first = [r for r in shared.enrolled if (r.get("labels") or {}).get(LABEL) in mine]
     first += [r for n, r in shared.records.items() if n in new.reads]
-    timed = ("for", "keep_firing_for")
     olds, compare = [], []
     for row in rows:
         ns, rule = row.namespace, row.source.alert.rule
         labels = {k: str(v) for k, v in (rule.get("labels") or {}).items()}
-        olds += [{"alert": "old", "expr": str(rule["expr"]), "labels": {**labels, _SRC: "old", _NS: ns},
-                  **{k: str(rule[k]) for k in timed if rule.get(k)}},
+        olds += [{"alert": _TESTED, "expr": str(rule["expr"]), "labels": {**labels, _SRC: "old", _NS: ns},
+                  **_held(rule)},
                  {"record": "verify:old", "expr": str(rule["expr"]), "labels": {_NS: ns}}]
         # The data's own `tenant` is OWN_TENANT in the shared rule. One the
         # original writes itself covers it, in the original only.
@@ -541,9 +586,9 @@ def _rules_of(rows: "list[Row]", new: New, shared: Shared) -> "list[dict]":
         f'ALERTS{{{_SRC}="new",{LABEL}="{ns}",tenant="{t}"}}' for ns, t in mine.items())])
     compare.append({"record": "verify:diff", "expr": f"count({others})",
                     "labels": {_NS: "", _WHAT: "stray"}})
-    news = [{"alert": "new", "expr": str(new.rule["expr"]),
+    news = [{"alert": _TESTED, "expr": str(new.rule["expr"]),
              "labels": {**{k: str(v) for k, v in (new.rule.get("labels") or {}).items()}, _SRC: "new"},
-             **{k: str(new.rule[k]) for k in timed if new.rule.get(k)}},
+             **_held(new.rule)},
             {"record": "verify:new", "expr": str(new.rule["expr"])}]
     return [{"name": n, "rules": rules} for n, rules in
             (("first", first), ("old", olds), ("new", news), ("compare", compare)) if rules]
@@ -569,12 +614,27 @@ def _states(answers: dict, query: str, slot: _Slot, label: str) -> "dict[str, se
     return out
 
 
+def _spans(rule: dict, window: float) -> "tuple[int, int]":
+    """(minutes a case has data, minutes to the next one): long enough to
+    fire, and far enough apart that none is still seen in the next."""
+    wait, stay = (min(_seconds(rule.get(k)), _LONGEST_FOR) / 60 for k in ("for", "keep_firing_for"))
+    minutes = math.ceil(wait + window + 4)
+    return minutes, minutes + math.ceil(window + stay) + 2
+
+
+def _fewer(cases: "list[dict]", n: int) -> "list[dict]":
+    """*n* of *cases*, those that fire and those that do not in turn."""
+    if len(cases) <= n:
+        return cases
+    fires = [c for c in cases if c["want"] == "fire"]
+    quiet = sorted((c for c in cases if c["want"] != "fire"), key=lambda c: not _has_data(c))
+    turn = [c for i in range(len(cases)) for of in (fires, quiet) for c in of[i:i + 1]]
+    return turn[:n]
+
+
 def _slots(rows: "list[Row]", each: "list[dict[str, dict]]", window: float, alone: bool) -> "list[_Slot]":
-    """*each*, {namespace: its case}, one after another: long enough to fire,
-    and far enough apart that none is still seen in the next."""
-    rule = rows[0].source.alert.rule
-    minutes = math.ceil(_seconds(rule.get("for")) / 60 + window + 4)
-    step = minutes + math.ceil(window + _seconds(rule.get("keep_firing_for")) / 60) + 2
+    """*each*, {namespace: its case}, one after another."""
+    minutes, step = _spans(rows[0].source.alert.rule, window)
     return [_Slot(i * step, minutes, (i + 1) * step, of, alone) for i, of in enumerate(each)]
 
 
@@ -602,8 +662,8 @@ def _try(run: _Run, rules: "list[dict]", slots: "list[_Slot]", served: _Served,
         bad = set()
         for s in slots:
             names = {name for name, at, _ in errors if s.at <= at < s.until}
-            if names & {"new", "verify:new"} and not names & {"old", "verify:old"}:
-                return _Tried([], {}, refused, next(e for n, at, e in errors if n in ("new", "verify:new")
+            if "verify:new" in names and "verify:old" not in names:
+                return _Tried([], {}, refused, next(e for n, at, e in errors if n == "verify:new"
                                                     and s.at <= at < s.until))
             if names:
                 bad.add(s.at)
@@ -611,7 +671,7 @@ def _try(run: _Run, rules: "list[dict]", slots: "list[_Slot]", served: _Served,
             if s.at in bad:
                 refused.update({ns: errors[0][2] for ns in s.cases})
         if not bad:
-            raise CannotVerify(f"promtool could not run the comparison: {errors[0][2]}")
+            raise _NotRun(f"promtool could not run the comparison: {errors[0][2]}")
         slots = [s for s in slots if s.at not in bad]
     return _Tried([], {}, refused, "")
 
@@ -622,17 +682,24 @@ def _try_rule(run: _Run, rows: "list[Row]", answers: "list[dict]", shared: Share
     → what is wrong with the shared rule itself."""
     new = rows[0].new
     cases = {r.namespace: _with_others(_chosen(a["cases"]), a["beside"]) for r, a in zip(rows, answers)}
+    window = max(a["window"] for a in answers)
+    # An original with no condition on the namespace reads everyone's data:
+    # it is judged while the others have none, and the shared rule's answer
+    # must then be the same with everyone's.
+    loose = any(_rule_checkup.unscoped_metrics(r.source.alert.tree, LABEL) for r in rows)
+    _, step = _spans(rows[0].source.alert.rule, window)
+    turns = len(rows) if loose else 1
+    most = max(3, _MINUTES // step // turns)
+    if min(most, max(map(len, cases.values()))) * turns * step > _MOST_MINUTES:
+        raise _NotRun(f"it looks back {window / 60:g} hours: too long a run for the data it takes", fewer=loose)
+    cases = {ns: _fewer(c, most) for ns, c in cases.items()}
     told = [ns for ns, c in cases.items() if c]
     # Everyone's at once, and not the same one: reading another's data shows.
     together = [{ns: cases[ns][(i + t * (len(cases[ns]) // 2) + t // 2) % len(cases[ns])]
                  for t, ns in enumerate(told)}
                 for i in range(max((len(cases[ns]) for ns in told), default=0))]
-    rules, window = _rules_of(rows, new, shared), max(a["window"] for a in answers)
+    rules = _rules_of(rows, new, shared)
     tenants = {shared.tenants[r.namespace] for r in rows}
-    # An original with no condition on the namespace reads everyone's data:
-    # it is judged while the others have none, and the shared rule's answer
-    # must then be the same with everyone's.
-    loose = any(_rule_checkup.unscoped_metrics(r.source.alert.tree, LABEL) for r in rows)
     each = [{ns: c} for ns in told for c in cases[ns]] if loose else together
     tried = [_try(run, rules, _slots(rows, each, window, loose), served, tenants)]
     if loose:
@@ -641,6 +708,8 @@ def _try_rule(run: _Run, rows: "list[Row]", answers: "list[dict]", shared: Share
     faults = [f"the shared {new.rule['alert']} fails where the original does not: {t.fault}"
               for t in tried if t.fault]
     if faults:
+        for row in rows:
+            row.why.append("the shared rule fails on its data")
         return faults[:1]
     found = _read(rows, tried[0])
     if loose:
@@ -660,6 +729,23 @@ def _try_rule(run: _Run, rows: "list[Row]", answers: "list[dict]", shared: Share
         if ns in tried[0].refused:
             row.why.append(f"Prometheus cannot run it on data worked out for it: {tried[0].refused[ns]}")
     return found
+
+
+def _try_batch(run: _Run, rows: "list[Row]", answers: "list[dict]", shared: Shared,
+               served: _Served) -> "tuple[list[str], int]":
+    """``_try_rule``, in smaller runs where one is too much; what cannot be
+    run is not proved, and stops no other. → (what is wrong, rules run)."""
+    try:
+        return _try_rule(run, rows, answers, shared, served), len(rows)
+    except _NotRun as e:
+        if e.fewer and len(rows) > 1:
+            half = (len(rows) + 1) // 2
+            parts = [_try_batch(run, rows[i], answers[i], shared, served)
+                     for i in (slice(half), slice(half, None))]
+            return [x for found, _ in parts for x in found], sum(n for _, n in parts)
+        for row in rows:
+            row.why.append(str(e))
+        return [], 0
 
 
 def _sides_fired(tried: _Tried, ns: str) -> "set[str]":
@@ -767,7 +853,7 @@ def verify(sources: "list[Source]", groups: "list[dict]", report: "list[dict]",
     rows = out.rows = _to_replace(sources, report, out)
     _check_written(sources, records, tenant_of, groups, report, out)
     shared = Shared(groups, out)
-    _pair([r for r in rows if r.namespace], shared, tenant_of, out)
+    _pair([r for r in rows if r.namespace], shared, tenant_of, served, out)
     out.expected = [f"{r['alert']}: {part}" for r in report if r["result"] == SHARED
                     for part in re.split(r"; (?=if one tenant|a tenant has)", r["detail"]) if part.startswith("changed: ")]
     out.risks = _risks(shared, rows)
@@ -776,7 +862,7 @@ def verify(sources: "list[Source]", groups: "list[dict]", report: "list[dict]",
         _check_thresholds(run, rows, shared, served, out)
         ready = defaultdict(list)
         for row in rows:
-            if row.new is not None and not row.different:
+            if row.new is not None and not row.different and not row.why:
                 ready[id(row.new)].append(row)
         batches = [b for of in ready.values() for b in _batches(of)]
         every = [r for b in batches for r in b]
@@ -787,9 +873,11 @@ def verify(sources: "list[Source]", groups: "list[dict]", report: "list[dict]",
             [(str(r.source.alert.rule["expr"]), r.namespace, str(r.new.rule["expr"]))
              for r in every], synth=True))} if every else {}
         with ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
-            for found in pool.map(lambda b: _try_rule(run, b, [answers[id(r)] for r in b], shared, served),
-                                  batches):
-                out.different += found
+            tried = list(pool.map(lambda b: _try_batch(run, b, [answers[id(r)] for r in b], shared, served),
+                                  batches))
+        if batches and not any(n for _, n in tried):
+            raise CannotVerify(next(x for r in every for x in r.why))
+        out.different += [x for found, _ in tried for x in found]
     out.different = list(dict.fromkeys(out.different))
     return out
 
@@ -801,7 +889,9 @@ def lines(result: Result) -> "list[str]":
         by[r.status].append(r)
     out = [f"Compared {len(result.rows)} original rule(s) with the shared ones: {len(by[PROVED])} proved, "
            f"{len(by[ASSUMED])} proved on assumed labels, {len(by[UNPROVED])} not proved, "
-           f"{len(by[DIFFERENT])} different. {result.kept} kept as they are.",
+           f"{len(by[DIFFERENT])} different. {result.kept} kept as they are."
+           + (f" {len(result.different)} more difference(s) in the shared files themselves."
+              if result.different else ""),
            f"Series listed: {result.series}."]
 
     def part(head: str, rows: "list[Row]", says: "Callable[[Row], list[str]]") -> None:

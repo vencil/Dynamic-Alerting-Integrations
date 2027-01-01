@@ -59,6 +59,9 @@ def _series_list(document):
 def _onboard_files(args):
     """(the shared rule file's text, the report's rows) of --onboard-dir."""
     [phase2] = _lib_input.selected(args, "onboard_dir", lang="en")
+    if (phase2 / _REPORT).is_file() and not (phase2 / _RULES).exists():
+        raise CallerError(f"{_ONBOARD_FLAG} {safe_label(str(phase2))}: onboard shared no rule, so there "
+                          "is nothing to compare", "file_unreadable")
     text, report = (_lib_input.read_bytes(phase2 / name, flag=_ONBOARD_FLAG, lang="en")
                     for name in (_RULES, _REPORT))
     path = safe_label(str(phase2 / _REPORT))
@@ -82,12 +85,15 @@ def _served(config_dir):
     and each tenant's namespaces."""
     tree = _lib_tenant_values.load_served_tree(config_dir)
     facts = _lib_tenant_values.load_served_facts(config_dir).tenants
+    off = {(tenant, key[len(_rule_share.KEY_PREFIX):]) for tenant, values in tree.tenants.items()
+           for key, said in values.keys.items()
+           if key.startswith(_rule_share.KEY_PREFIX) and said.reason == "disabled"}
     return _rule_verify._Served(
         [({"__name__": s.name, **s.labels}, float(values.values[key]))
          for values in tree.tenants.values() for key, rows in values.series.items()
          if key.startswith(_rule_share.KEY_PREFIX) for s in rows],
         [{"__name__": "da_tenant_namespace", "tenant": tenant, "namespace": ns}
-         for tenant, f in facts.items() for ns in f.namespaces])
+         for tenant, f in facts.items() for ns in f.namespaces], off)
 
 
 def _served_draft(args, tenants):
