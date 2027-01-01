@@ -423,12 +423,13 @@ def _prometheus_module_dir(repo: Path) -> Path:
     _run(["go", "mod", "download", PROMETHEUS_MODULE], where, _GO_TIMEOUT_S)
     cmd = ["go", "list", "-m", "-f", "{{.Dir}}", PROMETHEUS_MODULE]
     try:
-        found = subprocess.run(cmd, cwd=where, stdout=subprocess.PIPE, text=True, encoding="utf-8",
-                               timeout=_GO_TIMEOUT_S, check=True).stdout.strip()
+        proc = subprocess.run(cmd, cwd=where, capture_output=True, text=True, encoding="utf-8",
+                              timeout=_GO_TIMEOUT_S, check=False)
     except (OSError, subprocess.SubprocessError) as exc:
         raise FixupError(f"`{' '.join(cmd)}` failed: {exc}") from exc
-    if not found:    # else Path("") would be this directory
-        raise FixupError(f"`{' '.join(cmd)}` named no directory")
+    found = proc.stdout.strip()
+    if proc.returncode != 0 or not found:    # Path("") would be this directory
+        raise FixupError(f"`{' '.join(cmd)}` named no directory: {proc.stderr.strip()}")
     return Path(found)
 
 
