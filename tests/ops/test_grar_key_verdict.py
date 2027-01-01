@@ -309,34 +309,41 @@ def test_the_generator_container_does_not_judge_keys_inside_the_generator(
 
 KEY_CHECKS = {
     "_defaults.yaml": "defaults:\n  container_cpu: 80\n  mysql_threads_running: 30\n",
-    "t-a.yaml": "tenants:\n  t-a:\n    mysql_cpu: \"40\"\n"
+    "t-a.yaml": "tenants:\n  t-a:\n    mysql_threads_running: \"40\"\n"
                 "    container_cpu{version=\"V2!\"}: \"5\"\n",
 }
 
 
 def test_validate_prints_the_exporters_key_checks(tmp_path):
-    """A `version` label that fails the exporter's check and a retired spelling: the
-    exporter's own lines (da-guard served-values' key_checks), not a judgement
+    """A `version` label that fails the exporter's check: the
+    exporter's own line (da-guard served-values' key_checks), not a judgement
     of this tool's; reported only (`blocks: never`). The run fails on the
     dimensional key itself, which no row reads (its `version` label is not
     declared under `dimensions:`)."""
     res, doc = _cli(tmp_path, KEY_CHECKS, "--validate")
     assert res.returncode == 1, res.stderr
     recs = {r["kind"]: r for r in _key_records(doc)}
-    label, renamed = recs.get("key_version_label"), recs.get("key_renamed")
+    label = recs.get("key_version_label")
     assert label and "key check version_label_charset: metric container_cpu, key <key:" in label["message"], doc
     assert label["field"] == shown_key('container_cpu{version="V2!"}') in label["message"], label
-    assert renamed and ("key check renamed: metric mysql_cpu, key mysql_cpu, replacement metric "
-                        "mysql_threads_running") in renamed["message"], doc
-    assert renamed["field"] == "mysql_cpu", renamed
     assert "V2!" not in res.stderr + json.dumps(doc), res.stderr
-    for r in (label, renamed):
-        assert r["blocks"] == "never" and r["tenant"] == "t-a", r
-        assert r["message"].strip() in res.stderr, res.stderr
+    assert label["blocks"] == "never" and label["tenant"] == "t-a", label
+    assert label["message"].strip() in res.stderr, res.stderr
+
+
+def test_the_retired_mysql_cpu_key_fails_the_run_and_names_its_replacement(tmp_path):
+    """#1231: `mysql_cpu` is no key any more. The run fails on it, and the
+    message says which key to write."""
+    res, doc = _cli(tmp_path, {
+        "_defaults.yaml": "defaults:\n  mysql_threads_running: 30\n",
+        "t-a.yaml": "tenants:\n  t-a:\n    mysql_cpu: \"40\"\n"}, "--validate")
+    assert res.returncode == 1, res.stderr
+    [rec] = [r for r in _key_records(doc) if "mysql_cpu" in r["message"]]
+    assert "retired threshold key (#1231): write `mysql_threads_running` instead" in rec["message"], rec
 
 
 def test_without_validate_no_key_check_is_printed(tmp_path):
     """Render mode judges no key name: the tool no longer warns on keys."""
     d = h.write_tree(tmp_path / "conf.d", KEY_CHECKS)
     res = cases.run_gar(d, [], [])
-    assert "renamed" not in res.stderr and "version" not in res.stderr, res.stderr
+    assert "version" not in res.stderr, res.stderr

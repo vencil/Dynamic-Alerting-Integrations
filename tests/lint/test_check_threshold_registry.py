@@ -378,23 +378,12 @@ def test_regen_surfaces_rejects_path_escaping_repo_root(tmp_path, monkeypatch):
 
 # ── deprecated_aliases (#1231) — SSOT section ───────────────────────────────
 
-def test_alias_targets_are_active_keys_and_old_spellings_are_retired():
-    doc = lib.load_registry()
-    aliases = doc.get("deprecated_aliases", {}) or {}
-    assert aliases, "expected at least one open alias window (#1231)"
-    for old, new in aliases.items():
-        assert new in doc["keys"], (old, new)
-        assert old not in doc["keys"], old
-
-
 def test_an_alias_onto_no_key_is_inconsistent(tmp_path):
     """An alias must target a live key. Removing or retargeting an alias onto
     a live key is a legitimate authored edit here; Go's aliases.go follows it
     or pkg/config/aliases_registry_test.go goes red."""
     def retarget_alias(doc):
-        aliases = doc.get("deprecated_aliases") or {}
-        old = next(iter(aliases))
-        aliases[old] = "no_such_key"
+        doc["deprecated_aliases"] = {"fixture_alias": "no_such_key"}
     path = _write_registry_variant(tmp_path, retarget_alias)
     result = gate.run_check(registry_path=path)
     assert any(e.startswith("inconsistent:") and "no threshold" in e
@@ -435,8 +424,10 @@ def test_build_rejects_bad_alias_entries():
 # ── retired_keys (#3829) ──────────────────────────────────────────────────
 
 def _retire(entry_for):
-    """A registry mutation adding one `retired_keys:` entry, built from the doc."""
+    """A registry mutation adding one `retired_keys:` entry, built from the doc.
+    The shipped registry has no alias, so the doc gets one (onto its first key)."""
     def mutate(doc):
+        doc["deprecated_aliases"] = {"fixture_alias": _live_key(doc)}
         doc["retired_keys"] = dict(entry_for(doc))
     return mutate
 
@@ -452,10 +443,10 @@ _OK_ENTRY = {"tracking": 3829, "hint": "fixture hint"}
     ("an active key",
      lambda d: {_live_key(d): {"replaced_by": None, **_OK_ENTRY}}, "still an ACTIVE registry key"),
     ("an alias's old spelling",
-     lambda d: {next(iter(d["deprecated_aliases"])): {"replaced_by": None, **_OK_ENTRY}},
+     lambda d: {"fixture_alias": {"replaced_by": None, **_OK_ENTRY}},
      "also in deprecated_aliases"),
     ("an alias's target",
-     lambda d: {next(iter(d["deprecated_aliases"].values())): {"replaced_by": None, **_OK_ENTRY}},
+     lambda d: {d["deprecated_aliases"]["fixture_alias"]: {"replaced_by": None, **_OK_ENTRY}},
      "also in deprecated_aliases"),
     ("replaced by no key",
      lambda d: {"fixture_retired": {"replaced_by": "no_such_key", **_OK_ENTRY}},
@@ -836,18 +827,6 @@ def test_absence_renders_nothing_at_all():
     """No field ⇒ no line. "Silent" must read as "nothing measured", never as
     "validated" — an unconditional footer would say the opposite."""
     assert lib._counterexample_lines({"value": 1}) == []
-
-
-def test_prose_may_name_deprecated_alias_spellings(tmp_path):
-    """During an open alias window the OLD spelling is still valid conf.d
-    input, so pack-header prose may legitimately name it (F6 membership)."""
-    f = tmp_path / "rule-pack-alias-prose.yaml"
-    f.write_text(
-        "# header:\n#   mysql_cpu: \"45\"\n#   mysql_cpu_critical: \"50\"\n"
-        "groups: []\n",
-        encoding="utf-8")
-    result = gate.run_check(prose_files=[str(f)])
-    assert not any("membership" in e for e in result["errors"]), result
 
 
 # ── #3832: a change to the built-in table is announced as breaking ─────────

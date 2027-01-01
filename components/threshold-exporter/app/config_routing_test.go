@@ -93,10 +93,8 @@ func TestResolve_ProfileFallbackToDefaults(t *testing.T) {
 	}
 	cfg.ApplyProfiles()
 	result := cfg.ResolveAt(fixedNow)
-	// mysql_threads_running dual-emits a legacy metric="cpu" twin
-	// during the alias transition window → 3 rows.
-	if len(result) != 3 {
-		t.Fatalf("expected 3 resolved thresholds, got %d", len(result))
+	if len(result) != 2 {
+		t.Fatalf("expected 2 resolved thresholds, got %d", len(result))
 	}
 	// Find each metric
 	for _, r := range result {
@@ -105,9 +103,9 @@ func TestResolve_ProfileFallbackToDefaults(t *testing.T) {
 			if r.Value != 85 {
 				t.Errorf("connections: expected profile value 85, got %v", r.Value)
 			}
-		case "threads_running", "cpu": // canonical row + legacy twin, same value
+		case "threads_running":
 			if r.Value != 70 {
-				t.Errorf("%s: expected default value 70, got %v", r.Metric, r.Value)
+				t.Errorf("threads_running: expected default value 70, got %v", r.Value)
 			}
 		}
 	}
@@ -414,10 +412,8 @@ tenants:
 
 	// db-a: connections=95 (tenant override), threads_running=75 (profile)
 	// db-b: connections=85 (profile), threads_running=75 (profile)
-	// Each tenant's mysql_threads_running profile value dual-emits a
-	// legacy metric="cpu" twin → 4 + 2 = 6 rows.
-	if len(result) != 6 {
-		t.Fatalf("expected 6 resolved thresholds, got %d", len(result))
+	if len(result) != 4 {
+		t.Fatalf("expected 4 resolved thresholds, got %d", len(result))
 	}
 
 	for _, r := range result {
@@ -426,17 +422,17 @@ tenants:
 			if r.Value != 95 {
 				t.Errorf("db-a connections: expected 95 (tenant override), got %v", r.Value)
 			}
-		case r.Tenant == "db-a" && (r.Metric == "threads_running" || r.Metric == "cpu"):
+		case r.Tenant == "db-a" && r.Metric == "threads_running":
 			if r.Value != 75 {
-				t.Errorf("db-a %s: expected 75 (profile), got %v", r.Metric, r.Value)
+				t.Errorf("db-a threads_running: expected 75 (profile), got %v", r.Value)
 			}
 		case r.Tenant == "db-b" && r.Metric == "connections":
 			if r.Value != 85 {
 				t.Errorf("db-b connections: expected 85 (profile), got %v", r.Value)
 			}
-		case r.Tenant == "db-b" && (r.Metric == "threads_running" || r.Metric == "cpu"):
+		case r.Tenant == "db-b" && r.Metric == "threads_running":
 			if r.Value != 75 {
-				t.Errorf("db-b %s: expected 75 (profile), got %v", r.Metric, r.Value)
+				t.Errorf("db-b threads_running: expected 75 (profile), got %v", r.Value)
 			}
 		}
 	}

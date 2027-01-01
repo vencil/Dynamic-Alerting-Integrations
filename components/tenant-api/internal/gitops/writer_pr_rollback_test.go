@@ -266,32 +266,33 @@ func TestPutPR_NoOpBodyReturnsNoChanges(t *testing.T) {
 	repo := initRepoOnMain(t)
 	w := newTestWriter(repo, repo)
 
-	// The body carries a deprecated key spelling AND is byte-identical to the
-	// base. The two are orthogonal — validate() runs before anything is staged —
+	// The platform file's entry for tx gives a notice, and the body is
+	// byte-identical to the base. The two are orthogonal — validate() runs before anything is staged —
 	// so the no-op path is exactly where a dropped notice would go unnoticed.
 	// Asserting only `res != nil` would stay green with the notices thrown away.
-	const deprecatedBody = "tenants:\n  db-a:\n    mysql_cpu: \"70\"\n"
+	const body = "tenants:\n  tx:\n    mysql_threads_running: \"70\"\n"
 
-	// Land the content on the base branch first. The defaults carry the NEW
-	// spelling, which is what makes the old one a deprecation rather than an
-	// unknown key.
+	// Land the content on the base branch first.
 	if err := os.WriteFile(filepath.Join(repo, "_defaults.yaml"),
 		[]byte("defaults:\n  mysql_threads_running: 90\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(repo, "db-a.yaml"), []byte(deprecatedBody), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, "_platform.yaml"), []byte(noticePlatform), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "tx.yaml"), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	gitRun(t, repo, "add", ".")
 	gitRun(t, repo, "commit", "-m", "base content")
 
-	res, err := w.PutPR(context.Background(), onRemote(w.configDir, PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: deprecatedBody}))
+	res, err := w.PutPR(context.Background(), onRemote(w.configDir, PutRequest{TenantID: "tx", Author: "alice@example.com", Body: body}))
 	if !errors.Is(err, ErrNoChanges) {
 		t.Fatalf("err = %v, want ErrNoChanges for a body matching the base", err)
 	}
 	if res == nil {
 		t.Fatal("result is nil; ErrNoChanges must still carry the notices channel")
 	}
-	assertDeprecationNotice(t, res.Notices)
+	assertPlatformNotice(t, "PutPR", res.Notices, "nope")
 	assertCleanOnBase(t, repo, "main", "tenant-api/")
 }

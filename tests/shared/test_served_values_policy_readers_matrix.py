@@ -144,37 +144,30 @@ def test_opa_input_served_matches_served_values(where, tmp_path, capsys):
 
 # ── 別名：租戶用舊拼法寫值、規則用任一拼法都比得到（10-06 P1）────────────────
 
-_ALIAS_RULES = """policies:
-  - name: threads-lte-100
+_TIER_RULES = """policies:
+  - name: warn-lte-100
     target: mysql_threads_running
     operator: lte
     value: 100
-  - name: cpu-lte-100
-    target: mysql_cpu
-    operator: lte
-    value: 100
-  - name: cpu-crit-lte-100
-    target: mysql_cpu_critical
+  - name: crit-lte-100
+    target: mysql_threads_running_critical
     operator: lte
     value: 100
 """
 
 
-@pytest.mark.parametrize("spelling", ["mysql_threads_running", "mysql_cpu"])
-def test_retired_spelling_in_tenant_or_rule_is_compared(spelling, tmp_path, capsys):
-    """P0（現行拼法）與 P1（舊拼法 `mysql_cpu`）送出同一個值，結論必須相同：兩條規則都 FAIL。"""
+def test_the_warning_and_critical_keys_are_each_compared(tmp_path, capsys):
+    """兩個等級各自一列：每條規則比自己那一列，三個讀取端一致。"""
     conf_d = _tree(tmp_path, {
         "_defaults.yaml": "defaults:\n  mysql_threads_running: 80\n",
-        "tenant-a.yaml": f"tenants:\n  tenant-a:\n    {spelling}: \"500\"\n"
-                         f"    {spelling}_critical: \"900\"\n",
+        "tenant-a.yaml": "tenants:\n  tenant-a:\n    mysql_threads_running: \"500\"\n"
+                         "    mysql_threads_running_critical: \"900\"\n",
     })
-    assert tv.load_served_values(conf_d)["tenant-a"].values["mysql_threads_running"] == 500.0
-    rc, doc = _engine(conf_d, _policy(tmp_path, _ALIAS_RULES), capsys, "--ci")
-    assert {v["rule_name"] for v in doc["violations"]} == {
-        "threads-lte-100", "cpu-lte-100", "cpu-crit-lte-100"}, doc
+    rc, doc = _engine(conf_d, _policy(tmp_path, _TIER_RULES), capsys, "--ci")
+    assert {v["rule_name"] for v in doc["violations"]} == {"warn-lte-100", "crit-lte-100"}, doc
     assert rc == 1
-    row = vc.check_policy_dsl(str(conf_d), str(_policy(tmp_path, _ALIAS_RULES)))
-    assert row["status"] == vc.FAIL and sum(d.startswith("[ERROR]") for d in row["details"]) == 3, row
+    row = vc.check_policy_dsl(str(conf_d), str(_policy(tmp_path, _TIER_RULES)))
+    assert row["status"] == vc.FAIL and sum(d.startswith("[ERROR]") for d in row["details"]) == 2, row
     assert emit_result(pob.main(["--config-dir", str(conf_d), "--dry-run"])) == 0
     served = json.loads(capsys.readouterr().out)["served"]["tenant-a"]
     # #3832: the built-in layer's rows are served too; this test's are the two.
@@ -185,17 +178,6 @@ def test_retired_spelling_in_tenant_or_rule_is_compared(spelling, tmp_path, caps
             {"from": "00:00", "to": "24:00", "value": 500.0, "severity": "warning"}],
         "mysql_threads_running_critical": [
             {"from": "00:00", "to": "24:00", "value": 900.0, "severity": "critical"}]}
-
-
-def test_wildcard_matches_the_retired_spelling_too(tmp_path, capsys):
-    conf_d = _tree(tmp_path, {
-        "_defaults.yaml": "defaults:\n  mysql_threads_running: 80\n",
-        "tenant-a.yaml": "tenants:\n  tenant-a:\n    mysql_cpu: \"500\"\n",
-    })
-    rc, doc = _engine(conf_d, _policy(tmp_path, "policies:\n  - name: w\n    target: \"*_cpu\"\n"
-                                                "    operator: lte\n    value: 100\n"), capsys)
-    assert [(v["tenant"], v["target"]) for v in doc["violations"]] == [
-        ("tenant-a", "mysql_threads_running")], doc
 
 
 # ── 排程：每個時段都要過（served `--schedules` 的逐段輸出）──────────────────

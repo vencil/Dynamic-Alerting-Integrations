@@ -274,10 +274,6 @@ func TestValuesNotServed_GaugeRegisteredUnderItsName(t *testing.T) {
 	}
 }
 
-// retiredCPUKey is the retired spelling of mysql_threads_running, built
-// so the repo's re-introduction guard does not read the fixture as config.
-const retiredCPUKey = "mysql_" + "cpu"
-
 // TestValuesNotServed_MatchesEffectiveOnEveryShape: on each
 // shape the exporter's (tenant, key, reason) set is `da-guard effective`'s
 // not_served restricted to ValueNotServedAsWritten — the key in the
@@ -311,20 +307,6 @@ func TestValuesNotServed_MatchesEffectiveOnEveryShape(t *testing.T) {
 			"team/sub/_defaults.yaml": refused,
 			"team/sub/t.yaml":         "tenants:\n  tx: {}\n",
 		}, map[string]float64{config.NotServedValueRejected: 1}},
-		{"A1 refused canonical, deeper valid retired spelling", map[string]string{
-			"team/_defaults.yaml":     "defaults:\n  mysql_threads_running:\n    default: \"33\"\n    overrides: \"01:00-09:00\"\n",
-			"team/sub/_defaults.yaml": "defaults:\n  " + retiredCPUKey + ": 50\n",
-			"team/sub/t.yaml":         "tenants:\n  tx: {}\n",
-		}, nil},
-		{"A3 refused retired spelling, deeper valid canonical", map[string]string{
-			"team/_defaults.yaml":     "defaults:\n  " + retiredCPUKey + ":\n    default: \"33\"\n    overrides: \"01:00-09:00\"\n",
-			"team/sub/_defaults.yaml": "defaults:\n  mysql_threads_running: 50\n",
-			"team/sub/t.yaml":         "tenants:\n  tx: {}\n",
-		}, nil},
-		{"refused retired spelling shown", map[string]string{
-			"team/_defaults.yaml": "defaults:\n  " + retiredCPUKey + ":\n    default: \"33\"\n    overrides: \"01:00-09:00\"\n",
-			"team/t.yaml":         "tenants:\n  tx: {}\n",
-		}, map[string]float64{config.NotServedValueRejected: 1}},
 		{"reserved key in subtree defaults", map[string]string{
 			"team/_defaults.yaml": "defaults:\n  _routing_defaults:\n    receiver: {type: webhook}\n",
 			"team/t.yaml":         "tenants:\n  tx: {}\n",
@@ -350,15 +332,9 @@ func TestValuesNotServed_MatchesEffectiveOnEveryShape(t *testing.T) {
 			"team/_defaults.yaml": "defaults:\n  mysql_connections:\n    default: \"70\"\n" + strings.ReplaceAll(sameEnds, "      ", "    "),
 			"team/t.yaml":         "tenants:\n  tx:\n    mysql_threads_running: \"31\"\n",
 		}, map[string]float64{config.NotServedWindowInvalid: 1}},
-		{"F15 retired spelling", map[string]string{
-			"team/t.yaml": "tenants:\n  tx:\n    " + retiredCPUKey + ":\n      default: \"20\"\n" + sameEnds,
-		}, map[string]float64{config.NotServedWindowInvalid: 1}},
 		// One mapping writes a threshold under two spellings.
 		{"dimensional key spelled twice in the tenant file", map[string]string{
 			"team/t.yaml": "tenants:\n  tx:\n    'redis_queue_length{b=\"2\",a=\"1\"}': 5\n    'redis_queue_length{a=\"1\", b=\"2\"}': 6\n",
-		}, map[string]float64{config.NotServedSpellingDuplicate: 1}},
-		{"both #1231 spellings in the tenant file", map[string]string{
-			"team/t.yaml": "tenants:\n  tx:\n    " + retiredCPUKey + ": \"20\"\n    mysql_threads_running: \"21\"\n",
 		}, map[string]float64{config.NotServedSpellingDuplicate: 1}},
 		{"dimensional key spelled twice in a subtree defaults file", map[string]string{
 			"team/_defaults.yaml": "defaults:\n  'redis_queue_length{q=\"a\"}': 5\n  \"redis_queue_length{q='a'}\": 6\n",
@@ -428,33 +404,28 @@ func TestValuesNotServed_MatchesEffectiveOnEveryShape(t *testing.T) {
 }
 
 // TestValuesNotServed_RejectedIsTheEffectiveVerdictAndStable: for
-// the two-spelling shapes of review r3 (A1–A9: refused and valid values of
-// a threshold under both spellings, across levels and within one), the
-// exporter's value_rejected pairs are the effective resolver's value_rejected
+// refused and valid subtree values of one threshold, across levels and
+// under a profile, the exporter's value_rejected pairs are the effective resolver's value_rejected
 // keys, and 30 Loads of the same tree give the same set.
 func TestValuesNotServed_RejectedIsTheEffectiveVerdictAndStable(t *testing.T) {
 	t.Parallel()
 	const refused = ":\n    default: \"33\"\n    overrides: \"01:00-09:00\"\n"
-	cur, old := "mysql_threads_running", retiredCPUKey
+	const key = "mysql_threads_running"
 	for name, files := range map[string]map[string]string{
-		"A1": {"team/_defaults.yaml": "defaults:\n  " + cur + refused, "team/sub/_defaults.yaml": "defaults:\n  " + old + ": 50\n"},
-		"A2": {"team/_defaults.yaml": "defaults:\n  " + old + refused, "team/sub/_defaults.yaml": "defaults:\n  " + cur + refused},
-		"A3": {"team/_defaults.yaml": "defaults:\n  " + old + refused, "team/sub/_defaults.yaml": "defaults:\n  " + cur + ": 50\n"},
-		"A4": {"team/_defaults.yaml": "defaults:\n  " + cur + ": 50\n", "team/sub/_defaults.yaml": "defaults:\n  " + cur + refused},
-		"A5": {"team/_defaults.yaml": "defaults:\n  " + old + refused + "  " + cur + ": 44\n"},
-		"A6": {"team/_defaults.yaml": "defaults:\n  " + old + refused + "  " + cur + refused},
-		"A7": {"team/_defaults.yaml": "defaults:\n  " + old + refused},
-		"A8": {"team/_defaults.yaml": "defaults:\n  " + cur + refused + "  " + old + ": 44\n"},
-		"A9": {"team/_defaults.yaml": "defaults:\n  " + cur + refused, "_profiles.yaml": "profiles:\n  gold:\n    " + old + ": \"66\"\n"},
+		"refused-then-valid": {"team/_defaults.yaml": "defaults:\n  " + key + refused, "team/sub/_defaults.yaml": "defaults:\n  " + key + ": 50\n"},
+		"refused-twice":      {"team/_defaults.yaml": "defaults:\n  " + key + refused, "team/sub/_defaults.yaml": "defaults:\n  " + key + refused},
+		"valid-then-refused": {"team/_defaults.yaml": "defaults:\n  " + key + ": 50\n", "team/sub/_defaults.yaml": "defaults:\n  " + key + refused},
+		"refused-alone":      {"team/_defaults.yaml": "defaults:\n  " + key + refused},
+		"profile":            {"team/_defaults.yaml": "defaults:\n  " + key + refused, "_profiles.yaml": "profiles:\n  gold:\n    " + key + ": \"66\"\n"},
 		// the refused value two levels up, a deeper level writing another key
-		"A10": {"team/_defaults.yaml": "defaults:\n  " + cur + refused, "team/sub/_defaults.yaml": "defaults:\n  mysql_connections: 75\n"},
+		"deeper-level-other-key": {"team/_defaults.yaml": "defaults:\n  " + key + refused, "team/sub/_defaults.yaml": "defaults:\n  mysql_connections: 75\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  mysql_connections: 80\n  "+cur+": 30\n")
+			writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  mysql_connections: 80\n  "+key+": 30\n")
 			tenant := "tenants:\n  tx:\n    mysql_connections: \"31\"\n"
-			if name == "A9" {
+			if name == "profile" {
 				tenant = "tenants:\n  tx:\n    _profile: gold\n"
 			}
 			files["team/sub/t.yaml"] = tenant

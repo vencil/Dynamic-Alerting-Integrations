@@ -428,7 +428,7 @@ _SCHEDULED = {
         "        - window: \"22:00-06:00\"\n          value: \"95\"\n"
         "        - window: \"12:00-13:00\"\n          value: \"disable\"\n"
         "        - window: \"15:00-16:00\"\n          value: \"90:critical\"\n"
-        "    mysql_cpu: 44\n"
+        "    mysql_threads_running: 44\n"
         "    redis_memory:\n      default: \"95\"\n      expires: \"2026-01-01T00:00:00Z\"\n"
     ),
 }
@@ -789,19 +789,6 @@ def test_served_facts_read_what_the_default_mode_reads(tmp_path, da_guard):
     assert facts["tr"].routing["receiver"]["url"] == "https://hooks.example.com/tr" and facts["tc"].routing is None
 
 
-def test_a_retired_spelling_is_found_through_the_exporters_rule(tmp_path, da_guard):
-    """舊拼法寫的 key 照 exporter 的規則（`key_spellings`，#3556）找得到；Python 端
-    沒有別名表，served-values 也不再給一份。"""
-    conf_d = _tree(tmp_path, _SCHEDULED)
-    tree = tv.load_served_tree(conf_d, binary=da_guard, schedules=True)
-    assert "aliases" not in tv.ServedTree._fields
-    canon = tv.key_spellings(["mysql_cpu"], binary=da_guard).canonical("mysql_cpu")
-    assert canon != "mysql_cpu"
-    assert tree.tenants["tenant-a"].values[canon] == 44
-    assert "mysql_cpu" not in tree.tenants["tenant-a"].schedules
-    assert canon in tree.tenants["tenant-a"].schedules
-
-
 def _old_da_guard(tmp_path: Path, doc: str) -> str:
     require_shebang_scripts()  # the stand-in da-guard is a `#!` script
     fake = tmp_path / "old-da-guard"
@@ -953,20 +940,20 @@ def test_da_guard_without_the_schedules_flag_is_named_as_too_old(tmp_path):
 # ── load_key_refs（#1822）─────────────────────────────────────────────────
 
 
-def test_load_key_refs_names_every_spelling_the_exporter_assigns(tmp_path, da_guard):
-    """legacy alias、`_critical`、維度鍵都由 exporter 判給 canonical metric；Python 不鏡射。"""
+def test_load_key_refs_names_every_key_the_exporter_assigns(tmp_path, da_guard):
+    """`_critical`、維度鍵都由 exporter 判給那個 metric，只共用前綴的鍵不是；Python 不鏡射。"""
     conf_d = _tree(tmp_path, {
         "_defaults.yaml": "defaults:\n  mysql_threads_running: 30\n",
-        "t1.yaml": "tenants:\n  t1:\n    mysql_cpu: \"50\"\n    mysql_cpu_util: 1\n",
-        "t2.yaml": "tenants:\n  t2:\n    mysql_cpu_critical: \"90\"\n    mysql_cpu{db='a'}: \"5\"\n",
+        "t1.yaml": "tenants:\n  t1:\n    mysql_threads_running: \"50\"\n    mysql_threads_running_util: 1\n",
+        "t2.yaml": "tenants:\n  t2:\n    mysql_threads_running_critical: \"90\"\n    mysql_threads_running{db='a'}: \"5\"\n",
     })
     tree = tv.load_key_refs(conf_d, ["mysql_threads_running"], binary=da_guard)
     assert tree.parse_failed == [] and tree.unreadable == [] and tree.unscanned == []
     assert [(r.file, r.owner, r.key) for r in tree.refs["mysql_threads_running"]] == [
         ("_defaults.yaml", "", "mysql_threads_running"),
-        ("t1.yaml", "t1", "mysql_cpu"),
-        ("t2.yaml", "t2", "mysql_cpu_critical"),
-        ("t2.yaml", "t2", "mysql_cpu{db='a'}"),
+        ("t1.yaml", "t1", "mysql_threads_running"),
+        ("t2.yaml", "t2", "mysql_threads_running_critical"),
+        ("t2.yaml", "t2", "mysql_threads_running{db='a'}"),
     ]
 
 

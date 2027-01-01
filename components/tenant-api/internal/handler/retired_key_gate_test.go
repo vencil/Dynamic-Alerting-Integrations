@@ -4,8 +4,9 @@ package handler
 // (the shared key verdict, from the generator), naming the key that replaces
 // it; a batch `unset` of it is the way out, and writes pass again after it.
 // The generator is the fake one: its key verdict retires retiredGateKey
-// wherever the tree after the write holds it, as `da-guard key-verdict`
-// does. Tenant ids and the retired key are fixture names (docs/internal/dev-rules.md §2).
+// wherever the tree after the write holds it, with the registry's hint, as
+// `da-guard key-verdict` does. Tenant ids are fixture names
+// (docs/internal/dev-rules.md §2).
 
 import (
 	"net/http"
@@ -15,12 +16,12 @@ import (
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/testutil"
+	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
-const (
-	retiredGateKey  = "fixture_old_conns"
-	retiredGateHint = "retired threshold key (#3829): write `mysql_connections` instead; fixture"
-)
+const retiredGateKey = "mysql_cpu"
+
+var retiredGateHint = cfg.RetiredThresholdHint(retiredGateKey)
 
 // retiredVerdict answers as the generator does for a tree whose t-a.yaml
 // (the write's, else the one on disk) holds retiredGateKey: an unread error,
@@ -56,6 +57,7 @@ func TestRetiredKeyOnDisk_RefusesWritesUntilABatchUnsetRemovesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.git(t, "commit", "-qam", "a retired key on disk")
+	// An unrelated edit: the key is only on disk.
 	patch := `{"operations":[{"tenant_id":"t-a","patch":{"_silent_mode":"warning"}}]}`
 	unset := `{"operations":[{"tenant_id":"t-a","unset":["` + retiredGateKey + `"]}]}`
 
@@ -63,7 +65,7 @@ func TestRetiredKeyOnDisk_RefusesWritesUntilABatchUnsetRemovesIt(t *testing.T) {
 	// and not claiming that no reader reads the key.
 	code, res, _ := f.run(t, "", patch, false)
 	if code == http.StatusOK || len(res) != 1 || res[0].Status != "error" ||
-		!strings.Contains(res[0].Message, "write `mysql_connections` instead") ||
+		!strings.Contains(res[0].Message, "write `mysql_threads_running` instead") ||
 		!strings.Contains(res[0].Message, "batch `unset`") ||
 		strings.Contains(res[0].Message, "(retired)") ||
 		strings.Contains(res[0].Message, "is read by no reader") {
@@ -71,7 +73,7 @@ func TestRetiredKeyOnDisk_RefusesWritesUntilABatchUnsetRemovesIt(t *testing.T) {
 	}
 	w := putTenantAs(t, f.deps, "t-a", "tenants:\n  t-a:\n    mysql_connections: \"72\"\n    "+retiredGateKey+": \"70\"\n",
 		"admins", nil)
-	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "write `mysql_connections` instead") {
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "write `mysql_threads_running` instead") {
 		t.Fatalf("PUT writing the retired key: %d %s", w.Code, w.Body.String())
 	}
 
