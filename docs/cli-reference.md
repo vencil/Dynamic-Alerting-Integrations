@@ -287,10 +287,11 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
 
 告警名稱、`for` 與其他標籤都不變，每條告警多了 `namespace` 與 `tenant`。說明文字裡寫死的 namespace 名稱會換成告警自己的。最外層是 `>`、`>=`、`<`、`<=` 某個數字的規則，閾值改由 conf.d 供給，鍵由 `migrated_`、嚴重度與告警名組成，實際的鍵見 `shared-rules.csv`；其他規則只共用，不能調整。
 
-- **不能轉換的規則留在原處**，不影響其他規則。例如 `absent()`、同一個 namespace 裝了不只一份、讀同一批檔裡的 recording rule、只有部分指標寫了租戶條件，或子查詢裡有 `or vector(0)`。
+- **不能轉換的規則留在原處**，不影響其他規則。例如 `absent()`、同一個 namespace 裝了不只一份、讀同一批檔裡的 recording rule、讀 `ALERTS`、只有部分指標寫了租戶條件，或子查詢裡有 `or vector(0)`。
 - **漏了租戶條件的規則會補上**，行為因此改變：原本每一份都會對所有租戶的資料告警，之後各看各的。`shared-rules.csv` 的 `detail` 會以 `changed:` 標出。
 - **同名的告警可能有好幾條**，例如 chart 有新舊版本，或安裝名稱取不出來時。每條只套用到適用的 namespace。`promtool check rules` 會提醒告警重複，不必處理。
 - **各租戶的安裝名稱不同也能合成一條**，例如 `pod=~"pg-[0-9]+"` 與 `pod=~"orders-[0-9]+"`。名稱從規則物件名、群組名或規則的標籤得知，寫進規則檔的租戶清單；告警文字或標籤用到名稱時，告警會多一個 `migrated_install` 標籤。從資料看不出名稱到哪裡為止的條件（例如名稱 `pg-1` 配 `-[0-9]+.*`）不轉換，那個租戶自己留一條。
+- **指標本身帶有 `tenant` 標籤時**，告警的 `tenant` 是 namespace 所屬的租戶，指標原本的值改放在 `migrated_tenant`，說明文字也跟著改讀它；看不出讀的是不是這個標籤的規則不轉換。路由或儀表板用到原本的值時，要改看 `migrated_tenant`。
 - **說明文字裡寫死的閾值不會跟著改**，例如「超過 80%」。之後調整閾值前，先改掉這種文字。
 - namespace 和租戶 ID 不同名時，用 `--config-dir` 給正式的 conf.d，從 `namespace_tenants` 查出屬於誰。宣告給不存在的租戶的 namespace 不會轉換。
 - **租戶與 namespace 的對應、安裝名稱都寫死在規則檔裡**。之後把 namespace 換給別的租戶，或用別的名稱重裝 chart 時，都要重跑；只改 conf.d 不會生效。
