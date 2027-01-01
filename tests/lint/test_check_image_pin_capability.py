@@ -1122,9 +1122,9 @@ def test_the_git_tag_an_image_was_built_from(image_tag, git_tag):
 
 def test_a_date_versioned_release_builds_recipe_preview_and_an_unknown_tag_is_an_error(monkeypatch):
     with pytest.raises(gate.CapabilityError):
-        gate.builds_recipe_preview("v2027.1.0")
-    monkeypatch.setattr(gate, "tag_exists", lambda t: t == "v2027.1.0")
-    assert gate.builds_recipe_preview("v2027.1.0") is True
+        gate.builds_recipe_preview("v2099.1.0")
+    monkeypatch.setattr(gate, "tag_exists", lambda t: t == "v2099.1.0")
+    assert gate.builds_recipe_preview("v2099.1.0") is True
 
 
 def test_recipe_preview_pin_verdict_names_the_tag():
