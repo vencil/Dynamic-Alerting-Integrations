@@ -100,9 +100,10 @@ def test_the_arms_differ_only_where_they_say(overhead):
     assert idle["discovery"] != guide["discovery"]
     assert {k: v for k, v in idle.items() if k != "discovery"} == {
         k: v for k, v in guide.items() if k != "discovery"}
-    _, generic = overhead.obi_objects("generic", "image")
-    (env,), (env_generic,) = ([c["env"] for d in docs if d["kind"] == "DaemonSet"
+    skip_go = {"name": "OTEL_EBPF_SKIP_GO_SPECIFIC_TRACERS", "value": "true"}
+    for arm in ("idle", "generic"):
+        _, docs = overhead.obi_objects(arm, "image")
+        (env,), (env_arm,) = ([c["env"] for d in docs_ if d["kind"] == "DaemonSet"
                                for c in d["spec"]["template"]["spec"]["containers"]]
-                              for docs in (objects, generic))
-    assert [e for e in env_generic if e not in env] == [
-        {"name": "OTEL_EBPF_SKIP_GO_SPECIFIC_TRACERS", "value": "true"}]
+                              for docs_ in (objects, docs))
+        assert [e for e in env_arm if e not in env] == [skip_go], arm

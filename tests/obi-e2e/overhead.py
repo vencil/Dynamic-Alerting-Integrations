@@ -6,7 +6,7 @@ against a Go server that does almost nothing (scripts/bench/httpload), at fixed
 request rates. Each round visits every arm in a random order:
 
   off-1, off-2  no OBI, twice: the difference between the two is the noise
-  idle          OBI runs, but the application is not in `discovery`
+  idle          OBI watches another service on the node, not the application
   go            the guide's configuration; OBI probes the Go functions
   generic       the same with OBI's Go support off: the kernel probes it uses
                 for other languages, on the same application
@@ -54,8 +54,9 @@ RESULT = ROOT / "docs" / "assets" / "obi-overhead-bench.json"
 DOCS = {"zh": GUIDE, "en": GUIDE.with_suffix(".en.md")}
 MARKS = ("<!-- OBI_OVERHEAD_START -->", "<!-- OBI_OVERHEAD_END -->")
 ARMS = ("off-1", "off-2", "idle", "go", "generic")
-# What OBI logs as the process's type when it attaches in that arm.
-PROBED_AS = {"go": "go", "generic": "generic"}
+# OBI logs this when it loads the kernel probes for languages other than Go; it
+# loads them with the first such process it watches, not before.
+KERNEL_PROBES = 'msg="Launching p.Tracer" component=generic.Tracer'
 RATES = (500, 2000)
 SERVED = re.compile(r'^http_server_request_duration_seconds_count\{[^}]*\binstance="team-a\.[^}]*\} (\S+)', re.M)
 CGROUPS = Path("/sys/fs/cgroup")
@@ -65,10 +66,13 @@ IMAGE = "obi-e2e/httpload:test"
 # --- measure ---------------------------------------------------------------
 
 def node_cpu() -> float:
-    """CPU seconds this machine has been busy (not idle, iowait or steal)."""
-    user, nice, system, _idle, _iowait, irq, softirq = map(
-        int, Path("/proc/stat").read_text(encoding="utf-8").split("\n", 1)[0].split()[1:8])
-    return (user + nice + system + irq + softirq) / os.sysconf("SC_CLK_TCK")
+    """CPU seconds every process of this machine has used. Not /proc/stat: it
+    samples at clock ticks and misses most of work this short."""
+    return sum(usage(p.parent) for p in CGROUPS.glob("*/cpu.stat"))
+
+
+def usage(cgroup: Path) -> float:
+    return int(re.search(r"^usage_usec (\d+)$", (cgroup / "cpu.stat").read_text(encoding="utf-8"), re.M)[1]) / 1e6
 
 
 class Pod:
@@ -86,7 +90,7 @@ class Pod:
         return int(re.search(rf"^{key} (\d+)$", (self.path / name).read_text(encoding="utf-8"), re.M)[1])
 
     def cpu(self) -> float:
-        return self._stat("cpu.stat", "usage_usec") / 1e6
+        return usage(self.path)
 
     def memory_mib(self) -> float:
         used = int((self.path / "memory.current").read_text(encoding="utf-8"))
@@ -117,7 +121,7 @@ def obi_objects(arm: str, image: str) -> tuple[dict, list[dict]]:
     """OBI's configuration file and DaemonSet in *arm*."""
     config = e2e.guide_yaml(GUIDE.read_text(encoding="utf-8"), "discovery")
     if arm == "idle":
-        config["discovery"]["instrument"] = [{"k8s_namespace": "not-measured"}]
+        config["discovery"]["instrument"] = [{"k8s_namespace": "other"}]
     text = MANIFESTS.read_text(encoding="utf-8").replace("${OBI_IMAGE}", image)
     docs = [d for d in map(strict_safe_load, text.split("\n---\n"))
             if d["metadata"].get("namespace") == "obi" or d["kind"].startswith("ClusterRole")]
@@ -125,7 +129,7 @@ def obi_objects(arm: str, image: str) -> tuple[dict, list[dict]]:
     (container,) = daemonset["spec"]["template"]["spec"]["containers"]
     # run.py shortens the TTL to save its own time; the guide leaves the default.
     container["env"] = [e for e in container["env"] if e["name"] != "OTEL_EBPF_PROMETHEUS_TTL"]
-    if arm == "generic":
+    if arm != "go":
         container["env"].append({"name": "OTEL_EBPF_SKIP_GO_SPECIFIC_TRACERS", "value": "true"})
     return config, docs
 
@@ -143,13 +147,11 @@ def enter(cluster: Cluster, arm: str, image: str) -> Pod | None:
 
         def ready() -> bool:
             load(cluster, RATES[0], 2)
-            return arm == "idle" or served(obi) > 0
-        e2e.wait(f"{arm}: OBI is up", lambda: ready() and served(obi) >= 0, 240)
-        if arm in PROBED_AS:
             log = cluster.kubectl("-n", "obi", "logs", "ds/obi")
-            types = set(re.findall(r'msg="instrumenting process".* cmd=/httpload .*\btype=(\S+)', log))
-            if types != {PROBED_AS[arm]}:
-                raise SetupFailed(f"{arm}: OBI attached to the application as {types}, want {PROBED_AS[arm]}")
+            return served(obi) > 0 if arm != "idle" else KERNEL_PROBES in log and served(obi) == 0
+        e2e.wait(f"{arm}: OBI is up", ready, 240)
+        if (KERNEL_PROBES in cluster.kubectl("-n", "obi", "logs", "ds/obi")) != (arm != "go"):
+            raise SetupFailed(f"{arm}: OBI loaded the other kind of probes")
     load(cluster, RATES[-1], 8)
     return obi
 
@@ -185,6 +187,8 @@ def measure(rounds: int, seconds: int, keep: bool) -> dict:
     cluster = Cluster(f"kind-{name}")
     seed = secrets.randbelow(2**31)
     order, samples = random.Random(seed), []
+    # `other` gets no requests: it is what OBI watches in the idle arm.
+    apps = (("team-a", "app"), ("load", "load"), ("other", "other"))
     try:
         with tempfile.TemporaryDirectory() as tmp:
             binary, tar = Path(tmp, "httpload"), Path(tmp, "image.tar")
@@ -194,9 +198,9 @@ def measure(rounds: int, seconds: int, keep: bool) -> dict:
             run("docker", "import", str(tar), IMAGE)
         run("kind", "create", "cluster", "--name", name, "--image", e2e.kind_node_image(), "--wait", "120s")
         run("kind", "load", "docker-image", IMAGE, "--name", name)
-        for ns in ("obi", "team-a", "load"):
+        for ns in ("obi", *(ns for ns, _ in apps)):
             cluster.kubectl("create", "namespace", ns)
-        for ns, app in (("team-a", "app"), ("load", "load")):
+        for ns, app in apps:
             cluster.kubectl("apply", "-f", "-", stdin=json.dumps({
                 "apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": app, "namespace": ns},
                 "spec": {"selector": {"matchLabels": {"app": app}}, "template": {
@@ -204,7 +208,7 @@ def measure(rounds: int, seconds: int, keep: bool) -> dict:
                     "spec": {"containers": [{"name": app, "image": IMAGE, "imagePullPolicy": "Never",
                                              "command": ["/httpload", "serve"]}]}}}}))
         cluster.kubectl("-n", "team-a", "expose", "deploy/app", "--port=8080")
-        for ns, app in (("team-a", "app"), ("load", "load")):
+        for ns, app in apps:
             cluster.kubectl("-n", ns, "rollout", "status", f"deploy/{app}", "--timeout=120s")
         e2e.wait("the load reaches the application", lambda: load(cluster, RATES[0], 2), 120)
         app_pod = Pod(cluster, "team-a")
@@ -256,7 +260,7 @@ def memory(machines: list[dict], arm: str) -> float:
 TEXT = {
     "zh": {
         "head": "| OBI 在做什麼 | 每秒請求 | OBI 用的 CPU | 應用多用的 CPU | 整台多用的 CPU | p50 多 | p99 多 |",
-        "idle": "有跑，但沒有監測這個服務", "go": "監測 Go 服務", "generic": "監測其他語言的服務",
+        "idle": "監測同節點的其他服務，不含這個", "go": "監測 Go 服務", "generic": "監測其他語言的服務",
         "below": "量不出來（雜訊 {noise}）",
         "how": "OBI {obi}，{dates} 在 {n} 台 GitHub Actions 的 VM（{cpus} 顆 CPU）上各量 {rounds} 輪，"
                "每項 {seconds} 秒，取中位數；1000m 是一顆 CPU。應用是幾乎不做事的 Go 服務，"
@@ -268,7 +272,7 @@ TEXT = {
     },
     "en": {
         "head": "| What OBI is doing | Requests/s | CPU OBI uses | Extra CPU in the application | Extra CPU on the machine | p50 added | p99 added |",
-        "idle": "Running, not watching this service", "go": "Watching a Go service",
+        "idle": "Watching another service on the node, not this one", "go": "Watching a Go service",
         "generic": "Watching a service in another language",
         "below": "not measurable (noise {noise})",
         "how": "OBI {obi}, measured {dates} on {n} GitHub Actions VMs ({cpus} CPUs each), {rounds} rounds on each, "
