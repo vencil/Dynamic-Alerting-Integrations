@@ -124,7 +124,7 @@ class TestEvaluateGeneratedConfig:
         _loader(monkeypatch)
         v = render.evaluate_generated_config(_ROUTES, _RECEIVERS,
                                              [_SILENCE_RULE], [])
-        assert any("TenantMetricsOverLimit" in e for e in v.errors), v.errors
+        assert any("does not exclude the platform's alerts" in e for e in v.errors), v.errors
         assert v.exit_code == 1
 
     def test_extra_errors_block_and_keep_order(self, monkeypatch):

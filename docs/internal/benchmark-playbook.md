@@ -106,7 +106,7 @@ make benchmark ARGS="--scaling-curve"                   # 全部規則包、少 
 - 量的是 `generate_alertmanager_routes.py --dry-run` 整個指令的耗時，含 Python 啟動；租戶數為 2、10、50 與 `--tenants` 的值，各 5 輪取中位數。
 - 只看路由產生本身的耗時，用 [§pytest-benchmark](#pytest-benchmark-微觀基線) 那組；兩種數字分開報告。
 - 合成租戶涵蓋 6 種 receiver、severity dedup 與部分租戶的 routing 覆寫，才接近實際的複雜度。
-- 需要 da-guard、da-read、da-crdecode，由腳本準備；準備不了就結束碼 2。
+- 需要 da-guard、da-read，由腳本準備；準備不了就結束碼 2。
 
 ### Under-Load Bench 注意事項
 
