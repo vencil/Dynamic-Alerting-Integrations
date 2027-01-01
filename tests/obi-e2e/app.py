@@ -1,6 +1,7 @@
 """The e2e's uninstrumented application: `serve` answers HTTP, `load` calls it.
 
 ERROR_EVERY=N: `serve` answers every Nth request with 500; 0, none.
+SLOW_EVERY=N: it takes 1.5 s over every Nth; 0, none.
 """
 import http.client
 import itertools
@@ -10,6 +11,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ERROR_EVERY = int(os.environ.get("ERROR_EVERY", "0"))
+SLOW_EVERY = int(os.environ.get("SLOW_EVERY", "0"))
 COUNT = itertools.count(1)
 
 
@@ -20,7 +22,10 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        self.send_response(500 if ERROR_EVERY and next(COUNT) % ERROR_EVERY == 0 else 200)
+        nth = next(COUNT)
+        if SLOW_EVERY and nth % SLOW_EVERY == 0:
+            time.sleep(1.5)
+        self.send_response(500 if ERROR_EVERY and nth % ERROR_EVERY == 0 else 200)
         self.send_header("Content-Length", "2")
         self.end_headers()
         self.wfile.write(b"ok")
