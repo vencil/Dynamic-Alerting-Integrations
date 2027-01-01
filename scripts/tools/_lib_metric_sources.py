@@ -606,9 +606,8 @@ def external_tenant_problem(external_labels: "dict | None") -> "str | None":
     ``_lib_cluster_identity.config_external_labels`` / ``external_labels``
     read it. Prometheus attaches an external label to every alert it sends
     Alertmanager, so ``tenant`` there puts a tenant on EVERY platform alert:
-    a tenant-sourced inhibit can then silence them, and
-    ``platform_alert_identities``, which probes what the rules write, does
-    not see it. The problem's text, or None. An empty value is no label to
+    the tenant's routes, silences and dashboards then take them for its own.
+    The problem's text, or None. An empty value is no label to
     Prometheus."""
     value = (external_labels or {}).get(TENANT_LABEL)
     if not (isinstance(value, str) and value):

@@ -29,14 +29,10 @@ OLD = "old routes\n"
 posix_only = pytest.mark.skipif(os.name != "posix", reason="POSIX modes / links")
 
 
-# The shipped platform rules are read first (their ~100 KB rule file goes to a
-# scratch directory for da-read, and its failing write is a named rc 2 of its
-# own, #4296); only then is RLIMIT_FSIZE set, so the write that fails is -o's.
-_FSIZE_AFTER_PLATFORM_READ = """\
+# RLIMIT_FSIZE is the child's own, so the write that fails is -o's.
+_WITH_FSIZE_LIMIT = """\
 import resource, runpy, signal, sys
 sys.path[:0] = [{ops!r}, {tools!r}]
-import _grar_validate
-_grar_validate.platform_alert_identities()
 signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
 resource.setrlimit(resource.RLIMIT_FSIZE, ({limit}, {limit}))
 sys.argv = [{gar!r}, *sys.argv[1:]]
@@ -56,7 +52,7 @@ def _run(o: str, *, cwd: Path, stdout=subprocess.PIPE,
                if not k.startswith(("COV_CORE_", "COVERAGE_"))}
     program = [str(_GAR)]
     if fsize_limit is not None:
-        program = ["-c", _FSIZE_AFTER_PLATFORM_READ.format(
+        program = ["-c", _WITH_FSIZE_LIMIT.format(
             ops=str(_GAR.parent), tools=str(_GAR.parent.parent), gar=str(_GAR),
             limit=fsize_limit)]
     return subprocess.run(

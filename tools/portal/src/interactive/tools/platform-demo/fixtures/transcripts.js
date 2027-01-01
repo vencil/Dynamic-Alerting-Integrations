@@ -277,6 +277,7 @@ inhibit_rules:
   - metric_group=~".+"
   - tenant=~".+"
   - da_cluster=~".+"
+  - alert_source!="platform"
   equal:
   - tenant
   - metric_group
@@ -292,6 +293,7 @@ inhibit_rules:
   - metric_group=~".+"
   - tenant=~".+"
   - da_cluster=""
+  - alert_source!="platform"
   equal:
   - tenant
   - metric_group`,

@@ -31,14 +31,17 @@ inhibit_rules:
   # (migrate-rule's copy of a legacy rule, da_migrated="true") never mutes
   # another alert; the same gate the generator writes on every source.
 
+  # Every target excludes the platform's own alerts (`alert_source != "platform"`):
+  # a tenant's alert never mutes them. The generator refuses a rule without it.
+
   # Silent Mode (warning): TenantSilentWarning suppresses warning notifications
   # for the same tenant.
   - source_matchers: ['alertname = "TenantSilentWarning"', 'tenant =~ ".+"', 'da_migrated = ""']
-    target_matchers: ['severity = "warning"', 'tenant =~ ".+"']
+    target_matchers: ['severity = "warning"', 'tenant =~ ".+"', 'alert_source != "platform"']
     equal: ['tenant']
   # Silent Mode (critical).
   - source_matchers: ['alertname = "TenantSilentCritical"', 'tenant =~ ".+"', 'da_migrated = ""']
-    target_matchers: ['severity = "critical"', 'tenant =~ ".+"']
+    target_matchers: ['severity = "critical"', 'tenant =~ ".+"', 'alert_source != "platform"']
     equal: ['tenant']
   # Severity Dedup: when a critical fires, suppress the paired warning for the
   # same tenant + metric_group — the direct critical→warning form the platform
@@ -61,8 +64,8 @@ inhibit_rules:
   # da_cluster (every Prometheus sets it under external_labels, ADR-401) pair
   # inside one cluster; alerts that carry none pair as they did before.
   - source_matchers: ['severity = "critical"', 'metric_group =~ ".+"', 'tenant =~ ".+"', 'da_cluster =~ ".+"', 'da_migrated = ""']
-    target_matchers: ['severity = "warning"', 'metric_group =~ ".+"', 'tenant =~ ".+"', 'da_cluster =~ ".+"']
+    target_matchers: ['severity = "warning"', 'metric_group =~ ".+"', 'tenant =~ ".+"', 'da_cluster =~ ".+"', 'alert_source != "platform"']
     equal: ['tenant', 'metric_group', 'da_cluster']
   - source_matchers: ['severity = "critical"', 'metric_group =~ ".+"', 'tenant =~ ".+"', 'da_cluster = ""', 'da_migrated = ""']
-    target_matchers: ['severity = "warning"', 'metric_group =~ ".+"', 'tenant =~ ".+"', 'da_cluster = ""']
+    target_matchers: ['severity = "warning"', 'metric_group =~ ".+"', 'tenant =~ ".+"', 'da_cluster = ""', 'alert_source != "platform"']
     equal: ['tenant', 'metric_group']

@@ -31,6 +31,7 @@ from _grar_routes import (  # noqa: E402
     pre3899_dedup_inhibit_rule,
     pre4097_dedup_inhibit_rule,
     pre4355_dedup_inhibit_rules,
+    pre_platform_gate_dedup_inhibit_rules,
 )
 from _grar_validate import (  # noqa: E402
     _normalised_rule,
@@ -71,8 +72,8 @@ def test_the_pre4097_shape_is_the_rule_main_wrote_before_clusters():
 def test_the_pre4355_shapes_are_the_rules_main_wrote_before_the_migrated_gate():
     """Copied from `git show 7285dba59:scripts/tools/ops/_grar_routes.py`
     (`build_dedup_inhibit_rules(["tb", "tc"])`); the recognition helper must
-    not drift, and today's rules are those plus `da_migrated=""` on the
-    source (#4355)."""
+    not drift. v2027.1.0 wrote those plus `da_migrated=""` on the source
+    (#4355), and today's add `alert_source!="platform"` to the target."""
     old = [{
         "source_matchers": ['severity="critical"', 'metric_group=~".+"', 'tenant=~".+"',
                             'da_cluster=~".+"'],
@@ -87,16 +88,21 @@ def test_the_pre4355_shapes_are_the_rules_main_wrote_before_the_migrated_gate():
         "equal": ["tenant", "metric_group"],
     }]
     assert pre4355_dedup_inhibit_rules(["tb", "tc"]) == old
-    assert [r["source_matchers"] for r in build_dedup_inhibit_rules(["tb", "tc"])] == [
-        [*o["source_matchers"], 'da_migrated=""'] for o in old]
+    v2027_1_0 = [{**o, "source_matchers": [*o["source_matchers"], 'da_migrated=""']}
+                 for o in old]
+    assert pre_platform_gate_dedup_inhibit_rules(["tb", "tc"]) == v2027_1_0
+    assert build_dedup_inhibit_rules(["tb", "tc"]) == [
+        {**r, "target_matchers": [*r["target_matchers"], 'alert_source!="platform"']}
+        for r in v2027_1_0]
 
 
 @pytest.mark.parametrize("excluded", [[], ["tb", "tc"]])
-def test_an_output_written_before_the_migrated_gate_is_still_recognised(excluded):
+def test_an_older_output_is_still_recognised(excluded):
     """An older output fed back as the source: its dedup rules must still be
     the generator's (refused in a base), not operator policy kept beside
     today's — they would go on letting a migrated critical dedup (#4355)."""
-    for rule in pre4355_dedup_inhibit_rules(excluded):
+    for rule in (*pre4355_dedup_inhibit_rules(excluded),
+                 *pre_platform_gate_dedup_inhibit_rules(excluded)):
         assert is_generated_dedup_rule(rule), rule
         with pytest.raises(ValueError, match="severity dedup"):
             render.assert_base_has_no_dedup_rule({"inhibit_rules": [rule]})

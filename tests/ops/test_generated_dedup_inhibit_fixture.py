@@ -78,14 +78,14 @@ def test_fixture_holds_the_two_dedup_rules_excluding_disable_and_none():
         'da_migrated=""']
     assert clustered["target_matchers"] == [
         'severity="warning"', 'metric_group=~".+"', 'tenant=~".+"', 'da_cluster=~".+"',
-        'tenant!~"tb|tc"']
+        'tenant!~"tb|tc"', 'alert_source!="platform"']
     assert unlabelled["equal"] == ["tenant", "metric_group"]
     assert unlabelled["source_matchers"] == [
         'severity="critical"', 'metric_group=~".+"', 'tenant=~".+"', 'da_cluster=""',
         'da_migrated=""']
     assert unlabelled["target_matchers"] == [
         'severity="warning"', 'metric_group=~".+"', 'tenant=~".+"', 'da_cluster=""',
-        'tenant!~"tb|tc"']
+        'tenant!~"tb|tc"', 'alert_source!="platform"']
     assert find_ungated_equal_label_inhibits(rules) == []
 
 

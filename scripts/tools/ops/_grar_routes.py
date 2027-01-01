@@ -29,7 +29,8 @@ Functions:
   Severity-dedup inhibit rules (#3899: for every tenant at once; #4097: per cluster):
     build_dedup_inhibit_rules / generate_inhibit_rules
     (pre3899_dedup_inhibit_rule / pre4097_dedup_inhibit_rule /
-    pre4355_dedup_inhibit_rules: older shapes, recognition only)
+    pre4355_dedup_inhibit_rules / pre_platform_gate_dedup_inhibit_rules:
+    older shapes, recognition only)
 """
 from __future__ import annotations
 
@@ -62,6 +63,7 @@ from _grar_validate import (  # noqa: E402
     _side_atoms,
     _quote_matcher_value,
     _split_matcher_element,
+    PLATFORM_ALERT_EXCLUSION,
     PLATFORM_ALERT_SOURCE_LABEL,
     group_by_problem_text,
     group_by_problems,
@@ -1475,7 +1477,24 @@ CLUSTER_LABEL = "da_cluster"
 
 
 def build_dedup_inhibit_rules(excluded: "Iterable[str]") -> list[dict]:
-    """THE severity dedup rules (``pre4355_dedup_inhibit_rules``) with the
+    """THE severity dedup rules: ``pre_platform_gate_dedup_inhibit_rules``
+    with ``alert_source!="platform"`` on each target — a tenant's critical
+    sets them off, and the platform's own warnings are never its to mute
+    (``assert_platform_alerts_not_tenant_silenceable``, which holds the
+    generator's rules to the same rule as an operator's)."""
+    rules = pre_platform_gate_dedup_inhibit_rules(excluded)
+    for rule in rules:
+        rule["target_matchers"].append(PLATFORM_ALERT_EXCLUSION)
+    return rules
+
+
+def pre_platform_gate_dedup_inhibit_rules(excluded: "Iterable[str]") -> list[dict]:
+    """The severity dedup rules as v2027.1.0 wrote them (no
+    ``alert_source!="platform"`` on the target) — rendered only through
+    ``build_dedup_inhibit_rules``, and kept for recognising an older output
+    fed back as a source (``is_generated_dedup_rule``).
+
+    ``pre4355_dedup_inhibit_rules`` with the
     migrated gate on each source (#4355): ``da_migrated=""`` — a migrated
     alert (``MIGRATED_LABEL``) is the twin of a legacy one and never mutes
     another alert, so a migrated critical does not dedup the tenant's
@@ -1672,8 +1691,10 @@ def is_generated_dedup_rule(rule: object) -> bool:
       per-cluster rule and the one for alerts without a cluster label, #4097)
       for some exclusion list (none: no ``tenant!~`` matcher) — the list is
       read back from the rule's ``tenant!~`` value and the rules rebuilt
-      from it; ``pre4355_dedup_inhibit_rules(excluded)``, the
-      same two without the migrated source gate (#4355), the same way;
+      from it; ``pre_platform_gate_dedup_inhibit_rules(excluded)``, the same
+      two without the platform exclusion on the target, and
+      ``pre4355_dedup_inhibit_rules(excluded)``, those without the migrated
+      source gate either (#4355), the same way;
     * ``pre4097_dedup_inhibit_rule(excluded)``, the one rule
       written before clusters were told apart (#4097), the same way;
     * ``pre3899_dedup_inhibit_rule(t)``, the per-tenant shape
@@ -1698,6 +1719,7 @@ def is_generated_dedup_rule(rule: object) -> bool:
         if ("" not in excluded
                 and got in [_normalised_rule(r) for r in (
                     *build_dedup_inhibit_rules(excluded),
+                    *pre_platform_gate_dedup_inhibit_rules(excluded),
                     *pre4355_dedup_inhibit_rules(excluded),
                     pre4097_dedup_inhibit_rule(excluded))]):
             return True
