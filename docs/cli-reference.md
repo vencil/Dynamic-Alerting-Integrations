@@ -291,14 +291,16 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
 - **漏了租戶條件的規則會補上**，行為因此改變：原本每一份都會對所有租戶的資料告警，之後各看各的。`shared-rules.csv` 的 `detail` 會以 `changed:` 標出。
 - **同名的告警可能有好幾條**，例如 chart 有新舊版本時。每條只套用到裝了那個版本的 namespace。`promtool check rules` 會提醒告警重複，不必處理。
 - **說明文字裡寫死的閾值不會跟著改**，例如「超過 80%」。之後調整閾值前，先改掉這種文字。
-- namespace 和租戶 ID 不同名時，用 `--config-dir` 給正式的 conf.d，從 `namespace_tenants` 查出屬於誰。
+- namespace 和租戶 ID 不同名時，用 `--config-dir` 給正式的 conf.d，從 `namespace_tenants` 查出屬於誰。宣告給不存在的租戶的 namespace 不會轉換。
+- **租戶與 namespace 的對應寫死在規則檔裡**。之後把 namespace 換給別的租戶時，要重跑並重新載入規則檔，只改 conf.d 不會生效。
+- **只退回一個 namespace 的一條規則**：載回舊的那條，並把它從輸入拿掉再重跑，那條共用規則就不再看這個 namespace。
 - 不能和 `--alertmanager-config` 一起給，因為兩者都會寫租戶檔。請分兩次執行，各用一個輸出目錄。
 - 重跑時若租戶多了同名的告警，閾值鍵會加上尾碼，`detail` 會寫出來；之前調過的數字要改到新的鍵。
 - 有任何一個規則檔讀不了就不產出，因為少了的租戶不會有告警。
 
 ⚠️ 上線的順序：
 
-1. 先把 `.onboard/conf.d/` 併入正式的 conf.d 並部署，再載入 `shared-rules.yaml`。順序反過來，沒有閾值的告警會被當成停用。
+1. 先把 `.onboard/conf.d/` 併入正式的 conf.d，跑 [`guard defaults-impact`](#guard) 再部署，然後才載入 `shared-rules.yaml`。順序反過來，沒有閾值的告警會被當成停用。新的預設值會套用到所有租戶；`guard` 報 `cardinality_exceeded` 時，先調高 `max_metrics_per_tenant`，否則連沒有遷移的租戶都可能少掉閾值。
 2. 舊規則還在時不要直接載入共用規則，同一件事會通知兩次。
 3. 替規則評估失敗設告警，例如平台規則包的 `PrometheusRuleEvaluationFailing`。共用規則出錯時，所有租戶都收不到那條告警。
 

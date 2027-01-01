@@ -291,14 +291,16 @@ Alert names, `for` and the other labels stay the same, and every alert also carr
 - **A missing tenant condition is added**, which changes behavior: each copy used to alert on every tenant's data, and now each tenant has its own. The `detail` column of `shared-rules.csv` marks these with `changed:`.
 - **Several alerts can have the same name**, for example with an old and a new version of a chart. Each applies only to the namespaces that run that version. `promtool check rules` warns about duplicate alerts; nothing needs doing.
 - **A threshold written into the text does not follow**, such as "above 80%". Change such text before tuning the threshold.
-- When namespaces are not named like the tenant IDs, give the live conf.d with `--config-dir`; `namespace_tenants` says whose they are.
+- When namespaces are not named like the tenant IDs, give the live conf.d with `--config-dir`; `namespace_tenants` says whose they are. A namespace given to a tenant that does not exist is not converted.
+- **Which tenant a namespace belongs to is fixed in the rule file.** When you later give a namespace to another tenant, run this again and reload the rule file; changing conf.d alone has no effect.
+- **To roll back one rule of one namespace**, load the old rule again, leave it out of the input and run this again: that shared rule no longer covers the namespace.
 - It cannot be given with `--alertmanager-config`, because both write tenant files. Run them apart, each with its own output directory.
 - If a later run finds a second alert of the same name in a tenant, the threshold key gets a suffix and `detail` says so; move numbers you tuned to the new key.
 - If any rule file cannot be read, nothing is written, because the missing tenants would have no alerts.
 
 ⚠️ The order for going live:
 
-1. Merge `.onboard/conf.d/` into the live conf.d and deploy it, then load `shared-rules.yaml`. The other way round, an alert without a threshold counts as disabled.
+1. Merge `.onboard/conf.d/` into the live conf.d, run [`guard defaults-impact`](#guard), deploy it, and only then load `shared-rules.yaml`. The other way round, an alert without a threshold counts as disabled. The new defaults apply to every tenant; if `guard` reports `cardinality_exceeded`, raise `max_metrics_per_tenant` first, or even tenants that are not migrating can lose thresholds.
 2. Do not load the shared rules while the old ones are still there: the same event would notify twice.
 3. Have an alert for failed rule evaluations, such as the platform rule pack's `PrometheusRuleEvaluationFailing`. When a shared rule fails, no tenant gets that alert.
 

@@ -303,6 +303,34 @@ def test_the_tenant_of_a_namespace_comes_from_conf_d(tmp_path):
     assert written == {"_defaults.yaml": {"defaults": {"migrated_warning_high_connections": 80}}}
 
 
+def test_a_namespace_conf_d_gives_to_an_undeclared_tenant_is_no_tenants(tmp_path):
+    """The exporter leaves it unassigned; enrolling it under its own name
+    would send its alerts to whoever that name's route notifies."""
+    confd = tmp_path / "live"
+    confd.mkdir()
+    (confd / "_defaults.yaml").write_text(
+        "namespace_tenants: {shop-1: nobody, other: shop-2, shop-4: [x]}\n", encoding="utf-8")
+    (confd / "acme.yaml").write_text(
+        'tenants:\n  acme:\n    mysql_connections: "1"\n', encoding="utf-8")
+    shared, _, rows = _share(tmp_path, {ns: _chart(ns) for ns in (*SHOPS, "shop-4")},
+                             "--config-dir", str(confd))
+    assert [r["labels"] for r in shared["groups"][0]["rules"] if "labels" in r] == [
+        {"tenant": "shop-3", "namespace": "shop-3"}]
+    assert {r["namespace"] for r in rows if r["detail"] == "its `namespace` belongs to no tenant"} == {
+        "shop-1", "shop-2", "shop-4"}
+
+
+def test_one_rule_of_one_namespace_can_go_back_to_its_original(tmp_path):
+    """Left out of the input, it is out of that shared rule alone."""
+    shared, _, _ = _share(tmp_path, {
+        ns: [_rule("A", f'a{{namespace="{ns}"}} == 1'), _rule("B", f'b{{namespace="{ns}"}} == 1')]
+            [1 if ns == "shop-2" else 0:] for ns in SHOPS})
+    exprs = {r["alert"]: r["expr"] for r in _alerts(shared)}
+    assert 'namespace!~"shop-2"' in exprs["A"] or 'namespace!="shop-2"' in exprs["A"]
+    assert "shop-2" not in exprs["B"]
+    assert "shop-2" in {r["labels"]["namespace"] for r in shared["groups"][0]["rules"]}
+
+
 def test_nothing_to_share_writes_no_rule_file(tmp_path):
     shared, confd, rows = _share(tmp_path, {"shop-1": [_rule("Gone", 'absent(up{namespace="shop-1"})')]})
     assert shared is None and confd == {} and len(rows) == 1

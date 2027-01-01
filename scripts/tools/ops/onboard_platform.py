@@ -1987,9 +1987,16 @@ def _tenant_of_namespace(args):
     with _lib_parse_cache.session():
         [config_dir] = _lib_parse_cache.declared_trees(args, "config_dir", lang="en")
         facts = _lib_tenant_values.load_served_facts(config_dir).tenants
+        tree = _lib_parse_cache.reader_for(config_dir).tree()
+        carrier = _lib_parse_cache.root_defaults_carrier(tree)
+        written = (tree.value(carrier).get("namespace_tenants") if carrier else None) or {}
     owner = {ns: tenant for tenant, f in facts.items() for ns in f.namespaces}
-    # A tenant that has other namespaces does not have the one named like it.
-    return lambda namespace: owner.get(namespace, None if namespace in facts else namespace)
+    # Only a name conf.d says nothing about is a tenant still to be added. One
+    # an entry holds that the exporter does not read (its tenant is not
+    # declared) is no tenant's, and a tenant that has other namespaces does
+    # not have the one named like it.
+    spoken_for = {*facts, *written, *(t for t in written.values() if isinstance(t, str))}
+    return lambda namespace: owner.get(namespace, None if namespace in spoken_for else namespace)
 
 
 def _share_or_die(args, sources, recording_rules, summary):

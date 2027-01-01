@@ -47,7 +47,7 @@ Which tenant a namespace belongs to follows the declaration in [ADR-402](./402-t
 
 ### 3. Enrolled tenants are written in the rule file
 
-The namespaces that already use the shared rules are recorded in `migrated:tenant_namespace:info`, generated at compile time, one constant row per namespace. It is not read from threshold-exporter, so the rules still know which tenants to watch while the exporter is down; alerts that detect missing data, such as "the whole database is offline", need it too. Switching over and rolling back both mean editing this list.
+The namespaces that already use the shared rules are recorded in `migrated:tenant_namespace:info`, generated at compile time, one constant row per namespace. It is not read from threshold-exporter, so the rules still know which tenants to watch while the exporter is down; alerts that detect missing data, such as "the whole database is offline", need it too. Switching a whole namespace over or back means editing this list. To roll back a single rule, do not take the namespace off the list, because its other shared rules would stop too: leave that namespace's copy of the rule out of the input and generate again, and that shared rule no longer covers it.
 
 ### 4. Thresholds come from three layers
 
@@ -63,7 +63,7 @@ When the exporter still serves a tenant's `da_tenant_namespace` but not a given 
 
 ### 5. Checks to pass before switching
 
-1. **Thresholds compared per tenant**: for every tenant and rule, the value in conf.d equals the chart's number, or the alert is explicitly disabled.
+1. **Thresholds compared per tenant**: for every tenant and rule, the value in conf.d equals the chart's number, or the alert is explicitly disabled. The new defaults apply to every tenant, so also check that none goes over the limit on threshold rows because of them, including tenants that are not migrating.
 2. **History replay**: the old and new expressions are each queried over the same period on the customer's Prometheus and compared per tenant; rules that never triggered in that period are listed.
 3. **Fault injection**: for rules that never triggered, data that triggers them is injected and the old and new results are compared. A rule that does not pass stays on the old copy and does not hold up the others.
 4. **A short parallel run**: the new rules go live without notifying, and are compared with the old alerts before the switch.
