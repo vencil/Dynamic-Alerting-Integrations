@@ -200,7 +200,7 @@ Parameters:
 
 The paired verdict only writes the nightly run summary; it neither opens nor closes issues. What it measures is still time; residual noise and workload-definition drift remain, and opening issues from it would repeat the cycle of issues opening and closing in the noise. Trend detection goes instead to a cumulative budget on memory allocation (`B/op`, `allocs/op`), which machine speed does not affect; its design is in [ADR-503](503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.en.md) §Not yet decided. Workload-definition drift applies to those metrics as well.
 
-One requirement still holds: when the ratio series starts from nothing, the sustained rule needs several nights before it can fire, and those nights must report "could not evaluate", not "no findings". ⚠️ This does not hold yet when the reference version changes: the verdict counts nights measured against the old and the new reference as one run.
+One requirement still holds: when the ratio series starts from nothing, the sustained rule needs several nights before it can fire, and those nights must report "could not evaluate", not "no findings". The same applies when the reference version changes: only nights measured against the current reference count, so the series starts from nothing.
 
 ### 7. A third exit: "real, but not necessarily worth fixing" (handed to ADR-503)
 

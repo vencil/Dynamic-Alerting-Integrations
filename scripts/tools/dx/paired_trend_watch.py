@@ -818,6 +818,24 @@ def apply_gate(night, gate_pct):
     return night
 
 
+def drop_other_references(nights):
+    """Judge only the nights measured against the reference in use now (#5156).
+
+    A ratio against another reference version is a different quantity: after a
+    re-pin an old night must neither complete a streak nor let the window read
+    CLEAR. `nights` is in series order; the newest night that recorded a
+    `reference_sha` says which reference is current. A night that recorded none
+    is left as it was.
+    """
+    current = next((n.reference_sha for n in reversed(nights)
+                    if n.reference_sha is not None), None)
+    for night in nights:
+        if night.outcome == NIGHT_COUNTED and night.reference_sha not in (None, current):
+            night.outcome = NIGHT_NOT_COUNTED
+            night.reason = (f"measured against another reference "
+                            f"({str(night.reference_sha)[:9]}); now {str(current)[:9]}")
+
+
 def calendar_nights(nights):
     """Group runs by `night_utc`, preserving order, one entry per CALENDAR night.
 
@@ -948,9 +966,8 @@ def judgeable(nights, benches, threshold_pct, k, gap=GAP_BREAK):
     several nights before it can fire — those nights MUST report
     無法評估 / INCONCLUSIVE, and must NOT report 無發現 / CLEAR.")
 
-    ⚠️ Not yet true across a reference re-pin: `decide()` does not split the
-    window by `reference_sha`, so nights measured against the old and the new
-    reference count together. Deferred with the re-pin question in ADR-503.
+    Across a reference re-pin too: `drop_other_references` leaves out the
+    nights measured against the old one, so the series starts from nothing.
     """
     grouped = calendar_nights(nights)
     out = {}
@@ -1105,6 +1122,7 @@ def decide(nights, *, threshold_pct=DEFAULT_THRESHOLD_PCT,
     assign_night_keys(nights)
     for night in nights:
         apply_gate(night, gate_pct)
+    drop_other_references(nights)
 
     counted = [n for n in nights if n.outcome == NIGHT_COUNTED]
     benches = sorted({b for n in counted for b in n.ratios_pct})
