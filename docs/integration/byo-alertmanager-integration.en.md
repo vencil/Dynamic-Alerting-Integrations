@@ -116,6 +116,8 @@ curl -sf -X POST http://localhost:9093/-/reload && echo "reload OK"
 
 ⛔ Alertmanager's `/-/reload` is always on and has no authentication, so use a NetworkPolicy to limit who can reach 9093. Do not add `--web.enable-lifecycle`: that is a Prometheus flag, and Alertmanager will not start with it.
 
+**Make sure the memory limit is high enough.** When many tenants are in trouble at once, Alertmanager uses several times its normal memory; with too little it is killed right then, and notifications arrive late and are sent again. How much to set per tenant count is in the [capacity table](../benchmarks.en.md#alertmanager-memory); that is for the platform's alerts, so add what your own alerts need. On Alertmanager 0.35 or later also pass `--auto-gomemlimit`; older versions (from 0.28) have `--enable-feature=auto-gomemlimit`.
+
 Finally, make sure Prometheus sends its alerts here:
 
 ```yaml

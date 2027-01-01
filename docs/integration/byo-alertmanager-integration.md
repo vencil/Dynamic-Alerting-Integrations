@@ -116,6 +116,8 @@ curl -sf -X POST http://localhost:9093/-/reload && echo "reload OK"
 
 ⛔ Alertmanager 的 `/-/reload` 一直開著，而且沒有認證，請用 NetworkPolicy 限制誰能連到 9093。不要加 `--web.enable-lifecycle`：那是 Prometheus 的參數，Alertmanager 會因此無法啟動。
 
+**確認記憶體上限夠用**。大量租戶同時出事時，Alertmanager 的用量會是平常的好幾倍；不夠的話它會在那時被終止，通知會晚到並重送。照租戶數設多少見[容量表](../benchmarks.md#alertmanager-記憶體)；那是平台告警的用量，你原本的告警要另外加。Alertmanager 0.35 以上請加 `--auto-gomemlimit`，較舊的版本（0.28 起）用 `--enable-feature=auto-gomemlimit`。
+
 最後確認 Prometheus 會把告警送過來：
 
 ```yaml
