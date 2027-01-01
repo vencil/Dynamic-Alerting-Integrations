@@ -38,7 +38,7 @@ lang: zh
 | Platform Self-Monitoring | threshold-exporter | `rule-pack-platform.yaml` | 1 | 70 |
 | **合計** | | | **251** | **290** |
 
-- **Oracle、DB2**：query-exporter 要跑的查詢在 `exporters/oracle.yaml`、`exporters/db2.yaml`。DB2 DPF（分區資料庫）要每個 member 各跑一個 exporter，並用環境變數 `DB2NODE` 指定 member，只改連線字串無效；pureScale 沒有實測過。做法見 `exporters/db2.yaml` 開頭。
+- **Oracle、DB2**：query-exporter 要跑的查詢在 `exporters/oracle.yaml`、`exporters/db2.yaml`。Oracle RAC 要每個 instance 各跑一個 exporter，並在 DSN 加 `&instance_name=` 固定到它，只寫 `service_name` 時 listener 會任選一台；真的 RAC 沒有實測過，做法見 `exporters/oracle.yaml` 開頭。DB2 DPF（分區資料庫）要每個 member 各跑一個 exporter，並用環境變數 `DB2NODE` 指定 member，只改連線字串無效；pureScale 沒有實測過。做法見 `exporters/db2.yaml` 開頭。
 - **ClickHouse**：用內建的 `/metrics`，不是 clickhouse_exporter（指標名不同）。
 - **RabbitMQ**：用內建 plugin，需開 `prometheus.return_per_object_metrics = true`；不支援已停止維護的 kbudde/rabbitmq_exporter。
 

@@ -22,7 +22,7 @@ The details of a database owner handing a shared database's tablespaces to other
 - **Oracle**: `v$database.name`, the database's `DB_NAME` (inside a PDB, an Oracle pluggable database, the name of the container database holding it), followed by `/` and the PDB name when connected to a PDB, for example `FREE/FREEPDB1`; not `SYS_CONTEXT('USERENV','DB_NAME')`, which inside a PDB returns the PDB's own name.
 - **DB2**: `CURRENT SERVER` (the database's actual name, not the alias a connection string uses).
 
-Every instance or member of one RAC, pureScale or DPF (DB2's partitioned database) database reports the same value, so one entry covers them all, and a node added later needs no new entry. DPF is measured on DB2 11.5.9; pureScale needs a shared-disk cluster and is not measured.
+Every instance or member of one RAC, pureScale or DPF (DB2's partitioned database) database reports the same value, so one entry covers them all, and a node added later needs no new entry. DPF is measured on DB2 11.5.9; RAC and pureScale need a shared-disk cluster and are not measured.
 
 To find what to write as a database's `db_name`, read the values the owner serves now:
 
