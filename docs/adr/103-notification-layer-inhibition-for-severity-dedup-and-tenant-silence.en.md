@@ -105,6 +105,7 @@ inhibit_rules:
   - tenant=~".+"
   - da_cluster=~".+"
   - tenant!~"batch"
+  - alert_source!="platform"
   equal:
   - tenant
   - metric_group
@@ -121,6 +122,7 @@ inhibit_rules:
   - tenant=~".+"
   - da_cluster=""
   - tenant!~"batch"
+  - alert_source!="platform"
   equal:
   - tenant
   - metric_group

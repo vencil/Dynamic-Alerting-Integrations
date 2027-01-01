@@ -946,12 +946,12 @@ def test_a_da_read_that_does_not_run_is_503(tmp_path, world, how):
         assert status == 503, doc
         assert (doc["error"], doc["reason"]) == ("VALIDATOR_UNAVAILABLE", "tool_fault")
         reason = "not_found" if how == "missing" else "not_executable"
-        # its first run: the rule files' reading (prometheus-rules)
-        assert doc["tool_fault"] == [{"binary": "da-read", "subcommand": "prometheus-rules",
+        # its first run: Alertmanager's reading of the rendered config
+        assert doc["tool_fault"] == [{"binary": "da-read", "subcommand": "alertmanager",
                                       "reason": reason}], doc
         assert str(tmp_path) not in json.dumps(doc), doc  # a program's name, never its path
         _s, st = svc.call("GET", "/v1/status")
-        assert st["tool_fault"] == [{"binary": "da-read", "subcommand": "prometheus-rules",
+        assert st["tool_fault"] == [{"binary": "da-read", "subcommand": "alertmanager",
                                      "reason": reason}], st
         assert st["ready"] is False
         m = svc.metrics()

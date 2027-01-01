@@ -433,9 +433,6 @@ ALLOWED: "tuple[tuple[str, str, str], ...]" = (
      "the one generated custom-alerts pack, by name"),
     ("scripts/tools/dx/compile_custom_alerts.py", r"rule-packs/recipes/examples/rule-pack-custom-alerts\.yaml",
      "the file this compiler writes, by name"),
-    ("scripts/tools/ops/_grar_validate.py", r"(k8s/03-monitoring/)?configmap-rules-platform\.yaml",
-     "the platform rules ConfigMap (generated from the platform pack since #1595), by name; "
-     "its repo path is the module's SHIPS_WITH (what the da-tools image carries beside it)"),
     ("scripts/tools/lint/check_vmalert_coverage.py", r"rule-pack-",
      "baseline-file header prose naming promtool fixtures (`rule-pack-<db>-threshold_test.yaml`)"),
     ("scripts/tools/ops/rule_pack_diff.py", r"rule-packs/rule-pack-mariadb\.yaml",

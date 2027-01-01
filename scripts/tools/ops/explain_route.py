@@ -65,7 +65,6 @@ from _grar_render import (  # noqa: E402
     consumer_read_message, emitted_alertmanager_yml, receiver_integration_kinds,
 )
 from _grar_validate import (  # noqa: E402
-    PlatformProbeSetUnverifiable,
     ROUTING_TREE_ERROR_PREFIX,
     check_policy_scope,
     domain_policy_problems,
@@ -1095,11 +1094,6 @@ def trace_alert_routing(
             _warn(f"the generator refuses to assemble this config: {exc}")
         except AssemblyRefusedByAlertmanager as exc:
             _warn(f"Alertmanager's config loader refuses the assembled config: {exc}")
-        except PlatformProbeSetUnverifiable as exc:
-            # #1533: not a ValueError on purpose (the generator exits 2 on it,
-            # not 1); here it is the same "no trace" outcome, not a traceback.
-            _warn("the generator cannot verify this config "
-                  f"(generate_alertmanager_routes.py exits 2): {exc}")
         else:
             assembled = True
             hits, unknown = run_amtool_trace(am_yml, root, alert_labels,

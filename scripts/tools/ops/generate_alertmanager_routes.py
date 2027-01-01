@@ -192,12 +192,6 @@ from _grar_validate import is_receiver_name_collision  # noqa: E402
 from _grar_validate import duplicate_tenant_errors  # noqa: E402
 # ADR-202 §3: the invalid-tenant-id refusal cites the rule's own words.
 from _grar_validate import invalid_tenant_id_text, tenant_id_field  # noqa: E402
-# #1533: a degraded probe set that cannot vouch for an operator-supplied
-# tenant-triggered inhibit rule (rc 2), and the --validate summary line.
-from _grar_validate import (  # noqa: E402
-    PLATFORM_ALERT_IDENTITY_LABELS, PlatformProbeSetUnverifiable,
-    platform_alert_identities, probe_set_degraded_reason, probe_set_is_degraded,
-)
 # #2766: structured findings (the refusal lines are built as them here).
 from _grar_merge import Finding, as_finding, unclassified  # noqa: E402
 import _lib_parse_cache  # noqa: E402
@@ -266,15 +260,6 @@ def _judge_configmap_size(data: "dict[str, str]", manifest: str, target: str) ->
               "in Argo CD with the `ServerSideApply=true` sync option.", file=sys.stderr)
 
 
-def _unverifiable(exc: PlatformProbeSetUnverifiable, refusing: str) -> None:
-    """#1533: the probe set degraded and an operator-supplied tenant-triggered
-    inhibit rule could not be checked against it. No verdict on the config —
-    rc 2, like Alertmanager giving no verdict — and nothing is written or applied."""
-    print(f"ERROR: the assembled Alertmanager config could not be verified — "
-          f"{refusing}:\n  {safe_label(str(exc))}", file=sys.stderr)
-    sys.exit(EXIT_CALLER_ERROR)
-
-
 def _validate_mode(routes: list[dict], receivers: list[dict], inhibit_rules: list[dict],
                    all_warnings: list[str], sink: list | None = None,
                    key_blocks: "list[str] | None" = None,
@@ -303,25 +288,13 @@ def _validate_mode(routes: list[dict], receivers: list[dict], inhibit_rules: lis
     _sink_extend(sink, [unclassified(e, blocks="validate")
                         for e in verdict.errors if id(e) not in recorded])
     # Non-blocking lines the checks' helpers used to print directly (an
-    # un-gated equal-label, a degraded probe set): same stream, same text.
+    # un-gated equal-label): same stream, same text.
     for w in verdict.warnings:
         print(w, file=sys.stderr)
     route_count = len(routes)
     inhibit_count = len(inhibit_rules)
     print(f"Validation: {route_count} route(s), {len(receivers)} receiver(s), "
           f"{inhibit_count} inhibit rule(s)")
-    # #1533: the rc does not change (generated rules cannot reach a platform
-    # alert — see the CLI reference), but the run must say what it checked.
-    if probe_set_is_degraded():
-        if platform_alert_identities() is PLATFORM_ALERT_IDENTITY_LABELS:
-            print(f"Probe set: DEGRADED to the "
-                  f"{len(PLATFORM_ALERT_IDENTITY_LABELS)}-entry built-in "
-                  f"fallback of the shipped platform alert identities "
-                  f"({probe_set_degraded_reason()})")
-        else:
-            print(f"Probe set: DEGRADED, shipped platform alert identities "
-                  f"only partly read; built-in fallback added back "
-                  f"({probe_set_degraded_reason()})")
     # #3016: the shared key verdict's blocking lines (`_report_key_verdict`,
     # already printed and recorded) fail the run with the generator's own.
     # A key verdict line carries a tenant's key name: printed as the first
@@ -436,8 +409,6 @@ def _apply_mode(routes: list[dict], receivers: list[dict], inhibit_rules: list[d
         # #2506: the same `FAIL:` verdict #2260 gave --output-configmap and
         # --validate, instead of a traceback at rc 1.
         _assembly_failed(exc, "nothing was applied to the cluster")
-    except PlatformProbeSetUnverifiable as exc:
-        _unverifiable(exc, "nothing was applied to the cluster")
     # #1617: this was EXIT_VIOLATION (1) while docs/cli-reference.{md,en.md}
     # documented 2 — the code and the shipped table said opposite things.
     # `_lib_exitcodes` settles it: "cannot reach Prometheus / API" is
@@ -502,8 +473,6 @@ def _assembled_output_mode(routes: list[dict], receivers: list[dict], inhibit_ru
                                                 migrated_active=migrated_active)
     except ValueError as exc:
         _assembly_failed(exc, f"nothing was written to {target}")
-    except PlatformProbeSetUnverifiable as exc:
-        _unverifiable(exc, f"nothing was written to {target}")
 
     # #2219: validate what Alertmanager will LOAD from what this run EMITS.
     # For a ConfigMap the alertmanager.yml handed to Alertmanager is parsed back
@@ -1902,22 +1871,11 @@ def _early_findings_args(argv: list[str] | None = None) -> argparse.Namespace:
 def _resolve_inputs(policy: ResolvedPolicy, mount_root: str) -> ResolvedPolicy:
     """What every mode settles before the tenant scan, besides the
     deployment policy (``resolve_policy``, judged by the caller with the
-    run's other inputs): ``--secret-mount-root`` and the shipped platform
-    probe set, each exiting 2 here."""
+    run's other inputs): ``--secret-mount-root``, exiting 2 here."""
     # #1560: written into every rendered `<field>_file` path.
     mount_root_problem = mount_root_value_problem(mount_root)
     if mount_root_problem is not None:
         die_caller_error(f"ERROR: {mount_root_problem}")
-    # #3206 (ADR-203 §12): the platform probe set is read from the shipped
-    # rules ConfigMap through da-crdecode and `da-read prometheus-rules`.
-    # Without them that is a named rc 2 here, before any work — not a crash
-    # in the first guard that asks, and never another reading.
-    try:
-        platform_alert_identities()
-    except _lib_consumer_read.ConsumerReadError as exc:
-        die_caller_error(
-            "ERROR: cannot read the shipped platform rules — their ConfigMap is read the way kubectl does (da-crdecode) and its rule files the way Prometheus' rule loader does (da-read prometheus-rules); stopping before any work (nothing was written): "
-            + _lib_consumer_read.error_text(exc))
     if policy.allowed_domains:
         print(f"Policy: {len(policy.allowed_domains)} allowed domain pattern(s) loaded")
     return policy

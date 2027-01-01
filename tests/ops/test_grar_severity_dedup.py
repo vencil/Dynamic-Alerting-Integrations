@@ -107,7 +107,7 @@ def test_a_disabled_tenant_is_excluded_from_the_dedup_rule(tmp_path):
     rules = yaml.safe_load(yml)["inhibit_rules"]
     dedup = [r for r in rules if 'severity="critical"' in r.get("source_matchers", [])]
     assert len(dedup) == 2, rules
-    assert [r["target_matchers"][-1] for r in dedup] == ['tenant!~"t-a"'] * 2
+    assert [r["target_matchers"][-2] for r in dedup] == ['tenant!~"t-a"'] * 2
     assert [r["equal"] for r in dedup] == [["tenant", "metric_group", "da_cluster"],
                                            ["tenant", "metric_group"]]
 
@@ -314,7 +314,7 @@ def test_an_unknown_mode_is_excluded_from_the_dedup_rule():
     from _grar_routes import generate_inhibit_rules
     rules, notes = generate_inhibit_rules({"t-a": None, "t-b": "disable", "t-c": "enable"})
     assert len(rules) == 2, rules
-    assert [r["target_matchers"][-1] for r in rules] == ['tenant!~"t-a|t-b"'] * 2, rules
+    assert [r["target_matchers"][-2] for r in rules] == ['tenant!~"t-a|t-b"'] * 2, rules
     assert [n.tenant for n in notes] == ["t-b"]
 
 

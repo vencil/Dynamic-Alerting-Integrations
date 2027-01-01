@@ -498,12 +498,10 @@ install_output_filter()
 # `generate-routes --validate` passed an invalid webhook URL with rc 0. The
 # root is found by structure instead; see `find_project_root`.
 #
-# These markers remain only as a test-isolation guard (a staging dir must not
-# sit inside any project tree). A dev tool reads its own tree through
+# A dev tool reads its own tree through
 # `require_project_root`, or `require_git_project_root` when it also runs git
 # there (#2852); taking "the nearest `.git` above me" as the root is held off
 # by tests/shared/test_no_nearest_git_root.py.
-PROJECT_ROOT_MARKERS = (".git", "Makefile", "pyproject.toml")
 
 
 def find_project_root(start) -> "Path | None":

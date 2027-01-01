@@ -223,7 +223,7 @@ def test_a_tool_fault_is_cleared_only_by_a_self_check(rig):
     with rig.service("fault") as svc:
         assert _status(svc)["ready"] is True
         # the judgement's da-read run fails, and so does its self-check
-        rig.strike("da-read prometheus-rules rc7", f"da-read {SELF_CHECK_ARG['da-read']} rc7")
+        rig.strike("da-read alertmanager rc7", f"da-read {SELF_CHECK_ARG['da-read']} rc7")
         status, doc = svc.validate(rig.commit)
         assert status == 503 and doc["reason"] == "tool_fault", doc
         st = _status(svc)
@@ -274,7 +274,7 @@ def test_a_rerun_after_a_fault_records_its_own_reason(rig, fault, reason):
     `failed`, no `signalled`, no `unexpected_exit`)."""
     with rig.service(f"after-{fault}") as svc:
         assert _status(svc)["ready"] is True
-        rig.strike("da-read prometheus-rules rc7", f"da-read {SELF_CHECK_ARG['da-read']} {fault}")
+        rig.strike("da-read alertmanager rc7", f"da-read {SELF_CHECK_ARG['da-read']} {fault}")
         status, doc = svc.validate(rig.commit)
         assert status == 503 and doc["reason"] == "tool_fault", doc
         _until(lambda: _status(svc)["self_check"]["state"] == "failed", "a failed rerun")
@@ -289,7 +289,7 @@ def test_a_new_fault_wakes_the_wait_between_rounds(rig):
     rig.strike(f"da-read {SELF_CHECK_ARG['da-read']} rc7")
     with rig.service("wake", "--self-check-seconds", "3600") as svc:
         assert _status(svc)["self_check"]["state"] == "failed"
-        rig.strike("da-read prometheus-rules rc7")  # the self-check passes now
+        rig.strike("da-read alertmanager rc7")  # the self-check passes now
         status, doc = svc.validate(rig.commit)
         assert status == 503 and doc["reason"] == "tool_fault", doc
         _until(lambda: _status(svc)["ready"], "the woken round passing", timeout=30)
