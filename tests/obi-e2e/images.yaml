@@ -1,4 +1,3 @@
-# Images only this test uses. Prometheus is the one k8s/ deploys, and
-# threshold-exporter is built from this checkout.
-OBI_IMAGE: docker.io/otel/ebpf-instrument:v1.0.1@sha256:a400abf1dabc2edae346adcb607e8e7b0f4f9885158906e27faaa9f33543cafe
+# Images only this test uses. OBI is toolchain/obi.env's, Prometheus is the one
+# k8s/ deploys, and threshold-exporter is built from this checkout.
 PYTHON_IMAGE: docker.io/library/python:3.14-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193

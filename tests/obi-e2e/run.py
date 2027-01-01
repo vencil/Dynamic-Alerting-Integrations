@@ -39,6 +39,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "scripts" / "tools"))
+import _lib_toolchain  # noqa: E402
 from _lib_yaml_strict import strict_safe_load  # noqa: E402
 
 GUIDE = ROOT / "docs" / "integration" / "ebpf-request-metrics.md"
@@ -135,6 +136,8 @@ def image_refs() -> dict[str, str]:
     prom = strict_safe_load((ROOT / "k8s/03-monitoring/deployment-prometheus.yaml").read_text(encoding="utf-8"))
     pins["PROMETHEUS_IMAGE"] = next(c["image"] for c in prom["spec"]["template"]["spec"]["containers"]
                                     if c["name"] == "prometheus")
+    obi = _lib_toolchain.load("obi")
+    pins["OBI_IMAGE"] = f"docker.io/otel/ebpf-instrument:{obi['OBI_VERSION']}@{obi['OBI_DIGEST']}"
     pins["THRESHOLD_EXPORTER_IMAGE"] = "obi-e2e/threshold-exporter:test"
     return {name: os.environ.get(name) or ref for name, ref in pins.items()}
 
