@@ -5,7 +5,7 @@
 against a Go server that does almost nothing (scripts/bench/httpload), at fixed
 request rates. Each round visits every arm in a random order:
 
-  off-1, off-2  no OBI, twice: the difference between the two is the noise
+  off-1, off-2  no OBI, twice: what differs between the two is noise
   idle          OBI watches another service on the node, not the application
   go            the guide's configuration; OBI probes the Go functions
   generic       the same with OBI's Go support off: the kernel probes it uses
@@ -58,6 +58,7 @@ ARMS = ("off-1", "off-2", "idle", "go", "generic")
 # loads them with the first such process it watches, not before.
 KERNEL_PROBES = 'msg="Launching p.Tracer" component=generic.Tracer'
 RATES = (500, 2000)
+AGREE = 0.9
 SERVED = re.compile(r'^http_server_request_duration_seconds_count\{[^}]*\binstance="team-a\.[^}]*\} (\S+)', re.M)
 CGROUPS = Path("/sys/fs/cgroup")
 # A probe on a Go function fires in every process running that file, so the
@@ -251,18 +252,21 @@ def measure(rounds: int, seconds: int, keep: bool) -> dict:
 
 # --- summarise -------------------------------------------------------------
 
-def compare(machines: list[dict], arm: str, rate: int, metric: str) -> tuple[float, float]:
-    """(what *arm* adds to *metric*, the noise): the median over every round of
-    every machine of arm minus that round's mean without OBI, and the largest
-    difference between the two halves of a round that had no OBI at all."""
-    added, noise = [], []
+def compare(machines: list[dict], rate: int, metric: str, arm: str,
+            base: tuple[str, ...] = ("off-1", "off-2")) -> tuple[float, float, float] | None:
+    """What *arm* adds to *metric* over the mean of *base* in the same round:
+    (median of all rounds, lowest and highest median of one machine). None when
+    fewer than AGREE of the rounds changed in the same direction: rounds that
+    differ only by noise go either way."""
+    added = []
     for machine in machines:
         at = {(r["round"], r["arm"]): r[metric] for r in machine["samples"] if r["rate"] == rate}
-        for number in range(machine["rounds"]):
-            off = at[number, "off-1"], at[number, "off-2"]
-            added.append(at[number, arm] - sum(off) / 2)
-            noise.append(abs(off[0] - off[1]))
-    return statistics.median(added), max(noise)
+        added.append([at[n, arm] - statistics.mean(at[n, b] for b in base) for n in range(machine["rounds"])])
+    every = [x for rounds in added for x in rounds]
+    if max(sum(x > 0 for x in every), sum(x < 0 for x in every)) < AGREE * len(every):
+        return None
+    each = [statistics.median(rounds) for rounds in added]
+    return statistics.median(every), min(each), max(each)
 
 
 def memory(machines: list[dict], arm: str) -> float:
@@ -272,29 +276,28 @@ def memory(machines: list[dict], arm: str) -> float:
 TEXT = {
     "zh": {
         "head": "| OBI 在做什麼 | 每秒請求 | OBI 用的 CPU | 應用多用的 CPU | 整台多用的 CPU | p50 多 | p99 多 |",
-        "idle": "監測同節點的其他服務，不含這個", "go": "監測 Go 服務", "generic": "監測其他語言的服務",
-        "below": "量不出來（雜訊 {noise}）",
+        "idle": "監測同節點的其他服務，不含這個", "go": "監測這個 Go 服務",
+        "generic": "監測這個服務，只用核心探針（監測其他語言時的做法）",
+        "below": "量不出來", "range": "{mid}（{low} 到 {high}）",
         "how": "OBI {obi}，{dates} 在 {n} 台 GitHub Actions 的 VM（{cpus} 顆 CPU）上各量 {rounds} 輪，"
-               "每項 {seconds} 秒，取中位數；1000m 是一顆 CPU。應用是幾乎不做事的 Go 服務，"
-               "沒有 OBI 時每秒 {rate} 個請求的 p50 是 {p50}、p99 是 {p99}。"
-               "「其他語言」是關掉 OBI 的 Go 專用探針、對同一個服務量的。"
-               "差異不大於「同樣沒有 OBI、量兩次」的最大差距時，寫量不出來。"
-               "各台差很多：監測 Go 服務、每秒 {rate} 個請求時，應用多用的 CPU 從 {low} 到 {high}。"
-               "OBI 的記憶體最高 {mib} MiB，算到的請求最少 {counted}。",
+               "每項 {seconds} 秒。數字是所有輪的中位數，括號裡是各台中位數的範圍；1000m 是一顆 CPU。"
+               "應用是幾乎不做事的 Go 服務，沒有 OBI 時每秒 {rate} 個請求的 p50 是 {p50}、p99 是 {p99}。"
+               "「整台」包含同一台上的負載產生器。不到九成的輪往同一個方向變時，寫量不出來。"
+               "OBI 的記憶體在每次負載後讀，最高 {mib} MiB，沒有量啟動時的峰值；算到的請求最少 {counted}。",
         "list": "、",
     },
     "en": {
         "head": "| What OBI is doing | Requests/s | CPU OBI uses | Extra CPU in the application | Extra CPU on the machine | p50 added | p99 added |",
-        "idle": "Watching another service on the node, not this one", "go": "Watching a Go service",
-        "generic": "Watching a service in another language",
-        "below": "not measurable (noise {noise})",
+        "idle": "Watching another service on the node, not this one", "go": "Watching this Go service",
+        "generic": "Watching this service with kernel probes only (how it watches other languages)",
+        "below": "not measurable", "range": "{mid} ({low} to {high})",
         "how": "OBI {obi}, measured {dates} on {n} GitHub Actions VMs ({cpus} CPUs each), {rounds} rounds on each, "
-               "{seconds} seconds per cell, medians; 1000m is one CPU. The application is a Go service that does "
-               "almost nothing: without OBI, at {rate} requests/s, its p50 is {p50} and its p99 {p99}. "
-               "\"Another language\" is the same service with OBI's Go-specific probes turned off. "
-               "A difference no larger than the largest one between two measurements without OBI is "
-               "shown as not measurable. The machines differ a lot: watching a Go service at {rate} requests/s, the extra CPU "
-               "in the application ranged from {low} to {high}. OBI's memory peaked at {mib} MiB, and it counted at least {counted} of the requests.",
+               "{seconds} seconds per cell. Each number is the median of all rounds, with the range of the machines' "
+               "medians in brackets; 1000m is one CPU. The application is a Go service that does almost nothing: "
+               "without OBI, at {rate} requests/s, its p50 is {p50} and its p99 {p99}. \"The machine\" includes the load "
+               "generator running on it. A cell is not measurable when fewer than nine rounds in ten changed in the "
+               "same direction. OBI's memory, read after each load, was at most {mib} MiB; its peak at startup was not "
+               "measured. It counted at least {counted} of the requests.",
         "list": ", ",
     },
 }
@@ -312,8 +315,8 @@ def table(result: dict, lang: str) -> str:
     t, machines = TEXT[lang], result["machines"]
 
     def extra(arm: str, rate: int, metric: str, unit) -> str:
-        added, noise = compare(machines, arm, rate, metric)
-        return unit(added) if abs(added) > noise else t["below"].format(noise=unit(noise))
+        got = compare(machines, rate, metric, arm)
+        return t["range"].format(**dict(zip(("mid", "low", "high"), map(unit, got)))) if got else t["below"]
 
     def median(arms: tuple[str, ...], rate: int, metric: str) -> float:
         return statistics.median(r[metric] for m in machines for r in m["samples"]
@@ -326,12 +329,10 @@ def table(result: dict, lang: str) -> str:
             cells += [extra(arm, rate, m, latency) for m in ("p50_us", "p99_us")]
             lines.append(f"| {t[arm]} | {rate:,} | {' | '.join(cells)} |")
     first, off = machines[0], ARMS[:2]
-    each = [compare([m], "go", RATES[-1], "app_cpu")[0] for m in machines]
     lines += ["", t["how"].format(
         obi=first["obi"], dates=t["list"].join(sorted({m["date"] for m in machines})), n=len(machines),
         cpus=first["cpus"], rounds=first["rounds"], seconds=first["seconds"], rate=f"{RATES[-1]:,}",
         p50=latency(median(off, RATES[-1], "p50_us")), p99=latency(median(off, RATES[-1], "p99_us")),
-        low=cores(min(each)), high=cores(max(each)),
         mib=round(max(memory(machines, arm) for arm in ARMS[2:])),
         counted=f"{min(r['counted'] for m in machines for r in m['samples'] if r['arm'] in ('go', 'generic')):.2%}")]
     return "\n".join(lines) + "\n"

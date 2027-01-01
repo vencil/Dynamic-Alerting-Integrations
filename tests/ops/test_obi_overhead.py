@@ -53,18 +53,26 @@ def test_the_recorded_runs_did_what_their_arm_says(overhead):
             assert ("counted" in row) == (not row["arm"].startswith("off"))
 
 
+def _cell(overhead, machines: list[dict]) -> str:
+    """Extra CPU in the application, as the table shows it for go at 500/s."""
+    (row,) = [x for x in overhead.table({"machines": machines}, "en").splitlines()
+              if x.startswith("| Watching this Go service | 500 ")]
+    return row.split("|")[4].strip()
+
+
 def test_a_cost_is_told_from_the_noise(overhead):
-    noisy = [_machine(overhead)]
-    assert overhead.compare(noisy, "go", 500, "app_cpu") == pytest.approx((0.0, 0.02))
-    below = overhead.TEXT["en"]["below"].format(noise="20m")
-    (row,) = [x for x in overhead.table({"machines": noisy}, "en").splitlines()
-              if x.startswith("| Watching a Go service | 500 ")]
-    assert below in row
-    dear = [_machine(overhead, go=0.15)]
-    assert overhead.compare(dear, "go", 500, "app_cpu") == pytest.approx((0.04, 0.02))
-    (row,) = [x for x in overhead.table({"machines": dear}, "en").splitlines()
-              if x.startswith("| Watching a Go service | 500 ")]
-    assert "| 40m |" in row
+    dear, dearer, noisy = (_machine(overhead, go=cpu) for cpu in (0.15, 0.19, 0.15))
+    assert _cell(overhead, [dear, dearer]) == "60m (40m to 80m)"
+    next(r for r in noisy["samples"] if r["arm"] == "go" and r["rate"] == 500)["app_cpu"] = 0.05
+    assert _cell(overhead, [noisy]) == overhead.TEXT["en"]["below"]
+    assert _cell(overhead, [_machine(overhead)]) == overhead.TEXT["en"]["below"]
+
+
+def test_the_rule_finds_no_cost_between_two_runs_without_obi(overhead):
+    machines = json.loads(overhead.RESULT.read_text(encoding="utf-8"))["machines"]
+    found = [(rate, metric) for rate in overhead.RATES for metric in ("app_cpu", "node_cpu", "p50_us", "p99_us")
+             if overhead.compare(machines, rate, metric, "off-2", ("off-1",))]
+    assert found == []
 
 
 @pytest.mark.parametrize("arm,counted,fine", [
