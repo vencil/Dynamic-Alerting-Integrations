@@ -351,6 +351,9 @@ COMMANDS = {
     'shadow-verify': Cmd('shadow_verify.py', 'cutover',
         'Shadow Monitoring 雙軌比對驗證',
         'Shadow Monitoring dual-rail comparison'),
+    'verify-shared-rules': Cmd('verify_shared_rules.py', 'cutover',
+        '離線比對共用告警規則與原本各租戶的規則',
+        'Compare the shared alert rules with the per-tenant originals, offline'),
     # ── Operate ─────────────────────────────────────────────────────
     'check-alert': Cmd('check_alert.py', 'operate',
         '查詢租戶的告警觸發狀態',

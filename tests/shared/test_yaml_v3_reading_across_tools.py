@@ -315,6 +315,8 @@ _NOT_PROBED: dict[str, str] = {
                                    "judges credential strings, which yes / \"yes\" / true "
                                    "never are — tests/ops/test_migrate_credentials.py"),
     "ops/_rule_share.py": _LIB,
+    "ops/_rule_verify.py": _LIB,
+    "ops/verify_shared_rules.py": _GO + "; served-values (--config-dir, or a copy of onboard's draft)",
     "ops/onboard_platform.py": _GO_WRITER + "; reads each tenant's namespaces (--config-dir)",
     "ops/operator_generate.py": _GO_KEYS,
     "ops/patch_config.py": _GO_EDIT,

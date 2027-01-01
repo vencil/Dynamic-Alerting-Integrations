@@ -241,6 +241,13 @@ REGISTERED: dict[str, dict[str, int]] = {
         "save_state open(w) [state]": 1,
         "save_state os.replace [state]": 1,
     },
+    "scripts/tools/ops/_rule_verify.py": {
+        "_Run.ask .write_text [scratch]": 2,  # the rules and the test promtool runs
+    },
+    "scripts/tools/ops/verify_shared_rules.py": {
+        "_served_draft shutil.copytree [scratch]": 1,  # onboard's draft conf.d
+        "_served_draft .write_text [scratch]": 1,  # ... and a file for each tenant it has none of
+    },
     "scripts/ops/bench_rule_scale.py": {
         # The conf.d, rules and logs of one measured Prometheus, all under a
         # TemporaryDirectory.

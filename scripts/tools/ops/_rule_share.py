@@ -44,6 +44,9 @@ KEY_PREFIX = "migrated_"
 _RECORD_PREFIX = "migrated:threshold:"
 
 SHARED, KEPT = "shared", "kept"
+#: The report's columns (shared-rules.csv), one row per entry of ``rows``.
+COLUMNS = ("alert", "result", "namespaces", "threshold_key", "default", "overrides", "detail",
+           "namespace", "source", "expr")
 
 # A comment, or an action, which a `}}` inside a string does not end.
 _ACTION = re.compile(r"""\{\{(?:-?\s*/\*.*?\*/\s*-?
@@ -70,6 +73,7 @@ class Kind:
         self.rule, self.answer, self.interval = rule, answer, interval
         self.numbers: "dict[str, float]" = {}   # namespace → its copy's threshold
         self.sources: "dict[str, Source]" = {}  # namespace → the rule it came from
+        self.copies: "list[Source]" = []        # all of them: a namespace may have it twice
         self.note = ""
         self.key = ""       # its threshold's conf.d key, "" when it has none
         self.says = ""      # what each of its copies says (`_Copy.says`)
@@ -331,6 +335,7 @@ def plan(sources: "list[Source]", records: Iterable[str],
             out.keep(s, "the same alert, with another threshold, is shared already", [namespace])
             continue
         kind.sources[namespace] = s
+        kind.copies.append(s)
         if number is not None:
             kind.numbers[namespace] = number
     out.kinds = list(kinds.values())
@@ -397,8 +402,10 @@ def _name_thresholds(out: Plan, tenant_of: "Callable[[str], str | None]") -> Non
             for kind in of:
                 for ns in sorted(kind.namespaces):
                     if len(numbers[tenant_of(ns)]) > 1:
-                        out.keep(kind.sources.pop(ns), "one tenant's namespaces have different "
-                                 "thresholds for it", [ns])
+                        del kind.sources[ns]
+                        for s in [s for s in kind.copies if _namespace_of(s.alert)[0] == ns]:
+                            kind.copies.remove(s)
+                            out.keep(s, "one tenant's namespaces have different thresholds for it", [ns])
             held = {t: next(iter(n)) for t, n in numbers.items() if len(n) == 1}
             if held:
                 count = Counter(held.values())
@@ -453,6 +460,14 @@ def _tenants_kept(exprs: "list[str]") -> "list[str]":
             for e, flow in zip(exprs, flows)]
 
 
+def by_timing(plan_: Plan) -> "dict[tuple, list[Kind]]":
+    """The kinds as the file has them: {its group's timing: its alerts}."""
+    out = defaultdict(list)
+    for kind in plan_.kinds:
+        out[tuple(sorted((k, str(v)) for k, v in kind.interval.items() if v))].append(kind)
+    return out
+
+
 def rule_groups(plan_: Plan) -> "list[dict]":
     """The shared rule file's groups."""
     tenants = sorted(set(plan_.tenants.values()))
@@ -463,7 +478,7 @@ def rule_groups(plan_: Plan) -> "list[dict]":
                "expr": _threshold_expr(key, numbers, plan_.defaults[key], tenants)}
               for key, numbers in sorted(plan_.thresholds.items())]
     groups = [{"name": "migrated-tenants", "rules": first}]
-    of_timing = defaultdict(list)
+    written = {}
     answers = _tenants_kept([k.answer["left"] if k.key else k.answer["expr"] for k in plan_.kinds])
     for kind, answer in zip(plan_.kinds, answers):
         who = ENROLLED + _only(LABEL, kind.namespaces, plan_.tenants)
@@ -476,10 +491,10 @@ def rule_groups(plan_: Plan) -> "list[dict]":
             expr = f"({answer})\n* on ({LABEL}) group_left ({adds}) {who}"
         rule = {"alert": kind.rule["alert"], "expr": expr,
                 **{k: v for k, v in kind.rule.items() if k != "alert" and v}}
-        of_timing[tuple(sorted((k, str(v)) for k, v in kind.interval.items() if v))].append(rule)
-    for timing, rules in of_timing.items():
+        written[id(kind)] = rule
+    for timing, kinds in by_timing(plan_).items():
         groups.append({"name": "-".join(["migrated-alerts", *(f"{k}-{v}" for k, v in timing)]),
-                       **dict(timing), "rules": rules})
+                       **dict(timing), "rules": [written[id(k)] for k in kinds]})
     return groups
 
 
