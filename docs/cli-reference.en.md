@@ -2504,7 +2504,7 @@ Options such as `-o`, `--dry-run`, `--base-config`, `--namespace` and `--yes` ar
 - `--base-config` is the **source**, and you maintain it; the output is a **product**. To change something, change the source or the conf.d and run again. Do not edit the product or use it as a source (it is refused).
 - The route order is: platform routes → your routes → tenant routes. If one of your routes catches a tenant alert without `continue: true`, the tenant does not get it.
 - You may define platform receivers such as `watchdog-heartbeat` and `custom-alerts-firehose` in the source; your definition is used. Receiver names that start with `tenant-` or `platform-enforced` are reserved for the tool.
-- The tool adds the inhibit rules for "when critical fires, do not send the warning of the same thing". Do not write your own copy.
+- The tool adds the inhibit rules for "when critical fires, do not send the warning of the same thing". Do not write your own copy. A general rule for your own alerts needs `alert_source=""` on its target; see [ADR-103](adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.en.md#severity-dedup).
 - When a receiver of the platform-enforced notifications (`_routing_enforced`) uses `{{tenant}}`, your routes and the tenant routes are nested one level deeper and the identity of alert groups changes. Alerts that are firing are notified once more on the first load.
 
 **How `--apply` writes**
@@ -2522,7 +2522,7 @@ Options such as `-o`, `--dry-run`, `--base-config`, `--namespace` and `--yes` ar
 | An unreadable file, an invalid or duplicate tenant ID, a field of the wrong type (such as `send_resolved: "yes"`), a `*_file` field in routing, a malformed domain policy | All. Nothing is produced |
 | Alertmanager's own config loader refuses the result | All |
 | A routing key the tool does not read or a misspelled one, a malformed duration, a wrong receiver, a credential in plain text | `--validate` only |
-| A domain policy violation, a heartbeat receiver left unconnected in your config, a custom alert that should page but has no route | Only with `--strict` |
+| A domain policy violation, a heartbeat receiver left unconnected in your config, a custom alert that should page but has no route, an inhibit rule of yours that takes any alert as its source without limiting its target | Only with `--strict` |
 
 ⛔ In the other modes the third row only prints `WARN` or `ERROR` and the output is usually still produced: a tenant with a wrong receiver is skipped, and a plain-text credential is copied into the product. Only when nothing is left after skipping does it exit `1`. Always run `--validate --strict` before you produce anything.
 
@@ -2534,6 +2534,7 @@ Options such as `-o`, `--dry-run`, `--base-config`, `--namespace` and `--yes` ar
 | `'watchdog-heartbeat' receiver has no integration` | Nobody would know if monitoring itself went down, see [Set up the external heartbeat](integration/alerting-plane-self-liveness.en.md#1-set-up-the-external-heartbeat) |
 | `page-mode custom alert(s) … get no delivery route` | The tenant has custom alerts but no `_routing`, so they are not delivered |
 | `… is ignored`, `is not read …` | It has no effect; usually a wrong place or a misspelling |
+| `its source takes any alert`, `its source names an alert` | Your inhibit rule may let a tenant's alert mute the notifications of the platform or of other tenants. Add the line the message names |
 | a matcher on `alert_source` | Your config still has the old `alert_source=""`, which no longer matches tenant alerts. For the fix, see [Receive the platform's other alerts](integration/alerting-plane-self-liveness.en.md#3-receive-the-platforms-other-alerts) |
 
 **Results for programs**: `--findings-json` writes the problems this run printed as JSON, however the run ends. Each has `kind` (a fixed code), `severity`, `blocks` (`always`, `strict`, `validate` or `never`: when it stops the run), `tenant`, `file`, `field` and `message`.

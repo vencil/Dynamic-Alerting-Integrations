@@ -8,7 +8,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-03-13
-updated_at: 2026-12-25
+updated_at: 2027-01-01
 ---
 # ADR-103: 通知層抑制——嚴重度去重與租戶靜默
 
@@ -60,7 +60,20 @@ updated_at: 2026-12-25
 
 帶標籤的告警與不帶標籤的告警不會互相配對。一條規則直接把 `da_cluster` 加進 `equal`、不加存在性條件，配對結果其實相同（Alertmanager 把「兩邊都沒有這個標籤」視為相等）。分成兩條，是因為本專案要求 `equal` 裡的每個標籤至少在一側有存在性條件，讓兩則告警都缺的標籤不會默默被當成相等；把「都不帶」寫成自己的一條規則，這項檢查就不必開例外。
 
-這兩條規則只由產生器產生。base 設定裡若有產生器自己寫出的 dedup 規則（現在的兩條之一、不分叢集的單一規則，或每個租戶一條的規則；比對以產生器重建的結果為準：matcher 的寫法不影響，但排除清單須是產生器的寫法——排序、去重），產生器拒絕合併（結束碼 1、不寫檔）：它會原樣進到輸出，蓋過 conf.d 的 `_severity_dedup`，`disable` 也就失效。這種 base 通常是舊版產物被當成來源傳回。運維自己在 base 寫的抑制規則屬於運維政策，這個檢查不判，即使它會蓋過 `_severity_dedup`（含 `disable`）；其他檢查照常適用，例如 Watchdog 心跳不得被抑制、平台自監控告警不得被租戶觸發的規則靜音、`equal` 列的標籤要有存在性條件。
+這兩條規則只由產生器產生。base 設定裡若有產生器自己寫出的 dedup 規則（現在的兩條之一、不分叢集的單一規則，或每個租戶一條的規則；比對以產生器重建的結果為準：matcher 的寫法不影響，但排除清單須是產生器的寫法——排序、去重），產生器拒絕合併（結束碼 1、不寫檔）：它會原樣進到輸出，蓋過 conf.d 的 `_severity_dedup`，`disable` 也就失效。這種 base 通常是舊版產物被當成來源傳回。其他檢查照常適用，例如 Watchdog 心跳不得被抑制、`equal` 列的標籤要有存在性條件。
+
+平台告警與租戶告警的嚴重度去重只由產生器負責；運維在 base 手寫的通用抑制規則，只管運維自己的告警。例如常見的「critical 抑制 warning、只比對 `cluster`」，來源比對得到任何租戶的 critical：它會抑制平台自我監控的 warning、別的租戶的 warning，也會蓋過 `_severity_dedup: "disable"`。產生器依規則的來源決定怎麼處理，只看規則本身，不查告警名稱清單（由上往下，用第一列符合的）：
+
+| 規則的來源 | 目標須符合 | 不符合時 |
+|---|---|---|
+| 只有租戶告警符合：要求有 `tenant`，或 `alert_source="tenant"` | 排除平台告警：`alert_source!="platform"` | 拒收（結束碼 1、不寫檔） |
+| 租戶告警不會符合，例如 `alert_source="platform"` 或 `tenant=""` | 不限 | — |
+| 以 `alertname` 指定了告警，例如 `NodeDown` | 排除平台告警：`alert_source!="platform"` | 警告，`--strict` 也不擋 |
+| 其餘，任何告警都可能符合，例如只有 `severity="critical"` | 排除平台告警與租戶告警：`alert_source=""` | 警告；`--strict` 拒收 |
+
+來源不要求 `tenant` 時，若規則的 `equal` 含 `alertname`，則不檢查：同名才會抑制，而平台隨附的租戶告警與平台告警沒有同名的。指定了告警名稱的只警告，是因為從名稱看不出它是不是租戶的告警，而大範圍故障時抑制租戶告警是正當的做法。
+
+來源要求有 `tenant`、目標也已排除平台告警的手寫規則，仍屬運維政策，不檢查它是否蓋過 `_severity_dedup`。
 
 例外：`da-tools migrate` 原樣遷移的舊規則，告警帶 `da_migrated="true"`；兩條規則的 source 都要求 `da_migrated=""`，所以這種 critical 不抑制任何 warning（遷移影子期它與舊規則的告警並存，不能讓它代替舊規則去抑制）。反方向不變：沒帶這個標記的 critical，仍會抑制同租戶、同 `metric_group` 的 migrated warning。
 
@@ -214,6 +227,10 @@ Alertmanager 的抑制規則：
 - 沒有 `metric_group` 或 `tenant` 標籤的告警不參與去重：兩條規則的來源與目標都要求這兩個標籤存在。
 - 沒設 `external_labels.da_cluster` 的 Prometheus，它的告警維持整個租戶配對：兩個叢集都沒設時，一個叢集的 critical 仍會抑制另一個叢集的 warning。一個租戶跑在多個叢集時，每個 Prometheus 都要設這個標籤。
 - 去重規則寫的是「誰不參與」：告警帶 `tenant`、但那個租戶不在 conf.d 裡（例如還沒納管），也會被去重。關掉去重的租戶越多，排除清單越長；規則數仍是兩條。
+- 手寫的通用抑制規則要加上 `alert_source=""` 才通過 `--strict`。下列情況檢查不到：
+    - 運維或租戶自己寫、不帶 `alert_source` 的告警都算「運維自己的告警」，彼此仍會抑制；帶 `tenant` 的也一樣。
+    - `equal` 含 `alertname` 的規則：自己寫的租戶告警若與平台告警同名，會抑制它。租戶自訂告警的名稱不含租戶與嚴重度，同一種自訂告警的 critical 會抑制別的租戶的 warning；`equal` 同時列出 `tenant` 就不會。
+    - 以名稱指定租戶告警當來源（例如只寫 `alertname="TenantSilentWarning"`）只有警告。
 - Silent 多了 sentinel 告警這一層，概念上較複雜：排查時要同時看 exporter 的旗標指標、sentinel 告警規則與抑制規則。
 
 **不涵蓋的範圍**
