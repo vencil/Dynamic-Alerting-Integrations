@@ -425,6 +425,8 @@ def test_toolchain_pins_have_their_own_group_and_gated_majors():
     image_group = _resolve(cfg, manager="custom.regex", dep="grafana/grafana",
                            datasource="docker", update="minor").get("groupName")
     for d in _extract(_toolchain_manager(cfg)):
+        if d["file"] == "toolchain/obi.env":  # its own PR: the next test
+            continue
         for update in ("patch", "minor", "digest"):
             got = _resolve(cfg, manager="custom.regex", dep=d["depName"],
                            datasource=d["datasource"], update=update, file=d["file"])
@@ -439,6 +441,24 @@ def test_toolchain_pins_have_their_own_group_and_gated_majors():
         major = _resolve(cfg, manager="custom.regex", dep=d["depName"],
                          datasource=d["datasource"], update="major", file=d["file"])
         assert major.get("dependencyDashboardApproval") is True, major
+
+
+def test_an_obi_bump_is_its_own_pr_and_starts_the_end_to_end_test():
+    """OBI's pin lives where Renovate looks (tests/ is under ignorePaths), moves
+    alone, and the workflow that runs OBI starts on a PR that changes only it."""
+    cfg = _load_config()
+    (obi,) = [d for d in _extract(_toolchain_manager(cfg)) if d["file"] == "toolchain/obi.env"]
+    assert (obi["depName"], obi["datasource"]) == ("otel/ebpf-instrument", "docker")
+    groups = {}
+    for update in ("patch", "minor", "digest", "major"):
+        got = _resolve(cfg, manager="custom.regex", dep=obi["depName"], datasource="docker",
+                       update=update, file=obi["file"])
+        groups[update] = got["groupName"]
+        assert bool(got.get("dependencyDashboardApproval")) is (update == "major"), (update, got)
+        assert not any("fixup" in n for n in got["prBodyNotes"]), (update, got)
+    assert set(groups.values()) == {"OBI"}, groups
+    workflow = yaml.safe_load((REPO / ".github/workflows/obi-e2e.yaml").read_text(encoding="utf-8"))
+    assert obi["file"] in workflow[True]["pull_request"]["paths"]  # YAML 1.1 reads `on` as True
 
 
 def test_vector_has_its_own_group_and_gated_majors():
@@ -690,30 +710,34 @@ def _resolve(cfg: dict, *, manager: str, dep: str, datasource: str,
             f"emulator does not model — extend _resolve() before relying on it: "
             f"{rule.get('description', '')[:80]}")
         for k in keys:
+            if k == "matchFileNames":  # `<dir>/**` or one file, each may be negated
+                for v in rule[k]:
+                    assert re.fullmatch(r"!?[a-z0-9./-]+/(\*\*|[a-z0-9.-]+)", v), (
+                        f"matchFileNames {v!r}: the emulator models only `<dir>/**`, one file "
+                        f"and their negation")
+                continue
             negated = [v for v in rule[k] if v.startswith("!")]
             # #4653 / #5052: an all-negated `!<prefix>/**` list on matchDepNames
-            # or matchFileNames, the only negation this config uses (Renovate:
-            # matches when the name / file matches none of the negated globs).
+            # (Renovate: matches when the name matches none of the negated globs).
             if negated:
-                assert k in ("matchDepNames", "matchFileNames") and negated == rule[k] and all(
+                assert k == "matchDepNames" and negated == rule[k] and all(
                     re.fullmatch(r"![a-z0-9.-]+/\*\*", v) for v in negated), (
                     f"{k} {rule[k]!r}: the emulator models only an all-negated "
-                    f"`!<prefix>/**` list on matchDepNames or matchFileNames")
+                    f"`!<prefix>/**` list on matchDepNames")
                 continue
             for v in rule[k]:
-                if k == "matchFileNames":
-                    assert re.fullmatch(r"[a-z0-9./-]+/\*\*", v), (
-                        f"matchFileNames {v!r}: the emulator models only `<dir>/**`")
-                    continue
                 assert not (v.startswith(("/", "!")) or "*" in v), (
                     f"{k} value {v!r} is a pattern; the emulator matches exact strings only")
 
         def holds(k: str) -> bool:
-            if k == "matchFileNames" and all(v.startswith("!") for v in rule[k]):
-                # a dep with no file (the callers that pass none) is in no negated dir
-                return file is None or not any(fnmatch_path(file, v[1:]) for v in rule[k])
             if k == "matchFileNames":
-                return file is not None and any(fnmatch_path(file, g) for g in rule[k])
+                # Renovate: one of the plain patterns (when there are any) and none
+                # of the negated ones. A dep with no file (the callers that pass
+                # none) matches no pattern.
+                plain = [v for v in rule[k] if not v.startswith("!")]
+                hit = [v for v in rule[k] if file is not None and fnmatch_path(file, v.lstrip("!"))]
+                return (not plain or any(v in hit for v in plain)) and not any(
+                    v.startswith("!") for v in hit)
             if rule[k] and all(v.startswith("!") for v in rule[k]):
                 return not any(facts[k].startswith(v[1:-2]) for v in rule[k])  # "!x/**" -> "x/"
             return facts[k] in rule[k]
@@ -1116,9 +1140,8 @@ def test_every_renovate_edit_in_a_git_only_chart_is_under_its_bump_rule():
 
 
 def fnmatch_path(path: str, glob: str) -> bool:
-    """Renovate's matchFileNames glob for the one shape used here: `dir/**`."""
-    assert glob.endswith("/**"), glob
-    return path.startswith(glob[:-2])
+    """Renovate's matchFileNames for the two shapes used here: `dir/**` and one file."""
+    return path.startswith(glob[:-2]) if glob.endswith("/**") else path == glob
 
 
 @pytest.mark.parametrize("manager,dep,datasource,dep_type", [
