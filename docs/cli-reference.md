@@ -307,7 +307,7 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
 2. 舊規則還在時不要直接載入共用規則，同一件事會通知兩次。
 3. 替規則評估失敗設告警，例如平台規則包的 `PrometheusRuleEvaluationFailing`。共用規則出錯時，所有租戶都收不到那條告警。
 
-這個指令沒有拿你的資料比對新舊告警。
+這個指令不比對新舊告警。上線前用 [`verify-shared-rules`](#verify-shared-rules) 比對。
 
 **叢集名稱**
 
@@ -1718,6 +1718,54 @@ da-tools shadow-verify convergence --report-csv validation_output/validation-rep
 | `0` | 沒有失敗的項目 |
 | `1` | 至少一項失敗 |
 | `2` | 參數或檔案有問題、Prometheus 查詢失敗，或讀不到你指定的 `--alertmanager` |
+
+---
+
+#### verify-shared-rules
+
+離線比對 [`onboard --share-rules`](#onboard) 產出的共用規則與原本各租戶的規則，確認告警結果相同（[ADR-112](adr/112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.md)）。不連 Prometheus，也不修改任何檔案。
+
+```bash
+da-tools verify-shared-rules --rule-files <PATH>... --onboard-dir <DIR> --series <FILE> [options]
+```
+
+<!-- DATOOLS_ARGS_START -->
+
+**選項**
+
+| 選項 | 說明 | 預設值 |
+|------|------|--------|
+| `--rule-files <PATH>...` | 原本的告警規則檔或目錄，與 onboard 讀的相同，可給多個 | 必填 |
+| `--exclude <GLOB>` | 略過符合的規則檔，可重複給，與 onboard 的 `--exclude` 相同 | — |
+| `--onboard-dir <DIR>` | onboard `--share-rules` 的輸出目錄（它的 `-o`） | 必填 |
+| `--series <FILE>` | 各租戶序列的標籤清單（JSON），或 Prometheus `/api/v1/series` 的回應 | 必填 |
+| `--config-dir <DIR>` | 已併入閾值的 conf.d 目錄，namespace 與租戶不同名就要給 | onboard 寫的草稿 |
+| `--json` | Output as JSON (for CI integration) | — |
+
+<!-- DATOOLS_ARGS_END -->
+
+`PATH` 上要有 `promtool`；目前的 da-tools 映像沒有附。
+
+每條原本的規則會得到一個結果：
+
+| 結果 | 意思 |
+|---|---|
+| `proved` | 用清單裡真實的標籤測到會響，也測到有資料時不響，過程中每分鐘新舊都一致 |
+| `assumed` | 同上，但清單缺某些序列，用假設的標籤補上。確認列出的標籤符合實際之後才切換 |
+| `unproved` | 測不出來，會附原因。讓這個租戶留在原本的規則 |
+| `different` | 新舊不一致，先修正 |
+
+本來就會變的行為與切換前要知道的風險另外列出。
+
+```bash
+da-tools verify-shared-rules --rule-files rules.yaml --onboard-dir shared_output --series series.json
+```
+
+| 代碼 | 說明 |
+|---|---|
+| `0` | 沒有不一致。仍可能有 `assumed` 與 `unproved`，請看結果 |
+| `1` | 有不一致，或共用規則評估失敗 |
+| `2` | 參數或檔案有問題，或無法比對，例如沒有 `promtool` |
 
 ---
 

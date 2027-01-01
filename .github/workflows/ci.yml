@@ -372,6 +372,7 @@ jobs:
             tests/dx/test_waveform_compile.py \
             tests/ops/test_obi_guide.py \
             tests/ops/test_rule_share.py \
+            tests/ops/test_rule_verify.py \
             tests/rulepacks/test_doc_federate_jobs.py \
             -q -rs
 

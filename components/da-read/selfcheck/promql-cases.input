@@ -1,0 +1,3 @@
+{"label": "namespace", "synth": true, "series": [{"__name__": "conn", "namespace": "shop-1", "pod": "pg-1"}],
+ "expressions": [{"expr": "max by (pod) (conn{namespace=\"shop-1\"}) > 80", "value": "shop-1"},
+                 {"expr": "up_db{namespace=\"shop-1\"} == 0 or absent(up_db{namespace=\"shop-1\"})", "value": "shop-1"}]}

@@ -189,6 +189,18 @@ def _alert_rules(cell: pathlib.Path) -> None:
         "    labels: {severity: warning}\n", encoding="utf-8")
 
 
+def _kept_rules(cell: pathlib.Path) -> None:
+    """One rule `onboard --share-rules` left where it was."""
+    (cell / "rules.yaml").write_text(
+        "groups:\n- name: g\n  rules:\n  - alert: Gone\n    expr: x == 1\n", encoding="utf-8")
+    (cell / "series.json").write_text("[]", encoding="utf-8")
+    (cell / "onboard" / "phase2-rules").mkdir(parents=True)
+    (cell / "onboard" / "phase2-rules" / "shared-rules.yaml").write_text("groups: []\n", encoding="utf-8")
+    (cell / "onboard" / "phase2-rules" / "shared-rules.csv").write_text(
+        "alert,result,namespaces,threshold_key,default,overrides,detail,namespace,source,expr\n"
+        "Gone,kept,,,,,why,,rules.yaml,x == 1\n", encoding="utf-8")
+
+
 def _no_rules(cell: pathlib.Path) -> None:
     """A rule file with nothing to report: what is left is the tree. It sits
     in a directory named for a tenant, which the lint takes as its owner; the
@@ -329,6 +341,12 @@ TOOLS: dict[str, Tool] = {
                                        "--tenant", "a", "--owner", "team", "--expiry", "2099-12-31",
                                        "--config-dir", "{conf}", "-o", "{out}/migrated"),
                                       prep=_alert_rules),
+    # Its thresholds and each namespace's tenant; every rule was kept, so
+    # there is nothing to run promtool for.
+    "verify_shared_rules": Tool((_PY, _T + "ops/verify_shared_rules.py", "--rule-files",
+                                 "{cell}/rules.yaml", "--onboard-dir", "{cell}/onboard",
+                                 "--series", "{cell}/series.json", "--config-dir", "{conf}"),
+                                prep=_kept_rules),
     # Every other write mode of those writers: each writes into the tree
     # without a conf.d file to confirm, or a different one.
     "onboard_platform --scrape-config": Tool((_PY, _T + "ops/onboard_platform.py",

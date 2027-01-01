@@ -44,6 +44,9 @@ KEY_PREFIX = "migrated_"
 _RECORD_PREFIX = "migrated:threshold:"
 
 SHARED, KEPT = "shared", "kept"
+#: The report's columns (shared-rules.csv), one row per entry of ``rows``.
+COLUMNS = ("alert", "result", "namespaces", "threshold_key", "default", "overrides", "detail",
+           "namespace", "source", "expr")
 
 # A comment, or an action, which a `}}` inside a string does not end.
 _ACTION = re.compile(r"""\{\{(?:-?\s*/\*.*?\*/\s*-?

@@ -1,0 +1,245 @@
+"""``verify-shared-rules`` (ADR-112 §5): the shared rules against the originals.
+
+What it must not do is say "the same" of a shared rule that is not. So one
+set of files that is right is compared without a false alarm, and then one
+fault at a time is put into the files, each of which must be seen.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+OPS = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "ops"
+SHOPS = ("shop-1", "shop-2", "shop-3")
+RULES, REPORT = "phase2-rules/shared-rules.yaml", "phase2-rules/shared-rules.csv"
+DEFAULTS = ".onboard/conf.d/_defaults.yaml"
+
+
+def _rule(alert, expr, **more):
+    return {"alert": alert, "expr": expr, "labels": {"severity": "warning"}, **more}
+
+
+def _chart(ns, connections="80"):
+    return [
+        _rule("HighConnections", f'max by (pod) (conn{{namespace="{ns}"}}) > {connections}',
+              **{"for": "1m", "annotations": {"summary": f"{ns}/db has {{{{ $value }}}}"}}),
+        _rule("Offline", f'(count(up_db{{namespace="{ns}"}}) or on() vector(0)) == 0'),
+        # no series of it is listed, and it reads every tenant's
+        _rule("Lagging", "max by (namespace, pod) (lag) > 5", labels={"severity": "critical", "namespace": ns}),
+    ]
+
+
+def _write(where, tenants):
+    where.mkdir()
+    for name, rules in tenants.items():
+        (where / f"{name}.yaml").write_text(yaml.safe_dump(
+            {"groups": [{"name": name, "rules": rules}]}), encoding="utf-8")
+    return where
+
+
+def _tool(name, *args):
+    return subprocess.run([sys.executable, str(OPS / name), *map(str, args)],
+                          capture_output=True, text=True, encoding="utf-8", timeout=300)
+
+
+def _needs_promtool():
+    if shutil.which("promtool"):
+        return
+    if os.environ.get("RULE_SHARE_PROMTOOL_REQUIRE") == "1" or os.environ.get("CLAUDE_CODE_REMOTE") == "true":
+        pytest.fail("promtool is not on PATH")
+    pytest.skip("promtool is not on PATH")
+
+
+def _made(where, tenants, series=None, *more):
+    """onboard's output for *tenants*, and the list of their series."""
+    _needs_promtool()
+    made = _tool("onboard_platform.py", "--rule-files", _write(where / "rules", tenants),
+                 "--tenant-label", "namespace", "--share-rules", "-o", where / "out", *more)
+    assert made.returncode == 0, made.stderr
+    if series is None:
+        series = [{"__name__": m, "namespace": ns, "pod": pod}
+                  for m in ("conn", "up_db") for ns in tenants for pod in ("db-1", "db-2")]
+    (where / "series.json").write_text(json.dumps(series), encoding="utf-8")
+    return where
+
+
+def _verify(where, *more, out=None):
+    return _tool("verify_shared_rules.py", "--rule-files", where / "rules", "--onboard-dir",
+                 out or where / "out", "--series", where / "series.json", *more)
+
+
+def _document(proc, rc):
+    assert proc.returncode == rc, proc.stdout + proc.stderr
+    return json.loads(proc.stdout)
+
+
+def _by_alert(document):
+    return {r["alert"]: r["status"] for r in document["rules"]}
+
+
+@pytest.fixture(scope="module")
+def right(tmp_path_factory):
+    """Files that are right: shop-2 has its own number, 95."""
+    return _made(tmp_path_factory.mktemp("right"),
+                 {ns: _chart(ns, "95" if ns == "shop-2" else "80") for ns in SHOPS})
+
+
+def test_right_files_raise_no_alarm(right):
+    got = _document(_verify(right, "--json"), 0)
+    assert got["summary"] == {"proved": 6, "assumed": 3, "unproved": 0, "different": 0, "kept": 0}
+    assert _by_alert(got) == {"HighConnections": "proved", "Offline": "proved", "Lagging": "assumed"}
+    lagging = [r for r in got["rules"] if r["alert"] == "Lagging"]
+    assert all(len(r["assumed_series"]) == 2 for r in lagging)     # one cannot tell max() from sum()
+    assert [e.split(":")[0] for e in got["expected_differences"]] == ["Lagging"]
+    text = _verify(right)
+    assert text.returncode == 0
+    assert "6 proved, 3 proved on assumed labels, 0 not proved, 0 different" in text.stdout
+    assert "lag{namespace" in text.stdout
+
+
+#: (what, the file, its text, the fault, what is said of it)
+FAULTS = [
+    ("a tenant is missing", RULES, "namespace: shop-2\n", "namespace: shop-9\n", "`shop-2` is not in"),
+    ("two tenants are swapped", RULES, "tenant: shop-1\n", "tenant: shop-3\n", "listed as the tenant 'shop-3'"),
+    ("the threshold", DEFAULTS, ": 80", ": 70", "conf.d says 70"),
+    ("a tenant's own threshold", ".onboard/conf.d/shop-2.yaml", '"95"', '"80"', "threshold is 95; conf.d says 80"),
+    ("the threshold metric's name", RULES, 'metric="warning_high_connections"',
+     'metric="warning_high_conections"', "conf.d says nothing"),
+    ("the chart's number for an exporter that is gone", RULES, "+ 95", "+ 90", "over an hour it is 90"),
+    ("for", RULES, "for: 1m", "for: 2m", "`for` is 2m"),
+    ("the severity", RULES, "severity: warning\n    annotations", "severity: critical\n    annotations",
+     "label `severity`"),
+    ("a text", RULES, "{{ $labels.namespace }}/db", "{{ $labels.pod }}/db", "annotation `summary`"),
+    ("the name", RULES, "alert: Offline", "alert: Online", "no shared rule of this name"),
+    ("the aggregation", RULES, "max by (pod, namespace) (conn", "sum by (pod, namespace) (conn", None),
+    ("another aggregation, on assumed labels", RULES, "max by (namespace, pod) (lag",
+     "max by (namespace) (lag", "the original raises"),
+    ("the comparison", RULES, ") == 0", ") < 0", "does not raise an alert the original raises"),
+    ("the tenants' data is not told apart", RULES, 'conn{namespace!=""}', 'conn{namespace="shop-1"}',
+     "does not raise an alert the original raises"),
+]
+
+
+@pytest.mark.parametrize("name, text, fault, says", [f[1:] for f in FAULTS], ids=[f[0] for f in FAULTS])
+def test_one_fault_is_seen(right, tmp_path, name, text, fault, says):
+    out = tmp_path / "out"
+    shutil.copytree(right / "out", out)
+    before = (out / name).read_text(encoding="utf-8")
+    # one pod in each of its groups: there, max() and sum() are the same
+    changes_nothing = says is None
+    assert text in before
+    (out / name).write_text(before.replace(text, fault), encoding="utf-8")
+    proc = _verify(right, "--json", out=out)
+    got = _document(proc, 0 if changes_nothing else 1)
+    if not changes_nothing:
+        assert says in proc.stdout
+        assert got["status"] == "different" and (got["different"] or got["summary"]["different"])
+
+
+def test_a_shared_rule_that_fails_where_the_originals_do_not(right, tmp_path):
+    out = tmp_path / "out"
+    shutil.copytree(right / "out", out)
+    doc = yaml.safe_load((out / RULES).read_text(encoding="utf-8"))
+    (rule,) = [r for g in doc["groups"] for r in g["rules"] if r.get("alert") == "Offline"]
+    rule["expr"] = f"({rule['expr']}) * on () group_left () up_db"
+    (out / RULES).write_text(yaml.safe_dump(doc), encoding="utf-8")
+    got = _document(_verify(right, "--json", out=out), 1)
+    assert any("fails where the original does not" in d for d in got["different"]), got["different"]
+
+
+def test_an_extra_shared_rule_is_seen(right, tmp_path):
+    """The original files lost a tenant's rule that the shared ones answer for."""
+    rules = tmp_path / "rules"
+    shutil.copytree(right / "rules", rules)
+    only = _chart("shop-3")[:2]
+    (rules / "shop-3.yaml").write_text(yaml.safe_dump({"groups": [{"name": "g", "rules": only}]}),
+                                       encoding="utf-8")
+    proc = _tool("verify_shared_rules.py", "--rule-files", rules, "--onboard-dir", right / "out",
+                 "--series", right / "series.json", "--json")
+    got = _document(proc, 1)
+    assert any("Lagging answers for shop-3" in d for d in got["different"])
+
+
+def test_what_cannot_be_tried_is_not_proved(tmp_path):
+    """Nothing says how to make these fire; and no rule is called the same."""
+    where = _made(tmp_path, {ns: [
+        _rule("Odd", f'stddev(conn{{namespace="{ns}"}}) > 3'),
+        _rule("Never", f'conn{{namespace="{ns}"}} > 5 and conn{{namespace="{ns}"}} < 3'),
+        _rule("Everyone", 'count(node) > 1')] for ns in SHOPS})
+    proc = _verify(where)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "0 proved, 0 proved on assumed labels, 6 not proved, 0 different. 3 kept" in proc.stdout
+    assert "aggregation stddev" in proc.stdout and "no data made it fire" in proc.stdout
+
+
+def test_each_side_of_an_or_is_told_and_the_risks(tmp_path):
+    where = _made(tmp_path, {ns: [
+        _rule("Either", f'conn{{namespace="{ns}"}} > 5 or up_db{{namespace="{ns}",pod=~"a$b"}} > 7'),
+        _rule("Ratio", f'conn{{namespace="{ns}"}} / on (pod) up_db{{namespace="{ns}"}} > 2'),
+        _rule("ByName", f'{{__name__=~"conn|up_db",namespace="{ns}"}} > 9',
+              annotations={"summary": "{{ $labels.__name__ }}"}),
+    ] for ns in SHOPS})
+    got = _document(_verify(where, "--json"), 0)
+    either = [r for r in got["rules"] if r["alert"] == "Either"]
+    assert all(len(r["untested_branches"]) == 1 and "up_db" in r["untested_branches"][0] for r in either)
+    risks = "\n".join(got["risks"])
+    for said in ("Ratio: if one tenant has two series", "ByName: picks metrics by a pattern",
+                 "ByName: its text reads `__name__`"):
+        assert said in risks, risks
+
+
+def test_conf_d_says_whose_a_namespace_is(tmp_path):
+    """With --config-dir the thresholds are the ones served there, once merged."""
+    conf = tmp_path / "conf.d"
+    conf.mkdir()
+    for ns in SHOPS:
+        (conf / f"team-{ns}.yaml").write_text(f"tenants:\n  team-{ns}: {{}}\n", encoding="utf-8")
+    owners = "namespace_tenants:\n" + "".join(f"  {ns}: team-{ns}\n" for ns in SHOPS)
+    (conf / "_defaults.yaml").write_text(owners, encoding="utf-8")
+    where = _made(tmp_path, {ns: _chart(ns)[:1] for ns in SHOPS}, None, "--config-dir", conf)
+    off = _document(_verify(where, "--json", "--config-dir", conf), 1)
+    assert "conf.d says nothing" in json.dumps(off)       # served, and the key is not there: off
+    draft = (where / "out" / DEFAULTS).read_text(encoding="utf-8")
+    (conf / "_defaults.yaml").write_text(draft + owners, encoding="utf-8")
+    assert _document(_verify(where, "--json", "--config-dir", conf), 0)["summary"]["proved"] == 3
+    without = _document(_verify(where, "--json"), 1)
+    assert "listed as the tenant 'team-shop-1'" in json.dumps(without)
+
+
+def test_the_answer_of_prometheus_is_read(right, tmp_path):
+    series = json.loads((right / "series.json").read_text(encoding="utf-8"))
+    answer = tmp_path / "series.json"
+    answer.write_text(json.dumps({"status": "success", "data": series}), encoding="utf-8")
+    args = ("verify_shared_rules.py", "--rule-files", right / "rules", "--onboard-dir", right / "out",
+            "--series", answer, "--json")
+    assert _document(_tool(*args), 0)["summary"]["proved"] == 6
+    for wrong in ({"status": "error", "error": "x"}, [{"__name__": 1}], {"status": "success"}):
+        answer.write_text(json.dumps(wrong), encoding="utf-8")
+        proc = _tool(*args)
+        assert proc.returncode == 2 and proc.stdout == "" and "--series" in proc.stderr
+
+
+def test_it_says_when_it_cannot_compare(right, tmp_path):
+    out = tmp_path / "out"
+    shutil.copytree(right / "out", out)
+    report = out / REPORT
+    report.write_text(report.read_text(encoding="utf-8")
+                      + "Gone,kept,,,,,why,shop-1,x.yaml,up == 0\n", encoding="utf-8")
+    proc = _verify(right, out=out)
+    assert proc.returncode == 2 and "keeps Gone" in proc.stderr
+    report.unlink()
+    proc = _verify(right, out=out)
+    assert proc.returncode == 2 and "shared-rules.csv" in proc.stderr
+    bare = {**os.environ, "PATH": str(tmp_path)}
+    proc = subprocess.run([sys.executable, str(OPS / "verify_shared_rules.py"), "--rule-files",
+                           str(right / "rules"), "--onboard-dir", str(right / "out"), "--series",
+                           str(right / "series.json")], capture_output=True, text=True,
+                          encoding="utf-8", timeout=120, env=bare)
+    assert proc.returncode == 2 and proc.stdout == "" and "promtool" in proc.stderr

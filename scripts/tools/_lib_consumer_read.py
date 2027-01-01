@@ -1187,6 +1187,44 @@ def promql_share(label: str, enrolled: str, exprs: "list[tuple[str, str, str]]",
     return docs[0]
 
 
+def _cases_answer_ok(a: Any) -> bool:
+    """One expression's answer of ``promql-cases``, of the shape read here."""
+    texts = ("synth", "no_data", "why")
+    return (isinstance(a, dict) and set(a) == {"cases", "branches", "window", *texts}
+            and all(isinstance(x, str) for k in texts for x in a[k])
+            and isinstance(a["window"], (int, float))
+            and all(set(b) == {"id", "expr"} for b in a["branches"])
+            and all(set(c) == {"want", "absent", "branch", "series"}
+                    and all({"labels", "kind", "v"} <= set(s) for s in c["series"])
+                    for c in a["cases"]))
+
+
+def promql_cases(label: str, series: "list[dict[str, str]]", exprs: "list[tuple[str, str]]",
+                 *, synth: bool, binary: str | None = None) -> "list[dict]":
+    """Data to try an alert's expression on (ADR-112 §5, ``da-read
+    promql-cases``): per ``(expr, value)`` of *exprs*, *value* being the
+    tenant's *label*, ``{"cases", "synth", "no_data", "window", "why",
+    "branches"}``. A case is ``{"want": "fire" | "quiet", "absent", "branch",
+    "series": [{"labels", "kind", "v", "w"?}]}`` on the *series* listed; with
+    *synth*, one that is not there is made up and named in "synth". ⛔ A case
+    says what it is meant to do, not that it does: only Prometheus says that.
+    An expression the parser refuses raises ``InputRefused``."""
+    resolved = da_read_binary(binary)
+    data = json.dumps({"label": label, "series": series, "synth": synth, "expressions": [
+        {"expr": e, "value": v} for e, v in exprs]}).encode("utf-8")
+    out = _run(resolved, DA_READ_BINARY_NAME, DA_READ_ENV, "make da-read-build",
+               ["promql-cases", "-"], data)
+    docs = out.get("documents")
+    ok = (isinstance(docs, list) and len(docs) == 1 and isinstance(docs[0], list)
+          and len(docs[0]) == len(exprs) and all(_cases_answer_ok(a) for a in docs[0]))
+    if not ok:
+        _fault(DA_READ_BINARY_NAME, ["promql-cases"], "stale")
+        raise ConsumerReadError(
+            f"{DA_READ_BINARY_NAME} printed JSON without one answer per expression "
+            "(an older da-read? rebuild it)")
+    return docs[0]
+
+
 def promql_shape_each(exprs: "list[str]", binary: str | None = None, *,
                       raise_refused: bool = False) -> "list[dict | InputRefused]":
     """``promql_shape`` that does not lose the batch to one refusal: per

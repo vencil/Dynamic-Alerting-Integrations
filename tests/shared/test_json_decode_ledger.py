@@ -110,6 +110,7 @@ JSON_DECODE_CALLS: dict[str, int] = {
     "ops/_render_diff.py": 1,
     "ops/da_assembler.py": 1,
     "ops/policy_opa_bridge.py": 3,
+    "ops/_rule_verify.py": 1,  # an expression promtool quotes in its own report
     "ops/validate_config.py": 2,
     "validate_all.py": 1,
 }

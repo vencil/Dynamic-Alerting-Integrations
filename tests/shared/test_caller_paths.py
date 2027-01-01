@@ -63,6 +63,9 @@ def _one_language(out: str, script: str, lang: str = "en") -> None:
     if _denied(script, lang) == DENIED_ZH:
         assert DENIED not in out, out[-3000:]
 
+#: verify-shared-rules' inputs, all there.
+_SHARED = REPO / "tests" / "shared" / "fixtures" / "verify-shared-rules"
+
 #: (id, script under scripts/tools/ops, argv, the flag the message names,
 #: the ``--json`` reason when the tool answers with an envelope, else None —
 #: a tool whose document keeps its own shape names the path in a row).
@@ -259,6 +262,18 @@ OPS_SITES = [
     ("onboard --scrape-config", "onboard_platform.py",
      ["--scrape-config", "{F}", "--output-dir", "{BOX}/onboard-sc", "--json"],
      "--scrape-config", None),
+    ("verify-shared-rules --rule-files", "verify_shared_rules.py",
+     ["--rule-files", "{F}", "--onboard-dir", f"{_SHARED}/onboard", "--series",
+      f"{_SHARED}/series.json", "--json"], "--rule-files", "path_not_accessible"),
+    ("verify-shared-rules --onboard-dir", "verify_shared_rules.py",
+     ["--rule-files", f"{_SHARED}/rules.yaml", "--onboard-dir", "{D}", "--series",
+      f"{_SHARED}/series.json", "--json"], "--onboard-dir", "dir_not_accessible"),
+    ("verify-shared-rules --series", "verify_shared_rules.py",
+     ["--rule-files", f"{_SHARED}/rules.yaml", "--onboard-dir", f"{_SHARED}/onboard",
+      "--series", "{F}", "--json"], "--series", None),
+    ("verify-shared-rules --config-dir", "verify_shared_rules.py",
+     ["--rule-files", f"{_SHARED}/rules.yaml", "--onboard-dir", f"{_SHARED}/onboard", "--series",
+      f"{_SHARED}/series.json", "--config-dir", "{D}", "--json"], "--config-dir", None),
     # #4040: rule files da-read read by path; the text is read once now.
     ("rule-pack-diff --from", "rule_pack_diff.py", ["--from", "{F}", "--to", "{RP}/rule-pack-mariadb.yaml"],
      "--from", None),
@@ -1453,6 +1468,9 @@ JUDGED_DECLARATIONS = {
     "lint paths": ("allowed", None, "refused"),
     "onboard --rule-files": ("refused", None, "refused"),
     "silencer-drift-check --rule-source": ("refused", None, "refused"),
+    "verify-shared-rules --rule-files": ("refused", None, "refused"),
+    "verify-shared-rules --onboard-dir": ("refused", None, "refused"),
+    "verify-shared-rules --config-dir": ("refused", None, "refused"),
 }
 
 
@@ -1675,6 +1693,7 @@ JUDGED_DOCUMENTS = {
     "validate --mapping": ("yaml", dict, None, (), ()),
     "validate-config --policy": ("yaml", dict, None, (), ()),
     "validate-config --policy-dsl": ("text", str, None, (), ()),
+    "verify-shared-rules --series": ("json", (list, dict), None, (), ()),
 }
 
 
