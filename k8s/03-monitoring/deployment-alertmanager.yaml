@@ -42,6 +42,10 @@ spec:
           args:
             - "--config.file=/etc/alertmanager/alertmanager.yml"
             - "--storage.path=/alertmanager"
+            # Collects garbage harder from 90% of resources.limits.memory on,
+            # so a burst of alerts is less likely to end in an OOM kill. Needs
+            # Alertmanager >= v0.35.0; it follows the limit, nothing to tune.
+            - "--auto-gomemlimit"
             # ⛔ 這裡曾有 `--web.enable-lifecycle`（#1243 移除）。**Alertmanager 沒有這個
             # flag**——那是 Prometheus 的；v0.33.1 實跑會 `unknown long flag` 直接退出，
             # 這個 Deployment 帶著它根本起不來。Alertmanager 的 `/-/reload` 是**無條件
@@ -74,12 +78,16 @@ spec:
               mountPath: /etc/alertmanager/secrets/watchdog-heartbeat
               readOnly: true
           resources:
+            # The request covers normal operation (about 60 MiB at 1,000
+            # tenants). The limit is for the burst when every database of 500
+            # tenants goes down at once; for more tenants, take it from the
+            # table in docs/benchmarks.md §3.
             requests:
               cpu: 50m
               memory: 64Mi
             limits:
               cpu: 200m
-              memory: 128Mi
+              memory: 256Mi
           readinessProbe:
             httpGet:
               path: /-/ready
