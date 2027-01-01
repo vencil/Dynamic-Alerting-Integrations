@@ -58,3 +58,10 @@ def test_the_seed_leaves_a_clean_repo_tenant_api_can_write(tmp_path):
     assert git("status", "--porcelain") == ""
     seed()
     assert git("rev-list", "--count", "HEAD").strip() == "2", "a start with no change adds no commit"
+
+    # A save's commit creates its object folders as tenant-api's uid, after the
+    # seed's chmod. They must let the host's user delete the clone.
+    (conf / "t.yaml").write_text("tenants: {}\n# saved in the portal\n", encoding="utf-8")
+    subprocess.run(["sh", "-c", f'umask 022; git -C "{conf}" commit -qam save'], env=env, check=True, timeout=30)
+    locked = [d for d in (conf / ".git").rglob("*") if d.is_dir() and not d.stat().st_mode & 0o002]
+    assert not locked, f"only tenant-api can delete what is in {locked}"
