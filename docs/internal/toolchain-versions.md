@@ -40,6 +40,7 @@ Renovate 每週跑一次（設定在 `renovate.json`，每條規則的理由寫�
 | Dockerfile 的 `FROM` base image | `golang:*` builder | 跟著 `go.mod` 走 |
 | Python 直譯器（`.python-version`、Dockerfile、devcontainer 同一支 PR；minor 也要打勾） | `tests/**` 與 `**/examples/**` 的 python 映像 | 不在 Renovate 範圍，那支 PR 會紅到手動補齊 |
 | 部署的 Alertmanager 映像，連同 da-tools Dockerfile 的 `COPY --from=prom/alertmanager` | — | 由 `custom.regex` 一起升，`dockerfile` manager 不得再管 |
+| OBI 端到端測試跑的映像（`toolchain/obi.env`；自己一支 PR，由 `obi-e2e.yaml` 判斷能不能升） | — | |
 | forge-e2e 的 GitLab CE（`forge_e2e_run.sh` 的 `GITLAB_CE_IMAGE`） | — | |
 | devcontainer feature 參照本身 | node、go feature 的 `version` | 與 `.nvmrc`、`go.mod` 同值 |
 | `components/**` 的 Go 模組直接依賴 | 見下方「不歸它的 Go 依賴」 | |
@@ -87,7 +88,7 @@ Renovate 每週跑一次（設定在 `renovate.json`，每條規則的理由寫�
 
 **升版**：
 
-- 有 `# renovate:` 註解的，由 `Toolchain binaries` PR 升版號與 digest；它改不到 `_SHA256` 與 `MIRRORS` 副本，用 `make toolchain-fixup` 補。
+- 有 `# renovate:` 註解的（`obi.env` 除外，它沒有要補的東西），由 `Toolchain binaries` PR 升版號與 digest；它改不到 `_SHA256` 與 `MIRRORS` 副本，用 `make toolchain-fixup` 補。
 - 其他的手動改 `_VERSION`，再跑 `make toolchain-fixup TOOLS=<tool>` 重算 checksum。
 
 手動升、或有特別限制的：
