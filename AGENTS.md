@@ -19,7 +19,7 @@
 - **NN-evidence**｜**⛔ 宣稱要配證據區塊，沒有就不准宣稱** — 「測試過了」「lint 乾淨」「build 成功」「修好了」「CI 綠」每一句都是**主張**，同一則訊息裡要配一個證據區塊：以 `$ <指令>` 開頭的 fenced block，接該次實際輸出的節錄（≤ 8 行，不含 `$` 那行與 fence；含 rc 或 pass/fail 那行）。指令必須是**這一輪**跑過的：上一輪的結果不算、部分檢查不算、「應該會過」不算、agent 回報成功不算（自己看 diff）。沒跑就寫一行 `[未驗] <宣稱>`；跑不了的補一句擋住它的那件事，不寫辯解——**「量不到」與「量了沒事」必須可區分**。過程敘事（第一次怎麼錯、後來怎麼改）只進 commit body，不進回覆、PR body 與 CHANGELOG。判別語：讀者要拿這段做什麼？拍板 → 結論＋改變裁決的量測；重做或驗證 → 指令與輸出；不再重蹈 → commit／docstring／CHANGELOG。 ⚠️ 本 repo 燒過的具體形狀是**管線遮蔽 exit code**：`cmd | head; echo $?` 讀到的是 `head` 的 rc；要 rc 就別接管線。
 - **NN-no-main**｜**禁止直推 main** — 一律 branch → PR → owner 明示後 merge。pre-push hook 攔截（`scripts/ops/protect_main_push.sh` + `require_preflight_pass.sh`）。
 - **NN-no-sed-i**｜**禁止對掛載路徑用 `sed -i`** — 會截斷缺少 EOF 換行的檔案。用讀取＋改寫，或 pipe。
-- **NN-doc-as-code**｜**Doc-as-Code** — 影響 API / schema / CLI 的變更須同步 changelog + `README.md`（`AGENTS.md` 只在 agent 工作方式改變時才動，見 [`dev-rules.md` §4](docs/internal/dev-rules.md)）。changelog 一律寫成 `changelog.d/` 片段檔：`CHANGELOG.md` 的 `[Unreleased]` 已凍結，往裡面新增條目會被 `changelog-format` 擋下（[#2102](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2102)；格式見 [`changelog.d/README.md`](changelog.d/README.md)）。
+- **NN-doc-as-code**｜**Doc-as-Code** — 影響 API / schema / CLI 的變更須同步 changelog + `README.md`（`AGENTS.md` 只在 agent 工作方式改變時才動，見 [`dev-rules.md` §4](docs/internal/dev-rules.md)）。changelog 一律寫成 `changelog.d/` 片段檔，不寫進 `CHANGELOG.md`（它只放每一版的重點；片段格式見 [`changelog.d/README.md`](changelog.d/README.md)）。
 - **NN-tenant-agnostic**｜**Tenant-Agnostic** — 產品程式碼與規則禁止 hardcode tenant id（例如 `db-a`）。**路徑範圍**以 `check_hardcode_tenant.py` 的 `_DEFAULT_SCAN_ROOTS` 減去 `_is_excluded_path` 為準（hook 的 `files:` 只決定何時跑，兩者由 `TestScopeParity` 對齊）：promtool 測試輸入與其他測試資料不在此列。⚠️ hook 只抓 PromQL label selector 的 `=` 字面值；Go 預設值、CLI 範例字串等其他寫法同樣禁止，由 reviewer 把關。詳 [`dev-rules.md` §2](docs/internal/dev-rules.md)。
 
 完整規範（受眾是 contributor／人）見 [`dev-rules.md`](docs/internal/dev-rules.md)。
@@ -58,14 +58,14 @@
 | IaC lint baseline、Severity→Action、豁免列管 | [`iac-lint-baseline.md`](docs/internal/iac-lint-baseline.md) |
 | 升級／對齊工具版本（Node、Python、trivy、helm、kubectl、kind、action…），本地與 CI 要同版 | [`toolchain-versions.md`](docs/internal/toolchain-versions.md)（SSOT 與消費端對照；守衛 `tests/shared/test_toolchain_pin_parity.py`） |
 | 哪些事機械強制、哪些要 AI 自覺、哪裡漏接 | [`hook-vs-skill-coverage.md`](docs/internal/hook-vs-skill-coverage.md) |
-| 版本歷程、in-flight 工作 | 已發布：[`CHANGELOG.md`](CHANGELOG.md)；還沒發布：[`changelog.d/`](changelog.d/README.md) 片段 |
+| 版本歷程、in-flight 工作 | 已發布：重點看 [`CHANGELOG.md`](CHANGELOG.md)，每一項看 [GitHub Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases)；還沒發布：[`changelog.d/`](changelog.d/README.md) 片段 |
 | Agent 開的 PR：review bot 的實測行為（CodeRabbit、Gemini、review thread、branch protection） | [`review-bots.md`](docs/internal/agents/review-bots.md) |
 
 ⚠️ **測試注入 seam 的適用範圍是 `components/threshold-exporter/app/*_test.go`，不是全 repo 鐵則**。該範圍內鐵則是「metrics / logger / watch 這三者一律走 seam」，不等於全面禁止 global swap。**由 `t.Parallel()` 測試寫入的 process-global 必須用冪等 reset**，不能 save-then-restore（那是「最後一個 cleanup 贏」，會還原掉別的測試的寫入）；且 reset 只解決清理、**不提供隔離**——平行測試各自需要不同值時，全域本身就是錯的機制。完整對照表與決策樹見 test-map.md。
 
 ## 專案概覽
 
-**Multi-Tenant Dynamic Alerting 平台** — config-driven、SHA-256 hot-reload、Directory Scanner。Go（`threshold-exporter` / `tenant-api`）+ Python 工具鏈 + Helm/K8s + Prometheus/Alertmanager。架構見 [`architecture-and-design.md`](docs/architecture-and-design.md)；**版本歷程一律以 [`CHANGELOG.md`](CHANGELOG.md) 為準、in-flight 工作以 [`changelog.d/`](changelog.d/README.md) 為準**，本檔不複述。
+**Multi-Tenant Dynamic Alerting 平台** — config-driven、SHA-256 hot-reload、Directory Scanner。Go（`threshold-exporter` / `tenant-api`）+ Python 工具鏈 + Helm/K8s + Prometheus/Alertmanager。架構見 [`architecture-and-design.md`](docs/architecture-and-design.md)；**版本歷程一律以 [`CHANGELOG.md`](CHANGELOG.md) 與 GitHub Releases 為準、in-flight 工作以 [`changelog.d/`](changelog.d/README.md) 為準**，本檔不複述。
 
 **語言策略（policy locked）**：**中文為主 SSOT + 英文為輔**（`foo.md` ZH / `foo.en.md` EN），**不執行 ZH→EN 遷移**。Phase 1 pilot 工具保留為 dormant option，不執行也不刪除。重新評估的觸發條件與完整評估依據見 [#145](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/145#issuecomment-4587136920)（trigger 觸發時 reopen 取用）。
 

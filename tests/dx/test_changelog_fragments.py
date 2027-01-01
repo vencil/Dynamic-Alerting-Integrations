@@ -1,4 +1,4 @@
-"""changelog.d/ fragments and the [Unreleased] freeze (#2102).
+"""changelog.d/ fragments (#2102).
 
 In-flight changelog entries moved out of CHANGELOG.md into one file per
 change, because every PR appending to the same few blocks of one file made
@@ -8,8 +8,6 @@ any two parallel PRs conflict. These tests pin:
   keys and values, exactly one entry, the per-entry cap;
 * assembly order (`assemble_fragments`): section, then topic, then created;
 * `breaking:` — optional, but a fragment that talks of it has to set it;
-* the freeze (`lint_unreleased_frozen`): [Unreleased] may shrink or be
-  corrected, never gain an entry;
 * the CLI and the live tree: every fragment checked in is clean.
 """
 from __future__ import annotations
@@ -165,34 +163,6 @@ def test_a_broken_fragment_is_left_out_and_named(tmp_path):
 
 def test_nothing_to_assemble_is_empty(tmp_path):
     assert gc.assemble_fragments([]) == ("", [], [])
-
-
-# ── lint_unreleased_frozen ───────────────────────────────────────────
-
-def _unreleased(*entries: str) -> str:
-    return "## [Unreleased]\n\n### Changed\n" + "\n".join(entries) + "\n"
-
-
-def test_a_new_unreleased_entry_is_refused_and_points_at_the_fragments():
-    base = _unreleased("- **old**: o")
-    head = _unreleased("- **old**: o", "- **new**: n")
-    issues = gc.lint_unreleased_frozen(head, base, base_label="origin/main")
-    assert len(issues) == 1
-    assert "gained 1 entry over origin/main" in issues[0] and "changelog.d/" in issues[0]
-
-
-def test_shrinking_or_correcting_unreleased_is_allowed():
-    base = _unreleased("- **a**: a", "- **b**: b")
-    assert gc.lint_unreleased_frozen(_unreleased("- **a**: a"), base) == []
-    assert gc.lint_unreleased_frozen(_unreleased("- **a**: fixed typo", "- **b**: b"), base) == []
-    assert gc.lint_unreleased_frozen(base, base) == []
-
-
-def test_the_freeze_is_skipped_without_a_section_on_either_side():
-    head = _unreleased("- **a**: a")
-    assert gc.lint_unreleased_frozen(head, None) == []
-    assert gc.lint_unreleased_frozen(head, "# Changelog\n") == []
-    assert gc.lint_unreleased_frozen("## [v1.0.0] (2026-01-01)\n### Added\n- x\n", head) == []
 
 
 # ── CLI ──────────────────────────────────────────────────────────────

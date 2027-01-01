@@ -720,13 +720,13 @@ class TestCheckInputs:
                 assert f"scripts/tools/{scripts[name]}" in block, (name, f.hook)
 
     def test_one_script_in_several_modes_is_split_by_its_first_argument(self):
-        """generate_changelog.py runs as --check, --lint and --fragments;
-        changelog_format (--lint) does not read changelog.d/."""
+        """generate_changelog.py runs as --check and --fragments; the
+        changelog check (--check) does not read changelog.d/."""
         inputs = va._check_inputs()
         assert [f.hook for f in inputs["changelog"]] == ["changelog-lint"]
         assert [f.hook for f in inputs["changelog_format"]] == [
             "changelog-format"]
-        assert "changelog_format" not in va._select_checks(
+        assert "changelog" not in va._select_checks(
             ["changelog.d/x.md"], inputs).checks
 
     def test_an_always_run_hook_selects_every_file(self, tmp_path):

@@ -75,7 +75,7 @@ lang: zh
 |------|------|
 | `add_frontmatter.py` | Add YAML front matter to documentation files for MkDocs/Docusaurus integration. |
 | `adr_refs.py` | open a new ADR, move every reference of an ADR, or rename one of its sections. |
-| `agent_output_metrics.py` | Measure CHANGELOG entry lengths and PR-body evidence blocks; a ruler, not a gate. |
+| `agent_output_metrics.py` | Measure PR bodies and their evidence blocks; a ruler, not a gate. |
 | `analyze_bench_history.py` | Aggregate bench-record nightly history into per-benchmark stats. |
 | `axe_lite_static.py` | Axe-lite: static WCAG heuristics for JSX files (Phase .a0 Day 5 verification). |
 | `bench_verdict.py` | Turn a benchstat comparison into the bench gate's verdict (shared core). |
@@ -97,7 +97,7 @@ lang: zh
 | `generate_alert_coverage.py` | 告警覆蓋率基準與監控範圍的文件表格產生器 |
 | `generate_alert_reference.py` | Auto-generate ALERT-REFERENCE.md from Rule Pack YAML files. |
 | `generate_byo_rulepack_table.py` | BYO Prometheus 規則包表產生器（#1267） |
-| `generate_changelog.py` | Generate CHANGELOG draft entries from conventional commits. |
+| `generate_changelog.py` | Changelog fragments (changelog.d/), and the format of commit subjects. |
 | `generate_chart_values.py` | Generate each Helm chart's VALUES.md, the table of its values, from values.yaml. |
 | `generate_crd_schemas.py` | vendor the CRD JSON Schemas that the doc gate validates against. |
 | `generate_datools_command_docs.py` | da-tools 命令依旅程階段分組的文件產生器（#4777） |
@@ -160,7 +160,6 @@ lang: zh
 | `check_blocker_tracking_open.py` | blocker 與暫時豁免要指向開著的票（#4534、#4887）。 |
 | `check_build_completeness.py` | da-tools 映像出貨集合的完整性檢查。 |
 | `check_changelog_no_tbd.py` | Detect TBD/TODO placeholders in CHANGELOG (Self-review Gap A.c). |
-| `check_changelog_tag_parity.py` | CHANGELOG release headings match the git tags. |
 | `check_chart_package_contents.py` | assert what a packaged Helm chart .tgz actually contains (#1755). |
 | `check_chart_pull_surface.py` | Every chart we TELL customers to pull must be a chart we actually push. |
 | `check_chart_ship_surface.py` | a shipping chart's root files must be declared SHIP or .helmignore'd (#1755). |

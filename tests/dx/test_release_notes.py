@@ -13,6 +13,7 @@ import release_notes as rn
 import release_publish as rp
 
 ROOT = Path(__file__).resolve().parents[2]
+LATEST = "<!-- latest-release: v2027.1.0; builtin-thresholds: 0123456789ab -->"
 
 
 def _git(where: Path, *args: str) -> str:
@@ -38,6 +39,7 @@ def repo(tmp_path, monkeypatch):
     add(work, "README", "# not a fragment")
     add(work, "one", fragment("- **one**：[x](docs/a.md)"))
     add(work, "two", fragment("- **⚠️ Breaking：two**：change it", breaking=True))
+    (work / rn.CHANGELOG).write_text(f"# Changelog\n\n{LATEST}\n", encoding="utf-8")
     commit(work)
     monkeypatch.setattr(rn, "REPO_ROOT", work)
     monkeypatch.chdir(work)  # released_versions asks the `origin` of the cwd
@@ -191,53 +193,111 @@ def test_the_live_tree_fits_in_a_release_text():
     assert len(rn.notes(rn.read(ROOT, names), "a" * 40)) < rn.NOTES_MAX
 
 
-def summarise(work: Path, text: str) -> None:
-    path = work / rn.SUMMARY
-    path.parent.mkdir(exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+def changelog(work: Path, *sections: str, latest: str = LATEST) -> None:
+    (work / rn.CHANGELOG).write_text("\n\n".join(["# Changelog", latest, *sections]) + "\n", encoding="utf-8")
 
 
-def test_a_summary_opens_the_notes_and_the_headlines_move(repo):
-    summarise(repo, "short\n\n- [x](docs/a.md)\n")
+def test_the_section_opens_the_notes_and_the_headlines_move(repo):
+    changelog(repo, "## v2027.2.0\n\nshort\n\n### Points\n\n- [x](docs/a.md)", "## v2027.1.0\n\nold")
     revision = commit(repo)
     _rc, notes, changes = run(repo)
-    assert notes.startswith("short\n") and f"/blob/{revision}/docs/a.md)" in notes
+    assert notes.startswith("short\n\n## Points\n") and f"/blob/{revision}/docs/a.md)" in notes
     assert "共 2 項：Changed 2。" in notes and "其中 1 項不相容" in notes and "ci 1。" in notes
-    assert "two" not in notes
+    assert "two" not in notes and "old" not in notes
     assert changes.index("## 不相容的變更：標題（1）\n\n**ci**\n\n- two\n") < changes.index("change it")
 
 
-def test_a_summary_the_previous_release_had_is_not_used_again(repo):
-    summarise(repo, "about 2027.1.0\n")
+def test_without_a_section_the_notes_are_the_fragments(repo):
+    changelog(repo, "## v2027.1.0\n\nabout 2027.1.0")
     commit(repo, "v2027.1.0")
     add(repo, "three", fragment("- **three**：y", breaking=True))
     commit(repo)
     _rc, notes, changes = run(repo)
     assert "about 2027.1.0" not in notes and "three" in notes and "：標題（" not in changes
-    _git(repo, "update-index", "--chmod=+x", rn.SUMMARY)
-    _git(repo, "commit", "-qm", "mode only")
-    assert "about 2027.1.0" not in run(repo)[1]
-    summarise(repo, "about 2027.2.0\n")
+
+
+def test_a_section_for_another_unreleased_version_stops_it(repo, capsys):
+    changelog(repo, "## v2027.1.0\n\nold")
+    commit(repo, "v2027.1.0")
+    changelog(repo, "## v2027.1.1\n\nnew", "## v2027.1.0\n\nold")
     commit(repo)
-    assert run(repo)[1].startswith("about 2027.2.0\n")
+    assert run(repo)[0] == 1 and "v2027.1.1" in capsys.readouterr().err
+    assert run(repo, "2027.1.1")[1].startswith("new\n")
 
 
-def test_an_empty_summary_stops_it(repo, capsys):
-    summarise(repo, "\n")
-    commit(repo)
-    assert run(repo)[0] == 1 and rn.SUMMARY in capsys.readouterr().err
+@pytest.mark.parametrize("sections, latest, says", [
+    (["## [Unreleased]\n\nx"], LATEST, "line 5"),
+    (["## v2.9.1\n\nx"], LATEST, "line 5"),
+    (["## v2027.1.0 (today)\n\nx"], LATEST, "line 5"),
+    (["## v2027.1.0\n\nx", "## v2027.1.0\n\ny"], LATEST, "second section"),
+    (["## v2027.1.9\n\nx", "## v2027.1.10\n\ny"], LATEST, "newest first"),
+    (["## v2027.1.0", "## v2027.1.9\n\ny"], LATEST, "is empty"),
+    (["## v2027.1.0\n\nx"], "", "latest-release"),
+])
+def test_lint_names_what_is_wrong(repo, capsys, sections, latest, says):
+    changelog(repo, *sections, latest=latest)
+    assert rn.main(["--lint"]) == 1
+    assert says in capsys.readouterr().err
 
 
-def test_the_live_summary_links_to_pages_and_sections_that_exist():
-    path = ROOT / rn.SUMMARY
-    if not path.is_file():
-        pytest.skip("no summary for the next release")
-    text = path.read_text(encoding="utf-8")
+def test_lint_reads_past_a_fence(repo):
+    changelog(repo, "## v2027.1.0\n\n```\n## not a heading\n```")
+    assert rn.main(["--lint", str(repo / rn.CHANGELOG)]) == 0
+
+
+def test_lint_runs_on_the_live_file_from_the_hook_and_validate_all():
+    import validate_all
+    from _workflow_steps import load_precommit
+    hook = next(h for r in load_precommit(ROOT / ".pre-commit-config.yaml")["repos"]
+                for h in r["hooks"] if h["id"] == "changelog-format")
+    assert hook["entry"].endswith("release_notes.py --lint") and re.search(hook["files"], rn.CHANGELOG)
+    row = next(t for t in validate_all.TOOLS if t[0] == "changelog_format")
+    assert row[1:3] == ("dx/release_notes.py", ["--lint", rn.CHANGELOG])
+    assert rn.sections((ROOT / rn.CHANGELOG).read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def released(repo):
+    """v2027.2.0 released from *repo*, with the live threshold table."""
+    changelog(repo, "## v2027.2.0\n\n[x](docs/a.md)", "## v2027.1.0\n\n[y](docs/b.md)")
+    (repo / rn.REGISTRY).parent.mkdir()
+    (repo / rn.REGISTRY).write_text((ROOT / rn.REGISTRY).read_text(encoding="utf-8"), encoding="utf-8")
+    commit(repo, "v2027.2.0")
+    return repo
+
+
+def test_tidy_drops_what_the_release_took(released, capsys):
+    import _registry_lib
+    revision = _git(released, "rev-parse", "HEAD")
+    add(released, "three", fragment("- **three**：3"))
+    (released / rn.REGISTRY).write_text("broken: [", encoding="utf-8")  # the released one counts
+    assert rn.main(["--tidy"]) == 0, capsys.readouterr().err
+    assert sorted(p.name for p in (released / gc.FRAGMENT_DIR).iterdir()) == ["README.md", "three.md"]
+    text = (released / rn.CHANGELOG).read_text(encoding="utf-8")
+    digest = _registry_lib.builtin_layer_digest(_registry_lib.load_registry())
+    assert f"<!-- latest-release: v2027.2.0; builtin-thresholds: {digest} -->" in text
+    assert f"/blob/{revision}/docs/a.md)" in text and "[y](docs/b.md)" in text
+    assert rn.main(["--tidy"]) == 0 and (released / rn.CHANGELOG).read_text(encoding="utf-8") == text
+
+
+def test_tidy_keeps_and_names_an_edited_fragment(released, capsys):
+    add(released, "one", fragment("- **one again**：more"))
+    assert rn.main(["--tidy"]) == 1
+    assert "one.md" in capsys.readouterr().err
+    assert (released / gc.FRAGMENT_DIR / "one.md").is_file()
+    assert not (released / gc.FRAGMENT_DIR / "two.md").exists()
+
+
+def test_tidy_without_a_release_is_rc2(repo):
+    assert rn.main(["--tidy"]) == 2
+
+
+def test_the_live_sections_link_to_pages_and_headings_that_exist():
+    text = (ROOT / rn.CHANGELOG).read_text(encoding="utf-8")
     links = re.findall(r"\]\((?!https?://)([^)#]+)(?:#([^)]+))?\)", text)
     assert gc.absolute_links(text, "x").count("/blob/x/") == len(links)
     for page, section in links:
         body = (ROOT / page).read_text(encoding="utf-8")
         slugs = {re.sub(r"[^\w\- ]", "", h.lower()).strip().replace(" ", "-")
                  for h in re.findall(r"(?m)^#+ (.+)$", body)}
-        assert not section or section in slugs, (
-            f"{page} has no section {section}. If {rn.SUMMARY} is already released, delete it")
+        assert not section or section in slugs, f"{page} has no section {section}"

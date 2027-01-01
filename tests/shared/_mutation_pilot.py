@@ -673,21 +673,6 @@ MUTATIONS: list[Mutation] = [
     Mutation(
         target_file="scripts/tools/lint/check_flaky_registry.py",
         test_file="tests/shared/test_property_tools.py tests/lint/test_check_flaky_registry.py",
-        label="latest_changelog: drop break (last match wins, not first)",
-        fn_name="latest_version_from_changelog",
-        old='        for line in f:\n            m = pattern.match(line)\n            if m:\n                try:\n                    return parse_version(m.group(1))\n                except ValueError:\n                    continue',
-        new='        last = None\n        for line in f:\n            m = pattern.match(line)\n            if m:\n                try:\n                    last = parse_version(m.group(1))\n                except ValueError:\n                    continue\n        return last',
-    ),
-    # Note: two more obvious mutations are equivalent so skipped:
-    #   - `re.match → re.search`: regex has `^` anchor + line-by-line scan;
-    #     `^` anchors to position 0 of `line`, identical to match.
-    #   - drop the `try: parse_version → except ValueError: continue`: the
-    #     CHANGELOG regex captures `v\d+\.\d+\.\d+` which always satisfies
-    #     parse_version's shape requirement, so the except is defensive
-    #     dead code at runtime.
-    Mutation(
-        target_file="scripts/tools/lint/check_flaky_registry.py",
-        test_file="tests/shared/test_property_tools.py tests/lint/test_check_flaky_registry.py",
         label="latest_changelog: drop is_file check (raises FileNotFoundError)",
         fn_name="latest_version_from_changelog",
         old="    if not path.is_file():\n        return None",

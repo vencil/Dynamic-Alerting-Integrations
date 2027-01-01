@@ -10,7 +10,7 @@ const t = window.__t || ((zh, en) => en);
  * Owns the useCopyToClipboard hook + the `✓ Copied` / label content that had
  * been hand-duplicated verbatim across several tools. Extracted for the
  * static-styled copy buttons (portal ROI refactor Cycle 4b); the two tools
- * whose button style is copied-DEPENDENT (deployment-wizard, release-notes)
+ * whose button style is copied-DEPENDENT (deployment-wizard)
  * and the keyed multi-copy site (cicd-setup-wizard) keep their inline buttons
  * on purpose — a single static `className` cannot express those without
  * changing behaviour.

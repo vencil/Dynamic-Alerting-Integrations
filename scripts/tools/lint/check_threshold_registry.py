@@ -118,7 +118,8 @@ def _state_filter_names() -> set[str]:
 
 
 #: Where a change to the built-in table is announced (#3832): the unreleased
-#: changelog fragments, and the CHANGELOG of the releases before them.
+#: changelog fragments, and CHANGELOG.md's `latest-release` line, which
+#: names the digest the newest release carries (release_notes.py --tidy).
 CHANGELOG_FRAGMENTS_DIR = os.path.join(PROJECT_ROOT, "changelog.d")
 CHANGELOG_PATH = os.path.join(PROJECT_ROOT, "CHANGELOG.md")
 
@@ -145,8 +146,8 @@ def check_builtin_digest_announced(
     deployer's repo, so it is BREAKING (#3832, decision 5). Announced means:
     a changelog fragment under *fragments_dir* (a directory named
     ``changelog.d``, as the changelog tool lists it; not its README) with
-    ``breaking: true`` names the table's digest, or the released CHANGELOG at
-    *changelog_path* names it. The digest binds the announcement to the
+    ``breaking: true`` names the table's digest, or the `latest-release` line of the
+    CHANGELOG at *changelog_path* does. The digest binds the announcement to the
     exact table: the next change moves it, and the fragment naming the old
     one no longer counts."""
     digest = registry_lib.builtin_layer_digest(doc)
@@ -164,12 +165,11 @@ def check_builtin_digest_announced(
     cpath = changelog_path or CHANGELOG_PATH
     if cpath and os.path.isfile(cpath):
         with open(cpath, encoding="utf-8") as fh:
-            if digest in fh.read():
+            if f"builtin-thresholds: {digest} -->" in fh.read():
                 return None
     return (f"the built-in defaults table (digest {digest}) is announced nowhere: "
             f"a change to it is breaking, so a changelog.d/ fragment with "
-            f"`breaking: true` must name the digest {digest} (the released "
-            "CHANGELOG.md naming it counts too)")
+            f"`breaking: true` must name the digest {digest}")
 
 
 def pack_catalog_problems(

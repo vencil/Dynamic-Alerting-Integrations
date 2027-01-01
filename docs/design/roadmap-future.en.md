@@ -11,7 +11,7 @@ parent: architecture-and-design.en.md
 
 This page lists only what is **not done yet**, and what would make us start. No row is a commitment and none has a date.
 
-- What has been released: see the [CHANGELOG](../CHANGELOG.md).
+- What has been released: see the [CHANGELOG](../CHANGELOG.md), and [GitHub Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases) for every change.
 - Merged but not released yet: see [`changelog.d/`](https://github.com/vencil/Dynamic-Alerting-Integrations/tree/main/changelog.d) in the repository.
 
 ## Directions

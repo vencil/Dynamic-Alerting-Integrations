@@ -37,18 +37,11 @@ jobs:
           # changelog-lint walks `<last tag>..HEAD`: it needs full history and tags.
           fetch-depth: 0
 
-      - name: Fetch the PR base (changelog-format's new-entry cap diffs against origin/$GITHUB_BASE_REF, else origin/main)
-        # fetch-depth: 0 does not guarantee an origin/<base> ref; the cap
-        # exits 2 rather than silently falling back to HEAD when it is absent.
-        # A plain `run:`, never a step `if:` — see the ⛔ note in the script.
+      - name: Fetch the PR base (the diff-only lints compare with origin/$GITHUB_BASE_REF, else origin/main)
+        # fetch-depth: 0 does not guarantee an origin/<base> ref, and
+        # _lint_helpers.resolve_diff_base exits 2 without one. Unconditional: off a
+        # PR run the base is origin/main.
         run: |
-          # ⛔ Unconditional, and defaulted: the cap now resolves its base
-          # through the repo's ONE resolver (_lint_helpers.resolve_diff_base),
-          # which falls back to origin/main off a PR run instead of to HEAD.
-          # The old `if [ -n "$GITHUB_BASE_REF" ]` guard was correct only while
-          # "no base ref" meant "compare against HEAD, always green"; on a push
-          # to main it would now leave origin/main unfetched and the cap would
-          # exit 2 — fail-closed, but red for the wrong reason.
           git fetch --no-tags origin "${GITHUB_BASE_REF:-main}"
 
       - name: Set up Python

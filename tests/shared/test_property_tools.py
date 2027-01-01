@@ -1879,43 +1879,23 @@ class TestParseBuildShToolPathsProperties:
 
 
 # ---------------------------------------------------------------------------
-# latest_version_from_changelog — newest `## [vX.Y.Z]` heading from CHANGELOG
+# latest_version_from_changelog — the `latest-release` line of CHANGELOG.md
 # ---------------------------------------------------------------------------
 # Pilot batch 7. Drives the TRK-010 expire_at lifecycle gate (PR #328).
-# Returns the FIRST matching heading because CHANGELOG.md is reverse-
-# chronological. A regression that picked the LAST match would pin the
-# expire_at gate to the oldest version forever.
 
 class TestLatestVersionFromChangelogProperties:
-
-    def test_finds_first_matching_heading(self, tmp_path):
-        # Property: the FIRST `## [vX.Y.Z]` heading wins (CHANGELOG is
-        # reverse-chronological).
-        f = tmp_path / "CHANGELOG.md"
-        f.write_text(
-            "# Changelog\n\n"
-            "## [v2.9.0] - 2025-12-01\n\n"
-            "Latest stuff.\n\n"
-            "## [v2.8.0] - 2025-11-01\n\n"
-            "Old stuff.\n",
-            encoding="utf-8",
-        )
-        v = cfr.latest_version_from_changelog(f)
-        assert v is not None
-        assert str(v) == "v2.9.0"
 
     def test_missing_file_returns_none(self, tmp_path):
         # Property: a nonexistent CHANGELOG path returns None (not raise).
         v = cfr.latest_version_from_changelog(tmp_path / "missing.md")
         assert v is None
 
-    def test_no_matching_headings_returns_none(self, tmp_path):
-        # Property: a CHANGELOG with no `## [vX.Y.Z]` heading returns None.
+    def test_only_a_whole_line_counts(self, tmp_path):
+        # Property: a heading, or the line quoted inside text, is not it.
         f = tmp_path / "CHANGELOG.md"
         f.write_text(
-            "# Changelog\n\n"
-            "Just prose, no version headings here.\n"
-            "## [Unreleased]\n",
+            "# Changelog\n\n## v2027.1.0\n\n"
+            "`<!-- latest-release: v2027.1.0; builtin-thresholds: 0123456789ab -->`\n",
             encoding="utf-8",
         )
         assert cfr.latest_version_from_changelog(f) is None
@@ -1927,34 +1907,16 @@ class TestLatestVersionFromChangelogProperties:
     )
     @PILOT_SETTINGS_IO
     def test_round_trip(self, tmp_path_factory, major, minor, patch):
-        # Property: writing a single version heading and parsing it back
-        # gives that exact version.
+        # Property: the version on the `latest-release` line comes back exactly.
         d = tmp_path_factory.mktemp("changelog")
         f = d / "CHANGELOG.md"
         f.write_text(
-            f"# Changelog\n\n## [v{major}.{minor}.{patch}] - 2025-01-01\n\nNotes.\n",
+            f"# Changelog\n\n<!-- latest-release: v{major}.{minor}.{patch}; builtin-thresholds: 0123456789ab -->\n",
             encoding="utf-8",
         )
         v = cfr.latest_version_from_changelog(f)
         assert v is not None
         assert v.major == major and v.minor == minor and v.patch == patch
-
-    def test_skips_non_anchored_headings(self, tmp_path):
-        # Property: only `^##\s+\[vX.Y.Z\]` lines match — heading text
-        # mid-document with `## [v…]` only matches if line starts with `##`.
-        f = tmp_path / "CHANGELOG.md"
-        f.write_text(
-            "# Changelog\n\n"
-            "Some body text.\n"
-            "### [v2.9.0]\n"          # h3, NOT h2 — should not match
-            "leading text ## [v2.8.0]\n"  # not at start of line
-            "## [v2.7.0] - 2025-01-01\n"  # this should win
-            "Notes.\n",
-            encoding="utf-8",
-        )
-        v = cfr.latest_version_from_changelog(f)
-        assert v is not None
-        assert str(v) == "v2.7.0"
 
 
 # ---------------------------------------------------------------------------

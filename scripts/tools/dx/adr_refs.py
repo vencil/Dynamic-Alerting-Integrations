@@ -54,9 +54,8 @@ Subcommands:
     to that heading. When a reference to ADR-n no longer names a section
     afterwards, nothing is written and it is listed (exit 1).
 
-Scope: ``git ls-files`` text files (symlinks skipped). ``CHANGELOG.md`` only
-in its ``## [Unreleased]`` section: released notes record what a release
-said at the time.
+Scope: ``git ls-files`` text files (symlinks and ``CHANGELOG.md`` skipped:
+released notes record what a release said at the time).
 
 Derived files: a copy a generator writes verbatim is rewritten with its
 source, but some generators reflow text (``swag`` wraps the descriptions in
@@ -110,6 +109,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 GIT_TIMEOUT = 60
 
 SKIP_PATHS = {
+    "CHANGELOG.md": "released notes record what a release said at the time",
     "docs/CHANGELOG.md": "a symlink to CHANGELOG.md",
     "tests/dx/test_adr_refs.py": "this tool's fixtures: a made-up repository's ADRs",
     "tests/dx/test_adr_topics.py": "fixtures of the numbering conventions: made-up ADRs",
@@ -118,8 +118,6 @@ SKIP_PATHS = {
     "tests/shared/test_dry_run_no_write.py": "the dry-run harness's fixture: a made-up repository's ADRs",
 }
 SKIP_SUFFIXES = (".golden", ".png", ".jpg", ".svg", ".ico", ".gz", ".woff", ".woff2", ".pdf")
-_UNRELEASED = re.compile(r"^## \[Unreleased\][^\n]*\n", re.M)
-_NEXT_RELEASE = re.compile(r"^## \[", re.M)
 
 # Generated files and the command that regenerates them: (path pattern of a
 # touched file, command). Printed after a write when a touched file matches.
@@ -210,19 +208,6 @@ def _number(arg: str) -> str:
     return m.group(1)
 
 
-def _editable(rel: str, text: str) -> tuple[str, str, str]:
-    """(before, editable, after): CHANGELOG.md is edited only in its
-    Unreleased section."""
-    if rel != "CHANGELOG.md":
-        return "", text, ""
-    m = _UNRELEASED.search(text)
-    if not m:
-        return text, "", ""
-    n = _NEXT_RELEASE.search(text, m.end())
-    end = n.start() if n else len(text)
-    return text[:m.end()], text[m.end():end], text[end:]
-
-
 def _replace_sections(text: str, adr: str, mapping: dict[str, str]) -> tuple[str, int, list[tuple[str, str]]]:
     """text with every section token of an ADR-adr reference that mapping
     names replaced; the count, and the (token, line) of those it does not."""
@@ -308,7 +293,7 @@ def plan_move(root: Path, a: str, b: str, section_map: dict[str, str]) -> Plan:
     for rel, text in texts.items():
         if rel in removed:
             continue
-        before, body, after = _editable(rel, text)
+        body = text
         n_drop = 0
         if merge and rel == topics_lib.TOPICS_FILE.as_posix():
             # ADR-b has its own place in the reading order: ADR-a's line goes
@@ -339,7 +324,7 @@ def plan_move(root: Path, a: str, b: str, section_map: dict[str, str]) -> Plan:
         body, n_id = id_re.subn(f"ADR-{b}", body)
         n = n_drop + n_sec + n_path + n_id
         if n:
-            plan.texts[rel] = before + body + after
+            plan.texts[rel] = body
             plan.counts[rel] = n
     if not merge:
         # The renamed files carry their own title "# ADR-a:"; rewritten above
@@ -426,7 +411,7 @@ def plan_rename_section(root: Path, n: str, old: str, new: str) -> Plan:
     }
     self_re = {name: re.compile(r"\]\(#" + re.escape(a_old) + r"\)") for name, (a_old, _) in anchor_map.items()}
     for rel, text in texts.items():
-        before, body, after = _editable(rel, adr_texts.get(rel, text))
+        body = adr_texts.get(rel, text)
         count = 1 if rel in adr_texts else 0
         body, n_sec, _ = _replace_sections(body, n, mapping)
         count += n_sec
@@ -437,7 +422,7 @@ def plan_rename_section(root: Path, n: str, old: str, new: str) -> Plan:
                 body, k = self_re[name].subn(f"](#{a_new})", body)
                 count += k
         if count:
-            plan.texts[rel] = before + body + after
+            plan.texts[rel] = body
             plan.counts[rel] = count
     # Every reference to ADR-n must still name a section once renamed.
     headings = []

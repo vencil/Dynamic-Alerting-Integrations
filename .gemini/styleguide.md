@@ -33,7 +33,7 @@
 
 - **Tenant-agnostic**：產品程式碼（Go、Python 工具、Helm chart）、PromQL、Rule Pack YAML 不得寫死特定 tenant id（例如 `db-a`），看到就標出來。測試資料（`*_test.go`、`test_*.py`、`tests/`、`testdata/`、`fixtures/`、`examples/`、promtool 測試輸入）不在此列，不要標。範圍以 `docs/internal/dev-rules.md` §2 與 `scripts/tools/lint/check_hardcode_tenant.py` 的排除規則為準。
 - **生成物不手改**：`.claude/skills/`、`.claude/agents/`、`.cursor/skills/vibe-paths-*`、`.github/instructions/vibe-paths-*` 由 `.agents/` 生成；`AGENTS.md` 只有 `BEGIN/END GENERATED SKILL INDEX` 之間是生成的。改生成物的 diff 要指出應改的 SSOT。
-- **changelog**：未發布的變更寫在 `changelog.d/` 片段檔；直接在 `CHANGELOG.md` 的 `[Unreleased]` 新增條目是錯的。
+- **changelog**：未發布的變更寫在 `changelog.d/` 片段檔；`CHANGELOG.md` 只寫每一版的重點，把單項變更加進去是錯的。
 - **工具輸出的字串**：`scripts/tools/**` 印給 operator 的字串沿用英文，不要建議翻成中文。
 - **退出碼被管線遮蔽**：shell 裡 `cmd | head; echo $?` 讀到的是 `head` 的 rc；要 rc 的地方接了管線就指出來。
 

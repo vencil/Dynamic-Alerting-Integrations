@@ -81,7 +81,7 @@ lang: zh
 容易誤會的幾點：
 
 - commit 時只掃 staged 檔。其他檔的舊問題要 `pre-commit run --all-files` 才看得到。
-- `CHANGELOG.md` 的 `[Unreleased]` 已凍結，新增條目會被 `changelog-format` 擋下，改寫 `changelog.d/` 片段。
+- 單項變更寫 `changelog.d/` 片段。`CHANGELOG.md` 只放每一版的重點，標題不是 `## vYYYY.M.N` 會被 `changelog-format` 擋下。
 - `workflow-path-filter-check` 只比對已提交的讀檔量測（`.github/path-traces/`）。「CI 實際讀到的檔都在 path filter 裡」由各 workflow 的最後一步在執行時檢查。
 - `playwright-lint` 需要 `tests/e2e/node_modules`。
 

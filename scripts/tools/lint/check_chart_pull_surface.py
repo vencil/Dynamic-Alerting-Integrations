@@ -87,7 +87,6 @@ EXCLUDED_PREFIXES: Tuple[str, ...] = (
 )
 EXCLUDED_FILES: Tuple[str, ...] = (
     "CHANGELOG.md",
-    "CHANGELOG-archive.md",
 )
 
 

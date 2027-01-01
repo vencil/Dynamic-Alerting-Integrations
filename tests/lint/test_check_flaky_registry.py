@@ -82,24 +82,24 @@ class TestVersionComparison:
 
 class TestChangelogVersion:
 
-    def test_finds_top_heading(self, tmp_path):
+    def test_reads_the_latest_release_line(self, tmp_path):
         c = tmp_path / "CHANGELOG.md"
         c.write_text(
             "# Changelog\n\n"
-            "## [v2.7.0] — title (date)\n"
-            "## [v2.6.0] — older\n",
+            "<!-- latest-release: v2027.3.0; builtin-thresholds: 0123456789ab -->\n\n"
+            "## v2027.1.0\n",
             encoding="utf-8",
         )
         v = mod.latest_version_from_changelog(c)
         assert v is not None
-        assert str(v) == "v2.7.0"
+        assert str(v) == "v2027.3.0"
 
     def test_missing_file_returns_none(self, tmp_path):
         assert mod.latest_version_from_changelog(tmp_path / "nope.md") is None
 
-    def test_no_heading_returns_none(self, tmp_path):
+    def test_no_line_returns_none(self, tmp_path):
         c = tmp_path / "CHANGELOG.md"
-        c.write_text("# Changelog\n\nNo version headings here.\n", encoding="utf-8")
+        c.write_text("# Changelog\n\n## v2027.1.0\n", encoding="utf-8")
         assert mod.latest_version_from_changelog(c) is None
 
 
@@ -324,7 +324,7 @@ class TestMainCLI:
     def test_changelog_fallback(self, tmp_path):
         """When no --current-version, read CHANGELOG.md."""
         c = tmp_path / "CHANGELOG.md"
-        c.write_text("## [v2.7.0] — title\n", encoding="utf-8")
+        c.write_text("<!-- latest-release: v2.7.0; builtin-thresholds: 0123456789ab -->\n", encoding="utf-8")
         f = tmp_path / "flakes.yaml"
         _write_yaml(f,
             "known_flakes:\n"

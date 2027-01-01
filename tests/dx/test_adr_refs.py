@@ -68,11 +68,7 @@ TOPICS = """topics:
 """
 CHANGELOG = """# Changelog
 
-## [Unreleased]
-
-- ADR-003 §決策 changed.
-
-## [v1.0.0] — 2026-01-01
+## v2027.1.0
 
 - ADR-003 §決策 shipped; see docs/adr/003-sentinel.md.
 """
@@ -139,11 +135,9 @@ def test_renumber_renames_the_files_and_every_reference(repo: Path):
     assert "ADR-0031 is not ADR-103; nor is xADR-003." in doc
 
 
-def test_released_changelog_sections_are_not_rewritten(repo: Path):
+def test_the_changelog_is_not_rewritten(repo: Path):
     adr_refs.main(["move", "ADR-003", "ADR-103"], repo)
-    log = _read(repo, "CHANGELOG.md")
-    assert "- ADR-103 §決策 changed." in log
-    assert "- ADR-003 §決策 shipped; see docs/adr/003-sentinel.md." in log
+    assert _read(repo, "CHANGELOG.md") == CHANGELOG
 
 
 def test_merge_with_a_section_map(repo: Path):

@@ -36,6 +36,10 @@ lint-docs: $(DA_GUARD_PREREQ) $(DA_READ_PREREQ) ## 一站式文件 lint（versio
 		--only versions,tool_map,doc_map,rule_pack_stats,alert_coverage,byo_rulepack_table,rule_packs,changelog,changelog_format,includes,platform_data,tool_consistency,alerts,cli_default_drift,cli_contract,orphan_docs \
 		$(ARGS)
 
+.PHONY: changelog-tidy
+changelog-tidy: ## 發版後：刪掉最新一版已收錄的 changelog.d 片段，並更新 CHANGELOG.md
+	@python3 ./scripts/tools/dx/release_notes.py --tidy
+
 .PHONY: lint-image-caveats
 lint-image-caveats: ## 「已發布映像還是舊行為」註記的到期閘門：標記 <!-- image-caveat: vX.Y.Z --> 對應的映像已不是最新就失敗（pre-commit 與發布的 Plan 都會看）
 	@python3 ./scripts/tools/lint/check_image_caveats.py
