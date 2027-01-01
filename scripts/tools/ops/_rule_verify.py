@@ -3,7 +3,8 @@
 What ``verify-shared-rules`` decides.
 
 ⛔ It judges the FILES ``onboard --share-rules`` wrote, never its plan: a fault
-of that compiler has to show here. So the list of rules to answer for comes
+of that compiler has to show here. The plan only says which shared rule to
+hold against which original. So the list of rules to answer for comes
 from the original files, and a shared rule that is missing, renamed or for
 other namespaces is a mismatch, not a rule nobody asks about.
 
@@ -59,6 +60,9 @@ _LONGEST_FOR = 600.0
 #: Minutes of data in one run: cases are left out above the first, and the run
 #: is not made above the second.
 _MINUTES, _MOST_MINUTES = 30_000, 60_000
+#: When a run begins: a day's start, late enough that `time()` is over any
+#: age a rule asks about from the first minute.
+_BEGINS = 20_000 * 86_400
 _TESTED = "tested"           # both alerts' name: it shows in a text that fails
 _SRC, _NS, _WHAT = "verify_src", "verify_ns", "verify_what"
 _COMPARISONS = ("==", "!=", ">", "<", ">=", "<=")
@@ -105,7 +109,6 @@ class Row:
         self.untested: "list[str]" = []    # sides of an `or` that never fired alone
         self.fired = self.quiet = False
         self.listed: "set[str]" = set()    # what it did on listed series alone
-        self.unsure = False                # another shared rule may be the one that stands for it
         self.partly: "list[str]" = []      # not all of its series were tried
 
     @property
@@ -232,37 +235,17 @@ def _number(alert: "_rule_checkup.Alert") -> "float | None":
     return None
 
 
-def _metrics(tree: dict) -> "set[str]":
-    return {n for n in _lib_consumer_read.shape_metric_names(tree) if not n.startswith("migrated:")}
-
-
-def _words(tree: dict) -> Counter:
-    """The words of an expression as Prometheus prints it."""
-    return Counter(re.findall(r'"(?:\\.|[^"\\])*"|[\w.:]+|[^\s\w]', tree["canonical"]))
-
-
-def _unlike(row: Row, new: New, served: "_Served", tenant: "str | None") -> "tuple[int, int]":
-    """How much of the original's expression the shared rule does not have,
-    and how much more it has: what tells two alerts of one name apart."""
-    was, now = _words(row.source.alert.tree), _words(new.tree)
-    number = _number(row.source.alert)
-    keys = {n[len(_RECORD_PREFIX):] for n in new.thresholds}
-    if number is not None and number in {v for labels, v in served.thresholds
-                                         if labels.get("tenant") == tenant and labels.get("metric") in keys}:
-        was = Counter({w: n for w, n in was.items() if not _is_number(w, abs(number))})
-    return sum((was - now).values()), sum((now - was).values())
-
-
-def _is_number(word: str, number: float) -> bool:
-    try:
-        return float(word) == number
-    except ValueError:
-        return False
+class _Planned(NamedTuple):
+    """The shared rule onboard has for an original today."""
+    rule: dict
+    place: int                           # among the file's alerts of its name
 
 
 def _pair(rows: "list[Row]", shared: Shared, tenant_of: "Callable[[str], str | None]",
-          served: "_Served", out: Result) -> None:
-    """Give every original its shared rule, or say what is wrong with it."""
+          planned: "dict[int, _Planned]", out: Result) -> None:
+    """Give every original the shared rule onboard has for it, *planned*, as
+    the file has it, or say what is wrong with it. The plan only says which
+    two to compare: where it is wrong, they do not answer the same."""
     named, used = defaultdict(list), set()
     for i, new in enumerate(shared.alerts):
         named[new.rule["alert"]].append((i, new))
@@ -275,17 +258,20 @@ def _pair(rows: "list[Row]", shared: Shared, tenant_of: "Callable[[str], str | N
             row.different.append(f"`{ns}` is listed as the tenant {shared.tenants[ns]!r}, and belongs to "
                                  f"{tenant!r}" + ("" if tenant == ns else " in conf.d"))
         row.install = shared.installs[ns]
-        mine = [(i, n) for i, n in named[row.alert] if ns in n.namespaces and (ns, i) not in used]
-        if not mine:
+        mine = planned.get(id(row.source))
+        others = [p.rule for p in planned.values() if mine is None or p.rule != mine.rule]
+        found = []
+        for place, (i, new) in enumerate(named[row.alert]):
+            if ns in new.namespaces and new.rule not in others:
+                said = _differences(row, new, tenant or "", shared.installs[ns])
+                found.append((mine is None or new.rule != mine.rule, mine is None or place != mine.place,
+                              len(said), i, new, said))
+        if not found:
             row.different.append("no shared rule of this name answers for the namespace")
             continue
-        metrics = _metrics(row.source.alert.tree)
-        said = {i: _differences(row, n, tenant or "", shared.installs[ns]) for i, n in mine}
-        far = {i: (len(said[i]), _metrics(n.tree) != metrics, _unlike(row, n, served, tenant)) for i, n in mine}
-        i, row.new = min(mine, key=lambda x: (far[x[0]], x[0]))
-        row.unsure = any(far[j] == far[i] and n.tree["canonical"] != row.new.tree["canonical"] for j, n in mine)
+        *_, i, row.new, said = min(found, key=lambda x: x[:4])
         used.add((ns, i))
-        row.different += said[i]
+        row.different += said
     about = {row.namespace for row in rows}
     for ns in sorted(set(shared.tenants) - about):
         out.different.append(f"{ENROLLED} lists `{ns}`, which no original rule to replace is about")
@@ -305,8 +291,9 @@ def _of_report(row: dict) -> "tuple[str, ...]":
 
 def _check_written(sources: "list[Source]", records: "list[str]",
                    tenant_of: "Callable[[str], str | None]", groups: "list[dict]",
-                   report: "list[dict]", out: Result) -> None:
-    """The files against what onboard writes from the originals today."""
+                   report: "list[dict]", out: Result) -> "dict[int, _Planned]":
+    """The files against what onboard writes from the originals today;
+    → {id(original): the shared rule it has for it}."""
     plan = _rule_share.plan(sources, records, tenant_of)
     (read,) = _lib_consumer_read.prometheus_rule_text_results(
         [("shared-rules.yaml", _rule_share.render(plan) if plan.kinds else "groups: []\n")])
@@ -318,6 +305,13 @@ def _check_written(sources: "list[Source]", records: "list[str]",
             some = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
             out.different.append(f"{what} is not what onboard --share-rules writes from these rules: "
                                  f"{some}. Run it again with the same inputs")
+    alerts = [r for g in read.groups for r in g.get("rules") or [] if "alert" in r]
+    planned, places = {}, Counter()
+    for kind, rule in zip((k for of in _rule_share.by_timing(plan).values() for k in of), alerts):
+        for source in kind.copies:
+            planned[id(source)] = _Planned(rule, places[rule["alert"]])
+        places[rule["alert"]] += 1
+    return planned
 
 
 def _entries(of: "list[dict]") -> "set[tuple[str, str]]":
@@ -399,7 +393,7 @@ class _Run:
         (work / "test.json").write_text(encode_json({
             "rule_files": ["rules.json"], "evaluation_interval": f"{step}m",
             "group_eval_order": [g["name"] for g in groups],
-            "tests": [{"name": name, "interval": "1m",
+            "tests": [{"name": name, "interval": "1m", "start_timestamp": _BEGINS,
                        "input_series": [{"series": _selector(labels), "values": values}
                                         for labels, values in series],
                        "promql_expr_test": [{"expr": q, "eval_time": f"{at}m", "exp_samples": []}
@@ -415,7 +409,8 @@ class _Run:
             error = re.match(r'\s*rule: (\S+), time: (\S+), err: (.*)', text, re.S)
             asked = re.match(r'\s*expr: ("(?:\\.|[^"\\])*"), time: (\S+),.*?\n\s*got:(.*)', text, re.S)
             if error:
-                errors.append((error[1], _minute(error[2]), " ".join(error[3].split())))
+                # an error's time counts from 1970, a query's from the run's start
+                errors.append((error[1], _minute(error[2]) - _BEGINS // 60, " ".join(error[3].split())))
             elif asked:
                 answers[(json.loads(asked[1]), _minute(asked[2]))] = [
                     (dict(re.findall(r'(\w+)="([^"]*)"', s[1])), float(s[2]))
@@ -537,7 +532,7 @@ def _samples(s: dict, minutes: int, at: int) -> str:
     if kind == "toggle":
         step = max(1, int(s.get("w", 1) // max(1.0, v))) if v else minutes
         return " ".join(str(m // step % 2) for m in range(minutes))
-    value = at * 60 - v if kind == "clock" else v
+    value = _BEGINS + at * 60 - v if kind == "clock" else v
     return f"{value!r}+0x{minutes - 1}"
 
 
@@ -625,9 +620,8 @@ def _sides(rows: "list[Row]", answers: "list[dict]") -> "list[dict]":
 
 
 _OLD = f'count by ({_NS}, alertstate) (ALERTS{{{_SRC}="old"}})'
-_NEW = f'count by ({LABEL}, alertstate) (ALERTS{{{_SRC}="new"}})'
+_NEW = (f'ALERTS{{{_SRC}="new"}}', "verify:new")
 _SIDE = "verify:side"
-_VALUE = f"sum by ({LABEL}) (verify:new)"
 _SAYS = {"missing": "the shared rule does not raise an alert the original raises",
          "extra": "the shared rule raises an alert the original does not",
          "value": "the shared rule's `$value` is not the original's"}
@@ -646,8 +640,13 @@ def _states(answers: dict, query: str, slot: _Slot, label: str) -> "dict[str, di
     return out
 
 
-def _values(answers: dict, slot: _Slot) -> "dict[str, float]":
-    return {labels.get(LABEL, ""): v for labels, v in answers.get((_VALUE, slot.at + slot.minutes - 1), ())}
+def _all_it_says(answers: dict, slot: _Slot) -> "dict[str, list[tuple[list, float]]]":
+    """{namespace: the shared rule's alerts and values, with every label}."""
+    out = defaultdict(list)
+    for q in _NEW:
+        for labels, v in answers.get((q, slot.at + slot.minutes - 1), ()):
+            out[labels.get(LABEL, "")].append((sorted(labels.items()), v))
+    return {ns: sorted(of, key=lambda x: x[0]) for ns, of in out.items()}
 
 
 def _spans(rule: dict, window: float) -> "tuple[int, int]":
@@ -681,16 +680,18 @@ class _Tried(NamedTuple):
     fault: str                      # what fails in the shared rule alone
 
 
-def _try(run: _Run, rules: "list[dict]", slots: "list[_Slot]", served: _Served) -> _Tried:
+def _try(run: _Run, rules: "list[dict]", slots: "list[_Slot]", served: _Served,
+         apart: bool) -> _Tried:
     """Run *slots*, without those an original fails on: such data says
-    nothing about the shared rule. Data only the shared one fails on does."""
+    nothing about the shared rule. Data only the shared one fails on does.
+    *apart*: everything the shared rule says is asked for, to hold two runs together."""
     refused: "dict[str, str]" = {}
     for _ in range(_RETRIES):
         if not slots:
             break
         ends = [(s, s.at + s.minutes - 1) for s in slots]
-        asked = [q for s, at in ends for q in ((_OLD, at), (_NEW, at), (_SIDE, at), (_VALUE, at),
-                                              _diff_query(s))]
+        asked = [q for s, at in ends for q in ((_OLD, at), (_SIDE, at), _diff_query(s),
+                                              *((n, at) for n in _NEW if apart))]
         got, errors = run.ask("rule", rules, [*_series_of(slots), *served.series(slots[-1].until)],
                               asked)
         if not errors:
@@ -739,10 +740,10 @@ def _try_rule(run: _Run, rows: "list[Row]", answers: "list[dict]", shared: Share
     served = served.only({shared.tenants[r.namespace] for r in rows},
                          {n[len(_RECORD_PREFIX):] for n in new.thresholds})
     each = [{ns: c} for ns in told for c in cases[ns]] if loose else together
-    tried = [_try(run, rules, _slots(rows, each, window, loose), served)]
+    tried = [_try(run, rules, _slots(rows, each, window, loose), served, loose)]
     if loose:
         tried.append(_try(run, [g for g in rules if g["name"] not in ("old", "compare", "sides")],
-                          _slots(rows, together, window, False), served))
+                          _slots(rows, together, window, False), served, True))
     faults = [f"the shared {new.rule['alert']} fails where the original does not: {t.fault}"
               for t in tried if t.fault]
     if faults:
@@ -830,23 +831,21 @@ def _has_data(case: dict) -> bool:
 
 def _read_together(rows: "list[Row]", alone: _Tried, together: _Tried) -> None:
     """The shared rule on one tenant's data, and on the same with the others'."""
-    was = {(ns, id(c)): (_states(alone.got, _NEW, s, LABEL)[ns], _values(alone.got, s).get(ns))
-           for s in alone.slots for ns, c in s.cases.items()}
+    was = {(ns, id(c)): _all_it_says(alone.got, s).get(ns, []) for s in alone.slots for ns, c in s.cases.items()}
     for s in together.slots:
-        new, values = _states(together.got, _NEW, s, LABEL), _values(together.got, s)
+        now = _all_it_says(together.got, s)
         for row in rows:
             key = (row.namespace, id(s.cases.get(row.namespace)))
-            if key in was and not (was[key][0] == new[row.namespace]
-                                   and _same(was[key][1], values.get(row.namespace))):
+            if key in was and not _same(was[key], now.get(row.namespace, [])):
                 _once(row.different, "what the shared rule says depends on other tenants' data")
-        if new.keys() - {row.namespace for row in rows}:
+        if now.keys() - {row.namespace for row in rows}:
             _once(rows[0].different, "the shared rule raises an alert for a namespace that is not enrolled")
 
 
-def _same(a: "float | None", b: "float | None") -> bool:
-    if a is None or b is None:
-        return a is b
-    return a == b or math.isnan(a) and math.isnan(b) or math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12)
+def _same(a: "list[tuple[list, float]]", b: "list[tuple[list, float]]") -> bool:
+    return [x for x, _ in a] == [x for x, _ in b] and all(
+        v == w or math.isnan(v) and math.isnan(w) or math.isclose(v, w, rel_tol=1e-9, abs_tol=1e-12)
+        for (_, v), (_, w) in zip(a, b))
 
 
 def _once(to: "list[str]", text: str) -> None:
@@ -904,19 +903,21 @@ def verify(sources: "list[Source]", groups: "list[dict]", report: "list[dict]",
     out = Result()
     out.series = len(series)
     rows = out.rows = _to_replace(sources, report, out)
-    _check_written(sources, records, tenant_of, groups, report, out)
+    planned = _check_written(sources, records, tenant_of, groups, report, out)
     shared = Shared(groups, out)
-    _pair([r for r in rows if r.namespace], shared, tenant_of, served, out)
+    _pair([r for r in rows if r.namespace], shared, tenant_of, planned, out)
     out.expected = [f"{r['alert']}: {part}" for r in report if r["result"] == SHARED
                     for part in re.split(r"; (?=if one tenant|a tenant has)", r["detail"]) if part.startswith("changed: ")]
     out.risks = _risks(shared, rows)
     with tempfile.TemporaryDirectory(prefix="verify-shared-rules-") as where:
         run = _Run(where)
         _check_thresholds(run, rows, shared, served, out)
-        ready = defaultdict(list)
+        ready, nth = defaultdict(list), Counter()
         for row in rows:
             if row.new is not None and not row.different and not row.why:
-                ready[id(row.new)].append(row)
+                key = (id(row.new), row.namespace)
+                ready[(id(row.new), nth[key])].append(row)    # one namespace once in a run
+                nth[key] += 1
         batches = [b for of in ready.values() for b in _batches(of)]
         every = [r for b in batches for r in b]
         wanted = {r.namespace for r in every}
@@ -931,10 +932,6 @@ def verify(sources: "list[Source]", groups: "list[dict]", report: "list[dict]",
         if batches and not any(n for _, n in tried):
             raise CannotVerify(next(x for r in every for x in r.why))
         out.different += [x for found, _ in tried for x in found]
-        for row in every:
-            if row.unsure and row.different:    # with another of them it may not be
-                row.why.append("more than one shared rule of this name may stand for it, and they do not tell apart")
-                row.different = []
     out.different = list(dict.fromkeys(out.different))
     return out
 

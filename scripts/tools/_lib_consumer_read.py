@@ -1193,14 +1193,19 @@ def _cases_answer_ok(a: Any) -> bool:
     def dicts(of: Any) -> bool:
         return isinstance(of, list) and all(isinstance(x, dict) for x in of)
 
+    def number(x: Any) -> bool:
+        return isinstance(x, (int, float)) and not isinstance(x, bool)
+
     return (isinstance(a, dict) and set(a) == {"cases", "branches", "window", "beside", *texts}
             and all(isinstance(a[k], list) and all(isinstance(x, str) for x in a[k]) for k in texts)
-            and isinstance(a["window"], (int, float)) and dicts(a["beside"])
+            and number(a["window"]) and dicts(a["beside"])
             and dicts(a["branches"]) and all(set(b) == {"id", "expr"} for b in a["branches"])
             and dicts(a["cases"])
             and all(set(c) == {"want", "absent", "branch", "extra", "series"}
-                    and isinstance(c["extra"], list) and dicts(c["series"])
-                    and all({"labels", "kind", "v"} <= set(s) for s in c["series"])
+                    and isinstance(c["extra"], list) and all(isinstance(x, str) for x in c["extra"])
+                    and dicts(c["series"])
+                    and all({"labels", "kind", "v"} <= set(s) and isinstance(s["labels"], dict)
+                            and number(s["v"]) for s in c["series"])
                     for c in a["cases"]))
 
 

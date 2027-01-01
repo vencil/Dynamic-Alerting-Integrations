@@ -339,6 +339,21 @@ RIGHT = [
         _rule("Role", f'conn{{namespace="{ns}",role="{r}"}} > 80')
         for r in (("replica", "primary") if ns == "shop-2" else ("primary", "replica"))],
      _listed("conn", role="primary") + _listed("conn", role="replica"), {"Role": "proved"}),
+    ("two alerts of one name that differ in their order alone", lambda ns: [
+        _rule("Gap", f'{x}{{namespace="{ns}"}} - {y}{{namespace="{ns}"}} > 5')
+        for x, y in ((("b", "a"), ("a", "b")) if ns == "shop-2" else (("a", "b"), ("b", "a")))],
+     _listed("a") + _listed("b"), {"Gap": "proved"}),
+    ("one with what the other lost", lambda ns: [
+        _rule("R", f'a{{namespace=~"{ns}"}} > 5'), _rule("R", f'a{{namespace="{ns}",job=~"j.*"}} > 5')],
+     _listed("a", job="j1") + _listed("a", job="k"), {"R": "proved"}),
+    ("one rule written in two ways", lambda ns: [
+        _rule("Same", f'conn{{namespace="{ns}"}} > 5'), _rule("Same", f'(conn{{namespace="{ns}"}}) > 5')],
+     _listed("conn"), {"Same": "proved"}),
+    ("an age with a second condition on the same time", lambda ns: [
+        _rule("Backup", f'(time() - last{{namespace="{ns}"}} > 86400) and last{{namespace="{ns}"}} > 0'),
+        _rule("All", "max by (namespace, pod) ((time() - last > 3600) and last > 0)",
+              labels={"severity": "x", "namespace": ns})],
+     _listed("last"), {"Backup": "proved", "All": "proved"}),
     ("one rule twice", lambda ns: [_rule("Twice", f'conn{{namespace="{ns}"}} > 5')] * 2,
      _listed("conn"), {"Twice": "proved"}),
 ]
@@ -394,15 +409,19 @@ def test_rules_in_another_order_are_not_what_was_written(right, tmp_path):
     assert any("group migrated-tenants" in d for d in got["different"]), got["different"]
 
 
-def test_one_more_alert_beside_other_tenants_is_seen(tmp_path):
-    """It fires either way: with the others' data there are more of them."""
+@pytest.mark.parametrize("bad", [
+    "({E}) or (max by (namespace, tenant) ({E}) and {MORE})",
+    "({E}) and {ONE} or (label_replace({E}, \"pod\", \"no-$1\", \"pod\", \"(.*)\") and {MORE})",
+], ids=["one more", "another pod"])
+def test_other_alerts_beside_other_tenants_are_seen(tmp_path, bad):
+    """It fires either way: with the others' data, not the same ones."""
     where = _made(tmp_path, {ns: [_rule("Lag", "max by (namespace, pod) (conn) > 5",
                                         labels={"severity": "x", "namespace": ns})] for ns in SHOPS})
 
     def more(groups):
         (rule,) = [r for g in groups for r in g["rules"] if "alert" in r]
-        one = f"max by (namespace, tenant) ({rule['expr']})"
-        rule["expr"] = f"({rule['expr']}) or ({one} and on () count(count by (namespace) (conn)) > 1)"
+        count = "on () count(count by (namespace) (conn))"
+        rule["expr"] = bad.format(E=f"({rule['expr']})", MORE=f"{count} > 1", ONE=f"{count} == 1")
     got = _document(_verify(where, "--json", out=_tampered(where, tmp_path / "bad", more)), 1)
     assert any("depends on other tenants" in d for r in got["rules"] for d in r["different"]), got["rules"]
 
@@ -422,7 +441,10 @@ def test_a_name_no_tenant_can_have_writes_no_file(right, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("bad", [{"synth": None}, {"cases": None}, {"branches": [None]}, {"why": [1]},
-                                 {"beside": None}, {"cases": [None]}])
+                                 {"beside": None}, {"cases": [None]}, {"window": True},
+                                 *({"cases": [{"want": "fire", "absent": False, "branch": "", "extra": extra,
+                                               "series": [{"labels": labels, "kind": "const", "v": v}]}]}
+                                   for extra, labels, v in (([None], {}, 1), ([], None, 1), ([], {}, "1")))])
 def test_an_answer_of_another_shape_is_refused(bad):
     import _lib_consumer_read
     good = {"cases": [], "branches": [], "window": 5, "beside": [], "synth": [], "no_data": [], "why": [],
