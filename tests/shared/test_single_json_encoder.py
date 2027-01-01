@@ -459,7 +459,7 @@ JSON_CALLS: dict[str, int] = {
     "_lib_consumer_read.py": 9,
     "_lib_io.py": 1,
     "_lib_parse_cache.py": 1,
-    "_lib_parse_tree.py": 5,
+    "_lib_parse_tree.py": 4,
     "dx/_cli_catalog.py": 1,  # a one-line JavaScript literal inside commands.js, not a document
     "dx/_recipe_preview.py": 1,
     "dx/gen_agent_adapters.py": 1,

@@ -48,7 +48,7 @@ JSON_DECODE_CALLS: dict[str, int] = {
     "_lib_kubectl.py": 2,
     "_lib_metric_sources.py": 1,
     "_lib_parse_cache.py": 1,
-    "_lib_parse_tree.py": 6,
+    "_lib_parse_tree.py": 5,
     "_lib_prometheus.py": 1,
     "_lib_registry.py": 5,
     "_lib_tenant_uniqueness.py": 1,
