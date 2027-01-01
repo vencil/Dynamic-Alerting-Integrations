@@ -140,10 +140,10 @@ func nullMatrixObserve(t *testing.T, dir string) nullMatrixObs {
 		if f.TenantID != "tx" || f.Field != nullKey {
 			continue
 		}
-		switch {
-		case f.Kind == findingkind.FindingRedundantOverride:
+		switch f.Kind {
+		case findingkind.FindingRedundantOverride:
 			o.redundant = true
-		case f.Kind == findingkind.FindingSubtreeDefaultUndeliverable || f.Kind == findingkind.FindingRootDefaultNullUndeclared:
+		case findingkind.FindingSubtreeDefaultUndeliverable, findingkind.FindingRootDefaultNullUndeclared:
 			o.named = true
 			o.findings++
 		}
