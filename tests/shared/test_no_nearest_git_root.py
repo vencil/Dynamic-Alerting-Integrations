@@ -43,6 +43,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from _pysource import walk  # noqa: E402
 from _tree import REPO_ROOT, repo_files  # noqa: E402
 
 WALK, TOPLEVEL = "walk-up-to-.git", "--show-toplevel"
@@ -136,16 +137,17 @@ def _is_git_probe(node: ast.AST) -> bool:
 def shapes(source: str | bytes) -> set[str]:
     tree = ast.parse(source)
     found = set()
-    for loop in ast.walk(tree):
-        if isinstance(loop, _LOOPS) and any(
-                _is_git_probe(n) for n in ast.walk(loop)):
-            found.add(WALK)
-            break
-    docstrings = {id(n.value) for n in ast.walk(tree)
+    nodes = walk(tree)
+    # The probes first: few files have one, and only those need their loops walked.
+    probes = {id(n) for n in nodes if _is_git_probe(n)}
+    if probes and any(isinstance(loop, _LOOPS) and any(id(n) in probes for n in walk(loop))
+                      for loop in nodes):
+        found.add(WALK)
+    docstrings = {id(n.value) for n in nodes
                   if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)}
     if any(isinstance(n, ast.Constant) and isinstance(n.value, str)
            and "--show-toplevel" in n.value and id(n) not in docstrings
-           for n in ast.walk(tree)):
+           for n in nodes):
         found.add(TOPLEVEL)
     return found
 

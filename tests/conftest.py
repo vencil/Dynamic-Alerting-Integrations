@@ -6,6 +6,7 @@ _lib_io``, ``import sync_counts``, etc. without per-file boilerplate.
 
 Factory helpers are defined in ``tests/factories.py``.
 """
+import gc
 import os
 import shutil
 import sys
@@ -13,6 +14,13 @@ import tempfile
 from pathlib import Path
 
 import pytest
+
+# A session keeps millions of objects alive (collected items, the syntax trees
+# of `_pysource.parse_py_cached`), and Python's default thresholds re-scan them
+# over and over: parsing the repository's sources took 10.7 s, 6.2 s with these.
+# Cyclic garbage is still collected, only less often. ⛔ No `gc.freeze()`:
+# Hypothesis asks `gc.get_referrers`, which does not see frozen objects.
+gc.set_threshold(100_000, 50, 100)
 
 # ── sys.path: scripts/tools + all subdirs, and the da-tools entrypoint ──
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
