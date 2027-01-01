@@ -22,6 +22,7 @@ import yaml
 
 import _lib_consumer_read
 import _rule_checkup
+from _registry_lib import CRITICAL_SUFFIX
 from _lib_validation import is_valid_tenant_id
 
 #: The label that tells the tenants apart: the scrape writes it, an
@@ -51,9 +52,13 @@ class Kind:
     def __init__(self, rule: dict, answer: dict, interval: "str | None") -> None:
         self.rule, self.answer, self.interval = rule, answer, interval
         self.numbers: "dict[str, float]" = {}   # namespace → its copy's threshold
-        self.namespaces: "set[str]" = set()
+        self.sources: "dict[str, Source]" = {}  # namespace → the rule it came from
         self.note = ""
         self.key = ""       # its threshold's conf.d key, "" when it has none
+
+    @property
+    def namespaces(self) -> "set[str]":
+        return set(self.sources)
 
 
 class Plan:
@@ -61,15 +66,13 @@ class Plan:
 
     def __init__(self) -> None:
         self.kinds: "list[Kind]" = []
-        self.kept: "dict[tuple[str, str], set[str]]" = defaultdict(set)
-        self.kept_rules: "Counter[tuple[str, str]]" = Counter()
+        self.kept: "list[tuple[Source, str, str]]" = []   # (rule, its namespace, why)
         self.tenants: "dict[str, str]" = {}
         self.thresholds: "dict[str, dict[str, float]]" = {}   # key → tenant → number
         self.defaults: "dict[str, float]" = {}
 
-    def keep(self, name: str, why: str, namespaces: Iterable[str] = (), rules: int = 1) -> None:
-        self.kept[(name, why)].update(namespaces)
-        self.kept_rules[(name, why)] += rules
+    def keep(self, source: Source, why: str, namespaces: Iterable[str] = ()) -> None:
+        self.kept.append((source, ", ".join(sorted(namespaces)), why))
 
     def overrides(self) -> "dict[str, dict[str, float]]":
         """{tenant: {key: number}} where a tenant's chart had another number
@@ -99,7 +102,9 @@ def threshold_key(alert: str, severity: Any) -> str:
     name = _snake(alert)
     if level and name.endswith("_" + level):
         name = name[:-len(level) - 1]
-    return KEY_PREFIX + "_".join(x for x in (level, name) if x)
+    key = KEY_PREFIX + "_".join(x for x in (level, name) if x)
+    # The exporter reads `<key>_critical` as the critical tier of `<key>`.
+    return key + "_alert" if key.endswith(CRITICAL_SUFFIX) else key
 
 
 def _for_every_tenant(text: str, namespace: str) -> "str | None":
@@ -175,7 +180,7 @@ def plan(sources: "list[Source]", records: Iterable[str],
                 texts = _texts(alert.rule, namespace, tenant)
                 why = texts if isinstance(texts, str) else ""
         if why:
-            out.keep(alert.name, why, [namespace] if namespace else alert.tenants or ())
+            out.keep(s, why, [namespace] if namespace else alert.tenants or ())
         else:
             ready.append((s, namespace, texts))
 
@@ -185,7 +190,7 @@ def plan(sources: "list[Source]", records: Iterable[str],
     for (s, namespace, (labels, annotations)), answer in zip(ready, answers):
         alert = s.alert
         if "conflict" in answer:
-            out.keep(alert.name, answer["conflict"], [namespace])
+            out.keep(s, answer["conflict"], [namespace])
             continue
         rule = {"alert": alert.name,
                 **{k: alert.rule[k] for k in ("for", "keep_firing_for") if alert.rule.get(k)},
@@ -199,10 +204,9 @@ def plan(sources: "list[Source]", records: Iterable[str],
             kind.note = _note(alert, answer)
         number = _number(answer["number"]) if answer.get("number") else None
         if kind.numbers.get(namespace, number) != number:
-            out.keep(alert.name, "the same alert, with another threshold, is shared already",
-                     [namespace])
+            out.keep(s, "the same alert, with another threshold, is shared already", [namespace])
             continue
-        kind.namespaces.add(namespace)
+        kind.sources[namespace] = s
         if number is not None:
             kind.numbers[namespace] = number
     out.kinds = list(kinds.values())
@@ -251,7 +255,13 @@ def _name_thresholds(out: Plan, tenant_of: "Callable[[str], str | None]") -> Non
         together = Counter(t for k in kinds for t in {tenant_of(ns) for ns in k.namespaces})
         apart = max(together.values()) > 1
         for kind in kinds:
-            kind.key = f"{key}_{_fingerprint(kind)}" if apart else key
+            kind.key = key
+            if apart:
+                kind.key = f"{key}_{_fingerprint(kind)}"
+                # A threshold tuned under the plain key is not read any more.
+                kind.note = "; ".join(x for x in (kind.note, (
+                    f"a tenant has more than one alert of this name, so the threshold key is not {key}"
+                    )) if x)
         named = defaultdict(list)
         for kind in kinds:
             named[kind.key].append(kind)
@@ -261,11 +271,10 @@ def _name_thresholds(out: Plan, tenant_of: "Callable[[str], str | None]") -> Non
                 for ns, number in kind.numbers.items():
                     numbers[tenant_of(ns)].add(number)
             for kind in of:
-                torn = {ns for ns in kind.namespaces if len(numbers[tenant_of(ns)]) > 1}
-                if torn:
-                    out.keep(kind.rule["alert"], "one tenant's namespaces have different "
-                             "thresholds for it", torn, len(torn))
-                    kind.namespaces -= torn
+                for ns in sorted(kind.namespaces):
+                    if len(numbers[tenant_of(ns)]) > 1:
+                        out.keep(kind.sources.pop(ns), "one tenant's namespaces have different "
+                                 "thresholds for it", [ns])
             held = {t: next(iter(n)) for t, n in numbers.items() if len(n) == 1}
             if held:
                 count = Counter(held.values())
@@ -331,7 +340,7 @@ def rule_groups(plan_: Plan) -> "list[dict]":
                 **{k: v for k, v in kind.rule.items() if k != "alert" and v}}
         of_timing[tuple(sorted((k, str(v)) for k, v in kind.interval.items() if v))].append(rule)
     for timing, rules in of_timing.items():
-        groups.append({"name": "-".join(["migrated-alerts", *(v for _, v in timing)]),
+        groups.append({"name": "-".join(["migrated-alerts", *(f"{k}-{v}" for k, v in timing)]),
                        **dict(timing), "rules": rules})
     return groups
 
@@ -359,7 +368,8 @@ def render(plan_: Plan) -> str:
 
 
 def rows(plan_: Plan) -> "list[dict]":
-    """One entry per shared rule, then per alert left as it was."""
+    """One entry per shared rule, then one per original rule left as it was,
+    with what finds it: every other original is replaced."""
     out = []
     for kind in plan_.kinds:
         numbers = plan_.thresholds.get(kind.key, {})
@@ -368,10 +378,11 @@ def rows(plan_: Plan) -> "list[dict]":
                     "threshold_key": kind.key, "default": plan_.defaults.get(kind.key),
                     "overrides": sum(1 for t in mine if kind.key
                                      and numbers[t] != plan_.defaults[kind.key]),
-                    "detail": kind.note})
-    out += [{"alert": name, "result": KEPT, "namespaces": len(namespaces), "threshold_key": "",
-             "default": None, "overrides": 0, "detail": why}
-            for (name, why), namespaces in plan_.kept.items()]
+                    "detail": kind.note, "namespace": "", "source": "", "expr": ""})
+    out += [{"alert": s.alert.name, "result": KEPT, "namespaces": None, "threshold_key": "",
+             "default": None, "overrides": None, "detail": why, "namespace": namespace,
+             "source": s.alert.source, "expr": str(s.alert.rule.get("expr"))}
+            for s, namespace, why in plan_.kept]
     return out
 
 
@@ -381,6 +392,7 @@ def lines(plan_: Plan) -> "list[str]":
     out = [f"Shared: {copies} rule(s) of {len(plan_.tenants)} {LABEL}(s) became "
            f"{len(plan_.kinds)} alert(s), {len(plan_.defaults)} with a threshold in conf.d"]
     out += [f"  {k.rule['alert']}: {k.note}" for k in plan_.kinds if k.note]
-    out.append(f"Kept as they are: {sum(plan_.kept_rules.values())} rule(s)")
-    out += [f"  {name}: {why} [{plan_.kept_rules[(name, why)]} rule(s)]" for name, why in plan_.kept]
+    out.append(f"Kept as they are: {len(plan_.kept)} rule(s)")
+    kept = Counter((s.alert.name, why) for s, _, why in plan_.kept)
+    out += [f"  {name}: {why} [{n} rule(s)]" for (name, why), n in kept.items()]
     return out

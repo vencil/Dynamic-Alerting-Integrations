@@ -281,17 +281,19 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
 | 路徑 | 內容 |
 |---|---|
 | `phase2-rules/shared-rules.yaml` | 所有租戶共用的規則檔，Prometheus 可直接載入 |
-| `phase2-rules/shared-rules.csv` | 每條共用規則的閾值鍵與預設值，以及每條沒有轉換的規則與原因 |
+| `phase2-rules/shared-rules.csv` | 每條共用規則的閾值鍵與預設值，以及每條沒有轉換的原規則：原因、來源、運算式 |
 | `.onboard/conf.d/_defaults.yaml` | 規則原本的閾值，多數租戶用的那個數字當預設值 |
 | `.onboard/conf.d/<tenant>.yaml` | 數字和預設值不同的租戶，各自的覆寫 |
 
-告警名稱、`for` 與其他標籤都不變，每條告警多了 `namespace` 與 `tenant`。說明文字裡寫死的 namespace 名稱會換成告警自己的。最外層是 `>`、`>=`、`<`、`<=` 某個數字的規則，閾值改由 conf.d 供給，鍵是 `migrated_<嚴重度>_<告警名>`；其他規則只共用，不能調整。
+告警名稱、`for` 與其他標籤都不變，每條告警多了 `namespace` 與 `tenant`。說明文字裡寫死的 namespace 名稱會換成告警自己的。最外層是 `>`、`>=`、`<`、`<=` 某個數字的規則，閾值改由 conf.d 供給，鍵由 `migrated_`、嚴重度與告警名組成，實際的鍵見 `shared-rules.csv`；其他規則只共用，不能調整。
 
 - **不能轉換的規則留在原處**，不影響其他規則。例如 `absent()`、同一個 namespace 裝了不只一份、讀同一批檔裡的 recording rule，或只有部分指標寫了租戶條件。
 - **漏了租戶條件的規則會補上**，行為因此改變：原本每一份都會對所有租戶的資料告警，之後各看各的。`shared-rules.csv` 的 `detail` 會以 `changed:` 標出。
 - **同名的告警可能有好幾條**，例如 chart 有新舊版本時。每條只套用到裝了那個版本的 namespace。`promtool check rules` 會提醒告警重複，不必處理。
 - **說明文字裡寫死的閾值不會跟著改**，例如「超過 80%」。之後調整閾值前，先改掉這種文字。
 - namespace 和租戶 ID 不同名時，用 `--config-dir` 給正式的 conf.d，從 `namespace_tenants` 查出屬於誰。
+- 不能和 `--alertmanager-config` 一起給，因為兩者都會寫租戶檔。請分兩次執行，各用一個輸出目錄。
+- 重跑時若租戶多了同名的告警，閾值鍵會加上尾碼，`detail` 會寫出來；之前調過的數字要改到新的鍵。
 - 有任何一個規則檔讀不了就不產出，因為少了的租戶不會有告警。
 
 ⚠️ 上線的順序：

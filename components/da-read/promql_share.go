@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"slices"
 	"strconv"
@@ -71,7 +72,7 @@ func shareRequestOf(data []byte) (shareRequest, error) {
 	if err := dec.Decode(&req); err != nil {
 		return req, err
 	}
-	if dec.More() {
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return req, errors.New("more than one JSON value")
 	}
 	if req.Label == "" || req.Enrolled == "" {
@@ -96,7 +97,12 @@ func readPromQLShare(req shareRequest) ([]byte, error) {
 			return nil, fmt.Errorf("expression %d: %w", i, err)
 		}
 		s := sharer{label: req.Label, value: e.Value, enrolled: req.Enrolled}
-		node, err = s.vector(node)
+		_, unequal := s.carries(node) // of the original: vector changes it
+		if node.Type() != parser.ValueTypeVector {
+			err = fmt.Errorf("`%s` is one number, without labels", node)
+		} else if node, err = s.vector(node); err == nil {
+			err = unequal
+		}
 		if err != nil {
 			why := err.Error()
 			out = append(out, shareAnswer{Conflict: &why})
@@ -161,6 +167,107 @@ func numberOf(e parser.Expr) (float64, bool) {
 type sharer struct {
 	label, value, enrolled string
 	unlimited              []string // the metrics read without a condition on label
+}
+
+// carry is whether the series of an expression have the label before the
+// rewrite; after it all of them do.
+type carry int
+
+const (
+	none carry = iota
+	all
+	some
+)
+
+// carries is the carry of *e*, as written. An error is a place where it
+// matters: series that were told apart only by having the label or not
+// (`max by (namespace) (x) unless max(y)` never drops anything) would match,
+// or be one group, once both have it.
+func (s *sharer) carries(e parser.Expr) (carry, error) {
+	switch n := e.(type) {
+	case *parser.ParenExpr:
+		return s.carries(n.Expr)
+	case *parser.UnaryExpr:
+		return s.carries(n.Expr)
+	case *parser.StepInvariantExpr:
+		return s.carries(n.Expr)
+	case *parser.SubqueryExpr:
+		return s.carries(n.Expr)
+	case *parser.MatrixSelector, *parser.VectorSelector:
+		return all, nil // limited to one tenant, or reported as unlimited
+	case *parser.AggregateExpr:
+		in, err := s.carries(n.Expr)
+		if err != nil {
+			return in, err
+		}
+		if n.Param != nil {
+			if _, err := s.carries(n.Param); err != nil {
+				return in, err
+			}
+		}
+		grouped := n.Without != slices.Contains(n.Grouping, s.label)
+		if grouped && in == some {
+			return in, fmt.Errorf("only some of the series `%s` groups have `%s`", n.Op, s.label)
+		}
+		if grouped || n.Op == parser.TOPK || n.Op == parser.BOTTOMK {
+			return in, nil
+		}
+		return none, nil
+	case *parser.Call:
+		out := none
+		for _, a := range n.Args {
+			c, err := s.carries(a)
+			if err != nil {
+				return c, err
+			}
+			if t := a.Type(); t == parser.ValueTypeVector || t == parser.ValueTypeMatrix {
+				out = c
+			}
+		}
+		if n.Func.ReturnType == parser.ValueTypeScalar {
+			return none, nil
+		}
+		return out, nil
+	case *parser.BinaryExpr:
+		return s.carriesBinary(n)
+	}
+	return none, nil
+}
+
+func (s *sharer) carriesBinary(n *parser.BinaryExpr) (carry, error) {
+	l, err := s.carries(n.LHS)
+	if err != nil {
+		return l, err
+	}
+	r, err := s.carries(n.RHS)
+	if err != nil {
+		return r, err
+	}
+	m := n.VectorMatching
+	switch {
+	case n.LHS.Type() != parser.ValueTypeVector:
+		return r, nil
+	case n.RHS.Type() != parser.ValueTypeVector || m == nil:
+		return l, nil
+	}
+	matched := m.On == slices.Contains(m.MatchingLabels, s.label)
+	if matched && (l != r || l == some) {
+		return some, fmt.Errorf("one side of `%s` has `%s` and the other does not", n.Op, s.label)
+	}
+	switch {
+	case n.Op == parser.LOR:
+		if l != r {
+			return some, nil
+		}
+		return l, nil
+	case n.Op == parser.LAND || n.Op == parser.LUNLESS || m.Card == parser.CardManyToOne:
+		return l, nil
+	case m.Card == parser.CardOneToMany:
+		return r, nil
+	case !matched: // one to one, and the label is not among those kept
+		return none, nil
+	}
+	return l, nil
 }
 
 // vector rewrites *e*, an instant or range vector, so that each of its series
@@ -241,7 +348,7 @@ func (s *sharer) aggregate(n *parser.AggregateExpr) error {
 	if n.Op.IsExperimentalAggregator() {
 		return fmt.Errorf("`%s` is experimental", n.Op)
 	}
-	if p, ok := n.Param.(*parser.StringLiteral); ok && n.Op == parser.COUNT_VALUES && p.Val == s.label {
+	if p, ok := unparen(n.Param).(*parser.StringLiteral); ok && n.Op == parser.COUNT_VALUES && p.Val == s.label {
 		return fmt.Errorf("`count_values` writes `%s`", s.label)
 	}
 	if n.Param != nil {
@@ -266,7 +373,7 @@ func (s *sharer) call(n *parser.Call) error {
 	case n.Func.Experimental:
 		return fmt.Errorf("`%s()` is experimental", name)
 	case name == "label_replace" || name == "label_join":
-		if to, ok := n.Args[1].(*parser.StringLiteral); !ok || to.Val == s.label {
+		if to, ok := unparen(n.Args[1]).(*parser.StringLiteral); !ok || to.Val == s.label {
 			return fmt.Errorf("`%s()` writes `%s`", name, s.label)
 		}
 	}

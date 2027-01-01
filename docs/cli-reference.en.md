@@ -281,17 +281,19 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
 | Path | Content |
 |---|---|
 | `phase2-rules/shared-rules.yaml` | The rule file all tenants share; Prometheus can load it as it is |
-| `phase2-rules/shared-rules.csv` | Each shared rule's threshold key and default, and each rule that was not converted, with the reason |
+| `phase2-rules/shared-rules.csv` | Each shared rule's threshold key and default, and each original rule that was not converted: the reason, its source and its expression |
 | `.onboard/conf.d/_defaults.yaml` | The rules' own thresholds; the number most tenants use is the default |
 | `.onboard/conf.d/<tenant>.yaml` | The overrides of a tenant whose number is not the default |
 
-Alert names, `for` and the other labels stay the same, and every alert also carries `namespace` and `tenant`. A namespace name written into the text is replaced by the alert's own. When a rule ends in `>`, `>=`, `<` or `<=` and a number, its threshold comes from conf.d under the key `migrated_<severity>_<alert name>`; other rules are shared but cannot be tuned.
+Alert names, `for` and the other labels stay the same, and every alert also carries `namespace` and `tenant`. A namespace name written into the text is replaced by the alert's own. When a rule ends in `>`, `>=`, `<` or `<=` and a number, its threshold comes from conf.d under a key made of `migrated_`, the severity and the alert name (`shared-rules.csv` has the actual keys); other rules are shared but cannot be tuned.
 
 - **Rules that cannot be converted stay where they are** and do not hold up the others. Examples are `absent()`, more than one install in a namespace, a rule that reads a recording rule of the same files, and one where only some metrics have a tenant condition.
 - **A missing tenant condition is added**, which changes behavior: each copy used to alert on every tenant's data, and now each tenant has its own. The `detail` column of `shared-rules.csv` marks these with `changed:`.
 - **Several alerts can have the same name**, for example with an old and a new version of a chart. Each applies only to the namespaces that run that version. `promtool check rules` warns about duplicate alerts; nothing needs doing.
 - **A threshold written into the text does not follow**, such as "above 80%". Change such text before tuning the threshold.
 - When namespaces are not named like the tenant IDs, give the live conf.d with `--config-dir`; `namespace_tenants` says whose they are.
+- It cannot be given with `--alertmanager-config`, because both write tenant files. Run them apart, each with its own output directory.
+- If a later run finds a second alert of the same name in a tenant, the threshold key gets a suffix and `detail` says so; move numbers you tuned to the new key.
 - If any rule file cannot be read, nothing is written, because the missing tenants would have no alerts.
 
 ⚠️ The order for going live:

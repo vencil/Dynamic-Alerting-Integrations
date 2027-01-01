@@ -20,6 +20,7 @@ import pytest
 import yaml
 
 import _rule_share
+from _lib_validation import threshold_number
 
 OPS = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "ops"
 
@@ -225,11 +226,34 @@ def test_a_kind_only_some_tenants_have_does_not_reach_the_others(tmp_path):
 
 
 def test_two_alerts_of_one_name_in_a_tenant_have_a_threshold_each(tmp_path):
-    shared, confd, _ = _share(tmp_path, {ns: [
+    shared, confd, rows = _share(tmp_path, {ns: [
         _rule("Lag", f'x{{namespace="{ns}"}} > 1'), _rule("Lag", f'y{{namespace="{ns}"}} > 9')]
         for ns in SHOPS})
     assert sorted(confd["_defaults.yaml"]["defaults"].values()) == [1, 9]
     assert len(_alerts(shared)) == 2
+    assert all("key is not migrated_warning_lag" in r["detail"] for r in rows)
+
+
+def test_groups_that_differ_in_their_timing_have_their_own_names(tmp_path):
+    rules = _write(tmp_path / "in", {})
+    for name, timing in (("a", {"interval": "1m"}), ("b", {"query_offset": "1m"})):
+        (rules / f"{name}.yaml").write_text(yaml.safe_dump({"groups": [
+            {"name": name, **timing, "rules": [_rule(name, 'x{namespace="shop-1"} > 1')]}]}),
+            encoding="utf-8")
+    proc = _run(rules, tmp_path / "out")
+    assert proc.returncode == 0, proc.stderr
+    groups = yaml.safe_load((tmp_path / "out" / "phase2-rules" / "shared-rules.yaml").read_text(
+        encoding="utf-8"))["groups"]
+    assert [g["name"] for g in groups[1:]] == ["migrated-alerts-interval-1m",
+                                               "migrated-alerts-query_offset-1m"]
+
+
+@pytest.mark.parametrize("number", ["1e20", "0.00012345678901234567", "-3", "0.5"])
+def test_an_override_is_a_number_the_exporter_reads(tmp_path, number):
+    _, confd, _ = _share(tmp_path, {
+        "shop-1": _chart("shop-1"), "shop-2": _chart("shop-2", number), "shop-3": _chart("shop-3")})
+    [text] = confd["shop-2.yaml"]["tenants"]["shop-2"].values()
+    assert threshold_number(text) == float(number)
 
 
 def test_a_second_threshold_on_the_same_alert_is_not_lost(tmp_path):
@@ -239,6 +263,10 @@ def test_a_second_threshold_on_the_same_alert_is_not_lost(tmp_path):
     assert len(_alerts(shared)) == 1
     assert confd["_defaults.yaml"]["defaults"] == {"migrated_warning_lag": 1}
     assert "another threshold" in _kept(rows)["Lag"]
+    # which of the originals stays: the one rule to leave in place
+    assert [(r["namespace"], r["expr"]) for r in rows if r["result"] == "kept"] == [
+        (ns, f'x{{namespace="{ns}"}} > 9') for ns in SHOPS]
+    assert all(r["source"].endswith(".yaml") for r in rows if r["result"] == "kept")
 
 
 def test_the_tenant_of_a_namespace_comes_from_conf_d(tmp_path):
@@ -256,9 +284,10 @@ def test_the_tenant_of_a_namespace_comes_from_conf_d(tmp_path):
     assert enrolled == {"shop-1": "acme", "shop-2": "acme", "shop-3": "shop-3"}
     # acme's two namespaces have two numbers, conf.d holds one per tenant; and
     # the namespace named `acme` is not acme's.
-    said = [(r["alert"], r["detail"], r["namespaces"]) for r in rows if r["result"] == "kept"]
-    assert ("HighConnections", "one tenant's namespaces have different thresholds for it", "2") in said
-    assert ("Offline", "its `namespace` belongs to no tenant", "1") in said
+    said = [(r["alert"], r["detail"], r["namespace"]) for r in rows if r["result"] == "kept"]
+    for ns in ("shop-1", "shop-2"):
+        assert ("HighConnections", "one tenant's namespaces have different thresholds for it", ns) in said
+    assert ("Offline", "its `namespace` belongs to no tenant", "acme") in said
     assert written == {"_defaults.yaml": {"defaults": {"migrated_warning_high_connections": 80}}}
 
 
@@ -313,6 +342,8 @@ def test_json_carries_the_rows_and_dry_run_writes_nothing(tmp_path):
     ("HighLoad", "critical", "migrated_critical_high_load"),
     ("disk full (90%)", None, "migrated_disk_full_90"),
     ("Lag", "{{ $labels.level }}", "migrated_lag"),
+    ("HighLoadCritical", None, "migrated_high_load_critical_alert"),
+    ("HighLoadCritical", "warning", "migrated_warning_high_load_critical_alert"),
 ])
 def test_threshold_keys(alert, severity, key):
     assert _rule_share.threshold_key(alert, severity) == key

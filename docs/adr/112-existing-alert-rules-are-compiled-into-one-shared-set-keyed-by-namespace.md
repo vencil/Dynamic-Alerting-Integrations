@@ -46,7 +46,7 @@ updated_at: 2026-12-31
 
 ### 2. 只用抓取端寫上的 `namespace` 認租戶
 
-`namespace` 由 Prometheus 在抓取時依目標寫上，應用程式自己帶的同名標籤會被改名，冒充不了別人。**抓取設定開了 `honorLabels: true` 就不成立**：應用程式的標籤會蓋掉抓取端的。從規則看不出它讀的是哪個目標，所以工具只列出有這個設定的目標，由客戶確認；kube-state-metrics 這類替別人回報資料的元件本來就要開。應用程式自己寫的標籤（例如 `team`）不能用來認租戶。
+`namespace` 由 Prometheus 在抓取時依目標寫上，應用程式自己帶的同名標籤會被改名，冒充不了別人。**抓取設定開了 `honorLabels: true` 就不成立**：應用程式的標籤會蓋掉抓取端的。從規則看不出它讀的是哪個目標，所以工具只列出有這個設定的目標，由客戶確認，範圍限於交給它的抓取設定與監控物件；kube-state-metrics 這類替別人回報資料的元件本來就要開。應用程式自己寫的標籤（例如 `team`）不能用來認租戶。
 
 namespace 對應到哪個租戶，照 [ADR-402](./402-tenant-mapping-topologies.md) 的宣告。第一版一個 namespace 只支援一份 chart；裝了兩份以上的列在報告裡，不轉換。
 
@@ -116,7 +116,7 @@ exporter 還在送某個租戶的 `da_tenant_namespace`，卻沒有某個閾值�
   labels: {severity: warning}
 ```
 
-chart 的數字放進 conf.d，鍵是 `migrated_<嚴重度>_<告警名>`：
+chart 的數字放進 conf.d，鍵由嚴重度與告警名組成，實際的鍵列在報告裡：
 
 ```yaml
 defaults:

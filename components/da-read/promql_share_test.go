@@ -77,6 +77,11 @@ var shareCorpus = []string{
 	`x{N} == bool 50`,
 	`x{namespace=~"$NS"} > 50`,
 	`changes(x{N}[10m]) > 2`,
+	`max by (namespace) (x{N}) > 50 and max by (namespace) (y{N}) > 20`,
+	`max by (namespace) (x{N}) > 50 and on() (sum(y{N}) > 100)`,
+	`max(x{N} or on() vector(7)) > 50`,
+	`sum(x{N}) - on() group_right() y{N} > 50`,
+	`max by (job) (x{N}) * on() max by (namespace) (y{N}) > 50`,
 }
 
 func forTenant(expr, tenant string) string {
@@ -133,25 +138,34 @@ func TestShareComparisonSeesAWrongRewrite(t *testing.T) {
 
 func TestShareRefusesWhatLosesTheTenant(t *testing.T) {
 	for expr, want := range map[string]string{
-		`absent(x{namespace="a"})`:                                  "which tenant is missing",
-		`absent_over_time(x{namespace="a"}[5m])`:                    "which tenant is missing",
-		`x{namespace="a"} > scalar(sum(y{namespace="a"}))`:          "drops the tenant",
-		`topk(scalar(y{namespace="a"}), x{namespace="a"})`:          "drops the tenant",
-		`x{namespace="a"} and on() hour() > 8`:                      "without labels",
-		`x{namespace="a"} > on() vector(3)`:                         "without labels",
-		`vector(1)`:                                                 "without labels",
-		`x{namespace="a"} or vector(time())`:                        "without labels",
-		`sum without (namespace) (x{namespace="a"})`:                "drops the tenant",
-		`count_values("namespace", x{namespace="a"})`:               "writes `namespace`",
-		`x{namespace="a"} / ignoring(namespace) y{namespace="a"}`:   "ignores `namespace`",
-		`x{namespace="a"} * on(pod) group_left(namespace) y`:        "copies `namespace`",
-		`label_replace(x{namespace="a"}, "namespace", "b", "", "")`: "writes `namespace`",
-		`label_join(x{namespace="a"}, "namespace", "", "pod")`:      "writes `namespace`",
-		`x{namespace="b"} > 1`:                                      "is not a condition",
-		`x{namespace!="a"} > 1`:                                     "is not a condition",
-		`x{namespace=~"a|b"} > 1`:                                   "is not a condition",
-		`x{namespace="a"} > 1 or y{namespace="b"} > 1`:              "is not a condition",
-		`x{namespace="a",namespace!~"b"} > 1`:                       "is not a condition",
+		`(max by (namespace) (x{namespace="a"}) or vector(0)) == 0`:          "one side of `or` has `namespace`",
+		`max by (namespace) (x{namespace="a"}) unless max(y{namespace="a"})`: "one side of `unless`",
+		`max by (namespace) (x{namespace="a"}) + max(y{namespace="a"}) > 1`:  "one side of `+`",
+		`sum(x{namespace="a"}) > on(namespace) y{namespace="a"}`:             "one side of `>`",
+		`sum by (namespace) (x{namespace="a"} or on() vector(1))`:            "only some of the series",
+		`count_values(("namespace"), x{namespace="a"}) > 1`:                  "writes `namespace`",
+		`label_replace(x{namespace="a"}, ("namespace"), "b", "", "")`:        "writes `namespace`",
+		`scalar(sum(x{namespace="a"}))`:                                      "is one number",
+		`time() > bool 5`:                                                    "is one number",
+		`absent(x{namespace="a"})`:                                           "which tenant is missing",
+		`absent_over_time(x{namespace="a"}[5m])`:                             "which tenant is missing",
+		`x{namespace="a"} > scalar(sum(y{namespace="a"}))`:                   "drops the tenant",
+		`topk(scalar(y{namespace="a"}), x{namespace="a"})`:                   "drops the tenant",
+		`x{namespace="a"} and on() hour() > 8`:                               "without labels",
+		`x{namespace="a"} > on() vector(3)`:                                  "without labels",
+		`vector(1)`:                                                          "without labels",
+		`x{namespace="a"} or vector(time())`:                                 "without labels",
+		`sum without (namespace) (x{namespace="a"})`:                         "drops the tenant",
+		`count_values("namespace", x{namespace="a"})`:                        "writes `namespace`",
+		`x{namespace="a"} / ignoring(namespace) y{namespace="a"}`:            "ignores `namespace`",
+		`x{namespace="a"} * on(pod) group_left(namespace) y`:                 "copies `namespace`",
+		`label_replace(x{namespace="a"}, "namespace", "b", "", "")`:          "writes `namespace`",
+		`label_join(x{namespace="a"}, "namespace", "", "pod")`:               "writes `namespace`",
+		`x{namespace="b"} > 1`:                                               "is not a condition",
+		`x{namespace!="a"} > 1`:                                              "is not a condition",
+		`x{namespace=~"a|b"} > 1`:                                            "is not a condition",
+		`x{namespace="a"} > 1 or y{namespace="b"} > 1`:                       "is not a condition",
+		`x{namespace="a",namespace!~"b"} > 1`:                                "is not a condition",
 	} {
 		a := shareOne(t, expr, "a")
 		if a.Conflict == nil {
@@ -199,7 +213,8 @@ func TestShareRequestFraming(t *testing.T) {
 	for _, in := range []string{
 		`[]`, `{}`, `{"label":"n","enrolled":"m"}`, `{"label":"n","enrolled":"m","expressions":[{"expr":"x"}]}`,
 		`{"label":"","enrolled":"m","expressions":[]}`, `{"label":"n","enrolled":"m","expressions":[],"more":1}`,
-		`{"label":"n","enrolled":"m","expressions":[]} {}`,
+		`{"label":"n","enrolled":"m","expressions":[]} {}`, `{"label":"n","enrolled":"m","expressions":[]}}`,
+		`{"label":"n","enrolled":"m","expressions":[]}]`,
 	} {
 		var stdout, stderr bytes.Buffer
 		if rc := run([]string{"promql-share", "-"}, strings.NewReader(in), &stdout, &stderr); rc != exitCallerErr || stdout.Len() != 0 {
@@ -244,7 +259,7 @@ func shareDiffers(t *testing.T, tmpl, shared string) (string, int) {
 		fired += len(want)
 		got := evaluate(t, engine, db, "("+shared+") * on (namespace) group_left () "+enrolledMetric, "")
 		for k, v := range want {
-			if g, ok := got[k]; !ok || math.Abs(g-v) > 1e-9*math.Max(1, math.Abs(v)) {
+			if g, ok := got[k]; !ok || !sameSample(g, v) {
 				return fmt.Sprintf("round %d: %s is %v (there: %v), want %v", round, k, g, ok, v), fired
 			}
 		}
@@ -255,6 +270,13 @@ func shareDiffers(t *testing.T, tmpl, shared string) (string, int) {
 		}
 	}
 	return "", fired
+}
+
+func sameSample(a, b float64) bool {
+	if math.IsNaN(a) || math.IsNaN(b) || math.IsInf(a, 0) || math.IsInf(b, 0) {
+		return a == b || math.IsNaN(a) && math.IsNaN(b)
+	}
+	return math.Abs(a-b) <= 1e-9*math.Max(1, math.Abs(b))
 }
 
 // evaluate is *query*'s samples, "<labels>@<time>" → value; with *tenant*

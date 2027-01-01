@@ -77,7 +77,7 @@ from _lib_io import (  # noqa: E402
     ensure_dir_or_die,
     write_operator_output_or_die,
 )
-from _lib_validation import validate_and_clamp, output_dir_type  # noqa: E402
+from _lib_validation import threshold_number_text, validate_and_clamp, output_dir_type  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, Report)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
@@ -1268,10 +1268,11 @@ def write_checkup_csv(checkup, output_path):
 
 
 def write_shared_csv(rows, output_path):
-    """shared-rules.csv: a row per shared rule, then per alert left as it was."""
+    """shared-rules.csv: a row per shared rule, then per original rule left as it was."""
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=["alert", "result", "namespaces", "threshold_key",
-                                             "default", "overrides", "detail"])
+                                             "default", "overrides", "detail",
+                                             "namespace", "source", "expr"])
     writer.writeheader()
     writer.writerows(rows)
     write_operator_output_or_die(output_path, buf.getvalue(), flag=_OUTPUT_FLAG)
@@ -1609,7 +1610,8 @@ def _shared_confd(plan):
     for tenant, keys in plan.overrides().items():
         entries.append(_lib_confedit.create_entry(
             f"{tenant}.yaml", _lib_confedit.data_value(
-                {"tenants": {tenant: {k: str(v) for k, v in keys.items()}}}),
+                {"tenants": {tenant: {k: str(v) if isinstance(v, int) and abs(v) < 10**15
+                                       else threshold_number_text(v) for k, v in keys.items()}}}),
             head_comment=head % f"{tenant}.yaml", replace=True))
     return entries
 

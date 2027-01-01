@@ -41,7 +41,7 @@ Adding a missing namespace condition changes behaviour, so each case is listed i
 
 ### 2. Only the `namespace` written at scrape time identifies a tenant
 
-Prometheus writes `namespace` from the target when it scrapes, and renames a label of the same name that the application sends, so an application cannot pose as another. **This does not hold when the scrape configuration sets `honorLabels: true`**: the application's label then overrides the scrape's. A rule does not say which target it reads, so the tool only lists the targets with this setting for the customer to confirm; components that report other workloads' data, such as kube-state-metrics, need it. Labels an application writes itself (such as `team`) cannot identify a tenant.
+Prometheus writes `namespace` from the target when it scrapes, and renames a label of the same name that the application sends, so an application cannot pose as another. **This does not hold when the scrape configuration sets `honorLabels: true`**: the application's label then overrides the scrape's. A rule does not say which target it reads, so the tool only lists the targets with this setting, among the scrape configuration and monitor objects it is given, for the customer to confirm; components that report other workloads' data, such as kube-state-metrics, need it. Labels an application writes itself (such as `team`) cannot identify a tenant.
 
 Which tenant a namespace belongs to follows the declaration in [ADR-402](./402-tenant-mapping-topologies.en.md). The first version supports one install of the chart per namespace; namespaces with two or more are listed in the report and not converted.
 
@@ -111,7 +111,7 @@ Output, one copy for all tenants; `migrated:tenant_namespace:info` has one row p
   labels: {severity: warning}
 ```
 
-The chart's number goes into conf.d, under the key `migrated_<severity>_<alert name>`:
+The chart's number goes into conf.d, under a key made of the severity and the alert name; the report lists the actual keys:
 
 ```yaml
 defaults:
