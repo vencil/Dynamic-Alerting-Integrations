@@ -89,7 +89,8 @@ def measured(node: Node, before: Counter) -> tuple[list[float], list[str]]:
         node.request(list(left.values()))
         time.sleep(2)
         now = node.counted()
-        for pod in [p for p in left if now[p] != before[p]]:
+        # A count below the earlier one restarted from 0; 0 is a series that is gone.
+        for pod in [p for p in left if now[p] and now[p] != before[p]]:
             del left[pod]
             took.append(time.monotonic() - start)
     return took, sorted(left)
