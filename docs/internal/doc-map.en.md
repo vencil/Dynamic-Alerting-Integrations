@@ -92,6 +92,7 @@ lang: en
 | `docs/integration/byo-prometheus-integration.md` (.en.md) | Platform Engineers, SREs | Connect Your Own Prometheus |
 | `docs/integration/conf-d-directories.md` (.en.md) | Platform Engineers, DevOps | Split conf.d into directories |
 | `docs/integration/custom-alert-patterns.md` (.en.md) | Tenants, Domain Experts (DBA), Platform Engineers | Common Custom Alert Patterns |
+| `docs/integration/ebpf-request-metrics.md` (.en.md) | Platform Engineers, SREs | Request Errors and Latency with eBPF (Trial) |
 | `docs/integration/federation-integration.md` (.en.md) | Platform Engineers | Several Clusters: Manage Alerts Centrally |
 | `docs/integration/gitops-deployment.md` (.en.md) | Platform Engineers, DevOps | Manage configuration in Git and deploy it automatically |
 | `docs/integration/infrastructure-and-endpoint-alerts.md` (.en.md) | Platform Engineers, SREs | Disk and Endpoint Alerts |

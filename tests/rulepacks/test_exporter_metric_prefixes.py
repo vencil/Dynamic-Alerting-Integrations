@@ -191,11 +191,37 @@ def test_a_platform_scraped_packs_series_carry_no_tenant():
     assert all(v == "without" for v in told.values()), told
 
 
+def test_an_optional_sources_series_carry_no_tenant():
+    """OBI: the guide's scrape job writes `namespace` and no `tenant`, so the
+    custom-rule lint refuses a `tenant="<t>"` pin and the compiler derives it."""
+    doc = _registry_lib.load_registry()
+    prefixes = _registry_lib.optional_source_prefixes(doc)
+    assert "obi_" in prefixes
+    assert prefixes == ms.OPTIONAL_SOURCE_PREFIXES
+    assert {p: ms.tenant_presence(p + "x") for p in prefixes} == dict.fromkeys(prefixes, "without")
+    for source, meta in doc["optional_sources"].items():
+        assert (ROOT / meta["guide"]).is_file(), source
+
+
+def test_a_selector_of_an_optional_source_is_pinned_by_namespace():
+    assert ms.pin_form("obi_http_server_request_duration_seconds_count") == ("namespace", None)
+
+
+def test_no_optional_source_overlaps_a_pack_or_platform_family():
+    doc = _registry_lib.load_registry()
+    taken = [p for ps in _registry_lib.pack_metric_prefixes(doc["packs"]).values() for p in ps]
+    taken += [p for p, _, _ in ms.FAMILY_TABLE] + list(ms.FAMILY_EXACT)
+    clash = [(o, t) for o in _registry_lib.optional_source_prefixes(doc) for t in taken
+             if o.lower().startswith(t.lower()) or t.lower().startswith(o.lower())]
+    assert not clash, clash
+
+
 def test_the_recipe_compilers_namespace_keyed_table_is_generated():
     doc = strict_safe_load((ROOT / "rule-packs" / "threshold-registry.yaml").read_text(encoding="utf-8"))
     path = Path(_registry_lib.NAMESPACE_KEYED_GO_PATH)
     assert path.read_text(encoding="utf-8") == _registry_lib.render_namespace_keyed_go(doc)
-    for prefix in _registry_lib.platform_scraped_prefixes(doc["packs"]):
+    for prefix in (*_registry_lib.platform_scraped_prefixes(doc["packs"]),
+                   *_registry_lib.optional_source_prefixes(doc)):
         assert f'"{prefix}",' in path.read_text(encoding="utf-8")
 
 

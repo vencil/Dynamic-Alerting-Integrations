@@ -1,0 +1,165 @@
+---
+title: "用 eBPF 看請求錯誤與延遲（試用）"
+tags: [integration, prometheus, custom-alerts, ebpf]
+audience: [platform-engineer, sre]
+lang: zh
+---
+# 用 eBPF 看請求錯誤與延遲（試用）
+
+> **Language / 語言：** **中文 (Current)** | [English](./ebpf-request-metrics.en.md)
+
+[OBI](https://opentelemetry.io/docs/zero-code/obi/)（OpenTelemetry eBPF Instrumentation）從 Linux 核心觀察程序的 HTTP 請求與資料庫呼叫。應用不必改程式、也不必加 SDK，租戶就能對錯誤率與延遲設[自訂告警](custom-alert-patterns.md)。
+
+⚠️ **試用功能，還不建議用在正式環境。** 對 CPU 與應用延遲的影響還沒有在實機上量過；先在測試叢集跑，比較開啟前後的 CPU 與 p99。
+
+## 先確認
+
+- 節點是 Linux 5.8 以上（RHEL 系 4.18 以上），核心支援 BTF。
+- 你能接受 OBI 的權限：root 或多項核心權限，並能看到節點上所有程序。平台的 chart 不包含 OBI，由你自己部署與升級。
+- 只有一個叢集。多叢集的中央 Prometheus 目前收不到這些指標。
+- 每個 namespace 只屬於一個租戶。名稱與租戶 ID 不同時，先[宣告它屬於誰](byo-prometheus-integration.md#其他對應方式)。
+
+## 1. 部署 OBI
+
+照[官方的 Kubernetes 步驟](https://opentelemetry.io/docs/zero-code/obi/setup/kubernetes/)部署成 DaemonSet，放在 `obi` namespace，並符合下面三點，抓取設定才找得到它：
+
+- Pod 有標籤 `app.kubernetes.io/name: obi`。
+- 容器埠 `8999` 命名為 `metrics`。
+- 用下面這份設定檔，把 `team-*` 改成你的租戶 namespace。
+
+```yaml
+# OBI 設定檔
+discovery:
+  instrument:
+    - k8s_namespace: "team-*"
+prometheus_export:
+  port: 8999
+  features: [application_red]
+attributes:
+  kubernetes:
+    enable: true
+  select:
+    http.server.request.duration:
+      include: ["instance", "k8s.namespace.name", "k8s.owner.name", "http.route", "http.response.status_code"]
+    http.client.request.duration:
+      include: ["instance", "k8s.namespace.name", "k8s.owner.name", "http.response.status_code"]
+    db.client.operation.duration:
+      include: ["instance", "k8s.namespace.name", "k8s.owner.name", "db.system.name", "db.operation.name", "db.namespace", "server.address", "error.type"]
+```
+
+- ⛔ 每一項都要保留 `instance`：下一步靠它認租戶，少了它，那種指標會整個被丟掉。
+- `http.client` 不要加 `server.address`：應用連多少個外部網域，就多幾倍序列。
+- 不要監測 ClickHouse：OBI 的文件記載可能讓它當掉。
+
+## 2. 加上抓取 job
+
+```yaml
+scrape_configs:
+  - job_name: "obi"
+    honor_labels: false               # ⛔ 不要改成 true：OBI 的 instance 要變成 exported_instance
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: ["obi"]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name, __meta_kubernetes_pod_container_port_name]
+        regex: obi;metrics
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_node_name]
+        target_label: node
+    metric_relabel_configs:
+      # 只收 HTTP 與資料庫的指標
+      - source_labels: [__name__]
+        regex: (http|db)_.+
+        action: keep
+      # ★ 租戶只從 exported_instance（<namespace>.<pod>.<container>）認
+      - regex: tenant|namespace
+        action: labeldrop
+      - source_labels: [exported_instance]
+        regex: ([a-z0-9-]+)\.[a-z0-9.-]+\.[a-z0-9-]+
+        target_label: namespace
+      # 認不出 namespace 的不收
+      - source_labels: [namespace]
+        regex: .+
+        action: keep
+      # 自訂告警靠 obi_ 前綴知道要從 namespace 推出租戶
+      - source_labels: [__name__]
+        regex: (.+)
+        target_label: __name__
+        replacement: obi_$1
+```
+
+⛔ **不要改用 `k8s_namespace_name` 認租戶。** 任何人都能在自己的 Pod 加 `resource.opentelemetry.io/k8s.namespace.name` 註解改掉它，把指標算到別的租戶頭上。其他 `k8s_*` 標籤也一樣，只能參考。
+
+⛔ 也不要用 `tenant-exporters` job 抓 OBI：所有指標會變成同一個租戶。
+
+⛔ **抓租戶 exporter 的 job 要擋掉 `obi_` 開頭的名稱**，否則租戶能自己送出同名指標，讓自己的告警在出事時不響。把那個 job 的 `metric_relabel_configs` 換成[最新的範例](byo-prometheus-integration.md)，再用 `da-tools byo-check` 確認 `reserved_series` 通過。
+
+## 3. 加上錯誤數的規則
+
+`ratio` 告警的篩選條件會同時套在分子與分母，所以 5xx 要先另存成一個指標，才算得出它佔全部請求的比例。把這條規則載入 Prometheus：
+
+```yaml
+groups:
+  - name: obi-http-errors
+    rules:
+      - record: obi_http_server_request_errors_count
+        expr: obi_http_server_request_duration_seconds_count{http_response_status_code=~"5.."}
+```
+
+名稱要以 `obi_` 開頭，也不要拿掉 `namespace`，否則認不出租戶。
+
+## 4. 租戶設定告警
+
+```yaml
+tenants:
+  db-a:
+    _custom_alerts:
+      - recipe: ratio                 # 5xx 超過 5%
+        name: http_5xx
+        metric: obi_http_server_request_errors_count
+        denominator_metric: obi_http_server_request_duration_seconds_count
+        op: ">"
+        window: 5m
+        threshold: "0.05:critical"
+      - recipe: p99_latency           # PostgreSQL 查詢的 p99 超過 0.5 秒
+        name: pg_p99
+        metric: obi_db_client_operation_duration_seconds
+        selectors: {db_system_name: postgresql}
+        quantile: "0.99"
+        op: ">"
+        window: 5m
+        threshold: "0.5:warning"
+```
+
+改完要重新編譯規則並載入，做法見 [GitOps 部署](gitops-deployment.md)。可用的指標（單位是秒，各有 `_bucket`、`_count`、`_sum`）：
+
+| 指標 | 量的是 | 主要標籤 |
+|---|---|---|
+| `obi_http_server_request_duration_seconds` | 服務收到的 HTTP 請求 | `http_route`、`http_response_status_code` |
+| `obi_http_server_request_errors_count`（步驟 3 的規則，只有這一個） | 其中回 5xx 的次數 | 同上 |
+| `obi_http_client_request_duration_seconds` | 服務發出的 HTTP 請求 | `http_response_status_code` |
+| `obi_db_client_operation_duration_seconds` | 服務對資料庫的呼叫 | `db_system_name`、`db_operation_name`、`server_address`、`error_type` |
+
+管理介面的指標選單不會列出它們，請照上表填。`db_system_name` 對 MariaDB 也是 `mysql`。
+
+## 5. 確認
+
+每個 namespace 一列：
+
+```bash
+curl -s http://localhost:9090/api/v1/query \
+  --data-urlencode 'query=count by (namespace, node) (obi_http_server_request_duration_seconds_count)' \
+  | jq '.data.result[] | {namespace: .metric.namespace, node: .metric.node, series: .value[1]}'
+```
+
+沒有資料時依序查：`up{job="obi"}` 是不是 `1`、服務在 OBI 啟動後有沒有收到請求、`team-*` 有沒有改、設定檔是不是每一項都有 `instance`。
+
+## 限制
+
+- **卡死的請求不會出現在延遲裡**，要等請求結束才算。每條延遲告警都搭配一條錯誤率告警。
+- **`absence` 告警只適合一直有流量的服務。** 5 分鐘沒有請求，OBI 就移除那些序列，看起來和服務消失一樣。
+- **OBI 停掉時，所有租戶的 `absence` 告警會一起響**，錯誤率與延遲告警則會安靜。OBI 自己的告警要另外設；`up` 不夠，OBI 還在啟動分析時 `up` 也是 `1`。
+- **服務改用 OpenTelemetry SDK 送指標後，OBI 預設不再量它**，要改看 SDK 的指標。
+- **同一個請求經過 nginx 再到應用，會各算一次。** 只想看其中一個時，用 `selectors: {k8s_owner_name: <名稱>}`。
+- 路由、資料庫名稱與資料庫主機名稱會出現在標籤裡；SQL 全文不會。

@@ -126,7 +126,7 @@ da_tenant_namespace{tenant="shop", tenant_namespace="shop-read"} 1
 **抓取時不寫 `tenant`；需要租戶的地方從 `namespace` 推出來。** 平台附的 Prometheus 設定（`k8s/03-monitoring/configmap-prometheus.yaml`）的 kubelet 抓取 job 只保留 `db-` 開頭的 namespace，不寫 `tenant`；自建的 Prometheus 與 Prometheus Operator 的 kubelet ServiceMonitor 也不必寫。推導發生在三處：
 
 - 平台規則包的 recording rule（Prometheus 預先計算並存成新序列的查詢）以 join 從上面的對照取得 `tenant`。
-- 自助告警的編譯器讀這類指標時，序列已帶 `tenant` 就沿用，沒有才以 join 從上面的對照取得。編譯出的規則包自己記錄一份 `custom:tenant_namespace:info`，內容與 Kubernetes 規則包的租戶集合相同，所以沒裝 Kubernetes 規則包也能用。哪些指標屬於這類，由 `rule-packs/threshold-registry.yaml` 裡沒有 `presence` 的 pack（kubernetes）的 `metric_prefixes` 決定：`container_`、`kube_`、`kubelet_`。
+- 自助告警的編譯器讀這類指標時，序列已帶 `tenant` 就沿用，沒有才以 join 從上面的對照取得。編譯出的規則包自己記錄一份 `custom:tenant_namespace:info`，內容與 Kubernetes 規則包的租戶集合相同，所以沒裝 Kubernetes 規則包也能用。哪些指標屬於這類，由 `rule-packs/threshold-registry.yaml` 裡沒有 `presence` 的 pack（kubernetes）的 `metric_prefixes` 決定：`container_`、`kube_`、`kubelet_`；另外加上同一檔 `optional_sources`（使用者自己部署的元件）的前綴：`obi_`（[用 eBPF 看請求錯誤與延遲](../integration/ebpf-request-metrics.md)）。
 - 租戶自己寫的規則以 `namespace="<租戶的 namespace>", tenant=""` 選這類序列；寫成 `tenant="<租戶>"` 會被自訂規則 lint 擋下，因為那樣選不到任何序列。
 
 **哪些 namespace 算租戶，由 conf.d（租戶設定目錄）宣告的租戶決定，不由 namespace 的名稱決定。** Kubernetes 規則包先把 `da_tenant_namespace` 整理成租戶集合 `tenant:namespace_declared:info`（每個 namespace 一條，帶它的 `tenant`，不帶 `da_cluster`），需要租戶的規則都以 `* on(namespace) group_left(tenant)` 與這個集合 join，不在集合裡的 namespace 不讀。Prometheus 裡還沒有 `da_tenant_namespace` 時（exporter 或邊緣的聯邦設定還沒更新），集合改用 `tenant_metadata_info` 以同名建立。平台附的抓取設定仍只保留 `db-` 開頭的 namespace，但那只是為了少抓一些序列，不決定租戶身分：宣告了、namespace 卻不是 `db-` 開頭的租戶，在平台附的設定下抓不到它的資料，看門告警 `CustomRecipeDiskInert` 會指出來；沒宣告的 namespace，即使是 `db-` 開頭，Kubernetes 規則包也不判定。
