@@ -984,6 +984,7 @@ def _break_observed_map(root: Path) -> None:
 
 
 R = Recipe
+_SHARED = Path(__file__).with_name("fixtures") / "verify-shared-rules"
 RECIPES: list[Recipe] = [
     # ── alert_correlate ────────────────────────────────────────────────────
     R("alert_correlate", "prometheus",
@@ -1439,6 +1440,15 @@ RECIPES: list[Recipe] = [
     R("runtime_audit", "prometheus",
       lambda t, s: ["--rule-packs-dir", str(RULE_PACKS), "--prometheus", s, "--json"]),
 
+    # ── verify_shared_rules ────────────────────────────────────────────────
+    R("verify_shared_rules", "different",
+      lambda t, s: ["--rule-files", str(_SHARED / "rules.yaml"), "--onboard-dir", str(_SHARED / "onboard"),
+                    "--series", str(_SHARED / "series.json"), "--json"]),
+    R("verify_shared_rules", "not-onboards-output",
+      lambda t, s: ["--rule-files", str(_SHARED / "rules.yaml"), "--onboard-dir", str(t),
+                    "--series", str(_SHARED / "series.json"), "--json"],
+      expect_caller_error=True, expect_document=False),
+
     # ── shadow_verify ──────────────────────────────────────────────────────
     R("shadow_verify", "preflight",
       lambda t, s: ["preflight", "--mapping", _mapping_yaml(t),
@@ -1647,7 +1657,7 @@ def test_validate_config_optional_keys_are_all_produced_somewhere():
 def test_recipe_table_covers_every_json_tool():
     """A tool that grows a --json flag must gain a recipe, or this gate rots.
 
-    (63 tools spell it `--json`, 3 spell it `--json-output`; all 66 are in scope.)
+    (64 tools spell it `--json`, 3 spell it `--json-output`; all 67 are in scope.)
     """
     covered = {r.tool for r in RECIPES}
     uncovered = sorted(set(JSON_TOOLS) - covered)
@@ -1657,8 +1667,8 @@ def test_recipe_table_covers_every_json_tool():
         f"no recipe in RECIPES: {uncovered}"
     )
     assert not stale, f"RECIPES names tool(s) that no longer exist: {stale}"
-    assert len(JSON_TOOLS) == 66, (
-        f"expected 66 JSON-flag tools (63 --json + 3 --json-output), "
+    assert len(JSON_TOOLS) == 67, (
+        f"expected 67 JSON-flag tools (64 --json + 3 --json-output), "
         f"found {len(JSON_TOOLS)}: {sorted(JSON_TOOLS)}"
     )
 

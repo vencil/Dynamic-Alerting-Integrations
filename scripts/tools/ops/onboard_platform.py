@@ -1272,9 +1272,7 @@ def write_checkup_csv(checkup, output_path):
 def write_shared_csv(rows, output_path):
     """shared-rules.csv: a row per shared rule, then per original rule left as it was."""
     buf = io.StringIO()
-    writer = csv.DictWriter(buf, fieldnames=["alert", "result", "namespaces", "threshold_key",
-                                             "default", "overrides", "detail",
-                                             "namespace", "source", "expr"])
+    writer = csv.DictWriter(buf, fieldnames=_rule_share.COLUMNS)
     writer.writeheader()
     writer.writerows(rows)
     write_operator_output_or_die(output_path, buf.getvalue(), flag=_OUTPUT_FLAG)

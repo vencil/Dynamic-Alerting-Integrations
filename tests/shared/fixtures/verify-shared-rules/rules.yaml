@@ -1,0 +1,5 @@
+groups:
+- name: g
+  rules:
+  - alert: PodsGone
+    expr: 'x{namespace="shop-prod"} == 1'

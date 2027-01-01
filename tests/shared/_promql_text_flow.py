@@ -92,6 +92,7 @@ READER_ARGS = {
     "promql_selectors": ((1, "exprs"),), "promql_label_flow": ((1, "exprs"),),
     "promql_pin": ((1, "exprs"), (2, "namespace_form")),
     "promql_share": ((2, "exprs"),),
+    "promql_cases": ((2, "exprs"),),
     "promql_metric_names": ((0, "exprs"),), "label_flow": ((1, "exprs"),),
 }
 #: Calls whose result is a parse tree, part of one, or data read off one —
@@ -99,7 +100,7 @@ READER_ARGS = {
 TREE_CALLS = frozenset({
     "promql_shape", "promql_shape_each", "shape_nodes", "promql_reads",
     "promql_selectors", "promql_label_flow", "promql_metric_names", "promql_pin",
-    "promql_share",
+    "promql_share", "promql_cases",
     "shape_metric_names", "promql_names",
 })
 RE_FUNCS = frozenset({"search", "match", "fullmatch", "findall", "finditer", "sub", "subn", "split"})

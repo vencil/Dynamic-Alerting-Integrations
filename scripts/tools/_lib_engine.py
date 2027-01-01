@@ -714,6 +714,17 @@ def _promtool_test_rules(proc: subprocess.CompletedProcess, expect: dict) -> dic
     return passed
 
 
+def _promtool_test_rules_read(proc: subprocess.CompletedProcess, expect: dict) -> dict[str, list[str]]:
+    """The same run, proved the same way, for a caller that asks promtool what
+    an expression returns: ``{group name: [the text of each failure]}``. An
+    assertion that expects no samples fails with the ones it got; a rule that
+    errors names itself and the time. What the texts mean is the caller's."""
+    _promtool_test_rules(proc, expect)
+    root = ElementTree.parse(expect["junit"]).getroot()  # nosec B314  # promtool's own report in the caller's mkdtemp
+    return {c.get("name"): [f.text or "" for f in c.findall("failure")]
+            for c in root.iter("testcase")}
+
+
 def _kubectl_exited(proc: subprocess.CompletedProcess, expect: dict) -> subprocess.CompletedProcess:
     """Any ``kubectl`` verb: it ran to an exit status of its own. kubectl's
     exit status **is** its answer, and what a non-zero one means differs by
@@ -849,6 +860,7 @@ PROOFS: dict[tuple[str, str], Callable[[subprocess.CompletedProcess, dict], Any]
     ("promtool", "check-rules"): _promtool_check_rules,
     ("promtool", "set-matcher"): _promtool_set_matcher,  # bench_rule_scale
     ("promtool", "test-rules"): _promtool_test_rules,
+    ("promtool", "test-rules-read"): _promtool_test_rules_read,  # _rule_verify
     ("trivy", "version"): _trivy_version,
     ("trivy", "image"): _trivy_image,  # #3898: release_publish.py scan
     ("trivy", "fs"): _trivy_fs,  # #5009: scan_dep_manifests.py

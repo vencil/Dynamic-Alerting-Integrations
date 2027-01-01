@@ -772,6 +772,12 @@ def _reads_namespace(ns: str) -> str:
             "    labels: {severity: warning}\n")
 
 
+#: verify-shared-rules on files that differ before promtool is needed.
+_SHARED = REPO / "tests" / "shared" / "fixtures" / "verify-shared-rules"
+_SHARED_RULES = (_SHARED / "rules.yaml").read_text(encoding="utf-8")
+_SHARED_ARGS = ["--rule-files", str(_SHARED / "rules.yaml"), "--onboard-dir", str(_SHARED / "onboard"),
+                "--series", str(_SHARED / "series.json"), "--json"]
+
 #: shop runs in shop-prod, against a tree that says nothing of it (ADR-402).
 _NAMESPACE_TREES = {
     "live": _files({"_defaults.yaml": "namespace_tenants:\n  shop-prod: shop\n",
@@ -798,6 +804,28 @@ LIVE.update({
             "groups:\n- name: g\n  rules:\n  - alert: PodsGone\n"
             "    expr: 'x{namespace=\"shop-prod\"} > 1'\n")},
         **_NAMESPACE_TREES,
+    },
+    # Two rules to answer for, against one.
+    "verify-shared-rules --rule-files": {
+        "argv": ["--rule-files", "{D}", *_SHARED_ARGS[2:]],
+        "live": _files({"a.yaml": _SHARED_RULES, "sub/b.yaml": _SHARED_RULES.replace("Gone", "Back")}),
+        "minimal": _files({"a.yaml": _SHARED_RULES}),
+    },
+    # The shared rules, against none for the original one.
+    "verify-shared-rules --onboard-dir": {
+        "argv": [*_SHARED_ARGS[:2], "--onboard-dir", "{D}", *_SHARED_ARGS[4:]],
+        "live": _copy_tree(_SHARED / "onboard"),
+        "minimal": _files({
+            "phase2-rules/shared-rules.yaml": "groups: []\n",
+            "phase2-rules/shared-rules.csv": (_SHARED / "onboard" / "phase2-rules" / "shared-rules.csv")
+            .read_text(encoding="utf-8")}),
+    },
+    "verify-shared-rules --series": {
+        "argv": [*_SHARED_ARGS[:4], "--series", "{F}", "--json"],
+        "live": _file((_SHARED / "series.json").read_text(encoding="utf-8")), "minimal": _file("[]\n"),
+    },
+    "verify-shared-rules --config-dir": {
+        "argv": [*_SHARED_ARGS, "--config-dir", "{D}"], **_NAMESPACE_TREES,
     },
     # One threshold changed between the two trees, against none.
     "backtest --baseline": {

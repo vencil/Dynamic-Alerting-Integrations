@@ -117,6 +117,8 @@ def collect_confd_tools() -> list[tuple[pathlib.Path, str]]:
 
 ALL_TOOLS = collect_confd_tools()
 
+_SHARED = REPO / "tests" / "shared" / "fixtures" / "verify-shared-rules"
+
 # Arguments a tool needs before it will look at the conf.d at all.
 # Anything not listed that still refuses to run is SKIPPED with the
 # reason, never silently passed.
@@ -147,6 +149,8 @@ EXTRA_ARGS: dict[str, list[str]] = {
                         "--expiry", "2099-12-31", "--dry-run"],
     "onboard_platform.py": ["--rule-files", "rules.yaml", "--tenant-label", "namespace",
                             "--share-rules", "--dry-run", "--json"],
+    "verify_shared_rules.py": ["--rule-files", str(_SHARED / "rules.yaml"), "--onboard-dir",
+                               str(_SHARED / "onboard"), "--series", str(_SHARED / "series.json"), "--json"],
 }
 
 #: One threshold alert, for the tools that take a rule file.
@@ -772,8 +776,8 @@ KNOWN_UNMEASURABLE: dict[str, str] = {
 # root copy, so every tree has none and the report is the same with the tenant
 # files removed. A tenant writing the built-in value would make it visible.
 #
-# ⚠️ `lint_custom_rules.py`, `migrate_rule.py` and `onboard_platform.py`
-# entered with their --config-dir (ADR-402). They read one thing off the tree, a tenant's
+# ⚠️ `lint_custom_rules.py`, `migrate_rule.py`, `onboard_platform.py` and
+# `verify_shared_rules.py` (its thresholds need promtool, which is not here) entered with their --config-dir (ADR-402). They read one thing off the tree, a tenant's
 # namespaces, and the fixture's tenants have the ones named like them, which is
 # also the answer for a tenant the tree does not declare. A fixture tenant
 # with a `namespace_tenants:` entry, and a rule reading that namespace, would
@@ -790,6 +794,7 @@ KNOWN_INSENSITIVE: set[str] = {
     "migrate_rule.py",
     "onboard_platform.py",
     "tenant_verify.py",
+    "verify_shared_rules.py",
 }
 
 # ⛔ `policy_engine.py` and `policy_opa_bridge.py` used to sit in the

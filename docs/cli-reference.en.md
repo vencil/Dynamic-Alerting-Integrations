@@ -307,7 +307,7 @@ Alert names, `for` and the other labels stay the same, and every alert also carr
 2. Do not load the shared rules while the old ones are still there: the same event would notify twice.
 3. Have an alert for failed rule evaluations, such as the platform rule pack's `PrometheusRuleEvaluationFailing`. When a shared rule fails, no tenant gets that alert.
 
-This command does not compare old and new alerts on your data.
+This command does not compare old and new alerts. Before going live, compare them with [`verify-shared-rules`](#verify-shared-rules).
 
 **Cluster name**
 
@@ -1716,6 +1716,59 @@ da-tools shadow-verify convergence --report-csv validation_output/validation-rep
 | `0` | Nothing failed |
 | `1` | At least one check failed |
 | `2` | A problem with the arguments or files, a failed Prometheus query, or an `--alertmanager` you gave that cannot be read |
+
+---
+
+#### verify-shared-rules
+
+Compares the shared rules [`onboard --share-rules`](#onboard) wrote with the original per-tenant ones, offline, and checks that they raise the same alerts ([ADR-112](adr/112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.en.md)). It asks no Prometheus and changes no file.
+
+```bash
+da-tools verify-shared-rules --rule-files <PATH>... --onboard-dir <DIR> --series <FILE> [options]
+```
+
+<!-- DATOOLS_ARGS_START -->
+
+**Options**
+
+| Option | Description | Default |
+|------|------|--------|
+| `--rule-files <PATH>...` | The original rule files or directories, the ones onboard read; several values | required |
+| `--exclude <GLOB>` | Skip matching rule files; repeatable, as in onboard | — |
+| `--onboard-dir <DIR>` | The directory onboard `--share-rules` wrote to (its `-o`) | required |
+| `--series <FILE>` | The labels of the tenants' series as a JSON list, or the answer of Prometheus' `/api/v1/series` | required |
+| `--config-dir <DIR>` | The conf.d directory with the thresholds merged in; needed when a namespace is not named like its tenant | the draft onboard wrote |
+| `--json` | Output as JSON (for CI integration) | — |
+
+<!-- DATOOLS_ARGS_END -->
+
+`promtool` must be on `PATH`; the da-tools image does not come with it at present.
+
+Every original rule that a shared one replaces gets one result. The ones left as they are only count as `kept` and are not compared:
+
+| Result | Meaning |
+|---|---|
+| `proved` | On the real labels in the list it was seen firing, and not firing with data there, and old and new agreed at every minute |
+| `assumed` | The same, but some series are not in the list and were made up. Before you switch, run with `--json` and confirm each rule's `assumed_series`; the text output shows the labels' names, not their values |
+| `unproved` | It could not be tested, with the reason. Leave this tenant on its original rule |
+| `different` | Old and new disagree. Fix it first |
+
+Changes that are expected, and risks to know before switching, are listed separately.
+
+- **Give the inputs onboard was given**: the tool writes the shared rules again from the original ones, and any difference from `shared-rules.yaml` or `shared-rules.csv` is a mismatch. After a change to the original rules or an upgrade of da-tools, run `onboard --share-rules` again first.
+- **Give the whole list**: every series of each tenant, not only those the rules read. Only the others show that a shared rule reads too much.
+- **The list limits what can be tested**: with one series in every group, for example, `max` and `sum` give the same result and no data tells them apart. Of a condition that matches more than 40 series, 40 are used, and that is listed. A rule that looks back several days can be too large to run, and is `unproved`.
+- **Alerts conf.d switches off**: with `--config-dir`, a rule whose threshold a tenant sets to `disable` is `unproved`, with that reason, and not a mismatch.
+
+```bash
+da-tools verify-shared-rules --rule-files rules.yaml --onboard-dir shared_output --series series.json
+```
+
+| Code | Description |
+|---|---|
+| `0` | Nothing disagrees. There can still be `assumed` and `unproved` rules: read the result |
+| `1` | Something disagrees, or a shared rule fails to evaluate |
+| `2` | A problem with the arguments or files, or the rules cannot be compared, for example without `promtool` |
 
 ---
 
