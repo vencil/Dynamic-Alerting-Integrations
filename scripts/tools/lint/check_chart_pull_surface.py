@@ -190,10 +190,7 @@ GIT_ONLY: Dict[str, str] = {
 #: Charts with a `helm push` call site whose tag line has never shipped it
 #: (#1269 review: a push site is not a publication). Advisories treat these like
 #: GIT_ONLY until the first release; drop the entry after it.
-UNRELEASED: Dict[str, str] = {
-    "da-portal": "push step added by #1352 after its last release (portal/v2.9.0)",
-    "rule-packs": "added after the last release",
-}
+UNRELEASED: Dict[str, str] = {}
 
 _CHART_YAML_RE = re.compile(r"^helm/[^/]+/Chart\.yaml$")
 

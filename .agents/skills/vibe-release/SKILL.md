@@ -26,7 +26,4 @@ description: Vibe 發版 SOP（main 上手動啟動 release.yaml → 核准前�
 
 ## 發布後
 
-1. 這一版修好的公告：填修正版號、跑 `make advisory-patched-check`、請 owner 公開。
-2. 從 git 安裝的 chart 若在等這一版的映像（例如 `helm/vector` 的 `logProjection.generator.image.tag`），開 PR 換成新版號。
-3. 跑 `make changelog-tidy`，開 PR：刪掉已發布的片段，更新 `CHANGELOG.md`。
-4. 用手冊的〈確認發布的內容〉抽查一個檔案。
+逐項做完手冊[〈發版〉](../../../docs/internal/github-release-playbook.md#發版)最後一步「發布後」，清單的正本在那裡。公開公告只有 owner 能按；做完前不要說發版收尾了。

@@ -65,7 +65,11 @@ lang: zh
    - 這一版修好的資安公告：填上修正版號再公開。`make advisory-patched-check` 會檢查版號存在。只從 git 安裝的 chart 沒有版號，寫修法的 commit。
    - Release 說明是程式組好的，不用再寫；要補充可以再編輯，檔案不行。
    - 跑 `make changelog-tidy` 並開 PR：刪掉這一版已收錄的片段（全文在附檔 `CHANGES.md`），把 `CHANGELOG.md` 那一段的連結固定到這一版。刪的檔多時單獨一支 PR。
-   - 更新 [try-local](#try-local-升版)。
+   - 起一次 [try-local](#try-local-升版)。
+   - 第一次發布的 chart：從 `scripts/tools/lint/check_chart_pull_surface.py` 的 `UNRELEASED` 拿掉。
+   - 從 git 安裝的 chart 若在等這一版的映像（例如 `helm/vector` 的 `logProjection.generator.image.tag`），開 PR 換成新版號。
+   - 找出等這次發版的 issue（搜尋 `is:open 發版`，再看 milestone），逐項量過才關；做完的 milestone 關掉。
+   - 看效能的參考版本（`.github/bench-reference.yaml`）要不要換成這一版：沒結案的退化先歸因，再開單獨的 PR，規則在 [benchmark 手冊](benchmark-playbook.md)。
 
 ### 確認發布的內容
 

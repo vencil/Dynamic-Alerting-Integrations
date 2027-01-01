@@ -433,10 +433,10 @@ def build_wizard_images() -> dict:
 # (ADR-504); a release stamps Chart.yaml and the generated files together, so
 # the pin is the chart published with the portal that carries it.
 #
-# One entry per chart the wizard emits a release for. A chart added to the
+# One entry per chart the wizard installs, in a release or in a note. A chart added to the
 # wizard without an entry here throws in the browser (`chartVersion()` refuses
 # an unknown chart) instead of emitting a floating install.
-WIZARD_CHARTS = ("threshold-exporter", "tenant-api")
+WIZARD_CHARTS = ("threshold-exporter", "tenant-api", "rule-packs")
 
 # Exactly what `helm … --version` takes as ONE release: no range, no leading
 # "v". Same grammar the init pin guard accepts (tests/ops/test_init_project.py).

@@ -189,6 +189,16 @@ describe('releases — tier gating and install commands', () => {
     );
   });
 
+  it('threshold-exporter: conf.d is split and applied before the install, which takes the shard list', () => {
+    // The chart refuses to render without thresholdConfig.configMaps; the
+    // list is confd-split's values.yaml (#806).
+    const lines = releaseOf(config(), 'threshold-exporter').install.split('\n');
+    expect(lines).toHaveLength(4);
+    expect(lines[0]).toMatch(/^da-tools guard confd-split --config-dir conf\.d --out-dir \.build\/threshold-config /);
+    expect(lines[2]).toContain('-f .build/threshold-config/configmaps.yaml');
+    expect(lines[3]).toMatch(/^helm upgrade --install threshold-exporter .* -f values-threshold-exporter\.yaml -f \.build\/threshold-config\/values\.yaml$/);
+  });
+
   it('every install pins that chart\'s published version (#2947)', () => {
     // Read from platform-data.json, not through the portal's own accessor.
     let seen = 0;
@@ -263,22 +273,19 @@ describe('notes — features that are not Helm values are explained, not emitted
     const byId = Object.fromEntries(notesOf(config()).map(n => [n.id, n.body]));
     expect(byId['silent-mode']).toContain('_silent_mode');
     expect(byId['cardinality']).toContain('500');
+    expect(byId['cardinality']).toContain('_defaults.yaml');
     expect(byId['prometheus-alertmanager']).toContain('retention 14d');
   });
 
-  it('rule-pack note names the ConfigMap for each selected pack', () => {
+  it('rule-pack note installs the published chart and names the selected packs', () => {
     const body = notesOf(config({ packs: ['mariadb', 'redis'] })).find(n => n.id === 'rule-packs')!.body;
-    expect(body).toContain('configmap-rules-mariadb.yaml');
-    expect(body).toContain('configmap-rules-redis.yaml');
+    expect(body).toContain(`oci://ghcr.io/vencil/charts/rule-packs --version ${releasedChartVersion('rule-packs')} `);
+    expect(body).toMatch(/mariadb.*redis/);
   });
 
-  it('every pack in the catalog names a ConfigMap that exists in k8s/03-monitoring/', () => {
-    const shipped = new Set(readdirSync(resolve(HELM, '../k8s/03-monitoring')));
-    const ids = SELECTABLE_PACKS.map((p: { id: string }) => p.id);
-    expect(ids.length).toBeGreaterThan(0);
-    const body = notesOf(config({ packs: ids })).find(n => n.id === 'rule-packs')!.body;
-    for (const name of body.match(/configmap-rules-[\w-]+\.yaml/g) ?? []) expect(shipped.has(name), name).toBe(true);
-    expect(body.match(/configmap-rules-[\w-]+\.yaml/g)?.length).toBe(ids.length);
+  it('no note names a threshold-exporter value the chart does not declare', () => {
+    for (const n of notesOf(config()))
+      for (const key of n.body.match(/thresholdConfig\.\w+/g) ?? []) expect(isDeclared('threshold-exporter', key), key).toBe(true);
   });
 
   it('the three fictional keys are gone from every emitted file', () => {
