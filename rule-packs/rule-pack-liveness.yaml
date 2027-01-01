@@ -164,60 +164,102 @@ groups:
       - alert: TenantExporterAbsent
         expr: |
           (
-            label_replace(
-              label_replace(
-                max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!=""}),
-                "da_cluster", "$1", "expected_cluster", "(.+)"),
-              "expected_cluster", "", "", "")
-            unless on(tenant, pack, da_cluster) (
-              label_replace(group by(tenant, da_cluster) (pg_up{job="tenant-exporters"}), "pack", "postgresql", "", "")
-              or label_replace(group by(tenant, da_cluster) (mysql_up{job="tenant-exporters"}), "pack", "mariadb", "", "")
-              or label_replace(group by(tenant, da_cluster) (redis_up{job="tenant-exporters"}), "pack", "redis", "", "")
-              or label_replace(group by(tenant, da_cluster) (mongodb_up{job="tenant-exporters"}), "pack", "mongodb", "", "")
-              or label_replace(group by(tenant, da_cluster) (elasticsearch_exporter_build_info{job="tenant-exporters"}), "pack", "elasticsearch", "", "")
-              or label_replace(group by(tenant, da_cluster) (query_interval{query="oracle_liveness", job="tenant-exporters"}), "pack", "oracle", "", "")
-              or label_replace(group by(tenant, da_cluster) (query_interval{query="db2_liveness", job="tenant-exporters"}), "pack", "db2", "", "")
-              or label_replace(group by(tenant, da_cluster) (ClickHouseMetrics_TCPConnection{job="tenant-exporters"}), "pack", "clickhouse", "", "")
-              or label_replace(group by(tenant, da_cluster) (kafka_brokers{job="tenant-exporters"}), "pack", "kafka", "", "")
-              or label_replace(group by(tenant, da_cluster) (rabbitmq_identity_info{job="tenant-exporters"}), "pack", "rabbitmq", "", "")
-              or label_replace(group by(tenant, da_cluster) (jvm_memory_used_bytes{job="tenant-exporters"}), "pack", "jvm", "", "")
-              or label_replace(group by(tenant, da_cluster) (nginx_up{job="tenant-exporters"}), "pack", "nginx", "", "")
-              or label_replace(group by(tenant, da_cluster) (probe_success{job="tenant-exporters"}), "pack", "blackbox", "", "")
-            )
-            unless on(tenant, pack) (
-              label_replace(group by(tenant, da_cluster) (pg_up{job="tenant-exporters", da_cluster=""}), "pack", "postgresql", "", "")
-              or label_replace(group by(tenant, da_cluster) (mysql_up{job="tenant-exporters", da_cluster=""}), "pack", "mariadb", "", "")
-              or label_replace(group by(tenant, da_cluster) (redis_up{job="tenant-exporters", da_cluster=""}), "pack", "redis", "", "")
-              or label_replace(group by(tenant, da_cluster) (mongodb_up{job="tenant-exporters", da_cluster=""}), "pack", "mongodb", "", "")
-              or label_replace(group by(tenant, da_cluster) (elasticsearch_exporter_build_info{job="tenant-exporters", da_cluster=""}), "pack", "elasticsearch", "", "")
-              or label_replace(group by(tenant, da_cluster) (query_interval{query="oracle_liveness", job="tenant-exporters", da_cluster=""}), "pack", "oracle", "", "")
-              or label_replace(group by(tenant, da_cluster) (query_interval{query="db2_liveness", job="tenant-exporters", da_cluster=""}), "pack", "db2", "", "")
-              or label_replace(group by(tenant, da_cluster) (ClickHouseMetrics_TCPConnection{job="tenant-exporters", da_cluster=""}), "pack", "clickhouse", "", "")
-              or label_replace(group by(tenant, da_cluster) (kafka_brokers{job="tenant-exporters", da_cluster=""}), "pack", "kafka", "", "")
-              or label_replace(group by(tenant, da_cluster) (rabbitmq_identity_info{job="tenant-exporters", da_cluster=""}), "pack", "rabbitmq", "", "")
-              or label_replace(group by(tenant, da_cluster) (jvm_memory_used_bytes{job="tenant-exporters", da_cluster=""}), "pack", "jvm", "", "")
-              or label_replace(group by(tenant, da_cluster) (nginx_up{job="tenant-exporters", da_cluster=""}), "pack", "nginx", "", "")
-              or label_replace(group by(tenant, da_cluster) (probe_success{job="tenant-exporters", da_cluster=""}), "pack", "blackbox", "", "")
-            )
+            label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="postgresql"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
+              unless on(tenant, da_cluster) pg_up{job="tenant-exporters"}
+              unless on(tenant) pg_up{job="tenant-exporters", da_cluster=""}
+            or
+            label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="mariadb"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
+              unless on(tenant, da_cluster) mysql_up{job="tenant-exporters"}
+              unless on(tenant) mysql_up{job="tenant-exporters", da_cluster=""}
+            or
+            label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="redis"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
+              unless on(tenant, da_cluster) redis_up{job="tenant-exporters"}
+              unless on(tenant) redis_up{job="tenant-exporters", da_cluster=""}
+            or
+            label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="mongodb"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
+              unless on(tenant, da_cluster) mongodb_up{job="tenant-exporters"}
+              unless on(tenant) mongodb_up{job="tenant-exporters", da_cluster=""}
+            or
+            label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="elasticsearch"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
+              unless on(tenant, da_cluster) elasticsearch_exporter_build_info{job="tenant-exporters"}
+              unless on(tenant) elasticsearch_exporter_build_info{job="tenant-exporters", da_cluster=""}
+            or
+            label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="oracle"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
+              unless on(tenant, da_cluster) query_interval{query="oracle_liveness", job="tenant-exporters"}
+              unless on(tenant) query_interval{query="oracle_liveness", job="tenant-exporters", da_cluster=""}
+            or
+            label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="db2"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
+              unless on(tenant, da_cluster) query_interval{query="db2_liveness", job="tenant-exporters"}
+              unless on(tenant) query_interval{query="db2_liveness", job="tenant-exporters", da_cluster=""}
+            or
+            label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="clickhouse"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
+              unless on(tenant, da_cluster) ClickHouseMetrics_TCPConnection{job="tenant-exporters"}
+              unless on(tenant) ClickHouseMetrics_TCPConnection{job="tenant-exporters", da_cluster=""}
+            or
+            label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="kafka"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
+              unless on(tenant, da_cluster) kafka_brokers{job="tenant-exporters"}
+              unless on(tenant) kafka_brokers{job="tenant-exporters", da_cluster=""}
+            or
+            label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="rabbitmq"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
+              unless on(tenant, da_cluster) rabbitmq_identity_info{job="tenant-exporters"}
+              unless on(tenant) rabbitmq_identity_info{job="tenant-exporters", da_cluster=""}
+            or
+            label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="jvm"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
+              unless on(tenant, da_cluster) jvm_memory_used_bytes{job="tenant-exporters"}
+              unless on(tenant) jvm_memory_used_bytes{job="tenant-exporters", da_cluster=""}
+            or
+            label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="nginx"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
+              unless on(tenant, da_cluster) nginx_up{job="tenant-exporters"}
+              unless on(tenant) nginx_up{job="tenant-exporters", da_cluster=""}
+            or
+            label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="blackbox"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
+              unless on(tenant, da_cluster) probe_success{job="tenant-exporters"}
+              unless on(tenant) probe_success{job="tenant-exporters", da_cluster=""}
+            or
+            label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack!~"postgresql|mariadb|redis|mongodb|elasticsearch|oracle|db2|clickhouse|kafka|rabbitmq|jvm|nginx|blackbox"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
           )
           or
           (
-            max without(instance, pod) (tenant_expected_exporter{expected_cluster=""})
-            unless on(tenant, pack) (
-              label_replace(group by(tenant, da_cluster) (pg_up{job="tenant-exporters"}), "pack", "postgresql", "", "")
-              or label_replace(group by(tenant, da_cluster) (mysql_up{job="tenant-exporters"}), "pack", "mariadb", "", "")
-              or label_replace(group by(tenant, da_cluster) (redis_up{job="tenant-exporters"}), "pack", "redis", "", "")
-              or label_replace(group by(tenant, da_cluster) (mongodb_up{job="tenant-exporters"}), "pack", "mongodb", "", "")
-              or label_replace(group by(tenant, da_cluster) (elasticsearch_exporter_build_info{job="tenant-exporters"}), "pack", "elasticsearch", "", "")
-              or label_replace(group by(tenant, da_cluster) (query_interval{query="oracle_liveness", job="tenant-exporters"}), "pack", "oracle", "", "")
-              or label_replace(group by(tenant, da_cluster) (query_interval{query="db2_liveness", job="tenant-exporters"}), "pack", "db2", "", "")
-              or label_replace(group by(tenant, da_cluster) (ClickHouseMetrics_TCPConnection{job="tenant-exporters"}), "pack", "clickhouse", "", "")
-              or label_replace(group by(tenant, da_cluster) (kafka_brokers{job="tenant-exporters"}), "pack", "kafka", "", "")
-              or label_replace(group by(tenant, da_cluster) (rabbitmq_identity_info{job="tenant-exporters"}), "pack", "rabbitmq", "", "")
-              or label_replace(group by(tenant, da_cluster) (jvm_memory_used_bytes{job="tenant-exporters"}), "pack", "jvm", "", "")
-              or label_replace(group by(tenant, da_cluster) (nginx_up{job="tenant-exporters"}), "pack", "nginx", "", "")
-              or label_replace(group by(tenant, da_cluster) (probe_success{job="tenant-exporters"}), "pack", "blackbox", "", "")
-            )
+            max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="postgresql"})
+              unless on(tenant) pg_up{job="tenant-exporters"}
+            or
+            max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="mariadb"})
+              unless on(tenant) mysql_up{job="tenant-exporters"}
+            or
+            max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="redis"})
+              unless on(tenant) redis_up{job="tenant-exporters"}
+            or
+            max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="mongodb"})
+              unless on(tenant) mongodb_up{job="tenant-exporters"}
+            or
+            max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="elasticsearch"})
+              unless on(tenant) elasticsearch_exporter_build_info{job="tenant-exporters"}
+            or
+            max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="oracle"})
+              unless on(tenant) query_interval{query="oracle_liveness", job="tenant-exporters"}
+            or
+            max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="db2"})
+              unless on(tenant) query_interval{query="db2_liveness", job="tenant-exporters"}
+            or
+            max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="clickhouse"})
+              unless on(tenant) ClickHouseMetrics_TCPConnection{job="tenant-exporters"}
+            or
+            max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="kafka"})
+              unless on(tenant) kafka_brokers{job="tenant-exporters"}
+            or
+            max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="rabbitmq"})
+              unless on(tenant) rabbitmq_identity_info{job="tenant-exporters"}
+            or
+            max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="jvm"})
+              unless on(tenant) jvm_memory_used_bytes{job="tenant-exporters"}
+            or
+            max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="nginx"})
+              unless on(tenant) nginx_up{job="tenant-exporters"}
+            or
+            max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="blackbox"})
+              unless on(tenant) probe_success{job="tenant-exporters"}
+            or
+            max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack!~"postgresql|mariadb|redis|mongodb|elasticsearch|oracle|db2|clickhouse|kafka|rabbitmq|jvm|nginx|blackbox"})
           )
         for: 3m
         labels:
