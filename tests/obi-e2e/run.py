@@ -43,6 +43,8 @@ from _lib_yaml_strict import strict_safe_load  # noqa: E402
 
 GUIDE = ROOT / "docs" / "integration" / "ebpf-request-metrics.md"
 MANIFESTS = HERE / "manifests.yaml"
+KIND_NODE_IMAGE = re.search(r"^KIND_NODE_IMAGE=(\S+)", (ROOT / "toolchain/kind-node-image.env").read_text(
+    encoding="utf-8"), re.M)[1]
 TEAMS = {"team-a": "alpha", "team-b": "beta", "team-evil": "mallory"}
 HTTP = "obi_http_server_request_duration_seconds_count"
 ERRORS = "obi_http_server_request_errors_count"
@@ -139,11 +141,6 @@ def image_refs() -> dict[str, str]:
     return {name: os.environ.get(name) or ref for name, ref in pins.items()}
 
 
-def kind_node_image() -> str:
-    return re.search(r"^KIND_NODE_IMAGE=(\S+)", (ROOT / "toolchain/kind-node-image.env").read_text(
-        encoding="utf-8"), re.M).group(1)
-
-
 def deploy(cluster: Cluster, images: dict[str, str], da_guard: str) -> None:
     text = GUIDE.read_text(encoding="utf-8")
     obi, scrape = guide_yaml(text, "discovery"), guide_yaml(text, "scrape_configs")
@@ -237,7 +234,7 @@ def main() -> int:
         run("docker", "build", "-t", images["THRESHOLD_EXPORTER_IMAGE"],
             "-f", str(ROOT / "components/threshold-exporter/app/Dockerfile"), str(ROOT))
         created = True  # before the call: a failed create can leave a cluster
-        run("kind", "create", "cluster", "--name", name, "--image", kind_node_image(), "--wait", "120s")
+        run("kind", "create", "cluster", "--name", name, "--image", KIND_NODE_IMAGE, "--wait", "120s")
         run("kind", "load", "docker-image", images["THRESHOLD_EXPORTER_IMAGE"], "--name", name)
         deploy(cluster, images, da_guard)
         try:

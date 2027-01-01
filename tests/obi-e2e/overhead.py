@@ -207,7 +207,7 @@ def measure(rounds: int, seconds: int, keep: bool) -> dict:
                 with tarfile.open(tar, "w") as archive:
                     archive.add(binary, f"{role}/httpload")
                 run("docker", "import", str(tar), tag)
-        run("kind", "create", "cluster", "--name", name, "--image", e2e.kind_node_image(), "--wait", "120s")
+        run("kind", "create", "cluster", "--name", name, "--image", e2e.KIND_NODE_IMAGE, "--wait", "120s")
         run("kind", "load", "docker-image", *IMAGES.values(), "--name", name)
         for ns in ("obi", *(ns for ns, _ in apps)):
             cluster.kubectl("create", "namespace", ns)
