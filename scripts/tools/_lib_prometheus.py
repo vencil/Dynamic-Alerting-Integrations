@@ -518,12 +518,23 @@ def _matrix_rows(body: Any) -> list[dict[str, Any]]:
     return rows
 
 
+def partial_answer(body: Any) -> Optional[str]:
+    """What *body*, an answer of Prometheus' query API, says it lacks, or None:
+    its ``warnings`` (remote read, Thanos) or ``isPartial`` (VictoriaMetrics)."""
+    if not isinstance(body, dict):
+        return None
+    if body.get("warnings"):
+        return str(body["warnings"])
+    return "isPartial" if body.get("isPartial") else None
+
+
 def prometheus_instant(
     prom_url: str,
     promql: str,
     *,
     timeout: int = 10,
     result_type: str = "vector",
+    complete: bool = False,
 ) -> list[dict[str, Any]]:
     """Execute a Prometheus instant query; return its rows or raise.
 
@@ -532,6 +543,8 @@ def prometheus_instant(
     *result_type* is the answer the PromQL asks for: ``vector``, or
     ``matrix`` for a range-vector selector (``x[7d]``) evaluated at one
     instant — then the rows are checked as :func:`_matrix_rows` checks them.
+    With *complete*, an answer that says it may lack series
+    (:func:`partial_answer`) is not one either.
 
     Returns:
         The vector rows (``metric``, ``value``; read the sample with
@@ -551,6 +564,9 @@ def prometheus_instant(
     data, err = http_get_json(url, timeout=timeout)
     if err:
         raise QueryError(err)
+    lacks = partial_answer(data) if complete else None
+    if lacks:
+        raise QueryError(f"the answer may lack series: {lacks}")
     return readers[result_type](data)
 
 

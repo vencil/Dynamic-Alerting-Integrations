@@ -949,6 +949,10 @@ def verify(sources: "list[Source]", groups: "list[dict]", report: "list[dict]",
         batches = [b for of in ready.values() for b in _batches(of)]
         every = [r for b in batches for r in b]
         wanted = {r.namespace for r in every}
+        bare = sorted(wanted - {s.get(LABEL) for s in series})
+        if bare:
+            out.risks.append(f"no series is listed of {', '.join(bare)}: nothing of theirs was compared "
+                             "on real labels; is the name right, and is it the right Prometheus?")
         answers = {id(r): a for r, a in zip(every, _lib_consumer_read.promql_cases(
             LABEL, [s for s in series if s.get(LABEL) in wanted    # ours are made by the rules
                     and not s.get("__name__", "").startswith("migrated:")],

@@ -2,12 +2,13 @@
 """verify_shared_rules.py — do the shared alert rules answer as the original ones do?
 
 Reads the original rule files and what ``onboard --share-rules`` wrote from
-them, and compares the two (ADR-112 §5). Nothing is changed and no Prometheus
-is asked: promtool runs both sets of rules on data made for them.
+them, and compares the two (ADR-112 §5): promtool runs both sets of rules on
+data made for them. Prometheus is only asked which series the tenants have, and
+not even that with ``--series``. Nothing is changed.
 
 Usage:
   da-tools verify-shared-rules --rule-files rules/ --onboard-dir onboard_output \\
-    --series series.json
+    --prometheus http://prometheus:9090
 """
 import argparse
 import os
@@ -25,8 +26,10 @@ from _lib_i18n import i18n_text  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, CallerError, Report, ToolArgumentParser, add_json_arg,
     encode_json)
-from _lib_io import exit_on_yaml_file_error  # noqa: E402
+from _lib_io import (  # noqa: E402
+    PROMETHEUS_DEFAULT_URL, PROMETHEUS_ENV, add_prometheus_arg, exit_on_yaml_file_error, prometheus_url)
 from _lib_label import safe_label  # noqa: E402
+from _lib_prometheus import QueryError, label_value, partial_answer, prometheus_instant  # noqa: E402
 from _lib_validation import is_valid_tenant_id  # noqa: E402
 import _lib_consumer_read  # noqa: E402
 import _lib_input  # noqa: E402
@@ -39,21 +42,49 @@ import onboard_platform  # noqa: E402
 _ONBOARD_FLAG = "--onboard-dir"
 _RULES, _REPORT = "shared-rules.yaml", "shared-rules.csv"
 _DRAFT = os.path.join(".onboard", "conf.d")
+_QUERY_TIMEOUT_S = 60    # one namespace's every series
 
 
 def _series_list(document):
-    """The label sets of --series: a list of them, or the answer of
-    Prometheus' ``/api/v1/series``."""
+    """The label sets of --series: a list of them, or Prometheus' answer to an
+    instant query (``/api/v1/query``) or to ``/api/v1/series``."""
     found = document
     if isinstance(document, dict):
         if document.get("status") != "success":
-            raise CallerError("--series: not a list of series, nor a successful answer of /api/v1/series",
+            raise CallerError("--series: not a list of series, nor a successful answer of Prometheus",
                               "file_unreadable")
+        if partial_answer(document):
+            # a series that is not there cannot show that a shared rule reads too much
+            raise CallerError("--series: the answer may lack series: "
+                              f"{safe_label(partial_answer(document))}", "file_unreadable")
         found = document.get("data")
+        if isinstance(found, dict) and found.get("resultType") == "vector" and isinstance(found.get("result"), list):
+            found = [row.get("metric") if isinstance(row, dict) else None for row in found["result"]]
     if not isinstance(found, list) or not all(
             isinstance(s, dict) and all(isinstance(v, str) for v in s.values()) for s in found):
         raise CallerError("--series: every series must be a mapping of label names to strings",
                           "file_unreadable")
+    return found
+
+
+def _series_now(url, namespaces):
+    """The labels of every series Prometheus has of *namespaces* now. Not its
+    ``/api/v1/series``: that also lists series that ended within the time asked
+    for, and a comparison would take a pod that is gone for one more."""
+    where, found = safe_label(url), []
+    for ns in sorted(namespaces):
+        try:
+            rows = prometheus_instant(url, f'{{{_rule_share.LABEL}="{label_value(ns)}"}}',
+                                      timeout=_QUERY_TIMEOUT_S, complete=True)
+        except QueryError as e:
+            raise CallerError(f"cannot read the tenants' series from {where}: {safe_label(str(e))}. Name "
+                              "another with --prometheus, or give a saved answer with --series",
+                              "prometheus_unreachable") from e
+        found += [row.get("metric") or {} for row in rows]
+    if namespaces and not found:
+        raise CallerError(f"{where} has no series of any of the rules' "
+                          f"{len(namespaces)} namespaces: is it the Prometheus that runs them?",
+                          "no_series")
     return found
 
 
@@ -134,7 +165,7 @@ def _parser():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=textwrap.dedent("""\
             Examples:
-              %(prog)s --rule-files rules/ --onboard-dir onboard_output --series series.json
+              %(prog)s --rule-files rules/ --onboard-dir onboard_output --prometheus http://prometheus:9090
         """))
     _lib_input.add_input(parser, "--rule-files", select=_lib_consumer_read.FILES_TO_READ, many=True,
                          required=True, empty=_lib_input.EMPTY_REFUSED, metavar="PATH",
@@ -149,10 +180,14 @@ def _parser():
                          help=i18n_text("onboard --share-rules 的輸出目錄（它的 -o）",
                                         "The directory onboard --share-rules wrote to (its -o)"))
     _lib_input.add_input(parser, "--series", decode=_lib_input.Document("json", (list, dict)),
-                         required=True, metavar="FILE",
-                         help=i18n_text("各租戶序列的標籤清單（JSON），或 Prometheus /api/v1/series 的回應",
-                                        "The labels of the tenants' series as a JSON list, or the answer "
-                                        "of Prometheus' /api/v1/series"))
+                         metavar="FILE",
+                         help=i18n_text("改從檔案讀各租戶的序列，不連 Prometheus：Prometheus 即時查詢的回應，或標籤清單（JSON）",
+                                        "Read the tenants' series from a file and ask no Prometheus: its answer "
+                                        "to an instant query, or a JSON list of labels"))
+    add_prometheus_arg(parser, help_text=i18n_text(
+        f"從哪個 Prometheus 讀各租戶現有的序列（預設：${PROMETHEUS_ENV}，否則 {PROMETHEUS_DEFAULT_URL}）",
+        f"The Prometheus to read the tenants' present series from (default: ${PROMETHEUS_ENV}, "
+        f"else {PROMETHEUS_DEFAULT_URL})"))
     _lib_input.add_input(parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
                          empty=_lib_input.EMPTY_REFUSED, metavar="DIR",
                          help=i18n_text(
@@ -169,18 +204,23 @@ def _parser():
 def main():
     """CLI entry point: compare the shared rules with the originals."""
     try_utf8_stdout()
-    args = _parser().parse_args()
-    series = _series_list(_lib_input.document(args, "series", lang="en"))
+    parser = _parser()
+    args = parser.parse_args()
+    if args.series is not None and args.prometheus is not None:
+        parser.error("give --series or --prometheus, not both")
+    series = None if args.series is None else _series_list(_lib_input.document(args, "series", lang="en"))
     try:
         groups, report = _onboard_files(args)
         sources, records = _originals(args)
+        about = {_rule_share._namespace_of(s.alert)[0] for s in sources} - {None}
         with _lib_parse_cache.session():
             tenant_of = onboard_platform._tenant_of_namespace(args)
             if args.config_dir is not None:
                 served = _served(Path(args.config_dir))
             else:
-                about = {_rule_share._namespace_of(s.alert)[0] for s in sources} - {None}
                 served = _served_draft(args, about)
+        if series is None:    # last: the files' faults are told without it
+            series = _series_now(prometheus_url(args.prometheus), about)
         result = _rule_verify.verify(sources, groups, report, series, tenant_of, served, records)
     except (_rule_verify.CannotVerify, _lib_consumer_read.ConsumerReadError) as e:
         said = _lib_consumer_read.error_text(e) if isinstance(
