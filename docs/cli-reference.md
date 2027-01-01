@@ -287,10 +287,11 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
 
 告警名稱、`for` 與其他標籤都不變，每條告警多了 `namespace` 與 `tenant`。說明文字裡寫死的 namespace 名稱會換成告警自己的。最外層是 `>`、`>=`、`<`、`<=` 某個數字的規則，閾值改由 conf.d 供給，鍵由 `migrated_`、嚴重度與告警名組成，實際的鍵見 `shared-rules.csv`；其他規則只共用，不能調整。
 
-- **不能轉換的規則留在原處**，不影響其他規則。例如 `absent()`、同一個 namespace 裝了不只一份、讀同一批檔裡的 recording rule、只有部分指標寫了租戶條件，或子查詢裡有 `or vector(0)`。
+- **不能轉換的規則留在原處**，不影響其他規則。例如 `absent()`、同一個 namespace 裝了不只一份、讀同一批檔裡的 recording rule、讀 `ALERTS`、只有部分指標寫了租戶條件，或子查詢裡有 `or vector(0)`。
 - **漏了租戶條件的規則會補上**，行為因此改變：原本每一份都會對所有租戶的資料告警，之後各看各的。`shared-rules.csv` 的 `detail` 會以 `changed:` 標出。
 - **同名的告警可能有好幾條**，例如 chart 有新舊版本，或安裝名稱取不出來時。每條只套用到適用的 namespace。`promtool check rules` 會提醒告警重複，不必處理。
 - **各租戶的安裝名稱不同也能合成一條**，例如 `pod=~"pg-[0-9]+"` 與 `pod=~"orders-[0-9]+"`。名稱從規則物件名、群組名或規則的標籤得知，寫進規則檔的租戶清單；告警文字或標籤用到名稱時，告警會多一個 `migrated_install` 標籤。從資料看不出名稱到哪裡為止的條件（例如名稱 `pg-1` 配 `-[0-9]+.*`）不轉換，那個租戶自己留一條。
+- **指標本身帶有 `tenant` 標籤時**，告警的 `tenant` 是 namespace 所屬的租戶，指標原本的值改放在 `migrated_tenant`，說明文字也跟著改讀它；看不出讀的是不是這個標籤的規則不轉換。路由或儀表板用到原本的值時，要改看 `migrated_tenant`。
 - **說明文字裡寫死的閾值不會跟著改**，例如「超過 80%」。之後調整閾值前，先改掉這種文字。
 - namespace 和租戶 ID 不同名時，用 `--config-dir` 給正式的 conf.d，從 `namespace_tenants` 查出屬於誰。宣告給不存在的租戶的 namespace 不會轉換。
 - **租戶與 namespace 的對應、安裝名稱都寫死在規則檔裡**。之後把 namespace 換給別的租戶，或用別的名稱重裝 chart 時，都要重跑；只改 conf.d 不會生效。
@@ -2504,7 +2505,7 @@ da-tools generate-routes --config-dir <conf.d> --validate|--output-alertmanager|
 - `--base-config` 是**來源**，由你維護；輸出是**產物**。改設定就改來源或 conf.d 再跑一次，不要改產物，也不要拿產物當來源（會被拒收）。
 - 路由順序是：平台路由 → 你的路由 → 租戶路由。你的路由攔下租戶告警又沒寫 `continue: true` 時，租戶就收不到。
 - 你可以在來源裡定義 `watchdog-heartbeat`、`custom-alerts-firehose` 等平台收件者，工具會用你的定義。名稱以 `tenant-` 或 `platform-enforced` 開頭的收件者保留給工具產生。
-- 「critical 響了就不送同一件事的 warning」的抑制規則由工具產生，不要自己寫一份。
+- 「critical 響了就不送同一件事的 warning」的抑制規則由工具產生，不要自己寫一份。你自己告警用的通用規則，目標要寫 `alert_source=""`，見 [ADR-103](adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md#嚴重度去重)。
 - 平台強制通知（`_routing_enforced`）的收件者若用了 `{{tenant}}`，你的路由與租戶路由會多包一層，告警分組的識別值跟著改變。第一次載入時，正在響的告警會再通知一次。
 
 **`--apply` 怎麼寫入**
@@ -2522,7 +2523,7 @@ da-tools generate-routes --config-dir <conf.d> --validate|--output-alertmanager|
 | 有檔讀不了、租戶 ID 不合法或重複、欄位型別錯誤（例如 `send_resolved: "yes"`）、路由裡寫了 `*_file` 欄位、網域政策寫錯 | 全部。什麼都不產出 |
 | Alertmanager 自己的設定載入器拒收 | 全部 |
 | 路由裡有工具不讀的鍵或拼錯的鍵、時長寫法錯誤、收件者寫錯、設定裡有明文憑證 | 只有 `--validate` |
-| 違反網域政策、你的設定沒接上心跳收件者、會叫醒人的自訂告警沒有路由可送 | 加了 `--strict` 才擋 |
+| 違反網域政策、你的設定沒接上心跳收件者、會叫醒人的自訂告警沒有路由可送、你的抑制規則來源是任何告警卻沒有限定目標 | 加了 `--strict` 才擋 |
 
 ⛔ 第三列在其他模式只印 `WARN` 或 `ERROR`，通常仍會產出：收件者寫錯的租戶會被略過、明文憑證會原樣寫進產物。只有略過之後什麼都不剩時，才會以 `1` 結束。所以產出之前一定要先跑 `--validate --strict`。
 
@@ -2534,6 +2535,7 @@ da-tools generate-routes --config-dir <conf.d> --validate|--output-alertmanager|
 | `'watchdog-heartbeat' receiver has no integration` | 監控整個掛掉時沒有人會知道，見[設定外部心跳](integration/alerting-plane-self-liveness.md#1-設定外部心跳) |
 | `page-mode custom alert(s) … get no delivery route` | 這個租戶有自訂告警，但沒有 `_routing`，告警送不出去 |
 | `… is ignored`、`is not read …` | 寫了但沒有作用，多半是寫錯位置或拼錯 |
+| `its source takes any alert`、`its source names an alert` | 你的抑制規則可能讓租戶的告警壓下平台或別的租戶的通知。照訊息在規則裡加一行 |
 | `alert_source` 的 matcher | 你的設定還用舊寫法 `alert_source=""`，已經比對不到租戶告警。改法見[接收平台的其他告警](integration/alerting-plane-self-liveness.md#3-接收平台的其他告警) |
 
 **給程式讀的結果**：`--findings-json` 把這次印出的問題寫成 JSON，每一種結束都會寫。每筆有 `kind`（固定代號）、`severity`、`blocks`（`always`、`strict`、`validate`、`never`，表示何時會擋）、`tenant`、`file`、`field` 與 `message`。

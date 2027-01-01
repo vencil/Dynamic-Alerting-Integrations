@@ -475,9 +475,12 @@ def assert_watchdog_inhibit_immunity(inhibit_rules: list[dict] | None) -> None:
 # component) is refused all the same: that reason would hold only until the
 # next platform alert.
 #
-# Deliberately NARROW on the source side: only a rule whose source requires a
-# `tenant` label is judged; a platform→platform inhibit that does not stays
-# legal.
+# Two checks, by what the source says. One that takes tenant alerts only
+# (requires a `tenant`, or `alert_source="tenant"`) is refused when its target
+# may be a platform alert (find_tenant_silenceable_platform_inhibits). One
+# that takes ANY alert (`severity="critical"`) lets a tenant's alert mute the
+# platform's and other tenants' too: find_any_alert_inhibits, a WARN that
+# --strict turns into a refusal. A source no tenant alert passes stays legal.
 PLATFORM_ALERT_SOURCE_LABEL = "alert_source"
 PLATFORM_ALERT_SOURCE_VALUE = "platform"
 #: #1273: what every shipped tenant alert carries since then — before, it
@@ -555,6 +558,30 @@ def _atom_may_refuse_empty(atom: "tuple[str, str, str]") -> bool:
             or (atom[1] in ("=~", "!~") and re2_fullmatch(atom[2], "") is None))
 
 
+def _requires_tenant(atoms: "list[tuple[str, str, str]] | None") -> bool:
+    """Whether one side of an inhibit rule (``_side_atoms``) takes only alerts
+    that carry a ``tenant``; a side that cannot be read counts as doing so."""
+    return atoms is None or any(
+        a[0] == "tenant" and _atom_may_refuse_empty(a) for a in atoms)
+
+
+def _takes_alert_source(atoms: "list[tuple[str, str, str]] | None", value: str) -> bool:
+    """Whether one side of an inhibit rule can take an alert whose
+    ``alert_source`` is *value* (``""``: none): every matcher on that label
+    accepts it. A side that cannot be read counts as taking it."""
+    return atoms is None or all(
+        _atom_matches(a, value) for a in atoms if a[0] == PLATFORM_ALERT_SOURCE_LABEL)
+
+
+def _tenant_triggered(source: "list[tuple[str, str, str]] | None") -> bool:
+    """Whether only tenant alerts pass a rule's source: it requires a
+    ``tenant``, or takes ``alert_source="tenant"`` and no other."""
+    return _requires_tenant(source) or (
+        _takes_alert_source(source, TENANT_ALERT_SOURCE_VALUE)
+        and not _takes_alert_source(source, PLATFORM_ALERT_SOURCE_VALUE)
+        and not _takes_alert_source(source, ""))
+
+
 def find_tenant_silenceable_platform_inhibits(
         inhibit_rules: list[dict] | None) -> list[tuple[int, dict]]:
     """Return [(index, rule), ...] for every TENANT-TRIGGERED inhibit rule
@@ -562,7 +589,9 @@ def find_tenant_silenceable_platform_inhibits(
 
     Tenant-triggered: a source matcher requires a non-empty ``tenant``
     (``tenant=~".+"``, ``tenant="x"``), so an alert a tenant owns can set the
-    rule off; a regex Python cannot confirm counts (``_atom_may_refuse_empty``). Excludes the platform's alerts: a target matcher on
+    rule off; a regex Python cannot confirm counts (``_atom_may_refuse_empty``).
+    So does a source that takes the tenant alerts by ``alert_source`` and
+    nothing else (``alert_source="tenant"``). Excludes the platform's alerts: a target matcher on
     ``alert_source`` refuses ``platform`` (matchers are AND-joined, so one is
     enough). A side that cannot be read counts as tenant-triggered (source)
     and as not excluding them (target); so does a target with no matcher,
@@ -575,12 +604,7 @@ def find_tenant_silenceable_platform_inhibits(
         if not isinstance(rule, dict):
             continue
         source, target = _side_atoms(rule, "source"), _side_atoms(rule, "target")
-        tenant_triggered = source is None or any(
-            a[0] == "tenant" and _atom_may_refuse_empty(a) for a in source)
-        excludes_platform = target is not None and any(
-            a[0] == PLATFORM_ALERT_SOURCE_LABEL
-            and not _atom_matches(a, PLATFORM_ALERT_SOURCE_VALUE) for a in target)
-        if tenant_triggered and not excludes_platform:
+        if _tenant_triggered(source) and _takes_alert_source(target, PLATFORM_ALERT_SOURCE_VALUE):
             out.append((i, rule))
     return out
 
@@ -603,6 +627,125 @@ def assert_platform_alerts_not_tenant_silenceable(inhibit_rules: list[dict] | No
         f"failure alerts. Fix: add `{PLATFORM_ALERT_EXCLUSION}` to the rule's "
         "target_matchers; tenant alerts (alert_source=\"tenant\", or no "
         "alert_source at all) still match.")
+
+
+#: The target matcher of an operator's rule whose source is any alert: only
+#: alerts that are neither the platform's nor a shipped tenant pack's.
+OWN_ALERTS_ONLY = f'{PLATFORM_ALERT_SOURCE_LABEL}=""'
+
+#: ``tenant`` matchers no alert with a tenant passes. Spelled out: another
+#: regex may refuse some tenants and take others.
+_NO_TENANT_ATOMS = frozenset({
+    ("tenant", "=", ""), ("tenant", "=~", ""), ("tenant", "=~", "^$"),
+    ("tenant", "!~", ".+"), ("tenant", "!~", "^.+$")})
+
+#: An alertname regex that is a plain list of names (``NodeDown|disk-full``),
+#: anchored or in one group or not.
+_ALERT_NAMES_RE = re.compile(
+    r"\^?(?P<group>\()?[^\\.+*?()|\[\]{}^$]+(?:\|[^\\.+*?()|\[\]{}^$]+)*(?(group)\))\$?")
+
+
+def _names_its_alerts(atoms: "list[tuple[str, str, str]]") -> bool:
+    """Whether a source names the alerts it takes (``alertname="Node Down"``,
+    ``alertname=~"NodeDown|DiskFull"``)."""
+    return any(name == "alertname" and (
+        (op == "=" and value != "")
+        or (op == "=~" and _ALERT_NAMES_RE.fullmatch(value) is not None))
+        for name, op, value in atoms)
+
+
+def _source_takes(source: "list[tuple[str, str, str]] | None") -> str:
+    """What passes an inhibit rule's source: ``tenant`` (tenant alerts only),
+    ``no_tenant`` (no tenant alert), ``named`` (the alerts it names, a
+    tenant's or not), ``any`` (the rest)."""
+    if source is None or _tenant_triggered(source):
+        return "tenant"
+    if not _NO_TENANT_ATOMS.isdisjoint(source) or not any(
+            _takes_alert_source(source, v) for v in (TENANT_ALERT_SOURCE_VALUE, "")):
+        return "no_tenant"
+    return "named" if _names_its_alerts(source) else "any"
+
+
+def find_any_alert_inhibits(
+        inhibit_rules: list[dict] | None) -> list[tuple[int, dict, bool]]:
+    """Return [(index, rule, named), ...] for every inhibit rule whose source a
+    tenant's alert may pass without the source saying so, and whose target
+    reaches alerts that are not the operator's to mute.
+
+    - *named* False: the source takes any alert (``severity="critical"``). Its
+      target must take neither the platform's alerts nor the shipped tenant
+      alerts (``OWN_ALERTS_ONLY``): one tenant's critical would mute the
+      platform's warnings, other tenants' and those of a tenant with
+      ``_severity_dedup: disable``. The severity dedup of those alerts is the
+      generator's (``build_dedup_inhibit_rules``, ADR-103).
+    - *named* True: the source names its alerts. Whether one is a tenant's
+      cannot be told from the rule, and muting tenant alerts during a named
+      outage is a normal policy, so only the platform's alerts count.
+
+    Not listed: a rule ``find_tenant_silenceable_platform_inhibits`` judges
+    (its source is a tenant's alert), a source no tenant alert passes
+    (``alert_source="platform"``, ``tenant=""``), and a rule that pairs by
+    ``alertname`` in ``equal`` (no shipped tenant alert shares a platform
+    alert's name: TestAnyAlertInhibits pins it).
+    """
+    out: list[tuple[int, dict, bool]] = []
+    for i, rule in enumerate(inhibit_rules or []):
+        if not isinstance(rule, dict):
+            continue
+        source, target = _side_atoms(rule, "source"), _side_atoms(rule, "target")
+        takes = _source_takes(source)
+        if takes in ("tenant", "no_tenant"):
+            continue
+        equal = rule.get("equal")
+        if isinstance(equal, list) and "alertname" in equal:
+            continue
+        named = takes == "named"
+        reached = [PLATFORM_ALERT_SOURCE_VALUE] + ([] if named else [TENANT_ALERT_SOURCE_VALUE])
+        if any(_takes_alert_source(target, v) for v in reached):
+            out.append((i, rule, named))
+    return out
+
+
+def any_alert_inhibit_text(rule: dict, named: bool) -> str:
+    """What a ``find_any_alert_inhibits`` entry means, and its fix. A target
+    written for tenant alerts only cannot be kept to the operator's own, so
+    its fix is another one."""
+    if named:
+        return ("its source names an alert that may be a tenant's, and its target does not "
+                "exclude the platform's self-monitoring alerts, so a tenant could mute them. "
+                f"Add `{PLATFORM_ALERT_EXCLUSION}` to its target_matchers, or, if the source "
+                f'is a platform alert, `{PLATFORM_ALERT_SOURCE_LABEL}='
+                f'"{PLATFORM_ALERT_SOURCE_VALUE}"` to its source_matchers.')
+    target = _side_atoms(rule, "target")
+    what = ("its source takes any alert, a tenant's included, and its target reaches the "
+            "platform's or the tenants' alerts, so a tenant's alert can mute notifications "
+            "that are not yours and override `_severity_dedup`. The generator already writes "
+            "the critical-over-warning rules for those alerts: ")
+    if target is not None and (_requires_tenant(target) or not _takes_alert_source(target, "")):
+        return (what + "remove this rule, whose target takes none of your own alerts. To keep "
+                'it as a policy within one tenant, add `tenant=~".+"` to its source_matchers, '
+                f"`tenant` to its equal and `{PLATFORM_ALERT_EXCLUSION}` to its target_matchers.")
+    return (what + f"add `{OWN_ALERTS_ONLY}` to its target_matchers, to keep the rule to your "
+            "own alerts.")
+
+
+def assert_no_any_alert_inhibits(inhibit_rules: list[dict] | None) -> None:
+    """Raise ValueError if an inhibit rule's source takes any alert and its
+    target is not kept to the operator's own (``find_any_alert_inhibits``,
+    *named* False). Run on the FINAL merged set in --strict render paths; a
+    *named* one is a WARN there too."""
+    offending = [(i, r) for i, r, named in find_any_alert_inhibits(inhibit_rules) if not named]
+    if offending:
+        raise ValueError("Any-alert inhibit invariant violated: " + " ".join(
+            f"inhibit_rules[{i}]: {any_alert_inhibit_text(r, False)}" for i, r in offending))
+
+
+def is_own_alerts_only_rule(rule: dict) -> bool:
+    """Whether ``alert_source=""`` in *rule* means "the operator's own alerts"
+    (``OWN_ALERTS_ONLY``) rather than the pre-#1273 spelling for tenant alerts:
+    its source takes any alert and its target requires no ``tenant``."""
+    return (_source_takes(_side_atoms(rule, "source")) == "any"
+            and not _requires_tenant(_side_atoms(rule, "target")))
 
 
 # One line on purpose: validate-config prints row details through a sanitiser

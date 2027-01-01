@@ -54,7 +54,20 @@ The cluster is identified by the `da_cluster` label on the alert (each Prometheu
 
 An alert with the label and one without never pair. A single rule that puts `da_cluster` in `equal` without any presence matcher would pair exactly the same way (Alertmanager treats "missing on both sides" as equal). There are two rules because this project requires every label in `equal` to have a presence matcher on at least one side, so that a label both alerts lack is never quietly taken as equal; writing "neither carries it" as its own rule means that check needs no exception.
 
-Only the generator produces these two rules. If the base config holds a dedup rule the generator itself writes (one of the current two, the single rule without cluster scope, or the one-rule-per-tenant shape; matched against what the generator rebuilds: how a matcher is written does not matter, but the exclusion list must be written the generator's way — sorted, de-duplicated), the generator refuses to merge (exit code 1, nothing written): the rule would pass into the output unchanged and override `_severity_dedup` from conf.d, defeating `disable`. Such a base is usually an older output passed back as the source. An inhibit rule an operator writes in the base is operator policy, and this check does not judge it, even when it overrides `_severity_dedup` (`disable` included); the other checks still apply, such as the Watchdog heartbeat never being inhibited, platform self-monitoring alerts never being muted by a tenant-triggered rule, and every `equal` label having a presence matcher.
+Only the generator produces these two rules. If the base config holds a dedup rule the generator itself writes (one of the current two, the single rule without cluster scope, or the one-rule-per-tenant shape; matched against what the generator rebuilds: how a matcher is written does not matter, but the exclusion list must be written the generator's way — sorted, de-duplicated), the generator refuses to merge (exit code 1, nothing written): the rule would pass into the output unchanged and override `_severity_dedup` from conf.d, defeating `disable`. Such a base is usually an older output passed back as the source. The other checks still apply, such as the Watchdog heartbeat never being inhibited and every `equal` label having a presence matcher.
+
+Severity dedup of the platform's and the tenants' alerts belongs to the generator alone; a general inhibit rule an operator writes in the base covers only the operator's own alerts. Take the common "critical inhibits warning, compare `cluster` only": its source matches any tenant's critical, so it inhibits the platform's self-monitoring warnings and other tenants' warnings, and overrides `_severity_dedup: "disable"`. The generator decides by the rule's source, reading the rule alone and no list of alert names (top to bottom, the first row that applies):
+
+| The rule's source | What the target must do | Otherwise |
+|---|---|---|
+| Only tenant alerts match: it requires a `tenant`, or `alert_source="tenant"` | Exclude the platform's alerts: `alert_source!="platform"` | Refused (exit code 1, nothing written) |
+| No tenant alert matches, such as `alert_source="platform"` or `tenant=""` | Anything | — |
+| It names its alerts by `alertname`, such as `NodeDown` | Exclude the platform's alerts: `alert_source!="platform"` | A warning, with `--strict` too |
+| The rest: any alert may match, such as `severity="critical"` alone | Exclude the platform's and the tenants' alerts: `alert_source=""` | A warning; refused with `--strict` |
+
+For a source that does not require a `tenant`, a rule whose `equal` has `alertname` is not checked: it inhibits only alerts of the same name, and no tenant alert shipped with the platform shares a name with a platform alert. A source that names its alerts only gets a warning because the name does not tell whether the alert is a tenant's, and inhibiting tenant alerts during a large outage is a legitimate policy.
+
+A hand-written rule whose source requires a `tenant` and whose target already excludes the platform's alerts remains operator policy: whether it overrides `_severity_dedup` is not checked.
 
 Exception: legacy rules that `da-tools migrate` carries over unchanged fire alerts carrying `da_migrated="true"`. Both rules require `da_migrated=""` on the source, so such a critical inhibits no warning (during the migration shadow period it coexists with the legacy rule's alert and must not do the inhibiting in its place). The other direction is unchanged: a critical without the marker still inhibits a migrated warning of the same tenant and `metric_group`.
 
@@ -208,6 +221,10 @@ Result: `db-a`'s warning alerts fire as usual and stay in the TSDB, but their no
 - Alerts without a `metric_group` or `tenant` label do not take part in dedup: the source and target of both rules require both labels to be present.
 - Alerts from a Prometheus that has not set `external_labels.da_cluster` keep pairing across the whole tenant: when two clusters both lack the label, a critical in one still inhibits the other's warning. When a tenant runs in several clusters, every Prometheus must set the label.
 - The dedup rules state who is out: an alert carrying `tenant` for a tenant that is not in conf.d (one not onboarded yet, say) is deduplicated too. The more tenants turn dedup off, the longer the exclusion list; it is still two rules.
+- A general hand-written inhibit rule needs `alert_source=""` to pass `--strict`. These cases are not detected:
+    - Every alert without `alert_source` that the operator or a tenant wrote counts as "the operator's own" and they still inhibit each other, even when they carry a `tenant`.
+    - A rule with `alertname` in `equal`: a tenant's own alert that shares a platform alert's name inhibits it. The name of a tenant custom alert holds neither the tenant nor the severity, so a critical of one custom alert inhibits other tenants' warnings of the same kind; listing `tenant` in `equal` too prevents that.
+    - A source that names a tenant alert (`alertname="TenantSilentWarning"` alone) only gets a warning.
 - Silent adds the sentinel-alert layer, which is conceptually more complex: troubleshooting has to look at the exporter's flag metric, the sentinel alert rule and the inhibit rule together.
 
 **Out of scope**

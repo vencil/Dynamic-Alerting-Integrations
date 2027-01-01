@@ -61,7 +61,15 @@ inhibit_rules:
 
 你自己寫的抑制規則也一樣：來源條件要求有 `tenant` 的，目標一定要排除平台告警（寫 `alert_source!="platform"`），否則產生器會拒收整份設定。租戶的告警不能讓平台自己的告警消音。
 
-「critical 響了就不再送同一件事的 warning」的規則由產生器加上，不要自己寫。
+平台告警與租戶告警的「critical 響了就不再送同一件事的 warning」由產生器負責，不要自己寫。你原本就有、來源是任何告警的通用規則，要限定在你自己的告警：在 `target_matchers` 加上 `alert_source=""`。沒加的話，一個租戶的 critical 會讓平台與別的租戶的 warning 都不通知；產生器會警告，加了 `--strict` 就拒收：
+
+```yaml
+  - source_matchers: ['severity="critical"', 'da_migrated=""']
+    target_matchers: ['severity="warning"', 'cluster=~".+"', 'alert_source=""']
+    equal: ["cluster"]
+```
+
+來源用 `alertname` 指定告警的規則（例如 `NodeDown`），在目標排除平台告警（`alert_source!="platform"`）即可，沒寫只會警告。完整的判斷規則見 [ADR-103](../adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md#嚴重度去重)。
 
 ## 2. 產生合併後的設定
 
@@ -149,6 +157,7 @@ amtool config routes test --config.file=alertmanager.yml \
 | 結束碼 1，說 `global section sets …` | 你的 `global:` 裡有憑證，見步驟 1 |
 | 說 Alertmanager 的設定載入器拒收 | 加 `--show-loader-reason` 看原因。輸出可能包含設定值，不要在公開的 CI 記錄裡用 |
 | 結束碼 1，說 `Platform-alert silencing invariant violated` | 訊息點名的抑制規則沒有排除平台告警。在它的 `target_matchers` 加上 `alert_source!="platform"`，見步驟 1 |
+| 結束碼 1，說 `Any-alert inhibit invariant violated` | 訊息點名的抑制規則來源是任何告警。照訊息改：通常是在它的 `target_matchers` 加上 `alert_source=""`，見步驟 1 |
 | 收到 `watchdog_undelivered` 警告 | 還沒設定心跳收件者，見步驟 1 |
 | 租戶收不到通知 | 用步驟 4 的 `amtool` 查它落在哪個收件者。常見原因是你自己的路由先攔走，或租戶的收件者有錯被略過（跑 `--validate` 看） |
 | 開了靜音還是收到通知 | 缺步驟 1 的抑制規則，或規則寫的是舊的 `alert_source=""`，要改成 `alert_source!="platform"` |

@@ -22,9 +22,18 @@
 # One exporter per database: the tenant comes from the scrape (the pod's
 # namespace), so one exporter must not serve two tenants' databases.
 # Every MON_GET_* call below reads member -1, the member the connection reaches.
-# pureScale / DPF: run one exporter per member (each DSN pinned to its member,
-# same tenant namespace); the pack takes each ratio per exporter before the
+# DPF (partitioned database) / pureScale: run one exporter per member, all in
+# the same tenant namespace; the pack takes each ratio per exporter before the
 # max / min, so a saturated member is not diluted by the others.
+# DPF: members on one host share the port, so a DSN alone reaches the host's
+# first member every time: every exporter then reads that one and the others
+# go unwatched, with no error. Set the environment variable DB2NODE=<member
+# number> on each exporter to choose its member (?ConnectNode=<n> in the dsn
+# above has no effect). A ConnectNode under [COMMON] in the driver's db2cli.ini
+# overrides DB2NODE, so leave it out. Check each exporter's connection:
+#   VALUES CURRENT MEMBER
+# Run on DPF 11.5.9 with two members on one host. NOT run on pureScale, which
+# needs a shared-disk cluster; do the same check there before relying on it.
 # The monitor user needs EXECUTE on the five table functions below; SYSMON
 # authority does NOT grant it (SQL0551N on DB2 11.5.9). Grant it explicitly:
 #   GRANT EXECUTE ON FUNCTION SYSPROC.MON_GET_DATABASE TO USER MONITOR
@@ -33,8 +42,7 @@
 #   GRANT EXECUTE ON FUNCTION SYSPROC.MON_GET_CONTAINER TO USER MONITOR
 #   GRANT EXECUTE ON FUNCTION SYSPROC.ADMIN_GET_STORAGE_PATHS TO USER MONITOR
 # Without a grant that query fails on every run, and DB2QueryStalled names it.
-# ADMIN_GET_STORAGE_PATHS is called with member -1 like the rest; that was run
-# against a single-member 11.5.9 only, NOT on pureScale / DPF.
+# ADMIN_GET_STORAGE_PATHS is called with member -1 like the rest.
 #
 # Every query has a `timeout` below its interval. Each database entry has ONE
 # connection by default, and a query that times out keeps it until the

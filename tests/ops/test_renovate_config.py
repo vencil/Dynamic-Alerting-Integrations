@@ -455,8 +455,12 @@ def test_an_obi_bump_is_its_own_pr_and_starts_the_end_to_end_test():
                        update=update, file=obi["file"])
         groups[update] = got["groupName"]
         assert bool(got.get("dependencyDashboardApproval")) is (update == "major"), (update, got)
-        assert not any("fixup" in n for n in got["prBodyNotes"]), (update, got)
+        (note,) = got["prBodyNotes"]  # the steps live in the doc; the PR points there
+        assert "「Renovate PR 要人補的步驟」 in docs/internal/toolchain-versions.md" in note, (update, got)
     assert set(groups.values()) == {"OBI"}, groups
+    doc = (REPO / "docs/internal/toolchain-versions.md").read_text(encoding="utf-8")
+    steps = doc.split("\n## Renovate PR 要人補的步驟\n", 1)[1].split("\n## ", 1)[0]
+    assert "\n| `OBI` |" in steps, steps
     workflow = yaml.safe_load((REPO / ".github/workflows/obi-e2e.yaml").read_text(encoding="utf-8"))
     assert obi["file"] in workflow[True]["pull_request"]["paths"]  # YAML 1.1 reads `on` as True
 

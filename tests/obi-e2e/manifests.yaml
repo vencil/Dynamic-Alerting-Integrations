@@ -112,6 +112,7 @@ spec:
           command: [python3, /app/app.py, serve]
           env:
             - {name: ERROR_EVERY, value: "2"}
+            - {name: SLOW_EVERY, value: "10"}
           volumeMounts: [{name: app, mountPath: /app}]
       volumes: [{name: app, configMap: {name: app}}]
 ---
@@ -221,5 +222,45 @@ spec:
           image: ${PYTHON_IMAGE}
           imagePullPolicy: IfNotPresent
           command: [python3, -u, /app/app.py, load, api]
+          volumeMounts: [{name: app, mountPath: /app}]
+      volumes: [{name: app, configMap: {name: app}}]
+---
+# In a namespace OBI does not watch: only the client's side is measured.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: postgres, namespace: monitoring}
+spec:
+  selector: {matchLabels: {app: postgres}}
+  template:
+    metadata: {labels: {app: postgres}}
+    spec:
+      containers:
+        - name: postgres
+          image: ${POSTGRES_IMAGE}
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: POSTGRES_HOST_AUTH_METHOD, value: trust}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: postgres, namespace: monitoring}
+spec: {selector: {app: postgres}, ports: [{port: 5432}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: dbclient, namespace: team-a}
+spec:
+  selector: {matchLabels: {app: dbclient}}
+  template:
+    metadata: {labels: {app: dbclient}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: dbclient
+          image: ${PYTHON_IMAGE}
+          imagePullPolicy: IfNotPresent
+          command: [python3, -u, /app/dbclient.py, postgres.monitoring]
+          env:
+            - {name: CONNECT_AFTER, value: "20"}
           volumeMounts: [{name: app, mountPath: /app}]
       volumes: [{name: app, configMap: {name: app}}]

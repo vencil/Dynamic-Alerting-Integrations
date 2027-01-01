@@ -61,7 +61,15 @@ inhibit_rules:
 
 The same goes for inhibit rules of your own: when the source requires a `tenant`, the target must exclude the platform's alerts (write `alert_source!="platform"`), or the generator refuses the whole config. A tenant's alert must not silence the platform's own.
 
-The rule "once critical fires, stop sending the warning for the same thing" is added by the generator. Do not write it yourself.
+For the platform's and the tenants' alerts, the rule "once critical fires, stop sending the warning for the same thing" belongs to the generator. Do not write it yourself. A general rule you already have, whose source is any alert, must be kept to your own alerts: add `alert_source=""` to its `target_matchers`. Without it, one tenant's critical stops the notifications of the platform's warnings and other tenants'; the generator warns, and refuses with `--strict`:
+
+```yaml
+  - source_matchers: ['severity="critical"', 'da_migrated=""']
+    target_matchers: ['severity="warning"', 'cluster=~".+"', 'alert_source=""']
+    equal: ["cluster"]
+```
+
+A rule whose source names its alerts by `alertname` (such as `NodeDown`) only needs its target to exclude the platform's alerts (`alert_source!="platform"`); without it you only get a warning. The full rules are in [ADR-103](../adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.en.md#severity-dedup).
 
 ## 2. Generate the merged config
 
@@ -149,6 +157,7 @@ It should answer `tenant-db-a`. To test the receiving end too, use [`da-tools te
 | Exit code 1 with `global section sets …` | Your `global:` holds credentials; see step 1 |
 | Alertmanager's config loader refused it | Add `--show-loader-reason` to see why. The output may quote config values, so do not use it in public CI logs |
 | Exit code 1 with `Platform-alert silencing invariant violated` | The inhibit rule named in the message does not exclude the platform's alerts. Add `alert_source!="platform"` to its `target_matchers`; see step 1 |
+| Exit code 1 with `Any-alert inhibit invariant violated` | The inhibit rule named in the message takes any alert as its source. Follow the message: usually add `alert_source=""` to its `target_matchers`; see step 1 |
 | A `watchdog_undelivered` warning | The heartbeat receiver is not set up; see step 1 |
 | A tenant gets no notifications | Use the `amtool` command in step 4 to see which receiver the alert lands on. Usually one of your own routes catches it first, or the tenant's receiver has an error and was skipped (run `--validate`) |
 | Silent mode is on but notifications still arrive | The inhibit rules from step 1 are missing, or still use the old `alert_source=""`; change it to `alert_source!="platform"` |

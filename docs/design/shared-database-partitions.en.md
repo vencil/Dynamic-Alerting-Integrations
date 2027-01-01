@@ -22,7 +22,7 @@ The details of a database owner handing a shared database's tablespaces to other
 - **Oracle**: `v$database.name`, the database's `DB_NAME` (inside a PDB, an Oracle pluggable database, the name of the container database holding it), followed by `/` and the PDB name when connected to a PDB, for example `FREE/FREEPDB1`; not `SYS_CONTEXT('USERENV','DB_NAME')`, which inside a PDB returns the PDB's own name.
 - **DB2**: `CURRENT SERVER` (the database's actual name, not the alias a connection string uses).
 
-Every instance of one RAC or pureScale database reports the same value, so one entry covers every instance, and a node added later needs no new entry.
+Every instance or member of one RAC, pureScale or DPF (DB2's partitioned database) database reports the same value, so one entry covers them all, and a node added later needs no new entry. DPF is measured on DB2 11.5.9; RAC and pureScale need a shared-disk cluster and are not measured.
 
 To find what to write as a database's `db_name`, read the values the owner serves now:
 
@@ -36,7 +36,7 @@ How it behaves in particular cases:
 - **A declaration survives a Data Guard switchover.** It uses `DB_NAME`, not `DB_UNIQUE_NAME`, which differs per site. That the primary and the standby share `DB_NAME` follows from Oracle's definition; CI has no Data Guard to measure it on.
 - **A non-CDB Oracle, and the CDB root, use `DB_NAME` alone.** Per Oracle's documentation, `CON_ID` is 0 in a database without the multitenant architecture (a non-CDB) and 1 when connected to a container database's root, and the query adds no PDB name in either case. CI's Oracle connects to a PDB; neither branch has been measured.
 - **A PDB moved to another container database needs its declarations changed.** The first part of `db_name` and the `dbid` both come from the container database, so a PDB unplugged and plugged into another one (or relocated) serves different values for both; the old declarations no longer match, the partitions go back to the owner, and `PartitionOwnerDatabaseUnseen` says so after 30 minutes.
-- **That DB2's `CURRENT SERVER` returns the actual database name follows IBM's documentation.** CI's connection string uses the database name itself, so alias and name are the same there and the difference is not measured.
+- **Connecting to DB2 through an alias still gives the actual database name as `db_name`.** Measured on DB2 11.5.9; declare the actual name, not the alias.
 
 ## 1. Fields and errors of a declaration
 
@@ -121,7 +121,8 @@ This is the same kind of trade-off as "do not judge whether a partition exists w
 - a scrape target removed altogether (no `up` either);
 - an exporter down while the owner declares no `_expected_exporters`;
 - an outage longer than the hour (1h30m after the last sample);
-- a database that never served a partition metric (one down before it had any tablespace series): it has nothing to match.
+- a database that never served a partition metric (one down before it had any tablespace series): it has nothing to match;
+- an exporter that serves tablespace metrics but not the liveness query's series described above (query-exporter with the platform's query config serves them): an outage cannot be told.
 
 "Which exporter served which database" is read from a recording rule, `tenant_instance:partition_db_name:present`: the `db_name`s each exporter's partition metrics carry now, a few rows per exporter, so the hour's look-back does not scan every tablespace's raw series. The exclusion is written in the alert's expr, not in an Alertmanager inhibition.
 

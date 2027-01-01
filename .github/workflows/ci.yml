@@ -361,6 +361,7 @@ jobs:
         env:
           WAVEFORM_PROMTOOL_REQUIRE: "1"
           RULE_SHARE_PROMTOOL_REQUIRE: "1"
+          OBI_GUIDE_PROMTOOL_REQUIRE: "1"
         run: |
           pip install jsonschema -c requirements/ci-constraints.txt
           python -m pytest \
@@ -369,6 +370,7 @@ jobs:
             tests/dx/test_fleet_threshold_dashboard.py \
             tests/dx/test_tenant_log_query_dashboard.py \
             tests/dx/test_waveform_compile.py \
+            tests/ops/test_obi_guide.py \
             tests/ops/test_rule_share.py \
             tests/rulepacks/test_doc_federate_jobs.py \
             -q -rs

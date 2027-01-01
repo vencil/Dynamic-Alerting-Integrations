@@ -8,9 +8,9 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./ebpf-request-metrics.md)
 
-[OBI](https://opentelemetry.io/docs/zero-code/obi/) (OpenTelemetry eBPF Instrumentation) watches a program's HTTP requests and database calls from the Linux kernel. Without changing the application or adding an SDK, tenants can set [custom alerts](custom-alert-patterns.en.md) on error rate and latency.
+[OBI](https://opentelemetry.io/docs/zero-code/obi/) (OpenTelemetry eBPF Instrumentation) watches a program's HTTP requests and database calls from the Linux kernel. Without changing the application or adding an SDK, tenants can set [custom alerts](custom-alert-patterns.en.md) on HTTP error rate and latency.
 
-⚠️ **This feature is not generally available yet; do not make it your only source of alerts.** While OBI is down or still analysing programs, error-rate and latency alerts stay quiet (see [Limitations](#limitations)). [What it costs](#what-it-costs) has only been measured on CI virtual machines; run it in a test cluster with your own traffic first and compare CPU and p99 with and without it.
+⚠️ **Read the [limitations](#limitations) first.** While OBI is down, error-rate and latency alerts stay quiet; `ObiNotMeasuring` from step 3 tells you. [What it costs](#what-it-costs) has only been measured on CI virtual machines; run it in a test cluster with your own traffic first and compare CPU and p99 with and without it.
 
 ## Before you start
 
@@ -21,7 +21,7 @@ lang: en
 
 ## 1. Deploy OBI
 
-Follow the [official Kubernetes steps](https://opentelemetry.io/docs/zero-code/obi/setup/kubernetes/) to run it as a DaemonSet in the `obi` namespace, with the image pinned to one version (this guide was tested with v1.0.1). The scrape job finds it only if:
+Follow the [official Kubernetes steps](https://opentelemetry.io/docs/zero-code/obi/setup/kubernetes/) to run it as a DaemonSet in the `obi` namespace, with the image pinned to one version (this guide was tested with v1.0.1). Keep other DaemonSets out of that namespace: the alert in step 3 uses its node count to tell whether a node lacks OBI. The scrape job finds it only if:
 
 - The pods carry the label `app.kubernetes.io/name: obi`.
 - Container port `8999` is named `metrics`.
@@ -32,6 +32,10 @@ Follow the [official Kubernetes steps](https://opentelemetry.io/docs/zero-code/o
 discovery:
   instrument:
     - k8s_namespace: "team-*"
+    - k8s_namespace: obi              # OBI measures itself too; the alert in step 3 needs it
+      exe_path: "*/obi"
+  default_exclude_instrument:         # replaces the default list, which excludes OBI itself
+    - exe_path: "*otelcol*"
 prometheus_export:
   port: 8999
   features: [application_red]
@@ -48,6 +52,7 @@ attributes:
 ```
 
 - ⛔ Keep `instance` in every entry: the next step tells tenants apart by it, and a metric without it is dropped entirely.
+- ⛔ Keep both the `obi` entry under `instrument` and `default_exclude_instrument`; without either, `ObiNotMeasuring` fires all the time. This also lifts the default exclusion of namespaces such as `monitoring` and `kube-system`, so do not change `team-*` to `*`.
 - Do not add `server.address` to `http.client`: every external host the application calls multiplies the series.
 - Do not instrument ClickHouse: OBI's documentation says it may crash.
 
@@ -95,9 +100,9 @@ scrape_configs:
 
 ⛔ **The job that scrapes tenant exporters must drop names starting with `obi_`.** Otherwise a tenant can serve metrics of the same name and keep its own alerts quiet during an incident. Replace that job's `metric_relabel_configs` with [the current example](byo-prometheus-integration.en.md), then check that `reserved_series` passes in `da-tools byo-check`.
 
-## 3. Add the rule for the error count
+## 3. Add the rules
 
-A `ratio` alert applies its selectors to both the numerator and the denominator, so the 5xx responses need a metric of their own before their share of all requests can be computed. Load this rule into Prometheus:
+A `ratio` alert applies its selectors to both the numerator and the denominator, so the 5xx responses need a metric of their own before their share of all requests can be computed. `ObiNotMeasuring` tells the platform team when OBI is not measuring. Load them into Prometheus:
 
 ```yaml
 groups:
@@ -105,9 +110,27 @@ groups:
     rules:
       - record: obi_http_server_request_errors_count
         expr: obi_http_server_request_duration_seconds_count{http_response_status_code=~"5.."}
+  - name: obi-health
+    rules:
+      - alert: ObiNotMeasuring        # OBI is not measuring
+        expr: |
+          group by (node) (up{job="obi"})
+            unless on (node) group by (node) (obi_http_server_request_duration_seconds_count{namespace="obi"})
+          or absent(up{job="obi"})
+          or max(kube_daemonset_status_desired_number_scheduled{namespace="obi"}) > count(group by (node) (up{job="obi"}))
+        for: 5m
+        labels:
+          severity: warning
+          alert_source: platform
+        annotations:
+          summary: "OBI is not measuring{{ with $labels.node }} on node {{ . }}{{ end }}: error-rate and latency alerts on obi_ metrics stay quiet"
+          summary_zh: "OBI 沒有在量{{ with $labels.node }}（節點 {{ . }}）{{ end }}：用 obi_ 指標的錯誤率與延遲告警不會響"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/ebpf-request-metrics.md#obinotmeasuring"
 ```
 
-Keep the `obi_` prefix and the `namespace` label; without them the tenant is not recognised.
+Keep the `obi_` prefix of the error count and its `namespace` label; without them the tenant is not recognised.
+
+`ObiNotMeasuring` fires when OBI is there but has not measured itself, when there is no OBI at all, or when a node that should run OBI has none (this one needs kube-state-metrics). It carries `alert_source: platform` and reaches you only once you [set who receives platform alerts](alerting-plane-self-liveness.en.md#3-receive-the-platforms-other-alerts). You pasted these rules yourself: after an upgrade, compare them with the current guide and paste them again.
 
 ## 4. Tenants set alerts
 
@@ -122,15 +145,18 @@ tenants:
         op: ">"
         window: 5m
         threshold: "0.05:critical"
-      - recipe: p99_latency           # PostgreSQL call p99 above 0.5 s
-        name: pg_p99
-        metric: obi_db_client_operation_duration_seconds
-        selectors: {db_system_name: postgresql}
+      - recipe: p99_latency           # request p99 above 1 s
+        name: http_p99
+        metric: obi_http_server_request_duration_seconds
         quantile: "0.99"
         op: ">"
         window: 5m
-        threshold: "0.5:warning"
+        threshold: "1:warning"
 ```
+
+- **To watch one service**, add `selectors: {k8s_owner_name: <Deployment name>}` to either alert. Without it all of the tenant's services count together, and a busy one hides a small one.
+- **With few requests the ratio jumps**: one error among 5 requests in 5 minutes is 20%. Give such a service a longer `window`.
+- **Keep a p99 threshold below 10 seconds**: OBI's last bucket ends there, so slower requests count as 10 seconds.
 
 Afterwards recompile the rules and load them, as in [GitOps deployment](gitops-deployment.en.md). The available metrics (in seconds, each with `_bucket`, `_count` and `_sum`):
 
@@ -139,13 +165,22 @@ Afterwards recompile the rules and load them, as in [GitOps deployment](gitops-d
 | `obi_http_server_request_duration_seconds` | HTTP requests the service receives | `http_route`, `http_response_status_code` |
 | `obi_http_server_request_errors_count` (the rule in step 3; this name only) | How many of them answered 5xx | As above |
 | `obi_http_client_request_duration_seconds` | HTTP requests the service sends | `http_response_status_code` |
-| `obi_db_client_operation_duration_seconds` | The service's database calls | `db_system_name`, `db_operation_name`, `server_address`, `error_type` |
+| `obi_db_client_operation_duration_seconds` | The service's database calls. ⛔ For troubleshooting only, [not for alerts](#do-not-alert-on-database-metrics) | `db_system_name`, `db_operation_name`, `server_address`, `error_type` |
 
 The metric picker of the management UI does not list them; copy the names from this table. For MariaDB too, `db_system_name` is `mysql`.
 
+### Do not alert on database metrics
+
+`obi_db_client_operation_duration_seconds` shows which service calls which database and which operation is slow. An alert on it would fire for nothing and miss real trouble:
+
+- **It misses successful queries.** When a connection was opened before OBI began to watch the service, OBI may not know the statements already prepared on it and then does not count them, while failed queries still count. [Upstream lists this limit](https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/blob/v1.0.1/devdocs/features.md) for MySQL, PostgreSQL and MSSQL; we have reproduced it on PostgreSQL. The error rate can then read 100%, and slow queries do not show. This happens after OBI restarts, and also to a newly deployed service: OBI needs a few seconds to begin watching a new process, and most services connect as soon as they start. It lasts until the service reconnects.
+- **It counts almost no errors while the database is down.** With no connection there is no query to count.
+
+To see what a database problem does to users, watch HTTP error rate and latency; for the database itself, use its exporter and [rule pack](../design/rule-packs.en.md).
+
 ## 5. Verify
 
-One row per container; `pod` is `<namespace>.<pod>.<container>`:
+One row per container, including OBI itself on every node; `pod` is `<namespace>.<pod>.<container>`:
 
 ```bash
 curl -s http://localhost:9090/api/v1/query \
@@ -154,6 +189,16 @@ curl -s http://localhost:9090/api/v1/query \
 ```
 
 With no data, check in this order: is `up{job="obi"}` `1`, has the service received requests since OBI started, was `team-*` changed, does every entry of the configuration have `instance`.
+
+### ObiNotMeasuring
+
+While it fires, error-rate and latency alerts from that node cannot be trusted. When it names no node, there is no OBI at all, or a node lacks one.
+
+1. `kubectl -n obi get pods -o wide`: does the node have an OBI pod, and is it restarting or unschedulable?
+2. If it runs, read `kubectl -n obi logs <pod>` and check that the configuration of step 1 still has the `obi` entry and `default_exclude_instrument`.
+3. If both are fine, delete the pod so that it restarts. It should be back in the query above within about a minute.
+
+When the alert clears, OBI measures itself again, no more than that. Run the query above once more and check that every service with traffic is there.
 
 ## What it costs
 
@@ -179,11 +224,11 @@ OBI v1.0.1, measured 2027-01-01 on 3 GitHub Actions VMs (4 CPUs each), 5 rounds 
 
 ## Limitations
 
-- **When OBI stops, every tenant's `absence` alert fires at once**, while error-rate and latency alerts go quiet. Alert on OBI itself separately; `up` is not enough, as it is already `1` while OBI is still analysing programs at startup.
+- **When OBI stops, every tenant's `absence` alert fires at once**, while error-rate and latency alerts go quiet. While `ObiNotMeasuring` fires, those `absence` alerts may be false; the platform does not mute them, because the service may really be down.
+- **`ObiNotMeasuring` does not see**: a single pod that is missed, OBI getting stuck on a new large program after it was healthy, and measurement broken only for languages other than Go (OBI is a Go program, so it measures itself the Go way). Without kube-state-metrics it does not see a single node that lacks OBI either.
 - **Upstream lists a [known problem](https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/blob/v1.0.1/TELEMETRY.md): after a pod starts or restarts, its metrics may stay missing until OBI restarts.** The cause is not confirmed. We restart many pods every week, on one node with little traffic, and have not reproduced it. After each deployment, run the query of step 5 and check that every pod with traffic is listed; if one is missing, restart OBI on its node.
 - **A hung request does not show up in latency** until it ends. Pair every latency alert with an error-rate alert.
 - **`absence` alerts suit only services with constant traffic.** After 5 minutes without requests OBI removes the series, which looks the same as the service being gone.
-- **The database-call metrics follow OBI's documentation and are not in our end-to-end test**; the HTTP ones are.
 - **Once a service sends metrics with an OpenTelemetry SDK, OBI stops measuring it by default**; read the SDK's metrics instead.
-- **A request that passes nginx and then the application counts once in each.** To look at one of them, use `selectors: {k8s_owner_name: <name>}`.
+- **A request that passes nginx and then the application counts once in each.** To look at one of them, use `k8s_owner_name` as in step 4.
 - Routes, database names and database host names appear in labels; full SQL text does not.

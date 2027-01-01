@@ -22,10 +22,27 @@
 # One exporter per database: the tenant comes from the scrape (the pod's
 # namespace), so one exporter must not serve two tenants' databases.
 # RAC: v$session, v$process, v$pgastat and v$parameter are per instance, so an
-# exporter sees only the instance its DSN reaches. Run one exporter per instance
-# (each DSN pinned to its instance, same tenant namespace); the session, process
-# and PGA shares are taken per exporter before the max, so a saturated instance
-# is not diluted by the others.
+# exporter sees only the instance its DSN reaches. Run one exporter per instance,
+# all in the same tenant namespace; the session, process and PGA shares are taken
+# per exporter before the max, so a saturated instance is not diluted by the
+# others. With service_name alone the listener picks the instance for every
+# connection: two exporters can read the same one and leave the other unwatched,
+# with no error. Pin each exporter by adding &instance_name= to the dsn of BOTH
+# its entries:
+#
+#     oracle:
+#       dsn: oracle+oracledb://monitor:<password>@<host>:1521/?service_name=<SERVICE>&instance_name=<INSTANCE>
+#     oracle_liveness:
+#       dsn: oracle+oracledb://monitor:<password>@<host>:1521/?service_name=<SERVICE>&instance_name=<INSTANCE>
+#
+# <INSTANCE> is the instance's INSTANCE_NAME parameter, the name `lsnrctl
+# services` lists. A wrong name, or an instance that is down, is refused
+# (DPY-6005 / DPY-6000, similar to ORA-12521) and never lands on another one.
+# Check each exporter's connection:
+#   SELECT host_name FROM v$instance
+# Run on Oracle Free: one instance, and two separate databases registered under
+# one service at one listener. NOT run on a real RAC; do the check there before
+# relying on it.
 #
 # Every query has a `timeout` below its interval. Each database entry has ONE
 # connection by default, and a query that times out keeps it until the

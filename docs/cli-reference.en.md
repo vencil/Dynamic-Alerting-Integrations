@@ -287,10 +287,11 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
 
 Alert names, `for` and the other labels stay the same, and every alert also carries `namespace` and `tenant`. A namespace name written into the text is replaced by the alert's own. When a rule ends in `>`, `>=`, `<` or `<=` and a number, its threshold comes from conf.d under a key made of `migrated_`, the severity and the alert name (`shared-rules.csv` has the actual keys); other rules are shared but cannot be tuned.
 
-- **Rules that cannot be converted stay where they are** and do not hold up the others. Examples are `absent()`, more than one install in a namespace, a rule that reads a recording rule of the same files, one where only some metrics have a tenant condition, and `or vector(0)` inside a subquery.
+- **Rules that cannot be converted stay where they are** and do not hold up the others. Examples are `absent()`, more than one install in a namespace, a rule that reads a recording rule of the same files or `ALERTS`, one where only some metrics have a tenant condition, and `or vector(0)` inside a subquery.
 - **A missing tenant condition is added**, which changes behavior: each copy used to alert on every tenant's data, and now each tenant has its own. The `detail` column of `shared-rules.csv` marks these with `changed:`.
 - **Several alerts can have the same name**, for example with an old and a new version of a chart, or when an install's name cannot be taken out. Each applies only to the namespaces it is for. `promtool check rules` warns about duplicate alerts; nothing needs doing.
 - **Installs with different names still become one rule**, such as `pod=~"pg-[0-9]+"` and `pod=~"orders-[0-9]+"`. The name is learned from the rule object's name, the group's name or the rule's labels, and written into the tenant list in the rule file; where an alert's text or labels use the name, the alert also carries the label `migrated_install`. A condition that does not show where the name ends in the data (the name `pg-1` with `-[0-9]+.*`, say) is not converted, and that tenant keeps a rule of its own.
+- **When the metrics have a `tenant` label of their own**, the alert's `tenant` is the tenant its namespace belongs to, and the metric's own value moves to `migrated_tenant`; the alert's text reads it there, and a rule whose text does not show whether it means this label is not converted. Routes and dashboards that use the metric's value need to read `migrated_tenant` instead.
 - **A threshold written into the text does not follow**, such as "above 80%". Change such text before tuning the threshold.
 - When namespaces are not named like the tenant IDs, give the live conf.d with `--config-dir`; `namespace_tenants` says whose they are. A namespace given to a tenant that does not exist is not converted.
 - **Which tenant a namespace belongs to, and the install's name, are fixed in the rule file.** When you later give a namespace to another tenant, or install the chart again under another name, run this again; changing conf.d alone has no effect.
@@ -2504,7 +2505,7 @@ Options such as `-o`, `--dry-run`, `--base-config`, `--namespace` and `--yes` ar
 - `--base-config` is the **source**, and you maintain it; the output is a **product**. To change something, change the source or the conf.d and run again. Do not edit the product or use it as a source (it is refused).
 - The route order is: platform routes → your routes → tenant routes. If one of your routes catches a tenant alert without `continue: true`, the tenant does not get it.
 - You may define platform receivers such as `watchdog-heartbeat` and `custom-alerts-firehose` in the source; your definition is used. Receiver names that start with `tenant-` or `platform-enforced` are reserved for the tool.
-- The tool adds the inhibit rules for "when critical fires, do not send the warning of the same thing". Do not write your own copy.
+- The tool adds the inhibit rules for "when critical fires, do not send the warning of the same thing". Do not write your own copy. A general rule for your own alerts needs `alert_source=""` on its target; see [ADR-103](adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.en.md#severity-dedup).
 - When a receiver of the platform-enforced notifications (`_routing_enforced`) uses `{{tenant}}`, your routes and the tenant routes are nested one level deeper and the identity of alert groups changes. Alerts that are firing are notified once more on the first load.
 
 **How `--apply` writes**
@@ -2522,7 +2523,7 @@ Options such as `-o`, `--dry-run`, `--base-config`, `--namespace` and `--yes` ar
 | An unreadable file, an invalid or duplicate tenant ID, a field of the wrong type (such as `send_resolved: "yes"`), a `*_file` field in routing, a malformed domain policy | All. Nothing is produced |
 | Alertmanager's own config loader refuses the result | All |
 | A routing key the tool does not read or a misspelled one, a malformed duration, a wrong receiver, a credential in plain text | `--validate` only |
-| A domain policy violation, a heartbeat receiver left unconnected in your config, a custom alert that should page but has no route | Only with `--strict` |
+| A domain policy violation, a heartbeat receiver left unconnected in your config, a custom alert that should page but has no route, an inhibit rule of yours that takes any alert as its source without limiting its target | Only with `--strict` |
 
 ⛔ In the other modes the third row only prints `WARN` or `ERROR` and the output is usually still produced: a tenant with a wrong receiver is skipped, and a plain-text credential is copied into the product. Only when nothing is left after skipping does it exit `1`. Always run `--validate --strict` before you produce anything.
 
@@ -2534,6 +2535,7 @@ Options such as `-o`, `--dry-run`, `--base-config`, `--namespace` and `--yes` ar
 | `'watchdog-heartbeat' receiver has no integration` | Nobody would know if monitoring itself went down, see [Set up the external heartbeat](integration/alerting-plane-self-liveness.en.md#1-set-up-the-external-heartbeat) |
 | `page-mode custom alert(s) … get no delivery route` | The tenant has custom alerts but no `_routing`, so they are not delivered |
 | `… is ignored`, `is not read …` | It has no effect; usually a wrong place or a misspelling |
+| `its source takes any alert`, `its source names an alert` | Your inhibit rule may let a tenant's alert mute the notifications of the platform or of other tenants. Add the line the message names |
 | a matcher on `alert_source` | Your config still has the old `alert_source=""`, which no longer matches tenant alerts. For the fix, see [Receive the platform's other alerts](integration/alerting-plane-self-liveness.en.md#3-receive-the-platforms-other-alerts) |
 
 **Results for programs**: `--findings-json` writes the problems this run printed as JSON, however the run ends. Each has `kind` (a fixed code), `severity`, `blocks` (`always`, `strict`, `validate` or `never`: when it stops the run), `tenant`, `file`, `field` and `message`.
