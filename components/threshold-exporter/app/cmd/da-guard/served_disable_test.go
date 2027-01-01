@@ -358,8 +358,7 @@ func TestServedValues_ASubtreeDisableOfABaseOnlyDimensionsNames(t *testing.T) {
 // --disable-effects names, on each family key, the base whose `disable`
 // switches it off in some part of the day — read off /metrics:
 // the tenant's own and an inherited key alike, under a scheduled base, a
-// profile's `disable` and a retired spelling; a key its base never switches
-// off names none.
+// profile's `disable`; a key its base never switches off names none.
 func TestServedValues_SwitchedOffWith(t *testing.T) {
 	t.Parallel()
 	code, doc, _, stderr := servedWith(t, map[string]string{
@@ -370,7 +369,6 @@ func TestServedValues_SwitchedOffWith(t *testing.T) {
 			"  s:\n    redis_memory:\n      default: \"70\"\n      overrides:\n" +
 			"        - {window: \"01:00-02:00\", value: disable}\n    redis_memory_critical: \"90\"\n" +
 			"  p:\n    _profile: p1\n    pg_conn_critical: \"60\"\n" +
-			"  r:\n    " + retiredCPU + ": disable\n    " + retiredCPU + "_critical: \"9\"\n" +
 			"  n:\n    redis_memory_critical: \"90\"\n" +
 			// The base is off 01:00-02:00, but so is its critical tier, by
 			// its own value: the base switches nothing of it off.
@@ -385,7 +383,6 @@ func TestServedValues_SwitchedOffWith(t *testing.T) {
 		{"a", `redis_memory{db="x"}`, "redis_memory"},
 		{"s", "redis_memory_critical", "redis_memory"}, // switched off 01:00-02:00 only
 		{"p", "pg_conn_critical", "pg_conn"},           // the profile's disable
-		{"r", retiredCPU + "_critical", retiredCPU},    // named as the tenant spells them
 		{"n", "redis_memory_critical", ""},             // no disable: none
 		{"o", "redis_memory_critical", ""},             // off by its own value whenever the base is
 	} {
@@ -504,42 +501,18 @@ func TestServedValues_AnExpiredDisableIsListedWhateverIsBeneath(t *testing.T) {
 	}
 }
 
-// An expired `disable` written under a retired spelling, under a
-// profile serving the canonical one: the served spelling is the one
-// described — no second entry for the threshold — and the run succeeds.
-func TestServedValues_AnExpiredDisableUnderAnotherSpelling(t *testing.T) {
-	t.Parallel()
-	for name, profile := range map[string]string{"profile disable": "disable", "profile number": "\"70\""} {
-		code, doc, _, stderr := servedWith(t, map[string]string{
-			"_defaults.yaml": "defaults:\n  mysql_threads_running: 30\n",
-			"_profiles.yaml": "profiles:\n  p:\n    mysql_threads_running: " + profile + "\n",
-			"a.yaml": "tenants:\n  a:\n    _profile: p\n    mysql_cpu:\n      default: disable\n" +
-				"      expires: \"2020-01-01T00:00:00Z\"\n",
-		}, "2026-07-01T03:00:00Z", "--disable-effects")
-		if code != 0 {
-			t.Errorf("%s: exit %d: %s", name, code, stderr)
-			continue
-		}
-		if _, listed := doc.Tenants["a"].Keys["mysql_cpu"]; listed {
-			t.Errorf("%s: the expired retired spelling is described beside the served one", name)
-		}
-	}
-}
-
-// An expired `disable` is listed whatever spelling either layer
-// writes: under the spelling the threshold is described by, as when every
-// layer writes the current one.
-func TestServedValues_AnExpiredDisableIsListedUnderTheDescribedSpelling(t *testing.T) {
+// An expired `disable` over a profile's number is listed on its key.
+func TestServedValues_AnExpiredDisableOverAProfileIsListed(t *testing.T) {
 	t.Parallel()
 	code, doc, _, stderr := servedWith(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_threads_running: 30\n",
-		"_profiles.yaml": "profiles:\n  p:\n    mysql_cpu: \"70\"\n",
-		"a.yaml": "tenants:\n  a:\n    _profile: p\n    mysql_cpu:\n      default: disable\n" +
+		"_profiles.yaml": "profiles:\n  p:\n    mysql_threads_running: \"70\"\n",
+		"a.yaml": "tenants:\n  a:\n    _profile: p\n    mysql_threads_running:\n      default: disable\n" +
 			"      expires: \"2020-01-01T00:00:00Z\"\n",
 	}, "2026-07-01T03:00:00Z", "--disable-effects")
 	mustOK(t, code, stderr)
 	if e := doc.Tenants["a"].Keys["mysql_threads_running"]; e.Disable != disableNoop {
-		t.Errorf("mysql_threads_running disable %q, want %q (the expired disable, listed under the described spelling)", e.Disable, disableNoop)
+		t.Errorf("mysql_threads_running disable %q, want %q (the expired disable)", e.Disable, disableNoop)
 	}
 }
 

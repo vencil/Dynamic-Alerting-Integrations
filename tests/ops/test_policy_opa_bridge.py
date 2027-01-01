@@ -82,18 +82,16 @@ class TestLoadTenantInputs:
     def test_tenants_are_written_plus_inherited_and_served_is_the_metrics_numbers(self, tmp_path):
         d = write_tree(tmp_path, {
             "_defaults.yaml": "defaults:\n  mysql_connections: 80\n  mysql_threads_running: 50\n",
-            "tenant-a.yaml": "tenants:\n  tenant-a:\n    mysql_cpu: '500'\n    _silent_mode: disable\n",
+            "tenant-a.yaml": "tenants:\n  tenant-a:\n    mysql_threads_running: '500'\n    _silent_mode: disable\n",
             "team/tenant-b.yaml": "tenants:\n  tenant-b: {}\n",
         })
         tenants, served, unserved = pob.load_tenant_inputs(str(d))
         tenants, served = _without_builtin(tenants), _without_builtin(served)  # #3832
-        # tenants: 原形狀（寫法，舊拼法照寫），加上繼承；Go 自動補的不在。
-        # #2720 之後 effective 是逐閾值 view：同一閾值跨層新舊拼法只留勝出那一層，
-        # 所以租戶的 `mysql_cpu: '500'` 蓋掉根的 `mysql_threads_running: 50`，不再並列。
-        assert tenants["tenant-a"] == {"mysql_cpu": "500", "_silent_mode": "disable",
+        # tenants: 原形狀（寫法），加上繼承；Go 自動補的不在。
+        assert tenants["tenant-a"] == {"mysql_threads_running": "500", "_silent_mode": "disable",
                                        "mysql_connections": 80}
         assert tenants["tenant-b"] == {"mysql_connections": 80, "mysql_threads_running": 50}
-        # served: /metrics 整天的值（#4025：segment 清單，整天一段），現行拼法
+        # served: /metrics 整天的值（#4025：segment 清單，整天一段）
         assert served["tenant-a"] == {"mysql_connections": _whole_day(80.0),
                                       "mysql_threads_running": _whole_day(500.0)}
         assert served["tenant-b"] == {"mysql_connections": _whole_day(80.0),
@@ -1296,12 +1294,11 @@ class TestServedWholeDay:
     def test_unserved_is_the_keys_served_at_no_minute_as_written(self, tmp_path, capsys):
         # #4108: "configured but never served" is Go's answer, not a rego's
         # difference of `tenants` and `served`. A key served in some part of
-        # the day is not in it; nor is a `_` key; a retired spelling is keyed
-        # by its current one, as `served` is; a disable time-boxed by an
+        # the day is not in it; nor is a `_` key; a disable time-boxed by an
         # `expires:` not yet passed is in it (judged at --at, as `served` is).
         conf_d = write_tree(tmp_path, {
             "_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n  redis_memory: 70\n",
-            "ta.yaml": ("tenants:\n  ta:\n    mysql_cpu: disable\n    _namespaces: [\"a\"]\n"
+            "ta.yaml": ("tenants:\n  ta:\n    mysql_threads_running: disable\n    _namespaces: [\"a\"]\n"
                         "    mysql_connection_usage_percent:\n      default: disable\n      overrides:\n"
                         "        - window: \"01:00-03:00\"\n          value: \"60\"\n"
                         "    redis_memory:\n      default: disable\n"
@@ -1317,31 +1314,6 @@ class TestServedWholeDay:
                                                    "reason": ""}}}, docs[0]
         # 12:00 is past the expiry: redis_memory falls back to the root's 70, served.
         assert docs[1] == {"ta": {"mysql_threads_running": "disable"}}, docs[1]
-
-    def test_a_key_served_under_its_current_spelling_is_not_unserved(self, tmp_path, capsys):
-        # #4108 review: a retired spelling the tenant shadows by also writing
-        # the current one is unserved as written; keyed canonically it would
-        # sit in `unserved` and `served` at once. Served wins.
-        conf_d = write_tree(tmp_path, {
-            "_defaults.yaml": "defaults:\n  mysql_threads_running: 50\n",
-            "ta.yaml": "tenants:\n  ta:\n    mysql_cpu: disable\n    mysql_threads_running: \"40\"\n",
-        })
-        rc, out, err = _dry_run(conf_d, capsys, "--at", _AT_HOURS[0])
-        assert rc == 0, err
-        doc = json.loads(out)
-        assert doc["served"]["ta"]["mysql_threads_running"][0]["value"] == 40.0, doc["served"]
-        assert doc["unserved"] == {"ta": {}}, doc["unserved"]
-
-    def test_two_spellings_of_one_unserved_key_keep_the_current_one(self, tmp_path, capsys):
-        # #4108: both spellings unserved (no root default: no row), keyed by
-        # one canonical key — the value written under the current spelling.
-        conf_d = write_tree(tmp_path, {
-            "_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n",
-            "ta.yaml": "tenants:\n  ta:\n    mysql_cpu: \"1\"\n    mysql_threads_running: disable\n",
-        })
-        rc, out, err = _dry_run(conf_d, capsys, "--at", _AT_HOURS[0])
-        assert rc == 0, err
-        assert json.loads(out)["unserved"] == {"ta": {"mysql_threads_running": "disable"}}, out
 
     def test_a_part_of_the_day_not_gathered_is_exit_2_at_any_hour(self, tmp_path, capsys):
         # #4025: rc 2 inside the window, rc 0 outside it.

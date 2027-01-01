@@ -4,10 +4,8 @@ package config
 
 // aliases.go — deprecated tenant-config key aliases.
 //
-// The mysql_cpu → mysql_threads_running rename (#944 semantic fix, #1200 WS1a,
-// #1231 owner-approved execution) retires a poisoned key name: the metric has
-// always measured mysql threads_running saturation, never host CPU%. During
-// the 2-release transition window both spellings must keep working, so resolve
+// The table is empty: no key has a second spelling today. While an entry
+// stands, both spellings must keep working, so resolve
 // and validation canonicalize deprecated spellings onto the new key AT THE
 // BOUNDARY (a non-destructive view — the parsed config, GET /{id} raw output
 // and on-disk YAML are never rewritten), and resolve dual-emits the legacy
@@ -25,9 +23,9 @@ package config
 // Lookup contract: EXACT key match only, plus the two derived shapes that
 // canonicalKeyFor handles structurally, alone or together: "<base>_critical"
 // and dimensional "<base>{...}" ("<base>_critical{...}" is both).
-// ⛔ Never prefix-match against this table: "mysql_cpu" is a string prefix of
-// BOTH "mysql_cpu_critical" (legitimate, handled via suffix derivation) and of
-// typos like "mysql_cpu_util" (must keep failing unknown-key validation). A
+// ⛔ Never prefix-match against this table: an old name is a string prefix of
+// BOTH its "_critical" key (legitimate, handled via suffix derivation) and of
+// typos that extend it (must keep failing unknown-key validation). A
 // strings.HasPrefix lookup would silently canonicalize — and therefore
 // accept — keys that were never valid.
 
@@ -42,10 +40,7 @@ const criticalSuffix = "_critical"
 // canonical replacement. The deprecated spelling keeps resolving (as its
 // canonical key) for the 2-release transition window, then the entry is
 // removed and the old name is permanently retired.
-var deprecatedKeyAliases = map[string]string{
-	// threads_running saturation, NOT host CPU%.
-	"mysql_cpu": "mysql_threads_running",
-}
+var deprecatedKeyAliases = map[string]string{}
 
 // legacyKeyByCanonical is the reverse view (canonical base key → legacy base
 // key), built once at package init. It drives the transition-window dual-emit
@@ -108,13 +103,12 @@ func LegacySpellingFor(canonical string) (string, bool) { return legacySpellingF
 // head (the part before `{`, or the whole key), exactly or with a
 // `_critical` suffix; a `{...}` part is carried as written:
 //
-//	mysql_cpu                    → mysql_threads_running                    (exact)
-//	mysql_cpu_critical           → mysql_threads_running_critical           (suffix-derived)
-//	mysql_cpu{version="v2"}      → mysql_threads_running{version="v2"}      (dimensional base)
-//	mysql_cpu_critical{db="a"}   → mysql_threads_running_critical{db="a"}   (both)
+//	<old>                    → <new>                    (exact)
+//	<old>_critical           → <new>_critical           (suffix-derived)
+//	<old>{version="v2"}      → <new>{version="v2"}      (dimensional base)
+//	<old>_critical{db="a"}   → <new>_critical{db="a"}   (both)
 //
-// Everything else — including typos that merely share the prefix, like
-// mysql_cpu_util — is returned unchanged (exact-match contract, see the
+// Everything else — including typos that merely share the prefix — is returned unchanged (exact-match contract, see the
 // package comment's ⛔ note). The one rule serves every reader: the Python
 // tools ask it through `da-guard key-spellings` and write none of their own.
 func canonicalKeyFor(key string) (string, bool) {
@@ -350,20 +344,6 @@ func TenantAsWritten(m map[string]ScheduledValue) map[string]ScheduledValue {
 	return out
 }
 
-// writesRetired reports whether sv's line, or the line the decode folded
-// away beside it, is written in a retired spelling — one retired key
-// the tenant writes either way.
-func writesRetired(sv ScheduledValue) bool {
-	if sv.fold == nil {
-		return false
-	}
-	if sv.fold.written != "" {
-		return true
-	}
-	_, isAlias := canonicalKeyFor(sv.fold.folded)
-	return isAlias
-}
-
 // FoldedLine is the other spelling's line the decode folded away beside sv's
 // — a line the tenant layer wrote and does not serve — with the
 // spelling it was written in; ok is false when there is none.
@@ -487,8 +467,7 @@ func aliasHead(head string, table map[string]string) (string, bool) {
 //
 // ⛔ Canonicalizing is not a nicety. ValidateTenantKeys compares the tenant's
 // CANONICALIZED key against the canonical root defaults, so a list entry left
-// in a deprecated spelling (`mysql_cpu`) would never match the canonical tenant
-// key (`mysql_threads_running`): the platform would be declaring a key that
+// in a deprecated spelling would never match the canonical tenant key: the platform would be declaring a key that
 // stays permanently un-settable, and nothing would say so — the exact
 // silent-membership-drift #1189 is about, reappearing inside its own fix.
 //
@@ -520,19 +499,6 @@ func canonicalizeOptionalOverrides(keys []string) map[string]struct{} {
 		out[canon] = struct{}{}
 	}
 	return out
-}
-
-// deprecatedKeys is how many of a tenant's lines are written in a #1231
-// retired spelling — da_config_deprecated_keys. The map is keyed canonically;
-// the spelling each line was written in rides on its value.
-func deprecatedKeys(overrides map[string]ScheduledValue) int {
-	n := 0
-	for _, sv := range overrides {
-		if writesRetired(sv) {
-			n++
-		}
-	}
-	return n
 }
 
 // canonicalView is, over any value type, the
@@ -672,8 +638,8 @@ func otherSpellings(key string, buf *[2]string) []string {
 // stacks a tenant's layers — the flat merge (projectFiles, the
 // fast-path reclaim; both through overlayTenantLayer, which adds the
 // per-key `_metadata` rule), the walker (walkTenantSide) and the tenant-api core
-// (supplyFor) — so a tenant file writing `mysql_cpu` beats a platform
-// `tenants:` entry writing `mysql_threads_running`.
+// (supplyFor) — so a tenant file writing one spelling beats a platform
+// `tenants:` entry writing the other.
 //
 // ⛔ WITHOUT THE REMOVAL THE EARLIER LAYER WON. Both spellings stayed in
 // dst, and resolve's canonical-wins dedup (canonicalView) then served

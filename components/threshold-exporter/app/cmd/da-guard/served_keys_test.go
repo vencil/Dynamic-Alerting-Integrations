@@ -19,10 +19,6 @@ type wantKey struct {
 func yes() *bool { b := true; return &b }
 func no() *bool  { b := false; return &b }
 
-// retiredCPU is the retired spelling of mysql_threads_running, built so
-// the forbid-legacy-mysql-cpu-key hook does not read it as a live value.
-const retiredCPU = "mysql_" + "cpu"
-
 // The ADR-205 example, plus one key for every other reason.
 func TestServedValues_KeysSayWhetherTheExporterReadsEachKey(t *testing.T) {
 	t.Parallel()
@@ -44,7 +40,7 @@ func TestServedValues_KeysSayWhetherTheExporterReadsEachKey(t *testing.T) {
 			"    _state_maint: disable\n" +
 			"    _state_nope: disable\n" +
 			"    _routing_receiver_type: webhook\n" +
-			"    " + retiredCPU + ": \"44\"\n" + // retired spelling, shadowed below
+			"    mysql_cpu: \"44\"\n" + // a retired threshold key: no row; `retired` is the key verdict's word
 			"    mysql_threads_running: \"50\"\n" +
 			"    _myth: 7\n" +
 			"    mysql_connections{tenant=\"x\"}: 5\n" + // its row is dropped
@@ -66,7 +62,7 @@ func TestServedValues_KeysSayWhetherTheExporterReadsEachKey(t *testing.T) {
 		"_state_maint":                  {exporter: true, registered: yes()},
 		"_state_nope":                   {reason: keyReasonStateFilterUndeclared, registered: yes()},
 		"_routing_receiver_type":        {reason: keyReasonRetired, registered: no()},
-		retiredCPU:                      {reason: keyReasonShadowed},
+		"mysql_cpu":                     {reason: keyReasonNoRow},
 		"mysql_threads_running":         {exporter: true},
 		"_myth":                         {reason: keyReasonUnregistered, registered: no()}, // the root declares it: still not served
 		`mysql_connections{tenant="x"}`: {exporter: true},

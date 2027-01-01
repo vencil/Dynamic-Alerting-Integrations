@@ -140,11 +140,9 @@ func TestResolve_DimensionalBackwardCompat(t *testing.T) {
 		return resolved[i].Metric < resolved[j].Metric
 	})
 
-	// mysql_threads_running dual-emits a legacy cpu twin during the
-	// alias transition window — db-a gets 3 rows (connections +
-	// threads_running + cpu twin), db-b gets 2 (threads_running + cpu twin).
-	if len(resolved) != 5 {
-		t.Fatalf("expected 5, got %d", len(resolved))
+	// db-a: connections + threads_running; db-b: threads_running.
+	if len(resolved) != 3 {
+		t.Fatalf("expected 3, got %d", len(resolved))
 	}
 }
 

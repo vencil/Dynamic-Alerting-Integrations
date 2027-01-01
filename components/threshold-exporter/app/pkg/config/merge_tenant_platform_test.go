@@ -303,60 +303,30 @@ func TestRootPlatformScanSelectsWhatTheFullScanSelects(t *testing.T) {
 	}
 }
 
-// TestMergeTenantLegacyKeyBeatsPlatformCanonical: the tenant writes the
-// LEGACY spelling (mysql_cpu), a platform file the CANONICAL one
-// (mysql_threads_running). The tenant wins key by key across spellings
-// on /metrics and GET alike, so the tenant hears the ordinary rename
-// notice — "the old name still resolves" is now true — and nothing claims
-// the key is not applied.
-func TestMergeTenantLegacyKeyBeatsPlatformCanonical(t *testing.T) {
+// TestMergeTenantKeyBeatsPlatformKey: a key the tenant writes wins over the
+// same key in a platform file, on /metrics and GET alike, and nothing is
+// noticed.
+func TestMergeTenantKeyBeatsPlatformKey(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_threads_running: 70\n",
 		"_p.yaml":        "tenants:\n  tx:\n    mysql_threads_running: \"11\"\n",
 	}
-	run := func(t *testing.T, tenantBody string) (rows []string, oracleRows []string, kv KeyValidation) {
-		t.Helper()
-		dir := t.TempDir()
-		writeMergeTree(t, dir, files)
-		writeMergeTree(t, dir, map[string]string{"tx.yaml": tenantBody})
-		oracle, _, err := LoadDirAt(dir, nil, fixedNow)
-		if err != nil {
-			t.Fatal(err)
-		}
-		m := mergeTenantBytes(dir, []byte(tenantBody), fixedNow)
-		return resolvedRows(&m, "tx"), resolvedRows(oracle, "tx"), m.ValidateTenantKeys()
+	const tenantBody = "tenants:\n  tx:\n    mysql_threads_running: \"22\"\n"
+	dir := t.TempDir()
+	writeMergeTree(t, dir, files)
+	writeMergeTree(t, dir, map[string]string{"tx.yaml": tenantBody})
+	oracle, _, err := LoadDirAt(dir, nil, fixedNow)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	rows, oracleRows, kv := run(t, "tenants:\n  tx:\n    mysql_cpu: \"22\"\n")
-	if strings.Join(rows, "\n") != strings.Join(oracleRows, "\n") ||
-		!containsRow(rows, "mysql_threads_running{}=22/warning") || !containsRow(rows, "mysql_cpu{}=22/warning") {
-		t.Fatalf("GET %v, /metrics %v: both must serve the tenant's 22 (canonical row and legacy twin)", rows, oracleRows)
+	m := mergeTenantBytes(dir, []byte(tenantBody), fixedNow)
+	rows, oracleRows := resolvedRows(&m, "tx"), resolvedRows(oracle, "tx")
+	if strings.Join(rows, "\n") != strings.Join(oracleRows, "\n") || !containsRow(rows, "mysql_threads_running{}=22/warning") {
+		t.Fatalf("GET %v, /metrics %v: both must serve the tenant's 22", rows, oracleRows)
 	}
-	if len(kv.Errors) != 0 {
-		t.Errorf("errors %q: the legacy key must not block the write", kv.Errors)
-	}
-	var rename []string
-	for _, n := range kv.Notices {
-		if strings.Contains(n, "not applied") || strings.Contains(n, "_p.yaml") {
-			t.Errorf("notice describes the platform value winning, which it no longer does: %q", n)
-		}
-		if strings.Contains(n, "tenant=tx") && strings.Contains(n, `"mysql_cpu"`) && strings.Contains(n, "still resolves") {
-			rename = append(rename, n)
-		}
-	}
-	if len(rename) != 1 {
-		t.Errorf("want exactly one rename notice for mysql_cpu; notices %q", kv.Notices)
-	}
-
-	// Control: the tenant writes the canonical name — its value wins, and
-	// no shadow notice is due.
-	rows, _, kv = run(t, "tenants:\n  tx:\n    mysql_threads_running: \"22\"\n")
-	if !containsRow(rows, "mysql_threads_running{}=22/warning") {
-		t.Fatalf("control: the tenant's canonical value does not win: %v", rows)
-	}
-	if len(kv.Errors) != 0 || len(kv.Notices) != 0 {
-		t.Errorf("control: errors %q notices %q, want none", kv.Errors, kv.Notices)
+	if kv := m.ValidateTenantKeys(); len(kv.Errors) != 0 || len(kv.Notices) != 0 {
+		t.Errorf("errors %q notices %q, want none", kv.Errors, kv.Notices)
 	}
 }
 

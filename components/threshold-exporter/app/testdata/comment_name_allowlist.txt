@@ -81,7 +81,6 @@ RedisThresholdNotConfigured     # alert name in rule-packs
 ResolveTenantFile               # tenant-api (confd)
 sampleCount                     # Prometheus histogram field
 scheduledValue                  # JSON schema definition (tenant-config.schema.json)
-SkippedEntryWarning             # Python warning class
 StreamVisitor                   # k8s cli-runtime
 StrictLoader                    # Python class (route generator)
 tenantConfigError               # tenant-api

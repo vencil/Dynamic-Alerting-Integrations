@@ -1,9 +1,8 @@
 package main
 
-// ADR-205 §11: served-values hands the CI readers, per tenant, the two key
+// ADR-205 §11: served-values hands the CI readers, per tenant, the key
 // checks they print and no longer judge themselves — ValidateTenantKeys'
-// records on a `version` label (ADR-102 §1) and on a retired spelling
-// — and nothing else of that judgement (whether a key is read is the
+// records on a `version` label (ADR-102 §1) — and nothing else of that judgement (whether a key is read is the
 // shared key verdict's). As structured records whose only fields
 // carrying the author's text are key and head. Tenant ids are fixture names
 // (docs/internal/dev-rules.md §2).
@@ -48,18 +47,15 @@ func TestServedValues_KeyChecks(t *testing.T) {
 	got := servedKeyChecksFor(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  container_cpu: 80\n  mysql_threads_running: 30\n",
 		"tx.yaml": "tenants:\n  tx:\n" +
-			"    mysql_cpu: \"40\"\n" + // retired spelling
+			"    mysql_cpu: \"40\"\n" + // retired: the verdict's, not a key check
 			"    container_cpu{version=\"V2!\"}: \"5\"\n" + // a label the exporter refuses
 			"    container_cpu{version=\"v2\"}: \"6\"\n" + // a good label: no check
 			"    mysql_conections: \"5\"\n", // unread: the verdict's, not a key check
 		"ty.yaml": "tenants:\n  ty:\n    container_cpu: \"70\"\n",
 	})
-	renamedTo := "mysql_threads_running"
 	want := servedKeyChecks{
 		{Kind: string(config.KeyCheckVersionCharset), Key: `container_cpu{version="V2!"}`, Head: "container_cpu",
 			Reason: config.KeyCheck{Kind: config.KeyCheckVersionCharset}.Reason()},
-		{Kind: string(config.KeyCheckRenamed), Key: "mysql_cpu", Head: "mysql_cpu", ReplacementHead: &renamedTo,
-			Reason: config.KeyCheck{Kind: config.KeyCheckRenamed}.Reason()},
 	}
 	if !reflect.DeepEqual(got["tx"], want) {
 		t.Errorf("tx key_checks = %+v, want %+v", got["tx"], want)
@@ -74,19 +70,16 @@ func TestServedValues_KeyChecks(t *testing.T) {
 // a canary in the metric name (an unregistered one, where the kind allows),
 // a label name and a label value.
 var servedKeyCheckFixtures = map[config.KeyCheckKind]string{
-	config.KeyCheckVersionRegex:               `'canary_metric_a{canary_lbl="CaNaRy-v",version=~"CANARY-re.*"}': "1"`,
-	config.KeyCheckVersionEmpty:               `'canary_metric_b{canary_lbl="CaNaRy-v",version=""}': "1"`,
-	config.KeyCheckVersionDefault:             `'canary_metric_c{canary_lbl="CaNaRy-v",version="default"}': "1"`,
-	config.KeyCheckVersionCharset:             `'canary_metric_d{canary_lbl="x",version="CANARY https://u:PW@hooks.example/x"}': "1"`,
-	config.KeyCheckRenamedShadowed:            "'mysql_cpu{canary_lbl=\"CaNaRy-s\"}': \"1\"\n    'mysql_threads_running{canary_lbl=\"CaNaRy-s\"}': \"2\"",
-	config.KeyCheckRenamedCriticalDimensional: `'mysql_cpu_critical{canary_lbl="CaNaRy-c"}': "1"`,
-	config.KeyCheckRenamed:                    `'mysql_cpu{canary_lbl="CaNaRy-r"}': "1"`,
-	config.KeyCheckRenamedOverRefused: "'mysql_threads_running{canary_lbl=\"CaNaRy-o\"}': \"junk\"\n" +
-		"    'mysql_cpu{canary_lbl=\"CaNaRy-o\"}': \"1\"",
+	config.KeyCheckVersionRegex:   `'canary_metric_a{canary_lbl="CaNaRy-v",version=~"CANARY-re.*"}': "1"`,
+	config.KeyCheckVersionEmpty:   `'canary_metric_b{canary_lbl="CaNaRy-v",version=""}': "1"`,
+	config.KeyCheckVersionDefault: `'canary_metric_c{canary_lbl="CaNaRy-v",version="default"}': "1"`,
+	config.KeyCheckVersionCharset: `'canary_metric_d{canary_lbl="x",version="CANARY https://u:PW@hooks.example/x"}': "1"`,
 }
 
 // TestServedValues_KeyChecksCarryNoAuthorTextButKeyAndHead: for
-// every kind of config.KeyCheckKinds — a kind without a fixture fails — the
+// every kind of config.KeyCheckKinds a tree can produce — a kind without a
+// fixture fails; the renamed ones need an alias table entry, and the table is
+// empty — the
 // record is in key_checks, and none of its fields but key and head carries
 // the canary: they are what the route generator prints as they are.
 func TestServedValues_KeyChecksCarryNoAuthorTextButKeyAndHead(t *testing.T) {
@@ -98,6 +91,9 @@ func TestServedValues_KeyChecksCarryNoAuthorTextButKeyAndHead(t *testing.T) {
 		}
 	}
 	for _, kind := range kinds {
+		if kind.IsRenamed() {
+			continue
+		}
 		fx, ok := servedKeyCheckFixtures[kind]
 		if !ok {
 			t.Errorf("kind %q has no fixture in servedKeyCheckFixtures", kind)
@@ -133,7 +129,7 @@ func TestServedValues_KeyChecksCarryNoAuthorTextButKeyAndHead(t *testing.T) {
 					t.Errorf("field %s carries the author's text: %s", name, s)
 				}
 			}
-			if (fields["replacement_head"] == nil) == kind.IsRenamed() {
+			if fields["replacement_head"] != nil {
 				t.Errorf("replacement_head %v on kind %s", fields["replacement_head"], kind)
 			}
 		})

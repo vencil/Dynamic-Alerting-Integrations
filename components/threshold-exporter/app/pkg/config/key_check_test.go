@@ -54,41 +54,6 @@ var keyCheckFixtures = map[KeyCheckKind]keyCheckFixture{
 			`"canary_metric_d{canary_lbl=\"x\",version=\"CANARY https://u:PW@hooks.example/x\"}" violates ` +
 			`^[a-z0-9][a-z0-9._-]*$ (pilot-calibratable)`,
 	},
-	KeyCheckRenamedShadowed: {
-		keys: map[string]string{`mysql_cpu{canary_lbl="CaNaRy-s"}`: "1",
-			`mysql_threads_running{canary_lbl="CaNaRy-s"}`: "2"},
-		key: `mysql_cpu{canary_lbl="CaNaRy-s"}`, head: "mysql_cpu", replace: "mysql_threads_running",
-		message: `NOTICE: tenant=t-kc: deprecated key "mysql_cpu{canary_lbl=\"CaNaRy-s\"}" is ignored ` +
-			`because its replacement "mysql_threads_running{canary_lbl=\"CaNaRy-s\"}" is also set — remove ` +
-			`"mysql_cpu{canary_lbl=\"CaNaRy-s\"}" (#1231 rename)`,
-	},
-	KeyCheckRenamedCriticalDimensional: {
-		keys: map[string]string{`mysql_cpu_critical{canary_lbl="CaNaRy-c"}`: "1"},
-		key:  `mysql_cpu_critical{canary_lbl="CaNaRy-c"}`, head: "mysql_cpu_critical",
-		replace: "mysql_threads_running_critical",
-		message: `NOTICE: tenant=t-kc: key "mysql_cpu_critical{canary_lbl=\"CaNaRy-c\"}" was renamed to ` +
-			`"mysql_threads_running_critical{canary_lbl=\"CaNaRy-c\"}" (#1231), but a ` + "`_critical`" +
-			` tier takes no dimensions and neither spelling is served (#3556); write it as ` +
-			`mysql_threads_running{canary_lbl="CaNaRy-c"}: "N:critical", its labels declared for ` +
-			`mysql_threads_running under the root ` + "`dimensions:`",
-	},
-	KeyCheckRenamed: {
-		keys: map[string]string{`mysql_cpu{canary_lbl="CaNaRy-r"}`: "1"},
-		key:  `mysql_cpu{canary_lbl="CaNaRy-r"}`, head: "mysql_cpu", replace: "mysql_threads_running",
-		message: `NOTICE: tenant=t-kc: key "mysql_cpu{canary_lbl=\"CaNaRy-r\"}" was renamed to ` +
-			`"mysql_threads_running{canary_lbl=\"CaNaRy-r\"}" (#1231) — the old name still resolves during ` +
-			`the 2-release transition window; please update this override to ` +
-			`"mysql_threads_running{canary_lbl=\"CaNaRy-r\"}"`,
-	},
-	KeyCheckRenamedOverRefused: {
-		keys: map[string]string{`mysql_threads_running{canary_lbl="CaNaRy-o"}`: "CaNaRy-junk",
-			`mysql_cpu{canary_lbl="CaNaRy-o"}`: "1"},
-		key: `mysql_cpu{canary_lbl="CaNaRy-o"}`, head: "mysql_cpu", replace: "mysql_threads_running",
-		message: `NOTICE: tenant=t-kc: "mysql_threads_running{canary_lbl=\"CaNaRy-o\"}" has no value this ` +
-			`layer takes, so the deprecated "mysql_cpu{canary_lbl=\"CaNaRy-o\"}" beside it is served — fix ` +
-			`"mysql_threads_running{canary_lbl=\"CaNaRy-o\"}" and remove "mysql_cpu{canary_lbl=\"CaNaRy-o\"}" ` +
-			`(#1231 rename)`,
-	},
 }
 
 func keyCheckConfig(keys map[string]string) *ThresholdConfig {
@@ -101,14 +66,13 @@ func keyCheckConfig(keys map[string]string) *ThresholdConfig {
 			"mysql_threads_running_critical": 90},
 		Tenants: map[string]map[string]ScheduledValue{"t-kc": m},
 	}
-	foldConfigSpellings(cfg) // as the decode leaves it
 	return cfg
 }
 
 func hasCanary(s string) bool { return strings.Contains(strings.ToLower(s), keyCheckCanary) }
 
-// TestKeyCheckEveryKind: every kind of KeyCheckKinds has a fixture, a
-// Reason and a Message, and nothing else is a kind.
+// TestKeyCheckEveryKind: every kind of KeyCheckKinds has a fixture
+// (an IsRenamed one excepted), a Reason and a Message, and nothing else is a kind.
 func TestKeyCheckEveryKind(t *testing.T) {
 	t.Parallel()
 	seen := map[KeyCheckKind]bool{}
@@ -117,7 +81,9 @@ func TestKeyCheckEveryKind(t *testing.T) {
 			t.Errorf("kind %q listed twice", k)
 		}
 		seen[k] = true
-		if _, ok := keyCheckFixtures[k]; !ok {
+		// No fixture for an IsRenamed kind: the alias table is empty, so no
+		// key is checked as renamed.
+		if _, ok := keyCheckFixtures[k]; !ok && !k.IsRenamed() {
 			t.Errorf("kind %q has no fixture in keyCheckFixtures", k)
 		}
 		if _, ok := keyCheckReasons[k]; !ok {

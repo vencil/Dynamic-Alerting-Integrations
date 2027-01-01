@@ -39,18 +39,12 @@ func TestResolve_ThreeState(t *testing.T) {
 		return resolved[i].Metric < resolved[j].Metric
 	})
 
-	// While the alias transition window is open, every resolved
-	// mysql_threads_running row ships with a legacy metric="cpu" twin at the
-	// same value (regardless of which spelling the config used), so
-	// downstream rules keyed on either name see identical data.
 	expected := []struct {
 		tenant, metric, component string
 		value                     float64
 	}{
 		{"db-a", "connections", "mysql", 70},
-		{"db-a", "cpu", "mysql", 80},
 		{"db-a", "threads_running", "mysql", 80},
-		{"db-b", "cpu", "mysql", 40},
 		{"db-b", "threads_running", "mysql", 40},
 	}
 
@@ -130,11 +124,9 @@ func TestResolve_TenantWithNoOverrides(t *testing.T) {
 		},
 	}
 
-	// mysql_threads_running dual-emits a legacy metric="cpu" twin
-	// during the alias transition window, so 2 defaults yield 3 rows.
 	resolved := cfg.ResolveAt(fixedNow)
-	if len(resolved) != 3 {
-		t.Fatalf("expected 3, got %d", len(resolved))
+	if len(resolved) != 2 {
+		t.Fatalf("expected 2, got %d", len(resolved))
 	}
 
 	for _, r := range resolved {

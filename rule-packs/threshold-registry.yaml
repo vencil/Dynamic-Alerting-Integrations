@@ -699,8 +699,7 @@ keys:
     unit: threads
     desc: 'threads_running saturation, NOT host CPU% — running-threads 1m-avg warning;
       30 = PMM/Nichter ''high'' tier, a reference start to calibrate per host (a healthy
-      count scales with CPU cores); renamed from mysql_cpu (2-release alias window,
-      old spelling still resolves)'
+      count scales with CPU cores)'
     metric_class: saturation
     arming: operator
     portability: site_specific
@@ -783,8 +782,7 @@ keys:
     value: 50
     unit: threads
     desc: Critical tier (running-threads saturation); 120→50 = PMM critical-load /
-      Nichter 'overloaded' (#944); renamed from mysql_cpu_critical (#1231, 2-release
-      alias window)
+      Nichter 'overloaded' (#944)
     metric_class: saturation
   mysql_replication_lag_critical:
     pack: mariadb
@@ -1672,9 +1670,11 @@ keys:
     unit: seconds
     desc: Average probe duration critical
     metric_class: latency
-deprecated_aliases:
-  mysql_cpu: mysql_threads_running
 retired_keys:
+  mysql_cpu:
+    replaced_by: mysql_threads_running
+    tracking: 1231
+    hint: "The old name said CPU, but the value has always been a number of running threads. Only the name changed: keep the value."
   rabbitmq_consumers:
     replaced_by: null
     tracking: 5089

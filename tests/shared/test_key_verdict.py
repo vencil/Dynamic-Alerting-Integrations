@@ -68,7 +68,7 @@ def test_the_adr_example(tmp_path):
 def test_a_disable_switches_off_its_whole_family_wherever_it_comes_from(tmp_path):
     """#3046：base 寫 `disable` 連帶關掉同族的 `_critical` 與維度鍵，不分同族鍵
     來自哪一層（租戶檔、子目錄 `_defaults.yaml`、profile、根平台檔 `tenants:`、
-    根 defaults 的維度預設值，#1231 舊拼法亦同）。這些同族鍵 exporter 讀了才關，
+    根 defaults 的維度預設值）。這些同族鍵 exporter 讀了才關，
     判 read、沒有 finding；/metrics 不送。"""
     t = kv.judge_tree(_tree(tmp_path, {
         "_defaults.yaml": "dimensions:\n  mysql_connection_usage_percent: [db]\n  mysql_threads_running: [db]\n"
@@ -82,12 +82,12 @@ def test_a_disable_switches_off_its_whole_family_wherever_it_comes_from(tmp_path
                   "  tc:\n    _profile: p1\n    pg_conn: disable\n",
         "team/tb.yaml": "tenants:\n  tb:\n    redis_memory: disable\n",
         "tp.yaml": "tenants:\n  tp:\n    redis_memory: disable\n",
-        "own.yaml": "tenants:\n  town:\n    mysql_cpu: disable\n    mysql_cpu_critical: \"90\"\n"
-                    "    mysql_cpu{db=\"z\"}: \"4\"\n",
+        "own.yaml": "tenants:\n  town:\n    mysql_threads_running: disable\n    mysql_threads_running_critical: \"90\"\n"
+                    "    mysql_threads_running{db=\"z\"}: \"4\"\n",
     }))
     family = {"ta": ("redis_memory_critical", 'mysql_connection_usage_percent{db="y"}'),
               "tb": ("redis_memory_critical",), "tc": ("pg_conn_critical",), "tp": ("redis_memory_critical",),
-              "town": ("mysql_cpu_critical", 'mysql_cpu{db="z"}')}
+              "town": ("mysql_threads_running_critical", 'mysql_threads_running{db="z"}')}
     for tenant, keys in family.items():
         by = _by_key(t, tenant)
         for k in keys:
@@ -99,8 +99,8 @@ def test_a_disable_switches_off_its_whole_family_wherever_it_comes_from(tmp_path
     assert got == {
         ("disable_cascade", "redis_memory_critical", ("ta",), "redis_memory", False),
         ("disable_cascade", 'mysql_connection_usage_percent{db="y"}', ("ta",), "mysql_connection_usage_percent", False),
-        ("disable_cascade", "mysql_cpu_critical", ("town",), "mysql_cpu", False),
-        ("disable_cascade", 'mysql_cpu{db="z"}', ("town",), "mysql_cpu", False),
+        ("disable_cascade", "mysql_threads_running_critical", ("town",), "mysql_threads_running", False),
+        ("disable_cascade", 'mysql_threads_running{db="z"}', ("town",), "mysql_threads_running", False),
     }, t.findings
 
 
@@ -256,23 +256,6 @@ def test_custom_alerts_have_the_same_readers_in_every_layer(tmp_path):
         "tb.yaml": "tenants:\n  tb:\n    _custom_alerts:\n" + recipe}))
     for tenant in ("ta", "tb"):
         assert _by_key(t, tenant)["_custom_alerts"].read_by == ("custom_alert_compiler", "exporter")
-
-
-@pytest.mark.parametrize("rule_key, written", [
-    ("mysql_threads_running_critical", "mysql_" + "cpu_critical"),
-    ("mysql_" + "cpu_critical", "mysql_threads_running_critical"),
-    # #3489 review: a dimensional `_critical` — the exporter serves the
-    # retired spelling as written, Policy-as-Code still reads it canonically.
-    ('mysql_threads_running_critical{db="a"}', "mysql_" + 'cpu_critical{db="a"}'),
-    ("mysql_" + 'cpu_critical{db="a"}', 'mysql_threads_running_critical{db="a"}'),
-])
-def test_a_rule_names_a_key_in_either_alias_spelling(tmp_path, rule_key, written):
-    """Policy-as-Code 以別名表比對規則與 key；共用判決用同一個比法。"""
-    t = kv.judge_tree(_tree(tmp_path, {
-        "_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n_policies:\n"
-                          f"  - {{name: p, target: '{rule_key}', operator: required, severity: error}}\n",
-        "ta.yaml": f"tenants:\n  ta:\n    {written}: abc\n"}))
-    assert "policy_engine" in _by_key(t, "ta")[written].read_by
 
 
 def test_an_inherited_undeclared_state_filter_is_the_root_files_notice(tmp_path):

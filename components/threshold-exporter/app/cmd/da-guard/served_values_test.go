@@ -568,7 +568,7 @@ func TestServedValues_CallerErrors(t *testing.T) {
 // consistencyTree exercises every row source ResolveAt has: defaults, the
 // platform `tenants:` block, profiles, subtree defaults, schedules in and
 // out of their window, expiry, `_critical`, `:severity`, dimensional keys,
-// declared keys, a legacy-spelling alias, custom alerts, and a disable.
+// declared keys, custom alerts, and a disable.
 var consistencyTree = map[string]string{
 	"_defaults.yaml": `dimensions:
   redis_queue_length: [queue]
@@ -602,7 +602,7 @@ tenants:
 	"tenant-a.yaml": `tenants:
   tenant-a:
     mysql_connections: "70:critical"
-    mysql_cpu: 44
+    mysql_threads_running: 44
     redis_memory: disable
     kafka_lag: 1000
     _silent_mode: {target: warning, expires: "2026-06-01T00:00:00Z"}
@@ -678,13 +678,7 @@ func TestServedValues_MatchesResolveAt(t *testing.T) {
 						t.Errorf("%s: severities has %q but values[%q] = %v", tenant, key, key, tv.Values[key])
 						continue
 					}
-					vs := fmt.Sprintf("%v|%s", v, sev)
-					gotVS = append(gotVS, vs)
-					// A legacy-spelling alias target is served twice: the row and its
-					// legacy twin.
-					if _, twin := config.LegacySpellingFor(key); twin {
-						gotVS = append(gotVS, vs)
-					}
+					gotVS = append(gotVS, fmt.Sprintf("%v|%s", v, sev))
 				}
 				sort.Strings(gotVS)
 				want := append([]string(nil), rowVS[tenant]...)
@@ -820,7 +814,7 @@ func TestServedValues_ConsistencyTreeIsNotVacuous(t *testing.T) {
 		ok   bool
 	}{
 		{":severity suffix", a.Severities["mysql_connections"] == "critical" && a.Values["mysql_connections"] == 70.0},
-		{"alias served under the canonical name", a.Values["mysql_threads_running"] == 44.0},
+		{"tenant value over the root default", a.Values["mysql_threads_running"] == 44.0},
 		{"declared key", a.Values["kafka_lag"] == 1000.0},
 		{"dimensional key", a.Values[`redis_queue_length{queue="tasks"}`] == 5.0},
 		{"schedule in window", a.Values["container_memory"] == 88.0},
@@ -931,8 +925,7 @@ func TestServedValues_RootNonFiniteDefaultIsNamed(t *testing.T) {
 			"  mysql_threads_running: .nan\n" +
 			"  \"mysql_connections{db=\\\"a\\\"}\": -.inf\n",
 		"tenant-a.yaml": "tenants:\n  tenant-a:\n    _silent_mode: \"false\"\n",
-		"tenant-b.yaml": "tenants:\n  tenant-b:\n    redis_memory: \"60\"\n    mysql_connections_critical: \"NaN\"\n" +
-			"    mysql_cpu: \"NaN\"\n", // the retired spelling of mysql_threads_running
+		"tenant-b.yaml": "tenants:\n  tenant-b:\n    redis_memory: \"60\"\n    mysql_connections_critical: \"NaN\"\n",
 	}, "", "--schedules")
 	mustOK(t, code, stderr)
 	a, b := doc.Tenants["tenant-a"], doc.Tenants["tenant-b"]
@@ -955,31 +948,8 @@ func TestServedValues_RootNonFiniteDefaultIsNamed(t *testing.T) {
 	if got := b.Keys["mysql_connections_critical"]; got.Reason != keyReasonValueNonFinite || got.Refused != "non_finite" {
 		t.Errorf("tenant-b keys[mysql_connections_critical] = %+v, want value_non_finite", got)
 	}
-	// Written under its retired spelling, the key is the tenant's: its entry
-	// is that spelling's, not a root_default_refused one.
-	if got, ok := b.Keys["mysql_threads_running"]; ok {
-		t.Errorf("tenant-b keys[mysql_threads_running] = %+v: the tenant writes it as mysql_cpu", got)
-	}
 	if got, ok := a.Keys["mysql_connections"]; ok {
 		t.Errorf("tenant-a keys[mysql_connections] = %+v: a finite root default it inherits is no key of its own", got)
-	}
-}
-
-// The root still writes a retired alias (mysql_cpu) as a refused value: the entry
-// is under the canonical key, the one values and every reader use.
-func TestServedValues_RootNonFiniteAliasIsNamedCanonically(t *testing.T) {
-	t.Parallel()
-	code, doc, _, stderr := served(t, map[string]string{
-		"_defaults.yaml": defaultsOnly + "  mysql_cpu: NaN\n",
-		"tenant-a.yaml":  "tenants:\n  tenant-a:\n    _silent_mode: \"false\"\n",
-	}, "")
-	mustOK(t, code, stderr)
-	tv := doc.Tenants["tenant-a"]
-	if got, ok := tv.Keys["mysql_threads_running"]; !ok || got.Reason != keyReasonRootDefaultRefused || got.Refused != "non_finite" {
-		t.Errorf("keys[mysql_threads_running] = %+v (present=%v), want root_default_refused under the canonical key", got, ok)
-	}
-	if got, ok := tv.Keys["mysql_cpu"]; ok {
-		t.Errorf("keys[mysql_cpu] = %+v: the retired spelling is no key a reader joins on", got)
 	}
 }
 
@@ -1012,51 +982,6 @@ func TestServedValues_RootRefusedDefaultsAreNamed(t *testing.T) {
 }
 
 // --- unserved -----------------------------------------------------------------
-
-func TestServedValues_AliasSpellingServedIsNotUnserved(t *testing.T) {
-	t.Parallel()
-	code, doc, _, stderr := served(t, map[string]string{
-		"_defaults.yaml": defaultsOnly + "  mysql_threads_running: 30\n",
-		"tenant-a.yaml":  "tenants:\n  tenant-a:\n    mysql_cpu: 44\n",
-	}, "")
-	mustOK(t, code, stderr)
-	tv := doc.Tenants["tenant-a"]
-	wantValue(t, doc, "tenant-a", "mysql_threads_running", 44)
-	if len(tv.Unserved) != 0 {
-		t.Errorf("the tenant's old spelling is served under the canonical key, yet unserved = %v", tv.Unserved)
-	}
-}
-
-// Both spellings in one tenant: /metrics serves the canonical key's value, so
-// the old spelling's own value is unserved — even though the canonical key it
-// maps to is in values. Alone, the old spelling is what is served (above).
-func TestServedValues_AliasShadowedByCanonicalIsUnserved(t *testing.T) {
-	t.Parallel()
-	code, doc, _, stderr := served(t, map[string]string{
-		"_defaults.yaml": defaultsOnly + "  mysql_threads_running: 30\n",
-		"tenant-a.yaml":  "tenants:\n  tenant-a:\n    mysql_cpu: \"44\"\n    mysql_threads_running: \"50\"\n",
-	}, "")
-	mustOK(t, code, stderr)
-	tv := doc.Tenants["tenant-a"]
-	wantValue(t, doc, "tenant-a", "mysql_threads_running", 50)
-	if got, ok := tv.Unserved["mysql_cpu"]; !ok || got != "44" {
-		t.Errorf(`unserved["mysql_cpu"] = %#v (present=%v), want "44"; unserved = %v`, got, ok, tv.Unserved)
-	}
-	if _, ok := tv.Unserved["mysql_threads_running"]; ok {
-		t.Errorf("the canonical key is served, yet unserved = %v", tv.Unserved)
-	}
-
-	// Control: the old spelling alone is served under the canonical key.
-	code, doc, _, stderr = served(t, map[string]string{
-		"_defaults.yaml": defaultsOnly + "  mysql_threads_running: 30\n",
-		"tenant-a.yaml":  "tenants:\n  tenant-a:\n    mysql_cpu: 44\n",
-	}, "")
-	mustOK(t, code, stderr)
-	wantValue(t, doc, "tenant-a", "mysql_threads_running", 44)
-	if _, ok := doc.Tenants["tenant-a"].Unserved["mysql_cpu"]; ok {
-		t.Errorf("mysql_cpu alone is served, yet unserved = %v", doc.Tenants["tenant-a"].Unserved)
-	}
-}
 
 func TestServedValues_UnservedScheduleKeepsItsWindows(t *testing.T) {
 	t.Parallel()
@@ -1275,18 +1200,6 @@ func TestServedValues_NonUTF8FileName_ExitsTwoNamingIt(t *testing.T) {
 	}
 }
 
-// A key whose row AND its legacy twin are both dropped has two reasons,
-// one per row.
-func TestServedValues_DroppedKeepsEveryRowsReason(t *testing.T) {
-	t.Parallel()
-	code, doc, stderr := servedTree(t, "    mysql_cpu{__x=\"y\"}: 5\n    mysql_cpu: 9\n")
-	mustOK(t, code, stderr)
-	got := doc.Tenants["tenant-a"].Dropped[`mysql_threads_running{__x="y"}`]
-	if len(got) != 2 {
-		t.Errorf("dropped reasons = %q, want 2 (the row and its legacy twin)", got)
-	}
-}
-
 // --- families other than user_threshold ----------------------------------------------
 
 // Two expired overrides whose da_config_event reasons render alike
@@ -1467,56 +1380,5 @@ func TestServedValues_UndeclaredMaintenanceHasNoTimeBox(t *testing.T) {
 	mustOK(t, code, stderr)
 	if tb := doc.Tenants["t"].TimeBoxes; len(tb) != 0 {
 		t.Errorf("undeclared maintenance filter: time_boxes %+v, want none", tb)
-	}
-}
-
-// Both lines of a tenant writing one threshold twice are
-// listed unserved — the kept one and the one folded away — whichever spelling
-// the tenant layer keeps.
-func TestServedValues_BothLinesOfATwiceWrittenThresholdAreListed(t *testing.T) {
-	t.Parallel()
-	retired := "mysql_" + "cpu"
-	for _, c := range []struct{ canon, old string }{{`"abc"`, "disable"}, {"disable", `"abc"`}} {
-		code, doc, _, stderr := served(t, map[string]string{
-			"_defaults.yaml": defaultsOnly + "  mysql_threads_running: 30\n",
-			"tenant-a.yaml": "tenants:\n  tenant-a:\n    mysql_threads_running: " + c.canon + "\n    " +
-				retired + ": " + c.old + "\n",
-		}, "")
-		mustOK(t, code, stderr)
-		if u := doc.Tenants["tenant-a"].Unserved; len(u) != 2 {
-			t.Errorf("canonical %s, retired %s: unserved %v, want both lines", c.canon, c.old, u)
-		}
-	}
-}
-
-// The line the decode served is the one not
-// listed unserved, whichever spelling it is — beside a canonical line the
-// tenant layer does not take, the retired one is served — on the reading at
-// one instant and on the whole day's (--schedules).
-func TestServedValues_TheLineServedIsNotTheUnservedOne(t *testing.T) {
-	t.Parallel()
-	retired := "mysql_" + "cpu"
-	for _, c := range []struct {
-		canon, old, unserved string
-		value                float64
-	}{
-		{`"junk"`, `"44"`, "mysql_threads_running", 44},
-		{`"50"`, `"44"`, retired, 50},
-	} {
-		for _, extra := range [][]string{nil, {"--schedules"}} {
-			code, doc, _, stderr := servedWith(t, map[string]string{
-				"_defaults.yaml": defaultsOnly + "  mysql_threads_running: 30\n",
-				"tenant-a.yaml": "tenants:\n  tenant-a:\n    mysql_threads_running: " + c.canon + "\n    " +
-					retired + ": " + c.old + "\n",
-			}, "", extra...)
-			mustOK(t, code, stderr)
-			u := doc.Tenants["tenant-a"].Unserved
-			if _, listed := u[c.unserved]; !listed || len(u) != 1 {
-				t.Errorf("canonical %s, retired %s %v: unserved %v, want only %s", c.canon, c.old, extra, u, c.unserved)
-			}
-			if extra == nil {
-				wantValue(t, doc, "tenant-a", "mysql_threads_running", c.value)
-			}
-		}
 	}
 }

@@ -2,7 +2,7 @@ package config
 
 // not_served_test.go — EffectiveConfig.NotServed / ChainParseFailed
 // per tree shape: every reason, and the shapes that must name nothing (the
-// controls, the retired spellings, `"60:critical"`, an unparseable
+// controls, `"60:critical"`, an unparseable
 // value whose fallback IS the value shown). Each row is checked through both
 // readers that fill the fields — EffectiveTree (da-guard effective) and
 // ResolveEffective (tenant-api /effective) — which must agree exactly.
@@ -15,11 +15,6 @@ import (
 	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
-// retiredCPU is the retired spelling of mysql_threads_running, built
-// so the repo's re-introduction guard (forbid-legacy-mysql-cpu-key) does not
-// read these fixtures as live config.
-const retiredCPU = "mysql_" + "cpu"
-
 func TestNotServed_Table(t *testing.T) {
 	t.Parallel()
 	ns := func(reason, file string) NotServedKey { return NotServedKey{Reason: reason, File: file} }
@@ -30,7 +25,7 @@ func TestNotServed_Table(t *testing.T) {
 		chain []string                // tenant tx's ChainParseFailed
 	}{
 		{name: "control", files: map[string]string{
-			"_defaults.yaml": "dimensions:\n  mysql_connections: [db]\ndefaults:\n  mysql_connections: 80\n  " + retiredCPU + ": 5\n",
+			"_defaults.yaml": "dimensions:\n  mysql_connections: [db]\ndefaults:\n  mysql_connections: 80\n  mysql_threads_running: 5\n",
 			"tx.yaml":        "tenants:\n  tx: {}\n",
 		}},
 		// A root value that is not a number no longer drops the file;
@@ -39,7 +34,7 @@ func TestNotServed_Table(t *testing.T) {
 		// root `.nan`), and the file's other keys are served.
 		// /effective shows the text and names it root_default_refused.
 		{name: "L0 root value not a number", files: map[string]string{
-			"_defaults.yaml": "dimensions:\n  mysql_connections: [db]\ndefaults:\n  mysql_connections: abc\n  " + retiredCPU + ": 5\n",
+			"_defaults.yaml": "dimensions:\n  mysql_connections: [db]\ndefaults:\n  mysql_connections: abc\n  mysql_threads_running: 5\n",
 			"tx.yaml":        "tenants:\n  tx: {}\n",
 		}, want: map[string]NotServedKey{"mysql_connections": ns(NotServedRootDefaultRefused, "_defaults.yaml")}},
 		// A registered `_` key under the root `defaults:` reaches no
@@ -154,37 +149,26 @@ func TestNotServed_Table(t *testing.T) {
 			"_defaults.yaml": "dimensions:\n  mysql_connections: [db]\ndefaults:\n  mysql_connections: 30\n  redis_memory: null\n",
 			"tx.yaml":        "tenants:\n  tx:\n    redis_memory: 60\n",
 		}, want: map[string]NotServedKey{"redis_memory": ns(NotServedRootNullUndeclared, "tx.yaml")}},
-		{name: "A0 canonical spelling deeper", files: map[string]string{
+		{name: "subtree value over the root's", files: map[string]string{
 			"_defaults.yaml":      "dimensions:\n  mysql_connections: [db]\ndefaults:\n  mysql_threads_running: 80\n",
 			"team/_defaults.yaml": "dimensions:\n  mysql_connections: [db]\ndefaults:\n  mysql_threads_running: 50\n",
 			"team/tx.yaml":        "tenants:\n  tx: {}\n",
 		}},
-		{name: "A1 retired spelling deeper", files: map[string]string{
-			"_defaults.yaml":      "dimensions:\n  mysql_connections: [db]\ndefaults:\n  mysql_threads_running: 80\n",
-			"team/_defaults.yaml": "dimensions:\n  mysql_connections: [db]\ndefaults:\n  " + retiredCPU + ": 50\n",
-			"team/tx.yaml":        "tenants:\n  tx: {}\n",
-		}},
-		// tx sets the threshold under the other spelling (platform
+		// tx sets the threshold itself (platform
 		// layer), so the build refuses the subtree value for tw only; tw's
 		// file must not make tx's verdict value_rejected.
-		{name: "subtree value rejected for a neighbour, tenant sets the alias", files: map[string]string{
+		{name: "subtree value rejected for a neighbour, tenant sets the key", files: map[string]string{
 			"_defaults.yaml":     "dimensions:\n  mysql_connections: [db]\ndefaults:\n  mysql_connections: 80\n",
 			"_platform.yaml":     "tenants:\n  tx:\n    mysql_threads_running: {default: \"abc\", expires: \"2099-07-01T06:00:00Z\", reason: r}\n",
-			"sub/_defaults.yaml": "dimensions:\n  mysql_connections: [db]\ndefaults:\n  " + retiredCPU + ":\n    default: \"33\"\n    overrides: \"01:00-09:00\"\n",
+			"sub/_defaults.yaml": "dimensions:\n  mysql_connections: [db]\ndefaults:\n  mysql_threads_running:\n    default: \"33\"\n    overrides: \"01:00-09:00\"\n",
 			"sub/tx.yaml":        "tenants:\n  tx:\n    mysql_connections: \"70\"\n",
 			"sub/tw.yaml":        "tenants:\n  tw:\n    mysql_connections: \"70\"\n",
-			// The root writes no spelling of mysql_threads_running, but
+			// The root does not write mysql_threads_running, but
 			// the built-in layer values it off, so the base phase reads tx's
-			// value and drops it as unreadable (no default to fall back to) —
-			// under both spellings the effective config shows; still no
-			// value_rejected.
+			// value and drops it as unreadable (no default to fall back
+			// to); still no value_rejected.
 		}, want: map[string]NotServedKey{
 			"mysql_threads_running": ns(NotServedValueUnparsedDropped, "_platform.yaml"),
-			retiredCPU:              ns(NotServedValueUnparsedDropped, "sub/_defaults.yaml"),
-		}},
-		{name: "F3 retired spelling in the tenant", files: map[string]string{
-			"_defaults.yaml": "dimensions:\n  mysql_connections: [db]\ndefaults:\n  mysql_threads_running: 80\n",
-			"tx.yaml":        "tenants:\n  tx:\n    " + retiredCPU + ": \"60\"\n",
 		}},
 		{name: "F2c root wrapped", files: map[string]string{
 			"_defaults.yaml": "dimensions:\n  mysql_connections: [db]\ndefaults:\n  pg_connections: 100\n",

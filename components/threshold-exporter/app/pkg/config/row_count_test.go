@@ -75,12 +75,11 @@ func TestPeakTenantRowCounts_IsTheResolversRowCount(t *testing.T) {
 			"tx.yaml": "tenants:\n  tx:\n    redis_keys{db=\"db0\"}: \"10\"\n" +
 				"    redis_keys{db=~\"db[0-9]+\"}: \"20\"\n",
 		}, want: 3},
-		// Every mysql_threads_running row ships with its legacy twin,
-		// whichever spelling wrote it — two rows per threshold.
-		{name: "legacy twin", files: map[string]string{
+		// One row per threshold.
+		{name: "critical of a key outside the built-in rows", files: map[string]string{
 			"_defaults.yaml": "dimensions:\n  redis_keys: [db, db_re]\ndefaults:\n  mysql_threads_running: 30\n",
-			"tx.yaml":        "tenants:\n  tx:\n    " + retiredCPU + "_critical: \"90\"\n",
-		}, want: 4},
+			"tx.yaml":        "tenants:\n  tx:\n    mysql_threads_running_critical: \"90\"\n",
+		}, want: 2},
 		{name: "custom alerts", files: map[string]string{
 			"_defaults.yaml": "dimensions:\n  redis_keys: [db, db_re]\ndefaults:\n  mysql_connections: 80\n",
 			"tx.yaml": "tenants:\n  tx:\n    _custom_alerts:\n" +

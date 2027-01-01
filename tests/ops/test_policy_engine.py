@@ -561,22 +561,6 @@ class TestEvaluatePolicies:
         assert result.passed is True
         assert result.tenants_evaluated == 0
 
-    def test_retired_spellings_are_the_exporters_rule(self, make_rule, da_guard_env):
-        """#3556: a rule's retired spelling is read by the exporter's rule
-        (`da-guard key-spellings`), the dimensional shapes included — a
-        wildcard written in the retired spelling reaches a dimensional key,
-        which the Python copy this replaced did not, and an exact
-        `<alias>_critical{…}` target names the canonical key."""
-        from _registry_lib import DEPRECATED_KEY_ALIASES
-        legacy, canon = next(iter(DEPRECATED_KEY_ALIASES.items()))
-        dim, crit = canon + '{db="a"}', canon + '_critical{db="a"}'
-        config = {dim: 5, crit: 9}
-        rules = [make_rule(name="wild", target=legacy + "*", operator="lte", value=3),
-                 make_rule(name="exact", target=legacy + '_critical{db="a"}', operator="lte", value=3)]
-        result = pe.evaluate_policies(rules, {"t": config})
-        got = sorted((v.rule_name, v.target) for v in result.violations)
-        assert got == [("exact", legacy + '_critical{db="a"}'), ("wild", crit), ("wild", dim)], got
-
 
 # ═══════════════════════════════════════════════════════════════════
 # TestLoadPolicies
@@ -708,20 +692,6 @@ class TestLoadPolicyInputs:
         # Go 自動補的預設值不算有寫
         assert "_severity_dedup" not in a and "_metadata" not in a and "_silent_mode" not in b
         assert "_routing" not in a                     # 沒有規則讀它就不載入
-
-    def test_an_unserved_retired_spelling_is_keyed_canonically(self, tmp_path):
-        """#3556: a threshold the config carries but /metrics does not serve,
-        written in a #1231 retired spelling, is in the view under the
-        exporter's canonical spelling, so a rule naming the canonical key
-        finds it configured."""
-        from _registry_lib import DEPRECATED_KEY_ALIASES
-        legacy, canon = next(iter(DEPRECATED_KEY_ALIASES.items()))
-        d = write_tree(tmp_path, {
-            "_defaults.yaml": f"defaults:\n  {canon}: 80\n",
-            "tenant-a.yaml": f"tenants:\n  tenant-a:\n    {legacy}_critical{{db=\"a\"}}: '90'\n",
-        })
-        view = pe.load_policy_inputs(str(d)).views["tenant-a"]
-        assert isinstance(view.get(canon + '_critical{db="a"}'), pe.Unserved), view
 
     def test_flat_and_empty_files_are_not_tenants(self, tmp_path, capsys):
         """行為變更：沒有 `tenants:` 的檔（含空檔）不再以檔名當租戶，stderr 逐檔 WARN。"""
@@ -1424,7 +1394,8 @@ class TestNonFiniteRuleValue:
     def test_a_reserved_target_keeps_the_value(self, target):
         assert self._problem(target=target, operator="equals", value="NaN") is None
 
-    @pytest.mark.parametrize("target", ["x", "*", "?ysql_cpu", "[_m]ysql_cpu", "mysql_cpu.x"])
+    @pytest.mark.parametrize("target", ["x", "*", "?ysql_threads_running", "[_m]ysql_threads_running",
+                                        "mysql_threads_running.x"])
     def test_a_target_that_can_name_a_threshold_refuses_it(self, target):
         assert "not a finite number" in self._problem(target=target, operator="equals",
                                                        value=float("nan"))

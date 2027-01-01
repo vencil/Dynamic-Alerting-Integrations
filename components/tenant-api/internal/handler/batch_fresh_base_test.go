@@ -141,14 +141,15 @@ func policyListing(tenants string) string {
 		"    constraints:\n      forbidden_receiver_types: [slack]\n"
 }
 
-// F2: a no-op op still carries the file's deprecation notices.
-func TestBatchTenants_NoOpKeepsDeprecationNotices(t *testing.T) {
+// F2: a no-op op still carries the tenant's notices.
+func TestBatchTenants_NoOpKeepsNotices(t *testing.T) {
 	files := map[string]string{
-		"_defaults.yaml": deprecationDefaultsYAML,
-		"t-dep.yaml":     "tenants:\n  t-dep:\n    mysql_cpu: \"70\"\n",
+		"_defaults.yaml": noticeDefaultsYAML,
+		"_platform.yaml": noticePlatformYAML,
+		"db-a.yaml":      noticeBody,
 	}
 	for _, mode := range bothModes {
-		for _, op := range []string{`{"tenant_id":"t-dep","patch":{}}`, `{"tenant_id":"t-dep","unset":["_routing"]}`} {
+		for _, op := range []string{`{"tenant_id":"db-a","patch":{}}`, `{"tenant_id":"db-a","unset":["_routing"]}`} {
 			t.Run(string(mode)+"/"+op, func(t *testing.T) {
 				resp, prOpened, headMoved, _ := noOpRun(t, mode, files, "["+op+"]")
 				if prOpened || headMoved {
@@ -158,7 +159,7 @@ func TestBatchTenants_NoOpKeepsDeprecationNotices(t *testing.T) {
 				if mode == WriteModeDirect {
 					warnings = resp.Results[0].Warnings
 				}
-				assertHandlerDeprecationNotices(t, warnings)
+				assertPlatformFileNotice(t, warnings)
 			})
 		}
 	}

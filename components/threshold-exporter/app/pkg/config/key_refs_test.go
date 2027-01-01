@@ -18,18 +18,15 @@ func TestPlatformKeyFor(t *testing.T) {
 		ok        bool
 	}{
 		{"mysql_threads_running", "mysql_threads_running", true},
-		{"mysql_cpu", "mysql_threads_running", true},
-		{"mysql_cpu_critical", "mysql_threads_running", true},
+		// A retired key is a key of its own: no replacement is named for it.
+		{"mysql_cpu", "mysql_cpu", true},
 		{"mysql_threads_running_critical", "mysql_threads_running", true},
-		{`mysql_cpu{db="a"}`, "mysql_threads_running", true},
-		{`mysql_cpu{db='a', z = "b"}`, "mysql_threads_running", true},
-		// A `_critical` tier with dimensions belongs to its base, in
-		// either spelling.
-		{`mysql_cpu_critical{db="a"}`, "mysql_threads_running", true},
+		{`mysql_threads_running{db="a"}`, "mysql_threads_running", true},
+		{`mysql_threads_running{db='a', z = "b"}`, "mysql_threads_running", true},
+		// A `_critical` tier with dimensions belongs to its base.
 		{`mysql_threads_running_critical{db="a"}`, "mysql_threads_running", true},
 		{`redis_queue_length{queue=~"x.*"}`, "redis_queue_length", true},
-		// Exact-match alias contract: a prefix is not an alias.
-		{"mysql_cpu_util", "mysql_cpu_util", true},
+		{"mysql_threads_running_util", "mysql_threads_running_util", true}, // no prefix match
 		{"_profile", "", false},
 		{"_state_maintenance", "", false},
 		{"_routing", "", false},
@@ -46,33 +43,33 @@ func TestKeyRefs(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	testutil.WriteTree(t, dir, map[string]string{
-		"_defaults.yaml": "defaults:\n  disk_usage: 80\n  mysql_cpu: 30\n" +
+		"_defaults.yaml": "defaults:\n  disk_usage: 80\n  mysql_threads_running: 30\n" +
 			"optional_overrides:\n  - mysql_threads_running_critical\n  - disk_usage_critical\n",
 		"_profiles.yaml": "profiles:\n  p1:\n    mysql_threads_running: 10\n",
-		"t1.yaml":        "tenants:\n  t1:\n    mysql_cpu: \"50\"\n    mysql_cpu_util: 1\n    disk_usage: 70\n",
+		"t1.yaml":        "tenants:\n  t1:\n    mysql_threads_running: \"50\"\n    mysql_threads_running_util: 1\n    disk_usage: 70\n",
 		"t2.yaml": "tenants:\n  t2:\n    mysql_threads_running_critical: \"90\"\n" +
-			"    mysql_cpu{db='a'}: \"5\"\n    _state_maintenance: enable\n",
+			"    mysql_threads_running{db='a'}: \"5\"\n    _state_maintenance: enable\n",
 		// The exporter drops this file (a tenant body that is a list): none
 		// of its keys is listed, and it is in Load.ParseFailed.
-		"t3.yaml": "tenants:\n  t3:\n    - mysql_cpu\n",
+		"t3.yaml": "tenants:\n  t3:\n    - mysql_threads_running\n",
 		// A nested tenant file is read too.
-		"sub/t4.yaml": "tenants:\n  t4:\n    mysql_cpu: ~\n",
+		"sub/t4.yaml": "tenants:\n  t4:\n    mysql_threads_running: ~\n",
 		// A subtree carrier's references are listed, marked nested.
-		"sub/_defaults.yaml": "defaults:\n  mysql_cpu: 20\n",
+		"sub/_defaults.yaml": "defaults:\n  mysql_threads_running: 20\n",
 	})
 	rep, err := KeyRefs(dir, []string{"mysql_threads_running", "nothing_here"}, nil, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []KeyRef{
-		{File: "_defaults.yaml", Section: "defaults", Key: "mysql_cpu"},
+		{File: "_defaults.yaml", Section: "defaults", Key: "mysql_threads_running"},
 		{File: "_defaults.yaml", Section: "optional_overrides", Key: "mysql_threads_running_critical"},
 		{File: "_profiles.yaml", Section: "profiles", Owner: "p1", Key: "mysql_threads_running"},
-		{File: "sub/_defaults.yaml", Section: "defaults", Key: "mysql_cpu", Nested: true},
-		{File: "sub/t4.yaml", Section: "tenants", Owner: "t4", Key: "mysql_cpu"},
-		{File: "t1.yaml", Section: "tenants", Owner: "t1", Key: "mysql_cpu"},
-		{File: "t2.yaml", Section: "tenants", Owner: "t2", Key: "mysql_cpu{db='a'}"},
+		{File: "sub/_defaults.yaml", Section: "defaults", Key: "mysql_threads_running", Nested: true},
+		{File: "sub/t4.yaml", Section: "tenants", Owner: "t4", Key: "mysql_threads_running"},
+		{File: "t1.yaml", Section: "tenants", Owner: "t1", Key: "mysql_threads_running"},
 		{File: "t2.yaml", Section: "tenants", Owner: "t2", Key: "mysql_threads_running_critical"},
+		{File: "t2.yaml", Section: "tenants", Owner: "t2", Key: "mysql_threads_running{db='a'}"},
 	}
 	if got := rep.Refs["mysql_threads_running"]; !reflect.DeepEqual(got, want) {
 		t.Errorf("refs:\n got %+v\nwant %+v", got, want)
@@ -96,7 +93,7 @@ func TestKeyRefs_RootCarrierDropped(t *testing.T) {
 	dir := t.TempDir()
 	testutil.WriteTree(t, dir, map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_threads_running: 30\noptional_overrides: 5\n",
-		"t1.yaml":        "tenants:\n  t1:\n    mysql_cpu: \"50\"\n",
+		"t1.yaml":        "tenants:\n  t1:\n    mysql_threads_running: \"50\"\n",
 	})
 	rep, err := KeyRefs(dir, []string{"mysql_threads_running"}, nil, fixedNow)
 	if err != nil {
@@ -105,7 +102,7 @@ func TestKeyRefs_RootCarrierDropped(t *testing.T) {
 	if !reflect.DeepEqual(rep.Load.ParseFailed, []string{"_defaults.yaml"}) {
 		t.Errorf("ParseFailed = %v, want [_defaults.yaml]", rep.Load.ParseFailed)
 	}
-	want := []KeyRef{{File: "t1.yaml", Section: "tenants", Owner: "t1", Key: "mysql_cpu"}}
+	want := []KeyRef{{File: "t1.yaml", Section: "tenants", Owner: "t1", Key: "mysql_threads_running"}}
 	if got := rep.Refs["mysql_threads_running"]; !reflect.DeepEqual(got, want) {
 		t.Errorf("refs = %+v, want %+v", got, want)
 	}

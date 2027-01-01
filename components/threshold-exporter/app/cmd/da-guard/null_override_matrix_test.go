@@ -1,17 +1,15 @@
 package main
 
-// A threshold written as YAML null, at every layer that can carry one,
-// in both alias spellings. A null means "this layer has no value — use the
+// A threshold written as YAML null, at every layer that can carry one.
+// A null means "this layer has no value — use the
 // next layer down", the walker's rule.
 //
 // The product: root `_defaults.yaml` × `sub/_defaults.yaml` × the elected
 // profile × a root platform file's `tenants:` entry, each absent / a value
-// in either spelling / null in either spelling, × the tenant file (in sub/)
-// absent / null in either spelling / one of the values in either spelling.
+// / null, × the tenant file (in sub/) absent / null / one of the values.
 // Per cell:
 //
-//  1. the walker's per-threshold value (`da-guard effective`: the
-//     effective_config spelling whose key_sources layer is highest) is the
+//  1. the walker's value (`da-guard effective`'s effective_config) is the
 //     model's: the topmost layer writing a non-null value;
 //  2. /metrics (servedValuesFilled over LoadDirReportAt — exactly `da-guard
 //     served-values`, the collector's own Gather) serves that same value
@@ -50,39 +48,41 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// nullCell is one layer's state: absent (key ""), or key written as value
-// ("null" = YAML null).
-type nullCell struct{ key, value string }
+// nullKey is the threshold every layer writes, one the built-in layer holds.
+const nullKey = "mysql_threads_running"
+
+// noRow is the reading of a threshold nothing serves.
+const noRow = "<no row>"
+
+// nullCell is one layer's state: what it writes for nullKey — "" for
+// nothing, "null" for a YAML null.
+type nullCell string
 
 func (c nullCell) name(tag string) string {
-	switch c.key {
-	case "":
+	if c == "" {
 		return tag + "-"
-	case aliasCanon:
-		return tag + "C" + c.value
-	default:
-		return tag + "L" + c.value
 	}
+	return tag + string(c)
 }
 
 func (c nullCell) line(indent string) string {
-	if c.key == "" {
+	if c == "" {
 		return ""
 	}
-	return indent + c.key + ": " + c.value + "\n"
+	return indent + nullKey + ": " + string(c) + "\n"
 }
 
 // writes reports the layer's value when it writes a non-null one.
 func (c nullCell) writes() (string, bool) {
-	if c.key == "" || c.value == "null" {
+	if c == "" || c == "null" {
 		return "", false
 	}
-	return c.value, true
+	return string(c), true
 }
 
-// nullLayerStates is absent, value in either spelling, null in either.
+// nullLayerStates is absent, the value, null.
 func nullLayerStates(v string) []nullCell {
-	return []nullCell{{}, {aliasCanon, v}, {aliasLegacy, v}, {aliasCanon, "null"}, {aliasLegacy, "null"}}
+	return []nullCell{"", nullCell(v), "null"}
 }
 
 // nullMatrixObs is one tenant-file state's readings.
@@ -95,7 +95,7 @@ type nullMatrixObs struct {
 
 // nullMatrixObserve reads the tree at dir as it stands; the caller has
 // written the cell's tenant file into it.
-func nullMatrixObserve(t *testing.T, dir, tenantKey string) nullMatrixObs {
+func nullMatrixObserve(t *testing.T, dir string) nullMatrixObs {
 	t.Helper()
 	var o nullMatrixObs
 
@@ -109,14 +109,10 @@ func nullMatrixObserve(t *testing.T, dir, tenantKey string) nullMatrixObs {
 		t.Fatalf("servedValuesFilled: %v", err)
 	}
 	o.served = noRow
-	if v, ok := sv["tx"].Values[aliasCanon]; ok {
+	if v, ok := sv["tx"].Values[nullKey]; ok {
 		o.served = fmt.Sprint(v)
 	}
-	for _, k := range []string{aliasCanon, aliasLegacy} {
-		if _, ok := sv["tx"].Unserved[k]; ok {
-			o.named = true
-		}
-	}
+	_, o.named = sv["tx"].Unserved[nullKey]
 
 	tree, err := config.EffectiveTree(dir, nil, config.ScanOptions{}, fixedNow)
 	if err != nil {
@@ -132,16 +128,8 @@ func nullMatrixObserve(t *testing.T, dir, tenantKey string) nullMatrixObs {
 		t.Fatalf("tx not in the effective tree")
 	}
 	o.walker = noRow
-	best := -1
-	for _, k := range []string{aliasCanon, aliasLegacy} {
-		v, ok := ec.EffectiveConfig[k]
-		if !ok {
-			continue
-		}
-		if r := nullLayerRank(ec.KeySources[k]); r > best {
-			best = r
-			o.walker = fmt.Sprint(v)
-		}
+	if v, ok := ec.EffectiveConfig[nullKey]; ok {
+		o.walker = fmt.Sprint(v)
 	}
 
 	report, err := guard.CheckDefaultsImpact(checkInputOf(t, tree, &flags{}, fixedNow))
@@ -149,14 +137,13 @@ func nullMatrixObserve(t *testing.T, dir, tenantKey string) nullMatrixObs {
 		t.Fatal(err)
 	}
 	for _, f := range report.Findings {
-		if f.TenantID != "tx" {
+		if f.TenantID != "tx" || f.Field != nullKey {
 			continue
 		}
 		switch {
-		case f.Kind == findingkind.FindingRedundantOverride && f.Field == tenantKey && tenantKey != "":
+		case f.Kind == findingkind.FindingRedundantOverride:
 			o.redundant = true
-		case (f.Kind == findingkind.FindingSubtreeDefaultUndeliverable || f.Kind == findingkind.FindingRootDefaultNullUndeclared) &&
-			(f.Field == aliasCanon || f.Field == aliasLegacy):
+		case f.Kind == findingkind.FindingSubtreeDefaultUndeliverable || f.Kind == findingkind.FindingRootDefaultNullUndeclared:
 			o.named = true
 			o.findings++
 		}
@@ -164,30 +151,12 @@ func nullMatrixObserve(t *testing.T, dir, tenantKey string) nullMatrixObs {
 	return o
 }
 
-// nullLayerRank orders the walker's attribution: tenant over platform over
-// profile over the defaults chain, a deeper chain level over a shallower.
-func nullLayerRank(ks config.KeySource) int {
-	switch ks.Layer {
-	case config.KeyLayerTenant:
-		return 1000
-	case config.KeyLayerPlatform:
-		return 900
-	case config.KeyLayerProfile:
-		return 800
-	}
-	if ks.Level != nil {
-		return *ks.Level
-	}
-	return 0
-}
-
 func TestGuard_NullOverrideIsNoWriteOnEveryLayer(t *testing.T) {
 	t.Parallel()
-	C, L := aliasCanon, aliasLegacy
 	values := []string{"30", "40", "50", "70", "90"}
-	tenants := []nullCell{{}, {C, "null"}, {L, "null"}}
+	tenants := []nullCell{"", "null"}
 	for _, v := range values {
-		tenants = append(tenants, nullCell{C, v}, nullCell{L, v})
+		tenants = append(tenants, nullCell(v))
 	}
 
 	var cells, wrong atomic.Int64
@@ -207,7 +176,7 @@ func TestGuard_NullOverrideIsNoWriteOnEveryLayer(t *testing.T) {
 							"_profiles.yaml":     "profiles:\n  std:\n    pg_connections: 100\n" + prof.line("    "),
 							"sub/_defaults.yaml": "defaults:\n  pg_connections: 100\n" + sub.line("  "),
 						}
-						if plat.key != "" {
+						if plat != "" {
 							files["_platform.yaml"] = "tenants:\n  tx:\n" + plat.line("    ")
 						}
 						// One tree per (root, sub, prof, plat): only the tenant
@@ -224,8 +193,8 @@ func TestGuard_NullOverrideIsNoWriteOnEveryLayer(t *testing.T) {
 						var without string // served with no tenant key
 						for _, ten := range tenants {
 							testutil.WriteFile(t, tenantPath, "tenants:\n  tx:\n    _profile: std\n    pg_connections: 100\n"+ten.line("    "))
-							o := nullMatrixObserve(t, dir, ten.key)
-							if ten.key == "" {
+							o := nullMatrixObserve(t, dir)
+							if ten == "" {
 								without = o.served
 							}
 							name := fmt.Sprintf("%s/%s/%s/%s/%s", root.name("r"), sub.name("s"), prof.name("p"), plat.name("a"), ten.name("t"))
@@ -238,7 +207,7 @@ func TestGuard_NullOverrideIsNoWriteOnEveryLayer(t *testing.T) {
 									break
 								}
 							}
-							// The built-in layer values the alias pair off,
+							// The built-in layer values the threshold off,
 							// so the root declares it whatever it writes: a root
 							// null or nothing falls to off, and the topmost
 							// non-null layer is served.
@@ -259,7 +228,7 @@ func TestGuard_NullOverrideIsNoWriteOnEveryLayer(t *testing.T) {
 							case !rootDeclares && want != noRow && !o.named:
 								bad = true
 								t.Errorf("%s: effective shows %s, /metrics serves nothing, and nothing names it", name, want)
-							case root.value == "null" && o.findings != 0:
+							case root == "null" && o.findings != 0:
 								// A root null of a key of the built-in layer
 								// leaves the layer's value, so it causes nothing.
 								bad = true
@@ -267,7 +236,7 @@ func TestGuard_NullOverrideIsNoWriteOnEveryLayer(t *testing.T) {
 							}
 							if o.redundant && o.served != without {
 								bad = true
-								t.Errorf("WRONG ADVICE %s: %s called redundant, but deleting it moves /metrics %s → %s", name, ten.key, o.served, without)
+								t.Errorf("WRONG ADVICE %s: %s called redundant, but deleting it moves /metrics %s → %s", name, nullKey, o.served, without)
 							}
 							cells.Add(1)
 							if bad {
@@ -282,4 +251,47 @@ func TestGuard_NullOverrideIsNoWriteOnEveryLayer(t *testing.T) {
 	t.Cleanup(func() {
 		t.Logf("cells=%d wrong=%d", cells.Load(), wrong.Load())
 	})
+}
+
+// TestGuard_DisableOnALayerIsJudgedAsItsValue: `disable` on a layer above the
+// root is that layer's value. A tenant key equal to the root's value is then
+// not redundant — deleting it turns the threshold off — while a key equal to
+// what the topmost layer writes is. The last row has two platform files.
+func TestGuard_DisableOnALayerIsJudgedAsItsValue(t *testing.T) {
+	t.Parallel()
+	entry := func(v string) string { return "tenants:\n  tx:\n    " + nullKey + ": " + v + "\n" }
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+	}{
+		{"subtree", map[string]string{"sub/_defaults.yaml": "defaults:\n  " + nullKey + ": disable\n"}},
+		{"profile", map[string]string{"_profiles.yaml": "profiles:\n  std:\n    " + nullKey + ": disable\n"}},
+		{"platform", map[string]string{"_a.yaml": entry("disable")}},
+		{"two platform files", map[string]string{"_a.yaml": entry("70"), "_b.yaml": entry("disable")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			testutil.WriteTree(t, dir, tc.files)
+			testutil.WriteTree(t, dir, map[string]string{"_defaults.yaml": "defaults:\n  " + nullKey + ": 30\n"})
+			head := "tenants:\n  tx:\n    pg_connections: 100\n"
+			if tc.name == "profile" {
+				head += "    _profile: std\n"
+			}
+			observe := func(line string) nullMatrixObs {
+				testutil.WriteFile(t, filepath.Join(dir, "sub", "tx.yaml"), head+line)
+				return nullMatrixObserve(t, dir)
+			}
+			without := observe("").served
+			if without == "30" {
+				t.Fatalf("with no tenant key /metrics served the root's 30, want the layer's disable")
+			}
+			if o := observe("    " + nullKey + ": 30\n"); o.served != "30" || o.redundant {
+				t.Errorf("tenant 30: served %s, redundant %v; want 30 and not redundant", o.served, o.redundant)
+			}
+			if o := observe("    " + nullKey + ": disable\n"); o.served != without || !o.redundant {
+				t.Errorf("tenant disable: served %s, redundant %v; want %s and redundant", o.served, o.redundant, without)
+			}
+		})
+	}
 }

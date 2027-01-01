@@ -223,7 +223,7 @@ func TestKeyVerdict_ReachesDirectWritesNotices(t *testing.T) {
 func TestKeyVerdict_ReachesPRWritesNotices(t *testing.T) {
 	t.Parallel()
 	want := "key verdict: warning: key _x in db-a.yaml is read by no reader (unregistered) — tenant(s) db-a"
-	dir := newNameDefaultsDir(t)
+	dir := pilotDefaultsDir(t)
 	initMainBranchRepo(t, dir)
 	addBareRemote(t, dir)
 	w := newTestWriter(dir, dir)
@@ -303,7 +303,7 @@ func TestKeyVerdict_ErrorRefusesTheWrite(t *testing.T) {
 // PR mode refuses alike, the single write and the batch.
 func TestKeyVerdict_ErrorRefusesPRWrites(t *testing.T) {
 	t.Parallel()
-	dir := newNameDefaultsDir(t)
+	dir := pilotDefaultsDir(t)
 	initMainBranchRepo(t, dir)
 	addBareRemote(t, dir)
 	w := newTestWriter(dir, dir)

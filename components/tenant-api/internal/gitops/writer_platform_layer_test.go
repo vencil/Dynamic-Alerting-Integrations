@@ -32,20 +32,16 @@ var platformLayerCases = []struct {
 	block string
 	// wantNotice is a fragment the platform-side notice must carry.
 	wantNotice string
-	// bodyBlocks: whether the same block in the tenant body is refused
-	// (false for the deprecated alias, which is itself a notice, and for a
-	// key no reader reads: unread — the shared key verdict refuses that,
-	// not this gate, ADR-205 §11).
-	bodyBlocks bool
-	// unread: the block only says no reader reads a key.
+	// unread: the block only says no reader reads a key — in the tenant body
+	// the shared key verdict refuses that, not this gate (ADR-205 §11). Every
+	// other block is refused there.
 	unread bool
 }{
-	{"unknown key", "    mysql_conections_typo: \"5\"\n", "mysql_conections_typo", false, true},
-	{"invalid expires", "    mysql_threads_running:\n      default: \"75\"\n      expires: \"not-a-date\"\n", "not-a-date", true, false},
-	{"dangling _critical", "    nosuch_critical: \"9\"\n", "nosuch_critical", false, true},
-	{"unknown _profile", "    _profile: nope\n", "nope", true, false},
-	{"bad version label", "    container_cpu{version=\"V2\"}: \"3\"\n", "version", true, false},
-	{"deprecated alias", "    mysql_cpu: \"7\"\n", "mysql_cpu", false, false},
+	{"unknown key", "    mysql_conections_typo: \"5\"\n", "mysql_conections_typo", true},
+	{"invalid expires", "    mysql_threads_running:\n      default: \"75\"\n      expires: \"not-a-date\"\n", "not-a-date", false},
+	{"dangling _critical", "    nosuch_critical: \"9\"\n", "nosuch_critical", true},
+	{"unknown _profile", "    _profile: nope\n", "nope", false},
+	{"bad version label", "    container_cpu{version=\"V2\"}: \"3\"\n", "version", false},
 }
 
 func platformLayerRepo(t *testing.T, platform string) (*Writer, string) {
@@ -116,20 +112,11 @@ func TestPlatformLayerControlSameKeyInTheTenantBodyIsRefused(t *testing.T) {
 				}
 				return
 			}
-			if tc.bodyBlocks {
-				if len(errs) == 0 {
-					t.Fatalf("the must-fire control did not fire: %q in the tenant body is accepted (notices %q)", tc.block, notices)
-				}
-				if !strings.Contains(strings.Join(errs, "\n"), tc.wantNotice) {
-					t.Errorf("errs %q do not name %q", errs, tc.wantNotice)
-				}
-			} else {
-				if len(errs) != 0 {
-					t.Fatalf("errs = %q, want the alias to stay advisory", errs)
-				}
-				if !strings.Contains(strings.Join(notices, "\n"), tc.wantNotice) {
-					t.Fatalf("the must-fire control did not fire: no notice for %q in %q", tc.wantNotice, notices)
-				}
+			if len(errs) == 0 {
+				t.Fatalf("the must-fire control did not fire: %q in the tenant body is accepted (notices %q)", tc.block, notices)
+			}
+			if !strings.Contains(strings.Join(errs, "\n"), tc.wantNotice) {
+				t.Errorf("errs %q do not name %q", errs, tc.wantNotice)
 			}
 			for _, n := range append(append([]string{}, errs...), notices...) {
 				if strings.Contains(n, "platform file") {
