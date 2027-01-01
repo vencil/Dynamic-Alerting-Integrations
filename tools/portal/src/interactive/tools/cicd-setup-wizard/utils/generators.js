@@ -113,13 +113,10 @@ function cicdGenerateInitCommand(config) {
   // which is #1351's headline defect ("預覽與 init 寫出的是兩個不同的東西")
   // reintroduced by the very change meant to close that row.
   //
-  // ⛔ Emitted ALWAYS, the default included. Omitting it at the default leans
-  // on the CLI's default matching ours, and the CLI that runs is whatever
-  // image `cicdGenerateDockerCommand` pulls — an already-published release
-  // whose `init` may still default to `:latest` (v2.9.0 does; see the
-  // image-caveat note in docs/integration/gitops-deployment.md). Stating the
-  // image makes the command write what the preview shows regardless of which
-  // da-tools version executes it; the flag itself ships in v2.9.0 and later.
+  // ⛔ Emitted ALWAYS, the default included. `init` defaults to its own
+  // release, and the da-tools that runs it need not be ours: the customer may
+  // have another version installed, or set another image above. Stating the
+  // image makes the command write what the preview shows either way.
   const image = cicdDaToolsImage(config);
   parts.push(`--da-tools-image ${image}`);
   parts.push('--non-interactive');
