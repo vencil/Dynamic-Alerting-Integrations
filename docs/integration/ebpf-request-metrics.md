@@ -1,16 +1,16 @@
 ---
-title: "用 eBPF 看請求錯誤與延遲（試用）"
+title: "用 eBPF 看請求錯誤與延遲"
 tags: [integration, prometheus, custom-alerts, ebpf]
 audience: [platform-engineer, sre]
 lang: zh
 ---
-# 用 eBPF 看請求錯誤與延遲（試用）
+# 用 eBPF 看請求錯誤與延遲
 
 > **Language / 語言：** **中文 (Current)** | [English](./ebpf-request-metrics.en.md)
 
 [OBI](https://opentelemetry.io/docs/zero-code/obi/)（OpenTelemetry eBPF Instrumentation）從 Linux 核心觀察程序的 HTTP 請求與資料庫呼叫。應用不必改程式、也不必加 SDK，租戶就能對錯誤率與延遲設[自訂告警](custom-alert-patterns.md)。
 
-⚠️ **試用功能，不要當成唯一的告警來源。** 服務重新部署後，OBI 可能漏掉它的指標，直到 OBI 重啟；這時錯誤率與延遲告警不會響（見[限制](#限制)）。[負擔](#負擔)只在 CI 的虛擬機上量過，先在測試叢集用你的流量跑，比較開啟前後的 CPU 與 p99。
+⚠️ **這項功能還沒正式發布，不要當成唯一的告警來源。** OBI 停掉或還在分析程序時，錯誤率與延遲告警不會響（見[限制](#限制)）。[負擔](#負擔)只在 CI 的虛擬機上量過，先在測試叢集用你的流量跑，比較開啟前後的 CPU 與 p99。
 
 ## 先確認
 
@@ -179,10 +179,11 @@ OBI v1.0.1，2027-01-01 在 3 台 GitHub Actions 的 VM（4 顆 CPU）上各量 
 
 ## 限制
 
-- **Pod 啟動或重啟後，它的指標可能一直沒有出現，直到 OBI 重啟。** 這是 OBI 的[已知問題](https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/blob/v1.0.1/TELEMETRY.md)，原因還沒確認。部署後把步驟 5 的查詢改成 `count by (exported_instance) (…)`，確認有流量的 Pod 都在；少了就重啟那個節點的 OBI。
+- **OBI 停掉時，所有租戶的 `absence` 告警會一起響**，錯誤率與延遲告警則會安靜。OBI 自己的告警要另外設；`up` 不夠，OBI 還在啟動分析時 `up` 也是 `1`。
+- **上游列為[已知問題](https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/blob/v1.0.1/TELEMETRY.md)：Pod 啟動或重啟後，它的指標可能一直沒有出現，直到 OBI 重啟。** 原因還沒確認。我們每週在單一節點、低流量下大量重啟 Pod，沒有重現。部署後把步驟 5 的查詢改成 `count by (exported_instance) (…)`，確認有流量的 Pod 都在；少了就重啟那個節點的 OBI。
 - **卡死的請求不會出現在延遲裡**，要等請求結束才算。每條延遲告警都搭配一條錯誤率告警。
 - **`absence` 告警只適合一直有流量的服務。** 5 分鐘沒有請求，OBI 就移除那些序列，看起來和服務消失一樣。
-- **OBI 停掉時，所有租戶的 `absence` 告警會一起響**，錯誤率與延遲告警則會安靜。OBI 自己的告警要另外設；`up` 不夠，OBI 還在啟動分析時 `up` 也是 `1`。
+- **資料庫呼叫的指標只照 OBI 的文件寫，沒有進我們的端到端測試**；HTTP 的有。
 - **服務改用 OpenTelemetry SDK 送指標後，OBI 預設不再量它**，要改看 SDK 的指標。
 - **同一個請求經過 nginx 再到應用，會各算一次。** 只想看其中一個時，用 `selectors: {k8s_owner_name: <名稱>}`。
 - 路由、資料庫名稱與資料庫主機名稱會出現在標籤裡；SQL 全文不會。

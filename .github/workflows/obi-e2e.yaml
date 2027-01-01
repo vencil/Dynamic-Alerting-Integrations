@@ -55,16 +55,9 @@ jobs:
         run: python3 tests/obi-e2e/run.py
 
   restarts:
-    name: OBI measures restarted pods (${{ matrix.name }})
+    name: OBI measures restarted pods
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {name: '1', age: 5s}
-          - {name: '2', age: 5s}
-          - {name: control, age: 0s}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,14 +75,7 @@ jobs:
         run: pip install pyyaml -c requirements/ci-constraints.txt
 
       - name: Restart the pods
-        env:
-          AGE: ${{ matrix.age }}
-        # The control may lose pods (exit 1); an environment that failed (2) is red.
-        run: |
-          rc=0
-          python3 tests/obi-e2e/restarts.py --min-process-age "$AGE" || rc=$?
-          if [ "$AGE" = 0s ] && [ "$rc" = 1 ]; then rc=0; fi
-          exit "$rc"
+        run: python3 tests/obi-e2e/restarts.py
 
   # What OBI costs (tests/obi-e2e/overhead.py). The guide's numbers come from a
   # dispatch with overhead_rounds=5; otherwise one short round, so that a change
@@ -155,4 +141,4 @@ jobs:
           title-prefix: "Weekly OBI E2E failed"
           body: |
             The weekly end-to-end test of docs/integration/ebpf-request-metrics.md failed.
-            Reproduce with `python3 tests/obi-e2e/run.py` (or `tests/obi-e2e/overhead.py measure --rounds 1 --seconds 5 --out FILE` for the overhead job). Exit 1 names the scenario that did not hold; exit 2 is the environment (an image pull, kind, the runner's kernel).
+            Reproduce with `python3 tests/obi-e2e/run.py` (or `tests/obi-e2e/overhead.py measure --rounds 1 --seconds 5 --out FILE` for the overhead job, `tests/obi-e2e/restarts.py` for the restarts job). Exit 1 names the scenario that did not hold; exit 2 is the environment (an image pull, kind, the runner's kernel).

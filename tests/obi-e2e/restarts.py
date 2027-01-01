@@ -11,10 +11,9 @@ asks for each one whether OBI counted the requests it was sent:
 
 Half of the pods run a Go server, half a Python one: OBI attaches differently.
 
-Usage: restarts.py [--rounds 10] [--replicas 10] [--min-process-age 5s]
+Usage: restarts.py [--rounds 10] [--replicas 10]
 
---min-process-age 0s takes away the wait OBI needs before a new process's
-container can be read: a control, which shows whether this test can see the loss.
+That it can see a pod OBI misses is held by tests/ops/test_obi_restarts.py.
 
 Needs what run.py needs. Exit: 0 every restarted pod was measured / 1 one was
 not / 2 it could not be set up.
@@ -113,7 +112,6 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Restart many pods and ask OBI for each one.")
     ap.add_argument("--rounds", type=int, default=10)
     ap.add_argument("--replicas", type=int, default=10, help="of each of the two applications")
-    ap.add_argument("--min-process-age", default="5s", help="OBI's default is 5s; 0s is the control")
     args = ap.parse_args()
     name = f"obi-restarts-{secrets.token_hex(4)}"
     cluster = Cluster(f"kind-{name}")
@@ -127,7 +125,6 @@ def main() -> int:
             cluster.kubectl("create", "namespace", ns)
         cluster.configmap(NAMESPACE, "app", {"app.py": (HERE / "app.py").read_text(encoding="utf-8")})
         config, docs = overhead.obi_objects("go", images["OBI_IMAGE"])
-        config["discovery"]["min_process_age"] = args.min_process_age
         cluster.configmap("obi", "obi", {"obi.yaml": json.dumps(config)})
         docs += [
             deployment("go", args.replicas, {"image": overhead.IMAGES["app"], "imagePullPolicy": "Never",
@@ -151,7 +148,7 @@ def main() -> int:
                 lost += [f"{number} {how} {pod}" for pod in missing]
                 print(f"{number:>2} {how:<9} {len(took)} measured, slowest {max(took, default=0):.0f}s, "
                       f"missing {missing}", flush=True)
-        print(f"min_process_age {args.min_process_age}: {len(lost)} of {total.total()} restarts "
+        print(f"{len(lost)} of {total.total()} restarts "
               f"({dict(total)}) not measured within {LIMIT}s", flush=True)
     except SetupFailed as exc:
         print(f"could not run: {exc}", file=sys.stderr)

@@ -3,7 +3,8 @@
 
 README 徽章、dev-rules 與 cli-reference 裡有幾句話帶著數字（hook 數、互動工具數、
 Rule Pack 數、覆蓋率下限、產生器支援的租戶數）。每個數字都有一個來源檔；本工具
-由來源算出數字，改寫那幾句話。規則清單見 COUNT_RULE_IDS。
+由來源算出數字，改寫那幾句話。決策者指南的成熟度也歸這裡：README 是來源，整段抄過去。
+規則清單見 COUNT_RULE_IDS。
 
 用法:
   python3 scripts/tools/dx/sync_counts.py            # 寫回（make sync-counts）
@@ -93,6 +94,15 @@ def _supported_tenants():
     return 0
 
 
+def _maturity(readme: str, heading: str) -> str:
+    """The list under README's maturity heading, its links as seen from
+    docs/getting-started/. "" when the list is not there."""
+    path = REPO_ROOT / readme
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    found = re.search(rf"^{heading}\n\n((?:- .+\n)+)", text, re.MULTILINE)
+    return found[1].replace("](docs/", "](../") if found else ""
+
+
 def _count_precommit_hook_stages():
     """Return (auto_count, manual_count, pre_push_count) for hooks.
 
@@ -143,6 +153,8 @@ COUNT_RULE_IDS = (
     "readme-en-coverage-badge",
     "cli-reference-supported-tenants",
     "cli-reference-en-supported-tenants",
+    "decision-makers-maturity",
+    "decision-makers-en-maturity",
 )
 
 
@@ -220,6 +232,20 @@ def _build_count_rules():
             "replacement": text,
             "source": "scripts/tools/ops/generator_service.py SUPPORTED_TENANTS",
             "source_ok": supported > 0,
+        })
+
+    for id_, readme, heading, doc in (
+            ("decision-makers-maturity", "README.md", "## 成熟度", "for-decision-makers.md"),
+            ("decision-makers-en-maturity", "README.en.md", "## Maturity", "for-decision-makers.en.md")):
+        maturity = _maturity(readme, heading)
+        rules.append({
+            "id": id_,
+            "file": f"docs/getting-started/{doc}",
+            "desc": f"{doc}: maturity list",
+            "pattern": r"(?s)<!-- MATURITY_START -->\n.*?<!-- MATURITY_END -->",
+            "replacement": f"<!-- MATURITY_START -->\n{maturity}<!-- MATURITY_END -->",
+            "source": f"{readme} {heading}",
+            "source_ok": bool(maturity),
         })
 
     built = tuple(r["id"] for r in rules)

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+import _lib_toolchain
 import _registry_lib
 from _lib_validation import re2_fullmatch
 from _lib_yaml_strict import strict_safe_load
@@ -99,6 +100,17 @@ def test_the_prefix_is_the_registrys():
 
 def test_both_languages_carry_the_same_configuration():
     assert _blocks(GUIDES[0]) == _blocks(GUIDES[1])
+
+
+@pytest.mark.parametrize("guide", GUIDES, ids=["zh", "en"])
+def test_the_guide_names_the_obi_version_that_is_tested(guide):
+    """Red on an OBI upgrade on purpose: read the release's known problems
+    (TELEMETRY.md), then change the guide. The overhead block names the version
+    it was measured with."""
+    text = re.sub(r"<!-- OBI_OVERHEAD_START -->.*?<!-- OBI_OVERHEAD_END -->", "",
+                  guide.read_text(encoding="utf-8"), flags=re.S)
+    named = re.findall(r"\bv\d+\.\d+\.\d+\b", text)
+    assert len(named) >= 2 and set(named) == {_lib_toolchain.get("obi", "OBI_VERSION")}
 
 
 def test_a_ratio_divides_by_all_requests():

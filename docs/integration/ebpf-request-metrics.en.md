@@ -1,16 +1,16 @@
 ---
-title: "Request Errors and Latency with eBPF (Trial)"
+title: "Request Errors and Latency with eBPF"
 tags: [integration, prometheus, custom-alerts, ebpf]
 audience: [platform-engineer, sre]
 lang: en
 ---
-# Request Errors and Latency with eBPF (Trial)
+# Request Errors and Latency with eBPF
 
 > **Language / 語言：** **English (Current)** | [中文](./ebpf-request-metrics.md)
 
 [OBI](https://opentelemetry.io/docs/zero-code/obi/) (OpenTelemetry eBPF Instrumentation) watches a program's HTTP requests and database calls from the Linux kernel. Without changing the application or adding an SDK, tenants can set [custom alerts](custom-alert-patterns.en.md) on error rate and latency.
 
-⚠️ **This is a trial feature; do not make it your only source of alerts.** After a service is redeployed, OBI can miss its metrics until OBI restarts, and error-rate and latency alerts then stay quiet (see [Limitations](#limitations)). [What it costs](#what-it-costs) has only been measured on CI virtual machines; run it in a test cluster with your own traffic first and compare CPU and p99 with and without it.
+⚠️ **This feature is not generally available yet; do not make it your only source of alerts.** While OBI is down or still analysing programs, error-rate and latency alerts stay quiet (see [Limitations](#limitations)). [What it costs](#what-it-costs) has only been measured on CI virtual machines; run it in a test cluster with your own traffic first and compare CPU and p99 with and without it.
 
 ## Before you start
 
@@ -179,10 +179,11 @@ OBI v1.0.1, measured 2027-01-01 on 3 GitHub Actions VMs (4 CPUs each), 5 rounds 
 
 ## Limitations
 
-- **After a pod starts or restarts, its metrics may stay missing until OBI restarts.** This is a [known problem](https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/blob/v1.0.1/TELEMETRY.md) of OBI whose cause is not confirmed. After each deployment, run the query of step 5 as `count by (exported_instance) (…)` and check that every pod with traffic is listed; if one is missing, restart OBI on its node.
+- **When OBI stops, every tenant's `absence` alert fires at once**, while error-rate and latency alerts go quiet. Alert on OBI itself separately; `up` is not enough, as it is already `1` while OBI is still analysing programs at startup.
+- **Upstream lists a [known problem](https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/blob/v1.0.1/TELEMETRY.md): after a pod starts or restarts, its metrics may stay missing until OBI restarts.** The cause is not confirmed. We restart many pods every week, on one node with little traffic, and have not reproduced it. After each deployment, run the query of step 5 as `count by (exported_instance) (…)` and check that every pod with traffic is listed; if one is missing, restart OBI on its node.
 - **A hung request does not show up in latency** until it ends. Pair every latency alert with an error-rate alert.
 - **`absence` alerts suit only services with constant traffic.** After 5 minutes without requests OBI removes the series, which looks the same as the service being gone.
-- **When OBI stops, every tenant's `absence` alert fires at once**, while error-rate and latency alerts go quiet. Alert on OBI itself separately; `up` is not enough, as it is already `1` while OBI is still analysing programs at startup.
+- **The database-call metrics follow OBI's documentation and are not in our end-to-end test**; the HTTP ones are.
 - **Once a service sends metrics with an OpenTelemetry SDK, OBI stops measuring it by default**; read the SDK's metrics instead.
 - **A request that passes nginx and then the application counts once in each.** To look at one of them, use `selectors: {k8s_owner_name: <name>}`.
 - Routes, database names and database host names appear in labels; full SQL text does not.
