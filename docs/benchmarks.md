@@ -137,6 +137,23 @@ flowchart LR
 
 記憶體與 CPU 要給多少，見 [chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/README.md#要給多少記憶體與-cpu)。
 
+### Alertmanager 記憶體
+
+平常用得很少，要照「所有租戶的資料庫同時停機」估。上限不夠時，Alertmanager 會在停機當下被終止並反覆重啟：通知會晚到，已經送過的會再送，本來該被抑制的 warning 也會送出去。
+
+| 租戶數 | 平常 | 全部停機的峰值 | 建議的 `resources.limits.memory` |
+|---:|---:|---:|---|
+| 250 | 25 MiB | 104 MiB | 256Mi（參考部署的預設） |
+| 500 | 41 MiB | 183 MiB | 256Mi（參考部署的預設） |
+| 1,000 | 64 MiB | 364 MiB | 512Mi |
+| 2,500 | 129 MiB | 886 MiB | 1.5Gi |
+
+- **開啟 `--auto-gomemlimit`**（Alertmanager 0.35 起）：用量到上限的 90% 時會加緊回收記憶體。參考部署已經開啟。單獨開它不夠：500 租戶給 128Mi，開了之後 3 次仍有 1 次被終止（沒開則是 3 次都被終止）。
+- **通知管道較多時要再往上加**：測試裡每個租戶只有一個 webhook，同時有 9 則告警。webhook 連不上時峰值也會升高，500 租戶是 215 MiB。
+- **CPU**：200m 在每個規模都送得完；2,500 租戶給 500m，最後一則通知早約 10 秒送到。
+
+2027-01-01 用 Alertmanager 0.35.1 實測，資料是合成的；峰值取至少 3 次裡最高的。500 租戶以上的建議值都實際跑過：沒有被終止，通知全部送達，沒有重送。
+
 ---
 
 ## 4. 穩定：長時間會洩漏記憶體嗎？
@@ -156,6 +173,7 @@ flowchart LR
 | 規則評估、Prometheus CPU 與記憶體（§1.1） | `make bench-rule-scale` 啟動真正的 Prometheus 與 threshold-exporter | [`rule-scale-bench.json`](assets/rule-scale-bench.json) |
 | 載入設定的時間（§1.3） | 每晚在 CI 上跑的 Go benchmark | [`latency-bench.json`](assets/latency-bench.json) |
 | 告警多久會到（§2） | 在 CI 上跑完整鏈路，到收到 webhook 為止 | [`latency-bench.json`](assets/latency-bench.json) |
+| Alertmanager 記憶體（§3） | 在有記憶體上限的容器裡跑真正的 Alertmanager，一次送進全部停機的告警 | 本頁 §3 |
 | 記憶體洩漏（§4） | `make soak-readiness` | [Benchmark Playbook](internal/benchmark-playbook.md#memory-characteristics-under-reload-pressure-459) |
 
 - **不要跨機器比較時間**：同一份程式在不同機器上可以差很多，§1.3 的範圍就是例子。

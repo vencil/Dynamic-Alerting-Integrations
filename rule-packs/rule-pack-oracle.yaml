@@ -15,7 +15,7 @@
 #       未啟用（依部署而定）：正常的 active session 數取決於工作負載與資料庫前面的連線池大小（#1176 量到良性尖峰 240）。佔 SESSIONS
 #       上限的比例另有一條不必填值的告警 OracleHighSessionUtilization（85%）
 #   oracle_tablespace_used_percent: 85   [chart-default]   # % — Tablespace usage warning
-#   oracle_wait_time_rate: 50   # s/s — Wait time rate (5m)
+#   oracle_wait_time_rate: 50   # s/s — Wait time rate (5m), per exporter, busiest per tenant
 #       未啟用（依部署而定）：正常的等待輪廓因工作負載而異
 #   oracle_hard_parse_time_percent: 20
 #       % of DB time — Hard parse time warning: v$sys_time_model "hard parse elapsed time" as a
@@ -109,17 +109,27 @@ groups:
             )
           )
 
-      # Wait time rate (seconds per second over 5m window)
+      # Wait time rate (seconds waited per second over a 5m window; 1 = one
+      # session waiting full-time). The wait classes of one exporter add up; then
+      # the busiest exporter, like the other records here. Not a sum over
+      # exporters: connected to the CDB root, v$system_wait_class is the whole
+      # instance's, each PDB's waits included, so a tenant with a PDB exporter and
+      # a root one would count them twice (#5411: 20 sessions waiting read 30).
       - record: tenant:oracle_wait_time:rate5m
-        expr: sum by(tenant, da_cluster) (rate(oracledb_wait_time_seconds_total[5m]))
+        expr: |
+          max by(tenant, da_cluster) (
+            sum by(tenant, da_cluster, instance) (rate(oracledb_wait_time_seconds_total[5m]))
+          )
 
       # Process usage, % of the PROCESSES parameter (#1320). PROCESSES is an
       # instance-wide limit and counts background processes too, so the
       # numerator is every row of v$process. Connected to a PDB, v$process shows
-      # only part of the instance and the share is a lower bound; connect to the
-      # CDB root to watch the whole limit. Divided per exporter before the max,
-      # so two databases (or RAC instances) of one tenant are not mixed; a limit
-      # read as 0 drops out of the share instead of dividing to +Inf.
+      # only part of the instance and the share is a lower bound; add an exporter
+      # connected to the CDB root to watch the whole limit (beside the PDB's, not
+      # instead of it: rule-packs/exporters/oracle.yaml, "CDB and PDB"). Divided
+      # per exporter before the max, so two databases (or RAC instances) of one
+      # tenant are not mixed; a limit read as 0 drops out of the share instead of
+      # dividing to +Inf.
       - record: tenant:oracle_process_usage:percent
         expr: |
           max by(tenant, da_cluster) (
@@ -164,7 +174,8 @@ groups:
       # sessions; the denominator is the PDB's own SESSIONS when it sets one,
       # otherwise the CDB's (inherited), and then the ratio is a lower bound —
       # the other containers' sessions count against that limit but are not
-      # visible from the PDB. Connect to the CDB root to watch the whole limit.
+      # visible from the PDB. Add an exporter connected to the CDB root to watch
+      # the whole limit (rule-packs/exporters/oracle.yaml, "CDB and PDB").
       # Divided per exporter before the max, so two databases of one tenant are
       # not mixed (#3833).
       - record: tenant:oracle_session_utilization:ratio

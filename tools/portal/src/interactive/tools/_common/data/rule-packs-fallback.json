@@ -182,7 +182,7 @@
         "key": "oracle_wait_time_rate",
         "value": 50,
         "unit": "s/s",
-        "desc": "Wait time rate (5m)",
+        "desc": "Wait time rate (5m), per exporter, busiest per tenant",
         "metricClass": "latency"
       },
       {

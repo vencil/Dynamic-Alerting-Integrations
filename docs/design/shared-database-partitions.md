@@ -34,7 +34,7 @@ count by(tenant, db_name) (oracledb_tablespace_used_percent or db2_tablespace_us
 
 - **升級時先換 exporter 查詢設定，再改宣告。** exporter 換上帶 `db_name` 的查詢設定之前，它的序列沒有 `db_name`，任何宣告都配對不到，分區留在擁有者，`PartitionOwnerDatabaseUnseen` 在 30 分鐘後指出來。
 - **Data Guard 主備切換後宣告仍有效。** 用的是 `DB_NAME`，不是每個站點各自不同的 `DB_UNIQUE_NAME`。主備兩邊 `DB_NAME` 相同是依 Oracle 的定義推論，CI 沒有 Data Guard 可以量。
-- **non-CDB 與 CDB root 的 Oracle 只用 `DB_NAME`。** 依 Oracle 文件，非多租戶架構（non-CDB）的資料庫 `CON_ID` 回 0，連到容器資料庫的 root 時回 1，查詢在這兩種情況不接 PDB 名稱。CI 的 Oracle 連的是 PDB，這兩個分支都沒有實測。
+- **non-CDB 與 CDB root 的 Oracle 只用 `DB_NAME`。** 依 Oracle 文件，非多租戶架構（non-CDB）的資料庫 `CON_ID` 回 0，連到容器資料庫的 root 時回 1，查詢在這兩種情況不接 PDB 名稱。CDB root 在 Oracle Free 23 實測成立；non-CDB 沒有實測。
 - **PDB 搬到另一個容器資料庫後，宣告要跟著改。** `db_name` 的前半與 `dbid` 都取自容器資料庫，PDB 拔下後插到另一個容器資料庫（unplug／plug、relocate）時兩者都會變，舊宣告對不上，分區回到擁有者，`PartitionOwnerDatabaseUnseen` 在 30 分鐘後指出來。
 - **DB2 用別名連線時，`db_name` 仍是實際的資料庫名稱。** 在 DB2 11.5.9 實測；宣告寫實際名稱，不寫別名。
 
