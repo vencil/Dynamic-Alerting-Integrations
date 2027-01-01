@@ -12,6 +12,7 @@ Usage:
 """
 import argparse
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -56,7 +57,7 @@ def _series_list(document):
         if partial_answer(document):
             # a series that is not there cannot show that a shared rule reads too much
             raise CallerError("--series: the answer may lack series: "
-                              f"{safe_label(partial_answer(document))}", "file_unreadable")
+                              f"{partial_answer(document)}", "file_unreadable")
         found = document.get("data")
         if isinstance(found, dict) and found.get("resultType") == "vector" and isinstance(found.get("result"), list):
             found = [row.get("metric") if isinstance(row, dict) else None for row in found["result"]]
@@ -71,7 +72,7 @@ def _series_now(url, namespaces):
     """The labels of every series Prometheus has of *namespaces* now. Not its
     ``/api/v1/series``: that also lists series that ended within the time asked
     for, and a comparison would take a pod that is gone for one more."""
-    where, found = safe_label(url), []
+    where, found = safe_label(re.sub(r"//[^/@]*@", "//", url)), []    # no password in a message
     for ns in sorted(namespaces):
         try:
             rows = prometheus_instant(url, f'{{{_rule_share.LABEL}="{label_value(ns)}"}}',
@@ -81,7 +82,7 @@ def _series_now(url, namespaces):
                               "another with --prometheus, or give a saved answer with --series",
                               "prometheus_unreachable") from e
         found += [row.get("metric") or {} for row in rows]
-    if namespaces and not found:
+    if namespaces and not _rule_verify.tenants_own(found):
         raise CallerError(f"{where} has no series of any of the rules' "
                           f"{len(namespaces)} namespaces: is it the Prometheus that runs them?",
                           "no_series")

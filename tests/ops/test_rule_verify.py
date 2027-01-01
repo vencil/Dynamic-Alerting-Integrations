@@ -342,13 +342,17 @@ def test_the_series_are_read_from_prometheus(right, monkeypatch):
         assert both.returncode == 2 and "not both" in both.stderr
     gone = _tool(*args, "--prometheus", url)
     assert gone.returncode == 2 and gone.stdout == "" and url in gone.stderr and "--series" in gone.stderr
-    with _prometheus([s for s in series if s["namespace"] != "shop-3"], []) as url:
+    ours = {"__name__": "migrated:tenant_namespace:info", "namespace": "shop-3"}
+    with _prometheus([s for s in series if s["namespace"] != "shop-3"] + [ours], []) as url:
         some = _document(_tool(*args, "--json", "--prometheus", url), 0)
         assert any(r.startswith("no series is listed of shop-3:") for r in some["risks"]), some["risks"]
-    with _prometheus(series, [], warnings=["partial response"]) as url:
+    with _prometheus(series, [], warnings=["partial response" * 999]) as url:
         part = _tool(*args, "--prometheus", url)
         assert part.returncode == 2 and part.stdout == "" and "may lack series" in part.stderr
-    with _prometheus([], []) as url:
+        assert len(part.stderr) < 2000
+    gone = _tool(*args, "--prometheus", "http://someone:s3cret@127.0.0.1:1")
+    assert gone.returncode == 2 and "127.0.0.1:1" in gone.stderr and "s3cret" not in gone.stderr
+    with _prometheus([ours], []) as url:
         empty = _tool(*args, "--prometheus", url)
         assert empty.returncode == 2 and empty.stdout == "" and "has no series" in empty.stderr
 

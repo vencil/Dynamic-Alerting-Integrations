@@ -524,7 +524,7 @@ def partial_answer(body: Any) -> Optional[str]:
     if not isinstance(body, dict):
         return None
     if body.get("warnings"):
-        return str(body["warnings"])
+        return peer_text(body["warnings"])
     return "isPartial" if body.get("isPartial") else None
 
 
