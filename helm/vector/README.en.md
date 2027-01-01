@@ -37,7 +37,7 @@ The password in the Secret `victorialogs-vector` must equal the log store's; the
 
 Off by default. It is switched on in three places:
 
-1. This chart: `logProjection.enabled: true`, and `logProjection.generator.image.tag` (required; a tenant-api version that has the `log-projection` command).
+1. This chart: `logProjection.enabled: true`.
 2. The [`threshold-exporter`](../threshold-exporter/README.en.md) chart: `logProjectionReader.enabled: true`, with `namespace` set to this release's namespace.
 3. The tenant's conf.d: `_log_projection: enable`.
 

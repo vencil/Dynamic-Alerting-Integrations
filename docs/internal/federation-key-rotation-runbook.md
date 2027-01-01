@@ -27,7 +27,7 @@ lang: zh
 - **私鑰存檔一律用 `( umask 077 && … > file )`**。`>` 建檔的權限看 shell umask，常是全機器可讀的 `0644`；這樣寫才會一建檔就是 `0600`。套用後立刻刪檔。
 - stdout 是終端機時 `fed-key` 會拒絕執行，避免私鑰印在畫面上，所以一定要接 pipe 或重導向。
 - **`--namespace` 要填 tenant-api 所在的 namespace**：pod 只掛得到自己 namespace 的 Secret。以下用標準安裝的 `tenant-api`；用 `kubectl get deploy -A -l app.kubernetes.io/name=tenant-api` 確認你的。
-- **用映像跑時要掛一個寫得進去的目錄**，JWKS 才留得下來：`docker run --rm -u "$(id -u)" -v "$PWD:/work" -w /work ghcr.io/vencil/da-tools:<版本> fed-key …`。v2.9.0 及更早的映像缺 `openssl`，`fed-key` 一定失敗；改在 repo checkout 裡跑 `python3 scripts/tools/ops/federation_keygen.py`，參數相同。
+- **用映像跑時要掛一個寫得進去的目錄**，JWKS 才留得下來：`docker run --rm -u "$(id -u)" -v "$PWD:/work" -w /work ghcr.io/vencil/da-tools:<版本> fed-key …`。版本要 v2027.1.0 以上。
 - 每把公鑰的 `kid` 是它的指紋，gateway 用 `kid` 選鑰。JWKS 裡放多把鑰不會變慢，留著舊鑰也無害。
 
 ## 1. 首次 bootstrap

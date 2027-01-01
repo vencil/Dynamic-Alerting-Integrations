@@ -1170,12 +1170,16 @@ def _generator(docs: list[dict]) -> dict:
 
 class TestLogProjectionGeneratorWiring:
     @_needs_helm
-    def test_no_generator_image_is_pinned_until_a_release_has_it(self, repo_root: Path) -> None:
-        """The chart is installed from the repo, so a default tag is pulled as
-        is: it sets none until a tenant-api release has `log-projection`
-        (#4483). Enabled without one, the render fails and says what to set;
-        a digest alone is enough, and is what runs."""
+    def test_the_generator_image_defaults_to_a_release_and_is_required(self, repo_root: Path) -> None:
+        """The default tag is pulled as is (the chart is installed from the
+        repo), so it is a date version — check_git_only_first_party_pins.py
+        asks whether that one is released. Cleared, the render fails and says
+        what to set; a digest alone is enough, and is what runs."""
         unpinned = {k: v for k, v in _PROJECTION_SETS.items() if "generator.image" not in k}
+        dep = _generator(_render(repo_root / "helm/vector", sets=unpinned))
+        (gen,) = dep["spec"]["template"]["spec"]["containers"]
+        assert re.fullmatch(r"ghcr\.io/vencil/tenant-api:v\d{4}\.\d+\.\d+", gen["image"]), gen["image"]
+        unpinned["logProjection.generator.image.tag"] = ""
         r = _render_result(repo_root / "helm/vector", sets=unpinned)
         assert r.returncode != 0, "an enabled generator without an image must not render"
         assert "logProjection.generator.image.tag (or .digest) is required" in r.stderr, r.stderr
