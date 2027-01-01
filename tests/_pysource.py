@@ -48,6 +48,23 @@ def parse_py(path: Path | str, *, errors: str = "strict") -> ast.Module:
     return ast.parse(read_py(path, errors=errors), filename=str(path))
 
 
+def walk(node: ast.AST) -> list[ast.AST]:
+    """``list(ast.walk(node))`` — the same nodes in the same order — in about
+    60 % of the time. For the guards that visit every node of the repository
+    (millions): build the list once per file and iterate that, instead of
+    walking again per question."""
+    todo = [node]
+    is_node = ast.AST
+    for n in todo:  # grows while it is read: breadth first, as ast.walk
+        for name in n._fields:
+            value = getattr(n, name, None)
+            if isinstance(value, is_node):
+                todo.append(value)
+            elif type(value) is list:
+                todo.extend([v for v in value if isinstance(v, is_node)])
+    return todo
+
+
 @functools.cache
 def _parse_at(path: str, _mtime_ns: int, _size: int) -> ast.Module:
     return parse_py(path)

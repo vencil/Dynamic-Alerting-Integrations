@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pytest
 
-from _pysource import TOOLS_DIR, parse_py, parse_py_cached, tool_modules
+from _pysource import TOOLS_DIR, parse_py, parse_py_cached, tool_modules, walk
 
 _BOM = b"\xef\xbb\xbf"
 _SOURCE = b"import os\nP = 'docs/index.md'\n"
@@ -105,3 +105,12 @@ def test_tool_modules_is_every_python_file_under_scripts_tools() -> None:
     fresh = sorted(p for p in TOOLS_DIR.rglob("*.py") if "__pycache__" not in p.parts)
     assert fresh, f"no Python file under {TOOLS_DIR}"
     assert list(tool_modules()) == fresh
+
+
+def test_walk_is_ast_walk() -> None:
+    """The same nodes in the same order, on every shape the tools' sources hold
+    and on the absent and empty fields a built node may have."""
+    trees: list[ast.AST] = [parse_py_cached(p) for p in tool_modules()]
+    trees += [ast.Module(body=[], type_ignores=[]), ast.Return(), ast.parse("{**a, 1: b}\n")]
+    for tree in trees:
+        assert [id(n) for n in walk(tree)] == [id(n) for n in ast.walk(tree)]

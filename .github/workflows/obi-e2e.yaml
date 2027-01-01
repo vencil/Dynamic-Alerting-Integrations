@@ -12,6 +12,7 @@ on:
     paths:
       - 'tests/obi-e2e/**'
       - 'docs/integration/ebpf-request-metrics.md'
+      - 'toolchain/obi.env'
       - 'scripts/ops/install_tool.sh'
       - '.github/workflows/obi-e2e.yaml'
 
