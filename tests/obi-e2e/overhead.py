@@ -1,0 +1,383 @@
+#!/usr/bin/env python3
+"""What OBI costs: CPU, memory and latency with and without it.
+
+`measure` runs the guide's OBI configuration in a kind cluster of its own
+against a Go server that does almost nothing (scripts/bench/httpload), at fixed
+request rates. Each round visits every arm in a random order:
+
+  off-1, off-2  no OBI, twice: the difference between the two is the noise
+  idle          OBI runs, but the application is not in `discovery`
+  go            the guide's configuration; OBI probes the Go functions
+  generic       the same with OBI's Go support off: the kernel probes it uses
+                for other languages, on the same application
+
+`record` keeps the measured runs (one file per machine) in
+docs/assets/obi-overhead-bench.json, the only source of these numbers in
+docs/integration/ebpf-request-metrics{,.en}.md; `render` writes the tables from
+it, and tests/ops/test_obi_overhead.py fails when they differ.
+
+Usage:
+  overhead.py measure --out FILE [--rounds 5] [--seconds 20]
+  overhead.py record --run RUN_ID FILE [FILE ...]
+  overhead.py render
+
+`measure` needs what run.py needs, plus cgroup v2 on the host.
+Exit: 0 done / 2 it could not be measured or recorded.
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+import datetime
+import json
+import os
+import platform
+import random
+import re
+import secrets
+import statistics
+import sys
+import tarfile
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+import run as e2e
+from run import GUIDE, MANIFESTS, ROOT, Cluster, SetupFailed, run, strict_safe_load
+
+sys.path.insert(0, str(ROOT / "scripts" / "ops"))
+from _lib_output import exit_on_output_write_error, write_repo_artifacts  # noqa: E402
+from bench_rule_scale import BenchError, with_block  # noqa: E402
+
+RESULT = ROOT / "docs" / "assets" / "obi-overhead-bench.json"
+DOCS = {"zh": GUIDE, "en": GUIDE.with_suffix(".en.md")}
+MARKS = ("<!-- OBI_OVERHEAD_START -->", "<!-- OBI_OVERHEAD_END -->")
+ARMS = ("off-1", "off-2", "idle", "go", "generic")
+# What OBI logs as the process's type when it attaches in that arm.
+PROBED_AS = {"go": "go", "generic": "generic"}
+RATES = (500, 2000)
+SERVED = re.compile(r'^http_server_request_duration_seconds_count\{[^}]*\binstance="team-a\.[^}]*\} (\S+)', re.M)
+CGROUPS = Path("/sys/fs/cgroup")
+IMAGE = "obi-e2e/httpload:test"
+
+
+# --- measure ---------------------------------------------------------------
+
+def node_cpu() -> float:
+    """CPU seconds this machine has been busy (not idle, iowait or steal)."""
+    user, nice, system, _idle, _iowait, irq, softirq = map(
+        int, Path("/proc/stat").read_text(encoding="utf-8").split("\n", 1)[0].split()[1:8])
+    return (user + nice + system + irq + softirq) / os.sysconf("SC_CLK_TCK")
+
+
+class Pod:
+    """One pod's own cgroup on the host; BPF maps count as its creator's memory."""
+
+    def __init__(self, cluster: Cluster, namespace: str):
+        (pod,) = json.loads(cluster.kubectl("-n", namespace, "get", "pods", "-o", "json"))["items"]
+        uid = pod["metadata"]["uid"].replace("-", "_")
+        found = [p for p in CGROUPS.rglob(f"*pod{uid}.slice") if (p / "cpu.stat").is_file()]
+        if len(found) != 1:
+            raise SetupFailed(f"{namespace}: {len(found)} cgroups of pod {uid}, want 1 (cgroup v2?)")
+        self.path, self.node_ip = found[0], pod["status"]["hostIP"]
+
+    def _stat(self, name: str, key: str) -> int:
+        return int(re.search(rf"^{key} (\d+)$", (self.path / name).read_text(encoding="utf-8"), re.M)[1])
+
+    def cpu(self) -> float:
+        return self._stat("cpu.stat", "usage_usec") / 1e6
+
+    def memory_mib(self) -> float:
+        used = int((self.path / "memory.current").read_text(encoding="utf-8"))
+        return (used - self._stat("memory.stat", "inactive_file")) / 2**20
+
+
+def served(obi: Pod) -> float:
+    """Requests OBI has counted for the application."""
+    try:
+        with urllib.request.urlopen(f"http://{obi.node_ip}:8999/metrics", timeout=10) as resp:  # nosec B310
+            return sum(map(float, SERVED.findall(resp.read().decode())))
+    except OSError as exc:
+        raise SetupFailed(f"OBI's metrics: {exc}") from exc
+
+
+def load(cluster: Cluster, rate: int, seconds: int) -> dict:
+    got = json.loads(cluster.kubectl(
+        "-n", "load", "exec", "deploy/load", "--", "/httpload", "load",
+        "-url", "http://app.team-a:8080/orders", "-rate", str(rate), "-seconds", str(seconds)))
+    if got["failed"] or got["rps"] < 0.98 * rate:
+        raise SetupFailed(f"the load did not hold at {rate}/s: {got}")
+    return got
+
+
+def obi_objects(arm: str, image: str) -> tuple[dict, list[dict]]:
+    """OBI's configuration file and DaemonSet in *arm*."""
+    config = e2e.guide_yaml(GUIDE.read_text(encoding="utf-8"), "discovery")
+    if arm == "idle":
+        config["discovery"]["instrument"] = [{"k8s_namespace": "not-measured"}]
+    text = MANIFESTS.read_text(encoding="utf-8").replace("${OBI_IMAGE}", image)
+    docs = [d for d in map(strict_safe_load, text.split("\n---\n"))
+            if d["metadata"].get("namespace") == "obi" or d["kind"].startswith("ClusterRole")]
+    (daemonset,) = [d for d in docs if d["kind"] == "DaemonSet"]
+    (container,) = daemonset["spec"]["template"]["spec"]["containers"]
+    # run.py shortens the TTL to save its own time; the guide leaves the default.
+    container["env"] = [e for e in container["env"] if e["name"] != "OTEL_EBPF_PROMETHEUS_TTL"]
+    if arm == "generic":
+        container["env"].append({"name": "OTEL_EBPF_SKIP_GO_SPECIFIC_TRACERS", "value": "true"})
+    return config, docs
+
+
+def enter(cluster: Cluster, arm: str, image: str) -> Pod | None:
+    """The cluster in *arm*, warmed up; OBI's pod when the arm has one."""
+    cluster.kubectl("-n", "obi", "delete", "daemonset,pod", "--all", "--wait", "--timeout=120s")
+    obi = None
+    if not arm.startswith("off"):
+        config, docs = obi_objects(arm, image)
+        cluster.configmap("obi", "obi", {"obi.yaml": json.dumps(config)})
+        cluster.kubectl("apply", "-f", "-", stdin=json.dumps({"apiVersion": "v1", "kind": "List", "items": docs}))
+        cluster.kubectl("-n", "obi", "rollout", "status", "ds/obi", "--timeout=240s")
+        obi = Pod(cluster, "obi")
+
+        def ready() -> bool:
+            load(cluster, RATES[0], 2)
+            return arm == "idle" or served(obi) > 0
+        e2e.wait(f"{arm}: OBI is up", lambda: ready() and served(obi) >= 0, 240)
+        if arm in PROBED_AS:
+            log = cluster.kubectl("-n", "obi", "logs", "ds/obi")
+            types = set(re.findall(r'msg="instrumenting process".* cmd=/httpload .*\btype=(\S+)', log))
+            if types != {PROBED_AS[arm]}:
+                raise SetupFailed(f"{arm}: OBI attached to the application as {types}, want {PROBED_AS[arm]}")
+    load(cluster, RATES[-1], 8)
+    return obi
+
+
+def sample(cluster: Cluster, app: Pod, obi: Pod | None, rate: int, seconds: int) -> dict:
+    time.sleep(3)  # OBI exports the previous load's last requests
+    counted = served(obi) if obi else 0
+    before = (app.cpu(), obi.cpu() if obi else 0, node_cpu())
+    began = time.monotonic()
+    got = load(cluster, rate, seconds)
+    took = time.monotonic() - began
+    after = (app.cpu(), obi.cpu() if obi else 0, node_cpu())
+    app_cpu, obi_cpu, node = (round((b - a) / took, 4) for a, b in zip(before, after))
+    row = {"rate": rate, "p50_us": round(got["p50_us"], 1), "p99_us": round(got["p99_us"], 1),
+           "app_cpu": app_cpu, "obi_cpu": obi_cpu, "node_cpu": node}
+    if obi:
+        row["obi_mib"] = round(obi.memory_mib(), 1)
+        time.sleep(3)
+        row["counted"] = round((served(obi) - counted) / got["sent"], 4)
+    return row
+
+
+def check_counted(arm: str, row: dict) -> None:
+    """An arm that did not do what its name says is not a measurement of it."""
+    want = (0, 0) if arm == "idle" else (0.99, 1.01)
+    if "counted" in row and not want[0] <= row["counted"] <= want[1]:
+        raise SetupFailed(f"{arm}: OBI counted {row['counted']:.1%} of the requests")
+
+
+def measure(rounds: int, seconds: int, keep: bool) -> dict:
+    image = e2e.image_refs()["OBI_IMAGE"]
+    name = f"obi-overhead-{secrets.token_hex(4)}"
+    cluster = Cluster(f"kind-{name}")
+    seed = secrets.randbelow(2**31)
+    order, samples = random.Random(seed), []
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            binary, tar = Path(tmp, "httpload"), Path(tmp, "image.tar")
+            run("sh", str(ROOT / "scripts/ops/go_build.sh"), str(ROOT / "scripts/bench"), "./httpload", str(binary))
+            with tarfile.open(tar, "w") as archive:
+                archive.add(binary, "httpload")
+            run("docker", "import", str(tar), IMAGE)
+        run("kind", "create", "cluster", "--name", name, "--image", e2e.kind_node_image(), "--wait", "120s")
+        run("kind", "load", "docker-image", IMAGE, "--name", name)
+        for ns in ("obi", "team-a", "load"):
+            cluster.kubectl("create", "namespace", ns)
+        for ns, app in (("team-a", "app"), ("load", "load")):
+            cluster.kubectl("apply", "-f", "-", stdin=json.dumps({
+                "apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": app, "namespace": ns},
+                "spec": {"selector": {"matchLabels": {"app": app}}, "template": {
+                    "metadata": {"labels": {"app": app}},
+                    "spec": {"containers": [{"name": app, "image": IMAGE, "imagePullPolicy": "Never",
+                                             "command": ["/httpload", "serve"]}]}}}}))
+        cluster.kubectl("-n", "team-a", "expose", "deploy/app", "--port=8080")
+        for ns, app in (("team-a", "app"), ("load", "load")):
+            cluster.kubectl("-n", ns, "rollout", "status", f"deploy/{app}", "--timeout=120s")
+        app_pod = Pod(cluster, "team-a")
+        for number in range(rounds):
+            for arm in order.sample(ARMS, len(ARMS)):
+                obi = enter(cluster, arm, image)
+                for rate in RATES:
+                    row = {"round": number, "arm": arm, **sample(cluster, app_pod, obi, rate, seconds)}
+                    print(json.dumps(row), flush=True)
+                    check_counted(arm, row)
+                    samples.append(row)
+    except BaseException:
+        for args in (("get", "pods", "-A", "-o", "wide"), ("-n", "obi", "logs", "ds/obi", "--tail=60")):
+            try:
+                print(cluster.kubectl(*args), file=sys.stderr)
+            except SetupFailed as exc:
+                print(exc, file=sys.stderr)
+        raise
+    finally:
+        if not keep:
+            run("kind", "delete", "cluster", "--name", name)
+    cpu = re.search(r"^model name\s*: (.+)$", Path("/proc/cpuinfo").read_text(encoding="utf-8"), re.M)
+    return {"date": datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
+            "obi": re.search(r":(v[^@]+)@", image)[1], "cpu": cpu[1] if cpu else platform.machine(),
+            "cpus": os.cpu_count(), "kernel": platform.release(), "seconds": seconds,
+            "rounds": rounds, "seed": seed, "samples": samples}
+
+
+# --- summarise -------------------------------------------------------------
+
+def compare(machines: list[dict], arm: str, rate: int, metric: str) -> tuple[float, float]:
+    """(what *arm* adds to *metric*, the noise): the median over every round of
+    every machine of arm minus that round's mean without OBI, and the largest
+    difference between the two halves of a round that had no OBI at all."""
+    added, noise = [], []
+    for machine in machines:
+        at = {(r["round"], r["arm"]): r[metric] for r in machine["samples"] if r["rate"] == rate}
+        for number in range(machine["rounds"]):
+            off = at[number, "off-1"], at[number, "off-2"]
+            added.append(at[number, arm] - sum(off) / 2)
+            noise.append(abs(off[0] - off[1]))
+    return statistics.median(added), max(noise)
+
+
+def memory(machines: list[dict], arm: str) -> float:
+    return max(r["obi_mib"] for m in machines for r in m["samples"] if r["arm"] == arm)
+
+
+TEXT = {
+    "zh": {
+        "head": "| OBI 在做什麼 | 每秒請求 | OBI 用的 CPU | 應用多用的 CPU | 整台多用的 CPU | p50 多 | p99 多 |",
+        "idle": "有跑，但沒有監測這個服務", "go": "監測 Go 服務", "generic": "監測其他語言的服務",
+        "below": "量不出來（雜訊 {noise}）",
+        "how": "OBI {obi}，{dates} 在 {n} 台 GitHub Actions 的 VM（{cpus} 顆 CPU）上各量 {rounds} 輪，"
+               "每項 {seconds} 秒，取中位數；1000m 是一顆 CPU。應用是幾乎不做事的 Go 服務，"
+               "沒有 OBI 時每秒 {rate} 個請求的 p50 是 {p50}、p99 是 {p99}。"
+               "「其他語言」是關掉 OBI 的 Go 專用探針、對同一個服務量的。"
+               "差異不大於「同樣沒有 OBI、量兩次」的最大差距時，寫量不出來。"
+               "OBI 的記憶體最高 {mib} MiB。",
+        "list": "、",
+    },
+    "en": {
+        "head": "| What OBI is doing | Requests/s | CPU OBI uses | Extra CPU in the application | Extra CPU on the machine | p50 added | p99 added |",
+        "idle": "Running, not watching this service", "go": "Watching a Go service",
+        "generic": "Watching a service in another language",
+        "below": "not measurable (noise {noise})",
+        "how": "OBI {obi}, measured {dates} on {n} GitHub Actions VMs ({cpus} CPUs each), {rounds} rounds on each, "
+               "{seconds} seconds per cell, medians; 1000m is one CPU. The application is a Go service that does "
+               "almost nothing: without OBI, at {rate} requests/s, its p50 is {p50} and its p99 {p99}. "
+               "\"Another language\" is the same service with OBI's Go-specific probes turned off. "
+               "A difference no larger than the largest one between two measurements without OBI is "
+               "shown as not measurable. OBI's memory peaked at {mib} MiB.",
+        "list": ", ",
+    },
+}
+
+
+def cores(value: float) -> str:
+    return f"{value * 1000:.0f}m"
+
+
+def latency(us: float) -> str:
+    return f"{us / 1000:.2f} ms"
+
+
+def table(result: dict, lang: str) -> str:
+    t, machines = TEXT[lang], result["machines"]
+
+    def extra(arm: str, rate: int, metric: str, unit) -> str:
+        added, noise = compare(machines, arm, rate, metric)
+        return unit(added) if abs(added) > noise else t["below"].format(noise=unit(noise))
+
+    def median(arms: tuple[str, ...], rate: int, metric: str) -> float:
+        return statistics.median(r[metric] for m in machines for r in m["samples"]
+                                 if r["arm"] in arms and r["rate"] == rate)
+    lines = [t["head"], "|---|---:|---:|---:|---:|---:|---:|"]
+    for arm in ARMS[2:]:
+        for rate in RATES:
+            cells = [cores(median((arm,), rate, "obi_cpu"))]
+            cells += [extra(arm, rate, m, cores) for m in ("app_cpu", "node_cpu")]
+            cells += [extra(arm, rate, m, latency) for m in ("p50_us", "p99_us")]
+            lines.append(f"| {t[arm]} | {rate:,} | {' | '.join(cells)} |")
+    first, off = machines[0], ARMS[:2]
+    lines += ["", t["how"].format(
+        obi=first["obi"], dates=t["list"].join(sorted({m["date"] for m in machines})), n=len(machines),
+        cpus=first["cpus"], rounds=first["rounds"], seconds=first["seconds"], rate=f"{RATES[-1]:,}",
+        p50=latency(median(off, RATES[-1], "p50_us")), p99=latency(median(off, RATES[-1], "p99_us")),
+        mib=round(max(memory(machines, arm) for arm in ARMS[2:])))]
+    return "\n".join(lines) + "\n"
+
+
+def recorded(run_id: int, paths: list[str]) -> dict:
+    """The machines of one workflow run, refused unless all measured the same thing."""
+    machines = [json.loads(Path(p).read_text(encoding="utf-8")) for p in paths]
+    for key in ("obi", "cpus", "rounds", "seconds"):
+        if len({m[key] for m in machines}) != 1:
+            raise BenchError(f"the machines differ in {key}: {[m[key] for m in machines]}")
+    for path, m in zip(paths, machines):
+        want = {(n, arm, rate) for n in range(m["rounds"]) for arm in ARMS for rate in RATES}
+        if {(r["round"], r["arm"], r["rate"]) for r in m["samples"]} != want or len(m["samples"]) != len(want):
+            raise BenchError(f"{path}: not one sample of every arm and rate in every round")
+    return {"run": run_id, "machines": machines}
+
+
+def dump(result: dict) -> str:
+    """Readable JSON with one sample per line."""
+    slim = copy.deepcopy(result)
+    rows = [m.pop("samples") for m in slim["machines"]]
+    for number, machine in enumerate(slim["machines"]):
+        machine["samples"] = f"@{number}"
+    text = json.dumps(slim, indent=2)
+    for number, samples in enumerate(rows):
+        body = ",\n".join("        " + json.dumps(r) for r in samples)
+        text = text.replace(f'"@{number}"', f"[\n{body}\n      ]")
+    return text + "\n"
+
+
+def rendered(result: dict) -> list[tuple[Path, str, str]]:
+    """(document, its text now, its text with the table)."""
+    return [(path, old, with_block(path.name, old, *MARKS, table(result, lang)))
+            for lang, path in DOCS.items() for old in [path.read_text(encoding="utf-8")]]
+
+
+@exit_on_output_write_error
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    cmd = sub.add_parser("measure", help="measure on this machine (needs docker, kind, kubectl, go)")
+    cmd.add_argument("--out", required=True, type=Path)
+    cmd.add_argument("--rounds", type=int, default=5)
+    cmd.add_argument("--seconds", type=int, default=20)
+    cmd.add_argument("--keep", action="store_true", help="keep the kind cluster")
+    cmd = sub.add_parser("record", help="keep these runs and render the tables")
+    cmd.add_argument("--run", type=int, required=True, help="the GitHub Actions run they come from")
+    cmd.add_argument("files", nargs="+")
+    sub.add_parser("render", help="render the tables from the recorded runs")
+    args = ap.parse_args()
+    try:
+        if args.cmd == "measure":
+            got = measure(args.rounds, args.seconds, args.keep)
+            args.out.write_text(json.dumps(got) + "\n", encoding="utf-8")
+            print(table({"machines": [got]}, "zh"))
+            return 0
+        writes = []
+        if args.cmd == "record":
+            result = recorded(args.run, args.files)
+            writes.append((RESULT, dump(result)))
+        else:
+            result = json.loads(RESULT.read_text(encoding="utf-8"))
+        writes += [(path, new) for path, old, new in rendered(result) if old != new]
+    except (AssertionError, SetupFailed, BenchError, OSError, ValueError, KeyError) as exc:
+        print(f"ERROR: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 2
+    write_repo_artifacts(writes)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

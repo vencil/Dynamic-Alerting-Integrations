@@ -139,6 +139,11 @@ def image_refs() -> dict[str, str]:
     return {name: os.environ.get(name) or ref for name, ref in pins.items()}
 
 
+def kind_node_image() -> str:
+    return re.search(r"^KIND_NODE_IMAGE=(\S+)", (ROOT / "toolchain/kind-node-image.env").read_text(
+        encoding="utf-8"), re.M).group(1)
+
+
 def deploy(cluster: Cluster, images: dict[str, str], da_guard: str) -> None:
     text = GUIDE.read_text(encoding="utf-8")
     obi, scrape = guide_yaml(text, "discovery"), guide_yaml(text, "scrape_configs")
@@ -229,12 +234,10 @@ def main() -> int:
         if not da_guard:
             run("make", "-C", str(ROOT), "da-guard-build")
             da_guard = str(ROOT / ".build" / "da-guard")
-        KIND_NODE_IMAGE = re.search(r"^KIND_NODE_IMAGE=(\S+)", (ROOT / "toolchain/kind-node-image.env").read_text(
-            encoding="utf-8"), re.M).group(1)
         run("docker", "build", "-t", images["THRESHOLD_EXPORTER_IMAGE"],
             "-f", str(ROOT / "components/threshold-exporter/app/Dockerfile"), str(ROOT))
         created = True  # before the call: a failed create can leave a cluster
-        run("kind", "create", "cluster", "--name", name, "--image", KIND_NODE_IMAGE, "--wait", "120s")
+        run("kind", "create", "cluster", "--name", name, "--image", kind_node_image(), "--wait", "120s")
         run("kind", "load", "docker-image", images["THRESHOLD_EXPORTER_IMAGE"], "--name", name)
         deploy(cluster, images, da_guard)
         try:
