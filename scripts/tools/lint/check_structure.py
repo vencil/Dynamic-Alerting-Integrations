@@ -8,7 +8,7 @@ normalised.  Catches common drift scenarios:
      validate_all)
   2. Test files (test_*.py) should only live under tests/
   3. Test output directories should not be tracked
-  4. scripts/ops/ placement (#5021): see "Where a script lives" below
+  4. Script placement (#5021, #5197): see "Where a script lives" below
 
 Where a script lives (#5021):
 
@@ -24,6 +24,10 @@ Where a script lives (#5021):
   scripts/tools/dx/     contributor tooling: generators, release helpers,
                         checks of state outside the tree.
   scripts/tools/ops/    the operator-facing da-tools CLIs.
+  scripts/bench/        the Go micro-benchmarks: the scripts that measure,
+                        compare and report them, and their Go modules. Other
+                        performance scripts go by what they do: a runner in
+                        scripts/ops/, a contributor tool in scripts/tools/dx/.
   scripts/tools/        (root) shared libraries, allowlisted below.
 
   What is enforced mechanically (the rest is review):
@@ -32,7 +36,9 @@ Where a script lives (#5021):
     b. a pre-commit hook that runs a `check_*.py` / `check_*.sh` from
        scripts/ runs it from scripts/tools/lint/ — a verdict that gates a
        commit is a lint, and lives with the lints, not in scripts/ops/ or
-       scripts/tools/dx/.
+       scripts/tools/dx/;
+    c. no `bench_*` / `bench-*` file or directory under scripts/tools/ops/:
+       a benchmark is not an operator-facing CLI.
 
 (A docs/-root `.jsx` placement rule lived here until #5021: the portal's JSX
 moved to tools/portal/ and docs/ has none, so it guarded nothing.)
@@ -264,6 +270,19 @@ def check_lint_hooks_run_lints(project_root: Path, tracked: list[str]) -> list[s
     return violations
 
 
+def check_bench_placement(project_root: Path, tracked: list[str]) -> list[str]:
+    """Rule (c): scripts/tools/ops/ holds the da-tools CLIs, no benchmark."""
+    prefix = "scripts/tools/ops/"
+    return [
+        f"  MISPLACED  {f}  (a benchmark is not a da-tools CLI → scripts/bench/ "
+        f"for the Go micro-benchmarks, else see \"Where a script lives\" in "
+        f"scripts/tools/lint/check_structure.py)"
+        for f in tracked
+        if f.startswith(prefix)
+        and any(part.startswith(("bench_", "bench-")) for part in f[len(prefix):].split("/"))
+    ]
+
+
 # ── Main ────────────────────────────────────────────────────────────
 
 def main() -> int:
@@ -288,6 +307,7 @@ def main() -> int:
         ("Banned tracked directories", check_banned_dirs),
         ("scripts/ops placement", check_ops_placement),
         ("pre-commit check_* hooks run lints", check_lint_hooks_run_lints),
+        ("Benchmark placement", check_bench_placement),
     ]
 
     for label, check_fn in checks:
