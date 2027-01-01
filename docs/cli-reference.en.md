@@ -289,14 +289,15 @@ Alert names, `for` and the other labels stay the same, and every alert also carr
 
 - **Rules that cannot be converted stay where they are** and do not hold up the others. Examples are `absent()`, more than one install in a namespace, a rule that reads a recording rule of the same files, one where only some metrics have a tenant condition, and `or vector(0)` inside a subquery.
 - **A missing tenant condition is added**, which changes behavior: each copy used to alert on every tenant's data, and now each tenant has its own. The `detail` column of `shared-rules.csv` marks these with `changed:`.
-- **Several alerts can have the same name**, for example with an old and a new version of a chart. Each applies only to the namespaces that run that version. `promtool check rules` warns about duplicate alerts; nothing needs doing.
+- **Several alerts can have the same name**, for example with an old and a new version of a chart, or when an install's name cannot be taken out. Each applies only to the namespaces it is for. `promtool check rules` warns about duplicate alerts; nothing needs doing.
+- **Installs with different names still become one rule**, such as `pod=~"pg-[0-9]+"` and `pod=~"orders-[0-9]+"`. The name is learned from the rule object's name, the group's name or the rule's labels, and written into the tenant list in the rule file; where an alert's text or labels use the name, the alert also carries the label `migrated_install`. A condition that does not show where the name ends in the data (the name `pg-1` with `-[0-9]+.*`, say) is not converted, and that tenant keeps a rule of its own.
 - **A threshold written into the text does not follow**, such as "above 80%". Change such text before tuning the threshold.
 - When namespaces are not named like the tenant IDs, give the live conf.d with `--config-dir`; `namespace_tenants` says whose they are. A namespace given to a tenant that does not exist is not converted.
-- **Which tenant a namespace belongs to is fixed in the rule file.** When you later give a namespace to another tenant, run this again; changing conf.d alone has no effect.
+- **Which tenant a namespace belongs to, and the install's name, are fixed in the rule file.** When you later give a namespace to another tenant, or install the chart again under another name, run this again; changing conf.d alone has no effect.
 - **To roll back one rule of one namespace**, load the old rule again, leave it out of the input and run this again: that shared rule no longer covers the namespace.
 - It cannot be given with `--alertmanager-config`, because both write tenant files. Run them apart, each with its own output directory.
 - **After every later run**, put the new `.onboard/conf.d/` and `shared-rules.yaml` live together, in the order below. For a threshold you have tuned, the live conf.d is right: do not let the draft overwrite it. When no rule could be shared this time, no new `shared-rules.yaml` is written and the old file stays, with a warning: delete it, unload the shared rules from Prometheus, and then load the original rules again.
-- If a later run finds a second alert of the same name in a tenant, the threshold key gets a suffix and `detail` says so; move numbers you tuned to the new key.
+- If a later run finds a second alert of the same name in a tenant, the threshold key gets a suffix, and a key that has one gets another when the first install with a different name joins; `detail` says so. Move numbers you tuned to the new key.
 - If any rule file cannot be read, nothing is written, because the missing tenants would have no alerts.
 
 ⚠️ The order for going live:

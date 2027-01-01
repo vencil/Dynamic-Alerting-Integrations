@@ -764,11 +764,13 @@ def extract_threshold_candidates(alert_rule, readers=None, tree=None):
 
 
 class _Group(dict):
-    """A rule group, and the rule file (or Kubernetes object) it is from."""
+    """A rule group, the rule file (or Kubernetes object) it is from, and that
+    object's name ("" for a plain rule file)."""
 
-    def __init__(self, group, source):
+    def __init__(self, group, source, object_name):
         super().__init__(group)
         self.source = source
+        self.object_name = object_name or ""
 
 
 def _read_rule_files(file_paths):
@@ -801,7 +803,7 @@ def _read_rule_files(file_paths):
                 failed = True
             else:
                 source = f"{fpath}#{rf.document}" if rf.kind == "PrometheusRule" else rf.path
-                groups.extend(_Group(g, source) if isinstance(g, dict) else g for g in rf.groups)
+                groups.extend(_Group(g, source, rf.object_name) if isinstance(g, dict) else g for g in rf.groups)
         if groups:
             out.append((fpath, groups, None))
         elif not failed:
