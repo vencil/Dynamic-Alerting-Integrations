@@ -292,9 +292,10 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
 - **同名的告警可能有好幾條**，例如 chart 有新舊版本時。每條只套用到裝了那個版本的 namespace。`promtool check rules` 會提醒告警重複，不必處理。
 - **說明文字裡寫死的閾值不會跟著改**，例如「超過 80%」。之後調整閾值前，先改掉這種文字。
 - namespace 和租戶 ID 不同名時，用 `--config-dir` 給正式的 conf.d，從 `namespace_tenants` 查出屬於誰。宣告給不存在的租戶的 namespace 不會轉換。
-- **租戶與 namespace 的對應寫死在規則檔裡**。之後把 namespace 換給別的租戶時，要重跑並重新載入規則檔，只改 conf.d 不會生效。
+- **租戶與 namespace 的對應寫死在規則檔裡**。之後把 namespace 換給別的租戶時，要重跑，只改 conf.d 不會生效。
 - **只退回一個 namespace 的一條規則**：載回舊的那條，並把它從輸入拿掉再重跑，那條共用規則就不再看這個 namespace。
 - 不能和 `--alertmanager-config` 一起給，因為兩者都會寫租戶檔。請分兩次執行，各用一個輸出目錄。
+- **每次重跑後**，新產生的 `.onboard/conf.d/` 與 `shared-rules.yaml` 要照下面的順序一起上線；你調過的閾值以正式的 conf.d 為準，不要被草稿蓋掉。
 - 重跑時若租戶多了同名的告警，閾值鍵會加上尾碼，`detail` 會寫出來；之前調過的數字要改到新的鍵。
 - 有任何一個規則檔讀不了就不產出，因為少了的租戶不會有告警。
 

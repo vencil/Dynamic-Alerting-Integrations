@@ -292,9 +292,10 @@ Alert names, `for` and the other labels stay the same, and every alert also carr
 - **Several alerts can have the same name**, for example with an old and a new version of a chart. Each applies only to the namespaces that run that version. `promtool check rules` warns about duplicate alerts; nothing needs doing.
 - **A threshold written into the text does not follow**, such as "above 80%". Change such text before tuning the threshold.
 - When namespaces are not named like the tenant IDs, give the live conf.d with `--config-dir`; `namespace_tenants` says whose they are. A namespace given to a tenant that does not exist is not converted.
-- **Which tenant a namespace belongs to is fixed in the rule file.** When you later give a namespace to another tenant, run this again and reload the rule file; changing conf.d alone has no effect.
+- **Which tenant a namespace belongs to is fixed in the rule file.** When you later give a namespace to another tenant, run this again; changing conf.d alone has no effect.
 - **To roll back one rule of one namespace**, load the old rule again, leave it out of the input and run this again: that shared rule no longer covers the namespace.
 - It cannot be given with `--alertmanager-config`, because both write tenant files. Run them apart, each with its own output directory.
+- **After every later run**, put the new `.onboard/conf.d/` and `shared-rules.yaml` live together, in the order below. For a threshold you have tuned, the live conf.d is right: do not let the draft overwrite it.
 - If a later run finds a second alert of the same name in a tenant, the threshold key gets a suffix and `detail` says so; move numbers you tuned to the new key.
 - If any rule file cannot be read, nothing is written, because the missing tenants would have no alerts.
 

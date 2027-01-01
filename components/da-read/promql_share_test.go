@@ -80,6 +80,8 @@ var shareCorpus = []string{
 	`max by (namespace) (x{N}) > 50 and max by (namespace) (y{N}) > 20`,
 	`max by (namespace) (x{N}) > 50 and on() (sum(y{N}) > 100)`,
 	`max(x{N} or on() vector(7)) > 50`,
+	`label_replace(x{N}, "c", "$1", "namespace", "(.+)") > 50`,
+	`label_replace(sum by (job) (x{N}), "c", "$1", "job", "(.+)") > 50`,
 	`sum(x{N}) - on() group_right() y{N} > 50`,
 	`max by (job) (x{N}) * on() max by (namespace) (y{N}) > 50`,
 }
@@ -142,34 +144,36 @@ func TestShareComparisonSeesAWrongRewrite(t *testing.T) {
 func TestShareRefusesWhatLosesTheTenant(t *testing.T) {
 	t.Parallel()
 	for expr, want := range map[string]string{
-		`(max by (namespace) (x{namespace="a"}) or vector(0)) == 0`:          "one side of `or` has `namespace`",
-		`max by (namespace) (x{namespace="a"}) unless max(y{namespace="a"})`: "one side of `unless`",
-		`max by (namespace) (x{namespace="a"}) + max(y{namespace="a"}) > 1`:  "one side of `+`",
-		`sum(x{namespace="a"}) > on(namespace) y{namespace="a"}`:             "one side of `>`",
-		`sum by (namespace) (x{namespace="a"} or on() vector(1))`:            "only some of the series",
-		`count_values(("namespace"), x{namespace="a"}) > 1`:                  "writes `namespace`",
-		`label_replace(x{namespace="a"}, ("namespace"), "b", "", "")`:        "writes `namespace`",
-		`scalar(sum(x{namespace="a"}))`:                                      "is one number",
-		`time() > bool 5`:                                                    "is one number",
-		`absent(x{namespace="a"})`:                                           "which tenant is missing",
-		`absent_over_time(x{namespace="a"}[5m])`:                             "which tenant is missing",
-		`x{namespace="a"} > scalar(sum(y{namespace="a"}))`:                   "drops the tenant",
-		`topk(scalar(y{namespace="a"}), x{namespace="a"})`:                   "drops the tenant",
-		`x{namespace="a"} and on() hour() > 8`:                               "without labels",
-		`x{namespace="a"} > on() vector(3)`:                                  "without labels",
-		`vector(1)`:                                                          "without labels",
-		`x{namespace="a"} or vector(time())`:                                 "without labels",
-		`sum without (namespace) (x{namespace="a"})`:                         "drops the tenant",
-		`count_values("namespace", x{namespace="a"})`:                        "writes `namespace`",
-		`x{namespace="a"} / ignoring(namespace) y{namespace="a"}`:            "ignores `namespace`",
-		`x{namespace="a"} * on(pod) group_left(namespace) y`:                 "copies `namespace`",
-		`label_replace(x{namespace="a"}, "namespace", "b", "", "")`:          "writes `namespace`",
-		`label_join(x{namespace="a"}, "namespace", "", "pod")`:               "writes `namespace`",
-		`x{namespace="b"} > 1`:                                               "is not a condition",
-		`x{namespace!="a"} > 1`:                                              "is not a condition",
-		`x{namespace=~"a|b"} > 1`:                                            "is not a condition",
-		`x{namespace="a"} > 1 or y{namespace="b"} > 1`:                       "is not a condition",
-		`x{namespace="a",namespace!~"b"} > 1`:                                "is not a condition",
+		`(max by (namespace) (x{namespace="a"}) or vector(0)) == 0`:                                          "one side of `or` has `namespace`",
+		`max by (namespace) (x{namespace="a"}) unless max(y{namespace="a"})`:                                 "one side of `unless`",
+		`max by (namespace) (x{namespace="a"}) + max(y{namespace="a"}) > 1`:                                  "one side of `+`",
+		`sum(x{namespace="a"}) > on(namespace) y{namespace="a"}`:                                             "one side of `>`",
+		`sum by (namespace) (x{namespace="a"} or on() vector(1))`:                                            "only some of the series",
+		`count_values(("namespace"), x{namespace="a"}) > 1`:                                                  "writes `namespace`",
+		`label_replace(x{namespace="a"}, ("namespace"), "b", "", "")`:                                        "writes `namespace`",
+		`label_replace(sum(x{namespace="a"}), "c", "$1", "namespace", "(.+)") unless on(c) y{namespace="a"}`: "`label_replace()` reads `namespace`",
+		`label_join(sum(x{namespace="a"}), "c", "-", "job", "namespace") > 1`:                                "`label_join()` reads `namespace`",
+		`scalar(sum(x{namespace="a"}))`:                                                                      "is one number",
+		`time() > bool 5`:                                                                                    "is one number",
+		`absent(x{namespace="a"})`:                                                                           "which tenant is missing",
+		`absent_over_time(x{namespace="a"}[5m])`:                                                             "which tenant is missing",
+		`x{namespace="a"} > scalar(sum(y{namespace="a"}))`:                                                   "drops the tenant",
+		`topk(scalar(y{namespace="a"}), x{namespace="a"})`:                                                   "drops the tenant",
+		`x{namespace="a"} and on() hour() > 8`:                                                               "without labels",
+		`x{namespace="a"} > on() vector(3)`:                                                                  "without labels",
+		`vector(1)`:                                                                                          "without labels",
+		`x{namespace="a"} or vector(time())`:                                                                 "without labels",
+		`sum without (namespace) (x{namespace="a"})`:                                                         "drops the tenant",
+		`count_values("namespace", x{namespace="a"})`:                                                        "writes `namespace`",
+		`x{namespace="a"} / ignoring(namespace) y{namespace="a"}`:                                            "ignores `namespace`",
+		`x{namespace="a"} * on(pod) group_left(namespace) y`:                                                 "copies `namespace`",
+		`label_replace(x{namespace="a"}, "namespace", "b", "", "")`:                                          "writes `namespace`",
+		`label_join(x{namespace="a"}, "namespace", "", "pod")`:                                               "writes `namespace`",
+		`x{namespace="b"} > 1`:                                                                               "is not a condition",
+		`x{namespace!="a"} > 1`:                                                                              "is not a condition",
+		`x{namespace=~"a|b"} > 1`:                                                                            "is not a condition",
+		`x{namespace="a"} > 1 or y{namespace="b"} > 1`:                                                       "is not a condition",
+		`x{namespace="a",namespace!~"b"} > 1`:                                                                "is not a condition",
 	} {
 		a := shareOne(t, expr, "a")
 		if a.Conflict == nil {
@@ -238,20 +242,19 @@ func TestShareRequestFraming(t *testing.T) {
 // ---- the engine and its data ----
 
 const (
-	shareRounds = 25
-	shareStep   = int64(60_000)
-	shareEnd    = int64(1_790_000_000_000)
-	shareSpan   = 10 * shareStep // what is evaluated
-	shareBefore = 25 * shareStep // what the ranges reach back into
+	shareRounds      = 25
+	shareRandomExprs = 5000
+	shareStep        = int64(60_000)
+	shareEnd         = int64(1_790_000_000_000)
+	shareSpan        = 10 * shareStep // what is evaluated
+	shareBefore      = 25 * shareStep // what the ranges reach back into
 )
 
 // shareDiffers says how *shared* differs from *tmpl*'s own expression per
 // tenant, or "", and how many samples the latter yielded.
 func shareDiffers(t *testing.T, tmpl, shared string) (string, int) {
 	t.Helper()
-	engine := promql.NewEngine(promql.EngineOpts{MaxSamples: 1e6, Timeout: time.Minute,
-		LookbackDelta: 5 * time.Minute, Parser: parser.NewParser(parser.Options{}),
-		NoStepSubqueryIntervalFn: func(int64) int64 { return shareStep }})
+	engine := shareEngine()
 	defer func() { _ = engine.Close() }()
 	fired := 0
 	for round := range shareRounds {
@@ -279,6 +282,115 @@ func shareDiffers(t *testing.T, tmpl, shared string) (string, int) {
 	return "", fired
 }
 
+func shareEngine() *promql.Engine {
+	return promql.NewEngine(promql.EngineOpts{MaxSamples: 1e6, Timeout: time.Minute,
+		LookbackDelta: 5 * time.Minute, Parser: parser.NewParser(parser.Options{}),
+		NoStepSubqueryIntervalFn: func(int64) int64 { return shareStep }})
+}
+
+// shareRandom writes expressions out of every form the rewrite decides on,
+// whether or not it should take them.
+type shareRandom struct{ *rand.Rand }
+
+func (r shareRandom) of(options ...string) string { return options[r.Intn(len(options))] }
+
+func (r shareRandom) names() string {
+	return r.of("", "namespace", "job", "pod", "c", "namespace, job", "job, pod", "namespace, pod", "c, job")
+}
+
+func (r shareRandom) vector(depth int) string {
+	if depth == 0 {
+		return r.of(`x{N}`, `y{N}`, `x{N,job="a"}`, `rate(c_total{N}[5m])`, `avg_over_time(y{N}[5m])`)
+	}
+	sub := func() string { return r.vector(r.Intn(depth)) }
+	switch r.Intn(7) {
+	case 0, 1:
+		return fmt.Sprintf("%s %s (%s) (%s)", r.of("sum", "max", "min", "count"), r.of("by", "by", "without"), r.names(), sub())
+	case 2:
+		return fmt.Sprintf(`label_replace(%s, "%s", "$1", "%s", "(.+)")`, sub(), r.of("c", "job"), r.of("namespace", "job", "pod", "c"))
+	case 3:
+		return fmt.Sprintf(`label_join(%s, "%s", "-", "%s", "%s")`, sub(), r.of("c", "job"), r.of("namespace", "job"), r.of("pod", "c"))
+	case 4:
+		return fmt.Sprintf("(%s %s %s)", sub(), r.of("> 50", "< 50", "> bool 50", "== 0", "* 2", "+ count(x{N}) * 0"), "")
+	case 5:
+		return fmt.Sprintf("(%s %s %s)", sub(), r.of("or", "or on()", "or on(job)"), r.of("vector(0)", "vector(60)", sub()))
+	default:
+		side := ""
+		op := r.of("and", "or", "unless", "+", "-", ">")
+		if len(op) == 1 {
+			side = r.of("", "", " group_left()", " group_right()", " group_left(job)")
+		}
+		on := r.of("", "on", "on", "ignoring")
+		if on != "" {
+			on += "(" + r.names() + ")"
+		} else {
+			side = ""
+		}
+		return fmt.Sprintf("(%s %s %s%s %s)", sub(), op, on, side, sub())
+	}
+}
+
+// The forms nobody thought of: whatever the rewrite takes of random
+// expressions yields what the tenants' own do.
+func TestShareOfRandomExpressions(t *testing.T) {
+	t.Parallel()
+	engine := shareEngine()
+	defer func() { _ = engine.Close() }()
+	parse := parser.NewParser(parser.Options{})
+	tenants := []string{"shop-1", "shop-2", "shop-3"}
+	taken, fired, failed := 0, 0, 0
+	for seed := range int64(shareRandomExprs) {
+		r := shareRandom{rand.New(rand.NewSource(seed))}
+		tmpl := r.vector(1 + r.Intn(3))
+		if _, err := parse.ParseExpr(forTenant(tmpl, "shop-1")); err != nil {
+			continue
+		}
+		a := shareOne(t, forTenant(tmpl, "shop-1"), "shop-1")
+		if a.Conflict != nil {
+			continue
+		}
+		taken++
+	rounds:
+		for round := range int64(6) {
+			db := randomSeries(rand.New(rand.NewSource(seed*100+round)), tenants, tenants[:2])
+			want := map[string]float64{}
+			for i, tenant := range tenants {
+				own, err := tryEvaluate(engine, db, forTenant(tmpl, tenant), tenant)
+				if err != nil {
+					continue rounds // the original fails on this data
+				}
+				for k, v := range own {
+					if i < 2 { // shop-3 is not enrolled
+						want[k] = v
+					}
+				}
+			}
+			fired += len(want)
+			got, err := tryEvaluate(engine, db, "("+*a.Expr+") * on (namespace) group_left () "+enrolledMetric, "")
+			if err != nil && strings.Contains(err.Error(), "many-to-many matching not allowed") {
+				// ADR-112, its known limits: one tenant's duplicates, which
+				// its own rule has nothing to match against, fail the whole.
+				failed++
+				continue
+			}
+			if err != nil || len(got) != len(want) {
+				t.Errorf("seed %d: %s\n%s\n%d samples, want %d (%v)", seed, tmpl, *a.Expr, len(got), len(want), err)
+				break
+			}
+			for k, v := range want {
+				if g, ok := got[k]; !ok || !sameSample(g, v) {
+					t.Errorf("seed %d: %s\n%s\n%s is %v (there: %v), want %v", seed, tmpl, *a.Expr, k, g, ok, v)
+					break rounds
+				}
+			}
+		}
+	}
+	t.Logf("%d of %d taken, %d samples, %d rounds failed by duplicates", taken, shareRandomExprs, fired, failed)
+	if taken < shareRandomExprs/5 || fired == 0 || failed > shareRandomExprs/100 {
+		t.Errorf("%d of %d taken, %d samples, %d rounds failed by duplicates: too little compared", taken, shareRandomExprs, fired, failed)
+	}
+}
+
 func sameSample(a, b float64) bool {
 	if math.IsNaN(a) || math.IsNaN(b) || math.IsInf(a, 0) || math.IsInf(b, 0) {
 		return a == b || math.IsNaN(a) && math.IsNaN(b)
@@ -290,15 +402,23 @@ func sameSample(a, b float64) bool {
 // each series carries it, as the alert's own label does.
 func evaluate(t *testing.T, engine *promql.Engine, db shareDB, query, tenant string) map[string]float64 {
 	t.Helper()
+	out, err := tryEvaluate(engine, db, query, tenant)
+	if err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	return out
+}
+
+func tryEvaluate(engine *promql.Engine, db shareDB, query, tenant string) (map[string]float64, error) {
 	q, err := engine.NewRangeQuery(context.Background(), db, nil, query,
 		time.UnixMilli(shareEnd-shareSpan), time.UnixMilli(shareEnd), time.Duration(shareStep)*time.Millisecond)
 	if err != nil {
-		t.Fatalf("%s: %v", query, err)
+		return nil, err
 	}
 	defer q.Close()
 	m, err := q.Exec(context.Background()).Matrix()
 	if err != nil {
-		t.Fatalf("%s: %v", query, err)
+		return nil, err
 	}
 	out := map[string]float64{}
 	for _, s := range m {
@@ -307,10 +427,14 @@ func evaluate(t *testing.T, engine *promql.Engine, db shareDB, query, tenant str
 			b.Set("namespace", tenant)
 		}
 		for _, p := range s.Floats {
-			out[fmt.Sprintf("%s@%d", b.Labels(), p.T)] = p.F
+			k := fmt.Sprintf("%s@%d", b.Labels(), p.T)
+			if _, twice := out[k]; twice { // the rule manager refuses these
+				return nil, fmt.Errorf("two samples of %s", k)
+			}
+			out[k] = p.F
 		}
 	}
-	return out
+	return out, nil
 }
 
 // randomSeries: two pods per tenant, some missing, gauges around the corpus'

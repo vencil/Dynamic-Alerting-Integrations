@@ -309,15 +309,15 @@ def test_a_namespace_conf_d_gives_to_an_undeclared_tenant_is_no_tenants(tmp_path
     confd = tmp_path / "live"
     confd.mkdir()
     (confd / "_defaults.yaml").write_text(
-        "namespace_tenants: {shop-1: nobody, other: shop-2, shop-4: [x]}\n", encoding="utf-8")
+        "namespace_tenants: {shop-1: nobody, other: shop-2, shop-4: [x], another: 0123}\n", encoding="utf-8")
     (confd / "acme.yaml").write_text(
         'tenants:\n  acme:\n    mysql_connections: "1"\n', encoding="utf-8")
-    shared, _, rows = _share(tmp_path, {ns: _chart(ns) for ns in (*SHOPS, "shop-4")},
+    shared, _, rows = _share(tmp_path, {ns: _chart(ns) for ns in (*SHOPS, "shop-4", "0123")},
                              "--config-dir", str(confd))
     assert [r["labels"] for r in shared["groups"][0]["rules"] if "labels" in r] == [
         {"tenant": "shop-3", "namespace": "shop-3"}]
     assert {r["namespace"] for r in rows if r["detail"] == "its `namespace` belongs to no tenant"} == {
-        "shop-1", "shop-2", "shop-4"}
+        "shop-1", "shop-2", "shop-4", "0123"}
 
 
 def test_one_rule_of_one_namespace_can_go_back_to_its_original(tmp_path):

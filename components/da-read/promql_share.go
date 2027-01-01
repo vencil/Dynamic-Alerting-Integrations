@@ -227,6 +227,21 @@ func (s *sharer) carries(e parser.Expr) (carry, error) {
 		if n.Func.ReturnType == parser.ValueTypeScalar {
 			return none, nil
 		}
+		// The labels it reads: one that was missing would be there now.
+		var reads parser.Expressions
+		switch n.Func.Name {
+		case "label_replace":
+			reads = n.Args[3:4]
+		case "label_join":
+			reads = n.Args[3:]
+		}
+		if out != all {
+			for _, a := range reads {
+				if src, ok := unparen(a).(*parser.StringLiteral); !ok || src.Val == s.label {
+					return out, fmt.Errorf("`%s()` reads `%s` where the series does not have it", n.Func.Name, s.label)
+				}
+			}
+		}
 		return out, nil
 	case *parser.BinaryExpr:
 		return s.carriesBinary(n)
