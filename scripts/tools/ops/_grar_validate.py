@@ -27,7 +27,6 @@ import json
 import os
 import re
 import sys
-from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping, NamedTuple, Sequence
 
@@ -43,11 +42,8 @@ from _lib_constants import (  # noqa: E402  (ADR-205: generated from the registr
     RETIRED_RESERVED_KEYS,
     TENANT_ROUTING_KEYS,
 )
-from _lib_compat import find_project_root  # noqa: E402  (#2845)
 from _lib_compat import read_shipped_da_tools_version  # noqa: E402  (#2766 VERSION)
-import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 from _lib_cluster_identity import CLUSTER_IDENTITY_LABEL  # noqa: E402  (ADR-401: external label)
-import _lib_metric_sources  # noqa: E402  (#4264: whether a platform alert keeps tenant)
 from _lib_validation import tenant_id_rule  # noqa: E402  (ADR-202)
 from _lib_validation import shown_file  # noqa: E402  (#3703: conf.d paths into messages)
 from _lib_validation import am_duration_seconds  # noqa: E402  (#2490)
@@ -255,7 +251,7 @@ def _matchers_gate_label_present(matchers: list[str], label: str) -> bool:
     return False
 
 
-_MATCHER_NAME_RE = re.compile(r'\s*([a-zA-Z_]\w*)\s*(=~|!~|!=|=)\s*')
+_MATCHER_NAME_RE = re.compile(r'\s*([a-zA-Z_:][\w:]*)\s*(=~|!~|!=|=)\s*')
 _GO_ESCAPES = {"n": "\n", "t": "\t", "\\": "\\", '"': '"'}
 
 
@@ -466,20 +462,22 @@ def assert_watchdog_inhibit_immunity(inhibit_rules: list[dict] | None) -> None:
 #
 # Silent Mode (TenantSilentWarning / TenantSilentCritical) is a TENANT-controlled
 # switch: a tenant sets `_silent_mode` in its own config and the sentinel fires.
-# Its inhibit target is severity + tenant=~".+", which is fine for tenant alerts
-# — but THREE platform self-monitoring alerts also carry a `tenant` label and are
-# severity=warning, so before the alert_source exclusion was added to its target
-# (`alert_source=""`; `alert_source!="platform"` since #1273) a tenant
-# could mute the platform's own failure alerts. Two of the three
-# (FederationRejectionRateAnomaly, FederationGatewayBackendErrors) get `tenant`
-# from their expr's `sum by (tenant)`, i.e. only at fire time — reading the rule
-# file's `labels:` block says they have no tenant, which is how this survived
-# review.
+# An inhibit rule such a tenant alert triggers must not mute the platform's own
+# failure alerts, several of which are severity=warning and carry a `tenant`
+# label.
 #
-# The invariant this codifies is deliberately NARROW: only a rule whose SOURCE
-# side is tenant-gated (i.e. it is triggered by something a tenant controls) is
-# forbidden from targeting a platform alert. A future deliberate platform→platform
-# inhibit (source not tenant-gated) stays legal.
+# Every platform alert but the Watchdog carries a static
+# `alert_source: platform` (TestPlatformAlertSourceContract; the Watchdog has
+# assert_watchdog_inhibit_immunity). So the rule itself answers the question: a
+# rule triggered by a tenant must have a target matcher that refuses
+# `alert_source="platform"`. Nothing here lists the platform's alerts, and a
+# target that reaches none of them for another reason (an alertname, a
+# component) is refused all the same: that reason would hold only until the
+# next platform alert.
+#
+# Deliberately NARROW on the source side: only a rule whose source requires a
+# `tenant` label is judged; a platform→platform inhibit that does not stays
+# legal.
 PLATFORM_ALERT_SOURCE_LABEL = "alert_source"
 PLATFORM_ALERT_SOURCE_VALUE = "platform"
 #: #1273: what every shipped tenant alert carries since then — before, it
@@ -543,534 +541,68 @@ def stale_alert_source_text(verdict: str) -> str:
             f'{PLATFORM_ALERT_SOURCE_LABEL}!="{PLATFORM_ALERT_SOURCE_VALUE}"; '
             f'for the platform\'s, {PLATFORM_ALERT_SOURCE_LABEL}="{PLATFORM_ALERT_SOURCE_VALUE}"')
 
-# Representative label sets of the platform self-monitoring pack
-# (k8s/03-monitoring/configmap-rules-platform.yaml). Real alertnames are used so
-# a target matcher that names `alertname` is still evaluated fail-closed; the
-# repo-anchored test derives the FULL set from the ConfigMap, so drift here
-# weakens only the default, never the shipped guarantee.
-PLATFORM_ALERT_IDENTITY_LABELS = (
-    # the tenant-bearing shapes — the ones this guard exists for
-    {"alertname": "FederationGatewayBackendErrors", "severity": "warning",
-     "alert_source": "platform", "tenant": "any-tenant"},
-    {"alertname": "FederationRejectionRateAnomaly", "severity": "warning",
-     "alert_source": "platform", "tenant": "any-tenant"},
-    {"alertname": "TenantMetricsOverLimit", "severity": "warning",
-     "alert_source": "platform", "tenant": "any-tenant"},
-    # tenant-less shapes, one per shipped severity
-    {"alertname": "ThresholdExporterAbsent", "severity": "critical",
-     "alert_source": "platform"},
-    {"alertname": "ThresholdExporterDown", "severity": "warning",
-     "alert_source": "platform"},
-    {"alertname": "TenantApiReadHANeeded", "severity": "info",
-     "alert_source": "platform"},
-)
+#: The target matcher a tenant-triggered inhibit rule needs: every alert but
+#: the platform's own (an alert with no ``alert_source`` still matches).
+PLATFORM_ALERT_EXCLUSION = f'{PLATFORM_ALERT_SOURCE_LABEL}!="{PLATFORM_ALERT_SOURCE_VALUE}"'
 
 
-# The shipped platform pack. Deriving identities from it (rather than probing a
-# hand-written sample) is what makes the guard fail-closed over alertnames — a
-# fixed sample goes stale the moment anyone adds an alert, and it did: the pack
-# grew 5 alerts (#1259, #1266) while this PR was open, none of them sampled.
-_PLATFORM_RULES_BASENAME = "configmap-rules-platform.yaml"
-#: What the da-tools image ships beside this module (scripts/tools/lint/
-#: _shipped_set.py reads it): the platform pack. Without
-#: it platform_alert_identities() falls back to a 6-entry constant against a
-#: 41-entry pack (measured), and an alert missing from the probe set is one
-#: nothing tests — the fail-OPEN direction (#1494).
-SHIPS_WITH = ("k8s/03-monitoring/configmap-rules-platform.yaml",)
-
-
-def _find_platform_rules_configmap() -> "Path | None":
-    """Locate the shipped platform pack without counting directory levels.
-
-    ⛔ This used to be a module-scope ``Path(__file__).resolve().parents[3]``.
-    That index is only correct for ONE of the two layouts this file ships in,
-    and it raised ``IndexError`` at **import** time in the other (#1494): the
-    image flattens every tool into ``/opt/da-tools/`` (``build.sh`` copies with
-    a bare ``cp <src> tools/``; ``Dockerfile`` ``WORKDIR /opt/da-tools``), which
-    leaves only three ancestors. Two module-scope importers
-    (``generate_alertmanager_routes``, ``byo_check``) meant the whole
-    ``generate-routes`` / ``byo-check`` surface died before its first line.
-
-    ⛔ Look for the pack where THIS tree puts it, not for a project marker
-    (#1533 §2). Two layouts ship this module:
-
-    * the image: the pack sits beside it (``SHIPS_WITH`` above). No marker
-      and no
-      ``k8s/`` exist on that ancestor chain, so this is checked first.
-    * a checkout, a ``git archive`` tarball or a vendored copy of the tree:
-      the module is at ``<root>/scripts/tools/ops/`` and the pack at
-      ``<root>/k8s/03-monitoring/``. ``<root>`` is found by structure, not by
-      depth — ``_lib_compat.find_project_root``, shared with every other
-      repo-data lookup since #2845 (#1494's ``parents[3]`` raised at import in
-      the image; a search that finds nothing just returns None).
-
-    The marker walk this replaces stopped at the first ancestor holding a
-    ``.git`` / ``Makefile`` / ``pyproject.toml`` and took that ancestor's
-    ``k8s/``. That adopted SOMEONE ELSE'S pack whenever this tree sat inside
-    another repo or under another checkout (measured: 1 identity instead of
-    45, no warning), and skipped this tree's own pack when the outer repo had
-    none. A pack that is not where this tree keeps it is not this platform's.
-
-    Returns None when neither place has it — the caller degrades loudly
-    rather than raising, because a missing pack must not take the tool down.
-    """
-    here = Path(__file__).resolve().parent
-    flat = here / _PLATFORM_RULES_BASENAME
-    if flat.is_file():
-        return flat
-    root = find_project_root(here)
-    if root is None:
-        return None
-    candidate = root / "k8s" / "03-monitoring" / _PLATFORM_RULES_BASENAME
-    return candidate if candidate.is_file() else None
-
-
-_PLATFORM_IDENTITY_CACHE: "tuple[dict, ...] | None" = None
-_PLATFORM_DEGRADED_WARNED = False
-# Why the DEFAULT (cached) probe set is the fallback constant, or None when it
-# is not. Written on every default-path computation, alongside the cache, so a
-# test that clears `_PLATFORM_IDENTITY_CACHE` gets a fresh value too.
-_PLATFORM_DEGRADED_REASON: "str | None" = None
-
-
-def _warn_probe_set_degraded(reason: str, partial: bool = False) -> None:
-    """Say out loud that the identity probe set fell back to the constant.
-
-    ⛔ The fallback is fail-OPEN (an alert absent from the probe set is one
-    :func:`find_tenant_silenceable_platform_inhibits` never tests), and it is
-    a 6-entry constant against a 41-entry pack — measured, not estimated. The
-    docstring below used to argue the degradation "cannot go unnoticed"
-    because a repo-anchored test pins the full set; that test only ever runs
-    in a repo layout, so in the image the degradation was precisely unnoticed.
-    One line on stderr, once per process, is what makes the claim true.
-
-    ⚠️ The once-per-process flag is ONE boolean for all three degradation
-    causes, not one per cause. A run that degrades for a second, different
-    reason stays silent about it. That is deliberate for now — a single run
-    realistically hits one cause, and a per-cause set would make a noisy path
-    noisier — but it means "every degradation path speaks" is true per
-    PROCESS, not per CAUSE. Stated because the earlier wording implied the
-    latter.
-    """
-    global _PLATFORM_DEGRADED_WARNED
-    if _PLATFORM_DEGRADED_WARNED:
-        return
-    _PLATFORM_DEGRADED_WARNED = True
-    if partial:
-        print(
-            f"WARN: platform alert identity probe set is INCOMPLETE ({reason}); "
-            f"the {len(PLATFORM_ALERT_IDENTITY_LABELS)}-entry built-in fallback "
-            f"was added back. Tenant inhibit rules that would silence a "
-            f"platform alert in the part that could not be read are NOT "
-            f"checked in this run.",
-            file=sys.stderr,
-        )
-        return
-    print(
-        f"WARN: platform alert identity probe set degraded to the "
-        f"{len(PLATFORM_ALERT_IDENTITY_LABELS)}-entry built-in fallback "
-        f"({reason}). Tenant inhibit rules that would silence any platform "
-        f"alert outside that fallback are NOT checked in this run.",
-        file=sys.stderr,
-    )
-
-
-# Probe value for a label whose value is only known when the alert fires (a
-# `tenant` the expr may keep, or a `{{ ... }}` template in `labels:`). Same
-# spelling as the fallback constant, so the full set is never looser than it.
-_FIRE_TIME_LABEL_VALUE = "any-tenant"
-# One `{{ ... }}` action in a rule-level label value. Only the action is
-# replaced, so `"prefix-{{ $labels.x }}"` still probes as `prefix-…`.
-_LABEL_TEMPLATE_RE = re.compile(r"\{\{.*?\}\}", re.DOTALL)
-
-
-def platform_alert_identities(
-        configmap_path: "Path | str | None" = None) -> tuple[dict, ...]:
-    """Every platform self-monitoring alert's fire-time label identity.
-
-    Rule-level ``labels:`` UNION the labels the expr produces — an alert whose
-    expr keeps ``tenant`` carries it at fire time even though its ``labels:``
-    block has none. Reading only the block is precisely how a
-    tenant-silenceable platform alert survived review.
-
-    #4264: whether the expr keeps ``tenant`` is Prometheus' parse tree's
-    (``_lib_metric_sources.label_flow``, the recording rules of the same
-    ConfigMap followed), never a regex over the text — one that knew only
-    ``by (… tenant …)`` took a ``without (…)`` that keeps it for one that
-    drops it, fail-open. Unless the flow is ``dropped``, the alert is probed
-    BOTH with and without ``tenant`` and the findings are their union: a
-    matcher on a label the alert lacks matches it as ``""``
-    (``_matcher_matches_labels``), so adding the label does not only narrow
-    what a target matches, and one guess of the two would miss the other's.
-
-    Falls back to :data:`PLATFORM_ALERT_IDENTITY_LABELS` when the ConfigMap is
-    unreachable (the tool also runs from images that carry no repo tree), and
-    adds the fallback entries back when the shipped pack is only partly read
-    (#1533 §3: a malformed element skipped, or a fallback alert missing). Both
-    are recorded as degraded (:func:`probe_set_is_degraded`) and warned about,
-    because the result can under-report what the full set would flag.
-
-    ⛔ EVERY ConfigMap document and EVERY key under ``data`` / ``binaryData``,
-    not ``docs[0]``'s first key. Both narrowings were silent drops, and dropping
-    an identity here is fail-OPEN: an alert absent from the probe set is one
-    :func:`find_tenant_silenceable_platform_inhibits` never tests, so a
-    tenant-triggered inhibit that would silence it reads as safe. A ConfigMap
-    growing a second data key is ordinary (kubelet projects each key as its own
-    file and Prometheus globs the directory), and ``binaryData`` is a real
-    delivery path in this repo, not a curiosity: kubelet's configmap
-    ``MakePayload`` falls back to ``BinaryData`` for a projected key absent
-    from ``Data`` (k8s pkg/volume/configmap/configmap.go).
-    """
-    global _PLATFORM_IDENTITY_CACHE, _PLATFORM_DEGRADED_REASON
-    if configmap_path is None and _PLATFORM_IDENTITY_CACHE is not None:
-        return _PLATFORM_IDENTITY_CACHE
-    reason: str | None = None
-    if configmap_path:
-        path = Path(configmap_path)
-    else:
-        path = _find_platform_rules_configmap()
-        if path is None:
-            reason = (f"{_PLATFORM_RULES_BASENAME} not found beside this tool "
-                      f"nor under this tree's k8s/03-monitoring/")
-            _warn_probe_set_degraded(reason)
-            identities = PLATFORM_ALERT_IDENTITY_LABELS
-            _PLATFORM_IDENTITY_CACHE = identities
-            _PLATFORM_DEGRADED_REASON = reason
-            return identities
-    try:
-        # #3206 (ADR-203 §12): the manifest is read the way kubectl reads it
-        # (da-crdecode) and every rule file its ConfigMaps hold — every
-        # `data` and `binaryData` key, every ConfigMap document — the way
-        # Prometheus' rule loader reads it (`da-read prometheus-rules`).
-        # A missing binary is not "unreachable": `ConsumerReadError` that is
-        # not a refusal propagates, the tool fails rather than degrade.
-        try:
-            rule_files = [rf for rf in _lib_consumer_read.manifest_rule_file_results([path])
-                          if rf.kind == "ConfigMap"]
-        except _lib_consumer_read.InputRefused as exc:
-            raise ValueError(_lib_consumer_read.error_text(exc)) from exc
-        if not rule_files:
-            raise KeyError("no ConfigMap document")
-        out: list[dict] = []
-        # #1533 §3: every element skipped because its SHAPE is wrong. Such a
-        # skip silently drops whatever alerts it held (measured: one broken
-        # group took 45 identities to 9 with no warning), so any of them makes
-        # the set partial. Well-formed rules that are simply not platform
-        # alerts (recording rules, Watchdog) are not counted.
-        skipped: list[str] = []
-        platform: "list[tuple[dict, str]]" = []  # (labels, expr) of each platform alert
-        records: "dict[str, list[dict]]" = {}
-        for rule_file in rule_files:
-            # Per key: one refused key must not throw away what the other keys
-            # yielded (P1 keeps what was read).
-            if rule_file.problem is not None:
-                skipped.append(f"a rules file Prometheus' rule loader refuses "
-                               f"({rule_file.key}: {rule_file.problem.splitlines()[0]})")
-                continue
-            rules_doc = rule_file.documents[0]
-            groups = rules_doc.get("groups") or []
-            if not isinstance(groups, list):
-                skipped.append("`groups` that is not a list")
-                continue
-            for group in groups:
-                # ⛔ Per-element isolation, as per key above. Without it a
-                # single non-mapping element raises into the handler below and `identities` collapses to the
-                # six-entry fallback constant — the fail-OPEN direction this
-                # function's docstring warns about, reachable from one bad
-                # element anywhere in the tree. Measured: 41 identities -> 6.
-                if not isinstance(group, dict):
-                    skipped.append("a group that is not a mapping")
-                    continue
-                rules = group.get("rules") or []
-                if not isinstance(rules, list):
-                    skipped.append("`rules` that is not a list")
-                    continue
-                for rule in rules:
-                    if not isinstance(rule, dict):
-                        skipped.append("a rule that is not a mapping")
-                        continue
-                    if "record" in rule:
-                        records.setdefault(str(rule["record"]), []).append(
-                            {"expr": str(rule.get("expr", "")),
-                             "labels": dict(rule.get("labels") or {})})
-                    if "alert" not in rule:
-                        # A recording rule is a legitimate skip; a rule
-                        # with neither key is malformed (Prometheus needs
-                        # one) and may be an alert whose key was mistyped.
-                        if "record" not in rule:
-                            skipped.append("a rule with neither `alert` "
-                                           "nor `record`")
-                        continue
-                    labels = dict(rule.get("labels") or {})
-                    if labels.get("alert_source") != "platform":
-                        # Watchdog rides its own index-0 lane and deliberately
-                        # carries no discriminator;
-                        # assert_watchdog_inhibit_immunity covers it at the
-                        # same call sites. Keying on
-                        # the marker (not on the alertname) means a future
-                        # unmarked alert is excluded for the same stated reason
-                        # rather than by accident.
-                        continue
-                    # #2817: a templated value (`tenant: "{{ $labels.tenant }}"`)
-                    # is only known at fire time. Probing with the template
-                    # string itself made every regex target on that label
-                    # miss, so the full set flagged LESS than the fallback.
-                    # Probe it like an expr-derived tenant instead.
-                    for key, value in labels.items():
-                        if isinstance(value, str):
-                            labels[key] = _LABEL_TEMPLATE_RE.sub(
-                                _FIRE_TIME_LABEL_VALUE, value)
-                    labels["alertname"] = rule["alert"]
-                    platform.append((labels, str(rule.get("expr", ""))))
-        flows = (_lib_metric_sources.label_flow(
-            "tenant", [expr for _, expr in platform], records) if platform else [])
-        for (labels, _), flow in zip(platform, flows):
-            out.append(labels)
-            # #4447: "presence", not "result". `<kept> or vector(0)` is
-            # "dropped" (one series lacks tenant) and still fires with one;
-            # only a proof that no series carries it skips the second probe.
-            # The platform alert contract (test_generate_routes_orchestration)
-            # keeps every shipped alert either "never" or declaring tenant.
-            if "tenant" not in labels and flow["presence"] != "never":
-                out.append({**labels, "tenant": _FIRE_TIME_LABEL_VALUE})
-        # The fallback names are a known subset of the shipped pack, so one
-        # missing from a non-empty read is a well-formed loss the skip count
-        # cannot see (e.g. its `alert_source` marker was removed).
-        read_names = {d.get("alertname") for d in out}
-        missing = sorted(d["alertname"] for d in PLATFORM_ALERT_IDENTITY_LABELS
-                         if d["alertname"] not in read_names)
-        # Only the DEFAULT lookup reads the shipped pack, the one both checks
-        # are about; an explicit `configmap_path` is "read this file as it
-        # is" (tests and analysis feed it synthetic packs) and is returned
-        # unchanged, as before.
-        if configmap_path is None and out and (skipped or missing):
-            parts = []
-            if skipped:
-                parts.append(f"{len(skipped)} malformed element(s) skipped: "
-                             + ", ".join(sorted(set(skipped))))
-            if missing:
-                parts.append("built-in fallback alert(s) not found: "
-                             + ", ".join(missing))
-            reason = f"{path} partially read — " + "; ".join(parts)
-            _warn_probe_set_degraded(reason, partial=True)
-            # P1: keep what was read, add back the fallback entries it lacks.
-            identities = tuple(out) + tuple(
-                d for d in PLATFORM_ALERT_IDENTITY_LABELS
-                if d["alertname"] in missing)
-        elif out:
-            identities = tuple(out)
-        else:
-            reason = f"{path} yielded no platform alert"
-            if skipped:
-                reason += (f" ({len(skipped)} malformed element(s) skipped: "
-                           + ", ".join(sorted(set(skipped))) + ")")
-            _warn_probe_set_degraded(reason)
-            identities = PLATFORM_ALERT_IDENTITY_LABELS
-    except (OSError, KeyError, StopIteration, AttributeError,
-            TypeError, ValueError) as exc:
-        reason = f"{path} unreadable: {type(exc).__name__}"
-        _warn_probe_set_degraded(reason)
-        identities = PLATFORM_ALERT_IDENTITY_LABELS
-    if configmap_path is None:
-        _PLATFORM_IDENTITY_CACHE = identities
-        _PLATFORM_DEGRADED_REASON = reason
-    return identities
-
-
-def probe_set_is_degraded() -> bool:
-    """True iff the DEFAULT probe set is not the whole shipped pack (#1533).
-
-    Either it fell back to the built-in constant (the pack was not found, was
-    unreadable, or yielded no platform alert), or the pack was only partly
-    read (a malformed element was skipped, or a built-in fallback alert is
-    missing from it) and the fallback entries were added back. Computing it
-    performs the same lookup as :func:`platform_alert_identities` and shares
-    its cache, so it can never disagree with the set the guards probed with.
-    """
-    platform_alert_identities()
-    return _PLATFORM_DEGRADED_REASON is not None
-
-
-def probe_set_degraded_reason() -> "str | None":
-    """Why the default probe set degraded, or None when it did not (#1533)."""
-    platform_alert_identities()
-    return _PLATFORM_DEGRADED_REASON
-
-
-def _pinned_label_values(matchers: list[str], label: str) -> list[str]:
-    """Literal values *matchers* pins for *label* via ``label="value"``."""
-    out: list[str] = []
-    for matcher in matchers or []:
-        parsed = _INHIBIT_MATCHER_RE.match(matcher)
-        if parsed and parsed.group(1) == label and parsed.group(2) == "=":
-            out.append(parsed.group(3))
-    return out
+def _atom_may_refuse_empty(atom: "tuple[str, str, str]") -> bool:
+    """Whether one ``(name, op, value)`` matcher can require its label to be
+    present. ``_atom_matches`` answers "matches" for a regex whose Go meaning
+    Python cannot confirm; here that would read as "needs no label", so such a
+    regex (``[[:alnum:]]+``, ``\\Qx\\E``) counts as requiring it."""
+    return (not _atom_matches(atom, "")
+            or (atom[1] in ("=~", "!~") and re2_fullmatch(atom[2], "") is None))
 
 
 def find_tenant_silenceable_platform_inhibits(
-        inhibit_rules: list[dict] | None,
-        platform_label_sets: "tuple[dict, ...] | list[dict] | None" = None,
-) -> list[tuple[int, dict, dict]]:
-    """Return [(index, rule, platform_labels), ...] for every TENANT-SCOPED
-    inhibit rule whose target side would suppress a platform self-monitoring
-    alert.
+        inhibit_rules: list[dict] | None) -> list[tuple[int, dict]]:
+    """Return [(index, rule), ...] for every TENANT-TRIGGERED inhibit rule
+    whose target does not exclude the platform's alerts.
 
-    "Tenant-scoped" = the SOURCE matchers presence-gate `tenant` (`tenant=~".+"`
-    or `tenant="x"`), i.e. the rule can only be triggered by an alert a tenant
-    owns. "Would suppress" reuses the same AND-join semantics as the Watchdog
-    guard: a rule suppresses an alert iff ALL its target matchers match it.
+    Tenant-triggered: a source matcher requires a non-empty ``tenant``
+    (``tenant=~".+"``, ``tenant="x"``), so an alert a tenant owns can set the
+    rule off; a regex Python cannot confirm counts (``_atom_may_refuse_empty``). Excludes the platform's alerts: a target matcher on
+    ``alert_source`` refuses ``platform`` (matchers are AND-joined, so one is
+    enough). A side that cannot be read counts as tenant-triggered (source)
+    and as not excluding them (target); so does a target with no matcher,
+    which Alertmanager matches with every alert.
 
     Empty result = invariant holds.
     """
-    sets = platform_label_sets or platform_alert_identities()
-    out: list[tuple[int, dict, dict]] = []
+    out: list[tuple[int, dict]] = []
     for i, rule in enumerate(inhibit_rules or []):
         if not isinstance(rule, dict):
             continue
-        sources = _inhibit_side_matchers(rule, "source")
-        if not sources or not _matchers_gate_label_present(sources, "tenant"):
-            continue  # not tenant-triggered → out of scope for this invariant
-        targets = _inhibit_target_matchers(rule)
-        if targets is None:
-            continue
-        # A target pinning `tenant="db-a"` cannot be judged against a probe that
-        # carries a different tenant value — the equality simply misses and the
-        # rule reads as safe. Runtime tenant values are unbounded and cannot be
-        # enumerated ahead of time, so take them FROM THE RULE: re-probe every
-        # tenant-bearing platform identity with each literal tenant it names.
-        probes = list(sets)
-        for pinned in _pinned_label_values(targets, "tenant"):
-            probes.extend({**labels, "tenant": pinned}
-                          for labels in sets if "tenant" in labels)
-        for labels in probes:
-            if all(_matcher_matches_labels(m, labels) for m in targets):
-                out.append((i, rule, labels))
-                break
+        source, target = _side_atoms(rule, "source"), _side_atoms(rule, "target")
+        tenant_triggered = source is None or any(
+            a[0] == "tenant" and _atom_may_refuse_empty(a) for a in source)
+        excludes_platform = target is not None and any(
+            a[0] == PLATFORM_ALERT_SOURCE_LABEL
+            and not _atom_matches(a, PLATFORM_ALERT_SOURCE_VALUE) for a in target)
+        if tenant_triggered and not excludes_platform:
+            out.append((i, rule))
     return out
 
 
-def assert_platform_alerts_not_tenant_silenceable(
-        inhibit_rules: list[dict] | None,
-        platform_label_sets: "tuple[dict, ...] | list[dict] | None" = None,
-) -> None:
+def assert_platform_alerts_not_tenant_silenceable(inhibit_rules: list[dict] | None) -> None:
     """Fail-closed guard: raise ValueError if a tenant-triggered inhibit rule
-    would suppress a platform self-monitoring alert. Run on the FINAL merged
-    inhibit set at every render path, alongside the Watchdog guard."""
-    offending = find_tenant_silenceable_platform_inhibits(
-        inhibit_rules, platform_label_sets)
+    does not exclude the platform's self-monitoring alerts. Run on the FINAL
+    merged inhibit set at every render path, alongside the Watchdog guard."""
+    offending = find_tenant_silenceable_platform_inhibits(inhibit_rules)
     if not offending:
         return
     details = "; ".join(
         f"inhibit_rules[{i}] target="
         f"{r.get('target_matchers', r.get('target_match', r.get('target_match_re')))}"
-        f" suppresses {lbls.get('alertname')}"
-        for i, r, lbls in offending)
+        for i, r in offending)
     raise ValueError(
         "Platform-alert silencing invariant violated: tenant-triggered inhibit "
-        f"rule(s) would suppress a platform self-monitoring alert ({details}). A "
-        "tenant must not be able to mute the platform's own failure alerts. Fix: "
-        f'add `{PLATFORM_ALERT_SOURCE_LABEL}!="{PLATFORM_ALERT_SOURCE_VALUE}"` to '
-        "target_matchers (tenant alerts carry alert_source=\"tenant\" or no "
-        "alert_source at all, and both still match while platform alerts are "
-        "excluded), or narrow the target.")
-
-
-class PlatformProbeSetUnverifiable(Exception):
-    """#1533: the silencing invariant could not be VERIFIED, as opposed to
-    being violated.
-
-    The default probe set degraded to the built-in fallback, and an
-    operator-supplied inhibit rule is tenant-triggered, so whether it silences
-    a platform alert outside the fallback is unknown. "Could not verify" is
-    exit 2 (no verdict, like no da-read to ask), not exit 1 (a verdict on
-    the config) — so this is deliberately NOT a ``ValueError``: every render
-    path turns ``ValueError`` from the invariant asserts into rc 1, and a
-    subclass would be swallowed there.
-    """
-
-
-def _target_excludes_platform_alerts(rule: dict) -> bool:
-    """True iff the target cannot reach a platform alert whatever the probe
-    set holds.
-
-    Two shapes:
-    - a target matcher on ``alert_source`` rejects ``platform``. Every platform
-      identity carries ``alert_source="platform"`` by construction (the
-      derivation keeps only rules with that marker); this is also the fix the
-      silencing violation message tells operators to write.
-    - the target requires ``metric_group``. No shipped platform alert carries
-      it (the generator's own rules rely on the same fact, and the repo's CI
-      checks them against the full set), so this covers the generated rule
-      and any operator rule gated the same way, on both render paths. (A
-      copy of the dedup rule in a base is refused before this is asked —
-      ``_grar_render.assert_base_has_no_dedup_rule``, #3899.)
-    """
-    targets = _inhibit_target_matchers(rule) or []
-    if _matchers_gate_label_present(targets, "metric_group"):
-        return True
-    for matcher in targets:
-        parsed = _INHIBIT_MATCHER_RE.match(matcher)
-        if (parsed and parsed.group(1) == PLATFORM_ALERT_SOURCE_LABEL
-                and not _matcher_matches_labels(
-                    matcher, {PLATFORM_ALERT_SOURCE_LABEL:
-                              PLATFORM_ALERT_SOURCE_VALUE})):
-            return True
-    return False
-
-
-def find_unverifiable_tenant_triggered_inhibits(
-        inhibit_rules: list[dict] | None,
-        exempt: "list[dict] | tuple" = ()) -> list[int]:
-    """Indexes of tenant-triggered inhibit rules the probe set cannot vouch for.
-
-    Empty unless :func:`probe_set_is_degraded`. *exempt* are rules (matched by
-    identity, not equality) the caller knows are code-shaped — the generator's
-    own output, verified against the FULL set by the repo's CI — so only
-    operator-supplied rules (a base config, the cluster's existing config) are
-    judged. "Tenant-triggered" is the predicate
-    :func:`find_tenant_silenceable_platform_inhibits` uses: the source
-    matchers presence-gate ``tenant``. A rule whose target excludes
-    ``alert_source="platform"`` is skipped: no probe set is needed to know it
-    cannot reach a platform alert.
-    """
-    if not probe_set_is_degraded():
-        return []
-    exempt_ids = {id(r) for r in exempt}
-    out: list[int] = []
-    for i, rule in enumerate(inhibit_rules or []):
-        if not isinstance(rule, dict) or id(rule) in exempt_ids:
-            continue
-        sources = _inhibit_side_matchers(rule, "source")
-        if (sources and _matchers_gate_label_present(sources, "tenant")
-                and not _target_excludes_platform_alerts(rule)):
-            out.append(i)
-    return out
-
-
-def assert_tenant_inhibits_verifiable(
-        inhibit_rules: list[dict] | None,
-        exempt: "list[dict] | tuple" = ()) -> None:
-    """Raise :class:`PlatformProbeSetUnverifiable` when the probe set degraded
-    and an operator-supplied tenant-triggered inhibit rule is present (#1533).
-
-    Run AFTER :func:`assert_platform_alerts_not_tenant_silenceable` on the
-    same final set: a violation the fallback can still see is a verdict (rc
-    1) and outranks "could not verify" (rc 2).
-    """
-    unverifiable = find_unverifiable_tenant_triggered_inhibits(
-        inhibit_rules, exempt)
-    if not unverifiable:
-        return
-    indexes = ", ".join(f"inhibit_rules[{i}]" for i in unverifiable)
-    raise PlatformProbeSetUnverifiable(
-        "Platform-alert silencing invariant could NOT be verified: the "
-        "platform alert identity probe set is degraded "
-        f"({probe_set_degraded_reason()}), and operator-supplied "
-        f"tenant-triggered rule(s) {indexes} may suppress a platform "
-        "self-monitoring alert it could not see. Fix: make "
-        f"{_PLATFORM_RULES_BASENAME} reachable and intact (beside this tool, or "
-        "under the checkout's k8s/03-monitoring/) and re-run, or remove those "
-        "rules from the base / cluster config.")
+        "rule(s) do not exclude the platform self-monitoring alerts "
+        f"({details}). A tenant must not be able to mute the platform's own "
+        f"failure alerts. Fix: add `{PLATFORM_ALERT_EXCLUSION}` to the rule's "
+        "target_matchers; tenant alerts (alert_source=\"tenant\", or no "
+        "alert_source at all) still match.")
 
 
 # One line on purpose: validate-config prints row details through a sanitiser

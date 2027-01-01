@@ -45,7 +45,6 @@ DATA = [
     "docs/schemas/platform-defaults.schema.json",
     "docs/schemas/routing-profiles.schema.json",
     "rule-packs/rule-pack-mariadb.yaml",
-    "k8s/03-monitoring/configmap-rules-platform.yaml",
     "components/da-tools/app/VERSION",
 ]
 
@@ -55,7 +54,7 @@ root = sys.argv[1]
 for sub in ("", "/ops", "/dx", "/lint"):
     sys.path.insert(0, root + "/scripts/tools" + sub)
 import validate_config, _threshold_alerts, _lib_validation, _registry_lib
-import _observed_map_lib, generate_alertmanager_routes, _grar_validate
+import _observed_map_lib, generate_alertmanager_routes
 import compile_custom_alerts
 s = lambda p: None if p is None else str(p)
 print(json.dumps({
@@ -70,8 +69,6 @@ print(json.dumps({
         _observed_map_lib.DEFAULT_RULE_PACKS_DIR),
     "generate_alertmanager_routes.da_tools_version":
         generate_alertmanager_routes.da_tools_version(),
-    "_grar_validate._find_platform_rules_configmap": s(
-        _grar_validate._find_platform_rules_configmap()),
     "compile_custom_alerts._repo_root": s(compile_custom_alerts._repo_root()),
 }))
 '''

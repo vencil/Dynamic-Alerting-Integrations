@@ -591,7 +591,8 @@ def test_a_tenant_switching_dedup_off_owns_the_exclusion_list_change():
     without), so the change shows once for each."""
     out = [c for c in rd.diff_routes(_dedup(), _dedup("t-b")) if isinstance(c, rd.InhibitChange)]
     assert [(c.tenant, c.kind) for c in out] == [("t-b", "removed"), ("t-b", "added")] * 2
-    assert [c.rule["target_matchers"][-1] for c in out if c.kind == "added"] == ['tenant!~"t-b"'] * 2
+    assert [c.rule["target_matchers"][-2:] for c in out if c.kind == "added"] == [
+        ['tenant!~"t-b"', 'alert_source!="platform"']] * 2
     assert ([c.rule["equal"] for c in out if c.kind == "added"]
             == [["tenant", "metric_group", "da_cluster"], ["tenant", "metric_group"]])
 

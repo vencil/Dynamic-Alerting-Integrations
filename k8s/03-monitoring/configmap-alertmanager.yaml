@@ -202,16 +202,14 @@ data:
       # name) and is enforced fail-closed by generate_alertmanager_routes.py
       # --strict (assert_equal_labels_gated).
 
-      # ⛔ Silent Mode inhibits are TENANT-SCOPED — they must never reach a
-      # PLATFORM self-monitoring alert. Three platform alerts carry a `tenant`
-      # label (TenantMetricsOverLimit via rule-level labels; Federation-
-      # RejectionRateAnomaly and FederationGatewayBackendErrors via their expr's
-      # `sum by (tenant)`, so the label exists only at fire time and is invisible
-      # in the rule's `labels:` block) and all three are severity=warning. Without
-      # the `alert_source!="platform"` matcher below they land squarely inside the
-      # warning target, so a tenant flipping `_silent_mode` once would MUTE the
-      # platform's own failure alerts — including FederationGatewayBackendErrors,
-      # whose own annotation says the fault is the platform's, not the tenant's.
+      # ⛔ An inhibit rule a tenant's alert triggers must never reach a PLATFORM
+      # self-monitoring alert: several of those are severity=warning and carry a
+      # `tenant` label at fire time, so a tenant flipping `_silent_mode` once
+      # would MUTE the platform's own failure alerts. Every rule here whose
+      # source requires `tenant` therefore carries `alert_source!="platform"` on
+      # its target. The generator refuses a rule without it (rc 1), yours
+      # included, even when the target happens to reach no platform alert today;
+      # its own severity dedup rules carry it too.
       #
       # `alert_source!="platform"` reads as "every alert but the platform's":
       # the shipped tenant packs' alerts carry alert_source="tenant" (#1273) and
@@ -230,13 +228,6 @@ data:
       # da_cluster in `equal` a tenant's silence would hold in one cluster only.
       # The same goes for CustomRecipeSilent below. Pinned by
       # tests/alertmanager-inhibit (…_in_another_cluster).
-      #
-      # Only THESE TWO rules need it. The generated severity-dedup rules and the
-      # CustomRecipeSilent rule below are already immune for structural reasons:
-      # the dedup target requires metric_group=~".+" and ZERO platform alerts
-      # carry metric_group; CustomRecipeSilent targets component="custom" and no
-      # platform alert carries component. Adding alert_source!="platform" there
-      # would be inert noise, and the dedup rule is REGENERATED from conf.d anyway.
       #
       # ⛔ #4355: every source here carries `da_migrated=""`. A migrated alert
       # (migrate-rule's copy of a legacy rule, `da_migrated="true"`) keeps the
@@ -296,6 +287,7 @@ data:
           - component="custom"
           - tenant=~".+"
           - name=~".+"
+          - alert_source!="platform"
         equal: ["tenant", "name"]
 
   # v2.0.0 Bilingual Notification Templates (i18n)

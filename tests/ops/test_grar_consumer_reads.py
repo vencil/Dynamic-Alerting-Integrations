@@ -20,7 +20,7 @@ GAR = REPO / "scripts" / "tools" / "ops" / "generate_alertmanager_routes.py"
 
 pytestmark = pytest.mark.usefixtures("da_guard_env", "da_crdecode_env", "da_read_env")
 
-_DEFAULTS = "defaults:\n  mysql_connections: 80\n"
+_DEFAULTS = "defaults:\n  mysql_connection_usage_percent: 80\n"
 
 
 def _tree(root: Path, url: str = "https://hook.example/x") -> Path:
@@ -28,7 +28,7 @@ def _tree(root: Path, url: str = "https://hook.example/x") -> Path:
     d.mkdir()
     (d / "_defaults.yaml").write_text(_DEFAULTS, encoding="utf-8")
     (d / "db-a.yaml").write_text(
-        "tenants:\n  db-a:\n    mysql_connections: \"70\"\n"
+        "tenants:\n  db-a:\n    mysql_connection_usage_percent: \"70\"\n"
         "    _routing:\n      receiver:\n        type: webhook\n"
         f"        url: {url}\n", encoding="utf-8")
     return d

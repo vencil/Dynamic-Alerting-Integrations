@@ -498,14 +498,13 @@ if [[ "${ROUTING_BENCH}" == true ]]; then
   CONF_DIR="${SCRIPT_DIR}/../components/threshold-exporter/config/conf.d"
   TOOLS_DIR="${SCRIPT_DIR}/tools"
   # The route generator exits 2 without any of its Go readers: da-guard
-  # (parse-tree, ADR-203), da-read and da-crdecode (the shipped platform
-  # rules). Each is built from this checkout unless its DA_*_BINARY is set;
-  # a failed build stops here by name.
+  # (parse-tree, ADR-203) and da-read (Alertmanager's loader). Each is built
+  # from this checkout unless its DA_*_BINARY is set; a failed build stops
+  # here by name.
   # shellcheck source=ops/_da_binaries.sh
   . "${SCRIPT_DIR}/ops/_da_binaries.sh"
   ensure_da_binary da-guard || exit 2
   ensure_da_binary da-read || exit 2
-  ensure_da_binary da-crdecode || exit 2
   RB_TMPDIR=$(mktemp -d)
   trap "rm -rf ${RB_TMPDIR}; cleanup" EXIT
 

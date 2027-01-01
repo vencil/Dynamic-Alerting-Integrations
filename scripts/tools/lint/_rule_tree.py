@@ -16,16 +16,8 @@ tests go red on it. A file reaches the contracts only by being declared.
 
 ⛔ This lives in a module, not in a test file, for one concrete reason: it used
 to live in tests/ops/test_generate_routes_orchestration.py, where nothing else
-could import it — so `_real_platform_label_sets` there and
-`platform_alert_identities` in scripts/tools/ops/_grar_validate.py each grew
-their OWN answer to "what is the platform rule tree", both by hard-coding the
-single filename `configmap-rules-platform.yaml`. Three readers, no cross-check.
-The duplication was a consequence of the location.
-
-The production reader keeps its own narrow path on purpose — it ships inside an
-image that carries no repo tree and falls back to a constant when the ConfigMap
-is unreachable. What it gains from this module is a CROSS-CHECK: see
-test_generate_routes_orchestration.py::TestPlatformReaderParity.
+could import it, and two more readers grew their OWN answer to "what is the
+platform rule tree" by hard-coding one filename.
 """
 from __future__ import annotations
 

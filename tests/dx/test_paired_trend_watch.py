@@ -855,6 +855,21 @@ def test_transition_flags_a_changed_reference_pin_as_its_own_event():
     assert ptw.digest_transitions([before, after])[0]["reference_pin_changed"]
 
 
+def test_nights_against_the_old_reference_do_not_count_after_a_repin():
+    """ADR-502 §待決 6: after a re-pin the series starts from nothing. Two slow
+    nights against the old reference plus one against the new are not three in
+    a row, and one new night is not enough to read CLEAR (#5156)."""
+    old = _series([20, 20, 20])
+    assert ptw.decide(old, k=3)["status"] == ptw.STATUS_FINDINGS  # control
+    for last, status in (([20], ptw.STATUS_INCONCLUSIVE), ([0], ptw.STATUS_INCONCLUSIVE),
+                         ([20, 20, 20], ptw.STATUS_FINDINGS), ([0, 0, 0], ptw.STATUS_CLEAR)):
+        new = _series([None, None, None] + last, reference_sha="0" * 40)[3:]
+        got = ptw.decide(_series([20, 20, 20]) + new, k=3)
+        assert got["status"] == status, last
+        dropped = [n for n in got["nights"] if n.outcome == ptw.NIGHT_NOT_COUNTED]
+        assert len(dropped) == 3 and all("another reference" in n.reason for n in dropped)
+
+
 # ── 3. THE SUMMARY-ONLY PROPERTY ──────────────────────────────────────────
 
 _TREE = parse_py(_TOOLS_DIR / "paired_trend_watch.py")

@@ -93,7 +93,6 @@ from _grar_validate import (  # noqa: E402
     assert_watchdog_inhibit_immunity,
     assert_platform_alerts_not_tenant_silenceable,
     assert_equal_labels_gated,
-    assert_tenant_inhibits_verifiable,
     blocking_generation_errors,
     find_tenant_silenceable_platform_inhibits,
     find_ungated_equal_label_inhibits,
@@ -1013,8 +1012,7 @@ def merge_generated(base: dict, routes: list[dict], receivers: list[dict],
 
     Raises ``ValueError`` for a base that is not a source, a base holding a
     severity dedup rule (#3899), a receiver name
-    clash, or a merged config that breaks a platform invariant;
-    ``PlatformProbeSetUnverifiable`` (#1533) when it cannot be checked.
+    clash, or a merged config that breaks a platform invariant.
     """
     merged = copy.deepcopy(base) if isinstance(base, dict) else {}
 
@@ -1078,7 +1076,7 @@ def merge_generated(base: dict, routes: list[dict], receivers: list[dict],
     # suppress the always-firing Watchdog heartbeat — it must always egress.
     assert_watchdog_inhibit_immunity(merged["inhibit_rules"])
     # A tenant-triggered inhibit (Silent Mode) must never suppress a PLATFORM
-    # self-monitoring alert — three of them carry a tenant label at fire time.
+    # self-monitoring alert: its target must exclude them by alert_source.
     assert_platform_alerts_not_tenant_silenceable(merged["inhibit_rules"])
     # #1132: every equal-label must be presence-gated on some side (strict →
     # fail, else → warn), the base's hand-written rules included.
@@ -1086,12 +1084,6 @@ def merge_generated(base: dict, routes: list[dict], receivers: list[dict],
     # #4355: no inhibit source may match a migrated alert (strict → fail,
     # else → warn), the base's hand-written rules included.
     _enforce_migrated_alerts_mute_nothing(merged["inhibit_rules"], strict)
-    # #1533: with a degraded probe set the silencing check above cannot vouch
-    # for a tenant-triggered BASE rule — refuse (rc 2). Last, so any verdict
-    # that does not depend on the probe set (rc 1) is reported first. This
-    # run's generated rules are exempt.
-    assert_tenant_inhibits_verifiable(merged["inhibit_rules"],
-                                      exempt=list(inhibit_rules or []))
     return merged
 
 
@@ -1320,8 +1312,8 @@ class GeneratedConfigVerdict:
     * ``assembly_error`` — the ``ValueError`` text a platform invariant in
       ``assemble_configmap`` refused the assembled config with;
     * ``warnings`` — non-blocking lines the checks' helpers wrote to stderr
-      while running (an equal-label not presence-gated, a degraded platform-
-      alert probe set), captured so the caller decides where they go;
+      while running (an equal-label not presence-gated),
+      captured so the caller decides where they go;
     * ``alertmanager`` — ``None`` when the run stopped before Alertmanager
       was asked (errors, or the assembly was refused), else its
       :class:`AlertmanagerCheck`.
@@ -1380,11 +1372,10 @@ def evaluate_generated_config(routes: list[dict], receivers: list[dict],
                           "suppress the Watchdog heartbeat (ADR-106) — "
                           "skipping forbidden rule")
         # Same early tripwire for the tenant-cannot-silence-platform invariant.
-        for idx, _rule, lbls in find_tenant_silenceable_platform_inhibits(
-                inhibit_rules):
+        for idx, _rule in find_tenant_silenceable_platform_inhibits(inhibit_rules):
             errors.append(f"  WARN: generated inhibit_rules[{idx}] is "
-                          "tenant-triggered and would suppress platform alert "
-                          f"{lbls.get('alertname')} — skipping forbidden rule")
+                          "tenant-triggered and does not exclude the platform's "
+                          "alerts — skipping forbidden rule")
         if not errors:
             try:
                 cm_yaml = assemble_configmap(load_base_config(None), routes,
@@ -1763,9 +1754,6 @@ def apply_to_configmap(routes: list[dict], receivers: list[dict], inhibit_rules:
         no verdict could be had); nothing was sent to the cluster. #2219.
         AlertmanagerConfigInvariantViolated: the merged config breaks a
         platform invariant; nothing was sent to the cluster. #2506.
-        PlatformProbeSetUnverifiable: the probe set degraded and the cluster
-        config holds a tenant-triggered inhibit rule it cannot vouch for;
-        nothing was sent to the cluster. #1533.
     """
     # 1. Read existing ConfigMap
     existing, read_warnings, source_yml, live = _read_existing_configmap(

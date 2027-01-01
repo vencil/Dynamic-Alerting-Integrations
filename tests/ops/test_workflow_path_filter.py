@@ -1923,10 +1923,8 @@ def test_every_listed_directory_of_every_traced_workflow_is_covered_for_a_new_fi
      ("**/conf.d/**", "!components/threshold-exporter/app/**"),
      ["**/_*.[Yy][Aa][Mm][Ll]", "**/_*.[Yy][Mm][Ll]"],
      # pkg/config whole, as the listed directory it is (nine of its files
-     # were listed by hand; `go:embed recipe_contract.json` is in it),
-     # the platform rule ConfigMap the route generator reads (never listed)
+     # were listed by hand; `go:embed recipe_contract.json` is in it)
      ["components/threshold-exporter/app/pkg/config/*",
-      "k8s/03-monitoring/configmap-rules-platform.yaml",
       "scripts/ops/guard_defaults_scopes.py"]),
     # No `rule-packs/*` (#4387): config-diff reads no rule pack — measured on
     # two CI runs (#4386's and #4446's trace) and by strace locally; the

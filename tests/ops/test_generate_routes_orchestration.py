@@ -1720,72 +1720,13 @@ def _heartbeat_alertnames() -> frozenset:
     same discipline as everywhere else here.
     """
     from _grar_routes import _build_watchdog_route  # noqa: PLC0415
-    from _grar_validate import _pinned_label_values  # noqa: PLC0415
+    from _grar_validate import _split_matcher_element  # noqa: PLC0415
 
     routes, _receivers = _build_watchdog_route()
     return frozenset(
-        name for route in routes
-        for name in _pinned_label_values(route.get("matchers") or [], "alertname"))
-
-
-def _real_platform_label_sets():
-    """Label sets of every SHIPPED platform alert, derived from the ConfigMap.
-
-    Two sources of `tenant`, and the second is the one a rule-file reader misses:
-      * rule-level `labels.tenant` (TenantMetricsOverLimit — a `{{ }}` template,
-        probed as a placeholder, #2817), and
-      * a runtime label produced by the expr's `sum by (tenant)`
-        (FederationRejectionRateAnomaly / FederationGatewayBackendErrors) — those
-        rules' `labels:` blocks say nothing about tenant.
-    Deriving instead of hardcoding keeps the guard from going stale when platform
-    alerts are added or renamed.
-
-    ⛔ The "does this expr keep a `tenant` label" answer is the parse tree's
-    (`_lib_metric_sources.label_flow`, #4264), the same one production asks,
-    not re-expressed here. It used to be a second regex, and
-    the two had already drifted: production required an aggregator keyword
-    immediately before `by` and knew seven of them, so `sum(x) by (tenant)`,
-    `stddev by (tenant) (x)` and `quantile by (tenant) (…)` were tenant-bearing
-    to this reader and tenant-less to the one that actually guards the render
-    path. A test that derives the right answer independently and never compares
-    it to production's answer is not a guard — it is a second opinion nobody
-    reads. `_grar_validate` also parses ALL data/binaryData keys of ALL
-    ConfigMap docs; that part stays here as a deliberately narrow second reader,
-    and TestPlatformReaderParity is what makes the narrowness visible.
-    """
-    import _lib_metric_sources  # noqa: PLC0415
-    from _grar_validate import (  # noqa: PLC0415
-        _FIRE_TIME_LABEL_VALUE, _LABEL_TEMPLATE_RE)
-    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    path = os.path.join(
-        repo_root, "k8s", "03-monitoring", "configmap-rules-platform.yaml")
-    cm = yaml.safe_load(open(path, encoding="utf-8").read())
-    platform, records = [], {}
-    for body in (cm.get("data") or {}).values():
-        for group in (yaml.safe_load(body) or {}).get("groups", []):
-            for rule in group.get("rules", []):
-                if "record" in rule:
-                    records.setdefault(rule["record"], []).append(
-                        {"expr": rule["expr"], "labels": rule.get("labels") or {}})
-                if "alert" not in rule:
-                    continue
-                labels = dict(rule.get("labels") or {})
-                if labels.get("alert_source") != "platform":
-                    continue  # Watchdog rides its own lane; guarded separately
-                # #2817: a `{{ ... }}` value is a fire-time unknown, probed the
-                # same way production does (imported, for the reason above).
-                labels = {k: _LABEL_TEMPLATE_RE.sub(_FIRE_TIME_LABEL_VALUE, v)
-                          if isinstance(v, str) else v
-                          for k, v in labels.items()}
-                labels["alertname"] = rule["alert"]
-                platform.append((labels, str(rule.get("expr", ""))))
-    out = []
-    for (labels, _), flow in zip(platform, _lib_metric_sources.label_flow(
-            "tenant", [e for _, e in platform], records)):
-        out.append(labels)
-        if "tenant" not in labels and flow["presence"] != "never":
-            out.append({**labels, "tenant": _FIRE_TIME_LABEL_VALUE})
-    return out
+        value for route in routes for element in route.get("matchers") or []
+        for name, op, value in _split_matcher_element(element) or []
+        if (name, op) == ("alertname", "="))
 
 
 def _platform_alerts_and_flows():
@@ -1817,11 +1758,9 @@ class TestPlatformAlertTenantContract:
     - tenant-level: `labels: tenant: "{{ $labels.tenant }}"` and every series
       the expression yields keeps a tenant (`result: kept`).
 
-    The inhibit and silence probes (`_grar_validate.platform_alert_identities`)
-    then need no guess: a platform-level alert is probed without a tenant, a
-    tenant-level one with. Anything between — an expression that MAY carry
-    tenant without declaring it — is what made those probes test both
-    identities and refuse legitimate operator inhibits.
+    Routes and silences match on `tenant`: an expression that MAY carry one
+    without declaring it lands in a tenant's channel for some series and not
+    for others, and no reader of the rule can tell which.
 
     ⛔ Out of scope, by construction: what the expression cannot see.
     Prometheus' `external_labels` (#4434) and `alert_relabel_configs` add or
@@ -1854,231 +1793,138 @@ class TestPlatformAlertTenantContract:
         assert len(tenant_level) < len(pairs) / 2, sorted(tenant_level)
 
 
-class TestPlatformAlertsNotTenantSilenceable:
-    """Silent Mode is a TENANT-controlled switch; it must not reach a PLATFORM
-    self-monitoring alert.
+_TENANT_SOURCE = ['alertname="TenantSilentWarning"', 'tenant=~".+"', 'da_migrated=""']
 
-    Three platform alerts carry a `tenant` label and are severity=warning, so the
-    `severity="warning"` + `tenant=~".+"` silent-mode target caught them: a tenant
-    setting `_silent_mode` once would mute the platform's own failure alerts —
-    including FederationGatewayBackendErrors, whose annotation states the fault is
-    the platform's. Fixed by adding an alert_source exclusion to the two
-    silent-mode target_matchers (`alert_source=""`; `alert_source!="platform"`
-    since #1273, when tenant alerts started carrying `alert_source="tenant"`)
-    and codified by find_tenant_silenceable_platform_inhibits.
+
+class TestPlatformAlertsNotTenantSilenceable:
+    """A rule a tenant's alert triggers must exclude the platform's alerts by
+    `alert_source`, whatever else its target says.
+
+    The other half — every platform alert but the Watchdog carries a static
+    `alert_source: platform` — is TestPlatformAlertSourceContract's; together
+    they are the whole invariant, so nothing here lists the platform's alerts.
     """
 
-    def test_derivation_is_non_vacuous(self):
-        sets = _real_platform_label_sets()
-        # `- 1`: the derivation keeps only `alert_source="platform"` rules, and
-        # Watchdog is the ONE platform alert that deliberately carries no
-        # alert_source (it rides the index-0 heartbeat route). The floor is
-        # therefore the whole tree minus that single documented exception —
-        # written as arithmetic on the shared constant so growing the pack moves
-        # this floor too, instead of leaving a second number to go stale.
-        assert len(sets) >= _MIN_PLATFORM_ALERTS - len(_heartbeat_alertnames()), (
-            f"only {len(sets)} platform alerts derived")
-        # #4264: every alert whose expr may keep `tenant` is also probed with
-        # it, so the tenant-bearing set is no longer the warning-only handful
-        # this used to pin; the alerts the silent-mode fix was about stay in it.
-        tenant_bearing = {s["alertname"] for s in sets if "tenant" in s}
-        assert tenant_bearing >= {
-            "CustomAlertReplicasDisagree",
-            "FederationGatewayBackendErrors",
-            "FederationRejectionRateAnomaly",
-            "TenantMetricsOverLimit",
-        }, sorted(tenant_bearing)
+    @staticmethod
+    def _rule(*target, source=None):
+        return {"source_matchers": list(source or _TENANT_SOURCE),
+                "target_matchers": list(target), "equal": ["tenant"]}
 
-    def test_runtime_default_is_the_derived_set_not_a_sample(self):
-        """The guard's DEFAULT probe set must be the full pack, not a sample.
+    @pytest.mark.parametrize("matcher", [
+        'alert_source!="platform"', 'alert_source="tenant"', 'alert_source=""',
+        'alert_source!~"platform|ops"', 'alert_source=~"tenant|"',
+        'alert_source != platform', '{alert_source!="platform"}',
+        'severity="warning",alert_source!="platform"',
+    ])
+    def test_a_target_that_refuses_platform_passes(self, matcher):
+        assert find_tenant_silenceable_platform_inhibits(
+            [self._rule('tenant=~".+"', matcher)]) == []
 
-        The merge paths (`assemble_configmap`, `merge_generated`)
-        call the assert WITHOUT passing label sets, so whatever the default is IS
-        the production guarantee. A hand-written sample goes stale on the next
-        alert — and did: the pack grew 5 alerts (#1259, #1266) mid-PR, none of
-        them in the constant. Tests that pass the derived set explicitly cannot
-        catch that divergence, which is exactly how it was missed.
-        """
-        from _grar_validate import (  # noqa: PLC0415
-            PLATFORM_ALERT_IDENTITY_LABELS, platform_alert_identities)
-        default_names = {s["alertname"] for s in platform_alert_identities()}
-        derived_names = {s["alertname"] for s in _real_platform_label_sets()}
-        assert default_names == derived_names, (
-            "the runtime default no longer matches the shipped pack — the "
-            f"guard would silently under-check: {derived_names ^ default_names}")
-        sample_names = {s["alertname"] for s in PLATFORM_ALERT_IDENTITY_LABELS}
-        assert sample_names < derived_names, (
-            "the fallback constant must stay a STRICT subset (it may only "
-            "under-report, never green-light something the full set flags)")
+    @pytest.mark.parametrize("matcher", [
+        'severity="warning"', 'alert_source="platform"', 'alert_source=~".+"',
+        'alert_source=~"plat.*"', 'alert_source!="tenant"',
+        # a regex Go may read otherwise than Python is no proof
+        'alert_source!~"[[:alpha:]]+"', 'alert_source!~"["',
+        # true of today's platform alerts, not guaranteed of the next one
+        'metric_group=~".+"', 'component="custom"', 'alertname="MySQLHighConnections"',
+        'xalert_source!="platform"', 'severity="a,alert_source!=platform"',
+    ])
+    def test_a_target_that_may_reach_a_platform_alert_is_flagged(self, matcher):
+        rule = self._rule('tenant=~".+"', matcher)
+        assert find_tenant_silenceable_platform_inhibits([rule]) == [(0, rule)]
 
-    def test_target_pinning_a_literal_tenant_is_still_caught(self):
-        """A target pinning `tenant="db-a"` suppresses the tenant-bearing
-        platform alerts for that tenant. Probing with a fixed placeholder value
-        misses it (equality just fails), so the tenant value is taken FROM THE
-        RULE — runtime tenants are unbounded and cannot be enumerated up front.
-        """
-        rule = {
-            "source_matchers": ['alertname="TenantSilentWarning"', 'tenant="db-a"'],
-            "target_matchers": ['severity="warning"', 'tenant="db-a"'],
-            "equal": ["tenant"],
-        }
-        offending = find_tenant_silenceable_platform_inhibits([rule])
-        assert offending, (
-            "a target pinning a literal tenant slipped past the guard — it "
-            "would mute the 3 tenant-bearing platform alerts for that tenant")
+    @pytest.mark.parametrize("rule", [
+        {"source_match": {"tenant": "ta"}, "target_match": {"severity": "warning"}},
+        {"source_match_re": {"tenant": ".+"}, "target_match_re": {"alert_source": ".*"}},
+        # the legacy map beside the list: both are AND-joined
+        {"source_matchers": ['severity="critical"'], "source_match_re": {"tenant": ".+"},
+         "target_matchers": ['severity="warning"']},
+        # several matchers in one element
+        {"source_matchers": ['severity="critical",tenant=~".+"'],
+         "target_matchers": ['severity="warning"']},
+        # a source regex Go reads and Python cannot confirm is no proof either
+        {"source_matchers": ['tenant=~"[[:alnum:]-]+"'], "target_matchers": ['severity="warning"']},
+        {"source_matchers": ['tenant=~"\\\\Qta\\\\E"'], "target_matchers": ['severity="warning"']},
+        {"source_match_re": {"tenant": "[[:alnum:]]+"}, "target_match": {"severity": "warning"}},
+        # no target at all, an empty one: every alert
+        {"source_matchers": ['tenant=~".+"']},
+        {"source_matchers": ['tenant=~".+"'], "target_matchers": []},
+        # unreadable: fail closed on both sides
+        {"source_matchers": ["???"], "target_matchers": ['severity="warning"']},
+        {"source_matchers": ['tenant=~".+"'],
+         "target_matchers": ["???", 'alert_source!="platform"']},
+    ])
+    def test_every_spelling_of_the_sides_is_read(self, rule):
+        assert find_tenant_silenceable_platform_inhibits([rule]) == [(0, rule)]
 
-    def test_target_pinning_an_unsampled_platform_alertname_is_caught(self):
-        """Deriving from the ConfigMap is what makes alertname coverage
-        fail-closed. `ConfigReloaderNotStarting` ships in the pack but is not in
-        the fallback constant; with the constant alone this rule reads as safe.
-        """
-        from _grar_validate import PLATFORM_ALERT_IDENTITY_LABELS  # noqa: PLC0415
-        rule = {
-            "source_matchers": ['alertname="TenantSilentWarning"', 'tenant=~".+"'],
-            "target_matchers": ['alertname="ConfigReloaderNotStarting"'],
-            "equal": ["tenant"],
-        }
-        assert find_tenant_silenceable_platform_inhibits([rule]), \
-            "unsampled platform alertname slipped past the derived guard"
-        # and prove the sample-only path is what used to miss it
-        assert not find_tenant_silenceable_platform_inhibits(
-            [rule], PLATFORM_ALERT_IDENTITY_LABELS), (
-            "fallback constant unexpectedly covers this alertname — rewrite "
-            "this test against one it genuinely does not sample")
+    def test_legacy_target_map_can_exclude_platform(self):
+        assert find_tenant_silenceable_platform_inhibits([
+            {"source_match": {"tenant": "ta"}, "target_match": {"alert_source": "tenant"}}]) == []
 
-    def test_structurally_unreachable_target_is_not_false_flagged(self):
-        """Guard the guard against over-reach: a target requiring a non-empty
-        tenant cannot suppress a tenantless platform alert, so naming one must
-        NOT be reported. Without this, widening the probe set would trade a
-        fail-open for a fail-closed that blocks legitimate config.
-        """
-        rule = {
-            "source_matchers": ['alertname="TenantSilentWarning"', 'tenant=~".+"'],
-            "target_matchers": ['alertname="ConfigReloaderNotStarting"',
-                                'tenant=~".+"'],
-            "equal": ["tenant"],
-        }
-        assert find_tenant_silenceable_platform_inhibits([rule]) == [], (
-            "false positive: ConfigReloaderNotStarting carries no tenant, so a "
-            'tenant=~".+" target can never match it')
+    def test_a_source_that_needs_no_tenant_is_out_of_scope(self):
+        """A deliberate platform→platform inhibit stays legal; the same target
+        with a tenant-gated source does not."""
+        target = ['alert_source="platform"', 'severity="warning"']
+        ok = self._rule(*target, source=['alertname="ThresholdExporterAbsent"'])
+        assert find_tenant_silenceable_platform_inhibits([ok]) == []
+        assert len(find_tenant_silenceable_platform_inhibits([self._rule(*target)])) == 1
 
-    def test_identity_loader_falls_back_when_configmap_unreachable(self):
-        from _grar_validate import (  # noqa: PLC0415
-            PLATFORM_ALERT_IDENTITY_LABELS, platform_alert_identities)
-        assert platform_alert_identities("/nonexistent/platform.yaml") == \
-            PLATFORM_ALERT_IDENTITY_LABELS
+    @pytest.mark.parametrize("matcher", [
+        'tenant=~".*"', 'tenant=""', 'tenant!="ta"',
+        'agg:tier="infra"',  # Alertmanager takes a colon in a label name
+    ])
+    def test_a_source_matcher_an_alert_without_tenant_passes(self, matcher):
+        rule = self._rule('severity="warning"', source=['alertname="NodeDown"', matcher])
+        assert find_tenant_silenceable_platform_inhibits([rule]) == []
 
-    def test_committed_base_configmap_holds_invariant(self):
-        am = _committed_alertmanager_config()
-        offending = find_tenant_silenceable_platform_inhibits(
-            am.get("inhibit_rules", []), _real_platform_label_sets())
-        assert offending == [], (
-            "configmap-alertmanager.yaml has tenant-triggered inhibit rule(s) that "
-            f"suppress a platform alert: "
-            f"{[(i, lbls.get('alertname')) for i, _r, lbls in offending]}")
-        # and the default (non-derived) label sets agree
-        assert_platform_alerts_not_tenant_silenceable(am.get("inhibit_rules", []))
-
-    def test_removing_the_exclusion_reintroduces_the_defect(self):
-        # Mutation self-proof: strip the alert_source exclusion from the committed silent-mode
-        # rules and the guard must go red. Without this, a green suite would not
-        # prove the matcher is what is doing the work.
-        am = _committed_alertmanager_config()
-        mutated = []
-        for rule in am["inhibit_rules"]:
-            rule = dict(rule)
-            rule["target_matchers"] = [
-                m for m in rule.get("target_matchers", [])
-                if not m.startswith("alert_source")]
-            mutated.append(rule)
-        offending = find_tenant_silenceable_platform_inhibits(
-            mutated, _real_platform_label_sets())
-        caught = {lbls["alertname"] for _i, _r, lbls in offending}
-        assert caught, "mutation was not detected — the guard proves nothing"
-        with pytest.raises(ValueError, match="platform self-monitoring alert"):
-            assert_platform_alerts_not_tenant_silenceable(mutated)
+    def test_every_rule_the_repo_ships_holds_the_invariant(self):
+        """The k8s base, try-local (which never runs the generator) and the
+        rules the generator writes — and each goes red without the matcher."""
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        with open(os.path.join(root, "try-local", "alertmanager.yml"), encoding="utf-8") as fh:
+            try_local = yaml.safe_load(fh)["inhibit_rules"]
+        generated, _ = gar.generate_inhibit_rules({"ta": "enable", "tb": "disable"})
+        for rules in (_committed_alertmanager_config()["inhibit_rules"], try_local, generated):
+            assert rules
+            assert_platform_alerts_not_tenant_silenceable(rules)
+            stripped = [{**r, "target_matchers": [
+                m for m in r["target_matchers"] if not m.startswith("alert_source")]}
+                for r in rules]
+            assert len(find_tenant_silenceable_platform_inhibits(stripped)) == len(rules)
 
     def test_tenant_alerts_are_still_inhibited(self):
-        # Over-correction guard: the fix must NOT stop silent mode from doing its
-        # job for ordinary tenant alerts — the shipped packs' (which carry
-        # alert_source="tenant" since #1273) AND a tenant's own rule or a
-        # migrate-rule copy (which carry none). The pre-#1273 `alert_source=""`
-        # passes the second and fails the first; `="tenant"` the reverse.
+        # Over-correction guard: silent mode must still reach ordinary tenant
+        # alerts — the shipped packs' (alert_source="tenant" since #1273) AND a
+        # tenant's own rule or a migrate-rule copy (no alert_source).
         from _grar_validate import _matcher_matches_labels, _inhibit_target_matchers
         am = _committed_alertmanager_config()
         silent = [r for r in am["inhibit_rules"]
                   if any("TenantSilent" in m for m in r.get("source_matchers", []))]
         assert len(silent) == 2, silent
-        tenant_warning = {"alertname": "MySQLHighConnections", "severity": "warning",
-                          "tenant": "any-tenant", "metric_group": "mysql_connection_usage_percent"}
-        tenant_critical = {"alertname": "MySQLHighConnectionsCritical",
-                           "severity": "critical", "tenant": "any-tenant",
-                           "metric_group": "mysql_connection_usage_percent"}
-        for source in ("tenant", None):
-            hits = []
-            for rule in silent:
-                targets = _inhibit_target_matchers(rule)
-                for labels in (tenant_warning, tenant_critical):
-                    if source is not None:
-                        labels = {**labels, "alert_source": source}
-                    if all(_matcher_matches_labels(m, labels) for m in targets):
-                        hits.append(labels["alertname"])
-            assert sorted(hits) == ["MySQLHighConnections",
-                                    "MySQLHighConnectionsCritical"], (source, hits)
+        for source in ({"alert_source": "tenant"}, {}):
+            for severity in ("warning", "critical"):
+                labels = {"alertname": "MySQLHighConnections", "severity": severity,
+                          "tenant": "any-tenant", **source}
+                hits = [r for r in silent if all(
+                    _matcher_matches_labels(m, labels) for m in _inhibit_target_matchers(r))]
+                assert len(hits) == 1, (labels, hits)
 
     def test_watchdog_stays_immune_and_out_of_scope(self):
-        # Watchdog has no alert_source and severity=none: it never matched the
-        # warning/critical targets, so the new matcher changes nothing for it.
+        # Watchdog carries no alert_source: its own guard covers it.
         am = _committed_alertmanager_config()
         assert find_watchdog_suppressing_inhibits(am.get("inhibit_rules", [])) == []
         assert_watchdog_inhibit_immunity(am.get("inhibit_rules", []))
 
-    def test_severity_dedup_and_custom_recipe_need_no_change(self):
-        # Those two families are immune for STRUCTURAL reasons (dedup targets
-        # require metric_group, which zero platform alerts carry; CustomRecipe-
-        # Silent targets component="custom", which none carry). Asserted so the
-        # "why only two rules were touched" reasoning is mechanical, not prose.
-        sets = _real_platform_label_sets()
-        assert all("metric_group" not in s for s in sets)
-        assert all(s.get("component") != "custom" for s in sets)
-        dedup_like = [
-            {"source_matchers": ['severity="critical"', 'metric_group=~".+"',
-                                 'tenant="any-tenant"'],
-             "target_matchers": ['severity="warning"', 'metric_group=~".+"',
-                                 'tenant="any-tenant"'], "equal": ["metric_group"]},
-            {"source_matchers": ['alertname="CustomRecipeSilent"', 'tenant=~".+"',
-                                 'name=~".+"'],
-             "target_matchers": ['component="custom"', 'tenant=~".+"', 'name=~".+"'],
-             "equal": ["tenant", "name"]},
-        ]
-        assert find_tenant_silenceable_platform_inhibits(dedup_like, sets) == []
-
-    def test_invariant_is_narrow_not_a_blanket_platform_ban(self):
-        # A deliberate platform→platform inhibit (source NOT tenant-gated) stays
-        # legal — the invariant is about TENANT-triggered silencing only.
-        platform_to_platform = [
-            {"source_matchers": ['alertname="ThresholdExporterAbsent"'],
-             "target_matchers": ['alert_source="platform"', 'severity="warning"']}]
-        assert find_tenant_silenceable_platform_inhibits(platform_to_platform) == []
-        # ...but the same target with a tenant-gated source IS flagged.
-        tenant_gated = [
-            {"source_matchers": ['alertname="TenantSilentWarning"', 'tenant=~".+"'],
-             "target_matchers": ['alert_source="platform"', 'severity="warning"']}]
-        assert len(find_tenant_silenceable_platform_inhibits(tenant_gated)) == 1
-
-    def test_assemble_fails_closed_on_tenant_silenceable_base_inhibit(self):
+    def test_assemble_fails_closed_and_names_the_rule_and_the_fix(self):
         base = load_base_config(None)
-        base["inhibit_rules"] = [
-            {"source_matchers": ['alertname="TenantSilentWarning"', 'tenant=~".+"'],
-             "target_matchers": ['severity="warning"', 'tenant=~".+"'],
-             "equal": ["tenant"]}]  # the pre-fix shape
-        with pytest.raises(ValueError, match="platform self-monitoring alert"):
+        base["inhibit_rules"] = [self._rule('component="custom"', 'tenant=~".+"')]
+        with pytest.raises(ValueError, match="platform self-monitoring alert") as exc:
             assemble_configmap(base, [], [], [])
+        assert "inhibit_rules[0]" in str(exc.value)
+        assert 'alert_source!="platform"' in str(exc.value)
 
     def test_validate_mode_tripwire_exits_on_tenant_silenceable_inhibit(self):
-        bad = [{"source_matchers": ['alertname="TenantSilentWarning"', 'tenant=~".+"'],
-                "target_matchers": ['severity="warning"', 'tenant=~".+"'],
-                "equal": ["tenant"]}]
+        bad = [self._rule('severity="warning"', 'tenant=~".+"')]
         with pytest.raises(SystemExit) as exc:
             gar._validate_mode([], [], bad, [])
         assert exc.value.code != 0
@@ -2534,16 +2380,9 @@ class TestPlatformAlertSourceContract:
 
         On today's repo the content criterion and a `configmap-rules-platform*`
         filename prefix pick out the SAME single container, so every assertion
-        anchored on the real tree — including both TestPlatformReaderParity
-        cases — stays green with the classifier reverted to the prefix. Measured:
+        anchored on the real tree stays green with the classifier reverted to the prefix. Measured:
         it does, all 119 of them, while an injected hand-authored platform alert
         in `k8s/04-tenant-api/` goes completely unseen.
-
-        The parity harness structurally CANNOT cover this. Both readers it
-        cross-checks against (`_real_platform_label_sets` and production
-        `platform_alert_identities`) open one hard-coded filename, so reverting
-        the third reader to filename semantics makes all three agree. Two
-        filename readers can only ever detect drift in a filename reader.
 
         So the four disagreeing shapes are constructed. Each is a real placement
         a maintainer could make tomorrow, and each is the answer to a different
@@ -4909,94 +4748,11 @@ class TestScannerAnchorsAreFailClosed:
             f"stderr={out.stderr[-400:]!r}")
 
 
-class TestPlatformReaderParity:
-    """The four readers of "the repo's rule tree" must agree.
-
-    ⛔ There are FOUR — the count was three until a mutation pass went looking
-    for the fourth — and until the scanner moved into an importable module there
-    was no way for any of them to check each other:
-
-      1. `_rule_tree` — content-based, provenance-based, the one every contract
-         in this file uses.
-      2. `_real_platform_label_sets()` above — opens
-         `k8s/03-monitoring/configmap-rules-platform.yaml` by hard-coded path.
-      3. `scripts/tools/ops/_grar_validate.platform_alert_identities()` —
-         PRODUCTION code, same hard-coded path, and narrower still.
-      4. `scripts/tools/lint/check_scrape_reachability.collect_rule_trees()` —
-         a pre-commit gate in the SAME DIRECTORY as the scanner, which globbed
-         its own two non-recursive patterns and saw 33 of 49 files. It now
-         delegates discovery; test_the_reachability_gate_reads_the_same_tree
-         keeps it delegating.
-
-    (2) and (3) keep their own path deliberately: (3) ships inside an image with
-    no repo tree and falls back to a constant when the file is unreachable, so
-    it cannot depend on `git ls-files`. That is a fine reason to have a second
-    implementation and a terrible reason to have an unchecked one — the scanner
-    exists precisely because the filename is NOT the criterion, so the day a
-    second hand-authored platform ConfigMap ships, (2) and (3) silently keep
-    reporting the old tree while (1) sees both. This test is the cross-check
-    that turns that day into a failure instead of a gap.
-    """
-
-    def _scanner_platform_alerts(self):
-        return {rule["alert"] for where, rule in _iter_repo_alert_rules()
-                if _is_platform_cm_location(where)}
-
-    def test_label_set_reader_matches_the_scanner(self):
-        scanner = self._scanner_platform_alerts()
-        assert len(scanner) >= _MIN_PLATFORM_ALERTS, (
-            f"scanner saw {len(scanner)} platform alert(s) — comparison below "
-            "would be vacuous")
-        # Watchdog is excluded by the label-set reader on purpose (it rides the
-        # index-0 heartbeat route and carries no component), so compare against
-        # the scanner minus that one deliberate omission.
-        reader = {s["alertname"] for s in _real_platform_label_sets()}
-        assert reader == scanner - _heartbeat_alertnames(), (
-            "the hard-coded-filename reader and the content-based scanner "
-            "disagree about the platform tree.\n"
-            f"  only the reader sees: {sorted(reader - scanner)}\n"
-            f"  only the scanner sees: "
-            f"{sorted(scanner - reader - _heartbeat_alertnames())}")
-
-    def test_production_identity_reader_matches_the_scanner(self):
-        """⛔ Its own floor, not a sibling's.
-
-        `assert prod` only says "at least one", and the shape this test guards
-        against is production silently falling back to
-        `PLATFORM_ALERT_IDENTITY_LABELS` — a SIX-entry constant of real
-        alertnames. Both remaining assertions do catch that today (the fallback
-        is a strict subset, so `missing` fills up), but only because the scanner
-        side happens to be non-vacuous, and that is asserted in a DIFFERENT
-        test. A test that borrows its non-vacuity from a sibling goes quiet the
-        day the sibling is skipped, renamed or reordered.
-
-        The floor is `_MIN_PLATFORM_ALERTS` minus the heartbeat: production
-        keys on `alert_source="platform"` and Watchdog deliberately carries no
-        discriminator, so it is the one alert the reader cannot see.
-        """
-        from _grar_validate import platform_alert_identities
-        prod = {i["alertname"] for i in platform_alert_identities()}
-        scanner = self._scanner_platform_alerts()
-        floor = _MIN_PLATFORM_ALERTS - len(_heartbeat_alertnames())
-        assert len(prod) >= floor, (
-            f"the production identity reader returned {len(prod)} alert(s), "
-            f"expected >= {floor}. At six it has fallen back to "
-            "PLATFORM_ALERT_IDENTITY_LABELS — the ConfigMap was unreachable or "
-            f"unparseable and nothing said so: {sorted(prod)}")
-        assert prod <= scanner, (
-            "scripts/tools/ops/_grar_validate.platform_alert_identities() "
-            "reports platform alerts the scanner does not see, which means the "
-            "two disagree about what the platform tree IS.\n"
-            f"  only production sees: {sorted(prod - scanner)}")
-        missing = scanner - prod - _heartbeat_alertnames()
-        assert not missing, (
-            "these platform alerts are invisible to the PRODUCTION identity "
-            "reader — it reads one hard-coded ConfigMap, so anything the "
-            "scanner found elsewhere is not being checked for tenant "
-            f"silenceability at runtime: {sorted(missing)}")
+class TestReachabilityGateReadsTheRuleTree:
+    """`check_scrape_reachability` and `_rule_tree` must read one rule tree."""
 
     def test_the_reachability_gate_reads_the_same_tree(self):
-        """The FOURTH reader, which the class docstring above used to omit.
+        """The gate delegates discovery to the scanner.
 
         `check_scrape_reachability.collect_rule_trees()` sits in the same
         directory as the scanner and was globbing its own two non-recursive
@@ -5034,18 +4790,10 @@ class TestPlatformReaderParity:
 
         It returns True when *any* element is a mapping carrying `rules`, so a
         `groups:` list with a stray scalar reaches every consumer. The scanner's
-        own iterator filters both levels; these two did not, and each failed
-        differently on the same input — measured:
-
-          check_scrape_reachability  AttributeError, the gate dies
-          platform_alert_identities  collapses to the 6-entry fallback constant,
-                                     i.e. 41 identities -> 6, fail-OPEN
-
-        The second is the dangerous one: the guard keeps running, on a probe set
-        that no longer covers the tree.
+        own iterator filters both levels; `check_scrape_reachability` did not
+        and died with an AttributeError.
         """
         import check_scrape_reachability as csr  # noqa: PLC0415
-        from _grar_validate import platform_alert_identities  # noqa: PLC0415
 
         mixed = ["not-a-group",
                  {"name": "g", "rules": ["also-not-a-rule",
@@ -5057,217 +4805,6 @@ class TestPlatformReaderParity:
         finally:
             csr._rule_containers = original
         assert consumed, "the reachability gate found no consumers at all"
-
-        body = yaml.safe_dump({"groups": mixed[:1] + [{
-            "name": "g", "rules": ["junk", {
-                "alert": "RealPlatform", "expr": "up == 0",
-                "labels": {"alert_source": "platform", "severity": "warning"}}]}]})
-        path = Path(tempfile.mkdtemp()) / "cm.yaml"
-        path.write_text(yaml.safe_dump({
-            "apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "x"},
-            "data": {"r.yml": body}}), encoding="utf-8")
-        # #3206: the rules file is read the way Prometheus' rule loader reads
-        # it, and the loader refuses a file with a malformed element WHOLE —
-        # RealPlatform does not load either. So the explicit-path read yields
-        # no platform alert: the fallback constant, flagged degraded (which
-        # makes an unverifiable render rc 2), not a set that silently dropped
-        # one element and claimed to be complete.
-        import _grar_validate  # noqa: PLC0415
-        assert platform_alert_identities(path) is _grar_validate.PLATFORM_ALERT_IDENTITY_LABELS
-
-    def test_the_two_filename_readers_agree_on_LABELS_not_just_names(self):
-        """Same alertnames is not the same probe set.
-
-        ⛔ Comparing name sets is the weaker half of the comparison, and it is
-        blind to the half that decides the outcome. What
-        `find_tenant_silenceable_platform_inhibits` matches against is the LABEL
-        DICT, so two readers can list identical alertnames and still hand the
-        guard different answers — `tenant` is the label that flips it, it comes
-        from parsing the expr, and expr parsing is exactly where two hand-rolled
-        implementations drift. They HAD drifted: production wanted an aggregator
-        keyword right before `by`, so a reformat from `sum by (tenant) (x)` to
-        `sum(x) by (tenant)` — identical PromQL — moved the alert out of the
-        production probe set while every name-set assertion above stayed green.
-        The failure is silent AND fail-open: an unprobed alert makes a
-        tenant-triggered inhibit that would silence it read as safe.
-        """
-        from _grar_validate import platform_alert_identities  # noqa: PLC0415
-
-        def key(sets):
-            # #4264: an alert that may keep `tenant` is probed with and
-            # without it — two identities under one alertname.
-            out = {}
-            for s in sets:
-                out.setdefault(s["alertname"], []).append(dict(sorted(s.items())))
-            return {n: sorted(v, key=lambda d: sorted(d.items())) for n, v in out.items()}
-
-        prod, reader = key(platform_alert_identities()), key(
-            _real_platform_label_sets())
-        assert set(prod) == set(reader), (
-            f"name sets differ, compare labels is moot: "
-            f"{sorted(set(prod) ^ set(reader))}")
-        differing = {n: (prod[n], reader[n]) for n in prod
-                     if prod[n] != reader[n]}
-        assert not differing, (
-            "the two filename-anchored readers agree on WHICH platform alerts "
-            "exist but disagree on their fire-time labels; the production one "
-            "is what the runtime guard probes with:\n" + "\n".join(
-                f"  {n}: production={p} reader={r}"
-                for n, (p, r) in sorted(differing.items())))
-        # Non-vacuity on the label that decides the outcome: if no identity
-        # carries `tenant`, every dict above could be `{alertname, severity}`
-        # and the comparison would prove nothing about the drift it targets.
-        tenant_bearing = sorted(n for n, v in prod.items() if any("tenant" in s for s in v))
-        assert len(tenant_bearing) >= 3, (
-            f"only {len(tenant_bearing)} tenant-bearing identities "
-            f"({tenant_bearing}) — the expr-derived label this test exists for "
-            "is barely present, so agreement on it is close to vacuous")
-
-
-class TestPlatformIdentityReaderCompleteness:
-    """`platform_alert_identities` must read the WHOLE ConfigMap file.
-
-    ⛔ Every alert this reader misses is one the runtime guard never probes, and
-    an unprobed alert makes a tenant-triggered inhibit that would silence it read
-    as SAFE. That is the fail-open direction, so "which parts of the file does it
-    open" is a security property, not a parsing detail. It used to open exactly
-    one: `docs[0]["data"]`'s first value.
-
-    The shipped file happens to be one document with one key today, which is why
-    none of the existing tests noticed — they all assert on the real tree. These
-    build the shapes instead.
-    """
-
-    @staticmethod
-    def _cm(name, data=None, binary_data=None):
-        doc = {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": name}}
-        if data:
-            doc["data"] = data
-        if binary_data:
-            doc["binaryData"] = binary_data
-        return doc
-
-    @staticmethod
-    def _rules_body(alert, expr="up == 0", labels=None):
-        return yaml.safe_dump({"groups": [{"name": "g", "rules": [{
-            "alert": alert, "expr": expr,
-            "labels": labels or {"severity": "warning",
-                                 "alert_source": "platform"}}]}]})
-
-    def _identities(self, tmp_path, docs):
-        from _grar_validate import platform_alert_identities  # noqa: PLC0415
-        path = tmp_path / "cm.yaml"
-        path.write_text("\n---\n".join(yaml.safe_dump(d) for d in docs),
-                        encoding="utf-8")
-        # Explicit path => the module-level cache is bypassed (see the guard on
-        # `configmap_path is None`), so these never poison the real probe set.
-        got = {}
-        for i in platform_alert_identities(path):
-            got.setdefault(i["alertname"], []).append(i)
-        return got
-
-    def test_an_alert_that_may_carry_tenant_is_probed_with_one(self, tmp_path):
-        # #4447: the probe asks "can ANY series carry tenant", not "does every
-        # series keep it". `<kept> or vector(0)` is "dropped" yet fires with a
-        # tenant; a provably tenant-less alert is probed once, without one.
-        got = self._identities(tmp_path, [self._cm("rules", data={
-            "a.yml": self._rules_body("MayCarry", expr="m_x > 0 or vector(0)"),
-            "b.yml": self._rules_body("NeverCarries", expr="max without (tenant) (m_x) > 0"),
-        })])
-        assert sorted("tenant" in i for i in got["MayCarry"]) == [False, True], got
-        assert ["tenant" in i for i in got["NeverCarries"]] == [False], got
-
-    def test_second_data_key_in_the_same_configmap_is_read(self, tmp_path):
-        got = self._identities(tmp_path, [self._cm("rules", data={
-            "platform-alert.yml": self._rules_body("FirstKeyAlert"),
-            "platform-extra.yml": self._rules_body("SecondKeyAlert")})])
-        assert set(got) == {"FirstKeyAlert", "SecondKeyAlert"}, sorted(got)
-
-    def test_second_configmap_document_in_the_same_file_is_read(self, tmp_path):
-        got = self._identities(tmp_path, [
-            self._cm("rules-a", data={"a.yml": self._rules_body("DocOneAlert")}),
-            self._cm("rules-b", data={"b.yml": self._rules_body("DocTwoAlert")})])
-        assert set(got) == {"DocOneAlert", "DocTwoAlert"}, sorted(got)
-
-    def test_binarydata_rules_are_decoded(self, tmp_path):
-        import base64  # noqa: PLC0415
-        body = self._rules_body("BinaryDataAlert")
-        got = self._identities(tmp_path, [self._cm("rules", binary_data={
-            "platform-alert.yml": base64.b64encode(
-                body.encode("utf-8")).decode("ascii")})])
-        assert set(got) == {"BinaryDataAlert"}, sorted(got)
-
-    def test_one_undecodable_key_does_not_blank_the_probe_set(self, tmp_path):
-        """Fail-soft per key, because the alternative is fail-open for the file.
-
-        An exception here would escape into the caller's `except`, which
-        substitutes the six-entry fallback constant — i.e. one corrupt key would
-        silently shrink the probe set from the whole pack to a sample.
-        """
-        got = self._identities(tmp_path, [self._cm(
-            "rules",
-            data={"good.yml": self._rules_body("SurvivingAlert")},
-            binary_data={"corrupt.yml": "!!!! not base64 !!!!"})])
-        assert set(got) == {"SurvivingAlert"}, sorted(got)
-
-    def test_expr_derived_tenant_survives_a_pure_promql_reformat(self, tmp_path):
-        """The two spellings are the same query; both must carry `tenant`.
-
-        `sum by (tenant) (x)` and `sum(x) by (tenant)` differ only in where the
-        modifier sits. An aggregator-anchored pattern saw the first and not the
-        second, so reformatting one line moved a platform alert out of the guard.
-        """
-        for expr in ("sum by (tenant) (rate(x[5m])) > 1",
-                     "sum(rate(x[5m])) by (tenant) > 1",
-                     "stddev by (tenant) (x) > 1",
-                     "max by (namespace, tenant) (x) > 1"):
-            got = self._identities(tmp_path, [self._cm("rules", data={
-                "a.yml": self._rules_body("ReformatAlert", expr=expr)})])
-            assert any(i.get("tenant") == "any-tenant" for i in got["ReformatAlert"]), (
-                f"{expr!r} produces a `tenant` label at fire time but the "
-                "identity reader did not record one")
-
-    def test_an_alert_that_may_keep_tenant_is_probed_with_and_without_it(self, tmp_path):
-        """#4264: whether the expr keeps `tenant` is the parse tree's label
-        flow. A regex over `by (… tenant …)` read `max without (instance) (x)`
-        — which keeps `tenant` — as tenant-less, fail-open. Unless the flow
-        is `dropped`, both identities are probed: a matcher on an absent
-        label matches it as "", so neither guess covers the other."""
-        for expr in ("max without (instance) (x) > 1",
-                     "sum by (tenant) (rate(x[5m])) > 1",
-                     "x > 1"):
-            got = self._identities(tmp_path, [self._cm("rules", data={
-                "a.yml": self._rules_body("KeepsTenant", expr=expr)})])
-            assert sorted(i.get("tenant", "") for i in got["KeepsTenant"]) == \
-                ["", "any-tenant"], (expr, got["KeepsTenant"])
-
-    def test_a_with_tenant_probe_catches_what_the_tenant_less_one_misses(self):
-        """The union matters: `tenant=~"a.*"` on the target misses a probe
-        without `tenant` (it matches ""), and only the with-`tenant` probe of
-        an alert that keeps it is silenced."""
-        from _grar_validate import find_tenant_silenceable_platform_inhibits  # noqa: PLC0415
-        rule = {"source_matchers": ['tenant=~".+"'],
-                "target_matchers": ['alertname="KeepsTenant"', 'tenant=~"any.*"']}
-        bare = {"alertname": "KeepsTenant", "alert_source": "platform"}
-        assert find_tenant_silenceable_platform_inhibits([rule], [bare]) == []
-        assert find_tenant_silenceable_platform_inhibits(
-            [rule], [bare, {**bare, "tenant": "any-tenant"}])
-
-    def test_by_without_tenant_does_not_invent_the_label(self, tmp_path):
-        """The counterweight: over-detection is fail-closed but not free.
-
-        Without this, widening the pattern to "any `by (`" would pass every test
-        above while making every aggregating alert tenant-bearing — which turns
-        legitimate tenant-scoped inhibit rules into false violations.
-        """
-        for expr in ("sum by (namespace) (x) > 1",
-                     "sum by (tenant_id) (x) > 1",
-                     "sum without (tenant) (x) > 1"):
-            got = self._identities(tmp_path, [self._cm("rules", data={
-                "a.yml": self._rules_body("NoTenantAlert", expr=expr)})])
-            assert not any("tenant" in i for i in got["NoTenantAlert"]), (
-                f"{expr!r} does not group by `tenant`, but the reader claimed a "
-                f"tenant label: {got['NoTenantAlert']}")
 
 
 # ── #3107 v2: --findings-json - owns stdout ────────────────────────────────

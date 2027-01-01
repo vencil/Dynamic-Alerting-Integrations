@@ -1,10 +1,11 @@
 """Shell scripts that run the route generator provide every Go reader it needs.
 
-`generate_alertmanager_routes.py` stops with rc 2 when da-guard, da-read or
-da-crdecode is missing. `scripts/benchmark.sh` used to build da-guard only, so
-its routing bench died on a machine without the other two. The set of readers
-is measured here from the generator itself (each one blanked in turn), and
-every `scripts/*.sh` that runs the generator must ensure each of them through
+`generate_alertmanager_routes.py --output-alertmanager` stops with rc 2 when
+da-guard or da-read is missing (the modes that emit a ConfigMap also need
+da-crdecode). `scripts/benchmark.sh` used to build da-guard only, so its
+routing bench died on a machine without da-read. The set of readers is
+measured here from the generator itself (each one blanked in turn, in the
+mode the scripts run), and every `scripts/*.sh` that runs the generator must ensure each of them through
 `scripts/ops/_da_binaries.sh`.
 """
 from __future__ import annotations
@@ -59,10 +60,18 @@ def _scripts_running_the_generator() -> list[Path]:
                   if "generate_alertmanager_routes.py" in p.read_text(encoding="utf-8"))
 
 
-def test_the_generator_needs_all_three_readers():
+def test_control_the_measured_readers():
     """Control for the test below: if the generator stops needing one, the
     set shrinks and so does what the scripts must provide."""
-    assert _needed_readers() == set(READERS)
+    assert _needed_readers() == {"da-guard", "da-read"}
+
+
+def test_the_scripts_run_the_mode_that_is_measured():
+    """`_needed_readers` measures --output-alertmanager only."""
+    for script in _scripts_running_the_generator():
+        calls = [ln for ln in script.read_text(encoding="utf-8").splitlines()
+                 if "generate_alertmanager_routes.py\"" in ln]
+        assert calls and all("--output-alertmanager" in ln for ln in calls), (script.name, calls)
 
 
 @pytest.mark.parametrize("script", _scripts_running_the_generator(),

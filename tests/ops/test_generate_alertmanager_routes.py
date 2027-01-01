@@ -341,19 +341,19 @@ class TestGenerateInhibitRules:
     def test_enabled_tenant_rule_structure(self):
         """#3899／#4097：兩條全域規則——tenant 與 metric_group 兩側都 gate、都進 equal；
         第一條兩側都帶 da_cluster 且 da_cluster 進 equal，第二條兩側都不帶。
-        #4355：source 都排除 migrated 告警（da_migrated=""）。"""
+        #4355：source 都排除 migrated 告警（da_migrated=""）；target 都排除平台告警。"""
         rules, _ = generate_inhibit_rules({"db-a": "enable"})
         assert rules == [{
             "source_matchers": ['severity="critical"', 'metric_group=~".+"',
                                 'tenant=~".+"', 'da_cluster=~".+"', 'da_migrated=""'],
             "target_matchers": ['severity="warning"', 'metric_group=~".+"',
-                                'tenant=~".+"', 'da_cluster=~".+"'],
+                                'tenant=~".+"', 'da_cluster=~".+"', 'alert_source!="platform"'],
             "equal": ["tenant", "metric_group", "da_cluster"],
         }, {
             "source_matchers": ['severity="critical"', 'metric_group=~".+"',
                                 'tenant=~".+"', 'da_cluster=""', 'da_migrated=""'],
             "target_matchers": ['severity="warning"', 'metric_group=~".+"',
-                                'tenant=~".+"', 'da_cluster=""'],
+                                'tenant=~".+"', 'da_cluster=""', 'alert_source!="platform"'],
             "equal": ["tenant", "metric_group"],
         }]
 
@@ -363,8 +363,9 @@ class TestGenerateInhibitRules:
             {"db-a": "enable", "db-b": "disable", "db-c": "enable"})
         assert len(rules) == 2
         for rule, cluster in zip(rules, ('da_cluster=~".+"', 'da_cluster=""')):
-            assert rule["target_matchers"][-1] == 'tenant!~"db-b"'
-            assert len(rule["target_matchers"]) == 5
+            assert rule["target_matchers"][-2:] == [
+                'tenant!~"db-b"', 'alert_source!="platform"']
+            assert len(rule["target_matchers"]) == 6
             assert rule["source_matchers"] == [
                 'severity="critical"', 'metric_group=~".+"', 'tenant=~".+"',
                 cluster, 'da_migrated=""']
@@ -382,14 +383,16 @@ class TestGenerateInhibitRules:
             {"tz": "disable", "t-b": "disable", "a.b": None, "ok": "enable"})
         assert len(rules) == 2
         for rule in rules:
-            assert rule["target_matchers"][-1] == 'tenant!~"a\\\\.b|t-b|tz"'
+            assert rule["target_matchers"][-2:] == [
+                'tenant!~"a\\\\.b|t-b|tz"', 'alert_source!="platform"']
 
     def test_none_mode_is_excluded_without_a_note(self):
         """#3621：mode 為 None（樹被拒、沒讀到）→ 排除、不印 INFO（拒收本身就是訊息）。"""
         rules, warnings = generate_inhibit_rules({"db-a": "enable", "db-b": None})
         assert len(rules) == 2
         for rule in rules:
-            assert rule["target_matchers"][-1] == 'tenant!~"db-b"'
+            assert rule["target_matchers"][-2:] == [
+                'tenant!~"db-b"', 'alert_source!="platform"']
         assert warnings == []
 
     def test_no_enabled_tenant_lists_no_rule(self):

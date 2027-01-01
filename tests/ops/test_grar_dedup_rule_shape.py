@@ -31,6 +31,7 @@ from _grar_routes import (  # noqa: E402
     pre3899_dedup_inhibit_rule,
     pre4097_dedup_inhibit_rule,
     pre4355_dedup_inhibit_rules,
+    pre_platform_gate_dedup_inhibit_rules,
 )
 from _grar_validate import (  # noqa: E402
     _normalised_rule,
@@ -71,8 +72,8 @@ def test_the_pre4097_shape_is_the_rule_main_wrote_before_clusters():
 def test_the_pre4355_shapes_are_the_rules_main_wrote_before_the_migrated_gate():
     """Copied from `git show 7285dba59:scripts/tools/ops/_grar_routes.py`
     (`build_dedup_inhibit_rules(["tb", "tc"])`); the recognition helper must
-    not drift, and today's rules are those plus `da_migrated=""` on the
-    source (#4355)."""
+    not drift. v2027.1.0 wrote those plus `da_migrated=""` on the source
+    (#4355), and today's add `alert_source!="platform"` to the target."""
     old = [{
         "source_matchers": ['severity="critical"', 'metric_group=~".+"', 'tenant=~".+"',
                             'da_cluster=~".+"'],
@@ -87,16 +88,21 @@ def test_the_pre4355_shapes_are_the_rules_main_wrote_before_the_migrated_gate():
         "equal": ["tenant", "metric_group"],
     }]
     assert pre4355_dedup_inhibit_rules(["tb", "tc"]) == old
-    assert [r["source_matchers"] for r in build_dedup_inhibit_rules(["tb", "tc"])] == [
-        [*o["source_matchers"], 'da_migrated=""'] for o in old]
+    v2027_1_0 = [{**o, "source_matchers": [*o["source_matchers"], 'da_migrated=""']}
+                 for o in old]
+    assert pre_platform_gate_dedup_inhibit_rules(["tb", "tc"]) == v2027_1_0
+    assert build_dedup_inhibit_rules(["tb", "tc"]) == [
+        {**r, "target_matchers": [*r["target_matchers"], 'alert_source!="platform"']}
+        for r in v2027_1_0]
 
 
 @pytest.mark.parametrize("excluded", [[], ["tb", "tc"]])
-def test_an_output_written_before_the_migrated_gate_is_still_recognised(excluded):
+def test_an_older_output_is_still_recognised(excluded):
     """An older output fed back as the source: its dedup rules must still be
     the generator's (refused in a base), not operator policy kept beside
     today's — they would go on letting a migrated critical dedup (#4355)."""
-    for rule in pre4355_dedup_inhibit_rules(excluded):
+    for rule in (*pre4355_dedup_inhibit_rules(excluded),
+                 *pre_platform_gate_dedup_inhibit_rules(excluded)):
         assert is_generated_dedup_rule(rule), rule
         with pytest.raises(ValueError, match="severity dedup"):
             render.assert_base_has_no_dedup_rule({"inhibit_rules": [rule]})
@@ -238,6 +244,18 @@ def _variant(**changes) -> dict:
     return {**GENERATED, **changes}
 
 
+def _excluding(matcher: str) -> dict:
+    """GENERATED with *matcher* in place of its `tenant!~` exclusion list."""
+    swapped = [matcher if m.startswith("tenant!~") else m for m in GENERATED["target_matchers"]]
+    assert swapped.count(matcher) == 1 and len(swapped) == len(GENERATED["target_matchers"])
+    return _variant(target_matchers=swapped)
+
+
+def test_control_a_list_the_generator_would_write_is_recognised():
+    """What keeps the exclusion-list cases below honest: only the list differs."""
+    assert is_generated_dedup_rule(_excluding('tenant!~"t-b"'))
+
+
 @pytest.mark.parametrize("rule", [
     # kube-prometheus-stack's defaults
     {"source_matchers": ['severity="critical"'], "target_matchers": ['severity=~"warning|info"'],
@@ -258,7 +276,7 @@ def _variant(**changes) -> dict:
     _variant(source_matchers=['severity="critical"', 'metric_group=~".+"', 'tenant!=""',
                               'da_cluster=~".+"'],
              target_matchers=['severity="warning"', 'metric_group=~".+"', 'tenant!=""',
-                              'da_cluster=~".+"']),
+                              'da_cluster=~".+"', 'alert_source!="platform"']),
     _variant(equal=["tenant", "metric_group", "da_cluster", "cluster"]),
     # #4097, the cluster label: the per-cluster matchers with the cluster
     # missing from equal; the unlabelled matchers with it there; one side only
@@ -266,21 +284,20 @@ def _variant(**changes) -> dict:
     {**GENERATED_UNLABELLED, "equal": ["tenant", "metric_group", "da_cluster"]},
     _variant(source_matchers=GENERATED_UNLABELLED["source_matchers"]),
     _variant(target_matchers=GENERATED["target_matchers"] + ['tenant!~"td"']),
-    _variant(target_matchers=GENERATED["target_matchers"][:-1] + ['tenant!~"t.*"']),
+    _excluding('tenant!~"t.*"'),
     {**pre3899_dedup_inhibit_rule("ta"),
      "target_matchers": ['severity="warning"', 'metric_group=~".+"', 'tenant="tb"']},
     # an empty exclusion member is no tenant id: the generator never writes it
-    _variant(target_matchers=GENERATED["target_matchers"][:-1] + ['tenant!~""']),
-    _variant(target_matchers=GENERATED["target_matchers"][:-1] + ['tenant!~"tb|"']),
+    _excluding('tenant!~""'),
+    _excluding('tenant!~"tb|"'),
     # equal, a different angle: the pre-#3899 shape with today's equal
     {**pre3899_dedup_inhibit_rule("ta"), "equal": ["tenant", "metric_group"]},
     _variant(equal=["metric_group", "da_cluster"]),
     # the exclusion list as written, a different angle: not sorted / repeated /
     # with the escaped hyphen the generator does not write
-    _variant(target_matchers=GENERATED["target_matchers"][:-1] + ['tenant!~"tc|tb"']),
-    _variant(target_matchers=GENERATED["target_matchers"][:-1] + ['tenant!~"tb|tb|tc"']),
-    _variant(target_matchers=build_dedup_inhibit_rules(["t-b"])[0]["target_matchers"][:-1]
-             + ['tenant!~"t\\\\-b"']),
+    _excluding('tenant!~"tc|tb"'),
+    _excluding('tenant!~"tb|tb|tc"'),
+    _excluding('tenant!~"t\\\\-b"'),
 ], ids=["kube-prom-crit-over-warn-info", "kube-prom-warn-over-info", "kube-prom-info-inhibitor",
         "tenant-wide-policy", "global-no-equal", "scope-cluster", "team-dba",
         "tenant-not-empty-gate", "extra-equal-label",

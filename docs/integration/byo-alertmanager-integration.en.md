@@ -55,9 +55,11 @@ inhibit_rules:
     target_matchers: ['severity="critical"', 'tenant=~".+"', 'alert_source!="platform"']
     equal: ["tenant"]
   - source_matchers: ['alertname="CustomRecipeSilent"', 'tenant=~".+"', 'name=~".+"', 'da_migrated=""']
-    target_matchers: ['component="custom"', 'tenant=~".+"', 'name=~".+"']
+    target_matchers: ['component="custom"', 'tenant=~".+"', 'name=~".+"', 'alert_source!="platform"']
     equal: ["tenant", "name"]
 ```
+
+The same goes for inhibit rules of your own: when the source requires a `tenant`, the target must exclude the platform's alerts (write `alert_source!="platform"`), or the generator refuses the whole config. A tenant's alert must not silence the platform's own.
 
 The rule "once critical fires, stop sending the warning for the same thing" is added by the generator. Do not write it yourself.
 
@@ -146,6 +148,7 @@ It should answer `tenant-db-a`. To test the receiving end too, use [`da-tools te
 | Generation says the base looks like this tool's own output | You passed the output. Pass `alertmanager.base.yml`. If the source is lost, take the output and delete the marker at its top, the platform and tenant routes, the `tenant-*` and `platform-enforced*` receivers, and the severity-dedup inhibit rules |
 | Exit code 1 with `global section sets …` | Your `global:` holds credentials; see step 1 |
 | Alertmanager's config loader refused it | Add `--show-loader-reason` to see why. The output may quote config values, so do not use it in public CI logs |
+| Exit code 1 with `Platform-alert silencing invariant violated` | The inhibit rule named in the message does not exclude the platform's alerts. Add `alert_source!="platform"` to its `target_matchers`; see step 1 |
 | A `watchdog_undelivered` warning | The heartbeat receiver is not set up; see step 1 |
 | A tenant gets no notifications | Use the `amtool` command in step 4 to see which receiver the alert lands on. Usually one of your own routes catches it first, or the tenant's receiver has an error and was skipped (run `--validate`) |
 | Silent mode is on but notifications still arrive | The inhibit rules from step 1 are missing, or still use the old `alert_source=""`; change it to `alert_source!="platform"` |
