@@ -32,6 +32,11 @@ ENROLLED = "migrated:tenant_namespace:info"
 #: Its label that holds the name the namespace's chart was installed as, where
 #: a shared rule needs it.
 INSTALL = "migrated_install"
+#: Where a series' own `tenant` goes: the alert's `tenant` is the one its
+#: namespace belongs to. Overwritten without a copy, it would be lost, and two
+#: series that only it tells apart would fail the rule for every tenant. Not
+#: `exported_tenant`, which a scrape that writes `tenant` has taken already.
+OWN_TENANT = "migrated_tenant"
 #: A threshold's conf.d key is ``migrated_<severity>_<alert>``; the exporter
 #: serves it as component="migrated", metric=<the rest>. The severity comes
 #: first because a key that ends in ``_critical`` means something else there.
@@ -40,7 +45,15 @@ _RECORD_PREFIX = "migrated:threshold:"
 
 SHARED, KEPT = "shared", "kept"
 
-_ACTION = re.compile(r"\{\{.*?\}\}", re.S)
+# A comment, or an action, which a `}}` inside a string does not end.
+_ACTION = re.compile(r"""\{\{(?:-?\s*/\*.*?\*/\s*-?
+    |(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`|[^"'`])*?)\}\}""", re.S | re.X)
+# `.Labels` is the alert's only where no action gives `.` another meaning: in
+# `range query "x"` it is the sample's, and so is `(…).Labels` or `$x.Labels`.
+_ALERTS_TENANT = re.compile(r"(\$labels\.|\$\.Labels\.)tenant\b")
+_ALERTS_TENANT_BY_DOT = re.compile(r"(\$labels\.|(?:\$|(?<![\w$)]))\.Labels\.)tenant\b")
+_MOVES_DOT = re.compile(r"\b(?:range|with|define|block|template)\b")
+_SAYS_TENANT = re.compile(r"(?<!\$)(?<!xternalLabels\.)\btenant\b")
 _INSTALL_NAME = re.compile(r"[a-z0-9]([-a-z0-9]*[a-z0-9])?")
 
 
@@ -130,6 +143,17 @@ def _for_every_tenant(text: str, namespace: str, install: str) -> "str | None":
     return names.sub(lambda m: "{{ $labels.%s }}" % said[m.lastindex - 1][2], text)
 
 
+def _own_tenant(text: str) -> "str | None":
+    """*text*, reading the series' own `tenant` where the shared rule puts it;
+    None when a template says `tenant` and it is not clear that it means that."""
+    moved = any(_MOVES_DOT.search(a) for a in _ACTION.findall(text))
+    reads = _ALERTS_TENANT if moved else _ALERTS_TENANT_BY_DOT
+    text = _ACTION.sub(lambda m: reads.sub(rf"\g<1>{OWN_TENANT}", m[0]), text)
+    unread = _ACTION.sub("", text)     # a `{{` left here is one this could not read
+    said = [*_ACTION.findall(text), *([unread] if "{{" in unread else [])]
+    return None if any(_SAYS_TENANT.search(a) for a in said) else text
+
+
 def _texts(rule: dict, namespace: str, tenant: str, install: str = "") -> "tuple[dict, dict] | str":
     """The shared rule's (labels, annotations), or why it cannot have them."""
     labels = dict(rule.get("labels") or {})
@@ -141,6 +165,9 @@ def _texts(rule: dict, namespace: str, tenant: str, install: str = "") -> "tuple
         new = {k: _for_every_tenant(str(v), namespace, install) for k, v in texts.items()}
         if None in new.values():
             return f"its text names the {LABEL} inside a template, or after a `{{`"
+        new = {k: _own_tenant(v) for k, v in new.items()}
+        if None in new.values():
+            return "its text reads the label `tenant` in a way that cannot be rewritten"
         out.append(new)
     return out[0], out[1]
 
@@ -254,11 +281,14 @@ def plan(sources: "list[Source]", records: Iterable[str],
         tenant = tenant_of(namespace) if namespace else None
         texts: "tuple[dict, dict] | str" = ""
         if namespace:
-            own = set(_lib_consumer_read.shape_metric_names(alert.tree)) & records
+            read = set(_lib_consumer_read.shape_metric_names(alert.tree))
+            own = read & records
             if len(defined[(namespace, *_identity(alert))]) > 1:
                 why = f"more than one install in the `{LABEL}`"
             elif own:
                 why = f"reads the recording rule {', '.join(sorted(own))} of the same files"
+            elif read & {"ALERTS", "ALERTS_FOR_STATE"}:
+                why = "reads the alerts themselves, whose labels change when they are shared"
             elif s.group.get("limit"):
                 why = "its group has a `limit`, which counts one tenant's alerts"
             elif tenant is None or not is_valid_tenant_id(tenant):
@@ -413,6 +443,16 @@ def _threshold_expr(key: str, numbers: "dict[str, float]", default: float,
             "  unless on (tenant) last_over_time(da_tenant_namespace[1h])\n)")
 
 
+def _tenants_kept(exprs: "list[str]") -> "list[str]":
+    """*exprs*, each with the `tenant` its series may come with kept as
+    ``OWN_TENANT``. One that proves to yield none stays as it is: the copy is
+    work for every series."""
+    flows = _lib_consumer_read.promql_label_flow("tenant", exprs, metrics={}, jobs=())
+    return [e if flow["presence"] == "never"
+            else f'label_replace({e}, "{OWN_TENANT}", "$1", "tenant", "(.+)")'
+            for e, flow in zip(exprs, flows)]
+
+
 def rule_groups(plan_: Plan) -> "list[dict]":
     """The shared rule file's groups."""
     tenants = sorted(set(plan_.tenants.values()))
@@ -424,15 +464,16 @@ def rule_groups(plan_: Plan) -> "list[dict]":
               for key, numbers in sorted(plan_.thresholds.items())]
     groups = [{"name": "migrated-tenants", "rules": first}]
     of_timing = defaultdict(list)
-    for kind in plan_.kinds:
+    answers = _tenants_kept([k.answer["left"] if k.key else k.answer["expr"] for k in plan_.kinds])
+    for kind, answer in zip(plan_.kinds, answers):
         who = ENROLLED + _only(LABEL, kind.namespaces, plan_.tenants)
         texts = [*kind.rule["labels"].values(), *kind.rule["annotations"].values()]
         adds = ", ".join(["tenant"] + [INSTALL] * any(f"$labels.{INSTALL} " in t for t in texts))
         if kind.key:
-            expr = (f"({kind.answer['left']})\n{kind.answer['op']} on ({LABEL}) group_left ({adds}) (\n"
+            expr = (f"({answer})\n{kind.answer['op']} on ({LABEL}) group_left ({adds}) (\n"
                     f"  {who} * on (tenant) group_left () {_RECORD_PREFIX}{kind.key[len(KEY_PREFIX):]}\n)")
         else:
-            expr = f"({kind.answer['expr']})\n* on ({LABEL}) group_left ({adds}) {who}"
+            expr = f"({answer})\n* on ({LABEL}) group_left ({adds}) {who}"
         rule = {"alert": kind.rule["alert"], "expr": expr,
                 **{k: v for k, v in kind.rule.items() if k != "alert" and v}}
         of_timing[tuple(sorted((k, str(v)) for k, v in kind.interval.items() if v))].append(rule)
