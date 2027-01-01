@@ -20,6 +20,7 @@ on:
       - "helm/da-portal/**"           # its nginx ConfigMap is loaded by the built image (#4828)
       - "scripts/ops/portal_nginx_load_check.sh"  # that check
       - "components/da-tools/app/**"
+      - "components/da-tools/*"      # listed by the recipe-preview build on its way to da-tools/app/rebuilt/
       - "components/recipe-preview/**"
       - "toolchain/promtool.env"                        # recipe-preview COPY source (#5052)
       - "toolchain/trivy.env"                           # the Trivy step's version (#5052)
@@ -70,7 +71,6 @@ on:
       - "components/da-portal/*"
       - "components/da-read/*"
       - "components/da-read/selfcheck/*"
-      - "components/da-tools/.trivyignore.yaml"
       - "components/da-tools/app/third_party/alertmanager/*"
       - "components/tenant-api/cmd/gen-error-contract/*"
       - "components/tenant-api/cmd/server/*"
