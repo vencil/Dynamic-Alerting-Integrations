@@ -42,7 +42,7 @@ lang: zh
 1. 確認這一版要的變更都已合併，而且 main 最新 commit 的 CI 全綠。
 
    效能數字不必每版重新量測。[`rule-scale-bench.json`](../assets/rule-scale-bench.json) 的 `measured_on` 之後，規則包的規則數或租戶告警的運算式有變，或 exporter 的效能有明顯變化，才照[規則評估成本](benchmark-playbook.md#規則評估成本make-bench-rule-scale)重新量測，約 5.5 小時。設定載入與端到端延遲取 CI 的結果，見[更新對外文件的數字](benchmark-playbook.md#更新對外文件的數字)。
-   變更很多時（預覽的不相容變更只剩標題，就是太多了），先開 PR 更新 [`.github/release-summary.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.github/release-summary.md)：這一版的重點、升級前要做的事，一到兩頁。它會成為發布說明的開頭；沒更新過的舊摘要不會被用到。預覽：
+   變更很多時（預覽的不相容變更只剩標題，就是太多了），先開 PR 新增 `.github/release-summary.md`：這一版的重點、升級前要做的事，一到兩頁。它會成為發布說明的開頭；沒更新過的舊摘要不會被用到。預覽：
 
    ```bash
    python3 scripts/tools/dx/release_notes.py --version <版號> --out .build/notes

@@ -1,26 +1,11 @@
 # federation-reconciler — ADR-406 §偵測主體 (#924) revocation tamper-evidence reconciler.
 
 # The da-tools image bakes the reconciler script (
-# scripts/tools/ops/_federation_revocation_reconciler.py) via build.sh. Pure stdlib — no extra deps.
+# scripts/tools/ops/_federation_revocation_reconciler.py). Pure stdlib — no extra deps.
 #
-# ⛔ NOT SATISFIED TODAY — the tag below cannot run this chart. The reconciler
-# was added to build.sh TOOL_FILES AFTER `tools/v2.9.0` was cut, and v2.9.0 is
-# still the newest da-tools tag, so NO released image contains
-# /opt/da-tools/_federation_revocation_reconciler.py: the Deployment's
-# `command:` (templates/deployment.yaml) fails on a missing file. Bumping `tag`
-# below (and Chart.yaml `appVersion`) to the next release is the whole
-# fix. The chart is deliberately left DEPLOYABLE rather than disabled:
-# FederationRevocationReconcileStale (
-# k8s/03-monitoring/configmap-rules-platform.yaml) is severity:critical / for:10m with an `or absent(...)` arm, so
-# scaling to zero would page on-call within 10 minutes. (That `absent(...)` arm
-# is what makes this reasoning hold: a staleness alert without one has no
-# runtime detector for a workload that never succeeded.)
-# Registered in EXEMPTIONS in scripts/tools/lint/check_image_pin_capability.py.
-# The exemption key includes the TAG (`helm/federation-reconciler`,
-# `_federation_revocation_reconciler.py`, `v2.9.0`), so moving this pin to
-# another tag that still lacks the script fails CI instead of inheriting the
-# licence — and shipping a release that does contain it makes the gate demand
-# the entry's deletion.
+# The script ships in da-tools v2027.1.0 and later; an older tag has no
+# /opt/da-tools/_federation_revocation_reconciler.py and the container cannot
+# start. check_image_pin_capability.py reads this pin and fails on such a tag.
 #
 # ⚠️ Keep `tag:` EXPLICIT here. Dropping it (letting the template fall back to
 # `.Chart.AppVersion`) is an error in that gate, not a pass: it cannot verify a
@@ -28,7 +13,7 @@
 # Chart.yaml `appVersion` together.
 image:
   repository: ghcr.io/vencil/da-tools
-  tag: "v2.9.0"
+  tag: "v2027.1.0"
   # Optional digest pin (supply-chain). Empty = tag only.
   # ⛔ Digest AUTHORITATIVE when set: `--set image.tag=…` alone won't upgrade.
   digest: ""

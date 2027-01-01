@@ -1,8 +1,8 @@
 # try-local only (#2903): the generator container's service
 # (`da-tools generator-service`, ADR-203 §3) for the demo stack. tenant-api
 # asks it before every write that changes conf.d and refuses to start without
-# it. The published da-tools image cannot stand in yet: tools/v2.9.0 has no
-# generator-service or git.
+# it. Built here instead of pulling the da-tools image, so
+# the demo runs what the checkout holds, released or not.
 #
 # The service's code is NOT copied in — compose bind-mounts the checkout's
 # scripts/tools and docs/schemas under /opt/da-tools, so the demo judges with

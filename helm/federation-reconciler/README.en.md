@@ -8,8 +8,6 @@ Every 5 minutes it compares the log of revoked federation tokens with the revoca
 - **When it alerts**: [operations runbook](../../docs/internal/federation-revocation-reconciler-runbook.md) (Chinese)
 - **Why it exists**: [ADR-406](../../docs/adr/406-detecting-a-silently-undone-federation-token-revocation.en.md)
 
-⛔ **Change the image version before you install**: da-tools v2.9.0, the chart's default, does not contain the program, so the Pod cannot start. Set `image.tag` to a newer version from [Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases).
-
 ## Prerequisites
 
 - `tenant-api` with federation enabled, [`federation-gateway`](../federation-gateway/README.en.md), [`victorialogs`](../victorialogs/README.en.md) and [`vector`](../vector/README.en.md).
@@ -20,7 +18,6 @@ Every 5 minutes it compares the log of revoked federation tokens with the revoca
 
 ```sh
 helm install federation-reconciler ./helm/federation-reconciler -n monitoring \
-  --set image.repository=<your registry>/da-tools --set image.tag=<your tag> \
   --set victorialogs.auth.existingSecret=victorialogs-federation-reconciler
 ```
 

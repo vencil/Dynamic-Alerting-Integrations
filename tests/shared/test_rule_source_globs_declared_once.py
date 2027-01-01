@@ -436,8 +436,6 @@ ALLOWED: "tuple[tuple[str, str, str], ...]" = (
     ("scripts/tools/ops/_grar_validate.py", r"(k8s/03-monitoring/)?configmap-rules-platform\.yaml",
      "the platform rules ConfigMap (generated from the platform pack since #1595), by name; "
      "its repo path is the module's SHIPS_WITH (what the da-tools image carries beside it)"),
-    ("scripts/tools/lint/check_image_pin_capability.py", r"configmap-rules-platform\.yaml",
-     "a caveat message to a person"),
     ("scripts/tools/lint/check_vmalert_coverage.py", r"rule-pack-",
      "baseline-file header prose naming promtool fixtures (`rule-pack-<db>-threshold_test.yaml`)"),
     ("scripts/tools/ops/rule_pack_diff.py", r"rule-packs/rule-pack-mariadb\.yaml",
