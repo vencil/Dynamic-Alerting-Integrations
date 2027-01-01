@@ -590,20 +590,6 @@ def _one_rule_pack_dir(tmp: Path) -> str:
     return str(d)
 
 
-def _git_repo_with_one_commit(tmp: Path) -> Path:
-    repo = tmp / "repo"
-    repo.mkdir()
-    env = {**_tool_env(), "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
-           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
-           "GIT_CONFIG_NOSYSTEM": "1"}
-    for argv in (["git", "init", "-q"],
-                 ["git", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty",
-                  "-m", "feat: alpha threshold"]):
-        subprocess.run(argv, cwd=repo, env=env, check=True, capture_output=True,
-                       timeout=60)
-    return repo
-
-
 # ═══════════════════════════════════════════════════════════════════════════
 # Row table
 # ═══════════════════════════════════════════════════════════════════════════
