@@ -13,13 +13,7 @@
     "",
     "verdict semantics: 'refuse' = what the tenant-api write gate refuses: the",
     "verdict reads the key as unread (an error), or the exporter refuses its",
-    "`version` label; 'accept' = neither. A #1231 rename NOTICE is advisory and",
-    "never a refusal.",
-    "",
-    "Rows carrying \"requires_alias\": true spell the live deprecated alias",
-    "literally (mysql_cpu). They are only meaningful while that alias sits inside",
-    "its #1231 transition window, so the reader skips them when the alias table",
-    "is empty. Delete them when the window closes.",
+    "`version` label; 'accept' = neither.",
     "",
     "#4163: every registry key the platform ships no value for is in the readers'",
     "built-in layer (valued off), so a row about what the LIST does uses a key",
@@ -167,7 +161,9 @@
         "oracle_wait_time_rate"
       ],
       "dimensions": {
-        "oracle_wait_time_rate": ["version"]
+        "oracle_wait_time_rate": [
+          "version"
+        ]
       },
       "key": "oracle_wait_time_rate{version=\"bad!!\"}",
       "verdict": "refuse",
@@ -177,7 +173,9 @@
       "name": "bad version label on a valued base",
       "declared": [],
       "dimensions": {
-        "container_cpu": ["version"]
+        "container_cpu": [
+          "version"
+        ]
       },
       "key": "container_cpu{version=\"bad!!\"}",
       "verdict": "refuse",
@@ -211,36 +209,6 @@
       "why": "the typo signal must survive"
     },
     {
-      "name": "list carries the RETIRED spelling, tenant uses the canonical one",
-      "declared": [
-        "mysql_cpu"
-      ],
-      "key": "mysql_threads_running",
-      "verdict": "accept",
-      "why": "the list must be canonicalized by the same table, or it declares a permanently un-settable key",
-      "requires_alias": true
-    },
-    {
-      "name": "list carries the canonical spelling, tenant uses the retired one",
-      "declared": [
-        "mysql_threads_running"
-      ],
-      "key": "mysql_cpu",
-      "verdict": "accept",
-      "why": "the rename transition window applies to declared keys too (advisory NOTICE only)",
-      "requires_alias": true
-    },
-    {
-      "name": "retired _critical spelling on the list, canonical _critical written",
-      "declared": [
-        "mysql_cpu_critical"
-      ],
-      "key": "mysql_threads_running_critical",
-      "verdict": "accept",
-      "why": "#4163: the alias target is a key of the built-in layer (valued off at the root), so its _critical is served whatever the list holds; the listing is redundant",
-      "requires_alias": true
-    },
-    {
       "name": "duplicate list entries collapse",
       "declared": [
         "oracle_wait_time_rate",
@@ -249,17 +217,6 @@
       "key": "oracle_wait_time_rate",
       "verdict": "accept",
       "why": "membership is a set on both sides"
-    },
-    {
-      "name": "both spellings of one threshold on the list collapse",
-      "declared": [
-        "mysql_cpu",
-        "mysql_threads_running"
-      ],
-      "key": "mysql_threads_running",
-      "verdict": "accept",
-      "why": "canonicalization makes them one member",
-      "requires_alias": true
     },
     {
       "name": "whitespace-padded list entry does NOT match",

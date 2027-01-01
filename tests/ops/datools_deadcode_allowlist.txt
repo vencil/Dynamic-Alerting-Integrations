@@ -22,7 +22,6 @@ scripts/tools/_lib_output.py method writable
 scripts/tools/_lib_io.py attribute env_fallback
 scripts/tools/ops/_federation_revocation_reconciler.py method do_GET
 scripts/tools/ops/_federation_revocation_reconciler.py method log_message
-scripts/tools/ops/_registry_lib.py function __getattr__
 scripts/tools/ops/migrate_credentials.py attribute __qualname__
 scripts/tools/ops/policy_opa_bridge.py method redirect_request
 scripts/tools/ops/policy_opa_bridge.py variable fp
@@ -48,9 +47,7 @@ scripts/tools/ops/alert_quality.py variable avg_resolution_secs
 scripts/tools/ops/alert_quality.py variable days_since_last_fire
 scripts/tools/ops/alert_quality.py variable total_alertnames
 scripts/tools/ops/notification_tester.py variable url_tested
-scripts/tools/ops/threshold_recommend.py attribute canonical_key
 scripts/tools/ops/threshold_recommend.py attribute served_value
-scripts/tools/ops/threshold_recommend.py variable canonical_key
 scripts/tools/ops/threshold_recommend.py variable conservative_cluster
 scripts/tools/ops/threshold_recommend.py variable served_value
 

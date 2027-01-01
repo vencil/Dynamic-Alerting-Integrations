@@ -948,8 +948,7 @@ def overlay_platform_tenants(
 
     *merge* ``(dst, src)`` applies one entry; default ``dst.update(src)``,
     per literal key — right for the routing readers, whose keys have one
-    spelling. Threshold keys, whose #1231 spellings merge per threshold
-    (#2368), are Go's to merge (`da-guard effective`); no Python reader
+    spelling. Threshold keys are Go's to merge (`da-guard effective`); no Python reader
     merges them (#3556).
     """
     apply = merge if merge is not None else dict.update

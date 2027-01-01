@@ -69,7 +69,7 @@ func (op BatchOp) mergeIn(configDir string) MergeFunc {
 //
 // Err is nil when the op was accepted. NoOp marks an accepted op that changed
 // nothing (ErrMergeNoOp, or a merge equal to the file). Notices is
-// validateReplacing's advisory channel for an accepted op (#1231 1b).
+// validateReplacing's advisory channel for an accepted op.
 type BatchOpOutcome struct {
 	Err     error
 	NoOp    bool
@@ -168,7 +168,7 @@ func (w *Writer) applyBatchOp(st *stagingTree, op BatchOp, names TenantNames, at
 	content, existing, notices, err := w.readMergeValidateIn(st.configDir, op.TenantID, filePath, op.mergeIn(st.configDir), names, w.stagingScan(st), at)
 	if errors.Is(err, ErrMergeNoOp) {
 		// B2: the merge changes nothing — accepted, nothing written, its
-		// notices kept (#1231 F5).
+		// notices kept.
 		return BatchOpOutcome{NoOp: true, Notices: notices}, target
 	}
 	if err != nil {

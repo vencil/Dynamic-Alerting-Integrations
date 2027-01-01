@@ -59,10 +59,9 @@ type PutRequest struct {
 //     compare-and-swap, and only then write the file resolved in step 3
 //     (gitCommitOnto, #1535)
 //
-// notices carries the advisory deprecation channel (#1231 1b): non-blocking
-// deprecated-key alias advisories from validateReplacing, meaningful ONLY when err is
-// nil — handlers surface them in the 200 response so the author sees the
-// migration signal on the very write that succeeded with an old spelling.
+// notices carries the advisory channel: validateReplacing's non-blocking
+// messages, meaningful ONLY when err is nil — handlers surface them in the
+// 200 response of the write they are about.
 func (w *Writer) Put(ctx context.Context, req PutRequest) (notices []string, err error) {
 	return w.write(ctx, req.TenantID, req.Author, req.Body, req.BaseHash, req.Check)
 }

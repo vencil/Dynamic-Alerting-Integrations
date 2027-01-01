@@ -10,7 +10,7 @@ exporter), and a `version` label is the exporter's own check (served-values'
 a platform that values `defaults` and declares `declared`; `refuse` is what
 the tenant-api write gate refuses — the verdict reads the key as unread (an
 error), or the exporter refuses its `version` label — and `accept` is
-neither. A rename NOTICE is advisory and never a refusal.
+neither.
 
 Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
@@ -23,7 +23,6 @@ import pytest
 import yaml
 
 import _lib_key_verdict as kv
-import _lib_tenant_values as tv
 
 pytestmark = pytest.mark.usefixtures("da_guard_env")
 
@@ -35,10 +34,7 @@ def _matrix() -> dict:
 
 
 def _cases() -> list[dict]:
-    from _registry_lib import DEPRECATED_KEY_ALIASES  # the authored table
-    # A row spelling the live alias stops meaning anything once the #1231
-    # window closes (the matrix's own _comment): skipped then, not failed.
-    return [c for c in _matrix()["cases"] if DEPRECATED_KEY_ALIASES or not c.get("requires_alias")]
+    return _matrix()["cases"]
 
 
 def test_matrix_is_not_truncated():
@@ -65,7 +61,7 @@ def _refused(tmp_path: Path, case: dict) -> list[str]:
     why = [kv.finding_line(f, 5) for f in verdict.findings
            if f.severity == kv.ERROR and f.key == case["key"] and f.kind != "value_unread"]
     checks = kv.key_check_lines(verdict)
-    return why + [kv.key_check_line(t, c) for t, c in checks if c.kind not in tv.KEY_CHECK_RENAMED_KINDS]
+    return why + [kv.key_check_line(t, c) for t, c in checks]
 
 
 @pytest.mark.parametrize("case", _cases(), ids=lambda c: c["name"])

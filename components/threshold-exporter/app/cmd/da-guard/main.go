@@ -88,7 +88,7 @@
 //
 // Subcommand `key-refs` (key_refs.go) prints, as JSON, every key of a
 // tree whose platform key is one of the --metric keys as ValidateTenantKeys
-// judges it (retired alias spellings, `_critical`, dimensional keys), beside
+// judges it (`_critical` and dimensional keys included), beside
 // the load's parse_failed / unreadable, for deprecate_rule's pre-check. Same
 // exit codes as served-values.
 //
@@ -112,12 +112,6 @@
 // non_finite, severity, refused: config.ReadThresholdText), for the
 // unit-sanity lint. It reads no tree. Exit codes: 0 ok, 2 caller error (an
 // argument, stdin unreadable or not such an array).
-//
-// Subcommand `key-spellings` (key_spellings.go) reads, from stdin, a
-// JSON array of tenant-config keys and prints, as a JSON array in the same
-// order, {key, canonical, spellings} (config.SpellingsOf), for the Python
-// readers that compare keys across #1231 spellings. It reads no tree. Exit
-// codes: 0 ok, 2 caller error.
 //
 // Subcommand `key-verdict` (key_verdict.go) prints, as JSON, the shared key
 // verdict (ADR-205) over the tree: for every key of every tenant whether some
@@ -732,8 +726,8 @@ func buildCheckInput(scoped *config.ScopedTenants, f *flags, now time.Time) (gua
 		// per-tenant entry out of the map, which the guard treats
 		// as "skip this tenant for redundant-override".
 		if ec.TenantOverridesRaw != nil {
-			// A threshold the tenant writes twice (both #1231
-			// spellings, folded into one at the decode) is not judged —
+			// A threshold the tenant writes twice (one dimensional
+			// key in two label spellings, one of them kept at the decode) is not judged —
 			// deleting the kept line serves the other one's value, which no
 			// inherited value can stand for.
 			tenantOverrides[ec.TenantID] = ec.JudgeableTenantOverrides()

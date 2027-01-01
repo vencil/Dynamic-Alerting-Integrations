@@ -1166,10 +1166,6 @@ def _deprecate(args, work, root, rel):
         print(f"     • Recording Rule: tenant:{metric}:* 或 tenant:custom_{metric}:*")
         print(f"     • Alert Rule: 引用上述 Recording Rule 的 Alert")
         print(f"     • Threshold Rule: tenant:alert_threshold:{metric}")
-        if unchecked:
-            # 有 exporter 的答案時 legacy 拼法已在 Step 1／2 處理；未體檢就只能提醒。
-            print(f"     • 若此 metric 在 exporter alias 表（pkg/config/aliases.go）有 "
-                  f"legacy 名字，租戶檔請一併檢查")
 
     # 完成度是 KEY 級: 重掃（或預覽時用掃描結果）扣掉本工具會清的，剩下的具名。
     # 載體體檢已具名的檔不再以「無法讀取」重複列。

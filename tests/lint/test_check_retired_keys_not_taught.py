@@ -39,7 +39,6 @@ keys:
     metric_class: saturation
     arming: operator
     portability: portable
-deprecated_aliases: {{}}
 retired_keys:
   {KEY}:
     replaced_by: zz_usage_percent
@@ -353,14 +352,12 @@ def test_a_registry_string_after_an_escaped_quote_is_not_the_whole_string(tmp_pa
     assert r.generated_skipped == 0
 
 
-def test_strings_of_the_retirement_sections_are_not_generated_text(tmp_path):
+def test_strings_of_the_retirement_section_are_not_generated_text(tmp_path):
     hint = f"was {KEY} once"
-    registry = REGISTRY.replace('hint: "converted to a share"', f'hint: "{hint}"').replace(
-        "deprecated_aliases: {}", f"deprecated_aliases:\n  zz_alias: {OTHER}")
-    assert hint in registry and f"zz_alias: {OTHER}" in registry
-    r = _check(tmp_path, {"docs/assets/a.json": json.dumps({"hint": hint}),
-                          "docs/assets/b.json": json.dumps({"alias_of": OTHER})}, registry)
-    assert _keys(r) == [("docs/assets/a.json", 1, KEY), ("docs/assets/b.json", 1, OTHER)]
+    registry = REGISTRY.replace('hint: "converted to a share"', f'hint: "{hint}"')
+    assert hint in registry
+    r = _check(tmp_path, {"docs/assets/a.json": json.dumps({"hint": hint})}, registry)
+    assert _keys(r) == [("docs/assets/a.json", 1, KEY)]
     assert r.generated_skipped == 0
 
 

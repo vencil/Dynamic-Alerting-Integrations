@@ -70,8 +70,7 @@ from _lib_prometheus import (  # noqa: E402
 from _lib_cluster_identity import (  # noqa: E402  (#1200: one statistic per cluster)
     cluster_text, in_time_order, markdown_text, repeated_rows, rows_by_cluster)
 # #2116: the tenants, their values and who owns each key come from Go
-# (`da-guard effective`); the #1231 spellings from `da-guard key-spellings`.
-from _lib_parse_tree import KeySpellings  # noqa: E402
+# (`da-guard effective`).
 from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_tenant_values import (  # noqa: E402
@@ -80,7 +79,6 @@ from _lib_tenant_values import (  # noqa: E402
     NotServedKey,
     UngatheredPart,
     exit_on_served_values_error,
-    key_spellings,
     load_effective_tree,
     load_served_schedules,
     print_load_warnings,
@@ -232,14 +230,12 @@ class KeyRecommendation:
     # go unanswered, so they are not parts of the answer.
     queried: bool = False
     # #2116: who owns the value, as `da-guard effective` reports it. `key` is
-    # the spelling the config writes (the one a write-back must match);
-    # `canonical_key` is set only when that spelling is a retired one.
+    # the spelling the config writes (the one a write-back must match).
     # `source_layer` is "tenant" for a key the tenant's own file writes, else
     # "defaults" / "platform" / "profile" (the value is inherited);
     # `source_file` is relative to --config-dir.
     source_layer: str = "tenant"
     source_file: str = ""
-    canonical_key: str = ""
     # #3990: the value the recommendation was computed relative to — what
     # /metrics serves for the key over the whole day (served-values
     # --schedules-only); `current_value` stays as written. None when the key
@@ -1105,7 +1101,6 @@ def analyze_tenant(
     dry_run: bool = False,
     observed_map: Optional[dict[str, Any]] = None,
     key_sources: Optional[dict[str, KeySource]] = None,
-    spellings: Optional[KeySpellings] = None,
     source_file: str = "",
     not_served: Optional[dict[str, NotServedKey]] = None,
     served_day: Optional[dict[str, KeySchedule]] = None,
@@ -1123,10 +1118,7 @@ def analyze_tenant(
     #2116: a key whose `key_sources` layer is not "tenant" is inherited and
     goes to `inherited`: listed with its current value and source file only —
     no Prometheus query, no recommended value (a change to it belongs in the
-    file that owns it, not in this tenant's). A key written in a retired spelling
-    is looked up in the observed-map by its canonical spelling (the
-    exporter's rule, `da-guard key-spellings`, #3556) and keeps the written
-    one in `key`.
+    file that owns it, not in this tenant's).
 
     Args:
         tenant_name: Tenant identifier.
@@ -1139,8 +1131,6 @@ def analyze_tenant(
         observed_map: conf.d-key -> observed-series map (loads default if None).
         key_sources: `{key: KeySource}` from `da-guard effective`; None reads
             every key as the tenant's own.
-        spellings: `key_spellings` answers covering this tenant's keys; None
-            asks da-guard for them.
         source_file: the tenant's own file, relative to the config dir.
         not_served: `da-guard effective`'s `not_served` for the tenant:
             named in the reason of a key served at no minute (#3990).
@@ -1160,8 +1150,6 @@ def analyze_tenant(
         observed_map = observed_map_lib.load_observed_map()
 
     report = TenantRecommendation(tenant=tenant_name, source_file=source_file)
-    if spellings is None:
-        spellings = key_spellings(_spelling_queries(tenant_config))
 
     for key, current_value in sorted(tenant_config.items()):
         src = (key_sources or {}).get(key)
@@ -1170,28 +1158,24 @@ def analyze_tenant(
         # platform-level one merged from a root file (e.g. `_policies`).
         if is_reserved_key(key) or (layer != "tenant" and key.startswith("_")):
             continue
-        canonical = spellings.canonical(key)
         if layer != "tenant":
             report.inherited.append(KeyRecommendation(
                 key=key, current_value=current_value, reason=_INHERITED_REASON,
                 confidence=CONFIDENCE_NOT_QUERIED,
-                source_layer=layer, source_file=src.file if src is not None else "",
-                canonical_key=canonical if canonical != key else ""))
+                source_layer=layer, source_file=src.file if src is not None else ""))
             continue
         served = None
         if served_day is not None and not _is_disable_word(current_value):
-            name = _served_name(key, spellings)
-            served = _served_current(name, current_value, served_day.get(name),
+            served = _served_current(key, current_value, served_day.get(key),
                                      (not_served or {}).get(key), ungathered)
         rec = _recommend_key(
             tenant_name, key, current_value,
-            observed_map.get(canonical),
+            observed_map.get(key),
             prometheus_url=prometheus_url, lookback=lookback,
             min_samples=min_samples,
             dry_run=dry_run, served=served, range_rows=range_rows,
         )
         rec.source_file = src.file if src is not None else source_file
-        rec.canonical_key = canonical if canonical != key else ""
         # An actionable recommendation (upper or lower) counts as a change; a
         # within-margin / force_manual / skipped key does not (_exportable is the
         # single source of truth — a lower within-margin has recommended=None).
@@ -1209,25 +1193,6 @@ def analyze_tenant(
 _INHERITED_REASON = ("inherited — listed only, not queried: change it in the file that "
                      "owns it")
 
-
-
-def _spelling_queries(config: dict[str, Any]) -> "Iterator[str]":
-    """The keys `key-spellings` is asked for: every threshold key as
-    written and, for a dimensional one, its base — `_served_name` spells
-    the base alone (#3990)."""
-    for k in config:
-        if not is_reserved_key(k):
-            yield k
-            if "{" in k:
-                yield k.partition("{")[0]
-
-
-def _served_name(key: str, spellings: KeySpellings) -> str:
-    """The name served-values keys `key`'s schedule by: the base in the
-    exporter's canonical spelling (#1231, asked of da-guard), the dimension
-    part as written."""
-    base, sep, rest = key.partition("{")
-    return spellings.canonical(base) + sep + rest
 
 
 def _served_current(
@@ -1702,8 +1667,7 @@ def run_analysis(
     The tenants, each tenant's values (written plus inherited) and which file
     owns each key are `da-guard effective`'s (#2116): the config as tenant-api's
     /effective resolves it, so a key a tenant inherits is seen, and is told
-    apart from a key its own file writes. A retired #1231 spelling is put
-    in the canonical one by `da-guard key-spellings` (#3556). The same run's
+    apart from a key its own file writes. The same run's
     stderr and the files it takes no tenant from are printed to stderr
     (`print_load_warnings`). Each tenant-own key is compared relative to
     what /metrics serves for it over the whole UTC day (`da-guard
@@ -1747,9 +1711,6 @@ def run_analysis(
             return []
         effective = {tenant_filter: effective[tenant_filter]}
 
-    # One `da-guard key-spellings` run for every tenant's keys (#3556).
-    spellings = key_spellings(k for eff in effective.values()
-                              for k in _spelling_queries(eff.effective_config))
     def analyze(tenant_name: str, *, dry: bool,
                 range_rows: "Optional[RangeBatches]" = None) -> TenantRecommendation:
         eff = effective[tenant_name]
@@ -1765,7 +1726,6 @@ def run_analysis(
             not_served=eff.not_served,
             served_day=day.tenants.get(tenant_name, {}),
             ungathered=day.ungathered,
-            spellings=spellings,
             source_file=eff.source_file,
             range_rows=range_rows,
         )

@@ -90,15 +90,12 @@ from _lib_tenant_values import (  # noqa: E402
     DaGuardNotFoundError,
     ServedValuesError,
     DA_GUARD_PREFIX,
-    key_spellings,
     load_served_tree,
     now_at,
     print_load_error,
 )
 # #3017 / #3002: what each alert compares (series + direction) is read from the
-# observed-map, never guessed; a `--tenant` key is as written, so a retired
-# spelling is put in the exporter's canonical one first (`da-guard
-# key-spellings`, #3556 — no Python copy of that rule).
+# observed-map, never guessed.
 import _observed_map_lib as observed_map_lib  # noqa: E402
 import _registry_lib as registry_lib  # noqa: E402  (#3140: the shipped platform defaults `--tenant` is served over)
 
@@ -749,14 +746,8 @@ def _no_alert(key):
 
 
 def _written_key(change):
-    """A change's key as `--tenant` gives it, in canonical spelling, without
-    a dimension part."""
-    return _canonical(change["metric"]).partition("{")[0]
-
-
-def _canonical(key):
-    """`key` in the exporter's canonical spelling (`da-guard key-spellings`)."""
-    return key_spellings([key]).canonical(key)
+    """A change's key as `--tenant` gives it, without a dimension part."""
+    return change["metric"].partition("{")[0]
 
 
 def _written_alert(key, served):
@@ -782,7 +773,7 @@ def written_changes(tenant, metric, old_value, new_value):
     A value this backtest does not replay (`_NotRead`) is one row of the
     values as written, with the reason in `unread`; `not_backtestable`
     names it. Raises what `load_served_tree` raises."""
-    key = _canonical(metric)
+    key = metric
     base, brace, dims = key.partition("{")
     try:
         sides = _served_written(key, (old_value, new_value))

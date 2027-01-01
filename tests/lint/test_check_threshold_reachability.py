@@ -884,13 +884,6 @@ def test_the_real_repo_is_clean_and_reads_every_face():
     assert not any(l.startswith("sample tests/") for l in samples), samples
 
 
-def test_the_real_spellings_cover_the_registry():
-    import _registry_lib as lib
-    doc = lib.load_registry()
-    spellings = gate._registry_spellings(doc)
-    assert set(lib.registry_keys(doc)) <= spellings
-
-
 def test_samples_are_the_tracked_artifacts_minus_the_fixtures():
     """Real tracked paths on both sides of the split, so neither half is
     vacuous: a `_shipped_samples` that returned [] or everything goes red."""
@@ -1090,7 +1083,7 @@ def test_a_mistyped_list_is_read_for_its_names_not_dropped(listed, names):
     errors: list[str] = []
     gate._report_producer_policy(
         {"x": gate._platform_section({"optional_overrides": listed})},
-        gate._registry_spellings(), errors)
+        gate._supply(), errors)
     assert [e.split(":")[0] for e in errors] == ["REGISTRY-KEY-LISTED"], errors
 
 

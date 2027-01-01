@@ -17,7 +17,7 @@ TWO QUESTIONS, both about the threshold keys of
 
 2. THE PRODUCER POLICY (#3924). Nothing this repository ships writes a
    registry key into a customer's root platform defaults: no value under
-   `defaults:` (at any depth, in any spelling — a #1231 alias, a
+   `defaults:` (at any depth, in any spelling — a
    `<base>_critical`, a dimensional `<base>{…}`) and no name under
    `optional_overrides:`. The readers already serve every one; a copy would
    pin the day's platform number (#3832 decision 7) or arm, for every tenant,
@@ -120,12 +120,6 @@ def _supply(doc: dict | None = None) -> set[str]:
     registry's keys (each built in, #3832 / #4163), canonical spelling."""
     doc = _registry_doc() if doc is None else doc
     return set(_registry_lib.registry_keys(doc))
-
-
-def _registry_spellings(doc: dict | None = None) -> set[str]:
-    """Every name a registry key goes by: canonical keys and #1231 aliases."""
-    doc = _registry_doc() if doc is None else doc
-    return set(_registry_lib.registry_keys(doc)) | set(doc.get("deprecated_aliases") or {})
 
 
 def _is_registry_key(name: str, spellings: set[str]) -> bool:
@@ -942,7 +936,7 @@ def run_check(
     if deferred is None:
         deferred = set(observed_map_lib.KNOWN_DEFERRED)
     if spellings is None:
-        spellings = _registry_spellings()
+        spellings = _supply()
     if producer_faces is None:
         producer_faces = _producer_faces() if real else {}
 

@@ -376,58 +376,11 @@ def test_regen_surfaces_rejects_path_escaping_repo_root(tmp_path, monkeypatch):
         "root — the containment check let a `..`-carrying registry path through")
 
 
-# ── deprecated_aliases (#1231) — SSOT section ───────────────────────────────
-
-def test_an_alias_onto_no_key_is_inconsistent(tmp_path):
-    """An alias must target a live key. Removing or retargeting an alias onto
-    a live key is a legitimate authored edit here; Go's aliases.go follows it
-    or pkg/config/aliases_registry_test.go goes red."""
-    def retarget_alias(doc):
-        doc["deprecated_aliases"] = {"fixture_alias": "no_such_key"}
-    path = _write_registry_variant(tmp_path, retarget_alias)
-    result = gate.run_check(registry_path=path)
-    assert any(e.startswith("inconsistent:") and "no threshold" in e
-               for e in result["errors"]), result
-
-
-def test_build_rejects_bad_alias_entries():
-    """build_registry_doc fail-loud contract: alias old-spelling must not be
-    an active key; alias target must be an active key; old != new."""
-    import pytest
-    packs = {
-        "p1": {
-            "display": "P1", "exporter": "e", "default_on": True,
-            "rule_pack_file": "rule-packs/rule-pack-p1.yaml",
-            "thresholds": {
-                "aaa_bbb": {"value": 1, "unit": "u", "desc": "d",
-                             "metric_class": "state"},
-                "aaa_ccc": {"value": 2, "unit": "u", "desc": "d",
-                             "metric_class": "state"},
-            },
-        },
-    }
-    with pytest.raises(ValueError, match="still an ACTIVE registry key"):
-        lib.build_registry_doc(
-            packs, deprecated_aliases={"aaa_bbb": "aaa_ccc"})
-    with pytest.raises(ValueError, match="not a\\s+registry key"):
-        lib.build_registry_doc(
-            packs, deprecated_aliases={"aaa_zzz": "aaa_gone"})
-    with pytest.raises(ValueError, match="maps to itself"):
-        lib.build_registry_doc(
-            packs, deprecated_aliases={"aaa_zzz": "aaa_zzz"})
-    # and the happy path emits the section
-    doc = lib.build_registry_doc(
-        packs, deprecated_aliases={"aaa_zzz": "aaa_bbb"})
-    assert doc["deprecated_aliases"] == {"aaa_zzz": "aaa_bbb"}
-
-
 # ── retired_keys (#3829) ──────────────────────────────────────────────────
 
 def _retire(entry_for):
-    """A registry mutation adding one `retired_keys:` entry, built from the doc.
-    The shipped registry has no alias, so the doc gets one (onto its first key)."""
+    """A registry mutation adding one `retired_keys:` entry, built from the doc."""
     def mutate(doc):
-        doc["deprecated_aliases"] = {"fixture_alias": _live_key(doc)}
         doc["retired_keys"] = dict(entry_for(doc))
     return mutate
 
@@ -442,12 +395,6 @@ _OK_ENTRY = {"tracking": 3829, "hint": "fixture hint"}
 @pytest.mark.parametrize("name, entry_for, needle", [
     ("an active key",
      lambda d: {_live_key(d): {"replaced_by": None, **_OK_ENTRY}}, "still an ACTIVE registry key"),
-    ("an alias's old spelling",
-     lambda d: {"fixture_alias": {"replaced_by": None, **_OK_ENTRY}},
-     "also in deprecated_aliases"),
-    ("an alias's target",
-     lambda d: {d["deprecated_aliases"]["fixture_alias"]: {"replaced_by": None, **_OK_ENTRY}},
-     "also in deprecated_aliases"),
     ("replaced by no key",
      lambda d: {"fixture_retired": {"replaced_by": "no_such_key", **_OK_ENTRY}},
      "not an active registry key"),
@@ -455,24 +402,24 @@ _OK_ENTRY = {"tracking": 3829, "hint": "fixture hint"}
      lambda d: {"fixture_retired": {"replaced_by": None, "hint": "fixture hint"}}, "needs tracking"),
 ])
 def test_an_inconsistent_retired_key_is_reported(tmp_path, name, entry_for, needle):
-    """The four consistency rules of `retired_keys:`, one counter-example each."""
+    """The consistency rules of `retired_keys:`, one counter-example each."""
     path = _write_registry_variant(tmp_path, _retire(entry_for))
     errors = gate.run_check(registry_path=path)["errors"]
     assert any(e.startswith("inconsistent:") and needle in e for e in errors), (name, errors)
 
 
 def test_a_retired_base_with_an_active_critical_tier_is_reported():
-    """#3829 review: the Go lookup retires `<old>_critical` with `<old>` (as
-    an alias canonicalizes it), so retiring a base whose critical tier is
+    """#3829 review: the Go lookup retires `<old>_critical` with `<old>`,
+    so retiring a base whose critical tier is
     still an active key is a contradiction."""
     keys = {"aaa_new": {}, "aaa_old_critical": {}}
     problems = lib.retired_key_problems(
-        {"aaa_old": {"replaced_by": "aaa_new", **_OK_ENTRY}}, keys, {})
+        {"aaa_old": {"replaced_by": "aaa_new", **_OK_ENTRY}}, keys)
     assert any("still has an ACTIVE critical tier 'aaa_old_critical'" in p for p in problems), problems
     # Without the critical tier the same entry is consistent.
     assert lib.retired_key_problems(
         {"aaa_old": {"replaced_by": "aaa_new", **_OK_ENTRY}},
-        {"aaa_new": {}, "aaa_new_critical": {}}, {}) == []
+        {"aaa_new": {}, "aaa_new_critical": {}}) == []
 
 
 def test_a_derived_critical_replacement_must_be_a_registry_key():
@@ -481,14 +428,14 @@ def test_a_derived_critical_replacement_must_be_a_registry_key():
     critical spelling needs its own entry — which then wins over the
     derivation."""
     entry = {"replaced_by": "aaa_new", **_OK_ENTRY}
-    problems = lib.retired_key_problems({"aaa_old": entry}, {"aaa_new": {}}, {})
+    problems = lib.retired_key_problems({"aaa_old": entry}, {"aaa_new": {}})
     assert any("'aaa_new_critical', not a registry key" in p for p in problems), problems
     own = {"replaced_by": None, **_OK_ENTRY}
     assert lib.retired_key_problems(
-        {"aaa_old": entry, "aaa_old_critical": own}, {"aaa_new": {}}, {}) == []
+        {"aaa_old": entry, "aaa_old_critical": own}, {"aaa_new": {}}) == []
     # A null replacement derives no critical key, so nothing to check.
     assert lib.retired_key_problems(
-        {"aaa_old": {"replaced_by": None, **_OK_ENTRY}}, {"aaa_new": {}}, {}) == []
+        {"aaa_old": {"replaced_by": None, **_OK_ENTRY}}, {"aaa_new": {}}) == []
 
 
 def test_a_missing_tracking_is_also_a_schema_error(tmp_path):

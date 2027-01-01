@@ -2177,8 +2177,7 @@ class TestNoInstantRead3990:
                                                     "dimensions:\n  mysql_threads_running: [db]\n")
         write_yaml(str(tmp_path), "ta.yaml", 'tenants:\n  ta:\n    mysql_threads_running{db="a"}: "5"\n')
         [report] = tr.run_analysis(str(tmp_path), dry_run=True)
-        assert [(k.key, k.canonical_key) for k in report.keys] == [
-            ('mysql_threads_running{db="a"}', "")], report.keys  # written as the exporter spells it
+        assert [k.key for k in report.keys] == ['mysql_threads_running{db="a"}'], report.keys
 
     def test_a_whole_threshold_keeps_whole_recommendations(self, tmp_path):
         """#3990 review: the served number is a float; a whole one is

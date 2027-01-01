@@ -376,18 +376,6 @@ def test_a_key_in_a_subtree_carrier_withholds_the_claim(tmp_path, da_guard_env):
     assert "mysql_threads_running" in tail, tail
 
 
-# ── F6：未體檢時 Step 3 留著 alias 提醒；有 exporter 的答案時不印 ─────────────
-
-
-def test_the_alias_reminder_shows_only_when_unchecked(tmp_path, da_guard_env):
-    reminder = "若此 metric 在 exporter alias 表"
-    conf_d = _two_tenant_tree(tmp_path / "with")
-    assert reminder not in _run(conf_d).stdout
-    conf_d = _two_tenant_tree(tmp_path / "without")
-    env = _key_refs_fails(tmp_path, da_guard_env)
-    assert reminder in _run(conf_d, env=env).stdout
-
-
 def test_a_carrier_with_a_value_the_exporter_drops_is_refused_beside_an_unreadable_file(
         tmp_path, da_guard_env, monkeypatch):
     """r2's tree (`old_metric: [1]`, the key this round deletes, beside a

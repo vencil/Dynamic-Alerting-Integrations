@@ -36,7 +36,6 @@ DSL 運算子：
       `_defaults.yaml` 都一樣；排程閾值逐時段比對，任一時段違規即違規（訊息帶 UTC 時段）。
       某時段 `disable`（served 在該段沒有列）：`required` 算違規，`forbidden` 不算，
       其他運算子略過該段；整天都不發的鍵視同沒有（`required` 違規、其他略過）。
-      target 用舊拼法（別名）時，照 exporter 的規則（`da-guard key-spellings`）換成現行拼法。
   保留鍵（`_` 開頭，`_routing` 除外）— 寫法＋繼承（`da-guard effective` 的
       `effective_config`）；Go 自動補的預設值（`_severity_dedup`、`_metadata` 空欄位等）不算有寫。
   `_routing` — 路由產生器解析後的結果（`_routing_defaults` 逐層、routing profile、
@@ -95,7 +94,6 @@ import _lib_confd  # noqa: E402  (warn_skipped_nested_carriers)
 from _lib_parse_tree import FileUnreadable, ParseTreeError  # noqa: E402
 
 # #2115 0-B: the values a rule reads come from Go (served-values / effective).
-from _lib_parse_tree import KeySpellings  # noqa: E402
 from _lib_tenant_values import (  # noqa: E402
     DaGuardError,
     DaGuardNotFoundError,
@@ -103,7 +101,6 @@ from _lib_tenant_values import (  # noqa: E402
     ParseFailedError,
     ServedValuesError,
     ServedSchedules,
-    key_spellings,
     load_served_schedules,
     load_whole_day,
     print_load_error,
@@ -238,16 +235,14 @@ def _policy_views(days: ServedSchedules,
                   reserved: "dict[str, dict[str, Any]]") -> "dict[str, dict[str, Any]]":
     """The views of *days*' tenants: their thresholds beside *reserved*,
     which holds each one's `_` keys."""
-    # The exporter's canonical spelling of every unserved threshold key, in
-    # one `da-guard key-spellings` run (#3556). A day with an ungathered part
-    # was refused, the only one whose lists are null.
+    # A day with an ungathered part was refused, the only one whose lists are
+    # null.
     unserved = days.unserved_thresholds
-    spellings = key_spellings(str(k) for u in unserved.values() for k in u)
     views: dict[str, dict[str, Any]] = {}
     for tenant, schedules in days.tenants.items():
         view = dict(reserved[tenant])
         for key, raw in unserved[tenant].items():
-            view[spellings.canonical(str(key))] = Unserved(raw)
+            view[str(key)] = Unserved(raw)
         for key, day in schedules.items():
             segments = tuple((seg.start, seg.end, seg.value) for seg in day.segments)
             if any(v is not None for _s, _e, v in segments):
@@ -312,24 +307,7 @@ def load_policy_inputs(config_dir: str, *, routing: bool = False) -> PolicyInput
 # ---------------------------------------------------------------------------
 # Target resolution (`_is_wildcard`: _lib_policy_rules, the rule check reads it)
 # ---------------------------------------------------------------------------
-def _target_head(target: str) -> str:
-    """The first path element of a dot-path target: the key it names."""
-    return target.partition(".")[0]
-
-
-def _canonical_target(target: str, spellings: Optional[KeySpellings]) -> str:
-    """`target` with its first path element in the exporter's canonical
-    spelling (`spellings`, `da-guard key-spellings`; None: as written). A
-    wildcard is matched against every spelling instead, see
-    `_resolve_wildcard_values`."""
-    if _is_wildcard(target) or spellings is None:
-        return target
-    head, dot, rest = target.partition(".")
-    return spellings.canonical(head) + dot + rest
-
-
-def _resolve_target(config: dict, target: str,
-                    spellings: Optional[KeySpellings] = None) -> tuple[bool, Any]:
+def _resolve_target(config: dict, target: str) -> tuple[bool, Any]:
     """解析 dot-path 目標，從 tenant 配置中取值。
 
     支援：
@@ -339,8 +317,6 @@ def _resolve_target(config: dict, target: str,
     Args:
         config: tenant 配置 dict。
         target: dot-separated path 或含萬用字元的 pattern。
-        spellings: exporter 的拼法答案（`da-guard key-spellings`，涵蓋 target 與 config 的鍵）；
-            給了的話，舊拼法的閾值 key 換成現行拼法再找（#2115、#3556）。None：照原樣比對。
 
     Returns:
         (found, value) — found 表示是否找到，value 是解析到的值。
@@ -348,13 +324,13 @@ def _resolve_target(config: dict, target: str,
     """
     # Wildcard pattern — match at top level
     if _is_wildcard(target):
-        matches = dict(_resolve_wildcard_values(config, target, spellings))
+        matches = dict(_resolve_wildcard_values(config, target))
         if matches:
             return True, matches
         return False, None
 
     # Dot-path navigation
-    parts = _canonical_target(target, spellings).split(".")
+    parts = target.split(".")
     current: Any = config
     for part in parts:
         if isinstance(current, dict):
@@ -367,19 +343,9 @@ def _resolve_target(config: dict, target: str,
     return True, current
 
 
-def _resolve_wildcard_values(config: dict, target: str,
-                             spellings: Optional[KeySpellings] = None) -> list[tuple[str, Any]]:
-    """解析萬用字元目標，回傳 (key, value) 清單。
-
-    閾值 key 以現行拼法回傳；pattern 對現行拼法或任一舊拼法（別名）相符即算
-    （#2115）。各鍵有哪些拼法是 exporter 的規則（`spellings`，#3556）；None：只比原樣。
-    """
-    results = []
-    for k, v in config.items():
-        names = spellings.spellings(str(k)) if spellings is not None else (k,)
-        if any(fnmatch.fnmatch(n, target) for n in names):
-            results.append((k, v))
-    return results
+def _resolve_wildcard_values(config: dict, target: str) -> list[tuple[str, Any]]:
+    """解析萬用字元目標，回傳 (key, value) 清單。"""
+    return [(k, v) for k, v in config.items() if fnmatch.fnmatch(str(k), target)]
 
 
 # ---------------------------------------------------------------------------
@@ -561,8 +527,7 @@ def _holds(operator: str, actual: Any, expected: Any) -> bool:
 # ---------------------------------------------------------------------------
 # Condition evaluation (when clause)
 # ---------------------------------------------------------------------------
-def _evaluate_when(config: dict, when: dict,
-                   spellings: Optional[KeySpellings] = None) -> bool:
+def _evaluate_when(config: dict, when: dict) -> bool:
     """評估 when 條件子句。
 
     when 結構：
@@ -585,7 +550,7 @@ def _evaluate_when(config: dict, when: dict,
 
     # A key carried but not served (`Unserved`) is absent to a condition —
     # for an exact target and for every key a wildcard target expands to.
-    found, actual = _resolve_target(config, target, spellings)
+    found, actual = _resolve_target(config, target)
     if isinstance(actual, Unserved):
         found, actual = False, None
     elif _is_wildcard(target) and isinstance(actual, dict):
@@ -606,15 +571,13 @@ def _evaluate_when(config: dict, when: dict,
 # ---------------------------------------------------------------------------
 # Core evaluation
 # ---------------------------------------------------------------------------
-def evaluate_rule(rule: PolicyRule, tenant: str, config: dict,
-                  spellings: Optional[KeySpellings] = None) -> list[Violation]:
+def evaluate_rule(rule: PolicyRule, tenant: str, config: dict) -> list[Violation]:
     """對單一 tenant 評估單一策略規則。
 
     Args:
         rule: 策略規則。
         tenant: tenant 名稱。
         config: tenant 配置 dict（`load_policy_inputs` 的 view，或一般 dict）。
-        spellings: exporter 的拼法答案（`evaluate_policies` 一次問好）；None：照原樣比對。
 
     Returns:
         違規清單（空 = 通過）。
@@ -625,7 +588,7 @@ def evaluate_rule(rule: PolicyRule, tenant: str, config: dict,
         return []
 
     # Evaluate when condition
-    if rule.when and not _evaluate_when(config, rule.when, spellings):
+    if rule.when and not _evaluate_when(config, rule.when):
         return []
 
     def violation(target: str, actual: Any, window: Optional[str]) -> Violation:
@@ -641,7 +604,7 @@ def evaluate_rule(rule: PolicyRule, tenant: str, config: dict,
 
     # Wildcard target — evaluate against all matching keys
     if _is_wildcard(rule.target):
-        matched = _resolve_wildcard_values(config, rule.target, spellings)
+        matched = _resolve_wildcard_values(config, rule.target)
         if rule.operator == "required" and not matched:
             return [Violation(
                 tenant=tenant,
@@ -656,7 +619,7 @@ def evaluate_rule(rule: PolicyRule, tenant: str, config: dict,
                 for actual, window in _failures(rule.operator, val, rule.value)]
 
     # Standard dot-path target
-    found, actual = _resolve_target(config, rule.target, spellings)
+    found, actual = _resolve_target(config, rule.target)
 
     if rule.operator in ("required", "forbidden"):
         return [violation(rule.target, a, window)
@@ -703,9 +666,6 @@ def evaluate_policies(
         rules: 策略規則清單。
         tenant_configs: {tenant_name: config_dict}（`load_policy_inputs(...).views`）。
 
-    舊拼法（#1231）照 exporter 的規則比對：規則 target 與各 tenant 的鍵一次問
-    `da-guard key-spellings`（#3556），Python 不留自己的換名規則。
-
     Returns:
         PolicyResult 包含所有違規及統計。
     """
@@ -713,14 +673,10 @@ def evaluate_policies(
         tenants_evaluated=len(tenant_configs),
         rules_evaluated=len(rules),
     )
-    heads = [_target_head(t) for r in rules
-             for t in (r.target, (r.when or {}).get("target", ""))
-             if t and not _is_wildcard(t)]
-    spellings = key_spellings([*heads, *(str(k) for c in tenant_configs.values() for k in c)])
 
     for tenant, config in sorted(tenant_configs.items()):
         for rule in rules:
-            violations = evaluate_rule(rule, tenant, config, spellings)
+            violations = evaluate_rule(rule, tenant, config)
             result.violations.extend(violations)
 
     return result
@@ -1127,12 +1083,7 @@ def _main(argv: Optional[list[str]] = None) -> "int | Report":
                 rules_evaluated=len(rules)))
         return EXIT_OK
 
-    # Evaluate. It asks da-guard for the #1231 spellings (#3556), so a
-    # da-guard that cannot answer is the same failure as the load's.
-    try:
-        result = evaluate_policies(rules, tenant_configs)
-    except (DaGuardNotFoundError, DaGuardError) as exc:
-        return _load_error_exit(exc, args, len(rules))
+    result = evaluate_policies(rules, tenant_configs)
 
     # Exit code
     status = EXIT_VIOLATION if args.ci and not result.passed else EXIT_OK

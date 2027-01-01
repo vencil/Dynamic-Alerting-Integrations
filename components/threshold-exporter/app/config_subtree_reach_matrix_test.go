@@ -101,9 +101,7 @@ func TestEveryInheritedKeyShapeIsDeliveredOrNamed(t *testing.T) {
 		key  string
 		want reachVerdict
 		// root overrides reachMatrixRoot for this case. Needed only where the
-		// shared root cannot express the fixture: the repo has exactly ONE
-		// deprecated alias, so a legacy key cannot be a platform default and a
-		// declared-only key in the same tree.
+		// shared root cannot express the fixture: a key it does not declare.
 		root    string
 		because string
 	}{

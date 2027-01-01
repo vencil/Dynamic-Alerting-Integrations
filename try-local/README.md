@@ -19,7 +19,7 @@ docker compose up -d
 
 確認整條鏈正常：`make smoke-local`（需要 `curl` 與 `jq`）。清乾淨：`make clean-local`。`make` 與以下含 `try-local/` 路徑的指令，都在 repo 根目錄執行。
 
-Windows 請用 WSL2，並把 repo clone 到 WSL2 的檔案系統內，不要從 `C:\` 執行。
+Windows 請用 WSL2，並把 repo clone 到 WSL2 的檔案系統內，不要從 `C:\` 執行。Docker 若是直接裝在 WSL2 裡（不是 Docker Desktop），試用期間請開著 WSL2 的終端機：全部關掉後 WSL2 會自動停止，網頁就連不上。
 
 ## 試試看
 
@@ -72,6 +72,7 @@ make chaos-heal       # 復原
 | 更新原始碼後畫面沒變，或告警不觸發 | `docker compose up -d --build` |
 | 等了 3 分鐘仍沒有告警 | `docker compose logs seed-metrics prometheus` |
 | 告警觸發後又消失 | pushgateway 重啟過，資料沒了。`docker compose up -d seed-metrics` 重新塞入 |
+| Windows 上網頁突然連不上 | WSL2 停了。重新打開 WSL2 終端機，服務會自己恢復；告警要再跑一次 `docker compose up -d seed-metrics` |
 | `:8080` 回 502 | portal 或 tenant-api 還在啟動，用 `docker compose ps` 確認 |
 | build 失敗 | 需要連得到 Docker Hub、quay.io，以及 npm、Go、PyPI、Alpine 的套件來源 |
 | 想把示範設定還原 | `make clean-local && git checkout try-local/seed/conf.d` |

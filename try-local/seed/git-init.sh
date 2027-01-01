@@ -33,6 +33,10 @@ fi
 # #2903 (ADR-203 §3): the generator service reads this repo's git objects
 # while tenant-api commits; automatic gc could repack or prune them under it.
 git config gc.auto 0
+# tenant-api's commits create folders in .git owned by its uid. Without this
+# they are writable by it alone, and deleting the clone on the host fails with
+# "Permission denied".
+git config core.sharedRepository 0666
 
 # #2903: tenant-api runs as the generator service's uid (APP_UID; the service
 # answers only its own uid). Hand it the named volume it writes — the state

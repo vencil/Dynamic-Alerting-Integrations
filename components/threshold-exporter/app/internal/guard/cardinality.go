@@ -26,7 +26,7 @@ package guard
 // in as CheckInput.PredictedRowCounts. That is the very count the cut is
 // judged against, so this file holds no key-name rule of its own: a key the
 // build does not deliver counts nothing, a `_critical` key, a dimensional
-// key (a regex one included), a #1231 legacy twin or a custom-alert recipe
+// key (a regex one included) or a custom-alert recipe
 // counts the rows the resolver gives it, a "disable" counts none. A
 // schedule that adds rows at some time of day is counted at its busiest
 // minute — the cut truncates there.
