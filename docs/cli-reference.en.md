@@ -1483,7 +1483,7 @@ da-tools guard effective --config-dir conf.d/ --tenant <TENANT> --overlay <TENAN
 | `parse-tree` | Tools that read `conf.d/` |
 | `key-verdict` | `explain-keys`, `validate-config`, `generate-routes` |
 | `key-refs` | `deprecate` |
-| `key-spellings`, `threshold-values` | Checks that compare key names and thresholds |
+| `threshold-values` | Checks that compare thresholds |
 | `compile-custom-alerts` | [`compile-custom-alerts`](#compile-custom-alerts) |
 
 For usage run `da-guard <subcommand> -h`; the formats are defined in the source under [`cmd/da-guard`](https://github.com/vencil/Dynamic-Alerting-Integrations/tree/main/components/threshold-exporter/app/cmd/da-guard).

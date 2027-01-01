@@ -1,8 +1,8 @@
 # threshold-registry.yaml — threshold 契約的唯一手寫來源（#1200）
 #
 # 語言中立（helm/docs/portal 直讀）、schema 可驗證
-# （docs/schemas/threshold-registry.schema.json）。閾值、arming、metric_class 與
-# deprecated_aliases 都直接寫在這裡。改完跑：
+# （docs/schemas/threshold-registry.schema.json）。閾值、arming 與
+# metric_class 都直接寫在這裡。改完跑：
 #   python3 scripts/tools/lint/check_threshold_registry.py --regen
 # 重產所有生成面（本檔不會被改寫）。生成面的清單各只有一份，都在
 # scripts/tools/ops/_registry_lib.py，這裡不另抄：
@@ -78,19 +78,14 @@
 # （載入真 pack、同一個 tenant 門檻下不響、門檻上先 pending、過了 for: 才響、fixture 的門檻
 # 等於本檔的值），由 tests/rulepacks/test_armed_key_binding.py 檢查。
 #
-# deprecated_aliases（#1231）：退役舊拼法 → canonical key（2-release 過渡窗）。
-# 本區段是 alias SSOT——唯一的 runtime 鏡像 Go（pkg/config/aliases.go）由 pin 測試
-# 釘住本區段（鏡像漂移＝CI 紅）；Python 不留副本，經 da-guard key-spellings 問（#3556）。
-#
 # retired_keys（#3829）：已退役、沒有 rule pack 再讀的閾值 key →
 #   {replaced_by: <現役 key>|null, tracking: <issue>, hint: <給 operator 的英文一句>}。
 # 共用 key 判決對它一律判 unread／error／retired（不論哪一層寫、有沒有 reader 讀），
-# hint 點名 replaced_by；tenant-api 的 batch unset 放行它。alias 窗口關閉時，舊拼法從
-# deprecated_aliases 移到這裡。--regen 生成 Go 表
+# hint 點名 replaced_by；tenant-api 的 batch unset 放行它。--regen 生成 Go 表
 # components/threshold-exporter/app/pkg/config/retired_threshold_keys_gen.go（stale＝--ci 紅）。
-# 一致性（--ci）：不得是現役 key、不得在 deprecated_aliases 任一側、replaced_by 須為
+# 一致性（--ci）：不得是現役 key、replaced_by 須為
 # 現役 key 或 null、tracking 必填。<old>_critical 隨 base 一併退役（判成以
-# <replaced_by>_critical 替代，同 alias 的推導），所以 <old>_critical 也不得是現役 key。
+# <replaced_by>_critical 替代），所以 <old>_critical 也不得是現役 key。
 # 退役的 key（連同推導的 <old>_critical）不得再出現在文件、範例、腳本與 portal：
 # check_retired_keys_not_taught.py（hook retired-keys-not-taught）以本區段為唯一名單，
 # 本檔、CHANGELOG、changelog.d、測試與由本檔生成的文字除外。解釋退役的那一行在原地標

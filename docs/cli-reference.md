@@ -1483,7 +1483,7 @@ da-tools guard effective --config-dir conf.d/ --tenant <TENANT> --overlay <TENAN
 | `parse-tree` | 讀取 `conf.d/` 的工具 |
 | `key-verdict` | `explain-keys`、`validate-config`、`generate-routes` |
 | `key-refs` | `deprecate` |
-| `key-spellings`、`threshold-values` | 比對鍵名與閾值的檢查工具 |
+| `threshold-values` | 比對閾值的檢查工具 |
 | `compile-custom-alerts` | [`compile-custom-alerts`](#compile-custom-alerts) |
 
 用法看 `da-guard <子命令> -h`，格式定義在 [`cmd/da-guard`](https://github.com/vencil/Dynamic-Alerting-Integrations/tree/main/components/threshold-exporter/app/cmd/da-guard) 的原始碼。

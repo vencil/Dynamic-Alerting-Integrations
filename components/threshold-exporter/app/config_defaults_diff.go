@@ -307,7 +307,7 @@ func pathOverriddenIn(node any, segs []string) bool {
 // `profileKeys` are the canonical keys whose value in the profile
 // the tenant elects changed this tick (profileDeltaFor). The profile only
 // fills in keys the tenant's layer (file + platform entries) does not set,
-// under any spelling, so each is shadowed iff that layer sets it
+// so each is shadowed iff that layer sets it
 // (config.ProfileKeysSetBy); they join steps 2 and 3 like overlayKeys.
 // `profiles` is this tick's profile set: a CHAIN key the elected profile
 // fills in shadows the chain change like a tenant-file key (nil = none).
@@ -414,8 +414,8 @@ func classifyDefaultsNoOpEffect(
 		return scrape.BlastEffectCosmetic, nil
 	}
 	// A platform key is shadowed when the tenant file writes the threshold
-	// under ANY spelling (#2368). ProfileKeysSetBy is that question — the
-	// name is the profile path's, the predicate is the spelling-aware one.
+	// (#2368). ProfileKeysSetBy is that question — the name is the profile
+	// path's.
 	if !config.ProfileKeysSetBy(overrides, overlayKeys) {
 		return scrape.BlastEffectCosmetic, nil
 	}

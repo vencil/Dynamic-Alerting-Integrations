@@ -731,7 +731,7 @@ func TestValidateTenantKeys(t *testing.T) {
 			t.Parallel()
 
 			// The pre-existing warning kinds all live on the
-			// Errors channel; these fixtures carry no deprecated aliases.
+			// Errors channel.
 			w := tt.cfg.ValidateTenantKeys().Errors
 			if len(w) != tt.wantLen {
 				t.Fatalf("expected %d warnings, got %d: %v", tt.wantLen, len(w), w)

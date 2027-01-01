@@ -35,9 +35,7 @@ type TenantDetail struct {
 	// the tenant's own file writes: a problem in a root platform file's
 	// `tenants:` entry for this tenant (#2208), or in the profile the tenant
 	// elects (#1385), is never here. Notices is the advisory set, which
-	// never blocks a write: deprecated-key alias notices (#1231 — the file
-	// keeps resolving and writing, but carries a spelling the author should
-	// migrate), one notice per problem in a root platform file's entry for
+	// never blocks a write: one notice per problem in a root platform file's entry for
 	// this tenant, naming that file ("platform file <name>, entry
 	// tenants.<id>: …"), and one per problem in the part of the elected
 	// profile that reaches this tenant, naming the file and the profile
@@ -432,8 +430,8 @@ func getGitManagedTenant(w http.ResponseWriter, r *http.Request, d *Deps, tenant
 // tenant elects (#1385) — for an API-managed and a git-managed tenant alike.
 type tenantView struct {
 	// warnings and notices are the validation messages, split in two
-	// channels (#1231 1b): warnings the blocking set, notices the
-	// deprecations — and a reserved value the exporter ignores (#3227: the
+	// channels: warnings the blocking set, notices the
+	// advisory one — a reserved value the exporter ignores (#3227: the
 	// file is read as it is, and a write that leaves the value alone is not
 	// refused for it, SelfRatchetValues). The file may declare other
 	// tenants: messages about those the caller may not read are counted,

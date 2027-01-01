@@ -178,7 +178,6 @@ _BLOCKER = {"kind": "unwired", "tracking": 3770, "reason": "no source",
 def _fixed_point_doc():
     return lib.build_registry_doc(
         SYNTH_PACKS, arming=_armed("alpha_conn"),
-        deprecated_aliases={"alpha_conns": "alpha_conn"},
         strict_metric_class=True)
 
 
@@ -277,12 +276,6 @@ def _fixed_point_doc():
     ("key under a pack the registry does not list",
      lambda d: d["keys"]["beta_lag"].__setitem__("pack", "gamma"),
      "not a valid contract"),
-    ("alias onto no key",
-     lambda d: d["deprecated_aliases"].__setitem__("old_x", "ghost"),
-     "no threshold"),
-    ("alias whose old spelling is still live",
-     lambda d: d["deprecated_aliases"].__setitem__("beta_lag", "alpha_conn"),
-     "ACTIVE"),
     ("key with no metric_class",
      lambda d: d["keys"]["beta_lag"].pop("metric_class"),
      "unclassified"),
@@ -342,7 +335,7 @@ def test_packaged_doc_is_the_registry_minus_what_rule_packs_does_not_carry():
                 for k, e in committed["keys"].items()}
     assert packaged["keys"] == expected
     assert packaged["packs"] == committed["packs"]
-    assert "deprecated_aliases" not in packaged
+    assert "retired_keys" not in packaged
 
 
 def test_a_critical_classed_apart_from_its_base_is_refused():
@@ -654,10 +647,9 @@ def test_real_validation_candidates_are_derived():
         {"clickhouse_disk_usage_percent", "jvm_gc_time_percent", "jvm_memory"})
 
 
-def test_the_old_jvm_gc_key_is_retired_not_aliased():
+def test_the_old_jvm_gc_key_is_retired():
     """#4116: jvm_gc_pause was the SUM over the tenant's JVMs in s/s; its
-    successor is the busiest JVM in percent. An alias would hand the old
-    number to the new unit, so the old key (and, derived, its critical tier)
+    successor is the busiest JVM in percent, so the old key (and, derived, its critical tier)
     is retired: every layer that still writes it gets an error naming the
     replacement."""
     raw = lib.load_registry()
@@ -665,8 +657,6 @@ def test_the_old_jvm_gc_key_is_retired_not_aliased():
     assert raw["retired_keys"]["jvm_gc_pause"]["tracking"] == 4116
     old = {"jvm_gc_pause", "jvm_gc_pause_critical"}
     assert not old & set(raw["keys"])
-    aliases = raw.get("deprecated_aliases") or {}
-    assert not old & (set(aliases) | set(aliases.values()))
     assert raw["keys"]["jvm_gc_time_percent_critical"]["critical_of"] == "jvm_gc_time_percent"
 
 

@@ -56,13 +56,11 @@ from _lib_cluster_identity import CLUSTER_IDENTITY_LABEL  # noqa: E402
 from _lib_kubectl import KubectlError, kubectl_list, kubectl_logs  # noqa: E402  (#3349)
 # #2526 / #2547: the tenant's resolution is threshold-exporter's own
 # (`da-guard effective`); see resolve_inheritance_chain.
-from _lib_parse_tree import KeySpellings  # noqa: E402
 from _lib_tenant_values import (  # noqa: E402
     EffectiveTree,
     ServedTree,
     ServedValuesError,
     exit_on_served_values_error,
-    key_spellings,
     load_effective_tree,
     load_served_tree,
 )
@@ -797,28 +795,19 @@ def _resolve_chain(tenant: str, base: Path) -> dict[str, object]:
     directory `main` judged (#3751) or `require_config_dir` passed."""
     tree = _load_effective(base)
     _tenant_entry(tree, tenant, str(base))
-    return chain_for(tenant, _chain_source(base, tree, load_served_tree(base)))
+    return chain_for(tenant, ChainSource(base, tree, load_served_tree(base)))
 
 
 class ChainSource(NamedTuple):
-    """One read of a tree for many chains (#1525): `da-guard effective`,
-    `served-values` and `key-spellings` (#3556) once, then `chain_for` per
+    """One read of a tree for many chains (#1525): `da-guard effective`
+    and `served-values` once, then `chain_for` per
     tenant."""
 
     base: Path
     effective: EffectiveTree
     served: ServedTree
-    spellings: KeySpellings
-    """The #1231 spellings of every tenant's threshold keys."""
     where: str = ""
     """How a missing tenant names the tree (default: `base`)."""
-
-
-def _chain_source(base: Path, tree: EffectiveTree, served: ServedTree, where: str = "") -> ChainSource:
-    """`ChainSource` with one `key-spellings` run over every tenant's keys."""
-    spellings = key_spellings(k for te in tree.tenants.values() for k in te.key_sources
-                              if not k.startswith("_"))
-    return ChainSource(base, tree, served, spellings, where)
 
 
 def load_chain_source(config_dir: str | Path, *, where: str = "") -> ChainSource:
@@ -828,7 +817,7 @@ def load_chain_source(config_dir: str | Path, *, where: str = "") -> ChainSource
     require_config_dir(str(config_dir))
     base = Path(config_dir)
     tree = _load_effective(base)
-    return _chain_source(base, tree, load_served_tree(base), where)
+    return ChainSource(base, tree, load_served_tree(base), where)
 
 
 def _load_effective(base: Path) -> EffectiveTree:
@@ -873,17 +862,12 @@ def chain_for(tenant: str, source: ChainSource) -> dict[str, object]:
             f"reports in {base}", 0, "")
     resolved: dict[str, object] = {}
     groups: dict[tuple[str, str], dict[str, object]] = {}
-    # /effective keeps one spelling per threshold (it drops the shadowed
-    # one), so each key below maps to its own canonical row — the exporter's
-    # spelling, asked of it (#3556).
-    spellings = source.spellings
     for key, src in te.key_sources.items():
         if key.startswith("_"):
             continue
-        canon = spellings.canonical(key)
         written = te.effective_config[key]
-        if canon in served.severities:
-            value = served.values[canon]
+        if key in served.severities:
+            value = served.values[key]
             if isinstance(value, float) and value.is_integer():
                 value = int(value)   # the JSON number Go wrote
         elif key in served.unserved and written is not None:

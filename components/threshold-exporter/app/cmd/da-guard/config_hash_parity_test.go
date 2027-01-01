@@ -43,7 +43,6 @@ var walksTheTree = map[string][]string{
 // walk of --config-dir, and why.
 var readsNoTree = map[string]string{
 	thresholdValuesCmd: "reads values on stdin, no tree",
-	keySpellingsCmd:    "reads keys on stdin, no tree",
 	metricLabelsCmd:    "reads Go source under --root, no tree",
 	writeCmd:           "its own document, through --input: TestConfigHash_WriteTakesTheJudgedIdentity",
 	confdEncodeCmd:     "reads paths on stdin, no tree",

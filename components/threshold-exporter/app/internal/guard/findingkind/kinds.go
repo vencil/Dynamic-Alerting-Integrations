@@ -47,7 +47,7 @@ var (
 	FindingDefaultsTopLevelIgnored = register("defaults_toplevel_ignored",
 		"judges a defaults file's top-level keys beside its `defaults:` mapping")
 	// FindingRootDefaultsCriticalKey (warn, TenantID ""; #2544): a
-	// `<metric>_critical` key (either #1231 spelling) under the conf.d root
+	// `<metric>_critical` key under the conf.d root
 	// carrier's `defaults:` mapping whose `<metric>` has no value at the root
 	// or from the built-in layer. The key is every tenant's critical default,
 	// but a critical row is served only over a valued base, so it serves
@@ -90,7 +90,7 @@ var (
 		"judges a `_` key in the conf.d root defaults")
 	// FindingRootDimensionsCriticalBase (error, TenantID ""; #3556): a base
 	// under the conf.d root carrier's `dimensions:` that is a `<base>_critical`
-	// tier (either #1231 spelling; config.DimensionBaseRefused). It declares
+	// tier (config.DimensionBaseRefused). It declares
 	// nothing: no `<base>_critical{…}` key is served. Field is
 	// `<file>:dimensions.<base>`.
 	FindingRootDimensionsCriticalBase = register("root_dimensions_critical_base",

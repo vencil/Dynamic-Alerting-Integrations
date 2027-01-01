@@ -1164,7 +1164,7 @@ func (m *ConfigManager) incrementalLoadFrom(scan *treeScan) error {
 	merged.ApplyProfiles()
 	hierarchy := refreshTenantSources()
 
-	// A tenant or platform file writing a threshold under two
+	// A tenant or platform file writing a dimensional key in two
 	// spellings is counted here too (spelling_duplicate). This tree has no
 	// `_defaults` file, so no value_rejected; the build is the merge above
 	// and the partials it was merged from.
