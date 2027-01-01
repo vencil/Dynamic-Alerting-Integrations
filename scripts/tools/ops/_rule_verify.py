@@ -29,8 +29,8 @@ import re
 import tempfile
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
-from typing import Any, Callable, Iterable, NamedTuple
+from pathlib import Path, PureWindowsPath
+from typing import Any, Callable, NamedTuple
 
 import _lib_consumer_read
 import _lib_engine
@@ -286,7 +286,7 @@ def _of_report(row: dict) -> "tuple[str, ...]":
     """What tells a kept rule from the others. Of the source only the file's
     name: onboard may have been given the path from another directory."""
     return (row["alert"], row["expr"].replace("\r\n", "\n").strip(), row["namespace"],
-            re.split(r"[/\\]", row["source"])[-1])
+            PureWindowsPath(row["source"]).name)    # which takes either slash
 
 
 def _check_written(sources: "list[Source]", records: "list[str]",
@@ -295,7 +295,7 @@ def _check_written(sources: "list[Source]", records: "list[str]",
     """The files against what onboard writes from the originals today."""
     plan = _rule_share.plan(sources, records, tenant_of)
     (read,) = _lib_consumer_read.prometheus_rule_text_results(
-        [("shared-rules.yaml", _rule_share.render(plan))])
+        [("shared-rules.yaml", _rule_share.render(plan) if plan.kinds else "groups: []\n")])
     for what, now, then in (
             ("shared-rules.yaml", read.groups, groups),
             ("shared-rules.csv", _rule_share.rows(plan), report)):
@@ -320,7 +320,7 @@ def _entries(of: "list[dict]") -> "set[tuple[str, str]]":
             entries = [(f"group {x['name']}", group)]
             entries += [(r.get("alert") or r.get("record"), {**r, "group": x["name"]}) for r in x["rules"]]
         for name, says in entries:
-            text = json.dumps(says, sort_keys=True, default=str)
+            text = repr(_rule_share._ordered(says))
             seen[(name, text)] += 1
             out.add((name, f"{text}#{seen[(name, text)]}"))
     return out
@@ -433,11 +433,15 @@ class _Served(NamedTuple):
     namespaces: "list[dict]"
     off: "set[tuple[str, str]]" = frozenset()   # (tenant, metric) that conf.d says `disable` of
 
-    def series(self, minutes: int, tenants: "Iterable[str] | None" = None) -> "list[tuple[dict, str]]":
-        mine = None if tenants is None else set(tenants)
+    def only(self, tenants: "set[str]", metrics: "set[str]") -> "_Served":
+        """What one run needs: every series is in memory for all its minutes."""
+        return _Served([t for t in self.thresholds if t[0].get("tenant") in tenants
+                        and t[0].get("metric") in metrics],
+                       [n for n in self.namespaces if n["tenant"] in tenants])
+
+    def series(self, minutes: int) -> "list[tuple[dict, str]]":
         return [(labels, f"{value!r}+0x{minutes}") for labels, value in
-                [*self.thresholds, *((n, 1.0) for n in self.namespaces)]
-                if mine is None or labels.get("tenant") in mine]
+                [*self.thresholds, *((n, 1.0) for n in self.namespaces)]]
 
 
 #: (minute, what the exporter is doing then): it stops after minute 10.
@@ -649,8 +653,7 @@ class _Tried(NamedTuple):
     fault: str                      # what fails in the shared rule alone
 
 
-def _try(run: _Run, rules: "list[dict]", slots: "list[_Slot]", served: _Served,
-         tenants: "set[str]") -> _Tried:
+def _try(run: _Run, rules: "list[dict]", slots: "list[_Slot]", served: _Served) -> _Tried:
     """Run *slots*, without those an original fails on: such data says
     nothing about the shared rule. Data only the shared one fails on does."""
     refused: "dict[str, str]" = {}
@@ -659,7 +662,7 @@ def _try(run: _Run, rules: "list[dict]", slots: "list[_Slot]", served: _Served,
             break
         ends = [(s, s.at + s.minutes - 1) for s in slots]
         asked = [q for s, at in ends for q in ((_OLD, at), (_NEW, at), _diff_query(s))]
-        got, errors = run.ask("rule", rules, [*_series_of(slots), *served.series(slots[-1].until, tenants)],
+        got, errors = run.ask("rule", rules, [*_series_of(slots), *served.series(slots[-1].until)],
                               asked)
         if not errors:
             return _Tried(slots, got, refused, "")
@@ -703,12 +706,13 @@ def _try_rule(run: _Run, rows: "list[Row]", answers: "list[dict]", shared: Share
                  for t, ns in enumerate(told)}
                 for i in range(max((len(cases[ns]) for ns in told), default=0))]
     rules = _rules_of(rows, new, shared)
-    tenants = {shared.tenants[r.namespace] for r in rows}
+    served = served.only({shared.tenants[r.namespace] for r in rows},
+                         {n[len(_RECORD_PREFIX):] for n in new.thresholds})
     each = [{ns: c} for ns in told for c in cases[ns]] if loose else together
-    tried = [_try(run, rules, _slots(rows, each, window, loose), served, tenants)]
+    tried = [_try(run, rules, _slots(rows, each, window, loose), served)]
     if loose:
         tried.append(_try(run, [g for g in rules if g["name"] not in ("old", "compare")],
-                          _slots(rows, together, window, False), served, tenants))
+                          _slots(rows, together, window, False), served))
     faults = [f"the shared {new.rule['alert']} fails where the original does not: {t.fault}"
               for t in tried if t.fault]
     if faults:

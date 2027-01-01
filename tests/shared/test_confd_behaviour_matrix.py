@@ -198,7 +198,7 @@ def _kept_rules(cell: pathlib.Path) -> None:
     (cell / "onboard" / "phase2-rules" / "shared-rules.yaml").write_text("groups: []\n", encoding="utf-8")
     (cell / "onboard" / "phase2-rules" / "shared-rules.csv").write_text(
         "alert,result,namespaces,threshold_key,default,overrides,detail,namespace,source,expr\n"
-        "Gone,kept,,,,,why,,rules.yaml,x == 1\n", encoding="utf-8")
+        "Gone,kept,,,,,does not say which `namespace` it is about,,rules.yaml,x == 1\n", encoding="utf-8")
 
 
 def _no_rules(cell: pathlib.Path) -> None:

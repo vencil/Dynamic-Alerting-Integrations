@@ -64,7 +64,7 @@ ALLOWED: "dict[tuple[str, str, str], tuple[int, str]]" = {
         2, "the first byte of a name matcher cut at its start/end: whether the author wrote the "
            "name bare or quoted, kept by the rewrite — the tree has the name, not its spelling"),
     ("scripts/tools/ops/_rule_verify.py", "_number", "str.replace"): (1, _NUMBER),
-    ("scripts/tools/ops/_rule_verify.py", "_to_replace", "str.replace"): (
+    ("scripts/tools/ops/_rule_verify.py", "_of_report", "str.replace"): (
         1, "CR LF as the report's CSV reader gives it back: the whole text is looked up, no part is read"),
     **{(path, qual, f"{sink} in scripts/tools/ops/migrate_rule.py:_plain_number"): (1, _NUMBER)
        for path, qual in (("scripts/tools/ops/onboard_platform.py", "extract_threshold_candidates"),
