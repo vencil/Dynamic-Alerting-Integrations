@@ -271,6 +271,9 @@ def scenarios(cluster: Cluster) -> None:
         if seen := queries(cluster, '=""'):
             raise AssertionError(f"OBI counts {seen:.1f}/s of a statement prepared before it started: it no longer "
                                  "misses them; revisit what the guide says about alerting on database metrics")
+        # Without this it would also pass while OBI measures no database call at all.
+        if not queries(cluster, '!=""'):
+            raise AssertionError("OBI stopped counting the failed queries too: this says nothing about the others")
     hold("its prepared statement is not, though it runs five times as often", unseen, 45)
     cluster.kubectl("-n", "team-a", "rollout", "restart", "deploy/dbclient")
     wait("once the client reconnects it is counted", lambda: queries(cluster, '=""') > queries(cluster, '!=""') > 0, 180)
