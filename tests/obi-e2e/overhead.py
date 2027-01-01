@@ -279,6 +279,7 @@ TEXT = {
                "沒有 OBI 時每秒 {rate} 個請求的 p50 是 {p50}、p99 是 {p99}。"
                "「其他語言」是關掉 OBI 的 Go 專用探針、對同一個服務量的。"
                "差異不大於「同樣沒有 OBI、量兩次」的最大差距時，寫量不出來。"
+               "各台差很多：監測 Go 服務、每秒 {rate} 個請求時，應用多用的 CPU 從 {low} 到 {high}。"
                "OBI 的記憶體最高 {mib} MiB，算到的請求最少 {counted}。",
         "list": "、",
     },
@@ -292,7 +293,8 @@ TEXT = {
                "almost nothing: without OBI, at {rate} requests/s, its p50 is {p50} and its p99 {p99}. "
                "\"Another language\" is the same service with OBI's Go-specific probes turned off. "
                "A difference no larger than the largest one between two measurements without OBI is "
-               "shown as not measurable. OBI's memory peaked at {mib} MiB, and it counted at least {counted} of the requests.",
+               "shown as not measurable. The machines differ a lot: watching a Go service at {rate} requests/s, the extra CPU "
+               "in the application ranged from {low} to {high}. OBI's memory peaked at {mib} MiB, and it counted at least {counted} of the requests.",
         "list": ", ",
     },
 }
@@ -324,12 +326,14 @@ def table(result: dict, lang: str) -> str:
             cells += [extra(arm, rate, m, latency) for m in ("p50_us", "p99_us")]
             lines.append(f"| {t[arm]} | {rate:,} | {' | '.join(cells)} |")
     first, off = machines[0], ARMS[:2]
+    each = [compare([m], "go", RATES[-1], "app_cpu")[0] for m in machines]
     lines += ["", t["how"].format(
         obi=first["obi"], dates=t["list"].join(sorted({m["date"] for m in machines})), n=len(machines),
         cpus=first["cpus"], rounds=first["rounds"], seconds=first["seconds"], rate=f"{RATES[-1]:,}",
         p50=latency(median(off, RATES[-1], "p50_us")), p99=latency(median(off, RATES[-1], "p99_us")),
+        low=cores(min(each)), high=cores(max(each)),
         mib=round(max(memory(machines, arm) for arm in ARMS[2:])),
-        counted=f"{min(r['counted'] for m in machines for r in m['samples'] if r['arm'] in ('go', 'generic')):.1%}")]
+        counted=f"{min(r['counted'] for m in machines for r in m['samples'] if r['arm'] in ('go', 'generic')):.2%}")]
     return "\n".join(lines) + "\n"
 
 

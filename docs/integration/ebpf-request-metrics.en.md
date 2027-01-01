@@ -10,7 +10,7 @@ lang: en
 
 [OBI](https://opentelemetry.io/docs/zero-code/obi/) (OpenTelemetry eBPF Instrumentation) watches a program's HTTP requests and database calls from the Linux kernel. Without changing the application or adding an SDK, tenants can set [custom alerts](custom-alert-patterns.en.md) on error rate and latency.
 
-⚠️ **This is a trial feature, not recommended for production yet.** Its effect on CPU and application latency has not been measured on real machines; run it in a test cluster first and compare CPU and p99 with and without it.
+⚠️ **This is a trial feature, not recommended for production yet.** [What it costs](#what-it-costs) has only been measured on CI virtual machines; run it in a test cluster with your own traffic first and compare CPU and p99 with and without it.
 
 ## Before you start
 
@@ -154,6 +154,27 @@ curl -s http://localhost:9090/api/v1/query \
 ```
 
 With no data, check in this order: is `up{job="obi"}` `1`, has the service received requests since OBI started, was `team-*` changed, does every entry of the configuration have `instance`.
+
+## What it costs
+
+<!-- OBI_OVERHEAD_START -->
+
+| What OBI is doing | Requests/s | CPU OBI uses | Extra CPU in the application | Extra CPU on the machine | p50 added | p99 added |
+|---|---:|---:|---:|---:|---:|---:|
+| Watching another service on the node, not this one | 500 | 2m | not measurable (noise 11m) | not measurable (noise 35m) | not measurable (noise 0.04 ms) | not measurable (noise 0.19 ms) |
+| Watching another service on the node, not this one | 2,000 | 2m | not measurable (noise 29m) | not measurable (noise 89m) | not measurable (noise 0.03 ms) | not measurable (noise 0.11 ms) |
+| Watching a Go service | 500 | 8m | 38m | 52m | 0.05 ms | not measurable (noise 0.19 ms) |
+| Watching a Go service | 2,000 | 29m | 132m | 164m | 0.05 ms | 0.11 ms |
+| Watching a service in another language | 500 | 9m | 13m | not measurable (noise 35m) | not measurable (noise 0.04 ms) | not measurable (noise 0.19 ms) |
+| Watching a service in another language | 2,000 | 29m | 49m | 110m | not measurable (noise 0.03 ms) | not measurable (noise 0.11 ms) |
+
+OBI v1.0.1, measured 2027-01-01 on 3 GitHub Actions VMs (4 CPUs each), 5 rounds on each, 20 seconds per cell, medians; 1000m is one CPU. The application is a Go service that does almost nothing: without OBI, at 2,000 requests/s, its p50 is 0.16 ms and its p99 0.24 ms. "Another language" is the same service with OBI's Go-specific probes turned off. A difference no larger than the largest one between two measurements without OBI is shown as not measurable. The machines differ a lot: watching a Go service at 2,000 requests/s, the extra CPU in the application ranged from 74m to 152m. OBI's memory peaked at 312 MiB, and it counted at least 99.95% of the requests.
+
+<!-- OBI_OVERHEAD_END -->
+
+- **Much of the extra CPU counts as the application's**, not OBI's, because the probes run inside its process; a Go service shows it most. If the application has a CPU limit, make sure it has room before you turn OBI on.
+- **More requests cost more CPU.** The p50 added was about the same at both rates, so services that were already fast are affected most in proportion.
+- Database calls and higher request rates were not measured.
 
 ## Limitations
 
