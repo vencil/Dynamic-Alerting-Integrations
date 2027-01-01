@@ -532,8 +532,9 @@ def _samples(s: dict, minutes: int, at: int) -> str:
     if kind == "toggle":
         step = max(1, int(s.get("w", 1) // max(1.0, v))) if v else minutes
         return " ".join(str(m // step % 2) for m in range(minutes))
-    value = _BEGINS + at * 60 - v if kind == "clock" else v
-    return f"{value!r}+0x{minutes - 1}"
+    if kind == "clock":    # a time *v* seconds ago, and as long ago in every minute
+        return f"{_BEGINS + at * 60 - v!r}+60x{minutes - 1}"
+    return f"{v!r}+0x{minutes - 1}"
 
 
 def _series_of(slots: "list[_Slot]") -> "list[tuple[dict, str]]":

@@ -88,6 +88,7 @@ func TestCasesFireAndStayQuiet(t *testing.T) {
 		`rate(c_total{namespace="shop-1"}[5m]) > 0.5`,
 		`changes(x{namespace="shop-1"}[5m]) > 1`,
 		`time() - max(x{namespace="shop-1"}) > 600`,
+		`min by (job) (x{namespace="shop-1"} - time()) / 86400 < 7`,
 		`absent(x{namespace="shop-1"})`,
 		`(count(x{namespace="shop-1"}) or on() vector(0)) == 0`,
 		`x{namespace="shop-1"} > 5 and on (pod) y{namespace="shop-1"} == 1`,

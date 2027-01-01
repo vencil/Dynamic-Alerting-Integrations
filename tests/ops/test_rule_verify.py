@@ -354,6 +354,9 @@ RIGHT = [
         _rule("All", "max by (namespace, pod) ((time() - last > 3600) and last > 0)",
               labels={"severity": "x", "namespace": ns})],
      _listed("last"), {"Backup": "proved", "All": "proved"}),
+    ("an age shorter than a run", lambda ns: [
+        _rule("Peer", f'time() - last{{namespace="{ns}"}} > 300 and last{{namespace="{ns}"}} > 0', **{"for": "2m"})],
+     _listed("last"), {"Peer": "proved"}),
     ("one rule twice", lambda ns: [_rule("Twice", f'conn{{namespace="{ns}"}} > 5')] * 2,
      _listed("conn"), {"Twice": "proved"}),
 ]

@@ -843,6 +843,26 @@ func (c *caser) callVal(n *parser.Call, g goal) []assign {
 
 func compares(n *parser.BinaryExpr) bool { return n.Op.IsComparisonOperator() && !n.ReturnBool }
 
+func isTime(e parser.Expr) bool {
+	t, ok := unparen(e).(*parser.Call)
+	return ok && t.Func.Name == "time"
+}
+
+// ago is data for which *e* is a time g seconds ago.
+func (c *caser) ago(e parser.Expr, g goal) []assign {
+	var sel *parser.VectorSelector
+	parser.Inspect(e, func(x parser.Node, _ []parser.Node) error {
+		if vs, ok := x.(*parser.VectorSelector); ok {
+			sel = vs
+		}
+		return nil
+	})
+	if sel == nil {
+		return c.no("time() less no metric")
+	}
+	return c.fill(c.sel(sel), func(l labels.Labels) gen { return gen{Kind: "clock", V: g(l)} })
+}
+
 func (c *caser) binVal(n *parser.BinaryExpr, g goal) []assign {
 	lv, rv := n.LHS.Type() == parser.ValueTypeVector, n.RHS.Type() == parser.ValueTypeVector
 	each := func(f func(float64) float64) goal { return func(l labels.Labels) float64 { return f(g(l)) } }
@@ -863,6 +883,9 @@ func (c *caser) binVal(n *parser.BinaryExpr, g goal) []assign {
 		return c.val(x, g)
 	}
 	if lv && !rv {
+		if isTime(n.RHS) && n.Op == parser.SUB { // until it expires
+			return c.ago(n.LHS, each(func(v float64) float64 { return -v }))
+		}
 		k, ok := constant(n.RHS)
 		if !ok {
 			return c.no("a scalar that is no number")
@@ -880,18 +903,8 @@ func (c *caser) binVal(n *parser.BinaryExpr, g goal) []assign {
 		return c.no("operator %s", n.Op)
 	}
 	if rv && !lv {
-		if t, ok := unparen(n.LHS).(*parser.Call); ok && t.Func.Name == "time" && n.Op == parser.SUB {
-			var sel *parser.VectorSelector
-			parser.Inspect(n.RHS, func(x parser.Node, _ []parser.Node) error {
-				if vs, ok := x.(*parser.VectorSelector); ok {
-					sel = vs
-				}
-				return nil
-			})
-			if sel == nil {
-				return c.no("time() less no metric")
-			}
-			return c.fill(c.sel(sel), func(l labels.Labels) gen { return gen{Kind: "clock", V: g(l)} })
+		if isTime(n.LHS) && n.Op == parser.SUB {
+			return c.ago(n.RHS, g)
 		}
 		k, ok := constant(n.LHS)
 		if !ok {
