@@ -22,7 +22,7 @@ parent: architecture-and-design.md
 - **Oracle** 是 `v$database.name`，即資料庫的 `DB_NAME`（在 PDB，也就是 Oracle 的可插拔資料庫裡，是裝著它的容器資料庫的名稱），連到 PDB 時再接上 `/` 與 PDB 名稱，例如 `FREE/FREEPDB1`；不用 `SYS_CONTEXT('USERENV','DB_NAME')`，它在 PDB 裡回的是 PDB 自己的名字。
 - **DB2** 是 `CURRENT SERVER`（實際的資料庫名，不是連線字串用的別名）。
 
-同一個 RAC、pureScale 或 DPF（DB2 的分區資料庫）的每個 instance 或 member 回報同一個值，所以一筆宣告涵蓋全部，新增節點不必改宣告。DPF 已在 DB2 11.5.9 實測；pureScale 需要共享磁碟叢集，沒有實測。
+同一個 RAC、pureScale 或 DPF（DB2 的分區資料庫）的每個 instance 或 member 回報同一個值，所以一筆宣告涵蓋全部，新增節點不必改宣告。DPF 已在 DB2 11.5.9 實測；RAC 與 pureScale 需要共享磁碟叢集，沒有實測。
 
 要知道某個資料庫的 `db_name` 寫什麼，查擁有者目前送出的值：
 
