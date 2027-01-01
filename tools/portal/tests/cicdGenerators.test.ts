@@ -529,11 +529,10 @@ describe('da-tools image is configurable (#1351)', () => {
   });
 
   it('emits the flag at the default too, so the command writes what the preview shows', () => {
-    // ⛔ Not a no-op. The docker wrapper runs an already-published image, and
-    // the `init` inside it defaults to whatever THAT release defaulted to —
-    // v2.9.0's writes `:latest` (docs/integration/gitops-deployment.md,
-    // image-caveat). Omitting the flag at our default would hand the customer
-    // `:latest` while the preview names the pinned tag.
+    // ⛔ Not a no-op. `init` defaults to the release it ships in, and the
+    // customer may run the command with another version than this portal's.
+    // Omitting the flag at our default would then write that version's tag
+    // while the preview names ours.
     for (const cfg of [baseConfig(), baseConfig({ daToolsImage: '' }),
       baseConfig({ daToolsImage: '  ' }),
       baseConfig({ daToolsImage: CICD_DEFAULT_DA_TOOLS_IMAGE })]) {
