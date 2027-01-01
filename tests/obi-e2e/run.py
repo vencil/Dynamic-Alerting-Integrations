@@ -14,7 +14,10 @@ Scenarios:
                quiet, mallory's own alert fires
   idle         beta gets no more requests: its absence alert fires alone
   obi-gone     without OBI every tenant's absence alert fires (the limitation
-               the guide states), and clears once OBI is back
+               the guide states) and so does ObiNotMeasuring; they clear once
+               OBI is back
+  obi-blind    OBI runs and is scraped but measures nothing: ObiNotMeasuring
+               names the node
 
 Needs docker, kubectl, kind, go (or $DA_GUARD_BINARY), and a kernel with
 kprobes and BTF. Every run creates a kind cluster of its own and never touches
@@ -92,6 +95,11 @@ class Cluster:
         out = json.loads(self.kubectl("get", "--raw", path + urllib.parse.urlencode({"query": expr})))
         return out["data"]["result"]
 
+    def not_measuring(self) -> set[str]:
+        """Where ObiNotMeasuring fires: a node, or "" for the cluster."""
+        return {r["metric"].get("node", "") for r in self.query(
+            'ALERTS{alertname="ObiNotMeasuring", alertstate="firing", alert_source="platform"}')}
+
     def firing(self) -> set[tuple[str, str]]:
         return {(r["metric"]["tenant"], r["metric"]["name"])
                 for r in self.query('ALERTS{alertstate="firing", tenant!=""}')}
@@ -120,6 +128,20 @@ def alerts(cluster: Cluster, want: set[tuple[str, str]]):
         assert got == want, f"firing {sorted(got)}, want {sorted(want)}"
         return True
     return check
+
+
+def not_measuring(cluster: Cluster, want: set[str]):
+    def check() -> bool:
+        got = cluster.not_measuring()
+        assert got == want, f"ObiNotMeasuring fires for {sorted(got)}, want {sorted(want)}"
+        return True
+    return check
+
+
+def configure_obi(cluster: Cluster, config: dict) -> None:
+    cluster.configmap("obi", "obi", {"obi.yaml": json.dumps(config)})
+    cluster.kubectl("-n", "obi", "rollout", "restart", "ds/obi")
+    cluster.kubectl("-n", "obi", "rollout", "status", "ds/obi", "--timeout=240s")
 
 
 def hold(what: str, check, seconds: int) -> None:
@@ -152,6 +174,9 @@ def deploy(cluster: Cluster, images: dict[str, str], da_guard: str) -> None:
     scrape["scrape_configs"].append({
         "job_name": "threshold-exporter",
         "static_configs": [{"targets": ["threshold-exporter.monitoring:8080"]}]})
+    rules = guide_yaml(text, "groups")
+    for rule in (r for g in rules["groups"] for r in g["rules"] if "alert" in r):
+        rule["for"] = "30s"  # the guide's 5m only makes the test wait
     compiled = json.loads(run(da_guard, "compile-custom-alerts", "--config-dir", str(HERE / "conf.d")))
 
     for ns in ("monitoring", "obi", *TEAMS):
@@ -162,7 +187,7 @@ def deploy(cluster: Cluster, images: dict[str, str], da_guard: str) -> None:
     cluster.configmap("obi", "obi", {"obi.yaml": json.dumps(obi)})
     cluster.configmap("monitoring", "prometheus", {
         "prometheus.yml": json.dumps(scrape), "rules.yml": compiled["rules_yaml"],
-        "errors.yml": json.dumps(guide_yaml(text, "groups"))})
+        "errors.yml": json.dumps(rules)})
     cluster.configmap("monitoring", "conf-d", {
         p.name: p.read_text(encoding="utf-8") for p in sorted((HERE / "conf.d").glob("*.yaml"))})
     manifests = MANIFESTS.read_text(encoding="utf-8")
@@ -176,12 +201,14 @@ def deploy(cluster: Cluster, images: dict[str, str], da_guard: str) -> None:
 
 def scenarios(cluster: Cluster) -> None:
     print("attribution + forgery", flush=True)
-    wait("each application has series under its own namespace",
+    wait("each application, and OBI itself, has series under its own namespace",
          lambda: {r["metric"].get("namespace") for r in cluster.query(f"count by(namespace)({HTTP})")}
-         == set(TEAMS), 180)
+         == {*TEAMS, "obi"}, 180)
+    wait("ObiNotMeasuring is quiet", not_measuring(cluster, set()), 120)
     bad = {("alpha", "http_5xx"), ("mallory", "http_5xx")}
     wait("5xx fires for alpha and mallory only", alerts(cluster, bad), 120)
     hold("beta stays quiet while mallory claims its namespace", alerts(cluster, bad), 75)
+    hold("ObiNotMeasuring stays quiet", not_measuring(cluster, set()), 45)
     # Without errors of its own, beta would be quiet whatever the rule divides by.
     share = [float(r["value"][1]) for r in cluster.query(
         f'sum(rate({ERRORS}{{namespace="team-b"}}[1m])) / sum(rate({HTTP}{{namespace="team-b"}}[1m]))')]
@@ -205,10 +232,24 @@ def scenarios(cluster: Cluster) -> None:
     cluster.kubectl("-n", "obi", "patch", "ds/obi", "--type=merge", "-p",
                     '{"spec":{"template":{"spec":{"nodeSelector":{"obi-e2e/off":"true"}}}}}')
     wait("without OBI every tenant's absence alert fires", alerts(cluster, gone), 240)
+    wait("ObiNotMeasuring fires for the cluster", not_measuring(cluster, {""}), 120)
     cluster.kubectl("-n", "team-b", "scale", "deploy/load", "--replicas=1")
     cluster.kubectl("-n", "obi", "patch", "ds/obi", "--type=merge", "-p",
                     '{"spec":{"template":{"spec":{"nodeSelector":{"obi-e2e/off":null}}}}}')
     wait("OBI back: the absence alerts clear, the 5xx alerts return", alerts(cluster, bad), 240)
+    wait("ObiNotMeasuring clears", not_measuring(cluster, set()), 120)
+
+    print("obi-blind", flush=True)
+    config = guide_yaml(GUIDE.read_text(encoding="utf-8"), "discovery")
+    configure_obi(cluster, {**config, "discovery": {"instrument": [{"k8s_namespace": "nobody"}]}})
+    (node,) = json.loads(cluster.kubectl("get", "nodes", "-o", "json"))["items"]
+    wait("ObiNotMeasuring names the node", not_measuring(cluster, {node["metadata"]["name"]}), 240)
+    up = [r["value"][1] for r in cluster.query('up{job="obi"}')]
+    if up != ["1"]:
+        raise AssertionError(f"up is {up}, want 1: this scenario is about an OBI that looks healthy")
+    configure_obi(cluster, config)
+    wait("OBI measures again: ObiNotMeasuring clears", not_measuring(cluster, set()), 240)
+    wait("and the 5xx alerts return", alerts(cluster, bad), 240)
 
 
 def diagnostics(cluster: Cluster) -> None:
