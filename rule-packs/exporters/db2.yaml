@@ -28,8 +28,9 @@
 # DPF: members on one host share the port, so a DSN alone reaches the host's
 # first member every time: every exporter then reads that one and the others
 # go unwatched, with no error. Set the environment variable DB2NODE=<member
-# number> on each exporter to choose its member (a ConnectNode parameter in the
-# DSN has no effect). Check it on each exporter's connection:
+# number> on each exporter to choose its member (?ConnectNode=<n> in the dsn
+# above has no effect). A ConnectNode under [COMMON] in the driver's db2cli.ini
+# overrides DB2NODE, so leave it out. Check each exporter's connection:
 #   VALUES CURRENT MEMBER
 # Run on DPF 11.5.9 with two members on one host. NOT run on pureScale, which
 # needs a shared-disk cluster; do the same check there before relying on it.

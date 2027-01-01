@@ -122,7 +122,7 @@ exporter 停掉時，能分辨「exporter 不在」與「分區不存在」的�
 - exporter 停了而擁有者沒宣告 `_expected_exporters`；
 - 停超過一小時（最後一筆樣本後 1 小時 30 分）；
 - 從未送過分區指標的資料庫（例如還沒有 tablespace 序列就停了）：沒有東西可以對應；
-- 送 tablespace 指標的不是跑平台查詢設定的 query-exporter：沒有存活序列，看不出資料庫停機。
+- exporter 送 tablespace 指標，但不送上面說的存活查詢序列（平台附的 query-exporter 查詢設定會送）：看不出資料庫停機。
 
 「哪台 exporter 送過哪個資料庫」讀一條記錄規則 `tenant_instance:partition_db_name:present`：每台 exporter 目前送出的分區指標帶著哪些 `db_name`，每台只有幾列，回看一小時不必掃每個 tablespace 的原始序列。互斥寫在告警的 expr 裡，不靠 Alertmanager 的抑制規則。
 

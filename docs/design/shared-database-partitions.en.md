@@ -122,7 +122,7 @@ This is the same kind of trade-off as "do not judge whether a partition exists w
 - an exporter down while the owner declares no `_expected_exporters`;
 - an outage longer than the hour (1h30m after the last sample);
 - a database that never served a partition metric (one down before it had any tablespace series): it has nothing to match;
-- tablespace metrics served by anything but query-exporter with the platform's query config: there is no liveness series, so an outage cannot be told.
+- an exporter that serves tablespace metrics but not the liveness query's series described above (query-exporter with the platform's query config serves them): an outage cannot be told.
 
 "Which exporter served which database" is read from a recording rule, `tenant_instance:partition_db_name:present`: the `db_name`s each exporter's partition metrics carry now, a few rows per exporter, so the hour's look-back does not scan every tablespace's raw series. The exclusion is written in the alert's expr, not in an Alertmanager inhibition.
 
