@@ -350,7 +350,7 @@ def test_the_series_are_read_from_prometheus(right, monkeypatch):
         part = _tool(*args, "--prometheus", url)
         assert part.returncode == 2 and part.stdout == "" and "may lack series" in part.stderr
         assert len(part.stderr) < 2000
-    gone = _tool(*args, "--prometheus", "http://someone:s3cret@127.0.0.1:1")
+    gone = _tool(*args, "--prometheus", "http://someone:s3cret@127.0.0.1:1")  # trufflehog:ignore
     assert gone.returncode == 2 and "127.0.0.1:1" in gone.stderr and "s3cret" not in gone.stderr
     with _prometheus([ours], []) as url:
         empty = _tool(*args, "--prometheus", url)
