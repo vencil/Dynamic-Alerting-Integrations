@@ -11,13 +11,13 @@ lang: en
 
 | What you are doing | Section |
 |---|---|
-| Upgrading da-tools, threshold-exporter or the rule packs | [Checks before upgrading the platform](#checks-before-upgrading-the-platform) |
+| Upgrading da-tools, threshold-exporter, the rule packs or tenant-api | [Checks before upgrading the platform](#checks-before-upgrading-the-platform) |
 | Upgrading from v2.9.0 or earlier | Do the checks above first, then see [Upgrade order for the built-in thresholds](#upgrade-order-for-the-built-in-thresholds) |
 | A batch of merged config changes caused trouble and all of it must go back | [Roll back a batch of config changes](#roll-back-a-batch-of-config-changes) |
 
 ## Checks before upgrading the platform
 
-A new version may read `conf.d/` differently. An unquoted `yes`, for example, was a boolean in the old version and is a string in the new one. Run these four checks on your own `conf.d/` in CI before you upgrade.
+A new version may read `conf.d/` differently. An unquoted `yes`, for example, was a boolean in the old version and is a string in the new one. Run the first four checks on your own `conf.d/` in CI before you upgrade; if you use tenant-api, run the fifth too.
 
 ### 1. Does the new version accept your config
 
@@ -89,6 +89,21 @@ da-tools silencer-drift-check --silences-file silences.json --rule-source new-ru
 ```
 
 Recreate the listed silences with the new names or labels; see [`silencer-drift-check`](../cli-reference.en.md#silencer-drift-check).
+
+### 5. Does your tenant-api access config still work
+
+The new tenant-api refuses an `_rbac.yaml` it cannot read, and it leaves a tenant without an `environment` or `domain` label out of every rule that restricts that field. Before upgrading, check with the **new** tenant-api image:
+
+```bash
+check() {
+  docker run --rm -v "$PWD:/work:ro" -w /work \
+    ghcr.io/vencil/tenant-api:<new version> config check "$@"
+}
+check --kind rbac _rbac.yaml &&
+  check --kind scope --config-dir conf.d --rbac _rbac.yaml
+```
+
+Upgrade only when both return 0. If the first does not, read `problem` in its output. If the second does not, `findings` lists which rule will no longer see which tenant; add the label in the tenant's file. When a rule uses `org-scope`, add `--tenant-orgs _tenant_orgs.yaml` to the second command; when one uses `match.claims`, add `--oauth2-proxy-config <file>` to both, where the file is the oauth2-proxy config the new chart renders. For how to write rules, see [RBAC](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/RBAC.md) (in Chinese).
 
 ## Upgrade order for the built-in thresholds
 

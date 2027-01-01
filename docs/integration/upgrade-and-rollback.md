@@ -11,13 +11,13 @@ lang: zh
 
 | 你要做的事 | 看這節 |
 |---|---|
-| 升級 da-tools、threshold-exporter 或規則包 | [升級平台版本前的檢查](#升級平台版本前的檢查) |
+| 升級 da-tools、threshold-exporter、規則包或 tenant-api | [升級平台版本前的檢查](#升級平台版本前的檢查) |
 | 從 v2.9.0 或更早的版本升級 | 先做上面的檢查，再看[內建閾值的升級順序](#內建閾值的升級順序) |
 | 合併了一批設定後出問題，要整批退回 | [整批退回設定](#整批退回設定) |
 
 ## 升級平台版本前的檢查
 
-新版讀 `conf.d/` 的方式可能和舊版不同。例如沒加引號的 `yes`，舊版當成布林，新版當成字串。先在 CI 上對自己的 `conf.d/` 做這四項檢查，再升級。
+新版讀 `conf.d/` 的方式可能和舊版不同。例如沒加引號的 `yes`，舊版當成布林，新版當成字串。先在 CI 上對自己的 `conf.d/` 做前四項檢查，再升級；有用 tenant-api 的，再做第 5 項。
 
 ### 1. 新版接不接受你的設定
 
@@ -89,6 +89,21 @@ da-tools silencer-drift-check --silences-file silences.json --rule-source new-ru
 ```
 
 列出來的靜音要照新的名稱或 label 重建，見 [`silencer-drift-check`](../cli-reference.md#silencer-drift-check)。
+
+### 5. tenant-api 的權限設定還能不能用
+
+新版 tenant-api 拒絕讀不懂的 `_rbac.yaml`，也會把沒有標 `environment` 或 `domain` 的租戶，排除在有限制這兩項的規則之外。升級前用**新版**的 tenant-api 映像檢查：
+
+```bash
+check() {
+  docker run --rm -v "$PWD:/work:ro" -w /work \
+    ghcr.io/vencil/tenant-api:<新版> config check "$@"
+}
+check --kind rbac _rbac.yaml &&
+  check --kind scope --config-dir conf.d --rbac _rbac.yaml
+```
+
+兩個都是 0 才升級。第一個不是 0，看輸出的 `problem`；第二個不是 0，`findings` 列出哪條規則會看不到哪個租戶，在租戶檔補上標記。規則用到 `org-scope` 時，第二個指令加 `--tenant-orgs _tenant_orgs.yaml`；用到 `match.claims` 時，兩個都加 `--oauth2-proxy-config <檔案>`，檔案是新版 chart 產生的 oauth2-proxy 設定。規則的寫法見 [RBAC](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/RBAC.md)。
 
 ## 內建閾值的升級順序
 
