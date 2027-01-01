@@ -143,6 +143,9 @@ def test_the_maturity_list_is_readmes_with_its_links_moved(tmp_path, monkeypatch
     assert sync_counts._maturity("README.md", "## 成熟度") == (
         "- **甲**：x（[說明](../a.md)）。\n- **乙**：y。\n")
     assert sync_counts._maturity("README.md", "## 沒有這節") == ""
+    (tmp_path / "README.md").write_bytes(b"\xff\xfe")
+    with pytest.raises(OutputWriteError):
+        sync_counts._maturity("README.md", "## 成熟度")
 
 
 def test_the_repo_is_in_sync_today():

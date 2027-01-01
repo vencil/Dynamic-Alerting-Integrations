@@ -143,14 +143,14 @@ Afterwards recompile the rules and load them, as in [GitOps deployment](gitops-d
 
 The metric picker of the management UI does not list them; copy the names from this table. For MariaDB too, `db_system_name` is `mysql`.
 
-## 4. Verify
+## 5. Verify
 
-One row per namespace:
+One row per container; `pod` is `<namespace>.<pod>.<container>`:
 
 ```bash
 curl -s http://localhost:9090/api/v1/query \
-  --data-urlencode 'query=count by (namespace, node) (obi_http_server_request_duration_seconds_count)' \
-  | jq '.data.result[] | {namespace: .metric.namespace, node: .metric.node, series: .value[1]}'
+  --data-urlencode 'query=count by (node, exported_instance) (obi_http_server_request_duration_seconds_count)' \
+  | jq '.data.result[] | {node: .metric.node, pod: .metric.exported_instance, series: .value[1]}'
 ```
 
 With no data, check in this order: is `up{job="obi"}` `1`, has the service received requests since OBI started, was `team-*` changed, does every entry of the configuration have `instance`.
@@ -180,7 +180,7 @@ OBI v1.0.1, measured 2027-01-01 on 3 GitHub Actions VMs (4 CPUs each), 5 rounds 
 ## Limitations
 
 - **When OBI stops, every tenant's `absence` alert fires at once**, while error-rate and latency alerts go quiet. Alert on OBI itself separately; `up` is not enough, as it is already `1` while OBI is still analysing programs at startup.
-- **Upstream lists a [known problem](https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/blob/v1.0.1/TELEMETRY.md): after a pod starts or restarts, its metrics may stay missing until OBI restarts.** The cause is not confirmed. We restart many pods every week, on one node with little traffic, and have not reproduced it. After each deployment, run the query of step 5 as `count by (exported_instance) (…)` and check that every pod with traffic is listed; if one is missing, restart OBI on its node.
+- **Upstream lists a [known problem](https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/blob/v1.0.1/TELEMETRY.md): after a pod starts or restarts, its metrics may stay missing until OBI restarts.** The cause is not confirmed. We restart many pods every week, on one node with little traffic, and have not reproduced it. After each deployment, run the query of step 5 and check that every pod with traffic is listed; if one is missing, restart OBI on its node.
 - **A hung request does not show up in latency** until it ends. Pair every latency alert with an error-rate alert.
 - **`absence` alerts suit only services with constant traffic.** After 5 minutes without requests OBI removes the series, which looks the same as the service being gone.
 - **The database-call metrics follow OBI's documentation and are not in our end-to-end test**; the HTTP ones are.

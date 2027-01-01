@@ -145,12 +145,12 @@ tenants:
 
 ## 5. 確認
 
-每個 namespace 一列：
+每個容器一列，`pod` 是 `<namespace>.<pod>.<container>`：
 
 ```bash
 curl -s http://localhost:9090/api/v1/query \
-  --data-urlencode 'query=count by (namespace, node) (obi_http_server_request_duration_seconds_count)' \
-  | jq '.data.result[] | {namespace: .metric.namespace, node: .metric.node, series: .value[1]}'
+  --data-urlencode 'query=count by (node, exported_instance) (obi_http_server_request_duration_seconds_count)' \
+  | jq '.data.result[] | {node: .metric.node, pod: .metric.exported_instance, series: .value[1]}'
 ```
 
 沒有資料時依序查：`up{job="obi"}` 是不是 `1`、服務在 OBI 啟動後有沒有收到請求、`team-*` 有沒有改、設定檔是不是每一項都有 `instance`。
@@ -180,7 +180,7 @@ OBI v1.0.1，2027-01-01 在 3 台 GitHub Actions 的 VM（4 顆 CPU）上各量 
 ## 限制
 
 - **OBI 停掉時，所有租戶的 `absence` 告警會一起響**，錯誤率與延遲告警則會安靜。OBI 自己的告警要另外設；`up` 不夠，OBI 還在啟動分析時 `up` 也是 `1`。
-- **上游列為[已知問題](https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/blob/v1.0.1/TELEMETRY.md)：Pod 啟動或重啟後，它的指標可能一直沒有出現，直到 OBI 重啟。** 原因還沒確認。我們每週在單一節點、低流量下大量重啟 Pod，沒有重現。部署後把步驟 5 的查詢改成 `count by (exported_instance) (…)`，確認有流量的 Pod 都在；少了就重啟那個節點的 OBI。
+- **上游列為[已知問題](https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/blob/v1.0.1/TELEMETRY.md)：Pod 啟動或重啟後，它的指標可能一直沒有出現，直到 OBI 重啟。** 原因還沒確認。我們每週在單一節點、低流量下大量重啟 Pod，沒有重現。部署後跑步驟 5 的查詢，確認有流量的 Pod 都在；少了就重啟那個節點的 OBI。
 - **卡死的請求不會出現在延遲裡**，要等請求結束才算。每條延遲告警都搭配一條錯誤率告警。
 - **`absence` 告警只適合一直有流量的服務。** 5 分鐘沒有請求，OBI 就移除那些序列，看起來和服務消失一樣。
 - **資料庫呼叫的指標只照 OBI 的文件寫，沒有進我們的端到端測試**；HTTP 的有。

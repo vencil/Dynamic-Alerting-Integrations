@@ -98,7 +98,7 @@ def _maturity(readme: str, heading: str) -> str:
     """The list under README's maturity heading, its links as seen from
     docs/getting-started/. "" when the list is not there."""
     path = REPO_ROOT / readme
-    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    text = _read_target(path) if path.exists() else ""
     found = re.search(rf"^{heading}\n\n((?:- .+\n)+)", text, re.MULTILINE)
     return found[1].replace("](docs/", "](../") if found else ""
 

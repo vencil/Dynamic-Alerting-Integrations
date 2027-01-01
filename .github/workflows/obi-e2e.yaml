@@ -141,4 +141,4 @@ jobs:
           title-prefix: "Weekly OBI E2E failed"
           body: |
             The weekly end-to-end test of docs/integration/ebpf-request-metrics.md failed.
-            Reproduce with `python3 tests/obi-e2e/run.py` (or `tests/obi-e2e/overhead.py measure --rounds 1 --seconds 5 --out FILE` for the overhead job, `tests/obi-e2e/restarts.py` for the restarts job). Exit 1 names the scenario that did not hold; exit 2 is the environment (an image pull, kind, the runner's kernel).
+            Reproduce with `python3 tests/obi-e2e/run.py` (or `python3 tests/obi-e2e/overhead.py measure --rounds 1 --seconds 5 --out FILE` for the overhead job, `python3 tests/obi-e2e/restarts.py` for the restarts job). Exit 1 names the scenario that did not hold; exit 2 is the environment (an image pull, kind, the runner's kernel).

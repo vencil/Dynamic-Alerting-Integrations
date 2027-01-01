@@ -84,14 +84,16 @@ class Node:
 def measured(node: Node, before: Counter) -> tuple[list[float], list[str]]:
     """Seconds until each pod's requests were counted; the pods that never were."""
     left, took, start = node.pods(), [], time.monotonic()
-    while left and time.monotonic() - start < LIMIT:
+    while left:
         node.request(list(left.values()))
         time.sleep(2)
-        now = node.counted()
+        now, at = node.counted(), time.monotonic() - start
+        if at > LIMIT:
+            break
         # A count below the earlier one restarted from 0; 0 is a series that is gone.
         for pod in [p for p in left if now[p] and now[p] != before[p]]:
             del left[pod]
-            took.append(time.monotonic() - start)
+            took.append(at)
     return took, sorted(left)
 
 
@@ -155,7 +157,7 @@ def main() -> int:
         return 2
     finally:
         if lost:
-            print(cluster.kubectl("-n", "obi", "logs", "ds/obi", "--tail=80"), file=sys.stderr)
+            e2e.diagnostics(cluster)
         run("kind", "delete", "cluster", "--name", name)
     return 1 if lost else 0
 
