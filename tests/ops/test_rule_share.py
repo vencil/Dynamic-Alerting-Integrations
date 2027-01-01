@@ -80,6 +80,8 @@ def _alerts(doc):
 
 def _promtool(tmp_path, rule_files, series, alert_tests, interval="1m"):
     exe = shutil.which("promtool")
+    if exe is None and os.environ.get("RULE_SHARE_PROMTOOL_REQUIRE") == "1":
+        pytest.fail("RULE_SHARE_PROMTOOL_REQUIRE=1 but promtool is not on PATH")
     if exe is None and os.environ.get("CLAUDE_CODE_REMOTE") == "true":
         pytest.fail("promtool is not on PATH (session-start installs it)")
     if exe is None:

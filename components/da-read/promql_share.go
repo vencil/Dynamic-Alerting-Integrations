@@ -166,6 +166,7 @@ func numberOf(e parser.Expr) (float64, bool) {
 // sharer rewrites one expression.
 type sharer struct {
 	label, value, enrolled string
+	past                   bool     // inside a subquery
 	unlimited              []string // the metrics read without a condition on label
 }
 
@@ -297,7 +298,10 @@ func (s *sharer) vector(e parser.Expr) (parser.Expr, error) {
 	case *parser.StepInvariantExpr:
 		n.Expr, err = s.vector(n.Expr)
 	case *parser.SubqueryExpr:
+		outer := s.past
+		s.past = true
 		n.Expr, err = s.vector(n.Expr)
+		s.past = outer
 	case *parser.MatrixSelector:
 		n.VectorSelector, err = s.vector(n.VectorSelector)
 	case *parser.VectorSelector:
@@ -416,6 +420,9 @@ func (s *sharer) binary(n *parser.BinaryExpr) error {
 		}
 		if n.Op == parser.LOR {
 			if d := s.defaultPerTenant(n.RHS); d != nil {
+				if s.past { // the enrollment has no past when it is first loaded
+					return fmt.Errorf("`%s` inside a subquery is read back in time", n.RHS)
+				}
 				n.RHS = d
 				var err error
 				n.LHS, err = s.vector(n.LHS)

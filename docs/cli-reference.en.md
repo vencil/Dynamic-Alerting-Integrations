@@ -287,7 +287,7 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
 
 Alert names, `for` and the other labels stay the same, and every alert also carries `namespace` and `tenant`. A namespace name written into the text is replaced by the alert's own. When a rule ends in `>`, `>=`, `<` or `<=` and a number, its threshold comes from conf.d under a key made of `migrated_`, the severity and the alert name (`shared-rules.csv` has the actual keys); other rules are shared but cannot be tuned.
 
-- **Rules that cannot be converted stay where they are** and do not hold up the others. Examples are `absent()`, more than one install in a namespace, a rule that reads a recording rule of the same files, and one where only some metrics have a tenant condition.
+- **Rules that cannot be converted stay where they are** and do not hold up the others. Examples are `absent()`, more than one install in a namespace, a rule that reads a recording rule of the same files, one where only some metrics have a tenant condition, and `or vector(0)` inside a subquery.
 - **A missing tenant condition is added**, which changes behavior: each copy used to alert on every tenant's data, and now each tenant has its own. The `detail` column of `shared-rules.csv` marks these with `changed:`.
 - **Several alerts can have the same name**, for example with an old and a new version of a chart. Each applies only to the namespaces that run that version. `promtool check rules` warns about duplicate alerts; nothing needs doing.
 - **A threshold written into the text does not follow**, such as "above 80%". Change such text before tuning the threshold.
@@ -295,7 +295,7 @@ Alert names, `for` and the other labels stay the same, and every alert also carr
 - **Which tenant a namespace belongs to is fixed in the rule file.** When you later give a namespace to another tenant, run this again; changing conf.d alone has no effect.
 - **To roll back one rule of one namespace**, load the old rule again, leave it out of the input and run this again: that shared rule no longer covers the namespace.
 - It cannot be given with `--alertmanager-config`, because both write tenant files. Run them apart, each with its own output directory.
-- **After every later run**, put the new `.onboard/conf.d/` and `shared-rules.yaml` live together, in the order below. For a threshold you have tuned, the live conf.d is right: do not let the draft overwrite it.
+- **After every later run**, put the new `.onboard/conf.d/` and `shared-rules.yaml` live together, in the order below. For a threshold you have tuned, the live conf.d is right: do not let the draft overwrite it. When no rule could be shared this time, no new `shared-rules.yaml` is written and the old file stays, with a warning: delete it, unload the shared rules from Prometheus, and then load the original rules again.
 - If a later run finds a second alert of the same name in a tenant, the threshold key gets a suffix and `detail` says so; move numbers you tuned to the new key.
 - If any rule file cannot be read, nothing is written, because the missing tenants would have no alerts.
 
