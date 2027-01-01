@@ -11,15 +11,16 @@ python3 tests/obi-e2e/run.py --keep   # 留著叢集查問題，最後會印出�
 
 | 情境 | 要成立的事 |
 |---|---|
-| attribution | alpha 有一半請求回 5xx，告警響；beta 有 2%，低於 5% 的閾值，不響 |
+| attribution | alpha 有一半請求回 5xx，告警響；beta 有 2%，低於 5% 的閾值，不響。alpha 有十分之一的請求要 1.5 秒，p99 告警響；beta 沒有，不響 |
 | forgery | mallory 的 Pod 自稱屬於 beta 的 namespace 且全部回 5xx：beta 不響，mallory 自己響 |
 | idle | beta 沒有請求後，只有它的 `absence` 告警響 |
 | obi-gone | OBI 停掉後每個租戶的 `absence` 都響（指南寫明的限制），`ObiNotMeasuring` 也響，恢復後解除 |
 | obi-blind | OBI 在跑、`up` 是 1，卻什麼都沒量：`ObiNotMeasuring` 響並寫出節點 |
+| database | 連線早於 OBI 啟動時，失敗的查詢有計入、prepared statement 的成功查詢沒有，重新連線後才有。這是指南不建議用資料庫指標告警的理由；這一項紅了表示 OBI 可能修好了，要重新評估 |
 
 結束碼：`0` 全部成立，`1` 有情境不成立，`2` 環境架不起來、沒有跑任何情境。
 
-CI 由 [`obi-e2e.yaml`](../../.github/workflows/obi-e2e.yaml) 每週跑一次，改到指南或這支測試的 PR 也會跑。抓取 job 的規則另有每支 PR 都跑的 `tests/ops/test_obi_guide.py`。資料庫呼叫的指標不在這支測試裡。
+CI 由 [`obi-e2e.yaml`](../../.github/workflows/obi-e2e.yaml) 每週跑一次，改到指南或這支測試的 PR 也會跑。抓取 job 的規則另有每支 PR 都跑的 `tests/ops/test_obi_guide.py`。
 
 ## Pod 重啟後還量不量得到
 
