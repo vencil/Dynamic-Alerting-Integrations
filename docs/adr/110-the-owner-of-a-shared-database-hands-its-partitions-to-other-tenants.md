@@ -8,7 +8,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-12-03
-updated_at: 2026-12-25
+updated_at: 2027-01-01
 ---
 
 # ADR-110: 共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶
@@ -87,6 +87,8 @@ tenants:
 - **衝突時哪個租戶拿到分區沒有定義。** 規則照樣評估，`PartitionOwnerConflict` 會點名這個分區。衝突只會來自 exporter 副本讀到不同版本，或各叢集的設定內容不同，所以各叢集的宣告要一致。一筆宣告對每個叢集都有效，擁有者在兩個叢集的同名資料庫會一起移轉。
 - **同名資料庫的偵測有缺口。** `PartitionOwnerDatabaseAmbiguous` 靠 DBID（Oracle 建庫時算出的資料庫識別碼）區分，從另一個資料庫 clone 出來的庫看不出來；兩個資料庫也要同時在線，才看得到兩個值；DB2 沒有 DBID，不偵測。避免的方法是讓同一個擁有者底下的資料庫名稱不重複（[細節](../design/shared-database-partitions.md#同名資料庫的偵測)）。
 - **序列上的 `db_name` 與宣告對不上時，分區留在擁有者。** exporter 還沒換上帶 `db_name` 的查詢設定、或 PDB 搬到另一個容器資料庫，都是這種情形，由 `PartitionOwnerDatabaseUnseen` 指出來。升級順序、Data Guard 主備切換，以及哪些情形只依廠商文件、沒有實測，見[規格〈資料庫名稱〉](../design/shared-database-partitions.md#資料庫名稱)。
+- **每個擁有者最多宣告 500 筆。** 一筆只交出一個分區，所以一個擁有者最多交出 500 個；超過時整份宣告都不送出，所有分區留在擁有者，da-guard 報 error。
+- **停機時不誤報，要靠 exporter 送出存活序列。** 判斷資料庫是不是停機，看的是 query-exporter 跑存活查詢的序列，平台附的查詢設定會送。換用不送這個序列的 exporter 時，分區照樣移轉，但資料庫停機超過 30 分鐘，`PartitionOwnerDatabaseUnseen` 會對寫對的宣告也響。
 - **DB2 沒有上限的 tablespace 以檔案系統封頂，共用檔案系統時分區租戶也看得到別人的用量。** 分區租戶會因為不是自己的資料收到 `DB2TablespaceAlmostFull`；算法與用 MAXSIZE 避開的條件見[規格](../design/shared-database-partitions.md#db2-沒有上限的-tablespace)。
 - **宣告要在 recording rule 評估的地方看得到。** 規則分層部署、在邊緣叢集評估 recording rule 時，那台 Prometheus 必須也抓得到（或 federate 到）`da_partition_owner`，條件與閾值序列相同。
 - **不與改寫 `tenant` 的 `metric_relabel_configs` 並用。** 已經在抓取時把 `tenant` 改成分區租戶的序列不再屬於擁有者，宣告對不上，`PartitionOwnerUnmatched` 會響。改用宣告時，先拿掉那段 relabel。
