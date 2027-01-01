@@ -418,10 +418,10 @@ func more(xs ...[]assign) []assign {
 
 // tag marks *as* as what one side of an `or` returns alone; side says which
 // branches that side has itself.
-func tag(as []assign, side []caseBranch, t string) []assign {
+func tag(as []assign, of []side, t string) []assign {
 	var out []assign
 	for _, a := range as {
-		if slices.ContainsFunc(side, func(b caseBranch) bool { return b.ID == a.branch }) {
+		if slices.ContainsFunc(of, func(b side) bool { return b.id == a.branch }) {
 			a.branch += t
 			out = append(out, a)
 		}
@@ -437,26 +437,46 @@ func untagged(as []assign) []assign {
 	return out
 }
 
-// branches are the sides of the `or`s an alert's expression ends in.
+// branches are the sides of the `or`s an alert's expression ends in, each with
+// the `and`s and `unless`es around the `or`.
 func branches(e parser.Expr) []caseBranch {
+	out := []caseBranch{}
+	for _, b := range sides(e) {
+		out = append(out, caseBranch{b.id, b.e.String()})
+	}
+	return out
+}
+
+type side struct {
+	id string
+	e  parser.Expr
+}
+
+func sides(e parser.Expr) []side {
 	if n, ok := unparen(e).(*parser.BinaryExpr); ok {
 		switch n.Op {
 		case parser.LOR:
-			var out []caseBranch
-			for _, side := range []struct {
-				e parser.Expr
-				t string
-			}{{n.LHS, "L"}, {n.RHS, "R"}} {
-				for _, b := range branches(side.e) {
-					out = append(out, caseBranch{b.ID + side.t, b.Expr})
+			var out []side
+			for _, of := range []side{{"L", n.LHS}, {"R", n.RHS}} {
+				for _, b := range sides(of.e) {
+					out = append(out, side{b.id + of.id, b.e})
 				}
 			}
 			return out
 		case parser.LAND, parser.LUNLESS:
-			return branches(n.LHS)
+			out := sides(n.LHS)
+			if len(out) == 1 {
+				break
+			}
+			for i := range out {
+				whole := *n
+				whole.LHS = &parser.ParenExpr{Expr: out[i].e}
+				out[i].e = &whole
+			}
+			return out
 		}
 	}
-	return []caseBranch{{"", e.String()}}
+	return []side{{"", e}}
 }
 
 func constant(e parser.Expr) (float64, bool) {
@@ -975,8 +995,8 @@ func (c *caser) someOf(e parser.Expr) []assign {
 		switch {
 		case n.Op == parser.LOR:
 			l, r := c.some(n.LHS), c.some(n.RHS)
-			return more(tag(cross(l, c.none(n.RHS)), branches(n.LHS), "L"),
-				tag(cross(r, c.none(n.LHS)), branches(n.RHS), "R"), untagged(l), untagged(r))
+			return more(tag(cross(l, c.none(n.RHS)), sides(n.LHS), "L"),
+				tag(cross(r, c.none(n.LHS)), sides(n.RHS), "R"), untagged(l), untagged(r))
 		case n.Op == parser.LAND:
 			return cross(c.some(n.LHS), c.some(n.RHS))
 		case n.Op == parser.LUNLESS:

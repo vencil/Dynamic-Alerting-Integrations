@@ -244,3 +244,20 @@ func TestCasesOfADeepExpression(t *testing.T) {
 		t.Errorf("it took %s", took)
 	}
 }
+
+func TestCasesNameEachSideWhole(t *testing.T) {
+	t.Parallel()
+	for expr, want := range map[string][]string{
+		`a > 5 and b`:               {`a > 5 and b`},
+		`a > 5 or b > 5 and c < 1`:  {`a > 5`, `b > 5 and c < 1`},
+		`(a > 5 or b > 5) unless c`: {`(a > 5) unless c`, `(b > 5) unless c`},
+	} {
+		got := []string{}
+		for _, b := range casesFor(t, expr, true).Branches {
+			got = append(got, b.Expr)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", expr, got, want)
+		}
+	}
+}
