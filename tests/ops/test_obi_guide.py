@@ -4,10 +4,14 @@ OBI once a week; this one holds the same block on every PR.
 """
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 import _lib_toolchain
 import _registry_lib
@@ -116,11 +120,58 @@ def test_the_guide_names_the_obi_version_that_is_tested(guide):
 def test_a_ratio_divides_by_all_requests():
     """A recipe's selectors apply to both sides of a ratio: the same metric on
     both sides is always 1. The errors come from the guide's recording rule."""
-    (group,) = _with_key("groups")["groups"]
-    recorded = {r["record"]: r["expr"] for r in group["rules"]}
+    recorded = {r["record"]: r["expr"] for g in _with_key("groups")["groups"]
+                for r in g["rules"] if "record" in r}
     ratios = [a for t in _with_key("tenants")["tenants"].values()
               for a in t["_custom_alerts"] if a["recipe"] == "ratio"]
     assert ratios
     for alert in ratios:
         assert "selectors" not in alert and "selectors_re" not in alert, alert
         assert recorded[alert["metric"]].startswith(alert["denominator_metric"] + "{"), alert
+
+
+def _series(up: "dict[str, str]", measured: "dict[str, str]", desired: int = 2) -> list:
+    return ([{"series": f'up{{job="obi",node="{n}"}}', "values": v} for n, v in up.items()]
+            + [{"series": f'obi_{METRIC}{{namespace="obi",node="{n}"}}', "values": v} for n, v in measured.items()]
+            # A tenant's series of a node never stands in for OBI's own.
+            + [{"series": f'obi_{METRIC}{{namespace="team-a",node="{n}"}}', "values": "1x40"} for n in ("a", "b")]
+            + [{"series": 'kube_daemonset_status_desired_number_scheduled{namespace="obi",daemonset="obi"}',
+                "values": f"{desired}x40"}])
+
+
+@pytest.mark.parametrize("series,fires_for", [
+    (_series({"a": "1x40", "b": "1x40"}, {"a": "1x40", "b": "1x40"}), []),
+    (_series({"a": "1x40", "b": "1x40"}, {"a": "1x40"}), [{"node": "b"}]),                     # up, blind
+    (_series({"a": "1x40", "b": "1x2 0x40"}, {"a": "1x40", "b": "1x2 stale"}), [{"node": "b"}]),  # keeps crashing
+    (_series({"a": "1x40", "b": "1x40"}, {"a": "1x40", "b": "1x4 stale _ 1x40"}), []),         # a restart
+    (_series({}, {}), [{"job": "obi"}]),                                                       # no OBI
+    (_series({"a": "1x40"}, {"a": "1x40"}), [{}]),                                             # no pod on node b
+    (_series({"a": "1x40"}, {"a": "1x40"}, desired=1), []),
+], ids=["healthy", "blind", "crash-loop", "restart", "gone", "unscheduled", "one-node"])
+def test_obi_not_measuring(tmp_path, series, fires_for):
+    exe = shutil.which("promtool")
+    if exe is None and os.environ.get("CLAUDE_CODE_REMOTE") == "true":
+        pytest.fail("promtool is not on PATH (session-start installs it)")
+    if exe is None:
+        pytest.skip("promtool is not on PATH")
+    groups = _with_key("groups")
+    (alert,) = [r for g in groups["groups"] for r in g["rules"] if r.get("alert") == "ObiNotMeasuring"]
+    alert.pop("annotations")  # the end-to-end test renders them
+    (tmp_path / "rules.yml").write_text(yaml.safe_dump(groups), encoding="utf-8")
+    (tmp_path / "test.yml").write_text(yaml.safe_dump({
+        "rule_files": ["rules.yml"], "evaluation_interval": "30s",
+        "tests": [{"interval": "30s", "input_series": series, "alert_rule_test": [{
+            "eval_time": "8m", "alertname": "ObiNotMeasuring",
+            "exp_alerts": [{"exp_labels": {**alert["labels"], **labels}} for labels in fires_for]}]}]}), encoding="utf-8")
+    got = subprocess.run([exe, "test", "rules", str(tmp_path / "test.yml")], capture_output=True,
+                         encoding="utf-8", timeout=120, check=False)
+    assert got.returncode == 0, got.stdout + got.stderr
+
+
+def test_obi_measures_itself():
+    """ObiNotMeasuring reads OBI's own requests: OBI has to select itself, and
+    the default exclusion, which names it, has to be replaced."""
+    discovery = _with_key("discovery")["discovery"]
+    assert {"k8s_namespace": "obi", "exe_path": "*/obi"} in discovery["instrument"]
+    assert discovery["default_exclude_instrument"]
+    assert not any("obi" in e.get("exe_path", "") for e in discovery["default_exclude_instrument"])
