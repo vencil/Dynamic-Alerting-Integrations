@@ -20,9 +20,10 @@
 * An entry may be ``kind@cluster`` (#4097). The schema's entry is a kind of
   the enum or ``<kind>@<cluster>`` whose kinds are that enum, both ways, and
   whose cluster part is the exporter's rule (the same cases as
-  expected_exporters_test.go). The per-cluster branch of TenantExporterAbsent
-  matches on ``(tenant, pack, da_cluster)``; the presence series with no
-  ``da_cluster`` are the same table with one more matcher; the label names
+  expected_exporters_test.go). TenantExporterAbsent matches each kind
+  against its own metrics, the per-cluster branch on ``(tenant, da_cluster)``
+  (that this equals one table of every kind is
+  test_exporter_presence_equivalence.py's); the label names
   are the exporter's and the cluster-identity lint's. What the rules DO is
   promtool's (rule-pack-liveness-per-cluster_test.yaml,
   platform-mass-outage-per-cluster_test.yaml).
@@ -234,7 +235,7 @@ def test_undeclared_notice_skips_exactly_the_packs_marked_false():
     undeclared = next(r for r in _rules(LIVENESS) if r.get("alert") == "TenantExporterUndeclared")
     for kind in _registry_kinds():
         term = f'"pack", "{kind}", "", ""'
-        assert term in absent["expr"], f"TenantExporterAbsent does not cover {kind}"
+        assert f'pack="{kind}"' in absent["expr"], f"TenantExporterAbsent does not cover {kind}"
         assert (term in undeclared["expr"]) == (kind not in marked), kind
 
 
@@ -250,27 +251,22 @@ def test_alert_exprs_are_fresh():
 def test_presence_reads_every_table_metric_on_the_tenant_exporters_job():
     undeclared = set(presence.undeclared_kinds())
     for kind, metrics in presence.presence_table().items():
-        expr = presence.presence_expr()
-        assert f'"pack", "{kind}", "", ""' in expr, kind
+        expr = presence.absent_expr()
         for metric in metrics:
-            assert presence.selector(metric) in expr
+            assert f"unless on(tenant) {presence.selector(metric)}" in expr, kind
             assert 'job="tenant-exporters"' in presence.selector(metric)
             assert (f'max_over_time({presence.selector(metric)}[1h])' in
                     presence.presence_over_time_expr()) == (kind in undeclared)
 
 
-def test_presence_rows_carry_exactly_the_labels_the_alerts_join_on():
+def test_undeclared_presence_rows_carry_exactly_the_labels_the_alert_joins_on():
     """One presence row per (tenant, da_cluster) and kind. A label more is a
-    row per value of it (`instance`, a JVM's `area` / `id`), for every tenant,
-    in each of the copies of the table; a label fewer breaks a join."""
-    rules = [presence.absent_expr(), presence.mass_outage_expr()]
-    joined = {label for expr in rules for labels, _ in _presence_joins(expr) for label in labels}
-    assert joined - {presence.KIND_LABEL} == {"tenant", presence.CLUSTER_LABEL}
-    for expr in (presence.presence_expr(), presence.presence_expr(unlabelled=True),
-                 presence.presence_over_time_expr()):
-        terms = expr.split("\nor ")
-        assert terms and all(t.startswith("label_replace(group by(tenant, da_cluster) (")
-                             for t in terms), expr
+    row per value of it (`instance`, a JVM's `area` / `id`), for every tenant;
+    a label fewer breaks a join. (Absence reads the metrics as they are: an
+    `unless` looks at nothing but the labels it joins on.)"""
+    terms = presence.presence_over_time_expr().split("\nor ")
+    assert len(terms) == len(presence.undeclared_kinds())
+    assert all(t.startswith("label_replace(group by(tenant, da_cluster) (") for t in terms), terms
 
 
 def test_no_rule_reads_a_record_another_rule_must_load_first():
@@ -306,12 +302,16 @@ def test_cli_check_mode_reports_stale(tmp_path):
         assert dst.read_text(encoding="utf-8") == text
 
 
-def _presence_joins(expr: str) -> list[tuple[list[str], bool]]:
-    """Every anti-join against a presence block in *expr*, in order: (the
-    `on(...)` labels sorted, whether the block is the unlabelled one)."""
-    out = []
-    for m in re.finditer(r"unless\s+on\s*\(([^)]*)\)\s*\(\s*(label_replace\([^\n]*)", expr):
-        out.append((sorted(x.strip() for x in m[1].split(",")), 'da_cluster=""' in m[2]))
+def _kind_terms(expr: str) -> list[tuple[str, bool, list[str]]]:
+    """Every per-kind term of *expr*, in order: (the kind, whether it is the
+    per-cluster one, its anti-joins)."""
+    out: list[tuple[str, bool, list[str]]] = []
+    for line in (raw.strip() for raw in expr.split("\n")):
+        head = re.search(r'tenant_expected_exporter\{expected_cluster(!?)="", pack="(\w+)"\}', line)
+        if head:
+            out.append((head[2], head[1] == "!", []))
+        elif line.startswith("unless on(tenant") and out:
+            out[-1][2].append(line)
     return out
 
 
@@ -319,18 +319,22 @@ def _presence_joins(expr: str) -> list[tuple[list[str], bool]]:
     (LIVENESS, "TenantExporterAbsent", 1),
     (PLATFORM, "MassExporterOutage", 2),   # the absent pairs are written twice: floor and ratio
 ])
-def test_absence_joins_on_tenant_and_pack(path, alert, copies):
-    """Every presence anti-join names tenant and pack (a regression to
-    `on(tenant)` lets one kind's exporter mask another's outage), and the
-    three of one copy are, in order: per cluster on (tenant, pack,
-    da_cluster) against all presence; (tenant, pack) against the presence
-    that carries NO cluster; (tenant, pack) against all presence for the
-    entries written without a cluster."""
-    rule = next(r for r in _rules(path) if r.get("alert") == alert)
-    joins = _presence_joins(rule["expr"])
-    one = [(["da_cluster", "pack", "tenant"], False), (["pack", "tenant"], True),
-           (["pack", "tenant"], False)]
-    assert joins == one * copies, (alert, joins)
+def test_each_kind_is_matched_against_its_own_metrics_only(path, alert, copies):
+    """A kind read against another's metric lets one exporter mask another's
+    outage; a kind left out is never judged. Per cluster: on (tenant,
+    da_cluster) against all its presence, then on tenant against the presence
+    that carries NO cluster. Without a cluster: on tenant against all."""
+    expr = next(r for r in _rules(path) if r.get("alert") == alert)["expr"]
+    sel = presence.selector
+    table = presence.presence_table()
+    one = [(kind, True, [f"unless on(tenant, da_cluster) {sel(m)}" for m in metrics]
+            + [f"unless on(tenant) {sel(m, unlabelled=True)}" for m in metrics])
+           for kind, metrics in table.items()]
+    one += [(kind, False, [f"unless on(tenant) {sel(m)}" for m in metrics])
+            for kind, metrics in table.items()]
+    terms = [(k, c, [j for j in joins if "absent(" not in j]) for k, c, joins in _kind_terms(expr)]
+    assert terms == one * copies, alert
+    assert expr.count(f'pack!~"{"|".join(table)}"') == 2 * copies     # a kind the table lacks
 
 
 def test_the_cluster_labels_are_the_exporters_and_the_lints():
@@ -343,19 +347,10 @@ def test_the_cluster_labels_are_the_exporters_and_the_lints():
     assert presence.EXPECTED_CLUSTER_LABEL != presence.CLUSTER_LABEL
 
 
-def test_unlabelled_presence_is_the_same_table_with_one_more_matcher():
-    """The presence a per-cluster entry is satisfied by anywhere — series
-    with no `da_cluster` — is generated from the table, never a second list:
-    line for line the presence expression, each selector with da_cluster=""."""
-    full = presence.presence_expr().split("\n")
-    bare = presence.presence_expr(unlabelled=True).split("\n")
-    assert len(full) == len(bare) == len(presence.presence_table())
-    for a, b in zip(full, bare):
-        assert b == a.replace('job="tenant-exporters"}', 'job="tenant-exporters", da_cluster=""}'), (a, b)
-        assert b.count('da_cluster=""') == a.count('job="tenant-exporters"') >= 1
-    assert 'da_cluster=' not in presence.presence_expr()
+def test_an_unlabelled_selector_keeps_the_entrys_own_matchers():
     for metric in ("mysql_up", 'query_interval{query="oracle_liveness"}'):
-        assert presence.selector(metric, unlabelled=True).endswith(', da_cluster=""}')
+        assert presence.selector(metric, unlabelled=True) == (
+            presence.selector(metric)[:-1] + ', da_cluster=""}')
 
 
 def test_per_cluster_rows_are_reduced_before_the_cluster_is_copied():
@@ -366,13 +361,13 @@ def test_per_cluster_rows_are_reduced_before_the_cluster_is_copied():
     and its result keeps no `tenant`, which the platform-alert guard would
     otherwise probe as a tenant label on a platform alert."""
     absent = presence.absent_expr()
-    assert ('max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!=""}),\n'
-            '      "da_cluster", "$1", "expected_cluster", "(.+)"),\n'
-            '    "expected_cluster", "", "", "")') in absent
-    assert 'max without(instance, pod) (tenant_expected_exporter{expected_cluster=""})' in absent
+    kinds = len(presence.presence_table()) + 1      # and the kinds the table lacks
+    assert absent.count("label_replace(label_replace(max by(tenant, pack, expected_cluster) (") == kinds
+    assert absent.count('"da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")') == kinds
+    assert absent.count('max without(instance, pod) (tenant_expected_exporter{expected_cluster="", ') == kinds
     mass = presence.mass_outage_expr()
-    assert ('max without(instance, pod, da_cluster) (tenant_expected_exporter{expected_cluster!=""}),'
-            in mass)
+    assert mass.count("label_replace(max without(instance, pod, da_cluster) "
+                      '(tenant_expected_exporter{expected_cluster!="", ') == 2 * kinds
     # What the platform-alert guard reads is the parse tree's label flow
     # (#4264): the `by (tenant, …)` inside the anti-joins does not reach the result.
     assert [f["result"] for f in ms.label_flow("tenant", [mass, absent])] == ["dropped", "kept"]

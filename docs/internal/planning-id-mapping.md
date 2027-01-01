@@ -77,7 +77,7 @@ lang: zh
 | TRK-343 | [#1211](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1211) | custom 子樹靜默不送達 |
 | TRK-344 | [#1218](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1218) | `init_project` 把 `*_critical` 放進 `defaults:` |
 | TRK-345 | [#1219](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1219) | Defaults Impact Guard 恆綠 |
-| TRK-346 | [#1231](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1231) | `mysql_cpu` 改名 `mysql_threads_running` |
+| TRK-346 | [#1231](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1231) | `mysql_cpu` 改名 `mysql_threads_running` <!-- retired-key-mention: mysql_cpu --> |
 | TRK-347 | [#1233](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1233) | 聯邦撤銷竄改偵測重新驗證（epic） |
 | TRK-348 | [#1234](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1234) | 撤銷事件沒進 VictoriaLogs |
 | TRK-349 | [#1235](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1235) | gateway 與 reconciler 的 revoked set 解析一致 |

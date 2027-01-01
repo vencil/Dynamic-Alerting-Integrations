@@ -137,6 +137,23 @@ This is the size of the alert path. Writing config through tenant-api has its ow
 
 For how much memory and CPU to give it, see the [chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/README.en.md#how-much-memory-and-cpu).
 
+### Alertmanager memory
+
+It uses little in normal operation; size it for every tenant's databases going down at once. With too low a limit, Alertmanager is killed during the outage and restarts again and again: notifications arrive late, ones already sent go out again, and warnings that should have been inhibited are sent too.
+
+| Tenants | Normal operation | Peak, every database down | Recommended `resources.limits.memory` |
+|---:|---:|---:|---|
+| 250 | 25 MiB | 104 MiB | 256Mi (the reference deployment's default) |
+| 500 | 41 MiB | 183 MiB | 256Mi (the reference deployment's default) |
+| 1,000 | 64 MiB | 364 MiB | 512Mi |
+| 2,500 | 129 MiB | 886 MiB | 1.5Gi |
+
+- **Turn on `--auto-gomemlimit`** (Alertmanager 0.35 and later): from 90% of the limit on, it reclaims memory harder. The reference deployment has it on. It is not enough on its own: with 128Mi for 500 tenants, Alertmanager was still killed in one of 3 runs (in all 3 without it).
+- **Allow more for more notification channels**: in the test each tenant has one webhook and 9 alerts at a time. An unreachable webhook raises the peak too: 215 MiB at 500 tenants.
+- **CPU**: 200m delivered everything at every size; at 2,500 tenants, 500m got the last notification out about 10 seconds sooner.
+
+Measured on 2027-01-01 with Alertmanager 0.35.1, on synthetic data; the peaks are the highest of at least 3 runs. The recommended limits for 500 tenants and up were run as well: no kill, every notification delivered, none sent twice.
+
 ---
 
 ## 4. Stability: does it leak memory over time?
@@ -156,6 +173,7 @@ For the data and the settings you can change, see the [Benchmark Playbook](inter
 | Rule evaluation, Prometheus CPU and memory (§1.1) | `make bench-rule-scale` starts a real Prometheus and threshold-exporter | [`rule-scale-bench.json`](assets/rule-scale-bench.json) |
 | Time to load the config (§1.3) | Go benchmarks that run on CI every night | [`latency-bench.json`](assets/latency-bench.json) |
 | How fast alerts arrive (§2) | The whole chain on CI, until the webhook is received | [`latency-bench.json`](assets/latency-bench.json) |
+| Alertmanager memory (§3) | A real Alertmanager in a container with a memory limit, sent the alerts of an all-down outage at once | §3 on this page |
 | Memory leaks (§4) | `make soak-readiness` | [Benchmark Playbook](internal/benchmark-playbook.md#memory-characteristics-under-reload-pressure-459) |
 
 - **Do not compare times across machines**: the same code can take very different times; the ranges in §1.3 show it.

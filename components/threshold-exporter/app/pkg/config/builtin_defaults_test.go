@@ -171,17 +171,6 @@ func TestBuiltinDefault_MatchesTheKeyExactly(t *testing.T) {
 	}
 }
 
-// No key of the built-in table may have a alias spelling: fillBuiltinUnder
-// fills a key by its own spelling only, so a root writing the other spelling
-// would not beat the built-in value in the leaf merge. Arming an aliased key needs that taught first.
-func TestBuiltinDefaults_NoAliasSpelling(t *testing.T) {
-	for k := range builtinDefaults {
-		if _, s := SpellingsOf(k); len(s) != 1 {
-			t.Errorf("built-in key %q has the spellings %v", k, s)
-		}
-	}
-}
-
 // A refused root value (refusedDefault's NaN) and an absent key both fall
 // to the built-in value; a finite root value, 0 included, stays.
 func TestSeedBuiltinDefaults(t *testing.T) {
@@ -296,11 +285,8 @@ func TestRootDisableText(t *testing.T) {
 		{"redis_connected_clients", "disable", true},
 		{"redis_connected_clients_critical", "disable", false},
 		{"my_own_threshold", "disable", false},
-		// A retired spelling is read as its current one.
-		{"mysql_cpu", "disable", true},
-		{"mysql_cpu", "off", false},
-		{"mysql_cpu_critical", "disable", false},
-		{`mysql_cpu{db="a"}`, "disable", false},
+		// A retired key is in no built-in layer.
+		{"mysql_cpu", "disable", false},
 	} {
 		if got := RootDisableText(tc.key, tc.text); got != tc.want {
 			t.Errorf("RootDisableText(%q, %q) = %v, want %v", tc.key, tc.text, got, tc.want)

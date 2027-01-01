@@ -307,7 +307,7 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
 2. 舊規則還在時不要直接載入共用規則，同一件事會通知兩次。
 3. 替規則評估失敗設告警，例如平台規則包的 `PrometheusRuleEvaluationFailing`。共用規則出錯時，所有租戶都收不到那條告警。
 
-這個指令沒有拿你的資料比對新舊告警。
+這個指令不比對新舊告警。上線前用 [`verify-shared-rules`](#verify-shared-rules) 比對。
 
 **叢集名稱**
 
@@ -1400,8 +1400,6 @@ JSON 報告的 `undetermined` 列出造成結束碼 4 的檔案與鍵；`reason`
 | `keys` | 每個鍵有沒有被 exporter 讀取；沒有時附原因 |
 | `schedules` | 各時段的值（加了 `--schedules` 才有） |
 
-閾值一律用現行名稱列出；設定裡寫舊名稱時，請以現行名稱查找。
-
 **`effective`**
 
 | 參數 | 說明 | 預設值 |
@@ -1718,6 +1716,66 @@ da-tools shadow-verify convergence --report-csv validation_output/validation-rep
 | `0` | 沒有失敗的項目 |
 | `1` | 至少一項失敗 |
 | `2` | 參數或檔案有問題、Prometheus 查詢失敗，或讀不到你指定的 `--alertmanager` |
+
+---
+
+#### verify-shared-rules
+
+比對 [`onboard --share-rules`](#onboard) 產出的共用規則與原本各租戶的規則，確認告警結果相同（[ADR-112](adr/112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.md)）。只向 Prometheus 查各租戶現有的序列，比對在本機用 `promtool` 進行，不修改任何檔案。
+
+```bash
+da-tools verify-shared-rules --rule-files <PATH>... --onboard-dir <DIR> [--prometheus <URL> | --series <FILE>] [options]
+```
+
+<!-- DATOOLS_ARGS_START -->
+
+**選項**
+
+| 選項 | 說明 | 預設值 |
+|------|------|--------|
+| `--rule-files <PATH>...` | 原本的告警規則檔或目錄，與 onboard 讀的相同，可給多個 | 必填 |
+| `--exclude <GLOB>` | 略過符合的規則檔，可重複給，與 onboard 的 `--exclude` 相同 | — |
+| `--onboard-dir <DIR>` | onboard `--share-rules` 的輸出目錄（它的 `-o`） | 必填 |
+| `--series <FILE>` | 改從檔案讀各租戶的序列，不連 Prometheus：Prometheus 即時查詢的回應，或標籤清單（JSON） | — |
+| `--prometheus <URL>` | 從哪個 Prometheus 讀各租戶現有的序列 | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--config-dir <DIR>` | 已併入閾值的 conf.d 目錄，namespace 與租戶不同名就要給 | onboard 寫的草稿 |
+| `--json` | Output as JSON (for CI integration) | — |
+
+<!-- DATOOLS_ARGS_END -->
+
+`PATH` 上要有 `promtool`；da-tools 映像已內含。
+
+每條要換成共用規則的原規則會得到一個結果。沒換掉的只計入 `kept`，不比對：
+
+| 結果 | 意思 |
+|---|---|
+| `proved` | 用清單裡真實的標籤測到會響，也測到有資料時不響，過程中每分鐘新舊都一致 |
+| `assumed` | 同上，但清單缺某些序列，用假設的標籤補上。切換前加 `--json`，確認每條規則的 `assumed_series` 符合實際；文字輸出只列標籤名，不列值 |
+| `unproved` | 測不出來，會附原因。讓這個租戶留在原本的規則 |
+| `different` | 新舊不一致，先修正 |
+
+本來就會變的行為與切換前要知道的風險另外列出。
+
+- **輸入要和產生時相同**：工具會用同一份原規則重新產生一次，`shared-rules.yaml` 與 `shared-rules.csv` 有任何差別都算不一致。改過原規則或升級過 da-tools，就先重跑 `onboard --share-rules`。
+- **連不到 Prometheus 或它要登入**：先把即時查詢的回應存成檔案，再用 `--series` 讀（範例在下面）。要查每個租戶的全部序列，不要只查規則讀得到的；共用規則多讀了什麼，要靠其他序列才看得出來。不要用 `/api/v1/series`，它會列出已經消失的 pod。
+- **在平常的時候跑**：只讀得到當下有的序列。服務停著時缺少的序列會改用假設的標籤，結果可能從 `proved` 變成 `assumed`，也可能看不出共用規則多讀了資料。某個 namespace 一筆序列都沒有時，報告會點名。
+- **查執行規則的那個 Prometheus**：Thanos 這類合併多份資料的查詢端，要先去除重複。同一個 pod 出現兩次，會讓按數量判斷的規則誤列為 `proved`。回應註明資料不完整時，工具會拒絕比對。
+- **測得到的以清單為限**：例如每組只有一筆序列時，`max` 與 `sum` 的結果相同，資料分不出來。一個條件符合超過 40 筆序列時只取 40 筆，會另外列出。回看好幾天的規則可能太大而跑不動，列為 `unproved`。
+- **conf.d 停用的告警**：用 `--config-dir` 時，某個租戶把閾值設成 `disable` 的規則列為 `unproved` 並註明，不算不一致。
+
+```bash
+da-tools verify-shared-rules --rule-files rules.yaml --onboard-dir shared_output --prometheus http://prometheus:9090
+
+# 先存檔再比對
+curl -sG http://prometheus:9090/api/v1/query --data-urlencode 'query={namespace=~"shop-.*"}' > series.json
+da-tools verify-shared-rules --rule-files rules.yaml --onboard-dir shared_output --series series.json
+```
+
+| 代碼 | 說明 |
+|---|---|
+| `0` | 沒有不一致。仍可能有 `assumed` 與 `unproved`，請看結果 |
+| `1` | 有不一致，或共用規則評估失敗 |
+| `2` | 參數或檔案有問題，或無法比對，例如沒有 `promtool`、Prometheus 沒有回應 |
 
 ---
 

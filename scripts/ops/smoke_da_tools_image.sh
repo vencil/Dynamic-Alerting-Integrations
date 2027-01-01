@@ -32,6 +32,9 @@
 #   3. `fed-key`, which shells out to `openssl`: `--help` passes without that
 #      command in the image, generating a key does not. rc must be 0 and
 #      stdout a Secret manifest. The key is thrown away with the temp file.
+#   4. `onboard --share-rules` on tests/shared/fixtures/verify-shared-rules, then
+#      `verify-shared-rules` on what it wrote, which runs the image's own
+#      promtool (`--help` does not). rc must be 0 and the one rule `proved`.
 #
 # Usage:  smoke_da_tools_image.sh <image-ref>
 # Needs:  docker (logged in for private images) + python3.
@@ -47,16 +50,18 @@ PLATFORM="linux/amd64"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ENTRYPOINT="$ROOT/components/da-tools/app/entrypoint.py"
 FIXTURE="$ROOT/tests/fixtures/da-tools-smoke"
+SHARED="$ROOT/tests/shared/fixtures/verify-shared-rules"
 
 for side in old new; do
     [ -d "$FIXTURE/$side/conf.d" ] || { echo "::error::fixture tree $FIXTURE/$side/conf.d is missing" >&2; exit 2; }
 done
+[ -f "$SHARED/rules.yaml" ] && [ -f "$SHARED/series.json" ] || { echo "::error::fixture $SHARED is missing" >&2; exit 2; }
 
 cmds_file="$(mktemp)"; out="$(mktemp)"; err="$(mktemp)"
 # `mktemp -d` is 0700, which the container user cannot traverse; the
 # directories are opened up explicitly so only the FILE mode varies.
 work="$(mktemp -d)"
-trap 'rm -rf "$work" "$out" "$err" "$cmds_file"' EXIT
+trap 'rm -rf "$work" "$out" "$err" "$cmds_file" 2>/dev/null || true' EXIT
 chmod 0755 "$work"
 
 # The subcommands are read with ast, not by importing entrypoint.py (the
@@ -201,6 +206,36 @@ if [ "$rc" -ne 0 ]; then
     fail "fed-key exited $rc: $(head -c 400 "$err" | tr '\n' ' ')"
 elif ! grep -q '^kind: Secret$' "$out"; then
     fail "fed-key exited 0 but stdout is not a Secret manifest"
+fi
+
+# ── 4. the shared rules are written and compared, with the image's promtool ─
+cp -R "$SHARED" "$work/shared"
+chmod -R a+rX "$work/shared"
+install -d -m 0777 "$work/onboard"   # the image's user writes here
+rc=0
+docker run --rm --platform "$PLATFORM" -v "$work/shared:/data/shared:ro" -v "$work/onboard:/data/onboard" "$IMG" \
+    onboard --rule-files /data/shared/rules.yaml --share-rules --tenant-label namespace -o /data/onboard/out \
+    > "$out" 2> "$err" || rc=$?
+if [ "$rc" -ne 0 ]; then
+    fail "onboard --share-rules exited $rc: $(head -c 400 "$err" | tr '\n' ' ')"
+else
+    docker run --rm --platform "$PLATFORM" -v "$work/shared:/data/shared:ro" -v "$work/onboard:/data/onboard:ro" "$IMG" \
+        verify-shared-rules --rule-files /data/shared/rules.yaml --onboard-dir /data/onboard/out \
+        --series /data/shared/series.json --json > "$out" 2> "$err" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        fail "verify-shared-rules exited $rc: $(head -c 400 "$err" | tr '\n' ' ')"
+    elif ! why="$(python3 - "$out" 2>&1 <<'PY'
+import json, sys
+try:
+    got = {k: n for k, n in json.load(open(sys.argv[1], encoding="utf-8"))["summary"].items() if n}
+except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+    sys.exit(f"stdout is not its JSON ({exc!r})")
+if got != {"proved": 1}:
+    sys.exit(f"its summary is {got}, expected one rule proved")
+PY
+)"; then
+        fail "verify-shared-rules exited 0 but $why"
+    fi
 fi
 
 if [ "$failed" -ne 0 ]; then

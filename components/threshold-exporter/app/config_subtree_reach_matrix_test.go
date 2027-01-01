@@ -90,12 +90,6 @@ func (v reachVerdict) String() string {
 // a second default, and one state filter — the smallest root that lets every
 // shape below be exercised against a REAL entry condition rather than an
 // empty one.
-//
-// ⚠️ The two alias rows live in `config_subtree_alias_test.go`, not here.
-// Their fixtures need the RETIRED spelling as a live value, and the
-// retired-key pre-commit hook forbids that outside one named file — keeping
-// the exemption to one file is worth more than keeping the table in one
-// place.
 const reachMatrixRoot = "dimensions:\n  redis_evicted_keys: [db]\ndefaults:\n  mysql_connections: 80\n  redis_evicted_keys: 10\n" +
 	"state_filters:\n  maintenance:\n    severity: warning\n"
 

@@ -128,6 +128,7 @@ ALL_TOOLS = collect_config_dir_tools()
 # Positional/flag arguments a tool needs before it will read --config-dir at
 # all. Anything NOT listed here that still refuses to run gets skipped with the
 # reason, not silently passed.
+_SHARED = Path(__file__).resolve().with_name("fixtures") / "verify-shared-rules"
 EXTRA_ARGS: dict[str, list[str]] = {
     "deprecate_rule.py": ["pg_connections"],
     # #3318: no mode flag is a usage error; `--once` is its one cluster mode.
@@ -157,6 +158,8 @@ EXTRA_ARGS: dict[str, list[str]] = {
     # Both read --config-dir for the tenant's namespaces; the rules come from
     # SANDBOX_FILES'.
     "lint_custom_rules.py": ["evilt/rules.yaml"],
+    "verify_shared_rules.py": ["--rule-files", str(_SHARED / "rules.yaml"), "--onboard-dir",
+                               str(_SHARED / "onboard"), "--series", str(_SHARED / "series.json")],
     "migrate_rule.py": ["rules.yaml", "--tenant", "evilt", "--owner", "team",
                         "--expiry", "2099-12-31", "--dry-run"],
 }

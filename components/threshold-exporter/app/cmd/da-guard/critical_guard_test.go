@@ -22,17 +22,6 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// legacyCritical is the retired spelling of mysql_threads_running's
-// `_critical` key, taken from the alias table rather than spelled here.
-func legacyCritical(t *testing.T) string {
-	t.Helper()
-	legacy, ok := config.LegacySpellingFor("mysql_threads_running")
-	if !ok {
-		t.Fatal("mysql_threads_running has no legacy spelling")
-	}
-	return legacy + "_critical"
-}
-
 // rootCriticalFields is the Field of every root_defaults_critical_key finding.
 func rootCriticalFields(t *testing.T, dir string) map[string]bool {
 	t.Helper()
@@ -61,7 +50,6 @@ func TestGuard_RedundantOverrideOnCriticalKeys(t *testing.T) {
 	const root = "defaults:\n  mysql_connection_usage_percent: 80\n  mysql_threads_running: 80\n"
 	const conn = "mysql_connection_usage_percent_critical"
 	const threads = "mysql_threads_running_critical"
-	legacy := legacyCritical(t)
 	cases := []struct {
 		name      string
 		files     map[string]string // platform files (the tenant file is added)
@@ -77,17 +65,13 @@ func TestGuard_RedundantOverrideOnCriticalKeys(t *testing.T) {
 	}{
 		// A root `_critical` over a valued base is every tenant's
 		// critical default, so a tenant writing the same value is redundant —
-		// deleting it keeps the critical row — in each spelling and root
-		// carrier.
+		// deleting it keeps the critical row — in each root carrier.
 		{name: "root-only-critical-key-is-redundant",
 			files: map[string]string{"_defaults.yaml": root + "  " + conn + ": 60\n"},
 			tfile: "tx.yaml", keep: "    mysql_connection_usage_percent: 70\n", line: conn + ": 60", redundant: true},
-		{name: "root-only-new-spelling-critical-key-is-redundant",
+		{name: "root-only-critical-key-on-a-built-in-base-is-redundant",
 			files: map[string]string{"_defaults.yaml": root + "  " + threads + ": 60\n"},
 			tfile: "tx.yaml", keep: "    mysql_threads_running: 70\n", line: threads + ": 60", redundant: true},
-		{name: "root-only-legacy-spelling-critical-key-is-redundant",
-			files: map[string]string{"_defaults.yaml": root + "  " + legacy + ": 60\n"},
-			tfile: "tx.yaml", keep: "    mysql_threads_running: 70\n", line: legacy + ": 60", redundant: true},
 		{name: "root-only-critical-key-under-a-subtree-without-it-is-redundant",
 			files: map[string]string{"_defaults.yaml": root + "  " + conn + ": 60\n", "sub/_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 75\n"},
 			tfile: "sub/tx.yaml", keep: "    mysql_connection_usage_percent: 70\n", line: conn + ": 60", redundant: true},
@@ -106,7 +90,7 @@ func TestGuard_RedundantOverrideOnCriticalKeys(t *testing.T) {
 		{name: "no-root-critical-key-is-not-redundant",
 			files: map[string]string{"_defaults.yaml": root},
 			tfile: "tx.yaml", keep: "    mysql_connection_usage_percent: 70\n", line: conn + ": 60"},
-		{name: "no-root-new-spelling-critical-key-is-not-redundant",
+		{name: "no-root-critical-key-on-a-built-in-base-is-not-redundant",
 			files: map[string]string{"_defaults.yaml": root},
 			tfile: "tx.yaml", keep: "    mysql_threads_running: 70\n", line: threads + ": 60"},
 		// Controls: the layers that DO fill the tenant's override map stay

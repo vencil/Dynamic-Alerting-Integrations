@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rebuild one upstream CLI (amtool / promtool) from its released source, with
+# Rebuild one upstream CLI (amtool) from its released source, with
 # the repo's Go and the patched golang.org/x modules, because upstream's own
 # release binary is built with a Go that has known HIGH CVEs and no fixed
 # release exists yet.
@@ -19,7 +19,7 @@
 #
 # TEMPORARY. Renovate moves the deployed release, and the parity tests then
 # turn its PR red. If that release's binary passes Trivy, delete this directory
-# and restore the two Dockerfiles to shipping the upstream binary; if not, move
+# and restore the Dockerfile to shipping the upstream binary; if not, move
 # the go.mod here (`go get <module>@<new> && go mod tidy`).
 #
 # POSIX sh: the golang:*-alpine builders run it with busybox ash. Not
@@ -51,14 +51,9 @@ CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -mod=readonly -buildvcs=false -tr
     -ldflags "-X $V.Version=$version -X $V.Revision=$revision -X $V.Branch=rebuilt -X $V.BuildUser=vencil/Dynamic-Alerting-Integrations" \
     -o "$out" "$package"
 
-# The module this was built from, as the release's own version spells it:
-# alertmanager 0.35.1 is v0.35.1, prometheus 3.17.0 is v0.317.0.
+# The module this was built from.
 built=$(go version -m "$out" | awk '$1 == "mod" { print $3 }')
-case "$package" in
-    github.com/prometheus/prometheus/*)
-        want=$(printf '%s\n' "$version" | awk -F. '{ printf "v0.%d%02d.%s", $1, $2, $3 }') ;;
-    *) want=v$version ;;
-esac
+want=v$version
 if [ "$built" != "$want" ]; then
     echo "$0: $name was built from $built, but the deployed release is $version ($want): move $name/go.mod or drop the rebuild (see the header)" >&2
     exit 1

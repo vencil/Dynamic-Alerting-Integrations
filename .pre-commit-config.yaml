@@ -885,7 +885,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_structure.py --ci
         language: python
         pass_filenames: false
-        files: \.(py|jsx|yaml)$
+        files: ^scripts/|\.(py|jsx|yaml)$
 
       # #717 (supersedes #456 residue): a new scripts/tools/lint/check_*.py that
       # is wired into no runner is a dead lint — documented (tool-map glob) but
@@ -1788,39 +1788,6 @@ repos:
         # this pygrep guards docs/scripts. CHANGELOG.md is exempt (it carries the
         # BREAKING-change migration note that necessarily quotes the old name).
 
-      - id: forbid-legacy-mysql-cpu-key
-        name: "#1231: forbid re-introducing the retired mysql_cpu threshold key as a live value"
-        entry: '\bmysql_[c]pu(_critical)?["'']?\s*:\s*(["'']?[0-9.]|["'']?disable|\{|\s*$)|tenant:alert_threshold:mysql_[c]pu'
-        language: pygrep
-        exclude: ^(CHANGELOG\.md|changelog\.d/.*\.md|components/threshold-exporter/app/pkg/config/aliases_test\.go|components/threshold-exporter/app/config_alias_collector_test\.go|components/threshold-exporter/app/config_subtree_alias_test\.go|components/tenant-api/internal/handler/tenant_deprecation_test\.go|components/tenant-api/internal/gitops/writer_deprecation_test\.go|tools/portal/tests/playground-validation\.test\.ts|tests/ops/test_generate_alertmanager_routes\.py|tests/lint/test_check_threshold_registry\.py|components/threshold-exporter/app/cmd/da-guard/served_values_test\.go|components/threshold-exporter/app/cmd/da-guard/served_schedules_test\.go|components/threshold-exporter/app/cmd/da-guard/served_schedules_differential_test\.go|tests/shared/test_lib_tenant_values\.py|tests/ops/test_policy_opa_bridge\.py|components/threshold-exporter/app/cmd/da-guard/effective_test\.go|components/threshold-exporter/app/pkg/config/keyed_threshold_test\.go|components/threshold-exporter/app/pkg/config/platform_alias_layer_test\.go|components/threshold-exporter/app/pkg/config/effective_view_test\.go|components/threshold-exporter/app/cmd/da-guard/effective_view_gate_test\.go|components/threshold-exporter/app/config_platform_alias_test\.go|components/threshold-exporter/app/cmd/da-guard/platform_alias_guard_test\.go|tests/shared/platform_tenant_overlay_matrix\.json|tests/shared/test_threshold_ownership_matrix\.py|components/threshold-exporter/app/pkg/config/key_refs_test\.go|components/threshold-exporter/app/cmd/da-guard/key_refs_test\.go|tests/ops/test_deprecate_rule_exporter_precheck\.py|components/threshold-exporter/app/pkg/config/merge_tenant_profile_test\.go|tests/shared/test_key_verdict\.py|tests/ops/test_backtest_threshold\.py|components/threshold-exporter/app/pkg/config/loaddir_undeliverable_test\.go|components/threshold-exporter/app/pkg/config/dimensions_test\.go|components/threshold-exporter/app/pkg/config/tenant_doc_test\.go|components/threshold-exporter/app/cmd/da-guard/key_verdict_series_collision_test\.go|tools/portal/tests/ThresholdsModal\.test\.tsx)$
-        # #1231 renamed mysql_cpu → mysql_threads_running (the metric never
-        # measured host CPU%). Prose mentions ("renamed from mysql_cpu") and the
-        # alias SSOT (`mysql_cpu: mysql_threads_running` — value is an
-        # IDENTIFIER) are legitimate residue during the 2-release alias window,
-        # so a bare word-match would need a giant brittle allowlist. This hook
-        # instead locks the re-introduction SHAPES: the key in key position
-        # carrying (1) a NUMERIC value (quoted or bare; the alias SSOT row is
-        # identifier-valued and stays legal), (2) the "disable" three-state
-        # sentinel — also a live value, it actively suppresses the metric, or
-        # (3) a nested block opener — an inline `{` or nothing else on the
-        # line, i.e. the structured/scheduled form whose value lives on the
-        # NEXT lines (the #1217 line-oriented blind spot; same shape family
-        # check_threshold_unit_sanity.py::_walk_values documents). Plus
-        # (4) the retired key appended to the tenant:alert_threshold:
-        # recording-rule prefix. A trailing-comment parent line is still
-        # invisible to (3) — accepted residual of a line-oriented hook.
-        # `mysql_[c]pu` is the self-match guard — the pattern (and any comment
-        # here) must never spell the retired shapes literally, or this config
-        # file trips its own hook. Excluded files are the alias-window fixture
-        # family — their fixtures ARE the old key as a live value by design.
-        # #2368 added the platform-`tenants:`-vs-tenant spelling fixtures (the
-        # alias test files — exporter, pkg/config, da-guard — and the shared
-        # overlay matrix's a-rows). #2115 added effective_view_test.go (the
-        # walker's per-threshold view across both spellings) and
-        # effective_view_gate_test.go (da-guard's gate over the same tree).
-        # Phase 2 (#1231 alias window close): tighten to a full-token ban like
-        # forbid-legacy-mariadb-threshold-name above and drop the excludes.
-
       - id: forbid-legacy-mysql-cpu-selector
         name: "#1231: forbid re-introducing user_threshold{component=mysql, metric=cpu} selectors"
         entry: 'component="mysql",\s*metric="cpu"'
@@ -2037,17 +2004,15 @@ repos:
         # #3814: the docs' inventory renders docs/ with the site's renderer.
         additional_dependencies: [*pyyaml, *markdown, *pymdown_extensions, *mkdocs, *pygments]
         pass_filenames: false
-        # #992 accepted keeping the `mysql_cpu` misnomer and named the cheaper
+        # #992 accepted keeping a key misnamed after CPU and named the cheaper
         # mitigation for its residual footgun: "value-range validation ... if it
         # ever materialises". It materialised (#1217 cleaned 11 surfaces) and the
         # mitigation was never built. This is it — and deliberately not
-        # mysql_cpu-shaped: the same class, WORSE, was live on `pg_connections`
+        # shaped around that one key: the same class, WORSE, was live on `pg_connections`
         # (recommended 300 "count" against a 0-100 ratio → one portal button
         # silently disabled PostgresHighConnections). Registry `unit` is the SoT.
         # Fires on the SoT, on any artifact carrying threshold values, or on the
-        # gate itself. (#1231 later knowingly reversed the #992/#944 "keep
-        # mysql_cpu" decision — the key is now mysql_threads_running; this gate
-        # predates and outlives that rename.)
+        # gate itself.
         files: ^(scripts/tools/_lib_(consumer_read|input|tool_fault)\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum))|rule-packs/threshold-registry\.yaml|docs/assets/(platform|recommendation|template)-data\.json|helm/threshold-exporter/values\.yaml|k8s/crd/examples/.*\.yaml|(components/threshold-exporter/config|try-local/seed)/conf\.d/.*\.ya?ml|docs/.*\.md|mkdocs\.yml|scripts/tools/lint/check_threshold_unit_sanity\.py|scripts/tools/_lib_parse_cache\.py|scripts/tools/_lib_doc_yaml_inventory\.py|scripts/tools/_lib_parse_tree\.py|scripts/ops/with_da_(guard|read)\.sh|components/da-read/.*|components/threshold-exporter/app/.*)$
 
       - id: scrape-reachability-check

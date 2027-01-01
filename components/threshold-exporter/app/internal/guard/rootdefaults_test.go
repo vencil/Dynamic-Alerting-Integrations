@@ -300,21 +300,12 @@ func TestCheckRootDefaultsRefused(t *testing.T) {
 	}
 }
 
-// A `_critical` tier under the root `dimensions:` is an error, in
-// either alias spelling (the retired one taken from the alias table, so this
-// file need not spell it), with or without the `defaults:` wrapper; a
+// A `_critical` tier under the root `dimensions:` is an error, with or without the `defaults:` wrapper; a
 // subtree carrier's `dimensions:` is ignored by the exporter and not judged.
 func TestCheckRootDimensionsCriticalBase(t *testing.T) {
 	t.Parallel()
-	var legacy, canon string
-	for l, c := range config.DeprecatedKeyAliases() {
-		legacy, canon = l, c
-	}
-	if legacy == "" {
-		t.Skip("no #1231 alias left to spell the retired tier with")
-	}
-	root := "defaults:\n  " + canon + ": 10\ndimensions:\n  " + canon + ": [db]\n  " +
-		canon + "_critical: [db]\n  " + legacy + "_critical: [db]\n"
+	const key = "mysql_threads_running"
+	root := "defaults:\n  " + key + ": 10\ndimensions:\n  " + key + ": [db]\n  " + key + "_critical: [db]\n"
 	got := checkRootDimensionsCriticalBase(CheckInput{DefaultsFiles: []config.DefaultsFile{
 		{Name: "_defaults.yaml", Data: []byte(root)},
 		{Name: "sub/_defaults.yaml", Data: []byte("dimensions:\n  x_critical: [db]\n")},
@@ -329,10 +320,8 @@ func TestCheckRootDimensionsCriticalBase(t *testing.T) {
 		}
 		fields = append(fields, f.Field)
 	}
-	want := []string{"_defaults.yaml:dimensions." + canon + "_critical", "_defaults.yaml:dimensions." + legacy + "_critical"}
-	sort.Strings(want)
-	if strings.Join(fields, ",") != strings.Join(want, ",") {
-		t.Errorf("fields = %v, want %v", fields, want)
+	if want := "_defaults.yaml:dimensions." + key + "_critical"; strings.Join(fields, ",") != want {
+		t.Errorf("fields = %v, want %s", fields, want)
 	}
 	unwrapped := checkRootDimensionsCriticalBase(CheckInput{DefaultsFiles: []config.DefaultsFile{
 		{Name: "_defaults.yaml", Data: []byte("dimensions:\n  x_critical: [db]\n")}}})
@@ -355,8 +344,7 @@ func TestCheckRootDimensionsCriticalBase(t *testing.T) {
 // The disable advice of root_default_refused names exactly the keys
 // the root reads `disable` for (config.RootDisableText): every key of the
 // built-in layer — its table of values and its off table — is told
-// to write `<key>: disable` for an alias, a retired spelling is pointed at
-// its current one, and a key the platform ships no value for is not sent to
+// to write `<key>: disable` for an alias, and a key the platform ships no value for is not sent to
 // `optional_overrides:`.
 func TestCheckRootDefaultsRefused_DisableAdviceFollowsTheReader(t *testing.T) {
 	t.Parallel()
@@ -391,25 +379,6 @@ func TestCheckRootDefaultsRefused_DisableAdviceFollowsTheReader(t *testing.T) {
 		}
 	}
 
-	// A retired spelling: `disable` is read as under the current one, an alias
-	// of it is refused and the advice writes the current spelling.
-	const retired = "mysql_cpu"
-	canon, _ := config.CanonicalKeyFor(retired)
-	if canon == retired || !config.BuiltinOff(canon) {
-		t.Fatalf("fixture: %s → %s is no retired spelling of an off key", retired, canon)
-	}
-	if f := checkRootDefaultsRefused(CheckInput{DefaultsFiles: []config.DefaultsFile{{Name: "_defaults.yaml",
-		Data: []byte("defaults:\n  " + retired + ": disable\n")}}}); len(f) != 0 {
-		t.Errorf("retired disable: findings %+v, want none", f)
-	}
-	if m := msg(t, "defaults:\n  "+retired+": \"off\"\n"); !strings.Contains(m, "retired spelling of `"+canon+"`") ||
-		!strings.Contains(m, "write `"+canon+": disable`") || strings.Contains(m, "optional_overrides") {
-		t.Errorf("retired alias: %q", m)
-	}
-	if m := msg(t, "defaults:\n  "+retired+": abc\n"); !strings.Contains(m, "The platform ships no value for `"+canon+"`") {
-		t.Errorf("retired refused: %q", m)
-	}
-
 	// Outside the registry the root gives the key nothing to switch off.
 	if m := msg(t, "defaults:\n  nosuch_key: disable\n"); !strings.Contains(m, "is not one") ||
 		!strings.Contains(m, "optional_overrides:") {
@@ -441,91 +410,31 @@ func servedRows(t *testing.T, root string) []string {
 }
 
 // What root_default_refused says the line does is what the exporter
-// does. Each case is a root `defaults:` of a refused line (first) and the
-// lines beside it; the tree is loaded with and without the refused line. A
-// message that says the line is as if not there, or ignored, must serve the
-// same rows both ways; one that says the line stands in place of another
-// spelling must not.
+// does. Each case is a root `defaults:` of one refused line; the tree is loaded with and without the refused line. A
+// message says the line is as if not there, and must serve the same rows both
+// ways.
 func TestCheckRootDefaultsRefused_WhatItSaysTheLineDoesIsServed(t *testing.T) {
 	t.Parallel()
-	const retired = "mysql_cpu"
-	canon, _ := config.CanonicalKeyFor(retired)
-	if canon == retired {
-		t.Fatalf("fixture: %s is no retired spelling", retired)
-	}
-	type tc struct{ line, rest string }
-	var cases []tc
+	keys := config.BuiltinOffKeys()
 	for k := range config.BuiltinDefaults() {
-		cases = append(cases, tc{k + `: "off"`, ""})
+		keys = append(keys, k)
 	}
-	for _, k := range config.BuiltinOffKeys() {
-		cases = append(cases, tc{k + `: "off"`, ""})
-	}
-	cases = append(cases,
-		tc{retired + ": abc", ""},
-		tc{retired + `: "off"`, ""},
-		tc{retired + ": abc", canon + ": 7"},
-		tc{retired + `: "off"`, canon + ": 7"},
-		tc{canon + `: "off"`, retired + ": 7"},
-		tc{canon + ": abc", retired + ": 7"},
-		tc{retired + ": abc", canon + ": null"},
-		tc{canon + `: "off"`, retired + ": null"},
-		tc{canon + ": abc", retired + `: "off"`},
-		tc{retired + `: "off"`, canon + ": abc"},
-		tc{retired + ": abc", canon + `: "off"`},
-		tc{canon + `: "off"`, retired + ": abc"},
-	)
-	for _, c := range cases {
-		without := "defaults:\n"
-		if c.rest != "" {
-			without += "  " + c.rest + "\n"
-		}
-		with := without + "  " + c.line + "\n"
-		got := checkRootDefaultsRefused(CheckInput{DefaultsFiles: []config.DefaultsFile{
-			{Name: "_defaults.yaml", Data: []byte(with)}}})
-		key := strings.SplitN(c.line, ":", 2)[0]
-		var m string
-		for _, f := range got {
-			if f.Field == "_defaults.yaml:defaults."+key {
-				m = f.Message
+	const without = "defaults:\n"
+	for _, key := range keys {
+		for _, v := range []string{`"off"`, "abc"} {
+			with := without + "  " + key + ": " + v + "\n"
+			got := checkRootDefaultsRefused(CheckInput{DefaultsFiles: []config.DefaultsFile{
+				{Name: "_defaults.yaml", Data: []byte(with)}}})
+			if len(got) != 1 || got[0].Field != "_defaults.yaml:defaults."+key {
+				t.Errorf("%q: findings %+v, want one on `%s`", with, got, key)
+				continue
+			}
+			if !strings.Contains(got[0].Message, "as if the line were not there") {
+				t.Errorf("%q: the message does not say what the line does: %q", with, got[0].Message)
+			}
+			if strings.Join(servedRows(t, with), "\n") != strings.Join(servedRows(t, without), "\n") {
+				t.Errorf("%q: the message says the line does nothing, the exporter serves otherwise: %q", with, got[0].Message)
 			}
 		}
-		same := strings.Join(servedRows(t, with), "\n") == strings.Join(servedRows(t, without), "\n")
-		absent := strings.Contains(m, "as if the line were not there") || strings.Contains(m, "ignores this line")
-		inPlace := strings.Contains(m, "reads this line in its place")
-		// Both spellings refused: the message claims no effect of the line.
-		both := strings.Contains(m, "and refuses it too")
-		switch {
-		case m == "":
-			t.Errorf("%q: no finding for `%s`", with, key)
-		case both:
-			if absent || inPlace {
-				t.Errorf("%q: a message on two refused spellings claims an effect: %q", with, m)
-			}
-		case absent == inPlace:
-			t.Errorf("%q: the message says neither or both of what the line does: %q", with, m)
-		case absent && !same:
-			t.Errorf("%q: the message says the line does nothing, the exporter serves otherwise: %q", with, m)
-		case inPlace && same:
-			t.Errorf("%q: the message says the line takes another's place, the exporter serves the same: %q", with, m)
-		}
 	}
-}
-
-// Two refused spellings of one threshold still get the disable
-// advice when the line is an alias of it.
-func TestCheckRootDefaultsRefused_TwoRefusedSpellingsKeepTheDisableAdvice(t *testing.T) {
-	t.Parallel()
-	const retired = "mysql_cpu"
-	canon, _ := config.CanonicalKeyFor(retired)
-	got := checkRootDefaultsRefused(CheckInput{DefaultsFiles: []config.DefaultsFile{{Name: "_defaults.yaml",
-		Data: []byte("defaults:\n  " + canon + ": \"off\"\n  " + retired + ": \"off\"\n")}}})
-	for _, f := range got {
-		if f.Field == "_defaults.yaml:defaults."+canon &&
-			strings.Contains(f.Message, "and refuses it too") &&
-			strings.Contains(f.Message, "write `"+canon+": disable`") {
-			return
-		}
-	}
-	t.Errorf("findings %+v: want the two-refused message on %s with its disable advice", got, canon)
 }

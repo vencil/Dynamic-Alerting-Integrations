@@ -6,7 +6,7 @@
 # by a bump in app/rebuilt/amtool/go.mod or of the builder's Go. An entry is for
 # what neither clears, and after a return to upstream's binary for what only
 # moving the Alertmanager pin clears. First-party Go in this image (da-guard,
-# da-crdecode, da-read, ...) is NOT covered: every entry is scoped with `paths:`
+# da-crdecode, da-read, promtool, ...) is NOT covered: every entry is scoped with `paths:`
 # to usr/local/bin/amtool, so the same CVE in any other binary still fails the
 # gate.
 #
@@ -16,8 +16,7 @@
 # package path == the linker dead-code-eliminated it; a non-zero count is a
 # positive result and FORBIDS a `vulnerable_code_not_present` claim. Both
 # commands for this image are below. These rules are the canonical copy: the
-# mariadb register (.github/trivy-waivers/mariadb/) and recipe-preview's
-# (components/recipe-preview/.trivyignore.yaml) point here.
+# mariadb register (.github/trivy-waivers/mariadb/) points here.
 #
 # ⛔ govulncheck SILENCE IS NOT EVIDENCE. It only reports what the Go
 # vulnerability database carries. An advisory the DB has not yet ingested

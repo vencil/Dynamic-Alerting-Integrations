@@ -6731,7 +6731,7 @@ def test_the_trigger_tree_pins_cover_every_deploy_method() -> None:
 #   * it must not carry `thresholdConfig.defaults` — the exporter builds the
 #     platform's calibrated numbers in and a values-file copy pins them,
 #     silently reverting a later recalibration. The platform hit that
-#     (mysql_cpu 80→30) and left the warning in its own
+#     (the running-threads threshold, 80→30) and left the warning in its own
 #     `helm/threshold-exporter/values-local.yaml`;
 #   * its commented block is an INSTRUCTION ("delete `# ` from each line"), and
 #     an instruction nothing executes is prose. The test below executes it.

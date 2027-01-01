@@ -21,8 +21,8 @@ import (
 // schedule with a scalar, a cross-midnight window, overlapping windows (the
 // first wins), a window that does not parse, `disable` and `N:critical`
 // windows, a time-boxed override past and before its `expires:`, an
-// `expires:` the exporter does not honour (`_critical`), a dimensional key, a
-// retired spelling, and keys with no schedule at all.
+// `expires:` the exporter does not honour (`_critical`), a dimensional key, and
+// keys with no schedule at all.
 var scheduleTree = map[string]string{
 	"_defaults.yaml": fixtureDims + `defaults:
   mysql_connections: 80
@@ -65,7 +65,7 @@ tenants:
           value: "disable"
         - window: "15:00-16:00"
           value: "700:critical"
-    mysql_cpu:
+    mysql_threads_running:
       default: "40"
       overrides:
         - window: "08:00-09:00"
@@ -158,7 +158,6 @@ func TestServedSchedules_Exact(t *testing.T) {
 			{"13:00", "15:00", 70.0, w}, {"15:00", "16:00", 700.0, c}, {"16:00", "22:00", 70.0, w},
 			{"22:00", "24:00", 1000.0, w},
 		}},
-		// Written as mysql_cpu: keyed by the canonical spelling.
 		{"tenant-a", "mysql_threads_running", []seg{
 			{"00:00", "08:00", 40.0, w}, {"08:00", "09:00", 45.0, w}, {"09:00", "24:00", 40.0, w},
 		}},
@@ -195,9 +194,6 @@ func TestServedSchedules_Exact(t *testing.T) {
 		if got := segsOf(t, doc, tc.tenant, tc.key); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s %s:\n got %v\nwant %v", tc.tenant, tc.key, got, tc.want)
 		}
-	}
-	if _, ok := doc.Tenants["tenant-a"].Schedules["mysql_cpu"]; ok {
-		t.Error("schedules carries the retired spelling mysql_cpu")
 	}
 	if _, ok := doc.Tenants["tenant-a"].Schedules["_custom_alerts"]; ok {
 		t.Error("schedules carries _custom_alerts")
@@ -329,23 +325,6 @@ func TestServedSchedules_ScalarTreeIsOneSegment(t *testing.T) {
 	mustOK(t, code, stderr)
 	if got, want := segsOf(t, doc, "tenant-a", "mysql_connections"), []seg{{"00:00", "24:00", 70.0, "critical"}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
-	}
-}
-
-// TestServedValues_NoAliasTable: the document carries no alias table
-// — a reader asks `key-spellings` for a retired spelling, so the
-// table Python rebuilt its own copies of the rule from is not handed out.
-func TestServedValues_NoAliasTable(t *testing.T) {
-	t.Parallel()
-	dir := writeTree(t, map[string]string{"_defaults.yaml": defaultsOnly, "tenant-a.yaml": "tenants:\n  tenant-a:\n    mysql_connections: 1\n"})
-	code, stdout, stderr := runOnce(t, servedValuesCmd, "--config-dir", dir, "--at", scheduleAt)
-	mustOK(t, code, stderr)
-	var doc map[string]any
-	if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := doc["aliases"]; ok {
-		t.Errorf("served-values carries an alias table: %v", doc["aliases"])
 	}
 }
 
@@ -544,30 +523,16 @@ func TestServedValues_SchedulesAreOptIn(t *testing.T) {
 	}
 }
 
-// TestServedSchedules_NullReasonUnderARetiredSpelling: a key the tenant
-// writes under a retired spelling is keyed by its canonical name in
-// schedules; its null segments still say why — the written key is
-// found from the canonical one, not from the name the exporter served.
-func TestServedSchedules_NullReasonUnderARetiredSpelling(t *testing.T) {
+// TestServedSchedules_NullReason: a null segment of a schedule says why, and
+// a critical tier switched off with its base says that.
+func TestServedSchedules_NullReason(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{
 		"_defaults.yaml": fixtureDims + "defaults:\n  mysql_threads_running: 30\n",
-		"tenant-a.yaml": "tenants:\n  tenant-a:\n    mysql_cpu:\n      default: \"40\"\n      overrides:\n" +
+		"tenant-a.yaml": "tenants:\n  tenant-a:\n    mysql_threads_running:\n      default: \"40\"\n      overrides:\n" +
 			"        - window: \"01:00-02:00\"\n          value: disable\n" +
-			"    mysql_cpu_critical:\n      default: \"90\"\n      overrides:\n" +
+			"    mysql_threads_running_critical:\n      default: \"90\"\n      overrides:\n" +
 			"        - window: \"05:00-06:00\"\n          value: \"NaN\"\n",
-	}
-	// Both spellings: the canonical one is read, the retired one shadowed.
-	// Many tenants, so a pick left to map order shows (a mutant measured
-	// failing 40 of 40 runs).
-	both := []string{}
-	for i := 0; i < 32; i++ {
-		tn := fmt.Sprintf("tenant-b%d", i)
-		both = append(both, tn)
-		files[tn+".yaml"] = "tenants:\n  " + tn + ":\n    mysql_cpu:\n      default: \"40\"\n      overrides:\n" +
-			"        - window: \"01:00-02:00\"\n          value: disable\n" +
-			"    mysql_threads_running:\n      default: \"50\"\n      overrides:\n" +
-			"        - window: \"03:00-04:00\"\n          value: disable\n"
 	}
 	code, doc, _, stderr := servedS(t, files, scheduleAt)
 	mustOK(t, code, stderr)
@@ -575,9 +540,6 @@ func TestServedSchedules_NullReasonUnderARetiredSpelling(t *testing.T) {
 	// Its critical tier is switched off with the base in 01:00–02:00.
 	checkNullReason(t, doc, "tenant-a", "mysql_threads_running_critical",
 		map[string]string{"01:00": keyReasonBaseDisabled, "05:00": "value_non_finite"})
-	for _, tn := range both {
-		checkNullReason(t, doc, tn, "mysql_threads_running", map[string]string{"03:00": keyReasonDisabled})
-	}
 }
 
 // checkNullReason: the tenant's schedules[key] has a null segment starting at

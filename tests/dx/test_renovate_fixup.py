@@ -12,6 +12,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -263,6 +264,7 @@ def test_a_refused_target_is_rc2_one_line(tmp_path, monkeypatch, capsys):
     for step in ("fix_proxy_library", "fix_federation_compose", "fix_trylocal_compose"):
         monkeypatch.setattr(fx, step, lambda *a, **k: None)
     monkeypatch.setattr(fx, "fix_promtool_pins", lambda *a, **k: [])
+    monkeypatch.setattr(fx, "fix_promtool_licences", lambda *a, **k: [])
     monkeypatch.setattr(sys, "argv", ["renovate_fixup.py"])
     before = (repo / fx.IMAGES_JS).read_bytes()
     with pytest.raises(SystemExit) as exc:
@@ -367,6 +369,7 @@ def test_a_run_regenerates_every_chart_values_table(tmp_path, monkeypatch):
     for step in ("fix_federation_compose", "fix_trylocal_compose"):
         monkeypatch.setattr(fx, step, lambda *a, **k: None)
     monkeypatch.setattr(fx, "fix_promtool_pins", lambda *a, **k: [])
+    monkeypatch.setattr(fx, "fix_promtool_licences", lambda *a, **k: [])
     monkeypatch.setattr(fx, "check_repo_artifact", lambda path: None)
     assert fx.main() == 0
     assert ["make", "chart-values"] in ran
@@ -389,7 +392,7 @@ def test_the_compose_step_returns_its_rewrite_and_writes_nothing(tmp_path, deplo
 
 # ── promtool pins (#4958) ───────────────────────────────────────────────────
 
-_NEW_SUMS = {"linux-amd64": "a" * 64, "linux-arm64": "b" * 64}
+_NEW_SUMS = {"linux-amd64": "a" * 64}
 
 
 def _sums_text(version: str) -> str:
@@ -398,13 +401,13 @@ def _sums_text(version: str) -> str:
             f"{'b' * 64}  prometheus-{version}.linux-arm64.tar.gz\n")
 
 
-def test_sha256sums_yield_both_linux_tarballs():
+def test_sha256sums_yield_the_linux_tarball():
     assert fx.parse_sha256sums(_sums_text("9.9.9"), "9.9.9") == _NEW_SUMS
 
 
-def test_sha256sums_without_an_arch_cannot_run():
-    text = f"{'a' * 64}  prometheus-9.9.9.linux-amd64.tar.gz\n"
-    with pytest.raises(fx.FixupError, match="linux-arm64"):
+def test_sha256sums_without_the_linux_tarball_cannot_run():
+    text = f"{'b' * 64}  prometheus-9.9.9.linux-arm64.tar.gz\n"
+    with pytest.raises(fx.FixupError, match="linux-amd64"):
         fx.parse_sha256sums(text, "9.9.9")
 
 
@@ -448,9 +451,7 @@ def test_a_bump_rewrites_every_pin_from_the_deployed_release(tmp_path):
         # Only the pin lines move: one per entry in PROMTOOL_PINS.
         assert len(changed) == len(fx.PROMTOOL_PINS[rel]), (rel, changed)
         for _, new in changed:
-            assert new.rstrip().endswith(("9.9.9", "a" * 64, "b" * 64)), (rel, new)
-    pin = dict((p.relative_to(repo).as_posix(), t) for p, t in writes)["toolchain/promtool.env"]
-    assert f"PROMTOOL_ARM64_SHA256={'b' * 64}" in pin
+            assert new.rstrip().endswith(("9.9.9", "a" * 64)), (rel, new)
 
 
 def test_pins_at_the_deployed_release_fetch_nothing(tmp_path):
@@ -483,3 +484,28 @@ def test_a_deployed_tag_that_is_no_release_cannot_run(tmp_path, tag):
 def test_the_pin_it_rewrites_is_the_one_every_promtool_install_reads():
     """#5052: one pin file, and it is the toolchain/ one the installers read."""
     assert list(fx.PROMTOOL_PINS) == ["toolchain/promtool.env"]
+
+
+def test_the_licences_follow_the_prometheus_module(tmp_path, monkeypatch):
+    """The da-tools image ships them beside the promtool it builds: a bump
+    rewrites the ones that changed, and only those."""
+    module, repo = tmp_path / "module", tmp_path / "repo"
+    for root, rels in ((module, ("LICENSE", "NOTICE")), (repo, fx.PROMTOOL_LICENCES)):
+        for rel in rels:
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(f"{Path(rel).name} 1\n", encoding="utf-8")
+    monkeypatch.setattr(fx, "_prometheus_module_dir", lambda _repo: module)
+    assert fx.fix_promtool_licences(repo, dry_run=False) == []
+    (module / "NOTICE").write_text("NOTICE 2\n", encoding="utf-8")
+    assert fx.fix_promtool_licences(repo, dry_run=False) == [
+        (repo / fx.PROMTOOL_LICENCE_DIR / "NOTICE", "NOTICE 2\n")]
+    assert fx.fix_promtool_licences(repo, dry_run=True) == []
+
+
+def test_the_module_directory_is_read_from_go(tmp_path):
+    if shutil.which("go") is None:
+        pytest.fail("`go` is not on PATH")
+    assert (fx._prometheus_module_dir(_REPO) / "NOTICE").is_file()
+    (tmp_path / fx.DA_READ_DIR).mkdir(parents=True)
+    with pytest.raises(fx.FixupError, match="go mod download"):
+        fx._prometheus_module_dir(tmp_path)

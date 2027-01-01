@@ -105,7 +105,7 @@ Changing or removing the root's `pg_locks_count` in the example leaves `merged_h
 
 **How the levels are laid into one**:
 
-- **One value per threshold**: of the levels that write it, the one closest to the tenant wins whole, and the key is spelled as that level wrote it. What the levels closer to the root write is not counted, whether under the new name or the old one (for example `mysql_threads_running` and its old name `mysql_cpu`), and a schedule (a mapping with `default:`) is not merged field by field with an upper one. This is the shape `/metrics` serves.
+- **One value per threshold**: of the levels that write it, the one closest to the tenant wins whole, and the key is spelled as that level wrote it. What the levels closer to the root write is not counted, and a schedule (a mapping with `default:`) is not merged field by field with an upper one. This is the shape `/metrics` serves.
 - **Other keys** (reserved keys, and mappings that are not schedules) deep-merge as in [ADR-201 §2](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md#2-merge-rules); a reserved key written as `null` deletes the value inherited from above.
 - **The written values are hashed**: rewriting `80` as `"80"` moves the hash while `/metrics` serves the same value. Values `/metrics` does not serve are hashed as written too, so the command above usually gives `merged_hash`, but not always.
 - **No clock**: when a value passes its `expires:`, the hash does not change on its own with no file edited.
@@ -155,11 +155,10 @@ resolved(t) = rd(t) ⊕ profiles[t._routing_profile] ⊕ t._routing
 
 ## 10. When the effective config and `/metrics` disagree
 
-The five decisions are in [ADR-201 §10](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md#10-when-the-effective-config-and-metrics-disagree); items 2 and 3 have no further detail.
+The five decisions are in [ADR-201 §10](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md#10-when-the-effective-config-and-metrics-disagree); items 2, 3 and 5 have no further detail.
 
 - **Text and served value (item 1)**: a subdirectory writing `017` shows `"017"` and `/metrics` serves 17; writing `0x1F` shows `"0x1F"`, marked `value_rejected`, and `/metrics` serves the level above's value. For a reserved key a subdirectory writes, see the table in §4. The reasons are a closed set; the list is in [the CLI reference for `da-guard effective`](../cli-reference.en.md#guard).
 - **A `_defaults.yaml` with broken syntax (item 4)**: `merged_hash` is computed over the chain without it. tenant-api answers HTTP 200; `da-guard effective` and the main check both end with exit 3.
-- **Retired spellings (item 5)**: `da-guard served-values`' `aliases` maps the two.
 
 ## 11. The built-in layer: the readers carry the thresholds the platform ships armed
 
@@ -191,7 +190,7 @@ tenants:
 
 **`"disable"` at the root** switches the whole family off; a tenant's own `"disable"` past its expiry falls back to this inherited `"disable"`. It is stricter than a subdirectory's:
 
-- **The word `disable` only** (any letter case). A subdirectory also takes `false`, `off` and `disabled`; at the root they are reported as `root_default_refused`, and the key keeps the platform's value. A `disable` under a retired key name (such as `mysql_cpu`) works as under the current one.
+- **The word `disable` only** (any letter case). A subdirectory also takes `false`, `off` and `disabled`; at the root they are reported as `root_default_refused`, and the key keeps the platform's value.
 - **No schedule and no `expires:`**: a root value is a scalar only, and a root file holding a schedule does not read as a whole. A time-boxed switch-off goes in a subdirectory or a tenant file.
 - **Only for a key of the built-in layer**; for any other key see §4.
 - **The root may not also give the same family a `<key>_critical` or `<key>{…}` value**: that value goes off with the base, a contradiction da-guard reports as `root_disable_family_value`.
@@ -257,7 +256,7 @@ A root file whose name starts with `_` may carry `tenants:`, which gives existin
 - **It cannot create a tenant**: a tenant that no tenant file declares is dropped, with a WARN naming the file and the tenant.
 - **When several platform files give the same value**, the one whose file name sorts last wins.
 - **`tenants:` in a subdirectory's platform file is not read**; it only logs a WARN.
-- **"The same key" ignores spelling**: the old and new names (`mysql_cpu` and `mysql_threads_running`) are one key, and a per-label key ignores label order and quote style. When one file writes a threshold in two spellings, only one takes effect and da-guard blocks the other as `value_not_served` (reason `spelling_duplicate`).
+- **"The same key" ignores spelling**: a per-label key ignores label order and quote style. When one file writes a threshold in two spellings, only one takes effect and da-guard blocks the other as `value_not_served` (reason `spelling_duplicate`).
 - **`_metadata` merges field by field**: with `environment` in the platform file and `tier` in the tenant file, both stay; for the same field the tenant file wins. A field's value is replaced whole, and lists are not combined. Lists such as `_expected_exporters` and `_custom_alerts` are also replaced whole.
 - `/effective` and `da-guard effective` name the platform file in `platform_overlay`. `_metadata` still takes effect but is not in the output, so to find where it came from, read the config files. `/simulate` takes only the `_defaults.yaml` chain, so it leaves this layer out.
 

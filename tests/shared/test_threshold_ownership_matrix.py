@@ -1,8 +1,8 @@
 """「值屬於哪個檔」語意矩陣：threshold-recommend／threshold-govern（#2116）。
 
 同一個值（tenant-a 的 `mysql_connection_usage_percent` = 60）依序放在：根 `defaults:`、平台檔
-`tenants:`、租戶檔、子樹 `_defaults.yaml`、profile；外加三個形狀——租戶檔寫舊拼法
-`mysql_cpu`（ALIAS）、租戶檔在子目錄（NESTED）、同一租戶一個自有一個繼承（MIXED）。
+`tenants:`、租戶檔、子樹 `_defaults.yaml`、profile；外加兩個形狀——
+租戶檔在子目錄（NESTED）、同一租戶一個自有一個繼承（MIXED）。
 tenant-b 是對照組：永遠在根目錄自己的檔寫 `mysql_connection_usage_percent: "60"`，每格都要進計畫。
 
 歸屬以 `da-guard effective` 的 key_sources 為準（layer == tenant 才是租戶自有）：測試的
@@ -60,10 +60,6 @@ MATRIX = {
                  "tenant-a.yaml": 'tenants:\n  tenant-a:\n    _profile: p1\n',
                  "tenant-b.yaml": _B},
                 set(), ("profile", "_profiles.yaml"), None),
-    "alias": ({"_defaults.yaml": _BASE,
-               "tenant-a.yaml": 'tenants:\n  tenant-a:\n    mysql_cpu: "60"\n',
-               "tenant-b.yaml": _B},
-              {"mysql_cpu"}, ("defaults", "_defaults.yaml"), "tenant-a.yaml"),
     "nested": ({"_defaults.yaml": _BASE, "team/tenant-a.yaml": _A_OWN, "tenant-b.yaml": _B},
                {"mysql_connection_usage_percent"}, None, "team/tenant-a.yaml"),
     "mixed": ({"_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 60\n  mysql_threads_running: 80\n",

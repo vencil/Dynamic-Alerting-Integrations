@@ -51,7 +51,7 @@ Renovate 每週跑一次（設定在 `renovate.json`，每條規則的理由寫�
 
 - `go` 指令、indirect require、`scripts/**` 與 `tests/**` 的模組
 - 以本地 `replace` 滿足的模組（vendored `gopkg.in/yaml.v3`、本 repo 的 threshold-exporter）
-- **da-read 的全部 require**：`prometheus/prometheus` 與 `prometheus/alertmanager` 跟著部署映像的 PR 升。單獨升其他依賴，會讓 da-read 用與部署版不同的 loader 解碼，而且之後不會自動降回來。
+- **da-read 的全部 require**：`prometheus/prometheus` 與 `prometheus/alertmanager` 跟著部署映像的 PR 升。單獨升其他依賴，會讓 da-read 用與部署版不同的 loader 解碼，而且之後不會自動降回來。例外是修漏洞：映像裡的 promtool 也從這裡編，`tests/ops/test_promtool_build.py` 列出哪些依賴可以比 Prometheus 自己要求的新。
 
 **Action 一律釘 commit SHA**，`actions/*`、`github/*` 也一樣：寫成 `owner/repo@<40 位 SHA> # vX.Y.Z`，之後由 Renovate 同時更新兩者。tag 可以被上游改指到別的內容，而 workflow 拿得到寫入權限與金鑰。由 zizmor 的 `unpinned-uses` 與 `test_every_action_is_sha_pinned_and_renovate_keeps_it_so` 擋。
 
@@ -96,7 +96,7 @@ Renovate 每週跑一次（設定在 `renovate.json`，每條規則的理由寫�
 
 | 工具 | 限制 |
 |---|---|
-| promtool | 跟著部署的 Prometheus（`k8s/03-monitoring/deployment-prometheus.yaml`），由 `make renovate-fixup` 改，不要單獨升。只保證與平台的參考部署同語意，不涵蓋客戶自帶的 Prometheus。recipe-preview 映像裡的那支暫時重編，同下方 amtool |
+| promtool | 跟著部署的 Prometheus（`k8s/03-monitoring/deployment-prometheus.yaml`），由 `make renovate-fixup` 改，不要單獨升。只保證與平台的參考部署同語意，不涵蓋客戶自帶的 Prometheus。da-tools 與 recipe-preview 映像不下載它，改從 `components/da-read` 編同一版（`make promtool-build`）；它或 Go 有漏洞時，升 `go` 指令或 da-read 裡那個依賴就能修，不用等上游發版 |
 | vector | 跟著 `helm/vector` 的映像 tag 改版號，再跑 `make toolchain-fixup TOOLS=vector` 與 `make chart-values` |
 | kustomize | 要等於 da-tools init 交付的 kubectl 內嵌的版本（`tests/ops/test_generated_kustomize_build.py`） |
 | kind、kind-node-image | 一起升：kind 版本決定能選哪些 node image。每個 `kind create cluster` 都要帶 `--image "${KIND_NODE_IMAGE}"` |

@@ -90,10 +90,6 @@ func TestNormalizeKeys_CanonicalMapIsFree(t *testing.T) {
 	}
 }
 
-// retiredBase is the retired base key, spelled so the repo's
-// retired-key hook does not read it as a live value.
-const retiredBase = "mysql_" + "cpu"
-
 func TestNormalizeKeys(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -127,18 +123,6 @@ func TestNormalizeKeys(t *testing.T) {
 			in:   map[string]any{`x{q=~"A,B"}`: 1, `x{q=~"A"}`: 2},
 			want: map[string]any{`x{q=~"A,B"}`: 1, `x{q=~"A"}`: 2},
 		},
-		// The fold (normalizeKeysTaking) keeps the canonical
-		// line the layer takes and records the retired one, as written.
-		"both #1231 spellings: folded, the retired one is a duplicate": {
-			in:   map[string]any{retiredBase: 1, "mysql_threads_running": 2},
-			want: map[string]any{"mysql_threads_running": 2},
-			dups: map[string][]string{"mysql_threads_running": {retiredBase}},
-		},
-		"both #1231 spellings of a dimensional key, re-spelled": {
-			in:   map[string]any{`mysql_cpu{b="2",a="1"}`: 1, `mysql_threads_running{a="1", b="2"}`: 2},
-			want: map[string]any{`mysql_threads_running{a="1", b="2"}`: 2},
-			dups: map[string][]string{`mysql_threads_running{a="1", b="2"}`: {`mysql_cpu{b="2",a="1"}`}},
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -164,15 +148,12 @@ func TestNormalizeKeys(t *testing.T) {
 func TestWrittenKey(t *testing.T) {
 	t.Parallel()
 	spell := map[string]string{
-		`x{a="1", b="2"}`:         `x{b="2",a="1"}`,
-		`mysql_cpu{a="1", b="2"}`: `mysql_cpu{b="2",a="1"}`,
+		`x{a="1", b="2"}`: `x{b="2",a="1"}`,
 	}
 	for key, want := range map[string]string{
-		`x{a="1", b="2"}`: `x{b="2",a="1"}`,
-		`x{a="9"}`:        `x{a="9"}`,
-		// a reader holding the canonical base keeps it
-		`mysql_threads_running{a="1", b="2"}`: `mysql_threads_running{b="2",a="1"}`,
-		"mysql_connections":                   "mysql_connections",
+		`x{a="1", b="2"}`:   `x{b="2",a="1"}`,
+		`x{a="9"}`:          `x{a="9"}`,
+		"mysql_connections": "mysql_connections",
 	} {
 		if got := WrittenKey(spell, key); got != want {
 			t.Errorf("WrittenKey(%q) = %q, want %q", key, got, want)

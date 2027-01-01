@@ -59,7 +59,6 @@
 | [`da_config_defaults_change_noop_total`](#da_config_defaults_change_noop_total) | counter | — |
 | [`da_config_defaults_shadowed_total`](#da_config_defaults_shadowed_total) | counter | — |
 | [`da_config_defaults_unusable`](#da_config_defaults_unusable) | gauge | `reason` |
-| [`da_config_deprecated_keys`](#da_config_deprecated_keys) | gauge | `tenant` |
 | [`da_config_event`](#da_config_event) | gauge | `event`、`metric_key`、`reason`、`target_severity`、`tenant` |
 | [`da_config_free_os_memory_total`](#da_config_free_os_memory_total) | counter | — |
 | [`da_config_info`](#da_config_info) | gauge | `config_hash` |
@@ -149,10 +148,6 @@ Count of dependent tenants for whom a defaults change was effectively blocked be
 ### `da_config_defaults_unusable`
 
 Number of _defaults.yaml files (either spelling, any level) the exporter cannot use, by reason: parse_failure (the file does not parse, so its whole defaults block is dropped, ADR-201; re-Set by every config commit) or unreadable (it cannot be statted or read, or is a special file; re-Set by every walk that completes, like da_config_unreadable_files — a walk that itself fails keeps the previous value while ConfigScanFailing fires). A root one drops every tenant's inherited defaults, and every user_threshold series that comes only from them disappears. A _defaults.yaml inside a directory that cannot be listed is not counted (the walk never sees it); that directory is da_config_unreadable_files{reason="walk_error"} (alert ConfigFilesUnreadable, critical). Unlike da_config_parse_failure_total, which moves only when a reload reads the file, this keeps its value for as long as the file stays unusable and returns to 0 once it is usable again; both reasons exist at 0 from the first scrape. Alert: ConfigDefaultsUnusable (> 0 for 10m).
-
-### `da_config_deprecated_keys`
-
-Per-tenant count of deprecated threshold key spellings still present in the tenant's config during a key rename's transition window (e.g. mysql_cpu → mysql_threads_running); a tenant with none has no series. Resolve treats them as their canonical replacement and dual-emits the legacy series during the transition window; this gauge tracks migration progress. Informational only — no alert consumes it.
 
 ### `da_config_event`
 

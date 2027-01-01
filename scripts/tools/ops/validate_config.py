@@ -2068,10 +2068,9 @@ def check_no_alert(config_dir: str, verdict: "key_verdict.TreeVerdict | None" = 
 
         def served_as(v: "key_verdict.KeyVerdict") -> str:
             # The schedules name a key as served-values does: the base in the
-            # exporter's canonical #1231 spelling (asked of da-guard, the
-            # `spell` above), the dimension part as written; a verdict row
-            # names it as the tenant wrote it (`mysql_cpu` vs
-            # `mysql_threads_running`).
+            # exporter's canonical spelling (asked of da-guard, the `spell`
+            # above), the dimension part as written; a verdict row names it
+            # as the tenant wrote it.
             base, sep, rest = v.key.partition("{")
             return spell.canonical(base) + sep + rest
         sevs = {(v.tenant, v.key): severities.get((v.tenant, served_as(v)), set()) for v in read}

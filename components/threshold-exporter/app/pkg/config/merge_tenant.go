@@ -147,7 +147,7 @@ type platformSupply struct {
 //     file's entry never blocks a write to the tenant and is never the
 //     tenant's error.
 //   - A tenant LEGACY key whose canonical spelling a platform file also
-//     writes (tenant `mysql_cpu`, platform `mysql_threads_running`) is the
+//     writes is the
 //     tenant's: supplyFor never supplies a threshold the body writes under
 //     any spelling, so the usual rename notice ("the old name still
 //     resolves") is true, and it is the one given.
@@ -744,7 +744,7 @@ func (r rootPlatform) supplyFor(tenant string, own map[string]ScheduledValue) []
 				continue
 			}
 			// Per THRESHOLD, not per spelling: the body writing
-			// `mysql_cpu` owns `mysql_threads_running` too, and a later
+			// one spelling owns the other too, and a later
 			// file's spelling drops an earlier file's other one — the
 			// flat plane's overlayAcrossSpellings, applied to ownership.
 			if hasAliasEquivalent(own, k) {

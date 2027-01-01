@@ -126,13 +126,11 @@ tenants:
 		t.Errorf("expected db-b mysql_threads_running=60, got %s", cfg.Tenants["db-b"]["mysql_threads_running"].Default)
 	}
 
-	// db-a: 3 metrics, db-b: 3 metrics = 6; plus one legacy
-	// metric="cpu" twin per tenant for the mysql_threads_running alias
-	// window (retired spelling: mysql_threads_running) = 8.
+	// db-a: 3 metrics, db-b: 3 metrics = 6.
 	// Plus, per tenant, a default row for each built-in key the
 	// tree does not write.
 	resolved := cfg.ResolveAt(fixedNow)
-	if want := 8 + 2*builtinKeysNotIn("container_cpu"); len(resolved) != want {
+	if want := 6 + 2*builtinKeysNotIn("container_cpu"); len(resolved) != want {
 		t.Errorf("expected %d resolved thresholds, got %d: %+v", want, len(resolved), resolved)
 	}
 }

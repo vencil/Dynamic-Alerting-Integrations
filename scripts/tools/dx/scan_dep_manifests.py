@@ -97,8 +97,6 @@ MANIFESTS: Tuple[Manifest, ...] = (
     Manifest("shipped-go-da-read", "shipped", "components/da-read/go.mod", "gomod"),
     Manifest("shipped-go-rebuilt-amtool", "shipped",
              "components/da-tools/app/rebuilt/amtool/go.mod", "gomod"),
-    Manifest("shipped-go-rebuilt-promtool", "shipped",
-             "components/da-tools/app/rebuilt/promtool/go.mod", "gomod"),
     Manifest("shipped-go-tenant-api", "shipped", "components/tenant-api/go.mod", "gomod"),
     Manifest("shipped-go-threshold-exporter", "shipped",
              "components/threshold-exporter/app/go.mod", "gomod"),

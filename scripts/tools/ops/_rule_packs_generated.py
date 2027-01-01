@@ -197,10 +197,7 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                               "warning; 30 = PMM/Nichter 'high' "
                                                               'tier, a reference start to '
                                                               'calibrate per host (a healthy count '
-                                                              'scales with CPU cores); renamed '
-                                                              'from mysql_cpu (2-release alias '
-                                                              'window, old spelling still '
-                                                              'resolves)',
+                                                              'scales with CPU cores)',
                                                       'metric_class': 'saturation'},
                             'mysql_replication_lag': {'value': 30,
                                                       'unit': 'seconds',
@@ -257,10 +254,7 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                                        '(running-threads '
                                                                        'saturation); 120→50 = PMM '
                                                                        'critical-load / Nichter '
-                                                                       "'overloaded' (#944); "
-                                                                       'renamed from '
-                                                                       'mysql_cpu_critical (#1231, '
-                                                                       '2-release alias window)',
+                                                                       "'overloaded' (#944)",
                                                                'metric_class': 'saturation'},
                             'mysql_replication_lag_critical': {'value': 120,
                                                                'unit': 'seconds',
@@ -503,7 +497,8 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                               'metric_class': 'capacity'},
                            'oracle_wait_time_rate': {'value': 50,
                                                      'unit': 's/s',
-                                                     'desc': 'Wait time rate (5m)',
+                                                     'desc': 'Wait time rate (5m), per exporter, '
+                                                             'busiest per tenant',
                                                      'metric_class': 'latency'},
                            'oracle_hard_parse_time_percent': {'value': 20,
                                                               'unit': '% of DB time',

@@ -20,9 +20,7 @@ on:
       - "helm/da-portal/**"           # its nginx ConfigMap is loaded by the built image (#4828)
       - "scripts/ops/portal_nginx_load_check.sh"  # that check
       - "components/da-tools/app/**"
-      - "components/da-tools/*"      # listed by the recipe-preview build on its way to da-tools/app/rebuilt/
       - "components/recipe-preview/**"
-      - "toolchain/promtool.env"                        # recipe-preview COPY source (#5052)
       - "toolchain/trivy.env"                           # the Trivy step's version (#5052)
       - "toolchain/helm.env"                            # the helm that renders helm/da-portal
       - "scripts/tools/dx/_recipe_preview.py"          # recipe-preview Dockerfile COPY source (bundled eval core)
@@ -56,7 +54,7 @@ on:
       # Chart-shipped self-built image (#1337); builds from its own directory.
       - "helm/federation-gateway/audit-sidecar/**"
       - "try-local/generator/**"     # try-local generator runtime (#2903); its da-guard stage reads the exporter paths above (#3530)
-      - "components/da-read/**"      # the try-local generator's da-read stage builds this module
+      - "components/da-read/**"      # the try-local generator and recipe-preview build this module
       # The repo-root context's ignore file (#3738);
       # tests/ops/test_portal_dist_consumers_build.py.
       - ".dockerignore"
@@ -71,6 +69,7 @@ on:
       - "components/da-portal/*"
       - "components/da-read/*"
       - "components/da-read/selfcheck/*"
+      - "components/da-tools/.trivyignore.yaml"
       - "components/da-tools/app/third_party/alertmanager/*"
       - "components/tenant-api/cmd/gen-error-contract/*"
       - "components/tenant-api/cmd/server/*"
@@ -382,8 +381,8 @@ jobs:
           exit-code: 0
           severity: CRITICAL,HIGH
           ignore-unfixed: true
-          # da-tools, recipe-preview: the release gate's waiver registers; empty → no-op.
-          trivyignores: ${{ matrix.name == 'da-tools' && 'components/da-tools/.trivyignore.yaml' || matrix.name == 'recipe-preview' && 'components/recipe-preview/.trivyignore.yaml' || '' }}
+          # da-tools: the release gate's waiver register; empty → no-op.
+          trivyignores: ${{ matrix.name == 'da-tools' && 'components/da-tools/.trivyignore.yaml' || '' }}
         continue-on-error: true
 
       # #3756: every tracked file this leg read must be in `on.pull_request.paths`.

@@ -1375,10 +1375,9 @@ def test_a_delivered_action_moves_in_the_pr_that_moves_the_workflows():
 _GO_SCOPE = "components/"
 # da-read's requirements are the loader of the deployed Prometheus / amtool
 # (#3206): two move with the image refs (custom.regex), the rest follow them.
-# The rebuilt amtool / promtool are the deployed release plus named bumps.
+# The rebuilt amtool is the deployed release plus named bumps.
 _GO_OFF_IN_SCOPE = {"components/da-read/go.mod",
-                    "components/da-tools/app/rebuilt/amtool/go.mod",
-                    "components/da-tools/app/rebuilt/promtool/go.mod"}
+                    "components/da-tools/app/rebuilt/amtool/go.mod"}
 _REPLACE_LINE = re.compile(r"^\s*(?:replace\s+)?(?P<mod>\S+)(?:\s+v\S+)?\s+=>\s+(?P<to>\.\.?/\S*)", re.M)
 
 

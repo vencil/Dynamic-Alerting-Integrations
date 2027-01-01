@@ -174,7 +174,7 @@ func BuiltinOffKeys() []string {
 // seedBuiltinOff lays the off table under d in place: every off key d holds
 // no value for, under ANY spelling, gets the off value (builtinOffNaN).
 // Unlike the table of values, a key of this table may have a retired
-// spelling (`mysql_cpu` → `mysql_threads_running`): a root that values the
+// spelling: a root that values the
 // retired spelling values the key, and an off value under the canonical
 // spelling beside it would take its place when the defaults are
 // canonicalised. A value the root decode refused (refusedDefault) is KEPT,

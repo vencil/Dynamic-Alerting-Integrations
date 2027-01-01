@@ -38,7 +38,6 @@ func loadTree(t *testing.T, files map[string]string) *ThresholdConfig {
 	if err != nil {
 		t.Fatalf("LoadDirAt: %v", err)
 	}
-	assertCanonicalMaps(t, cfg) // every threshold under its canonical key
 	return cfg
 }
 
@@ -186,19 +185,17 @@ func TestUnsetThresholds_TheBuiltinLayerMakesEveryKeySettable(t *testing.T) {
 	}
 }
 
-// A dimensional row serves its base; the deprecated spelling serves the key.
-func TestUnsetThresholds_DimensionalAndDeprecatedSpellingsServe(t *testing.T) {
+// A dimensional row serves its base.
+func TestUnsetThresholds_ADimensionalRowServesItsBase(t *testing.T) {
 	t.Parallel()
 	cfg := loadTree(t, map[string]string{
-		"_defaults.yaml": rootWith("disable", "optional_overrides: [mysql_threads_running, oracle_wait_time_rate]\n"+
+		"_defaults.yaml": rootWith("disable", "optional_overrides: [oracle_wait_time_rate]\n"+
 			"dimensions:\n  oracle_wait_time_rate: [instance]\n"),
-		"ta.yaml": tenantFile("    mysql_cpu: \"40\"\n    oracle_wait_time_rate{instance=\"o1\"}: \"5\"\n"),
+		"ta.yaml": tenantFile("    oracle_wait_time_rate{instance=\"o1\"}: \"5\"\n"),
 	})
 	got := unsetOf(cfg, "ta")
-	for _, key := range []string{"mysql_threads_running", "oracle_wait_time_rate"} {
-		if _, unset := got[key]; unset {
-			t.Errorf("%s is served (deprecated or dimensional spelling): not unset", key)
-		}
+	if _, unset := got["oracle_wait_time_rate"]; unset {
+		t.Error("oracle_wait_time_rate is served (its dimensional row): not unset")
 	}
 }
 

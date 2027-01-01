@@ -1,0 +1,13 @@
+# What `onboard --share-rules` writes for ../../rules.yaml, with one fault: the
+# shared rule waits five minutes and the original does not. So the two differ
+# before promtool, which Python Tests has not, is asked. The comparison itself
+# is tested in tests/ops/test_rule_verify.py.
+groups:
+- name: shared
+  rules:
+  - record: migrated:tenant_namespace:info
+    expr: vector(1)
+    labels: {tenant: shop, namespace: shop-prod}
+  - alert: PodsGone
+    for: 5m
+    expr: (x{namespace!=""} == 1) * on (namespace) group_left (tenant) migrated:tenant_namespace:info

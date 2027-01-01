@@ -82,14 +82,6 @@ func profileMergeTrees() []struct {
 		{"a profile may not fill a declared key", with(map[string]string{
 			"_profiles.yaml": "profiles:\n  strict:\n    oracle_wait: \"5\"\n    mysql_connections: \"55\"\n",
 			"tx.yaml":        elects}), true},
-		{"a profile's legacy spelling loses to the tenant's canonical one", map[string]string{
-			"_defaults.yaml": "defaults:\n  mysql_threads_running: 70\n",
-			"_profiles.yaml": "profiles:\n  strict:\n    mysql_cpu: \"33\"\n",
-			"tx.yaml":        "tenants:\n  tx:\n    _profile: strict\n    mysql_threads_running: \"34\"\n"}, false},
-		{"a profile's legacy spelling fills the canonical key", map[string]string{
-			"_defaults.yaml": "defaults:\n  mysql_threads_running: 70\n",
-			"_profiles.yaml": "profiles:\n  strict:\n    mysql_cpu: \"33\"\n",
-			"tx.yaml":        elects}, true},
 		{"scheduled and disabled profile values", with(map[string]string{
 			"_profiles.yaml": "profiles:\n  strict:\n    redis_memory:\n      default: \"52\"\n      overrides:\n        - window: \"00:00-23:59\"\n          value: \"51\"\n    pg_connections: disable\n",
 			"tx.yaml":        elects}), true},
@@ -347,18 +339,16 @@ func TestMergeTenantProfileNoticeWitnesses(t *testing.T) {
 			want: nil,
 		},
 		{
-			// M3: both spellings in the profile, in different files. The
-			// decode folds each into the canonical key, so the two
-			// lines are one key in two files: the later file's line is the
-			// profile's, whatever its spelling, and its file is named.
-			name: "M3 the later file's line is named, whatever its spelling",
+			// M3: one key of the profile in two files: the later file's line
+			// is the profile's, and its file is named.
+			name: "M3 the later file's line is named",
 			files: map[string]string{
 				"_defaults.yaml": "defaults:\n  mysql_threads_running: 70\n",
 				"_a.yaml":        "profiles:\n  strict:\n    mysql_threads_running:\n      default: \"1\"\n      expires: bad-a\n",
-				"_b.yaml":        "profiles:\n  strict:\n    mysql_cpu: \"2\"\n",
+				"_b.yaml":        "profiles:\n  strict:\n    mysql_threads_running:\n      default: \"2\"\n      expires: bad-b\n",
 			},
 			body: "tenants:\n  tx:\n    _profile: strict\n",
-			want: []string{`NOTICE: platform file _b.yaml, profile "strict" (elected by tenant tx via _profile): key "mysql_cpu" was renamed to "mysql_threads_running" (#1231) — the old name still resolves during the 2-release transition window; please update this override to "mysql_threads_running"` + tail},
+			want: []string{`NOTICE: platform file _b.yaml, profile "strict" (elected by tenant tx via _profile): invalid ` + "`expires:`" + ` "bad-b" on "mysql_threads_running" (need RFC3339 e.g. 2026-07-01T00:00:00Z) — override will NOT auto-revert` + tail},
 		},
 		{
 			// M4 (the stripped prefix) and M6 (a padded name elects the
@@ -394,14 +384,14 @@ func TestMergeTenantProfileNoticeWitnesses(t *testing.T) {
 func TestMergeTenantKeyValidationByTenant(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{
-		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n  mysql_cpu: 5\n  mysql_threads_running: 6\n",
+		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n  mysql_threads_running: 6\n",
 		// Value problems: an unread key in a profile or a platform file is
 		// the shared key verdict's (ADR-205 §11), not a notice here.
 		"_profiles.yaml": "profiles:\n  strict:\n    _silent_mode: purple\n",
 		"_platform.yaml": "tenants:\n  ta:\n    mysql_connections:\n      default: \"7\"\n      expires: \"bad\"\n  tb:\n    mysql_connections:\n      default: \"7\"\n      expires: \"bad\"\n",
 	}
-	body := "tenants:\n  ta:\n    _profile: strict\n    mysql_threads_running:\n      default: \"9\"\n      expires: bad\n    mysql_cpu: \"3\"\n" +
-		"  tb:\n    _profile: strict\n    mysql_threads_running:\n      default: \"9\"\n      expires: bad\n    mysql_cpu: \"3\"\n"
+	body := "tenants:\n  ta:\n    _profile: strict\n    mysql_threads_running:\n      default: \"9\"\n      expires: bad\n" +
+		"  tb:\n    _profile: strict\n    mysql_threads_running:\n      default: \"9\"\n      expires: bad\n"
 	dir := t.TempDir()
 	writeMergeTree(t, dir, files)
 	parsed, err := ParseConfigFile([]byte(body))
@@ -421,15 +411,15 @@ func TestMergeTenantKeyValidationByTenant(t *testing.T) {
 	if sortedJoin(errs) != sortedJoin(all.Errors) || sortedJoin(notices) != sortedJoin(all.Notices) {
 		t.Fatalf("split differs from ValidateTenantKeys:\nsplit   %q %q\nwhole   %q %q", errs, notices, all.Errors, all.Notices)
 	}
-	if len(by.Platform.Notices) != 1 || !strings.Contains(by.Platform.Notices[0], "NOTICE: defaults:") {
-		t.Errorf("platform: %q, want the one defaults notice", by.Platform.Notices)
+	if len(by.Platform.Errors) != 0 || len(by.Platform.Notices) != 0 {
+		t.Errorf("platform: %q %q, want none: every message names a tenant", by.Platform.Errors, by.Platform.Notices)
 	}
 	for tid, other := range map[string]string{"ta": "tb", "tb": "ta"} {
 		v := by.Tenants[tid]
-		// Must fire: the tenant layer's error, and a renamed-key, a
-		// platform-entry and a profile notice.
-		if len(v.Errors) != 1 || len(v.Notices) != 3 {
-			t.Errorf("%s: errors %q notices %q, want 1 and 3", tid, v.Errors, v.Notices)
+		// Must fire: the tenant layer's error, and a platform-entry and a
+		// profile notice.
+		if len(v.Errors) != 1 || len(v.Notices) != 2 {
+			t.Errorf("%s: errors %q notices %q, want 1 and 2", tid, v.Errors, v.Notices)
 		}
 		for _, msg := range append(append([]string(nil), v.Errors...), v.Notices...) {
 			if !strings.Contains(msg, "tenant="+tid+":") && !strings.Contains(msg, "tenants."+tid+":") &&

@@ -379,11 +379,11 @@ describe('ThresholdsModal — version thresholds', () => {
 });
 
 describe('ThresholdsModal — what a key really does', () => {
-  it('a _critical key an alert reads is not called dead, an old name included', async () => {
-    stub(() => ({ own: { [WITH_CRITICAL]: '80', [`${WITH_CRITICAL}_critical`]: '95', mysql_cpu_critical: '50' } }));
+  it('a _critical key an alert reads is not called dead', async () => {
+    stub(() => ({ own: { [WITH_CRITICAL]: '80', [`${WITH_CRITICAL}_critical`]: '95' } }));
     await open();
     fireEvent.click(screen.getByRole('checkbox'));
-    for (const key of [`${WITH_CRITICAL}_critical`, 'mysql_cpu_critical']) expect(row(key).textContent).not.toMatch(/never fires/);
+    expect(row(`${WITH_CRITICAL}_critical`).textContent).not.toMatch(/never fires/);
     expect(screen.queryByRole('button', { name: `Add critical for ${WITH_CRITICAL}` })).toBeNull();
   });
 

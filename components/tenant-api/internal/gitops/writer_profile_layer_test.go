@@ -20,11 +20,10 @@ const profileLayerTenant = "tenants:\n  tx:\n    _profile: strict\n"
 
 func TestProfileLayerProblemsNeverBlockTheTenant(t *testing.T) {
 	for _, tc := range platformLayerCases {
-		if !tc.bodyBlocks || tc.name == "unknown _profile" {
+		if tc.unread || tc.name == "unknown _profile" {
 			// A profile body cannot elect a profile (the tenant's
-			// `_profile` is always set, so profileFill never fills it),
-			// and a deprecated alias in a profile is canonicalized silently
-			// (ApplyProfiles' rule).
+			// `_profile` is always set, so profileFill never fills it);
+			// an unread key is the key verdict's, not this gate's.
 			continue
 		}
 		t.Run(tc.name, func(t *testing.T) {

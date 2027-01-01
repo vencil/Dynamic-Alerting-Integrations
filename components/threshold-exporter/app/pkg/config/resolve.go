@@ -41,14 +41,6 @@ type ResolveStats struct {
 	// #741 S3a: per-tenant count of malformed _custom_alerts entries
 	// (dropped). Drives the da_custom_alert_parse_errors gauge.
 	PerTenantCustomAlertErrors map[string]int
-	// per-tenant count of deprecated (aliased) key spellings still
-	// present in the tenant's own config (e.g. mysql_cpu after the
-	// mysql_threads_running rename). Drives the da_config_deprecated_keys
-	// gauge — migration-progress observability only, deliberately NOT wired
-	// to any alert. Tenants with zero deprecated keys have no entry (the
-	// gauge simply doesn't emit for them, mirroring the ConstMetric
-	// per-scrape pattern of da_custom_alert_parse_errors).
-	PerTenantDeprecatedKeys map[string]int
 	// ADR-105 §11: raw slo_burn_rate objectives (percentage) carried out of resolve
 	// time for the user_slo_objective{tenant, recipe_id} gauge. One entry per
 	// valid slo declaration; objective:"disable" contributes none (data-plane
@@ -205,9 +197,6 @@ func (c *ThresholdConfig) resolveRows(now time.Time, keyed *[]KeyedThreshold, lo
 	perTenantCustomAlertErrors := make(map[string]int, len(c.Tenants))
 	// ADR-105 §11: slo_burn_rate objectives for the user_slo_objective gauge.
 	var sloObjectives []ResolvedSloObjective
-	// per-tenant deprecated-spelling counts for the
-	// da_config_deprecated_keys gauge (only tenants with >=1 entry appear).
-	perTenantDeprecatedKeys := make(map[string]int)
 
 	// No alias canonicalization happens here. Both
 	// maps reach the resolver keyed canonically: the decode folds a retired spelling into
@@ -243,10 +232,6 @@ func (c *ThresholdConfig) resolveRows(now time.Time, keyed *[]KeyedThreshold, lo
 		}
 
 		canonOverrides := overrides // keyed canonically
-		deprecatedCount := deprecatedKeys(overrides)
-		if deprecatedCount > 0 {
-			perTenantDeprecatedKeys[tenant] = deprecatedCount
-		}
 
 		// Phase 2A: base thresholds (three-state + inline severity suffix),
 		// Phase 2A-crit: <metric>_critical variants, Phase 2B: dimensional
@@ -366,7 +351,6 @@ func (c *ThresholdConfig) resolveRows(now time.Time, keyed *[]KeyedThreshold, lo
 	return result, ResolveStats{
 		PerTenantOverLimit:         perTenantOverLimit,
 		PerTenantCustomAlertErrors: perTenantCustomAlertErrors,
-		PerTenantDeprecatedKeys:    perTenantDeprecatedKeys,
 		SloObjectives:              sloObjectives,
 		PerTenantRowCount:          tenantCount,
 	}
@@ -933,8 +917,7 @@ func CriticalRowKey(key string) bool {
 // Resolve per-tenant loop (multi-tier severity scan).
 //
 // Both maps arrive pre-canonicalized, so an old-spelled
-// `mysql_cpu_critical` is already `mysql_threads_running_critical` here and
-// its base lookup hits the canonical defaults view; the emit goes through
+// `_critical` key is already canonical here and its base lookup hits the canonical defaults view; the emit goes through
 // appendWithLegacyTwin for the transition-window legacy critical row.
 func (c *ThresholdConfig) resolveCriticalRows(tenant string, defaults map[string]float64, overrides map[string]ScheduledValue, now time.Time, sink rowSink, logf func(format string, args ...any), rec *rejectRecorder) []ResolvedThreshold {
 	var rows []ResolvedThreshold
@@ -2261,8 +2244,8 @@ func (c *ThresholdConfig) applyProfiles(logf func(format string, args ...any)) {
 
 		// Fill-in: copy profile keys that the tenant has NOT overridden.
 		// "overridden" is checked across alias spellings — a tenant's
-		// old-spelled mysql_cpu override must still beat a profile's
-		// mysql_threads_running value (and vice versa), otherwise resolve's
+		// old-spelled override must still beat a profile's canonical value
+		// (and vice versa), otherwise resolve's
 		// canonical-wins dedup would let the profile displace the tenant's
 		// own setting (a layer-priority inversion).
 		//
@@ -2273,10 +2256,7 @@ func (c *ThresholdConfig) applyProfiles(logf func(format string, args ...any)) {
 		//     order-dependent layer in the chain;
 		// (b) the fill-in lands under the CANONICAL spelling, so a clean
 		//     tenant is never handed a deprecated key it did not write (no
-		//     false tenant-facing rename notice, no phantom
-		//     da_config_deprecated_keys count). The dropped deprecated-count
-		//     signal belongs to the profile AUTHOR's surface, which has no
-		//     notification channel today — deliberately not invented here.
+		//     false tenant-facing rename notice).
 		//
 		// ⛔ #1189: a profile may NOT fill in a declared-without-value key.
 		// `_profiles.yaml` is platform-owned by enforcement — applyBoundaryRules

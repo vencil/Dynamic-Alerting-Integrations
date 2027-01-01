@@ -1,8 +1,8 @@
 package config
 
 // retired_threshold_keys_test.go — the lookup over the registry's
-// `retired_keys:`, on fixture tables (the committed registry
-// retires no key yet), and the generated table pinned to the registry.
+// `retired_keys:`, on fixture tables, the generated table pinned to the registry,
+// and what a retired key gets on the committed table (mysql_cpu).
 
 import (
 	"reflect"
@@ -21,7 +21,7 @@ func TestRetiredThresholdIn_MatchesTheHeadExactly(t *testing.T) {
 	for key, want := range map[string]bool{
 		"fixture_old_conns":                        true,
 		`fixture_old_conns{db="a"}`:                true,
-		"fixture_old_conns_critical":               true, // derived, as aliasHead derives it
+		"fixture_old_conns_critical":               true, // derived
 		`fixture_old_conns_critical{d="a"}`:        true,
 		"fixture_old_conns_critical_x":             false,
 		"fixture_old_conns_x":                      false,
@@ -35,9 +35,7 @@ func TestRetiredThresholdIn_MatchesTheHeadExactly(t *testing.T) {
 	}
 }
 
-// closing an alias window moves `<old>` here; `<old>_critical`,
-// which the alias canonicalized as aliasHead does, must be retired with it —
-// naming `<replaced_by>_critical`, or nothing when nothing replaces the base.
+// `<old>_critical` is retired with `<old>` — naming `<replaced_by>_critical`, or nothing when nothing replaces the base.
 // An entry for the `_critical` key itself wins.
 func TestRetiredThresholdIn_CarriesABaseToItsCriticalTier(t *testing.T) {
 	t.Parallel()
@@ -51,22 +49,6 @@ func TestRetiredThresholdIn_CarriesABaseToItsCriticalTier(t *testing.T) {
 	own := append([]retiredThresholdKey{{"fixture_old_conns_critical", "other_key", 7, "own"}}, retiredFixtureTable...)
 	if r, _ := retiredThresholdIn(own, "fixture_old_conns_critical"); r.replacedBy != "other_key" || r.tracking != 7 {
 		t.Fatalf("own entry lost to the derived one: %+v", r)
-	}
-	// Every alias shape canonicalKeyFor maps is a shape this lookup retires
-	// once the alias's old spelling moves here, naming the alias's target.
-	for legacy, canon := range deprecatedKeyAliases {
-		table := []retiredThresholdKey{{legacy, canon, 1, "h"}}
-		for _, k := range []string{legacy, legacy + criticalSuffix, legacy + `{a="b"}`, legacy + criticalSuffix + `{a="b"}`} {
-			c, aliased := canonicalKeyFor(k)
-			r, ok := retiredThresholdIn(table, k)
-			if !aliased || !ok {
-				t.Errorf("%q: aliased=%v retired=%v", k, aliased, ok)
-				continue
-			}
-			if head, _ := splitKeyHead(c); r.replacedBy != head {
-				t.Errorf("%q: replaced by %q, the alias maps it to %q", k, r.replacedBy, head)
-			}
-		}
 	}
 }
 
@@ -129,5 +111,57 @@ func TestRetiredThresholdKeysPinnedToRegistry(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("retiredThresholdKeys (generated) != registry retired_keys\n  Go      : %+v\n  registry: %+v\n"+
 			"fix: python3 scripts/tools/lint/check_threshold_registry.py --regen", got, want)
+	}
+}
+
+// mysql_cpu 已退役：每一種寫法都由登錄表點名新鍵，新鍵本身不是退役鍵。
+func TestRetiredThresholdHint_MysqlCPUNamesThreadsRunning(t *testing.T) {
+	t.Parallel()
+	for key, want := range map[string]string{
+		"mysql_cpu":                  "`mysql_threads_running`",
+		`mysql_cpu{db="a"}`:          "`mysql_threads_running`",
+		"mysql_cpu_critical":         "`mysql_threads_running_critical`",
+		`mysql_cpu_critical{db="a"}`: "`mysql_threads_running_critical`",
+	} {
+		if got := RetiredThresholdHint(key); !strings.Contains(got, want) || !strings.Contains(got, "#1231") {
+			t.Errorf("RetiredThresholdHint(%q) = %q, want it to name %s and #1231", key, got, want)
+		}
+	}
+	for _, key := range []string{"mysql_threads_running", "mysql_threads_running_critical", "mysql_cpu_util"} {
+		if got := RetiredThresholdHint(key); got != "" {
+			t.Errorf("RetiredThresholdHint(%q) = %q, want none: not a retired key", key, got)
+		}
+	}
+}
+
+// 租戶、平台 `tenants:`、profile、子目錄層寫的 mysql_cpu（含 _critical 與維度）
+// 一列都不送，也不改到 mysql_threads_running 的值：租戶拿到的仍是根層的 30。
+func TestRetiredKey_MysqlCPUIsServedByNothing(t *testing.T) {
+	t.Parallel()
+	const root = "dimensions:\n  mysql_threads_running: [db]\ndefaults:\n  mysql_threads_running: 30\n"
+	body := func(indent string) string {
+		return indent + "mysql_cpu: 40\n" + indent + "mysql_cpu_critical: 90\n" +
+			indent + "'mysql_cpu{db=\"a\"}': 50\n" + indent + "'mysql_cpu_critical{db=\"a\"}': 95\n"
+	}
+	const bare = "tenants:\n  tx: {}\n"
+	for name, files := range map[string]map[string]string{
+		"tenant":   {"_defaults.yaml": root, "t.yaml": "tenants:\n  tx:\n" + body("    ")},
+		"platform": {"_defaults.yaml": root, "_platform.yaml": "tenants:\n  tx:\n" + body("    "), "t.yaml": bare},
+		"profile": {"_defaults.yaml": root, "_profiles.yaml": "profiles:\n  p:\n" + body("    "),
+			"t.yaml": "tenants:\n  tx:\n    _profile: p\n"},
+		"subtree": {"_defaults.yaml": root, "sub/_defaults.yaml": "defaults:\n" + body("  "), "sub/t.yaml": bare},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var got []string
+			for _, r := range offRows(loadTree(t, files), "tx", "mysql", fixedNow) {
+				if strings.HasPrefix(r, "mysql_cpu") || strings.HasPrefix(r, "mysql_threads_running") {
+					got = append(got, r)
+				}
+			}
+			if want := []string{"mysql_threads_running warning 30"}; !reflect.DeepEqual(got, want) {
+				t.Errorf("rows %v, want %v", got, want)
+			}
+		})
 	}
 }

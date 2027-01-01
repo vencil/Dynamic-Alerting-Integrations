@@ -952,9 +952,7 @@ class TestAlertComparison:
         ("mysql_connection_usage_percent", 'tenant:mysql_connection_usage:percent{tenant="t-x"}'),
         # 比的是使用率 ratio，不是連線數。
         ("pg_connections", 'tenant:pg_connection_usage:ratio{tenant="t-x"}'),
-        # 退役拼法（`--tenant` 給的是寫法）先過 alias 表。
-        ("mysql_cpu", 'tenant:mysql_threads_running:avg1m{tenant="t-x"}'),
-        ("mysql_cpu_critical", 'tenant:mysql_threads_running:avg1m{tenant="t-x"}'),
+        ("mysql_threads_running_critical", 'tenant:mysql_threads_running:avg1m{tenant="t-x"}'),
     ])
     def test_one_query_of_the_series_the_alert_compares(self, monkeypatch, metric, query):
         r, asked = self._run(monkeypatch, metric, [1, 2], "70", "85")
@@ -1050,12 +1048,6 @@ class TestAlertComparison:
         reason = bt.not_backtestable(change)
         assert reason.startswith("mongodb_opcounters_rate_critical: no shipped alert")
         assert bt.backtest_change("http://prom", change, 86400)["status"] == "not_backtested"
-
-    def test_legacy_twin_row_is_not_read(self):
-        change = self._served("mysql_threads_running",
-                              ("mysql_threads_running", "warning", False),
-                              ("mysql_cpu", "warning", True))
-        assert bt._alert_keys(change) == (["mysql_threads_running"], None)
 
 
 class TestAlertComparisonCli:
@@ -2466,21 +2458,6 @@ class TestRefusedRowsFromTwoTrees:
         rows = [(r["metric"], r["old_value"], r["new_value"], r["risk"])
                 for r in json.loads(out.out)["changes"]]
         assert (rc, rows) == (1, [("mongodb_connections_current", "300", None, "HIGH")]), out.out
-
-    def test_a_non_finite_root_default_under_a_retired_alias_is_high(
-            self, tmp_path, cli_argv, capsys, fake_prom):
-        """根檔仍寫退役別名（`mysql_cpu`，正名 `mysql_threads_running`）：served-values
-        以正名標 `root_default_refused`，所以照樣判 HIGH（審查 Finding A）。"""
-        p = fake_prom(values=(60, 80, 90, 100))
-        tenant = {"db-a.yaml": _tenant_file("db-a", "    _silent_mode: \"false\"\n")}
-        cur, base = _dirs(tmp_path,
-                          {"_defaults.yaml": _CRIT_DEFAULTS + "  mysql_cpu: 80\n", **tenant},
-                          {"_defaults.yaml": _CRIT_DEFAULTS + "  mysql_cpu: .nan\n", **tenant})
-        rc, out = _run_main(cli_argv, capsys, "--config-dir", cur, "--baseline", base,
-                            "--prometheus", p.url, "--json")
-        rows = [(r["metric"], r["old_value"], r["new_value"], r["risk"])
-                for r in json.loads(out.out)["changes"]]
-        assert (rc, rows) == (1, [("mysql_threads_running", "80", None, "HIGH")]), out.out
 
     def test_a_refusal_in_part_of_the_day_is_high_in_that_window(
             self, tmp_path, cli_argv, capsys, fake_prom):

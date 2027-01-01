@@ -2,9 +2,8 @@
 
 The would-fire verdict (`firing` / `inactive` / `error`) is read from
 promtool's JUnit report (`test rules --junit`: which of the two opposite test
-groups passed, #3611), which is version-bound; the rule-pack gate,
-nightly-vm-replay and the recipe-preview IMAGE all run a
-promtool, and a skew between them would classify a verdict differently from
+groups passed, #3611), which is version-bound; the rule-pack gate and
+nightly-vm-replay run a promtool, the recipe-preview IMAGE another, and a skew between them would classify a verdict differently from
 what CI validated — a silent correctness drift (promtool verifies an *expr*,
 never *which* promtool runs in prod).
 
@@ -23,6 +22,11 @@ Renovate bumps the image (its own ``Prometheus`` group PR) and
 that PR, and only there, ci.yml's Lint Rule Packs compares the tarball promtool
 with the image's ``/bin/promtool`` byte for byte
 (``scripts/ops/check_promtool_matches_image.sh``).
+
+The da-tools and recipe-preview images do not install that tarball: they build
+promtool from the Prometheus module ``components/da-read/go.mod`` requires,
+which ``tests/ops/test_da_read_prometheus_pin_parity.py`` holds to the same
+deployed tag. ``tests/ops/test_promtool_build.py`` is that build's own test.
 
 ⚠️ Scope: this makes the platform's REFERENCE deployment consistent. It says
 nothing about a BYO customer's Prometheus; the oldest one the rule packs load
@@ -43,7 +47,6 @@ import _lib_toolchain  # noqa: E402  (scripts/tools on sys.path: conftest)
 
 _REPO = Path(__file__).resolve().parents[2]
 _DOCKERFILE = _REPO / "components" / "recipe-preview" / "Dockerfile"
-_REBUILT_GOMOD = _REPO / "components" / "da-tools" / "app" / "rebuilt" / "promtool" / "go.mod"
 _PROM_DEPLOYMENT = _REPO / "k8s" / "03-monitoring" / "deployment-prometheus.yaml"
 _PROM_DEPLOYMENT_REL = "k8s/03-monitoring/deployment-prometheus.yaml"
 #: Every workflow that runs promtool on the rule packs: each
@@ -87,27 +90,6 @@ def test_the_pin_is_the_deployed_prometheus_release() -> None:
         f"the deployed release.")
 
 
-def test_the_rebuilt_promtool_is_built_from_the_pinned_release() -> None:
-    """Prometheus 3.17.0 is Go module v0.317.0 (v3 releases are tagged v0.3MM.P)."""
-    found = re.findall(r"^\s*(?:require\s+)?github\.com/prometheus/prometheus (v\S+)",
-                       _REBUILT_GOMOD.read_text(encoding="utf-8"), re.MULTILINE)
-    major, minor, patch = _pin()["PROMTOOL_VERSION"].split(".")
-    want = f"v0.{major}{int(minor):02d}.{patch}"
-    assert found == [want], (
-        f"the recipe-preview image rebuilds promtool from {found}, but the pin is {want}. "
-        "If the new release's own promtool passes Trivy, stop rebuilding it; the header of "
-        "components/da-tools/app/rebuilt/build.sh says how. If not, bump the two together.")
-
-
-def test_both_image_arches_are_pinned() -> None:
-    """Multi-arch: the recipe-preview image downloads the arm64 tarball too,
-    and verifies it against its own pinned digest (no unverified download)."""
-    pin = _pin()
-    for key in ("PROMTOOL_SHA256", "PROMTOOL_ARM64_SHA256"):
-        assert re.fullmatch(r"[0-9a-f]{64}", pin.get(key, "")), (key, pin.get(key))
-    assert pin["PROMTOOL_SHA256"] != pin["PROMTOOL_ARM64_SHA256"]
-
-
 @pytest.mark.parametrize("workflow", _WORKFLOWS)
 def test_each_workflow_installs_promtool_from_the_pin(workflow: str) -> None:
     doc = yaml.safe_load((_REPO / ".github" / "workflows" / workflow).read_text(encoding="utf-8"))
@@ -119,16 +101,13 @@ def test_each_workflow_installs_promtool_from_the_pin(workflow: str) -> None:
         "(toolchain/promtool.env) — whatever it runs instead is not the pinned release")
 
 
-def test_the_recipe_preview_image_installs_promtool_from_the_pin() -> None:
-    """The image cannot use the action: it COPYs the pin file and sources it,
-    picking the digest of the arch buildx builds for."""
+def test_the_recipe_preview_image_builds_promtool_from_the_da_read_module() -> None:
+    """The image downloads no promtool: a second source would be a second version."""
     df = _DOCKERFILE.read_text(encoding="utf-8")
-    assert "COPY toolchain/promtool.env " in df
-    # The verified release is what the shipped promtool is rebuilt from and
-    # compared with (components/da-tools/app/rebuilt/build.sh).
-    assert 'RUN sh /rebuilt/build.sh promtool /upstream/promtool "${TARGETARCH}" /promtool' in df
-    for needle in ('"${PROMTOOL_SHA256}"', '"${PROMTOOL_ARM64_SHA256}"', "v${PROMTOOL_VERSION}/"):
-        assert needle in df, f"recipe-preview Dockerfile no longer reads {needle} from the pin"
+    assert "COPY components/da-read/go.mod components/da-read/go.sum ./" in df
+    assert "github.com/prometheus/prometheus/cmd/promtool /out/promtool" in df
+    assert "COPY --from=promtoolbuild /out/promtool /usr/local/bin/promtool" in df
+    assert "releases/download" not in df
 
 
 if __name__ == "__main__":

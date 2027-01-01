@@ -34,10 +34,9 @@ type PartialWriteResponse struct {
 	PRNumber int    `json:"pr_number,omitempty"`
 	Message  string `json:"message,omitempty"`
 	// Warnings carries non-blocking advisories for a write that SUCCEEDED —
-	// the #1231 deprecated-key alias notices from the shared write-boundary
-	// validation. They concern the tenant file's THRESHOLD keys (the write
-	// re-validates the whole merged document), not the part being saved: a
-	// mysql_cpu-era file gets its author-facing migration signal here.
+	// the notices of the shared write-boundary validation. They concern the
+	// tenant file's THRESHOLD keys (the write re-validates the whole merged
+	// document), not the part being saved.
 	// Also the key verdict on the write ("key verdict:" lines, ADR-205
 	// §5), which never refuses it.
 	Warnings []string `json:"warnings,omitempty"`
