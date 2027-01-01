@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/prometheus/common/model"
 	"github.com/prometheus/prometheus/model/labels"
 	"github.com/prometheus/prometheus/promql/parser"
 )
@@ -22,8 +21,12 @@ import (
 // Standard input is one JSON object:
 //
 //	{"label": "namespace", "enrolled": "<metric>",
-//	 "expressions": [{"expr": "…", "value": "shop-001"}, …]}
+//	 "install": "<label>",
+//	 "expressions": [{"expr": "…", "value": "shop-001", "name": "pg"}, …]}
 //
+// "install" and "name" are optional and go together: *name* is what the
+// expression's chart was installed as, *install* the label *enrolled* has it
+// in, and conditions on the name become one on that (promql_install.go).
 // *label* is what tells the tenants apart, and *value* the one the
 // expression is about. *enrolled* is a metric with one series of value 1 per
 // tenant, carrying *label*. The rewrite:
@@ -48,12 +51,14 @@ import (
 type shareRequest struct {
 	Label       string      `json:"label"`
 	Enrolled    string      `json:"enrolled"`
+	Install     string      `json:"install,omitempty"`
 	Expressions []shareExpr `json:"expressions"`
 }
 
 type shareExpr struct {
 	Expr  string `json:"expr"`
 	Value string `json:"value"`
+	Name  string `json:"name,omitempty"`
 }
 
 type shareAnswer struct {
@@ -85,6 +90,9 @@ func shareRequestOf(data []byte) (shareRequest, error) {
 		if e.Value == "" {
 			return req, fmt.Errorf(`expression %d has no "value"`, i)
 		}
+		if e.Name != "" && req.Install == "" {
+			return req, fmt.Errorf(`expression %d has a "name" and the request no "install"`, i)
+		}
 	}
 	return req, nil
 }
@@ -96,7 +104,7 @@ func readPromQLShare(req shareRequest) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("expression %d: %w", i, err)
 		}
-		s := sharer{label: req.Label, value: e.Value, enrolled: req.Enrolled}
+		s := sharer{label: req.Label, value: e.Value, enrolled: req.Enrolled, install: req.Install, name: e.Name}
 		_, unequal := s.carries(node) // of the original: vector changes it
 		if node.Type() != parser.ValueTypeVector {
 			err = fmt.Errorf("`%s` is one number, without labels", node)
@@ -166,8 +174,10 @@ func numberOf(e parser.Expr) (float64, bool) {
 // sharer rewrites one expression.
 type sharer struct {
 	label, value, enrolled string
-	past                   bool     // inside a subquery
-	unlimited              []string // the metrics read without a condition on label
+	install, name          string      // the chart's name, and the label it is in
+	past                   bool        // inside a subquery
+	unlimited              []string    // the metrics read without a condition on label
+	taken                  []nameTaken // of the selector just rewritten
 }
 
 // carry is whether the series of an expression have the label before the
@@ -303,13 +313,18 @@ func (s *sharer) vector(e parser.Expr) (parser.Expr, error) {
 		n.Expr, err = s.vector(n.Expr)
 		s.past = outer
 	case *parser.MatrixSelector:
-		n.VectorSelector, err = s.vector(n.VectorSelector)
+		// The function that reads the range puts the condition on the name.
+		err = s.selector(n.VectorSelector.(*parser.VectorSelector))
 	case *parser.VectorSelector:
-		err = s.selector(n)
+		if err = s.selector(n); err == nil {
+			e = s.ofInstall(n)
+		}
 	case *parser.AggregateExpr:
 		err = s.aggregate(n)
 	case *parser.Call:
-		err = s.call(n)
+		if err = s.call(n); err == nil {
+			e = s.ofInstall(n)
+		}
 	case *parser.BinaryExpr:
 		err = s.binary(n)
 	default: // a number, a string: no series
@@ -341,6 +356,14 @@ func (s *sharer) selector(vs *parser.VectorSelector) error {
 	limited := false
 	for _, m := range vs.LabelMatchers {
 		if m.Name != s.label {
+			// The enrollment has no past when it is first loaded.
+			if t, ok := takeName(m, s.name); ok && !s.past {
+				var err error
+				if m, err = t.matcher(); err != nil {
+					return err
+				}
+				s.taken = append(s.taken, t)
+			}
 			kept = append(kept, m)
 			continue
 		}
@@ -397,6 +420,14 @@ func (s *sharer) call(n *parser.Call) error {
 		}
 	}
 	for i := range n.Args {
+		// timestamp() of a selector is the samples' time, of anything else the
+		// evaluation's: the condition on the name goes around it.
+		if vs, ok := unparen(n.Args[i]).(*parser.VectorSelector); ok && n.Func.Name == "timestamp" {
+			if err := s.selector(vs); err != nil {
+				return err
+			}
+			continue
+		}
 		var err error
 		if n.Args[i], err = s.operand(n.Args[i]); err != nil {
 			return err
@@ -453,7 +484,6 @@ func (s *sharer) defaultPerTenant(e parser.Expr) parser.Expr {
 		Op:  parser.MUL,
 		LHS: &parser.NumberLiteral{Val: n},
 		RHS: &parser.AggregateExpr{Op: parser.MAX, Grouping: []string{s.label},
-			Expr: &parser.VectorSelector{Name: s.enrolled, LabelMatchers: []*labels.Matcher{
-				labels.MustNewMatcher(labels.MatchEqual, model.MetricNameLabel, s.enrolled)}}},
+			Expr: metricSelector(s.enrolled)},
 	}}
 }

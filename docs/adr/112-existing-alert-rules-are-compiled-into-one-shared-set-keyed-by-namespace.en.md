@@ -39,6 +39,8 @@ Rules that are the same once the namespace in each copy is replaced by a placeho
 
 Adding a missing namespace condition changes behaviour, so each case is listed in the report for the customer to confirm. When several chart versions are installed, expressions that differ are kept as separate rules, each applied only to the namespaces running that version.
 
+Charts often write the name they were installed under into a condition, such as `pod=~"pg-[0-9]+"`, so tenants that chose different names no longer have the same rule. The name then goes into the list of enrolled tenants as well (section 3); the shared rule reads the name off the value of `pod` and keeps only what matches the name of that namespace. The price is extra work on every series, so rules are written this way only where the names really differ. A condition whose values can be split in two ways is not converted, and that tenant keeps a rule of its own: with the name `pg-1` and the condition `pg-1-[0-9]+.*`, `pg-1-0` could also belong to an install named `pg`.
+
 ### 2. Only the `namespace` written at scrape time identifies a tenant
 
 Prometheus writes `namespace` from the target when it scrapes, and renames a label of the same name that the application sends, so an application cannot pose as another. **This does not hold when the scrape configuration sets `honorLabels: true`**: the application's label then overrides the scrape's. A rule does not say which target it reads, so the tool only lists the targets with this setting, among the scrape configuration and monitor objects it is given, for the customer to confirm; components that report other workloads' data, such as kube-state-metrics, need it. Labels an application writes itself (such as `team`) cannot identify a tenant.

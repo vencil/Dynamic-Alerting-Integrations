@@ -1138,22 +1138,25 @@ def _share_answer_ok(a) -> bool:
             and isinstance(names, list) and all(isinstance(n, str) for n in names))
 
 
-def promql_share(label: str, enrolled: str, exprs: "list[tuple[str, str]]",
-                 binary: str | None = None) -> "list[dict]":
+def promql_share(label: str, enrolled: str, exprs: "list[tuple[str, str, str]]",
+                 install: str, binary: str | None = None) -> "list[dict]":
     """⛔ THE one rewrite of an expression about one tenant into the one that
     answers for every tenant (ADR-112, ``onboard --share-rules``): per
-    ``(expr, value)`` of *exprs*, *value* being the tenant's *label*,
+    ``(expr, value, name)`` of *exprs*, *value* being the tenant's *label* and
+    *name* what its chart was installed as ("": left in the expression),
     ``{"expr", "unlimited"?, "left"?, "op"?, "number"?}`` or ``{"conflict":
     <why>}`` (``da-read promql-share``, on Prometheus' parse tree and printed
     by Prometheus; its Go test holds the two against each other on
     Prometheus' engine). *enrolled* is the metric with one series per tenant
-    that ``or vector(N)`` takes its default from. "unlimited" are the metrics
+    that ``or vector(N)`` takes its default from, and whose label *install* a
+    condition on the name is compared with. "unlimited" are the metrics
     the expression read without a condition on *label*; "left", "op" and
     "number" its threshold comparison. An expression the parser refuses
     raises ``InputRefused``."""
     resolved = da_read_binary(binary)
-    data = json.dumps({"label": label, "enrolled": enrolled,
-                       "expressions": [{"expr": e, "value": v} for e, v in exprs]}).encode("utf-8")
+    data = json.dumps({"label": label, "enrolled": enrolled, "install": install,
+                       "expressions": [{"expr": e, "value": v, "name": n}
+                                       for e, v, n in exprs]}).encode("utf-8")
     out = _run(resolved, DA_READ_BINARY_NAME, DA_READ_ENV, "make da-read-build",
                ["promql-share", "-"], data)
     docs = out.get("documents")

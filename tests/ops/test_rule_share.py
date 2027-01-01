@@ -153,6 +153,100 @@ def test_that_comparison_sees_a_wrong_shared_rule(tmp_path, right, wrong):
     assert _promtool(tmp_path, [path], SERIES, _expected(True)).returncode != 0
 
 
+def _installed(ns, name, connections="80"):
+    """A copy whose chart was installed as *name*, which its rules say."""
+    pods = f'pod=~"{name}-([1-9][0-9]*)$"'
+    return [
+        _rule("HighConnections", f'max by (pod) (conn{{namespace="{ns}",{pods}}}) > {connections}',
+              labels={"severity": "warning", "cluster": name},
+              annotations={"summary": f"{ns}/{name} has {{{{ $value }}}}, see {name}-rw"}),
+        _rule("Offline", f'(count(up_db{{namespace="{ns}",{pods}}}) or on() vector(0)) == 0'),
+        _rule("Restarted", f'changes(started{{namespace="{ns}"}}[5m]) == 1'),
+    ]
+
+
+NAMES = {"shop-1": "pg", "shop-2": "pg-1", "shop-3": "shop-3"}   # one begins another
+
+
+def _own(name):
+    """What the shared rule adds to an alert that says the name."""
+    return {"migrated_install": name} if name else {}
+
+
+def test_tenants_that_chose_other_names_share_the_rules(tmp_path):
+    tenants = {ns: _installed(ns, name) for ns, name in NAMES.items()}
+    shared, confd, rows = _share(tmp_path, tenants)
+    assert _kept(rows) == {}
+    assert [(r["alert"], r["namespaces"]) for r in rows] == [
+        ("HighConnections", "2"), ("Offline", "3"), ("Restarted", "3"), ("HighConnections", "1")]
+    assert confd == {"_defaults.yaml": {"defaults": {"migrated_warning_high_connections": 80}}}
+    # shop-3's chart is named after its namespace: its texts say the namespace.
+    series = [{"series": f'{m}{{namespace="{ns}",pod="{pod}"}}', "values": "90x10"}
+              for m in ("conn", "up_db") for ns, pod in (
+                  ("shop-1", "pg-1"), ("shop-1", "pg-1-1"), ("shop-1", "web-1"),
+                  ("shop-2", "pg-1"), ("shop-2", "pg-1-1"), ("shop-3", "pg-1"))]
+
+    def expected(more):
+        def high(ns, name, pod, add):
+            return {"exp_labels": {"severity": "warning", "cluster": name, "pod": pod,
+                                   **(more(ns, add))},
+                    "exp_annotations": {"summary": f"{ns}/{name} has 90, see {name}-rw"}}
+        return [{"eval_time": "5m", "alertname": "HighConnections", "exp_alerts": [
+                    high("shop-1", "pg", "pg-1", "pg"), high("shop-2", "pg-1", "pg-1-1", "pg-1")]},
+                {"eval_time": "5m", "alertname": "Offline", "exp_alerts": [
+                    {"exp_labels": {"severity": "warning", **more("shop-3", "")}}]}]
+    originals = _promtool(tmp_path, sorted((tmp_path / "in").iterdir()), series,
+                          expected(lambda ns, add: {}))
+    assert originals.returncode == 0, originals.stdout + originals.stderr
+    rules = tmp_path / "out" / "phase2-rules" / "shared-rules.yaml"
+    result = _promtool(tmp_path, [rules], series, expected(
+        lambda ns, add: {"namespace": ns, "tenant": ns, **_own(add)}))
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_the_name_is_left_in_where_every_tenant_has_the_same(tmp_path):
+    """Reading it off every series is work, and nothing is gained."""
+    shared, _, rows = _share(tmp_path, {ns: _installed(ns, "pg") for ns in SHOPS})
+    assert len(rows) == 3
+    assert "migrated_install" not in yaml.safe_dump(shared)
+    assert all("pg-(" in r["expr"] for r in _alerts(shared) if r["alert"] != "Restarted")
+
+
+def test_the_name_is_the_one_the_conditions_are_about(tmp_path):
+    """`<release>-db` is both the release and the chart's own name for it."""
+    shared, _, rows = _share(tmp_path, {
+        "shop-1": _installed("shop-1", "orders-db"), "shop-2": _installed("shop-2", "billing")})
+    assert len(rows) == 3
+    assert [r["labels"]["migrated_install"] for r in shared["groups"][0]["rules"]
+            if r["record"] == _rule_share.ENROLLED] == ["orders-db", "billing"]
+
+
+def test_a_name_that_cannot_be_read_back_keeps_its_rule_apart(tmp_path):
+    """`pg-1-0` is of `pg` and of `pg-1` when anything may follow."""
+    def chart(ns, name):
+        return [_rule("High", f'conn{{namespace="{ns}",pod=~"{name}-[0-9]+.*"}} > 1',
+                      labels={"cluster": name})]
+    shared, _, rows = _share(tmp_path, {
+        "shop-1": chart("shop-1", "pg"), "shop-2": chart("shop-2", "pg-1"),
+        "shop-3": chart("shop-3", "db")})
+    assert [r["namespaces"] for r in rows] == ["2", "1"]
+    assert _kept(rows) == {}
+    assert 'pod=~"pg-1-[0-9]+.*"' in _alerts(shared)[1]["expr"]
+
+
+def test_a_tuned_threshold_is_still_read_when_another_name_joins(tmp_path):
+    """Two alerts of one name have keys of their own, which do not depend on
+    whether the install's name is in the rule."""
+    def chart(ns, name):
+        return [_rule("High", f'{m}{{namespace="{ns}",pod=~"{name}-[0-9]+"}} > {n}',
+                      labels={"cluster": name}) for m, n in (("conn", 80), ("disk", 90))]
+    first = _share(tmp_path, {"shop-1": chart("shop-1", "pg")})[1]
+    (tmp_path / "again").mkdir()
+    second = _share(tmp_path / "again", {"shop-1": chart("shop-1", "pg"),
+                                         "shop-2": chart("shop-2", "db")})[1]
+    assert first == second and len(first["_defaults.yaml"]["defaults"]) == 2
+
+
 def test_the_threshold_is_live_then_the_last_one_then_the_charts(tmp_path):
     """ADR-112 §4: conf.d's number while the exporter is up, its last one for
     an hour after it stops, then the chart's. A tenant the exporter serves

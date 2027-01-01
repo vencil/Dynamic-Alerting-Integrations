@@ -200,7 +200,7 @@ func usage(stderr io.Writer) int {
 		"per name, whether a rule can call it (a function or aggregation the rule loader's "+
 		"parser accepts); promql-pin reads {\"tenant\", \"namespace_form\", \"expressions\"} and prints, "+
 		"per expression, it with every selector pinned to the tenant (or the selector a pin conflicts with); "+
-		"promql-share reads {\"label\", \"enrolled\", \"expressions\"} and prints, per expression about one tenant, "+
+		"promql-share reads {\"label\", \"enrolled\", \"install\", \"expressions\"} and prints, per expression about one tenant, "+
 		"the one that answers for every tenant (or why there is none); "+
 		"prometheus-features reads a JSON array of --enable-feature values "+
 		"and prints how each option bears on what da-read reads, beside the options its "+

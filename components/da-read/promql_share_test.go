@@ -24,10 +24,13 @@ import (
 
 const enrolledMetric = "migrated:tenant_namespace:info"
 
+// What each tenant's chart was installed as: one name begins another.
+var shareInstalls = map[string]string{"shop-1": "pg", "shop-2": "pg-1", "shop-3": "db"}
+
 func shareOne(t *testing.T, expr, value string) shareAnswer {
 	t.Helper()
-	req, _ := json.Marshal(shareRequest{Label: "namespace", Enrolled: enrolledMetric,
-		Expressions: []shareExpr{{Expr: expr, Value: value}}})
+	req, _ := json.Marshal(shareRequest{Label: "namespace", Enrolled: enrolledMetric, Install: "install",
+		Expressions: []shareExpr{{Expr: expr, Value: value, Name: shareInstalls[value]}}})
 	var stdout, stderr bytes.Buffer
 	if rc := run([]string{"promql-share", "-"}, bytes.NewReader(req), &stdout, &stderr); rc != exitOK {
 		t.Fatalf("rc %d: %s", rc, stderr.String())
@@ -85,10 +88,24 @@ var shareCorpus = []string{
 	`label_replace(sum by (job) (x{N}), "c", "$1", "job", "(.+)") > 50`,
 	`sum(x{N}) - on() group_right() y{N} > 50`,
 	`max by (job) (x{N}) * on() max by (namespace) (y{N}) > 50`,
+	`time() - timestamp(x{N}) >= 0`,
+	// the name the chart was installed as
+	`x{N,pod=~"$IN-[0-9]+"} > 50`,
+	`x{N,pod="$IN-0"} > 50`,
+	`x{N,app="$IN"} > 50`,
+	`x{N,disk=~"data-$IN-([1-9][0-9]*|0)$"} > 50`,
+	`x{N,disk="data-$IN-0",pod=~"$IN-.",app=~"$IN"} > 50`,
+	`sum by (pod) (x{N,pod=~"$IN-([0-9]+)$"}) / max by (pod) (y{N,pod=~"$IN-([0-9]+)$"}) > 0.5`,
+	`max(rate(c_total{N,pod=~"$IN-[0-9]+"}[5m] offset 1m)) > 0.5`,
+	`-x{N,pod=~"$IN-[0-9]"} offset 2m < -50`,
+	`time() - timestamp((x{N,pod=~"$IN-[0-9]+"})) >= 0`,
+	`time() - timestamp(x{N,pod=~"$IN-[0-9]+"} > 50) >= 0`,
+	`(count(x{N,pod=~"$IN-[0-9]+"} > 50) or on() vector(0)) < 1`,
+	`x{N} > 50 unless on(pod) y{N,pod=~"$IN-\\d"} > 20`,
 }
 
 func forTenant(expr, tenant string) string {
-	return strings.NewReplacer("{N}", `{namespace="`+tenant+`"}`, "{N,", `{namespace="`+tenant+`",`, "$NS", tenant).Replace(expr)
+	return strings.NewReplacer("{N}", `{namespace="`+tenant+`"}`, "{N,", `{namespace="`+tenant+`",`, "$NS", tenant, "$IN", shareInstalls[tenant]).Replace(expr)
 }
 
 // The rewrite against Prometheus' own engine: over random data, what the
@@ -130,6 +147,9 @@ func TestShareComparisonSeesAWrongRewrite(t *testing.T) {
 		{`x{N} > 50 and on(job) (max by (job) (y{N}) > 20)`, "on (job, namespace)", "on (job)"},
 		{`(count(x{N}) or on() vector(0)) == 0`, "(0 * max by (namespace) (" + enrolledMetric + "))", "vector(0)"},
 		{`sum by (pod) (x{N}) / max by (pod) (y{N,job="a"}) * 100 > 80`, "> 80", "> 81"},
+		{`x{N,pod=~"$IN-[0-9]+"} > 50`, "on (namespace, install)", "on (namespace)"},
+		{`x{N,pod=~"$IN-[0-9]+"} > 50`, "(.+?)", "(.+)-1|(.+?)"},
+		{`x{N,pod=~"$IN-[0-9]+"} > 50`, `"install", "", "", ""`, `"pod", "", "", ""`},
 	} {
 		good := *shareOne(t, forTenant(c.tmpl, "shop-1"), "shop-1").Expr
 		bad := strings.Replace(good, c.from, c.to, 1)
@@ -229,6 +249,7 @@ func TestShareRequestFraming(t *testing.T) {
 		`{"label":"","enrolled":"m","expressions":[]}`, `{"label":"n","enrolled":"m","expressions":[],"more":1}`,
 		`{"label":"n","enrolled":"m","expressions":[]} {}`, `{"label":"n","enrolled":"m","expressions":[]}}`,
 		`{"label":"n","enrolled":"m","expressions":[]}]`,
+		`{"label":"n","enrolled":"m","expressions":[{"expr":"x","value":"a","name":"b"}]}`,
 	} {
 		var stdout, stderr bytes.Buffer
 		if rc := run([]string{"promql-share", "-"}, strings.NewReader(in), &stdout, &stderr); rc != exitCallerErr || stdout.Len() != 0 {
@@ -303,7 +324,8 @@ func (r shareRandom) names() string {
 
 func (r shareRandom) vector(depth int) string {
 	if depth == 0 {
-		return r.of(`x{N}`, `y{N}`, `x{N,job="a"}`, `rate(c_total{N}[5m])`, `avg_over_time(y{N}[5m])`)
+		return r.of(`x{N}`, `y{N}`, `x{N,job="a"}`, `rate(c_total{N}[5m])`, `avg_over_time(y{N}[5m])`,
+			`x{N,pod=~"$IN-[0-9]+"}`, `y{N,app="$IN"}`, `rate(c_total{N,pod=~"$IN-.*"}[5m])`, `timestamp(y{N,pod=~"$IN-[0-9]"})`)
 	}
 	sub := func() string { return r.vector(r.Intn(depth)) }
 	switch r.Intn(7) {
@@ -341,7 +363,7 @@ func TestShareOfRandomExpressions(t *testing.T) {
 	defer func() { _ = engine.Close() }()
 	parse := parser.NewParser(parser.Options{})
 	tenants := []string{"shop-1", "shop-2", "shop-3"}
-	taken, fired, failed := 0, 0, 0
+	taken, named, fired, failed := 0, 0, 0, 0
 	for seed := range int64(shareRandomExprs) {
 		r := shareRandom{rand.New(rand.NewSource(seed))}
 		tmpl := r.vector(1 + r.Intn(3))
@@ -352,7 +374,13 @@ func TestShareOfRandomExpressions(t *testing.T) {
 		if a.Conflict != nil {
 			continue
 		}
+		if b := shareOne(t, forTenant(tmpl, "shop-2"), "shop-2"); b.Expr == nil || *b.Expr != *a.Expr {
+			continue // shop-2's name cannot be read back: the two are not one rule
+		}
 		taken++
+		if strings.Contains(*a.Expr, `"install"`) {
+			named++
+		}
 	rounds:
 		for round := range int64(6) {
 			db := randomSeries(rand.New(rand.NewSource(seed*100+round)), tenants, tenants[:2])
@@ -388,8 +416,8 @@ func TestShareOfRandomExpressions(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("%d of %d taken, %d samples, %d rounds failed by duplicates", taken, shareRandomExprs, fired, failed)
-	if taken < shareRandomExprs/5 || fired == 0 || failed > shareRandomExprs/100 {
+	t.Logf("%d of %d taken, %d of them with a name, %d samples, %d rounds failed by duplicates", taken, shareRandomExprs, named, fired, failed)
+	if taken < shareRandomExprs/5 || named < shareRandomExprs/10 || fired == 0 || failed > shareRandomExprs/100 {
 		t.Errorf("%d of %d taken, %d samples, %d rounds failed by duplicates: too little compared", taken, shareRandomExprs, fired, failed)
 	}
 }
@@ -440,7 +468,7 @@ func tryEvaluate(engine *promql.Engine, db shareDB, query, tenant string) (map[s
 	return out, nil
 }
 
-// randomSeries: two pods per tenant, some missing, gauges around the corpus'
+// randomSeries: the same pods for each tenant, some missing, gauges around the corpus'
 // numbers, and sometimes a tenant with no data at all.
 func randomSeries(r *rand.Rand, tenants, enrolled []string) shareDB {
 	var db shareDB
@@ -454,7 +482,7 @@ func randomSeries(r *rand.Rand, tenants, enrolled []string) shareDB {
 			case r.Intn(4) == 0:
 				v = float64(r.Intn(100))
 			}
-			samples = append(samples, shareSample{ts, v})
+			samples = append(samples, shareSample{ts - 7000, v}) // scraped between two evaluations
 		}
 		db = append(db, storage.NewListSeries(labels.FromStrings(kv...), samples))
 	}
@@ -462,10 +490,11 @@ func randomSeries(r *rand.Rand, tenants, enrolled []string) shareDB {
 		if r.Intn(6) == 0 {
 			continue
 		}
-		for _, pod := range []string{"p-0", "p-1"} {
+		for _, pod := range []string{"pg-0", "pg-1", "pg-1-0", "db-0"} {
+			app := pod[:strings.LastIndex(pod, "-")]
 			for _, m := range []string{"x", "y", "c_total", "d_total"} {
 				if r.Intn(8) != 0 {
-					add(strings.HasSuffix(m, "_total"), 1, model.MetricNameLabel, m, "namespace", tenant, "pod", pod, "job", "a", "node", "n-"+pod)
+					add(strings.HasSuffix(m, "_total"), 1, model.MetricNameLabel, m, "namespace", tenant, "pod", pod, "job", "a", "node", "n-"+pod, "app", app, "disk", "data-"+pod)
 				}
 			}
 			for i, le := range []string{"0.5", "1", "2", "+Inf"} {
@@ -478,7 +507,7 @@ func randomSeries(r *rand.Rand, tenants, enrolled []string) shareDB {
 		for ts := shareEnd - shareSpan - shareBefore; ts <= shareEnd; ts += shareStep {
 			samples = append(samples, shareSample{ts, 1})
 		}
-		db = append(db, storage.NewListSeries(labels.FromStrings(model.MetricNameLabel, enrolledMetric, "namespace", tenant), samples))
+		db = append(db, storage.NewListSeries(labels.FromStrings(model.MetricNameLabel, enrolledMetric, "namespace", tenant, "install", shareInstalls[tenant]), samples))
 	}
 	return db
 }
@@ -532,3 +561,56 @@ func (s *shareSet) Next() bool                        { s.at++; return s.at <= l
 func (s *shareSet) At() storage.Series                { return s.series[s.at-1] }
 func (s *shareSet) Err() error                        { return nil }
 func (s *shareSet) Warnings() annotations.Annotations { return nil }
+
+// The name is taken out only where it can be read back, and then it is gone
+// from the expression.
+func TestShareTakesTheInstallsNameOut(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		m, name string
+		ok      bool
+	}{
+		{`pod=~"pg-[0-9]+"`, "pg", true},
+		{`pod=~"pg-([1-9][0-9]*)$-wal"`, "pg", true}, // matches nothing, before and after
+		{`pod=~"pg-1-[0-9]+"`, "pg-1", true},
+		{`pod=~"pg-1-[0-9]+.*"`, "pg-1", false}, // pg-1-0 is pg's too
+		{`pod=~"pg-db-[0-9]+.*"`, "pg-db", true},
+		{`pod=~"pg-db-.*"`, "pg-db", false},
+		{`pod=~"pg-db(?i)-D.*"`, "pg-db", false},
+		{`pod=~"pg-d-(?i:D).*"`, "pg-d", false},
+		{`pod=~"pg-d-D.*"`, "pg-d", true},
+		{`pod=~"pg"`, "pg", true},
+		{`pod=~"pg-d-?D?[a-z].*"`, "pg-d", false},
+		{`pod=~"data-pg-0"`, "pg", true},
+		{`pod=~"data.pg-0"`, "pg", false}, // not one text before the name
+		{`pod=~"data\\.pg-0"`, "pg", true},
+		{`pod=~"pg-0|x"`, "pg", false},
+		{`pod=~"pg|x"`, "pg", false},
+		{`pod=~"(pg|x)-0"`, "pg", false},
+		{`pod=~"pg+"`, "pg", false},
+		{`pod=~"pg{2}"`, "pg", false},
+		{`pod=~"[pg]-0"`, "pg", false},
+		{`pod=~"(?i)pg-0"`, "pg", false},
+		{`pod=~"pgbouncer-0"`, "pg", false},
+		{`pod=~"pgbouncer-pg-0"`, "pg", true},
+		{`pod!~"pg-.*"`, "pg", false},
+		{`pod!="pg-0"`, "pg", false},
+		{`pod="pg.0"`, "pg", true},
+		{`__name__="pg"`, "pg", false},
+		{`pod="x"`, "pg", false},
+	} {
+		sel, err := parser.NewParser(parser.Options{}).ParseExpr(`{job="a",` + c.m + "}")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, ok := takeName(sel.(*parser.VectorSelector).LabelMatchers[1], c.name)
+		if ok != c.ok {
+			t.Errorf("%s as %s: taken %v (%+v)", c.m, c.name, ok, got)
+		}
+	}
+	// A subquery reads back to when nothing was enrolled.
+	a := shareOne(t, `max_over_time(x{namespace="shop-1",pod=~"pg-[0-9]+"}[10m:1m]) > 1`, "shop-1")
+	if a.Conflict != nil || !strings.Contains(*a.Expr, `"pg-[0-9]+"`) || strings.Contains(*a.Expr, "install") {
+		t.Errorf("%+v", a)
+	}
+}

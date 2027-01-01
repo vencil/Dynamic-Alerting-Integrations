@@ -29,6 +29,9 @@ from _lib_validation import is_valid_tenant_id
 #: application cannot (ADR-112 §2).
 LABEL = "namespace"
 ENROLLED = "migrated:tenant_namespace:info"
+#: Its label that holds the name the namespace's chart was installed as, where
+#: a shared rule needs it.
+INSTALL = "migrated_install"
 #: A threshold's conf.d key is ``migrated_<severity>_<alert>``; the exporter
 #: serves it as component="migrated", metric=<the rest>. The severity comes
 #: first because a key that ends in ``_critical`` means something else there.
@@ -38,6 +41,7 @@ _RECORD_PREFIX = "migrated:threshold:"
 SHARED, KEPT = "shared", "kept"
 
 _ACTION = re.compile(r"\{\{.*?\}\}", re.S)
+_INSTALL_NAME = re.compile(r"[a-z0-9]([-a-z0-9]*[a-z0-9])?")
 
 
 class Source(NamedTuple):
@@ -55,6 +59,7 @@ class Kind:
         self.sources: "dict[str, Source]" = {}  # namespace → the rule it came from
         self.note = ""
         self.key = ""       # its threshold's conf.d key, "" when it has none
+        self.told_by = ""   # what its copies' threshold keys tell them apart by
 
     @property
     def namespaces(self) -> "set[str]":
@@ -68,6 +73,7 @@ class Plan:
         self.kinds: "list[Kind]" = []
         self.kept: "list[tuple[Source, str, str]]" = []   # (rule, its namespace, why)
         self.tenants: "dict[str, str]" = {}
+        self.installs: "dict[str, str]" = {}   # namespace → its chart's name, where used
         self.thresholds: "dict[str, dict[str, float]]" = {}   # key → tenant → number
         self.defaults: "dict[str, float]" = {}
 
@@ -107,17 +113,22 @@ def threshold_key(alert: str, severity: Any) -> str:
     return key + "_alert" if key.endswith(CRITICAL_SUFFIX) else key
 
 
-def _for_every_tenant(text: str, namespace: str) -> "str | None":
-    """A label's or annotation's *text* with the namespace's name taken from
-    the alert; None when the name is inside a template action, where the
-    text cannot be replaced."""
-    name = re.compile(rf"(?<![\w.-]){re.escape(namespace)}(?![\w-])")
-    if any(name.search(a) for a in _ACTION.findall(text)):
+def _for_every_tenant(text: str, namespace: str, install: str) -> "str | None":
+    """A label's or annotation's *text* with the namespace's name, and the
+    *install*'s ("": none), taken from the alert; None when one is inside a
+    template action, where the text cannot be replaced."""
+    said = [(namespace, r"(?![\w-])", LABEL)]
+    if install and install != namespace:
+        said.append((install, r"(?!\w)", INSTALL))   # `pg-rw` is the install's too
+    said.sort(key=lambda x: -len(x[0]))
+    names = re.compile(r"(?<![\w.-])(?:%s)" % "|".join(
+        f"({re.escape(name)}{end})" for name, end, _ in said))
+    if any(names.search(a) for a in _ACTION.findall(text)):
         return None
-    return name.sub("{{ $labels.%s }}" % LABEL, text)
+    return names.sub(lambda m: "{{ $labels.%s }}" % said[m.lastindex - 1][2], text)
 
 
-def _texts(rule: dict, namespace: str, tenant: str) -> "tuple[dict, dict] | str":
+def _texts(rule: dict, namespace: str, tenant: str, install: str = "") -> "tuple[dict, dict] | str":
     """The shared rule's (labels, annotations), or why it cannot have them."""
     labels = dict(rule.get("labels") or {})
     for name, own in ((LABEL, namespace), ("tenant", tenant)):
@@ -125,7 +136,7 @@ def _texts(rule: dict, namespace: str, tenant: str) -> "tuple[dict, dict] | str"
             return f"its label `{name}` is not its own {name}"
     out = []
     for texts in (labels, rule.get("annotations") or {}):
-        new = {k: _for_every_tenant(str(v), namespace) for k, v in texts.items()}
+        new = {k: _for_every_tenant(str(v), namespace, install) for k, v in texts.items()}
         if None in new.values():
             return f"a template in its text names the {LABEL}"
         out.append(new)
@@ -147,6 +158,80 @@ def _namespace_of(alert: "_rule_checkup.Alert") -> "tuple[str | None, str]":
     if own and _rule_checkup.reads_everyone(alert, LABEL):
         return own, ""
     return None, f"does not say which `{LABEL}` it is about"
+
+
+def _leading(text: str) -> "list[str]":
+    """*text* and what each of its dashes ends: ``pg-alert-rules``,
+    ``pg-alert``, ``pg``."""
+    parts = text.split("-")
+    return ["-".join(parts[:n]) for n in range(len(parts), 0, -1)]
+
+
+def _install_names(sources: "Iterable[tuple[Source, str]]") -> "dict[str, str]":
+    """{namespace: the name its chart was installed as}, for those whose rules
+    say it: a name that their object, a group or a label carries, and that
+    conditions of theirs are about. The one in the most conditions, then the
+    longest (``shop-db`` rather than ``shop``)."""
+    said, values = defaultdict(set), defaultdict(list)
+    for source, namespace in sources:
+        labels = source.alert.rule.get("labels") or {}
+        for text in (getattr(source.group, "object_name", ""),
+                     *str(source.group.get("name", "")).split("/"),
+                     *(str(v) for k, v in labels.items() if k not in (LABEL, "tenant", "severity"))):
+            said[namespace].update(_leading(text))
+        values[namespace] += [m["value"] for n in _lib_consumer_read.shape_nodes(source.alert.tree)
+                              for m in n.get("matchers") or []
+                              if m["name"] not in (LABEL, "__name__") and m["type"] in ("=", "=~")]
+    out = {}
+    for namespace, names in said.items():
+        found = {}
+        for name in filter(_INSTALL_NAME.fullmatch, names):
+            about = re.compile(rf"(?<!\w){re.escape(name)}(?!\w)")
+            n = sum(1 for v in values[namespace] if about.search(v))
+            if n:
+                found[name] = n
+        if found:
+            out[namespace] = max(found, key=lambda x: (found[x], len(x), x))
+    return out
+
+
+class _Copy(NamedTuple):
+    """One namespace's rule as every tenant's: what it *says*, equal for the
+    copies that are one rule, and the parts it is written from."""
+    says: str
+    rule: dict
+    answer: dict
+    timing: dict
+
+
+def _copy(source: Source, texts: "tuple[dict, dict]", answer: dict) -> _Copy:
+    alert = source.alert
+    rule = {"alert": alert.name,
+            **{k: alert.rule[k] for k in ("for", "keep_firing_for") if alert.rule.get(k)},
+            "labels": texts[0], "annotations": texts[1]}
+    expr = (answer["left"], answer["op"]) if answer.get("number") else answer["expr"]
+    timing = {k: source.group.get(k) for k in ("interval", "query_offset")}
+    return _Copy(repr(_ordered([rule, expr, answer.get("unlimited"), timing])), rule, answer, timing)
+
+
+def _without_names(ready: "list[tuple[Source, str, tuple]]", installs: "dict[str, str]",
+                   tenant_of: "Callable[[str], str | None]") -> "list[_Copy | None]":
+    """Every rule of *ready* with its chart's name taken out as well; None
+    where it has none, or one that cannot be."""
+    asked = []
+    for i, (s, ns, _) in enumerate(ready):
+        if ns in installs:
+            texts = _texts(s.alert.rule, ns, tenant_of(ns), installs[ns])
+            if not isinstance(texts, str):
+                asked.append((i, texts))
+    answers = _lib_consumer_read.promql_share(
+        LABEL, ENROLLED, [(str(ready[i][0].alert.rule["expr"]), ready[i][1], installs[ready[i][1]])
+                          for i, _ in asked], INSTALL)
+    out: "list[_Copy | None]" = [None] * len(ready)
+    for (i, texts), answer in zip(asked, answers):
+        if "conflict" not in answer:
+            out[i] = _copy(ready[i][0], texts, answer)
+    return out
 
 
 def plan(sources: "list[Source]", records: Iterable[str],
@@ -185,23 +270,31 @@ def plan(sources: "list[Source]", records: Iterable[str],
             ready.append((s, namespace, texts))
 
     answers = _lib_consumer_read.promql_share(
-        LABEL, ENROLLED, [(str(s.alert.rule["expr"]), ns) for s, ns, _ in ready])
+        LABEL, ENROLLED, [(str(s.alert.rule["expr"]), ns, "") for s, ns, _ in ready], INSTALL)
+    installs = _install_names((s, ns) for s, ns, _ in ready)
+    unnamed = _without_names(ready, installs, tenant_of)
+    copies = [None if "conflict" in a else _copy(s, texts, a)
+              for (s, _, texts), a in zip(ready, answers)]
+    # Where only the name sets rules apart, they are one without it. Reading
+    # the name off every series is work, so nothing else is written that way.
+    apart = defaultdict(set)
+    for copy, other in zip(copies, unnamed):
+        if copy and other:
+            apart[other.says].add(copy.says)
     kinds: "dict[str, Kind]" = {}
-    for (s, namespace, (labels, annotations)), answer in zip(ready, answers):
-        alert = s.alert
-        if "conflict" in answer:
+    for (s, namespace, _), answer, copy, other in zip(ready, answers, copies, unnamed):
+        if copy is None:
             out.keep(s, answer["conflict"], [namespace])
             continue
-        rule = {"alert": alert.name,
-                **{k: alert.rule[k] for k in ("for", "keep_firing_for") if alert.rule.get(k)},
-                "labels": labels, "annotations": annotations}
-        expr = (answer["left"], answer["op"]) if answer.get("number") else answer["expr"]
-        group = {k: s.group.get(k) for k in ("interval", "query_offset")}
-        same = repr(_ordered([rule, expr, answer.get("unlimited"), group]))
-        kind = kinds.get(same)
+        told_by = (other or copy).says
+        if other and len(apart[other.says]) > 1:
+            copy = other
+            out.installs[namespace] = installs[namespace]
+        answer = copy.answer
+        kind = kinds.get(copy.says)
         if kind is None:
-            kind = kinds[same] = Kind(rule, answer, group)
-            kind.note = _note(alert, answer)
+            kind = kinds[copy.says] = Kind(copy.rule, answer, copy.timing)
+            kind.note, kind.told_by = _note(s.alert, answer), told_by
         number = _number(answer["number"]) if answer.get("number") else None
         if kind.numbers.get(namespace, number) != number:
             out.keep(s, "the same alert, with another threshold, is shared already", [namespace])
@@ -284,9 +377,9 @@ def _name_thresholds(out: Plan, tenant_of: "Callable[[str], str | None]") -> Non
 
 def _fingerprint(kind: Kind) -> str:
     """Six characters that stay the same for the same rule, whatever else a
-    later run reads."""
-    said = [kind.answer["left"], kind.answer["op"], kind.rule, kind.interval]
-    return hashlib.sha256(repr(_ordered(said)).encode()).hexdigest()[:6]
+    later run reads: also when that run is the first to see another install's
+    name, and takes the name out."""
+    return hashlib.sha256(kind.told_by.encode()).hexdigest()[:6]
 
 
 # ---- what is written ----
@@ -322,7 +415,8 @@ def _threshold_expr(key: str, numbers: "dict[str, float]", default: float,
 def rule_groups(plan_: Plan) -> "list[dict]":
     """The shared rule file's groups."""
     tenants = sorted(set(plan_.tenants.values()))
-    first = [{"record": ENROLLED, "expr": "vector(1)", "labels": {"tenant": t, LABEL: ns}}
+    first = [{"record": ENROLLED, "expr": "vector(1)", "labels": {
+        "tenant": t, LABEL: ns, **({INSTALL: plan_.installs[ns]} if ns in plan_.installs else {})}}
              for ns, t in plan_.tenants.items()]
     first += [{"record": _RECORD_PREFIX + key[len(KEY_PREFIX):],
                "expr": _threshold_expr(key, numbers, plan_.defaults[key], tenants)}
@@ -331,11 +425,13 @@ def rule_groups(plan_: Plan) -> "list[dict]":
     of_timing = defaultdict(list)
     for kind in plan_.kinds:
         who = ENROLLED + _only(LABEL, kind.namespaces, plan_.tenants)
+        texts = [*kind.rule["labels"].values(), *kind.rule["annotations"].values()]
+        adds = ", ".join(["tenant"] + [INSTALL] * any(f"$labels.{INSTALL} " in t for t in texts))
         if kind.key:
-            expr = (f"({kind.answer['left']})\n{kind.answer['op']} on ({LABEL}) group_left (tenant) (\n"
+            expr = (f"({kind.answer['left']})\n{kind.answer['op']} on ({LABEL}) group_left ({adds}) (\n"
                     f"  {who} * on (tenant) group_left () {_RECORD_PREFIX}{kind.key[len(KEY_PREFIX):]}\n)")
         else:
-            expr = f"({kind.answer['expr']})\n* on ({LABEL}) group_left (tenant) {who}"
+            expr = f"({kind.answer['expr']})\n* on ({LABEL}) group_left ({adds}) {who}"
         rule = {"alert": kind.rule["alert"], "expr": expr,
                 **{k: v for k, v in kind.rule.items() if k != "alert" and v}}
         of_timing[tuple(sorted((k, str(v)) for k, v in kind.interval.items() if v))].append(rule)
