@@ -27,9 +27,7 @@ So, for every register in the tree:
    Dockerfile copies amtool from. Its evidence was still v0.34.2's when the pin
    was v0.35.1, whose amtool does contain the package the entry said was absent
    (#4702);
-5. the recipe-preview register does the same for the promtool version that
-   toolchain/promtool.env pins;
-6. a ``risk_accepted`` entry is one govulncheck reports ``affected``, and says
+5. a ``risk_accepted`` entry is one govulncheck reports ``affected``, and says
    the owner accepted it and when. It is the only way past an ``affected``.
 
 Pure file parsing; the tools that produce the evidence are not run here.
@@ -52,8 +50,6 @@ _THIRD_PARTY_ROOT = Path(".github") / "trivy-waivers"
 _EVIDENCE_JUSTIFICATIONS = ("vulnerable_code_not_present", "vulnerable_code_not_in_execute_path")
 _DA_TOOLS_REGISTER = _REPO / "components" / "da-tools" / ".trivyignore.yaml"
 _DA_TOOLS_DOCKERFILE = _REPO / "components" / "da-tools" / "app" / "Dockerfile"
-_RECIPE_PREVIEW_REGISTER = _REPO / "components" / "recipe-preview" / ".trivyignore.yaml"
-_PROMTOOL_ENV = _REPO / "toolchain" / "promtool.env"
 _OWNER_ACCEPTED = re.compile(r"accepted by the owner on \d{4}-\d{2}-\d{2}\b")
 _FULL_DIGEST_REF = re.compile(r"\S+@sha256:[0-9a-f]{64}")
 
@@ -159,19 +155,6 @@ def test_da_tools_register_names_the_amtool_image_it_was_measured_against() -> N
         f"the da-tools Dockerfile copies amtool from {pinned[0]} but the register's "
         f"header names {sorted(named) or 'no full-digest ref'} as what the evidence "
         "was measured against. Re-run the evidence for the new pin and update the "
-        "'Measured … against' line.")
-
-
-def test_recipe_preview_register_names_the_promtool_it_was_measured_against() -> None:
-    pinned = re.findall(r"^PROMTOOL_VERSION=(\S+)$",
-                        _PROMTOOL_ENV.read_text(encoding="utf-8"), re.MULTILINE)
-    assert len(pinned) == 1, pinned
-    # The version, not the digests: only toolchain/ may carry those.
-    named = re.findall(r"^# Measured \S+ against promtool v(\S+),",
-                       _RECIPE_PREVIEW_REGISTER.read_text(encoding="utf-8"), re.MULTILINE)
-    assert named == pinned, (
-        f"toolchain/promtool.env pins {pinned} but the register was measured "
-        f"against {named}. Re-run the evidence for the new pin and update the "
         "'Measured … against' line.")
 
 

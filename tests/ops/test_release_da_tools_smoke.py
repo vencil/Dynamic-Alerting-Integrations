@@ -93,6 +93,13 @@ _FAKE_DOCKER = textwrap.dedent('''\
         print(env("FAKE_KEY_OUT", "apiVersion: v1\\nkind: Secret"))
         print(env("FAKE_KEY_ERR", ""), file=sys.stderr)
         sys.exit(int(env("FAKE_KEY_RC", "0")))
+    if args[:1] == ["onboard"]:
+        print(env("FAKE_ONBOARD_ERR", ""), file=sys.stderr)
+        sys.exit(int(env("FAKE_ONBOARD_RC", "0")))
+    if args[:1] == ["verify-shared-rules"]:
+        print(env("FAKE_VERIFY_OUT", '{"summary": {"proved": 1, "different": 0}}'))
+        print(env("FAKE_VERIFY_ERR", ""), file=sys.stderr)
+        sys.exit(int(env("FAKE_VERIFY_RC", "0")))
     if args[:1] != ["config-diff"]:
         sys.exit(f"fake docker: unexpected call {args}")
     unreadable = lambda t: any(not (m & 0o004) for m in modes.get(t, []))
@@ -167,6 +174,9 @@ def test_a_healthy_image_passes_and_every_check_was_actually_run(tmp_path):
     keyed = [c for c in calls
              if c["args"][:1] == ["fed-key"] and "--help" not in c["args"]]
     assert len(keyed) == 1, keyed
+    shared = [c["args"][0] for c in calls
+              if c["args"][:1] in (["onboard"], ["verify-shared-rules"]) and "--help" not in c["args"]]
+    assert shared == ["onboard", "verify-shared-rules"], shared
 
 
 @needs_posix_bash
@@ -197,13 +207,20 @@ def test_a_healthy_image_passes_and_every_check_was_actually_run(tmp_path):
     ({"FAKE_KEY_RC": "2", "FAKE_KEY_ERR": "error: `openssl` not found on PATH"},
      "fed-key exited 2: error: `openssl` not found"),
     ({"FAKE_KEY_OUT": "usage: fed-key"}, "stdout is not a Secret manifest"),
+    ({"FAKE_ONBOARD_RC": "2", "FAKE_ONBOARD_ERR": "ERROR: no"}, "onboard --share-rules exited 2: ERROR: no"),
+    # no promtool in the image
+    ({"FAKE_VERIFY_RC": "2", "FAKE_VERIFY_ERR": "promtool is not on PATH"},
+     "verify-shared-rules exited 2: promtool is not on PATH"),
+    ({"FAKE_VERIFY_OUT": '{"summary": {"unproved": 1}}'}, "expected one rule proved"),
+    ({"FAKE_VERIFY_OUT": "usage"}, "stdout is not its JSON"),
 ], ids=["subcommand-help-fails", "top-help-fails", "help-prints-nothing",
         "ok-says-no-change", "ok-empty-markdown", "ok-misses-change", "ok-not-json",
         "ok-unknown-schema",
         "base-says-no-change", "base-empty-report", "base-reports-a-change",
         "base-view-computed", "base-row-missing",
         "pr-reads-as-change", "pr-reads-as-no-change", "pr-view-not-compared",
-        "key-no-openssl", "key-not-a-secret"])
+        "key-no-openssl", "key-not-a-secret",
+        "onboard-fails", "verify-no-promtool", "verify-unproved", "verify-not-json"])
 def test_each_failure_the_script_claims_to_catch_fails_it(tmp_path, fake, needle):
     proc, _ = _run(tmp_path, **fake)
     assert proc.returncode == 1, (proc.returncode, proc.stderr)

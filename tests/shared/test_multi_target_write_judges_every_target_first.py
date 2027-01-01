@@ -761,13 +761,14 @@ def _b4_sync_counts(tmp_path, mp, request):
 
 
 def _b4_renovate_fixup(tmp_path, mp, request):
-    """Step 3's three compose files and a promtool pin (#4958); go / make and
-    the other steps stubbed."""
+    """Step 3's three compose files, promtool pins (#4958) and its licences; go / make
+    and the other steps stubbed."""
     mod = importlib.import_module("renovate_fixup")
     fed, tl = tmp_path / mod.FEDERATION_COMPOSE, tmp_path / mod.TRY_LOCAL_COMPOSE
     logs = tmp_path / mod.FEDERATION_LOGS_COMPOSE
     pins = [tmp_path / rel for rel in mod.PROMTOOL_PINS]
-    _stale(fed, logs, tl, *pins)
+    licences = [tmp_path / rel for rel in mod.PROMTOOL_LICENCES]
+    _stale(fed, logs, tl, *pins, *licences)
     mp.setattr(mod, "_repo_root", lambda: tmp_path)
     mp.setattr(mod.shutil, "which", lambda tool: f"/usr/bin/{tool}")
     mp.setattr(mod, "_run", lambda cmd, cwd, timeout: None)
@@ -778,9 +779,11 @@ def _b4_renovate_fixup(tmp_path, mp, request):
     mp.setattr(mod, "fix_trylocal_compose", lambda repo, dry_run: (tl, "NEW try\n"))
     mp.setattr(mod, "fix_promtool_pins",
                lambda repo, deployed, dry_run: [(p, "NEW pin\n") for p in pins])
+    mp.setattr(mod, "fix_promtool_licences",
+               lambda repo, dry_run: [(p, "NEW licence\n") for p in licences])
     mp.setattr(mod, "fix_image_mirror", lambda repo, dry_run: None)
     mp.setattr(sys, "argv", ["renovate_fixup.py"])
-    return mod.main, [fed, logs, tl, *pins]
+    return mod.main, [fed, logs, tl, *pins, *licences]
 
 
 def _b4_fix_file_hygiene(tmp_path, mp, request):
