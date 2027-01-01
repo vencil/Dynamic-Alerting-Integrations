@@ -94,16 +94,31 @@ def _tree(root: Path, commit: str) -> Dict[str, str]:
     return found
 
 
+def _have(root: Path, version: str, commit: str) -> str:
+    """*commit*, the one v*version* points at, fetched if *root* lacks it.
+
+    `--depth=1` only into a clone that is already shallow, and never for a
+    commit it has: git then cuts the history off there, and a full clone
+    becomes a shallow one.
+    """
+    git = ["git", "-C", str(root)]
+    try:
+        rp._run([*git, "cat-file", "-e", f"{commit}^{{commit}}"], timeout=60)
+    except rp.CallerError:
+        shallow = rp._run([*git, "rev-parse", "--is-shallow-repository"], timeout=60).strip() == "true"
+        rp._run([*git, "fetch", "--quiet", *(["--depth=1"] if shallow else []), "origin",
+                 f"refs/tags/v{version}"], timeout=300)
+    return commit
+
+
 def previous_release(root: Path, version: str) -> Tuple[Optional[str], Dict[str, str]]:
     """The newest release before *version* and its fragments; (None, {}) when
     this is the first one with a date version."""
-    before = [v for v in rp.released_versions() if rp.order(v) < rp.order(version)]
+    before = {v: c for v, c in rp.released_versions().items() if rp.order(v) < rp.order(version)}
     if not before:
         return None, {}
     last = max(before, key=rp.order)
-    rp._run(["git", "-C", str(root), "fetch", "--quiet", "--depth=1", "origin",
-             f"refs/tags/v{last}"], timeout=300)
-    return last, _tree(root, "FETCH_HEAD")
+    return last, _tree(root, _have(root, last, before[last]))
 
 
 def sections(text: str) -> Dict[str, str]:
@@ -244,11 +259,11 @@ def lint(paths: List[str]) -> int:
     return EXIT_OK
 
 
-def released_digest(root: Path) -> str:
-    """The digest of the built-in thresholds in FETCH_HEAD's registry."""
+def released_digest(root: Path, revision: str) -> str:
+    """The digest of the built-in thresholds in the registry at `revision`."""
     sys.path.insert(0, str(Path(_THIS_DIR).parent / "ops"))
     import _registry_lib  # noqa: E402,PLC0415
-    text = rp._run(["git", "-C", str(root), "show", f"FETCH_HEAD:{REGISTRY}"], timeout=60)
+    text = rp._run(["git", "-C", str(root), "show", f"{revision}:{REGISTRY}"], timeout=60)
     return _registry_lib.builtin_layer_digest(
         _registry_lib.derive_critical_of(strict_safe_load(text) or {}))
 
@@ -259,11 +274,9 @@ def tidy() -> int:
     if not versions:
         raise rp.CallerError("no release with a date version")
     last = max(versions, key=rp.order)
-    rp._run(["git", "-C", str(REPO_ROOT), "fetch", "--quiet", "--depth=1", "origin",
-             f"refs/tags/v{last}"], timeout=300)
-    revision = rp._run(["git", "-C", str(REPO_ROOT), "rev-parse", "FETCH_HEAD^{commit}"], timeout=60).strip()
+    revision = _have(REPO_ROOT, last, versions[last])
     gone, edited = [], []
-    for name, blob in sorted(_tree(REPO_ROOT, "FETCH_HEAD").items()):
+    for name, blob in sorted(_tree(REPO_ROOT, revision).items()):
         path = REPO_ROOT / gc.FRAGMENT_DIR / name
         if path.is_file():
             same = rp._run(["git", "-C", str(REPO_ROOT), "hash-object", "--", str(path)], timeout=60).strip() == blob
@@ -273,7 +286,7 @@ def tidy() -> int:
     section = sections(text).get(last)
     if section:
         text = text.replace(section, gc.absolute_links(section, revision))
-    text = _LATEST_RE.sub(f"<!-- latest-release: v{last}; builtin-thresholds: {released_digest(REPO_ROOT)} -->", text)
+    text = _LATEST_RE.sub(f"<!-- latest-release: v{last}; builtin-thresholds: {released_digest(REPO_ROOT, revision)} -->", text)
     write_repo_artifact(str(page), text)
     for path in gone:
         path.unlink()
