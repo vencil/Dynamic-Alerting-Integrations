@@ -142,6 +142,23 @@ describe('buildCommand', () => {
   });
 });
 
+describe('the network\'s Prometheus', () => {
+  it('is not named beside the option that replaces --prometheus', () => {
+    const line = (series: string) => buildCommand({
+      isDocker: true,
+      network: NETWORK_MODES.linux,
+      selectedCommand: 'demo',
+      command: { args: [], flags: [
+        { name: '--series', oneOf: 1 }, { name: '--prometheus', env: 'PROMETHEUS_URL', oneOf: 1 },
+      ] },
+      args: {},
+      flags: { '--series': series, '--prometheus': '' },
+    });
+    expect(line('series.json')).toBe(DOCKER + 'demo --series series.json');
+    expect(line('')).toBe(`${DOCKER}demo --prometheus ${NETWORK_MODES.linux.prometheus}`);
+  });
+});
+
 describe('setFlagValue', () => {
   const command = { args: [], flags: [
     { name: '--a', oneOf: 1 }, { name: '--b', oneOf: 1, type: 'checkbox' }, { name: '--c' },

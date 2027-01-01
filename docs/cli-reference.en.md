@@ -1721,10 +1721,10 @@ da-tools shadow-verify convergence --report-csv validation_output/validation-rep
 
 #### verify-shared-rules
 
-Compares the shared rules [`onboard --share-rules`](#onboard) wrote with the original per-tenant ones, offline, and checks that they raise the same alerts ([ADR-112](adr/112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.en.md)). It asks no Prometheus and changes no file.
+Compares the shared rules [`onboard --share-rules`](#onboard) wrote with the original per-tenant ones and checks that they raise the same alerts ([ADR-112](adr/112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.en.md)). It asks Prometheus only which series the tenants have now, compares locally with `promtool`, and changes no file.
 
 ```bash
-da-tools verify-shared-rules --rule-files <PATH>... --onboard-dir <DIR> --series <FILE> [options]
+da-tools verify-shared-rules --rule-files <PATH>... --onboard-dir <DIR> [--prometheus <URL> | --series <FILE>] [options]
 ```
 
 <!-- DATOOLS_ARGS_START -->
@@ -1736,7 +1736,8 @@ da-tools verify-shared-rules --rule-files <PATH>... --onboard-dir <DIR> --series
 | `--rule-files <PATH>...` | The original rule files or directories, the ones onboard read; several values | required |
 | `--exclude <GLOB>` | Skip matching rule files; repeatable, as in onboard | — |
 | `--onboard-dir <DIR>` | The directory onboard `--share-rules` wrote to (its `-o`) | required |
-| `--series <FILE>` | The labels of the tenants' series as a JSON list, or the answer of Prometheus' `/api/v1/series` | required |
+| `--series <FILE>` | Read the tenants' series from a file and ask no Prometheus: its answer to an instant query, or a JSON list of labels | — |
+| `--prometheus <URL>` | The Prometheus to read the tenants' present series from | `$PROMETHEUS_URL`, else `http://localhost:9090` |
 | `--config-dir <DIR>` | The conf.d directory with the thresholds merged in; needed when a namespace is not named like its tenant | the draft onboard wrote |
 | `--json` | Output as JSON (for CI integration) | — |
 
@@ -1756,11 +1757,17 @@ Every original rule that a shared one replaces gets one result. The ones left as
 Changes that are expected, and risks to know before switching, are listed separately.
 
 - **Give the inputs onboard was given**: the tool writes the shared rules again from the original ones, and any difference from `shared-rules.yaml` or `shared-rules.csv` is a mismatch. After a change to the original rules or an upgrade of da-tools, run `onboard --share-rules` again first.
-- **Give the whole list**: every series of each tenant, not only those the rules read. Only the others show that a shared rule reads too much.
+- **When Prometheus cannot be reached, or asks for a login**: save its answer to an instant query and read that with `--series` (example below). Ask for every series of each tenant, not only those the rules read; only the others show that a shared rule reads too much. Do not use `/api/v1/series`: it also lists pods that are gone.
+- **Run it at a normal time**: only the series there at that moment are read. What a stopped service lacks is made up: its rules may become `assumed` instead of `proved`, and a shared rule that reads too much may go unseen. The report names a namespace that has no series at all.
+- **Ask the Prometheus that runs the rules**: a query layer over several copies, such as Thanos, must deduplicate. One pod listed twice can make a rule that counts pods `proved` when it is not. An answer that says it is incomplete is refused.
 - **The list limits what can be tested**: with one series in every group, for example, `max` and `sum` give the same result and no data tells them apart. Of a condition that matches more than 40 series, 40 are used, and that is listed. A rule that looks back several days can be too large to run, and is `unproved`.
 - **Alerts conf.d switches off**: with `--config-dir`, a rule whose threshold a tenant sets to `disable` is `unproved`, with that reason, and not a mismatch.
 
 ```bash
+da-tools verify-shared-rules --rule-files rules.yaml --onboard-dir shared_output --prometheus http://prometheus:9090
+
+# Save the series first, then compare
+curl -sG http://prometheus:9090/api/v1/query --data-urlencode 'query={namespace=~"shop-.*"}' > series.json
 da-tools verify-shared-rules --rule-files rules.yaml --onboard-dir shared_output --series series.json
 ```
 
@@ -1768,7 +1775,7 @@ da-tools verify-shared-rules --rule-files rules.yaml --onboard-dir shared_output
 |---|---|
 | `0` | Nothing disagrees. There can still be `assumed` and `unproved` rules: read the result |
 | `1` | Something disagrees, or a shared rule fails to evaluate |
-| `2` | A problem with the arguments or files, or the rules cannot be compared, for example without `promtool` |
+| `2` | A problem with the arguments or files, or the rules cannot be compared, for example without `promtool` or when Prometheus does not answer |
 
 ---
 
