@@ -90,13 +90,17 @@ from _lib_kubectl import (  # noqa: E402  (#3539: the one place kubectl is start
 from _grar_validate import (  # noqa: E402
     _quote_matcher_value,
     _split_matcher_element,
+    any_alert_inhibit_text,
+    assert_no_any_alert_inhibits,
     assert_watchdog_inhibit_immunity,
     assert_platform_alerts_not_tenant_silenceable,
     assert_equal_labels_gated,
     blocking_generation_errors,
+    find_any_alert_inhibits,
     find_tenant_silenceable_platform_inhibits,
     find_ungated_equal_label_inhibits,
     find_watchdog_suppressing_inhibits,
+    is_own_alerts_only_rule,
     stale_alert_source_matcher,
     stale_alert_source_text,
 )
@@ -121,6 +125,16 @@ def _enforce_equal_labels_gated(inhibit_rules: list[dict] | None, strict: bool) 
             "source_matchers OR target_matchers (either side suffices; both = defence "
             "in depth), or drop it from equal:.",
             file=sys.stderr)
+
+
+def _enforce_no_any_alert_inhibits(inhibit_rules: list[dict] | None, strict: bool) -> None:
+    """Apply ``find_any_alert_inhibits`` to a merged inhibit set, as
+    ``_enforce_equal_labels_gated``: strict → raise, otherwise a WARN per rule.
+    A rule whose source names its alerts is a WARN either way."""
+    if strict:
+        assert_no_any_alert_inhibits(inhibit_rules)
+    for i, r, named in find_any_alert_inhibits(inhibit_rules):
+        print(f"  WARN: inhibit_rules[{i}]: {any_alert_inhibit_text(r, named)}", file=sys.stderr)
 
 
 def _enforce_migrated_alerts_mute_nothing(inhibit_rules: list[dict] | None,
@@ -498,7 +512,9 @@ def stale_alert_source_findings(am: object) -> list[Finding]:
     Judged on the config as written out: the generator writes no matcher on
     ``alert_source`` except the enforced NOC route's (``_routing_enforced.match``,
     judged where it is read — ``routing_enforced_match_alert_source``), so
-    those routes are skipped and every other finding is the base's own
+    those routes are skipped, and an inhibit rule that means the operator's own
+    alerts by ``alert_source=""`` (``is_own_alerts_only_rule``) is not stale.
+    Every other finding is the base's own
     (``--base-config``, or the cluster's source on ``--apply``). The root
     route's own matchers are not judged: Alertmanager's root takes every alert.
     """
@@ -534,6 +550,8 @@ def stale_alert_source_findings(am: object) -> list[Finding]:
                     "match_re": rule.get(f"{side}_match_re")}):
                 fld = f"inhibit_rules[{i}].{side}_{key}"
                 verdict = stale_alert_source_matcher(atom)
+                if verdict == "tenant_dropped" and is_own_alerts_only_rule(rule):
+                    continue
                 if verdict and not any(h[0] == fld for h in hits):
                     hits.append((fld, atom, verdict, ""))
     return [Finding(
@@ -1078,6 +1096,9 @@ def merge_generated(base: dict, routes: list[dict], receivers: list[dict],
     # A tenant-triggered inhibit (Silent Mode) must never suppress a PLATFORM
     # self-monitoring alert: its target must exclude them by alert_source.
     assert_platform_alerts_not_tenant_silenceable(merged["inhibit_rules"])
+    # The same for a source that takes any alert, other tenants' alerts
+    # included (strict → fail, else → warn).
+    _enforce_no_any_alert_inhibits(merged["inhibit_rules"], strict)
     # #1132: every equal-label must be presence-gated on some side (strict →
     # fail, else → warn), the base's hand-written rules included.
     _enforce_equal_labels_gated(merged["inhibit_rules"], strict)

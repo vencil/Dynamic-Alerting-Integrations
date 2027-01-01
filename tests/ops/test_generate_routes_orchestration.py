@@ -53,6 +53,7 @@ from generate_alertmanager_routes import (
     _build_sentinel_sinkhole_route,
     _parse_config_files,
 )
+from _grar_validate import find_any_alert_inhibits  # noqa: E402
 from _grar_render import load_base_config_file  # noqa: E402  (#3797: by path)
 from _grar_render import merge_generated, _enforce_equal_labels_gated, _inject_custom_alert_isolation
 from generate_alertmanager_routes import (
@@ -1928,6 +1929,181 @@ class TestPlatformAlertsNotTenantSilenceable:
         with pytest.raises(SystemExit) as exc:
             gar._validate_mode([], [], bad, [])
         assert exc.value.code != 0
+
+
+class TestAnyAlertInhibits:
+    """A hand-written rule whose source takes any alert is kept to the
+    operator's own alerts (ADR-103); dedup of the platform's and the tenants'
+    is the generator's."""
+
+    _CRIT, _WARN = 'severity="critical"', 'severity="warning"'
+
+    @staticmethod
+    def _verdict(source, target, equal=("cluster",)):
+        """refused / strict / warn / ok, for one rule."""
+        rule = {"source_matchers": list(source), "target_matchers": list(target),
+                "equal": list(equal)}
+        if find_tenant_silenceable_platform_inhibits([rule]):
+            return "refused"
+        found = find_any_alert_inhibits([rule])
+        assert [(i, r) for i, r, _n in found] in ([], [(0, rule)])
+        return ("warn" if found[0][2] else "strict") if found else "ok"
+
+    @pytest.mark.parametrize("source,target,want", [
+        # any alert
+        ([_CRIT], [_WARN], "strict"),
+        ([_CRIT], [_WARN, 'alert_source!="platform"'], "strict"),  # other tenants' still
+        ([_CRIT], [_WARN, 'alert_source="tenant"'], "strict"),
+        ([_CRIT], [_WARN, 'alert_source=""'], "ok"),
+        ([_CRIT], [_WARN, 'alert_source!~".+"'], "ok"),
+        ([_CRIT], [], "strict"),
+        ([], [_WARN], "strict"),
+        ([_CRIT], ["???"], "strict"),  # unreadable target: fail closed
+        ([_CRIT, 'alert_source=""'], [_WARN], "strict"),  # a tenant's own rule
+        ([_CRIT, 'alert_source!="platform"'], [_WARN], "strict"),
+        ([_CRIT, 'tenant!="ta"'], [_WARN], "strict"),
+        ([_CRIT, 'tenant=~"|ta"'], [_WARN], "strict"),
+        ([_CRIT, 'alertname=~".+"'], [_WARN], "strict"),
+        ([_CRIT, 'alertname=~"Node.*"'], [_WARN], "strict"),
+        ([_CRIT, 'alertname=""'], [_WARN], "strict"),
+        ([_CRIT, 'alertname!="NodeDown"'], [_WARN], "strict"),
+        # named
+        (['alertname="NodeDown"'], [_WARN], "warn"),
+        (['alertname=~"NodeDown|DiskFull"'], [_WARN], "warn"),
+        (['alertname="NodeDown"'], [_WARN, 'alert_source!="platform"'], "ok"),
+        (['alertname="NodeDown"', 'tenant=""'], [_WARN], "ok"),
+        (['alertname="Node Down"'], [_WARN], "warn"),
+        (['alertname="節點-故障"'], [_WARN], "warn"),
+        (['alertname=~"^(Node Down|disk-full)$"'], [_WARN], "warn"),
+        (['alertname=~"(NodeDown|)"'], [_WARN], "strict"),
+        (['alertname!~"NodeDown"'], [_WARN], "strict"),
+        (['alertname=~"[[:alpha:]]+"'], [_WARN], "strict"),
+        # only a tenant's
+        ([_CRIT, 'alert_source="tenant"'], [_WARN], "refused"),
+        (['alertname="X"', 'alert_source="tenant"'], [_WARN], "refused"),
+        ([_CRIT, 'alert_source="tenant"'], [_WARN, 'alert_source!="platform"'], "ok"),
+        ([_CRIT, 'tenant=~".+"'], [_WARN, 'alert_source!="platform"'], "ok"),
+        # never a tenant's
+        ([_CRIT, 'alert_source="platform"'], [_WARN], "ok"),
+        ([_CRIT, 'tenant=""'], [_WARN], "ok"),
+        ([_CRIT, 'tenant!~".+"'], [_WARN], "ok"),
+        ([_CRIT, 'tenant!~"^.+$"'], [_WARN], "ok"),
+        ([_CRIT, 'tenant=~""'], [_WARN], "ok"),
+        ([_CRIT, 'tenant=~"^$"'], [_WARN], "ok"),
+        # the platform's and the tenants': not a tenant's only
+        ([_CRIT, 'alert_source=~"platform|tenant"'], [_WARN], "strict"),
+        (["???"], [_WARN], "refused"),
+        (["???"], [_WARN, 'alert_source!="platform"'], "ok"),
+    ])
+    def test_the_verdict(self, source, target, want):
+        assert self._verdict(source, target) == want
+
+    def test_pairing_by_alertname_is_not_judged(self):
+        assert self._verdict([self._CRIT], [self._WARN], ["namespace", "alertname"]) == "ok"
+        # a tenant-only source is judged whatever `equal` says
+        assert self._verdict([self._CRIT, 'alert_source="tenant"'], [self._WARN],
+                             ["alertname"]) == "refused"
+
+    def test_legacy_maps_are_read_and_a_non_mapping_is_skipped(self):
+        rule = {"source_match": {"severity": "critical"}, "target_match": {"severity": "warning"}}
+        fixed = {**rule, "target_match": {"severity": "warning", "alert_source": ""}}
+        assert find_any_alert_inhibits([42, rule, fixed]) == [(1, rule, False)]
+        assert find_any_alert_inhibits(None) == []
+
+    def test_no_shipped_tenant_alert_shares_a_platform_alerts_name(self):
+        """Why `equal: [alertname]` is not judged."""
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        tenant = set()
+        for name in os.listdir(os.path.join(root, "rule-packs")):
+            if name.startswith("rule-pack-") and name.endswith(".yaml"):
+                with open(os.path.join(root, "rule-packs", name), encoding="utf-8") as fh:
+                    tenant |= {r["alert"] for g in (yaml.safe_load(fh) or {}).get("groups") or []
+                               for r in g["rules"]
+                               if (r.get("labels") or {}).get("alert_source") == "tenant"}
+        platform = {r["alert"] for r, _ in _platform_alerts_and_flows()}
+        assert len(tenant) > 100 and len(platform) > 50
+        assert tenant & platform == set()
+
+    @staticmethod
+    def _merge(rule, strict):
+        base = load_base_config(None)
+        base["inhibit_rules"] = [rule]
+        return assemble_configmap(base, [], [], [], strict=strict)
+
+    def test_strict_refuses_any_alert_and_only_warns_on_a_named_one(self, capsys):
+        # `cluster` gated and migrated alerts excluded: only this check speaks.
+        target = [self._WARN, 'cluster=~".+"']
+        anyone = {"source_matchers": [self._CRIT, 'da_migrated=""'],
+                  "target_matchers": target, "equal": ["cluster"]}
+        named = {**anyone, "source_matchers": ['alertname="NodeDown"', 'da_migrated=""']}
+        with pytest.raises(ValueError, match="Any-alert inhibit invariant") as exc:
+            self._merge(anyone, strict=True)
+        assert "inhibit_rules[0]" in str(exc.value) and 'alert_source=""' in str(exc.value)
+        capsys.readouterr()
+        self._merge(anyone, strict=False)
+        assert "WARN: inhibit_rules[0]: its source takes any alert" in capsys.readouterr().err
+        self._merge(named, strict=True)
+        assert "WARN: inhibit_rules[0]: its source names an alert" in capsys.readouterr().err
+
+    def test_the_fix_is_quiet_on_every_check(self, capsys):
+        """The matcher this check asks for is the one #4927 calls stale on a
+        tenant rule: following the message must not raise another WARN."""
+        from _grar_render import stale_alert_source_findings
+        fixed = {"source_matchers": [self._CRIT, 'da_migrated=""'],
+                 "target_matchers": [self._WARN, 'cluster=~".+"', 'alert_source=""'],
+                 "equal": ["cluster"]}
+        self._merge(fixed, strict=True)
+        assert "inhibit_rules" not in capsys.readouterr().err
+        assert stale_alert_source_findings({"inhibit_rules": [fixed]}) == []
+
+    @pytest.mark.parametrize("source,extra", [
+        ([_CRIT, 'tenant=~".+"'], []), ([_CRIT], ['tenant=~".+"']),
+        (['alertname="TenantSilentWarning"'], []), (['alertname="NodeDown"'], []),
+        ([_CRIT, 'alert_source="tenant"'], []), ([_CRIT, 'alert_source="platform"'], []),
+    ])
+    def test_a_rule_still_written_for_old_tenant_alerts_stays_stale(self, source, extra):
+        from _grar_render import stale_alert_source_findings
+        old = {"source_matchers": source, "target_matchers": ['alert_source=""', *extra]}
+        assert [f.field for f in stale_alert_source_findings({"inhibit_rules": [old]})] == [
+            "inhibit_rules[0].target_matchers[0]"]
+
+    def test_the_other_stale_verdict_is_still_given(self):
+        from _grar_render import stale_alert_source_findings
+        rule = {"source_matchers": [self._CRIT], "target_matchers": ['alert_source!=""']}
+        assert len(stale_alert_source_findings({"inhibit_rules": [rule]})) == 1
+
+    @pytest.mark.parametrize("extra", ['tenant=~".+"', 'alert_source="tenant"'])
+    def test_a_target_of_tenant_alerts_gets_a_fix_that_works(self, extra, capsys):
+        """`alert_source=""` there would name no shipped alert, or nothing."""
+        rule = {"source_matchers": [self._CRIT, 'da_migrated=""'],
+                "target_matchers": [self._WARN, extra], "equal": []}
+        with pytest.raises(ValueError, match="remove this rule") as exc:
+            self._merge(rule, strict=True)
+        assert 'alert_source=""' not in str(exc.value)
+        kept = {"source_matchers": rule["source_matchers"] + ['tenant=~".+"'],
+                "target_matchers": rule["target_matchers"] + ['alert_source!="platform"'],
+                "equal": ["tenant"]}
+        capsys.readouterr()
+        self._merge(kept, strict=True)
+        assert "inhibit_rules" not in capsys.readouterr().err
+
+    @pytest.mark.parametrize("doc", [
+        "docs/integration/byo-alertmanager-integration", "docs/design/custom-alerts"])
+    @pytest.mark.parametrize("lang", [".md", ".en.md"])
+    def test_the_rules_the_docs_teach_pass_strict(self, doc, lang, capsys):
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        with open(os.path.join(root, doc + lang), encoding="utf-8") as fh:
+            blocks = re.findall(r"^( *)```yaml[^\n]*\n(.*?)^\1```", fh.read(), re.M | re.S)
+        rules = []
+        for _indent, body in blocks:
+            if "source_matchers:" in body:
+                got = yaml.safe_load(textwrap.dedent(body))
+                rules += got["inhibit_rules"] if isinstance(got, dict) else got
+        assert rules
+        base = load_base_config(None)
+        base["inhibit_rules"] = rules
+        assemble_configmap(base, [], [], [], strict=True)
+        assert "inhibit_rules" not in capsys.readouterr().err
 
 
 # ============================================================

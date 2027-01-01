@@ -2505,7 +2505,7 @@ da-tools generate-routes --config-dir <conf.d> --validate|--output-alertmanager|
 - `--base-config` 是**來源**，由你維護；輸出是**產物**。改設定就改來源或 conf.d 再跑一次，不要改產物，也不要拿產物當來源（會被拒收）。
 - 路由順序是：平台路由 → 你的路由 → 租戶路由。你的路由攔下租戶告警又沒寫 `continue: true` 時，租戶就收不到。
 - 你可以在來源裡定義 `watchdog-heartbeat`、`custom-alerts-firehose` 等平台收件者，工具會用你的定義。名稱以 `tenant-` 或 `platform-enforced` 開頭的收件者保留給工具產生。
-- 「critical 響了就不送同一件事的 warning」的抑制規則由工具產生，不要自己寫一份。
+- 「critical 響了就不送同一件事的 warning」的抑制規則由工具產生，不要自己寫一份。你自己告警用的通用規則，目標要寫 `alert_source=""`，見 [ADR-103](adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md#嚴重度去重)。
 - 平台強制通知（`_routing_enforced`）的收件者若用了 `{{tenant}}`，你的路由與租戶路由會多包一層，告警分組的識別值跟著改變。第一次載入時，正在響的告警會再通知一次。
 
 **`--apply` 怎麼寫入**
@@ -2523,7 +2523,7 @@ da-tools generate-routes --config-dir <conf.d> --validate|--output-alertmanager|
 | 有檔讀不了、租戶 ID 不合法或重複、欄位型別錯誤（例如 `send_resolved: "yes"`）、路由裡寫了 `*_file` 欄位、網域政策寫錯 | 全部。什麼都不產出 |
 | Alertmanager 自己的設定載入器拒收 | 全部 |
 | 路由裡有工具不讀的鍵或拼錯的鍵、時長寫法錯誤、收件者寫錯、設定裡有明文憑證 | 只有 `--validate` |
-| 違反網域政策、你的設定沒接上心跳收件者、會叫醒人的自訂告警沒有路由可送 | 加了 `--strict` 才擋 |
+| 違反網域政策、你的設定沒接上心跳收件者、會叫醒人的自訂告警沒有路由可送、你的抑制規則來源是任何告警卻沒有限定目標 | 加了 `--strict` 才擋 |
 
 ⛔ 第三列在其他模式只印 `WARN` 或 `ERROR`，通常仍會產出：收件者寫錯的租戶會被略過、明文憑證會原樣寫進產物。只有略過之後什麼都不剩時，才會以 `1` 結束。所以產出之前一定要先跑 `--validate --strict`。
 
@@ -2535,6 +2535,7 @@ da-tools generate-routes --config-dir <conf.d> --validate|--output-alertmanager|
 | `'watchdog-heartbeat' receiver has no integration` | 監控整個掛掉時沒有人會知道，見[設定外部心跳](integration/alerting-plane-self-liveness.md#1-設定外部心跳) |
 | `page-mode custom alert(s) … get no delivery route` | 這個租戶有自訂告警，但沒有 `_routing`，告警送不出去 |
 | `… is ignored`、`is not read …` | 寫了但沒有作用，多半是寫錯位置或拼錯 |
+| `its source takes any alert`、`its source names an alert` | 你的抑制規則可能讓租戶的告警壓下平台或別的租戶的通知。照訊息在規則裡加一行 |
 | `alert_source` 的 matcher | 你的設定還用舊寫法 `alert_source=""`，已經比對不到租戶告警。改法見[接收平台的其他告警](integration/alerting-plane-self-liveness.md#3-接收平台的其他告警) |
 
 **給程式讀的結果**：`--findings-json` 把這次印出的問題寫成 JSON，每一種結束都會寫。每筆有 `kind`（固定代號）、`severity`、`blocks`（`always`、`strict`、`validate`、`never`，表示何時會擋）、`tenant`、`file`、`field` 與 `message`。

@@ -168,6 +168,7 @@ recipe 契約檔 `recipe_contract.json` 的副本都由 `scripts/tools/dx/gen_re
           - da_migrated=""
         target_matchers:
           - slo_burn="true"
+          - alert_source!="platform"
     ```
 
     它只擋通知，錯誤預算照常計算。沒有寫 `equal`，所以會擋下**所有租戶**的這類通知。要加進本 repo 的 `try-local/alertmanager.yml` 或 `k8s/` 的 Alertmanager 設定，會被 `tests/alertmanager-inhibit` 擋下：那兩份的抑制規則都必須限定在同一個租戶。
