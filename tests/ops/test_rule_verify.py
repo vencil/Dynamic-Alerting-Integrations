@@ -6,11 +6,15 @@ fault at a time is put into the files, each of which must be seen.
 """
 from __future__ import annotations
 
+import contextlib
+import http.server
 import json
 import os
 import shutil
 import subprocess
 import sys
+import threading
+import urllib.parse
 from pathlib import Path
 
 import pytest
@@ -282,10 +286,76 @@ def test_the_answer_of_prometheus_is_read(right, tmp_path):
     args = ("verify_shared_rules.py", "--rule-files", right / "rules", "--onboard-dir", right / "out",
             "--series", answer, "--json")
     assert _document(_tool(*args), 0)["summary"]["proved"] == 6
-    for wrong in ({"status": "error", "error": "x"}, [{"__name__": 1}], {"status": "success"}):
+    asked = {"resultType": "vector", "result": [{"metric": s, "value": [0, "1"]} for s in series]}
+    answer.write_text(json.dumps({"status": "success", "data": asked}), encoding="utf-8")
+    assert _document(_tool(*args), 0)["summary"]["proved"] == 6
+    for wrong in ({"status": "error", "error": "x"}, [{"__name__": 1}], {"status": "success"},
+                  {"status": "success", "data": {"resultType": "vector", "result": [1]}},
+                  {"status": "success", "data": {"resultType": "matrix", "result": []}},
+                  {"status": "success", "warnings": ["partial response"], "data": series},
+                  {"status": "success", "isPartial": True, "data": series}):
         answer.write_text(json.dumps(wrong), encoding="utf-8")
         proc = _tool(*args)
         assert proc.returncode == 2 and proc.stdout == "" and "--series" in proc.stderr
+
+
+@contextlib.contextmanager
+def _prometheus(series, asked, **says):
+    """One that answers `{namespace="…"}` from *series*, and notes each query."""
+    class Answer(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):    # noqa: N802
+            at = urllib.parse.urlsplit(self.path)
+            [query] = urllib.parse.parse_qs(at.query)["query"]
+            asked.append((at.path, query))
+            rows = [{"metric": s, "value": [0, "1"]} for s in series
+                    if query == f'{{namespace="{s["namespace"]}"}}']
+            body = json.dumps({"status": "success", "data": {"resultType": "vector", "result": rows}, **says})
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(body.encode())
+
+        def log_message(self, *_):
+            pass
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Answer)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_the_series_are_read_from_prometheus(right, monkeypatch):
+    series = json.loads((right / "series.json").read_text(encoding="utf-8"))
+    args = ("verify_shared_rules.py", "--rule-files", right / "rules", "--onboard-dir", right / "out")
+    asked = []
+    with _prometheus([*series, {"__name__": "conn", "namespace": "other"}], asked) as url:
+        got = _document(_tool(*args, "--json", "--prometheus", url), 0)
+        assert (got["summary"]["proved"], got["series"]) == (6, len(series))
+        assert asked == [("/api/v1/query", f'{{namespace="{ns}"}}') for ns in sorted(
+            {s["namespace"] for s in series})]
+        monkeypatch.setenv("PROMETHEUS_URL", url)
+        assert _document(_tool(*args, "--json"), 0)["summary"]["proved"] == 6
+        nowhere = _tool(*args, "--config-dir", right / "nowhere", "--prometheus", "http://127.0.0.1:1")
+        assert nowhere.returncode == 2 and "nowhere" in nowhere.stderr and "127.0.0.1" not in nowhere.stderr
+        both = _tool(*args, "--prometheus", url, "--series", right / "series.json")
+        assert both.returncode == 2 and "not allowed with" in both.stderr
+    gone = _tool(*args, "--prometheus", url)
+    assert gone.returncode == 2 and gone.stdout == "" and url in gone.stderr and "--series" in gone.stderr
+    ours = {"__name__": "migrated:tenant_namespace:info", "namespace": "shop-3"}
+    with _prometheus([s for s in series if s["namespace"] != "shop-3"] + [ours], []) as url:
+        some = _document(_tool(*args, "--json", "--prometheus", url), 0)
+        assert any(r.startswith("no series is listed of shop-3:") for r in some["risks"]), some["risks"]
+    with _prometheus(series, [], warnings=["partial response" * 999]) as url:
+        part = _tool(*args, "--prometheus", url)
+        assert part.returncode == 2 and part.stdout == "" and "may lack series" in part.stderr
+        assert len(part.stderr) < 2000
+    for at in ("s3cret@127.0.0.1:1", "s3cret@127.0.0.1", "a@s3cret@127.0.0.1:1"):
+        login = _tool(*args, "--prometheus", f"http://someone:{at}")  # trufflehog:ignore
+        assert login.returncode == 2 and "--series" in login.stderr and "s3cret" not in login.stderr
+    with _prometheus([ours], []) as url:
+        empty = _tool(*args, "--prometheus", url)
+        assert empty.returncode == 2 and empty.stdout == "" and "has no series" in empty.stderr
 
 
 def test_it_says_when_it_cannot_compare(right, tmp_path):

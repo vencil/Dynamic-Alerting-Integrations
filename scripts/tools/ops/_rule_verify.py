@@ -922,6 +922,12 @@ def _risks(shared: Shared, rows: "list[Row]") -> "list[str]":
     return out
 
 
+def tenants_own(series: "list[dict[str, str]]") -> "list[dict[str, str]]":
+    """*series* without what the shared rules themselves record, which is
+    there for a tenant that has nothing else."""
+    return [s for s in series if not s.get("__name__", "").startswith("migrated:")]
+
+
 def verify(sources: "list[Source]", groups: "list[dict]", report: "list[dict]",
            series: "list[dict[str, str]]", tenant_of: "Callable[[str], str | None]",
            served: _Served, records: "list[str]") -> Result:
@@ -929,6 +935,7 @@ def verify(sources: "list[Source]", groups: "list[dict]", report: "list[dict]",
     same files; *groups* and *report*: what onboard
     wrote; *series*: the labels of the tenants' series; *served*: conf.d."""
     out = Result()
+    series = tenants_own(series)
     out.series = len(series)
     rows = out.rows = _to_replace(sources, report, out)
     planned = _check_written(sources, records, tenant_of, groups, report, out)
@@ -949,9 +956,12 @@ def verify(sources: "list[Source]", groups: "list[dict]", report: "list[dict]",
         batches = [b for of in ready.values() for b in _batches(of)]
         every = [r for b in batches for r in b]
         wanted = {r.namespace for r in every}
+        bare = sorted(wanted - {s.get(LABEL) for s in series})
+        if bare:
+            out.risks.append(f"no series is listed of {', '.join(bare)}: nothing of theirs was compared "
+                             "on real labels; is the name right, and is it the right Prometheus?")
         answers = {id(r): a for r, a in zip(every, _lib_consumer_read.promql_cases(
-            LABEL, [s for s in series if s.get(LABEL) in wanted    # ours are made by the rules
-                    and not s.get("__name__", "").startswith("migrated:")],
+            LABEL, [s for s in series if s.get(LABEL) in wanted],
             [(str(r.source.alert.rule["expr"]), r.namespace, str(r.new.rule["expr"]))
              for r in every], synth=True))} if every else {}
         with ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:

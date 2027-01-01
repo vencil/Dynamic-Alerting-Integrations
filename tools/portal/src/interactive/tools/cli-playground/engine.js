@@ -94,8 +94,9 @@ function buildCommand({ isDocker, network, selectedCommand, command, args, flags
   usableFlags(selectedCommand, command, isDocker).forEach(flag => {
     let value = flags[flag.name];
     // In a container, localhost is the container: name the Prometheus the
-    // chosen network reaches, unless the user did.
-    if (!value && isDocker && flag.env === 'PROMETHEUS_URL') value = network.prometheus;
+    // chosen network reaches, unless the user did, or chose what replaces it.
+    const replaced = flag.oneOf && command.flags.some(f => f.oneOf === flag.oneOf && flags[f.name]);
+    if (!value && !replaced && isDocker && flag.env === 'PROMETHEUS_URL') value = network.prometheus;
     if (!value) return;
     if (flag.type === 'checkbox') parts.push(flag.name);
     else if (flag.list) parts.push(flag.name, ...shellWords(value));

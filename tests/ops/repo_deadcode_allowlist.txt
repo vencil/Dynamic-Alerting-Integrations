@@ -63,6 +63,7 @@ tests/ops/test_notification_tester.py method log_message
 tests/ops/test_notification_tester_render_ledger.py method log_message
 tests/ops/test_policy_opa_bridge.py method log_message
 tests/ops/test_range_query_failure_rc.py method log_message
+tests/ops/test_rule_verify.py method log_message
 tests/ops/test_shadow_verify.py attribute side_effect
 tests/ops/test_threshold_recommend.py attribute side_effect
 tests/ops/test_trylocal_smoke_checks.py attribute daemon_threads
