@@ -4,9 +4,10 @@
 A tenant declares the exporters it runs in ``_expected_exporters`` (a list of
 kinds); the threshold-exporter turns each into a ``tenant_expected_exporter{
 tenant, pack}`` series. ``TenantExporterAbsent`` (rule-packs/rule-pack-liveness.yaml)
-asks, per (tenant, pack), whether an exporter OF THAT KIND is reporting:
+asks, per (tenant, pack), whether an exporter OF THAT KIND is reporting — one
+term per kind, ``or``-ed:
 
-    tenant_expected_exporter unless on(tenant, pack) (<presence>)
+    tenant_expected_exporter{pack="<kind>"} unless on(tenant) <metric>{job="tenant-exporters"}
 
 An entry may also be ``kind@cluster`` (ADR-401 §Contract item 6): the series then
 carries ``expected_cluster`` and the question is asked per cluster — see
@@ -18,13 +19,10 @@ emits, on every scrape it answers, whether or not what it watches is
 reachable (``mysql_up`` is 0 when MariaDB is down and still present; a target
 that does not answer leaves no series at all). A KIND is a rule pack of
 rule-packs/threshold-registry.yaml that names such a metric in ``presence:``
-— the one table (:func:`presence_table`); :func:`presence_expr` turns it into
-``<presence>``: one ``label_replace(group by(tenant, da_cluster)
-(<metric>{job="tenant-exporters"}), "pack", "<kind>", "", "")`` per kind,
-joined by ``or``. The aggregation keeps the labels the alerts join on and no
-other (:func:`_terms`). Each metric stays spelled by name: the tools that ask
-which metrics a rule reads (``_lib_consumer_read.promql_metric_names``) do not
-see names inside a ``__name__=~`` matcher.
+— the one table (:func:`presence_table`). Each metric stays spelled by name:
+the tools that ask which metrics a rule reads
+(``_lib_consumer_read.promql_metric_names``) do not see names inside a
+``__name__=~`` matcher.
 
 The expression is written INTO each alert that needs it — TenantExporterAbsent
 and TenantExporterUndeclared (liveness pack) and MassExporterOutage (platform
@@ -113,10 +111,9 @@ and on nothing a Prometheus scraped itself.
   (:func:`absent_expr`). Rows with ``expected_cluster`` are reduced to one per
   (tenant, pack, expected_cluster), the cluster is copied into ``da_cluster``
   and ``expected_cluster`` dropped — the alert's identity is (tenant, pack,
-  da_cluster) — then ``unless on(tenant, pack, da_cluster) (<presence>)``.
-  A second ``unless on(tenant, pack)`` reads the presence series that carry
-  NO ``da_cluster`` (:func:`presence_expr` with ``unlabelled=True`` — the
-  same table, each selector with ``da_cluster=""``): such a series counts
+  da_cluster) — then, kind by kind, ``unless on(tenant, da_cluster)
+  <metric>``. A second ``unless on(tenant)`` reads the presence series that
+  carry NO ``da_cluster`` (the same selector with ``da_cluster=""``): such a series counts
   for every declared cluster. That is what a Prometheus that scrapes the
   exporters itself sees, so ``kind@cluster`` there reads as the bare kind
   instead of paging for every declared cluster of every tenant. It is a
@@ -299,37 +296,24 @@ def _indent(text: str, depth: int) -> str:
     return "\n".join(_PAD * depth + line for line in text.split("\n"))
 
 
-def _terms(kinds, wrap, unlabelled: bool = False) -> str:
-    """⛔ Aggregated to exactly the labels the alerts join on: an exporter
+def presence_over_time_expr() -> str:
+    """Every exporter that answered within UNDECLARED_LOOKBACK, over the kinds
+    TenantExporterUndeclared names (:func:`undeclared_kinds`): one row per
+    (tenant, da_cluster) and kind, the kind as ``pack``. That alert's rows ARE
+    the presence, so the kind has to be written onto them.
+
+    ⛔ Aggregated to exactly the labels the alert joins on: an exporter
     serving two series that differ only in a `pack` label of its own would
     otherwise become two equal label sets here, and Prometheus would fail the
     rule for every tenant (#5140). `by (…)`, not `without (pack)`: every other
     label an exporter serves (`instance`, `area`, `id`, …) costs a row and a
-    label set per evaluation, times the number of tenants and of copies of
-    the table (six in MassExporterOutage), and no join reads one."""
+    label set per evaluation, and no join reads one."""
     table = presence_table()
     terms = []
-    for kind in kinds:
-        inner = " or ".join(wrap(selector(m, unlabelled)) for m in table[kind])
+    for kind in undeclared_kinds():
+        inner = " or ".join(f"max_over_time({selector(m)}[{UNDECLARED_LOOKBACK}])" for m in table[kind])
         terms.append(f'label_replace(group by(tenant, {CLUSTER_LABEL}) ({inner}), "{KIND_LABEL}", "{kind}", "", "")')
     return "\nor ".join(terms)
-
-
-def presence_expr(unlabelled: bool = False) -> str:
-    """Every series of a presence metric under the tenant-exporters job, with
-    its kind as ``pack`` — one ``label_replace`` term per kind, ``or``-ed
-    (the terms differ in pack, so ``or`` keeps them all).
-    *unlabelled*: the same table, only the series with no ``da_cluster``."""
-    return _terms(presence_table(), lambda sel: sel, unlabelled)
-
-
-def presence_over_time_expr() -> str:
-    """:func:`presence_expr` remembered for UNDECLARED_LOOKBACK, over the
-    kinds TenantExporterUndeclared names (:func:`undeclared_kinds`): every
-    series such a kind's metric had under the tenant-exporters job within
-    that window, with its kind as ``pack``."""
-    return _terms(undeclared_kinds(),
-                  lambda sel: f"max_over_time({sel}[{UNDECLARED_LOOKBACK}])")
 
 
 def pack_presence(pack: str) -> tuple[str, ...]:
@@ -368,21 +352,43 @@ def unset_notice_expr(pack: str) -> str:
     ])
 
 
-def _unless(on: str, body: str) -> str:
-    return f"unless on({on}) (\n" + _indent(body, 1) + "\n)"
+def _expected_rows(matchers: str, per_cluster: bool, aggregate_by: bool) -> str:
+    """The declared rows *matchers* selects, one per thing they are judged by."""
+    if not per_cluster:
+        return f'max without(instance, pod) (tenant_expected_exporter{{{EXPECTED_CLUSTER_LABEL}="", {matchers}}})'
+    declared = f'tenant_expected_exporter{{{EXPECTED_CLUSTER_LABEL}!="", {matchers}}}'
+    if not aggregate_by:
+        return (f"label_replace(max without(instance, pod, {CLUSTER_LABEL}) ({declared}), "
+                f'"{CLUSTER_LABEL}", "$1", "{EXPECTED_CLUSTER_LABEL}", "(.+)")')
+    return (f"label_replace(label_replace(max by(tenant, {KIND_LABEL}, {EXPECTED_CLUSTER_LABEL}) ({declared}), "
+            f'"{CLUSTER_LABEL}", "$1", "{EXPECTED_CLUSTER_LABEL}", "(.+)"), '
+            f'"{EXPECTED_CLUSTER_LABEL}", "", "", "")')
 
 
 def absent_expr(aggregate_by: bool = True) -> str:
     """TenantExporterAbsent: every declared expectation nothing answers for.
+
+    Kind by kind: each kind's declared rows are matched against that
+    kind's own metric, on the tenant, and the results ``or``-ed (they differ
+    in ``pack``, so ``or`` keeps them all). Nothing is aggregated or relabelled
+    on the presence side: ``unless`` reads only the labels it joins on, so what
+    else an exporter serves (``instance``, a ``pack`` of its own) is ignored.
+    Merging every kind's presence into one table first and matching that gives
+    the same rows for about twice the evaluation time
+    (test_exporter_presence_equivalence.py holds the two equal).
 
     Two branches, ``or``-ed (their label sets differ, so ``or`` keeps both):
 
     * per cluster — the rows with ``expected_cluster``, the cluster copied
       into ``da_cluster``; gone when a presence series of the kind carries
       that ``da_cluster``, or when one carries no ``da_cluster`` at all.
-    * any cluster — the rows without ``expected_cluster``: the rule as it
-      was, labels included (``max without(instance, pod)`` keeps whatever
-      else the scrape put on the row).
+    * any cluster — the rows without ``expected_cluster``, labels included
+      (``max without(instance, pod)`` keeps whatever else the scrape put on
+      the row).
+
+    Each ends with the rows of a kind the table does not have (an exporter
+    newer than the rules): nothing can answer for them, so they are absent
+    rather than silently unjudged.
 
     *aggregate_by* is how the per-cluster rows are reduced before the cluster
     is copied. The reduction is not optional: the same entry federated from
@@ -397,31 +403,22 @@ def absent_expr(aggregate_by: bool = True) -> str:
       ``max without(instance, pod, da_cluster)``, ``expected_cluster`` left
       on: the rows are only matched on (tenant, pack), never shown.
     """
-    declared = f'tenant_expected_exporter{{{EXPECTED_CLUSTER_LABEL}!=""}}'
-    if aggregate_by:
-        rows = "\n".join([
-            "label_replace(",
-            "  label_replace(",
-            f"    max by(tenant, {KIND_LABEL}, {EXPECTED_CLUSTER_LABEL}) ({declared}),",
-            f'    "{CLUSTER_LABEL}", "$1", "{EXPECTED_CLUSTER_LABEL}", "(.+)"),',
-            f'  "{EXPECTED_CLUSTER_LABEL}", "", "", "")',
-        ])
-    else:
-        rows = "\n".join([
-            "label_replace(",
-            f"  max without(instance, pod, {CLUSTER_LABEL}) ({declared}),",
-            f'  "{CLUSTER_LABEL}", "$1", "{EXPECTED_CLUSTER_LABEL}", "(.+)")',
-        ])
-    per_cluster = "\n".join([
-        rows,
-        _unless(f"tenant, {KIND_LABEL}, {CLUSTER_LABEL}", presence_expr()),
-        _unless(f"tenant, {KIND_LABEL}", presence_expr(unlabelled=True)),
-    ])
-    any_cluster = "\n".join([
-        f'max without(instance, pod) (tenant_expected_exporter{{{EXPECTED_CLUSTER_LABEL}=""}})',
-        _unless(f"tenant, {KIND_LABEL}", presence_expr()),
-    ])
-    return "\n".join(["(", _indent(per_cluster, 1), ")", "or", "(", _indent(any_cluster, 1), ")"])
+    table = presence_table()
+
+    def branch(per_cluster: bool) -> str:
+        terms = []
+        for kind, metrics in table.items():
+            lines = [_expected_rows(f'{KIND_LABEL}="{kind}"', per_cluster, aggregate_by)]
+            if per_cluster:
+                lines += [f"{_PAD}unless on(tenant, {CLUSTER_LABEL}) {selector(m)}" for m in metrics]
+                lines += [f"{_PAD}unless on(tenant) {selector(m, unlabelled=True)}" for m in metrics]
+            else:
+                lines += [f"{_PAD}unless on(tenant) {selector(m)}" for m in metrics]
+            terms.append("\n".join(lines))
+        terms.append(_expected_rows(f'{KIND_LABEL}!~"{"|".join(table)}"', per_cluster, aggregate_by))
+        return "\nor\n".join(terms)
+
+    return "\n".join(["(", _indent(branch(True), 1), ")", "or", "(", _indent(branch(False), 1), ")"])
 
 
 #: Every declared (tenant, pack) once, however many clusters it is declared

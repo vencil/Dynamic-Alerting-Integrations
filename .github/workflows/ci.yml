@@ -362,6 +362,7 @@ jobs:
           WAVEFORM_PROMTOOL_REQUIRE: "1"
           RULE_SHARE_PROMTOOL_REQUIRE: "1"
           OBI_GUIDE_PROMTOOL_REQUIRE: "1"
+          PRESENCE_PROMTOOL_REQUIRE: "1"
         run: |
           pip install jsonschema -c requirements/ci-constraints.txt
           python -m pytest \
@@ -373,6 +374,7 @@ jobs:
             tests/ops/test_obi_guide.py \
             tests/ops/test_rule_share.py \
             tests/rulepacks/test_doc_federate_jobs.py \
+            tests/rulepacks/test_exporter_presence_equivalence.py \
             -q -rs
 
       # #1200: every `arming: default` key is bound to a promtool test;
