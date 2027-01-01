@@ -4,12 +4,9 @@ exporter before it writes (#1822, D12 = A + C).
 
 `da-guard key-refs` answers, with the exporter's own code, (i) which files of
 the tree the exporter's load drops and (ii) which keys the exporter assigns
-to the metric being retired (retired alias spellings, `_critical`,
-dimensional keys). The tool mirrors none of it.
+to the metric being retired (`_critical`, dimensional keys). The tool mirrors none of it.
 
-The two regressions are the shapes measured on main before this change:
-  * a tenant writing `mysql_cpu` (the retired alias of
-    `mysql_threads_running`) kept it after `--execute`, rc 0 「下架完成」;
+The regression is the shape measured on main before this change:
   * a root `_defaults.yaml` with `optional_overrides: 5` (the exporter drops
     the whole carrier) previewed rc 0 「✅ 將從 _defaults.yaml 移除」.
 
@@ -67,23 +64,22 @@ def _assert_refused_unchanged(conf_d: Path, paths: list[str], *extra: str) -> su
     return r
 
 
-def _alias_tree(tmp_path: Path) -> Path:
+def _two_tenant_tree(tmp_path: Path) -> Path:
     return _tree(tmp_path, {
         "_defaults.yaml": _DEFAULTS,
-        "t1.yaml": "tenants:\n  t1:\n    mysql_cpu: \"50\"\n",
+        "t1.yaml": "tenants:\n  t1:\n    mysql_threads_running: \"50\"\n",
         "t2.yaml": "tenants:\n  t2:\n    mysql_threads_running: \"40\"\n",
     })
 
 
-def test_a_tenants_legacy_alias_spelling_is_removed_like_the_canonical_key(
+def test_every_tenants_key_is_removed_and_the_exporter_finds_none_left(
         tmp_path, da_guard_env):
-    """Regression 1: on main the tool left t1's `mysql_cpu` and said 下架完成."""
-    conf_d = _alias_tree(tmp_path)
+    conf_d = _two_tenant_tree(tmp_path)
     r = _run(conf_d, "--execute")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "t1.yaml → [tenants.t1] mysql_cpu: 50" in r.stdout
-    assert "已移除: t1.yaml → t1.mysql_cpu" in r.stdout
-    assert "mysql_cpu" not in (conf_d / "t1.yaml").read_text(encoding="utf-8")
+    assert "t1.yaml → [tenants.t1] mysql_threads_running: 50" in r.stdout
+    assert "已移除: t1.yaml → t1.mysql_threads_running" in r.stdout
+    assert "mysql_threads_running" not in (conf_d / "t1.yaml").read_text(encoding="utf-8")
     assert "mysql_threads_running" not in (conf_d / "t2.yaml").read_text(encoding="utf-8")
     assert "下架完成" in r.stdout
     # The exporter, asked again, finds nothing left.
@@ -94,26 +90,27 @@ def test_a_tenants_legacy_alias_spelling_is_removed_like_the_canonical_key(
     assert '"mysql_threads_running": []' in after.stdout, after.stdout
 
 
-def test_every_spelling_the_exporter_assigns_is_cleared_and_nothing_else(
+def test_every_key_the_exporter_assigns_is_cleared_and_nothing_else(
         tmp_path, da_guard_env):
-    """`_critical` and dimensional legacy spellings, and a legacy key in the
-    carrier, all go; a key that only shares the prefix stays."""
+    """The `_critical` and dimensional keys, and the key in the carrier, all
+    go; a key that only shares the prefix stays."""
     conf_d = _tree(tmp_path, {
-        "_defaults.yaml": "defaults:\n  disk_usage: 80\n  mysql_cpu: 30\n",
-        "t1.yaml": ("tenants:\n  t1:\n    mysql_cpu_critical: \"90\"\n"
-                    "    mysql_cpu{db='a'}: \"5\"\n    disk_usage: \"70\"\n"),
+        "_defaults.yaml": "defaults:\n  disk_usage: 80\n  mysql_threads_running: 30\n",
+        "t1.yaml": ("tenants:\n  t1:\n    mysql_threads_running_critical: \"90\"\n"
+                    "    mysql_threads_running{db='a'}: \"5\"\n"
+                    "    mysql_threads_running_x: \"1\"\n    disk_usage: \"70\"\n"),
     })
     r = _run(conf_d, "--execute")
     assert r.returncode == 0, r.stdout + r.stderr
     assert (conf_d / "_defaults.yaml").read_text(encoding="utf-8") == (
         "defaults:\n  disk_usage: 80\n")
     assert (conf_d / "t1.yaml").read_text(encoding="utf-8") == (
-        'tenants:\n  t1:\n    disk_usage: "70"\n')
+        'tenants:\n  t1:\n    mysql_threads_running_x: "1"\n    disk_usage: "70"\n')
 
 
 def test_a_root_carrier_the_exporter_drops_refuses_preview_and_execute(
         tmp_path, da_guard_env):
-    """Regression 2: on main the preview was rc 0 with ✅ on Step 1. Since
+    """The regression: on main the preview was rc 0 with ✅ on Step 1. Since
     #3206 such a carrier is a path da-guard validation names: preview and
     `--execute` are both refused before any write, the carrier named."""
     conf_d = _tree(tmp_path, {
@@ -218,7 +215,7 @@ def _key_refs_fails(tmp_path, da_guard):
 def test_without_da_guard_the_run_is_exit_2_and_writes_nothing(tmp_path):
     """ADR-203 §2 (#2906): the tree is read through `da-guard parse-tree`; with
     no da-guard there is no reading of it — rc 2, nothing written."""
-    conf_d = _alias_tree(tmp_path)
+    conf_d = _two_tenant_tree(tmp_path)
     before = (conf_d / "t2.yaml").read_bytes()
     env = {**os.environ, "DA_GUARD_BINARY": str(tmp_path / "no-such-da-guard")}
     r = _run(conf_d, "--execute", env=env)
@@ -231,15 +228,15 @@ def test_without_key_refs_the_run_says_unchecked_and_behaves_as_before(
         tmp_path, da_guard_binary):
     """key-refs unanswerable (parse-tree answering): 未體檢, the tool's own
     verdict and rc unchanged (D12: never blocks)."""
-    conf_d = _alias_tree(tmp_path)
+    conf_d = _two_tenant_tree(tmp_path)
     env = _key_refs_fails(tmp_path, da_guard_binary)
     r = _run(conf_d, "--execute", env=env)
     assert r.returncode == 0, r.stdout + r.stderr
     assert "未體檢：da-guard 無法回答" in r.stdout
     summary = r.stdout.split("=" * 60)[-2]
     assert "未體檢" in summary and "下架完成" in summary
-    # Without the exporter's answer the alias spelling is not known to the tool.
-    assert "mysql_cpu" in (conf_d / "t1.yaml").read_text(encoding="utf-8")
+    # The tool's own scan still finds the key it was given.
+    assert "mysql_threads_running" not in (conf_d / "t1.yaml").read_text(encoding="utf-8")
 
 
 # ── #3755：da-guard 沒有回答的那一輪，不再同時宣稱「未發現任何引用」 ────────────
@@ -363,21 +360,20 @@ def test_a_broken_carrier_is_refused_before_the_after_write_check_runs(
 
 
 
-# ── F4：子目錄 `_` 檔的 legacy 拼法算殘留 ──────────────────────────────────
+# ── F4：子目錄 `_` 檔裡的 key 算殘留 ──────────────────────────────────
 
 
-def test_a_legacy_spelling_in_a_subtree_carrier_withholds_the_claim(tmp_path, da_guard_env):
-    for key in ("mysql_threads_running", "mysql_cpu"):
-        conf_d = _tree(tmp_path / key, {
-            "_defaults.yaml": _DEFAULTS,
-            "sub/_defaults.yaml": f"defaults:\n  {key}: 20\n",
-            "sub/t2.yaml": "tenants:\n  t2:\n    disk_usage: \"40\"\n",
-        })
-        r = _run(conf_d, "--execute")
-        assert r.returncode == 1, (key, r.stdout + r.stderr)
-        tail = r.stdout.split("下架未完成", 1)[1]
-        assert f"sub/_defaults.yaml" in tail and "--subtree sub`" in tail, (key, tail)
-        assert key in tail, (key, tail)
+def test_a_key_in_a_subtree_carrier_withholds_the_claim(tmp_path, da_guard_env):
+    conf_d = _tree(tmp_path, {
+        "_defaults.yaml": _DEFAULTS,
+        "sub/_defaults.yaml": "defaults:\n  mysql_threads_running: 20\n",
+        "sub/t2.yaml": "tenants:\n  t2:\n    disk_usage: \"40\"\n",
+    })
+    r = _run(conf_d, "--execute")
+    assert r.returncode == 1, r.stdout + r.stderr
+    tail = r.stdout.split("下架未完成", 1)[1]
+    assert "sub/_defaults.yaml" in tail and "--subtree sub`" in tail, tail
+    assert "mysql_threads_running" in tail, tail
 
 
 # ── F6：未體檢時 Step 3 留著 alias 提醒；有 exporter 的答案時不印 ─────────────
@@ -385,9 +381,9 @@ def test_a_legacy_spelling_in_a_subtree_carrier_withholds_the_claim(tmp_path, da
 
 def test_the_alias_reminder_shows_only_when_unchecked(tmp_path, da_guard_env):
     reminder = "若此 metric 在 exporter alias 表"
-    conf_d = _alias_tree(tmp_path / "with")
+    conf_d = _two_tenant_tree(tmp_path / "with")
     assert reminder not in _run(conf_d).stdout
-    conf_d = _alias_tree(tmp_path / "without")
+    conf_d = _two_tenant_tree(tmp_path / "without")
     env = _key_refs_fails(tmp_path, da_guard_env)
     assert reminder in _run(conf_d, env=env).stdout
 
@@ -418,14 +414,14 @@ def test_a_carrier_with_a_value_the_exporter_drops_is_refused_beside_an_unreadab
 
 
 @pytest.mark.parametrize("via_link", [False, True], ids=["dir", "symlink"])
-def test_a_legacy_spelling_in_a_subtree_carrier_is_removed(tmp_path, da_guard_env, via_link):
+def test_a_key_in_a_subtree_carrier_is_removed(tmp_path, da_guard_env, via_link):
     """alias 表的舊名由 key-refs 回答；它對 conf.d 的 root 跑、再切到子樹（#2825）。
     對子樹直接跑時，旁邊的 `[1]`（子樹載體合法、root 載體不收）讓它把載體判成讀不
     進去、不列其中的引用 ⇒ 舊名原封不動卻回報下架完成。子樹以指向它的 symlink 給出
     時，以真實路徑切。"""
     conf_d = _tree(tmp_path, {
         "_defaults.yaml": _DEFAULTS,
-        "team/_defaults.yaml": "defaults:\n  mysql_cpu: 70\n  other_metric: [1]\n",
+        "team/_defaults.yaml": "defaults:\n  mysql_threads_running: 70\n  other_metric: [1]\n",
         "team/t2.yaml": "tenants:\n  t2:\n    disk_usage: '1'\n",
     })
     given = "team"
@@ -434,4 +430,4 @@ def test_a_legacy_spelling_in_a_subtree_carrier_is_removed(tmp_path, da_guard_en
         given = "teamlink"
     r = _run(conf_d, "--subtree", given, "--execute")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "mysql_cpu" not in (conf_d / "team" / "_defaults.yaml").read_text(encoding="utf-8")
+    assert "mysql_threads_running" not in (conf_d / "team" / "_defaults.yaml").read_text(encoding="utf-8")

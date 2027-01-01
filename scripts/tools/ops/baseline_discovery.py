@@ -104,8 +104,7 @@ def _limit_query(resource: str) -> str:
 
 # 預設觀測指標：PromQL 模板 (tenant 會被替換)
 # `config_key`：建議值要寫進哪個租戶 key。先前一律拼成 `mysql_<名稱>`，其中
-# mysql_memory／mysql_disk_io／mysql_slow_queries 沒有任何 rule pack 讀，
-# mysql_cpu 在別名視窗內變成 mysql_threads_running（issue 1196）。
+# mysql_memory／mysql_disk_io／mysql_slow_queries 沒有任何 rule pack 讀（issue 1196）。
 # cpu／memory 對到 container_cpu／container_memory，而那兩個 key 在 rule pack
 # 裡比的是「佔 limit 的 %」，所以查詢用的是 rule-pack-kubernetes.yaml
 # `tenant:container_{cpu,memory}_percent:by_container` 的分子，除以它讀的

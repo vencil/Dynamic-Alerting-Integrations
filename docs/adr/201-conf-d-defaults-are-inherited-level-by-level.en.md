@@ -198,7 +198,7 @@ On the same tree, `/effective` and `/metrics` can give different values — for 
 2. **Reasons come from the exporter's own verdicts while loading and resolving, never from comparing the two outputs.** A legal spelling's text and the served value can differ by design (for example `"60:critical"`), so comparing values would misjudge.
 3. **An empty `not_served` does not mean `/metrics` serves what the effective config shows.** When a tenant override is past its `expires:`, the effective config shows the text as written, `/metrics` serves what the tenant would get with that line deleted, and `not_served` is still empty.
 4. **A `_defaults.yaml` on the chain with broken syntax does not make the tenant disappear.** The effective config reads it as an empty file, still returns the tenant and lists the file in `chain_parse_failed`; `da-guard` ends with exit 3.
-5. **Keys keep the author's spelling.** A retired spelling (for example `mysql_cpu`) is not `not_served`: `/metrics` serves the same threshold under its current name.
+5. **Keys keep the author's spelling.** A per-label key written with single quotes (for example `container_cpu{version='v2'}`) is not `not_served`: `/metrics` serves the same threshold.
 
 Examples, the list of reasons and each tool's answer are in [the inheritance and merge specification §10](../design/conf-d-inheritance.en.md#10-when-the-effective-config-and-metrics-disagree).
 

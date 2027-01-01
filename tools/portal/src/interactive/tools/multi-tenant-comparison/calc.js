@@ -29,8 +29,7 @@ purpose: |
 // mysql_threads_running = running-threads SATURATION warning (threads_running,
 // NOT host CPU%); 30 = PMM/Nichter "High" tier (#944). It is this demo's
 // baseline, NOT a platform default: the platform ships none, because a healthy
-// value depends on the host's CPU core count — set it per host (#3778). Renamed
-// from `mysql_cpu` (#1231 — poisoned name retired, 2-release alias window); the
+// value depends on the host's CPU core count — set it per host (#3778). The
 // alert is MariaDBHighThreadsRunning.
 // mysql_connection_usage_percent = % of max_connections (#3778; replaced the
 // absolute-count key).

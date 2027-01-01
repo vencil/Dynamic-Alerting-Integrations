@@ -105,7 +105,7 @@ $ da-guard effective --config-dir conf.d | jq -jcS '.tenants["fin-db-001"].effec
 
 **疊成一份的規則**：
 
-- **閾值每個只算一個值**：寫了它的各層裡最靠近租戶的那一層整份勝出，鍵用那一層的寫法。較靠近根目錄的各層寫的值，不論用新名稱還是舊名稱（例如 `mysql_threads_running` 與舊名 `mysql_cpu`），都不算進去；排程（帶 `default:` 的 mapping）也不與上層逐欄合併。這和 `/metrics` 送出的形狀相同。
+- **閾值每個只算一個值**：寫了它的各層裡最靠近租戶的那一層整份勝出，鍵用那一層的寫法。較靠近根目錄的各層寫的值都不算進去；排程（帶 `default:` 的 mapping）也不與上層逐欄合併。這和 `/metrics` 送出的形狀相同。
 - **其他鍵**（保留鍵與不是排程的 mapping）照 [ADR-201 §2](../adr/201-conf-d-defaults-are-inherited-level-by-level.md#2-合併規則) 深合併；保留鍵寫 `null` 刪掉上層傳來的值。
 - **算的是寫下的值**：`80` 改成 `"80"` 雜湊就變，`/metrics` 送的值不變。`/metrics` 不送的值也照寫下的算，所以上面那條指令一般等於 `merged_hash`，但不保證。
 - **不看時間**：值過了 `expires:`，雜湊不會在沒有改檔的情況下自己變。
@@ -155,11 +155,10 @@ resolved(t) = rd(t) ⊕ profiles[t._routing_profile] ⊕ t._routing
 
 ## 10. 最終設定與 `/metrics` 不一致時
 
-五項決定在 [ADR-201 §10](../adr/201-conf-d-defaults-are-inherited-level-by-level.md#10-最終設定與-metrics-不一致時)；第 2、3 項沒有另外的細節。
+五項決定在 [ADR-201 §10](../adr/201-conf-d-defaults-are-inherited-level-by-level.md#10-最終設定與-metrics-不一致時)；第 2、3、5 項沒有另外的細節。
 
 - **原文與送出值（第 1 項）**：子目錄寫 `017`，最終設定顯示 `"017"`、`/metrics` 送 17；寫 `0x1F`，最終設定顯示 `"0x1F"` 並標 `value_rejected`，`/metrics` 改送上一層的值。子目錄寫的保留鍵見 §4 的表。原因是封閉集合，清單見 [CLI 參考的 `da-guard effective`](../cli-reference.md#guard)。
 - **語法壞掉的 `_defaults.yaml`（第 4 項）**：`merged_hash` 以略過該檔後的鏈計算。tenant-api 回 HTTP 200，`da-guard effective` 與主檢查都以結束碼 3 結束。
-- **舊拼法（第 5 項）**：對照在 `da-guard served-values` 的 `aliases`。
 
 ## 11. 內建層：平台預設啟用的閾值由讀取端自己帶著
 
@@ -191,7 +190,7 @@ tenants:
 
 **根目錄的 `"disable"`** 關掉整族；租戶自己的 `"disable"` 過期後，落回這個繼承來的 `"disable"`。它比子目錄嚴格：
 
-- **只收 `disable` 這個字**（大小寫不拘）。子目錄也收 `false`、`off`、`disabled`，在根目錄它們以 `root_default_refused` 報錯，該鍵照送平台值。退役鍵名（例如 `mysql_cpu`）寫的 `disable` 與現役鍵名同樣有效。
+- **只收 `disable` 這個字**（大小寫不拘）。子目錄也收 `false`、`off`、`disabled`，在根目錄它們以 `root_default_refused` 報錯，該鍵照送平台值。
 - **不收排程與 `expires:`**：根目錄的值只能是純量，寫成排程的根目錄檔整份讀不了。限時關閉寫在子目錄或租戶檔。
 - **只對內建層裡的鍵有效**，其他鍵見 §4。
 - **根目錄不得同時給同一族的 `<鍵>_critical` 或 `<鍵>{…}` 值**：那些值跟著基底關掉，是自相矛盾，da-guard 以 `root_disable_family_value` 報錯。
@@ -257,7 +256,7 @@ tenants:
 - **不能建立租戶**：沒有任何租戶檔宣告的租戶會被略過，並印 WARN 指出檔案與租戶。
 - **好幾個平台檔給同一個值時**，檔名排序在後面的贏。
 - **子目錄平台檔的 `tenants:` 不讀**，只印 WARN。
-- **「同一個鍵」不看拼法**：新舊名稱（`mysql_threads_running` 與 `mysql_cpu`）算同一個鍵；依 label 的鍵不分 label 的順序與引號種類。同一個檔用兩種拼法寫同一個閾值時，只有一個生效，另一個由 da-guard 以 `value_not_served` 擋下（原因 `spelling_duplicate`）。
+- **「同一個鍵」不看拼法**：依 label 的鍵不分 label 的順序與引號種類。同一個檔用兩種拼法寫同一個閾值時，只有一個生效，另一個由 da-guard 以 `value_not_served` 擋下（原因 `spelling_duplicate`）。
 - **`_metadata` 逐欄位合併**：平台檔寫 `environment`、租戶檔寫 `tier`，兩個都在；同一欄位以租戶檔為準。欄位的值整份取代，清單不聯集。`_expected_exporters`、`_custom_alerts` 這類清單也是整份取代。
 - `/effective` 與 `da-guard effective` 以 `platform_overlay` 標出由哪個平台檔提供；`_metadata` 照樣生效，但不在輸出裡，要查來源得看設定檔。`/simulate` 只收 `_defaults.yaml` 那條鏈，所以不含這一層。
 

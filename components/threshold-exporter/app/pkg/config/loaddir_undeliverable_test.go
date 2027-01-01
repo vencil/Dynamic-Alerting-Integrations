@@ -370,15 +370,10 @@ func TestLoadDirReport_SubtreeDimensionalKeyNeedsADeclaredLabel(t *testing.T) {
 		"label not declared":   {"dimensions:\n  mysql_threads_running: [db]\ndefaults:\n  mysql_connections: 80\n  redis_mem: 70\n", false},
 		"other label declared": {"dimensions:\n  mysql_threads_running: [db]\n  redis_mem: [env]\ndefaults:\n  mysql_connections: 80\n", false},
 		"label declared":       {"dimensions:\n  mysql_threads_running: [db]\n  redis_mem: [db]\ndefaults:\n  mysql_connections: 80\n", true},
-		"retired spelling of the base, label declared": {
-			"dimensions:\n  mysql_cpu: [db]\ndefaults:\n  mysql_connections: 80\n", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			key := `redis_mem{db="0"}`
-			if name == "retired spelling of the base, label declared" {
-				key = `mysql_threads_running{db="0"}`
-			}
+			const key = `redis_mem{db="0"}`
 			cfg, rep, err := LoadDirReportAt(writeUndeliverableTree(t, map[string]string{
 				"_defaults.yaml":      tc.root,
 				"team/_defaults.yaml": "dimensions:\n  mysql_threads_running: [db]\n  redis_mem: [db]\ndefaults:\n  '" + key + "': 60\n",

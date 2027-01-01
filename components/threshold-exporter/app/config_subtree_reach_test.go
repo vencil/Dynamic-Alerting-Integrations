@@ -685,11 +685,6 @@ func assertUndeliverableLineNames(t *testing.T, logs, name string) {
 // (`_state_<name>` → ResolveStateFiltersAt is not a third: a subtree carries
 // no reserved key, and its subtest below pins that.)
 //
-// The fourth case — the declared surface consulted under a RETIRED spelling —
-// lives in `config_subtree_alias_test.go`, because writing that key with a
-// value is the exact shape the retired-key re-introduction guard forbids and
-// that file is the named exception.
-//
 // ⚠️ `_state_` IS THE ONE WITH A SAFETY CONSEQUENCE, taken deliberately: a
 // subtree `"disable"` does not switch the maintenance filter off — that is da-guard's subtree_default_reserved_key error, which
 // names the value to move into the tenant's own entry — and the exporter's

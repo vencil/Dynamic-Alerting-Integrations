@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Threshold unit-sanity gate — the value-range validation #992 promised and nobody built.
 
-WHY: #944 recalibrated `mysql_cpu` from a host-CPU% misnomer to
-`threads_running` saturation (80→30). #992 (`dcfa129e`) accepted keeping the
+WHY: #944 recalibrated a key named after CPU (`mysql_threads_running` since
+#1231) from host CPU% to `threads_running` saturation (80→30). #992 (`dcfa129e`) accepted keeping the
 config KEY as-is, and wrote down the residual risk plus its cheaper mitigation
 verbatim:
 
-    "The residual footgun (a tenant setting mysql_cpu to a percentage-shaped
+    "The residual footgun (a tenant setting [the key] to a percentage-shaped
      number) is cheaper to address with value-range validation than a rename,
      if it ever materialises."
 
@@ -17,7 +17,7 @@ old magnitude — and the mitigation was still zero lines: both
 pattern, #3071, checks the `:severity` suffix) decline
 to constrain threshold VALUES. This file is that mitigation.
 
-It is deliberately NOT `mysql_cpu`-shaped. Two independent adversarial reviews
+It is deliberately NOT shaped around that one key. Two independent adversarial reviews
 converged on the same refutation of "the key name is the disease": the identical
 and WORSE bug lives on `pg_connections`, whose name is perfectly correct —
 `recommendation-data.json` recommends 300 "count" while the registry declares
@@ -33,7 +33,7 @@ key. This gate types that free-text unit into a DIMENSION and enforces two
 invariants across every structured artifact that carries threshold values:
 
   1. UNIT-DRIFT — an asset that *declares* a unit for a registry key must
-     declare the registry's unit. (Catches the `mysql_cpu: unit "%"` and
+     declare the registry's unit. (Catches the `mysql_threads_running: unit "%"` and
      `pg_connections: unit "count"` class at the source.)
   2. OUT-OF-DOMAIN — a value must lie in its dimension's domain: a `percent`
      threshold above 100 can never be crossed; a `ratio` threshold above 1 the

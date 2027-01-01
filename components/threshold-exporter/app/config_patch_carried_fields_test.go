@@ -16,14 +16,12 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// config.PatchTenants carries prev's spelled, notes and rootFolds (it
-// rebuilds only patchRebuiltFields). That is the full merge's answer only
-// while these hold on the config the patch branch starts from: spelled and
-// notes are a single file's decode and zero on any merge; rootFolds follows
-// Defaults, which a tenant-only change does not move. The tree below gives
-// each of them something to record in the files' own decodes — twin
-// spellings and a string `_metadata` in a tenant file, a retired spelling in
-// a platform file's `defaults:` — and the fields are read on the published
+// config.PatchTenants carries prev's spelled and notes (it rebuilds only
+// patchRebuiltFields). That is the full merge's answer only while both are
+// zero on the config the patch branch starts from: they are a single file's
+// decode. The tree below gives each of them something to record in a tenant
+// file's own decode — one dimensional key spelled twice and a string
+// `_metadata` — and the fields are read on the published
 // config before and after the patch, and on a full load of the patched tree.
 func TestPatchTenants_CarriedDecodeFieldsMatchTheFullMerge(t *testing.T) {
 	t.Parallel()
@@ -33,9 +31,8 @@ func TestPatchTenants_CarriedDecodeFieldsMatchTheFullMerge(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	retired := "mysql_" + "cpu" // the retired spelling of mysql_threads_running
-	write("_profiles.yaml", "defaults:\n  "+retired+": 7\nprofiles:\n  p:\n    redis_connected_clients: \"70\"\n")
-	write("t.yaml", "tenants:\n  tx:\n    _metadata: \"environment: production\"\n    "+retired+": 5\n    mysql_threads_running: 6\n")
+	write("_profiles.yaml", "profiles:\n  p:\n    redis_connected_clients: \"70\"\n")
+	write("t.yaml", "tenants:\n  tx:\n    _metadata: \"environment: production\"\n    'mysql_connections{db=\"x\"}': 5\n    \"mysql_connections{db='x'}\": 6\n")
 	write("u.yaml", "tenants:\n  ty:\n    redis_connected_clients: \"9\"\n")
 
 	load := func() *ConfigManager {
@@ -52,15 +49,14 @@ func TestPatchTenants_CarriedDecodeFieldsMatchTheFullMerge(t *testing.T) {
 	}
 	m := load()
 	// The fixture is one that gives each field something to record: the
-	// files' own decodes carry all three.
+	// files' own decodes carry both.
 	recorded := map[string]bool{}
 	for _, c := range m.flat.configs {
 		recorded["spelled"] = recorded["spelled"] || decodeField(&c, "spelled").Bool()
 		recorded["notes"] = recorded["notes"] || !decodeField(&c, "notes").IsNil()
-		recorded["rootFolds"] = recorded["rootFolds"] || decodeField(&c, "rootFolds").Len() > 0
 	}
 	prev := m.GetConfig()
-	for _, name := range []string{"spelled", "notes", "rootFolds"} {
+	for _, name := range []string{"spelled", "notes"} {
 		if !recorded[name] {
 			t.Errorf("no file decode of the fixture records %s; the premise is not exercised", name)
 		}
@@ -77,7 +73,7 @@ func TestPatchTenants_CarriedDecodeFieldsMatchTheFullMerge(t *testing.T) {
 		t.Fatalf("the edit did not take the incremental patch; log:\n%s", logBuf.String())
 	}
 	patched, full := m.GetConfig(), load().GetConfig()
-	for _, name := range []string{"spelled", "notes", "rootFolds"} {
+	for _, name := range []string{"spelled", "notes"} {
 		if !reflect.DeepEqual(decodeField(patched, name).Interface(), decodeField(full, name).Interface()) {
 			t.Errorf("%s: patch %#v, full merge %#v", name,
 				decodeField(patched, name).Interface(), decodeField(full, name).Interface())

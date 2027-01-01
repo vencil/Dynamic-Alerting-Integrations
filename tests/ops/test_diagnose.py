@@ -336,6 +336,15 @@ class TestResolveInheritanceChain:
             {"layer": "tenant", "source": "eu/db-a.yaml", "keys": {"mem": 2}},
         ]
 
+    def test_a_tenant_null_falls_back_to_the_default(self, tmp_path):
+        """A tenant null is "not written": /metrics serves the default, and so
+        does `resolved` (#2420)."""
+        (tmp_path / "_defaults.yaml").write_text("defaults:\n  mysql_connections: 80\n", encoding="utf-8")
+        (tmp_path / "db-a.yaml").write_text("tenants:\n  db-a:\n    mysql_connections: null\n",
+                                            encoding="utf-8")
+        result = diagnose.resolve_inheritance_chain("db-a", str(tmp_path))
+        assert result["resolved"]["mysql_connections"] == 80, result["resolved"]
+
     def test_declared_is_the_root_optional_overrides(self, tmp_path):
         (tmp_path / "_defaults.yaml").write_text(
             "defaults:\n  cpu: 50\noptional_overrides:\n  - oracle_x\n  - 123\n  - ~\n",

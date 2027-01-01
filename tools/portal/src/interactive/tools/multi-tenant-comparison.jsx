@@ -22,7 +22,7 @@ const t = window.__t || ((zh, en) => en);
 // ── Sample Data ───────────────────────────────────────────────────
 // Simulates multiple tenant YAML configs with threshold overrides.
 // NOTE: mysql_threads_running = running-threads SATURATION (threads_running, NOT
-// host CPU%; #944; renamed from mysql_cpu, #1231). The platform ships no default
+// host CPU%; #944). The platform ships no default
 // for it — set it per host (#3778); the demo baseline is 30.
 // mysql_connection_usage_percent = % of max_connections (#3778). The values
 // below are per-tenant override thresholds.

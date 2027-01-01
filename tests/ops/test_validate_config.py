@@ -2616,9 +2616,9 @@ class TestRootDefaultsRouting:
     @pytest.mark.parametrize("null_key,optional", [
         ("mysql_connection_usage_percent", ""),
         ("mysql_connection_usage_percent", "optional_overrides:\n  - mysql_connection_usage_percent\n"),
-        ("mysql_threads_running", "optional_overrides:\n  - mysql_cpu\n"),
-        ("mysql_cpu_critical", ""),
-        ('"mysql_cpu{queue=\\"a\\"}"', ""),
+        ("mysql_threads_running", "optional_overrides:\n  - mysql_threads_running\n"),
+        ("mysql_threads_running_critical", ""),
+        ('"mysql_threads_running{queue=\\"a\\"}"', ""),
         ("_custom_x", "optional_overrides:\n  - _custom_x\n"),
     ])
     def test_a_null_line_is_reported_as_the_fact_only(self, tmp_path,

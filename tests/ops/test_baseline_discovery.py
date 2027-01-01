@@ -752,8 +752,8 @@ class TestReportOutput:
 # ── 建議的 key 必須有 rule pack 讀它，單位也要對（issue 1196）──────
 #
 # 先前把每個觀測指標硬拼成 `mysql_<名稱>`：mysql_memory／mysql_disk_io／
-# mysql_slow_queries 沒有任何 rule pack 讀；mysql_cpu 在別名視窗內變成
-# mysql_threads_running，等於把容器 CPU% 寫成 threads_running 的閾值。
+# mysql_slow_queries 沒有任何 rule pack 讀；mysql_cpu 是 mysql_threads_running
+# 的舊名（已退役），等於把容器 CPU% 寫成 threads_running 的閾值。
 # 而 rule pack 的 container_cpu／container_memory 是「佔 limit 的 %」，
 # 查詢的單位必須跟著一致（先前 cpu 是單核 %、memory 是 MiB）。
 

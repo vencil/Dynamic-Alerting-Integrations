@@ -200,7 +200,7 @@ func servedWarningRow(cfg *ThresholdConfig, tenant, component, metric string, no
 	for _, r := range cfg.ResolveAt(now) {
 		if r.Tenant == tenant && r.Component == component && r.Metric == metric && r.Severity == "warning" &&
 			len(r.CustomLabels) == 0 &&
-			len(r.RegexLabels) == 0 && r.legacyTwinOf == "" {
+			len(r.RegexLabels) == 0 {
 			return r.Value, true
 		}
 	}

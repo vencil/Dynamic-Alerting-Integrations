@@ -20,8 +20,8 @@ import (
 
 // platformRecordCorpus is root platform files of every shape the record
 // reads: the tenant-file corpus (writtenRecordCorpus, its typed refusals
-// included) plus `profiles:` and `optional_overrides:` shapes (a retired
-// spelling beside its canonical one: retiredSpellingProfile), keys
+// included) plus `profiles:` and `optional_overrides:` shapes (a null
+// threshold beside a value), keys
 // inside a body the generic decode refuses, broken tags and aliases, and a
 // second document.
 func platformRecordCorpus() []string {
@@ -31,10 +31,10 @@ func platformRecordCorpus() []string {
 		"profiles:\n  gold: [1]\n",
 		"profiles: [a]\n",
 		"profiles:\n  gold:\n    cpu: {default: [1]}\n",
-		retiredSpellingProfile,
+		"profiles:\n  gold:\n    cpu: null\n    mysql_threads_running: 4\n",
 		"profiles:\n  gold:\n    'disk{mount=\"/\"}': 70\n",
 		"profiles:\n  gold:\n    <<: {cpu: 1}\n",
-		"optional_overrides: [cpu, mysql_cpu]\n",
+		"optional_overrides: [cpu, mysql_threads_running]\n",
 		"optional_overrides: {a: 1}\n",
 		"optional_overrides: [[1]]\n",
 		"optional_overrides: [{a: 1}]\n",
