@@ -22,7 +22,7 @@ parent: architecture-and-design.md
 - **Oracle** 是 `v$database.name`，即資料庫的 `DB_NAME`（在 PDB，也就是 Oracle 的可插拔資料庫裡，是裝著它的容器資料庫的名稱），連到 PDB 時再接上 `/` 與 PDB 名稱，例如 `FREE/FREEPDB1`；不用 `SYS_CONTEXT('USERENV','DB_NAME')`，它在 PDB 裡回的是 PDB 自己的名字。
 - **DB2** 是 `CURRENT SERVER`（實際的資料庫名，不是連線字串用的別名）。
 
-同一個 RAC 或 pureScale 資料庫的每台 instance 回報同一個值，所以一筆宣告涵蓋所有 instance，新增節點不必改宣告。
+同一個 RAC、pureScale 或 DPF（DB2 的分區資料庫）的每個 instance 或 member 回報同一個值，所以一筆宣告涵蓋全部，新增節點不必改宣告。DPF 已在 DB2 11.5.9 實測；pureScale 需要共享磁碟叢集，沒有實測。
 
 要知道某個資料庫的 `db_name` 寫什麼，查擁有者目前送出的值：
 
@@ -36,7 +36,7 @@ count by(tenant, db_name) (oracledb_tablespace_used_percent or db2_tablespace_us
 - **Data Guard 主備切換後宣告仍有效。** 用的是 `DB_NAME`，不是每個站點各自不同的 `DB_UNIQUE_NAME`。主備兩邊 `DB_NAME` 相同是依 Oracle 的定義推論，CI 沒有 Data Guard 可以量。
 - **non-CDB 與 CDB root 的 Oracle 只用 `DB_NAME`。** 依 Oracle 文件，非多租戶架構（non-CDB）的資料庫 `CON_ID` 回 0，連到容器資料庫的 root 時回 1，查詢在這兩種情況不接 PDB 名稱。CI 的 Oracle 連的是 PDB，這兩個分支都沒有實測。
 - **PDB 搬到另一個容器資料庫後，宣告要跟著改。** `db_name` 的前半與 `dbid` 都取自容器資料庫，PDB 拔下後插到另一個容器資料庫（unplug／plug、relocate）時兩者都會變，舊宣告對不上，分區回到擁有者，`PartitionOwnerDatabaseUnseen` 在 30 分鐘後指出來。
-- **DB2 的 `CURRENT SERVER` 回實際的資料庫名稱，是依 IBM 文件。** CI 的連線字串直接用資料庫名稱，別名與名稱相同，量不出差別。
+- **DB2 用別名連線時，`db_name` 仍是實際的資料庫名稱。** 在 DB2 11.5.9 實測；宣告寫實際名稱，不寫別名。
 
 ## 1. 宣告的欄位與錯誤
 
@@ -121,7 +121,8 @@ exporter 停掉時，能分辨「exporter 不在」與「分區不存在」的�
 - 抓取目標整個被移除（連 `up` 都沒有）；
 - exporter 停了而擁有者沒宣告 `_expected_exporters`；
 - 停超過一小時（最後一筆樣本後 1 小時 30 分）；
-- 從未送過分區指標的資料庫（例如還沒有 tablespace 序列就停了）：沒有東西可以對應。
+- 從未送過分區指標的資料庫（例如還沒有 tablespace 序列就停了）：沒有東西可以對應；
+- 送 tablespace 指標的不是跑平台查詢設定的 query-exporter：沒有存活序列，看不出資料庫停機。
 
 「哪台 exporter 送過哪個資料庫」讀一條記錄規則 `tenant_instance:partition_db_name:present`：每台 exporter 目前送出的分區指標帶著哪些 `db_name`，每台只有幾列，回看一小時不必掃每個 tablespace 的原始序列。互斥寫在告警的 expr 裡，不靠 Alertmanager 的抑制規則。
 
