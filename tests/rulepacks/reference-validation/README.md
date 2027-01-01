@@ -59,7 +59,7 @@ CI 失敗時，同一份新紀錄會以 artifact `outcome-baseline-regenerated` 
 
 | 要裝什麼 | 唯一可執行來源 |
 |---|---|
-| `vmsingle` 與 `vmalert`（本節用的） | [`ci.yml`](../../../.github/workflows/ci.yml) 的 `Start vmsingle (pinned release tarball) for the reference validation` step（vmalert 取自同 job 已驗證的 vmutils tarball） |
+| `vmsingle` 與 `vmalert`（本節用的） | [`ci.yml`](../../../.github/workflows/ci.yml) 的 `Start vmsingle (pinned release tarball) for the reference validation` step（vmalert 由它呼叫的 `scripts/ops/install_vmutils.sh` 從 vmutils tarball 安裝） |
 | `vmalert-tool`（本節不需要，只是和上一列同一份來源） | [`ci.yml`](../../../.github/workflows/ci.yml) 的 `Install vmalert-tool (VictoriaMetrics MetricsQL unit-test engine)` step（**同一份** vmutils tarball，同一組 SHA-256） |
 | `vmsingle`（Docker image，nightly 用） | [`nightly-vm-replay.yaml`](../../../.github/workflows/nightly-vm-replay.yaml) 的 `Start pinned VictoriaMetrics (vmsingle, -retentionPeriod=100y)` step（digest-pinned image） |
 
