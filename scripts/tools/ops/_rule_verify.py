@@ -474,6 +474,10 @@ def _check_thresholds(run: _Run, rows: "list[Row]", shared: Shared, served: _Ser
                 if got != [number]:
                     row.different.append(f"its threshold is {number:g}; {when} "
                                          + (", ".join(f"{v:g}" for v in got) or "nothing"))
+                    if not got and at == _PHASES[0][0]:
+                        _once(out.risks, "a threshold conf.d says nothing of is not in it, or its tenant has "
+                                         "more than max_metrics_per_tenant allows; `guard defaults-impact` "
+                                         "tells which")
 
 
 class _Slot(NamedTuple):

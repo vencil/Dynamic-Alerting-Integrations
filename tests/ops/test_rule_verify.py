@@ -261,6 +261,7 @@ def test_conf_d_says_whose_a_namespace_is(tmp_path):
     (conf / "_defaults.yaml").write_text(owners, encoding="utf-8")
     where = _made(tmp_path, {ns: _chart(ns)[:1] for ns in SHOPS}, None, "--config-dir", conf)
     off = _document(_verify(where, "--json", "--config-dir", conf), 1)
+    assert "max_metrics_per_tenant" in json.dumps(off["risks"])
     assert "conf.d says nothing" in json.dumps(off)       # served, and the key is not there: off
     draft = (where / "out" / DEFAULTS).read_text(encoding="utf-8")
     (conf / "_defaults.yaml").write_text(draft + owners, encoding="utf-8")
