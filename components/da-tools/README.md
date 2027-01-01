@@ -127,5 +127,5 @@ cd components/da-tools/app
 
 - **新增命令**：在 [`app/entrypoint.py`](app/entrypoint.py) 的 `COMMANDS` 加一列，再跑 `python3 scripts/tools/dx/generate_datools_command_docs.py --generate`。命令用到的模組會自動打包進映像；要帶資料檔，在該模組宣告 `SHIPS_WITH`。
 - **內含的 Go 執行檔**列在 [`app/go-binaries.txt`](app/go-binaries.txt)。工具依序找：`--<名稱>-binary` 旗標、`DA_<名稱>_BINARY` 環境變數、`$PATH`。
-- **映像另含 `amtool`**，供 `explain-route --trace` 使用。
+- **映像另含 `amtool`**，供 `explain-route --trace` 使用；`promtool` 也在上面的清單裡，供 `verify-shared-rules` 使用，只從 `$PATH` 找。
 - **發版**：與其他元件一起、共用一個版號，見 [GitHub Release 操作手冊](../../docs/internal/github-release-playbook.md)。

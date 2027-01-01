@@ -1742,7 +1742,7 @@ da-tools verify-shared-rules --rule-files <PATH>... --onboard-dir <DIR> --series
 
 <!-- DATOOLS_ARGS_END -->
 
-`promtool` must be on `PATH`; the da-tools image does not come with it at present.
+`promtool` must be on `PATH`; the da-tools image includes it.
 
 Every original rule that a shared one replaces gets one result. The ones left as they are only count as `kept` and are not compared:
 

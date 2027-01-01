@@ -1,9 +1,9 @@
 # recipe-preview service — would-fire preview HTTP facade (#657 PR 2).
 #
 # Build context = repo ROOT (the eval core lives under scripts/tools/, da-guard
-# under components/threshold-exporter/app). The image bundles a SHA-pinned
-# promtool because the firing/inactive verdict is version-bound, and
-# da-guard, which judges the recipe and compiles its rules (#3229) — the same
+# under components/threshold-exporter/app). The image bundles the promtool of
+# the deployed Prometheus release, because the firing/inactive verdict is
+# version-bound, and da-guard, which judges the recipe and compiles its rules (#3229) — the same
 # Go the exporter serves with. Runs as non-root and serves POST /v1/preview on
 # the Unix socket PREVIEW_SOCKET names — no port (ADR-305 §5); tenant-api asks
 # it after authorizing the caller.
@@ -31,7 +31,22 @@ COPY scripts/ops/go_build.sh /opt/go_build.sh
 ARG TARGETOS TARGETARCH
 RUN sh /opt/go_build.sh --goos "${TARGETOS}" --goarch "${TARGETARCH}" . ./cmd/da-guard /da-guard
 
-# ── Python + promtool ────────────────────────────────────────────────────
+# ── promtool ─────────────────────────────────────────────────────────────
+# Built from the Prometheus module components/da-read pins: the deployed release
+# (#4958; tests/ops/test_da_read_prometheus_pin_parity.py), compiled with this
+# repo's Go, so a fix in Go or a dependency does not wait for upstream's next
+# release. The da-tools image ships the same build. Same builder and flags as
+# above. This stage is discarded.
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine3.25 AS promtoolbuild
+
+WORKDIR /src
+COPY components/da-read/go.mod components/da-read/go.sum ./
+RUN go mod download
+COPY scripts/ops/go_build.sh /opt/go_build.sh
+ARG TARGETOS TARGETARCH
+RUN sh /opt/go_build.sh --goos "${TARGETOS}" --goarch "${TARGETARCH}" . github.com/prometheus/prometheus/cmd/promtool /promtool
+
+# ── Python ───────────────────────────────────────────────────────────────
 FROM python:3.15.3-alpine3.25 AS builder
 
 # Alpine 3.23 CVE fixes (mirrors components/da-tools).
@@ -49,33 +64,6 @@ ENV PATH="/opt/venv/bin:$PATH"
 COPY requirements/ci-constraints.txt /tmp/ci-constraints.txt
 RUN pip install --no-cache-dir -c /tmp/ci-constraints.txt PyYAML \
  && python -m pip uninstall -y pip
-
-# promtool, SHA-256 pinned PER ARCH (the #849/#851 supply-chain policy:
-# verify every downloaded release binary before use), from toolchain/promtool.env
-# — the pin every CI promtool installs from (#5052), so the image runs the
-# promtool CI validated: the firing/inactive verdict format is version-bound.
-# That pin is the deployed Prometheus release (#4958;
-# tests/preview/test_promtool_pin_parity.py), and `make renovate-fixup` rewrites
-# version and both digests on the bump PR. Multi-arch: buildx injects TARGETARCH
-# (amd64 / arm64) per platform; pick the matching tarball + its OWN pinned
-# digest. busybox wget/sha256sum/tar (no apk add).
-ARG TARGETARCH
-COPY toolchain/promtool.env /tmp/promtool.env
-RUN set -eu; \
-    . /tmp/promtool.env; \
-    case "${TARGETARCH}" in \
-      amd64) PROM_SHA256="${PROMTOOL_SHA256}" ;; \
-      arm64) PROM_SHA256="${PROMTOOL_ARM64_SHA256}" ;; \
-      *) echo "ERROR: unsupported/empty TARGETARCH='${TARGETARCH}' (need amd64|arm64)" >&2; exit 1 ;; \
-    esac; \
-    wget -qO /tmp/p.tgz "https://github.com/prometheus/prometheus/releases/download/v${PROMTOOL_VERSION}/prometheus-${PROMTOOL_VERSION}.linux-${TARGETARCH}.tar.gz"; \
-    printf '%s  /tmp/p.tgz\n' "${PROM_SHA256}" > /tmp/p.sha256; \
-    sha256sum -c /tmp/p.sha256; \
-    tar xzf /tmp/p.tgz -C /tmp; \
-    cp "/tmp/prometheus-${PROMTOOL_VERSION}.linux-${TARGETARCH}/promtool" /usr/local/bin/promtool; \
-    v="$(/usr/local/bin/promtool --version 2>&1)"; \
-    case "$v" in *"version ${PROMTOOL_VERSION} "*) ;; \
-      *) echo "ERROR: promtool --version does not report ${PROMTOOL_VERSION}: $v" >&2; exit 1 ;; esac
 
 # ── runtime ──────────────────────────────────────────────────────────────
 FROM python:3.15.3-alpine3.25
@@ -100,7 +88,8 @@ RUN apk --no-cache upgrade \
  && rm -rf /usr/local/lib/python3*/ensurepip/_bundled
 
 COPY --from=builder /opt/venv /opt/venv
-COPY --from=builder /usr/local/bin/promtool /usr/local/bin/promtool
+COPY --from=promtoolbuild /promtool /usr/local/bin/promtool
+COPY components/da-tools/app/third_party/prometheus/LICENSE components/da-tools/app/third_party/prometheus/NOTICE /usr/share/doc/promtool/
 COPY --from=gobuild /da-guard /usr/local/bin/da-guard
 ENV PATH="/opt/venv/bin:$PATH"
 

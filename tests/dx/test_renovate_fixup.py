@@ -389,7 +389,7 @@ def test_the_compose_step_returns_its_rewrite_and_writes_nothing(tmp_path, deplo
 
 # ── promtool pins (#4958) ───────────────────────────────────────────────────
 
-_NEW_SUMS = {"linux-amd64": "a" * 64, "linux-arm64": "b" * 64}
+_NEW_SUMS = {"linux-amd64": "a" * 64}
 
 
 def _sums_text(version: str) -> str:
@@ -398,13 +398,13 @@ def _sums_text(version: str) -> str:
             f"{'b' * 64}  prometheus-{version}.linux-arm64.tar.gz\n")
 
 
-def test_sha256sums_yield_both_linux_tarballs():
+def test_sha256sums_yield_the_linux_tarball():
     assert fx.parse_sha256sums(_sums_text("9.9.9"), "9.9.9") == _NEW_SUMS
 
 
-def test_sha256sums_without_an_arch_cannot_run():
-    text = f"{'a' * 64}  prometheus-9.9.9.linux-amd64.tar.gz\n"
-    with pytest.raises(fx.FixupError, match="linux-arm64"):
+def test_sha256sums_without_the_linux_tarball_cannot_run():
+    text = f"{'b' * 64}  prometheus-9.9.9.linux-arm64.tar.gz\n"
+    with pytest.raises(fx.FixupError, match="linux-amd64"):
         fx.parse_sha256sums(text, "9.9.9")
 
 
@@ -448,9 +448,7 @@ def test_a_bump_rewrites_every_pin_from_the_deployed_release(tmp_path):
         # Only the pin lines move: one per entry in PROMTOOL_PINS.
         assert len(changed) == len(fx.PROMTOOL_PINS[rel]), (rel, changed)
         for _, new in changed:
-            assert new.rstrip().endswith(("9.9.9", "a" * 64, "b" * 64)), (rel, new)
-    pin = dict((p.relative_to(repo).as_posix(), t) for p, t in writes)["toolchain/promtool.env"]
-    assert f"PROMTOOL_ARM64_SHA256={'b' * 64}" in pin
+            assert new.rstrip().endswith(("9.9.9", "a" * 64)), (rel, new)
 
 
 def test_pins_at_the_deployed_release_fetch_nothing(tmp_path):

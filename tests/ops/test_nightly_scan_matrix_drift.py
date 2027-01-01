@@ -1782,7 +1782,7 @@ def test_every_scan_job_actually_scans_its_own_matrix() -> None:
         # FOURTH key. `severity` is load-bearing because it filters at scan
         # time — and `trivyignores`, `scanners`, `vuln-type` and `skip-dirs` all
         # narrow the scan through the same mechanism. Measured: adding
-        # `trivyignores: components/recipe-preview/.trivyignore.yaml` to
+        # `trivyignores: components/<image>/.trivyignore.yaml` to
         # scan-delivered left every test passing, with the job green, the
         # fragment written, `missing=0`, and the tracking issue closing itself
         # as "all 4 customer-delivered images clean".
@@ -1804,9 +1804,9 @@ def test_every_scan_job_actually_scans_its_own_matrix() -> None:
         # ⛔ Allowlisting the KEY says nothing about its VALUE, and for a waiver
         # file the value is the whole safety argument. The comment on
         # _TRIVY_EXTRA_ALLOWED claims this one is "ONLY conditionally and ONLY
-        # for recipe-preview's bundled promtool" — that sentence had nothing
+        # for the image whose bundled binary it was written for" — that sentence had nothing
         # enforcing it. Measured: rewriting the expression to an unconditional
-        # `trivyignores: components/recipe-preview/.trivyignore.yaml` applied
+        # `trivyignores: components/<image>/.trivyignore.yaml` applied
         # the waiver to all seven self-built images and left the tests passing.
         # The file filters by CVE id, not by image, so today that is probably a
         # no-op elsewhere — by coincidence, not by construction: one shared
@@ -1846,7 +1846,7 @@ def test_every_scan_job_actually_scans_its_own_matrix() -> None:
             # over the waiver PATHS (one), never over the guard names (可以 N
             # 個), so an extra `|| matrix.name == 'other-image'` was invisible.
             # Measured: OR-ing `da-tools` into the condition applied
-            # recipe-preview's promtool waivers to it and left the tests passing.
+            # another image's waivers to it and left the tests passing.
             # Set equality makes the guard say "these images and no others".
             assert guarded == owners, (
                 f"{job_name} gates its waiver on {sorted(guarded)} but the "
@@ -1992,7 +1992,6 @@ def test_summarizer_waiver_count_equals_a_yaml_parse_of_each_register(tmp_path) 
 # Keyed by register so a new register has to be argued here.
 _WAIVER_BINARY = {
     "components/da-tools/.trivyignore.yaml": "usr/local/bin/amtool",
-    "components/recipe-preview/.trivyignore.yaml": "usr/local/bin/promtool",
     # Third-party: the official mariadb image's pre-compiled gosu (#1243). No
     # components/ directory exists for an image we do not build, so the
     # register sits under .github/trivy-waivers/<matrix name>/ — the directory

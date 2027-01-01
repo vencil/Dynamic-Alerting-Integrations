@@ -1742,7 +1742,7 @@ da-tools verify-shared-rules --rule-files <PATH>... --onboard-dir <DIR> --series
 
 <!-- DATOOLS_ARGS_END -->
 
-`PATH` 上要有 `promtool`；目前的 da-tools 映像沒有附。
+`PATH` 上要有 `promtool`；da-tools 映像已內含。
 
 每條要換成共用規則的原規則會得到一個結果。沒換掉的只計入 `kept`，不比對：
 

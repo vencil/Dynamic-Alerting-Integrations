@@ -5,7 +5,8 @@
 # as static binaries for releases). The Dockerfile cannot read it:
 # tests/ops/test_da_tools_go_binaries.py holds its COPY lines to this list.
 #
-# Columns: name, Go module dir (repo-relative), package within it, whether
+# Columns: name, Go module dir (repo-relative), package within it (or the import
+# path of a `tool` in its go.mod), whether
 # build.sh stamps `-X main.Version=v<da-tools VERSION>`, whether a
 # release publishes it as a static binary.
 #
@@ -14,3 +15,4 @@ da-guard      components/threshold-exporter/app   ./cmd/da-guard     yes    yes
 da-parser     components/threshold-exporter/app   ./cmd/da-parser    yes    yes
 da-crdecode   components/threshold-exporter/app   ./cmd/da-crdecode  yes    no
 da-read       components/da-read                  .                  no     no
+promtool      components/da-read                  github.com/prometheus/prometheus/cmd/promtool  no  no

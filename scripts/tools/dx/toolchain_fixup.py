@@ -93,9 +93,9 @@ def plan(repo: Path, tools: "list[str]", dry_run: bool,
         except _lib_toolchain.ToolchainError as exc:
             raise FixupError(str(exc)) from exc
         p = _prefix(tool)
-        # A second checksum (promtool's PROMTOOL_ARM64_SHA256) is another asset's:
+        # A second checksum (victoriametrics') is another asset's:
         # writing only <TOOL>_SHA256 would leave it on the old version, red only
-        # when an arm64 build runs. Refuse rather than half-update the pin.
+        # when that asset is used. Refuse rather than half-update the pin.
         others = sorted(k for k in pins if k.endswith("_SHA256") and k != f"{p}_SHA256")
         if others:
             raise FixupError(f"{rel} also sets {', '.join(others)}, which this cannot "

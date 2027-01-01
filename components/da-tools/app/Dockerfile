@@ -104,6 +104,14 @@ RUN chmod +x /usr/local/bin/da-crdecode
 COPY da-read.${TARGETARCH} /usr/local/bin/da-read
 RUN chmod +x /usr/local/bin/da-read
 
+# ── Bundle promtool ───────────────────────────────────────────────
+# `verify-shared-rules` runs the rules through it. Built from components/da-read
+# (go-binaries.txt), so it is the deployed Prometheus' release, compiled with
+# this repo's Go. Apache-2.0: its LICENSE and NOTICE ship with it.
+COPY promtool.${TARGETARCH} /usr/local/bin/promtool
+RUN chmod +x /usr/local/bin/promtool
+COPY third_party/prometheus/LICENSE third_party/prometheus/NOTICE /usr/share/doc/promtool/
+
 # ── Bundle amtool (issue 2294) ────────────────────────────────────
 # `explain-route --trace` asks Alertmanager's own routing engine (`amtool
 # config routes test`, #2293). Whether Alertmanager accepts a config is not

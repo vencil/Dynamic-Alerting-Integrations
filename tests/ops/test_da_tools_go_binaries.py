@@ -56,14 +56,18 @@ def test_the_helper_reads_the_list():
 
 def test_every_listed_module_and_package_exists():
     for name, module, package, _stamp, _released in _rows():
-        assert (REPO_ROOT / module / "go.mod").is_file(), (name, module)
-        assert (REPO_ROOT / module / package).is_dir(), (name, package)
+        gomod = REPO_ROOT / module / "go.mod"
+        assert gomod.is_file(), (name, module)
+        if package.startswith("."):
+            assert (REPO_ROOT / module / package).is_dir(), (name, package)
+        else:  # an import path: a `tool` of that module, so go.sum covers it
+            assert f"\ntool {package}\n" in gomod.read_text(encoding="utf-8"), (name, package)
 
 
 def test_the_dockerfile_copies_exactly_the_listed_binaries():
     """Each one, for the build's own arch, to /usr/local/bin under its name."""
     text = DOCKERFILE.read_text(encoding="utf-8")
-    copied = re.findall(r"^COPY (da-[a-z0-9-]+)\.\$\{TARGETARCH\} /usr/local/bin/(\S+)$",
+    copied = re.findall(r"^COPY ([a-z0-9-]+)\.\$\{TARGETARCH\} /usr/local/bin/(\S+)$",
                         text, re.M)
     assert copied, "the Dockerfile COPY shape changed — this parity check reads nothing"
     assert all(src == dst for src, dst in copied), copied
@@ -87,7 +91,7 @@ def test_no_consumer_loops_over_spelled_out_names(rel):
     """A `for b in da-guard da-parser …` beside the helper call is a second
     list: it is how da-read went missing from the workflow stubs once."""
     text = _text(rel)
-    loops = re.findall(r"\bfor\s+\$*\w+\s+in\s+[\"']?da-[a-z]", text)
+    loops = re.findall(r"\bfor\s+\$*\w+\s+in\s+[\"']?(?:da-[a-z]|promtool)", text)
     assert not loops, loops
 
 

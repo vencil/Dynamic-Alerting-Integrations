@@ -21,7 +21,7 @@ until someone writes them by hand (#3713 was the last instance):
   4. docs/assets/platform-data.json, the portal's hand-kept IMAGE_MIRROR in
      _common/data/images.js (images-fallback-drift.test.ts) and the committed
      docs/assets/dist bundles that embed it.
-  5. the promtool pin — version and the linux-amd64 / linux-arm64 tarball
+  5. the promtool pin — version and the linux-amd64 tarball
      sha256 in toolchain/promtool.env, which every promtool install reads
      (#5052) — must be the release of the deployed prom/prometheus
      (tests/preview/test_promtool_pin_parity.py, #4958). The digests are read from upstream's sha256sums.txt for that
@@ -92,10 +92,9 @@ _SUMS_TIMEOUT_S = 60
 # anchored at a line start and must occur exactly once in its file. One file
 # since #5052 (every promtool install reads it); kept a table so a pin a
 # consumer cannot read from there would be listed here, not hand-edited.
-_V, _AMD64, _ARM64 = "version", "linux-amd64", "linux-arm64"
+_V, _AMD64 = "version", "linux-amd64"
 PROMTOOL_PINS: dict[str, tuple[tuple[str, str], ...]] = {
-    "toolchain/promtool.env": (("PROMTOOL_VERSION=", _V), ("PROMTOOL_SHA256=", _AMD64),
-                               ("PROMTOOL_ARM64_SHA256=", _ARM64)),
+    "toolchain/promtool.env": (("PROMTOOL_VERSION=", _V), ("PROMTOOL_SHA256=", _AMD64)),
 }
 
 # One `go` invocation can download a module graph; a stuck proxy must not hang
@@ -160,19 +159,14 @@ def promtool_pin_version(text: str, rel: str) -> str:
 
 
 def parse_sha256sums(text: str, version: str) -> dict[str, str]:
-    """{linux-amd64 / linux-arm64: sha256} of the prometheus tarballs in a
-    release's sha256sums.txt; both must be there."""
-    out = {}
+    """{linux-amd64: sha256} of the prometheus tarball in a release's
+    sha256sums.txt; it must be there."""
     for line in text.splitlines():
         parts = line.split()
-        for arch in (_AMD64, _ARM64):
-            if (len(parts) == 2 and parts[1] == f"prometheus-{version}.{arch}.tar.gz"
-                    and re.fullmatch(r"[0-9a-f]{64}", parts[0])):
-                out[arch] = parts[0]
-    missing = {_AMD64, _ARM64} - set(out)
-    if missing:
-        raise FixupError(f"sha256sums.txt of v{version} has no digest for {sorted(missing)}")
-    return out
+        if (len(parts) == 2 and parts[1] == f"prometheus-{version}.{_AMD64}.tar.gz"
+                and re.fullmatch(r"[0-9a-f]{64}", parts[0])):
+            return {_AMD64: parts[0]}
+    raise FixupError(f"sha256sums.txt of v{version} has no digest for {_AMD64}")
 
 
 def fetch_sha256sums(version: str) -> dict[str, str]:
