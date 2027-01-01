@@ -11,13 +11,13 @@ lang: en
 
 | What you are doing | Section |
 |---|---|
-| Upgrading da-tools, threshold-exporter or the rule packs | [Checks before upgrading the platform](#checks-before-upgrading-the-platform) |
+| Upgrading da-tools, threshold-exporter, the rule packs or tenant-api | [Checks before upgrading the platform](#checks-before-upgrading-the-platform) |
 | Upgrading from v2.9.0 or earlier | Do the checks above first, then see [Upgrade order for the built-in thresholds](#upgrade-order-for-the-built-in-thresholds) |
 | A batch of merged config changes caused trouble and all of it must go back | [Roll back a batch of config changes](#roll-back-a-batch-of-config-changes) |
 
 ## Checks before upgrading the platform
 
-A new version may read `conf.d/` differently. An unquoted `yes`, for example, was a boolean in the old version and is a string in the new one. Run these four checks on your own `conf.d/` in CI before you upgrade.
+A new version may read `conf.d/` differently. An unquoted `yes`, for example, was a boolean in the old version and is a string in the new one. Run the first four checks on your own `conf.d/` in CI before you upgrade; if you use tenant-api, run the fifth too.
 
 ### 1. Does the new version accept your config
 
@@ -89,6 +89,36 @@ da-tools silencer-drift-check --silences-file silences.json --rule-source new-ru
 ```
 
 Recreate the listed silences with the new names or labels; see [`silencer-drift-check`](../cli-reference.en.md#silencer-drift-check).
+
+### 5. Does your tenant-api access config still work
+
+The new tenant-api refuses an access config (`_rbac.yaml`) it cannot read, and it leaves a tenant without an `environment` or `domain` label out of every rule that restricts that field. Before upgrading, render the config that will be deployed from your values and the **new** chart, then check it with the **new** image:
+
+```bash
+check() {
+  docker run --rm -v "$PWD:/work:ro" -w /work \
+    ghcr.io/vencil/tenant-api:<new version> config check "$@"
+}
+helm template tenant-api oci://ghcr.io/vencil/charts/tenant-api --version <new version> \
+  -n tenant-api -f values.yaml --show-only templates/configmap-rbac.yaml \
+  --show-only templates/configmap-oauth2-proxy.yaml > rendered.yaml &&
+  yq -r '.data["_rbac.yaml"] | select(. != null)' rendered.yaml > new-rbac.yaml &&
+  yq -r '.data["oauth2-proxy.yaml"] | select(. != null)' rendered.yaml > new-oauth2-proxy.yaml &&
+  check --kind rbac --oauth2-proxy-config new-oauth2-proxy.yaml new-rbac.yaml &&
+  check --kind scope --config-dir conf.d --rbac new-rbac.yaml --oauth2-proxy-config new-oauth2-proxy.yaml
+```
+
+Upgrade only when both return 0. Otherwise read the output:
+
+| Output | Meaning | What to do |
+|---|---|---|
+| `problem` from the first command | The new version cannot read the access config | Fix `rbac._rbacYaml` in your values as the message says |
+| `findings` with `reason` `unlabeled` | This rule will no longer see this tenant | When `axis` is `environment` or `domain`, add the label in the tenant's file. When it is `org`, add the tenant's organization to `conf.d/_tenant_orgs.yaml` |
+| `findings` with `reason` `metadata_unknown` | The tenant's labels cannot be read | Fix the tenant's file, or the root platform files first when those cannot be read |
+| `config_problems` | The new version cannot read the access config, the organization mapping or the tenant list; `findings` is then empty | Fix what `source` names, as the message says |
+| Only an error message, exit code 2 | A file cannot be opened or an argument is wrong; nothing was checked | Fix it and run again |
+
+For how to write rules, see [RBAC](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/RBAC.md) (in Chinese).
 
 ## Upgrade order for the built-in thresholds
 

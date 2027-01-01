@@ -11,13 +11,13 @@ lang: zh
 
 | 你要做的事 | 看這節 |
 |---|---|
-| 升級 da-tools、threshold-exporter 或規則包 | [升級平台版本前的檢查](#升級平台版本前的檢查) |
+| 升級 da-tools、threshold-exporter、規則包或 tenant-api | [升級平台版本前的檢查](#升級平台版本前的檢查) |
 | 從 v2.9.0 或更早的版本升級 | 先做上面的檢查，再看[內建閾值的升級順序](#內建閾值的升級順序) |
 | 合併了一批設定後出問題，要整批退回 | [整批退回設定](#整批退回設定) |
 
 ## 升級平台版本前的檢查
 
-新版讀 `conf.d/` 的方式可能和舊版不同。例如沒加引號的 `yes`，舊版當成布林，新版當成字串。先在 CI 上對自己的 `conf.d/` 做這四項檢查，再升級。
+新版讀 `conf.d/` 的方式可能和舊版不同。例如沒加引號的 `yes`，舊版當成布林，新版當成字串。先在 CI 上對自己的 `conf.d/` 做前四項檢查，再升級；有用 tenant-api 的，再做第 5 項。
 
 ### 1. 新版接不接受你的設定
 
@@ -89,6 +89,36 @@ da-tools silencer-drift-check --silences-file silences.json --rule-source new-ru
 ```
 
 列出來的靜音要照新的名稱或 label 重建，見 [`silencer-drift-check`](../cli-reference.md#silencer-drift-check)。
+
+### 5. tenant-api 的權限設定還能不能用
+
+新版 tenant-api 拒絕讀不懂的權限設定（`_rbac.yaml`），也會把沒有標 `environment` 或 `domain` 的租戶，排除在有限制這兩項的規則之外。升級前用你的 values 與**新版** chart 產生實際會部署的設定，再用**新版**的映像檢查：
+
+```bash
+check() {
+  docker run --rm -v "$PWD:/work:ro" -w /work \
+    ghcr.io/vencil/tenant-api:<新版> config check "$@"
+}
+helm template tenant-api oci://ghcr.io/vencil/charts/tenant-api --version <新版> \
+  -n tenant-api -f values.yaml --show-only templates/configmap-rbac.yaml \
+  --show-only templates/configmap-oauth2-proxy.yaml > rendered.yaml &&
+  yq -r '.data["_rbac.yaml"] | select(. != null)' rendered.yaml > new-rbac.yaml &&
+  yq -r '.data["oauth2-proxy.yaml"] | select(. != null)' rendered.yaml > new-oauth2-proxy.yaml &&
+  check --kind rbac --oauth2-proxy-config new-oauth2-proxy.yaml new-rbac.yaml &&
+  check --kind scope --config-dir conf.d --rbac new-rbac.yaml --oauth2-proxy-config new-oauth2-proxy.yaml
+```
+
+兩個都是 0 才升級。不是 0 時看輸出：
+
+| 輸出 | 意思 | 該做什麼 |
+|---|---|---|
+| 第一個指令的 `problem` | 新版讀不了權限設定 | 照訊息改 values 的 `rbac._rbacYaml` |
+| `findings`，`reason` 是 `unlabeled` | 這條規則會看不到這個租戶 | `axis` 是 `environment` 或 `domain`：在租戶檔補上標記。是 `org`：在 `conf.d/_tenant_orgs.yaml` 補上租戶所屬的組織 |
+| `findings`，`reason` 是 `metadata_unknown` | 讀不出這個租戶的標記 | 修好租戶檔；平台根目錄的檔讀不了時先修那些檔 |
+| `config_problems` | 新版讀不了權限設定、組織對應或租戶清單，這時 `findings` 是空的 | 照訊息修 `source` 指的那一項 |
+| 只有錯誤訊息，結束碼 2 | 檔案打不開或參數不對，還沒有檢查 | 修好再跑一次 |
+
+規則的寫法見 [RBAC](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/RBAC.md)。
 
 ## 內建閾值的升級順序
 

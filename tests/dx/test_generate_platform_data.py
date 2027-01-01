@@ -620,12 +620,14 @@ class TestWizardChartVersions:
                 (_REPO_ROOT / "helm" / name / "Chart.yaml").read_text(encoding="utf-8"))["version"]
             assert version == want, name
 
-    def test_the_charts_are_the_ones_the_wizard_emits_a_release_for(self):
+    def test_the_charts_are_the_ones_the_wizard_installs(self):
         """A chart the wizard installs but this block lacks throws in the
         browser; one this block carries that the wizard never installs is a
         dead entry the mirror would still have to track."""
         import re
-        emitted = set(re.findall(r"\brelease\('([a-z0-9-]+)'", self._WIZARD.read_text(encoding="utf-8")))
+        # A chart is installed by a release() or by a note that pins it itself.
+        emitted = set(re.findall(r"\b(?:release|chartVersion)\('([a-z0-9-]+)'",
+                                 self._WIZARD.read_text(encoding="utf-8")))
         assert emitted, "anti-vacuity: no release('<chart>', …) call found in the wizard"
         assert set(_load_module().WIZARD_CHARTS) == emitted
 

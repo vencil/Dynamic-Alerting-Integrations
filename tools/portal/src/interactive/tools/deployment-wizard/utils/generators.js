@@ -107,7 +107,7 @@ writeBack:
   directAcknowledgeNotDelivered: true`;
   }
   return `# Each write opens a PR on your config repo; after merge your GitOps
-# pipeline builds the threshold-config ConfigMap threshold-exporter reads.
+# pipeline splits conf.d into the ConfigMaps threshold-exporter mounts.
 # For GitLab: mode: pr-gitlab and gitlab.project instead of github.repo.
 ${GIT_REPO_URL_LINE}
 writeBack:
@@ -145,15 +145,32 @@ resources:
 `;
 }
 
-function release(chart, namespace, yaml) {
+function release(chart, namespace, yaml, before = [], extraValues = []) {
   const file = `values-${chart}.yaml`;
+  const files = [file, ...extraValues].map(f => `-f ${f}`).join(' ');
   return {
     chart,
     namespace,
     file,
-    install: `helm upgrade --install ${chart} ${CHART_REPO}/${chart} --version ${chartVersion(chart)} -n ${namespace} --create-namespace -f ${file}`,
+    install: [
+      ...before,
+      `helm upgrade --install ${chart} ${CHART_REPO}/${chart} --version ${chartVersion(chart)} -n ${namespace} --create-namespace ${files}`,
+    ].join(' &&\n'), // pasted into a shell: a failed step must not install what an earlier run left
     yaml,
   };
+}
+
+// The chart renders no ConfigMap of its own and refuses to install without
+// the list of conf.d's shards, which confd-split writes (#806). The same
+// steps as components/threshold-exporter/README.md.
+const SHARDS = '.build/threshold-config';
+function exporterRelease(yaml) {
+  const ns = 'monitoring';
+  return release('threshold-exporter', ns, yaml, [
+    `da-tools guard confd-split --config-dir conf.d --out-dir ${SHARDS} --namespace ${ns} --custom-alert-rules configmap`,
+    `kubectl create namespace ${ns} --dry-run=client -o yaml | kubectl apply -f -`,
+    `kubectl apply --server-side -n ${ns} -f ${SHARDS}/configmaps.yaml -f ${SHARDS}/custom-alert-rules.yaml`,
+  ], [`${SHARDS}/values.yaml`]);
 }
 
 function deployNotes(config, size) {
@@ -170,13 +187,15 @@ function deployNotes(config, size) {
     {
       id: 'rule-packs',
       title: t('Rule Pack 不是 Helm value', 'Rule Packs are not a Helm value'),
-      body: packs.length > 0
-        ? t(
-          `你選的 Rule Pack 以 ConfigMap 形式出貨，需掛進你的 Prometheus：${packs.map(p => `configmap-rules-${p}.yaml`).join('、')}（位於 k8s/03-monitoring/）。`,
-          `The Rule Packs you picked ship as ConfigMaps that your Prometheus must mount: ${packs.map(p => `configmap-rules-${p}.yaml`).join(', ')} (in k8s/03-monitoring/).`,
-        )
-        : t('未選 Rule Pack。Rule Pack 以 ConfigMap 形式出貨（k8s/03-monitoring/configmap-rules-*.yaml），需掛進你的 Prometheus。',
-          'No Rule Pack selected. Rule Packs ship as ConfigMaps (k8s/03-monitoring/configmap-rules-*.yaml) that your Prometheus must mount.'),
+      // The chart installs every pack; one without its exporter does not fire.
+      body: [
+        t(`用 rule-packs chart 一次裝好全部：helm upgrade --install rule-packs ${CHART_REPO}/rule-packs --version ${chartVersion('rule-packs')} -n monitoring，再照安裝後印出的說明掛進你的 Prometheus。沒有對應 exporter 的 Rule Pack 不會發告警，可以留著。`,
+          `Install all of them with the rule-packs chart: helm upgrade --install rule-packs ${CHART_REPO}/rule-packs --version ${chartVersion('rule-packs')} -n monitoring, then mount them in your Prometheus as its notes say. A Rule Pack without its exporter does not fire, so it can stay.`),
+        ...(packs.length > 0
+          ? [t(`你選的 ${packs.join('、')} 各需要對應的 exporter。`,
+            `The ones you picked (${packs.join(', ')}) each need their exporter.`)]
+          : []),
+      ].join(' '),
     },
     {
       id: 'silent-mode',
@@ -190,8 +209,8 @@ function deployNotes(config, size) {
       id: 'cardinality',
       title: t('每租戶指標上限（選填）', 'Per-tenant metric cap (optional)'),
       body: t(
-        '預設為內建的 500；要調整請在 threshold-exporter 的 values 設 `thresholdConfig.max_metrics_per_tenant`（只寫進根目錄的 _defaults.yaml，租戶無法自行調高）。超限時 `da_tenant_metrics_over_limit` 會 > 0。',
-        'Defaults to the built-in 500; to change it, set `thresholdConfig.max_metrics_per_tenant` in the threshold-exporter values (it is written to the root _defaults.yaml only, so a tenant cannot raise its own cap). When a tenant exceeds it, `da_tenant_metrics_over_limit` goes above 0.',
+        '預設為內建的 500；要調整請在 conf.d 根目錄 _defaults.yaml 的最上層寫 `max_metrics_per_tenant`（只讀這裡，租戶無法自行調高）。超限時 `da_tenant_metrics_over_limit` 會 > 0。',
+        'Defaults to the built-in 500; to change it, write `max_metrics_per_tenant` at the top level of the root _defaults.yaml in conf.d (it is read only there, so a tenant cannot raise its own cap). When a tenant exceeds it, `da_tenant_metrics_over_limit` goes above 0.',
       ),
     },
     {
@@ -218,7 +237,7 @@ function deployNotes(config, size) {
 
 function deployGenerateHelmReleases(config) {
   const size = TENANT_SIZES.find(s => s.id === config.tenantSize);
-  const releases = [release('threshold-exporter', 'monitoring', thresholdExporterValues(config, size))];
+  const releases = [exporterRelease(thresholdExporterValues(config, size))];
   if (config.tier === 'tier2') {
     // tenant-api lives in its own namespace (#1004) and carries the portal
     // container behind its oauth2-proxy (ADR-305 §5).

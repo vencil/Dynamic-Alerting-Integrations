@@ -52,11 +52,14 @@ describe('charts offline fallback — drift gate vs platform-data.json', () => {
     expect(PLATFORM_CHARTS).toEqual(PD_CHARTS);
   });
 
-  it('every chart the wizard emits a release for has an entry, and no entry is unused', async () => {
+  it('every chart the wizard installs (a release or a note) has an entry, and no entry is unused', async () => {
     const { PLATFORM_CHARTS } = await import(MOD);
     const { deployGenerateHelmReleases } = await import(WIZARD);
-    const emitted = deployGenerateHelmReleases(TIER2).releases.map((r: { chart: string }) => r.chart);
-    expect(Object.keys(PLATFORM_CHARTS).sort()).toEqual([...emitted].sort());
+    const { releases, notes } = deployGenerateHelmReleases(TIER2);
+    const installed = new Set<string>();
+    for (const text of [...releases.map((r: { install: string }) => r.install), ...notes.map((n: { body: string }) => n.body)])
+      for (const m of text.matchAll(/oci:\/\/ghcr\.io\/vencil\/charts\/([a-z0-9-]+)/g)) installed.add(m[1]);
+    expect(Object.keys(PLATFORM_CHARTS).sort()).toEqual([...installed].sort());
   });
 
   it('the wizard pins each install to this module\'s version (offline path)', async () => {

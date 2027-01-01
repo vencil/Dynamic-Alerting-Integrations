@@ -364,8 +364,8 @@ export default function DeploymentWizard() {
                   <pre className="whitespace-pre-wrap break-words">{rel.yaml}</pre>
                 </div>
                 <div className="bg-[color:var(--da-color-surface-hover)] border-t border-[color:var(--da-color-surface-border)] px-6 py-3">
-                  <p className="text-xs text-[color:var(--da-color-muted)] mb-1">{t('存成上方檔名後執行：', 'Save as the file name above, then run:')}</p>
-                  <code className="text-xs break-all text-[color:var(--da-color-fg)]">{rel.install}</code>
+                  <p className="text-xs text-[color:var(--da-color-muted)] mb-1">{t('存成上方檔名，在放 conf.d 的目錄執行：', 'Save as the file name above, then run in the directory that holds conf.d:')}</p>
+                  <pre className="text-xs whitespace-pre-wrap break-all text-[color:var(--da-color-fg)]">{rel.install}</pre>
                 </div>
               </div>
             ))}

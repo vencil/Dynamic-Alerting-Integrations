@@ -32,7 +32,8 @@
   },
   "charts": {
     "threshold-exporter": "0.0.0-dev",
-    "tenant-api": "0.0.0-dev"
+    "tenant-api": "0.0.0-dev",
+    "rule-packs": "0.0.0-dev"
   },
   "rulePacks": {
     "mariadb": {

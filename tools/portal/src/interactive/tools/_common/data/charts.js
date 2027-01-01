@@ -33,6 +33,7 @@ purpose: |
 const CHART_MIRROR = {
   'threshold-exporter': '0.0.0-dev',
   'tenant-api': '0.0.0-dev',
+  'rule-packs': '0.0.0-dev',
 };
 
 const PLATFORM_CHARTS = { ...CHART_MIRROR, ...(window.__PLATFORM_DATA?.charts || {}) };
