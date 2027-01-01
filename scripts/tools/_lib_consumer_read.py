@@ -112,6 +112,12 @@ DA_READ_BINARY_NAME = "da-read"
 #: da-read's subcommand for rule files, as run and as a tool fault names it.
 _RULES_SUBCOMMAND = "prometheus-rules"
 TIMEOUT_SECONDS = 60
+#: The ``GOGC`` da-read runs with. Its service-discovery packages allocate
+#: about 13 MB before ``main``, and under Go's default (100) collecting that
+#: three times is half the CPU of a small run (55 ms, 27 ms with 400). Peak
+#: memory is unchanged for a small input (74 MB), 75 -> 110 MB for every rule
+#: pack at once. Only da-read: the other two start with next to nothing.
+DA_READ_GOGC = "400"
 
 # The one register of the environment variables that name a reader binary
 # (#3424): every tool reads these names from here, not from a literal of its
@@ -338,6 +344,15 @@ def _fault(name: str, args: "list[str]", reason: str) -> None:
     _lib_tool_fault.record(name, _subcommand(name, args), reason)
 
 
+def _program_env(name: str) -> "dict[str, str] | None":
+    """The environment *name* runs with: ``go_program_env``'s, and for da-read
+    ``DA_READ_GOGC`` — unless the caller set ``GOGC``, or this process runs
+    under a memory limit, where less garbage kept matters more than speed."""
+    if name != DA_READ_BINARY_NAME or _lib_tool_fault.memory_limited() or "GOGC" in os.environ:
+        return _lib_tool_fault.go_program_env()
+    return {**os.environ, "GOGC": DA_READ_GOGC}
+
+
 def _invoke(binary: str | None, name: str, env: str, build_hint: str,
             args: list[str], stdin: bytes | None) -> "tuple[subprocess.CompletedProcess, list[str]]":
     if not binary:
@@ -355,7 +370,7 @@ def _invoke(binary: str | None, name: str, env: str, build_hint: str,
     try:
         proc = subprocess.run([binary, *args], input=stdin, capture_output=True,
                               check=False, timeout=TIMEOUT_SECONDS,
-                              env=_lib_tool_fault.go_program_env())
+                              env=_program_env(name))
     except subprocess.TimeoutExpired as e:
         _fault(name, args, "timed_out")
         raise ConsumerReadError(f"{name} did not finish within {TIMEOUT_SECONDS}s",

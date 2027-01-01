@@ -61,7 +61,7 @@ from pathlib import Path
 
 import pytest
 
-from _pysource import parse_py_cached
+from _pysource import parse_py_cached, walk
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _TENANT_API_LINE = ("tenant-api's own tests: the tenant-api refactor line (#4967) "
@@ -101,10 +101,10 @@ class Finding:
 
 # ── static path resolution (sys-path) ─────────────────────────────────
 
-def _bindings(tree: ast.Module) -> dict[str, ast.expr]:
+def _bindings(nodes: list[ast.AST]) -> dict[str, ast.expr]:
     """Names bound exactly once in the file by a plain ``name = <expr>``."""
     seen: dict[str, list[ast.expr]] = {}
-    for node in ast.walk(tree):
+    for node in nodes:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 \
                 and isinstance(node.targets[0], ast.Name):
             seen.setdefault(node.targets[0].id, []).append(node.value)
@@ -184,9 +184,9 @@ def _call_name(call: ast.Call) -> str | None:
     return f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else None
 
 
-def _opened_names(tree: ast.Module) -> set[str]:
+def _opened_names(nodes: list[ast.AST]) -> set[str]:
     """Names bound by ``with open(...) as <name>``."""
-    return {item.optional_vars.id for node in ast.walk(tree)
+    return {item.optional_vars.id for node in nodes
             if isinstance(node, (ast.With, ast.AsyncWith)) for item in node.items
             if isinstance(item.optional_vars, ast.Name)
             and isinstance(item.context_expr, ast.Call)
@@ -242,12 +242,12 @@ def _file_text_names(scope: ast.AST, opened: set[str]) -> set[str]:
     return out - _params(scope)
 
 
-def _ast_parse_spellings(tree: ast.Module) -> tuple[set[str], set[str]]:
+def _ast_parse_spellings(nodes: list[ast.AST]) -> tuple[set[str], set[str]]:
     """(names the ``ast`` module is bound to, names ``ast.parse`` itself is
     bound to) by the file's imports: ``import ast as a``, ``from ast import
     parse [as p]``."""
     modules, funcs = {"ast"}, set()
-    for node in ast.walk(tree):
+    for node in nodes:
         if isinstance(node, ast.Import):
             modules |= {a.asname or a.name for a in node.names if a.name == "ast"}
         elif isinstance(node, ast.ImportFrom) and node.module == "ast" and not node.level:
@@ -289,14 +289,14 @@ def _helm_template_argv(node: ast.AST) -> bool:
     return False
 
 
-def _expected_values(tree: ast.Module) -> set[int]:
+def _expected_values(nodes: list[ast.AST]) -> set[int]:
     """ids of the nodes inside a comparison or a decorator: an argv a test
     expects some other code to build (``assert cmd == ["helm", "template",
     ...]``) or a ``parametrize`` row, neither of which runs helm."""
-    roots = [n for n in ast.walk(tree) if isinstance(n, ast.Compare)]
-    roots += [d for n in ast.walk(tree) if isinstance(n, _SCOPES) and not isinstance(n, ast.Lambda)
+    roots = [n for n in nodes if isinstance(n, ast.Compare)]
+    roots += [d for n in nodes if isinstance(n, _SCOPES) and not isinstance(n, ast.Lambda)
               for d in n.decorator_list]
-    return {id(x) for r in roots for x in ast.walk(r)}
+    return {id(x) for r in roots for x in walk(r)}
 
 
 def _sys_path_targets(node: ast.AST) -> list[ast.expr]:
@@ -327,11 +327,15 @@ def scan(rel: str, tree: ast.Module, conftest_dirs: frozenset[str],
     name = rel.rsplit("/", 1)[-1]
     path_rule = (name.startswith("test_") and not rel.startswith("tests/federation-e2e/")
                  and not _has_main_block(tree))
-    env = _bindings(tree) if path_rule else {}
-    opened = _opened_names(tree)
-    modules, funcs = _ast_parse_spellings(tree)
-    expected = _expected_values(tree)
-    for scope in (tree, *(n for n in ast.walk(tree) if isinstance(n, _SCOPES))):
+    nodes = walk(tree)
+    # What a rule needs beyond the node itself is built only for a file that has
+    # a candidate for that rule: most have none, and there are about a thousand.
+    env: dict[str, ast.expr] | None = None
+    expected: set[int] | None = None
+    modules, funcs = _ast_parse_spellings(nodes)
+    parses = any(isinstance(n, ast.Call) and _is_ast_parse(n, modules, funcs) for n in nodes)
+    opened = _opened_names(nodes) if parses else set()
+    for scope in (tree, *(n for n in nodes if isinstance(n, _SCOPES))) if parses else ():
         file_texts = _file_text_names(scope, opened)
         for node in _own_nodes(scope):
             if isinstance(node, ast.Call) and node.args and _is_ast_parse(node, modules, funcs):
@@ -339,18 +343,21 @@ def scan(rel: str, tree: ast.Module, conftest_dirs: frozenset[str],
                 if _reads_a_file(arg, opened) or (isinstance(arg, ast.Name)
                                                   and arg.id in file_texts):
                     found.append(Finding("ast-parse", rel, node.lineno))
-    for node in ast.walk(tree):
+    for node in nodes:
         if path_rule:
             for target in _sys_path_targets(node):
+                env = _bindings(nodes) if env is None else env
                 resolved = _resolve(target, file or str(REPO_ROOT / rel), env)
                 if resolved is not None and _norm(resolved) in conftest_dirs:
                     found.append(Finding("sys-path", rel, node.lineno))
                     break
-        if _helm_template_argv(node) and id(node) not in expected:
-            found.append(Finding("helm-template", rel, node.lineno))
+        if _helm_template_argv(node):
+            expected = _expected_values(nodes) if expected is None else expected
+            if id(node) not in expected:
+                found.append(Finding("helm-template", rel, node.lineno))
         if isinstance(node, ast.Try) and node.handlers and any(
                 isinstance(c, ast.Call) and _call_name(c) == "symlink_or_skip"
-                for stmt in node.body for c in ast.walk(stmt)):
+                for stmt in node.body for c in walk(stmt)):
             found.append(Finding("symlink-try", rel, node.lineno))
     return [f for f in found if _HOME.get(f.rule) != rel]
 

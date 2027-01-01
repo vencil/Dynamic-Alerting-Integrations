@@ -172,6 +172,23 @@ def _fake(tmp_path, body: str) -> str:
 _REFUSAL = "echo '{\"answer\": \"refused\"}'"
 
 
+@pytest.mark.parametrize("name, limited, own, want", [
+    (cr.DA_READ_BINARY_NAME, False, None, cr.DA_READ_GOGC),
+    (cr.DA_READ_BINARY_NAME, False, "50", "50"),       # the caller's own setting stays
+    (cr.DA_READ_BINARY_NAME, True, None, "unset"),     # a memory limit: Go's default
+    (cr.CRDECODE_BINARY_NAME, False, None, "unset"),
+])
+def test_only_an_unlimited_da_read_collects_garbage_less_often(
+        tmp_path, monkeypatch, name, limited, own, want) -> None:
+    monkeypatch.setattr(cr._lib_tool_fault, "_MEMORY_LIMITED", limited)
+    monkeypatch.delenv("GOGC", raising=False)
+    if own is not None:
+        monkeypatch.setenv("GOGC", own)
+    fake = _fake(tmp_path, 'printf %s "${GOGC-unset}"')
+    proc, _lines = cr._invoke(fake, name, "ENV", "hint", ["x"], None)
+    assert proc.stdout.decode() == want
+
+
 def test_exit_2_with_the_refusal_document_is_input_refused(tmp_path) -> None:
     fake = _fake(tmp_path, f"{_REFUSAL}; echo 'da-crdecode: <stdin>: bad' >&2; exit 2")
     with pytest.raises(cr.InputRefused) as exc:

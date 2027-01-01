@@ -614,8 +614,15 @@ def _unique_basenames() -> dict[str, str]:
     }
 
 
+@lru_cache(maxsize=1)
+def _tracked_set() -> frozenset[str]:
+    """`_tracked()` for membership tests: `_resolves` asks tens of thousands of
+    times per scan, and building the set each time was a third of the scan."""
+    return frozenset(_tracked())
+
+
 def _resolves(token: str) -> bool:
-    return token in set(_tracked()) or token in _unique_basenames()
+    return token in _tracked_set() or token in _unique_basenames()
 
 
 def _names_a_file_through_its_basename(token: str, raw: str) -> str | None:
@@ -867,12 +874,13 @@ def _string_nodes(tree: ast.AST) -> list[ast.expr]:
     whole expression in its own right and is kept.
     """
     pieces: set[int] = set()
-    for node in ast.walk(tree):
+    nodes = list(ast.walk(tree))
+    for node in nodes:
         if isinstance(node, ast.JoinedStr):
             pieces.update(id(part) for part in node.values)
         elif isinstance(node, ast.FormattedValue) and node.format_spec is not None:
             pieces.add(id(node.format_spec))
-    return [node for node in ast.walk(tree)
+    return [node for node in nodes
             if id(node) not in pieces
             and (isinstance(node, ast.JoinedStr)
                  or (isinstance(node, ast.Constant) and isinstance(node.value, str)))]
