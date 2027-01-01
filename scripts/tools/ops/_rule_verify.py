@@ -413,7 +413,7 @@ class _Run:
                 # an error's time counts from 1970, a query's from the run's start
                 errors.append((error[1], _minute(error[2]) - _BEGINS // 60, " ".join(error[3].split())))
             elif asked:
-                answers[(json.loads(asked[1]), _minute(asked[2]))] = _printed(asked[3])
+                answers[(_plain(asked[1]), _minute(asked[2]))] = _printed(asked[3])
             else:
                 raise _NotRun(f"promtool could not run the comparison: {' '.join(text.split())[:300]}")
         if any("too many samples" in text for _, _, text in errors):
@@ -427,21 +427,23 @@ _QUOTED = r'"(?:\\.|[^"\\])*"'
 _LABEL_SET = re.compile(rf'\s*\{{((?:{_QUOTED}|[^"{{}}])*)\}} ([-+]?(?:NaN|Inf|[\d.]+(?:[eE][-+]?\d+)?))(?:,(?=\s)|\s*$)')
 
 
+def _plain(x: str) -> str:
+    """What promtool printed, out of its quotes if it has them."""
+    try:
+        return json.loads(x, strict=False) if x.startswith('"') else x
+    except ValueError:    # one of Go's own escapes: as it is printed
+        return x[1:-1]
+
+
 def _printed(text: str) -> "list[tuple[dict, float]]":
     """promtool's `{label="value", ...} value, ...`. A label's value may hold
     a brace, a quote or a comma; what does not read to its end is no answer."""
-    def plain(x: str) -> str:
-        try:
-            return json.loads(x, strict=False) if x.startswith('"') else x
-        except ValueError:    # one of Go's own escapes: as it is printed
-            return x[1:-1]
-
     out, at = [], 0
     while text[at:].strip() not in ("", "nil"):
         sample = _LABEL_SET.match(text, at)
         if sample is None:
             raise _NotRun(f"promtool's answer does not read: {' '.join(text[at:].split())[:300]}")
-        out.append(({plain(k): plain(v) for k, v in re.findall(rf"({_QUOTED}|\w+)=({_QUOTED})", sample[1])},
+        out.append(({_plain(k): _plain(v) for k, v in re.findall(rf"({_QUOTED}|\w+)=({_QUOTED})", sample[1])},
                     float(sample[2])))
         at = sample.end()
     return out
