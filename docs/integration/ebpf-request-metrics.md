@@ -21,7 +21,7 @@ lang: zh
 
 ## 1. 部署 OBI
 
-照[官方的 Kubernetes 步驟](https://opentelemetry.io/docs/zero-code/obi/setup/kubernetes/)部署成 DaemonSet，映像固定在一個版本（這份指南用 v1.0.1 驗證過），放在 `obi` namespace，並符合下面三點，抓取設定才找得到它：
+照[官方的 Kubernetes 步驟](https://opentelemetry.io/docs/zero-code/obi/setup/kubernetes/)部署成 DaemonSet，映像固定在一個版本（這份指南用 v1.0.1 驗證過），放在 `obi` namespace，裡面不要放別的 DaemonSet（步驟 3 的告警用它的節點數判斷有沒有缺）。符合下面三點，抓取設定才找得到它：
 
 - Pod 有標籤 `app.kubernetes.io/name: obi`。
 - 容器埠 `8999` 命名為 `metrics`。

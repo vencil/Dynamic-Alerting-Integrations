@@ -21,7 +21,7 @@ lang: en
 
 ## 1. Deploy OBI
 
-Follow the [official Kubernetes steps](https://opentelemetry.io/docs/zero-code/obi/setup/kubernetes/) to run it as a DaemonSet in the `obi` namespace, with the image pinned to one version (this guide was tested with v1.0.1). The scrape job finds it only if:
+Follow the [official Kubernetes steps](https://opentelemetry.io/docs/zero-code/obi/setup/kubernetes/) to run it as a DaemonSet in the `obi` namespace, with the image pinned to one version (this guide was tested with v1.0.1). Keep other DaemonSets out of that namespace: the alert in step 3 uses its node count to tell whether a node lacks OBI. The scrape job finds it only if:
 
 - The pods carry the label `app.kubernetes.io/name: obi`.
 - Container port `8999` is named `metrics`.
