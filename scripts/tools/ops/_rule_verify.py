@@ -264,8 +264,9 @@ def _pair(rows: "list[Row]", shared: Shared, tenant_of: "Callable[[str], str | N
         for place, (i, new) in enumerate(named[row.alert]):
             if ns in new.namespaces and new.rule not in others:
                 said = _differences(row, new, tenant or "", shared.installs[ns])
-                found.append((mine is None or new.rule != mine.rule, mine is None or place != mine.place,
-                              len(said), i, new, said))
+                # Two groups may have it in the same words: its timing tells them apart.
+                found.append((mine is None or new.rule != mine.rule, len(said),
+                              mine is None or place != mine.place, i, new, said))
         if not found:
             row.different.append("no shared rule of this name answers for the namespace")
             continue
@@ -412,9 +413,7 @@ class _Run:
                 # an error's time counts from 1970, a query's from the run's start
                 errors.append((error[1], _minute(error[2]) - _BEGINS // 60, " ".join(error[3].split())))
             elif asked:
-                answers[(json.loads(asked[1]), _minute(asked[2]))] = [
-                    (dict(re.findall(r'(\w+)="([^"]*)"', s[1])), float(s[2]))
-                    for s in re.finditer(r"\{([^{}]*)\} (\S+?),?(?=\s|$)", asked[3])]
+                answers[(json.loads(asked[1]), _minute(asked[2]))] = _printed(asked[3])
             else:
                 raise _NotRun(f"promtool could not run the comparison: {' '.join(text.split())[:300]}")
         if any("too many samples" in text for _, _, text in errors):
@@ -422,6 +421,30 @@ class _Run:
         if not errors and ("verify:loaded", 0) not in answers:
             raise CannotVerify("promtool did not load the rules it was given")
         return answers, errors
+
+
+_QUOTED = r'"(?:\\.|[^"\\])*"'
+_LABEL_SET = re.compile(rf'\s*\{{((?:{_QUOTED}|[^"{{}}])*)\}} ([-+]?(?:NaN|Inf|[\d.]+(?:[eE][-+]?\d+)?))(?:,(?=\s)|\s*$)')
+
+
+def _printed(text: str) -> "list[tuple[dict, float]]":
+    """promtool's `{label="value", ...} value, ...`. A label's value may hold
+    a brace, a quote or a comma; what does not read to its end is no answer."""
+    def plain(x: str) -> str:
+        try:
+            return json.loads(x, strict=False) if x.startswith('"') else x
+        except ValueError:    # one of Go's own escapes: as it is printed
+            return x[1:-1]
+
+    out, at = [], 0
+    while text[at:].strip() not in ("", "nil"):
+        sample = _LABEL_SET.match(text, at)
+        if sample is None:
+            raise _NotRun(f"promtool's answer does not read: {' '.join(text[at:].split())[:300]}")
+        out.append(({plain(k): plain(v) for k, v in re.findall(rf"({_QUOTED}|\w+)=({_QUOTED})", sample[1])},
+                    float(sample[2])))
+        at = sample.end()
+    return out
 
 
 def _minute(text: str) -> int:
@@ -534,6 +557,8 @@ def _samples(s: dict, minutes: int, at: int) -> str:
         return " ".join(str(m // step % 2) for m in range(minutes))
     if kind == "clock":    # a time *v* seconds ago, and as long ago in every minute
         return f"{_BEGINS + at * 60 - v!r}+60x{minutes - 1}"
+    if kind == "stuck":    # the same time all along: *v* seconds ago when the run is asked
+        return f"{_BEGINS + (at + minutes - 1) * 60 - v!r}+0x{minutes - 1}"
     return f"{v!r}+0x{minutes - 1}"
 
 

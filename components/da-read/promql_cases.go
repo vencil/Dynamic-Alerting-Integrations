@@ -43,7 +43,7 @@ type casesExpr struct {
 
 // gen is how one series' samples go.
 type gen struct {
-	Kind string  `json:"kind"` // const, slope (per minute), clock (now - v), toggle (v changes per window), absent
+	Kind string  `json:"kind"` // const, slope (per minute), clock (now - v), stuck (as clock, and it does not move), toggle (v changes per window), absent
 	V    float64 `json:"v"`
 	W    float64 `json:"w,omitempty"`
 }
@@ -860,7 +860,11 @@ func (c *caser) ago(e parser.Expr, g goal) []assign {
 	if sel == nil {
 		return c.no("time() less no metric")
 	}
-	return c.fill(c.sel(sel), func(l labels.Labels) gen { return gen{Kind: "clock", V: g(l)} })
+	var out []assign
+	for _, kind := range []string{"clock", "stuck"} {
+		out = append(out, c.fill(c.sel(sel), func(l labels.Labels) gen { return gen{Kind: kind, V: g(l)} })...)
+	}
+	return out
 }
 
 func (c *caser) binVal(n *parser.BinaryExpr, g goal) []assign {

@@ -48,6 +48,8 @@ func yields(t *testing.T, expr string, c caseOut) int {
 			case "slope":
 				v = s.V * float64(m)
 			case "clock":
+				v = float64(ts)/1000 - s.V
+			case "stuck":
 				v = float64(shareEnd)/1000 - s.V
 			case "toggle":
 				v = float64(int(float64(m)/math.Max(1, math.Floor(s.W/math.Max(1, s.V)))) % 2)
@@ -89,6 +91,7 @@ func TestCasesFireAndStayQuiet(t *testing.T) {
 		`changes(x{namespace="shop-1"}[5m]) > 1`,
 		`time() - max(x{namespace="shop-1"}) > 600`,
 		`min by (job) (x{namespace="shop-1"} - time()) / 86400 < 7`,
+		`time() - x{namespace="shop-1"} > 3600 and changes(x{namespace="shop-1"}[30m]) == 0`,
 		`absent(x{namespace="shop-1"})`,
 		`(count(x{namespace="shop-1"}) or on() vector(0)) == 0`,
 		`x{namespace="shop-1"} > 5 and on (pod) y{namespace="shop-1"} == 1`,

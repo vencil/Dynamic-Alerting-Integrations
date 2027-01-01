@@ -402,8 +402,10 @@ def _name_thresholds(out: Plan, tenant_of: "Callable[[str], str | None]") -> Non
             for kind in of:
                 for ns in sorted(kind.namespaces):
                     if len(numbers[tenant_of(ns)]) > 1:
-                        out.keep(kind.sources.pop(ns), "one tenant's namespaces have different "
-                                 "thresholds for it", [ns])
+                        del kind.sources[ns]
+                        for s in [s for s in kind.copies if _namespace_of(s.alert)[0] == ns]:
+                            kind.copies.remove(s)
+                            out.keep(s, "one tenant's namespaces have different thresholds for it", [ns])
             held = {t: next(iter(n)) for t, n in numbers.items() if len(n) == 1}
             if held:
                 count = Counter(held.values())

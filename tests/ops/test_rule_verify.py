@@ -37,10 +37,11 @@ def _chart(ns, connections="80"):
 
 
 def _write(where, tenants):
+    """*tenants*: {namespace: its rules, or its groups}."""
     where.mkdir()
-    for name, rules in tenants.items():
-        (where / f"{name}.yaml").write_text(yaml.safe_dump(
-            {"groups": [{"name": name, "rules": rules}]}), encoding="utf-8")
+    for name, of in tenants.items():
+        groups = of if "rules" in of[0] else [{"name": name, "rules": of}]
+        (where / f"{name}.yaml").write_text(yaml.safe_dump({"groups": groups}), encoding="utf-8")
     return where
 
 
@@ -357,6 +358,9 @@ RIGHT = [
     ("an age shorter than a run", lambda ns: [
         _rule("Peer", f'time() - last{{namespace="{ns}"}} > 300 and last{{namespace="{ns}"}} > 0', **{"for": "2m"})],
      _listed("last"), {"Peer": "proved"}),
+    ("an age of what does not move", lambda ns: [
+        _rule("Stuck", f'time() - last{{namespace="{ns}"}} > 3600 and changes(last{{namespace="{ns}"}}[30m]) == 0')],
+     _listed("last"), {"Stuck": "proved"}),
     ("one rule twice", lambda ns: [_rule("Twice", f'conn{{namespace="{ns}"}} > 5')] * 2,
      _listed("conn"), {"Twice": "proved"}),
 ]
@@ -420,6 +424,9 @@ def test_other_alerts_beside_other_tenants_are_seen(tmp_path, bad):
     """It fires either way: with the others' data, not the same ones."""
     where = _made(tmp_path, {ns: [_rule("Lag", "max by (namespace, pod) (conn) > 5",
                                         labels={"severity": "x", "namespace": ns})] for ns in SHOPS})
+    (where / "series.json").write_text(json.dumps([
+        {"__name__": "conn", "namespace": ns, "pod": pod} for ns in SHOPS for pod in ("/u/{id}", 'a "b", {c="d"} 1')]),
+        encoding="utf-8")
 
     def more(groups):
         (rule,) = [r for g in groups for r in g["rules"] if "alert" in r]
@@ -427,6 +434,39 @@ def test_other_alerts_beside_other_tenants_are_seen(tmp_path, bad):
         rule["expr"] = bad.format(E=f"({rule['expr']})", MORE=f"{count} > 1", ONE=f"{count} == 1")
     got = _document(_verify(where, "--json", out=_tampered(where, tmp_path / "bad", more)), 1)
     assert any("depends on other tenants" in d for r in got["rules"] for d in r["different"]), got["rules"]
+
+
+def test_groups_in_another_order_are_the_same_rules(tmp_path):
+    """One alert in the same words, in two groups of another interval."""
+    def groups(ns):
+        rule = _rule("Both", f'a{{namespace="{ns}"}} > 5 and b{{namespace="{ns}"}} > 1')
+        return [{"name": every, "interval": every, "rules": [rule]} for every in ("30s", "2m")]
+    where = _made(tmp_path, {ns: groups(ns) for ns in SHOPS}, _listed("a") + _listed("b"))
+    got = _document(_verify(where, "--json", out=_tampered(where, tmp_path / "turned", list.reverse)), 0)
+    assert {r["status"] for r in got["rules"]} == {"proved"} and len(got["rules"]) == 2 * len(SHOPS)
+
+
+def test_every_copy_of_a_rule_that_stays_is_reported(tmp_path):
+    """One tenant's namespaces have another number; one has its rule twice."""
+    conf = tmp_path / "conf"
+    conf.mkdir()
+    (conf / "_defaults.yaml").write_text(yaml.safe_dump(
+        {"defaults": {}, "namespace_tenants": {"shop-1": "one", "shop-2": "one", "shop-3": "three"}}), encoding="utf-8")
+    for tenant in ("one", "three"):
+        (conf / f"{tenant}.yaml").write_text(yaml.safe_dump({"tenants": {tenant: {}}}), encoding="utf-8")
+    where = _made(tmp_path, {ns: [_rule("R", f'conn{{namespace="{ns}"}} > {n}')] * times
+                             for ns, n, times in (("shop-1", 5, 2), ("shop-2", 6, 1), ("shop-3", 5, 1))},
+                  _listed("conn"), "--config-dir", conf)
+    # its thresholds are not in this conf.d yet, which is said of shop-3 alone
+    got = _document(_verify(where, "--json", "--config-dir", conf), 1)
+    assert [r["namespace"] for r in got["rules"]] == ["shop-3"] and got["summary"]["kept"] == 3
+
+
+@pytest.mark.parametrize("text", ['{a="b} 1', '{a="b"} x y', "junk"])
+def test_an_answer_that_does_not_read_is_no_empty_answer(text):
+    import _rule_verify
+    with pytest.raises(_rule_verify._NotRun):
+        _rule_verify._printed(text)
 
 
 def test_a_name_no_tenant_can_have_writes_no_file(right, tmp_path, monkeypatch):
