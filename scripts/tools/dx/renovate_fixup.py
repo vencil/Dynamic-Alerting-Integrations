@@ -24,9 +24,11 @@ until someone writes them by hand (#3713 was the last instance):
   5. the promtool pin — version and the linux-amd64 tarball
      sha256 in toolchain/promtool.env, which every promtool install reads
      (#5052) — must be the release of the deployed prom/prometheus
-     (tests/preview/test_promtool_pin_parity.py, #4958). The digests are read from upstream's sha256sums.txt for that
+     (tests/preview/test_promtool_pin_parity.py, #4958). The digest is read from upstream's sha256sums.txt for that
      release; a dry run reads nothing from the network and prints only the
-     version it would move to.
+     version it would move to. With it, the LICENSE and NOTICE the da-tools
+     image ships beside its own promtool build, from the module da-read requires
+     (tests/ops/test_promtool_build.py).
   6. helm/<chart>/VALUES.md — generated from values.yaml, defaults included, so
      an image tag or digest bump there leaves it stale (chart-values-check).
 
@@ -88,6 +90,9 @@ IMAGES_JS = "tools/portal/src/interactive/tools/_common/data/images.js"
 PROMETHEUS_IMAGE = "prom/prometheus"
 PROMTOOL_SUMS_URL = "https://github.com/prometheus/prometheus/releases/download/v{v}/sha256sums.txt"
 _SUMS_TIMEOUT_S = 60
+PROMETHEUS_MODULE = "github.com/prometheus/prometheus"
+PROMTOOL_LICENCE_DIR = "components/da-tools/app/third_party/prometheus"
+PROMTOOL_LICENCES = tuple(f"{PROMTOOL_LICENCE_DIR}/{name}" for name in ("LICENSE", "NOTICE"))
 # The promtool pin: file -> (assignment prefix, value kind). Every prefix is
 # anchored at a line start and must occur exactly once in its file. One file
 # since #5052 (every promtool install reads it); kept a table so a pin a
@@ -412,6 +417,30 @@ def _run(cmd: list[str], cwd: Path, timeout: int) -> None:
         raise FixupError(f"`{' '.join(cmd)}` exited {proc.returncode}")
 
 
+def _prometheus_module_dir(repo: Path) -> Path:
+    """Where go keeps the Prometheus module components/da-read requires."""
+    cmd = ["go", "mod", "download", "-json", PROMETHEUS_MODULE]
+    try:
+        proc = subprocess.run(cmd, cwd=repo / DA_READ_DIR, capture_output=True, text=True,
+                              encoding="utf-8", timeout=_GO_TIMEOUT_S, check=False)
+        return Path(json.loads(proc.stdout)["Dir"])
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as exc:
+        raise FixupError(f"`{' '.join(cmd)}` named no directory: {exc!r}") from exc
+
+
+def fix_promtool_licences(repo: Path, dry_run: bool) -> list[tuple[Path, str]]:
+    """The LICENSE / NOTICE rewrites as ``(path, text)``; a dry run plans none
+    (it runs no go)."""
+    if dry_run:
+        return []
+    module = _prometheus_module_dir(repo)
+    wanted = [(repo / rel, _read(module / Path(rel).name)) for rel in PROMTOOL_LICENCES]
+    writes = [(path, text) for path, text in wanted if _read(path) != text]
+    for path, _ in writes:
+        print(f"PLAN: {path.relative_to(repo).as_posix()}: the deployed Prometheus release's")
+    return writes
+
+
 def _write(path: Path, text: str) -> None:
     """Through the artifact entry (#3981): atomic, the mode a checkout gives;
     a refused or failed write is rc 2, one line, from `main`'s decorator."""
@@ -495,7 +524,7 @@ def main() -> int:
         # refused one (a FIFO, a directory, this process's stdout) stops the
         # run before anything is changed.
         for rel in (FEDERATION_COMPOSE, FEDERATION_LOGS_COMPOSE, TRY_LOCAL_COMPOSE, IMAGES_JS,
-                    *PROMTOOL_PINS):
+                    *PROMTOOL_PINS, *PROMTOOL_LICENCES):
             check_repo_artifact(repo / rel)
     try:
         print(f"STEP 1/6: {DA_READ_DIR} go mod tidy")
@@ -514,6 +543,7 @@ def main() -> int:
                   fix_federation_compose(repo, refs, args.dry_run, FEDERATION_LOGS_COMPOSE),
                   fix_trylocal_compose(repo, args.dry_run)]
         writes += fix_promtool_pins(repo, deployed, args.dry_run)
+        writes += fix_promtool_licences(repo, args.dry_run)
         write_repo_artifacts([w for w in writes if w is not None])
         print("STEP 4/6: make platform-data")
         if not args.dry_run:

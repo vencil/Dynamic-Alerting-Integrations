@@ -105,8 +105,8 @@ def test_the_recipe_preview_image_builds_promtool_from_the_da_read_module() -> N
     """The image downloads no promtool: a second source would be a second version."""
     df = _DOCKERFILE.read_text(encoding="utf-8")
     assert "COPY components/da-read/go.mod components/da-read/go.sum ./" in df
-    assert "github.com/prometheus/prometheus/cmd/promtool /promtool" in df
-    assert "COPY --from=promtoolbuild /promtool /usr/local/bin/promtool" in df
+    assert "github.com/prometheus/prometheus/cmd/promtool /out/promtool" in df
+    assert "COPY --from=promtoolbuild /out/promtool /usr/local/bin/promtool" in df
     assert "releases/download" not in df
 
 

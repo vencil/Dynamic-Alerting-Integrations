@@ -12,6 +12,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -263,6 +264,7 @@ def test_a_refused_target_is_rc2_one_line(tmp_path, monkeypatch, capsys):
     for step in ("fix_proxy_library", "fix_federation_compose", "fix_trylocal_compose"):
         monkeypatch.setattr(fx, step, lambda *a, **k: None)
     monkeypatch.setattr(fx, "fix_promtool_pins", lambda *a, **k: [])
+    monkeypatch.setattr(fx, "fix_promtool_licences", lambda *a, **k: [])
     monkeypatch.setattr(sys, "argv", ["renovate_fixup.py"])
     before = (repo / fx.IMAGES_JS).read_bytes()
     with pytest.raises(SystemExit) as exc:
@@ -367,6 +369,7 @@ def test_a_run_regenerates_every_chart_values_table(tmp_path, monkeypatch):
     for step in ("fix_federation_compose", "fix_trylocal_compose"):
         monkeypatch.setattr(fx, step, lambda *a, **k: None)
     monkeypatch.setattr(fx, "fix_promtool_pins", lambda *a, **k: [])
+    monkeypatch.setattr(fx, "fix_promtool_licences", lambda *a, **k: [])
     monkeypatch.setattr(fx, "check_repo_artifact", lambda path: None)
     assert fx.main() == 0
     assert ["make", "chart-values"] in ran
@@ -481,3 +484,28 @@ def test_a_deployed_tag_that_is_no_release_cannot_run(tmp_path, tag):
 def test_the_pin_it_rewrites_is_the_one_every_promtool_install_reads():
     """#5052: one pin file, and it is the toolchain/ one the installers read."""
     assert list(fx.PROMTOOL_PINS) == ["toolchain/promtool.env"]
+
+
+def test_the_licences_follow_the_prometheus_module(tmp_path, monkeypatch):
+    """The da-tools image ships them beside the promtool it builds: a bump
+    rewrites the ones that changed, and only those."""
+    module, repo = tmp_path / "module", tmp_path / "repo"
+    for root, rels in ((module, ("LICENSE", "NOTICE")), (repo, fx.PROMTOOL_LICENCES)):
+        for rel in rels:
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(f"{Path(rel).name} 1\n", encoding="utf-8")
+    monkeypatch.setattr(fx, "_prometheus_module_dir", lambda _repo: module)
+    assert fx.fix_promtool_licences(repo, dry_run=False) == []
+    (module / "NOTICE").write_text("NOTICE 2\n", encoding="utf-8")
+    assert fx.fix_promtool_licences(repo, dry_run=False) == [
+        (repo / fx.PROMTOOL_LICENCE_DIR / "NOTICE", "NOTICE 2\n")]
+    assert fx.fix_promtool_licences(repo, dry_run=True) == []
+
+
+def test_the_module_directory_is_read_from_go(tmp_path):
+    if shutil.which("go") is None:
+        pytest.fail("`go` is not on PATH")
+    assert (fx._prometheus_module_dir(_REPO) / "NOTICE").is_file()
+    (tmp_path / fx.DA_READ_DIR).mkdir(parents=True)
+    with pytest.raises(fx.FixupError, match="named no directory"):
+        fx._prometheus_module_dir(tmp_path)

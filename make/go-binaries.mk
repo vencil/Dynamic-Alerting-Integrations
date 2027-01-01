@@ -36,8 +36,8 @@ GO_BINARY_IMAGE_$(1)-build := $(5)
 $(1)-build:
 	@command -v go >/dev/null 2>&1 || { \
 		echo "ERROR: go is not on PATH, so $(1) cannot be built from this checkout." >&2; \
-		echo "       Install Go (version: $(2)/go.mod), or set" >&2; \
-		echo "       $(4)_BINARY to a $(1) binary (the $(5) image ships one)." >&2; \
+		echo "       Install Go (version: $(2)/go.mod)$(if $(filter promtool,$(1)),., or set" >&2; \
+		echo "       $(4)_BINARY to a $(1) binary (the $(5) image ships one).)" >&2; \
 		exit 2; }
 	@mkdir -p "$$(dir $$($(4)_BUILD))"
 	@$$(GO_BUILD) $(2) $(3) "$$($(4)_BUILD)"

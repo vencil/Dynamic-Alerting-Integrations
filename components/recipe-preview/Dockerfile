@@ -44,7 +44,9 @@ COPY components/da-read/go.mod components/da-read/go.sum ./
 RUN go mod download
 COPY scripts/ops/go_build.sh /opt/go_build.sh
 ARG TARGETOS TARGETARCH
-RUN sh /opt/go_build.sh --goos "${TARGETOS}" --goarch "${TARGETARCH}" . github.com/prometheus/prometheus/cmd/promtool /promtool
+RUN sh /opt/go_build.sh --goos "${TARGETOS}" --goarch "${TARGETARCH}" . github.com/prometheus/prometheus/cmd/promtool /out/promtool
+# Apache-2.0: the release's LICENSE and NOTICE ship with it.
+RUN d="$(go list -m -f '{{.Dir}}' github.com/prometheus/prometheus)" && mkdir /licenses && cp "$d/LICENSE" "$d/NOTICE" /licenses/
 
 # ── Python ───────────────────────────────────────────────────────────────
 FROM python:3.15.3-alpine3.25 AS builder
@@ -88,8 +90,12 @@ RUN apk --no-cache upgrade \
  && rm -rf /usr/local/lib/python3*/ensurepip/_bundled
 
 COPY --from=builder /opt/venv /opt/venv
-COPY --from=promtoolbuild /promtool /usr/local/bin/promtool
-COPY components/da-tools/app/third_party/prometheus/LICENSE components/da-tools/app/third_party/prometheus/NOTICE /usr/share/doc/promtool/
+COPY --from=promtoolbuild /out/promtool /usr/local/bin/promtool
+COPY --from=promtoolbuild /licenses/ /usr/share/doc/promtool/
+# It was cross-compiled: run it, as this image's own platform.
+ARG TARGETARCH
+RUN v="$(promtool --version 2>&1)" && case "$v" in *"platform: "*"linux/${TARGETARCH}"*) ;; \
+      *) echo "ERROR: promtool is not a linux/${TARGETARCH} binary: $v" >&2; exit 1 ;; esac
 COPY --from=gobuild /da-guard /usr/local/bin/da-guard
 ENV PATH="/opt/venv/bin:$PATH"
 

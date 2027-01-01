@@ -35,9 +35,11 @@ _THIRD_PARTY = _REPO / "components" / "da-tools" / "app" / "third_party" / "prom
 _MODULE = "github.com/prometheus/prometheus"
 _PACKAGE = f"{_MODULE}/cmd/promtool"
 
-#: May be newer than Prometheus' own go.mod asks for: transport, telemetry and
-#: Go's own extension libraries, none of which parses or evaluates a rule.
-_MAY_BE_NEWER = ("go.opentelemetry.io/", "google.golang.org/genproto/", "golang.org/x/")
+#: May be newer than Prometheus' own go.mod asks for: telemetry and transport,
+#: none of which parses or evaluates a rule. Not all of golang.org/x/: label
+#: matching uses x/text.
+_MAY_BE_NEWER = ("go.opentelemetry.io/", "google.golang.org/genproto/",
+                 "golang.org/x/crypto", "golang.org/x/net")
 
 
 def _go(*args: str) -> str:
@@ -60,8 +62,8 @@ def promtool(tmp_path_factory) -> str:
 
 @pytest.fixture(scope="module")
 def release() -> "dict[str, str]":
-    """`go list -m` of the Prometheus module: its go.mod and its directory."""
-    return json.loads(_go("list", "-m", "-json", _MODULE))
+    """The Prometheus module, in the module cache: its go.mod and its directory."""
+    return json.loads(_go("mod", "download", "-json", _MODULE))
 
 
 def test_it_reports_the_deployed_release(promtool):
@@ -96,13 +98,16 @@ def test_a_moved_dependency_is_reported():
 
 @pytest.mark.parametrize("name", ["LICENSE", "NOTICE"])
 def test_the_shipped_licence_is_the_releases(name, release):
-    assert (_THIRD_PARTY / name).read_bytes() == (Path(release["Dir"]) / name).read_bytes()
+    assert (_THIRD_PARTY / name).read_bytes() == (Path(release["Dir"]) / name).read_bytes(), (
+        f"{name} is not the one of Prometheus {release['Version']}: run `make renovate-fixup`")
 
 
-@pytest.mark.parametrize("dockerfile, prefix", [
-    ("components/da-tools/app/Dockerfile", "third_party/prometheus"),
-    ("components/recipe-preview/Dockerfile", "components/da-tools/app/third_party/prometheus"),
+@pytest.mark.parametrize("dockerfile, line", [
+    ("components/da-tools/app/Dockerfile",
+     "COPY third_party/prometheus/LICENSE third_party/prometheus/NOTICE /usr/share/doc/promtool/"),
+    # its build stage takes them from the module itself
+    ("components/recipe-preview/Dockerfile",
+     "COPY --from=promtoolbuild /licenses/ /usr/share/doc/promtool/"),
 ])
-def test_both_images_ship_the_licence(dockerfile, prefix):
-    line = f"COPY {prefix}/LICENSE {prefix}/NOTICE /usr/share/doc/promtool/"
+def test_both_images_ship_the_licence(dockerfile, line):
     assert line in (_REPO / dockerfile).read_text(encoding="utf-8").splitlines()

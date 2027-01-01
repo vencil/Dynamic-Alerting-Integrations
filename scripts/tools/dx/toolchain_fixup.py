@@ -99,8 +99,7 @@ def plan(repo: Path, tools: "list[str]", dry_run: bool,
         others = sorted(k for k in pins if k.endswith("_SHA256") and k != f"{p}_SHA256")
         if others:
             raise FixupError(f"{rel} also sets {', '.join(others)}, which this cannot "
-                             "recompute: update the pin with the program its comment names "
-                             "(promtool: make renovate-fixup) or by hand")
+                             "recompute: update the pin by hand, as its comment says")
         url, sha = pins.get(f"{p}_URL"), pins.get(f"{p}_SHA256")
         if url and sha:
             if dry_run:

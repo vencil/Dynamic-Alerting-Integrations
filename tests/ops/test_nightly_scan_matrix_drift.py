@@ -4242,9 +4242,9 @@ def test_failure_cause_note_prose_is_not_shell_text() -> None:
 def test_remediation_text_names_only_real_components() -> None:
     """Remediation prose must not name a component the scan matrix no longer has.
 
-    The self-built advice singles out `recipe-preview` as the one image whose
-    findings a first-party bump CANNOT clear (its CVEs live in a bundled upstream
-    promtool binary — #1058). That is a semantic claim about a specific component,
+    The self-built advice singles out `da-tools` as the one image whose
+    findings a first-party bump may not clear (it bundles upstream's amtool
+    binary — #1058). That is a semantic claim about a specific component,
     and a rename/removal would silently turn it into a ghost reference telling the
     reader to reason about something that no longer exists.
 
