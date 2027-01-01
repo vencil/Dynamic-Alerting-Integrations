@@ -8,8 +8,6 @@
 - **收到告警怎麼辦**：[運維 runbook](../../docs/internal/federation-revocation-reconciler-runbook.md)
 - **為什麼需要**：[ADR-406](../../docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md)
 
-⛔ **安裝前先換映像版號**：chart 預設的 da-tools v2.9.0 不含這支程式，Pod 會起不來。把 `image.tag` 設成 [Releases](https://github.com/vencil/Dynamic-Alerting-Integrations/releases) 上更新的版號。
-
 ## 安裝前提
 
 - 已有 `tenant-api`（開啟聯邦）、[`federation-gateway`](../federation-gateway/README.md)、[`victorialogs`](../victorialogs/README.md) 與 [`vector`](../vector/README.md)。
@@ -20,7 +18,6 @@
 
 ```sh
 helm install federation-reconciler ./helm/federation-reconciler -n monitoring \
-  --set image.repository=<你的 registry>/da-tools --set image.tag=<你的 tag> \
   --set victorialogs.auth.existingSecret=victorialogs-federation-reconciler
 ```
 

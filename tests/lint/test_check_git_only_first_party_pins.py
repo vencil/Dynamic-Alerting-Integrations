@@ -111,8 +111,10 @@ def test_the_repo_charts_render_and_name_only_known_lines():
 
 
 def test_vector_pins_no_unreleased_generator_image():
-    """#4483: the vector chart pinned tenant-api:v2.9.25 before it existed."""
-    findings, errors = gate.check(_REPO_ROOT, ["vector"], lambda tag: False, render=False)
+    """#4483: the vector chart pinned tenant-api:v2.9.25 before it existed.
+    Asked of the real tags, so a pin no release has cut is red here too."""
+    findings, errors = gate.check(
+        _REPO_ROOT, ["vector"], gate.tag_exists_here_or_on_origin(_REPO_ROOT), render=False)
     assert errors == [] and findings == [], findings
 
 

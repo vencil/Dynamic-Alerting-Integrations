@@ -44,37 +44,37 @@
 | [`logProjection.confd.namespace`](values.yaml#L437) | `""` | REQUIRED when enabled: the threshold-exporter release's namespace. |
 | [`logProjection.watchPollIntervalSeconds`](values.yaml#L440) | `15` | How often each Vector pod checks the mounted config for a change. |
 | [`logProjection.generator.image.repository`](values.yaml#L449) | `ghcr.io/vencil/tenant-api` | tenant-api's image: `log-projection` is a tenant-api subcommand, so the ledger and the visibility records are read by tenant-api's own parsers. |
-| [`logProjection.generator.image.tag`](values.yaml#L456) | `""` | REQUIRED when logProjection.enabled (tag or digest): a tenant-api release that has `log-projection`. |
-| [`logProjection.generator.image.digest`](values.yaml#L458) | `""` | With a digest set, the digest is what runs. |
-| [`logProjection.generator.image.pullPolicy`](values.yaml#L459) | `IfNotPresent` |  |
-| [`logProjection.generator.interval`](values.yaml#L461) | `30s` | How often the inputs are read. |
-| [`logProjection.generator.metricsPort`](values.yaml#L463) | `9599` | The generator's own /metrics port. |
-| [`logProjection.generator.nodeSelector`](values.yaml#L464) | `{}` |  |
-| [`logProjection.generator.tolerations`](values.yaml#L465) | `[]` |  |
-| [`logProjection.generator.securityContext`](values.yaml#L469) | （見 values.yaml） | Least-privilege: the generator reads and writes through the API and writes only /tmp (an emptyDir, for its conf.d copy). |
-| [`logProjection.generator.resources`](values.yaml#L480) | （見 values.yaml） | It holds conf.d in memory each read; raise memory for a large conf.d. |
-| [`tenantProjectionKeepFields`](values.yaml#L506) | （見 values.yaml） | ⛔ ALLOWLIST of the ONLY fields projected into a tenant partition (ADR-405 §寫入時只留白名單欄位; fail-CLOSED sanitization). |
-| [`tenantProjectionAlwaysVisibleFields`](values.yaml#L532) | （見 values.yaml） | Fields of tenantProjectionKeepFields a tenant's visibility selection (tenant-api's `_log_visibility.<id>.yaml`, read by the logProjection generator) cannot drop (ADR-405 §租戶自選的可見度子集): the partition's identity (tenant\_id, log\_type — also stream fields), the event time, and the log\_event\_id join key the platform needs to find the full row in 0:0. |
-| [`tenantProjectionStreamFields`](values.yaml#L547) | （見 values.yaml） | Stream fields for the TENANT projection sink — a tenant-safe subset (must be a subset of tenantProjectionKeepFields, else the field won't exist on the projected event). |
-| [`tenantProjectionRatePerTenant`](values.yaml#L579) | `640` | Per-tenant rate cap on the tenant projection (the `tenant_fair` throttle). |
-| [`tenantProjectionBufferTotalEvents`](values.yaml#L597) | `10000` | The tenant sink's memory buffer, in events, for ALL tenants together (one sink serves every tenant). |
-| [`tenantProjectionMaxQueryBytes`](values.yaml#L602) | `8192` | Cap (bytes) on the tenant's own `query` field projected into its partition — the only unbounded audit field. |
-| [`tenantProjectionProjectId`](values.yaml#L609) | `0` | ProjectID for the (b) platform-operational tenant projection. |
-| [`streamFields`](values.yaml#L615) | （見 values.yaml） | Stream fields VictoriaLogs splits on. |
-| [`podSecurityContext`](values.yaml#L627) | （見 values.yaml） | Pod-level: kubernetes\_logs needs to read hostPath /var/log/pods + /var/log/containers, which are typically root-owned. |
-| [`containerSecurityContext`](values.yaml#L632) | （見 values.yaml） |  |
-| [`resources`](values.yaml#L641) | （見 values.yaml） |  |
-| [`extraEnv`](values.yaml#L675) | `[]` | Extra environment variables for the Vector container — primarily for wiring SIEM credentials into `additionalSinks` entries that reference them as `${VAR}`. |
-| [`extraEnvFrom`](values.yaml#L676) | `[]` |  |
-| [`tolerations`](values.yaml#L681) | `[]` | Tolerations — DaemonSet pattern is to schedule everywhere, including tainted nodes (e.g. control-plane). |
-| [`nodeSelector`](values.yaml#L682) | `{}` |  |
-| [`affinity`](values.yaml#L683) | `{}` |  |
-| [`metrics`](values.yaml#L700) | （見 values.yaml） | Vector exposes a Prometheus exporter on this port (internal\_metrics source + prometheus\_exporter sink) to track shipper health (events\_in / events\_out / dropped). |
-| [`networkPolicy`](values.yaml#L713) |  | Ingress NetworkPolicy for the Vector pods. |
-| [`networkPolicy.enabled`](values.yaml#L714) | `true` |  |
-| [`networkPolicy.scrapeNamespaceLabel`](values.yaml#L720) | （見 values.yaml） | Namespace label selector for the Prometheus that scrapes these ports — where PROMETHEUS runs (any pod there, so a kube-prometheus-stack Prometheus in that namespace is admitted). |
-| [`serviceMonitor`](values.yaml#L729) |  | ServiceMonitor for a Prometheus Operator install (kube-prometheus-stack). |
-| [`serviceMonitor.enabled`](values.yaml#L730) | `false` |  |
-| [`serviceMonitor.interval`](values.yaml#L731) | `15s` |  |
-| [`serviceMonitor.labels`](values.yaml#L736) | （見 values.yaml） | Labels Prometheus's serviceMonitorSelector matches. |
-| [`podAnnotations`](values.yaml#L739) | `{}` |  |
+| [`logProjection.generator.image.tag`](values.yaml#L454) | `v2027.1.0` | REQUIRED when logProjection.enabled (tag or digest): a tenant-api release that has `log-projection`, which is v2027.1.0 or later. |
+| [`logProjection.generator.image.digest`](values.yaml#L456) | `""` | With a digest set, the digest is what runs. |
+| [`logProjection.generator.image.pullPolicy`](values.yaml#L457) | `IfNotPresent` |  |
+| [`logProjection.generator.interval`](values.yaml#L459) | `30s` | How often the inputs are read. |
+| [`logProjection.generator.metricsPort`](values.yaml#L461) | `9599` | The generator's own /metrics port. |
+| [`logProjection.generator.nodeSelector`](values.yaml#L462) | `{}` |  |
+| [`logProjection.generator.tolerations`](values.yaml#L463) | `[]` |  |
+| [`logProjection.generator.securityContext`](values.yaml#L467) | （見 values.yaml） | Least-privilege: the generator reads and writes through the API and writes only /tmp (an emptyDir, for its conf.d copy). |
+| [`logProjection.generator.resources`](values.yaml#L478) | （見 values.yaml） | It holds conf.d in memory each read; raise memory for a large conf.d. |
+| [`tenantProjectionKeepFields`](values.yaml#L504) | （見 values.yaml） | ⛔ ALLOWLIST of the ONLY fields projected into a tenant partition (ADR-405 §寫入時只留白名單欄位; fail-CLOSED sanitization). |
+| [`tenantProjectionAlwaysVisibleFields`](values.yaml#L530) | （見 values.yaml） | Fields of tenantProjectionKeepFields a tenant's visibility selection (tenant-api's `_log_visibility.<id>.yaml`, read by the logProjection generator) cannot drop (ADR-405 §租戶自選的可見度子集): the partition's identity (tenant\_id, log\_type — also stream fields), the event time, and the log\_event\_id join key the platform needs to find the full row in 0:0. |
+| [`tenantProjectionStreamFields`](values.yaml#L545) | （見 values.yaml） | Stream fields for the TENANT projection sink — a tenant-safe subset (must be a subset of tenantProjectionKeepFields, else the field won't exist on the projected event). |
+| [`tenantProjectionRatePerTenant`](values.yaml#L577) | `640` | Per-tenant rate cap on the tenant projection (the `tenant_fair` throttle). |
+| [`tenantProjectionBufferTotalEvents`](values.yaml#L595) | `10000` | The tenant sink's memory buffer, in events, for ALL tenants together (one sink serves every tenant). |
+| [`tenantProjectionMaxQueryBytes`](values.yaml#L600) | `8192` | Cap (bytes) on the tenant's own `query` field projected into its partition — the only unbounded audit field. |
+| [`tenantProjectionProjectId`](values.yaml#L607) | `0` | ProjectID for the (b) platform-operational tenant projection. |
+| [`streamFields`](values.yaml#L613) | （見 values.yaml） | Stream fields VictoriaLogs splits on. |
+| [`podSecurityContext`](values.yaml#L625) | （見 values.yaml） | Pod-level: kubernetes\_logs needs to read hostPath /var/log/pods + /var/log/containers, which are typically root-owned. |
+| [`containerSecurityContext`](values.yaml#L630) | （見 values.yaml） |  |
+| [`resources`](values.yaml#L639) | （見 values.yaml） |  |
+| [`extraEnv`](values.yaml#L673) | `[]` | Extra environment variables for the Vector container — primarily for wiring SIEM credentials into `additionalSinks` entries that reference them as `${VAR}`. |
+| [`extraEnvFrom`](values.yaml#L674) | `[]` |  |
+| [`tolerations`](values.yaml#L679) | `[]` | Tolerations — DaemonSet pattern is to schedule everywhere, including tainted nodes (e.g. control-plane). |
+| [`nodeSelector`](values.yaml#L680) | `{}` |  |
+| [`affinity`](values.yaml#L681) | `{}` |  |
+| [`metrics`](values.yaml#L698) | （見 values.yaml） | Vector exposes a Prometheus exporter on this port (internal\_metrics source + prometheus\_exporter sink) to track shipper health (events\_in / events\_out / dropped). |
+| [`networkPolicy`](values.yaml#L711) |  | Ingress NetworkPolicy for the Vector pods. |
+| [`networkPolicy.enabled`](values.yaml#L712) | `true` |  |
+| [`networkPolicy.scrapeNamespaceLabel`](values.yaml#L718) | （見 values.yaml） | Namespace label selector for the Prometheus that scrapes these ports — where PROMETHEUS runs (any pod there, so a kube-prometheus-stack Prometheus in that namespace is admitted). |
+| [`serviceMonitor`](values.yaml#L727) |  | ServiceMonitor for a Prometheus Operator install (kube-prometheus-stack). |
+| [`serviceMonitor.enabled`](values.yaml#L728) | `false` |  |
+| [`serviceMonitor.interval`](values.yaml#L729) | `15s` |  |
+| [`serviceMonitor.labels`](values.yaml#L734) | （見 values.yaml） | Labels Prometheus's serviceMonitorSelector matches. |
+| [`podAnnotations`](values.yaml#L737) | `{}` |  |

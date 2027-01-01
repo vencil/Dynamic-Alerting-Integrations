@@ -7,7 +7,7 @@ entry point the workload runs. Each test pins one branch of that contract:
   - the LIVE repo is green, and green for the right reason: exactly the
     registered EXEMPTIONS violate, there is no other, and every other da-tools
     workload passes on its own merits (TestLiveRepoIsClean);
-  - counterfactual — de-registering either exemption turns the gate RED, so
+  - counterfactual — de-registering an exemption turns the gate RED, so
     the gate is demonstrably doing the catching, not the registry;
   - a pin on the UNRELEASED da-tools VERSION is read from the working tree,
     any other missing tag is still an error (TestUnreleasedPin);
@@ -40,10 +40,8 @@ _spec = importlib.util.spec_from_file_location("check_image_pin_capability", _SC
 gate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gate)
 
-# The known-incapable workloads, as EXEMPTIONS keys (source, entry, TAG).
-_RECONCILER_KEY = ("helm/federation-reconciler",
-                   "_federation_revocation_reconciler.py", "v2.9.0")
-_KNOWN_KEYS = (_RECONCILER_KEY,)
+# The live Helm workload whose pin once named an image without its script.
+_RECONCILER = ("helm/federation-reconciler", "_federation_revocation_reconciler.py")
 
 # The released charts pin the image built from their own commit (ADR-504), so
 # the tree itself says whether it can run them.
@@ -57,6 +55,14 @@ _TREE_PINNED = (("helm/tenant-api", "generator-service"), ("helm/tenant-api", "r
 _CAPABLE = gate.Workload("k8s/90-synthetic/cronjob.yaml",
                          "k8s/90-synthetic/cronjob.yaml (container c)",
                          "v2.9.0", "script", "maintenance_scheduler.py")
+
+# A workload the pinned image CANNOT run, and the registry that exempts it. No
+# live pin is incapable, so the exemption tests add this one to the live set:
+# `tools/v2.9.0` was cut before the reconciler was added.
+_INCAPABLE = gate.Workload("helm/synthetic-chart",
+                           "helm/synthetic-chart (container reconciler)",
+                           "v2.9.0", "script", _RECONCILER[1])
+_REGISTRY = {**gate.EXEMPTIONS, _INCAPABLE.key: "synthetic — EXIT: never"}
 
 
 @pytest.fixture(scope="module")
@@ -89,8 +95,7 @@ class TestLiveRepoIsClean:
         """
         workloads, _ = live
         keys = {w.key for w in workloads}
-        assert _RECONCILER_KEY in keys
-        assert set(_TREE_PINNED) <= {k[:2] for k in keys}
+        assert {_RECONCILER, *_TREE_PINNED} <= {k[:2] for k in keys}
 
     def test_a_released_chart_needs_no_exemption(self, live):
         workloads, _ = live
@@ -99,12 +104,12 @@ class TestLiveRepoIsClean:
         assert [m for m in map(gate.evaluate, tree_pinned) if m] == []
         assert not [k for k in gate.EXEMPTIONS if k[:2] in _TREE_PINNED]
 
-    def test_only_the_registered_one_is_incapable(self, live):
+    def test_only_the_registered_ones_are_incapable(self, live):
         """No other incapable pin has crept in behind the registry."""
         workloads, _ = live
         violations, _, _, _ = gate.run_check(workloads, exemptions={})
-        assert len(violations) == len(_KNOWN_KEYS), (
-            f"expected exactly the {len(_KNOWN_KEYS)} registered incapable pins, got:\n"
+        assert len(violations) == len(gate.EXEMPTIONS), (
+            f"expected exactly the {len(gate.EXEMPTIONS)} registered incapable pins, got:\n"
             + "\n".join(violations)
         )
 
@@ -117,15 +122,15 @@ class TestLiveRepoIsClean:
         assert stale == []
         # Every registered entry still licenses a workload that resolves to it.
         assert orphaned == []
-        assert len(exempted) == len(_KNOWN_KEYS)
+        assert len(exempted) == len(gate.EXEMPTIONS)
 
     def test_a_capable_workload_passes(self, live):
         """A da-tools workload the image can run passes on its own merits.
 
         Positive control: without it, "0 violations" could equally mean the
-        capability lookup always returns success — and the incapable live
-        pins failing (test_only_the_registered_one_is_incapable) is the
-        negative half of the same lookup.
+        capability lookup always returns success — and the synthetic incapable
+        pin failing (test_de_registering_an_exemption_turns_the_gate_red) is
+        the negative half of the same lookup.
         """
         assert gate.evaluate(_CAPABLE) is None, (
             "a workload tools/v2.9.0 can run was reported incapable — "
@@ -152,19 +157,19 @@ class TestLiveRepoIsClean:
 
 
 # ── counterfactual: the gate, not the registry, does the catching ───────────
-@pytest.mark.parametrize("dropped", _KNOWN_KEYS,
-                         ids=["federation-reconciler"])
-def test_de_registering_an_exemption_turns_the_gate_red(live, dropped):
-    workloads, _ = live
-    reduced = {k: v for k, v in gate.EXEMPTIONS.items() if k != dropped}
-    violations, exempted, stale, orphaned = gate.run_check(workloads, reduced)
+def test_de_registering_an_exemption_turns_the_gate_red(live):
+    workloads = live[0] + [_INCAPABLE]
+    violations, exempted, _, _ = gate.run_check(workloads, _REGISTRY)
+    assert violations == []
+    assert len(exempted) == len(_REGISTRY)
+    violations, exempted, stale, orphaned = gate.run_check(workloads, gate.EXEMPTIONS)
     assert len(violations) == 1, violations
-    assert len(exempted) == len(_KNOWN_KEYS) - 1
+    assert len(exempted) == len(gate.EXEMPTIONS)
     assert stale == []
     assert orphaned == []
     # The message must name the tag and the mechanism, not just "failed".
     assert "tools/v2.9.0" in violations[0]
-    assert dropped[1] in violations[0]
+    assert _INCAPABLE.entry in violations[0]
 
 
 class TestExemptionIsTagScoped:
@@ -175,27 +180,25 @@ class TestExemptionIsTagScoped:
     the gate exists to remove. The tag is therefore part of the key.
     """
 
-    def test_same_workload_other_incapable_tag_is_not_exempt(self, live):
+    def test_same_workload_other_incapable_tag_is_not_exempt(self):
         """v2.8.0 lacks the script too — and is NOT covered by the v2.9.0 entry."""
-        workloads, _ = live
-        pinned = next(w for w in workloads if w.key == _RECONCILER_KEY)
-        moved = gate.Workload(pinned.source, f"{pinned.source} (container reconciler)",
-                              "v2.8.0", pinned.kind, pinned.entry)
+        moved = gate.Workload(_INCAPABLE.source, _INCAPABLE.where,
+                              "v2.8.0", _INCAPABLE.kind, _INCAPABLE.entry)
         # Precondition: the other tag really is incapable (else this proves nothing).
         assert gate.evaluate(moved) is not None
-        violations, exempted, _, _ = gate.run_check([moved], gate.EXEMPTIONS)
+        violations, exempted, _, _ = gate.run_check([moved], _REGISTRY)
         assert exempted == []
         assert len(violations) == 1
         assert "tools/v2.8.0" in violations[0]
 
     def test_key_carries_the_tag(self, live):
         workloads, _ = live
-        pinned = next(w for w in workloads if w.source == _RECONCILER_KEY[0])
+        pinned = next(w for w in workloads if w.source == _RECONCILER[0])
         assert pinned.key == (pinned.source, pinned.entry, pinned.image_tag)
         assert len(pinned.key) == 3
 
     def test_registry_keys_are_all_tag_qualified(self):
-        for key in gate.EXEMPTIONS:
+        for key in _REGISTRY:
             assert len(key) == 3, key
             assert gate._TAG_RE.match(key[2]), f"{key} third element is not a vX.Y.Z tag"
 
@@ -1018,14 +1021,11 @@ def test_an_exemption_no_workload_matches_is_reported(live):
 def test_a_re_pinned_workload_orphans_its_exemption(live):
     """The realistic route in: the pin moves, so the tag-qualified key stops
     matching and the registered entry is left licensing nothing."""
-    workloads, _ = live
-    pinned = next(w for w in workloads if w.key == _RECONCILER_KEY)
-    moved = gate.Workload(pinned.source, pinned.where, "v2.8.0",
-                          pinned.kind, pinned.entry)
-    others = [w for w in workloads if w.key != _RECONCILER_KEY]
-    _, _, _, orphaned = gate.run_check(others + [moved], gate.EXEMPTIONS)
+    moved = gate.Workload(_INCAPABLE.source, _INCAPABLE.where, "v2.8.0",
+                          _INCAPABLE.kind, _INCAPABLE.entry)
+    _, _, _, orphaned = gate.run_check(live[0] + [moved], _REGISTRY)
     assert len(orphaned) == 1, orphaned
-    assert _RECONCILER_KEY[0] in orphaned[0]
+    assert _INCAPABLE.source in orphaned[0]
     assert "v2.9.0" in orphaned[0]
 
 
@@ -1122,9 +1122,9 @@ def test_the_git_tag_an_image_was_built_from(image_tag, git_tag):
 
 def test_a_date_versioned_release_builds_recipe_preview_and_an_unknown_tag_is_an_error(monkeypatch):
     with pytest.raises(gate.CapabilityError):
-        gate.builds_recipe_preview("v2027.1.0")
-    monkeypatch.setattr(gate, "tag_exists", lambda t: t == "v2027.1.0")
-    assert gate.builds_recipe_preview("v2027.1.0") is True
+        gate.builds_recipe_preview("v2099.1.0")
+    monkeypatch.setattr(gate, "tag_exists", lambda t: t == "v2099.1.0")
+    assert gate.builds_recipe_preview("v2099.1.0") is True
 
 
 def test_recipe_preview_pin_verdict_names_the_tag():
@@ -1191,11 +1191,7 @@ def test_a_tag_without_tool_files_is_computed_from_its_own_tree(monkeypatch):
 
 
 def test_head_would_satisfy_both_workloads():
-    """HEAD already contains both entry points — so the ONLY thing missing is a release.
-
-    This is what makes the EXEMPTIONS exit condition ("bump the pin in the
-    next release") a real, reachable trigger rather than a wish.
-    """
+    """HEAD contains both entry points: the next release can run them too."""
     entrypoint = (REPO_ROOT / "components" / "da-tools" / "app" / "entrypoint.py")
     build_sh = (REPO_ROOT / "components" / "da-tools" / "app" / "build.sh")
     command_map = gate.parse_command_map_text(entrypoint.read_text(encoding="utf-8"))
@@ -1348,7 +1344,15 @@ def test_no_da_crdecode_is_an_error_not_a_pyyaml_reading(tmp_path, monkeypatch):
 
 
 # ── --chart: one chart, whose exemptions alone are in scope (#3228) ─────────
-_CHART_KEYS = (_RECONCILER_KEY,)
+def _exempt_the_reconciler(monkeypatch):
+    """Make the live reconciler pin incapable AND exempt. No released tag that
+    lacks the script is pinned, so the verdict is the synthetic part."""
+    evaluate = gate.evaluate
+    tag = yaml.safe_load((REPO_ROOT / _RECONCILER[0] / "values.yaml").read_text(
+        encoding="utf-8"))["image"]["tag"]
+    monkeypatch.setattr(gate, "evaluate", lambda w: (
+        "synthetic: no such script" if w.key[:2] == _RECONCILER else evaluate(w)))
+    monkeypatch.setattr(gate, "EXEMPTIONS", {(*_RECONCILER, tag): "synthetic — EXIT: never"})
 
 
 def _argv(monkeypatch, *args: str) -> None:
@@ -1357,15 +1361,17 @@ def _argv(monkeypatch, *args: str) -> None:
 
 @pytest.mark.needs_helm
 def test_chart_scope_alone_still_honours_exemptions(monkeypatch, capsys):
+    _exempt_the_reconciler(monkeypatch)
     _argv(monkeypatch, "--chart", "helm/federation-reconciler")
     assert gate.main() == gate.EXIT_OK
     out = capsys.readouterr().out
-    assert out.count("EXEMPT ") == len(_CHART_KEYS)
+    assert out.count("EXEMPT ") == 1
 
 
 @pytest.mark.needs_helm
 def test_another_charts_exemption_does_not_reach_this_scope(monkeypatch, capsys):
     """The reconciler's exemption is neither used nor reported as orphaned."""
+    _exempt_the_reconciler(monkeypatch)
     _argv(monkeypatch, "--chart", "helm/tenant-api")
     assert gate.main() == gate.EXIT_OK
     out = capsys.readouterr().out

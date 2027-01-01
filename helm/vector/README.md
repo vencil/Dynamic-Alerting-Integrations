@@ -37,7 +37,7 @@ helm install vector ./helm/vector -n vector \
 
 預設關閉。要開的地方有三處：
 
-1. 這個 chart：`logProjection.enabled: true`，並設 `logProjection.generator.image.tag`（必填，要用含 `log-projection` 指令的 tenant-api 版本）。
+1. 這個 chart：`logProjection.enabled: true`。
 2. [`threshold-exporter`](../threshold-exporter/README.md) chart：`logProjectionReader.enabled: true`，`namespace` 填這個 release 的 namespace。
 3. 該租戶的 conf.d：`_log_projection: enable`。
 
