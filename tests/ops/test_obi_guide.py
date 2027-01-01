@@ -108,9 +108,9 @@ def test_both_languages_carry_the_same_configuration():
 
 @pytest.mark.parametrize("guide", GUIDES, ids=["zh", "en"])
 def test_the_guide_names_the_obi_version_that_is_tested(guide):
-    """Red on an OBI upgrade on purpose: read the release's known problems
-    (TELEMETRY.md), then change the guide. The overhead block names the version
-    it was measured with."""
+    """Red on an OBI upgrade on purpose; what to do is the `OBI` row in
+    docs/internal/toolchain-versions.md. The overhead block names the version it
+    was measured with."""
     text = re.sub(r"<!-- OBI_OVERHEAD_START -->.*?<!-- OBI_OVERHEAD_END -->", "",
                   guide.read_text(encoding="utf-8"), flags=re.S)
     named = re.findall(r"\bv\d+\.\d+\.\d+\b", text)

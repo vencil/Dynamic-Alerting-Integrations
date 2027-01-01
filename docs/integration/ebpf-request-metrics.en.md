@@ -173,7 +173,7 @@ The metric picker of the management UI does not list them; copy the names from t
 
 `obi_db_client_operation_duration_seconds` shows which service calls which database and which operation is slow. An alert on it would fire for nothing and miss real trouble:
 
-- **It misses successful queries.** When a connection was opened before OBI began to watch the service, OBI does not know the PostgreSQL statements already prepared on it and does not count them, while failed queries still count. The error rate can then read 100%, and slow queries do not show. This happens after OBI restarts, and also to a newly deployed service: OBI needs a few seconds to begin watching a new process, and most services connect as soon as they start. It lasts until the service reconnects.
+- **It misses successful queries.** When a connection was opened before OBI began to watch the service, OBI may not know the statements already prepared on it and then does not count them, while failed queries still count. [Upstream lists this limit](https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/blob/v1.0.1/devdocs/features.md) for MySQL, PostgreSQL and MSSQL; we have reproduced it on PostgreSQL. The error rate can then read 100%, and slow queries do not show. This happens after OBI restarts, and also to a newly deployed service: OBI needs a few seconds to begin watching a new process, and most services connect as soon as they start. It lasts until the service reconnects.
 - **It counts almost no errors while the database is down.** With no connection there is no query to count.
 
 To see what a database problem does to users, watch HTTP error rate and latency; for the database itself, use its exporter and [rule pack](../design/rule-packs.en.md).
