@@ -152,6 +152,8 @@ def test_obi_not_measuring(tmp_path, series, fires_for):
     exe = shutil.which("promtool")
     if exe is None and os.environ.get("CLAUDE_CODE_REMOTE") == "true":
         pytest.fail("promtool is not on PATH (session-start installs it)")
+    if exe is None and os.environ.get("OBI_GUIDE_PROMTOOL_REQUIRE") == "1":
+        pytest.fail("OBI_GUIDE_PROMTOOL_REQUIRE=1 but promtool is not on PATH")
     if exe is None:
         pytest.skip("promtool is not on PATH")
     groups = _with_key("groups")
