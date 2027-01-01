@@ -72,8 +72,8 @@ def test_a_pin_file_out_of_format_is_an_error(tmp_path):
 
 @pytest.mark.parametrize("dry_run", [True, False])
 def test_a_second_checksum_it_cannot_recompute_is_refused(tmp_path, dry_run):
-    # promtool's pin carries the arm64 tarball's sha too: rewriting only the
-    # amd64 one would leave arm64 on the old version.
+    # A pin may carry another tarball's sha too: rewriting only the amd64 one
+    # would leave the other on the old version.
     repo = _tree(tmp_path, pin=_PIN + f"ACTIONLINT_ARM64_SHA256={_OLD}\n")
 
     def no_network(url):

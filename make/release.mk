@@ -65,8 +65,8 @@ docker-build-all: ## 建 7 個 self-built image（local --load，無 push；#474
 	@docker buildx build --load -t local-test:threshold-exporter -f components/threshold-exporter/app/Dockerfile .
 	@docker buildx build --load -t local-test:da-portal -f components/da-portal/Dockerfile .
 	@docker buildx build --load -t local-test:tenant-api -f components/tenant-api/Dockerfile .
-	@# recipe-preview：context=repo root；multi-arch Dockerfile 用 buildx 注入的 TARGETARCH
-	@# 選對應 promtool tarball + per-arch SHA（單平台 --load 即 host arch）。
+	@# recipe-preview：context=repo root；da-guard 與 promtool 依 buildx 注入的 TARGETARCH
+	@# 交叉編譯（單平台 --load 即 host arch）。
 	@docker buildx build --load -t local-test:recipe-preview -f components/recipe-preview/Dockerfile .
 	@# da-tools：stub build.sh-assembled tools/ + 預編 Go binary（COPY-path smoke，不編 Go；
 	@# Dockerfile 只 COPY+chmod 不執行 binary，故 stub 可驗 COPY 路徑 / 語法）。

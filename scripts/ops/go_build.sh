@@ -16,7 +16,8 @@
 #
 #   <module-dir>  the directory holding the module's go.mod (the build runs
 #                 there); relative to the caller's directory
-#   <package>     the package, relative to <module-dir> (`./cmd/da-guard`, `.`)
+#   <package>     the package, relative to <module-dir> (`./cmd/da-guard`, `.`),
+#                 or the import path of a `tool` in its go.mod
 #   <output>      the binary to write; relative to the caller's directory
 #   -X            a linker string variable, e.g. `-X main.Version=v1.2.3`
 #                 (repeatable; the value must not contain whitespace)
@@ -49,6 +50,9 @@
 #   -buildvcs=false  The build must not depend on a .git being readable: a
 #                  worktree's .git file can name a path the dev container
 #                  cannot see, and the Docker build contexts carry no .git.
+#
+# One package has flags of its own, written here too: promtool, built from the
+# Prometheus release that components/da-read's go.mod pins.
 #
 # Written for POSIX sh, not bash: the golang:*-alpine builder stages run it
 # with busybox ash.
@@ -101,4 +105,19 @@ esac
 cd "$module_dir"
 CGO_ENABLED=0
 export CGO_ENABLED
-exec go build -buildvcs=false -trimpath -ldflags "$ldflags" -o "$output" "$package"
+tags=""
+case "$package" in
+    github.com/prometheus/prometheus/cmd/promtool)
+        # As upstream's .promu.yml builds it. Its `--version` is a linker
+        # variable: unset, promtool prints an empty one. Module v0.3XX.Y is
+        # Prometheus 3.XX.Y.
+        tags="netgo,builtinassets"
+        module_version="$(go list -m -f '{{.Version}}' github.com/prometheus/prometheus)"
+        version="$(printf '%s\n' "$module_version" | sed -n 's/^v0\.\([0-9]\)\([0-9][0-9]\)\.\([0-9][0-9]*\)$/\1.\2.\3/p' | sed 's/\.0\([0-9]\)\./.\1./')"
+        if [ -z "$version" ]; then
+            echo "$0: no Prometheus release is module version '$module_version'" >&2
+            exit 2
+        fi
+        ldflags="$ldflags -X github.com/prometheus/common/version.Version=$version" ;;
+esac
+exec go build -buildvcs=false -trimpath ${tags:+-tags "$tags"} -ldflags "$ldflags" -o "$output" "$package"

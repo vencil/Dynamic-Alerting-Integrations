@@ -346,12 +346,18 @@ jobs:
           fi
           echo "all ${#tests[@]} promtool test files passed"
 
-      - name: Preview would-fire e2e (pinned promtool x JUnit report contract)
-        # The preview's firing/inactive verdict is read from `promtool test rules
-        # --junit` (#3611); only here does the PINNED promtool meet that contract.
+      - name: Preview would-fire and verify-shared-rules e2e (the promtool the images ship)
+        # Both read `promtool test rules` output (the preview's --junit report,
+        # #3611). The images build promtool from components/da-read instead of
+        # downloading it, so it is that build that has to meet the contract.
+        env:
+          RULE_SHARE_PROMTOOL_REQUIRE: "1"
         run: |
           pip install pytest -c requirements/ci-constraints.txt
-          python -m pytest tests/dx/test_recipe_preview.py tests/preview/ -q
+          make promtool-build
+          export PATH="$PWD/.build:$PATH"
+          test "$(command -v promtool)" = "$PWD/.build/promtool"
+          python -m pytest tests/dx/test_recipe_preview.py tests/preview/ tests/ops/test_rule_verify.py -q -rs
 
       # These modules skip without promtool and Python Tests has none; here it is a
       # HARD install, so they are real gates. jsonschema is explicit
@@ -373,7 +379,6 @@ jobs:
             tests/dx/test_waveform_compile.py \
             tests/ops/test_obi_guide.py \
             tests/ops/test_rule_share.py \
-            tests/ops/test_rule_verify.py \
             tests/rulepacks/test_doc_federate_jobs.py \
             tests/rulepacks/test_exporter_presence_equivalence.py \
             -q -rs

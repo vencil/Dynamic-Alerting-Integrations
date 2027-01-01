@@ -103,7 +103,7 @@ jobs:
         # Every `<name>-build` target (generated from go-binaries.txt plus
         # tenant-api, #5021 PR-4); tests/ops/test_go_build_cache.py reds on one
         # missing here.
-        run: make da-guard-build da-parser-build da-read-build da-crdecode-build tenant-api-build
+        run: make da-guard-build da-parser-build da-read-build da-crdecode-build promtool-build tenant-api-build
 
       - name: Drop the build cache files this tree did not use
         if: steps.go.outputs.cache-hit != 'true'
