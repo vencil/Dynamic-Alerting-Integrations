@@ -245,7 +245,7 @@ def measure(rounds: int, seconds: int, keep: bool) -> dict:
             run("kind", "delete", "cluster", "--name", name)
     cpu = re.search(r"^model name\s*: (.+)$", Path("/proc/cpuinfo").read_text(encoding="utf-8"), re.M)
     return {"date": datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
-            "obi": re.search(r":(v[^@]+)@", image)[1], "cpu": cpu[1] if cpu else platform.machine(),
+            "obi": image.split("@")[0].rpartition(":")[2], "cpu": cpu[1] if cpu else platform.machine(),
             "cpus": os.cpu_count(), "kernel": platform.release(), "seconds": seconds,
             "rounds": rounds, "seed": seed, "samples": samples}
 
