@@ -8,7 +8,7 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./ebpf-request-metrics.md)
 
-[OBI](https://opentelemetry.io/docs/zero-code/obi/) (OpenTelemetry eBPF Instrumentation) watches a program's HTTP requests and database calls from the Linux kernel. Without changing the application or adding an SDK, tenants can set [custom alerts](custom-alert-patterns.en.md) on error rate and latency.
+[OBI](https://opentelemetry.io/docs/zero-code/obi/) (OpenTelemetry eBPF Instrumentation) watches a program's HTTP requests and database calls from the Linux kernel. Without changing the application or adding an SDK, tenants can set [custom alerts](custom-alert-patterns.en.md) on HTTP error rate and latency.
 
 ⚠️ **Read the [limitations](#limitations) first.** While OBI is down, error-rate and latency alerts stay quiet; `ObiNotMeasuring` from step 3 tells you. [What it costs](#what-it-costs) has only been measured on CI virtual machines; run it in a test cluster with your own traffic first and compare CPU and p99 with and without it.
 
@@ -145,15 +145,18 @@ tenants:
         op: ">"
         window: 5m
         threshold: "0.05:critical"
-      - recipe: p99_latency           # PostgreSQL call p99 above 0.5 s
-        name: pg_p99
-        metric: obi_db_client_operation_duration_seconds
-        selectors: {db_system_name: postgresql}
+      - recipe: p99_latency           # request p99 above 1 s
+        name: http_p99
+        metric: obi_http_server_request_duration_seconds
         quantile: "0.99"
         op: ">"
         window: 5m
-        threshold: "0.5:warning"
+        threshold: "1:warning"
 ```
+
+- **To watch one service**, add `selectors: {k8s_owner_name: <Deployment name>}` to either alert. Without it all of the tenant's services count together, and a busy one hides a small one.
+- **With few requests the ratio jumps**: one error among 5 requests in 5 minutes is 20%. Give such a service a longer `window`.
+- **Keep a p99 threshold below 10 seconds**: OBI's last bucket ends there, so slower requests count as 10 seconds.
 
 Afterwards recompile the rules and load them, as in [GitOps deployment](gitops-deployment.en.md). The available metrics (in seconds, each with `_bucket`, `_count` and `_sum`):
 
@@ -162,9 +165,18 @@ Afterwards recompile the rules and load them, as in [GitOps deployment](gitops-d
 | `obi_http_server_request_duration_seconds` | HTTP requests the service receives | `http_route`, `http_response_status_code` |
 | `obi_http_server_request_errors_count` (the rule in step 3; this name only) | How many of them answered 5xx | As above |
 | `obi_http_client_request_duration_seconds` | HTTP requests the service sends | `http_response_status_code` |
-| `obi_db_client_operation_duration_seconds` | The service's database calls | `db_system_name`, `db_operation_name`, `server_address`, `error_type` |
+| `obi_db_client_operation_duration_seconds` | The service's database calls. ⛔ For troubleshooting only, [not for alerts](#do-not-alert-on-database-metrics) | `db_system_name`, `db_operation_name`, `server_address`, `error_type` |
 
 The metric picker of the management UI does not list them; copy the names from this table. For MariaDB too, `db_system_name` is `mysql`.
+
+### Do not alert on database metrics
+
+`obi_db_client_operation_duration_seconds` shows which service calls which database and which operation is slow. An alert on it would fire for nothing and miss real trouble:
+
+- **It misses successful queries.** When a connection was opened before OBI began to watch the service, OBI does not know the PostgreSQL statements already prepared on it and does not count them, while failed queries still count. The error rate can then read 100%, and slow queries do not show. This happens after OBI restarts, and also to a newly deployed service: OBI needs a few seconds to begin watching a new process, and most services connect as soon as they start. It lasts until the service reconnects.
+- **It counts almost no errors while the database is down.** With no connection there is no query to count.
+
+To see what a database problem does to users, watch HTTP error rate and latency; for the database itself, use its exporter and [rule pack](../design/rule-packs.en.md).
 
 ## 5. Verify
 
@@ -217,7 +229,6 @@ OBI v1.0.1, measured 2027-01-01 on 3 GitHub Actions VMs (4 CPUs each), 5 rounds 
 - **Upstream lists a [known problem](https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/blob/v1.0.1/TELEMETRY.md): after a pod starts or restarts, its metrics may stay missing until OBI restarts.** The cause is not confirmed. We restart many pods every week, on one node with little traffic, and have not reproduced it. After each deployment, run the query of step 5 and check that every pod with traffic is listed; if one is missing, restart OBI on its node.
 - **A hung request does not show up in latency** until it ends. Pair every latency alert with an error-rate alert.
 - **`absence` alerts suit only services with constant traffic.** After 5 minutes without requests OBI removes the series, which looks the same as the service being gone.
-- **The database-call metrics follow OBI's documentation and are not in our end-to-end test**; the HTTP ones are.
 - **Once a service sends metrics with an OpenTelemetry SDK, OBI stops measuring it by default**; read the SDK's metrics instead.
-- **A request that passes nginx and then the application counts once in each.** To look at one of them, use `selectors: {k8s_owner_name: <name>}`.
+- **A request that passes nginx and then the application counts once in each.** To look at one of them, use `k8s_owner_name` as in step 4.
 - Routes, database names and database host names appear in labels; full SQL text does not.

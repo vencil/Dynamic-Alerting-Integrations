@@ -130,6 +130,13 @@ def test_a_ratio_divides_by_all_requests():
         assert recorded[alert["metric"]].startswith(alert["denominator_metric"] + "{"), alert
 
 
+def test_no_example_alerts_on_database_metrics():
+    """OBI misses statements prepared before it started: tests/obi-e2e, database."""
+    alerts = [a for t in _with_key("tenants")["tenants"].values() for a in t["_custom_alerts"]]
+    assert {a["recipe"] for a in alerts} == {"ratio", "p99_latency"}
+    assert all(a["metric"].startswith("obi_http_") for a in alerts), alerts
+
+
 def _series(up: "dict[str, str]", measured: "dict[str, str]", desired: int = 2) -> list:
     return ([{"series": f'up{{job="obi",node="{n}"}}', "values": v} for n, v in up.items()]
             + [{"series": f'obi_{METRIC}{{namespace="obi",node="{n}"}}', "values": v} for n, v in measured.items()]

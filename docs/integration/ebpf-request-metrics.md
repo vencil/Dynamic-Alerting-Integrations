@@ -8,7 +8,7 @@ lang: zh
 
 > **Language / 語言：** **中文 (Current)** | [English](./ebpf-request-metrics.en.md)
 
-[OBI](https://opentelemetry.io/docs/zero-code/obi/)（OpenTelemetry eBPF Instrumentation）從 Linux 核心觀察程序的 HTTP 請求與資料庫呼叫。應用不必改程式、也不必加 SDK，租戶就能對錯誤率與延遲設[自訂告警](custom-alert-patterns.md)。
+[OBI](https://opentelemetry.io/docs/zero-code/obi/)（OpenTelemetry eBPF Instrumentation）從 Linux 核心觀察程序的 HTTP 請求與資料庫呼叫。應用不必改程式、也不必加 SDK，租戶就能對 HTTP 的錯誤率與延遲設[自訂告警](custom-alert-patterns.md)。
 
 ⚠️ **先看過[限制](#限制)。** OBI 停掉時，錯誤率與延遲告警不會響，由步驟 3 的 `ObiNotMeasuring` 通知你。[負擔](#負擔)只在 CI 的虛擬機上量過，先在測試叢集用你的流量跑，比較開啟前後的 CPU 與 p99。
 
@@ -145,15 +145,18 @@ tenants:
         op: ">"
         window: 5m
         threshold: "0.05:critical"
-      - recipe: p99_latency           # PostgreSQL 查詢的 p99 超過 0.5 秒
-        name: pg_p99
-        metric: obi_db_client_operation_duration_seconds
-        selectors: {db_system_name: postgresql}
+      - recipe: p99_latency           # 請求的 p99 超過 1 秒
+        name: http_p99
+        metric: obi_http_server_request_duration_seconds
         quantile: "0.99"
         op: ">"
         window: 5m
-        threshold: "0.5:warning"
+        threshold: "1:warning"
 ```
+
+- **只看一個服務**：兩種告警都能加 `selectors: {k8s_owner_name: <Deployment 名稱>}`。不加就是租戶所有服務合在一起算，流量大的服務會蓋過小的。
+- **請求很少時，比例容易跳動**：5 分鐘只有 5 個請求，錯 1 個就是 20%。這種服務把 `window` 拉長。
+- **p99 的門檻要低於 10 秒**：OBI 的最後一格是 10 秒，更慢的請求也算成 10 秒。
 
 改完要重新編譯規則並載入，做法見 [GitOps 部署](gitops-deployment.md)。可用的指標（單位是秒，各有 `_bucket`、`_count`、`_sum`）：
 
@@ -162,9 +165,18 @@ tenants:
 | `obi_http_server_request_duration_seconds` | 服務收到的 HTTP 請求 | `http_route`、`http_response_status_code` |
 | `obi_http_server_request_errors_count`（步驟 3 的規則，只有這一個） | 其中回 5xx 的次數 | 同上 |
 | `obi_http_client_request_duration_seconds` | 服務發出的 HTTP 請求 | `http_response_status_code` |
-| `obi_db_client_operation_duration_seconds` | 服務對資料庫的呼叫 | `db_system_name`、`db_operation_name`、`server_address`、`error_type` |
+| `obi_db_client_operation_duration_seconds` | 服務對資料庫的呼叫。⛔ 只供查問題，[不要拿來告警](#資料庫指標不要拿來告警) | `db_system_name`、`db_operation_name`、`server_address`、`error_type` |
 
 管理介面的指標選單不會列出它們，請照上表填。`db_system_name` 對 MariaDB 也是 `mysql`。
+
+### 資料庫指標不要拿來告警
+
+`obi_db_client_operation_duration_seconds` 可以用來查「哪個服務在呼叫哪個資料庫、哪一種操作慢」，但拿來告警會誤報，也會漏報：
+
+- **會漏掉成功的查詢。** 連線在 OBI 開始監測那個服務之前就建立時，OBI 不認得已經 prepare 過的 PostgreSQL 語句，不計入它們，失敗的查詢卻照樣計入。錯誤率因此可能高達 100%，查詢變慢也看不出來。OBI 重啟後會這樣；新部署的服務也會，因為 OBI 要過幾秒才開始監測新的程序，而服務多半一啟動就連線。服務重新連線後才恢復。
+- **資料庫停擺時幾乎沒有錯誤數。** 連不上資料庫，就沒有查詢可以算。
+
+資料庫的影響看 HTTP 的錯誤率與延遲；資料庫本身用它的 exporter 與[規則包](../design/rule-packs.md)。
 
 ## 5. 確認
 
@@ -217,7 +229,6 @@ OBI v1.0.1，2027-01-01 在 3 台 GitHub Actions 的 VM（4 顆 CPU）上各量 
 - **上游列為[已知問題](https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/blob/v1.0.1/TELEMETRY.md)：Pod 啟動或重啟後，它的指標可能一直沒有出現，直到 OBI 重啟。** 原因還沒確認。我們每週在單一節點、低流量下大量重啟 Pod，沒有重現。部署後跑步驟 5 的查詢，確認有流量的 Pod 都在；少了就重啟那個節點的 OBI。
 - **卡死的請求不會出現在延遲裡**，要等請求結束才算。每條延遲告警都搭配一條錯誤率告警。
 - **`absence` 告警只適合一直有流量的服務。** 5 分鐘沒有請求，OBI 就移除那些序列，看起來和服務消失一樣。
-- **資料庫呼叫的指標只照 OBI 的文件寫，沒有進我們的端到端測試**；HTTP 的有。
 - **服務改用 OpenTelemetry SDK 送指標後，OBI 預設不再量它**，要改看 SDK 的指標。
-- **同一個請求經過 nginx 再到應用，會各算一次。** 只想看其中一個時，用 `selectors: {k8s_owner_name: <名稱>}`。
+- **同一個請求經過 nginx 再到應用，會各算一次。** 只想看其中一個時，用步驟 4 的 `k8s_owner_name`。
 - 路由、資料庫名稱與資料庫主機名稱會出現在標籤裡；SQL 全文不會。
