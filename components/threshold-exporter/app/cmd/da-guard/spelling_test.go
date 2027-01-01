@@ -111,8 +111,7 @@ func TestSpelling_AcrossLayers_OneThresholdAsWritten(t *testing.T) {
 }
 
 // In one layer: the canonical spelling (else the smallest text) is served,
-// the other is a spelling_duplicate the gate refuses — for a dimensional key
-// and for the two alias spellings alike.
+// the other is a spelling_duplicate the gate refuses.
 func TestSpelling_OneLayer_DuplicateIsRefused(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -129,10 +128,6 @@ func TestSpelling_OneLayer_DuplicateIsRefused(t *testing.T) {
 		"quotes, neither canonical": {
 			tenant: "    \"redis_queue_length{queue='a'}\": 5\n    'redis_queue_length{ queue=\"a\" }': 6\n",
 			served: `redis_queue_length{ queue="a" }`, loser: `redis_queue_length{queue='a'}`,
-			value: 6, file: "tx.yaml"},
-		"#1231 spellings": {
-			tenant: "    " + "mysql_" + "cpu: 5\n    mysql_threads_running: 6\n",
-			served: "mysql_threads_running", loser: "mysql_" + "cpu",
 			value: 6, file: "tx.yaml"},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -208,7 +208,7 @@ func deref[T any](p *T) any {
 
 // TestEffective_MatchesResolveEffective runs the served-values consistency
 // tree — defaults, platform `tenants:`, profiles, subtree defaults,
-// schedules, aliases, reserved keys — plus shapes the attribution has to get
+// schedules, reserved keys — plus shapes the attribution has to get
 // right, through the subcommand, and requires every entry to be /effective's.
 func TestEffective_MatchesResolveEffective(t *testing.T) {
 	t.Parallel()
@@ -216,11 +216,11 @@ func TestEffective_MatchesResolveEffective(t *testing.T) {
 	for k, v := range consistencyTree {
 		files[k] = v
 	}
-	// A platform entry in a retired spelling; a null threshold over the
+	// A platform entry of a key the tenant does not write; a null threshold over the
 	// chain; a mapping merged across the chain and the tenant file; an
 	// unknown profile (bound to nothing); a profile bound but filling
 	// nothing (every key already set).
-	files["_platform.yaml"] = "tenants:\n  tenant-d:\n    mysql_cpu: 41\n"
+	files["_platform.yaml"] = "tenants:\n  tenant-d:\n    mysql_threads_running: 41\n"
 	files["tenant-d.yaml"] = "tenants:\n  tenant-d:\n    mysql_connections: null\n    _profile: nope\n" +
 		"    _state_maintenance:\n      expires: \"2030-01-01T00:00:00Z\"\n"
 	files["tenant-e.yaml"] = "tenants:\n  tenant-e:\n    _profile: gold\n    redis_memory: 1\n    container_cpu: 2\n"
@@ -236,8 +236,8 @@ func TestEffective_MatchesResolveEffective(t *testing.T) {
 	if err := json.Unmarshal(doc.Tenants["tenant-e"], &e); err != nil {
 		t.Fatal(err)
 	}
-	if got := d.KeySources["mysql_cpu"]; got.Layer != config.KeyLayerPlatform || got.File != "_platform.yaml" {
-		t.Errorf("tenant-d mysql_cpu source = %+v, want platform _platform.yaml", got)
+	if got := d.KeySources["mysql_threads_running"]; got.Layer != config.KeyLayerPlatform || got.File != "_platform.yaml" {
+		t.Errorf("tenant-d mysql_threads_running source = %+v, want platform _platform.yaml", got)
 	}
 	if got := d.KeySources["mysql_connections"]; got.Layer != config.KeyLayerDefaults || got.File != "_defaults.yaml" {
 		t.Errorf("tenant-d mysql_connections (null in the tenant file) source = %+v, want defaults _defaults.yaml", got)

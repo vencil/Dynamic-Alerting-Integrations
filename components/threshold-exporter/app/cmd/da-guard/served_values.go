@@ -1762,7 +1762,7 @@ func addRootRefused(tv servedTenantValues, overrides map[string]config.Scheduled
 			continue
 		}
 		// Keyed by the canonical spelling, as tv.Values is: a root that still
-		// writes a retired alias (mysql_cpu) names the key readers know.
+		// writes a retired alias names the key readers know.
 		tv.Keys[canon] = servedKey{Reason: keyReasonRootDefaultRefused, Refused: reason}
 	}
 }

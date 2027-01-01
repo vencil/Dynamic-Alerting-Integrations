@@ -74,44 +74,34 @@ func tenantTx(key, value string) string {
 	return "tenants:\n  tx:\n    " + key + ": " + value + "\n"
 }
 
-// TestMergedHash_OneValuePerThreshold pins that a threshold written under its
-// two spellings across layers hashes as the one value /metrics serves, in the
-// spelling of the layer that wins: as the tree that writes that spelling on
-// every layer, and whatever value the losing spelling holds.
+// TestMergedHash_OneValuePerThreshold pins that a threshold several layers
+// write hashes as the one value /metrics serves: a value a deeper layer
+// replaces moves nothing, the value served does.
 func TestMergedHash_OneValuePerThreshold(t *testing.T) {
 	t.Parallel()
-	const canon, retired = "mysql_threads_running", "mysql_cpu"
-	cases := []struct {
-		name               string
-		twoSpellings, same hashTree
-		// shadowedMoved is twoSpellings with only the losing spelling's
-		// value changed.
-		shadowedMoved hashTree
+	const key = "mysql_threads_running"
+	for _, tc := range []struct {
+		name                               string
+		tree, shadowedMoved, servedChanged hashTree
 	}{{
-		name:          "a subtree level's retired spelling over the root's canonical one",
-		twoSpellings:  hashTree{[]string{lv(canon, "30"), lv(retired, "40")}, tenantTx("", "")},
-		same:          hashTree{[]string{lv(retired, "30"), lv(retired, "40")}, tenantTx("", "")},
-		shadowedMoved: hashTree{[]string{lv(canon, "31"), lv(retired, "40")}, tenantTx("", "")},
+		name:          "a subtree level over the root",
+		tree:          hashTree{[]string{lv(key, "30"), lv(key, "40")}, tenantTx("", "")},
+		shadowedMoved: hashTree{[]string{lv(key, "31"), lv(key, "40")}, tenantTx("", "")},
+		servedChanged: hashTree{[]string{lv(key, "30"), lv(key, "41")}, tenantTx("", "")},
 	}, {
-		name:          "a subtree level's canonical spelling over the root's retired one",
-		twoSpellings:  hashTree{[]string{lv(retired, "30"), lv(canon, "40")}, tenantTx("", "")},
-		same:          hashTree{[]string{lv(canon, "30"), lv(canon, "40")}, tenantTx("", "")},
-		shadowedMoved: hashTree{[]string{lv(retired, "31"), lv(canon, "40")}, tenantTx("", "")},
-	}, {
-		name:          "the tenant's retired spelling over the chain's canonical one",
-		twoSpellings:  hashTree{[]string{lv(canon, "80")}, tenantTx(retired, `"60"`)},
-		same:          hashTree{[]string{lv(retired, "80")}, tenantTx(retired, `"60"`)},
-		shadowedMoved: hashTree{[]string{lv(canon, "81")}, tenantTx(retired, `"60"`)},
-	}}
-	for _, tc := range cases {
+		name:          "the tenant over the chain",
+		tree:          hashTree{[]string{lv(key, "80")}, tenantTx(key, `"60"`)},
+		shadowedMoved: hashTree{[]string{lv(key, "81")}, tenantTx(key, `"60"`)},
+		servedChanged: hashTree{[]string{lv(key, "80")}, tenantTx(key, `"61"`)},
+	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := mergedHashOfTree(t, tc.twoSpellings, fixedNow)
-			if want := mergedHashOfTree(t, tc.same, fixedNow); got != want {
-				t.Errorf("two spellings hash %s, the winning spelling on every layer %s: the losing spelling is still hashed", got, want)
-			}
+			got := mergedHashOfTree(t, tc.tree, fixedNow)
 			if moved := mergedHashOfTree(t, tc.shadowedMoved, fixedNow); moved != got {
-				t.Errorf("the losing spelling's value moved merged_hash (%s → %s): /metrics serves none of it", got, moved)
+				t.Errorf("a replaced value moved merged_hash (%s → %s): /metrics serves none of it", got, moved)
+			}
+			if same := mergedHashOfTree(t, tc.servedChanged, fixedNow); same == got {
+				t.Errorf("the served value changed and merged_hash stayed %s", got)
 			}
 		})
 	}

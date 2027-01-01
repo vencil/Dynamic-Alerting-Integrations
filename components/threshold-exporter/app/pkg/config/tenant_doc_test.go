@@ -328,29 +328,28 @@ func TestEffectiveResolverParsesEachChainFileOnce(t *testing.T) {
 // — it reads the levels and the tenant records the build decoded
 // (FlatBuild.chainLevels, readBuildRecords) — and answers every tenant exactly
 // as a resolver decoding each file itself. The trees hold the shapes a
-// level's readings differ on (both spellings of a threshold at the root and
+// level's readings differ on (a threshold at the root and
 // below it, a refused root value of a built-in key, a reserved key a subtree
 // level does not carry, a schedule, a dimensional key) and the ones the two
 // decodes of a tenant file read differently (a bare-number tenant id and
-// `_profile`, a dimensional key and a retired spelling beside the canonical
-// one, a threshold leaf YAML misreads).
+// `_profile`, a dimensional key, a threshold leaf YAML misreads).
 func TestEffectiveResolverReadsTheBuildsRecords(t *testing.T) {
 	t.Parallel()
 	trees := tenantDocTrees()
 	trees["chain-readings"] = map[string]string{
-		"_defaults.yaml": "defaults:\n  container_cpu: abc\n  mysql_cpu: 50\n  mysql_threads_running: \"oops\"\n" +
+		"_defaults.yaml": "defaults:\n  container_cpu: abc\n  mysql_threads_running: \"oops\"\n" +
 			"  mem: 85\n  'disk{mount=\"/\"}': 70\n",
-		"a/_defaults.yaml": "defaults:\n  mysql_cpu: 40\n  mysql_threads_running: 41\n  _silent_mode: warning\n" +
+		"a/_defaults.yaml": "defaults:\n  mysql_threads_running: 41\n  _silent_mode: warning\n" +
 			"  cpu:\n    default: \"150\"\n    overrides:\n      - window: \"22:00-06:00\"\n        value: \"300\"\n",
 		"a/b/_defaults.yaml": "defaults:\n  _state_maintenance: enable\n  mem: 0x1F\n",
-		"a/b/t.yaml":         "tenants:\n  t-1:\n    cpu: \"160\"\n  t-2:\n    mysql_cpu: \"60\"\n",
+		"a/b/t.yaml":         "tenants:\n  t-1:\n    cpu: \"160\"\n  t-2:\n    mysql_threads_running: \"60\"\n",
 		"a/u.yaml":           "tenants:\n  t-3:\n  t-4:\n    _silent_mode: critical\n",
 	}
 	trees["tenant-readings"] = map[string]string{
 		"_defaults.yaml": "defaults:\n  cpu: 80\n  'disk{mount=\"/\"}': 60\n",
 		"_profiles.yaml": "profiles:\n  \"010\":\n    cpu: 40\n",
 		"a.yaml":         "tenants:\n  010:\n    _profile: 010\n  t-2:\n    \"disk{ mount = '/' }\": 70\n    cpu: 0x1F\n",
-		"b/t.yaml":       "tenants:\n  t-3:\n    mysql_cpu: 50\n    mysql_threads_running: 60\n  t-4:\n",
+		"b/t.yaml":       "tenants:\n  t-3:\n    mysql_threads_running: 60\n  t-4:\n",
 	}
 	for name, files := range trees {
 		t.Run(name, func(t *testing.T) {
@@ -393,7 +392,7 @@ func TestEffectiveResolverReadsTheBuildsRecords(t *testing.T) {
 
 // writtenRecordCorpus is tenant files of every shape the two decodes read
 // differently: the keys of `tenants:` (bare `010`, `1.0`), a dimensional
-// key written two ways, a retired spelling beside its canonical one, a
+// key written two ways, a
 // threshold leaf YAML misreads (`0x1F`, `.nan`), `_profile` as a bare
 // number and in the schedule form, a reserved mapping with `default`, a
 // scheduled value, nulls, merge keys and anchors, a helper block the typed
@@ -407,8 +406,7 @@ func writtenRecordCorpus() []string {
 		"tenants:\n  t1:\n    cpu: 80\n  t2:\n    cpu: \"80\"\n  t3:\n    cpu: 80.0\n",
 		"tenants:\n  010:\n    cpu: 1\n  1.0:\n    cpu: 2\n  0x1:\n    cpu: 3\n",
 		"tenants:\n  t1:\n    'disk{mount=\"/\"}': 70\n    \"disk{ mount = '/' }\": 71\n",
-		"tenants:\n  t1:\n    mysql_cpu: 50\n    mysql_threads_running: 60\n",
-		"tenants:\n  t1:\n    mysql_cpu: 50\n",
+		"tenants:\n  t1:\n    mysql_threads_running: 50\n",
 		"tenants:\n  t1:\n    cpu: 0x1F\n    mem: .nan\n    disk: 017\n    net: true\n",
 		"tenants:\n  t1:\n    _profile: 010\n  t2:\n    _profile:\n      default: gold\n      reason: x\n",
 		"tenants:\n  t1:\n    _routing:\n      default: a\n      receiver: b\n    _metadata:\n      owner: x\n",
@@ -500,9 +498,3 @@ func TestTheTypedDecodeRecordsWhatParseTenantDocReads(t *testing.T) {
 		t.Errorf("ParseConfigFile kept a record (err %v) — only ParseTenantFile keeps one", err)
 	}
 }
-
-// retiredSpellingProfile is a root platform file whose profile writes a
-// threshold under its retired spelling beside the canonical one, and a null
-// threshold (platformRecordCorpus). Here, not beside its reader: this file
-// may spell the retired key.
-const retiredSpellingProfile = "profiles:\n  gold:\n    cpu: null\n    mysql_cpu: 3\n    mysql_threads_running: 4\n"

@@ -231,7 +231,7 @@ const DefaultMaxMetricsPerTenant = 500
 //
 //	defaults:
 //	  mysql_connection_usage_percent: 80
-//	  mysql_threads_running: 30              # threads_running saturation, NOT host CPU% (renamed from mysql_cpu)
+//	  mysql_threads_running: 30              # threads_running saturation, NOT host CPU%
 //	state_filters:
 //	  container_crashloop:
 //	    reasons: ["CrashLoopBackOff"]

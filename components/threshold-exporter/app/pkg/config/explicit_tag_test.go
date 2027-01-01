@@ -219,7 +219,7 @@ func benchTenantFile(tenants int) []byte {
 	for i := 0; i < tenants; i++ {
 		fmt.Fprintf(&b, "  t%04d:\n", i)
 		b.WriteString("    mysql_connections: \"70\"\n")
-		b.WriteString("    mysql_cpu: \"80\"\n")
+		b.WriteString("    mysql_threads_running: \"80\"\n")
 		b.WriteString("    redis_memory:\n      default: \"75\"\n      overrides:\n        - window: \"22:00-06:00\"\n          value: \"90\"\n")
 		b.WriteString("    _metadata:\n      owner: team-a\n      environment: production\n")
 		b.WriteString("    _routing:\n      receiver:\n        type: webhook\n        url: https://example.invalid/hook\n      group_wait: 30s\n")

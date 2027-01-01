@@ -210,7 +210,7 @@ describe('DEFAULTS — the extracted default-threshold table', () => {
   it('exposes the 7 canonical metrics with their default values', () => {
     expect(DEFAULTS).toEqual({
       // mysql_threads_running = 30 running-threads saturation (threads_running,
-      // NOT host CPU%; #944); renamed from mysql_cpu (#1231). A demo baseline,
+      // NOT host CPU%; #944). A demo baseline,
       // not a platform default — the platform ships none (#3778).
       // mysql_connection_usage_percent = 80 % of max_connections (#3778).
       mysql_connection_usage_percent: 80, mysql_threads_running: 30, container_cpu: 80,

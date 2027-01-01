@@ -20,13 +20,10 @@ type PutTenantResponse struct {
 	PRNumber int    `json:"pr_number,omitempty"`
 	Message  string `json:"message,omitempty"`
 	// Warnings carries NON-BLOCKING advisories for a write that SUCCEEDED —
-	// currently the #1231 deprecated-key alias notices (e.g. a body still
-	// spelling mysql_threads_running as mysql_cpu). The write went through;
-	// these tell the author what to migrate before the transition window
-	// closes. Also the key verdict on the write (ADR-205 §5): lines
-	// starting "key verdict:" — keys no reader reads, or that the verdict
-	// did not complete; they never refuse the write. Never populated on
-	// error responses.
+	// the notices of the shared write-boundary validation. Also the key
+	// verdict on the write (ADR-205 §5): lines starting "key verdict:" — keys
+	// no reader reads, or that the verdict did not complete; they never refuse
+	// the write. Never populated on error responses.
 	Warnings []string `json:"warnings,omitempty"`
 }
 

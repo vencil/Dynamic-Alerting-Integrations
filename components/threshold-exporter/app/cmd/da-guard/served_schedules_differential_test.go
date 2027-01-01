@@ -24,7 +24,7 @@ import (
 // parts of the day (tenant-a 15:00–17:00, tenant-b 16:00–18:00, so the
 // whole tree's Gather names one, both, then the other), each with other
 // windows of its own, a tenant that never collides, a profile with a
-// schedule, a subtree `_defaults.yaml`, a retired spelling and
+// schedule, a subtree `_defaults.yaml`, and
 // time-boxed keys before and past their `expires:`.
 var collidingTree = map[string]string{
 	"_defaults.yaml": fixtureDims + `defaults:
@@ -69,7 +69,7 @@ var collidingTree = map[string]string{
           value: "800:critical"
         - window: "22:00-03:00"
           value: "81"
-    mysql_cpu:
+    mysql_threads_running:
       default: "40"
       overrides:
         - window: "05:00-06:00"
@@ -155,13 +155,13 @@ func TestServedSchedules_PerTenantMatchesWholeTree(t *testing.T) {
 // randomScheduleTree is a tree of 2–6 tenants, some under a subtree with its
 // own `_defaults.yaml`, some on a profile with a schedule, each writing a few
 // keys with random windows — values that collide with the tenant's
-// `_critical` key (`N:critical`), `disable`, a retired spelling, and
+// `_critical` key (`N:critical`), `disable`, and
 // `expires:` before or past the --at dates.
 func randomScheduleTree(r *rand.Rand) map[string]string {
 	windows := []string{"01:00-09:00", "22:00-06:00", "05:00-05:01", "12:30-13:00", "15:00-17:00",
 		"16:00-18:00", "16:20-16:40", "00:00-23:59", "23:00-01:00"}
 	values := []string{"70", "71", "disable", "700:critical", "60:critical", "95"}
-	keys := []string{"mysql_connections", "redis_memory", "mysql_cpu", "mysql_threads_running", "container_cpu"}
+	keys := []string{"mysql_connections", "redis_memory", "mysql_threads_running", "container_cpu"}
 	pick := func(xs []string) string { return xs[r.Intn(len(xs))] }
 	files := map[string]string{
 		"_defaults.yaml": fixtureDims + "defaults:\n  mysql_connections: 80\n  mysql_threads_running: 30\n" +
@@ -248,7 +248,7 @@ func addSchedulesWholeTree(cfg *config.ThresholdConfig, at time.Time, tenants ma
 
 	expiryOf := map[string]map[string]config.ResolvedThresholdExpiry{}
 	for _, te := range expiries {
-		canon, _ := config.CanonicalKeyFor(te.MetricKey)
+		canon := te.MetricKey
 		if expiryOf[te.Tenant] == nil {
 			expiryOf[te.Tenant] = map[string]config.ResolvedThresholdExpiry{}
 		}
@@ -277,16 +277,10 @@ func addSchedulesWholeTree(cfg *config.ThresholdConfig, at time.Time, tenants ma
 			keys[k] = true
 		}
 		// Why a segment serves no row, read off the key's written
-		// value at the segment's start (nullReason). k is the served,
-		// canonical name, so a retired spelling is found under it; when the
-		// tenant writes both, the canonical one is read (keys' shadowed).
+		// value at the segment's start (nullReason). k is the served name.
 		writtenOf := map[string]string{}
 		for wk := range cfg.Tenants[tenant] {
-			canon, isAlias := config.CanonicalKeyFor(wk)
-			if _, canonWritten := cfg.Tenants[tenant][canon]; isAlias && canonWritten {
-				continue
-			}
-			writtenOf[name(tenant, canon)] = wk
+			writtenOf[name(tenant, wk)] = wk
 		}
 		recorded := recordedReasons(cfg, tenant, at)
 		view := cfg.FamilyView(tenant)

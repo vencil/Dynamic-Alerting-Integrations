@@ -6,8 +6,7 @@ package config
 // for `da-guard key-refs` and through it `deprecate_rule`.
 //
 // A tool that retires metric `m` has to find every key that stops being
-// valid once `m` leaves the platform surface: `m` itself, but also a #1231
-// retired spelling of it (`mysql_cpu` for `mysql_threads_running`), its
+// valid once `m` leaves the platform surface: `m` itself, but also its
 // `_critical` tier and its dimensional keys in any spelling. Which keys those
 // are is the exporter's own judgement — ValidateTenantKeys checks each
 // override key against exactly one platform key — so it is answered here,
@@ -66,10 +65,8 @@ func overrideKeyShape(canonKey string) (overrideShape, string) {
 // spelling, a `_critical` tier, a dimensional key however its labels are
 // written. ok is false for a reserved key, which needs no platform key.
 //
-//	mysql_cpu                     → mysql_threads_running
-//	mysql_cpu_critical            → mysql_threads_running
-//	mysql_cpu{db='a'}             → mysql_threads_running
-//	mysql_cpu_critical{db='a'}    → mysql_threads_running
+//	redis_queue_length            → redis_queue_length
+//	redis_queue_length_critical   → redis_queue_length
 //	redis_queue_length{queue="x"} → redis_queue_length
 //
 // A `<base>_critical{…}` key — a `_critical` tier with dimensions, which the

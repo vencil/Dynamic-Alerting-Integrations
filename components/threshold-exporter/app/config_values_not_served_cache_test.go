@@ -120,8 +120,7 @@ func (c *cacheTree) subtree(t *testing.T, rel string) {
 	case 1:
 		c.write(t, rel, "defaults:\n  mysql_threads_running: "+c.pick(cacheTenantValues)+"\n")
 	default:
-		c.write(t, rel, "defaults:\n  "+c.pick([]string{"mysql_threads_running", retiredCPUKey})+
-			":\n    default: \"33\"\n    overrides: \"01:00-09:00\"\n")
+		c.write(t, rel, "defaults:\n  "+"mysql_threads_running:\n    default: \"33\"\n    overrides: \"01:00-09:00\"\n")
 	}
 }
 

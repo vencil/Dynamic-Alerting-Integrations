@@ -170,9 +170,9 @@ describe('CustomAlertsModal', () => {
     expect(screen.queryByTestId('deprecation-warnings')).toBeNull();
   });
 
-  it('#1231: a 200 with warnings shows the advisory block verbatim (not error-red)', async () => {
+  it('a 200 with warnings shows the advisory block verbatim (not error-red)', async () => {
     const ft = fetchTenant([{ recipe: 'threshold', name: 'a', metric: 'm', threshold: '1', window: '5m' }], 'h1');
-    const apiWarning = 'NOTICE: tenant=db-a: key "mysql_cpu" was renamed to "mysql_threads_running" (#1231)';
+    const apiWarning = 'NOTICE: tenant=db-a: an advisory the API words itself';
     const save = vi.fn(() => Promise.resolve({
       ok: true, status: 200,
       data: apiFixture('PartialWriteResponse', { source_hash: 'h2', warnings: [apiWarning] }),

@@ -71,12 +71,7 @@ func TestKeyVerdict_KeysOfOneSeriesAreAnError(t *testing.T) {
 			map[string]string{"_defaults.yaml": root, "_profiles.yaml": "profiles:\n  gold:\n" + base + crit,
 				"tx.yaml": tenant("tx", "    _profile: gold\n"), "ty.yaml": tenant("ty", "    _profile: gold\n")},
 			[]string{`_profiles.yaml mysql_connection_usage_percent tx,ty: mysql_connection_usage_percent_critical`}},
-		// Named as written: a retired spelling and a dimensional key
-		// in another label order.
-		"a retired spelling": {
-			map[string]string{"_defaults.yaml": root, "tx.yaml": tenant("tx", "    mysql_cpu: \"70:critical\"\n    mysql_cpu_critical: 80\n"),
-				"ty.yaml": tenant("ty", "    mysql_cpu: \"70:critical\"\n    mysql_threads_running_critical: 80\n")},
-			[]string{"tx.yaml mysql_cpu tx: mysql_cpu_critical", "ty.yaml mysql_cpu ty: mysql_threads_running_critical"}},
+		// Named as written.
 		"a dimensional key not in canonical spelling": {
 			map[string]string{"_defaults.yaml": root, "tx.yaml": tenant("tx",
 				"    \"redis_queue_length{q=~'a'}\": 2\n    \"redis_queue_length{q_re='a'}\": 3\n")},
@@ -120,8 +115,6 @@ func TestWrite_ACollisionIsRefusedOnceWhenTheWriteMakesIt(t *testing.T) {
 	}{
 		{"served before", base, fine, set("mysql_connection_usage_percent_critical"), []string{"finding  "}},
 		{"already failing for another tenant", base, broken, set("mysql_connection_usage_percent_critical"),
-			[]string{"series_collision ta.yaml ta"}},
-		{"in a retired spelling", "    mysql_cpu: \"70:critical\"\n", broken, set("mysql_cpu_critical"),
 			[]string{"series_collision ta.yaml ta"}},
 		{"by binding a profile that holds both keys", "    redis_memory: 1\n", broken, `{"files":[{"path":"ta.yaml","ops":[` +
 			`{"op":"set","path":["tenants","ta","_profile"],"value":{"str":"gold"}}]}]}`, []string{"series_collision _profiles.yaml ta"}},

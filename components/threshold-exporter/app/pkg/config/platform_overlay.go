@@ -86,9 +86,7 @@ type PlatformBlock struct {
 // config it supplied (the tenant file does not write them and no later
 // platform file overwrote them). Field names match describe_tenant.py.
 //
-// Keys are CANONICAL spellings: a platform entry written as
-// `mysql_cpu` is attributed as `mysql_threads_running`, the key /metrics
-// serves — while EffectiveConfig keeps the spelling the file used.
+// Keys are CANONICAL spellings, the key /metrics serves — while EffectiveConfig keeps the spelling the file used.
 type PlatformOverlaySource struct {
 	File string   `json:"file"`
 	Keys []string `json:"keys"`

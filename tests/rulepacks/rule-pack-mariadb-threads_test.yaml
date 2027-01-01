@@ -6,11 +6,8 @@
 # MariaDBHighCPU/Critical in #944 (they always measured threads_running, never host
 # CPU%; "CPU" was a v1.0 demo-scaffold misnomer). They consume the
 # `tenant:alert_threshold:mysql_threads_running` / `:mysql_threads_running_critical`
-# recording rules (the threshold KEY was renamed from `mysql_cpu` in #1231 —
-# owner-approved reversal of the #944 "keep for config-contract stability"
-# decision; the old spelling still resolves during the 2-release alias window,
-# and the exporter dual-emits metric="cpu" next to metric="threads_running").
-# This fixture pins the CANONICAL demand-side chain only. Covers, per severity:
+# recording rules (#1231 renamed the threshold KEY to match; the old key is
+# retired). Covers, per severity:
 #   - db-a: metadata present              → fires ENRICHED (branch A).
 #   - db-b: NO metadata (onboarding vacuum) → STILL fires BARE (branch B).
 #   - db-c: over threshold but maintenance  → suppressed.
