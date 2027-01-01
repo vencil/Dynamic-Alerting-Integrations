@@ -86,7 +86,6 @@ var selfCheckCases = []selfCheckCase{
 	{"compile-custom-alerts", []string{compileCustomAlertsCmd, "--config-dir", selfCheckTree}, exitOK},
 	{"write", []string{writeCmd, "--config-dir", selfCheckTree, "--input", "-", "--json"}, exitOK},
 	{"threshold-values", []string{thresholdValuesCmd}, exitOK},
-	{"key-spellings", []string{keySpellingsCmd}, exitOK},
 	// the tree holds no Go source: no family
 	{"metric-labels", []string{metricLabelsCmd, "--reader", "client-golang", "--root", selfCheckTree}, exitOK},
 	{"confd-encode", []string{confdEncodeCmd}, exitOK},

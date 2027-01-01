@@ -33,7 +33,7 @@ var noOwnReadingMarkers = []string{"NO SEMANTICS OF ITS OWN", "NO READING OF ITS
 // noOwnReadingFiles is every file that makes it today; one losing its marker
 // (reworded, deleted) turns this red rather than dropping out of the check.
 var noOwnReadingFiles = []string{
-	"confd_mount.go", "effective.go", "key_refs.go", "key_spellings.go", "key_verdict.go",
+	"confd_mount.go", "effective.go", "key_refs.go", "key_verdict.go",
 	"key_verdict_day.go", "metric_labels.go", "served_values.go", "severity_dedup.go", "threshold_values.go",
 }
 

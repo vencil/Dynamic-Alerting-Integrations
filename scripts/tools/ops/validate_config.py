@@ -180,7 +180,6 @@ from _lib_tenant_values import (  # noqa: E402
     load_served_schedules,
     print_load_error,
 )
-from _lib_tenant_values import key_spellings as tv_key_spellings  # noqa: E402
 # ADR-205: the shared verdict on keys no reader reads (`check_no_alert`).
 import _lib_key_verdict as key_verdict  # noqa: E402
 # #3142: the deployment --policy's remedy, shared with the tools that take it.
@@ -1533,15 +1532,8 @@ def _policy_dsl_row(config_dir: str, policy_dsl_file: str | None, policy_dsl_tex
         return _make_result("policy_dsl", PASS,
                             ["No tenant configs found — skipped"])
 
-    try:
-        # It asks da-guard for the #1231 spellings (#3556): the load's failure.
-        result = pe.evaluate_policies(rules, tenant_configs)
-        results_after = [(read, pe.evaluate_policies(rules, after.views)) for read, after in later]
-    except (DaGuardNotFoundError, DaGuardError) as exc:
-        return _tenant_load_failure_row(
-            "policy_dsl", exc, config_dir,
-            (_POLICY_DSL_TREE_UNREADABLE_HINT, _POLICY_DSL_NO_CONFIG_FILE_HINT,
-             _POLICY_DSL_NO_DA_GUARD_HINT))
+    result = pe.evaluate_policies(rules, tenant_configs)
+    results_after = [(read, pe.evaluate_policies(rules, after.views)) for read, after in later]
     scope["evaluated"] = True
 
     details = []
@@ -2064,16 +2056,7 @@ def check_no_alert(config_dir: str, verdict: "key_verdict.TreeVerdict | None" = 
                       for t, keys in days.items() for k, sched in keys.items()}
         read = [v for vs in verdict.keys.values() for v in vs
                 if v.verdict == key_verdict.READ and "exporter" in v.read_by and not v.key.startswith("_")]
-        spell = tv_key_spellings(sorted({v.key.partition("{")[0] for v in read}))
-
-        def served_as(v: "key_verdict.KeyVerdict") -> str:
-            # The schedules name a key as served-values does: the base in the
-            # exporter's canonical spelling (asked of da-guard, the `spell`
-            # above), the dimension part as written; a verdict row names it
-            # as the tenant wrote it.
-            base, sep, rest = v.key.partition("{")
-            return spell.canonical(base) + sep + rest
-        sevs = {(v.tenant, v.key): severities.get((v.tenant, served_as(v)), set()) for v in read}
+        sevs = {(v.tenant, v.key): severities.get((v.tenant, v.key), set()) for v in read}
         served = [v for v in read if sevs[(v.tenant, v.key)]]
     except (DaGuardError, DaGuardNotFoundError, _observed_map_lib.ObservedMapError, OSError,
             YamlFileError) as exc:
@@ -2082,15 +2065,15 @@ def check_no_alert(config_dir: str, verdict: "key_verdict.TreeVerdict | None" = 
     if all_day:
         return not_checked(_ALL_DAY_UNGATHERED)
     # ONE LINE PER KEY (#3591): what is judged is the key — no shipped alert
-    # compares it, whatever file writes it — so the line is the key's in the
-    # exporter's canonical spelling, the dimension part dropped (the lookup's
+    # compares it, whatever file writes it — so the line is the key's,
+    # the dimension part dropped (the lookup's
     # own unit; label values are the tenants' and unbounded), with its
     # critical tier apart. The lines are bounded by the platform's declared
-    # keys, twice. (canonical base, served at critical by its value) ->
+    # keys, twice. (base, served at critical by its value) ->
     # (files, tenants)
     found: dict[tuple[str, bool], tuple[set[str], set[str]]] = {}
     for v in served:
-        base = spell.canonical(v.key.partition("{")[0])
+        base = v.key.partition("{")[0]
         if base in _observed_map_lib.KNOWN_DEFERRED:
             continue
         for sev in sorted(sevs[(v.tenant, v.key)], key=str):

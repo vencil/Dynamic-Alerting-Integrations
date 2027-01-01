@@ -268,10 +268,10 @@ class Generated:
                 "cannot render the registry's generated surfaces: "
                 f"{' '.join(str(exc).split())}") from exc
         # What a generator can project: the string values of the live
-        # sections. The retirement sections themselves are projected nowhere
+        # sections. The retirement section itself is projected nowhere
         # a reader learns keys from, so a bare retired key is never "text".
         projected = {k: v for k, v in doc.items()
-                     if k not in (RETIRED_SECTION, "deprecated_aliases")}
+                     if k != RETIRED_SECTION}
         self._json_strings = sorted(
             {s for s in _strings(projected) if pattern.search(s)}, key=len, reverse=True)
 

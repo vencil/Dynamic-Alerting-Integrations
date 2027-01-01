@@ -51,7 +51,7 @@ type TaskResult struct {
 	// failure code (e.g. TENANT_DECLARED_ELSEWHERE) of an "error" result
 	// (always set since #3226), empty for a result that is not one.
 	Code errcode.Code `json:"code,omitempty"`
-	// Warnings mirrors handler.BatchResult.Warnings (#1231 1b): non-blocking
+	// Warnings mirrors handler.BatchResult.Warnings: non-blocking
 	// deprecation advisories for an op that succeeded, so the async polling
 	// path (?async=true → GET /tasks/{id}) carries the same author-facing
 	// signal as the sync response instead of silently dropping it.

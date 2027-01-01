@@ -165,7 +165,7 @@ func init() {
 			"prints every tenant key the shared key verdict reads as unread at severity ERROR, as JSON", false, runKeyVerdict},
 		{keyRefsCmd, "--config-dir <dir> --metric <key> [--metric <key> ...]",
 			"prints every key that belongs to the given metric keys as the exporter judges it " +
-				"(retired alias spellings, _critical, dimensional keys), as JSON", false, runKeyRefs},
+				"(_critical and dimensional keys included), as JSON", false, runKeyRefs},
 		{parseTreeCmd, "--config-dir <dir> [--path <rel> --input <file|->]",
 			"prints which conf.d files each reader reads and what each holds as yaml.v3 decodes it, " +
 				"or why it cannot be read, as JSON", false, runParseTree},
@@ -174,9 +174,6 @@ func init() {
 				"every file of the call judged with parse-tree before any is written", false, runWriteCmd},
 		{thresholdValuesCmd, "< values.json",
 			"prints how the exporter reads each threshold value text of a JSON array on stdin, as JSON", false, runThresholdValues},
-		{keySpellingsCmd, "< keys.json",
-			"prints every #1231 spelling of each tenant-config key of a JSON array on stdin, " +
-				"canonical first, as JSON", false, runKeySpellings},
 		{compileCustomAlertsCmd, "--config-dir <dir>",
 			"prints the tree's custom-alert rule pack (ADR-105), as JSON", false, runCompileCustomAlerts},
 		{metricLabelsCmd, "--reader client-golang|exposition --root DIR [--skip NAME,...]",

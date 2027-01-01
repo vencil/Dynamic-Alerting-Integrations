@@ -14,10 +14,8 @@ load read but serves no tenant from (a file outside the `_` files with no
 of the load; `stderr_lines` every non-empty line da-guard wrote to stderr on
 a run that succeeded (a successful run would otherwise swallow them), split on
 "\n" only. They are not sorted into kinds here. The keys of `values` / `severities` /
-`schedules` / `dropped` are canonical; a key a caller holds in a retired
-#1231 spelling is put in the canonical one by `key_spellings` (`da-guard
-key-spellings`, #3556) — no table or rule of it is kept here. `print_load_warnings` prints
-both: each of those lines behind `DA_GUARD_PREFIX` and escaped with
+`schedules` / `dropped` are canonical. `print_load_warnings` prints both: each
+of those lines behind `DA_GUARD_PREFIX` and escaped with
 `safe_label`, then one named WARN line per skipped file. A file the load
 cannot stat or read (da-guard's `unreadable`) is not a warning: it raises
 `ParseFailedError`, as a file that does not decode does.
@@ -336,7 +334,6 @@ __all__ = [
     "ParseFailedError",
     "exit_on_served_values_error",
     "is_tenant_reserved_key",
-    "key_spellings",
     "load_effective",
     "load_effective_tree",
     "load_guard_report",
@@ -2505,24 +2502,6 @@ def is_tenant_reserved_key(key: str) -> bool:
     if key in VALID_RESERVED_KEYS:
         return True
     return key.startswith(VALID_RESERVED_PREFIXES) and key not in TOP_LEVEL_READ_ELSEWHERE
-
-
-def key_spellings(keys: "Iterable[str]", binary: str | None = None,
-                  timeout: float = DEFAULT_TIMEOUT) -> "_lib_parse_tree.KeySpellings":
-    """Every #1231 spelling of each of *keys*, canonical first: one `da-guard
-    key-spellings` run (none for no keys). The exporter's rule, asked — no
-    Python copy of it (#3556). Raises DaGuardNotFoundError with no binary
-    and ServedValuesError for any other failure, so every caller's handler
-    for a failing da-guard applies (rc 2)."""
-    import _lib_parse_tree  # lazy: it imports modules that import this one
-    try:
-        return _lib_parse_tree.key_spellings(keys, binary=binary, timeout=timeout)
-    except _lib_parse_tree.ParseTreeError as e:
-        text = " ".join(str(e).split())
-        if isinstance(e, _lib_parse_tree.BinaryMissing):
-            raise DaGuardNotFoundError(text) from e
-        stale = "older than this tool" in text
-        raise ServedValuesError(text, None, "", stale=stale, broken=not stale) from e
 
 
 _EMPTY_FILL = ("", [], {}, None)

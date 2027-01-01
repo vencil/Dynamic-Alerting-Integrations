@@ -92,7 +92,7 @@ type BatchResult struct {
 	// PENDING_PR_EXISTS (the tenant already has a pending PR/MR).
 	Code errcode.Code `json:"code,omitempty"`
 	// Warnings carries non-blocking advisories for an op that SUCCEEDED
-	// in direct mode: #1231 deprecated-key alias notices, and #3227 notices
+	// in direct mode: #3227 notices
 	// for an invalid reserved value the tenant file already held and the op
 	// left unchanged; and the key verdict ("key verdict:" lines, ADR-205
 	// §5): this tenant's findings on its first op that changed
@@ -111,7 +111,7 @@ type BatchResponse struct {
 	Results  []BatchResult `json:"results"`
 	Summary  string        `json:"summary"`           // e.g., "5 succeeded"; a rejected batch: "1 failed, 4 not applied"
 	Message  string        `json:"message,omitempty"` // human-readable message
-	// Warnings is the batch-level advisory list for PR mode (#1231): the
+	// Warnings is the batch-level advisory list for PR mode: the
 	// per-op notices aggregated by WritePRBatch, then the key verdict on the
 	// batch ("key verdict:" lines, ADR-205 §5). Batch-level (not per-result)
 	// because PR-mode Results are frozen at "included" BEFORE the write runs;
@@ -410,11 +410,9 @@ func runBatchPR(d *Deps, rw http.ResponseWriter, r *http.Request, ops []BatchOpe
 		}
 		// #1102: an all-no-op batch (idempotent patch / retry) produced no
 		// commits — return a clean "no changes" success, never a forge error.
-		// #1231 F5: ErrNoChanges is the one error WritePRBatch pairs with a
-		// non-nil result — it carries the per-op deprecation notices, and the
-		// no-changes 200 must keep that migration signal (the file still
-		// carries the deprecated spelling whether or not this patch changed
-		// bytes; same invariant as the direct batch's no-op ops).
+		// ErrNoChanges is the one error WritePRBatch pairs with a non-nil
+		// result — it carries the per-op notices, and the no-changes 200
+		// keeps them, as the direct batch's no-op ops do.
 		var warnings []string
 		if result != nil {
 			warnings = result.Notices
@@ -765,9 +763,8 @@ func writeBatchOps(ctx context.Context, w *gitops.Writer, judged []batchOp, judg
 			results[i] = BatchResult{TenantID: op.TenantID, Status: "skipped", Message: msgTenantAbsent}
 			continue
 		}
-		// #1231 1b: a successful op surfaces its non-blocking deprecation
-		// notices per tenant, so the operator sees exactly which member of the
-		// batch still carries an old key spelling.
+		// A successful op surfaces its non-blocking notices per tenant, so the
+		// operator sees which member of the batch each is about.
 		results[i] = BatchResult{TenantID: op.TenantID, Status: "ok", Warnings: append(outcomes[i].Notices, notices[i]...)}
 	}
 	if committed != nil {

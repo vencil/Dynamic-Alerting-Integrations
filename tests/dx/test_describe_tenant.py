@@ -1237,26 +1237,6 @@ class TestProfileOverlayCLI:
         assert out["changed_keys"] == {"mysql_connections": {"baseline": 80, "what_if": 60}}, out
         assert out["added_keys"] == {} and out["removed_keys"] == {}, out
 
-    def test_alias_spelling_in_the_tenant_file_blocks_the_fill_in(self, tmp_path):
-        """#1231 × #2117: a tenant writing the deprecated spelling already
-        sets the threshold, so the profile's canonical key is not filled in
-        (ApplyProfiles' hasAliasEquivalent)."""
-        # The deprecated spelling comes from the alias table, not a literal:
-        # the #1231 pre-commit hook forbids the retired key as a live value.
-        from _lib_tenant_values import key_spellings  # #3556: the exporter's rule
-        others = key_spellings(["mysql_threads_running"]).spellings("mysql_threads_running")[1:]
-        legacy = others[0] if others else None
-        if legacy is None:
-            pytest.skip("no deprecated spelling of mysql_threads_running in its alias window")
-        conf_d = self._tree(tmp_path)
-        (conf_d / "_profiles.yaml").write_text(
-            "profiles:\n  std:\n    mysql_threads_running: 40\n", encoding="utf-8")
-        (conf_d / "tx.yaml").write_text(
-            f"tenants:\n  tx:\n    _profile: std\n    {legacy}: 45\n", encoding="utf-8")
-        info = dt.ConfDScanner(conf_d).source_info("tx")
-        assert "mysql_threads_running" not in info["effective_config"], info
-        assert "profile_overlay" not in info
-
     def test_a_declared_key_is_not_filled_in(self, tmp_path):
         """#1189 × #2117: a key the root carrier declares in
         `optional_overrides` is never filled in from a profile."""

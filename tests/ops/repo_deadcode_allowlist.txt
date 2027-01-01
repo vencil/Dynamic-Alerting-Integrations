@@ -33,7 +33,6 @@ scripts/tools/lint/check_cli_contract.py function _capture_child
 scripts/tools/lint/check_portal_asset_shipping.py method handle_data
 scripts/tools/lint/check_portal_asset_shipping.py method handle_endtag
 scripts/tools/ops/_federation_revocation_reconciler.py method log_message
-scripts/tools/ops/_registry_lib.py function __getattr__
 tests/_encoding_gate.py attribute longrepr
 tests/_platform_fs.py function require_case_sensitive_names
 tests/dx/test_preflight_marker.py method _another_hook_types_template

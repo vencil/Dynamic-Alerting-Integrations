@@ -27,8 +27,8 @@ import (
 type PRWriteResult struct {
 	BranchName string // the feature branch name (prBranchName)
 	FilePath   string // the path of the written file
-	// Notices is validateReplacing's advisory deprecation channel (#1231 1b) —
-	// non-blocking deprecated-key alias advisories the handler surfaces in
+	// Notices is validateReplacing's advisory channel —
+	// non-blocking messages the handler surfaces in
 	// its 200 pending_review response. For WritePRBatch it aggregates every
 	// op's notices; each message already self-identifies its tenant
 	// (`tenant=<id>` is part of the ValidateTenantKeys wording).
@@ -337,9 +337,8 @@ func (w *Writer) prWrite(ctx context.Context, spec prWriteSpec) (*PRWriteResult,
 	}
 	// Nothing differs from the branch point: don't push an empty branch or
 	// open a change-free PR/MR (a forge would 422); the caller answers a
-	// clean "no changes" (#1102), with the notices (#1231 F5: an idempotent
-	// retry of a body carrying a deprecated spelling keeps its migration
-	// signal). The key verdict is not among them: it is only for a write
+	// clean "no changes" (#1102), with the notices (an idempotent
+	// retry keeps them). The key verdict is not among them: it is only for a write
 	// that commits.
 	if commit == "" {
 		return &PRWriteResult{Notices: notices}, ErrNoChanges
@@ -408,7 +407,7 @@ func (w *Writer) DeletePRBranch(ctx context.Context, branch string) error {
 // the lock against the fresh base, so a partial patch preserves untouched
 // keys (#1097). In request order: a second op for the same tenant merges
 // onto the first op's result, and the placement walk sees the earlier ops'
-// files. notices aggregates every op's advisory channel (#1231 1b), the
+// files. notices aggregates every op's advisory channel, the
 // no-op ones' included.
 func (w *Writer) WritePRBatch(ctx context.Context, ops []PRBatchOp, authorEmail string) (*PRWriteResult, error) {
 	at := time.Now() // the batch's one instant (#4458): every op's merge uses it

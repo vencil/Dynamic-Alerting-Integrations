@@ -1038,26 +1038,6 @@ class TestCLI:
         assert doc["error_count"] == 0
         assert doc["passed"] is True
 
-    def test_main_spellings_failure_is_the_loads_failure(self, tmp_path, capsys, monkeypatch):
-        """#3556: evaluating asks da-guard for the #1231 spellings; a da-guard
-        that cannot answer (one older than `key-spellings`) is rc 2 with the
-        load's message, not an internal error with a traceback."""
-        import types
-        (tmp_path / "_defaults.yaml").write_text(
-            "_policies:\n  - {name: p, target: mysql_connection_usage_percent, operator: required}\n",
-            encoding="utf-8")
-        monkeypatch.setattr(pe, "load_policy_inputs",
-                            lambda *a, **kw: types.SimpleNamespace(views={"t": {"mysql_connection_usage_percent": 1}}))
-
-        def stale(_keys, **_kw):
-            raise pe.ServedValuesError("da-guard key-spellings exited 2 — it is older than this tool",
-                                       None, "", stale=True)
-        monkeypatch.setattr(pe, "key_spellings", stale)
-        exit_code = emit_result(pe.main(["--config-dir", str(tmp_path), "--ci"]))
-        err = capsys.readouterr().err
-        assert exit_code == 2, err
-        assert "older than this tool" in err and "Traceback" not in err and "internal error" not in err, err
-
     def test_main_no_tenant_configs_json_is_rc_0(self, tmp_path, capsys, monkeypatch):
         """#1112 under --json (#3216): rules but no tenant read — the zeroed
         report goes out through run() and the run is rc 0, as without --json."""
