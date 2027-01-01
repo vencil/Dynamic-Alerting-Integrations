@@ -339,7 +339,7 @@ def test_the_series_are_read_from_prometheus(right, monkeypatch):
         nowhere = _tool(*args, "--config-dir", right / "nowhere", "--prometheus", "http://127.0.0.1:1")
         assert nowhere.returncode == 2 and "nowhere" in nowhere.stderr and "127.0.0.1" not in nowhere.stderr
         both = _tool(*args, "--prometheus", url, "--series", right / "series.json")
-        assert both.returncode == 2 and "not both" in both.stderr
+        assert both.returncode == 2 and "not allowed with" in both.stderr
     gone = _tool(*args, "--prometheus", url)
     assert gone.returncode == 2 and gone.stdout == "" and url in gone.stderr and "--series" in gone.stderr
     ours = {"__name__": "migrated:tenant_namespace:info", "namespace": "shop-3"}
@@ -350,8 +350,9 @@ def test_the_series_are_read_from_prometheus(right, monkeypatch):
         part = _tool(*args, "--prometheus", url)
         assert part.returncode == 2 and part.stdout == "" and "may lack series" in part.stderr
         assert len(part.stderr) < 2000
-    gone = _tool(*args, "--prometheus", "http://someone:s3cret@127.0.0.1:1")  # trufflehog:ignore
-    assert gone.returncode == 2 and "127.0.0.1:1" in gone.stderr and "s3cret" not in gone.stderr
+    for at in ("s3cret@127.0.0.1:1", "s3cret@127.0.0.1", "a@s3cret@127.0.0.1:1"):
+        login = _tool(*args, "--prometheus", f"http://someone:{at}")  # trufflehog:ignore
+        assert login.returncode == 2 and "--series" in login.stderr and "s3cret" not in login.stderr
     with _prometheus([ours], []) as url:
         empty = _tool(*args, "--prometheus", url)
         assert empty.returncode == 2 and empty.stdout == "" and "has no series" in empty.stderr

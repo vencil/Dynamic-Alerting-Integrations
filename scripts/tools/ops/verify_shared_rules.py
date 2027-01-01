@@ -12,11 +12,11 @@ Usage:
 """
 import argparse
 import os
-import re
 import shutil
 import sys
 import tempfile
 import textwrap
+import urllib.parse
 from pathlib import Path
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -72,7 +72,10 @@ def _series_now(url, namespaces):
     """The labels of every series Prometheus has of *namespaces* now. Not its
     ``/api/v1/series``: that also lists series that ended within the time asked
     for, and a comparison would take a pod that is gone for one more."""
-    where, found = safe_label(re.sub(r"//[^/@]*@", "//", url)), []    # no password in a message
+    if "@" in urllib.parse.urlsplit(url).netloc:    # never sent, and every message would print it
+        raise CallerError("the Prometheus URL holds a user name or password, which is not supported: save the "
+                          "answer with a client that logs in, and give it with --series", "url_userinfo")
+    where, found = safe_label(url), []
     for ns in sorted(namespaces):
         try:
             rows = prometheus_instant(url, f'{{{_rule_share.LABEL}="{label_value(ns)}"}}',
@@ -180,12 +183,13 @@ def _parser():
                          empty=_lib_input.EMPTY_REFUSED, required=True, metavar="DIR",
                          help=i18n_text("onboard --share-rules 的輸出目錄（它的 -o）",
                                         "The directory onboard --share-rules wrote to (its -o)"))
-    _lib_input.add_input(parser, "--series", decode=_lib_input.Document("json", (list, dict)),
+    source = parser.add_mutually_exclusive_group()
+    _lib_input.add_input(source, "--series", decode=_lib_input.Document("json", (list, dict)),
                          metavar="FILE",
                          help=i18n_text("改從檔案讀各租戶的序列，不連 Prometheus：Prometheus 即時查詢的回應，或標籤清單（JSON）",
                                         "Read the tenants' series from a file and ask no Prometheus: its answer "
                                         "to an instant query, or a JSON list of labels"))
-    add_prometheus_arg(parser, help_text=i18n_text(
+    add_prometheus_arg(source, help_text=i18n_text(
         f"從哪個 Prometheus 讀各租戶現有的序列（預設：${PROMETHEUS_ENV}，否則 {PROMETHEUS_DEFAULT_URL}）",
         f"The Prometheus to read the tenants' present series from (default: ${PROMETHEUS_ENV}, "
         f"else {PROMETHEUS_DEFAULT_URL})"))
@@ -205,10 +209,7 @@ def _parser():
 def main():
     """CLI entry point: compare the shared rules with the originals."""
     try_utf8_stdout()
-    parser = _parser()
-    args = parser.parse_args()
-    if args.series is not None and args.prometheus is not None:
-        parser.error("give --series or --prometheus, not both")
+    args = _parser().parse_args()
     series = None if args.series is None else _series_list(_lib_input.document(args, "series", lang="en"))
     try:
         groups, report = _onboard_files(args)
