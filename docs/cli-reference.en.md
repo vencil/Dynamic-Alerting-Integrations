@@ -1400,8 +1400,6 @@ The most useful fields of each tenant:
 | `keys` | Whether the exporter reads each key, and why not |
 | `schedules` | Values by part of the day (only with `--schedules`) |
 
-Thresholds are always listed under their current name; if the config uses an old name, look for the current one.
-
 **`effective`**
 
 | Parameter | Description | Default |

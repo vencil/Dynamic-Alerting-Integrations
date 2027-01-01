@@ -414,8 +414,7 @@ func classifyDefaultsNoOpEffect(
 		return scrape.BlastEffectCosmetic, nil
 	}
 	// A platform key is shadowed when the tenant file writes the threshold
-	// under ANY spelling (#2368: the tenant's `mysql_cpu` beats a platform
-	// `mysql_threads_running`). ProfileKeysSetBy is that question — the
+	// under ANY spelling (#2368). ProfileKeysSetBy is that question — the
 	// name is the profile path's, the predicate is the spelling-aware one.
 	if !config.ProfileKeysSetBy(overrides, overlayKeys) {
 		return scrape.BlastEffectCosmetic, nil

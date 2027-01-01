@@ -582,10 +582,7 @@ func keyCanReachTheOutputPlane(cfg *ThresholdConfig, key string) bool {
 	}
 	// ⛔ CANONICALIZE BEFORE GIVING UP. The decode keys the defaults and the
 	// overrides canonically before `Resolve` builds any row, so a subtree key written with a retired spelling emits under its
-	// canonical name. Measured: with `mysql_threads_running` as a root default
-	// and the retired spelling carrying 42 inherited from a subtree, a tenant authoring
-	// `mysql_cpu` emitted 42 on both the canonical and the legacy twin while
-	// the inheritor was refused and stayed at the root's 80.
+	// canonical name.
 	if canon, ok := canonicalKeyFor(key); ok {
 		return declaredAnywhere(cfg, canon)
 	}

@@ -133,8 +133,7 @@ func TestGuard_RootNullFixServesTheTenantValue(t *testing.T) {
 // One cause, one finding: a value only a subtree `_defaults.yaml` hands down
 // under a root null is subtree_default_undeliverable's, never this one's;
 // a tenant writing its own value over that subtree is this one's alone; a
-// tenant switching the key off is not reported; the other spelling of the
-// root null is matched.
+// tenant switching the key off is not reported.
 func TestGuard_RootNullOneFindingPerCause(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -164,11 +163,11 @@ func TestGuard_RootNullOneFindingPerCause(t *testing.T) {
 			"tx.yaml":        "tenants:\n  tx:\n    mysql_connections: disable\n",
 		}, findingkind.Kind{}, "", ""},
 		// A root null is no write, so a key of the built-in layer
-		// keeps the layer's value — off for the alias pair — and the
+		// keeps the layer's value — off for this one — and the
 		// tenant's value is read: nothing for the root null to cause.
-		{"root legacy null, tenant canonical", map[string]string{
-			"_defaults.yaml": "defaults:\n  " + aliasLegacy + ": null\n  mysql_slow_queries: 5\n",
-			"tx.yaml":        "tenants:\n  tx:\n    " + aliasCanon + ": 50\n",
+		{"root null on a built-in key", map[string]string{
+			"_defaults.yaml": "defaults:\n  mysql_threads_running: null\n  mysql_slow_queries: 5\n",
+			"tx.yaml":        "tenants:\n  tx:\n    mysql_threads_running: 50\n",
 		}, findingkind.Kind{}, "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -189,29 +188,26 @@ func TestGuard_RootNullOneFindingPerCause(t *testing.T) {
 
 // The critical tier: a tenant-side `<base>_critical` is served as
 // <base>'s critical row only when the root defaults hold <base>. The
-// built-in layer values the alias pair's base off, so whatever the root
+// built-in layer values mysql_threads_running off, so whatever the root
 // writes for it — a number, null (no write), nothing, a listing under
 // optional_overrides — the critical row is served and no root null is the
-// cause of anything. The product: root base state × the tenant key's
-// spelling × where the tenant side gets it (tenant file, platform entry,
+// cause of anything. The product: root base state × where the tenant side gets it (tenant file, platform entry,
 // profile). The root-null finding itself is TestGuard_RootNullCriticalFixServesTheRow's.
 func TestGuard_RootNullCriticalRow(t *testing.T) {
 	t.Parallel()
-	C, L := aliasCanon, aliasLegacy
+	const C = "mysql_threads_running"
 	roots := []struct {
 		name, line string
 		null       bool // the root writes the base as null
 		serves     bool // the critical row is served
 	}{
 		{"rC30", "  " + C + ": 30\n", false, true},
-		{"rL30", "  " + L + ": 30\n", false, true},
 		{"rCnull", "  " + C + ": null\n", true, true},
-		{"rLnull", "  " + L + ": null\n", true, true},
 		{"r-", "", false, true},
 		{"rCnull+oo", "  " + C + ": null\noptional_overrides: [" + C + "]\n", true, true},
 	}
 	for _, r := range roots {
-		for _, key := range []string{C + "_critical", L + "_critical"} {
+		for _, key := range []string{C + "_critical"} {
 			for _, src := range []string{"tenant", "platform", "profile"} {
 				name := r.name + "/" + key + "/" + src
 				t.Run(name, func(t *testing.T) {
@@ -247,14 +243,8 @@ func TestGuard_RootNullCriticalRow(t *testing.T) {
 							named = append(named, f)
 						}
 					}
-					// A profile's keys reach the tenant canonicalized (profileFor),
-					// so the finding names the key as the merged config spells it.
-					field := key
-					if src == "profile" {
-						field = C + "_critical"
-					}
 					if len(named) != 0 {
-						t.Errorf("root_default_null_undeclared = %+v, want none (the built-in layer values %s's base; root null %v)", named, field, r.null)
+						t.Errorf("root_default_null_undeclared = %+v, want none (the built-in layer values %s's base; root null %v)", named, key, r.null)
 					}
 				})
 			}
@@ -294,10 +284,6 @@ func TestGuard_RootNullCriticalFixServesTheRow(t *testing.T) {
 
 // The message quotes what the root file holds (blind review B2): it names
 // the root's spelling, so a grep of the root for the quoted text finds it.
-// The one alias pair is a key of the built-in layer, so a root null of
-// either spelling is no cause (the layer values it off and the tenant's value
-// is read) and no message names "the other spelling" any more; the
-// same-spelling message is kept on a key outside the layer.
 func TestGuard_RootNullMessageNamesTheRootSpelling(t *testing.T) {
 	t.Parallel()
 	_, got := guardFindingsOf(t, map[string]string{
@@ -307,19 +293,8 @@ func TestGuard_RootNullMessageNamesTheRootSpelling(t *testing.T) {
 	if len(got) != 1 || got[0].Kind != findingkind.FindingRootDefaultNullUndeclared.String() || got[0].Field != "mysql_connections" {
 		t.Fatalf("findings = %+v, want one root_default_null_undeclared for mysql_connections", got)
 	}
-	if m := got[0].Message; !strings.Contains(m, "writes `mysql_connections` as null") || strings.Contains(m, "other spelling") {
+	if m := got[0].Message; !strings.Contains(m, "writes `mysql_connections` as null") {
 		t.Errorf("message = %q; want it to name the root's spelling", m)
-	}
-	for name, tc := range map[string]struct{ root, tenant string }{
-		"root canonical, tenant legacy":          {"  " + aliasCanon + ": null\n", "    " + aliasLegacy + ": 70\n"},
-		"root legacy, tenant canonical critical": {"  " + aliasLegacy + ": null\n", "    " + aliasCanon + "_critical: 90\n"},
-	} {
-		if _, got := guardFindingsOf(t, map[string]string{
-			"_defaults.yaml": "defaults:\n  mysql_slow_queries: 5\n" + tc.root,
-			"sub/tx.yaml":    "tenants:\n  tx:\n" + tc.tenant,
-		}); len(got) != 0 {
-			t.Errorf("%s: findings = %+v, want none (#4163: the layer values the alias pair)", name, got)
-		}
 	}
 }
 

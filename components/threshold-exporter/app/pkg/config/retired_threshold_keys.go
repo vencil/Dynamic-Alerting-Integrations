@@ -20,9 +20,7 @@ package config
 // verdict refuses it from this table, in every layer, whatever reads it.
 //
 // Lookup contract: the key's head (the part before `{`), exactly or with a
-// `_critical` suffix — the two shapes aliasHead maps for a deprecated alias,
-// so closing an alias window (moving `mysql_cpu` here) also retires
-// `mysql_cpu_critical`, which the alias canonicalized while it was open. A
+// `_critical` suffix — so retiring a key also retires its critical tier. A
 // derived `<old>_critical` names `<replaced_by>_critical` as its replacement.
 // An entry written for the `_critical` key itself wins over the derived one.
 // ⛔ Never a prefix match: `<old>_x` is not retired.

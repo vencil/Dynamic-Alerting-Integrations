@@ -311,12 +311,6 @@ func ident(severity, component, metric, metricKey string, extra map[string]strin
 
 var none = map[string]string{}
 
-// twin marks s as a legacy twin.
-func twin(s seriesIdentityOut) seriesIdentityOut {
-	s.LegacyTwin = true
-	return s
-}
-
 // TestServedSeries_Shapes pins each key shape's identity at `--at`, and the
 // identity of each segment of a key whose severity a window changes.
 func TestServedSeries_Shapes(t *testing.T) {
@@ -339,20 +333,6 @@ func TestServedSeries_Shapes(t *testing.T) {
 		{"regex dimensional key, :critical", `oracle_tablespace{tablespace=~"SYS.*"}`,
 			[]seriesIdentityOut{ident("critical", "oracle", "tablespace", "oracle_tablespace",
 				map[string]string{"tablespace_re": "SYS.*"}, none, map[string]string{"tablespace": "SYS.*"})}},
-		{"alias target: its row, then its legacy twin", "mysql_threads_running",
-			[]seriesIdentityOut{
-				ident("warning", "mysql", "threads_running", "mysql_threads_running", nil, none, none),
-				twin(ident("warning", "mysql", "cpu", "mysql_cpu", nil, none, none))}},
-		{"alias target's _critical: also row then twin", "mysql_threads_running_critical",
-			[]seriesIdentityOut{
-				ident("critical", "mysql", "threads_running", "mysql_threads_running", nil, none, none),
-				twin(ident("critical", "mysql", "cpu", "mysql_cpu", nil, none, none))}},
-		{"alias target's dimensional key: also row then twin", `mysql_threads_running{db="x"}`,
-			[]seriesIdentityOut{
-				ident("warning", "mysql", "threads_running", "mysql_threads_running",
-					map[string]string{"db": "x"}, map[string]string{"db": "x"}, none),
-				twin(ident("warning", "mysql", "cpu", "mysql_cpu",
-					map[string]string{"db": "x"}, map[string]string{"db": "x"}, none))}},
 		{"unserved (disable): no entry", "redis_memory", nil},
 	} {
 		got, ok := tx.Series[tc.key]
@@ -396,24 +376,18 @@ func TestServedSeries_Shapes(t *testing.T) {
 }
 
 // TestCheckKeySeries_Shapes: the invariant a reader of `series` relies on —
-// one row of the key's own, first, then at most its legacy twin — refuses
-// every other shape.
+// one row of the key's own — refuses an empty list and a second row.
 func TestCheckKeySeries_Shapes(t *testing.T) {
 	t.Parallel()
 	row := metricsSeries{Name: "user_threshold", MetricKey: "x"}
-	tw := metricsSeries{Name: "user_threshold", MetricKey: "y", LegacyTwin: true}
 	for _, tc := range []struct {
 		name string
 		list []metricsSeries
 		ok   bool
 	}{
 		{"row", []metricsSeries{row}, true},
-		{"row then twin", []metricsSeries{row, tw}, true},
 		{"empty", nil, false},
-		{"twin alone", []metricsSeries{tw}, false},
-		{"twin then row", []metricsSeries{tw, row}, false},
 		{"row, row", []metricsSeries{row, row}, false},
-		{"three", []metricsSeries{row, tw, tw}, false},
 	} {
 		err := checkKeySeries("tx", "k", tc.list)
 		if (err == nil) != tc.ok {

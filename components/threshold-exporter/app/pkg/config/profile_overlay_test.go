@@ -1,8 +1,8 @@
 package config
 
 // The walker plane's profile expansion picks the keys ApplyProfiles
-// picks — the two edge rules the shared matrix does not carry: the
-// alias boundary (a tenant key in either spelling blocks the fill-in) and
+// picks — the two edge rules the shared matrix does not carry: a key the
+// tenant writes blocks the fill-in, and
 // the declared-key exemption (a key declared in `optional_overrides`
 // is never filled in, except the `_critical` shape). Each case checks the
 // walker (ResolveEffective) against /metrics (LoadDirAt + Resolve).
@@ -32,13 +32,6 @@ func servedRows(t *testing.T, dir string) map[string]float64 {
 
 func TestProfileExpansion_EdgeRulesMatchApplyProfiles(t *testing.T) {
 	t.Parallel()
-	// The deprecated spelling, taken from the alias table rather than
-	// written out: a pre-commit hook forbids the retired key as a
-	// live value, and this test must follow the table when its window closes.
-	legacy, ok := legacySpellingFor("mysql_threads_running")
-	if !ok {
-		t.Skip("no deprecated spelling of mysql_threads_running is in its alias window")
-	}
 	cases := []struct {
 		name        string
 		files       map[string]string
@@ -48,30 +41,28 @@ func TestProfileExpansion_EdgeRulesMatchApplyProfiles(t *testing.T) {
 		wantSources []ProfileOverlaySource
 	}{
 		{
-			name: "legacy-spelling-in-tenant-blocks-canonical-fill",
+			name: "a-tenant-key-blocks-the-fill",
 			files: map[string]string{
 				"_defaults.yaml": "defaults:\n  mysql_threads_running: 50\n",
 				"_profiles.yaml": "profiles:\n  std:\n    mysql_threads_running: 40\n",
-				"tx.yaml":        "tenants:\n  tx:\n    _profile: std\n    " + legacy + ": 45\n",
+				"tx.yaml":        "tenants:\n  tx:\n    _profile: std\n    mysql_threads_running: 45\n",
 			},
 			wantServed:  map[string]float64{"mysql_threads_running/warning": 45},
-			wantPresent: map[string]any{legacy: 45},
-			wantAbsent:  nil, // mysql_threads_running stays the chain's (walker is a raw view)
+			wantPresent: map[string]any{"mysql_threads_running": 45},
 		},
 		{
-			name: "legacy-spelling-in-profile-lands-canonical",
+			name: "a-profile-key-fills-over-the-chain",
 			files: map[string]string{
 				"_defaults.yaml": "defaults:\n  mysql_threads_running: 50\n",
-				"_profiles.yaml": "profiles:\n  std:\n    " + legacy + ": 40\n",
+				"_profiles.yaml": "profiles:\n  std:\n    mysql_threads_running: 40\n",
 				"tx.yaml":        "tenants:\n  tx:\n    _profile: std\n",
 			},
 			wantServed:  map[string]float64{"mysql_threads_running/warning": 40},
 			wantPresent: map[string]any{"mysql_threads_running": 40},
-			wantAbsent:  []string{legacy},
 			wantSources: []ProfileOverlaySource{{Profile: "std", File: "_profiles.yaml", Keys: []string{"mysql_threads_running"}}},
 		},
 		{
-			name: "declared-key-is-not-filled-but-its-critical-twin-is",
+			name: "declared-key-is-not-filled-but-its-critical-tier-is",
 			files: map[string]string{
 				"_defaults.yaml": "defaults:\n  mysql_connections: 80\noptional_overrides:\n  - redis_x\n",
 				"_profiles.yaml": "profiles:\n  std:\n    redis_x: 5\n    redis_x_critical: 9\n    mysql_connections: 60\n",

@@ -24,11 +24,7 @@ import (
 	"testing"
 )
 
-// pg_connections rather than the mariadb pair this issue was found on:
-// `mysql_threads_running` is an alias target (`deprecatedKeyAliases`), so every
-// row it produces ships with a legacy `metric="cpu"` twin during the transition
-// window. That twin is correct and tested elsewhere; here it would just double
-// every count and obscure which row came from which resolution path.
+// The pair every case here is written on.
 const (
 	placementBase     = "pg_connections"
 	placementCritical = "pg_connections_critical"

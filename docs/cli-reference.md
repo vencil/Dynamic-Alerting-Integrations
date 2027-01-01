@@ -1400,8 +1400,6 @@ JSON 報告的 `undetermined` 列出造成結束碼 4 的檔案與鍵；`reason`
 | `keys` | 每個鍵有沒有被 exporter 讀取；沒有時附原因 |
 | `schedules` | 各時段的值（加了 `--schedules` 才有） |
 
-閾值一律用現行名稱列出；設定裡寫舊名稱時，請以現行名稱查找。
-
 **`effective`**
 
 | 參數 | 說明 | 預設值 |

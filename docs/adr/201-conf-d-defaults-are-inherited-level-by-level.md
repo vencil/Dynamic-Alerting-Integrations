@@ -204,7 +204,7 @@ tenants:
 2. **原因取自 exporter 載入與解析時自己的判定，不靠比對兩份輸出。** 合法寫法的原文與送出值本來就可能不同（例如 `"60:critical"`），用值比對會誤判。
 3. **`not_served` 為空不代表 `/metrics` 送的就是最終設定顯示的值。** 租戶覆寫過了 `expires:` 時，最終設定顯示原文，`/metrics` 送的是刪掉那一行時租戶會拿到的值，`not_served` 仍是空的。
 4. **鏈上語法壞掉的 `_defaults.yaml` 不讓租戶消失。** 最終設定把它當成空檔，租戶照常回傳並列在 `chain_parse_failed`；`da-guard` 以結束碼 3 結束。
-5. **鍵名保留撰寫者的拼法。** 舊拼法（例如 `mysql_cpu`）不算 `not_served`：`/metrics` 以正式名稱送出同一個閾值。
+5. **鍵名保留撰寫者的拼法。** 依 label 的鍵用單引號寫（例如 `container_cpu{version='v2'}`），不算 `not_served`：`/metrics` 送出的是同一個閾值。
 
 例子、原因清單與各工具的回應，見[繼承與合併規格 §10](../design/conf-d-inheritance.md#10-最終設定與-metrics-不一致時)。
 

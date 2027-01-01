@@ -552,8 +552,7 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 //
 // The key is the canonical name profileFill decides on (it runs over
 // canonicalView) — the one ApplyProfiles' WARN names — not the profile's
-// spelling: `mysql_cpu` is named `mysql_threads_running`, a dimensional key
-// in its canonical label form. Not re-spelled here: that would be a second
+// spelling: a dimensional key is named in its canonical label form. Not re-spelled here: that would be a second
 // naming rule beside the decision.
 //
 // A key the view holds under any spelling is left out: the entry would read

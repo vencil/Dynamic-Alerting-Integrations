@@ -817,7 +817,7 @@ def test_an_unparseable_module_is_reported_not_skipped(tmp_path, monkeypatch):
 
 # ── The producer policy (#3924) ─────────────────────────────────────────────
 
-_SPELLINGS = {"pg_connections", "mysql_threads_running", "mysql_cpu"}  # mysql_cpu: an alias
+_SPELLINGS = {"pg_connections", "mysql_threads_running"}
 
 
 def _face(*keys: str, listed: tuple[str, ...] = ()) -> tuple[dict, list[str]]:
@@ -831,7 +831,7 @@ def _policy(faces: dict) -> list[str]:
 
 @pytest.mark.parametrize("key", [
     "pg_connections", "pg_connections_critical", 'pg_connections{db="a"}',
-    'pg_connections{db="a"}_critical', "mysql_cpu", "mysql_cpu_critical",
+    'pg_connections{db="a"}_critical', "mysql_threads_running", "mysql_threads_running_critical",
 ])
 def test_a_registry_key_written_by_a_face_is_an_error_in_every_spelling(key):
     errors = _policy({"probe": _face(key)})
@@ -856,7 +856,7 @@ def test_a_nested_registry_key_is_still_found():
 
 
 def test_every_face_and_every_key_is_reported_not_just_the_first():
-    errors = _policy({"a": _face("pg_connections", "mysql_cpu"), "b": _face("pg_connections")})
+    errors = _policy({"a": _face("pg_connections", "mysql_threads_running"), "b": _face("pg_connections")})
     assert len(errors) == 3, errors
 
 
@@ -884,12 +884,11 @@ def test_the_real_repo_is_clean_and_reads_every_face():
     assert not any(l.startswith("sample tests/") for l in samples), samples
 
 
-def test_the_real_spellings_cover_the_registry_and_its_aliases():
+def test_the_real_spellings_cover_the_registry():
     import _registry_lib as lib
     doc = lib.load_registry()
     spellings = gate._registry_spellings(doc)
     assert set(lib.registry_keys(doc)) <= spellings
-    assert set(doc["deprecated_aliases"]) <= spellings
 
 
 def test_samples_are_the_tracked_artifacts_minus_the_fixtures():

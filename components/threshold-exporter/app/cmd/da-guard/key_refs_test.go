@@ -17,14 +17,13 @@ func runKeyRefsOn(t *testing.T, args ...string) (int, keyRefsDoc, string) {
 	return runJSON[keyRefsDoc](t, append([]string{keyRefsCmd}, args...)...)
 }
 
-// The alias shape: the tenant writes the retired
-// spelling of the metric being retired.
-func TestKeyRefs_LegacyAliasListed(t *testing.T) {
+// Every file and section that writes the metric, in any of its shapes.
+func TestKeyRefs_EveryWriterIsListed(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	testutil.WriteTree(t, dir, map[string]string{
 		"_defaults.yaml": "defaults:\n  disk_usage: 80\n  mysql_threads_running: 30\n",
-		"t1.yaml":        "tenants:\n  t1:\n    mysql_cpu: \"50\"\n",
+		"t1.yaml":        "tenants:\n  t1:\n    mysql_threads_running_critical: \"50\"\n",
 		"t2.yaml":        "tenants:\n  t2:\n    mysql_threads_running: \"40\"\n",
 	})
 	code, doc, stderr := runKeyRefsOn(t, "--config-dir", dir,
@@ -41,7 +40,7 @@ func TestKeyRefs_LegacyAliasListed(t *testing.T) {
 	want := map[string][]config.KeyRef{
 		"mysql_threads_running": {
 			{File: "_defaults.yaml", Section: "defaults", Key: "mysql_threads_running"},
-			{File: "t1.yaml", Section: "tenants", Owner: "t1", Key: "mysql_cpu"},
+			{File: "t1.yaml", Section: "tenants", Owner: "t1", Key: "mysql_threads_running_critical"},
 			{File: "t2.yaml", Section: "tenants", Owner: "t2", Key: "mysql_threads_running"},
 		},
 		"disk_usage": {

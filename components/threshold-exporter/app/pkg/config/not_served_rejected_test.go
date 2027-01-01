@@ -67,11 +67,10 @@ func TestRejectedShownCache_FailedResolveIsNotCached(t *testing.T) {
 }
 
 // TestRejectedShownCache_AnotherTenantDoesNotMoveTheVerdict: a tenant's value_rejected verdict depends on its own inputs
-// only. mysql_cpu is an alias (the retired spelling) of
-// mysql_threads_running; tx sets mysql_threads_running at the platform
+// only. tx sets mysql_threads_running at the platform
 // layer (a time-boxed unparseable value), so the build — which asks "the
-// tenant sets this threshold" under any spelling — refuses team/sub's
-// mysql_cpu for tw but not for tx. A table keyed by file alone would name tx
+// tenant sets this threshold" — refuses team/sub's
+// mysql_threads_running for tw but not for tx. A table keyed by file alone would name tx
 // as soon as tw (who does not set it) is added, though every file tx's
 // resolve reads is byte-identical: tx must be named on neither tree, and
 // the cached answer after adding tw must equal a cold one.
@@ -83,7 +82,7 @@ func TestRejectedShownCache_AnotherTenantDoesNotMoveTheVerdict(t *testing.T) {
 		"conf.d/_platform.yaml":          "tenants:\n  tx:\n    mysql_threads_running: {default: \"abc\", expires: \"2099-07-01T06:00:00Z\", reason: r}\n",
 		"conf.d/team/_defaults.yaml":     "defaults:\n  mysql_connections:\n    default: \"70\"\n    overrides: \"01:00-09:00\"\n",
 		"conf.d/team/ty.yaml":            "tenants:\n  ty:\n    mysql_threads_running: \"30\"\n",
-		"conf.d/team/sub/_defaults.yaml": "defaults:\n  mysql_cpu:\n    default: \"33\"\n    overrides: \"01:00-09:00\"\n",
+		"conf.d/team/sub/_defaults.yaml": "defaults:\n  mysql_threads_running:\n    default: \"33\"\n    overrides: \"01:00-09:00\"\n",
 		"conf.d/team/sub/tx.yaml":        "tenants:\n  tx:\n    mysql_connections: \"70\"\n",
 	})
 	root := filepath.Join(tmp, "conf.d")
@@ -114,7 +113,7 @@ func TestRejectedShownCache_AnotherTenantDoesNotMoveTheVerdict(t *testing.T) {
 	var cold RejectedShownCache
 	wantB := map[string]map[string]string{
 		"ty": {"mysql_connections": NotServedValueRejected},
-		"tw": {"mysql_cpu": NotServedValueRejected},
+		"tw": {"mysql_threads_running": NotServedValueRejected},
 	}
 	got := cold.Shown(scan, built)
 	if !reflect.DeepEqual(got, wantB) {

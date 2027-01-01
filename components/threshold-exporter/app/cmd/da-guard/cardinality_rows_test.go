@@ -117,7 +117,6 @@ var cardinalityFixtureA = map[string]string{
 
 func TestCardinality_PredictionIsWhatMetricsServes(t *testing.T) {
 	t.Parallel()
-	retired := "mysql_" + "cpu" // retired spelling (forbid-legacy-mysql-cpu-key)
 	for _, tc := range []struct {
 		name   string
 		files  map[string]string
@@ -134,11 +133,6 @@ func TestCardinality_PredictionIsWhatMetricsServes(t *testing.T) {
 			"tx.yaml": "tenants:\n  tx:\n    redis_keys{db=\"db0\"}: \"10\"\n" +
 				"    redis_keys{db=~\"db[0-9]+\"}: \"20\"\n",
 		}, tenant: "tx", want: 3},
-		// The twin is a series of its own on /metrics, so it counts.
-		{name: "legacy twin", files: map[string]string{
-			"_defaults.yaml": "dimensions:\n  redis_keys: [db, db_re]\ndefaults:\n  mysql_threads_running: 30\n",
-			"tx.yaml":        "tenants:\n  tx:\n    " + retired + "_critical: \"90\"\n",
-		}, tenant: "tx", want: 4},
 		{name: "custom alerts", files: map[string]string{
 			"_defaults.yaml": "dimensions:\n  redis_keys: [db, db_re]\ndefaults:\n  mysql_connections: 80\n",
 			"tx.yaml": "tenants:\n  tx:\n    _custom_alerts:\n" +

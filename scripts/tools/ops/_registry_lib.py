@@ -192,8 +192,7 @@ THRESHOLDS = "thresholds"
 # components/threshold-exporter/app/pkg/config/aliases.go, is PINNED to the
 # registry's section by pkg/config/aliases_registry_test.go. ⛔ No Python
 # reader applies the table to a key: the rule that does is Go's alone, asked
-# through `da-guard key-spellings` (#3556); tests/shared/test_alias_rule_lives_in_go.py
-# keeps a reader of it from coming back. `DEPRECATED_KEY_ALIASES` below is
+# through `da-guard key-spellings` (#3556). `DEPRECATED_KEY_ALIASES` below is
 # the registry section, read on access (the da-tools image carries no repo
 # tree, so it must not be read at import).
 # ---------------------------------------------------------------------------
