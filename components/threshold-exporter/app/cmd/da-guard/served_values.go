@@ -56,8 +56,9 @@ const servedValuesCmd = "served-values"
 // and the document's `severity_dedup_problems` / `severity_dedup_schedules`,
 // which replace the retired `da-guard severity-dedup`; v8 adds each
 // --config-facts tenant's `namespaces`; v9 adds `next_expiry` to a
-// --schedules-only document.
-const servedValuesSchema = "da-guard.served-values/v9"
+// --schedules-only document; v10 drops `legacy_twin` of a series and
+// `replacement_head` of a key check: a threshold has one name.
+const servedValuesSchema = "da-guard.served-values/v10"
 
 // customAlertsKey is the reserved key whose rows are the tenant's custom
 // alerts; its value is the list of those rows rather than one number.
@@ -117,10 +118,6 @@ type servedValuesDoc struct {
 	// until "", reads every state the tree takes. The tree's, whatever
 	// --tenant is.
 	NextExpiry *nextExpiry `json:"next_expiry,omitempty"`
-	// ⛔ No alias table: Values, Severities, Schedules and Dropped
-	// are keyed by the canonical spelling, and a reader holding a key in a
-	// retired spelling asks `key-spellings` for it. The table this field
-	// once carried is what Python rebuilt its own copies of the rule from.
 	// UnreadKeys: keys a config file writes that the exporter's load does
 	// not read (config.LoadReport.RootDefaultsUnread), each
 	// {file, key, reason}. Today one reason: root_defaults_unwrapped — the
@@ -219,10 +216,8 @@ type servedTenantValues struct {
 	// Series: for each threshold key in Severities — exactly those
 	// keys — the /metrics series its rows are (metricsSeries: the family name
 	// and full label set as the Gather returns them, the resolver's metric
-	// key, the legacy-twin mark, the dimensional labels). One series, or two
-	// for every key derived from a #1231 alias target — the target, its
-	// `_critical`, its dimensional spellings: its row, then its legacy twin
-	// (LegacyTwin true; checkKeySeries). A key with no /metrics row
+	// key, the dimensional labels): one series (checkKeySeries). A key with no
+	// /metrics row
 	// (Unserved, or only in Dropped) has no entry; `_custom_alerts` has none
 	// either (its rows are its value). Always present ({} when none).
 	Series map[string][]metricsSeries `json:"series"`
@@ -248,8 +243,7 @@ type servedTenantValues struct {
 	Dropped map[string][]string `json:"dropped"`
 	// sameSeries, only of servedDay's reading (the key verdict's; not in this
 	// document): each set of the tenant's keys that give one /metrics series
-	// in some part of the day, sorted, their `{…}` as the config writes it and
-	// their name canonical (keyverdict matches them to retired names).
+	// in some part of the day, sorted, as the config writes them.
 	sameSeries [][]string
 	// Schedules, only with --schedules (nil, and absent from
 	// the JSON, without it — the reading costs one resolve and Gather per
@@ -296,10 +290,9 @@ type servedTenantValues struct {
 	// root_default_refused). Facts only: no verdict on keys another
 	// reader owns. Always present.
 	Keys map[string]servedKey `json:"keys"`
-	// KeyChecks (ADR-205 §11): the two checks on the tenant's keys as
+	// KeyChecks (ADR-205 §11): the check on the tenant's keys as
 	// written that the CI readers print and no longer judge themselves —
-	// ValidateTenantKeys' records about a `version` label and about a
-	// retired spelling, as structured fields with a constant reason.
+	// ValidateTenantKeys' records about a `version` label, as structured fields with a constant reason.
 	// Always present ([] when none).
 	KeyChecks servedKeyChecks `json:"key_checks"`
 	// CustomAlertRows: the custom-alert rows the tenant's `_custom_alerts`
@@ -406,7 +399,7 @@ type servedKeyChecks []servedKeyCheck
 
 // servedKeyCheck is one config.KeyCheck. Key and Head are the only
 // fields that carry what the author wrote; every other field is a closed-set
-// kind, a name from the alias table, or a constant sentence — so a reader
+// kind or a constant sentence — so a reader
 // that prints them names the key from Key / Head its own way (Python's
 // shown_key), never from a sentence Go built around it.
 type servedKeyCheck struct {
@@ -416,9 +409,6 @@ type servedKeyCheck struct {
 	Key string `json:"key"`
 	// Head is Key's metric name (Key before its first `{`).
 	Head string `json:"head"`
-	// ReplacementHead is the metric name of the spelling that replaces Key,
-	// for a renamed kind; null for a `version` label kind.
-	ReplacementHead *string `json:"replacement_head"`
 	// Reason is the kind's constant sentence (config.KeyCheck.Reason).
 	Reason string `json:"reason"`
 }
@@ -438,10 +428,6 @@ func servedKeyChecksOf(checks []config.KeyCheck) servedKeyChecks {
 	out := make(servedKeyChecks, 0, len(checks))
 	for _, c := range checks {
 		e := servedKeyCheck{Kind: string(c.Kind), Key: c.Key, Head: c.Head, Reason: c.Reason()}
-		if c.Kind.IsRenamed() {
-			r := c.ReplacementHead
-			e.ReplacementHead = &r
-		}
 		out = append(out, e)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -508,14 +494,10 @@ type servedKey struct {
 	// no minute of the UTC day (config.ScheduledValue.DeadEntries — the
 	// resolver's own reading of which entry serves a minute), read off the
 	// schedule as written whatever --at is (deadEntriesOf). Absent
-	// when none, and for a key shadowed or undeliverable, whose value is
+	// when none, and for an undeliverable key, whose value is
 	// never the one served. A key with no row at --at (no_row) keeps its
 	// entries: whether it is read is judged over the whole day.
 	DeadEntries []config.DeadEntry `json:"dead_entries,omitempty"`
-	// foldedBeside / inPlaceOf / rootDisable are keyverdict.ServedKey's
-	// FoldedBeside, InPlaceOf (both set by servedDay only) and RootDisable:
-	// the verdict's, not fields of this document.
-	foldedBeside, inPlaceOf, rootDisable bool
 }
 
 // Reasons of servedKey.Reason — a closed set.
@@ -535,10 +517,6 @@ const (
 	keyReasonDimensionUndeclared = "dimension_undeclared"
 	// keyReasonUndeliverable: LoadReport.Undeliverable.
 	keyReasonUndeliverable = "undeliverable"
-	// keyReasonShadowed: a line whose threshold the same tenant also writes
-	// in its other spelling (canonical, retired), that other line being the
-	// one served (config.FoldedAway).
-	keyReasonShadowed = "shadowed"
 	// keyReasonNotExporterKey: a registered `_` key the exporter does not
 	// read (Declared names who does).
 	keyReasonNotExporterKey = "not_exporter_key"
@@ -718,10 +696,8 @@ func parseServedValuesFlags(args []string, errOut io.Writer) (*servedValuesFlags
 		fmt.Fprintf(errOut, "Each tenant's \"series\" maps every threshold key of \"severities\" to the /metrics series\n"+
 			"its rows are, read back from the Gather: [{\"name\", \"labels\" (the full label set),\n"+
 			"\"metric_key\" (the key the resolver parsed the component/metric labels from, e.g. X for\n"+
-			"X_critical and X{db=\"a\"}), \"legacy_twin\", \"dimensions\", \"dimensions_regex\"}]. Every key\n"+
-			"derived from a retired alias's target (the target, its _critical, its dimensional\n"+
-			"spellings) has two: its own row (\"legacy_twin\": false) first, then the same value\n"+
-			"under the retired metric identity (\"legacy_twin\": true). A key with no /metrics row\n"+
+			"X_critical and X{db=\"a\"}), \"dimensions\", \"dimensions_regex\"}]: one series per key.\n"+
+			"A key with no /metrics row\n"+
 			"(unserved, or only dropped) and _custom_alerts have no entry. With --schedules each\n"+
 			"served segment carries its own \"series\" (an `N:critical` window serves another one);\n"+
 			"a segment with a null value or an error has none.\n\n"+
@@ -1448,14 +1424,14 @@ func servedValuesFilled(cfg *config.ThresholdConfig, at time.Time,
 		// the exporter's ERROR and gauge read), never re-judged here. Invariant, so no membership check: such
 		// a key is in neither Unserved nor Values. Not in Unserved — Unserved
 		// above comes from the tenant's merged map, and the build judges only
-		// keys the tenant's map lacks under every spelling
+		// keys the tenant's map lacks
 		// (tenantAuthoredThreshold; a platform `tenants:` entry or a profile
 		// is already in that map) and writes no refused key into it. Not in
 		// Values — the non-row entries of Values are reserved keys
 		// (`_metadata`, `_state_<filter>`, `_silent_mode`, …), all of which
 		// IsReservedKey accepts and the filter removes; and a key reaches
 		// Values as a threshold only by owning a /metrics row, which needs the
-		// key, its canonical or its legacy spelling declared at the root or in
+		// key declared at the root or in
 		// `optional_overrides:` — exactly what made the build refuse it.
 		for k, sv := range undeliverable[tenant] {
 			tv.Unserved[k] = rawScheduledValue(sv)
@@ -1492,22 +1468,15 @@ func addUnserved(tv servedTenantValues, cfg *config.ThresholdConfig, overrides m
 }
 
 // unservedOf is addUnserved's rule, with served saying whether the tenant
-// is served the key under its canonical spelling (at one instant, or
+// is served the key (at one instant, or
 // at some minute of the day); it writes into dst.
 func unservedOf(dst map[string]any, cfg *config.ThresholdConfig, overrides map[string]config.ScheduledValue,
 	rootRefused map[string]string, refusedTexts map[string]string, served func(canon string) bool) {
 	for k, sv := range overrides {
-		// The decode holds one line per threshold, the one the
-		// tenant layer takes, under the canonical key; the other spelling's
-		// line beside it is never served, and is listed as written.
-		if spelling, line, folded := config.FoldedLine(sv); folded {
-			dst[spelling] = rawScheduledValue(line)
-		}
-		canon, _ := config.CanonicalKeyFor(k)
-		if served(canon) {
+		if served(k) {
 			continue
 		}
-		dst[config.WrittenSpellingOf(overrides, k)] = rawScheduledValue(sv)
+		dst[k] = rawScheduledValue(sv)
 	}
 	// A root dimensional default the tenant does not write is the
 	// tenant's labelled series; one with no row is unserved. So is
@@ -1516,14 +1485,13 @@ func unservedOf(dst map[string]any, cfg *config.ThresholdConfig, overrides map[s
 	// (every tenant's critical default) with no row — its base switched off
 	// (base_disabled) or unvalued.
 	for k, v := range cfg.Defaults {
-		canon, _ := config.CanonicalKeyFor(k)
-		_, own := overrides[canon]
+		_, own := overrides[k]
 		perTenant := strings.Contains(k, "{") || config.IsUnreadUnderscoreKey(k) || config.CriticalRowKey(k)
 		if _, refused := rootRefused[k]; refused {
 			// In Keys instead (addRootRefused): its value is no number to show.
 			continue
 		}
-		if served(canon) || own || !perTenant {
+		if served(k) || own || !perTenant {
 			continue
 		}
 		// A refused `_` key's value is the text the file wrote,
@@ -1556,11 +1524,6 @@ func addDisableEffectsWith(cfg *config.ThresholdConfig, at time.Time,
 	for tenant, byKey := range effects {
 		tv := tenants[tenant]
 		for k, eff := range byKey {
-			if eff.effect == "" {
-				// A family key is named as /metrics serves it — canonical; the
-				// tenant's map may spell it the retired way.
-				k = keyAsSpelt(tv.Keys, k)
-			}
 			e, ok := tv.Keys[k]
 			if !ok {
 				if eff.effect == "" {
@@ -1568,9 +1531,8 @@ func addDisableEffectsWith(cfg *config.ThresholdConfig, at time.Time,
 				}
 				return fmt.Errorf("internal: tenant %s: switched-off key %q has no keys entry", tenant, k)
 			}
-			// One entry may have two effects, under the two spellings of its
-			// key: its own `disable` (as written) and the base it goes off
-			// with (as /metrics serves it). Neither clears the other's.
+			// One entry may have two effects: its own `disable` and the base
+			// it goes off with. Neither clears the other's.
 			if eff.effect != "" {
 				e.Disable = eff.effect
 			}
@@ -1581,21 +1543,6 @@ func addDisableEffectsWith(cfg *config.ThresholdConfig, at time.Time,
 		}
 	}
 	return nil
-}
-
-// keyAsSpelt is the key of keys spelling canonical key k: k itself when
-// keys holds it, else the retired spelling keys holds; k when none. When
-// keys holds both, a shadowed line is never the one: the other is kept.
-func keyAsSpelt(keys map[string]servedKey, k string) string {
-	if e, ok := keys[k]; ok && e.Reason != keyReasonShadowed {
-		return k
-	}
-	for kk, e := range keys {
-		if c, _ := config.CanonicalKeyFor(kk); c == k && kk != k && e.Reason != keyReasonShadowed {
-			return kk
-		}
-	}
-	return k
 }
 
 // servedKeys is servedTenantValues.Keys for one tenant: an entry for every
@@ -1613,10 +1560,8 @@ func servedKeys(tv servedTenantValues,
 		if _, done := out[k]; done {
 			return
 		}
-		canon, isAlias := config.CanonicalKeyFor(k)
-		_, kept := tv.Values[canon]
-		_, dropped := tv.Dropped[canon]
-		shadowed := shadowedLine(overrides, k, canon, isAlias)
+		_, kept := tv.Values[k]
+		_, dropped := tv.Dropped[k]
 		var e servedKey
 		// threshold is the reading of a key the resolver treats as a
 		// threshold: rows, or why none.
@@ -1627,15 +1572,13 @@ func servedKeys(tv servedTenantValues,
 				sv, written = undeliverable[k]
 			}
 			refused := ""
-			if written && !inUndeliverable && !shadowed {
-				if r := config.RefusedValueAt(canon, sv, at); r != "" && isRecordedRefusal(recorded(canon)) {
+			if written && !inUndeliverable {
+				if r := config.RefusedValueAt(k, sv, at); r != "" && isRecordedRefusal(recorded(k)) {
 					refused = r
 				}
 			}
 			e.DeadEntries = deadEntriesOf(overrides, undeliverable, k)
 			switch {
-			case shadowed:
-				e.Reason = keyReasonShadowed
 			case kept || dropped:
 				e.Exporter, e.Refused = true, refused
 			case written && config.DisabledAt(sv, at):
@@ -1713,57 +1656,34 @@ func servedKeys(tv servedTenantValues,
 // schedule the tenant's merged config (overrides) writes for it that /metrics
 // serves at no minute of the UTC day (config.ScheduledValue.DeadEntries) —
 // read off the schedule as written, so the same at every instant.
-// None for a key the merged config does not write, a key the build cannot
-// deliver (undeliverable), and a line whose other spelling is the one served
-// (shadowed: its value never is).
+// None for a key the merged config does not write and a key the build
+// cannot deliver (undeliverable).
 func deadEntriesOf(overrides, undeliverable map[string]config.ScheduledValue, k string) []config.DeadEntry {
 	sv, written := overrides[k]
 	if _, in := undeliverable[k]; !written || in {
 		return nil
 	}
-	if canon, isAlias := config.CanonicalKeyFor(k); shadowedLine(overrides, k, canon, isAlias) {
-		return nil
-	}
 	return sv.DeadEntries()
-}
-
-// shadowedLine reports whether k (canonical spelling canon) is not served
-// because the tenant's line of its other spelling is: k is a line of
-// overrides the decode folded away, or a retired spelling that is no line of
-// overrides (an undeliverable subtree default) beside the canonical one.
-func shadowedLine(overrides map[string]config.ScheduledValue, k, canon string, isAlias bool) bool {
-	if _, line := overrides[k]; line {
-		return config.FoldedAway(overrides, k)
-	}
-	_, canonWritten := overrides[canon]
-	return isAlias && canonWritten
 }
 
 // addRootRefused gives tv.Keys an entry, reason root_default_refused
 // and Refused the reason, for every key of rootRefused
-// (config.RefusedRootDefaults) the tenant does not write under any
-// spelling and has no row for: the root's value is refused, so the tenant
+// (config.RefusedRootDefaults) the tenant does not write
+// and has no row for: the root's value is refused, so the tenant
 // gets no default row. A tenant that writes the key is read as
 // any key it writes (servedKeys).
 func addRootRefused(tv servedTenantValues, overrides map[string]config.ScheduledValue, rootRefused map[string]string) {
 	if len(rootRefused) == 0 {
 		return
 	}
-	written := map[string]bool{}
-	for k := range overrides {
-		canon, _ := config.CanonicalKeyFor(k)
-		written[canon] = true
-	}
 	for k, reason := range rootRefused {
-		canon, _ := config.CanonicalKeyFor(k)
-		_, served := tv.Values[canon]
-		_, listed := tv.Keys[canon]
-		if written[canon] || served || listed {
+		_, served := tv.Values[k]
+		_, listed := tv.Keys[k]
+		_, written := overrides[k]
+		if written || served || listed {
 			continue
 		}
-		// Keyed by the canonical spelling, as tv.Values is: a root that still
-		// writes a retired alias names the key readers know.
-		tv.Keys[canon] = servedKey{Reason: keyReasonRootDefaultRefused, Refused: reason}
+		tv.Keys[k] = servedKey{Reason: keyReasonRootDefaultRefused, Refused: reason}
 	}
 }
 
@@ -1780,38 +1700,21 @@ func addRootDisabled(tv servedTenantValues, cfg *config.ThresholdConfig, tenant 
 	described := cfg.DescribedTenant(tenant)
 	for _, k := range keys {
 		if _, listed := tv.Keys[k]; !listed {
-			tv.Keys[k] = servedKey{Reason: keyReasonDisabled, rootDisable: true}
+			tv.Keys[k] = servedKey{Reason: keyReasonDisabled}
 		}
 		// A tenant line that expired and gave way is read as
 		// deleted — the root's `disable` is what the tenant is served, not
 		// the no_row servedKeys made of the line as written.
-		if line, ok := gaveWayLine(cfg, described, tenant, k); ok && tv.Keys[line].Reason == keyReasonNoRow {
-			tv.Keys[line] = servedKey{Reason: keyReasonDisabled}
+		if _, written := described[k]; written && cfg.GaveWay(tenant, k) && tv.Keys[k].Reason == keyReasonNoRow {
+			tv.Keys[k] = servedKey{Reason: keyReasonDisabled}
 		}
 	}
-}
-
-// gaveWayLine is the line of described (DescribedTenant), as the tenant
-// spelt it, that wrote canonical key k and gave way past its `expires:`
-// (config.GaveWay); a line folded away beside it is not it.
-func gaveWayLine(cfg *config.ThresholdConfig, described map[string]config.ScheduledValue, tenant, k string) (string, bool) {
-	if !cfg.GaveWay(tenant, k) {
-		return "", false
-	}
-	_, spellings := config.SpellingsOf(k)
-	for _, s := range spellings {
-		if _, written := described[s]; written && !config.FoldedAway(described, s) {
-			return s, true
-		}
-	}
-	return "", false
 }
 
 // spellAsWritten re-keys each tenant's maps with its keys as written
 // (config.LoadDirReportWrittenAt): the exporter's config keys a dimensional
 // key by its canonical spelling, and `da-guard effective` shows it as the
 // layer that supplied it wrote it — a reader joins the two documents by key.
-// The base keeps this document's canonical #1231 spelling (config.WrittenKey).
 func spellAsWritten(tenants map[string]servedTenantValues, written map[string]map[string]string) {
 	for tenant, tv := range tenants {
 		w := written[tenant]
@@ -2042,9 +1945,8 @@ type reading struct {
 	series   []metricsSeries
 }
 
-// keyReading is the value and severity of the rows a key owns: one row, or a
-// row and its #1231 legacy twin, which carries the same value and severity
-// under the old metric name.
+// keyReading is the value and severity of the row a key owns; rows of one
+// key that disagree are an internal error.
 func keyReading(tenant, name string, rows []config.ResolvedThreshold) (reading, error) {
 	first := rows[0]
 	for _, r := range rows[1:] {

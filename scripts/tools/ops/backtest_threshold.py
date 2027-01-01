@@ -283,8 +283,7 @@ def _served_rows(tenant_values, side):
     """`{identity: (series, [(start_minute, end_minute, value, key)])}`: every
     /metrics row (`Series`, #2750) one tree serves for a tenant over the UTC
     day (`schedules`), with the rendered value and the threshold key serving
-    it in each part of the day. A legacy twin (the same row again under a
-    retired identity) is not a row of its own. A part of the day in which
+    it in each part of the day. A part of the day in which
     /metrics cannot be gathered at all is refused: a diff across it would be
     a guess."""
     out = {}
@@ -299,8 +298,6 @@ def _served_rows(tenant_values, side):
             if seg.value is None:
                 continue
             for series in seg.series:
-                if series.legacy_twin:
-                    continue
                 out.setdefault(_series_identity(series), (series, []))[1].append(
                     (_minute(seg.start), _minute(seg.end), _render_served(seg.value), key))
     return out
@@ -428,7 +425,7 @@ def extract_changes_from_dirs(config_dir, baseline_dir, trees=None):
     key, or `90` on its `_critical` key beside a base value) is no change; moving
     a value to another severity (`70` -> `70:critical`) is two rows, one that
     stops being served and one that starts, because each is compared by
-    another alert (#3060). A legacy twin is not a row of its own.
+    another alert (#3060).
 
     * `metric`: the threshold key whose alert compares the row (`_alert_key`:
       `<metric_key>_critical` for a critical row, else `metric_key`); for a
@@ -823,8 +820,7 @@ def _alert_keys(change):
     `severity="warning"` / `"critical"` only) by none, and is not
     backtested. Since #3071 the exporter serves no such row; one comes only
     from an older da-guard named by `DA_GUARD_BINARY`, which served `60:high`
-    as written. A legacy twin is the same row under a retired name and is
-    never read.
+    as written.
     ⛔ A non-critical row whose `metric_key` itself ends in `_critical` is a
     `<base>_critical` key served on its own (its base is not declared in the
     root `defaults:`): its metric label is `<x>_critical`, which no threshold
@@ -836,8 +832,6 @@ def _alert_keys(change):
         return _written_alert_keys(change)
     out, uncompared = [], []
     for s in change["series"]:
-        if s.legacy_twin:
-            continue
         severity = s.labels.get("severity")
         if severity not in _COMPARED_SEVERITIES:
             uncompared.append(severity)
@@ -881,8 +875,8 @@ def alert_comparison(change):
             return None, None, (reason if key == change["metric"] else f"{key}: {reason}")
         if (series, direction) not in found:
             found.append((series, direction))
-    if not found:  # no non-twin row: `not_backtestable` says so first
-        return None, None, "served-values gave no non-twin /metrics series"
+    if not found:  # no row: `not_backtestable` says so first
+        return None, None, "served-values gave no /metrics series"
     if len(found) > 1:
         return None, None, ("rows compared differently: "
                             + "; ".join(f"{s} ({d})" for s, d in found))
@@ -922,12 +916,11 @@ def not_backtestable(change):
         if "{" in change["metric"]:
             return "dimensioned key"
     else:
-        # Fail closed: with no series to name the data (none at all, or only
-        # a legacy twin, which is never read) nothing would be queried, and
+        # Fail closed: with no series to name the data nothing would be queried, and
         # `backtest_change` would report that as "no data".
         # `extract_changes_from_dirs` never yields such a change today.
-        if all(s.legacy_twin for s in change["series"]):
-            return "served-values gave no non-twin /metrics series"
+        if not change["series"]:
+            return "served-values gave no /metrics series"
         if any(s.dimensions or s.dimensions_regex for s in change["series"]):
             return "dimensioned key"
         # #3017: the alert's threshold is `max by(tenant)` over this row AND

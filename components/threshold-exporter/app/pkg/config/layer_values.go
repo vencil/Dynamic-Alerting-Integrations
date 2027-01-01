@@ -97,8 +97,8 @@ func LayerValueProblems(scan *TreeScan, built *FlatBuild) []LayerValueProblem {
 	var out []LayerValueProblem
 	eachLayerValues(scan, built, func(file, layer, owner string, values map[string]ScheduledValue, _ ThresholdConfig) {
 		for key, sv := range values {
-			p := layerValueProblem(layer, key, sv, values, profiles)
-			if canon, read := checkReaderReadsIn(layer, key, values); p == "" && read && canon == partitionOwnersKey {
+			p := layerValueProblem(layer, key, sv, profiles)
+			if p == "" && key == partitionOwnersKey && checkReaderReadsIn(layer, key) {
 				// Each entry's tenant against the tree's tenants (the
 				// key is read in a tenant's own layers only — a profile is
 				// not_read_in_profile, ADR-110 — so owner is a tenant).
@@ -110,11 +110,10 @@ func LayerValueProblems(scan *TreeScan, built *FlatBuild) []LayerValueProblem {
 				}
 			}
 			if p != "" {
-				canon, _ := canonicalKeyFor(key)
 				out = append(out, LayerValueProblem{File: file, Layer: layer, Owner: owner, Key: key, Problem: p,
 					Value:      sv.Default,
-					Reading:    ValueReading(canon, sv),
-					EveryLayer: valueErrorInEveryLayer(canon, sv)})
+					Reading:    ValueReading(key, sv),
+					EveryLayer: valueErrorInEveryLayer(key, sv)})
 			}
 		}
 	})
@@ -152,7 +151,7 @@ func LayerScheduleProblems(scan *TreeScan, built *FlatBuild) []LayerValueProblem
 			if e.Section != section || e.Owner != owner {
 				continue
 			}
-			if !someReaderReadsIn(layer, e.Key, values) {
+			if !someReaderReadsIn(layer, e.Key) {
 				continue
 			}
 			out = append(out, LayerValueProblem{File: file, Layer: layer, Owner: owner, Key: e.Key,
@@ -240,39 +239,23 @@ func ValueReading(k string, sv ScheduledValue) string {
 
 // checkReaderReadsIn reports whether the reader key's value check belongs
 // to (valueReader: the exporter, unless the check is another reader's)
-// reads reserved key key,
-// written in layer beside the other keys of its map (values), and its
-// canonical spelling: not for a threshold key, a key the registry declares
-// no exporter reader for in layer, or a deprecated spelling its canonical
-// sibling overrides (resolve ignores it).
-func checkReaderReadsIn(layer, key string, values map[string]ScheduledValue) (string, bool) {
-	if !strings.HasPrefix(key, "_") {
-		return "", false
-	}
-	canon, wasAlias := canonicalKeyFor(key)
-	if wasAlias {
-		if _, both := values[canon]; both {
-			return "", false
-		}
-	}
-	readers, _ := RegisteredReaders(canon)
-	return canon, containsString(readers[valueReader(canon)], layer)
-}
-
-// someReaderReadsIn reports whether some reader the registry declares reads
-// reserved key key in layer, written beside the other keys of its map
-// (values) — checkReaderReadsIn for any reader.
-func someReaderReadsIn(layer, key string, values map[string]ScheduledValue) bool {
+// reads reserved key key, written in layer: not for a threshold key, nor a
+// key the registry declares no such reader for in layer.
+func checkReaderReadsIn(layer, key string) bool {
 	if !strings.HasPrefix(key, "_") {
 		return false
 	}
-	canon, wasAlias := canonicalKeyFor(key)
-	if wasAlias {
-		if _, both := values[canon]; both {
-			return false
-		}
+	readers, _ := RegisteredReaders(key)
+	return containsString(readers[valueReader(key)], layer)
+}
+
+// someReaderReadsIn reports whether some reader the registry declares reads
+// reserved key key in layer — checkReaderReadsIn for any reader.
+func someReaderReadsIn(layer, key string) bool {
+	if !strings.HasPrefix(key, "_") {
+		return false
 	}
-	readers, _ := RegisteredReaders(canon)
+	readers, _ := RegisteredReaders(key)
 	for _, layers := range readers {
 		if containsString(layers, layer) {
 			return true
@@ -281,18 +264,15 @@ func someReaderReadsIn(layer, key string, values map[string]ScheduledValue) bool
 	return false
 }
 
-// layerValueProblem is the problem of key's value sv, written in layer
-// beside the other keys of its map (values): "" for a threshold key, a key
-// the exporter does not read in layer, a deprecated spelling its canonical
-// sibling overrides (resolve ignores it), or a value the exporter reads.
-func layerValueProblem(layer, key string, sv ScheduledValue, values map[string]ScheduledValue,
-	profiles map[string]map[string]ScheduledValue) string {
-	canon, ok := checkReaderReadsIn(layer, key, values)
-	if !ok {
+// layerValueProblem is the problem of key's value sv, written in layer:
+// "" for a threshold key, a key the exporter does not read in layer, or a
+// value the exporter reads.
+func layerValueProblem(layer, key string, sv ScheduledValue, profiles map[string]map[string]ScheduledValue) string {
+	if !checkReaderReadsIn(layer, key) {
 		return ""
 	}
-	if canon == "_profile" {
+	if key == "_profile" {
 		return unknownProfileProblem(profiles, sv)
 	}
-	return CheckReservedValue(canon, sv)
+	return CheckReservedValue(key, sv)
 }

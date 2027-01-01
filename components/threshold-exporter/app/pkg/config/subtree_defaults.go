@@ -113,7 +113,7 @@ func applySubtreeDefaults(
 	// not "refused for some tenant under it", which moved one tenant's
 	// verdict with another tenant's file. The tenants it does not
 	// apply to are recorded apart, in tenantSets: tenant → file → the keys
-	// of that file it sets itself under any spelling (tenantAuthoredThreshold,
+	// of that file it sets itself (tenantAuthoredThreshold,
 	// asked where the overlay asks it). Rare, so a reload of a tree whose
 	// files refuse a key costs nothing per tenant that does not set it.
 	var rejected map[string]map[string]bool
@@ -152,12 +152,6 @@ func applySubtreeDefaults(
 				if subtreeReservedUnsupported(key) {
 					continue // not carried by a subtree (subtreeReservedKeys reports it)
 				}
-				// ⛔ "THE TENANT AUTHORED IT" IS ASKED PER THRESHOLD, NOT PER
-				// SPELLING. A tenant writing the retired spelling has
-				// set the same threshold a subtree file names canonically;
-				// asking `overrides[key]` alone let the subtree value in beside
-				// it, and resolve's canonical-wins dedup then served the
-				// subtree's number over the tenant's own.
 				if tenantAuthoredThreshold(overrides, inherited, key) {
 					if refused[key] {
 						if tenantSets == nil {
@@ -220,20 +214,11 @@ func applySubtreeDefaults(
 					overrides = map[string]ScheduledValue{}
 					cfg.Tenants[tenantID] = overrides
 				}
-				// held under the canonical key, as the decode holds a
-				// tenant's own lines — the spelling the level wrote
-				// rides on the value (fold.written), for what names the line.
-				// From here on key is the key the tenant's map holds.
-				if canon, retired := canonicalKeyFor(key); retired {
-					value.fold = &valueFold{written: key}
-					key = canon
-				}
 				if inherited == nil {
 					inherited = map[string]struct{}{}
 				}
-				// The deeper level wins per threshold: key is canonical, so a
-				// shallower level's line of it, whatever its spelling, is
-				// simply overwritten.
+				// The deeper level wins: a shallower level's line is simply
+				// overwritten.
 				if _, mine := inherited[key]; !mine {
 					filled++ // count keys filled, not times overwritten
 				}
@@ -257,14 +242,14 @@ func applySubtreeDefaults(
 	return filled, unreachable, refusals
 }
 
-// levelRespelled reports whether a level's block holds a dimensional key, or
-// both spellings of a threshold: a file whose decode may have re-spelled a
+// levelRespelled reports whether a level's block holds a dimensional
+// key: a file whose decode may have re-spelled a
 // key or found a threshold written twice (FlatBuild.respelledChain). A
 // superset for dimensional keys: the block, already re-spelled, no longer
 // tells how the file wrote them.
 func levelRespelled(block map[string]any) bool {
 	for k := range block {
-		if _, _, dim := dimParts(k); dim || bothSpellings(block, k) {
+		if _, _, dim := dimParts(k); dim {
 			return true
 		}
 	}
@@ -344,7 +329,7 @@ func subtreeLevelRead(key string, raw any) (value ScheduledValue, written, shape
 // level writes the key at all (written) and whether that value is
 // threshold-shaped, i.e. one the overlay could hand down (shaped). Every
 // "does this level write key" question asks it (levelVerdict,
-// refusedLevelKeys, and through subtreeLevelRead levelWritesSpelling and
+// refusedLevelKeys, and through subtreeLevelRead levelWritesKey and
 // subtreeReservedKeys).
 //
 // written is false for a value that writes nothing — the level is as if it
@@ -502,43 +487,37 @@ func needsDoubleQuote(s string) bool {
 	return false
 }
 
-// levelWritesSpelling reports whether one defaults level WRITES spelling s:
+// levelWritesKey reports whether one defaults level WRITES key k:
 // present, not null, and threshold-shaped as the overlay reads it
 // (subtreeLevelRead) — the values this overlay would hand down. It is the
-// one definition both planes use for "this level wrote that spelling": the
-// overlay above (a spelling the same level writes is not displaced) and the
-// walker's guard fallback (noteTenantMapOnlyWriters: whether a subtree
+// one definition both planes use for "this level wrote that key": the
+// overlay above and the walker's guard fallback (noteTenantMapOnlyWriters: whether a subtree
 // level writes a reserved key).
 //
 // ⛔ ONE PREDICATE, NOT TWO: a second definition of "writes" lets the
 // planes disagree on a level that writes a key as null.
-func levelWritesSpelling(level map[string]any, s string) bool {
-	raw, ok := level[s]
+func levelWritesKey(level map[string]any, k string) bool {
+	raw, ok := level[k]
 	if !ok {
 		return false
 	}
-	_, written, shaped := subtreeLevelRead(s, raw)
+	_, written, shaped := subtreeLevelRead(k, raw)
 	return written && shaped
 }
 
 // tenantAuthoredThreshold reports whether the tenant's own map (overrides
-// minus what this overlay put there, `inherited`) sets key's threshold under
-// ANY spelling — hasAliasEquivalent, with the overlay's own writes excluded.
+// minus what this overlay put there, `inherited`) sets key's
+// threshold.
 //
 // ⚠️ A threshold the tenant (or a platform entry, or a profile) wrote as
 // null is not in overrides at all: ParseConfigFile drops it
 // (null_threshold.go), so presence here already means "wrote a value" and
 // the subtree value fills a null exactly as it fills an absent key.
-//
-// overrides and inherited are keyed canonically (the decode and this
-// overlay both hold a threshold under its canonical key), so key — a level's
-// spelling — is looked up by its canonical key.
 func tenantAuthoredThreshold(overrides map[string]ScheduledValue, inherited map[string]struct{}, key string) bool {
-	canon, _ := canonicalKeyFor(key)
-	if _, present := overrides[canon]; !present {
+	if _, present := overrides[key]; !present {
 		return false
 	}
-	_, mine := inherited[canon]
+	_, mine := inherited[key]
 	return !mine
 }
 
@@ -577,16 +556,7 @@ func keyCanReachTheOutputPlane(cfg *ThresholdConfig, key string) bool {
 		// every label of the key declared under `dimensions:` for its base.
 		return dimensionDeclared(key, cfg.Dimensions)
 	}
-	if declaredAnywhere(cfg, key) {
-		return true
-	}
-	// ⛔ CANONICALIZE BEFORE GIVING UP. The decode keys the defaults and the
-	// overrides canonically before `Resolve` builds any row, so a subtree key written with a retired spelling emits under its
-	// canonical name.
-	if canon, ok := canonicalKeyFor(key); ok {
-		return declaredAnywhere(cfg, canon)
-	}
-	return false
+	return declaredAnywhere(cfg, key)
 }
 
 // keyCanReachTheOutputPlane's arms for the keys a resolver reads from the
@@ -635,11 +605,7 @@ func keyCanReachTheOutputPlane(cfg *ThresholdConfig, key string) bool {
 
 // criticalBaseValued is resolveCriticalRows' entry condition for a critical
 // key with base base (criticalRowBase), asked of the config the resolver will
-// read: the canonical root defaults (keyed canonically by the decode) hold
-// base. Both #1231 directions, as declaredAnywhere's legacy arm: the subtree
-// may spell the key either way (the override map is keyed canonically too),
-// and the root may still hold the retired spelling of the base (the decode
-// folds it). Existence only, as the resolver asks it: a root value
+// read: the root defaults hold base. Existence only, as the resolver asks it: a root value
 // the decode refused (a NaN there, RefusedRootDefaults) still passes the
 // lookup.
 func criticalBaseValued(cfg *ThresholdConfig, base string) bool {
@@ -647,11 +613,9 @@ func criticalBaseValued(cfg *ThresholdConfig, base string) bool {
 }
 
 // rootDefaultsHold reports whether the root defaults the resolver walks hold
-// key under either spelling — cfg.Defaults is keyed canonically (the
-// decode folds a retired spelling), so by its canonical key.
+// key.
 func rootDefaultsHold(cfg *ThresholdConfig, key string) bool {
-	canon, _ := canonicalKeyFor(key)
-	_, ok := cfg.Defaults[canon]
+	_, ok := cfg.Defaults[key]
 	return ok
 }
 
@@ -664,7 +628,7 @@ func reservedShapeWins(key string) bool {
 		IsRoutingLayerKey(key)
 }
 
-// dimensionsNameBase reports whether key (any spelling) is a base the
+// dimensionsNameBase reports whether key is a base the
 // root `dimensions:` names: a family head, whose `disable`
 // resolveDimensionalRows reads through familyHeadOff, though no `defaults:`
 // value or `optional_overrides:` entry declares it. A `_` key and a
@@ -673,16 +637,11 @@ func dimensionsNameBase(cfg *ThresholdConfig, key string) bool {
 	if strings.Contains(key, "{") || baseRowsSkipKey(key) {
 		return false
 	}
-	canon := canonicalDimensionBase(key)
-	if DimensionBaseRefused(canon) {
+	if DimensionBaseRefused(key) {
 		return false
 	}
-	for b := range cfg.Dimensions {
-		if canonicalDimensionBase(b) == canon {
-			return true
-		}
-	}
-	return false
+	_, named := cfg.Dimensions[key]
+	return named
 }
 
 // DimensionUndeclared reports whether key is a dimensional key of a base the
@@ -702,7 +661,7 @@ func DimensionUndeclared(c *ThresholdConfig, key string) bool {
 	if len(exact)+len(regex) == 0 {
 		return false
 	}
-	base := canonicalDimensionBase(key[:i])
+	base := key[:i]
 	if DimensionBaseRefused(base) {
 		return false
 	}
@@ -734,46 +693,10 @@ func declaredAnywhere(cfg *ThresholdConfig, key string) bool {
 	// ⚠️ RESERVED KEYS ARE NOT GATED — resolveDeclaredRows is not their
 	// consumer; they keep the pre-#2707 rule. The only reserved keys the
 	// overlay still asks about are the routing keys (subtreeReservedUnsupported).
-	//
-	// The gate is on `key`, the spelling resolveDeclaredRows sees: the
-	// declared set is canonicalized, so it gates the legacy listing below
-	// too; the legacy DEFAULTS arm is not gated.
 	listable := optionalOverridesCanDeclare(key)
 	for _, d := range cfg.OptionalOverrides {
 		if listable && d == key {
 			return true
-		}
-	}
-	// ⛔ THE ALIAS RELATION IS SYMMETRIC AND THIS ONLY WALKED ONE WAY.
-	// `keyCanReachTheOutputPlane` canonicalizes the SUBTREE's key before
-	// giving up, which covers "the subtree still uses the retired spelling".
-	// It does not cover the other, more common transition state: the ROOT
-	// still uses the retired spelling and the subtree has already moved to
-	// the canonical one — the very spelling the rename NOTICE tells authors
-	// to switch to. `resolveBaseRows` walks `c.Defaults`, keyed canonically by the decode,
-	// so the root's legacy default is already canonical by the time rows are
-	// built and the subtree's key DOES reach the plane. Measured with
-	// the retired spelling as the only root default: a tenant AUTHORING
-	// the canonical `mysql_threads_running` at 42 emitted 42, while that key
-	// inherited from a subtree was refused and the tenant stayed at 80 —
-	// looser than configured, and the undeliverable report's own remediation
-	// ("declare the key in the ROOT _defaults.yaml") was already satisfied,
-	// under the other spelling. Its `_critical` twin inherited fine the whole
-	// time, so one metric had its critical tier following the subtree and its
-	// base tier following the root. (#1569 blind review, sweep B-1 follow-up.)
-	//
-	// The measurement above used the retired spelling as the tree's only root
-	// default, valued 80. Spelled out rather than shown because the #1231 hook
-	// reads a live `key: value` pair anywhere in the repo, comments included,
-	// and it is right to — the exemption belongs to the one test file that
-	// needs the fixture, not to prose.
-	// cfg.Defaults is canonical; `optional_overrides:` is a list of
-	// names as written, so a retired one is matched here.
-	if legacy, aliased := legacySpellingFor(key); aliased {
-		for _, d := range cfg.OptionalOverrides {
-			if listable && d == legacy {
-				return true
-			}
 		}
 	}
 	return false

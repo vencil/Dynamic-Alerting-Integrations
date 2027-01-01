@@ -29,7 +29,6 @@ var findingKinds = map[string]bool{
 	"key_disable_cascade":                 true,
 	"key_disable_noop":                    true,
 	"key_profile_not_judged":              true,
-	"key_renamed":                         true,
 	"key_schedule_unread":                 true,
 	"key_series_collision":                true,
 	"key_unread":                          true,

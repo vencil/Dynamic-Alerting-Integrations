@@ -1,13 +1,12 @@
 """#3703：key verdict 文件的 `key_checks`（`version` label）不把作者寫的鍵與標籤值帶進產生器的訊息。
 
 `test_reserved_value_canary_matrix.py` 守保留鍵的值；這裡守 `key_checks` 這條通道。Go 交出的是結構化記錄
-（kind、key、head、replacement_head、reason），`reason` 是每個 kind 一句的常數句；產生器那一行由
+（kind、key、head、reason），`reason` 是每個 kind 一句的常數句；產生器那一行由
 Python 用常數句型組成（`_lib_key_verdict.key_check_line`），鍵與指標名只經 `shown_key` 出去。
 
 * 矩陣由 kind 的封閉集合推導：`_lib_tenant_values.KEY_CHECK_KINDS`，它由
   `tests/shared/test_key_check_kinds_parity.py` 對照 Go 的 `config.KeyCheckKinds` 常數。Go 多一個
-  kind 而這裡沒有寫法 → `test_the_matrix_is_every_kind` 紅。登錄表沒有別名，renamed 類的 kind
-  寫不出來，不在矩陣裡。
+  kind 而這裡沒有寫法 → `test_the_matrix_is_every_kind` 紅。
 * 每個 kind 把 canary 放在三個位置：標籤值、標籤名、指標名。指標名那格用超過 64 字元的名字——
   名稱形的指標名本來就照印（`shown_key` 的規則），長名字則只能以替身出現。
 * 跑 `--validate --strict --findings-json`，stdout、stderr、findings 檔一起比對、不分大小寫；並證明
@@ -62,9 +61,8 @@ _KEYS = {
     "version_label_charset": lambda h, n, v: _version(h, n, "x", f'version="{v} BAD"'),
 }
 
-#: The kinds da-guard can write. The renamed ones (#1231) need an entry in the
-#: registry's `deprecated_aliases:`, and it has none: no tree causes them.
-_KINDS = tv.KEY_CHECK_KINDS - tv.KEY_CHECK_RENAMED_KINDS
+#: The kinds da-guard can write.
+_KINDS = tv.KEY_CHECK_KINDS
 
 _CASES = [(kind, place) for kind in sorted(_KINDS) for place in _PLACES]
 
@@ -156,8 +154,7 @@ assert _EXTRA_FIELD not in tv.KeyCheck._fields
 #: and `head` are the author's text by definition (a message shows them
 #: through `shown_key`), so the cell expects the record read and the canary
 #: shown only as a stand-in. Every other field's string is checked
-#: (`kind` against KEY_CHECK_KINDS, `replacement_head` against the kind —
-#: the tree's one record is a `version` kind, which has none).
+#: (`kind` against KEY_CHECK_KINDS).
 _A_STRING_IS_READ = {"key", "head"}
 
 _REASON_WHY = ("`reason` is Go's constant sentence for the kind, which a report prints as Go "
@@ -278,25 +275,19 @@ def test_a_broken_record_is_reported_without_its_content(tmp_path, monkeypatch, 
 
 
 # ── key_check_line itself (#3703 review) ──────────────────────────────────
-# The route generator's tenants and alias-table names are name-like, so the
-# matrices above never see `key_check_line` show the tenant or the
-# replacement head as a stand-in; these feed it ones that are not.
+# The route generator's tenants are name-like, so the matrices above never
+# see `key_check_line` show the tenant as a stand-in; this feeds it one that
+# is not.
 
 _NOT_A_NAME = "CaNaRy tenant://u:PW@h/x"
 
 
-def _record(kind: str, replacement_head: str | None) -> tv.KeyCheck:
-    return tv.KeyCheck(kind, 'm{env="x",version="default"}', "m", replacement_head, "a reason")
+def _record(kind: str) -> tv.KeyCheck:
+    return tv.KeyCheck(kind, 'm{env="x",version="default"}', "m", "a reason")
 
 
 def test_key_check_line_shows_the_tenant_through_shown_key():
-    line = klv.key_check_line(_NOT_A_NAME, _record("version_label_default", None))
+    line = klv.key_check_line(_NOT_A_NAME, _record("version_label_default"))
     _no_canary(line)
     assert f"tenant={shown_key(_NOT_A_NAME)}:" in line, line
     assert _STAND_IN.fullmatch(shown_key(_NOT_A_NAME))
-
-
-def test_key_check_line_shows_the_replacement_head_through_shown_key():
-    line = klv.key_check_line("t-a", _record("renamed", _NOT_A_NAME))
-    _no_canary(line)
-    assert f"replacement metric {shown_key(_NOT_A_NAME)} " in line, line

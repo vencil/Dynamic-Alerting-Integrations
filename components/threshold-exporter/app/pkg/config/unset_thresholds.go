@@ -99,7 +99,7 @@ func (c *ThresholdConfig) UnsetThresholdsAt(now time.Time, subscribed map[string
 	for _, e := range unsetThresholdKeys {
 		inTable[e.key] = true
 	}
-	canonOptional := canonicalizeOptionalOverrides(c.OptionalOverrides)
+	canonOptional := declaredSet(c.OptionalOverrides)
 	// Only the generated keys: the phases read nothing else for them.
 	defaults := map[string]float64{}
 	for k, v := range c.Defaults { // canonical
@@ -128,7 +128,7 @@ func (c *ThresholdConfig) UnsetThresholdsAt(now time.Time, subscribed map[string
 			}
 		}
 		configured := map[string]bool{}
-		sink := func(_ string, metricKey string, _ bool, _ ResolvedThreshold) {
+		sink := func(_ string, metricKey string, _ ResolvedThreshold) {
 			configured[keyBase(metricKey)] = true
 		}
 		for _, at := range dayInstants(now, overrides) {

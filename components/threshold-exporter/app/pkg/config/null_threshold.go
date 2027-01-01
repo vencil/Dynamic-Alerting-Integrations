@@ -17,7 +17,7 @@ package config
 //     platform supply (supplyFor) all counted the key as written, and
 //     resolve then fell back past every layer to the ROOT default;
 //   - the walker's own ownership checks (the platform overlay's `tenantRaw[k]`,
-//     profileFill's hasAliasEquivalent over `own`) counted it as written
+//     profileFill's over `own`) counted it as written
 //     too, so a platform or profile value below a null was skipped there.
 //
 // And at the ROOT `defaults:` (map[string]float64) a null decoded to a
@@ -228,7 +228,7 @@ type RootNullKey struct {
 	Key string
 	// NullKey is the threshold whose missing root value leaves Key
 	// unserved, as the fix names it: Key itself for a base threshold; the
-	// (canonical) base for a critical row.
+	// base for a critical row.
 	NullKey string
 	// RootSpellings is how the root `_defaults.yaml` spells what it writes
 	// as null — NullKey's spelling(s) in the file, sorted — so the report
@@ -253,8 +253,8 @@ type RootNullKey struct {
 //     rules (reserved keys, keys resolveBaseRows never serves, switched-off
 //     keys) — the filter #1976's report uses;
 //   - a critical-row key (criticalRowBase, resolveCriticalRows' own entry
-//     test) whose base, under either spelling, is root-null and absent from
-//     the canonical root defaults — the lookup resolveCriticalRows drops
+//     test) whose base is root-null and absent from
+//     the root defaults — the lookup resolveCriticalRows drops
 //     the row on — and the `_critical` key itself not valued in the root
 //     defaults, where resolveBaseRows would serve it (the two readers
 //     keyCanReachTheOutputPlane asks of a `_critical` key). Only a
@@ -286,13 +286,6 @@ func rootNullUndeclared(cfg *ThresholdConfig, rootNull []string) map[string][]Ro
 		if _, ok := isNull[k]; ok {
 			out = append(out, k)
 		}
-		var buf [2]string
-		for _, s := range otherSpellings(k, &buf) {
-			if _, ok := isNull[s]; ok {
-				out = append(out, s)
-			}
-		}
-		sort.Strings(out)
 		return out
 	}
 	canonDefaults := cfg.Defaults // canonical
@@ -305,10 +298,9 @@ func rootNullUndeclared(cfg *ThresholdConfig, rootNull []string) map[string][]Ro
 	}
 	for tenantID, overrides := range cfg.Tenants {
 		for k, v := range overrides {
-			canon, _ := canonicalKeyFor(k)
-			if base, critical := criticalRowBase(canon); critical {
+			if base, critical := criticalRowBase(k); critical {
 				_, declared := canonDefaults[base]
-				_, valuedItself := canonDefaults[canon]
+				_, valuedItself := canonDefaults[k]
 				if !declared && !valuedItself && !disabledEverywhere(v) {
 					if rs := spelled(base); len(rs) > 0 {
 						add(tenantID, RootNullKey{Key: k, NullKey: base, RootSpellings: rs, CriticalRow: true})

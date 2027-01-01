@@ -305,8 +305,7 @@ func sortedCuts(seen map[int]bool) []int {
 
 // AtMinuteOfDay is a copy of c in which every tenant value with a schedule
 // is replaced by the value it resolves to at minute (0..1439) of the UTC day
-// — its schedule dropped, its expiry and the spelling it was written in kept
-// (fold: the tenant's lines are named from it). Resolving the copy at an instant t
+// — its schedule dropped, its expiry kept. Resolving the copy at an instant t
 // gives the rows resolving c at t gives when t's time of day is that minute;
 // for any other t it gives the rows c would serve at that minute with t's
 // expiry readings. The lines the merge left out because their `expires:`
@@ -342,22 +341,10 @@ func LinesAtMinuteOfDay(lines map[string]ScheduledValue, minute int) map[string]
 		if fixed == nil {
 			fixed = maps.Clone(lines)
 		}
-		fixed[k] = ScheduledValue{Default: sv.valueAtMinute(minute, nil), Expiry: sv.Expiry, fold: sv.fold}
+		fixed[k] = ScheduledValue{Default: sv.valueAtMinute(minute, nil), Expiry: sv.Expiry}
 	}
 	if fixed == nil {
 		return lines
 	}
 	return fixed
-}
-
-// DeprecatedKeyAliases is a copy of the alias table the resolver
-// canonicalizes with: retired base key → canonical base key. The
-// `_critical`-suffixed and dimensional (`key{…}`) spellings of a retired
-// base canonicalize with it (CanonicalKeyFor).
-func DeprecatedKeyAliases() map[string]string {
-	out := make(map[string]string, len(deprecatedKeyAliases))
-	for k, v := range deprecatedKeyAliases {
-		out[k] = v
-	}
-	return out
 }

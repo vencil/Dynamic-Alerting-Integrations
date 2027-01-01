@@ -64,8 +64,6 @@
 package keyverdict
 
 import (
-	"cmp"
-	"slices"
 	"sort"
 	"strings"
 
@@ -150,9 +148,6 @@ const (
 	// tenant switches its base off there — read, by the phase that
 	// switches it off.
 	ReasonBaseDisabled = "base_disabled"
-	// ReasonShadowed: the served reading's reason for a line whose
-	// threshold the same map writes in its other spelling, the one served.
-	ReasonShadowed = "shadowed"
 	// ReasonRetired: a retired reserved key, or a retired threshold key (the
 	// threshold registry's `retired_keys:`) — an error in every layer
 	// whatever reads it, with the registry's Hint.
@@ -223,18 +218,6 @@ type ServedKey struct {
 	// DeadEntries: the entries of the key's schedule /metrics serves at no
 	// minute of the day; nil for none.
 	DeadEntries []config.DeadEntry
-	// FoldedBeside: the line is written beside the threshold's other spelling
-	// in one map of one file, which keeps the other (config.FoldedAway) — the
-	// effective config names only that one, so its source is this line's too.
-	FoldedBeside bool
-	// RootDisable: the entry stands for the root's `disable` the tenant
-	// inherits, not for a line of the tenant's config under this key.
-	RootDisable bool
-	// InPlaceOf: the entry's line serves the threshold in the place of a line
-	// the tenant's config writes in the other spelling, which gave way past
-	// its `expires:` and has no entry (config.LineInPlaceOf). Judge reads the
-	// entry on that line's row, as it does when both are in one spelling.
-	InPlaceOf bool
 }
 
 // ServedTenant is one tenant's served reading.
@@ -252,7 +235,7 @@ type ServedTenant struct {
 	// Values alone, which lists every tenant's `_silent_mode`, `_metadata`,
 	// … whether or not anything set them.
 	Rows map[string]bool
-	// SameSeries: each set of keys (canonicalSpelling of Keys', sorted) whose rows
+	// SameSeries: each set of keys (as Keys', sorted) whose rows
 	// are one /metrics series in some part of the day.
 	SameSeries [][]string
 }
@@ -456,11 +439,6 @@ func fileLevelKey(key string) bool {
 
 // Judge is the verdict over the readings in.
 func Judge(in Input) Tree {
-	// A key in the exporter's canonical spelling (canonicalSpelling):
-	// it looks a key up in the served reading, and it is how a policy rule
-	// names a key — one rule for both.
-	canon := canonicalSpelling
-	policy := canonicalSpelling
 	retired := in.Retired
 	if retired == nil {
 		retired = config.RetiredThresholdHint
@@ -489,27 +467,14 @@ func Judge(in Input) Tree {
 		}
 		rows := make([]KeyVerdict, 0, len(all))
 		for _, key := range sortedKeys(all) {
-			c := canon(key)
 			held, hasRows := false, false
 			if hasSv {
-				_, a := sv.Values[key]
-				_, b := sv.Values[c]
-				held = a || b
-				hasRows = sv.Rows[key] || sv.Rows[c]
+				_, held = sv.Values[key]
+				hasRows = sv.Rows[key]
 			}
 			sk, hasSk := sv.Keys[key]
 			src, hasSrc := ef.Sources[key]
-			if !hasSrc && sk.FoldedBeside {
-				src, hasSrc = otherSpellingSource(ef.Sources, key)
-			}
 			if hasSrc && src.Layer == config.KeyLayerDefaults && fileLevelKey(key) {
-				continue
-			}
-			served := key // the spelling whose entry the row is judged on
-			if hasSrc {
-				sk, served, hasSk = withOtherSpelling(sv.Keys, ef.Sources, key, sk, hasSk)
-			}
-			if judgedOnOtherRow(sv.Keys, ef.Sources, key) {
 				continue
 			}
 			var value any
@@ -517,9 +482,8 @@ func Judge(in Input) Tree {
 				value = ef.Config[key]
 			}
 			v := judgeKey(tenant, key, sk, hasSk, src, hasSrc, value, held, hasRows,
-				in.Heads, policy, retired)
-			v.GateKind = optional(cmp.Or(gateKindOf(key, in.Undeliverable[tenant], ef.NotServed),
-				gateKindOf(served, in.Undeliverable[tenant], ef.NotServed)))
+				in.Heads, retired)
+			v.GateKind = optional(gateKindOf(key, in.Undeliverable[tenant], ef.NotServed))
 			rows = append(rows, v)
 		}
 		rows = append(rows, profileNotFilled(tenant, ef.NotServed, all)...)
@@ -554,7 +518,7 @@ func Judge(in Input) Tree {
 // served reading's Values holds the key (ServedTenant.Values).
 func judgeKey(tenant, key string, sk ServedKey, hasSk bool, src config.KeySource, hasSrc bool,
 	value any, held, hasRows bool, heads []PolicyHead,
-	policy func(string) string, retired func(string) string) KeyVerdict {
+	retired func(string) string) KeyVerdict {
 	layer := ""
 	if hasSrc {
 		layer = src.Layer
@@ -618,7 +582,7 @@ func judgeKey(tenant, key string, sk ServedKey, hasSk bool, src config.KeySource
 	// `_` key only when the registry lists it. A rule naming a `_` key
 	// outside that view finds nothing there.
 	inPolicyView := !reserved || (registered != nil && *registered)
-	if inPolicyView && namedByPolicy(tenant, key, heads, policy) {
+	if inPolicyView && namedByPolicy(tenant, key, heads) {
 		readBy["policy_engine"] = true
 	}
 
@@ -673,127 +637,16 @@ func judgeKey(tenant, key string, sk ServedKey, hasSk bool, src config.KeySource
 	}
 }
 
-// namedByPolicy: a rule that applies to the tenant names the key itself, in
-// either #1231 spelling (canonicalSpelling).
+// namedByPolicy: a rule that applies to the tenant names the key itself.
 // A wildcard head (`mysql_*`) is compared as written, so it names only a key
 // literally spelt that way — never every misspelling it would match.
-func namedByPolicy(tenant, key string, heads []PolicyHead, policy func(string) string) bool {
-	c := policy(key)
+func namedByPolicy(tenant, key string, heads []PolicyHead) bool {
 	for _, h := range heads {
-		if !h.Excluded[tenant] && policy(h.Head) == c {
+		if !h.Excluded[tenant] && h.Head == key {
 			return true
 		}
 	}
 	return false
-}
-
-// otherSpellingSource is the source of the other spelling of key's threshold.
-// It is key's own source only for a line folded away beside that spelling
-// (ServedKey.FoldedBeside): the line of another key with no source may be in
-// another file (a profile's retired spelling, served once the tenant's current
-// one has expired).
-func otherSpellingSource(sources map[string]config.KeySource, key string) (config.KeySource, bool) {
-	_, spellings := config.SpellingsOf(key)
-	for _, s := range spellings {
-		if src, ok := sources[s]; ok {
-			return src, true
-		}
-	}
-	return config.KeySource{}, false
-}
-
-// entryJudgedOn reports whether the served entry of s says what the line of
-// key, the threshold's other spelling, is served as — as it does when both
-// layers use one spelling:
-//   - InPlaceOf: a lower layer's line, served past key's `expires:`;
-//   - RootDisable: what the root's `disable` does under key's line;
-//   - or, where key's line has no entry but the root's `disable`, the line a
-//     value the exporter does not serve left served: one of a layer below
-//     (lineBelow), or, under a `defaults` line, one with no source — the
-//     effective config names no line a later layer's displaced.
-func entryJudgedOn(keys map[string]ServedKey, sources map[string]config.KeySource, s, key string) bool {
-	e, ok := keys[s]
-	if !ok || s == key {
-		return false
-	}
-	if e.InPlaceOf || e.RootDisable {
-		return true
-	}
-	if own, has := keys[key]; has && !own.RootDisable {
-		return false
-	}
-	if _, written := sources[s]; written {
-		return lineBelow(sources, s, key)
-	}
-	return sources[key].Layer == config.KeyLayerDefaults
-}
-
-// lineBelow reports whether the line of s is one of a layer below key's line.
-// Two lines of one layer (one map) are not: each is judged for itself.
-func lineBelow(sources map[string]config.KeySource, s, key string) bool {
-	lower, okLower := sources[s]
-	upper, ok := sources[key]
-	if !ok || !okLower {
-		return false
-	}
-	if lower.Layer != upper.Layer {
-		return slices.Index(collisionLayers, lower.Layer) > slices.Index(collisionLayers, upper.Layer)
-	}
-	return lower.Level != nil && upper.Level != nil && *lower.Level < *upper.Level
-}
-
-// judgedOnOtherRow reports whether key has no row: the threshold's other
-// spelling has a line in the config, and key's entry is judged on that row
-// (entryJudgedOn), or key's line is below it with no entry — the one row they
-// are when both are in one spelling. A lower line with a reading that row does
-// not take keeps its own: its findings are named nowhere else.
-func judgedOnOtherRow(keys map[string]ServedKey, sources map[string]config.KeySource, key string) bool {
-	_, own := sources[key]
-	_, has := keys[key]
-	_, spellings := config.SpellingsOf(key)
-	for _, s := range spellings {
-		if _, written := sources[s]; !written {
-			continue
-		}
-		if below := lineBelow(sources, key, s); below && !has || (below || !own) && entryJudgedOn(keys, sources, key, s) {
-			return true
-		}
-	}
-	return false
-}
-
-// withOtherSpelling is the served entry the row of key, a line of the tenant's
-// config, is judged on: own (has: there is one), or the other spelling's where
-// that one is judged on this row (entryJudgedOn). A RootDisable entry says what
-// the root's `disable` does, and stands alone only for a line with no entry;
-// any other is what is served in the line's place. The spelling returned is the
-// one whose entry it is.
-func withOtherSpelling(keys map[string]ServedKey, sources map[string]config.KeySource, key string,
-	own ServedKey, has bool) (ServedKey, string, bool) {
-	_, spellings := config.SpellingsOf(key)
-	for _, s := range spellings {
-		if !entryJudgedOn(keys, sources, s, key) {
-			continue
-		}
-		a, b, from := own, keys[s], key
-		if b.InPlaceOf || !b.RootDisable || !has {
-			a, b, from = b, a, s
-		}
-		if a.Disable == "" {
-			a.Disable = b.Disable
-		}
-		return a, from, true
-	}
-	return own, key, has
-}
-
-// canonicalSpelling is a key in the exporter's canonical spelling
-// (config.CanonicalKeyFor): the one rule every reader compares #1231
-// spellings by — Policy-as-Code included, which asks it through `da-guard
-// key-spellings` rather than keeping a copy.
-func canonicalSpelling(key string) string {
-	c, _ := config.CanonicalKeyFor(key)
-	return c
 }
 
 // groupKey groups the findings of keys: (kind, file, key, own tenant,
@@ -1076,12 +929,10 @@ func seriesCollisionFindings(served map[string]ServedTenant, keys map[string][]K
 		if len(sets) == 0 {
 			continue
 		}
-		// The rows by canonical spelling: SameSeries' keys, back as the
-		// config writes them (retired names included). Of two spellings of one
-		// key, the one nearer the tenant.
+		// The rows by key. Of two rows of one key, the one nearer the tenant.
 		rows := make(map[string]KeyVerdict, len(keys[tenant]))
 		for _, v := range keys[tenant] {
-			c := canonicalSpelling(v.Key)
+			c := v.Key
 			if have, ok := rows[c]; !ok || collisionRank(v) < collisionRank(have) {
 				rows[c] = v
 			}

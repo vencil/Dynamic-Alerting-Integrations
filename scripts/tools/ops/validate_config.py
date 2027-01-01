@@ -2287,8 +2287,6 @@ def _tier_inversions(tenants: "dict[str, dict[str, KeySchedule]]",
                 if seg.value is None or not seg.series:
                     continue
                 for se in seg.series:
-                    if se.legacy_twin:
-                        continue
                     sev = se.labels.get("severity")
                     if sev not in ("warning", "critical"):
                         continue

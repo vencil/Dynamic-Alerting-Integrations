@@ -172,7 +172,7 @@ func invalidWindowWhat(ws []invalidWindow) string {
 
 // deadEntriesJudged reports whether the write gate judges the dead entries
 // — and, #3683, the windows it cannot read (newInvalidWindowFinding) — of
-// sv, written under key (canonKey once #1231-canonicalized): only a value
+// sv, written under key: only a value
 // /metrics may serve, in the spelling the tenant's map serves (normalized:
 // of two spellings of one dimensional key, the one normalizeKeys keeps). A
 // key no reader reads is the shared key verdict's unread, and a losing
@@ -392,21 +392,11 @@ func (kv KeyValidationByTenant) Ratchet(prev func(tenant, key string) (Scheduled
 }
 
 // PriorValues is a Ratchet prev over tenants (a tenant file's `tenants:` as
-// decoded), looked up in the canonical spelling: an aliased spelling stands
-// for its canonical key, and when a map has both the canonical entry wins,
-// as resolve does.
+// decoded).
 func PriorValues(tenants map[string]map[string]ScheduledValue) func(tenant, key string) (ScheduledValue, bool) {
 	return func(tenant, key string) (ScheduledValue, bool) {
-		keys := tenants[tenant]
-		if sv, ok := keys[key]; ok {
-			return sv, true
-		}
-		for k, sv := range keys {
-			if canon, wasAlias := canonicalKeyFor(k); wasAlias && canon == key {
-				return sv, true
-			}
-		}
-		return ScheduledValue{}, false
+		sv, ok := tenants[tenant][key]
+		return sv, ok
 	}
 }
 

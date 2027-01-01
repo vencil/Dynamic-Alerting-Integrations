@@ -79,7 +79,6 @@ TenantSet
 TenantWritesStringMetadata
 ThresholdConfig
 TreeScan
-TwinSpelledThresholds
 UnreadableFile
 UnreadableFileError
 UnreadableKindOf

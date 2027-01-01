@@ -54,7 +54,7 @@ import (
 const keyVerdictCmd = "key-verdict"
 
 // keyVerdictSchema names the document's shape (see servedValuesSchema).
-// v7: every finding carries same_series_as — a series_collision's other
+// v8: a key check has no replacement_head. v7: every finding carries same_series_as — a series_collision's other
 // keys, or null. v6: `undecidable` and `undecidable_blocks` gone — since the
 // built-in layer every tree is judged, a tree with no root platform file
 // too, so no key's verdict is "undecidable". v5: every key row and finding carries gate_kind — the main gate's
@@ -63,7 +63,7 @@ const keyVerdictCmd = "key-verdict"
 // {version_labels, renames} sentences that quoted the key. v3: judged over the whole day, the per-key `served` (what /metrics
 // served at --at) gone. v2: the whole verdict; v1 carried
 // the ERROR layer only.
-const keyVerdictSchema = "da-guard.key-verdict/v7"
+const keyVerdictSchema = "da-guard.key-verdict/v8"
 
 // keyError is one key the verdict reads as unread at severity ERROR — what
 // `da-guard write` compares before and after a batch.
@@ -93,7 +93,7 @@ type keyVerdictDoc struct {
 	// Findings: what a report prints, error first.
 	Findings []keyverdict.Finding `json:"findings"`
 	// KeyChecks (ADR-205 §11): per tenant, the exporter's own checks on
-	// its keys' `version` labels and retired spellings, as records
+	// its keys' `version` labels, as records
 	// (served-values' key_checks, servedKeyCheck). Not part of the verdict
 	// on whether a key is read.
 	KeyChecks map[string]servedKeyChecks `json:"key_checks"`
@@ -335,7 +335,7 @@ func servedForVerdict(served map[string]servedTenantValues) map[string]keyverdic
 		for k, sk := range sv.Keys {
 			keys[k] = keyverdict.ServedKey{Exporter: sk.Exporter, Reason: sk.Reason, Registered: sk.Registered,
 				Declared: sk.Declared, Disable: sk.Disable, SwitchedOffWith: sk.SwitchedOffWith,
-				DeadEntries: sk.DeadEntries, FoldedBeside: sk.foldedBeside, InPlaceOf: sk.inPlaceOf, RootDisable: sk.rootDisable}
+				DeadEntries: sk.DeadEntries}
 		}
 		rows := make(map[string]bool, len(sv.Severities)+len(sv.Dropped))
 		for k := range sv.Severities {
@@ -624,7 +624,7 @@ func runKeyVerdict(c *cmdCtx, args []string) int {
 			"verdict, severity, reason, disable, hint, switched_off_with, dead_entries, value, gate_kind}]},\n"+
 			"\"findings\": [{severity, kind, key, file, tenants, reason, hint, base, dead_entries,\n"+
 			"same_series_as, blocks, gate_kind}], \"key_checks\":\n"+
-			"{<tenant>: [{kind, key, head, replacement_head, reason}]}, \"parse_failed\": [<file>],\n"+
+			"{<tenant>: [{kind, key, head, reason}]}, \"parse_failed\": [<file>],\n"+
 			"\"unreadable\": [{file, reason}]}. A key check's reason is a constant sentence per kind;\n"+
 			"only key and head carry what the tenant's config writes. gate_kind (#3996): the kind of\n"+
 			"da-guard's own finding that reports the same fact, or null.\n"+

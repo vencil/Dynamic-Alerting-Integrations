@@ -28,8 +28,7 @@ package config
 //     (walkTenantSide), exactly the merged `Tenants` map ApplyProfiles reads.
 //     An unknown name, or an empty one, expands nothing.
 //   - WHICH KEYS: profileFill, the one decision ApplyProfiles also makes —
-//     canonical spelling (canonicalView), not a key the tenant's layer
-//     already sets under any spelling (hasAliasEquivalent), not a key the
+//     not a key the tenant's layer already sets, not a key the
 //     root carrier declares in `optional_overrides` (except `_critical`),
 //     not a routing-layer key (IsRoutingLayerKey).
 //   - PRECEDENCE: tenant file > root platform `tenants:` entry > profile >
@@ -72,7 +71,7 @@ type PlatformProfiles struct {
 	byName   map[string]map[string]profileEntry
 	files    []string            // merge order, for the attribution order
 	abs      map[string]string   // file (scan key) → TreeFile.AbsPath, the reload's scope attribution
-	declared map[string]struct{} // canonicalizeOptionalOverrides of the root carrier
+	declared map[string]struct{} // declaredSet of the root carrier
 	// spell is, per profile and file, what normalizeKeys changed in that
 	// file's body of the profile; nil: nothing.
 	spell map[string]map[string]*keySpellings
@@ -132,13 +131,7 @@ func PlatformProfilesOf(files []PlatformFile) *PlatformProfiles {
 				if nullThreshold(k, v) {
 					continue
 				}
-				// A later file's line replaces an earlier one's
-				// whatever its spelling — one threshold, as the typed
-				// decode folds it.
-				var buf [2]string
-				for _, o := range otherSpellings(k, &buf) {
-					delete(pp.byName[name], o)
-				}
+				// A later file's line replaces an earlier one's.
 				pp.byName[name][k] = profileEntry{file: f.File, value: v}
 			}
 		}
@@ -167,7 +160,7 @@ func profileNameOf(v any) string {
 }
 
 // profileFill is ApplyProfiles' per-key decision, shared by both planes:
-// which entries of canonProfile (already canonicalView'd) fill in
+// which entries of canonProfile fill in
 // for a tenant whose own layer is `own`. onDeclared is called for a key
 // skipped only because it is declared without a platform value — never for
 // one the tenant sets itself (that would report a non-event).
@@ -221,7 +214,7 @@ func profileFill[V, O any](canonProfile map[string]V, own map[string]O, canonDec
 		if declared && (BuiltinOff(declaredKey) || builtinValued(declaredKey)) {
 			declared = false
 		}
-		if hasAliasEquivalent(own, key) {
+		if _, set := own[key]; set {
 			continue
 		}
 		if declared {
@@ -245,7 +238,7 @@ func (pp *PlatformProfiles) profileFor(own map[string]any) (string, map[string]p
 	if name == "" {
 		return "", nil
 	}
-	return name, canonicalView(pp.byName[name])
+	return name, pp.byName[name]
 }
 
 // bound is the name of the profile `own` elects when this set defines it —
@@ -327,14 +320,13 @@ func ProfileDelta(prior, next *PlatformProfiles, name string) (absPaths, keys []
 		absPaths = append(absPaths, f)
 	}
 	sort.Strings(absPaths)
-	pc, nc := canonicalView(p), canonicalView(n)
-	for k, pe := range pc {
-		if ne, ok := nc[k]; !ok || !reflect.DeepEqual(pe.value, ne.value) {
+	for k, pe := range p {
+		if ne, ok := n[k]; !ok || !reflect.DeepEqual(pe.value, ne.value) {
 			keys = append(keys, k)
 		}
 	}
-	for k := range nc {
-		if _, ok := pc[k]; !ok {
+	for k := range n {
+		if _, ok := p[k]; !ok {
 			keys = append(keys, k)
 		}
 	}
@@ -370,7 +362,7 @@ func ElectedProfile(own map[string]any) string { return profileNameOf(own["_prof
 // reach the tenant (the fill-in skips them): "shadowed".
 func ProfileKeysSetBy(own map[string]any, keys []string) bool {
 	for _, k := range keys {
-		if !hasAliasEquivalent(own, k) {
+		if _, set := own[k]; !set {
 			return false
 		}
 	}

@@ -342,9 +342,6 @@ FINDING_KINDS: dict[str, str] = {
     "key_version_label":
         "A dimensional key's `version` label that fails the exporter's check: "
         "the exporter's check, named by its kind, metric and key.",
-    "key_renamed":
-        "A key written in a retired spelling (#1231): the exporter's check, "
-        "named by its kind, metric, key and replacement; advisory.",
     "key_verdict_incomplete":
         "The shared key verdict could not be given (da-guard failing, rules "
         "Policy-as-Code refuses); the keys were not judged and --validate "

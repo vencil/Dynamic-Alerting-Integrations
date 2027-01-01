@@ -233,7 +233,7 @@ func (root RootPlatform) MetadataResolver() MetadataResolver {
 		}
 	}
 	if c := root.r.carrier(); c != nil && c.parsed.err == nil {
-		canon := canonicalizeOptionalOverrides(c.parsed.cfg.OptionalOverrides)
+		canon := declaredSet(c.parsed.cfg.OptionalOverrides)
 		for _, k := range metadataResolverKeys {
 			if _, declared := canon[k]; declared {
 				m.declared = append(m.declared, k)

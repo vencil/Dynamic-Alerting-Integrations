@@ -164,8 +164,7 @@ func refusedThresholdWrites(overrides map[string]ScheduledValue) []thresholdRefu
 		if baseRowsSkipKey(key) {
 			continue
 		}
-		canon, _ := CanonicalKeyFor(key)
-		if r, ok := thresholdRefusalIn(canon, sv); ok {
+		if r, ok := thresholdRefusalIn(key, sv); ok {
 			out = append(out, r)
 		}
 	}

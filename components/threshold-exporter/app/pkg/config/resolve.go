@@ -47,8 +47,7 @@ type ResolveStats struct {
 	// opt-out, matching its absent user_threshold rows).
 	SloObjectives []ResolvedSloObjective
 	// per-tenant count of the user_threshold rows the phases produced
-	// (base, critical, dimensional, declared, custom-alert, legacy
-	// twins), BEFORE the max_metrics_per_tenant cut — the count the cut is
+	// (base, critical, dimensional, declared, custom-alert), BEFORE the max_metrics_per_tenant cut — the count the cut is
 	// judged against. Every visited tenant has an entry. da-guard's
 	// cardinality check reads it (PeakTenantRowCounts).
 	PerTenantRowCount map[string]int
@@ -144,13 +143,6 @@ func (c *ThresholdConfig) resolveWith(now time.Time, keys bool, logf func(format
 	return Resolution{Rows: rows, Keyed: keyed, Stats: stats}, nil
 }
 
-// rowSink is told, for a threshold row a resolve phase produces, the
-// canonical tenant-config key the row serves and the metric key the
-// row's component / metric labels were parsed from ("" for a
-// custom-alert row), and whether the row is a legacy twin. nil on the
-// public resolve path, so the phases skip the reporting entirely.
-type rowSink func(key, metricKey string, legacyTwin bool, row ResolvedThreshold)
-
 // customAlertsKey is the reserved key every custom-alert row serves.
 const customAlertsKey = "_custom_alerts"
 
@@ -198,17 +190,15 @@ func (c *ThresholdConfig) resolveRows(now time.Time, keyed *[]KeyedThreshold, lo
 	// ADR-105 §11: slo_burn_rate objectives for the user_slo_objective gauge.
 	var sloObjectives []ResolvedSloObjective
 
-	// No alias canonicalization happens here. Both
-	// maps reach the resolver keyed canonically: the decode folds a retired spelling into
-	// its canonical key and the subtree overlay writes canonically,
-	// so one threshold is one key — the guard against emitting two
+	// Both maps reach the resolver with dimensional keys in one spelling
+	// (normalizeKeys), so one threshold is one key — the guard against emitting two
 	// rows with identical label sets, which would 500 the whole Prometheus
 	// Gather.
-	canonDefaults := c.Defaults // keyed canonically by the decode
+	canonDefaults := c.Defaults
 	warnUnparsedRootDims(canonDefaults, logf)
 	// The declared surface, hoisted for the same reason canonDefaults is
 	// — it is per-config, not per-tenant, and this is the per-scrape path.
-	canonOptional := canonicalizeOptionalOverrides(c.OptionalOverrides)
+	canonOptional := declaredSet(c.OptionalOverrides)
 
 	// With keyed, each tenant's rows are also collected as (key, row) PAIRS as
 	// the phases produce them; once the segment is final the pairs are what it
@@ -231,7 +221,7 @@ func (c *ThresholdConfig) resolveRows(now time.Time, keyed *[]KeyedThreshold, lo
 			pairs.pairs = pairs.pairs[:0]
 		}
 
-		canonOverrides := overrides // keyed canonically
+		canonOverrides := overrides
 
 		// Phase 2A: base thresholds (three-state + inline severity suffix),
 		// Phase 2A-crit: <metric>_critical variants, Phase 2B: dimensional
@@ -271,11 +261,11 @@ func (c *ThresholdConfig) resolveRows(now time.Time, keyed *[]KeyedThreshold, lo
 		if len(caRows) > 0 || caErrs > 0 {
 			result = append(result, caRows...)
 			perTenantCustomAlertErrors[tenant] = caErrs
-			// Custom-alert rows do not pass through appendWithLegacyTwin; they
+			// Custom-alert rows do not pass through appendRow; they
 			// enter the segment here, so they are reported here.
 			if collect != nil {
 				for _, r := range caRows {
-					collect(customAlertsKey, "", false, r)
+					collect(customAlertsKey, "", r)
 				}
 			}
 		}
@@ -356,22 +346,17 @@ func (c *ThresholdConfig) resolveRows(now time.Time, keyed *[]KeyedThreshold, lo
 	}
 }
 
-// KeyedThreshold is one resolved threshold row paired with the canonical
+// KeyedThreshold is one resolved threshold row paired with the
 // tenant-config key it serves: the whole key (`X_critical`,
-// `X{label="v"}`), a legacy twin under the same key as the row it
-// shadows, and every custom-alert row under `_custom_alerts`.
+// `X{label="v"}`), and every custom-alert row under `_custom_alerts`.
 type KeyedThreshold struct {
 	Key string
 	// MetricKey is the metric key the row's component and metric labels
 	// were parsed from, as the resolver held it: the key itself for
 	// a base or declared row, `X` for `X_critical`'s critical row and for a
-	// dimensional `X{...}` row, the retired base for a legacy twin.
+	// dimensional `X{...}` row.
 	// Empty for a custom-alert row, which no metric key names.
 	MetricKey string
-	// LegacyTwin is true on a legacy twin: the row a key derived from
-	// an alias target (the target itself, its `_critical`, a dimensional
-	// spelling) is served a second time under the retired metric identity.
-	LegacyTwin bool
 	ResolvedThreshold
 }
 
@@ -392,8 +377,8 @@ func checkKeyed(rows []ResolvedThreshold, keyed []KeyedThreshold) error {
 // order the phases append them to the segment.
 type segmentPairs struct{ pairs []KeyedThreshold }
 
-func (p *segmentPairs) add(key, metricKey string, legacyTwin bool, row ResolvedThreshold) {
-	p.pairs = append(p.pairs, KeyedThreshold{Key: key, MetricKey: metricKey, LegacyTwin: legacyTwin, ResolvedThreshold: row})
+func (p *segmentPairs) add(key, metricKey string, row ResolvedThreshold) {
+	p.pairs = append(p.pairs, KeyedThreshold{Key: key, MetricKey: metricKey, ResolvedThreshold: row})
 }
 
 // sortInto is the truncation sort on the keyed path: the pairs are sorted by
@@ -466,7 +451,7 @@ func headLive(base string, defaults map[string]float64, sv ScheduledValue, now t
 // expiryHonoured reports whether a tenant value of key may lapse at its
 // `expires:` (PREVENT #656) — the one rule the resolver (headLive), the
 // expiry event (ResolveThresholdExpiriesAt) and the write check
-// (ValidateTenantKeys) share: the root `defaults:` (canonical) values key,
+// (ValidateTenantKeys) share: the root `defaults:` values key,
 // and not with the built-in layer's off (BuiltinOffDefault) — nor,
 // for a key of the off table, with a value the root decode refused, which
 // seedBuiltinOff keeps in off's place and which reads as off does. A value
@@ -526,7 +511,7 @@ func familyHeadOffSplit(base string, defaults map[string]float64, overrides map[
 }
 
 // criticalRowRead is resolveCriticalRows' entry test: key is a
-// `<base>_critical` key whose base the root `defaults:` (canonical) values —
+// `<base>_critical` key whose base the root `defaults:` values —
 // the key the phase reads; any other `_critical` key it drops
 // ("has no matching default").
 func criticalRowRead(key string, defaults map[string]float64) (base string, ok bool) {
@@ -546,8 +531,7 @@ func dimensionalRowRead(key string, dims map[string][]string) bool {
 	return strings.Contains(key, "{") && !baseRowsSkipKey(key) && dimensionDeclared(key, dims)
 }
 
-// FamilyHeadOffAt is familyHeadOff for tenant's map of c (any #1231
-// spelling of key), at now — for da-guard.
+// FamilyHeadOffAt is familyHeadOff for tenant's map of c, at now — for da-guard.
 func (c *ThresholdConfig) FamilyHeadOffAt(tenant, key string, now time.Time) bool {
 	return c.FamilyView(tenant).headOff(key, now, now)
 }
@@ -570,23 +554,21 @@ func (c *ThresholdConfig) FamilyView(tenant string) FamilyView {
 }
 
 func (v FamilyView) headOff(key string, expiryAt, valueAt time.Time) bool {
-	canon, _ := CanonicalKeyFor(key)
 	if !v.decided.IsZero() {
 		expiryAt = v.decided
 	}
-	return familyHeadOffSplit(canon, v.defaults, v.overrides, expiryAt, valueAt)
+	return familyHeadOffSplit(key, v.defaults, v.overrides, expiryAt, valueAt)
 }
 
-// SwitchedOffWithBase reports whether key (any spelling; the
+// SwitchedOffWithBase reports whether key (the
 // tenant's or a root `defaults:` one) is one the critical or dimensional
 // phase reads — their own entry tests, criticalRowRead and
 // dimensionalRowRead — and serves no row for because the tenant switches
 // its base off: `expires:` read at expiryAt, the schedule at valueAt.
 func (v FamilyView) SwitchedOffWithBase(key string, expiryAt, valueAt time.Time) bool {
-	canon, _ := CanonicalKeyFor(key)
-	base, ok := criticalRowRead(canon, v.defaults)
-	if !ok && dimensionalRowRead(canon, v.dims) {
-		base, _, _ = parseKeyWithLabels(canon)
+	base, ok := criticalRowRead(key, v.defaults)
+	if !ok && dimensionalRowRead(key, v.dims) {
+		base, _, _ = parseKeyWithLabels(key)
 		ok = true
 	}
 	if !v.decided.IsZero() {
@@ -621,11 +603,6 @@ func BaseRowsSkipKey(metricKey string) bool { return baseRowsSkipKey(metricKey) 
 // config model: it holds because the loop iterates the defaults map, so every
 // key it sees has a platform value by construction. The declared tier
 // (resolveDeclaredRows) has no such value and therefore no such state.
-//
-// Both maps arrive pre-canonicalized (deprecated alias spellings folded
-// onto their canonical key), and every append goes through appendWithLegacyTwin
-// so alias targets dual-emit a legacy-identity row during the transition
-// window. disable still suppresses BOTH rows (no canonical row → no twin).
 func (c *ThresholdConfig) resolveBaseRows(tenant string, defaults map[string]float64, overrides map[string]ScheduledValue, now time.Time, sink rowSink, logf func(format string, args ...any), rec *rejectRecorder) []ResolvedThreshold {
 	var rows []ResolvedThreshold
 	for metricKey, defaultValue := range defaults {
@@ -670,7 +647,7 @@ func (c *ThresholdConfig) resolveBaseRows(tenant string, defaults map[string]flo
 			// State 1: custom value, with the optional severity suffix
 			// "70:critical" (splitThresholdSeverity).
 			if v, sev, ok := parseThresholdValue(override); ok {
-				rows = appendWithLegacyTwin(rows, metricKey, ResolvedThreshold{
+				rows = appendRow(rows, metricKey, ResolvedThreshold{
 					Tenant:    tenant,
 					Metric:    metric,
 					Value:     v,
@@ -724,7 +701,7 @@ func (c *ThresholdConfig) resolveBaseRows(tenant string, defaults map[string]flo
 		if !finiteThreshold(defaultValue) {
 			continue
 		}
-		rows = appendWithLegacyTwin(rows, metricKey, ResolvedThreshold{
+		rows = appendRow(rows, metricKey, ResolvedThreshold{
 			Tenant:    tenant,
 			Metric:    metric,
 			Value:     defaultValue,
@@ -765,7 +742,7 @@ func (c *ThresholdConfig) resolveBaseRows(tenant string, defaults map[string]flo
 // ⛔ Ownership, not just membership. Every shape skipped below is ALREADY
 // emitted by one of the sibling phases, and a second row with the same label
 // set does not degrade one metric — it fails the whole Prometheus Gather and
-// takes every family in /metrics down with it (the decode's fold, #4253,
+// takes every family in /metrics down with it (the decode
 // keeps one key per threshold). Membership alone is NOT a sufficient admission test.
 //
 // ⚠️ Ownership is checked on the raw key, while the row's identity is the
@@ -811,7 +788,7 @@ func (c *ThresholdConfig) resolveDeclaredRows(tenant string, defaults map[string
 		// Reserved shapes. resolveBaseRows only needs four of these because it
 		// walks defaults, where the tenant-only ones never appear; walking the
 		// declared set can see any of them, since nothing validates the list's
-		// CONTENTS yet (aliases.go says so).
+		// CONTENTS yet (declaredSet says so).
 		//
 		// ⚠️ Every entry in these two SSOT tables starts with "_" today, so the
 		// leading-underscore net further down already covers them and mutation
@@ -874,7 +851,7 @@ func (c *ThresholdConfig) resolveDeclaredRows(tenant string, defaults map[string
 			}
 			continue
 		}
-		rows = appendWithLegacyTwin(rows, metricKey, ResolvedThreshold{
+		rows = appendRow(rows, metricKey, ResolvedThreshold{
 			Tenant:    tenant,
 			Metric:    metric,
 			Value:     v,
@@ -915,10 +892,6 @@ func CriticalRowKey(key string) bool {
 // switches off. A tenant value the reader refuses falls back to the root's,
 // as resolveBaseRows falls back to the root default. Extracted from the
 // Resolve per-tenant loop (multi-tier severity scan).
-//
-// Both maps arrive pre-canonicalized, so an old-spelled
-// `_critical` key is already canonical here and its base lookup hits the canonical defaults view; the emit goes through
-// appendWithLegacyTwin for the transition-window legacy critical row.
 func (c *ThresholdConfig) resolveCriticalRows(tenant string, defaults map[string]float64, overrides map[string]ScheduledValue, now time.Time, sink rowSink, logf func(format string, args ...any), rec *rejectRecorder) []ResolvedThreshold {
 	var rows []ResolvedThreshold
 	for key, sv := range overrides {
@@ -988,7 +961,7 @@ func (c *ThresholdConfig) resolveCriticalRows(tenant string, defaults map[string
 			}
 			continue
 		}
-		rows = appendWithLegacyTwin(rows, baseKey, ResolvedThreshold{
+		rows = appendRow(rows, baseKey, ResolvedThreshold{
 			Tenant:    tenant,
 			Metric:    metric,
 			Value:     v,
@@ -997,8 +970,7 @@ func (c *ThresholdConfig) resolveCriticalRows(tenant string, defaults map[string
 		}, sink, key)
 	}
 	// The root's critical value, for every `<base>_critical` the
-	// tenant gives no value of its own (any spelling: both maps are
-	// canonical). Its base must be valued as for a tenant's key; a root value
+	// tenant gives no value of its own. Its base must be valued as for a tenant's key; a root value
 	// the decode refused serves nothing (root_default_refused names it).
 	for key, rv := range defaults {
 		if !CriticalRowKey(key) {
@@ -1015,7 +987,7 @@ func (c *ThresholdConfig) resolveCriticalRows(tenant string, defaults map[string
 			continue
 		}
 		component, metric := parseMetricKey(baseKey)
-		rows = appendWithLegacyTwin(rows, baseKey, ResolvedThreshold{
+		rows = appendRow(rows, baseKey, ResolvedThreshold{
 			Tenant:    tenant,
 			Metric:    metric,
 			Value:     rv,
@@ -1033,15 +1005,6 @@ func (c *ThresholdConfig) resolveCriticalRows(tenant string, defaults map[string
 // for that series (below). Values use the "value:severity" suffix.
 // Extracted verbatim from the Resolve per-tenant loop
 // (Phase 2B / Phase 11 B1).
-//
-// The overrides map arrives pre-canonicalized (an old-spelled
-// dimensional key is already `mysql_threads_running{...}` here, deduped on the
-// FULL canonical key including the label segment), and the emit goes through
-// appendWithLegacyTwin keyed on the dimensional key's BASE — so a dimensional
-// override on an alias target dual-emits its legacy twin with the identical
-// label set, closing the transition-window gap the base/_critical shapes
-// already covered (review F1: without this, upgrading a plain override to a
-// dimensional one made the legacy-identity series vanish mid-window).
 //
 // A dimensional key of the root `defaults:` is the default of that
 // labelled series for every tenant whose map does not write the key — the
@@ -1120,7 +1083,7 @@ func warnUnparsedRootDims(defaults map[string]float64, logf func(format string, 
 	}
 }
 
-// appendDimensionalRow appends the row (and twin) dimensional key's
+// appendDimensionalRow appends the row dimensional key's
 // value sv serves for tenant — nothing for a disabled or unparseable value,
 // nor when familyOff: the tenant switches the key's base off.
 func (c *ThresholdConfig) appendDimensionalRow(rows []ResolvedThreshold, tenant, key string, sv ScheduledValue, familyOff bool, now time.Time, sink rowSink, logf func(format string, args ...any), rec *rejectRecorder) []ResolvedThreshold {
@@ -1161,7 +1124,7 @@ func (c *ThresholdConfig) appendDimensionalRow(rows []ResolvedThreshold, tenant,
 		return rows
 	}
 
-	return appendWithLegacyTwin(rows, baseKey, ResolvedThreshold{
+	return appendRow(rows, baseKey, ResolvedThreshold{
 		Tenant:       tenant,
 		Metric:       metric,
 		Value:        v,
@@ -1188,18 +1151,6 @@ func (c *ThresholdConfig) appendDimensionalRow(rows []ResolvedThreshold, tenant,
 // The remainder of the key (component, metric, severity, sorted dimensional
 // labels) makes the order total and stable so the sort result is identical
 // across processes regardless of map iteration order.
-//
-// twin sub-ordering (review F3, WITHIN the tier contract above, which is
-// unchanged): a transition-window legacy twin sorts under its CANONICAL
-// identity plus a trailing twin rank — i.e. immediately after the canonical
-// row it shadows. A cardinality cut landing inside the pair therefore drops
-// the twin first (the only row rule packs no longer consume); a cut above the
-// pair drops both together. Without this, the twin's legacy identity (e.g.
-// "cpu" < "threads_running") sorted AHEAD of its canonical within the same
-// tier, so an over-cap boundary could keep the unconsumed shadow and kill the
-// only row with a consumer. Tier itself needs no twin handling: the twin
-// copies its canonical row's labels, so their version tier is identical by
-// construction.
 func truncationSortKey(r ResolvedThreshold) string {
 	version := r.CustomLabels["version"]
 	if version == "" {
@@ -1211,11 +1162,6 @@ func truncationSortKey(r ResolvedThreshold) string {
 	}
 
 	component, metric := r.Component, r.Metric
-	twinRank := "0"
-	if r.legacyTwinOf != "" {
-		component, metric = parseMetricKey(r.legacyTwinOf)
-		twinRank = "1"
-	}
 
 	var b strings.Builder
 	b.Grow(64) // pre-size: tier+component+metric+severity+labels rarely exceeds this
@@ -1228,8 +1174,6 @@ func truncationSortKey(r ResolvedThreshold) string {
 	b.WriteString(r.Severity)
 	b.WriteByte(0)
 	b.WriteString(canonicalLabelKey(r.CustomLabels, r.RegexLabels))
-	b.WriteByte(0)
-	b.WriteString(twinRank)
 	return b.String()
 }
 
@@ -1515,11 +1459,10 @@ func (c *ThresholdConfig) ResolveThresholdExpiriesAtLogf(now time.Time, logf fun
 		for _, e := range c.expiry.events {
 			e.Expired = !e.Expires.After(readAt)
 			if e.Expired {
-				canon, _ := canonicalKeyFor(e.MetricKey)
-				if named[e.Tenant+"\x00"+canon] {
+				if named[e.Tenant+"\x00"+e.MetricKey] {
 					continue
 				}
-				named[e.Tenant+"\x00"+canon] = true
+				named[e.Tenant+"\x00"+e.MetricKey] = true
 			}
 			result = append(result, e)
 		}
@@ -1532,12 +1475,7 @@ func (c *ThresholdConfig) ResolveThresholdExpiriesAtLogf(now time.Time, logf fun
 		}
 		return result
 	}
-	// membership goes through the same canonical view as
-	// Resolve — an old-spelled override whose default has already
-	// been renamed still HAS its expiry honored by resolveBaseRows, so the
-	// da_config_event for it must keep emitting too (skipping here would be a
-	// silent gap: value reverts, cleanup alert never fires).
-	canonDefaults := c.Defaults // keyed canonically by the decode
+	canonDefaults := c.Defaults
 	for tenant, overrides := range c.Tenants {
 		for metricKey, sv := range overrides {
 			if sv.Expiry == nil || sv.Expiry.Expires == "" {
@@ -1552,20 +1490,9 @@ func (c *ThresholdConfig) ResolveThresholdExpiriesAtLogf(now time.Time, logf fun
 			// case below: a deprecated-spelled entry whose canonical sibling is
 			// ALSO set never governed the value at all. ValidateTenantKeys warns on
 			// out-of-scope expires so it isn't a silent no-op.
-			canonKey, wasAlias := canonicalKeyFor(metricKey)
-			// #1231 review F2: same-map conflict — resolve's canonical-wins dedup
-			// ignores this entry entirely, so its lapsed expires reverts nothing.
-			// Emitting "expired and auto-reverted" here would page the tenant
-			// about a value that was never in effect. Mirrors ValidateTenantKeys'
-			// conflict notice, which already tells the author to delete the entry.
-			if wasAlias {
-				if _, canonAlsoSet := overrides[canonKey]; canonAlsoSet {
-					continue
-				}
-			}
 			// A `_` key is no base row wherever it is declared
 			// (baseRowsSkipKey): nothing reverts.
-			if !expiryHonoured(canonKey, canonDefaults) || baseRowsSkipKey(canonKey) {
+			if !expiryHonoured(metricKey, canonDefaults) || baseRowsSkipKey(metricKey) {
 				continue
 			}
 			t, err := time.Parse(time.RFC3339, sv.Expiry.Expires)
@@ -1737,20 +1664,18 @@ func tenantMetadataOf(tenant string, overrides map[string]ScheduledValue, logf f
 	return meta, true
 }
 
-// KeyValidation is the two-channel result of ValidateTenantKeys (#1231 c2).
+// KeyValidation is the two-channel result of ValidateTenantKeys.
 //
 // Errors carries everything that gates a tenant-api write (gitops/validate.go
 // turns any entry into ErrValidation). Notices carries advisory,
-// never-blocking messages (deprecated-key alias notices, and a reserved
-// value a write left as it was — see Ratchet), so a tenant whose config
-// still uses an old spelling keeps writing successfully during the
-// transition window while being told to migrate.
+// never-blocking messages (a reserved value a write left as it was — see
+// Ratchet).
 //
 // ⛔ Whether any reader reads a key — an unknown or misspelt key, an
 // unregistered `_` key, a `_critical` or dimensional key whose base has no
 // platform value — is NOT judged here: that is the shared key verdict's
 // (ADR-205 §11; the readers' own report through da-guard). Only the checks on
-// a key's VALUE and spelling are.
+// a key's VALUE and its `version` label are.
 //
 // Values repeats, one finding each, the Errors entries that are about a
 // reserved key's VALUE (CheckReservedValue), a reserved key's schedule
@@ -1765,76 +1690,35 @@ func tenantMetadataOf(tenant string, overrides map[string]ScheduledValue, logf f
 // gate semantics.
 type KeyValidation struct {
 	Errors  []string       // blocking channel: bad expires, version-label violations, an unknown _profile, a reserved value the exporter ignores, ...
-	Notices []string       // advisory channel: #1231 deprecation notices, ratcheted reserved values; MUST never block a write
+	Notices []string       // advisory channel: ratcheted reserved values; MUST never block a write
 	Values  []ValueFinding // the Errors entries about a reserved or threshold value, for Ratchet
 	// KeyChecks is, one record each, the Errors entries about a dimensional
-	// key's `version` label (ADR-102 §1) and the Notices about a retired
-	// key spelling — each entry is its record's Message: the two key
-	// checks da-guard served-values hands the CI readers (key_checks), which
+	// key's `version` label (ADR-102 §1) — each entry is its record's
+	// Message: the key checks da-guard served-values hands the CI readers (key_checks), which
 	// no longer judge keys themselves (ADR-205 §11).
 	KeyChecks []KeyCheck
 }
 
-// ValidateTenantKeys checks the values and spellings of all tenant config keys
+// ValidateTenantKeys checks the values and labels of all tenant config keys
 // (see KeyValidation): Errors lists what a write must not carry (a bad
 // `expires:`, a `version` label, a reserved value the exporter ignores, an
-// unknown `_profile`); Notices lists non-blocking deprecation advisories.
+// unknown `_profile`).
 // Whether any reader reads a key is the shared key verdict's
 // (ADR-205 §11), not this function's.
-//
-// Alias handling mirrors the resolve boundary: each key is canonicalized
-// first (exact-match table, never prefix-match) and validated under its
-// canonical spelling against a canonical defaults view — so messages for
-// aliased keys name the NEW key, and the paired notice ties old→new. When
-// both spellings appear in the same map, the canonical entry wins and the
-// deprecated one is reported as ignored (matching resolve's dedup).
 func (c *ThresholdConfig) ValidateTenantKeys() KeyValidation {
 	return c.validateTenantKeys()
 }
 
 // validateTenantKeys is ValidateTenantKeys' body, shared with the tenant-api
 // merge core (TenantMerge.ValidateTenantKeys).
-//
-// ⚠️ No "not applied" notice for a tenant's legacy key whose canonical
-// spelling a root platform file supplies: the tenant wins across spellings on
-// every plane, so no layer can shadow a tenant key.
 func (c *ThresholdConfig) validateTenantKeys() KeyValidation {
-	v := KeyValidation{Notices: c.defaultsKeyNotices()}
+	var v KeyValidation
 	o := c.validateOverrideKeys()
 	v.Errors = append(v.Errors, o.Errors...)
 	v.Notices = append(v.Notices, o.Notices...)
 	v.Values = append(v.Values, o.Values...)
 	v.KeyChecks = append(v.KeyChecks, o.KeyChecks...)
 	return v
-}
-
-// defaultsKeyNotices is ValidateTenantKeys' defaults-side check: the
-// messages about c.Defaults, which name no tenant.
-func (c *ThresholdConfig) defaultsKeyNotices() []string {
-	var out []string
-	// Defaults-side conflict: both spellings of the same threshold present.
-	// Resolve lets the canonical entry win and ignores the deprecated one —
-	// say so, or the losing value would just silently never apply.
-	// (A defaults map carrying ONLY the old spelling is the expected
-	// pre-migration state during the transition window — no notice for that;
-	// the platform-side rename is its own tracked commit in #1231.)
-	// The decode folded both lines into one (foldSpellings); the fold
-	// record says which was kept and which was folded away.
-	for canon, f := range c.rootFolds {
-		switch {
-		case f.folded == "":
-		case f.written == "":
-			out = append(out, fmt.Sprintf(
-				"NOTICE: defaults: deprecated key %q is ignored because its replacement %q is also set — remove %q (#1231 rename)",
-				f.folded, canon, f.folded))
-		default:
-			out = append(out, fmt.Sprintf(
-				"NOTICE: defaults: %q is refused, so the deprecated %q beside it is served — fix %q and remove %q (#1231 rename)",
-				canon, f.written, canon, f.written))
-		}
-	}
-	sort.Strings(out)
-	return out
 }
 
 // KeyValidationByTenant is ValidateTenantKeys split by what each message is
@@ -1853,8 +1737,7 @@ type KeyValidationByTenant struct {
 // messages, each under the tenant it is about.
 func (c *ThresholdConfig) ValidateTenantKeysByTenant() KeyValidationByTenant {
 	out := KeyValidationByTenant{
-		Platform: KeyValidation{Notices: c.defaultsKeyNotices()},
-		Tenants:  make(map[string]KeyValidation, len(c.Tenants)),
+		Tenants: make(map[string]KeyValidation, len(c.Tenants)),
 	}
 	for tid, keys := range c.Tenants {
 		one := c.tenantLayer(tid, keys)
@@ -1886,23 +1769,17 @@ func (c *ThresholdConfig) tenantLayer(tid string, keys map[string]ScheduledValue
 // notice once per platform file.
 func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 	var v KeyValidation
-	// keyCheck records c in KeyChecks and its Message in Errors (a `version`
-	// label) or Notices (a retired spelling).
+	// keyCheck records c in KeyChecks and its Message in Errors.
 	keyCheck := func(c KeyCheck) {
-		if c.Kind.IsRenamed() {
-			v.Notices = append(v.Notices, c.Message())
-		} else {
-			v.Errors = append(v.Errors, c.Message())
-		}
+		v.Errors = append(v.Errors, c.Message())
 		v.KeyChecks = append(v.KeyChecks, c)
 	}
-	canonDefaults := c.Defaults // keyed canonically by the decode
+	canonDefaults := c.Defaults
 	// The platform surface is TWO sets, not one (#1189 / TRK-337): keys the
 	// platform gives a value to (defaults), and keys it merely RECOGNISES
 	// (optional_overrides — declared, tenant-settable, platform asserts
-	// nothing). Both go through the same canonicalization, or a deprecated
-	// spelling on the declared list would silently never match.
-	canonOptional := canonicalizeOptionalOverrides(c.OptionalOverrides)
+	// nothing).
+	canonOptional := declaredSet(c.OptionalOverrides)
 
 	for tenant, overrides := range c.Tenants {
 		// The map as /metrics reads it — of two spellings of one
@@ -1920,51 +1797,13 @@ func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 		}
 
 		for key, sv := range overrides {
-			// The decode folded the retired spelling into the
-			// canonical key (foldSpellings); what was written is the line's
-			// fold record. Notices only, never an error.
-			if f := sv.fold; f != nil {
-				switch {
-				case f.written != "" && f.folded != "":
-					keyCheck(newKeyCheck(KeyCheckRenamedOverRefused, tenant, f.written, key, ""))
-				case f.written != "":
-					if head, labels := splitKeyHead(key); labels != "" && DimensionBaseRefused(head) {
-						keyCheck(newKeyCheck(KeyCheckRenamedCriticalDimensional, tenant, f.written, key, ""))
-					} else {
-						keyCheck(newKeyCheck(KeyCheckRenamed, tenant, f.written, key, ""))
-					}
-				case f.folded != "":
-					keyCheck(newKeyCheck(KeyCheckRenamedShadowed, tenant, f.folded, key, ""))
-				}
-			}
-			// alias canonicalization — BEFORE any other check, mirroring
-			// the resolve boundary. Aliased keys get a notice (never an error);
-			// validation below then runs on the canonical spelling.
-			canonKey, wasAlias := canonicalKeyFor(key)
-			if wasAlias {
-				if _, canonAlsoSet := overrides[canonKey]; canonAlsoSet {
-					// Same-map conflict: resolve ignores this entry entirely
-					// (canonical wins), so don't validate it either — the
-					// canonical sibling gets validated on its own turn.
-					keyCheck(newKeyCheck(KeyCheckRenamedShadowed, tenant, key, canonKey, ""))
-					continue
-				}
-				if head, labels := splitKeyHead(canonKey); labels != "" && DimensionBaseRefused(head) {
-					// The new spelling serves no row either — a
-					// `_critical` tier takes no dimensions — so it is no fix.
-					keyCheck(newKeyCheck(KeyCheckRenamedCriticalDimensional, tenant, key, canonKey, ""))
-				} else {
-					keyCheck(newKeyCheck(KeyCheckRenamed, tenant, key, canonKey, ""))
-				}
-			}
-
 			// A `_` key the registry does not list, or lists as retired
 			// (`_namespaces`), is read in no layer; whether that refuses it
 			// is the shared key verdict's (ADR-205 §11: `unregistered`, or
 			// `retired` with the registry's hint), and none of the value
 			// checks below applies to it — a retired key is no threshold to
 			// "write a finite number" into.
-			if IsUnreadUnderscoreKey(canonKey) {
+			if IsUnreadUnderscoreKey(key) {
 				continue
 			}
 
@@ -1977,7 +1816,7 @@ func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 			// below refuses it as one finding (scheduledReserved), naming
 			// every field the readers ignore, with the ratchet a value
 			// finding gets. Two messages for one value would be one too many.
-			if sv.Expiry != nil && sv.Expiry.Expires != "" && !scheduledReserved(canonKey, sv) {
+			if sv.Expiry != nil && sv.Expiry.Expires != "" && !scheduledReserved(key, sv) {
 				// ⛔ Order matters, and it is defaults-first — matching the
 				// _critical branch below. Nothing forbids a key from being in
 				// BOTH sets (mergePartialInto only unions the list; no schema
@@ -1990,19 +1829,19 @@ func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 				// ResolveThresholdExpiriesAt (which gates on canonDefaults
 				// alone) still emitted its expiry event, splitting the very
 				// pair the contract test below exists to hold together.
-				if c.expiryCanLapse(tenant, canonKey, canonDefaults) && !baseRowsSkipKey(canonKey) {
+				if c.expiryCanLapse(tenant, key, canonDefaults) && !baseRowsSkipKey(key) {
 					if _, err := time.Parse(time.RFC3339, sv.Expiry.Expires); err != nil {
 						v.Errors = append(v.Errors, fmt.Sprintf(
-							"WARN: tenant=%s: invalid `expires:` %q on %q (need RFC3339 e.g. 2026-07-01T00:00:00Z) — override will NOT auto-revert", tenant, sv.Expiry.Expires, canonKey))
+							"WARN: tenant=%s: invalid `expires:` %q on %q (need RFC3339 e.g. 2026-07-01T00:00:00Z) — override will NOT auto-revert", tenant, sv.Expiry.Expires, key))
 					}
-				} else if _, valued := canonDefaults[canonKey]; valued && BuiltinOff(canonKey) {
+				} else if _, valued := canonDefaults[key]; valued && BuiltinOff(key) {
 					// The built-in layer values the key off — the
 					// declared key's case, reached through the layer instead of
 					// the list, refused for the reason given below.
 					v.Errors = append(v.Errors, fmt.Sprintf(
 						"WARN: tenant=%s: `expires:` on %q is refused — the platform ships no value for %q, so there is no default to revert to: on expiry the threshold would have NO value and the alert would go silent. Remove `expires:`; delete the override itself when you want it gone.",
-						tenant, canonKey, canonKey))
-				} else if _, isDeclared := canonOptional[canonKey]; isDeclared {
+						tenant, key, key))
+				} else if _, isDeclared := canonOptional[key]; isDeclared {
 					// ⛔ Declared keys are refused their OWN message rather than
 					// folded into the generic out-of-scope one below, because
 					// this is the single shape where `expires:` looks like it
@@ -2022,12 +1861,12 @@ func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 					// that same "nothing to fall back to" family.
 					v.Errors = append(v.Errors, fmt.Sprintf(
 						"WARN: tenant=%s: `expires:` on %q is refused — %q is declared without a platform value (optional_overrides), so there is no default to revert to: on expiry the threshold would have NO value and the alert would go silent. Remove `expires:`; delete the override itself when you want it gone.",
-						tenant, canonKey, canonKey))
+						tenant, key, key))
 				} else {
 					// Nothing beneath the value serves the key and the
 					// root gives it no number (expiryCanLapse).
 					v.Errors = append(v.Errors, fmt.Sprintf(
-						"WARN: tenant=%s: `expires:` on %q is refused — nothing else gives %q a value (no other layer writes it and the root `defaults:` gives it no number), so on expiry the threshold would have NO value and the alert would go silent. Remove `expires:`, or give %q a value at the root.", tenant, canonKey, canonKey, canonKey))
+						"WARN: tenant=%s: `expires:` on %q is refused — nothing else gives %q a value (no other layer writes it and the root `defaults:` gives it no number), so on expiry the threshold would have NO value and the alert would go silent. Remove `expires:`, or give %q a value at the root.", tenant, key, key, key))
 				}
 			}
 
@@ -2038,24 +1877,24 @@ func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 			// `_routing` key the generator does not read, a `_critical` or
 			// dimensional key whose base has no platform value — is the shared
 			// key verdict's; only the value checks are judged here.
-			shape, _ := overrideKeyShape(canonKey)
+			shape, _ := overrideKeyShape(key)
 			if shape == shapeReserved {
 				// A value the exporter's reader ignores (`_silent_mode:
 				// purple`) is refused where it is written, by that reader's own
 				// judgement. Written to Errors AND Values: a caller that does
 				// not Ratchet stays strict.
-				problem := CheckReservedValue(canonKey, sv)
-				if problem == "" && canonKey == partitionOwnersKey {
+				problem := CheckReservedValue(key, sv)
+				if problem == "" && key == partitionOwnersKey {
 					// whether each entry's tenant exists, and is not
 					// this one, is judged against the whole tree's tenants.
 					problem = partitionOwnersFullProblem(tenant, sv, c.tenantUniverse())
 				}
 				if problem != "" {
-					f := newValueFinding(tenant, canonKey, sv, problem)
+					f := newValueFinding(tenant, key, sv, problem)
 					v.Errors = append(v.Errors, f.Message)
 					v.Values = append(v.Values, f)
 				}
-				if canonKey == expectedExportersKey && c.judgeExporterClusters {
+				if key == expectedExportersKey && c.judgeExporterClusters {
 					for _, f := range c.undeclaredClusterFindings(tenant) {
 						v.Errors = append(v.Errors, f.Message)
 						v.Values = append(v.Values, f)
@@ -2065,8 +1904,8 @@ func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 				// every reader takes the `default` alone (servedValue).
 				// Refused where it is written; an unchanged one already on
 				// disk is a notice (Ratchet compares it as written).
-				if scheduledReserved(canonKey, sv) {
-					f := newScheduleFinding(tenant, canonKey, sv)
+				if scheduledReserved(key, sv) {
+					f := newScheduleFinding(tenant, key, sv)
 					v.Errors = append(v.Errors, f.Message)
 					v.Values = append(v.Values, f)
 				}
@@ -2079,7 +1918,7 @@ func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 			// where it is written. Errors AND Values, as a reserved value:
 			// an unchanged one already on disk is a notice (Ratchet, by the
 			// resolver's reading — readAlike).
-			if f, ok := newThresholdFinding(tenant, canonKey, sv); ok {
+			if f, ok := newThresholdFinding(tenant, key, sv); ok {
 				v.Errors = append(v.Errors, f.Message)
 				v.Values = append(v.Values, f)
 			}
@@ -2087,8 +1926,8 @@ func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 			// day is refused where it is written; one already on disk, left
 			// as it is, is a notice (Ratchet, by the dead entries as
 			// written).
-			if deadEntriesJudged(key, canonKey, sv, normalized, canonDefaults, canonOptional, c.Dimensions) {
-				if f, ok := newDeadEntryFinding(tenant, canonKey, sv); ok {
+			if deadEntriesJudged(key, key, sv, normalized, canonDefaults, canonOptional, c.Dimensions) {
+				if f, ok := newDeadEntryFinding(tenant, key, sv); ok {
 					v.Errors = append(v.Errors, f.Message)
 					v.Values = append(v.Values, f)
 				}
@@ -2096,7 +1935,7 @@ func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 				// (window_invalid) applies at no minute either; refused
 				// where it is written, ratcheted as a dead entry. Its
 				// value is not judged as a threshold (thresholdRefusalIn).
-				if f, ok := newInvalidWindowFinding(tenant, canonKey, sv); ok {
+				if f, ok := newInvalidWindowFinding(tenant, key, sv); ok {
 					v.Errors = append(v.Errors, f.Message)
 					v.Values = append(v.Values, f)
 				}
@@ -2105,8 +1944,8 @@ func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 			// A dimensional key's `version` label (ADR-102 §1) is a value
 			// check, judged whatever the base.
 			if shape == shapeDimensional {
-				_, customLabels, regexLabels := parseKeyWithLabels(canonKey)
-				for _, c := range validateVersionLabel(tenant, sv.writtenAs(key), canonKey, customLabels, regexLabels) {
+				_, customLabels, regexLabels := parseKeyWithLabels(key)
+				for _, c := range validateVersionLabel(tenant, key, customLabels, regexLabels) {
 					keyCheck(c)
 				}
 			}
@@ -2142,8 +1981,8 @@ const unknownProfileSentence = "references a profile that is not defined under t
 // validateVersionLabel enforces the rules on a dimensional `version` label
 // found in a tenant key: a documented charset, no reserved values (empty /
 // literal "default", reserved for the fallback by ADR-102 §1), and exact
-// (non-regex) selectors. key is the key as written, canon its canonical
-// spelling, which custom / regex were parsed from. It returns one KeyCheck
+// (non-regex) selectors. key is the key as written, which custom / regex
+// were parsed from. It returns one KeyCheck
 // per violation, whose Message rides KeyValidation.Errors; the actual
 // consumers are (1) the exporter's config-load log (logConfigStats), (2) the
 // tenant-api write path — gitops/validate.go treats any Errors entry as
@@ -2153,7 +1992,7 @@ const unknownProfileSentence = "references a profile that is not defined under t
 //
 // The Go side is intentionally observability-grade: the exporter logs these
 // at config load so operators see violations even if a tenant bypasses CI.
-func validateVersionLabel(tenant, key, canon string, custom, regex map[string]string) []KeyCheck {
+func validateVersionLabel(tenant, key string, custom, regex map[string]string) []KeyCheck {
 	exact, hasExact := custom["version"]
 	pattern, hasRegex := regex["version"]
 	if !hasExact && !hasRegex {
@@ -2169,17 +2008,17 @@ func validateVersionLabel(tenant, key, canon string, custom, regex map[string]st
 	if hasRegex {
 		// An exact version="..." selector is expected; a regex matcher on
 		// version is almost certainly a mistake and defeats per-version join.
-		w = append(w, newKeyCheck(KeyCheckVersionRegex, tenant, key, canon, pattern))
+		w = append(w, newKeyCheck(KeyCheckVersionRegex, tenant, key, pattern))
 	}
 
 	if hasExact {
 		switch {
 		case exact == "":
-			w = append(w, newKeyCheck(KeyCheckVersionEmpty, tenant, key, canon, exact))
+			w = append(w, newKeyCheck(KeyCheckVersionEmpty, tenant, key, exact))
 		case exact == "default":
-			w = append(w, newKeyCheck(KeyCheckVersionDefault, tenant, key, canon, exact))
+			w = append(w, newKeyCheck(KeyCheckVersionDefault, tenant, key, exact))
 		case !versionLabelRe.MatchString(exact):
-			w = append(w, newKeyCheck(KeyCheckVersionCharset, tenant, key, canon, exact))
+			w = append(w, newKeyCheck(KeyCheckVersionCharset, tenant, key, exact))
 		}
 	}
 
@@ -2218,7 +2057,7 @@ func (c *ThresholdConfig) applyProfiles(logf func(format string, args ...any)) {
 	}
 	// Hoisted for the same reason Resolve hoists it: the declared
 	// surface is per-config, not per-tenant.
-	canonDeclared := canonicalizeOptionalOverrides(c.OptionalOverrides)
+	canonDeclared := declaredSet(c.OptionalOverrides)
 	// One line per (profile, key), not per tenant: the mistake belongs to
 	// whoever wrote the profile, and 1000 tenants sharing it is still one
 	// mistake. The unknown-profile WARN below is deliberately per-tenant
@@ -2243,20 +2082,6 @@ func (c *ThresholdConfig) applyProfiles(logf func(format string, args ...any)) {
 		}
 
 		// Fill-in: copy profile keys that the tenant has NOT overridden.
-		// "overridden" is checked across alias spellings — a tenant's
-		// old-spelled override must still beat a profile's canonical value
-		// (and vice versa), otherwise resolve's
-		// canonical-wins dedup would let the profile displace the tenant's
-		// own setting (a layer-priority inversion).
-		//
-		// The PROFILE side is canonicalized FIRST (same
-		// canonical-wins dedup as tenant overrides), for two reasons:
-		// (a) a dual-spelled profile must not flip its effective value with
-		//     Go's randomized map iteration — the only
-		//     order-dependent layer in the chain;
-		// (b) the fill-in lands under the CANONICAL spelling, so a clean
-		//     tenant is never handed a deprecated key it did not write (no
-		//     false tenant-facing rename notice).
 		//
 		// ⛔ #1189: a profile may NOT fill in a declared-without-value key.
 		// `_profiles.yaml` is platform-owned by enforcement — applyBoundaryRules
@@ -2300,15 +2125,9 @@ func (c *ThresholdConfig) applyProfiles(logf func(format string, args ...any)) {
 			}
 		})
 		// The tenant side walk's last step (fillSide), as the walker
-		// plane's walkTenantSide takes it. Each value is laid canonically —
-		// the profile's spelling of the line, and the twin its decode folded
-		// beside it, are the profile's text, not lines the tenant wrote (as
-		// canonicalView drops the twin above).
+		// plane's walkTenantSide takes it.
 		side := tenantSide[ScheduledValue]{own: overrides}
-		fillSide(&side, fill, func(sv ScheduledValue) ScheduledValue {
-			sv.fold = nil
-			return sv
-		}, nil)
+		fillSide(&side, fill, func(sv ScheduledValue) ScheduledValue { return sv }, nil)
 	}
 }
 

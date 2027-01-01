@@ -176,11 +176,11 @@ type FlatBuild struct {
 	// applySubtreeDefaults refuses as not threshold-shaped, so a tenant under
 	// it that does not set the key itself keeps a shallower level's value or
 	// none. A property of the file's bytes alone: the tenants under
-	// it that do set the key, under any spelling, are rejectedTenantSets.
+	// it that do set the key are rejectedTenantSets.
 	// nil when there is none.
 	RejectedChainValues map[string]map[string]bool
 	// rejectedTenantSets is, per tenant, the keys of RejectedChainValues
-	// (file → keys) the tenant sets itself, under any spelling — the
+	// (file → keys) the tenant sets itself — the
 	// overlay's own tenantAuthoredThreshold, so the value is not refused
 	// for it. nil when there is none.
 	rejectedTenantSets map[string]map[string]map[string]bool
@@ -193,8 +193,8 @@ type FlatBuild struct {
 	chainLevels map[string]ChainDefaults
 
 	// respelledChain is the defaults files of the chain (absolute, as
-	// TenantDefaults names them) whose level holds a dimensional key, or both
-	// #1231 spellings of a threshold (levelRespelled) — the files whose
+	// TenantDefaults names them) whose level holds a dimensional key
+	// (levelRespelled) — the files whose
 	// decode may have re-spelled a key or found a threshold written twice
 	// (spellingCandidates). nil when none.
 	respelledChain map[string]bool
@@ -524,17 +524,6 @@ func (s *TreeScan) DroppedFiles() []string {
 		}
 	}
 	return out
-}
-
-// bothSpellings reports whether block also holds another spelling of k.
-func bothSpellings(block map[string]any, k string) bool {
-	var buf [2]string
-	for _, s := range otherSpellings(k, &buf) {
-		if _, in := block[s]; in {
-			return true
-		}
-	}
-	return false
 }
 
 // scanKeyBase is the underscore convention's unit of judgement: the FILE NAME,
@@ -1051,7 +1040,6 @@ func selectedRootCarrierKey(scan *TreeScan) string {
 func mergePartialInto(merged *ThresholdConfig, partial ThresholdConfig) {
 	for k, v := range partial.Defaults {
 		merged.Defaults[k] = v
-		mergeRootFold(merged, partial, k)
 	}
 	for k, v := range partial.StateFilters {
 		merged.StateFilters[k] = v

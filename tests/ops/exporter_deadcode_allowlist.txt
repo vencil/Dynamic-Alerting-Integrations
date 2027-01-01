@@ -47,7 +47,6 @@ pkg/config TenantMerge.platformNotices
 pkg/config TenantMerge.profileKeyFiles
 pkg/config TenantMerge.profileLayerNoticesFor
 pkg/config TenantWritesStringMetadata
-pkg/config TwinSpelledThresholds
 pkg/config ValidateTenantCustomAlerts
 pkg/config bodiesHoldTimed
 pkg/config effectiveScanView
@@ -114,9 +113,7 @@ internal/guard/findingkind All
 pkg/config BuiltinDefaults
 pkg/config BuiltinOffKeys
 pkg/config CanonicalJSON
-pkg/config DeprecatedKeyAliases
 pkg/config KeyCheckKinds
-pkg/config LegacySpellingFor
 pkg/config MergeDroppedKeys
 pkg/config MergePartialConfigs
 pkg/config ResolveEffective

@@ -1388,12 +1388,9 @@ _KEY_VERDICT_KINDS = {
 }
 
 # The exporter's key checks (`_lib_key_verdict.key_check_lines`; their kinds
-# are Go's, `_lib_tenant_values.KEY_CHECK_KINDS`) → FINDING_KINDS: a retired
-# spelling, or a `version` label.
-_KEY_CHECK_KINDS = {
-    kind: ("key_renamed" if kind in _lib_tenant_values.KEY_CHECK_RENAMED_KINDS else "key_version_label")
-    for kind in _lib_tenant_values.KEY_CHECK_KINDS
-}
+# are Go's, `_lib_tenant_values.KEY_CHECK_KINDS`) → FINDING_KINDS: a
+# `version` label.
+_KEY_CHECK_KINDS = {kind: "key_version_label" for kind in _lib_tenant_values.KEY_CHECK_KINDS}
 
 
 def _not_read_text(exc: BaseException) -> str:
@@ -1485,8 +1482,8 @@ def _report_key_verdict(config_dir: str, findings: list[str],
             blocks="validate" if f.blocks else "never",
             tenant=f.tenants[0] if len(f.tenants) == 1 else None,
             file=f.file, field=key_segment(f.key)))
-    # ADR-205 §11: the exporter's own key checks (a `version` label, a
-    # retired spelling) — this tool no longer judges keys itself. #3703:
+    # ADR-205 §11: the exporter's own key checks (a `version` label)
+    # — this tool no longer judges keys itself. #3703:
     # worded here from the record's fields (`key_check_line`), never as a
     # sentence Go built around the key.
     for tenant, check in _lib_key_verdict.key_check_lines(verdict):

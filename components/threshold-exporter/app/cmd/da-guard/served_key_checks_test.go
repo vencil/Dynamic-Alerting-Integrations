@@ -78,8 +78,7 @@ var servedKeyCheckFixtures = map[config.KeyCheckKind]string{
 
 // TestServedValues_KeyChecksCarryNoAuthorTextButKeyAndHead: for
 // every kind of config.KeyCheckKinds a tree can produce — a kind without a
-// fixture fails; the renamed ones need an alias table entry, and the table is
-// empty — the
+// fixture fails — the
 // record is in key_checks, and none of its fields but key and head carries
 // the canary: they are what the route generator prints as they are.
 func TestServedValues_KeyChecksCarryNoAuthorTextButKeyAndHead(t *testing.T) {
@@ -91,9 +90,6 @@ func TestServedValues_KeyChecksCarryNoAuthorTextButKeyAndHead(t *testing.T) {
 		}
 	}
 	for _, kind := range kinds {
-		if kind.IsRenamed() {
-			continue
-		}
 		fx, ok := servedKeyCheckFixtures[kind]
 		if !ok {
 			t.Errorf("kind %q has no fixture in servedKeyCheckFixtures", kind)
@@ -128,9 +124,6 @@ func TestServedValues_KeyChecksCarryNoAuthorTextButKeyAndHead(t *testing.T) {
 				if strings.Contains(strings.ToLower(string(s)), "canary") {
 					t.Errorf("field %s carries the author's text: %s", name, s)
 				}
-			}
-			if fields["replacement_head"] != nil {
-				t.Errorf("replacement_head %v on kind %s", fields["replacement_head"], kind)
 			}
 		})
 	}

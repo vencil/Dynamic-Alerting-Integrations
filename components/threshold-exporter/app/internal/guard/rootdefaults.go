@@ -222,7 +222,7 @@ func checkDefaultsWrapper(input CheckInput) []Finding {
 
 // checkRootCriticalKeys reports findingkind.FindingRootDefaultsCriticalKey for the
 // `_critical` keys under the root carrier's `defaults:` mapping whose base
-// has no value at the root — none under any #1231 spelling in that mapping
+// has no value at the root — none in that mapping
 // and none from the built-in layer: such a key is every tenant's
 // critical default, but resolveCriticalRows serves a critical row only over
 // a valued base, so it serves nothing. A `_critical` key over a valued base
@@ -259,15 +259,13 @@ func checkRootCriticalKeys(input CheckInput) []Finding {
 		valued := map[string]bool{}
 		for k, v := range block {
 			if v != nil {
-				canon, _ := config.CanonicalKeyFor(k)
-				valued[canon] = true
+				valued[k] = true
 			}
 		}
 		for _, k := range keys {
 			base := strings.TrimSuffix(k, "_critical")
-			canonBase, _ := config.CanonicalKeyFor(base)
-			_, builtin := config.BuiltinDefault(canonBase)
-			if !strings.Contains(k, "{") && (valued[canonBase] || builtin || config.BuiltinOff(canonBase)) {
+			_, builtin := config.BuiltinDefault(base)
+			if !strings.Contains(k, "{") && (valued[base] || builtin || config.BuiltinOff(base)) {
 				continue // #4173: the platform's critical value over a valued base
 			}
 			// A key with a label segment (`x{a="1"}_critical`) is no row of
@@ -312,13 +310,7 @@ func checkRootDefaultsRefused(input CheckInput) []Finding {
 		if doc == nil || !wrappedInMapping(doc) {
 			continue
 		}
-		block := config.ExtractDefaultsBlock(doc)
-		refusals := config.RootDefaultRefusals(f.Data)
-		refusedKeys := make(map[string]bool, len(refusals))
-		for _, r := range refusals {
-			refusedKeys[r.Key] = true
-		}
-		for _, r := range refusals {
+		for _, r := range config.RootDefaultRefusals(f.Data) {
 			if config.BaseRowsSkipKey(r.Key) {
 				continue
 			}
@@ -328,20 +320,14 @@ func checkRootDefaultsRefused(input CheckInput) []Finding {
 			}
 			// The built-in layer is both of its tables: the root reads
 			// `disable` for a key of either (config.RootDisableText), so the
-			// advice below names the same set. A retired spelling is read as
-			// its current one, `disable` included; the advice writes the
-			// current one.
-			canon, _ := config.CanonicalKeyFor(r.Key)
-			v, armed := config.BuiltinDefault(canon)
-			offKey := config.BuiltinOff(canon)
+			// advice below names the same set.
+			v, armed := config.BuiltinDefault(r.Key)
+			offKey := config.BuiltinOff(r.Key)
 			off := ""
 			if config.IsDisabled(strings.ToLower(strings.TrimSpace(r.Text))) {
 				// The root reads one opt-out word only,
 				// `disable`, and only for a key of the built-in layer.
 				switch {
-				case (armed || offKey) && canon != r.Key:
-					off = fmt.Sprintf(" The root reads no alias of `disable`: to switch it off for every "+
-						"tenant, write `%s: disable` (`%s` is a retired spelling of `%s`).", canon, r.Key, canon)
 				case armed || offKey:
 					off = fmt.Sprintf(" The root reads no alias of `disable`: to switch `%s` off for every "+
 						"tenant, write `%s: disable`.", r.Key, r.Key)
@@ -350,46 +336,6 @@ func checkRootDefaultsRefused(input CheckInput) []Finding {
 						"platform's threshold registry, and `%s` is not one: the root gives it no value to "+
 						"switch off.", r.Key)
 				}
-			}
-			// Another spelling of the threshold written beside this
-			// line (not null). The root decode then keeps one of the two
-			// (config.RootSpellingKept: a spelling that writes nothing is
-			// dropped beside one that does, else the current spelling wins),
-			// so the line is either ignored or stands in the other's place —
-			// neither of the messages below.
-			other := ""
-			if _, spellings := config.SpellingsOf(canon); len(spellings) > 1 {
-				for _, s := range spellings {
-					if s != r.Key && block[s] != nil {
-						other = s
-					}
-				}
-			}
-			if other != "" {
-				var msg string
-				if kept := config.RootSpellingKept(f.Data, r.Key); kept != r.Key {
-					msg = fmt.Sprintf("%s: `%s: %s` under the conf.d root `defaults:` %s. The root also writes "+
-						"`%s`, another spelling of the same threshold (`%s` is the current one): the exporter reads "+
-						"`%s` and ignores this line. Delete it.", f.Name, r.Key, r.Text, why, other, canon, other)
-				} else if refusedKeys[other] {
-					msg = fmt.Sprintf("%s: `%s: %s` under the conf.d root `defaults:` %s. The root also writes "+
-						"`%s`, another spelling of the same threshold (`%s` is the current one), and refuses it "+
-						"too. Write a finite number under one spelling and delete the other.%s",
-						f.Name, r.Key, r.Text, why, other, canon, off)
-				} else {
-					msg = fmt.Sprintf("%s: `%s: %s` under the conf.d root `defaults:` %s. The root also writes "+
-						"`%s`, another spelling of the same threshold (`%s` is the current one): the exporter reads "+
-						"this line in its place and ignores `%s`. Write a finite number here (a root default takes "+
-						"no `:severity`) and delete `%s`, or delete this line to serve the value of `%s`.%s",
-						f.Name, r.Key, r.Text, why, other, canon, other, other, other, off)
-				}
-				out = append(out, Finding{
-					Severity: SeverityError,
-					Kind:     findingkind.FindingRootDefaultRefused,
-					Field:    f.Name + ":defaults." + r.Key,
-					Message:  msg,
-				})
-				continue
 			}
 			switch {
 			case armed:
@@ -401,7 +347,7 @@ func checkRootDefaultsRefused(input CheckInput) []Finding {
 					Message: fmt.Sprintf("%s: `%s: %s` under the conf.d root `defaults:` %s. The exporter serves "+
 						"the platform's built-in value %s for `%s` instead, as if the line were not there. Write a "+
 						"finite number to serve your own value (a root default takes no `:severity`), or delete the "+
-						"line to keep the platform's.%s", f.Name, r.Key, r.Text, why, formatBuiltin(v), canon, off),
+						"line to keep the platform's.%s", f.Name, r.Key, r.Text, why, formatBuiltin(v), r.Key, off),
 				})
 			case offKey:
 				// A key the platform ships no value for reads
@@ -415,7 +361,7 @@ func checkRootDefaultsRefused(input CheckInput) []Finding {
 						"no value for `%s`, so the exporter serves no default row for it, as if the line were not "+
 						"there; a tenant's own value is served as before. Write a finite number to serve a default "+
 						"for every tenant (a root default takes no `:severity`), or delete the line.%s",
-						f.Name, r.Key, r.Text, why, canon, off),
+						f.Name, r.Key, r.Text, why, r.Key, off),
 				})
 			default:
 				out = append(out, Finding{
@@ -516,13 +462,11 @@ func checkRootDisableFamily(input CheckInput) []Finding {
 			continue
 		}
 		defaults, _ := doc["defaults"].(map[string]any)
-		// off: current spelling → the `disable` line as written. Only the line
-		// the root decode keeps, when the file writes both spellings.
+		// off: the keys the root writes as `disable`.
 		off := map[string]string{}
 		for k, v := range defaults {
-			if s, ok := v.(string); ok && config.RootDisableText(k, s) && config.RootSpellingKept(f.Data, k) == k {
-				canon, _ := config.CanonicalKeyFor(k)
-				off[canon] = k
+			if s, ok := v.(string); ok && config.RootDisableText(k, s) {
+				off[k] = k
 			}
 		}
 		if len(off) == 0 {
@@ -544,7 +488,6 @@ func checkRootDisableFamily(input CheckInput) []Finding {
 			if base == k {
 				continue
 			}
-			base, _ = config.CanonicalKeyFor(base)
 			line, isOff := off[base]
 			if !isOff {
 				continue
