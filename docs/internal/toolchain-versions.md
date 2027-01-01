@@ -66,7 +66,7 @@ Renovate 每週跑一次（設定在 `renovate.json`，每條規則的理由寫�
 | `Go modules`（每月 1–14 號之間開） | 可能一開出來就紅。`prometheus/common` 要同步 `tests/shared/am_duration_matrix.json` 的 `source` 與 schema 的 `$comment`；`VictoriaMetrics/metricsql` 要重新稽核 `vm_only_functions.yaml` 並改 `metricsql_version`。步驟寫在 PR 內文 |
 | `third-party container images`、`Prometheus` | 在 PR 分支跑 `make renovate-fixup`。剩下的紅燈是上游 API 變更，要人修 |
 | `Toolchain binaries` | 在 PR 分支跑 `make toolchain-fixup`，再對照上游公布的 checksum |
-| `OBI` | 一開出來就紅，等人讀過新版再改指南：<br>1. 讀上游新版的 `TELEMETRY.md`（已知問題）與 `devdocs/features.md`（各協定的限制），對照指南 [`ebpf-request-metrics.md`](../integration/ebpf-request-metrics.md) 的〈限制〉與〈資料庫指標不要拿來告警〉，說法變了就改<br>2. 把中英兩份指南的版號與上游連結換成新版；〈負擔〉的表格保留當時量的版號<br>3. 等 `obi-e2e.yaml` 的 job 全綠。紅了代表指南的設定或警告對新版不成立，在同一支 PR 改指南<br>4. PR 上的短測與〈負擔〉的表格差很多時才重量，步驟見 [`tests/obi-e2e/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/obi-e2e/README.md) |
+| `OBI` | 一開出來就紅，等人讀過新版再改指南：<br>1. 讀上游新版的 `TELEMETRY.md`（已知問題）與 `devdocs/features.md`（各協定的限制），對照指南 [`ebpf-request-metrics.md`](../integration/ebpf-request-metrics.md) 的〈限制〉與〈資料庫指標不要拿來告警〉，說法變了就改<br>2. 把中英兩份指南的版號與上游連結換成新版；〈負擔〉的表格保留當時量的版號<br>3. 等 `obi-e2e.yaml` 的 job 全綠。紅了先看結束碼：2 是環境架不起來，重跑；1 會寫出哪個情境不成立，在同一支 PR 改指南。上游行為真的變了（例如不再漏計），`tests/obi-e2e/` 裡斷言舊行為的情境也要一起改<br>4. PR 上的短測與〈負擔〉的表格差很多時才重量，步驟見 [`tests/obi-e2e/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/obi-e2e/README.md) |
 | 改到沒有發布線的 chart | Renovate 會順便把該 chart 的 `version` 升一個 patch。⚠️ 兩支 PR 從同一個 base 升同一個 chart 會得到相同版號：先合一支，另一支等 Renovate rebase 後再合，否則 main 上的 chart-version-bump 會紅 |
 
 ## `toolchain/`：一個工具一個 pin 檔
