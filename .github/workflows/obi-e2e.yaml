@@ -53,6 +53,39 @@ jobs:
       - name: Run the scenarios
         run: python3 tests/obi-e2e/run.py
 
+  restarts:
+    name: OBI measures restarted pods (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: '1', age: 5s}
+          - {name: '2', age: 5s}
+          - {name: control, age: 0s}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: components/threshold-exporter/app/go.mod
+          cache: false
+
+      - name: Install kind
+        run: bash scripts/ops/install_tool.sh kind
+
+      - name: Install PyYAML
+        run: pip install pyyaml -c requirements/ci-constraints.txt
+
+      - name: Restart the pods
+        continue-on-error: ${{ matrix.age == '0s' }}
+        env:
+          AGE: ${{ matrix.age }}
+        run: python3 tests/obi-e2e/restarts.py --min-process-age "$AGE"
+
   # What OBI costs (tests/obi-e2e/overhead.py). The guide's numbers come from a
   # dispatch with overhead_rounds=5; otherwise one short round, so that a change
   # that breaks the measurement is red here and not on the day it is needed.
@@ -98,7 +131,7 @@ jobs:
   # `issues: write` (check_scheduled_failure_report.py).
   report-failure:
     name: Report a scheduled failure
-    needs: [obi-e2e, overhead]
+    needs: [obi-e2e, restarts, overhead]
     if: github.event_name == 'schedule' && !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25

@@ -191,6 +191,17 @@ def check_counted(arm: str, row: dict) -> None:
         raise SetupFailed(f"{arm}: OBI counted {row['counted']:.1%} of the requests")
 
 
+def build_images() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        binary = Path(tmp, "httpload")
+        run("sh", str(ROOT / "scripts/ops/go_build.sh"), str(ROOT / "scripts/bench"), "./httpload", str(binary))
+        for role, tag in IMAGES.items():
+            tar = Path(tmp, f"{role}.tar")
+            with tarfile.open(tar, "w") as archive:
+                archive.add(binary, f"{role}/httpload")
+            run("docker", "import", str(tar), tag)
+
+
 def measure(rounds: int, seconds: int, keep: bool) -> dict:
     image = e2e.image_refs()["OBI_IMAGE"]
     name = f"obi-overhead-{secrets.token_hex(4)}"
@@ -200,14 +211,7 @@ def measure(rounds: int, seconds: int, keep: bool) -> dict:
     # `other` gets no requests: it is what OBI watches in the idle arm.
     apps = (("team-a", "app"), ("load", "load"), ("other", "other"))
     try:
-        with tempfile.TemporaryDirectory() as tmp:
-            binary = Path(tmp, "httpload")
-            run("sh", str(ROOT / "scripts/ops/go_build.sh"), str(ROOT / "scripts/bench"), "./httpload", str(binary))
-            for role, tag in IMAGES.items():
-                tar = Path(tmp, f"{role}.tar")
-                with tarfile.open(tar, "w") as archive:
-                    archive.add(binary, f"{role}/httpload")
-                run("docker", "import", str(tar), tag)
+        build_images()
         run("kind", "create", "cluster", "--name", name, "--image", e2e.KIND_NODE_IMAGE, "--wait", "120s")
         run("kind", "load", "docker-image", *IMAGES.values(), "--name", name)
         for ns in ("obi", *(ns for ns, _ in apps)):
