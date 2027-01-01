@@ -1078,7 +1078,7 @@ keys:
     pack: oracle
     value: 50
     unit: s/s
-    desc: Wait time rate (5m)
+    desc: Wait time rate (5m), per exporter, busiest per tenant
     metric_class: latency
     arming: operator
     portability: site_specific

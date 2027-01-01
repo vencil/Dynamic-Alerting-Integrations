@@ -20,13 +20,14 @@ Pinned contracts
    `required:` in .github/required-checks.yaml. An allow-list on purpose: a
    list of forbidden shell spellings (`|| true`, `| tee`, `if …; then`, a
    path-gating `git diff … && exit 0`, `&`, a trap) is never complete.
-3. The script creates the monitor user and gives it the grants the queries
-   file's header documents, and does nothing else to the database: everything
+3. The script creates the monitor user (for Oracle also the CDB root's common
+   user, with the header's `#   ALTER USER …` line on top, #5411) and gives it
+   the grants the queries file's header documents, and does nothing else to the database: everything
    it executes in the database container is pinned, command by command. A
    header without a `#   GRANT …` line, or with one in another spelling, is
    "could not run" (exit 2), not "nothing needed".
-4. The exporter runs THAT pack's queries file as the monitor user, and the
-   script's verdict is the checker's: `--pack <pack> --compare-served`, exit
+4. The exporter runs THAT pack's queries file as the monitor user — for Oracle
+   once per connection, a PDB and the CDB root — and the script's verdict is the checker's: `--pack <pack> --compare-served`, exit
    code passed through.
 5. Infrastructure failing — an image that cannot be pulled, a container that
    does not start, a database that never becomes ready, an exporter that is
@@ -207,7 +208,7 @@ sub=$1
 if [[ "$sub" == run ]]; then
   [[ "$*" == *query-exporter* ]] && sub=run-exporter || sub=run-db
   for a in "$@"; do
-    [[ "$a" == *databases.yaml:* ]] && cat "${a%%:*}" > "$REC/databases"
+    [[ "$a" == *databases.yaml:* ]] && { echo ---; cat "${a%%:*}"; } >> "$REC/databases"
   done
 fi
 if [[ "${FAIL:-}" == "$sub" ]]; then echo "docker: simulated failure of $sub" >&2; exit 125; fi
@@ -235,6 +236,11 @@ exit 0
 _PYTHON_STUB = """#!/usr/bin/env bash
 if [[ "$1" == "-c" ]]; then exec "$REAL_PYTHON" "$@"; fi
 printf '%s\\n' "$*" >> "$REC/checker"
+# CHECKER_RCS: one exit code per call, in order.
+if [[ -n "${CHECKER_RCS:-}" ]]; then
+  read -ra rcs <<<"$CHECKER_RCS"
+  exit "${rcs[$(wc -l < "$REC/checker") - 1]}"
+fi
 exit "${CHECKER_RC:-0}"
 """
 
@@ -271,6 +277,10 @@ def _header_grants(queries: Path) -> list[str]:
     return re.findall(r"(?m)^#   (GRANT [^;\n]*)$", queries.read_text(encoding="utf-8"))
 
 
+def _root_alters(queries: Path) -> list[str]:
+    return re.findall(r"(?m)^#   (ALTER USER [^;\n]*)$", queries.read_text(encoding="utf-8"))
+
+
 def _normalised(text: str) -> str:
     """Recorded text with the run's own pid-suffixed names replaced."""
     return re.sub(r"qe-(db|exp|net)-\d+", r"qe-\1", text)
@@ -281,11 +291,19 @@ def _normalised(text: str) -> str:
 # an instance setting — is a privilege the header does not document.
 _DB_SETUP = {
     "oracle": {
-        "exec": ["exec -i qe-db sqlplus -s system/Ci_only_pw1@localhost/FREEPDB1"],
+        "exec": ["exec -i qe-db sqlplus -s system/Ci_only_pw1@localhost/FREEPDB1",
+                 "exec -i qe-db sqlplus -s system/Ci_only_pw1@localhost/FREE"],
         "before": ["WHENEVER SQLERROR EXIT FAILURE",
                    'CREATE USER monitor IDENTIFIED BY "Ci_monitor_pw1";'],
         "grant": "{};",
-        "after": ["exit"],
+        # the CDB root's user (#5411): the same grants, and the header's ALTER USER
+        "after": ["exit",
+                  "WHENEVER SQLERROR EXIT FAILURE",
+                  'CREATE USER c##monitor IDENTIFIED BY "Ci_monitor_pw1" CONTAINER=ALL;',
+                  "GRANT CREATE SESSION TO c##monitor;",
+                  "GRANT SELECT_CATALOG_ROLE TO c##monitor;",
+                  "ALTER USER c##monitor SET CONTAINER_DATA=ALL CONTAINER=CURRENT;",
+                  "exit"],
     },
     "db2": {
         "exec": ["exec qe-db bash -c useradd monitor && echo 'monitor:Ci_monitor_pw1' | chpasswd"
@@ -341,15 +359,24 @@ def test_the_database_is_given_the_header_grants_and_nothing_else(stubbed, pack)
 
     # The exporter runs THIS pack's queries file, as the monitor user, on both
     # database entries the file names (the liveness query has one of its own).
-    exporter = next(line for line in argv if line.startswith("run ") and "query-exporter" in line)
-    assert f"-v {queries}:/config/queries.yaml:ro" in exporter, exporter
-    entries = yaml.safe_load(read("databases"))["databases"]
-    assert sorted(entries) == [pack, f"{pack}_liveness"]
-    for name, entry in entries.items():
-        assert re.match(r"[a-z0-9+_]+://monitor:", entry["dsn"]), (name, entry["dsn"])
+    # Oracle runs it twice: on a PDB, then on the CDB root (#5411).
+    users = ["monitor", "c%23%23monitor"] if pack == "oracle" else ["monitor"]
+    exporters = [line for line in argv if line.startswith("run ") and "query-exporter" in line]
+    assert len(exporters) == len(users), exporters
+    for exporter in exporters:
+        assert f"-v {queries}:/config/queries.yaml:ro" in exporter, exporter
+    configs = list(yaml.safe_load_all(read("databases")))
+    assert len(configs) == len(users)
+    for user, config in zip(users, configs):
+        entries = config["databases"]
+        assert sorted(entries) == [pack, f"{pack}_liveness"]
+        for name, entry in entries.items():
+            assert re.match(rf"[a-z0-9+_]+://{re.escape(user)}:", entry["dsn"]), (name, entry["dsn"])
 
-    # And the verdict is the checker's, asked about this pack.
-    checker = read("checker").split()
+    # And the verdict is the checker's, asked about this pack, once per connection.
+    calls = read("checker").splitlines()
+    assert len(calls) == len(users), calls
+    checker = calls[-1].split()
     assert checker[1:4] == ["--pack", pack, "--compare-served"], checker
     assert checker[0].endswith("scripts/tools/lint/check_exporter_queries.py")
     # #4533: DB2's values are checked against the facts read after the scrape.
@@ -398,6 +425,26 @@ def test_a_header_whose_grants_cannot_all_be_read_cannot_run(stubbed, tmp_path, 
         assert proc.returncode == 2, (pack, proc.returncode, proc.stderr)
         assert "GRANT" in proc.stderr
         assert read("argv") == "", "the database was started before the header was read"
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+def test_a_header_without_the_root_users_alter_cannot_run(stubbed, tmp_path) -> None:
+    """Without CONTAINER_DATA=ALL the root serves low counts and no error (#5411)."""
+    assert _root_alters(_registry_packs()["oracle"]) == [
+        "ALTER USER c##monitor SET CONTAINER_DATA=ALL CONTAINER=CURRENT"]
+    script = _copy_with_header(tmp_path, "oracle", lambda text: re.sub(r"(?m)^#   ALTER USER .*\n", "", text))
+    proc, read = stubbed("oracle", script=script)
+    assert proc.returncode == 2, (proc.returncode, proc.stderr)
+    assert "ALTER USER" in proc.stderr
+    assert read("argv") == ""
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("first, second, want", [(1, 0, 1), (0, 1, 1)])
+def test_a_finding_on_either_oracle_connection_is_the_verdict(stubbed, first, second, want) -> None:
+    proc, read = stubbed("oracle", CHECKER_RCS=f"{first} {second}")
+    assert len(read("checker").splitlines()) == 2
+    assert proc.returncode == want, proc.stderr
 
 
 @pytest.mark.skipif(BASH is None, reason="bash is not on PATH")

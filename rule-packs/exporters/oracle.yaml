@@ -21,14 +21,14 @@
 #
 # One exporter per database: the tenant comes from the scrape (the pod's
 # namespace), so one exporter must not serve two tenants' databases.
-# RAC: v$session, v$process, v$pgastat and v$parameter are per instance, so an
-# exporter sees only the instance its DSN reaches. Run one exporter per instance,
-# all in the same tenant namespace; the session, process and PGA shares are taken
-# per exporter before the max, so a saturated instance is not diluted by the
-# others. With service_name alone the listener picks the instance for every
-# connection: two exporters can read the same one and leave the other unwatched,
-# with no error. Pin each exporter by adding &instance_name= to the dsn of BOTH
-# its entries:
+# RAC: v$session, v$process, v$pgastat, v$parameter and v$system_wait_class are
+# per instance, so an exporter sees only the instance its DSN reaches. Run one
+# exporter per instance, all in the same tenant namespace; the session, process
+# and PGA shares and the wait time are taken per exporter before the max, so a
+# saturated instance is not diluted by the others. With service_name alone the
+# listener picks the instance for every connection: two exporters can read the
+# same one and leave the other unwatched, with no error. Pin each exporter by
+# adding &instance_name= to the dsn of BOTH its entries:
 #
 #     oracle:
 #       dsn: oracle+oracledb://monitor:<password>@<host>:1521/?service_name=<SERVICE>&instance_name=<INSTANCE>
@@ -43,6 +43,26 @@
 # Run on Oracle Free: one instance, and two separate databases registered under
 # one service at one listener. NOT run on a real RAC; do the check there before
 # relying on it.
+#
+# CDB and PDB: run one exporter per PDB. Connected to a PDB, the instance-wide
+# limits (SESSIONS, PROCESSES, PGA) are only partly visible; to watch them in
+# full, ADD one exporter connected to the CDB root. Never replace a PDB's
+# exporter with it: the root serves only its own tablespaces, so the PDB's would
+# go unwatched with no error. Its numbers cover every PDB of the CDB: put it in
+# the namespace of the tenant that owns the whole CDB, not of one PDB's tenant.
+# The root needs a common user (the name starts with c##; write # as %23 in the
+# dsn) and the CDB's own service name:
+#
+#     oracle:
+#       dsn: oracle+oracledb://c%23%23monitor:<password>@<host>:1521/?service_name=<CDB_SERVICE>
+#     oracle_liveness:
+#       dsn: oracle+oracledb://c%23%23monitor:<password>@<host>:1521/?service_name=<CDB_SERVICE>
+#
+# Created in the root, it needs the two GRANTs below and also:
+#   ALTER USER c##monitor SET CONTAINER_DATA=ALL CONTAINER=CURRENT
+# Without it v$session and v$process leave the PDBs' rows out, with no error:
+# on Oracle Free 23 the root then read 2 active sessions while 20 more were
+# active in two PDBs.
 #
 # Every query has a `timeout` below its interval. Each database entry has ONE
 # connection by default, and a query that times out keeps it until the
@@ -66,9 +86,9 @@
 # gauge has no `expiration` (a gauge keeps its last value while the database is
 # unreachable; expiration drops it), or when the pack rate()s a gauge. The
 # checker's docstring has the whole list.
-# A CI job also runs this file against a real Oracle (gvenzl/oracle-free), as a
-# monitor user holding only the grants above, and compares what it serves with
-# the derived names.
+# A CI job also runs this file against a real Oracle (gvenzl/oracle-free), once
+# connected to a PDB and once to the CDB root, as users holding only what this
+# header lists, and compares what it serves with the derived names.
 #
 # Database identity (#4581): the tablespace rows carry `db_name`, the database
 # they belong to as the database itself reports it, so every instance of a RAC
@@ -112,7 +132,8 @@ metrics:
       readable in a PDB, unlike v$resource_limit): a PDB's own value when it sets
       one, otherwise the CDB's. In the latter case other containers' sessions count
       against it too and are not visible from the PDB, so the ratio is a lower bound;
-      connect to the CDB root to watch the whole limit.
+      add an exporter on the CDB root to watch the whole limit
+      (see "CDB and PDB" above).
     expiration: 2m
   oracledb_process_count:
     type: gauge
@@ -127,7 +148,10 @@ metrics:
     expiration: 2m
   oracledb_pga_allocated_bytes:
     type: gauge
-    description: v$pgastat "total PGA allocated", bytes, as the container connected to sees it.
+    description: >-
+      v$pgastat "total PGA allocated", bytes, as the container connected to sees it.
+      In the CDB root a user that may see every container gets one row for the
+      instance and one per PDB; the instance's is the largest.
     expiration: 2m
   oracledb_pga_aggregate_limit_bytes:
     type: gauge
@@ -197,7 +221,7 @@ queries:
     metrics: [oracledb_pga_allocated_bytes, oracledb_pga_aggregate_limit_bytes]
     sql: >-
       SELECT
-        (SELECT value FROM v$pgastat WHERE name = 'total PGA allocated') AS oracledb_pga_allocated_bytes,
+        (SELECT MAX(value) FROM v$pgastat WHERE name = 'total PGA allocated') AS oracledb_pga_allocated_bytes,
         (SELECT TO_NUMBER(value) FROM v$parameter WHERE name = 'pga_aggregate_limit') AS oracledb_pga_aggregate_limit_bytes
       FROM dual
   oracle_tablespace:

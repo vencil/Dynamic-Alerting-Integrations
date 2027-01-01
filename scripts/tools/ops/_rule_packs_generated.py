@@ -503,7 +503,8 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                               'metric_class': 'capacity'},
                            'oracle_wait_time_rate': {'value': 50,
                                                      'unit': 's/s',
-                                                     'desc': 'Wait time rate (5m)',
+                                                     'desc': 'Wait time rate (5m), per exporter, '
+                                                             'busiest per tenant',
                                                      'metric_class': 'latency'},
                            'oracle_hard_parse_time_percent': {'value': 20,
                                                               'unit': '% of DB time',
