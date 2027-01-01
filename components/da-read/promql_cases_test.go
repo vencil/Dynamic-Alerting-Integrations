@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/prometheus/prometheus/model/labels"
 	"github.com/prometheus/prometheus/storage"
@@ -170,5 +172,75 @@ func TestCasesRequestFraming(t *testing.T) {
 		if rc != exitCallerErr || strings.Contains(stdout.String(), answerRefused) != refused {
 			t.Errorf("%s: rc %d, stdout %q", in, rc, stdout.String())
 		}
+	}
+}
+
+// One sample of x per pod, for the tests below.
+func pods(n int) (out []map[string]string) {
+	for i := range n {
+		out = append(out, map[string]string{"__name__": "x", "namespace": "shop-1", "pod": fmt.Sprint("db-", i)})
+	}
+	return out
+}
+
+func TestCasesOfAThresholdNothingPasses(t *testing.T) {
+	t.Parallel()
+	a := casesFor(t, `x{namespace="shop-1"} > (1/0)`, true, pods(2)...)
+	for _, c := range a.Cases {
+		if c.Want == "fire" {
+			t.Errorf("a case to fire: %+v", c)
+		}
+	}
+	if len(a.Why) == 0 {
+		t.Error("nothing says why no data makes it fire")
+	}
+}
+
+// Without synth, count() is tried on the series there are or not at all.
+func TestCasesMakeUpNoSeriesUnlessAsked(t *testing.T) {
+	t.Parallel()
+	expr := `count(x{namespace="shop-1"}) > 2`
+	for _, c := range casesFor(t, expr, false, pods(1)...).Cases {
+		if len(c.Extra) > 0 || len(c.Series) > 1 {
+			t.Errorf("made up: %+v", c)
+		}
+	}
+	if a := casesFor(t, expr, false, pods(4)...); !slices.ContainsFunc(a.Cases, func(c caseOut) bool {
+		return c.Want == "fire" && yields(t, expr, c) > 0
+	}) {
+		t.Error("four series there are do not make it fire")
+	}
+}
+
+func TestCasesWindowAddsUp(t *testing.T) {
+	t.Parallel()
+	for expr, want := range map[string]float64{
+		`x`:                        5,
+		`rate(x[10m])`:             10,
+		`max_over_time(x[50m:1m])`: 55,
+		`max_over_time(max_over_time(x[50m:1m])[50m:1m])`:                               105,
+		`max_over_time(rate(x[10m] offset 20m)[1h:1m] offset 30m) > 1`:                  120,
+		`max_over_time(x[1h:1m]) > 0 and max_over_time(rate(y[5m] offset -5m)[30m:1m])`: 65,
+	} {
+		if got := casesFor(t, expr, true).Window; got != want {
+			t.Errorf("%s: window %v, want %v", expr, got, want)
+		}
+	}
+}
+
+// Each level asks some() and none() of the same sides several times.
+func TestCasesOfADeepExpression(t *testing.T) {
+	t.Parallel()
+	expr := `x{namespace="shop-1"} > 1`
+	for i := range 40 {
+		op := []string{"and", "or"}[i%2]
+		expr = fmt.Sprintf(`(%s) %s x{namespace="shop-1"} > %d`, expr, op, i+2)
+	}
+	began := time.Now()
+	if a := casesFor(t, expr, true, pods(1)...); len(a.Cases) == 0 {
+		t.Error("no cases")
+	}
+	if took := time.Since(began); took > 20*time.Second {
+		t.Errorf("it took %s", took)
 	}
 }

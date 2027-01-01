@@ -349,7 +349,7 @@ lang: en
 - `scripts/tools/ops/_rule_checkup.py`: What stands in the way of turning per-tenant copies of alert rules into one
 - `scripts/tools/ops/_rule_packs_generated.py`: GENERATED from rule-packs/threshold-registry.yaml and pack-catalog.yaml — DO NOT EDIT.
 - `scripts/tools/ops/_rule_share.py`: Per-tenant copies of alert rules turned into one shared set (ADR-112,
-- `scripts/tools/ops/_rule_verify.py`: Whether the shared rules answer as the original ones do (ADR-112 §5): what
+- `scripts/tools/ops/_rule_verify.py`: Whether the shared rules answer as the original ones do (ADR-112 §5).
 - `scripts/tools/ops/_threshold_alerts.py`: Which alerts read a threshold key — looked up in the rule packs, not guessed.
 - `scripts/tools/dx/_cli_catalog.py`: da-tools CLI 互動場的命令目錄，讀自 da-tools 本身
 - `scripts/tools/dx/_github_repo.py`: This repository on GitHub (#5079).

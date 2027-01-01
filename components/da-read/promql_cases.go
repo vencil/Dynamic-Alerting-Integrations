@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/prometheus/common/model"
 	"github.com/prometheus/prometheus/model/labels"
@@ -120,8 +121,27 @@ type caser struct {
 	partly       []string
 	extra        map[string]bool // true: another() made it; false: it is listed
 	why          map[string]bool
-	plain        int             // >0: one way to split a sum is enough
+	plain        int // >0: one way to split a sum is enough
+	done         map[asked][]assign
 	lone         map[string]bool // selectors a second series would break a match of
+}
+
+// asked is one question to some or none: nested `and`s and `or`s ask the same
+// ones over and over, twice as often at each level.
+type asked struct {
+	e     parser.Expr
+	some  bool
+	plain bool
+}
+
+func (c *caser) once(e parser.Expr, some bool, of func(parser.Expr) []assign) []assign {
+	k := asked{e, some, c.plain > 0}
+	got, ok := c.done[k]
+	if !ok {
+		got = of(e)
+		c.done[k] = got
+	}
+	return got
 }
 
 func (c *caser) key(l labels.Labels) string { k := l.String(); c.keys[k] = l; return k }
@@ -708,6 +728,9 @@ func (c *caser) count(n *parser.AggregateExpr, g goal) []assign {
 				a.m[c.key(l)] = gen{Kind: absentKind}
 			}
 		}
+		if float64(len(ls)) < want && !c.synth {
+			return c.no("fewer series than the count compares with")
+		}
 		for i := len(ls); float64(i) < want; i++ {
 			l, ok := c.another(leaf, ls[0], n, i)
 			if !ok {
@@ -871,7 +894,8 @@ func (c *caser) binVal(n *parser.BinaryExpr, g goal) []assign {
 	}
 	switch n.Op {
 	case parser.LOR:
-		return more(cross(c.val(n.LHS, g), c.none(n.RHS)), cross(c.none(n.LHS), c.val(n.RHS, g)), c.val(n.LHS, g))
+		l := c.val(n.LHS, g)
+		return more(cross(l, c.none(n.RHS)), cross(c.none(n.LHS), c.val(n.RHS, g)), l)
 	case parser.LAND:
 		return cross(c.val(n.LHS, g), c.some(n.RHS))
 	case parser.LUNLESS:
@@ -920,27 +944,30 @@ func (c *caser) compared(n *parser.BinaryExpr, want bool) []assign {
 	if !ok {
 		return c.no("a threshold that is no number")
 	}
-	for _, u := range around(op, v, want) {
+	yes, no := around(op, v, want), around(op, v, !want)
+	if len(yes) == 0 {
+		return c.no("a threshold every number is on one side of")
+	}
+	for _, u := range yes {
 		out = append(out, c.val(x, same(u)))
 	}
-	if all := c.outs(x); want && len(all) > 1 { // one series over, the others not
+	if all := c.outs(x); want && len(all) > 1 && len(no) > 0 { // one series over, the others not
 		first := all[0].String()
-		for _, hi := range around(op, v, true)[:1] {
-			for _, lo := range around(op, v, false)[:1] {
-				out = append(out, c.val(x, func(l labels.Labels) float64 {
-					if l.String() == first {
-						return hi
-					}
-					return lo
-				}))
+		out = append(out, c.val(x, func(l labels.Labels) float64 {
+			if l.String() == first {
+				return yes[0]
 			}
-		}
+			return no[0]
+		}))
 	}
 	return more(out...)
 }
 
 // some is data for which *e* returns a series; none, for which it does not.
-func (c *caser) some(e parser.Expr) []assign {
+func (c *caser) some(e parser.Expr) []assign { return c.once(e, true, c.someOf) }
+func (c *caser) none(e parser.Expr) []assign { return c.once(e, false, c.noneOf) }
+
+func (c *caser) someOf(e parser.Expr) []assign {
 	switch n := e.(type) {
 	case *parser.ParenExpr:
 		return c.some(n.Expr)
@@ -976,7 +1003,7 @@ func (c *caser) some(e parser.Expr) []assign {
 	return c.val(e, same(1))
 }
 
-func (c *caser) none(e parser.Expr) []assign {
+func (c *caser) noneOf(e parser.Expr) []assign {
 	switch n := e.(type) {
 	case *parser.ParenExpr:
 		return c.none(n.Expr)
@@ -1071,12 +1098,12 @@ func readPromQLCases(req casesRequest) ([]byte, error) {
 func casesOf(node, other parser.Expr, label, value string, series []labels.Labels, synth bool) casesAnswer {
 	c := &caser{label: label, value: value, synth: synth, byNS: series, lone: loneSelectors(node),
 		matched: map[string][]labels.Labels{}, keys: map[string]labels.Labels{}, why: map[string]bool{},
-		extra: map[string]bool{}}
+		extra: map[string]bool{}, done: map[asked][]assign{}}
 	for _, l := range series {
 		c.extra[l.String()] = false
 	}
 	a := casesAnswer{Window: 5, Branches: branches(node), Cases: []caseOut{}}
-	parser.Inspect(node, func(x parser.Node, _ []parser.Node) error {
+	parser.Inspect(node, func(x parser.Node, path []parser.Node) error {
 		switch n := x.(type) {
 		case *parser.AggregateExpr:
 			if !n.Without {
@@ -1090,12 +1117,8 @@ func casesOf(node, other parser.Expr, label, value string, series []labels.Label
 			for _, k := range []float64{0.25, 0.5, 1, 2, 4} {
 				c.les = append(c.les, n.Val*k)
 			}
-		case *parser.MatrixSelector:
-			a.Window = max(a.Window, n.Range.Minutes()+offsetOf(n.VectorSelector))
-		case *parser.SubqueryExpr:
-			a.Window = max(a.Window, n.Range.Minutes()+n.OriginalOffset.Minutes()+5)
 		case *parser.VectorSelector:
-			a.Window = max(a.Window, offsetOf(n)+5)
+			a.Window = max(a.Window, lookedBack(n, path))
 		}
 		return nil
 	})
@@ -1134,4 +1157,17 @@ func casesOf(node, other parser.Expr, label, value string, series []labels.Label
 	return a
 }
 
-func offsetOf(e parser.Expr) float64 { return e.(*parser.VectorSelector).OriginalOffset.Minutes() }
+// lookedBack is how many minutes from now *vs* reads at most, *path* the nodes
+// above it: what each subquery, range and offset adds, one on another.
+func lookedBack(vs *parser.VectorSelector, path []parser.Node) float64 {
+	d, own := vs.OriginalOffset.Abs(), 5*time.Minute // Prometheus' lookback
+	for _, p := range path {
+		switch n := p.(type) {
+		case *parser.MatrixSelector:
+			own = n.Range
+		case *parser.SubqueryExpr:
+			d += n.Range + n.OriginalOffset.Abs()
+		}
+	}
+	return (d + own).Minutes()
+}

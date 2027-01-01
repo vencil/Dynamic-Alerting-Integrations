@@ -1190,11 +1190,16 @@ def promql_share(label: str, enrolled: str, exprs: "list[tuple[str, str, str]]",
 def _cases_answer_ok(a: Any) -> bool:
     """One expression's answer of ``promql-cases``, of the shape read here."""
     texts = ("synth", "no_data", "why", "partly")
+    def dicts(of: Any) -> bool:
+        return isinstance(of, list) and all(isinstance(x, dict) for x in of)
+
     return (isinstance(a, dict) and set(a) == {"cases", "branches", "window", "beside", *texts}
-            and all(isinstance(x, str) for k in texts for x in a[k])
-            and isinstance(a["window"], (int, float))
-            and all(set(b) == {"id", "expr"} for b in a["branches"])
+            and all(isinstance(a[k], list) and all(isinstance(x, str) for x in a[k]) for k in texts)
+            and isinstance(a["window"], (int, float)) and dicts(a["beside"])
+            and dicts(a["branches"]) and all(set(b) == {"id", "expr"} for b in a["branches"])
+            and dicts(a["cases"])
             and all(set(c) == {"want", "absent", "branch", "extra", "series"}
+                    and isinstance(c["extra"], list) and dicts(c["series"])
                     and all({"labels", "kind", "v"} <= set(s) for s in c["series"])
                     for c in a["cases"]))
 

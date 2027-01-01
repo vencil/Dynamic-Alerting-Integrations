@@ -27,6 +27,7 @@ from _lib_exitcodes import (  # noqa: E402
     encode_json)
 from _lib_io import exit_on_yaml_file_error  # noqa: E402
 from _lib_label import safe_label  # noqa: E402
+from _lib_validation import is_valid_tenant_id  # noqa: E402
 import _lib_consumer_read  # noqa: E402
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
@@ -104,7 +105,9 @@ def _served_draft(args, tenants):
         return _rule_verify._Served([], [])   # no rule has a threshold
     with tempfile.TemporaryDirectory(prefix="verify-conf.d-") as tmp:
         tree = shutil.copytree(draft, Path(tmp) / "conf.d")
-        for tenant in sorted(set(tenants) - set(_lib_tenant_values.load_served_facts(tree).tenants)):
+        # A name no tenant can have is never served, so it gets no file.
+        named = {t for t in tenants if is_valid_tenant_id(t)}
+        for tenant in sorted(named - set(_lib_tenant_values.load_served_facts(tree).tenants)):
             (tree / f"{tenant}.yaml").write_text(
                 encode_json({"tenants": {tenant: {}}}), encoding="utf-8", newline="\n")
         return _served(tree)

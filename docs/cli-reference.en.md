@@ -1744,12 +1744,12 @@ da-tools verify-shared-rules --rule-files <PATH>... --onboard-dir <DIR> --series
 
 `promtool` must be on `PATH`; the da-tools image does not come with it at present.
 
-Every original rule gets one result:
+Every original rule that a shared one replaces gets one result. The ones left as they are only count as `kept` and are not compared:
 
 | Result | Meaning |
 |---|---|
 | `proved` | On the real labels in the list it was seen firing, and not firing with data there, and old and new agreed at every minute |
-| `assumed` | The same, but some series are not in the list and were made up. Confirm that the labels shown are right before you switch |
+| `assumed` | The same, but some series are not in the list and were made up. Before you switch, run with `--json` and confirm each rule's `assumed_series`; the text output shows the labels' names, not their values |
 | `unproved` | It could not be tested, with the reason. Leave this tenant on its original rule |
 | `different` | Old and new disagree. Fix it first |
 

@@ -81,7 +81,11 @@ def _document(proc, rc):
 
 
 def _by_alert(document):
-    return {r["alert"]: r["status"] for r in document["rules"]}
+    """{alert: its status}, and every status where the tenants' are not one."""
+    out = {}
+    for r in document["rules"]:
+        out.setdefault(r["alert"], set()).add(r["status"])
+    return {alert: " or ".join(sorted(of)) for alert, of in out.items()}
 
 
 @pytest.fixture(scope="module")
@@ -331,6 +335,10 @@ RIGHT = [
     ("two alerts of one name, in another order", lambda ns: [
         _rule("Range", f'conn{{namespace="{ns}"}} {x}') for x in (("> 80", "< 10") if ns == "shop-2" else ("< 10", "> 80"))],
      _listed("conn"), {"Range": "proved"}),
+    ("two alerts of one name on other series, in another order", lambda ns: [
+        _rule("Role", f'conn{{namespace="{ns}",role="{r}"}} > 80')
+        for r in (("replica", "primary") if ns == "shop-2" else ("primary", "replica"))],
+     _listed("conn", role="primary") + _listed("conn", role="replica"), {"Role": "proved"}),
     ("one rule twice", lambda ns: [_rule("Twice", f'conn{{namespace="{ns}"}} > 5')] * 2,
      _listed("conn"), {"Twice": "proved"}),
 ]
@@ -360,3 +368,64 @@ def test_nothing_shared_is_nothing_to_compare(tmp_path):
     where = _made(tmp_path, {"shop-1": [_rule("Gone", 'absent(up{namespace="shop-1"})')]})
     proc = _verify(where)
     assert proc.returncode == 2 and "onboard shared no rule" in proc.stderr
+
+
+def test_a_side_of_an_or_that_cannot_fire_is_told(tmp_path):
+    """Data made for the right side makes the left one fire instead."""
+    where = _made(tmp_path, {ns: [_rule(
+        "Either", 'X > 5 or (X > 10 and X < 0)'.replace("X", f'conn{{namespace="{ns}"}}'))] for ns in SHOPS})
+    got = _document(_verify(where, "--json"), 0)
+    assert all(len(r["untested_branches"]) == 1 and "> 10" in r["untested_branches"][0] for r in got["rules"]), got
+
+
+def _tampered(where, out, change):
+    """onboard's output with *change* made to the shared rules."""
+    shutil.copytree(where / "out", out)
+    doc = yaml.safe_load((out / RULES).read_text(encoding="utf-8"))
+    change(doc["groups"])
+    (out / RULES).write_text(yaml.safe_dump(doc), encoding="utf-8")
+    return out
+
+
+def test_rules_in_another_order_are_not_what_was_written(right, tmp_path):
+    """A threshold before the list of tenants that it reads is a minute late."""
+    out = _tampered(right, tmp_path / "out", lambda groups: groups[0]["rules"].reverse())
+    got = _document(_verify(right, "--json", out=out), 1)
+    assert any("group migrated-tenants" in d for d in got["different"]), got["different"]
+
+
+def test_one_more_alert_beside_other_tenants_is_seen(tmp_path):
+    """It fires either way: with the others' data there are more of them."""
+    where = _made(tmp_path, {ns: [_rule("Lag", "max by (namespace, pod) (conn) > 5",
+                                        labels={"severity": "x", "namespace": ns})] for ns in SHOPS})
+
+    def more(groups):
+        (rule,) = [r for g in groups for r in g["rules"] if "alert" in r]
+        one = f"max by (namespace, tenant) ({rule['expr']})"
+        rule["expr"] = f"({rule['expr']}) or ({one} and on () count(count by (namespace) (conn)) > 1)"
+    got = _document(_verify(where, "--json", out=_tampered(where, tmp_path / "bad", more)), 1)
+    assert any("depends on other tenants" in d for r in got["rules"] for d in r["different"]), got["rules"]
+
+
+def test_a_name_no_tenant_can_have_writes_no_file(right, tmp_path, monkeypatch):
+    import argparse
+
+    import verify_shared_rules
+    (tmp_path / "t").mkdir()
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path / "t"))
+    monkeypatch.setattr(shutil, "rmtree", lambda *a, **k: None)     # what was written stays
+    monkeypatch.setattr(verify_shared_rules, "_served", lambda tree: sorted(p.name for p in tree.iterdir()))
+    got = verify_shared_rules._served_draft(argparse.Namespace(onboard_dir=str(right / "out")),
+                                            {"shop-9", "../../../escaped", str(tmp_path / "absolute")})
+    assert "shop-9.yaml" in got
+    assert not [p for p in tmp_path.rglob("*") if p.stem in ("escaped", "absolute")]
+
+
+@pytest.mark.parametrize("bad", [{"synth": None}, {"cases": None}, {"branches": [None]}, {"why": [1]},
+                                 {"beside": None}, {"cases": [None]}])
+def test_an_answer_of_another_shape_is_refused(bad):
+    import _lib_consumer_read
+    good = {"cases": [], "branches": [], "window": 5, "beside": [], "synth": [], "no_data": [], "why": [],
+            "partly": []}
+    assert _lib_consumer_read._cases_answer_ok(good)
+    assert not _lib_consumer_read._cases_answer_ok({**good, **bad})
