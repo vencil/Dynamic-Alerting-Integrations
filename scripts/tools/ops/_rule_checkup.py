@@ -203,12 +203,12 @@ def _severity(alert: Alert) -> Any:
     return (alert.rule.get("labels") or {}).get("severity")
 
 
-def _label_tenant(rule: dict, label: str) -> "str | None":
+def label_tenant(rule: dict, label: str) -> "str | None":
     value = (rule.get("labels") or {}).get(label)
     return value if isinstance(value, str) and value and "{{" not in value else None
 
 
-def _reads_everyone(alert: Alert, label: str) -> bool:
+def reads_everyone(alert: Alert, label: str) -> bool:
     """Whether an alert that names no tenant reads series of all of them: no
     condition on *label*, or, when the alert says it is one tenant's, only
     conditions that take any (``!=""``, ``=~".*"``)."""
@@ -216,7 +216,7 @@ def _reads_everyone(alert: Alert, label: str) -> bool:
     limits = [m for n in nodes for m in n["matchers"] if m["name"] == label]
     if not limits:
         return bool(nodes)   # `vector(1)` reads none
-    return _label_tenant(alert.rule, label) is not None and all(
+    return label_tenant(alert.rule, label) is not None and all(
         (m["type"], m["value"]) in (("!=", ""), ("=~", ".*"), ("=~", ".+")) for m in limits)
 
 
@@ -242,7 +242,7 @@ def _duplicates(alerts: "list[Alert]", label: str) -> "dict[tuple[str, str], set
     for one tenant: expression, severity, ``for`` and ``keep_firing_for``."""
     same = defaultdict(list)
     for a in alerts:
-        about = a.tenants or _label_tenant(a.rule, label)
+        about = a.tenants or label_tenant(a.rule, label)
         labels = a.rule.get("labels") or {}
         same[(a.tree["canonical"], labels.get("severity"), a.rule.get("for") or "0s",
               a.rule.get("keep_firing_for") or "0s", about)].append(a)
@@ -309,7 +309,7 @@ def checkup(alerts: "list[Alert]", label: str,
                 found(MIXED_SCOPE, a.name, f"reads {', '.join(loose)} without `{label}`, beside "
                       "metrics that have it; other tenants' series count too if they carry it",
                       a.tenants or ())
-        elif a.tenants is None and _reads_everyone(a, label):
+        elif a.tenants is None and reads_everyone(a, label):
             labels = a.rule.get("labels") or {}
             everywhere[(a.name, a.tree["canonical"], labels.get("severity"),
                         a.rule.get("for") or "0s", a.rule.get("keep_firing_for") or "0s")].append(a)
@@ -325,7 +325,7 @@ def checkup(alerts: "list[Alert]", label: str,
 
     unscoped = []
     for (name, *_), copies in everywhere.items():
-        about = {t for t in (_label_tenant(a.rule, label) for a in copies) if t}
+        about = {t for t in (label_tenant(a.rule, label) for a in copies) if t}
         if not about and len({a.source for a in copies}) < 2:
             continue   # one rule for everyone, and it does not say otherwise
         found(READS_EVERY_TENANT, name, f"nothing limits `{label}`: each copy alerts on every "

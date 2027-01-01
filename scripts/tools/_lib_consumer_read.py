@@ -1123,6 +1123,50 @@ def promql_pin(tenant: str, exprs: "list[str]", namespace_form: "list[str]" = ()
     return docs[0]
 
 
+def _share_answer_ok(a) -> bool:
+    """One ``promql-share`` answer as documented: a conflict alone, or an
+    expr, with the three parts of its threshold together or not at all."""
+    if not isinstance(a, dict):
+        return False
+    if set(a) == {"conflict"}:
+        return isinstance(a["conflict"], str)
+    parts = {"left", "op", "number"}
+    texts = [v for k, v in a.items() if k != "unlimited"]
+    names = a.get("unlimited", [])
+    return (set(a) - {"unlimited"} in ({"expr"}, {"expr"} | parts)
+            and all(isinstance(v, str) for v in texts)
+            and isinstance(names, list) and all(isinstance(n, str) for n in names))
+
+
+def promql_share(label: str, enrolled: str, exprs: "list[tuple[str, str]]",
+                 binary: str | None = None) -> "list[dict]":
+    """⛔ THE one rewrite of an expression about one tenant into the one that
+    answers for every tenant (ADR-112, ``onboard --share-rules``): per
+    ``(expr, value)`` of *exprs*, *value* being the tenant's *label*,
+    ``{"expr", "unlimited"?, "left"?, "op"?, "number"?}`` or ``{"conflict":
+    <why>}`` (``da-read promql-share``, on Prometheus' parse tree and printed
+    by Prometheus; its Go test holds the two against each other on
+    Prometheus' engine). *enrolled* is the metric with one series per tenant
+    that ``or vector(N)`` takes its default from. "unlimited" are the metrics
+    the expression read without a condition on *label*; "left", "op" and
+    "number" its threshold comparison. An expression the parser refuses
+    raises ``InputRefused``."""
+    resolved = da_read_binary(binary)
+    data = json.dumps({"label": label, "enrolled": enrolled,
+                       "expressions": [{"expr": e, "value": v} for e, v in exprs]}).encode("utf-8")
+    out = _run(resolved, DA_READ_BINARY_NAME, DA_READ_ENV, "make da-read-build",
+               ["promql-share", "-"], data)
+    docs = out.get("documents")
+    ok = (isinstance(docs, list) and len(docs) == 1 and isinstance(docs[0], list)
+          and len(docs[0]) == len(exprs) and all(_share_answer_ok(a) for a in docs[0]))
+    if not ok:
+        _fault(DA_READ_BINARY_NAME, ["promql-share"], "stale")
+        raise ConsumerReadError(
+            f"{DA_READ_BINARY_NAME} printed JSON without one answer per expression "
+            "(an older da-read? rebuild it)")
+    return docs[0]
+
+
 def promql_shape_each(exprs: "list[str]", binary: str | None = None, *,
                       raise_refused: bool = False) -> "list[dict | InputRefused]":
     """``promql_shape`` that does not lose the batch to one refusal: per

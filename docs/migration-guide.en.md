@@ -40,7 +40,7 @@ You can mix them. For example, bring everything over as it is first, then replac
     da-tools alert-quality --prometheus http://localhost:9090 --period 30d
     ```
 
-2. **Take stock of the current setup.** [`onboard`](cli-reference.en.md#onboard) reads your Alertmanager, rule and scrape configuration and writes a migration plan. It changes nothing. When one Helm chart is installed for many tenants, it also says which rules can be shared and which are wrong.
+2. **Take stock of the current setup.** [`onboard`](cli-reference.en.md#onboard) reads your Alertmanager, rule and scrape configuration and writes a migration plan. It changes nothing. When one Helm chart is installed for many tenants, it also says which rules can be shared and which are wrong, and `--share-rules` turns the ones that can into one set.
 3. **Check that the data tells tenants apart.** Every tenant's metrics must carry the `tenant` label; see [BYO Prometheus integration](integration/byo-prometheus-integration.en.md).
 4. **If alerts trigger automated actions (webhooks)**, first read [Connecting alerts to automated actions](alerting-best-practices.en.md). While old and new run side by side the same event may notify twice, so the action runs twice.
 
