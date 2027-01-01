@@ -45,12 +45,13 @@ _RECORD_PREFIX = "migrated:threshold:"
 
 SHARED, KEPT = "shared", "kept"
 
-# A `}}` inside a string does not end the action.
-_ACTION = re.compile(r'\{\{(?:"(?:\\.|[^"\\])*"|`[^`]*`|[^"`])*?\}\}', re.S)
+# A comment, or an action, which a `}}` inside a string does not end.
+_ACTION = re.compile(r"""\{\{(?:-?\s*/\*.*?\*/\s*-?
+    |(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`|[^"'`])*?)\}\}""", re.S | re.X)
 # `.Labels` is the alert's only where no action gives `.` another meaning: in
-# `range query "x"` it is the sample's.
+# `range query "x"` it is the sample's, and so is `(…).Labels` or `$x.Labels`.
 _ALERTS_TENANT = re.compile(r"(\$labels\.|\$\.Labels\.)tenant\b")
-_ALERTS_TENANT_BY_DOT = re.compile(r"(\$labels\.|\.Labels\.)tenant\b")
+_ALERTS_TENANT_BY_DOT = re.compile(r"(\$labels\.|(?:\$|(?<![\w$)]))\.Labels\.)tenant\b")
 _MOVES_DOT = re.compile(r"\b(?:range|with|define|block|template)\b")
 _SAYS_TENANT = re.compile(r"(?<!\$)(?<!xternalLabels\.)\btenant\b")
 _INSTALL_NAME = re.compile(r"[a-z0-9]([-a-z0-9]*[a-z0-9])?")
@@ -148,7 +149,9 @@ def _own_tenant(text: str) -> "str | None":
     moved = any(_MOVES_DOT.search(a) for a in _ACTION.findall(text))
     reads = _ALERTS_TENANT if moved else _ALERTS_TENANT_BY_DOT
     text = _ACTION.sub(lambda m: reads.sub(rf"\g<1>{OWN_TENANT}", m[0]), text)
-    return None if any(_SAYS_TENANT.search(a) for a in _ACTION.findall(text)) else text
+    unread = _ACTION.sub("", text)     # a `{{` left here is one this could not read
+    said = [*_ACTION.findall(text), *([unread] if "{{" in unread else [])]
+    return None if any(_SAYS_TENANT.search(a) for a in said) else text
 
 
 def _texts(rule: dict, namespace: str, tenant: str, install: str = "") -> "tuple[dict, dict] | str":

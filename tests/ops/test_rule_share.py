@@ -251,6 +251,11 @@ def test_a_tenant_label_of_the_metrics_own_is_kept_apart(tmp_path):
      '{{ range query "x" }}{{ $.Labels.migrated_tenant }}{{ end }}'),
     ("the tenant, {{ $labels.tenant_id }}, {{ $externalLabels.tenant }}",) * 2,
     ('{{ range query "x" }}{{ .Labels.tenant }}{{ end }}', None),    # the sample's own
+    ("""{{ printf "%c %s" '"' $labels.tenant }}""", """{{ printf "%c %s" '"' $labels.migrated_tenant }}"""),
+    ("{{/* don't */}}{{ .Labels.tenant }}", "{{/* don't */}}{{ .Labels.migrated_tenant }}"),
+    ('{{ (query "x" | first).Labels.tenant }}', None),
+    ('{{ $x := query "x" | first }}{{ $x.Labels.tenant }}', None),
+    ('{{ "unended $labels.tenant }}', None),
     ('{{ index $labels "tenant" }}', None),
     ("{{ with $labels }}{{ .tenant }}{{ end }}", None),
 ])
