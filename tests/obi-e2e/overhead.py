@@ -60,7 +60,9 @@ KERNEL_PROBES = 'msg="Launching p.Tracer" component=generic.Tracer'
 RATES = (500, 2000)
 SERVED = re.compile(r'^http_server_request_duration_seconds_count\{[^}]*\binstance="team-a\.[^}]*\} (\S+)', re.M)
 CGROUPS = Path("/sys/fs/cgroup")
-IMAGE = "obi-e2e/httpload:test"
+# A probe on a Go function fires in every process running that file, so the
+# load must not run the application's.
+IMAGES = {"app": "obi-e2e/httpload:app", "load": "obi-e2e/httpload:load"}
 
 
 # --- measure ---------------------------------------------------------------
@@ -119,7 +121,7 @@ def load(cluster: Cluster, rate: int, seconds: int) -> dict:
     # By address: a slow DNS answer is not the application's latency.
     address = cluster.kubectl("-n", "team-a", "get", "service/app", "-o", "jsonpath={.spec.clusterIP}")
     got = json.loads(cluster.kubectl(
-        "-n", "load", "exec", "deploy/load", "--", "/httpload", "load",
+        "-n", "load", "exec", "deploy/load", "--", "/load/httpload", "load",
         "-url", f"http://{address}:8080/orders", "-rate", str(rate), "-seconds", str(seconds)))
     if got["failed"] or got["rps"] < 0.98 * rate:
         raise SetupFailed(f"the load did not hold at {rate}/s: {got}")
@@ -198,22 +200,25 @@ def measure(rounds: int, seconds: int, keep: bool) -> dict:
     apps = (("team-a", "app"), ("load", "load"), ("other", "other"))
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            binary, tar = Path(tmp, "httpload"), Path(tmp, "image.tar")
+            binary = Path(tmp, "httpload")
             run("sh", str(ROOT / "scripts/ops/go_build.sh"), str(ROOT / "scripts/bench"), "./httpload", str(binary))
-            with tarfile.open(tar, "w") as archive:
-                archive.add(binary, "httpload")
-            run("docker", "import", str(tar), IMAGE)
+            for role, tag in IMAGES.items():
+                tar = Path(tmp, f"{role}.tar")
+                with tarfile.open(tar, "w") as archive:
+                    archive.add(binary, f"{role}/httpload")
+                run("docker", "import", str(tar), tag)
         run("kind", "create", "cluster", "--name", name, "--image", e2e.kind_node_image(), "--wait", "120s")
-        run("kind", "load", "docker-image", IMAGE, "--name", name)
+        run("kind", "load", "docker-image", *IMAGES.values(), "--name", name)
         for ns in ("obi", *(ns for ns, _ in apps)):
             cluster.kubectl("create", "namespace", ns)
         for ns, app in apps:
+            role = "app" if app == "app" else "load"
             cluster.kubectl("apply", "-f", "-", stdin=json.dumps({
                 "apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": app, "namespace": ns},
                 "spec": {"selector": {"matchLabels": {"app": app}}, "template": {
                     "metadata": {"labels": {"app": app}},
-                    "spec": {"containers": [{"name": app, "image": IMAGE, "imagePullPolicy": "Never",
-                                             "command": ["/httpload", "serve"]}]}}}}))
+                    "spec": {"containers": [{"name": app, "image": IMAGES[role], "imagePullPolicy": "Never",
+                                             "command": [f"/{role}/httpload", "serve"]}]}}}}))
         cluster.kubectl("-n", "team-a", "expose", "deploy/app", "--port=8080")
         for ns, app in apps:
             cluster.kubectl("-n", ns, "rollout", "status", f"deploy/{app}", "--timeout=120s")
