@@ -46,13 +46,13 @@ updated_at: 2026-12-31
 
 ### 2. 只用抓取端寫上的 `namespace` 認租戶
 
-`namespace` 由 Prometheus 在抓取時依目標寫上，應用程式自己帶的同名標籤會被改名，冒充不了別人。**抓取設定開了 `honorLabels: true` 就不成立**：應用程式的標籤會蓋掉抓取端的，這種目標不轉換。應用程式自己寫的標籤（例如 `team`）不能用來認租戶。
+`namespace` 由 Prometheus 在抓取時依目標寫上，應用程式自己帶的同名標籤會被改名，冒充不了別人。**抓取設定開了 `honorLabels: true` 就不成立**：應用程式的標籤會蓋掉抓取端的。從規則看不出它讀的是哪個目標，所以工具只列出有這個設定的目標，由客戶確認，範圍限於交給它的抓取設定與監控物件；kube-state-metrics 這類替別人回報資料的元件本來就要開。應用程式自己寫的標籤（例如 `team`）不能用來認租戶。
 
 namespace 對應到哪個租戶，照 [ADR-402](./402-tenant-mapping-topologies.md) 的宣告。第一版一個 namespace 只支援一份 chart；裝了兩份以上的列在報告裡，不轉換。
 
 ### 3. 已加入的租戶寫在規則檔裡
 
-哪些 namespace 已經改用共用規則，由編譯時產生的 `migrated:tenant_namespace:info` 記錄，每個 namespace 一筆固定值。它不從 threshold-exporter 讀，exporter 停擺時才知道還有哪些租戶要看；「整座資料庫離線」這種靠資料消失來判斷的告警也需要它。切換與退回都是改這份清單。
+哪些 namespace 已經改用共用規則，由編譯時產生的 `migrated:tenant_namespace:info` 記錄，每個 namespace 一筆固定值。它不從 threshold-exporter 讀，exporter 停擺時才知道還有哪些租戶要看；「整座資料庫離線」這種靠資料消失來判斷的告警也需要它。整個 namespace 的切換與退回就是改這份清單。只有一條規則要退回時，不能把 namespace 移出清單，否則它其他的共用規則也會停；要把那個 namespace 的那條規則從輸入拿掉，重新產生，那條共用規則就不再看它。
 
 ### 4. 閾值分三層取得
 
@@ -68,7 +68,7 @@ exporter 還在送某個租戶的 `da_tenant_namespace`，卻沒有某個閾值�
 
 ### 5. 換過去之前要通過的檢查
 
-1. **閾值逐租戶比對**：每個租戶的每條規則，conf.d 的值要等於 chart 原本的數字，或有明確的停用。
+1. **閾值逐租戶比對**：每個租戶的每條規則，conf.d 的值要等於 chart 原本的數字，或有明確的停用。新的預設值會套用到所有租戶，所以也要確認沒有租戶因此超過閾值列數上限，包含沒有參加遷移的。
 2. **歷史回放**：新舊運算式在客戶的 Prometheus 上對同一段歷史各查一次，逐租戶比對，並列出這段期間沒有觸發過的規則。
 3. **故障注入**：沒有觸發過的規則，注入會觸發的資料，比對新舊結果。沒通過的規則留在舊的，不擋其他規則。
 4. **短期並行**：新規則先上線、不送通知，與舊規則的告警比對後才切換。
@@ -86,6 +86,7 @@ exporter 還在送某個租戶的 `da_tenant_namespace`，卻沒有某個閾值�
       / max by (pod) (cnpg_pg_settings_setting{name="max_connections",namespace="shop-002"}) * 100
     > 80
   for: 5m
+  labels: {severity: warning}
 ```
 
 輸出，所有租戶共用一份；`migrated:tenant_namespace:info` 每個 namespace 一筆，這裡只列一筆：
@@ -94,24 +95,32 @@ exporter 還在送某個租戶的 `da_tenant_namespace`，卻沒有某個閾值�
 - record: migrated:tenant_namespace:info
   expr: vector(1)
   labels: {tenant: shop-002, namespace: shop-002}
-- record: migrated:threshold:connections_pct_warning
-  expr: |
-    max by (tenant) (user_threshold{component="cnpg",metric="connections_pct",severity="warning"})
+- record: migrated:threshold:warning_high_conn
+  expr: |-
+    max by (tenant) (user_threshold{component="migrated",metric="warning_high_conn",severity="warning"})
     or on (tenant) (
-      max by (tenant) (last_over_time(user_threshold{component="cnpg",metric="connections_pct",severity="warning"}[1h]))
+      max by (tenant) (last_over_time(user_threshold{component="migrated",metric="warning_high_conn",severity="warning"}[1h]))
       unless on (tenant) da_tenant_namespace
     )
     or on (tenant) (
-      max by (tenant) (0 * migrated:tenant_namespace:info + 80)
+      (max by (tenant) (0 * migrated:tenant_namespace:info + 80))
       unless on (tenant) last_over_time(da_tenant_namespace[1h])
     )
 - alert: HighConn
-  expr: |
-    (sum by (pod, namespace) (cnpg_backends_total{namespace!=""})
-      / max by (pod, namespace) (cnpg_pg_settings_setting{name="max_connections",namespace!=""}) * 100)
-    > on (namespace) group_left (tenant)
-    (migrated:tenant_namespace:info * on (tenant) group_left () migrated:threshold:connections_pct_warning)
+  expr: |-
+    (sum by (pod, namespace) (cnpg_backends_total{namespace!=""}) / max by (pod, namespace) (cnpg_pg_settings_setting{name="max_connections",namespace!=""}) * 100)
+    > on (namespace) group_left (tenant) (
+      migrated:tenant_namespace:info * on (tenant) group_left () migrated:threshold:warning_high_conn
+    )
   for: 5m
+  labels: {severity: warning}
+```
+
+chart 的數字放進 conf.d，鍵由嚴重度與告警名組成，實際的鍵列在報告裡：
+
+```yaml
+defaults:
+  migrated_warning_high_conn: 80
 ```
 
 三個租戶的連線使用率都是 90%。`shop-001` 沒有改閾值，`shop-002` 改成 95，`shop-003` 停用這條告警。exporter 在第 60 分鐘停擺：

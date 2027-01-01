@@ -252,6 +252,10 @@ OPS_SITES = [
     ("onboard --alertmanager-config", "onboard_platform.py",
      ["--alertmanager-config", "{F}", "--output-dir", "{BOX}/onboard-am", "--json"],
      "--alertmanager-config", None),
+    ("onboard --config-dir", "onboard_platform.py",
+     ["--rule-files", "{RP}/rule-pack-mariadb.yaml", "--tenant-label", "namespace",
+      "--share-rules", "--config-dir", "{D}", "--output-dir", "{BOX}/onboard-confd", "--dry-run"],
+     "--config-dir", None),
     ("onboard --scrape-config", "onboard_platform.py",
      ["--scrape-config", "{F}", "--output-dir", "{BOX}/onboard-sc", "--json"],
      "--scrape-config", None),
@@ -1387,6 +1391,7 @@ def test_a_declared_default_that_is_there_but_no_directory_is_refused(box, decla
 JUDGED_DECLARATIONS = {
     "lint --config-dir": ("refused", None, "refused"),
     "migrate --config-dir": ("refused", None, "refused"),
+    "onboard --config-dir": ("refused", None, "refused"),
     "operator-generate --rule-packs-dir": ("refused", "refused", "refused"),
     "operator-check --rule-packs-dir": ("refused", "empty", "refused"),
     "runtime-audit --rule-packs-dir": ("refused", "refused", "refused"),

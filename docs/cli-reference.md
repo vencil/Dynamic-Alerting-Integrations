@@ -175,6 +175,8 @@ da-tools onboard [--alertmanager-config <FILE>] [--rule-files <PATH>...] [--scra
 | `--da-crdecode-binary <PATH>` | da-crdecode 執行檔 | `$DA_CRDECODE_BINARY`，否則 PATH |
 | `--da-read-binary <PATH>` | da-read 執行檔 | `$DA_READ_BINARY`，否則 PATH |
 | `--tenant-label <NAME>` | 現有設定用哪個 label 分辨租戶 | `tenant` |
+| `--share-rules` | 把各租戶相同的告警規則合成一套共用規則，閾值移到 conf.d，要搭配 `--rule-files` 與 `--tenant-label` namespace | — |
+| `--config-dir <DIR>` | conf.d 目錄，`--share-rules` 用來查 namespace 屬於哪個租戶，兩者不同名就要給 | 同名 |
 | `-o, --output-dir <DIR>` | 輸出目錄 | `onboard_output` |
 | `--dry-run` | 只印出摘要，不寫檔 | — |
 | `--json` | 把報告以 JSON 印到標準輸出；其他檔照寫，但不寫 `onboard-hints.json` | — |
@@ -267,6 +269,43 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --dry-run
 這些都是提醒，不影響結束碼。完整清單在 `phase2-rules/rule-checkup.csv`，`--json` 在 `phases.phase2.summary.checkup`。
 
 ⚠️ 這裡只看規則怎麼寫，沒有拿資料比對新舊告警是否一致。
+
+**合成一套共用規則**
+
+體檢之後，加上 `--share-rules` 就會把各租戶相同的告警規則合成一套（[ADR-112](adr/112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.md)）：
+
+```bash
+da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules -o shared_output
+```
+
+| 路徑 | 內容 |
+|---|---|
+| `phase2-rules/shared-rules.yaml` | 所有租戶共用的規則檔，Prometheus 可直接載入 |
+| `phase2-rules/shared-rules.csv` | 每條共用規則的閾值鍵與預設值，以及每條沒有轉換的原規則：原因、來源、運算式 |
+| `.onboard/conf.d/_defaults.yaml` | 規則原本的閾值，多數租戶用的那個數字當預設值 |
+| `.onboard/conf.d/<tenant>.yaml` | 數字和預設值不同的租戶，各自的覆寫 |
+
+告警名稱、`for` 與其他標籤都不變，每條告警多了 `namespace` 與 `tenant`。說明文字裡寫死的 namespace 名稱會換成告警自己的。最外層是 `>`、`>=`、`<`、`<=` 某個數字的規則，閾值改由 conf.d 供給，鍵由 `migrated_`、嚴重度與告警名組成，實際的鍵見 `shared-rules.csv`；其他規則只共用，不能調整。
+
+- **不能轉換的規則留在原處**，不影響其他規則。例如 `absent()`、同一個 namespace 裝了不只一份、讀同一批檔裡的 recording rule、只有部分指標寫了租戶條件，或子查詢裡有 `or vector(0)`。
+- **漏了租戶條件的規則會補上**，行為因此改變：原本每一份都會對所有租戶的資料告警，之後各看各的。`shared-rules.csv` 的 `detail` 會以 `changed:` 標出。
+- **同名的告警可能有好幾條**，例如 chart 有新舊版本時。每條只套用到裝了那個版本的 namespace。`promtool check rules` 會提醒告警重複，不必處理。
+- **說明文字裡寫死的閾值不會跟著改**，例如「超過 80%」。之後調整閾值前，先改掉這種文字。
+- namespace 和租戶 ID 不同名時，用 `--config-dir` 給正式的 conf.d，從 `namespace_tenants` 查出屬於誰。宣告給不存在的租戶的 namespace 不會轉換。
+- **租戶與 namespace 的對應寫死在規則檔裡**。之後把 namespace 換給別的租戶時，要重跑，只改 conf.d 不會生效。
+- **只退回一個 namespace 的一條規則**：載回舊的那條，並把它從輸入拿掉再重跑，那條共用規則就不再看這個 namespace。
+- 不能和 `--alertmanager-config` 一起給，因為兩者都會寫租戶檔。請分兩次執行，各用一個輸出目錄。
+- **每次重跑後**，新產生的 `.onboard/conf.d/` 與 `shared-rules.yaml` 要照下面的順序一起上線；你調過的閾值以正式的 conf.d 為準，不要被草稿蓋掉。這次沒有任何規則能共用時，不會產生新的 `shared-rules.yaml`，舊檔會留著並出現警告：刪掉它，並從 Prometheus 卸下已載入的共用規則，再載回原規則。
+- 重跑時若租戶多了同名的告警，閾值鍵會加上尾碼，`detail` 會寫出來；之前調過的數字要改到新的鍵。
+- 有任何一個規則檔讀不了就不產出，因為少了的租戶不會有告警。
+
+⚠️ 上線的順序：
+
+1. 先把 `.onboard/conf.d/` 併入正式的 conf.d，跑 [`guard defaults-impact`](#guard) 再部署，然後才載入 `shared-rules.yaml`。順序反過來，沒有閾值的告警會被當成停用。新的預設值會套用到所有租戶；`guard` 報 `cardinality_exceeded` 時，先調高 `max_metrics_per_tenant`，否則連沒有遷移的租戶都可能少掉閾值。
+2. 舊規則還在時不要直接載入共用規則，同一件事會通知兩次。
+3. 替規則評估失敗設告警，例如平台規則包的 `PrometheusRuleEvaluationFailing`。共用規則出錯時，所有租戶都收不到那條告警。
+
+這個指令沒有拿你的資料比對新舊告警。
 
 **叢集名稱**
 

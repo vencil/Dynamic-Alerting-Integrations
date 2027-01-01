@@ -1,0 +1,1 @@
+{"label": "namespace", "enrolled": "migrated:tenant_namespace:info", "expressions": [{"expr": "sum by (pod) (x_total{namespace=\"a\"}) / on(pod) y{namespace=\"a\"} * 100 > 80", "value": "a"}, {"expr": "(count(up{namespace=\"a\"}) or on() vector(0)) == 0", "value": "a"}, {"expr": "absent(up{namespace=\"a\"})", "value": "a"}]}
