@@ -288,6 +288,22 @@ def test_tidy_keeps_and_names_an_edited_fragment(released, capsys):
     assert not (released / gc.FRAGMENT_DIR / "two.md").exists()
 
 
+@pytest.mark.parametrize("has_it", [True, False])
+def test_tidy_keeps_the_history_of_the_clone(released, tmp_path, monkeypatch, has_it):
+    """`fetch --depth=1` of the tag cut a full clone off at the release."""
+    if not has_it:  # a full clone made before the release
+        _git(released, "push", "-q", "origin", "HEAD~1:refs/heads/main")
+        clone = tmp_path / "clone"
+        subprocess.run(["git", "clone", "-q", "--no-tags", "-b", "main", str(tmp_path / "origin.git"),
+                        str(clone)], check=True, timeout=60)
+        monkeypatch.setattr(rn, "REPO_ROOT", clone)
+        monkeypatch.chdir(clone)
+    before = _git(rn.REPO_ROOT, "rev-list", "HEAD")
+    assert rn.main(["--tidy"]) == 0
+    assert _git(rn.REPO_ROOT, "rev-parse", "--is-shallow-repository") == "false"
+    assert _git(rn.REPO_ROOT, "rev-list", "HEAD") == before
+
+
 def test_tidy_without_a_release_is_rc2(repo):
     assert rn.main(["--tidy"]) == 2
 

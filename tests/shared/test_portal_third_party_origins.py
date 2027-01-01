@@ -115,7 +115,6 @@ _CSP_OTHER_DIRECTIVES = frozenset({
 })
 # Files that name the header without declaring a portal CSP, each with its reason.
 _CSP_MENTION_EXEMPT = (
-    (lambda rel: rel.endswith(".md"), "prose"),
     (lambda rel: rel.startswith("tests/") or rel.endswith("_test.go"), "test fixtures"),
     (lambda rel: rel.startswith("docs/schemas/"), "vendored CRD schema text"),
     (lambda rel: rel == "components/tenant-api/internal/handler/security_headers.go",
@@ -220,7 +219,9 @@ def csp_inventory(files: list[tuple[str, str]]) -> list[str]:
     """Files declaring a CSP this guard does not read."""
     out = []
     for rel, text in files:
-        if "content-security-policy" not in text.lower():
+        # Markdown serves no header. Not an exemption below: whether any .md names
+        # one comes and goes with the changelog.d/ fragments.
+        if rel.endswith(".md") or "content-security-policy" not in text.lower():
             continue
         if rel in nc.SOURCE_FILES or any(test(rel) for test, _ in _CSP_MENTION_EXEMPT):
             continue
