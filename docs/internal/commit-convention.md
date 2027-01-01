@@ -121,7 +121,7 @@ python3 scripts/tools/dx/generate_changelog.py --fragments
 
 檢查都過了，就按 GitHub 的 **Squash and merge**，訊息用它帶出來的就好。
 
-- **main 上的 commit 就是 PR 標題加 PR 說明。** 要留在歷史裡的東西（理由、自審結果、舊編號的 `Resolves:`）寫在 PR 說明；分支上各 commit 的內文不會進 main。這靠 repo 設定：Settings → General → Pull Requests，squash 的預設訊息選「Pull request title and description」，merge commit 與 rebase merge 關閉。
+- **main 上的 commit 就是 PR 標題加 PR 說明。** 要留在歷史裡的東西（理由、自審結果、舊編號的 `Resolves:`）寫在 PR 說明；分支上各 commit 的內文不會進 main。這靠 repo 設定：Settings → General → Pull Requests，squash 的預設訊息選「Pull request title and description」。不要選 **Rebase and merge**：PR 說明不會進 main。
 - **PR 上的 `Up to date where main changed the same files` 紅了，先更新分支再合併。** 它表示分支落後 main，而且兩邊改到同一個檔，現有的檢查結果是在舊的 main 上跑的。main 剛有新 commit 時，等它重算完才準。
 
 agent 用 `make squash-merge PR=<N> MERGE=1`：做同樣的合併，遇到上面那種情況會自己拒絕。不加 `MERGE=1` 只檢查。
