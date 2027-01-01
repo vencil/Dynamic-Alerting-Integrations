@@ -885,7 +885,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_structure.py --ci
         language: python
         pass_filenames: false
-        files: \.(py|jsx|yaml)$
+        files: ^scripts/|\.(py|jsx|yaml)$
 
       # #717 (supersedes #456 residue): a new scripts/tools/lint/check_*.py that
       # is wired into no runner is a dead lint — documented (tool-map glob) but

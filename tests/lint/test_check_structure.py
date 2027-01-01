@@ -214,6 +214,33 @@ class TestCheckLintHooksRunLints:
 
 
 # ---------------------------------------------------------------------------
+# check_bench_placement (#5197 rule c)
+# ---------------------------------------------------------------------------
+class TestCheckBenchPlacement:
+    """scripts/tools/ops/ holds the da-tools CLIs, no benchmark."""
+
+    def test_benchmark_homes_pass(self, tmp_path):
+        tracked = _fake_tracked(
+            "scripts/bench/bench_wrapper.sh",
+            "scripts/bench/bench-canary/canary_test.go",
+            "scripts/ops/bench_rule_scale.py",
+            "scripts/tools/dx/bench_verdict.py",
+            "scripts/tools/ops/alert_quality.py",
+        )
+        assert cs.check_bench_placement(tmp_path, tracked) == []
+
+    @pytest.mark.parametrize("path", [
+        "scripts/tools/ops/bench_wrapper.sh",
+        "scripts/tools/ops/bench-canary/canary_test.go",
+        "scripts/tools/ops/sub/bench_filter.go",
+    ])
+    def test_benchmark_among_the_da_tools_clis_detected(self, tmp_path, path):
+        violations = cs.check_bench_placement(tmp_path, _fake_tracked(path))
+        assert len(violations) == 1
+        assert path in violations[0]
+
+
+# ---------------------------------------------------------------------------
 # main() integration
 # ---------------------------------------------------------------------------
 class TestMain:
@@ -235,10 +262,13 @@ class TestMain:
                     result = cs.main()
         assert result == 0
 
-    def test_violations_ci_returns_one(self, tmp_path):
-        with patch.object(cs, '_git_tracked', return_value=[
-            "scripts/tools/stray.py",  # violation
-        ]):
+    @pytest.mark.parametrize("misplaced", [
+        "scripts/tools/stray.py",
+        "scripts/tools/ops/bench_wrapper.sh",
+    ])
+    def test_violations_ci_returns_one(self, tmp_path, misplaced):
+        _write_config(tmp_path, "repos: []\n")
+        with patch.object(cs, '_git_tracked', return_value=[misplaced]):
             with patch('check_structure.Path') as mock_path_cls:
                 mock_resolve = mock_path_cls.return_value.resolve.return_value
                 mock_resolve.parent.parent.parent.parent = tmp_path
