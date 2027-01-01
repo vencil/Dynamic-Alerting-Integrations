@@ -94,7 +94,8 @@ COPY --from=promtoolbuild /out/promtool /usr/local/bin/promtool
 COPY --from=promtoolbuild /licenses/ /usr/share/doc/promtool/
 # It was cross-compiled: run it, as this image's own platform.
 ARG TARGETARCH
-RUN v="$(promtool --version 2>&1)" && case "$v" in *"platform: "*"linux/${TARGETARCH}"*) ;; \
+RUN v="$(promtool --version 2>&1)" || { echo "ERROR: promtool does not run: $v" >&2; exit 1; }; \
+    case "$v" in *"platform: "*"linux/${TARGETARCH:?}"*) ;; \
       *) echo "ERROR: promtool is not a linux/${TARGETARCH} binary: $v" >&2; exit 1 ;; esac
 COPY --from=gobuild /da-guard /usr/local/bin/da-guard
 ENV PATH="/opt/venv/bin:$PATH"

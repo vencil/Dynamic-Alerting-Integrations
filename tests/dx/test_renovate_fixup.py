@@ -507,5 +507,5 @@ def test_the_module_directory_is_read_from_go(tmp_path):
         pytest.fail("`go` is not on PATH")
     assert (fx._prometheus_module_dir(_REPO) / "NOTICE").is_file()
     (tmp_path / fx.DA_READ_DIR).mkdir(parents=True)
-    with pytest.raises(fx.FixupError, match="named no directory"):
+    with pytest.raises(fx.FixupError, match="go mod download"):
         fx._prometheus_module_dir(tmp_path)

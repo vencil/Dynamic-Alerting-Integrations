@@ -419,13 +419,17 @@ def _run(cmd: list[str], cwd: Path, timeout: int) -> None:
 
 def _prometheus_module_dir(repo: Path) -> Path:
     """Where go keeps the Prometheus module components/da-read requires."""
-    cmd = ["go", "mod", "download", "-json", PROMETHEUS_MODULE]
+    where = repo / DA_READ_DIR
+    _run(["go", "mod", "download", PROMETHEUS_MODULE], where, _GO_TIMEOUT_S)
+    cmd = ["go", "list", "-m", "-f", "{{.Dir}}", PROMETHEUS_MODULE]
     try:
-        proc = subprocess.run(cmd, cwd=repo / DA_READ_DIR, capture_output=True, text=True,
-                              encoding="utf-8", timeout=_GO_TIMEOUT_S, check=False)
-        return Path(json.loads(proc.stdout)["Dir"])
-    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as exc:
-        raise FixupError(f"`{' '.join(cmd)}` named no directory: {exc!r}") from exc
+        found = subprocess.run(cmd, cwd=where, stdout=subprocess.PIPE, text=True, encoding="utf-8",
+                               timeout=_GO_TIMEOUT_S, check=True).stdout.strip()
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise FixupError(f"`{' '.join(cmd)}` failed: {exc}") from exc
+    if not found:    # else Path("") would be this directory
+        raise FixupError(f"`{' '.join(cmd)}` named no directory")
+    return Path(found)
 
 
 def fix_promtool_licences(repo: Path, dry_run: bool) -> list[tuple[Path, str]]:

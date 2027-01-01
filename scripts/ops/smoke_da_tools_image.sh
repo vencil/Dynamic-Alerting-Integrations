@@ -55,6 +55,7 @@ SHARED="$ROOT/tests/shared/fixtures/verify-shared-rules"
 for side in old new; do
     [ -d "$FIXTURE/$side/conf.d" ] || { echo "::error::fixture tree $FIXTURE/$side/conf.d is missing" >&2; exit 2; }
 done
+[ -f "$SHARED/rules.yaml" ] && [ -f "$SHARED/series.json" ] || { echo "::error::fixture $SHARED is missing" >&2; exit 2; }
 
 cmds_file="$(mktemp)"; out="$(mktemp)"; err="$(mktemp)"
 # `mktemp -d` is 0700, which the container user cannot traverse; the
