@@ -996,8 +996,9 @@ def _listed(series: "Iterable[list[dict[str, str]]]", rows: "list[Row]", out: Re
             ) -> "dict[str, list[dict[str, str]]]":
     """{namespace: its series} of *rows*' namespaces. Of a metric no rule
     reads, one: a series made up for a metric that is not there takes its
-    ``pod`` and the like from the metric nearest in name. Each text is kept
-    once: a fleet repeats them."""
+    ``pod`` and the like from the metric nearest in name. A condition that
+    only another of its series meets makes the rule unproved, never proved.
+    Each text is kept once: a fleet repeats them."""
     names, found = _metrics_read(rows), {}
     wanted = {r.namespace for r in rows}
     for part in series:
@@ -1011,7 +1012,7 @@ def _listed(series: "Iterable[list[dict[str, str]]]", rows: "list[Row]", out: Re
             if names is None or name in names:
                 found.setdefault(ns, []).append(kept)
             elif (ns, name) not in first or sorted(kept.items()) < sorted(first[ns, name].items()):
-                first[ns, name] = kept    # the one da-read would take of them all
+                first[ns, name] = kept    # the first of them, as da-read takes
         for (ns, _), s in first.items():
             found.setdefault(ns, []).append(s)
     return found
