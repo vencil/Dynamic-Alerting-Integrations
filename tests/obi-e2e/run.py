@@ -136,8 +136,8 @@ def image_refs() -> dict[str, str]:
     prom = strict_safe_load((ROOT / "k8s/03-monitoring/deployment-prometheus.yaml").read_text(encoding="utf-8"))
     pins["PROMETHEUS_IMAGE"] = next(c["image"] for c in prom["spec"]["template"]["spec"]["containers"]
                                     if c["name"] == "prometheus")
-    obi = _lib_toolchain.load("obi")
-    pins["OBI_IMAGE"] = f"docker.io/otel/ebpf-instrument:{obi['OBI_VERSION']}@{obi['OBI_DIGEST']}"
+    version, digest = (_lib_toolchain.get("obi", key) for key in ("OBI_VERSION", "OBI_DIGEST"))
+    pins["OBI_IMAGE"] = f"docker.io/otel/ebpf-instrument:{version}@{digest}"
     pins["THRESHOLD_EXPORTER_IMAGE"] = "obi-e2e/threshold-exporter:test"
     return {name: os.environ.get(name) or ref for name, ref in pins.items()}
 
