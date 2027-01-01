@@ -340,21 +340,45 @@ data:
     \ + the Prometheus memory\n\n        limit together.\n\n        '\n      runbook_url:\
     \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md\n\
     \      summary: Prometheus rule evaluation failing in group {{ $labels.rule_group\
-    \ }}\n  - alert: TenantApiConfigReloadFailing\n    expr: increase(tenant_api_config_reload_failures_total{job=\"\
-    tenant-api\"}[15m]) > 2\n    for: 5m\n    labels:\n      alert_source: platform\n\
-    \      severity: warning\n    annotations:\n      description: 'The tenant-api\
-    \ `{{ $labels.component }}` config manager has failed\n\n        to hot-reload\
-    \ its YAML repeatedly over the last 15m. On each failure\n\n        it keeps serving\
-    \ the LAST-GOOD snapshot, so a just-edited _rbac.yaml\n\n        / _domain_policy.yaml\
-    \ / _tenant_orgs.yaml in conf.d, or a hand-edited\n\n        _federation_policy.yaml\
-    \ / _groups.yaml / _views.yaml key of the\n\n        tenant-api-state ConfigMap,\
-    \ is NOT in effect — rules / policies\n\n        silently lag the stored YAML.\
-    \ Fix\n\n        the YAML (see the tenant-api WARN logs: \"config reload failed\"\
-    \ with\n\n        the parse error) and the alert clears automatically. The 15m\
-    \ sliding\n\n        window means it may stay Firing up to ~15m after the fix\
-    \ as old\n\n        failures age out. Pre-merge schema validation of the admin\
-    \ config\n\n        is the shift-left complement to this runtime signal.\n\n \
-    \       '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/governance-security.md\n\
+    \ }}\n  - alert: PrometheusRuleEvaluationsMissed\n    expr: increase(prometheus_rule_group_iterations_missed_total[10m])\
+    \ > 0\n    for: 15m\n    labels:\n      alert_source: platform\n      severity:\
+    \ warning\n    annotations:\n      description: 'For 15m Prometheus has been skipping\
+    \ evaluation rounds of rule\n\n        group {{ $labels.rule_group }}: a round\
+    \ takes longer than the\n\n        group''s interval, so the next one is dropped.\
+    \ Alerts of this\n\n        group fire and resolve late, and its recording rules\
+    \ have gaps.\n\n        The usual cause is too little CPU for the number of tenants;\
+    \ a\n\n        large outage also makes every round slower while it lasts. Raise\n\
+    \n        the CPU limit of Prometheus, or make the slow group cheaper.\n\n   \
+    \     '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#prometheusruleevaluationsmissed\n\
+    \      summary: Prometheus keeps skipping evaluations of rule group {{ $labels.rule_group\
+    \ }} — its alerts come late\n  - alert: PrometheusNotificationsDropped\n    expr:\
+    \ increase(prometheus_notifications_dropped_total[10m]) > 0\n    for: 15m\n  \
+    \  labels:\n      alert_source: platform\n      severity: warning\n    annotations:\n\
+    \      description: 'For 15m Prometheus has been giving up on alerts it should\
+    \ have\n\n        sent to Alertmanager{{ with $labels.alertmanager }} {{ . }}{{\
+    \ end }}: it does not answer, it\n\n        refuses them, or the send queue is\
+    \ full. Unless another\n\n        Alertmanager receives them, nobody is notified\
+    \ of those alerts.\n\n        The Prometheus log says which it is: \"Error sending\
+    \ alert\" or\n\n        \"queue full\". An Alertmanager killed for lack of memory\
+    \ during a\n\n        large outage looks like this.\n\n        '\n      runbook_url:\
+    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#prometheusnotificationsdropped\n\
+    \      summary: Prometheus is dropping alerts instead of delivering them to Alertmanager{{\
+    \ with $labels.alertmanager }} {{ . }}{{ end }}\n  - alert: TenantApiConfigReloadFailing\n\
+    \    expr: increase(tenant_api_config_reload_failures_total{job=\"tenant-api\"\
+    }[15m]) > 2\n    for: 5m\n    labels:\n      alert_source: platform\n      severity:\
+    \ warning\n    annotations:\n      description: 'The tenant-api `{{ $labels.component\
+    \ }}` config manager has failed\n\n        to hot-reload its YAML repeatedly over\
+    \ the last 15m. On each failure\n\n        it keeps serving the LAST-GOOD snapshot,\
+    \ so a just-edited _rbac.yaml\n\n        / _domain_policy.yaml / _tenant_orgs.yaml\
+    \ in conf.d, or a hand-edited\n\n        _federation_policy.yaml / _groups.yaml\
+    \ / _views.yaml key of the\n\n        tenant-api-state ConfigMap, is NOT in effect\
+    \ — rules / policies\n\n        silently lag the stored YAML. Fix\n\n        the\
+    \ YAML (see the tenant-api WARN logs: \"config reload failed\" with\n\n      \
+    \  the parse error) and the alert clears automatically. The 15m sliding\n\n  \
+    \      window means it may stay Firing up to ~15m after the fix as old\n\n   \
+    \     failures age out. Pre-merge schema validation of the admin config\n\n  \
+    \      is the shift-left complement to this runtime signal.\n\n        '\n   \
+    \   runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/governance-security.md\n\
     \      summary: tenant-api config hot-reload failing for {{ $labels.component\
     \ }} — serving stale last-good\n  - alert: TenantApiConfigReloadStale\n    expr:\
     \ tenant_api_config_last_reload_successful{job=\"tenant-api\"} == 0\n    for:\

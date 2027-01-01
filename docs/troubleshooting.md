@@ -24,6 +24,8 @@ lang: zh
 | 用 Prometheus Operator，規則沒載入 | [Prometheus Operator 沒載入規則](#prometheus-operator-沒載入規則) |
 | `CronJobLastRunFailed` 在響 | [CronJobLastRunFailed](#cronjoblastrunfailed) |
 | `MassExporterOutage` 在響 | [MassExporterOutage](#massexporteroutage) |
+| `PrometheusRuleEvaluationsMissed` 在響，或告警普遍晚到 | [PrometheusRuleEvaluationsMissed](#prometheusruleevaluationsmissed) |
+| `PrometheusNotificationsDropped` 在響 | [PrometheusNotificationsDropped](#prometheusnotificationsdropped) |
 | 從頁面或 API 存設定失敗 | [tenant-api 拒絕寫入](#tenant-api-拒絕寫入) |
 | PR 合併了，頁面還是舊值 | [合併後頁面仍是舊值](#合併後頁面仍是舊值) |
 
@@ -212,6 +214,44 @@ curl -s localhost:9090/api/v1/targets | jq -r '.data.activeTargets[]
 - **其他監控目標也同時異常**：先看 Prometheus 自己是否正常。
 - **剛移除一批租戶**：conf.d 裡的 `_expected_exporters` 沒有一起刪，刪掉就會解除。
 - **想知道是哪個叢集**：這條告警不分叢集，看同時響的 `TenantExporterAbsent` 帶的 `da_cluster`。前提是你的指標本身帶有 `da_cluster`；沒帶時，只缺一個叢集不會被發現。
+
+## PrometheusRuleEvaluationsMissed
+
+有規則群組算一輪的時間超過評估間隔，下一輪就被跳過，而且持續了 15 分鐘。這個群組的告警會晚響、晚解除。零星漏一次不會觸發這條。
+
+先看哪些群組太慢、Prometheus 的 CPU 夠不夠。把 Prometheus port-forward 到 `localhost:9090`，查：
+
+```promql
+# 算一輪的時間佔間隔的比例；接近或超過 1 就會漏
+topk(5, prometheus_rule_group_last_duration_seconds / prometheus_rule_group_interval_seconds)
+# 用了幾顆 CPU；貼著 limit 就是不夠
+rate(process_cpu_seconds_total{job="prometheus"}[5m])
+```
+
+| 看到什麼 | 怎麼辦 |
+|---|---|
+| 很多群組都慢，CPU 貼著 limit | 調高 Prometheus 的 CPU。租戶數對應的用量見[效能](benchmarks.md#3-容量怎麼-sizing) |
+| 同時有大量租戶停機 | 停機時要算的告警變多，每輪都會變慢。先處理停機；恢復後仍在響，再加 CPU |
+| 只有你自己加的規則慢 | 簡化那條規則，或把它的群組 `interval` 調長 |
+
+## PrometheusNotificationsDropped
+
+Prometheus 有告警要送，但送不到 Alertmanager 而放棄，而且持續了 15 分鐘。告警的 `alertmanager` 標籤是哪一台（較舊的 Prometheus 沒有這個標籤）。還有別台 Alertmanager 收得到時，通知不受影響；只有一台時，這段時間的告警**沒有人收到**，先到 Prometheus 的 `/alerts` 頁面看有什麼在響。
+
+```bash
+kubectl -n monitoring logs deploy/prometheus -c prometheus | grep -iE 'Error sending alert|dropping alerts' | tail
+kubectl -n monitoring get pods -l app=alertmanager
+kubectl -n monitoring describe pod -l app=alertmanager | grep -A5 'Last State'
+```
+
+| 看到什麼 | 怎麼辦 |
+|---|---|
+| Alertmanager 的 `Last State` 是 `OOMKilled` | 調高 Alertmanager 的記憶體。大量租戶同時停機時用量會暴增，要給多少見[容量表](benchmarks.md#alertmanager-記憶體) |
+| `connection refused`、逾時、找不到主機 | 看 Alertmanager 的 Pod 是否 Ready、NetworkPolicy 有沒有放行 |
+| 回應 4xx 或 5xx | 看 Alertmanager 的 log |
+| `Alert notification queue full` | Alertmanager 收得太慢，先看它的 CPU 與記憶體 |
+
+所有 Alertmanager 都連不上時，這條告警自己也送不出去，要靠 [`Watchdog` 心跳](integration/alerting-plane-self-liveness.md)發現。
 
 ## tenant-api 拒絕寫入
 
