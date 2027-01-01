@@ -204,6 +204,77 @@ def test_tenants_that_chose_other_names_share_the_rules(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def _marked(ns, text="{{ $labels.tenant }} of {{ .Labels.tenant }}"):
+    """A copy whose metrics may come with a `tenant` label of their own."""
+    return [_rule("High", f'conn{{namespace="{ns}"}} > 80', annotations={"summary": text}),
+            _rule("Same", f'changes(started{{namespace="{ns}"}}[5m]) == 1'),
+            _rule("Most", f'max(conn{{namespace="{ns}"}}) > 80')]
+
+
+def test_a_tenant_label_of_the_metrics_own_is_kept_apart(tmp_path):
+    """Overwritten by the owner's, two series that only it told apart became
+    one and the rule failed for every tenant; a lone one lost it."""
+    shared, _, rows = _share(tmp_path, {s: _marked(s) for s in SHOPS})
+    assert not _kept(rows)
+    series = [{"series": f'{metric}{{namespace="{ns}",pod="a"{own}}}', "values": values}
+              for metric, values in (("conn", "90x10"), ("started", "1 1 1 2x7"))
+              for ns, own in (("shop-1", ',tenant="acme"'), ("shop-1", ',tenant="beta"'),
+                              ("shop-2", ',tenant="acme"'), ("shop-3", ""))]
+
+    def expected(new):
+        def alert(name, ns, own, **more):
+            owner = {"namespace": ns, "tenant": ns} if new else {}
+            mine = {("migrated_tenant" if new else "tenant"): own} if own else {}
+            return {"exp_labels": {"severity": "warning", **more, **mine, **owner},
+                    **({"exp_annotations": {"summary": f"{own} of {own}"}} if name == "High" else {})}
+        each = (("shop-1", "acme"), ("shop-1", "beta"), ("shop-2", "acme"), ("shop-3", ""))
+        return [{"eval_time": "5m", "alertname": name, "exp_alerts": [
+                    alert(name, ns, own, namespace=ns, pod="a") for ns, own in each]}
+                for name in ("High", "Same")] + [
+                {"eval_time": "5m", "alertname": "Most",
+                 "exp_alerts": [alert("Most", ns, "") for ns in SHOPS]}]
+
+    before = _promtool(tmp_path, sorted((tmp_path / "in").iterdir()), series, expected(False))
+    assert before.returncode == 0, before.stdout + before.stderr
+    after = _promtool(tmp_path, [tmp_path / "out" / "phase2-rules" / "shared-rules.yaml"],
+                      series, expected(True))
+    assert after.returncode == 0, after.stdout + after.stderr
+    most = next(r for r in _alerts(shared) if r["alert"] == "Most")
+    assert "label_replace" not in most["expr"]     # max() leaves no such label to keep
+
+
+@pytest.mark.parametrize("text, shared", [
+    ("{{ $labels.tenant }} {{- .Labels.tenant -}}",
+     "{{ $labels.migrated_tenant }} {{- .Labels.migrated_tenant -}}"),
+    ('{{ reReplaceAll "}}" "" $labels.tenant }}', '{{ reReplaceAll "}}" "" $labels.migrated_tenant }}'),
+    ('{{ range query "x" }}{{ $.Labels.tenant }}{{ end }}',
+     '{{ range query "x" }}{{ $.Labels.migrated_tenant }}{{ end }}'),
+    ("the tenant, {{ $labels.tenant_id }}, {{ $externalLabels.tenant }}",) * 2,
+    ('{{ range query "x" }}{{ .Labels.tenant }}{{ end }}', None),    # the sample's own
+    ("""{{ printf "%c %s" '"' $labels.tenant }}""", """{{ printf "%c %s" '"' $labels.migrated_tenant }}"""),
+    ("{{/* don't */}}{{ .Labels.tenant }}", "{{/* don't */}}{{ .Labels.migrated_tenant }}"),
+    ('{{ (query "x" | first).Labels.tenant }}', None),
+    ('{{ $x := query "x" | first }}{{ $x.Labels.tenant }}', None),
+    ('{{ "unended $labels.tenant }}', None),
+    ('{{ index $labels "tenant" }}', None),
+    ("{{ with $labels }}{{ .tenant }}{{ end }}", None),
+])
+def test_a_text_reads_the_metrics_tenant_where_it_went(text, shared):
+    assert _rule_share._own_tenant(text) == shared
+
+
+def test_a_text_that_may_mean_another_tenant_keeps_its_rule(tmp_path):
+    text = '{{ range query "x" }}{{ .Labels.tenant }}{{ end }}'
+    _, _, rows = _share(tmp_path, {s: _marked(s, text) for s in SHOPS})
+    assert set(_kept(rows)) == {"High"} and "`tenant`" in _kept(rows)["High"]
+
+
+def test_a_rule_that_reads_alerts_is_kept(tmp_path):
+    _, _, rows = _share(tmp_path, {s: [*_marked(s), _rule("Firing", f'ALERTS{{namespace="{s}"}} == 1')]
+                                   for s in SHOPS})
+    assert set(_kept(rows)) == {"Firing"}
+
+
 def test_the_name_is_left_in_where_every_tenant_has_the_same(tmp_path):
     """Reading it off every series is work, and nothing is gained."""
     shared, _, rows = _share(tmp_path, {ns: _installed(ns, "pg") for ns in SHOPS})
