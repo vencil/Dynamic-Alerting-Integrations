@@ -418,7 +418,7 @@ def _run(cmd: list[str], cwd: Path, timeout: int) -> None:
 
 
 def _prometheus_module_dir(repo: Path) -> Path:
-    """Where go keeps the Prometheus module components/da-read requires."""
+    """Where go keeps the Prometheus module that DA_READ_DIR requires."""
     where = repo / DA_READ_DIR
     _run(["go", "mod", "download", PROMETHEUS_MODULE], where, _GO_TIMEOUT_S)
     cmd = ["go", "list", "-m", "-f", "{{.Dir}}", PROMETHEUS_MODULE]
