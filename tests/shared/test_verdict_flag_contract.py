@@ -551,6 +551,9 @@ _EXCLUDE_PACK = ("groups:\n- name: g\n  rules:\n  - alert: {name}\n"
                  "    annotations: {{owner: o, expiry: '2030-01-01'}}\n")
 
 
+_SHARED = Path(__file__).resolve().with_name("fixtures") / "verify-shared-rules"
+
+
 def _exclude_tree(tmp: Path) -> str:
     """Two rule files under one directory (#3426 `--exclude`): `keep.yaml`
     declares KeptAlert, `drop.yaml` declares DroppedAlert and calls
@@ -586,6 +589,14 @@ def _phase2_rules_and_rc(proc: subprocess.CompletedProcess) -> object:
     try:
         return (json.loads(proc.stdout)["phases"]["phase2"]["summary"]["total_rules"],
                 proc.returncode)
+    except (ValueError, KeyError, TypeError):
+        return UNPARSABLE
+
+
+def _originals_read(proc: subprocess.CompletedProcess) -> object:
+    """verify-shared-rules --json: the original alerts it answers for."""
+    try:
+        return sorted(r["alert"] for r in json.loads(proc.stdout)["rules"])
     except (ValueError, KeyError, TypeError):
         return UNPARSABLE
 
@@ -784,6 +795,13 @@ RECIPES: list[Recipe] = [
       note="both rule files analysed: 2 rules (rc 0); excluding drop.yaml "
            "leaves keep.yaml's 1 rule (rc 0); a pattern matching no file "
            "changes nothing"),
+    R("verify_shared_rules", "--exclude",
+      lambda t, s: ["--rule-files", _exclude_tree(t), "--onboard-dir", str(_SHARED / "onboard"),
+                    "--series", str(_SHARED / "series.json"), "--json"],
+      flip=("--exclude", "drop.yaml"), boundary=("--exclude", "nothing-*.yaml"),
+      without=["DroppedAlert", "KeptAlert"], with_=["KeptAlert"], observe=_originals_read,
+      note="both files' alerts are answered for; excluding drop.yaml leaves "
+           "keep.yaml's; a pattern matching no file changes nothing"),
     R("silencer_drift_check", "--include-inactive",
       lambda t, s: ["--silences-file",
                     _silences(t, "gone", lambda sid: f"GoneAlert_{sid.replace('-', '_')}"),

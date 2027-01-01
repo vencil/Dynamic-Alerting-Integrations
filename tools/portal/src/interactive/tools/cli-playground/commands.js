@@ -300,6 +300,20 @@ const COMMANDS = {
       { name: "--json", help: t("輸出 JSON", "Print JSON"), type: "checkbox" },
     ],
   },
+  'verify-shared-rules': {
+    description: t("比對共用告警規則與原本各租戶的規則", "Compare the shared alert rules with the per-tenant originals"),
+    category: t("Cutover — 影子監控 → 正式切換", "Cutover — Shadow Monitoring, then the cutover"),
+    args: [],
+    flags: [
+      { name: "--rule-files", help: t("原本的告警規則檔或目錄，與 onboard 讀的相同，可給多個", "The original rule files or directories, the ones onboard read; several values"), required: true, list: true },
+      { name: "--onboard-dir", help: t("onboard --share-rules 的輸出目錄（它的 -o）", "The directory onboard --share-rules wrote to (its -o)"), required: true },
+      { name: "--exclude", help: t("略過符合的規則檔，可重複給，與 onboard 的 --exclude 相同", "Skip matching rule files; repeatable, as in onboard"), repeat: true },
+      { name: "--series", help: t("改從檔案讀各租戶的序列，不連 Prometheus：Prometheus 即時查詢的回應，或標籤清單（JSON）", "Read the tenants' series from a file and ask no Prometheus: its answer to an instant query, or a JSON list of labels"), oneOf: 1 },
+      { name: "--prometheus", help: t("從哪個 Prometheus 讀各租戶現有的序列（預設：$PROMETHEUS_URL，否則 http://localhost:9090）", "The Prometheus to read the tenants' present series from (default: $PROMETHEUS_URL, else http://localhost:9090)"), env: "PROMETHEUS_URL", oneOf: 1 },
+      { name: "--config-dir", help: t("已併入閾值的 conf.d 目錄，namespace 與租戶不同名就要給（預設：onboard 寫的草稿）", "The conf.d directory with the thresholds merged in; needed when a namespace is not named like its tenant (default: the draft onboard wrote)") },
+      { name: "--json", help: "Output as JSON (for CI integration)", type: "checkbox" },
+    ],
+  },
   'check-alert': {
     description: t("查詢租戶的告警觸發狀態", "Query alert firing status for a tenant"),
     category: t("Operate — 日常健康檢查、噪音治理、容量預測", "Operate — Day-2 health checks, alert noise, capacity forecasts"),

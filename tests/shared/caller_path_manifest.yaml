@@ -252,6 +252,9 @@ commands:
     "--alertmanager": url
     "--prometheus": url
     phase: not_path
+  verify-shared-rules:
+    "--exclude": not_path
+    "--prometheus": url
   silencer-drift-check:
     "--exclude": not_path
   state-reconcile:

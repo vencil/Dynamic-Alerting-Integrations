@@ -97,6 +97,7 @@ POPULATION = config_dir_tools(REPO_ROOT)
 # Invocation shapes per tool, beyond the bare `--config-dir <cfg>` every tool
 # gets. Placeholders: {tenant} / {metric} come from the fixture (no tenant id
 # is written here), {named} is a scratch path counted as an explicit output.
+_SHARED = Path(__file__).resolve().with_name("fixtures") / "verify-shared-rules"    # copied to {named}/shared
 SHAPES: dict[str, list[list[str]]] = {
     "compile_custom_alerts.py": [["--check"], ["--out", "{named}/pack.yaml"]],
     "backtest_threshold.py": [["--baseline", "{cfg}"],
@@ -121,6 +122,8 @@ SHAPES: dict[str, list[list[str]]] = {
                         ["{named}/rules.yaml", "--tenant", "{tenant}", "--owner", "team",
                          "--expiry", "2099-12-31", "-o", "{named}/migrated"]],
     "lint_custom_rules.py": [["{named}/rules.yaml"]],
+    "verify_shared_rules.py": [["--rule-files", "{named}/shared/rules.yaml", "--onboard-dir",
+                                "{named}/shared/onboard", "--series", "{named}/shared/series.json"]],
     "policy_opa_bridge.py": [["--policy-path", "{named}/p.rego"]],
     "run_chaos_soak.py": [["--target-url", "http://127.0.0.1:9",
                            "--output-dir", "{named}/soak"]],
@@ -137,7 +140,8 @@ SHAPES: dict[str, list[list[str]]] = {
 # measured shapes are all in SHAPES.
 NO_BARE_SHAPE = {"run_chaos_soak.py", "config_history.py", "deprecate_rule.py",
                  "offboard_tenant.py", "diagnose.py", "generate_alertmanager_routes.py",
-                 "cutover_tenant.py", "patch_config.py", "migrate_rule.py"}
+                 "cutover_tenant.py", "patch_config.py", "migrate_rule.py",
+                 "verify_shared_rules.py"}
 # Tools reading a required `--source-dir` beside their `--config-dir`. (#3572:
 # `migrate_to_operator`, the one such tool, reads no conf.d any more and left
 # the population with `operator_generate`.)
@@ -281,6 +285,7 @@ def test_a_tool_pointed_elsewhere_does_not_write_into_the_repo(
     (named / "rules.yaml").write_text(
         "groups:\n- name: g\n  rules:\n  - alert: HighConnections\n"
         f"    expr: {subst['metric']} > 100\n    labels: {{severity: warning}}\n", encoding="utf-8")
+    shutil.copytree(_SHARED, named / "shared")
     src = named / "src"
     src.mkdir()
     shutil.copy2(cr.CONFIGMAP_RULES.files_under(repo_copy)[0], src)
