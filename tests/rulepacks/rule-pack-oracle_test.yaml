@@ -1292,3 +1292,52 @@ tests:
       - eval_time: 3m
         alertname: OracleDatabaseDown
         exp_alerts: []
+
+  # ── Wait time with a PDB exporter and a CDB root one (#5411). The root's
+  #    v$system_wait_class is the whole instance's, the PDB's waits included.
+  #    db-u: the PDB waits 10 s/s, the root reads the same 10 plus another PDB's
+  #    10 = 20 → 20, not 30: the threshold of 25 stays quiet. db-v: one exporter
+  #    whose two wait classes are 15 + 15 = 30 → over 25, so the classes of one
+  #    exporter still add up. ──
+  - interval: 15s
+    input_series:
+      - series: 'oracledb_wait_time_seconds_total{tenant="db-u", instance="qe-pdb:9560", wait_class="Application"}'
+        values: '0+150x60'
+      - series: 'oracledb_wait_time_seconds_total{tenant="db-u", instance="qe-root:9560", wait_class="Application"}'
+        values: '0+300x60'
+      - series: 'oracledb_wait_time_seconds_total{tenant="db-v", instance="qe-v:9560", wait_class="Application"}'
+        values: '0+225x60'
+      - series: 'oracledb_wait_time_seconds_total{tenant="db-v", instance="qe-v:9560", wait_class="Concurrency"}'
+        values: '0+225x60'
+      - series: 'user_threshold{tenant="db-u", component="oracle", metric="wait_time_rate", severity="warning"}'
+        values: '25x60'
+      - series: 'user_threshold{tenant="db-v", component="oracle", metric="wait_time_rate", severity="warning"}'
+        values: '25x60'
+    promql_expr_test:
+      # max by(): MetricsQL round() keeps the metric name, PromQL drops it.
+      - expr: max by(tenant) (round(tenant:oracle_wait_time:rate5m, 0.1))
+        eval_time: 12m
+        exp_samples:
+          - labels: '{tenant="db-u"}'
+            value: 20
+          - labels: '{tenant="db-v"}'
+            value: 30
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: OracleHighWaitTime
+        exp_alerts:
+          - exp_labels:
+              alert_source: tenant
+              maintenance: mute
+              severity: warning
+              tenant: db-v
+            exp_annotations:
+              summary: "Oracle high wait time on db-v"
+              summary_zh: "db-v 上 Oracle 等待時間過高"
+              platform_summary: "[] db-v: Oracle wait time elevated — performance bottleneck review"
+              platform_summary_zh: "[] db-v：Oracle 等待時間升高 — 效能瓶頸審查"
+              description: "Wait time rate: 30.0s/s"
+              description_zh: "等待時間速率：30.0秒/秒"
+              runbook_url: ""
+              owner: ""
+              tier: ""

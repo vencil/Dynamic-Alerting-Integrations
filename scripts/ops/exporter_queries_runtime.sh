@@ -19,7 +19,9 @@
 # database lets PUBLIC connect and read the catalog.)
 #
 # Packs:
-#   oracle  Oracle Database Free (gvenzl/oracle-free), the FREEPDB1 PDB.
+#   oracle  Oracle Database Free (gvenzl/oracle-free), the FREEPDB1 PDB, then the
+#           CDB root as the common user the header describes (its
+#           `#   ALTER USER …` line is executed too).
 #   db2     Db2 Community Edition 11.5.9 (icr.io/db2_community/db2). Needs a
 #           privileged container and ~4 minutes to set up; x86_64 only (so is
 #           the DB2 driver in the query-exporter image).
@@ -68,6 +70,7 @@ case "$PACK" in
     DB_RUN=(-e ORACLE_PASSWORD=Ci_only_pw1)
     READY='DATABASE IS READY TO USE'
     DSN="oracle+oracledb://monitor:$MONITOR_PW@$DB:1521/?service_name=FREEPDB1"
+    ROOT_DSN="oracle+oracledb://c%23%23monitor:$MONITOR_PW@$DB:1521/?service_name=FREE"
     ;;
   db2)
     DB_IMAGE=$DB2_IMAGE
@@ -111,6 +114,11 @@ mapfile -t GRANTS < <(sed -n 's/^#   \(GRANT [^;]*\)$/\1/p' "$QUERIES")
 spelled=$(grep -cE '^#[[:space:]]*GRANT[[:space:]]' "$QUERIES" || true)
 [[ "$spelled" -eq ${#GRANTS[@]} ]] \
   || cannot_run "$QUERIES has $spelled GRANT comment lines, ${#GRANTS[@]} spelled '#   GRANT … ' with no ';'"
+# What the CDB root's common user needs besides (oracle only).
+if [[ "$PACK" == oracle ]]; then
+  mapfile -t ROOT_ALTERS < <(sed -n 's/^#   \(ALTER USER [^;]*\)$/\1/p' "$QUERIES")
+  [[ ${#ROOT_ALTERS[@]} -gt 0 ]] || cannot_run "no '#   ALTER USER …' line in the header of $QUERIES"
+fi
 # Query names, read the way query-exporter reads them (a YAML mapping).
 want=$("$PY" -c 'import sys; sys.path.insert(0, sys.argv[2]); from _lib_yaml_strict import strict_safe_load as L; print(len(L(open(sys.argv[1], encoding="utf-8"))["queries"]))' "$QUERIES" "$ROOT/scripts/tools") \
   || cannot_run "cannot read the queries of $QUERIES"
@@ -168,6 +176,13 @@ if [[ "$PACK" == oracle ]]; then
     printf 'exit\n'
   } | docker exec -i "$DB" sqlplus -s system/Ci_only_pw1@localhost/FREEPDB1 >"$WORK/setup.log" 2>&1 \
     || { cat "$WORK/setup.log" >&2; cannot_run "could not set up the oracle monitor user"; }
+  {
+    printf 'WHENEVER SQLERROR EXIT FAILURE\n'
+    printf 'CREATE USER c##monitor IDENTIFIED BY "%s" CONTAINER=ALL;\n' "$MONITOR_PW"
+    printf '%s;\n' "${GRANTS[@]/%TO monitor/TO c##monitor}" "${ROOT_ALTERS[@]}"
+    printf 'exit\n'
+  } | docker exec -i "$DB" sqlplus -s system/Ci_only_pw1@localhost/FREE >"$WORK/setup.log" 2>&1 \
+    || { cat "$WORK/setup.log" >&2; cannot_run "could not set up the oracle root user"; }
 elif [[ "$PACK" == db2 ]]; then
   # DB2 authenticates against the operating system: the monitor user is an OS
   # user of the container, with no instance authority (not SYSMON).
@@ -214,58 +229,73 @@ elif [[ "$PACK" == db2 ]]; then
     || { cat "$WORK/setup.log" >&2; cannot_run "could not set up the db2 monitor user and tablespaces"; }
 fi
 
-# The liveness query has a database entry of its own (rule-packs/exporters/<pack>.yaml).
-cat > "$WORK/databases.yaml" <<YAML
+exporter_gone() {
+  show_logs "$EXP" 30
+  cannot_run "$1"
+}
+
+# check_served <dsn>: run the queries file over this connection and compare what
+# it serves. 0 ok / 1 finding; exits 2 when it could not run.
+check_served() {
+  local DSN=$1 PORT got rc FACTS=()
+  docker rm -f -v "$EXP" >/dev/null 2>&1 || true
+  rm -f "$WORK/scrape.txt"
+  # The liveness query has a database entry of its own (rule-packs/exporters/<pack>.yaml).
+  cat > "$WORK/databases.yaml" <<YAML
 databases:
   $PACK:
     dsn: $DSN
   ${PACK}_liveness:
     dsn: $DSN
 YAML
-docker run -d --name "$EXP" --network "$NET" -p 127.0.0.1::9560 \
-  -v "$WORK/databases.yaml:/config/databases.yaml:ro" \
-  -v "$QUERIES:/config/queries.yaml:ro" \
-  "$QE_IMAGE" --config /config/databases.yaml --config /config/queries.yaml >/dev/null \
-  || cannot_run "could not start query-exporter"
-exporter_gone() {
-  show_logs "$EXP" 30
-  cannot_run "$1"
+  docker run -d --name "$EXP" --network "$NET" -p 127.0.0.1::9560 \
+    -v "$WORK/databases.yaml:/config/databases.yaml:ro" \
+    -v "$QUERIES:/config/queries.yaml:ro" \
+    "$QE_IMAGE" --config /config/databases.yaml --config /config/queries.yaml >/dev/null \
+    || cannot_run "could not start query-exporter"
+  # An exporter that exits at startup (a config it refuses) has no port to report.
+  PORT=$(docker port "$EXP" 9560/tcp 2>/dev/null | head -n1 | sed 's/.*://') || true
+  [[ -n "$PORT" ]] || exporter_gone "query-exporter is not listening (it exited at startup?)"
+
+  # Every query has run once when each has a queries_total sample; the longest
+  # interval in a file is 60s, so allow a few. A query that never reports is
+  # left to --compare-served below, which names it.
+  # --max-time 5 per poll: 60 polls of an exporter that accepts the connection and
+  # never answers are 10 minutes, inside the CI job's timeout with the database's
+  # setup in front, so the named error below is still reached.
+  echo "waiting for $want queries to run…"
+  for _ in $(seq 1 60); do
+    curl -fsS --max-time 5 "http://127.0.0.1:$PORT/metrics" > "$WORK/scrape.txt" 2>/dev/null || true
+    got=$(grep -E '^queries_total\{' "$WORK/scrape.txt" | grep -oE 'query="[^"]+"' | sort -u | wc -l || true)
+    [[ "$got" -ge "$want" ]] && break
+    sleep 5
+  done
+  sleep 20   # one more round of the 15s queries, so a counter has moved once
+  # --max-time: an exporter that accepts the connection and never answers is
+  # "did not answer", not a job that hangs until its timeout.
+  curl -fsS --max-time 20 "http://127.0.0.1:$PORT/metrics" > "$WORK/scrape.txt" \
+    || exporter_gone "query-exporter did not answer /metrics"
+
+  if [[ "$PACK" == db2 ]]; then
+    docker exec "$DB" su - db2inst1 -c "bash /tmp/ci_facts.sh" >"$WORK/facts.txt" 2>"$WORK/facts.err" \
+      || { cat "$WORK/facts.err" >&2; cannot_run "could not read the db2 tablespace facts"; }
+    FACTS=(--db2-facts "$WORK/facts.txt")
+  fi
+
+  set +e
+  "$PY" "$ROOT/scripts/tools/lint/check_exporter_queries.py" --pack "$PACK" --compare-served "$WORK/scrape.txt" "${FACTS[@]}"
+  rc=$?
+  set -e
+  if [[ $rc -ne 0 ]]; then
+    show_logs "$EXP" 30
+  fi
+  return $rc
 }
-# An exporter that exits at startup (a config it refuses) has no port to report.
-PORT=$(docker port "$EXP" 9560/tcp 2>/dev/null | head -n1 | sed 's/.*://') || true
-[[ -n "$PORT" ]] || exporter_gone "query-exporter is not listening (it exited at startup?)"
 
-# Every query has run once when each has a queries_total sample; the longest
-# interval in a file is 60s, so allow a few. A query that never reports is
-# left to --compare-served below, which names it.
-# --max-time 5 per poll: 60 polls of an exporter that accepts the connection and
-# never answers are 10 minutes, inside the CI job's timeout with the database's
-# setup in front, so the named error below is still reached.
-echo "waiting for $want queries to run…"
-for _ in $(seq 1 60); do
-  curl -fsS --max-time 5 "http://127.0.0.1:$PORT/metrics" > "$WORK/scrape.txt" 2>/dev/null || true
-  got=$(grep -E '^queries_total\{' "$WORK/scrape.txt" | grep -oE 'query="[^"]+"' | sort -u | wc -l || true)
-  [[ "$got" -ge "$want" ]] && break
-  sleep 5
-done
-sleep 20   # one more round of the 15s queries, so a counter has moved once
-# --max-time: an exporter that accepts the connection and never answers is
-# "did not answer", not a job that hangs until its timeout.
-curl -fsS --max-time 20 "http://127.0.0.1:$PORT/metrics" > "$WORK/scrape.txt" \
-  || exporter_gone "query-exporter did not answer /metrics"
-
-FACTS=()
-if [[ "$PACK" == db2 ]]; then
-  docker exec "$DB" su - db2inst1 -c "bash /tmp/ci_facts.sh" >"$WORK/facts.txt" 2>"$WORK/facts.err" \
-    || { cat "$WORK/facts.err" >&2; cannot_run "could not read the db2 tablespace facts"; }
-  FACTS=(--db2-facts "$WORK/facts.txt")
-fi
-
-set +e
-"$PY" "$ROOT/scripts/tools/lint/check_exporter_queries.py" --pack "$PACK" --compare-served "$WORK/scrape.txt" "${FACTS[@]}"
-rc=$?
-set -e
-if [[ $rc -ne 0 ]]; then
-  show_logs "$EXP" 30
+rc=0
+check_served "$DSN" || rc=$?
+if [[ "$PACK" == oracle ]]; then
+  echo "the same file, connected to the CDB root:"
+  check_served "$ROOT_DSN" || rc=$?
 fi
 exit $rc
