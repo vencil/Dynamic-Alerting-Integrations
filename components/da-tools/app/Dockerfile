@@ -1,3 +1,25 @@
+# ── amtool (issue 2294), rebuilt ───────────────────────────────────
+# `explain-route --trace` asks Alertmanager's own routing engine (`amtool
+# config routes test`, #2293). Whether Alertmanager accepts a config is not
+# amtool's call here: `generate-routes` and `generator-service` ask da-read
+# (#3793).
+#
+# ⛔ The ref below must stay byte-identical to the Alertmanager image in
+# k8s/03-monitoring/deployment-alertmanager.yaml (the version SSOT): amtool
+# must be the routing engine production runs. Enforced by
+# tests/ops/test_da_tools_amtool_pin_parity.py; renovate.json bumps both.
+#
+# TEMPORARY: that release's amtool is built with go1.27.4, which has HIGH CVEs
+# and no fixed release. rebuilt/build.sh compiles the same release with this
+# stage's Go and the patched golang.org/x modules, and fails unless version and
+# dependencies are those of the binary copied here; its header says when to go
+# back to shipping the upstream binary. The stage is discarded.
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine3.25 AS amtool
+COPY --from=prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36 /bin/amtool /upstream/amtool
+COPY rebuilt/ /rebuilt/
+ARG TARGETARCH
+RUN sh /rebuilt/build.sh amtool /upstream/amtool "${TARGETARCH}" /amtool
+
 FROM python:3.15.3-alpine3.25 AS builder
 
 # ── Security: apk upgrade over the base (history: the python:3.13.15-alpine3.23 base shipped libcrypto3 3.5.8-r0
@@ -105,21 +127,10 @@ COPY da-read.${TARGETARCH} /usr/local/bin/da-read
 RUN chmod +x /usr/local/bin/da-read
 
 # ── Bundle amtool (issue 2294) ────────────────────────────────────
-# `explain-route --trace` asks Alertmanager's own routing engine (`amtool
-# config routes test`, #2293). Whether Alertmanager accepts a config is not
-# amtool's call here: `generate-routes` and `generator-service` ask da-read
-# (#3793).
-#
-# ⛔ The ref below must stay byte-identical to the Alertmanager image in
-# k8s/03-monitoring/deployment-alertmanager.yaml (the version SSOT): amtool
-# must be the routing engine production runs. Enforced by
-# tests/ops/test_da_tools_amtool_pin_parity.py; renovate.json bumps both.
-# buildx resolves this ref per TARGETPLATFORM, which relies on the digest
-# being the multi-arch index (the form Renovate pins). Upstream's Dockerfile
-# puts amtool at /bin/amtool; it is a static Go binary, so musl is fine.
-COPY --from=prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36 /bin/amtool /usr/local/bin/amtool
+# Static Go binary from the `amtool` stage at the top, so musl is fine.
+COPY --from=amtool /amtool /usr/local/bin/amtool
 # Apache-2.0 §4: the upstream image carries no LICENSE / NOTICE, so they are
-# vendored verbatim from the same Alertmanager release the COPY --from above pins.
+# vendored verbatim from the same Alertmanager release the `amtool` stage pins.
 COPY third_party/alertmanager/LICENSE third_party/alertmanager/NOTICE /usr/share/doc/amtool/
 
 # ── Entrypoint ────────────────────────────────────────────────────

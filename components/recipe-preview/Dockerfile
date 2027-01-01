@@ -31,6 +31,39 @@ COPY scripts/ops/go_build.sh /opt/go_build.sh
 ARG TARGETOS TARGETARCH
 RUN sh /opt/go_build.sh --goos "${TARGETOS}" --goarch "${TARGETARCH}" . ./cmd/da-guard /da-guard
 
+# ── promtool, rebuilt ────────────────────────────────────────────────────
+# The release tarball is SHA-256 pinned PER ARCH (the #849/#851 supply-chain
+# policy: verify every downloaded release binary before use) in
+# toolchain/promtool.env, the pin every CI promtool installs from (#5052): the
+# firing/inactive verdict format is version-bound, so the image runs the release
+# CI validated. That pin is the deployed Prometheus release (#4958;
+# tests/preview/test_promtool_pin_parity.py), and `make renovate-fixup` rewrites
+# version and both digests on the bump PR.
+#
+# TEMPORARY: that release's promtool is built with go1.27.4, which has HIGH CVEs
+# and no fixed release. build.sh compiles the same release with this stage's Go
+# and the patched golang.org/x modules, and fails unless version and
+# dependencies are those of the verified tarball's promtool; its header says
+# when to go back to shipping that one. Shared with the da-tools image.
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine3.25 AS promtool
+ARG TARGETARCH
+COPY toolchain/promtool.env /tmp/promtool.env
+RUN set -eu; \
+    . /tmp/promtool.env; \
+    case "${TARGETARCH}" in \
+      amd64) PROM_SHA256="${PROMTOOL_SHA256}" ;; \
+      arm64) PROM_SHA256="${PROMTOOL_ARM64_SHA256}" ;; \
+      *) echo "ERROR: unsupported/empty TARGETARCH='${TARGETARCH}' (need amd64|arm64)" >&2; exit 1 ;; \
+    esac; \
+    wget -qO /tmp/p.tgz "https://github.com/prometheus/prometheus/releases/download/v${PROMTOOL_VERSION}/prometheus-${PROMTOOL_VERSION}.linux-${TARGETARCH}.tar.gz"; \
+    printf '%s  /tmp/p.tgz\n' "${PROM_SHA256}" > /tmp/p.sha256; \
+    sha256sum -c /tmp/p.sha256; \
+    tar xzf /tmp/p.tgz -C /tmp; \
+    mkdir /upstream; \
+    mv "/tmp/prometheus-${PROMTOOL_VERSION}.linux-${TARGETARCH}/promtool" /upstream/promtool
+COPY components/da-tools/app/rebuilt/ /rebuilt/
+RUN sh /rebuilt/build.sh promtool /upstream/promtool "${TARGETARCH}" /promtool
+
 # ── Python + promtool ────────────────────────────────────────────────────
 FROM python:3.15.3-alpine3.25 AS builder
 
@@ -50,29 +83,11 @@ COPY requirements/ci-constraints.txt /tmp/ci-constraints.txt
 RUN pip install --no-cache-dir -c /tmp/ci-constraints.txt PyYAML \
  && python -m pip uninstall -y pip
 
-# promtool, SHA-256 pinned PER ARCH (the #849/#851 supply-chain policy:
-# verify every downloaded release binary before use), from toolchain/promtool.env
-# — the pin every CI promtool installs from (#5052), so the image runs the
-# promtool CI validated: the firing/inactive verdict format is version-bound.
-# That pin is the deployed Prometheus release (#4958;
-# tests/preview/test_promtool_pin_parity.py), and `make renovate-fixup` rewrites
-# version and both digests on the bump PR. Multi-arch: buildx injects TARGETARCH
-# (amd64 / arm64) per platform; pick the matching tarball + its OWN pinned
-# digest. busybox wget/sha256sum/tar (no apk add).
-ARG TARGETARCH
+# promtool from the stage above; the version it reports is the pin's.
+COPY --from=promtool /promtool /usr/local/bin/promtool
 COPY toolchain/promtool.env /tmp/promtool.env
 RUN set -eu; \
     . /tmp/promtool.env; \
-    case "${TARGETARCH}" in \
-      amd64) PROM_SHA256="${PROMTOOL_SHA256}" ;; \
-      arm64) PROM_SHA256="${PROMTOOL_ARM64_SHA256}" ;; \
-      *) echo "ERROR: unsupported/empty TARGETARCH='${TARGETARCH}' (need amd64|arm64)" >&2; exit 1 ;; \
-    esac; \
-    wget -qO /tmp/p.tgz "https://github.com/prometheus/prometheus/releases/download/v${PROMTOOL_VERSION}/prometheus-${PROMTOOL_VERSION}.linux-${TARGETARCH}.tar.gz"; \
-    printf '%s  /tmp/p.tgz\n' "${PROM_SHA256}" > /tmp/p.sha256; \
-    sha256sum -c /tmp/p.sha256; \
-    tar xzf /tmp/p.tgz -C /tmp; \
-    cp "/tmp/prometheus-${PROMTOOL_VERSION}.linux-${TARGETARCH}/promtool" /usr/local/bin/promtool; \
     v="$(/usr/local/bin/promtool --version 2>&1)"; \
     case "$v" in *"version ${PROMTOOL_VERSION} "*) ;; \
       *) echo "ERROR: promtool --version does not report ${PROMTOOL_VERSION}: $v" >&2; exit 1 ;; esac

@@ -15,7 +15,7 @@
    純註解、文件、給人看的訊息字串不算。⚠️ **認不得的寫法照樣漏**：`eval`、
    `timeout 60 go build`、`shlex.split("go build")`、f-string、heredoc、
    `exec.Command("go", args...)` 這類由執行期組出的 argv 都不在上面的形狀裡。
-   命中就紅，`_EXEMPT` 只有腳本本身與本檔的必響對照。
+   命中就紅，`_EXEMPT` 是腳本本身、本檔的必響對照與重編上游執行檔的腳本。
 2. **產物**（行為）：量測試 session 建出的 binary——`go version -m` 的 build settings
    要是 `CGO_ENABLED=0`、`-trimpath=true`，`go tool nm` 要讀不到符號表（`-s -w`）。
    不論呼叫點怎麼寫，測試用的 binary 不是這個形狀就紅；腳本本身被改壞（掉了
@@ -43,6 +43,8 @@ SCRIPT = "scripts/ops/go_build.sh"
 _EXEMPT = {
     # 旗標的單一來源本身。
     SCRIPT: "the one place the flags are written",
+    # da-tools 映像的 build context 拿不到 go_build.sh；而且重編的是上游執行檔，旗標跟上游。
+    "components/da-tools/app/rebuilt/build.sh": "rebuilds an upstream release with upstream's flags",
     # 本檔的必響對照（test_an_unstripped_build_is_caught）刻意不經腳本建一支。
     "tests/ops/test_go_build_ssot.py": "the must-fire control builds the unscripted shape",
 }

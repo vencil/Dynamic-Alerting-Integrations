@@ -102,6 +102,8 @@ trivy image --severity HIGH,CRITICAL --ignore-unfixed da-portal-test
 
 只有「我們動不了」的漏洞才豁免，例如包在上游執行檔裡、上游還沒出修正版。
 
+修正只是換一版 Go 或 `golang.org/x/*` 時，可以改成自己重編同一版：`components/da-tools/app/rebuilt/` 目前這樣編 amtool 與 promtool。上游出了修好的版本就拿掉，條件與做法在該目錄 `build.sh` 檔頭。
+
 - 登記位置：自建映像在 `components/<image>/.trivyignore.yaml`；第三方在 `.github/trivy-waivers/<映像>/.trivyignore.yaml`。
 - 證據要求、必填欄位與理由等級，寫在 `components/da-tools/.trivyignore.yaml` 的檔頭；測試會檢查。
 - 查證結果是「碰得到」的漏洞，只有 owner 能接受風險（`risk_accepted`），說明裡要寫接受日期。

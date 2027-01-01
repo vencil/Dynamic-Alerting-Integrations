@@ -43,6 +43,7 @@ import _lib_toolchain  # noqa: E402  (scripts/tools on sys.path: conftest)
 
 _REPO = Path(__file__).resolve().parents[2]
 _DOCKERFILE = _REPO / "components" / "recipe-preview" / "Dockerfile"
+_REBUILT_GOMOD = _REPO / "components" / "da-tools" / "app" / "rebuilt" / "promtool" / "go.mod"
 _PROM_DEPLOYMENT = _REPO / "k8s" / "03-monitoring" / "deployment-prometheus.yaml"
 _PROM_DEPLOYMENT_REL = "k8s/03-monitoring/deployment-prometheus.yaml"
 #: Every workflow that runs promtool on the rule packs: each
@@ -86,6 +87,18 @@ def test_the_pin_is_the_deployed_prometheus_release() -> None:
         f"the deployed release.")
 
 
+def test_the_rebuilt_promtool_is_built_from_the_pinned_release() -> None:
+    """Prometheus 3.17.0 is Go module v0.317.0 (v3 releases are tagged v0.3MM.P)."""
+    found = re.findall(r"^\s*(?:require\s+)?github\.com/prometheus/prometheus (v\S+)",
+                       _REBUILT_GOMOD.read_text(encoding="utf-8"), re.MULTILINE)
+    major, minor, patch = _pin()["PROMTOOL_VERSION"].split(".")
+    want = f"v0.{major}{int(minor):02d}.{patch}"
+    assert found == [want], (
+        f"the recipe-preview image rebuilds promtool from {found}, but the pin is {want}. "
+        "If the new release's own promtool passes Trivy, stop rebuilding it; the header of "
+        "components/da-tools/app/rebuilt/build.sh says how. If not, bump the two together.")
+
+
 def test_both_image_arches_are_pinned() -> None:
     """Multi-arch: the recipe-preview image downloads the arm64 tarball too,
     and verifies it against its own pinned digest (no unverified download)."""
@@ -111,6 +124,9 @@ def test_the_recipe_preview_image_installs_promtool_from_the_pin() -> None:
     picking the digest of the arch buildx builds for."""
     df = _DOCKERFILE.read_text(encoding="utf-8")
     assert "COPY toolchain/promtool.env " in df
+    # The verified release is what the shipped promtool is rebuilt from and
+    # compared with (components/da-tools/app/rebuilt/build.sh).
+    assert 'RUN sh /rebuilt/build.sh promtool /upstream/promtool "${TARGETARCH}" /promtool' in df
     for needle in ('"${PROMTOOL_SHA256}"', '"${PROMTOOL_ARM64_SHA256}"', "v${PROMTOOL_VERSION}/"):
         assert needle in df, f"recipe-preview Dockerfile no longer reads {needle} from the pin"
 
