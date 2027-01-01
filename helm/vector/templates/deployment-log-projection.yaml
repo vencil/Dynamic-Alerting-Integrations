@@ -25,7 +25,7 @@ not useful.
 {{- if $lp.enabled }}
 {{- $gen := required "logProjection.generator is required when logProjection.enabled (a --reuse-values upgrade erased the chart default: supply it, or upgrade without --reuse-values)" $lp.generator }}
 {{- if not (or $gen.image.tag $gen.image.digest) }}
-{{- fail "logProjection.generator.image.tag (or .digest) is required when logProjection.enabled: name a tenant-api release that has `log-projection` — the chart sets none until one is released (#4483). See docs/internal/platform-log-aggregation-runbook.md §8.9.6" }}
+{{- fail "logProjection.generator.image.tag (or .digest) is required when logProjection.enabled: name a tenant-api release that has `log-projection` (v2027.1.0 or later). See docs/internal/platform-log-aggregation-runbook.md §8.9.6" }}
 {{- end }}
 apiVersion: apps/v1
 kind: Deployment

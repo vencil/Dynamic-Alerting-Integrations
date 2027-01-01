@@ -253,17 +253,7 @@ CAPABILITY_SOURCES = {
 # pinned tag has since SATISFIED is reported as a violation (a stale entry is
 # a lie about the deploy plane, and an un-self-cleaning registry only grows) —
 # the fix is to delete the two lines.
-EXEMPTIONS: dict[tuple[str, str, str], str] = {
-    ("helm/federation-reconciler", "_federation_revocation_reconciler.py", "v2.9.0"):
-        "#924 / ADR-406 added the reconciler to build.sh TOOL_FILES AFTER "
-        "tools/v2.9.0 was cut, so the pinned image has no such file. Not "
-        "disabled on purpose: FederationRevocationReconcileStale "
-        "(configmap-rules-platform.yaml) is severity:critical / for:10m with "
-        "an `or absent(...)` arm, so scaling the Deployment to zero pages "
-        "on-call within 10 minutes. EXIT: bump image.tag (and Chart "
-        "appVersion) to a release that ships it; then delete this entry "
-        "(the gate will demand it).",
-}
+EXEMPTIONS: dict[tuple[str, str, str], str] = {}
 
 # --- YAML loading (the strip path only) -------------------------------------
 # Only the STRIPPED TEMPLATES are read here: text this gate makes, with no

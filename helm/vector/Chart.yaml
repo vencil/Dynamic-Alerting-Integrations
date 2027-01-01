@@ -50,7 +50,8 @@ type: application
 # 0.17.5 — documentation only: values.yaml comments reworded (VALUES.md is generated from them); *.md files are no longer in the package. No value or template change.
 # 0.17.6 — NOTES.txt: the store check runs in the vmauth container and carries a time range; the old one named a container without wget and a query the store refuses. No template logic or value change.
 # 0.17.7 — comments only (they ship in the package): which tenant-api release to name in logProjection.image.tag. No template or value change.
-version: 0.17.7
+# 0.17.8 — logProjection.generator.image.tag defaults to v2027.1.0, the first tenant-api release with `log-projection` (was empty, so enabling logProjection needed a tag). PATCH: no value keys change; a tag you set still wins.
+version: 0.17.8
 # appVersion: pinned Vector release — MUST equal values.yaml `image.tag`'s
 # release component (the tag adds a `-distroless-libc` variant suffix) and the
 # CLI pinned in toolchain/vector.env. Bound by
