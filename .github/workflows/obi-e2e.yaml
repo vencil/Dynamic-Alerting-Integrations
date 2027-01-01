@@ -81,10 +81,14 @@ jobs:
         run: pip install pyyaml -c requirements/ci-constraints.txt
 
       - name: Restart the pods
-        continue-on-error: ${{ matrix.age == '0s' }}
         env:
           AGE: ${{ matrix.age }}
-        run: python3 tests/obi-e2e/restarts.py --min-process-age "$AGE"
+        # The control may lose pods (exit 1); an environment that failed (2) is red.
+        run: |
+          rc=0
+          python3 tests/obi-e2e/restarts.py --min-process-age "$AGE" || rc=$?
+          if [ "$AGE" = 0s ] && [ "$rc" = 1 ]; then rc=0; fi
+          exit "$rc"
 
   # What OBI costs (tests/obi-e2e/overhead.py). The guide's numbers come from a
   # dispatch with overhead_rounds=5; otherwise one short round, so that a change

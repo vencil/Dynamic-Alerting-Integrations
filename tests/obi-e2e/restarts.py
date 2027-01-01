@@ -140,6 +140,7 @@ def main() -> int:
         cluster.kubectl("-n", "obi", "rollout", "status", "ds/obi", "--timeout=240s")
         node = Node(cluster, name)
         node.ready()
+        e2e.wait("OBI answers", lambda: node.counted() is not None, 120)
         took, missing = measured(node, Counter())
         print(f"start      {len(took)} measured, missing {missing}", flush=True)
         total: Counter = Counter()
