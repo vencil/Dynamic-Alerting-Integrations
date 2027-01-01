@@ -194,6 +194,7 @@ describe('releases — tier gating and install commands', () => {
     // list is confd-split's values.yaml (#806).
     const lines = releaseOf(config(), 'threshold-exporter').install.split('\n');
     expect(lines).toHaveLength(4);
+    for (const l of lines.slice(0, 3)) expect(l).toMatch(/ &&$/); // a failed step stops the install
     expect(lines[0]).toMatch(/^da-tools guard confd-split --config-dir conf\.d --out-dir \.build\/threshold-config /);
     expect(lines[2]).toContain('-f .build/threshold-config/configmaps.yaml');
     expect(lines[3]).toMatch(/^helm upgrade --install threshold-exporter .* -f values-threshold-exporter\.yaml -f \.build\/threshold-config\/values\.yaml$/);

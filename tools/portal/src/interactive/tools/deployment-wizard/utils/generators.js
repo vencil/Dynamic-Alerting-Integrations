@@ -155,7 +155,7 @@ function release(chart, namespace, yaml, before = [], extraValues = []) {
     install: [
       ...before,
       `helm upgrade --install ${chart} ${CHART_REPO}/${chart} --version ${chartVersion(chart)} -n ${namespace} --create-namespace ${files}`,
-    ].join('\n'),
+    ].join(' &&\n'), // pasted into a shell: a failed step must not install what an earlier run left
     yaml,
   };
 }

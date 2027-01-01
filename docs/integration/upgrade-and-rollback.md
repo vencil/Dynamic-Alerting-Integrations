@@ -92,18 +92,33 @@ da-tools silencer-drift-check --silences-file silences.json --rule-source new-ru
 
 ### 5. tenant-api 的權限設定還能不能用
 
-新版 tenant-api 拒絕讀不懂的 `_rbac.yaml`，也會把沒有標 `environment` 或 `domain` 的租戶，排除在有限制這兩項的規則之外。升級前用**新版**的 tenant-api 映像檢查：
+新版 tenant-api 拒絕讀不懂的權限設定（`_rbac.yaml`），也會把沒有標 `environment` 或 `domain` 的租戶，排除在有限制這兩項的規則之外。升級前用你的 values 與**新版** chart 產生實際會部署的設定，再用**新版**的映像檢查：
 
 ```bash
 check() {
   docker run --rm -v "$PWD:/work:ro" -w /work \
     ghcr.io/vencil/tenant-api:<新版> config check "$@"
 }
-check --kind rbac _rbac.yaml &&
-  check --kind scope --config-dir conf.d --rbac _rbac.yaml
+helm template tenant-api oci://ghcr.io/vencil/charts/tenant-api --version <新版> \
+  -n tenant-api -f values.yaml --show-only templates/configmap-rbac.yaml \
+  --show-only templates/configmap-oauth2-proxy.yaml > rendered.yaml &&
+  yq -r '.data["_rbac.yaml"] | select(. != null)' rendered.yaml > new-rbac.yaml &&
+  yq -r '.data["oauth2-proxy.yaml"] | select(. != null)' rendered.yaml > new-oauth2-proxy.yaml &&
+  check --kind rbac --oauth2-proxy-config new-oauth2-proxy.yaml new-rbac.yaml &&
+  check --kind scope --config-dir conf.d --rbac new-rbac.yaml --oauth2-proxy-config new-oauth2-proxy.yaml
 ```
 
-兩個都是 0 才升級。第一個不是 0，看輸出的 `problem`；第二個不是 0，`findings` 列出哪條規則會看不到哪個租戶，在租戶檔補上標記。規則用到 `org-scope` 時，第二個指令加 `--tenant-orgs _tenant_orgs.yaml`；用到 `match.claims` 時，兩個都加 `--oauth2-proxy-config <檔案>`，檔案是新版 chart 產生的 oauth2-proxy 設定。規則的寫法見 [RBAC](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/RBAC.md)。
+兩個都是 0 才升級。不是 0 時看輸出：
+
+| 輸出 | 意思 | 該做什麼 |
+|---|---|---|
+| 第一個指令的 `problem` | 新版讀不了權限設定 | 照訊息改 values 的 `rbac._rbacYaml` |
+| `findings`，`reason` 是 `unlabeled` | 這條規則會看不到這個租戶 | `axis` 是 `environment` 或 `domain`：在租戶檔補上標記。是 `org`：在 `conf.d/_tenant_orgs.yaml` 補上租戶所屬的組織 |
+| `findings`，`reason` 是 `metadata_unknown` | 讀不出這個租戶的標記 | 修好租戶檔；平台根目錄的檔讀不了時先修那些檔 |
+| `config_problems` | 新版讀不了權限設定、組織對應或租戶清單，這時 `findings` 是空的 | 照訊息修 `source` 指的那一項 |
+| 只有錯誤訊息，結束碼 2 | 檔案打不開或參數不對，還沒有檢查 | 修好再跑一次 |
+
+規則的寫法見 [RBAC](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/RBAC.md)。
 
 ## 內建閾值的升級順序
 
