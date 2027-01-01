@@ -346,11 +346,13 @@ def _fault(name: str, args: "list[str]", reason: str) -> None:
 
 def _program_env(name: str) -> "dict[str, str] | None":
     """The environment *name* runs with: ``go_program_env``'s, and for da-read
-    ``DA_READ_GOGC`` — unless the caller set ``GOGC``, or this process runs
-    under a memory limit, where less garbage kept matters more than speed."""
+    ``DA_READ_GOGC`` on top — unless the caller set ``GOGC``, or this process
+    declared a memory limit (``memory_limited``; a container's own limit is
+    not seen here), where less garbage kept matters more than speed."""
+    env = _lib_tool_fault.go_program_env()
     if name != DA_READ_BINARY_NAME or _lib_tool_fault.memory_limited() or "GOGC" in os.environ:
-        return _lib_tool_fault.go_program_env()
-    return {**os.environ, "GOGC": DA_READ_GOGC}
+        return env
+    return {**(os.environ if env is None else env), "GOGC": DA_READ_GOGC}
 
 
 def _invoke(binary: str | None, name: str, env: str, build_hint: str,

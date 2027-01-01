@@ -184,9 +184,10 @@ def test_only_an_unlimited_da_read_collects_garbage_less_often(
     monkeypatch.delenv("GOGC", raising=False)
     if own is not None:
         monkeypatch.setenv("GOGC", own)
-    fake = _fake(tmp_path, 'printf %s "${GOGC-unset}"')
+    monkeypatch.setenv("DA_TEST_INHERITED", "kept")  # the rest of the environment passes
+    fake = _fake(tmp_path, 'printf "%s %s" "${GOGC-unset}" "${DA_TEST_INHERITED-lost}"')
     proc, _lines = cr._invoke(fake, name, "ENV", "hint", ["x"], None)
-    assert proc.stdout.decode() == want
+    assert proc.stdout.decode() == f"{want} kept"
 
 
 def test_exit_2_with_the_refusal_document_is_input_refused(tmp_path) -> None:
