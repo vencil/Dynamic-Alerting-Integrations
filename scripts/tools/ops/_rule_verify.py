@@ -504,14 +504,14 @@ def _check_thresholds(run: _Run, rows: "list[Row]", shared: Shared, served: _Ser
     if not rows:
         return
     tenants = sorted({shared.tenants[r.namespace] for r in rows})
-    n = math.ceil(len(tenants) / _AT_ONCE)
-    for i in range(n):
-        some = set(tenants[i::n])
-        # One of the next part's is there too: where two tenants' numbers for
-        # a rule they all have differ, two in one part do, and one that gets
-        # another's shows.
-        _check_some(run, [r for r in rows if shared.tenants[r.namespace] in some],
-                    some | {tenants[(i + 1) % n]}, shared, served, out)
+    half = max(1, _AT_ONCE // 2)
+    parts = [set(tenants[i:i + half]) for i in range(0, len(tenants), half)]
+    # Every two parts together once: a tenant that gets another's number has
+    # to be seen beside each of the others.
+    for some in [a | b for a, b in itertools.combinations(parts, 2)] or parts:
+        asked = [r for r in rows if shared.tenants[r.namespace] in some and not r.different]
+        if asked:
+            _check_some(run, asked, some, shared, served, out)
 
 
 def _check_some(run: _Run, rows: "list[Row]", tenants: "set[str]", shared: Shared, served: _Served,
@@ -530,10 +530,10 @@ def _check_some(run: _Run, rows: "list[Row]", tenants: "set[str]", shared: Share
     for row in rows:
         number, tenant = _number(row.source.alert), shared.tenants[row.namespace]
         if number is None:
-            row.why.append("its threshold is not one number to compare with")
+            _once(row.why, "its threshold is not one number to compare with")
             continue
         if any((tenant, n[len(_RECORD_PREFIX):]) in served.off for n in row.new.thresholds):
-            row.why.append("conf.d switches it off for this tenant")
+            _once(row.why, "conf.d switches it off for this tenant")
             continue
         for name in row.new.thresholds:
             for at, when in _PHASES:

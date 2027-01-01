@@ -381,10 +381,10 @@ def test_a_fleet_is_compared_in_parts_and_says_the_same(tmp_path):
 
 
 def test_a_threshold_taken_from_a_tenant_of_another_part_shows(tmp_path):
-    """Only shop-3's number is another, and the others' get it once the
-    exporter is gone: the parts are shop-1 with shop-2, and shop-2 with shop-3."""
-    shops = ["shop-1", "shop-2", "shop-3"]
-    where = _made(tmp_path, {ns: _chart(ns, "95" if ns == "shop-3" else "80") for ns in shops})
+    """Only shop-4's number is another, and everyone gets it once the exporter
+    is gone. Two tenants at once: each of the others is seen beside it."""
+    shops = ["shop-1", "shop-2", "shop-3", "shop-4"]
+    where = _made(tmp_path, {ns: _chart(ns, "95" if ns == "shop-4" else "80") for ns in shops})
     shared = where / "out" / RULES
     text = shared.read_text(encoding="utf-8")
     last = ('last_over_time(user_threshold{component="migrated",metric="warning_high_connections",'
@@ -393,12 +393,13 @@ def test_a_threshold_taken_from_a_tenant_of_another_part_shows(tmp_path):
     assert each in text
     shared.write_text(text.replace(each, f"0 * {each} + scalar(max({last}))"), encoding="utf-8")
     run = subprocess.run([sys.executable, "-c", "import sys; sys.path[:0] = [sys.argv.pop(1)]; import "
-                          "verify_shared_rules as t, _rule_verify as v, _lib_exitcodes; v._AT_ONCE = 1; "
+                          "verify_shared_rules as t, _rule_verify as v, _lib_exitcodes; v._AT_ONCE = 2; "
                           "_lib_exitcodes.run(t.main)", str(OPS), "--rule-files", str(where / "rules"),
                           "--onboard-dir", str(where / "out"), "--series", str(where / "series.json"), "--json"],
                          capture_output=True, text=True, encoding="utf-8", timeout=300)
     wrong = [r for r in _document(run, 1)["rules"] if r["alert"] == "HighConnections" and r["different"]]
-    assert [r["namespace"] for r in wrong] == ["shop-2"] and "just gone it is 95" in wrong[0]["different"][0]
+    assert [r["namespace"] for r in wrong] == shops[:3]
+    assert all("just gone it is 95" in r["different"][0] for r in wrong)
 
 
 SHOPS = ("shop-1", "shop-2", "shop-3")
