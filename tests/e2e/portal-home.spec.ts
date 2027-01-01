@@ -191,13 +191,19 @@ test.describe('Portal Home — role entries @critical', () => {
   });
 
   test('internal tools are not on the public Hub', async ({ page }) => {
-    await page.goto('./');
+    // The registry may hold no internal tool, so mark one: shown before, gone after.
+    await page.goto('./?role=all');
     await waitForCards(page);
-    const internal = (await registry(page)).tools.filter((t) => t.journey_phase === 'internal');
-    expect(internal.length).toBeGreaterThan(0);
-    for (const tool of internal) {
-      await expect(page.locator(`a[href*="component=${tool.key}"]`)).toHaveCount(0);
-    }
+    const reg = await registry(page);
+    const key = reg.tools.find((t) => t.journey_phase !== 'internal')!.key;
+    const card = page.locator(`.cards a.card[href*="component=${key}"]`);
+    expect(await card.count()).toBeGreaterThan(0);
+
+    const marked = { ...reg, tools: reg.tools.map((t) => (t.key === key ? { ...t, journey_phase: 'internal' } : t)) };
+    await page.route('**/dist/tool-registry.json', (route) => route.fulfill({ json: marked }));
+    await page.reload();
+    await waitForCards(page);
+    await expect(page.locator(`a[href*="component=${key}"]`)).toHaveCount(0);
   });
 
   test('Chinese Hub: the badge is Chinese, and the copy says 你, not 您', async ({ page }) => {
