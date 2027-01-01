@@ -1,16 +1,16 @@
 ---
-title: "Request Errors and Latency with eBPF (Trial)"
+title: "Request Errors and Latency with eBPF"
 tags: [integration, prometheus, custom-alerts, ebpf]
 audience: [platform-engineer, sre]
 lang: en
 ---
-# Request Errors and Latency with eBPF (Trial)
+# Request Errors and Latency with eBPF
 
 > **Language / 語言：** **English (Current)** | [中文](./ebpf-request-metrics.md)
 
 [OBI](https://opentelemetry.io/docs/zero-code/obi/) (OpenTelemetry eBPF Instrumentation) watches a program's HTTP requests and database calls from the Linux kernel. Without changing the application or adding an SDK, tenants can set [custom alerts](custom-alert-patterns.en.md) on error rate and latency.
 
-⚠️ **This is a trial feature, not recommended for production yet.** Its effect on CPU and application latency has not been measured on real machines; run it in a test cluster first and compare CPU and p99 with and without it.
+⚠️ **This feature is not generally available yet; do not make it your only source of alerts.** While OBI is down or still analysing programs, error-rate and latency alerts stay quiet (see [Limitations](#limitations)). [What it costs](#what-it-costs) has only been measured on CI virtual machines; run it in a test cluster with your own traffic first and compare CPU and p99 with and without it.
 
 ## Before you start
 
@@ -21,7 +21,7 @@ lang: en
 
 ## 1. Deploy OBI
 
-Follow the [official Kubernetes steps](https://opentelemetry.io/docs/zero-code/obi/setup/kubernetes/) to run it as a DaemonSet in the `obi` namespace. The scrape job finds it only if:
+Follow the [official Kubernetes steps](https://opentelemetry.io/docs/zero-code/obi/setup/kubernetes/) to run it as a DaemonSet in the `obi` namespace, with the image pinned to one version (this guide was tested with v1.0.1). The scrape job finds it only if:
 
 - The pods carry the label `app.kubernetes.io/name: obi`.
 - Container port `8999` is named `metrics`.
@@ -143,23 +143,47 @@ Afterwards recompile the rules and load them, as in [GitOps deployment](gitops-d
 
 The metric picker of the management UI does not list them; copy the names from this table. For MariaDB too, `db_system_name` is `mysql`.
 
-## 4. Verify
+## 5. Verify
 
-One row per namespace:
+One row per container; `pod` is `<namespace>.<pod>.<container>`:
 
 ```bash
 curl -s http://localhost:9090/api/v1/query \
-  --data-urlencode 'query=count by (namespace, node) (obi_http_server_request_duration_seconds_count)' \
-  | jq '.data.result[] | {namespace: .metric.namespace, node: .metric.node, series: .value[1]}'
+  --data-urlencode 'query=count by (node, exported_instance) (obi_http_server_request_duration_seconds_count)' \
+  | jq '.data.result[] | {node: .metric.node, pod: .metric.exported_instance, series: .value[1]}'
 ```
 
 With no data, check in this order: is `up{job="obi"}` `1`, has the service received requests since OBI started, was `team-*` changed, does every entry of the configuration have `instance`.
 
+## What it costs
+
+<!-- OBI_OVERHEAD_START -->
+
+| What OBI is doing | Requests/s | CPU OBI uses | Extra CPU in the application | Extra CPU on the machine | p50 added | p99 added |
+|---|---:|---:|---:|---:|---:|---:|
+| Watching another service on the node, not this one | 500 | 2m | 5m (5m to 9m) | 18m (9m to 25m) | 0.01 ms (0.01 ms to 0.02 ms) | not measurable |
+| Watching another service on the node, not this one | 2,000 | 2m | 22m (12m to 25m) | 55m (28m to 59m) | 0.02 ms (0.01 ms to 0.02 ms) | 0.02 ms (0.01 ms to 0.03 ms) |
+| Watching this Go service | 500 | 8m | 38m (21m to 42m) | 52m (33m to 54m) | 0.05 ms (0.04 ms to 0.06 ms) | 0.06 ms (0.05 ms to 0.09 ms) |
+| Watching this Go service | 2,000 | 29m | 132m (74m to 152m) | 164m (97m to 184m) | 0.05 ms (0.03 ms to 0.05 ms) | 0.11 ms (0.04 ms to 0.17 ms) |
+| Watching this service with kernel probes only (how it watches other languages) | 500 | 9m | 13m (11m to 20m) | 32m (27m to 52m) | 0.03 ms (0.02 ms to 0.03 ms) | not measurable |
+| Watching this service with kernel probes only (how it watches other languages) | 2,000 | 29m | 49m (31m to 65m) | 110m (73m to 157m) | 0.03 ms (0.01 ms to 0.03 ms) | 0.08 ms (0.06 ms to 0.15 ms) |
+
+OBI v1.0.1, measured 2027-01-01 on 3 GitHub Actions VMs (4 CPUs each), 5 rounds on each, 20 seconds per cell. Each number is the median of all rounds, with the range of the machines' medians in brackets; 1000m is one CPU. The application is a Go service that does almost nothing: without OBI, at 2,000 requests/s, its p50 is 0.16 ms and its p99 0.24 ms. "The machine" includes the load generator running on it. A cell is not measurable when fewer than nine rounds in ten changed in the same direction. OBI's memory, read after each load, was at most 312 MiB; its peak at startup was not measured. It counted at least 99.95% of the requests.
+
+<!-- OBI_OVERHEAD_END -->
+
+- **Much of the extra CPU counts as the application's**, not OBI's, because the probes run inside its process; a Go service shows it most. If the application has a CPU limit, make sure it has room before you turn OBI on.
+- **Services OBI does not watch are affected too**, because its kernel probes run for every TCP connection on the node.
+- **More requests cost more CPU.** The added latency is under 0.2 ms, which only shows on services that were already fast.
+- Not measured: database calls, TLS, services actually written in other languages, many watched services on one node, and higher request rates.
+
 ## Limitations
 
+- **When OBI stops, every tenant's `absence` alert fires at once**, while error-rate and latency alerts go quiet. Alert on OBI itself separately; `up` is not enough, as it is already `1` while OBI is still analysing programs at startup.
+- **Upstream lists a [known problem](https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/blob/v1.0.1/TELEMETRY.md): after a pod starts or restarts, its metrics may stay missing until OBI restarts.** The cause is not confirmed. We restart many pods every week, on one node with little traffic, and have not reproduced it. After each deployment, run the query of step 5 and check that every pod with traffic is listed; if one is missing, restart OBI on its node.
 - **A hung request does not show up in latency** until it ends. Pair every latency alert with an error-rate alert.
 - **`absence` alerts suit only services with constant traffic.** After 5 minutes without requests OBI removes the series, which looks the same as the service being gone.
-- **When OBI stops, every tenant's `absence` alert fires at once**, while error-rate and latency alerts go quiet. Alert on OBI itself separately; `up` is not enough, as it is already `1` while OBI is still analysing programs at startup.
+- **The database-call metrics follow OBI's documentation and are not in our end-to-end test**; the HTTP ones are.
 - **Once a service sends metrics with an OpenTelemetry SDK, OBI stops measuring it by default**; read the SDK's metrics instead.
 - **A request that passes nginx and then the application counts once in each.** To look at one of them, use `selectors: {k8s_owner_name: <name>}`.
 - Routes, database names and database host names appear in labels; full SQL text does not.

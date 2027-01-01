@@ -44,6 +44,8 @@ from _lib_yaml_strict import strict_safe_load  # noqa: E402
 
 GUIDE = ROOT / "docs" / "integration" / "ebpf-request-metrics.md"
 MANIFESTS = HERE / "manifests.yaml"
+KIND_NODE_IMAGE = re.search(r"^KIND_NODE_IMAGE=(\S+)", (ROOT / "toolchain/kind-node-image.env").read_text(
+    encoding="utf-8"), re.M)[1]
 TEAMS = {"team-a": "alpha", "team-b": "beta", "team-evil": "mallory"}
 HTTP = "obi_http_server_request_duration_seconds_count"
 ERRORS = "obi_http_server_request_errors_count"
@@ -232,8 +234,6 @@ def main() -> int:
         if not da_guard:
             run("make", "-C", str(ROOT), "da-guard-build")
             da_guard = str(ROOT / ".build" / "da-guard")
-        KIND_NODE_IMAGE = re.search(r"^KIND_NODE_IMAGE=(\S+)", (ROOT / "toolchain/kind-node-image.env").read_text(
-            encoding="utf-8"), re.M).group(1)
         run("docker", "build", "-t", images["THRESHOLD_EXPORTER_IMAGE"],
             "-f", str(ROOT / "components/threshold-exporter/app/Dockerfile"), str(ROOT))
         created = True  # before the call: a failed create can leave a cluster

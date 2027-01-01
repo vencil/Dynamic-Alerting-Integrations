@@ -30,6 +30,8 @@ PINNED_COUNT_RULE_IDS = (
     "readme-en-coverage-badge",
     "cli-reference-supported-tenants",
     "cli-reference-en-supported-tenants",
+    "decision-makers-maturity",
+    "decision-makers-en-maturity",
 )
 
 
@@ -132,6 +134,18 @@ def test_a_rule_survives_an_unreadable_source(tmp_path, monkeypatch):
     rules = {r["id"]: r for r in sync_counts._build_count_rules()}
     assert tuple(rules) == PINNED_COUNT_RULE_IDS
     assert rules["dev-rules-jsx-tools"]["source_ok"] is False
+
+
+def test_the_maturity_list_is_readmes_with_its_links_moved(tmp_path, monkeypatch):
+    monkeypatch.setattr(sync_counts, "REPO_ROOT", tmp_path)
+    (tmp_path / "README.md").write_text(
+        "## 成熟度\n\n- **甲**：x（[說明](docs/a.md)）。\n- **乙**：y。\n\n別的\n", encoding="utf-8")
+    assert sync_counts._maturity("README.md", "## 成熟度") == (
+        "- **甲**：x（[說明](../a.md)）。\n- **乙**：y。\n")
+    assert sync_counts._maturity("README.md", "## 沒有這節") == ""
+    (tmp_path / "README.md").write_bytes(b"\xff\xfe")
+    with pytest.raises(OutputWriteError):
+        sync_counts._maturity("README.md", "## 成熟度")
 
 
 def test_the_repo_is_in_sync_today():

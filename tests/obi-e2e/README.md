@@ -19,3 +19,20 @@ python3 tests/obi-e2e/run.py --keep   # 留著叢集查問題，最後會印出�
 結束碼：`0` 全部成立，`1` 有情境不成立，`2` 環境架不起來、沒有跑任何情境。
 
 CI 由 [`obi-e2e.yaml`](../../.github/workflows/obi-e2e.yaml) 每週跑一次，改到指南或這支測試的 PR 也會跑。抓取 job 的規則另有每支 PR 都跑的 `tests/ops/test_obi_guide.py`。資料庫呼叫的指標不在這支測試裡。
+
+## Pod 重啟後還量不量得到
+
+`restarts.py` 反覆重啟 Go 與 Python 的 Pod（整個換掉，或只重啟容器），逐一確認 OBI 有沒有再量到。OBI 把「重啟後指標可能消失」列為已知問題，指南的「限制」寫我們沒有重現；這支測試紅了，就要改那一句。每週與改到這裡的 PR 都會跑。
+
+## OBI 的負擔
+
+`overhead.py` 量開啟 OBI 前後的 CPU、記憶體與延遲，做法寫在檔案開頭。指南裡的表格由 [`obi-overhead-bench.json`](../../docs/assets/obi-overhead-bench.json) 產生，不要手改。PR 只跑一輪短的，確認它還跑得動，數字不能引用。要更新數字：
+
+1. 手動執行 `obi-e2e.yaml`，`overhead_rounds` 選 `5`（3 台機器，約 35 分鐘）。
+2. 下載三份 `obi-overhead-*` artifact，記錄並重畫表格：
+
+   ```bash
+   python3 tests/obi-e2e/overhead.py record --run <run id> obi-overhead-*/obi-overhead.json
+   ```
+
+3. 對照指南「負擔」一節表格下的說明還成不成立。
