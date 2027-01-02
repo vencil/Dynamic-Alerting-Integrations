@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -89,12 +91,75 @@ def test_an_outage_takes_the_databases_down():
     assert {line.split()[-1] for line in db.decode().splitlines()} == {"0"}
 
 
+@pytest.mark.skipif(shutil.which("promtool") is None, reason="promtool not on PATH")
+def test_an_outage_fires_every_cluster_down(tmp_path, da_read_env):
+    """The shipped rules, on the series an outage run is scraped for. A Redis
+    that also sent redis_sentinel_* read as a Sentinel, so RedisClusterDown
+    never fired and the run was short one alert per tenant."""
+    packs, tenants = bench.load_packs(), ["t-0", "t-1"]
+    db, _k8s, _n = bench.exposition(bench.input_metrics(packs), tenants, outage=True)
+    series = [line.rsplit(" ", 1) for line in db.decode().splitlines()]
+    rules = {r["alert"]: r for r in bench.rules_of(packs, bench.DB_PACKS) if "alert" in r}
+    (tmp_path / "rules.yaml").write_text(json.dumps({"groups": [{"name": "g", "rules": [
+        {"alert": a, "expr": rules[a]["expr"]} for a in bench.OUTAGE_ALERTS]}]}), encoding="utf-8")
+    (tmp_path / "test.yaml").write_text(json.dumps({"rule_files": ["rules.yaml"], "tests": [{
+        "interval": "15s",
+        "input_series": [{"series": name.replace("{", '{job="tenant-exporters",'), "values": value}
+                         for name, value in series],
+        "promql_expr_test": [{
+            "expr": f'count by(tenant) (ALERTS{{alertname="{a}"}})', "eval_time": "0m",
+            "exp_samples": [{"labels": f'{{tenant="{t}"}}', "value": 1} for t in tenants]}
+            for a in bench.OUTAGE_ALERTS]}]}), encoding="utf-8")
+    ran = subprocess.run(["promtool", "test", "rules", str(tmp_path / "test.yaml")],
+                         capture_output=True, encoding="utf-8", timeout=120)
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+
+
+TWO = ["t-0", "t-1"]
+ALL_FIRE = {a: 2 for a in bench.OUTAGE_ALERTS}
+ALL_TOLD = {(t, a) for t in TWO for a in bench.OUTAGE_ALERTS}
+
+
+def test_an_outage_that_reached_every_tenant_is_recorded():
+    assert bench.outage_problem(ALL_FIRE, ALL_TOLD, TWO) is None
+
+
+@pytest.mark.parametrize("alert", bench.OUTAGE_ALERTS)
+def test_an_outage_short_of_an_alert_or_a_notification_is_refused(alert):
+    for firing in ({**ALL_FIRE, alert: 1}, {a: 2 for a in ALL_FIRE if a != alert}):
+        assert f"{alert} fires for" in bench.outage_problem(firing, ALL_TOLD, TWO)
+    assert f"{alert}: 1 of 2" in bench.outage_problem(ALL_FIRE, ALL_TOLD - {("t-1", alert)}, TWO)
+
+
+def test_the_first_sample_waits_for_the_longest_window(da_read_env):
+    """Of the windows the rules read this fleet's data over."""
+    packs = bench.load_packs()
+    sent = bench.input_metrics(packs)
+    windows = [sel["window_ms"] for reads in bench._lib_consumer_read.promql_reads(
+                   [r["expr"] for r in bench.rules_of(packs, packs)])
+               for sel in reads["selectors"]
+               if sel["selector"].partition("{")[0].partition("[")[0] in sent]
+    assert max(windows) <= bench.WARMUP_S * 1000
+
+
+# What the run recorded on 2026-12-30 lacks; its re-run is pending. A later
+# recording gets no such allowance, and the note has to go with it.
+PENDING_RERUN = "2026-12-30"
+PENDING_NOTE = {"zh": "每個租戶少算一則 Redis 告警", "en": "one Redis alert short per tenant"}
+
+
 def test_the_recorded_run_waited_as_long_as_the_tool_does_now(result):
     """A shorter wait reads rules whose windows are not full, so changing it
     asks for a new run."""
-    assert result["warmup_s"] == bench.WARMUP_S
+    pending = result["measured_on"] == PENDING_RERUN
+    assert result["warmup_s"] == (600 if pending else bench.WARMUP_S)
+    for lang, path in bench.DOCS.items():
+        assert (PENDING_NOTE[lang] in path.read_text(encoding="utf-8")) == pending, path.name
+    for name, *_, outage in bench.SCENARIOS:
+        assert ("alertmanager_peak_rss_mib" in result["scenarios"][name]) == (
+            outage and not pending), name
     for lang, minutes in (("zh", "分鐘後才取樣"), ("en", "minutes after start")):
-        assert f"{bench.WARMUP_S // 60} {minutes}" in bench.tables(result, lang)
+        assert f"{result['warmup_s'] // 60} {minutes}" in bench.tables(result, lang)
 
 
 def test_every_scenario_records_the_cpu_and_the_tables_show_it(result):
@@ -111,6 +176,35 @@ def test_sampling_covers_whole_rounds_of_every_group(da_read_env):
                for g in pack["groups"] if "interval" in g}
     assert max(seconds) > bench.deployed_interval()
     assert [s for s in seconds if bench.SAMPLED_S % s] == []
+
+
+def test_sampling_covers_one_round_of_chunks():
+    """Prometheus plans a block's chunks once one holds 30 samples, for four
+    times their span (computeChunkEndTime in tsdb/head_append.go)."""
+    chunks = bench.BLOCK_S // (29 * bench.deployed_interval() * 4)
+    assert bench.BLOCK_S / chunks == bench.SAMPLED_S
+
+
+@pytest.mark.parametrize("minute", range(0, 120, 7))
+def test_a_block_ends_while_a_run_warms_up(minute):
+    """Before the first block end a round is as long as the start time has it."""
+    start = minute * 60 + bench.start_delay(minute * 60)
+    assert start < bench.BLOCK_S <= start + bench.WARMUP_S
+
+
+def test_what_runs_side_by_side_leaves_the_machine_idle(result):
+    """Every scenario runs once a round, and those started together take too
+    little CPU to slow each other down."""
+    assert sorted(n for names in bench.TOGETHER for n in names) == sorted(
+        n for n, *_ in bench.SCENARIOS)
+    for names in bench.TOGETHER:
+        used = sum(result["scenarios"][n]["prometheus_cpu_cores"] for n in names)
+        assert len(names) == 1 or used < 0.1 * result["cpus"], (names, used)
+
+
+def test_a_port_is_handed_out_once():
+    """Runs side by side bind theirs only after all of them asked."""
+    assert len({bench._free_port() for _ in range(200)}) == 200
 
 
 def test_cpu_cores_is_the_counter_over_its_own_scrape_times():

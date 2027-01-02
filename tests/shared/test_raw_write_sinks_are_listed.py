@@ -249,11 +249,11 @@ REGISTERED: dict[str, dict[str, int]] = {
         "_served_draft .write_text [scratch]": 1,  # ... and a file for each tenant it has none of
     },
     "scripts/ops/bench_rule_scale.py": {
-        # The conf.d, rules and logs of one measured Prometheus, all under a
-        # TemporaryDirectory.
+        # The conf.d, rules, configs and logs of one measured Prometheus and
+        # Alertmanager, all under a TemporaryDirectory.
         "measure .mkdir [scratch]": 2,
         "measure .write_bytes [scratch]": 1,
-        "measure .write_text [scratch]": 2,
+        "measure .write_text [scratch]": 3,
         "measure open(w) [scratch]": 1,
         "write_rules .write_text [scratch]": 2,
     },

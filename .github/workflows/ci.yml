@@ -377,6 +377,7 @@ jobs:
             tests/dx/test_fleet_threshold_dashboard.py \
             tests/dx/test_tenant_log_query_dashboard.py \
             tests/dx/test_waveform_compile.py \
+            tests/ops/test_bench_rule_scale.py \
             tests/ops/test_obi_guide.py \
             tests/ops/test_rule_share.py \
             tests/rulepacks/test_doc_federate_jobs.py \

@@ -57,6 +57,7 @@ The tables are generated from [`rule-scale-bench.json`](assets/rule-scale-bench.
 
 - **Reading the headroom**: the slowest group must take less than the evaluation interval, or evaluations are skipped.
 - **Give Prometheus at least 4 CPUs for 2,500 tenants**: on 2 CPUs the same day, one of two runs with every database down missed evaluations; two runs without the outage missed none.
+- **These numbers are on the low side**: the outage scenarios are one Redis alert short per tenant, and sampling began 10 minutes after start while some rules read the past hour. Measured separately at 1,000 tenants, evaluation over 41 minutes after that took about 28% longer than at minute 10. The tool is fixed; the numbers follow with the next run.
 - **Read the absolute times as orders of magnitude**: the speed of the cloud host varies, and the three runs of one scenario differed by up to about 1.6×.
 - **Unused rule packs can stay**: with no exporter there is no data to compute, so they take almost no time. You do not need to choose rule packs.
 
