@@ -85,16 +85,16 @@ parent: architecture-and-design.md
 <!-- RULE_PACK_INVENTORY_START -->
 | Rule Pack | ConfigMap 名稱 | Recording Rules | Alert Rules |
 |-----------|-----------------|-----------------|-------------|
-| MariaDB / MySQL | `prometheus-rules-mariadb` | 19 | 24 |
+| MariaDB / MySQL | `prometheus-rules-mariadb` | 19 | 25 |
 | PostgreSQL | `prometheus-rules-postgresql` | 16 | 18 |
-| Redis | `prometheus-rules-redis` | 17 | 20 |
-| MongoDB | `prometheus-rules-mongodb` | 11 | 13 |
+| Redis | `prometheus-rules-redis` | 18 | 21 |
+| MongoDB | `prometheus-rules-mongodb` | 11 | 14 |
 | Elasticsearch | `prometheus-rules-elasticsearch` | 18 | 18 |
 | Oracle Database | `prometheus-rules-oracle` | 15 | 13 |
 | IBM DB2 | `prometheus-rules-db2` | 18 | 13 |
 | ClickHouse | `prometheus-rules-clickhouse` | 20 | 15 |
 | Apache Kafka | `prometheus-rules-kafka` | 12 | 8 |
-| RabbitMQ | `prometheus-rules-rabbitmq` | 16 | 13 |
+| RabbitMQ | `prometheus-rules-rabbitmq` | 16 | 14 |
 | JVM | `prometheus-rules-jvm` | 12 | 10 |
 | Nginx | `prometheus-rules-nginx` | 9 | 9 |
 | Blackbox | `prometheus-rules-blackbox` | 8 | 6 |
@@ -102,7 +102,7 @@ parent: architecture-and-design.md
 | Exporter Liveness | `prometheus-rules-liveness` | 1 | 7 |
 | Operational | `prometheus-rules-operational` | 0 | 3 |
 | Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 76 |
-| **總計** | | **251** | **297** (= **548** rules) |
+| **總計** | | **252** | **301** (= **553** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 ## 中英文通知

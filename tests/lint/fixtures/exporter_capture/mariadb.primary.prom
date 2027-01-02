@@ -61,3 +61,9 @@ mysql_global_variables_open_files_limit 20000
 # HELP mysql_global_variables_wsrep_on Generic gauge metric from SHOW GLOBAL VARIABLES.
 # TYPE mysql_global_variables_wsrep_on gauge
 mysql_global_variables_wsrep_on 0
+# HELP mysql_global_status_wsrep_cluster_size Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_wsrep_cluster_size untyped
+mysql_global_status_wsrep_cluster_size 0
+# HELP mysql_global_status_wsrep_local_index Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_wsrep_local_index untyped
+mysql_global_status_wsrep_local_index 1.8446744073709552e+19

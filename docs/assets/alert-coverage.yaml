@@ -66,6 +66,7 @@ packs:
         zh: 開著 innodb_force_recovery
         en: innodb_force_recovery is on
         deferred: {zh: 只在人工救援時才會設，救援的人已經知道, en: only set by hand during a rescue by someone who already knows}
+      - {id: unmonitored-nodes, class: availability, zh: Galera 叢集裡有節點沒有監控資料, en: Galera nodes without monitoring data, alerts: [MariaDBGaleraNodesNotMonitored]}
     extra: [MariaDBSemiSyncDegraded, MariaDBSemiSyncReplicasGone, MariaDBHighAbortedConnections]
 
   postgresql:
@@ -124,6 +125,7 @@ packs:
       - {id: replication-lag, class: data-safety, zh: 複寫落後, en: Replication lag, alerts: [RedisReplicationLag]}
       - {id: persistence, class: data-safety, zh: RDB／AOF 寫入失敗, en: RDB or AOF writes fail, alerts: [RedisPersistenceFailing, RedisAOFRewriteFailing]}
       - {id: rejected-connections, class: errors, zh: 連線被拒, en: Rejected connections, alerts: [RedisRejectedConnections]}
+      - {id: unmonitored-nodes, class: availability, zh: Redis Cluster 裡有節點沒有監控資料, en: Redis Cluster nodes without monitoring data, alerts: [RedisClusterNodesNotMonitored]}
     extra: [RedisHighKeyEvictions, RedisLowHitRatio]
 
   mongodb:
@@ -145,6 +147,7 @@ packs:
         zh: WiredTiger 讀寫 ticket 用完
         en: WiredTiger read or write tickets exhausted
         deferred: {zh: MongoDB 7.0 起 ticket 數會自動調整，固定門檻會誤報, en: MongoDB 7.0 and later size the tickets dynamically; a fixed threshold misfires}
+      - {id: unmonitored-nodes, class: availability, zh: replica set 裡有成員沒有監控資料, en: Replica set members without monitoring data, alerts: [MongoDBNodesNotMonitored]}
     extra: [MongoDBHighOperations]
 
   elasticsearch:
@@ -247,6 +250,7 @@ packs:
         zh: 訊息無法路由
         en: Unroutable messages
         deferred: {zh: 有些發布者刻意送出沒有佇列接收的訊息，沒有可攜的門檻, en: some publishers send unrouted messages on purpose; no portable threshold}
+      - {id: unmonitored-nodes, class: availability, zh: 叢集裡有節點沒有監控資料, en: Nodes of the cluster without monitoring data, alerts: [RabbitMQNodesNotMonitored]}
 
   jvm:
     modes:

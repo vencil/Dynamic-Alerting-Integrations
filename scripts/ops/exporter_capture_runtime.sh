@@ -48,6 +48,9 @@
 #   capture_scrape_path <state>    print, on one line, the path to scrape when it
 #                                  is not /metrics (blackbox_exporter serves a
 #                                  probe's series on /probe?…)
+#   capture_exporter_started <name>  called once the exporter's container
+#                                  <name> is up, for what can only be done to a
+#                                  running one
 #   capture_jars_args <dir>        print the `docker run` arguments (one a line)
 #                                  that run the image with the jars in <dir>
 #                                  on its classpath — exactly when the registry
@@ -323,6 +326,9 @@ for i in "${!IMAGES[@]}"; do
     if [[ -z "$port" ]]; then
       show_logs
       cannot_run "the exporter for the state '$state' is not listening (it exited at startup?)"
+    fi
+    if declare -F capture_exporter_started >/dev/null; then
+      capture_exporter_started "$exp" || cannot_run "capture_exporter_started $exp failed"
     fi
     path=/metrics
     if declare -F capture_scrape_path >/dev/null; then

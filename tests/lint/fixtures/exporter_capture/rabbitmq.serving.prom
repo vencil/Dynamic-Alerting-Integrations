@@ -34,3 +34,6 @@ rabbitmq_process_open_fds 30
 # TYPE rabbitmq_process_max_fds gauge
 # HELP rabbitmq_process_max_fds Open file descriptors limit
 rabbitmq_process_max_fds 20000
+# TYPE erlang_vm_dist_node_state gauge
+# HELP erlang_vm_dist_node_state The current state of the distribution link. The state is represented as a numerical value where `pending=1', `up_pending=2' and `up=3'.
+erlang_vm_dist_node_state{peer="capture-peer@11ce6b9ca6d5"} 3

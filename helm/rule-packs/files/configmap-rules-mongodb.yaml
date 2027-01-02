@@ -294,17 +294,48 @@ data:
     \ A MongoDB member is about to fall off the oplog on {{ $labels.tenant }}\n  \
     \    summary_zh: '{{ $labels.tenant }} 有 MongoDB 成員快要追不上 oplog'\n      tier: '{{\
     \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: mongodb-unset-thresholds\n\
-    \  rules:\n  - alert: MongoDBThresholdNotConfigured\n    expr: \"(\\n  max without(instance,\
-    \ pod) (user_threshold_unset{pack=\\\"mongodb\\\"})\\n  and on(tenant)\\n  (mongodb_up{job=\\\
-    \"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source:\
-    \ tenant\n      maintenance: mute\n      severity: info\n      tenant: '{{ $labels.tenant\
-    \ }}'\n    annotations:\n      description: No threshold is served for {{ $labels.key\
-    \ }}, so the {{ $labels.pack }} alert that reads it never fires. Write a threshold\
-    \ to arm it, or \"disable\" to keep it off and end this notice.\n      description_zh:\
-    \ '{{ $labels.key }} 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"\
-    disable\" 則維持關閉並結束這則提醒。'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: MongoDBNodesNotMonitored\n\
+    \    expr: \"(\\n  count by(tenant, cl_id, rs_nm) (\\n    max by(tenant, cl_id,\
+    \ rs_nm, member_idx) (mongodb_rs_members_state{tenant!=\\\"\\\"} < 6)\\n    unless\
+    \ on(tenant, cl_id, rs_nm, member_idx)\\n    mongodb_rs_members_self\\n  )\\n\
+    \  - on(tenant) group_left()\\n  sum by(tenant) (max by(tenant, da_cluster, instance)\
+    \ (mongodb_up) == bool 0)\\n  > 0\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 15m\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: mute\n      severity: warning\n      tenant: '{{\
+    \ $labels.tenant }}'\n    annotations:\n      description: The connection and\
+    \ replication alerts cannot fire for these members. Run one mongodb_exporter for\
+    \ each data-bearing member, hidden ones included, with one host in its URI and\
+    \ directConnection=true. An exporter whose user lacks clusterMonitor counts as\
+    \ missing. Arbiters are not counted.\n      description_zh: 這些成員的連線數與複寫告警不會響。請替每個存資料的成員（含\
+    \ hidden）各接一個 mongodb_exporter，連線字串只寫一台並加 directConnection=true。帳號缺 clusterMonitor\
+    \ 的 exporter 也算沒接。arbiter 不計入。\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: some MongoDB replica set members have no exporter — run\
+    \ one mongodb_exporter for each data-bearing member; if each has one, check that\
+    \ its user holds clusterMonitor'\n      platform_summary_zh: '[{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：部分 MongoDB replica\
+    \ set 成員沒有 exporter — 請替每個存資料的成員各接一個 mongodb_exporter；都接了就檢查它的帳號有沒有 clusterMonitor'\n\
+    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: 'Members of MongoDB replica set {{ $labels.rs_nm }} without\
+    \ monitoring data on {{ $labels.tenant }}: {{ $value }}'\n      summary_zh: '{{\
+    \ $labels.tenant }} 的 MongoDB replica set {{ $labels.rs_nm }} 有 {{ $value }} 個成員沒有人監控'\n\
+    \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    - name: mongodb-unset-thresholds\n  rules:\n  - alert: MongoDBThresholdNotConfigured\n\
+    \    expr: \"(\\n  max without(instance, pod) (user_threshold_unset{pack=\\\"\
+    mongodb\\\"})\\n  and on(tenant)\\n  (mongodb_up{job=\\\"tenant-exporters\\\"\
+    })\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} ==\
+    \ 1)\\n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
+    \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\
+    \ to keep it off and end this notice.\n      description_zh: '{{ $labels.key }}\
+    \ 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '{{ $labels.key }}: no threshold, so its alert never\
     \ fires'\n      platform_summary_zh: '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n    \

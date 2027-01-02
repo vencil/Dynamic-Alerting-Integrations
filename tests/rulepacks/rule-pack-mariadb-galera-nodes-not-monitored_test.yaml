@@ -1,0 +1,168 @@
+# promtool unit test — nodes of a Galera cluster that no exporter reports (#5440).
+rule_files:
+  - ../../rule-packs/rule-pack-mariadb.yaml
+
+evaluation_interval: 15s
+
+tests:
+  # t-all: every node has an exporter. t-one: two of three missing. t-one-missing:
+  # one of three missing, which reads the same as t-garbd (two nodes and a garbd
+  # arbitrator), so neither fires. t-vip: three exporters that reach one node.
+  # t-twice: as t-one, scraped by two jobs. t-refused: one without an exporter, one
+  # whose exporter cannot log in. t-span: one cluster over two Kubernetes clusters.
+  # t-plain: not a Galera node. t-maint: in maintenance.
+  # One more cluster, one of three scraped, has no tenant label: no alert.
+  # t-amb: one exporter address answers for two nodes, and the rule still evaluates
+  # for the other tenants.
+  - interval: 15s
+    input_series:
+      - {series: 'mysql_up{tenant="t-all", instance="x0", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-all", instance="x0", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-all", instance="x0", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-all", instance="x0", job="tenant-exporters"}', values: '0x80'}
+      - {series: 'mysql_up{tenant="t-all", instance="x1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-all", instance="x1", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-all", instance="x1", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-all", instance="x1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_up{tenant="t-all", instance="x2", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-all", instance="x2", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-all", instance="x2", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-all", instance="x2", job="tenant-exporters"}', values: '2x80'}
+      - {series: 'mysql_up{tenant="t-one-missing", instance="x0", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-one-missing", instance="x0", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-one-missing", instance="x0", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-one-missing", instance="x0", job="tenant-exporters"}', values: '0x80'}
+      - {series: 'mysql_up{tenant="t-one-missing", instance="x1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-one-missing", instance="x1", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-one-missing", instance="x1", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-one-missing", instance="x1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_up{tenant="t-one", instance="x0", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-one", instance="x0", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-one", instance="x0", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-one", instance="x0", job="tenant-exporters"}', values: '0x80'}
+      - {series: 'mysql_up{tenant="t-garbd", instance="x0", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-garbd", instance="x0", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-garbd", instance="x0", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-garbd", instance="x0", job="tenant-exporters"}', values: '0x80'}
+      - {series: 'mysql_up{tenant="t-garbd", instance="x1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-garbd", instance="x1", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-garbd", instance="x1", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-garbd", instance="x1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_up{tenant="t-vip", instance="x0", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-vip", instance="x0", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-vip", instance="x0", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-vip", instance="x0", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_up{tenant="t-vip", instance="x1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-vip", instance="x1", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-vip", instance="x1", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-vip", instance="x1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_up{tenant="t-vip", instance="x2", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-vip", instance="x2", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-vip", instance="x2", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-vip", instance="x2", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_up{tenant="t-twice", instance="x0", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-twice", instance="x0", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-twice", instance="x0", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-twice", instance="x0", job="tenant-exporters"}', values: '0x80'}
+      - {series: 'mysql_up{tenant="t-twice", instance="x0", job="second"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-twice", instance="x0", job="second", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-twice", instance="x0", job="second"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-twice", instance="x0", job="second"}', values: '0x80'}
+      - {series: 'mysql_up{tenant="t-span", instance="x0", job="tenant-exporters", da_cluster="east"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-span", instance="x0", job="tenant-exporters", da_cluster="east", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-span", instance="x0", job="tenant-exporters", da_cluster="east"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-span", instance="x0", job="tenant-exporters", da_cluster="east"}', values: '0x80'}
+      - {series: 'mysql_up{tenant="t-span", instance="x1", job="tenant-exporters", da_cluster="east"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-span", instance="x1", job="tenant-exporters", da_cluster="east", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-span", instance="x1", job="tenant-exporters", da_cluster="east"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-span", instance="x1", job="tenant-exporters", da_cluster="east"}', values: '1x80'}
+      - {series: 'mysql_up{tenant="t-span", instance="x2", job="tenant-exporters", da_cluster="west"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-span", instance="x2", job="tenant-exporters", da_cluster="west", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-span", instance="x2", job="tenant-exporters", da_cluster="west"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-span", instance="x2", job="tenant-exporters", da_cluster="west"}', values: '2x80'}
+      - {series: 'mysql_up{instance="x0", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{instance="x0", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{instance="x0", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{instance="x0", job="tenant-exporters"}', values: '0x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-amb", instance="x0", target="u1", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-amb", instance="x0", target="u2", wsrep_cluster_state_uuid="u2"}', values: '1x80'}
+      - {series: 'mysql_up{tenant="t-amb", instance="x0", target="u1"}', values: '1x80'}
+      - {series: 'mysql_up{tenant="t-amb", instance="x0", target="u2"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-amb", instance="x0", target="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-amb", instance="x0", target="u1"}', values: '0x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-amb", instance="x0", target="u2"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-amb", instance="x0", target="u2"}', values: '0x80'}
+      - {series: 'mysql_up{tenant="t-refused", instance="x0", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-refused", instance="x0", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-refused", instance="x0", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-refused", instance="x0", job="tenant-exporters"}', values: '0x80'}
+      - {series: 'mysql_up{tenant="t-refused", instance="x1", job="tenant-exporters"}', values: '0x80'}
+      - {series: 'mysql_up{tenant="t-plain", instance="x0", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-plain", instance="x0", job="tenant-exporters"}', values: '0x80'}
+      - {series: 'mysql_up{tenant="t-maint", instance="x0", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-maint", instance="x0", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-maint", instance="x0", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-maint", instance="x0", job="tenant-exporters"}', values: '0x80'}
+      - {series: 'user_state_filter{tenant="t-maint", filter="maintenance"}', values: '1x80'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MariaDBGaleraNodesNotMonitored"})'
+        eval_time: 14m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MariaDBGaleraNodesNotMonitored"})'
+        eval_time: 17m
+        exp_samples:
+          - {labels: '{tenant="t-one"}', value: 1}
+          - {labels: '{tenant="t-twice"}', value: 1}
+          - {labels: '{tenant="t-vip"}', value: 1}
+    alert_rule_test:
+      - eval_time: 17m
+        alertname: MariaDBGaleraNodesNotMonitored
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-one"
+              wsrep_cluster_state_uuid: "u1"
+            exp_annotations:
+              description: "The alerts of this pack cannot fire for these nodes. Run one mysqld_exporter for each node, pointed at the node itself: a Service or virtual IP reaches one node at a time. A garbd arbitrator is included in the number; one node missing alone does not fire, as it could be garbd."
+              description_zh: "這些節點的告警不會響。請替每個節點各接一個 mysqld_exporter，並指向節點本身：Service 或 VIP 一次只會連到其中一台。這個數字包含 garbd 仲裁節點；只少一個時不會響，因為那可能就是 garbd。"
+              owner: ""
+              platform_summary: "[] t-one: some Galera nodes have no exporter — run one mysqld_exporter for each node, pointed at the node and not at a shared address"
+              platform_summary_zh: "[] t-one：部分 Galera 節點沒有 exporter — 請替每個節點各接一個 mysqld_exporter，並指向該節點，不要指向共用位址"
+              runbook_url: ""
+              summary: "Galera nodes without monitoring data on t-one: 2"
+              summary_zh: "t-one 的 Galera 叢集有 2 個節點沒有人監控"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-twice"
+              wsrep_cluster_state_uuid: "u1"
+            exp_annotations:
+              description: "The alerts of this pack cannot fire for these nodes. Run one mysqld_exporter for each node, pointed at the node itself: a Service or virtual IP reaches one node at a time. A garbd arbitrator is included in the number; one node missing alone does not fire, as it could be garbd."
+              description_zh: "這些節點的告警不會響。請替每個節點各接一個 mysqld_exporter，並指向節點本身：Service 或 VIP 一次只會連到其中一台。這個數字包含 garbd 仲裁節點；只少一個時不會響，因為那可能就是 garbd。"
+              owner: ""
+              platform_summary: "[] t-twice: some Galera nodes have no exporter — run one mysqld_exporter for each node, pointed at the node and not at a shared address"
+              platform_summary_zh: "[] t-twice：部分 Galera 節點沒有 exporter — 請替每個節點各接一個 mysqld_exporter，並指向該節點，不要指向共用位址"
+              runbook_url: ""
+              summary: "Galera nodes without monitoring data on t-twice: 2"
+              summary_zh: "t-twice 的 Galera 叢集有 2 個節點沒有人監控"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-vip"
+              wsrep_cluster_state_uuid: "u1"
+            exp_annotations:
+              description: "The alerts of this pack cannot fire for these nodes. Run one mysqld_exporter for each node, pointed at the node itself: a Service or virtual IP reaches one node at a time. A garbd arbitrator is included in the number; one node missing alone does not fire, as it could be garbd."
+              description_zh: "這些節點的告警不會響。請替每個節點各接一個 mysqld_exporter，並指向節點本身：Service 或 VIP 一次只會連到其中一台。這個數字包含 garbd 仲裁節點；只少一個時不會響，因為那可能就是 garbd。"
+              owner: ""
+              platform_summary: "[] t-vip: some Galera nodes have no exporter — run one mysqld_exporter for each node, pointed at the node and not at a shared address"
+              platform_summary_zh: "[] t-vip：部分 Galera 節點沒有 exporter — 請替每個節點各接一個 mysqld_exporter，並指向該節點，不要指向共用位址"
+              runbook_url: ""
+              summary: "Galera nodes without monitoring data on t-vip: 2"
+              summary_zh: "t-vip 的 Galera 叢集有 2 個節點沒有人監控"
+              tier: ""

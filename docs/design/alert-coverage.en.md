@@ -56,12 +56,12 @@ The target is a weighted total of 80%, and 95% for each of the first three class
 <!-- ALERT_COVERAGE_SCORE_START -->
 | Failure class | Meaning | Weight | Covered | Coverage | Target |
 |---|---|---|---|---|---|
-| Availability | service unreachable, no primary, workload cannot start | 3 | 41 / 44 | 93% | 95% |
+| Availability | service unreachable, no primary, workload cannot start | 3 | 45 / 48 | 93% | 95% |
 | Capacity exhaustion | a limit runs out: disk, memory, connections, file descriptors | 3 | 35 / 35 | 100% | 95% |
 | Data safety | replication stopped or behind, backup failed, data lost | 3 | 13 / 17 | 76% | 95% |
 | Performance | still serving but slow | 1 | 17 / 28 | 60% | — |
 | Errors | failed requests, unexpected restarts, unsafe settings | 1 | 10 / 15 | 66% | — |
-| **Weighted total** | | | | **88%** | **80%** |
+| **Weighted total** | | | | **89%** | **80%** |
 <!-- ALERT_COVERAGE_SCORE_END -->
 
 The score sets priorities; it is not a CI gate. It says whether a failure has an alert, not whether the threshold is right: an alert that needs a threshold from the tenant does not fire until one is set, and "unreachable" for ClickHouse, RabbitMQ and JVM fires only for a tenant that declares `_expected_exporters`.
@@ -73,7 +73,7 @@ The score sets priorities; it is not a CI gate. It says whether a failure has an
 <!-- ALERT_COVERAGE_MODES_START -->
 ### MariaDB / MySQL
 
-13 of 14 covered.
+14 of 15 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
@@ -91,6 +91,7 @@ The score sets priorities; it is not a CI gate. It says whether a failure has an
 | Performance | InnoDB history list too long | `MariaDBHighHistoryListLength` |
 | Errors | Recently restarted | `MariaDBRecentRestart` |
 | Errors | innodb_force_recovery is on | **Deferred**: only set by hand during a rescue by someone who already knows |
+| Availability | Galera nodes without monitoring data | `MariaDBGaleraNodesNotMonitored` |
 
 Also shipped, not counted: `MariaDBSemiSyncDegraded`, `MariaDBSemiSyncReplicasGone`, `MariaDBHighAbortedConnections`
 
@@ -121,7 +122,7 @@ Also shipped, not counted: `MariaDBSemiSyncDegraded`, `MariaDBSemiSyncReplicasGo
 
 ### Redis
 
-8 of 9 covered.
+9 of 10 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
@@ -134,12 +135,13 @@ Also shipped, not counted: `MariaDBSemiSyncDegraded`, `MariaDBSemiSyncReplicasGo
 | Data safety | Replication lag | `RedisReplicationLag` |
 | Data safety | RDB or AOF writes fail | `RedisPersistenceFailing`, `RedisAOFRewriteFailing` |
 | Errors | Rejected connections | `RedisRejectedConnections` |
+| Availability | Redis Cluster nodes without monitoring data | `RedisClusterNodesNotMonitored` |
 
 Also shipped, not counted: `RedisHighKeyEvictions`, `RedisLowHitRatio`
 
 ### MongoDB
 
-7 of 9 covered.
+8 of 10 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
@@ -152,6 +154,7 @@ Also shipped, not counted: `RedisHighKeyEvictions`, `RedisLowHitRatio`
 | Data safety | Oplog window too short for a lagging member to catch up | `MongoDBOplogWindowShort` |
 | Performance | Too many open or timed-out cursors | **Deferred**: the normal value depends on the application; no portable threshold |
 | Performance | WiredTiger read or write tickets exhausted | **Deferred**: MongoDB 7.0 and later size the tickets dynamically; a fixed threshold misfires |
+| Availability | Replica set members without monitoring data | `MongoDBNodesNotMonitored` |
 
 Also shipped, not counted: `MongoDBHighOperations`
 
@@ -244,7 +247,7 @@ Also shipped, not counted: `ClickHouseHighQueryRate`, `ClickHouseHighFailedQuery
 
 ### RabbitMQ
 
-8 of 10 covered.
+9 of 11 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
@@ -258,6 +261,7 @@ Also shipped, not counted: `ClickHouseHighQueryRate`, `ClickHouseHighFailedQuery
 | Performance | Too many unacknowledged messages | `RabbitMQHighUnackedMessages` |
 | Errors | Queue without consumers | **Deferred**: some queues have no consumer on purpose (dead letters, for example); a tenant names the queue in a custom alert |
 | Errors | Unroutable messages | **Deferred**: some publishers send unrouted messages on purpose; no portable threshold |
+| Availability | Nodes of the cluster without monitoring data | `RabbitMQNodesNotMonitored` |
 
 ### JVM
 

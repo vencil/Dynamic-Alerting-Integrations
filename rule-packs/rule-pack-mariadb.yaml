@@ -12,7 +12,7 @@
 #   prometheus/mysqld_exporter v0.21.0
 #     映像：prom/mysqld-exporter@sha256:afad0c59a154fea24ca5ea0e6f95f2b0b168601b111266963dc8a347715b5318
 #     啟動旗標（非預設，少了就有規則讀不到資料）：（無；全用預設值）
-#     核對對象：mariadb 11.4.14；狀態：primary、replica
+#     核對對象：mariadb 11.4.14；狀態：primary、replica、galera
 #   prometheus/mysqld_exporter v0.21.0
 #     映像：prom/mysqld-exporter@sha256:afad0c59a154fea24ca5ea0e6f95f2b0b168601b111266963dc8a347715b5318
 #     啟動旗標（非預設，少了就有規則讀不到資料）：（無；全用預設值）
@@ -1015,6 +1015,57 @@ groups:
           platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：InnoDB purge 跟不上 — 請找出開著太久的交易"
           description: "{{ $value | printf \"%.0f\" }} undo log entries wait for purge (warning threshold exceeded); reads slow down and the undo space grows"
           description_zh: "有 {{ $value | printf \"%.0f\" }} 筆 undo log 等待 purge（超過警告閾值）；讀取會變慢，undo 空間會持續長大"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # Nodes of a Galera cluster that no exporter reports (#5440). Two or more, not
+      # one: a garbd arbitrator counts in wsrep_cluster_size and no exported series
+      # tells it from a database node, so a cluster with one would fire for good.
+      # Nodes are counted by wsrep_local_index, not by exporter: several exporters
+      # behind one Service may reach the same node (when they reach different ones
+      # by turns, this does not fire). Exporters that cannot reach their node are
+      # subtracted, MariaDBDown fires for those; until they are back they may hide
+      # nodes without an exporter. wsrep_on is not read, so that this covers Percona
+      # XtraDB Cluster, which does not serve it. The right side of each join is one
+      # series per instance: with two, the rule would fail for every tenant.
+      # The cluster uuid is unique, and a cluster may span Kubernetes clusters.
+      # da_cluster: tenant-wide by-drops-cluster (tenant,wsrep_cluster_state_uuid) — the id is unique, and the nodes may be in different clusters
+      # da_cluster: tenant-wide by-drops-cluster (tenant,wsrep_cluster_state_uuid) — the id is unique, and the nodes may be in different clusters
+      # da_cluster: tenant-wide by-drops-cluster (tenant) — an exporter that cannot reach its node may be in any cluster
+      - alert: MariaDBGaleraNodesNotMonitored
+        expr: |
+          (
+            max by(tenant, wsrep_cluster_state_uuid) (
+              max by(tenant, da_cluster, instance, wsrep_cluster_state_uuid) (mysql_galera_status_info{tenant!=""})
+              * on(tenant, da_cluster, instance) group_left()
+              max by(tenant, da_cluster, instance) (mysql_global_status_wsrep_cluster_size)
+            )
+            - count by(tenant, wsrep_cluster_state_uuid) (
+              count_values by(tenant, wsrep_cluster_state_uuid) ("node",
+                max by(tenant, da_cluster, instance, wsrep_cluster_state_uuid) (mysql_galera_status_info)
+                * on(tenant, da_cluster, instance) group_left()
+                max by(tenant, da_cluster, instance) (mysql_global_status_wsrep_local_index)
+              )
+            )
+            - on(tenant) group_left()
+            sum by(tenant) (max by(tenant, da_cluster, instance) (mysql_up) == bool 0)
+            > 1
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 15m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Galera nodes without monitoring data on {{ $labels.tenant }}: {{ $value }}"
+          summary_zh: "{{ $labels.tenant }} 的 Galera 叢集有 {{ $value }} 個節點沒有人監控"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: some Galera nodes have no exporter — run one mysqld_exporter for each node, pointed at the node and not at a shared address"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：部分 Galera 節點沒有 exporter — 請替每個節點各接一個 mysqld_exporter，並指向該節點，不要指向共用位址"
+          description: "The alerts of this pack cannot fire for these nodes. Run one mysqld_exporter for each node, pointed at the node itself: a Service or virtual IP reaches one node at a time. A garbd arbitrator is included in the number; one node missing alone does not fire, as it could be garbd."
+          description_zh: "這些節點的告警不會響。請替每個節點各接一個 mysqld_exporter，並指向節點本身：Service 或 VIP 一次只會連到其中一台。這個數字包含 garbd 仲裁節點；只少一個時不會響，因為那可能就是 garbd。"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"

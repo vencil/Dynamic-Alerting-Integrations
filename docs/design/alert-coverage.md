@@ -56,12 +56,12 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 <!-- ALERT_COVERAGE_SCORE_START -->
 | 失效類型 | 涵義 | 權重 | 已涵蓋 | 覆蓋率 | 目標 |
 |---|---|---|---|---|---|
-| 可用性 | 服務連不上、沒有主節點、工作負載起不來 | 3 | 41 / 44 | 93% | 95% |
+| 可用性 | 服務連不上、沒有主節點、工作負載起不來 | 3 | 45 / 48 | 93% | 95% |
 | 容量耗盡 | 磁碟、記憶體、連線數、檔案描述元等上限用完 | 3 | 35 / 35 | 100% | 95% |
 | 資料安全 | 複本停止或落後、備份失敗、資料遺失 | 3 | 13 / 17 | 76% | 95% |
 | 效能 | 還能服務但變慢 | 1 | 17 / 28 | 60% | — |
 | 錯誤與異常 | 請求失敗、異常重啟、設定不當 | 1 | 10 / 15 | 66% | — |
-| **加權總計** | | | | **88%** | **80%** |
+| **加權總計** | | | | **89%** | **80%** |
 <!-- ALERT_COVERAGE_SCORE_END -->
 
 這個分數用來排優先序，不是 CI 的門檻。它只說「這種失效有沒有告警」，不說門檻設得準不準：需要租戶自己給門檻的告警，在門檻設定之前不會響；ClickHouse、RabbitMQ 與 JVM 的「連不上」要租戶宣告 `_expected_exporters` 才會響。
@@ -73,7 +73,7 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 <!-- ALERT_COVERAGE_MODES_START -->
 ### MariaDB / MySQL
 
-已涵蓋 13 / 14。
+已涵蓋 14 / 15。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
@@ -91,6 +91,7 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 | 效能 | InnoDB history list 過長 | `MariaDBHighHistoryListLength` |
 | 錯誤與異常 | 剛重啟過 | `MariaDBRecentRestart` |
 | 錯誤與異常 | 開著 innodb_force_recovery | **暫不補**：只在人工救援時才會設，救援的人已經知道 |
+| 可用性 | Galera 叢集裡有節點沒有監控資料 | `MariaDBGaleraNodesNotMonitored` |
 
 另外出貨、不計入覆蓋率：`MariaDBSemiSyncDegraded`, `MariaDBSemiSyncReplicasGone`, `MariaDBHighAbortedConnections`
 
@@ -121,7 +122,7 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 
 ### Redis
 
-已涵蓋 8 / 9。
+已涵蓋 9 / 10。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
@@ -134,12 +135,13 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 | 資料安全 | 複寫落後 | `RedisReplicationLag` |
 | 資料安全 | RDB／AOF 寫入失敗 | `RedisPersistenceFailing`, `RedisAOFRewriteFailing` |
 | 錯誤與異常 | 連線被拒 | `RedisRejectedConnections` |
+| 可用性 | Redis Cluster 裡有節點沒有監控資料 | `RedisClusterNodesNotMonitored` |
 
 另外出貨、不計入覆蓋率：`RedisHighKeyEvictions`, `RedisLowHitRatio`
 
 ### MongoDB
 
-已涵蓋 7 / 9。
+已涵蓋 8 / 10。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
@@ -152,6 +154,7 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 | 資料安全 | oplog 保留時間不足以讓落後的成員追上 | `MongoDBOplogWindowShort` |
 | 效能 | 開著的 cursor 或逾時的 cursor 過多 | **暫不補**：正常值隨應用寫法差很多，沒有可攜的門檻 |
 | 效能 | WiredTiger 讀寫 ticket 用完 | **暫不補**：MongoDB 7.0 起 ticket 數會自動調整，固定門檻會誤報 |
+| 可用性 | replica set 裡有成員沒有監控資料 | `MongoDBNodesNotMonitored` |
 
 另外出貨、不計入覆蓋率：`MongoDBHighOperations`
 
@@ -244,7 +247,7 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 
 ### RabbitMQ
 
-已涵蓋 8 / 10。
+已涵蓋 9 / 11。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
@@ -258,6 +261,7 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 | 效能 | 未確認訊息過多 | `RabbitMQHighUnackedMessages` |
 | 錯誤與異常 | 佇列沒有消費者 | **暫不補**：有些佇列本來就沒有消費者（例如 dead-letter），要由租戶用自訂告警指名佇列 |
 | 錯誤與異常 | 訊息無法路由 | **暫不補**：有些發布者刻意送出沒有佇列接收的訊息，沒有可攜的門檻 |
+| 可用性 | 叢集裡有節點沒有監控資料 | `RabbitMQNodesNotMonitored` |
 
 ### JVM
 

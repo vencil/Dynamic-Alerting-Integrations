@@ -33,6 +33,7 @@ scripts/ops/exporter_capture_runtime.sh <pack>
 |---|---|---|
 | `postgresql.*` | postgres_exporter v0.21.1 上游 binary，使用者只有 `pg_monitor` | PostgreSQL 16.15，primary 與 hot standby |
 | `mariadb.<狀態>` | mysqld_exporter v0.21.0 上游 binary | MariaDB 11.4.14，primary 與半同步 replica |
+| `mariadb.galera` | 釘住的映像 | MariaDB 11.4.14，單節點 Galera 叢集 |
 | `mariadb.mysql84-<狀態>` | 釘住的映像 | Percona Server 8.4.13-13，primary 與半同步 replica |
 | `redis.<狀態>` | 釘住的映像 | Redis 7.4.11，master 與 replica；master 先以 OOM 拒絕過一次寫入 |
 | `redis.cluster` | 釘住的映像 | 單節點 Redis Cluster，服務全部 slot |
@@ -41,7 +42,7 @@ scripts/ops/exporter_capture_runtime.sh <pack>
 | `elasticsearch.*` | 釘住的映像 | Elasticsearch 8.19.23 兩節點叢集 |
 | `clickhouse.serving` | ClickHouse 25.8.33.6 內建 endpoint | 單一 server，沒有任何表 |
 | `kafka.serving` | kafka_exporter v1.11.0 上游 binary | Kafka 4.4.0 單節點，topic `capture-probe`；`kafka_topic_*` 只留它的序列 |
-| `rabbitmq.*` | 釘住的映像 | RabbitMQ 4.4.1，一個空佇列 `capture-probe` |
+| `rabbitmq.*` | 釘住的映像 | RabbitMQ 4.4.1，一個空佇列 `capture-probe`，連著另一個 Erlang 節點 `capture-peer` |
 | `nginx.serving` | nginx-prometheus-exporter 1.5.3 上游 binary | nginx 1.24.0，開啟 `stub_status` |
 | `blackbox.serving` | 釘住的映像，抓 `/probe` | nginx 的 HTTPS，憑證自簽。沒有驗證憑證，所以 `probe_ssl_last_chain_expiry_timestamp_seconds` 早於 1970 年 |
 | `jvm.client_java.serving` | prometheus/client_java 1.10.0 | `scripts/ops/exporter_capture/jvm/` 的程式 |
