@@ -114,8 +114,8 @@ data:
     \ that is still running: a whole shard, or the config servers, cannot be read\
     \ or written. The MongoDBDown alerts name them. Two or more mongos down at once\
     \ look the same.'\n      description_zh: 有 {{ $value }} 個停機的成員不屬於任何還在運作的 replica\
-    \ set：整個 shard 或 config server 無法讀寫。是哪幾台見同時響的 MongoDBDown。同時停兩個以上的 mongos 也會是這個結果。\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ set：整個 shard 或 config server 無法讀寫。是哪幾台請看同時響的 MongoDBDown 告警。同時停兩個以上的 mongos\
+    \ 也會是這個結果。\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
