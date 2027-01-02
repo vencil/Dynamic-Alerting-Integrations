@@ -146,6 +146,20 @@ groups:
             )
           )
 
+      # Each node of a Redis Cluster as 1 / the nodes it knows, counted once by
+      # run_id however often it is scraped: a whole number when every node is
+      # scraped (RedisClusterNodesNotMonitored). The right side of the join is one
+      # series per instance: with two, the rule would fail for every tenant.
+      - record: tenant:redis_cluster_scraped_share:sum
+        expr: |
+          sum by(tenant, da_cluster) (
+            1 / max by(tenant, da_cluster, run_id) (
+              max by(tenant, da_cluster, instance, run_id) (redis_instance_info)
+              * on(tenant, da_cluster, instance) group_left()
+              max by(tenant, da_cluster, instance) (redis_cluster_known_nodes)
+            )
+          )
+
   # -------------------------------------------------------
   # Threshold normalization: Redis
   # -------------------------------------------------------
@@ -673,6 +687,43 @@ groups:
           platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：AOF 重寫失敗 — 目前沒有遺失資料，但檔案會持續長大；請檢查磁碟空間與可用記憶體（fork）"
           description: "The last AOF rewrite failed on {{ $labels.instance }}; Redis keeps appending to the old file"
           description_zh: "{{ $labels.instance }} 最近一次的 AOF 重寫失敗；Redis 會繼續寫舊的檔案"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # Nodes of a Redis Cluster that no exporter reports (#5440). Redis serves no
+      # cluster id, so clusters are not told apart: every node adds 1 / the nodes it
+      # knows, a fully scraped cluster adds up to 1, and what is missing to the next
+      # whole number is what is not scraped. Exporters that cannot reach their node
+      # are subtracted, RedisDown fires for those; until they are back they may hide
+      # nodes without an exporter. With clusters of different sizes the number is an
+      # upper bound: nothing says which of them the missing share belongs to.
+      # Missed: two clusters of a tenant that are each half scraped. Fires for good:
+      # a replaced node that was never removed with CLUSTER FORGET, and a cluster
+      # that spans Kubernetes clusters.
+      - alert: RedisClusterNodesNotMonitored
+        expr: |
+          (
+            max by(tenant, da_cluster) (redis_cluster_known_nodes{tenant!=""})
+            * (ceil(tenant:redis_cluster_scraped_share:sum - 0.001) - tenant:redis_cluster_scraped_share:sum)
+            - sum by(tenant, da_cluster) (max by(tenant, da_cluster, instance) (redis_up) == bool 0)
+            * max by(tenant, da_cluster) (redis_cluster_known_nodes) / min by(tenant, da_cluster) (redis_cluster_known_nodes)
+            > 0.5
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 15m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Redis Cluster nodes without monitoring data on {{ $labels.tenant }}: up to {{ $value | printf `%.0f` }}"
+          summary_zh: "{{ $labels.tenant }} 的 Redis Cluster 有節點沒有人監控，最多 {{ $value | printf `%.0f` }} 個"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: some Redis Cluster nodes have no exporter — run one redis_exporter for each node; if each has one, a replaced node may still be listed: remove it with CLUSTER FORGET"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：部分 Redis Cluster 節點沒有 exporter — 請替每個節點各接一個 redis_exporter；都接了的話，可能是換掉的節點還留在名單裡，用 CLUSTER FORGET 移除"
+          description: "The memory and connection alerts cannot fire for these nodes. Run one redis_exporter for each node, masters and replicas. If each has one, run CLUSTER NODES: a node that was replaced stays listed until every other node gets CLUSTER FORGET."
+          description_zh: "這些節點的記憶體與連線數告警不會響。請替每個節點（主從都要）各接一個 redis_exporter。都接了的話執行 CLUSTER NODES：換掉的節點會一直留在名單裡，直到對其餘每個節點執行 CLUSTER FORGET。"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"

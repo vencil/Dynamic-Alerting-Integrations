@@ -467,6 +467,48 @@ groups:
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # Nodes of the cluster that Prometheus does not scrape (#5440): every node
+      # lists the others it is connected to, and one that is in no scrape of its own
+      # has nobody watching its memory, disk and the queues whose leader it holds. A
+      # node that stops drops out of its peers' lists, so an outage adds nothing here.
+      # rabbitmqctl joins the same lists as a node of its own while it runs.
+      # topk keeps one id per instance: with two, the rule would fail to evaluate
+      # for every tenant.
+      # The cluster id is unique, and a cluster may span Kubernetes clusters.
+      # da_cluster: tenant-wide by-drops-cluster (tenant,rabbitmq_cluster_permanent_id,rabbitmq_node) — the id is unique, and the nodes may be in different clusters
+      - alert: RabbitMQNodesNotMonitored
+        expr: |
+          count by(tenant, rabbitmq_cluster_permanent_id) (
+            max by(tenant, rabbitmq_cluster_permanent_id, rabbitmq_node) (
+              label_replace(
+                erlang_vm_dist_node_state{tenant!="", peer!~"rabbitmqcli-.*"}
+                * on(tenant, da_cluster, instance) group_left(rabbitmq_cluster_permanent_id)
+                topk by(tenant, da_cluster, instance) (1,
+                  max by(tenant, da_cluster, instance, rabbitmq_cluster_permanent_id) (rabbitmq_identity_info)
+                ),
+                "rabbitmq_node", "$1", "peer", "(.+)")
+            )
+            unless on(tenant, rabbitmq_cluster_permanent_id, rabbitmq_node)
+            rabbitmq_identity_info
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 15m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "RabbitMQ nodes that are not scraped on {{ $labels.tenant }}: {{ $value }}"
+          summary_zh: "{{ $labels.tenant }} 的 RabbitMQ 叢集有 {{ $value }} 個節點沒有人監控"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: some RabbitMQ nodes are not scraped — add every node of the cluster as a scrape target"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：部分 RabbitMQ 節點沒有被抓取 — 請把叢集的每個節點都加進抓取目標"
+          description: "The other nodes are connected to them, but no scrape reports them, so the alerts on their memory, disk and queues cannot fire. Scrape /metrics (port 15692) of every node; one target for the whole cluster reaches only the node that answers."
+          description_zh: "其他節點與它們連線中，但沒有任何抓取結果來自它們，所以它們的記憶體、磁碟與 queue 告警不會響。請抓取每個節點的 /metrics（port 15692）；整個叢集只設一個目標，只看得到回應的那一台。"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
 
   # -------------------------------------------------------
   # Unconfigured thresholds

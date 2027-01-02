@@ -19,7 +19,7 @@
     "operational",
     "platform"
   ],
-  "tenantAlertRules": 221,
+  "tenantAlertRules": 225,
   "declaredKeys": {
     "mariadb": [
       {
@@ -661,7 +661,7 @@
       "exporter": "mysqld_exporter",
       "configMap": "prometheus-rules-mariadb",
       "recordingRules": 19,
-      "alertRules": 24,
+      "alertRules": 25,
       "required": false,
       "defaultOn": true,
       "defaults": {
@@ -743,8 +743,8 @@
       "category": "database",
       "exporter": "redis_exporter",
       "configMap": "prometheus-rules-redis",
-      "recordingRules": 17,
-      "alertRules": 20,
+      "recordingRules": 18,
+      "alertRules": 21,
       "required": false,
       "defaultOn": false,
       "defaults": {},
@@ -771,7 +771,7 @@
       "exporter": "mongodb_exporter",
       "configMap": "prometheus-rules-mongodb",
       "recordingRules": 11,
-      "alertRules": 13,
+      "alertRules": 14,
       "required": false,
       "defaultOn": false,
       "defaults": {
@@ -995,7 +995,7 @@
       "exporter": "built-in rabbitmq_prometheus",
       "configMap": "prometheus-rules-rabbitmq",
       "recordingRules": 16,
-      "alertRules": 13,
+      "alertRules": 14,
       "required": false,
       "defaultOn": false,
       "defaults": {

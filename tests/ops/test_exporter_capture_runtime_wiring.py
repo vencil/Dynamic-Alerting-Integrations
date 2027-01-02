@@ -263,7 +263,8 @@ def _address_args(pack: str, entry: dict, cap: str, state: str) -> list[str]:
 #: capture_scrape_ready by test_the_up_line_is_what_the_driver_waits_for.
 _READY_SERIES = {"elasticsearch": 'elasticsearch_clusterinfo_up{url="http://srv:9200"}',
                  "jvm": 'jvm_gc_collection_seconds_count{gc="G1 Concurrent GC"}',
-                 "rabbitmq": 'rabbitmq_queue_messages_ready{vhost="/",queue="capture-probe"}',
+                 "rabbitmq": ('erlang_vm_dist_node_state{peer="capture-peer@srv"} 3\n'
+                              'rabbitmq_queue_messages_ready{vhost="/",queue="capture-probe"}'),
                  "mongodb": 'mongodb_rs_myState{rs_nm="rs0"}'}
 
 

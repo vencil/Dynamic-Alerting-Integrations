@@ -45,6 +45,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | MariaDBPreparedStatementsNearLimit | warning | 5m | muted | [tier] {{ $labels.tenant }}: prepared statements near max_prepared_stmt_count  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_prepared_statement_usage:ratio |
 | MariaDBHighInnoDBLogWaits | warning | 5m | muted | [tier] {{ $labels.tenant }}: transactions wait for the InnoDB log buffer  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_innodb_log_waits:rate5m |
 | MariaDBHighHistoryListLength | warning | 15m | muted | [tier] {{ $labels.tenant }}: InnoDB purge is falling behind  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_innodb_history_list_length:max |
+| MariaDBGaleraNodesNotMonitored | warning | 15m | muted | [tier] {{ $labels.tenant }}: some Galera nodes have no exporter  | Check alert metrics and review related logs; contact platform team for assistance if needed | mysql_galera_status_info |
 | MariaDBThresholdNotConfigured | info | 30m | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
 
 ---
@@ -101,6 +102,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | RedisClusterNodeNotOk | warning | 15m | muted | [tier] {{ $labels.tenant }}: a Redis node sees no working cluster  | Check alert metrics and review related logs; contact platform team for assistance if needed | redis_cluster_state |
 | RedisPersistenceFailing | critical | 5m | fires | [tier] {{ $labels.tenant }}: RDB or AOF writes fail  | Check alert metrics and review related logs; contact platform team for assistance if needed | redis_rdb_last_bgsave_status |
 | RedisAOFRewriteFailing | warning | 5m | muted | [tier] {{ $labels.tenant }}: AOF rewrite fails  | Check alert metrics and review related logs; contact platform team for assistance if needed | redis_aof_last_bgrewrite_status |
+| RedisClusterNodesNotMonitored | warning | 15m | muted | [tier] {{ $labels.tenant }}: some Redis Cluster nodes have no exporter  | Check alert metrics and review related logs; contact platform team for assistance if needed | redis_cluster_known_nodes |
 | RedisThresholdNotConfigured | info | 30m | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
 
 ---
@@ -123,6 +125,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | MongoDBMemberUnhealthy | warning | 2m | muted | [tier] {{ $labels.tenant }}: a replica-set member is unreachable  | Check alert metrics and review related logs; contact platform team for assistance if needed | mongodb_rs_members_health |
 | MongoDBElection | warning | 0s | muted | [tier] {{ $labels.tenant }}: the replica set elected a primary  | Check alert metrics and review related logs; contact platform team for assistance if needed | mongodb_rs_term |
 | MongoDBOplogWindowShort | critical | 5m | muted | [tier] {{ $labels.tenant }}: a member lags by over half the oplog window  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mongodb_oplog_lag:by_replicaset |
+| MongoDBNodesNotMonitored | warning | 15m | muted | [tier] {{ $labels.tenant }}: some MongoDB replica set members have no exporter  | Check alert metrics and review related logs; contact platform team for assistance if needed | mongodb_rs_members_state |
 | MongoDBThresholdNotConfigured | info | 30m | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
 
 ---
@@ -253,6 +256,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | RabbitMQDiskAlarm | critical | 1m | muted | [tier] {{ $labels.tenant }}: RabbitMQ disk alarm  | Free disk space on the node (purge or move data, grow the volume); lowering disk_free_limit only narrows the margin before the disk fills | tenant:rabbitmq_disk_alarm:max |
 | RabbitMQPeerUnreachable | critical | 5m | muted | [tier] {{ $labels.tenant }}: a RabbitMQ cluster member is down or cut off by a network partition  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:rabbitmq_unreachable_peers:max |
 | RabbitMQFileDescriptorsNearLimit | warning | 5m | muted | [tier] {{ $labels.tenant }}: at the limit RabbitMQ accepts no new connection  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:rabbitmq_fd_usage:ratio |
+| RabbitMQNodesNotMonitored | warning | 15m | muted | [tier] {{ $labels.tenant }}: some RabbitMQ nodes are not scraped  | Check alert metrics and review related logs; contact platform team for assistance if needed | erlang_vm_dist_node_state |
 | RabbitMQThresholdNotConfigured | info | 30m | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
 
 ---

@@ -1,0 +1,187 @@
+# promtool unit test — members of a MongoDB replica set that no exporter reports (#5440).
+rule_files:
+  - ../../rule-packs/rule-pack-mongodb.yaml
+
+evaluation_interval: 15s
+
+tests:
+  # t-all: every member has an exporter. t-two / t-one: one / two of three missing.
+  # t-twice: as t-two, each exporter scraped by two jobs. t-arbiter: the third is
+  # an arbiter without an exporter. t-down: the third is down. t-refused: the third
+  # is up and its exporter cannot log in. t-span: one set over two Kubernetes
+  # clusters. t-maint: in maintenance.
+  # One more cluster, one of three scraped, has no tenant label: no alert.
+  - interval: 15s
+    input_series:
+      - {series: 'mongodb_up{tenant="t-all", instance="n1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-all", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{tenant="t-all", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-all", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-all", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '2x80'}
+      - {series: 'mongodb_up{tenant="t-all", instance="n2", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-all", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-all", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{tenant="t-all", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-all", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '2x80'}
+      - {series: 'mongodb_up{tenant="t-all", instance="n3", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-all", instance="n3", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-all", instance="n3", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-all", instance="n3", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{tenant="t-all", instance="n3", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '1x80'}
+      - {series: 'mongodb_up{tenant="t-two", instance="n1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-two", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{tenant="t-two", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-two", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-two", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '2x80'}
+      - {series: 'mongodb_up{tenant="t-two", instance="n2", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-two", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-two", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{tenant="t-two", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-two", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '2x80'}
+      - {series: 'mongodb_up{tenant="t-one", instance="n1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-one", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{tenant="t-one", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-one", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-one", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '2x80'}
+      - {series: 'mongodb_up{tenant="t-twice", instance="n1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-twice", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{tenant="t-twice", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-twice", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-twice", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '2x80'}
+      - {series: 'mongodb_up{tenant="t-twice", instance="n1", job="second"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-twice", instance="n1", job="second", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{tenant="t-twice", instance="n1", job="second", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-twice", instance="n1", job="second", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-twice", instance="n1", job="second", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '2x80'}
+      - {series: 'mongodb_up{tenant="t-twice", instance="n2", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-twice", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-twice", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{tenant="t-twice", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-twice", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '2x80'}
+      - {series: 'mongodb_up{tenant="t-twice", instance="n2", job="second"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-twice", instance="n2", job="second", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-twice", instance="n2", job="second", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{tenant="t-twice", instance="n2", job="second", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-twice", instance="n2", job="second", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '2x80'}
+      - {series: 'mongodb_up{tenant="t-arbiter", instance="n1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-arbiter", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{tenant="t-arbiter", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-arbiter", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-arbiter", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '7x80'}
+      - {series: 'mongodb_up{tenant="t-arbiter", instance="n2", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-arbiter", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-arbiter", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{tenant="t-arbiter", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-arbiter", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '7x80'}
+      - {series: 'mongodb_up{tenant="t-down", instance="n1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-down", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{tenant="t-down", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-down", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-down", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '8x80'}
+      - {series: 'mongodb_up{tenant="t-down", instance="n2", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-down", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-down", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{tenant="t-down", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-down", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '8x80'}
+      - {series: 'mongodb_up{tenant="t-refused", instance="n1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-refused", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{tenant="t-refused", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-refused", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-refused", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '2x80'}
+      - {series: 'mongodb_up{tenant="t-refused", instance="n2", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-refused", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-refused", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{tenant="t-refused", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-refused", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '2x80'}
+      - {series: 'mongodb_up{tenant="t-refused", instance="n3", job="tenant-exporters"}', values: '0x80'}
+      - {series: 'mongodb_up{instance="n1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '2x80'}
+      - {series: 'mongodb_up{tenant="t-span", instance="n1", job="tenant-exporters", da_cluster="east"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-span", instance="n1", job="tenant-exporters", da_cluster="east", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{tenant="t-span", instance="n1", job="tenant-exporters", da_cluster="east", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-span", instance="n1", job="tenant-exporters", da_cluster="east", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-span", instance="n1", job="tenant-exporters", da_cluster="east", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '2x80'}
+      - {series: 'mongodb_up{tenant="t-span", instance="n2", job="tenant-exporters", da_cluster="east"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-span", instance="n2", job="tenant-exporters", da_cluster="east", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-span", instance="n2", job="tenant-exporters", da_cluster="east", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{tenant="t-span", instance="n2", job="tenant-exporters", da_cluster="east", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-span", instance="n2", job="tenant-exporters", da_cluster="east", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '2x80'}
+      - {series: 'mongodb_up{tenant="t-span", instance="n3", job="tenant-exporters", da_cluster="west"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-span", instance="n3", job="tenant-exporters", da_cluster="west", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-span", instance="n3", job="tenant-exporters", da_cluster="west", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-span", instance="n3", job="tenant-exporters", da_cluster="west", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{tenant="t-span", instance="n3", job="tenant-exporters", da_cluster="west", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '1x80'}
+      - {series: 'mongodb_up{tenant="t-maint", instance="n1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-maint", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{tenant="t-maint", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-maint", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{tenant="t-maint", instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '2x80'}
+      - {series: 'user_state_filter{tenant="t-maint", filter="maintenance"}', values: '1x80'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MongoDBNodesNotMonitored"})'
+        eval_time: 14m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MongoDBNodesNotMonitored"})'
+        eval_time: 17m
+        exp_samples:
+          - {labels: '{tenant="t-one"}', value: 1}
+          - {labels: '{tenant="t-twice"}', value: 1}
+          - {labels: '{tenant="t-two"}', value: 1}
+    alert_rule_test:
+      - eval_time: 17m
+        alertname: MongoDBNodesNotMonitored
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              cl_id: "c1"
+              maintenance: "mute"
+              rs_nm: "rs0"
+              severity: "warning"
+              tenant: "t-one"
+            exp_annotations:
+              description: "The connection and replication alerts cannot fire for these members. Run one mongodb_exporter for each data-bearing member, hidden ones included, with one host in its URI and directConnection=true. An exporter whose user lacks clusterMonitor counts as missing. Arbiters are not counted."
+              description_zh: "這些成員的連線數與複寫告警不會響。請替每個存資料的成員（含 hidden）各接一個 mongodb_exporter，連線字串只寫一台並加 directConnection=true。帳號缺 clusterMonitor 的 exporter 也算沒接。arbiter 不計入。"
+              owner: ""
+              platform_summary: "[] t-one: some MongoDB replica set members have no exporter — run one mongodb_exporter for each data-bearing member; if each has one, check that its user holds clusterMonitor"
+              platform_summary_zh: "[] t-one：部分 MongoDB replica set 成員沒有 exporter — 請替每個存資料的成員各接一個 mongodb_exporter；都接了就檢查它的帳號有沒有 clusterMonitor"
+              runbook_url: ""
+              summary: "Members of MongoDB replica set rs0 without monitoring data on t-one: 2"
+              summary_zh: "t-one 的 MongoDB replica set rs0 有 2 個成員沒有人監控"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              cl_id: "c1"
+              maintenance: "mute"
+              rs_nm: "rs0"
+              severity: "warning"
+              tenant: "t-twice"
+            exp_annotations:
+              description: "The connection and replication alerts cannot fire for these members. Run one mongodb_exporter for each data-bearing member, hidden ones included, with one host in its URI and directConnection=true. An exporter whose user lacks clusterMonitor counts as missing. Arbiters are not counted."
+              description_zh: "這些成員的連線數與複寫告警不會響。請替每個存資料的成員（含 hidden）各接一個 mongodb_exporter，連線字串只寫一台並加 directConnection=true。帳號缺 clusterMonitor 的 exporter 也算沒接。arbiter 不計入。"
+              owner: ""
+              platform_summary: "[] t-twice: some MongoDB replica set members have no exporter — run one mongodb_exporter for each data-bearing member; if each has one, check that its user holds clusterMonitor"
+              platform_summary_zh: "[] t-twice：部分 MongoDB replica set 成員沒有 exporter — 請替每個存資料的成員各接一個 mongodb_exporter；都接了就檢查它的帳號有沒有 clusterMonitor"
+              runbook_url: ""
+              summary: "Members of MongoDB replica set rs0 without monitoring data on t-twice: 1"
+              summary_zh: "t-twice 的 MongoDB replica set rs0 有 1 個成員沒有人監控"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              cl_id: "c1"
+              maintenance: "mute"
+              rs_nm: "rs0"
+              severity: "warning"
+              tenant: "t-two"
+            exp_annotations:
+              description: "The connection and replication alerts cannot fire for these members. Run one mongodb_exporter for each data-bearing member, hidden ones included, with one host in its URI and directConnection=true. An exporter whose user lacks clusterMonitor counts as missing. Arbiters are not counted."
+              description_zh: "這些成員的連線數與複寫告警不會響。請替每個存資料的成員（含 hidden）各接一個 mongodb_exporter，連線字串只寫一台並加 directConnection=true。帳號缺 clusterMonitor 的 exporter 也算沒接。arbiter 不計入。"
+              owner: ""
+              platform_summary: "[] t-two: some MongoDB replica set members have no exporter — run one mongodb_exporter for each data-bearing member; if each has one, check that its user holds clusterMonitor"
+              platform_summary_zh: "[] t-two：部分 MongoDB replica set 成員沒有 exporter — 請替每個存資料的成員各接一個 mongodb_exporter；都接了就檢查它的帳號有沒有 clusterMonitor"
+              runbook_url: ""
+              summary: "Members of MongoDB replica set rs0 without monitoring data on t-two: 1"
+              summary_zh: "t-two 的 MongoDB replica set rs0 有 1 個成員沒有人監控"
+              tier: ""

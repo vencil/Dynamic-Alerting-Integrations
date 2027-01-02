@@ -52,3 +52,6 @@ redis_rejected_connections_total 0
 # HELP redis_up Information about the Redis instance
 # TYPE redis_up gauge
 redis_up 1
+# HELP redis_cluster_known_nodes cluster_known_nodes metric
+# TYPE redis_cluster_known_nodes gauge
+redis_cluster_known_nodes 1
