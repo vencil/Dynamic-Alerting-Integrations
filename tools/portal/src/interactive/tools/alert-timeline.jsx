@@ -106,12 +106,20 @@ function MiniChart({ points, warn, crit, currentIdx, unit }) {
 function EventLog({ events, currentIdx }) {
   const ref = useRef(null);
   const visible = events.filter(e => e.tick <= currentIdx);
+  // Follow new events only while the reader is at the bottom: someone who
+  // scrolled up to read is not pulled back down. An emptied log follows again.
+  const followRef = useRef(true);
+  const handleScroll = (e) => {
+    const el = e.currentTarget;
+    followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
+  };
   useEffect(() => {
-    if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
+    if (visible.length === 0) followRef.current = true;
+    if (ref.current && followRef.current) ref.current.scrollTop = ref.current.scrollHeight;
   }, [visible.length]);
 
   return (
-    <div ref={ref} tabIndex={0} role="region" aria-label={t('事件紀錄', 'Event log')} className="h-48 overflow-y-auto border rounded-lg p-3 font-mono text-xs space-y-1" style={{borderColor: 'var(--da-color-surface-border)', backgroundColor: 'var(--da-color-surface-hover)'}}>
+    <div ref={ref} onScroll={handleScroll} tabIndex={0} role="region" aria-label={t('事件紀錄', 'Event log')} className="h-48 overflow-y-auto border rounded-lg p-3 font-mono text-xs space-y-1" style={{borderColor: 'var(--da-color-surface-border)', backgroundColor: 'var(--da-color-surface-hover)'}}>
       {visible.length === 0 && <div className="italic" style={{color: 'var(--da-color-muted)'}}>{t('等待事件...', 'Waiting for events...')}</div>}
       {visible.map((ev, i) => (
         <div key={i} className="flex gap-2">
