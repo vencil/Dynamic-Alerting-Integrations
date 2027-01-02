@@ -109,6 +109,6 @@ Gemini 是**手動叫的備援**，不是第二個主審。設定在 [`.gemini/c
 每支 PR 有一個 `Independent review` 狀態，由 `.github/workflows/independent-review.yaml` 執行 `scripts/tools/dx/independent_review.py` 寫上。哪些改動要審、審過的紀錄怎麼寫，以那支腳本的說明為準。
 
 - **紅燈不擋合併**：它不在 `.github/required-checks.yaml`，GitHub 的合併鈕照常可按；`make squash-merge` 在只有它是紅燈時印出提醒後照樣合併。要改成擋合併，由 owner 決定。
-- 審過之後只併入 main、改文件或測試，狀態不變；在要審的路徑又改了夠多才會轉紅，只需補審那些部分。
+- 審過之後只併入 main、改文件或測試，狀態不變（疊在別支 PR 上、而那支已 squash 進 main 時例外，會要求補審）；在要審的路徑又改了夠多才會轉紅，只需補審那些部分。
 - 審查紀錄是 PR 留言裡的一行，只認對本 repo 有權限的人留的。它防忘記，不防造假。
 - fork 的 PR 開啟時寫不了狀態（token 唯讀），要等第一則審查留言才會出現。

@@ -94,7 +94,7 @@ def only_review_is_red(repo: str, head: str) -> Optional[str]:
             items = answer.get(key) or []
             for item in items:
                 if item.get("context") == REVIEW_CONTEXT:
-                    review = item.get("description") or ""
+                    review = None if item.get("state") in ok else item.get("description") or ""
                 elif (result := item.get("state") or item.get("conclusion")) in ok:
                     name, start = item.get("name"), item.get("started_at") or ""
                     passed[name] = max(start, passed.get(name, ""))
@@ -103,8 +103,10 @@ def only_review_is_red(repo: str, head: str) -> Optional[str]:
                 else:
                     return None
             seen += len(items)
-            if seen >= answer.get("total_count", 0) or not items:
+            if seen >= answer.get("total_count", 0):
                 break
+            if not items:       # fewer than it says there are
+                return None
             page += 1
     # A run its workflow cancelled for a newer one stays listed beside it.
     return None if any((c.get("started_at") or "") >= passed.get(c["name"], "") for c in bad) else review

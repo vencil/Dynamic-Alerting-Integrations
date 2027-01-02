@@ -211,6 +211,21 @@ def test_a_mention_of_the_mark_is_not_the_mark(repo, status):
                   _says(f"<!-- independent-review: {sha[:10]} -->"))[0] == "failure"
 
 
+@pytest.mark.parametrize("fence", ["```", "~~~~"])
+def test_quoted_output_is_not_a_review(repo, status, fence):
+    sha = repo.commit(**{TOOL: _code(40, "old") + _code(30)})
+    quoted = f"not reviewed yet:\n{fence}text\n$ x\n<!-- independent-review: {sha} -->\n{fence}\n"
+    assert status(_says(quoted))[0] == "failure"
+    assert status(_says(quoted + f"\n<!-- independent-review: {sha} -->"))[0] == "success"
+
+
+def test_lines_put_in_another_order_are_a_change(repo, status):
+    new = _code(30)
+    sha = repo.commit(**{TOOL: _code(40, "old") + new})
+    repo.commit(**{TOOL: _code(40, "old") + "".join(reversed(new.splitlines(True)))})
+    assert status(_reviewed(sha))[0] == "failure"
+
+
 def test_a_waiver_shows_its_reason(repo, status):
     sha = repo.commit(**{TOOL: _code(40, "old") + _code(30)})
     waiver = _says(f"<!-- independent-review-waived: {sha} only renames -->")
@@ -281,18 +296,36 @@ RED = [(ir.CONTEXT, "failure")]
     (RED, [("CI", "cancelled"), ("CI", "success")], "why"),
     (RED, [("CI", "success"), ("CI", "cancelled")], None),
     (RED, [("CI", "cancelled"), ("x", "success")], None),
+    ([(ir.CONTEXT, "success")], [("CI", "cancelled"), ("CI", "success")], None),
+    (RED, [(f"c{i}", "success") for i in range(100)] + [("CI", "failure")], None),
+    (RED, [(f"c{i}", "success") for i in range(101)], "why"),
 ], ids=["only-the-review", "another-status", "a-failed-check", "a-running-check", "no-review-status",
-        "cancelled-for-a-newer", "cancelled-after", "cancelled"])
+        "cancelled-for-a-newer", "cancelled-after", "cancelled", "the-review-is-green",
+        "failed-on-page-2", "two-pages"])
 def test_squash_merge_goes_on_when_only_the_review_is_red(monkeypatch, statuses, runs, said):
     def gh(args, stdin=None):
         if "/status?" in args[0]:
             return 0, json.dumps({"total_count": len(statuses), "statuses": [
                 {"context": c, "state": s, "description": "why"} for c, s in statuses]}), ""
+        page = int(args[0].rsplit("page=", 1)[1])
         return 0, json.dumps({"total_count": len(runs), "check_runs": [
-            {"name": n, "conclusion": c, "started_at": f"2027-01-02T00:0{i}:00Z"}
-            for i, (n, c) in enumerate(runs)]}), ""
+            {"name": n, "conclusion": c, "started_at": f"2027-01-02T00:{i:03}:00Z"}
+            for i, (n, c) in enumerate(runs)][(page - 1) * 100:page * 100]}), ""
     monkeypatch.setattr(sm, "_gh", gh)
     assert sm.only_review_is_red("o/r", "a" * 40) == said
+
+
+@pytest.mark.parametrize("second", [(1, "", "HTTP 502"), (0, '{"total_count": 150, "check_runs": []}', "")],
+                         ids=["unreadable", "fewer-than-it-says"])
+def test_checks_that_were_not_all_read_are_not_passed(monkeypatch, second):
+    def gh(args, stdin=None):
+        if "/status?" in args[0]:
+            return 0, json.dumps({"total_count": 1, "statuses": [
+                {"context": ir.CONTEXT, "state": "failure", "description": "why"}]}), ""
+        return second if args[0].endswith("&page=2") else (0, json.dumps({"total_count": 150, "check_runs": [
+            {"name": f"c{i}", "conclusion": "success", "started_at": ""} for i in range(100)]}), "")
+    monkeypatch.setattr(sm, "_gh", gh)
+    assert sm.only_review_is_red("o/r", "a" * 40) is None
 
 
 @pytest.mark.parametrize("review, rc", [("why", 0), (None, 1)], ids=["only-the-review", "something-else"])

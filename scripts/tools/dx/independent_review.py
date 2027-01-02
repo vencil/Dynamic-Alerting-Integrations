@@ -11,7 +11,8 @@ Two questions are answered here, and nowhere else:
   waive it with a reason, which is then shown on the PR.
 * Has it had one? A PR comment says which commit was reviewed (or waived). It stands while
   what changed since then would not need a review by the same rule; merging
-  main in does not change it.
+  main in does not change it, unless the PR this one was stacked on was
+  squashed into main meanwhile.
 
 The comment (one line of it, the rest is the review itself):
     <!-- independent-review: <full commit sha> -->
@@ -34,6 +35,7 @@ import os
 import re
 import sys
 from collections import Counter
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Dict, Iterable, List, NamedTuple, Optional, Sequence, Tuple
 
@@ -79,7 +81,7 @@ _COMMENT = re.compile(r"#|//|/\*|\*(\s|/|$)|\{\{-? ?/\*")
 _PROSE = re.compile(r"""["']?(help|description|summary|runbook_url)["']?\s*[=:]\s*"""
                     r"""[fr]?(["'])((?!\2).)*\2\s*[,)]*$""")
 
-Lines = Dict[str, Counter]     # area name -> its changed lines with behaviour
+Lines = Dict[str, List[Tuple[str, str]]]   # area name -> its changed (path, line)s with behaviour, in order
 
 
 def area_of(path: str) -> Optional[Area]:
@@ -133,28 +135,29 @@ def changed_lines(repo_root: Path, base: str, head: str) -> Lines:
                 if area and area.name == RULES:
                     area = None
                     old, new = _rules(repo_root, fork, path), _rules(repo_root, head, path)
-                    out[RULES] = out.get(RULES, Counter()) + Counter(
-                        {(p, mark + rule): n for mark, rules in (("-", old - new), ("+", new - old))
-                         for (p, rule), n in rules.items()})
+                    out.setdefault(RULES, []).extend(
+                        (p, mark + rule) for mark, rules in (("-", old - new), ("+", new - old))
+                        for p, rule in sorted(rules.elements()))
         elif line[:1] in "+-":
             left -= 1
             if area and has_behaviour(line[1:]):
-                out.setdefault(area.name, Counter())[path, line] += 1
+                out.setdefault(area.name, []).append((path, line))
     return out
 
 
 def difference(now: Lines, then: Lines) -> Lines:
-    """The lines only one of two changes has."""
-    out = {}
+    """The lines only one of two changes has; one that moved counts as such."""
+    out: Lines = {}
     for name in {*now, *then}:
-        a, b = now.get(name, Counter()), then.get(name, Counter())
-        out[name] = (a - b) + (b - a)
+        a, b = now.get(name, []), then.get(name, [])
+        out[name] = [x for op, i, j, k, m in SequenceMatcher(None, a, b, autojunk=False).get_opcodes()
+                     if op != "equal" for x in a[i:j] + b[k:m]]
     return out
 
 
 def needing(lines: Lines) -> List[Tuple[str, int]]:
     """[(area, its lines)] of the areas with enough lines for a review."""
-    return [(a.name, n) for a in AREAS if (n := sum(lines.get(a.name, Counter()).values())) >= a.enough]
+    return [(a.name, n) for a in AREAS if (n := len(lines.get(a.name, []))) >= a.enough]
 
 
 def said(areas: Iterable[Tuple[str, int]]) -> str:
@@ -164,6 +167,8 @@ def said(areas: Iterable[Tuple[str, int]]) -> str:
 # ---- the PR ----
 
 _MARK = re.compile(r"^<!-- independent-review(?:: ([0-9a-f]{40})|-waived: ([0-9a-f]{40}) (\S.*?)) -->\s*$", re.M)
+#: The output of this script, quoted in a comment, is no review.
+_QUOTED = re.compile(r"^(```+|~~~+).*?(?:^\1|\Z)", re.M | re.S)
 #: Anyone may comment on a public PR; only these may say it was reviewed.
 _TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 
@@ -184,7 +189,7 @@ def marks(comments: Iterable[dict]) -> List[Tuple[str, str]]:
     for c in comments:
         if c.get("author_association") in _TRUSTED:
             for reviewed, waived, reason in _MARK.findall(
-                    (c.get("body") or "").replace("\r\n", "\n")):
+                    _QUOTED.sub("", (c.get("body") or "").replace("\r\n", "\n"))):
                 out.append((reviewed or waived, reason))
     return out
 
