@@ -73,7 +73,7 @@ AREAS = (
 )
 #: Tests and generated copies of something above.
 _NOT = re.compile(r"(^|/)(tests?|testdata|fixtures|files)/|(^|/)test_[^/]*$|_test\.go$|\.test\.[jt]sx?$"
-                  r"|_gen\.go$|(^|/)configmap-rules-")
+                  r"|_gen\.go$")
 _COMMENT = re.compile(r"#|//|/\*|\*(\s|/|$)|\{\{-? ?/\*")
 #: `help="…",`: a whole string given to a name that only people read.
 _PROSE = re.compile(r"""["']?(help|description|summary|runbook_url)["']?\s*[=:]\s*"""

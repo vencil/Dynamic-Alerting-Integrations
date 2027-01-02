@@ -73,6 +73,7 @@ def repo(tmp_path) -> Repo:
     (".github/workflows/release.yaml", "release"),
     (".github/workflows/ci.yml", None),
     ("rule-packs/rule-pack-mongodb.yaml", ir.RULES),
+    ("helm/rule-packs/files/configmap-rules-mongodb.yaml", None),
     ("helm/da-portal/templates/deployment.yaml", "Helm"),
     ("helm/da-portal/values.yaml", "Helm"),
     ("tools/portal/src/interactive/tools/x.jsx", "portal"),
