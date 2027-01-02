@@ -722,22 +722,23 @@ def _each(rows_: "Iterable[dict]") -> "Iterator[tuple[tuple[str, str, str], dict
 
 
 def _one_severity(before: "Iterable[dict]", after: "Iterable[dict]") -> "list[dict]":
-    """*before*, with the severity an alert has in *after* where a namespace
-    has as many of it as before, all of another one: the chart changed it."""
-    def of(rows_: "Iterable[dict]") -> "dict[tuple, Counter]":
-        out = defaultdict(Counter)
-        for (alert, ns, severity), _ in _each(rows_):
-            out[alert, ns][severity] += 1
-        return out
-    was, now = of(before), of(after)
-    moved = {}
-    for key, had in was.items():
-        less, more = had - now[key], now[key] - had
-        if len(less) == len(more) == 1 and less.total() == more.total() and not (less.keys() & now[key].keys()
-                                                                                 or more.keys() & had.keys()):
-            moved[(*key, *less)] = next(iter(more))
-    return [{**r, "namespace": ns, "severity": moved.get((alert, ns, severity), severity)}
-            for (alert, ns, severity), r in _each(before)]
+    """*before*, an entry per alert and namespace, with the severity *after*
+    has for it where the chart changed that and not its expression."""
+    left = Counter((*key, r["expr"]) for key, r in _each(after))
+    out = []
+    for key, r in _each(before):
+        out.append({**r, "namespace": key[1]})
+        if left[*key, r["expr"]] > 0:
+            left[*key, r["expr"]] -= 1
+            out[-1] = {**out[-1], "same": True}
+    for r in out:
+        if not r.pop("same", False):
+            now = next((k for k, n in left.items() if n > 0 and (k[0], k[1], k[3]) == (
+                r["alert"], r["namespace"], r["expr"])), None)
+            if now:
+                left[now] -= 1
+                r["severity"] = now[2]
+    return out
 
 
 def unshared(before: "Iterable[dict]", after: "Iterable[dict]") -> "tuple[list, dict, list]":
@@ -776,19 +777,22 @@ def unshared(before: "Iterable[dict]", after: "Iterable[dict]") -> "tuple[list, 
 def renamed(before: "Iterable[dict]", after: "Iterable[dict]") -> "dict[tuple[str, str], list[str]]":
     """{(the key a threshold had, the one it has): namespaces} of the alerts
     shared in both: what a tenant set under the first is read no more."""
-    keys = []
-    for rows_ in (_one_severity(before, after), after):
-        of = defaultdict(set)
+    was, now = defaultdict(dict), defaultdict(dict)     # {alert: {expression: its key}}
+    for of, rows_ in ((was, _one_severity(before, after)), (now, after)):
         for key, r in _each(rows_):
             if r["threshold_key"]:
-                of[key].add(r["threshold_key"])
-        keys.append(of)
-    was, now = keys
+                of[key][r["expr"]] = r["threshold_key"]
     out = defaultdict(set)
     for key in was.keys() & now.keys():
-        for old in was[key] - now[key]:
-            for new in now[key] - was[key]:
-                out[old, new].add(key[1])
+        one, other = was[key], now[key]
+        both = one.keys() & other.keys()
+        pairs = {(one[e], other[e]) for e in both}
+        # Those whose expression changed too: any of them may be any other.
+        pairs |= {(a, b) for a in {one[e] for e in one.keys() - both} - set(other.values())
+                  for b in {other[e] for e in other.keys() - both} - set(one.values())}
+        for a, b in pairs:
+            if a != b:
+                out[a, b].add(key[1])
     return {k: sorted(v) for k, v in sorted(out.items())}
 
 

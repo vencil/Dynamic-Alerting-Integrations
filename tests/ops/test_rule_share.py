@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -675,13 +676,38 @@ def test_a_kept_alert_that_takes_the_place_of_the_shared_one_is_no_replacement(t
     assert proc.returncode == 0, proc.stderr
 
 
-def test_a_severity_the_chart_changed_moves_the_threshold_key(tmp_path):
-    def lag(severity):
-        return {ns: [_rule("Lag", f'lag{{namespace="{ns}"}} > 10', labels={"severity": severity})] for ns in SHOPS}
-    _share(tmp_path, lag("warning"))
-    proc = _run(_write(tmp_path / "in", lag("critical")), tmp_path / "out")
+def _sev(**of):
+    """An alert of one name per severity: {severity: metrics}, in each shop."""
+    return {ns: [_rule("Lag", f'{m}{{namespace="{ns}"}} > 10', labels={"severity": severity})
+                 for severity, metrics in of.items() for m in metrics] for ns in SHOPS}
+
+
+@pytest.mark.parametrize("was, now, said", [
+    (_sev(warning=["a"]), _sev(critical=["a"]), {("warning", "critical")}),
+    (_sev(warning=["a"], critical=["b"]), _sev(warning=["b"], critical=["a"]),
+     {("warning", "critical"), ("critical", "warning")}),
+    (_sev(info=["a"], warning=["b"]), _sev(warning=["a"], critical=["b"]), {("info", "warning"), ("warning", "critical")}),
+    (_sev(warning=["a"], critical=["b"]), _sev(info=["a"], page=["b"]), {("warning", "info"), ("critical", "page")}),
+], ids=["one", "swap", "shift", "two"])
+def test_a_severity_the_chart_changed_moves_the_threshold_key(tmp_path, was, now, said):
+    _share(tmp_path, was)
+    proc = _run(_write(tmp_path / "in", now), tmp_path / "out")
     assert proc.returncode == 0, proc.stderr
-    assert "the threshold key migrated_warning_lag is migrated_critical_lag now" in proc.stderr
+    assert set(re.findall(r"WARN: the threshold key migrated_([a-z]+)_\w+ is migrated_([a-z]+)_", proc.stderr)) == said
+
+
+def test_each_of_two_whose_severity_changed_has_its_own_key(tmp_path):
+    _share(tmp_path, _sev(warning=["a", "b"]))
+    proc = _run(_write(tmp_path / "in", _sev(critical=["a", "b"])), tmp_path / "out")
+    assert proc.returncode == 0 and proc.stderr.count("WARN: the threshold key") == 2, proc.stderr
+    proc = _run(_write(tmp_path / "in", _sev(warning=["a"], critical=["b"])), tmp_path / "out")
+    assert proc.returncode == 0, proc.stderr
+
+
+def test_another_alert_of_another_severity_is_no_replacement(tmp_path):
+    _share(tmp_path, _sev(warning=["a"]))
+    proc = _run(_write(tmp_path / "in", _sev(critical=["b"])), tmp_path / "out")
+    assert proc.returncode == 2 and "these rules do not have Lag (warning)" in proc.stderr, proc.stderr
 
 
 def _lags(ns, old=True):

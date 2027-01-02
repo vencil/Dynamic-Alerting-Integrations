@@ -358,7 +358,9 @@ def _check_runs(prom: _Prometheus, rows: "list[Row]", shared: Shared, found: "di
         ran = dict(zip(of, pool.map(times, of)))
     lately = {new: {r["metric"].get(LABEL) for r in prom.now(_recorded(
         RUNS, LABEL, {r.namespace for r in some}, max(200.0, 3 * every[new]) + some[0].new.timing["query_offset"],
-        rule=rules[new]))} for new, some in of.items()}      # within five minutes, or four evaluations and a half
+        "tenant", rule=rules[new]))
+                    if r["metric"].get("tenant") == shared.tenants.get(r["metric"].get(LABEL, ""))}
+              for new, some in of.items()}      # within five minutes, or four evaluations and a half
     there = _ran(prom, ENROLLED, LABEL, {r.namespace for r in rows}, out.since, step, tenants_every,
                  shared.tenants)
     tuned = _tuned_for(prom, [r for r in rows if found[id(r)][0]], shared, rules, out.since, step, every)

@@ -515,6 +515,14 @@ def test_a_shared_rule_that_stopped_is_told(made, tmp_path, switched):
     assert len(got["rules"]) == 18 and all("does not now" in " ".join(r["different"]) for r in got["rules"])
 
 
+def test_a_shared_rule_that_runs_for_another_tenant_now_is_told(made, tmp_path):
+    """Its namespace is recorded as another's since half an hour."""
+    conf_d = shutil.copytree(made / "conf.d", tmp_path / "conf.d")
+    got = _document(_ran_alone(made, tmp_path, conf_d=conf_d, rules=[made / "rules" / "*.yaml", _shared(made)],
+                               before={"shop-1": ("other", set(range(120, STEPS)))}), 1)
+    assert {r["namespace"] for r in got["rules"] if "does not now" in " ".join(r["different"])} == {"shop-1"}
+
+
 def test_what_migrate_rule_wrote_is_not_onboards(made, tmp_path):
     """It records under `migrated:<tenant>:`, and has a group of its own."""
     (tmp_path / "moved.yaml").write_text(yaml.safe_dump({"groups": [{"name": "migrated-expiry", "rules": [
