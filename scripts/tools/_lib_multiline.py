@@ -27,10 +27,10 @@ ANY_KEY = "*"
 ITEM = "[]"
 
 #: What no conf.d key or value may hold: C0, DEL, C1, U+2028, U+2029.
-_REFUSED = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+_REFUSED = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 #: What a marked field may still not hold: the same less tab, LF, CR, NEL
 #: (U+0085), U+2028 and U+2029.
-_REFUSED_MULTILINE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f]")
+_REFUSED_MULTILINE = re.compile(rf"(?![\t\n\r\x85\u2028\u2029]){_REFUSED.pattern}")
 
 #: A top-level key whose content another schema (domain-policy) owns and no
 #: mark covers: not judged here.
