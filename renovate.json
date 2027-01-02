@@ -248,17 +248,10 @@
     {
       "description": "#5052 — the toolchain/ pins get their own PR. It opens red by design: Renovate moves _VERSION (and _DIGEST) but not the release asset's _SHA256, nor the mirrors _lib_toolchain.MIRRORS lists; `make toolchain-fixup` writes both. Red is mechanical: tests/shared/test_toolchain_single_source.py fails on a mirror that differs, and scripts/ops/install_tool.sh exits 3 on a stale checksum, which .github/actions/install-tool fails on even for the best-effort installs (pint, kube-linter; tests/ops/test_install_tool.py). No digest pinning: a pin without a _DIGEST line has nowhere to put one. Majors wait for the Dependency Dashboard (next rule).",
       "matchManagers": ["custom.regex"],
-      "matchFileNames": ["toolchain/**", "!toolchain/obi.env"],
+      "matchFileNames": ["toolchain/**"],
       "groupName": "Toolchain binaries",
       "pinDigests": false,
       "prBodyNotes": ["⚠️ #5052: on this branch run `make toolchain-fixup`: it recomputes each bumped pin's `_SHA256` from the release asset and rewrites the copies a file that cannot read a pin keeps (the actionlint hook's `rev:`, the dev container's golangciLintVersion and helm). Check the new checksums against upstream's published ones, then push."]
-    },
-    {
-      "description": "OBI (toolchain/obi.env) gets its own PR: what judges it is the end-to-end test that runs it (obi-e2e.yaml, which lists the pin file in its paths), and a failure there must not hold back the tool binaries. A version bump opens red by design (a digest-only one does not): test_the_guide_names_the_obi_version_that_is_tested holds it until someone has read what upstream says about the new version and changed the guide. The steps are in docs/internal/toolchain-versions.md, and the PR body only points there. Majors wait for the Dependency Dashboard (next rule).",
-      "matchManagers": ["custom.regex"],
-      "matchFileNames": ["toolchain/obi.env"],
-      "groupName": "OBI",
-      "prBodyNotes": ["⚠️ A version bump opens red by design: someone has to read what upstream says about the new version, then update the guide. For that, and for a digest-only update, follow the `OBI` row of 「Renovate PR 要人補的步驟」 in docs/internal/toolchain-versions.md."]
     },
     {
       "description": "#5052 — a toolchain/ major waits for the Dependency Dashboard whatever its datasource: the docker major rule below covers the image-tagged pins, not the github-releases ones (golangci-lint, crane, helm).",

@@ -33,7 +33,6 @@ Connect the platform to the environment you already have. Pick the row that matc
 | Use different CPU and memory thresholds for old and new versions during a rolling upgrade | [Set different thresholds per version](version-aware-thresholds.en.md) |
 | Write custom alerts for error codes, several instances or metrics that disappear | [Common custom alert patterns](custom-alert-patterns.en.md) |
 | Alert on full disks, unusual disk I/O or unreachable URLs | [Disk and endpoint alerts](infrastructure-and-endpoint-alerts.en.md) |
-| Alert on request errors and latency of applications without instrumentation | [Request errors and latency with eBPF](ebpf-request-metrics.en.md) |
 | Set who gets alerts and where credentials go | [Notification routing](notification-routing.en.md) |
 | Decide how much resource threshold-exporter needs | [Chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/README.en.md#how-much-memory-and-cpu) |
 | Make sure someone knows when the alerting platform itself is down | [The platform's own alerts](alerting-plane-self-liveness.en.md) |

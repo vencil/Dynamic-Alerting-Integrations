@@ -1,5 +1,0 @@
-# Tenant ids differ from the namespaces on purpose: a match by name would show.
-namespace_tenants:
-  team-a: alpha
-  team-b: beta
-  team-evil: mallory

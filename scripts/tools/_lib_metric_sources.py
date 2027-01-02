@@ -321,11 +321,10 @@ SCRAPE_WRITTEN = ("up",)
 
 def _reserved_names() -> "tuple[list[str], list[str]]":
     """(prefixes, whole names) of the series that come from somewhere else
-    than a tenant's exporter: FAMILY_TABLE's, FAMILY_EXACT's and the optional
-    sources'. `user_` is
+    than a tenant's exporter: FAMILY_TABLE's and FAMILY_EXACT's. `user_` is
     threshold-exporter's prefix in the table, but an application may count
     `user_logins_total`, so its families are named one by one instead."""
-    prefixes = sorted({*(p for p, _, _ in FAMILY_TABLE if p != "user_"), *OPTIONAL_SOURCE_PREFIXES})
+    prefixes = sorted(p for p, _, _ in FAMILY_TABLE if p != "user_")
     prefixes = [p for p in prefixes if not any(p != q and p.startswith(q) for q in prefixes)]
     names = {*FAMILY_EXACT, *RECORDED_WITHOUT_COLON, *SCRAPE_WRITTEN, *declared_labels()[THRESHOLD_EXPORTER_CHART]}
     return prefixes, sorted(n for n in names if not n.startswith(tuple(prefixes)))
@@ -343,8 +342,6 @@ def reserved_series_regex() -> str:
       conf.d says;
     * kube-state-metrics' and the kubelet's: node series are matched by node,
       not by tenant, so a forged one reaches every tenant on that node;
-    * an optional source's (OBI): a tenant's own copy would keep its alerts
-      quiet, `absence` too, whatever OBI measures;
     * the other platform components'."""
     prefixes, names = _reserved_names()
     return "|".join([f"({'|'.join(RECORDED_PREFIXES)}):.*",
@@ -558,13 +555,6 @@ MANUFACTURED = PER_TARGET_EXACT | ALERT_SERIES
 TENANT_LABEL = "tenant"
 
 
-#: The metric prefixes of the registry's `optional_sources:` (OBI), whose scrape
-#: writes `namespace` and no `tenant`. Pinned to the registry by
-#: tests/rulepacks/test_exporter_metric_prefixes.py; not read from it here,
-#: since the da-tools image ships no registry YAML.
-OPTIONAL_SOURCE_PREFIXES = ("obi_",)
-
-
 def tenant_presence(metric: str) -> "str | None":
     """⛔ THE one answer to "do the series of this raw metric carry
     ``tenant``" (#4137), as ``da-read promql-label-flow`` takes it:
@@ -574,8 +564,7 @@ def tenant_presence(metric: str) -> "str | None":
     tests/lint/test_check_scrape_reachability.py). The infrastructure
     families name the tenant only as ``namespace``, on every install (#4178):
     a rule that needs ``tenant`` derives it from ``namespace``
-    (``_lib_consumer_read.LABEL_ALIASES``), and so do the registry's
-    ``optional_sources:`` (OBI); also ``"without"`` — a family of
+    (``_lib_consumer_read.LABEL_ALIASES``); also ``"without"`` — a family of
     a chart in CHART_SOURCES whose Go source declares its label names and no
     ``tenant`` among them (#4387: the platform-components job writes no
     tenant, so only the emitter can); ``"by-job"`` — a per-target series
@@ -590,8 +579,6 @@ def tenant_presence(metric: str) -> "str | None":
         return "by-job"
     fam = resolve_family(metric)
     if fam is not None and fam[1] in ("static", "service", "name-filtered", "compiled"):
-        return "without"
-    if metric.startswith(OPTIONAL_SOURCE_PREFIXES):
         return "without"
     if fam is not None and fam[1] == "helm-service":
         labels = _declared_family_labels(fam[2], metric)
@@ -646,8 +633,7 @@ def pin_form(metric: str) -> "tuple[str | None, str | None]":
     one tenant" (#4226, migrate-rule): → ``("tenant", None)`` — its series
     carry ``tenant`` (``tenant_presence`` None); ``("namespace", None)`` —
     kube-state-metrics' series of a namespaced object, or an infrastructure
-    family's (cAdvisor, the kubelet's volume stats, #4178) or an optional
-    source's (``OPTIONAL_SOURCE_PREFIXES``), which name the
+    family's (cAdvisor, the kubelet's volume stats, #4178), which name the
     tenant by ``namespace`` and carry no ``tenant``; ``(None, why)`` — no pin
     selects one tenant's series (a cluster-scoped object, Prometheus' or
     Alertmanager's own, a per-target series whose job decides, an alert's)."""
@@ -659,8 +645,6 @@ def pin_form(metric: str) -> "tuple[str | None, str | None]":
                       "its job's business, not this metric's")
     if presence == "unknown":
         return None, "an alert's own series: whether it carries tenant is each alert's business"
-    if metric.startswith(OPTIONAL_SOURCE_PREFIXES):
-        return "namespace", None
     fam = resolve_family(metric)
     if fam is not None and fam[1] == "name-filtered":
         # cAdvisor's and the kubelet's volume stats: the tenant is the
