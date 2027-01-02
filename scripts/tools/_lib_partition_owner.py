@@ -93,6 +93,7 @@ from pathlib import Path
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
+import _lib_metric_sources  # noqa: E402  (the up of every exporter target)
 import _lib_exitcodes  # noqa: E402  (the one exit path: tests/shared/test_single_exit_path.py)
 from _lib_consumer_read import RULE_PACKS  # noqa: E402  (#3471: the rule-pack file names)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
@@ -232,8 +233,8 @@ def liveness_selectors() -> list[str]:
     """The presence selectors of every pack in :data:`PARTITION_METRICS`, as
     the platform's presence registry declares them
     (rule-packs/threshold-registry.yaml ``presence:``, read through
-    _lib_exporter_presence) under the tenant-exporters job: one series per
-    exporter that is scraped and answers, whether or not its database does."""
+    _lib_exporter_presence): one series per exporter that is scraped and
+    answers, whether or not its database does."""
     return [sel for sels in liveness_by_pack().values() for sel in sels]
 
 
@@ -246,7 +247,7 @@ def liveness_by_pack() -> dict[str, list[str]]:
         entries = table.get(pack, ())
         if not entries:
             raise ValueError(f"pack {pack!r} has partition metrics but no presence entry")
-        out[pack] = [presence.selector(entry) for entry in entries]
+        out[pack] = list(entries)
     return out
 
 
@@ -290,7 +291,7 @@ def exporter_down_expr() -> str:
         "((" + " or ".join(f"max_over_time({sel}[{presence.UNDECLARED_LOOKBACK}])" for sel in sels)
         + f") and on(tenant) group by(tenant) ({EXPECTED_METRIC}{{{presence.KIND_LABEL}=\"{pack}\"}}))"
         for pack, sels in liveness_by_pack().items())
-    return (f"max by(tenant, instance) ({presence.selector('up')} == 0)"
+    return (f"max by(tenant, instance) ({_lib_metric_sources.TENANT_TARGET_UP_RECORD} == 0)"
             f" and on(tenant, instance) max by(tenant, instance) ({recent})")
 
 
@@ -403,7 +404,8 @@ def ambiguous_expr() -> str:
 
 def rule_exprs() -> dict[tuple[Path, str, str], str]:
     """(pack, "record" | "alert", name) → the rule's whole ``expr`` (no
-    trailing newline)."""
+    trailing newline), every exporter series read as ``_lib_tenant_read``
+    says: the functions above name the metric alone, as a pack's author does."""
     out: dict[tuple[Path, str, str], str] = {}
     for pack, rows in PARTITION_METRICS.items():
         path = Path(RULE_PACKS.directory) / RULE_PACKS.file_name(pack)
@@ -414,7 +416,12 @@ def rule_exprs() -> dict[tuple[Path, str, str], str]:
     out[(LIVENESS_PACK, "alert", "PartitionOwnerUnmatched")] = unmatched_expr()
     out[(LIVENESS_PACK, "alert", "PartitionOwnerDatabaseUnseen")] = database_unseen_expr()
     out[(LIVENESS_PACK, "alert", "PartitionOwnerDatabaseAmbiguous")] = ambiguous_expr()
-    return out
+    dx_dir = os.path.join(_HERE, "dx")
+    if dx_dir not in sys.path:
+        sys.path.insert(0, dx_dir)
+    import generate_rulepack_derived  # noqa: PLC0415  (scripts/tools/dx: writes that read into every pack)
+    generate_rulepack_derived.prefetch(list(out.values()))
+    return {key: generate_rulepack_derived.expand_reads(expr) for key, expr in out.items()}
 
 
 def _expr_span(text: str, kind: str, name: str) -> tuple[int, int, str]:

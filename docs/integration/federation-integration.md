@@ -79,8 +79,8 @@ scrape_configs:
     metrics_path: "/federate"
     params:
       "match[]":
-        # 帶 tenant 的序列；排除的五個名稱只能由中央自己的 threshold-exporter 送出
-        - '{tenant!="", __name__!~"da_partition_owner|da_tenant_namespace|tenant_metadata_info|user_state_filter|user_threshold"}'
+        # 帶 tenant 的序列；排除的六個名稱只能由中央自己產生
+        - '{tenant!="", __name__!~"da_partition_owner|da_tenant_namespace|tenant:exporter_namespace:info|tenant_metadata_info|user_state_filter|user_threshold"}'
         # 租戶 namespace 的容器與磁碟序列：只有自訂告警會讀，沒用到可以拿掉
         - '{__name__=~"(container|kubelet)_.+", namespace=~"shop|payments|db-a"}'   # ← 換成你的租戶 namespace
     static_configs:
@@ -124,7 +124,7 @@ remote_write:
         regex: ".+;.*;.*|;(container|kubelet)_.+;(shop|payments|db-a)"   # ← 換成你的租戶 namespace
         action: keep
       - source_labels: [__name__]
-        regex: "da_partition_owner|da_tenant_namespace|tenant_metadata_info|user_state_filter|user_threshold"
+        regex: "da_partition_owner|da_tenant_namespace|tenant:exporter_namespace:info|tenant_metadata_info|user_state_filter|user_threshold"
         action: drop
     tls_config:
       cert_file: /etc/certs/client.crt

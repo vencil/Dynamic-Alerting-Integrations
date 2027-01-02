@@ -47,8 +47,8 @@ global:
 
 ```yaml
 scrape_configs:
-  # ⛔ job 名稱必須是 tenant-exporters：每個租戶 rule pack 都選 up{job="tenant-exporters"}，
-  # 取別的名字，健康的租戶也會被 TenantExporterAbsent 當成缺席而 page。
+  # ⛔ 這個 job 會寫 tenant，所以名稱必須是 tenant-exporters：規則不採信別的 job 寫的
+  # tenant，取別的名字，健康的租戶也會被 TenantExporterAbsent 當成缺席而 page。
   - job_name: "tenant-exporters"
     scrape_interval: 10s
     kubernetes_sd_configs:
@@ -103,7 +103,7 @@ scrape_configs:
 
 照抄時只改 namespace 的 `regex`：列出你的租戶 namespace，用 `|` 隔開，新增租戶時要補上。namespace 叫什麼都可以，但這個範例把 namespace 的名稱當成租戶 ID，所以 **`conf.d` 的租戶 ID 要和它同名**，例如 namespace 是 `shop`，租戶 ID 就寫 `shop`（要對到不同名稱，見[其他對應方式](#其他對應方式)）。哪些算租戶由 `conf.d` 決定，這一行只用來避免把其他服務當成租戶抓進來。其他部分有這些原因：
 
-- **job 名稱**一定要是 `tenant-exporters`，規則包用這個名稱判斷 exporter 在不在。原本就在抓這些 exporter 的 job 要換成這一個，不要兩個都留。
+- **job 名稱**一定要是 `tenant-exporters`：規則只採信這個 job 寫的 `tenant`。已經有別的 job 在抓、序列上有 `namespace` 而沒有 `tenant` 的，可以照舊，不必換成這一個：規則會依 `conf.d` 的 `namespace_tenants:`（沒宣告就是同名的租戶）認出租戶。`namespace` 要由那個 job 的 `relabel_configs` 寫上，也不要開 `honor_labels`，否則 exporter 可以自稱在別人的 namespace。同一台 exporter 被兩個 job 都抓時，兩邊的 `instance` 要相同，否則會算兩次。這要 v2027.1.0 以上的 threshold-exporter。
 - **`namespace`、`pod` 那幾步**照原樣放在最後，`da-tools diagnose` 靠它們找 Pod。
 - **`metric_relabel_configs`** 丟掉與平台同名的序列。少了它，租戶可以自己送出閾值或維護狀態，影響別的租戶。每個抓租戶 exporter 的 job 都要有。
 - kube-state-metrics 與平台元件要用別的 job 抓，不要放進這裡。
@@ -394,7 +394,7 @@ curl -s http://localhost:9090/api/v1/query \
 | `prometheus-rules-jvm` | `jvm-recording.yml`, `jvm-alert.yml` | 12R + 10A |
 | `prometheus-rules-nginx` | `nginx-recording.yml`, `nginx-alert.yml` | 9R + 9A |
 | `prometheus-rules-blackbox` | `blackbox-recording.yml`, `blackbox-alert.yml` | 8R + 6A |
-| `prometheus-rules-platform` | `platform-alert.yml` | 1R + 76A |
-| `prometheus-rules-liveness` | `liveness-alert.yml` | 1R + 7A |
+| `prometheus-rules-platform` | `platform-alert.yml` | 2R + 76A |
+| `prometheus-rules-liveness` | `liveness-recording.yml`, `liveness-alert.yml` | 4R + 7A |
 | `prometheus-rules-operational` | `operational-alert.yml` | 0R + 3A |
 <!-- BYO_RULEPACK_TABLE_END -->

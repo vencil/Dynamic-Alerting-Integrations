@@ -872,36 +872,38 @@ data:
     \ docs/internal/federation-revocation-reconciler-runbook.md.\n\n        '\n  \
     \    runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md\n\
     \      summary: '{{ $value }} revoked federation token(s) were still let through\
-    \ by the gateway (ADR-406)'\n  - alert: TenantExporterJobAbsent\n    expr: absent(up{job=\"\
-    tenant-exporters\"})\n    for: 3m\n    labels:\n      alert_source: platform\n\
-    \      severity: critical\n    annotations:\n      description: 'No `up{job=\"\
-    tenant-exporters\"}` series exist at all. Either\n\n        Prometheus lost the\
-    \ scrape job (SD/config regression) or the\n\n        threshold-exporter that\
-    \ emits tenant_expected_exporter is down —\n\n        in BOTH cases the per-tenant\
-    \ TenantExporterAbsent rule cannot fire\n\n        (its anti-join LHS is empty),\
-    \ so this catastrophic fallback is the\n\n        only signal. Check Prometheus\
-    \ /targets for the tenant-exporters job\n\n        and the threshold-exporter\
-    \ Deployment.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md\n\
-    \      summary: Entire tenant-exporters scrape job is absent — per-tenant liveness\
-    \ is BLIND\n  - alert: ExpectedClusterAbsent\n    expr: 'group by(da_cluster)\
-    \ (label_replace(da_expected_cluster{expected_cluster!=\"\"}, \"da_cluster\",\
-    \ \"$1\", \"expected_cluster\", \"(.+)\"))\n\n      unless on(da_cluster)\n\n\
-    \      group by(da_cluster) (up{job=\"tenant-exporters\", da_cluster!=\"\"})\n\
-    \n      '\n    for: 5m\n    labels:\n      alert_source: platform\n      severity:\
-    \ critical\n    annotations:\n      description: 'The platform lists cluster {{\
-    \ $labels.da_cluster }} under `clusters:`\n\n        and no `up{job=\"tenant-exporters\"\
-    }` series with that da_cluster\n\n        reaches this Prometheus. Alerts of that\
-    \ cluster that were firing\n\n        resolve because their data is gone, not\
-    \ because anything recovered.\n\n        Check that the cluster''s Prometheus\
-    \ runs, that its remote write or\n\n        the federation job that scrapes it\
-    \ works, that its\n\n        external_labels.da_cluster is this id, and that its\n\
-    \n        tenant-exporters job has targets. If the cluster was retired, take\n\
-    \n        it off `clusters:` in the conf.d root _defaults.yaml.\n\n        '\n\
-    \      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/federation-integration.md\n\
+    \ by the gateway (ADR-406)'\n  - alert: TenantExporterJobAbsent\n    expr: 'absent(up{job=\"\
+    tenant-exporters\"})\n\n      unless on() tenant_instance:exporter_up:current\n\
+    \n      '\n    for: 3m\n    labels:\n      alert_source: platform\n      severity:\
+    \ critical\n    annotations:\n      description: 'No tenant exporter target exists\
+    \ at all: none in the tenant-exporters\n\n        job, and no other job with a\
+    \ known exporter in it. Either\n\n        Prometheus lost the scrape job (SD/config\
+    \ regression) or the\n\n        threshold-exporter that emits tenant_expected_exporter\
+    \ is down —\n\n        in BOTH cases the per-tenant TenantExporterAbsent rule\
+    \ cannot fire\n\n        (its anti-join LHS is empty), so this catastrophic fallback\
+    \ is the\n\n        only signal. Check Prometheus /targets for the tenant-exporters\
+    \ job\n\n        and the threshold-exporter Deployment.\n\n        '\n      runbook_url:\
+    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md\n\
+    \      summary: No tenant exporter is scraped — per-tenant liveness is BLIND\n\
+    \  - alert: ExpectedClusterAbsent\n    expr: 'group by(da_cluster) (label_replace(da_expected_cluster{expected_cluster!=\"\
+    \"}, \"da_cluster\", \"$1\", \"expected_cluster\", \"(.+)\"))\n\n      unless\
+    \ on(da_cluster)\n\n      group by(da_cluster) (up{job=\"tenant-exporters\", da_cluster!=\"\
+    \"} or tenant_instance:exporter_up:current{da_cluster!=\"\"})\n\n      '\n   \
+    \ for: 5m\n    labels:\n      alert_source: platform\n      severity: critical\n\
+    \    annotations:\n      description: 'The platform lists cluster {{ $labels.da_cluster\
+    \ }} under `clusters:`\n\n        and no `up{job=\"tenant-exporters\"}` series\
+    \ with that da_cluster\n\n        reaches this Prometheus. Alerts of that cluster\
+    \ that were firing\n\n        resolve because their data is gone, not because\
+    \ anything recovered.\n\n        Check that the cluster''s Prometheus runs, that\
+    \ its remote write or\n\n        the federation job that scrapes it works, that\
+    \ its\n\n        external_labels.da_cluster is this id, and that its\n\n     \
+    \   tenant-exporters job has targets. If the cluster was retired, take\n\n   \
+    \     it off `clusters:` in the conf.d root _defaults.yaml.\n\n        '\n   \
+    \   runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/federation-integration.md\n\
     \      summary: No tenant exporter data arrives from cluster {{ $labels.da_cluster\
     \ }} — its tenants' alerts cannot fire\n  - alert: ClusterUndeclared\n    expr:\
-    \ 'group by(da_cluster) (up{job=\"tenant-exporters\", da_cluster!=\"\"})\n\n \
-    \     unless on(da_cluster)\n\n      group by(da_cluster) (label_replace(da_expected_cluster{expected_cluster!=\"\
+    \ 'group by(da_cluster) (up{job=\"tenant-exporters\", da_cluster!=\"\"} or tenant_instance:exporter_up:current{da_cluster!=\"\
+    \"})\n\n      unless on(da_cluster)\n\n      group by(da_cluster) (label_replace(da_expected_cluster{expected_cluster!=\"\
     \"}, \"da_cluster\", \"$1\", \"expected_cluster\", \"(.+)\"))\n\n      and on()\
     \ group(da_expected_cluster)\n\n      '\n    for: 10m\n    labels:\n      alert_source:\
     \ platform\n      severity: warning\n    annotations:\n      description: 'Tenant\
@@ -912,219 +914,74 @@ data:
     \ on that cluster''s Prometheus if the id is\n\n        misspelt.\n\n        '\n\
     \      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/federation-integration.md\n\
     \      summary: 'Cluster {{ $labels.da_cluster }} sends tenant exporter data but\
-    \ is not listed under clusters: — nothing says when it goes silent'\n  - alert:\
-    \ MassExporterOutage\n    expr: \"(\\n  count without (tenant) (count without\
-    \ (pack) (\\n    max without (instance, pod, expected_cluster, da_cluster) (tenant_expected_exporter)\\\
-    n    and on(tenant, pack) (\\n      (\\n        label_replace(max without(instance,\
-    \ pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\"\\\", pack=\\\
-    \"postgresql\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\",\
-    \ \\\"(.+)\\\")\\n          unless on(tenant, da_cluster) pg_up{job=\\\"tenant-exporters\\\
-    \"}\\n          unless on(tenant) pg_up{job=\\\"tenant-exporters\\\", da_cluster=\\\
-    \"\\\"}\\n        or\\n        label_replace(max without(instance, pod, da_cluster)\
-    \ (tenant_expected_exporter{expected_cluster!=\\\"\\\", pack=\\\"mariadb\\\"}),\
-    \ \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\", \\\"(.+)\\\")\\n \
-    \         unless on(tenant, da_cluster) mysql_up{job=\\\"tenant-exporters\\\"\
-    }\\n          unless on(tenant) mysql_up{job=\\\"tenant-exporters\\\", da_cluster=\\\
-    \"\\\"}\\n        or\\n        label_replace(max without(instance, pod, da_cluster)\
-    \ (tenant_expected_exporter{expected_cluster!=\\\"\\\", pack=\\\"redis\\\"}),\
-    \ \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\", \\\"(.+)\\\")\\n \
-    \         unless on(tenant, da_cluster) redis_up{job=\\\"tenant-exporters\\\"\
-    }\\n          unless on(tenant) redis_up{job=\\\"tenant-exporters\\\", da_cluster=\\\
-    \"\\\"}\\n        or\\n        label_replace(max without(instance, pod, da_cluster)\
-    \ (tenant_expected_exporter{expected_cluster!=\\\"\\\", pack=\\\"mongodb\\\"}),\
-    \ \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\", \\\"(.+)\\\")\\n \
-    \         unless on(tenant, da_cluster) mongodb_up{job=\\\"tenant-exporters\\\"\
-    }\\n          unless on(tenant) mongodb_up{job=\\\"tenant-exporters\\\", da_cluster=\\\
-    \"\\\"}\\n        or\\n        label_replace(max without(instance, pod, da_cluster)\
-    \ (tenant_expected_exporter{expected_cluster!=\\\"\\\", pack=\\\"elasticsearch\\\
-    \"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\", \\\"(.+)\\\")\\\
-    n          unless on(tenant, da_cluster) elasticsearch_exporter_build_info{job=\\\
-    \"tenant-exporters\\\"}\\n          unless on(tenant) elasticsearch_exporter_build_info{job=\\\
-    \"tenant-exporters\\\", da_cluster=\\\"\\\"}\\n        or\\n        label_replace(max\
-    \ without(instance, pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\
-    \"\\\", pack=\\\"oracle\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
-    \", \\\"(.+)\\\")\\n          unless on(tenant, da_cluster) query_interval{query=\\\
-    \"oracle_liveness\\\", job=\\\"tenant-exporters\\\"}\\n          unless on(tenant)\
-    \ query_interval{query=\\\"oracle_liveness\\\", job=\\\"tenant-exporters\\\",\
-    \ da_cluster=\\\"\\\"}\\n        or\\n        label_replace(max without(instance,\
-    \ pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\"\\\", pack=\\\
-    \"db2\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\", \\\"(.+)\\\
-    \")\\n          unless on(tenant, da_cluster) query_interval{query=\\\"db2_liveness\\\
-    \", job=\\\"tenant-exporters\\\"}\\n          unless on(tenant) query_interval{query=\\\
-    \"db2_liveness\\\", job=\\\"tenant-exporters\\\", da_cluster=\\\"\\\"}\\n    \
-    \    or\\n        label_replace(max without(instance, pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\
-    \"\\\", pack=\\\"clickhouse\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
-    \", \\\"(.+)\\\")\\n          unless on(tenant, da_cluster) ClickHouseMetrics_TCPConnection{job=\\\
-    \"tenant-exporters\\\"}\\n          unless on(tenant) ClickHouseMetrics_TCPConnection{job=\\\
-    \"tenant-exporters\\\", da_cluster=\\\"\\\"}\\n        or\\n        label_replace(max\
-    \ without(instance, pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\
-    \"\\\", pack=\\\"kafka\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
-    \", \\\"(.+)\\\")\\n          unless on(tenant, da_cluster) kafka_brokers{job=\\\
-    \"tenant-exporters\\\"}\\n          unless on(tenant) kafka_brokers{job=\\\"tenant-exporters\\\
-    \", da_cluster=\\\"\\\"}\\n        or\\n        label_replace(max without(instance,\
-    \ pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\"\\\", pack=\\\
-    \"rabbitmq\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\", \\\
-    \"(.+)\\\")\\n          unless on(tenant, da_cluster) rabbitmq_identity_info{job=\\\
-    \"tenant-exporters\\\"}\\n          unless on(tenant) rabbitmq_identity_info{job=\\\
-    \"tenant-exporters\\\", da_cluster=\\\"\\\"}\\n        or\\n        label_replace(max\
-    \ without(instance, pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\
-    \"\\\", pack=\\\"jvm\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
-    \", \\\"(.+)\\\")\\n          unless on(tenant, da_cluster) jvm_memory_used_bytes{job=\\\
-    \"tenant-exporters\\\"}\\n          unless on(tenant) jvm_memory_used_bytes{job=\\\
-    \"tenant-exporters\\\", da_cluster=\\\"\\\"}\\n        or\\n        label_replace(max\
-    \ without(instance, pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\
-    \"\\\", pack=\\\"nginx\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
-    \", \\\"(.+)\\\")\\n          unless on(tenant, da_cluster) nginx_up{job=\\\"\
-    tenant-exporters\\\"}\\n          unless on(tenant) nginx_up{job=\\\"tenant-exporters\\\
-    \", da_cluster=\\\"\\\"}\\n        or\\n        label_replace(max without(instance,\
-    \ pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\"\\\", pack=\\\
-    \"blackbox\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\", \\\
-    \"(.+)\\\")\\n          unless on(tenant, da_cluster) probe_success{job=\\\"tenant-exporters\\\
-    \"}\\n          unless on(tenant) probe_success{job=\\\"tenant-exporters\\\",\
-    \ da_cluster=\\\"\\\"}\\n        or\\n        label_replace(max without(instance,\
-    \ pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\"\\\", pack!~\\\
-    \"postgresql|mariadb|redis|mongodb|elasticsearch|oracle|db2|clickhouse|kafka|rabbitmq|jvm|nginx|blackbox\\\
-    \"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\", \\\"(.+)\\\")\\\
-    n      )\\n      or\\n      (\\n        max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack=\\\"postgresql\\\"})\\n          unless on(tenant) pg_up{job=\\\"\
-    tenant-exporters\\\"}\\n        or\\n        max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack=\\\"mariadb\\\"})\\n          unless on(tenant) mysql_up{job=\\\"\
-    tenant-exporters\\\"}\\n        or\\n        max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack=\\\"redis\\\"})\\n          unless on(tenant) redis_up{job=\\\"tenant-exporters\\\
-    \"}\\n        or\\n        max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack=\\\"mongodb\\\"})\\n          unless on(tenant) mongodb_up{job=\\\
-    \"tenant-exporters\\\"}\\n        or\\n        max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack=\\\"elasticsearch\\\"})\\n          unless on(tenant) elasticsearch_exporter_build_info{job=\\\
-    \"tenant-exporters\\\"}\\n        or\\n        max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack=\\\"oracle\\\"})\\n          unless on(tenant) query_interval{query=\\\
-    \"oracle_liveness\\\", job=\\\"tenant-exporters\\\"}\\n        or\\n        max\
-    \ without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\"\\\",\
-    \ pack=\\\"db2\\\"})\\n          unless on(tenant) query_interval{query=\\\"db2_liveness\\\
-    \", job=\\\"tenant-exporters\\\"}\\n        or\\n        max without(instance,\
-    \ pod) (tenant_expected_exporter{expected_cluster=\\\"\\\", pack=\\\"clickhouse\\\
-    \"})\\n          unless on(tenant) ClickHouseMetrics_TCPConnection{job=\\\"tenant-exporters\\\
-    \"}\\n        or\\n        max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack=\\\"kafka\\\"})\\n          unless on(tenant) kafka_brokers{job=\\\
-    \"tenant-exporters\\\"}\\n        or\\n        max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack=\\\"rabbitmq\\\"})\\n          unless on(tenant) rabbitmq_identity_info{job=\\\
-    \"tenant-exporters\\\"}\\n        or\\n        max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack=\\\"jvm\\\"})\\n          unless on(tenant) jvm_memory_used_bytes{job=\\\
-    \"tenant-exporters\\\"}\\n        or\\n        max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack=\\\"nginx\\\"})\\n          unless on(tenant) nginx_up{job=\\\"tenant-exporters\\\
-    \"}\\n        or\\n        max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack=\\\"blackbox\\\"})\\n          unless on(tenant) probe_success{job=\\\
-    \"tenant-exporters\\\"}\\n        or\\n        max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack!~\\\"postgresql|mariadb|redis|mongodb|elasticsearch|oracle|db2|clickhouse|kafka|rabbitmq|jvm|nginx|blackbox\\\
-    \"})\\n      )\\n    )\\n  )) > 5\\n  and\\n  (\\n    count without (tenant, pack)\
-    \ (\\n      max without (instance, pod, expected_cluster, da_cluster) (tenant_expected_exporter)\\\
-    n      and on(tenant, pack) (\\n        (\\n          label_replace(max without(instance,\
-    \ pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\"\\\", pack=\\\
-    \"postgresql\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\",\
-    \ \\\"(.+)\\\")\\n            unless on(tenant, da_cluster) pg_up{job=\\\"tenant-exporters\\\
-    \"}\\n            unless on(tenant) pg_up{job=\\\"tenant-exporters\\\", da_cluster=\\\
-    \"\\\"}\\n          or\\n          label_replace(max without(instance, pod, da_cluster)\
-    \ (tenant_expected_exporter{expected_cluster!=\\\"\\\", pack=\\\"mariadb\\\"}),\
-    \ \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\", \\\"(.+)\\\")\\n \
-    \           unless on(tenant, da_cluster) mysql_up{job=\\\"tenant-exporters\\\"\
-    }\\n            unless on(tenant) mysql_up{job=\\\"tenant-exporters\\\", da_cluster=\\\
-    \"\\\"}\\n          or\\n          label_replace(max without(instance, pod, da_cluster)\
-    \ (tenant_expected_exporter{expected_cluster!=\\\"\\\", pack=\\\"redis\\\"}),\
-    \ \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\", \\\"(.+)\\\")\\n \
-    \           unless on(tenant, da_cluster) redis_up{job=\\\"tenant-exporters\\\"\
-    }\\n            unless on(tenant) redis_up{job=\\\"tenant-exporters\\\", da_cluster=\\\
-    \"\\\"}\\n          or\\n          label_replace(max without(instance, pod, da_cluster)\
-    \ (tenant_expected_exporter{expected_cluster!=\\\"\\\", pack=\\\"mongodb\\\"}),\
-    \ \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\", \\\"(.+)\\\")\\n \
-    \           unless on(tenant, da_cluster) mongodb_up{job=\\\"tenant-exporters\\\
-    \"}\\n            unless on(tenant) mongodb_up{job=\\\"tenant-exporters\\\", da_cluster=\\\
-    \"\\\"}\\n          or\\n          label_replace(max without(instance, pod, da_cluster)\
-    \ (tenant_expected_exporter{expected_cluster!=\\\"\\\", pack=\\\"elasticsearch\\\
-    \"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\", \\\"(.+)\\\")\\\
-    n            unless\\\n      \\ on(tenant, da_cluster) elasticsearch_exporter_build_info{job=\\\
-    \"tenant-exporters\\\"}\\n            unless on(tenant) elasticsearch_exporter_build_info{job=\\\
-    \"tenant-exporters\\\", da_cluster=\\\"\\\"}\\n          or\\n          label_replace(max\
-    \ without(instance, pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\
-    \"\\\", pack=\\\"oracle\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
-    \", \\\"(.+)\\\")\\n            unless on(tenant, da_cluster) query_interval{query=\\\
-    \"oracle_liveness\\\", job=\\\"tenant-exporters\\\"}\\n            unless on(tenant)\
-    \ query_interval{query=\\\"oracle_liveness\\\", job=\\\"tenant-exporters\\\",\
-    \ da_cluster=\\\"\\\"}\\n          or\\n          label_replace(max without(instance,\
-    \ pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\"\\\", pack=\\\
-    \"db2\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\", \\\"(.+)\\\
-    \")\\n            unless on(tenant, da_cluster) query_interval{query=\\\"db2_liveness\\\
-    \", job=\\\"tenant-exporters\\\"}\\n            unless on(tenant) query_interval{query=\\\
-    \"db2_liveness\\\", job=\\\"tenant-exporters\\\", da_cluster=\\\"\\\"}\\n    \
-    \      or\\n          label_replace(max without(instance, pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\
-    \"\\\", pack=\\\"clickhouse\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
-    \", \\\"(.+)\\\")\\n            unless on(tenant, da_cluster) ClickHouseMetrics_TCPConnection{job=\\\
-    \"tenant-exporters\\\"}\\n            unless on(tenant) ClickHouseMetrics_TCPConnection{job=\\\
-    \"tenant-exporters\\\", da_cluster=\\\"\\\"}\\n          or\\n          label_replace(max\
-    \ without(instance, pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\
-    \"\\\", pack=\\\"kafka\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
-    \", \\\"(.+)\\\")\\n            unless on(tenant, da_cluster) kafka_brokers{job=\\\
-    \"tenant-exporters\\\"}\\n            unless on(tenant) kafka_brokers{job=\\\"\
-    tenant-exporters\\\", da_cluster=\\\"\\\"}\\n          or\\n          label_replace(max\
-    \ without(instance, pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\
-    \"\\\", pack=\\\"rabbitmq\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
-    \", \\\"(.+)\\\")\\n            unless on(tenant, da_cluster) rabbitmq_identity_info{job=\\\
-    \"tenant-exporters\\\"}\\n            unless on(tenant) rabbitmq_identity_info{job=\\\
-    \"tenant-exporters\\\", da_cluster=\\\"\\\"}\\n          or\\n          label_replace(max\
-    \ without(instance, pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\
-    \"\\\", pack=\\\"jvm\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
-    \", \\\"(.+)\\\")\\n            unless on(tenant, da_cluster) jvm_memory_used_bytes{job=\\\
-    \"tenant-exporters\\\"}\\n            unless on(tenant) jvm_memory_used_bytes{job=\\\
-    \"tenant-exporters\\\", da_cluster=\\\"\\\"}\\n          or\\n          label_replace(max\
-    \ without(instance, pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\
-    \"\\\", pack=\\\"nginx\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
-    \", \\\"(.+)\\\")\\n            unless on(tenant, da_cluster) nginx_up{job=\\\"\
-    tenant-exporters\\\"}\\n            unless on(tenant) nginx_up{job=\\\"tenant-exporters\\\
-    \", da_cluster=\\\"\\\"}\\n          or\\n          label_replace(max without(instance,\
-    \ pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\"\\\", pack=\\\
-    \"blackbox\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\", \\\
-    \"(.+)\\\")\\n            unless on(tenant, da_cluster) probe_success{job=\\\"\
-    tenant-exporters\\\"}\\n            unless on(tenant) probe_success{job=\\\"tenant-exporters\\\
-    \", da_cluster=\\\"\\\"}\\n          or\\n          label_replace(max without(instance,\
-    \ pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\"\\\", pack!~\\\
-    \"postgresql|mariadb|redis|mongodb|elasticsearch|oracle|db2|clickhouse|kafka|rabbitmq|jvm|nginx|blackbox\\\
-    \"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\", \\\"(.+)\\\")\\\
-    n        )\\n        or\\n        (\\n          max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack=\\\"postgresql\\\"})\\n            unless on(tenant) pg_up{job=\\\
-    \"tenant-exporters\\\"}\\n          or\\n          max without(instance, pod)\
-    \ (tenant_expected_exporter{expected_cluster=\\\"\\\", pack=\\\"mariadb\\\"})\\\
-    n            unless on(tenant) mysql_up{job=\\\"tenant-exporters\\\"}\\n     \
-    \     or\\n          max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack=\\\"redis\\\"})\\n            unless on(tenant) redis_up{job=\\\"\
-    tenant-exporters\\\"}\\n          or\\n          max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack=\\\"mongodb\\\"})\\n            unless on(tenant) mongodb_up{job=\\\
-    \"tenant-exporters\\\"}\\n          or\\n          max without(instance, pod)\
-    \ (tenant_expected_exporter{expected_cluster=\\\"\\\", pack=\\\"elasticsearch\\\
-    \"})\\n            unless on(tenant) elasticsearch_exporter_build_info{job=\\\"\
-    tenant-exporters\\\"}\\n          or\\n          max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack=\\\"oracle\\\"})\\n            unless on(tenant) query_interval{query=\\\
-    \"oracle_liveness\\\", job=\\\"tenant-exporters\\\"}\\n          or\\n       \
-    \   max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\"\
-    \\\", pack=\\\"db2\\\"})\\n            unless on(tenant) query_interval{query=\\\
-    \"db2_liveness\\\", job=\\\"tenant-exporters\\\"}\\n          or\\n          max\
-    \ without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\"\\\",\
-    \ pack=\\\"clickhouse\\\"})\\n            unless on(tenant) ClickHouseMetrics_TCPConnection{job=\\\
-    \"tenant-exporters\\\"}\\n          or\\n          max without(instance, pod)\
-    \ (tenant_expected_exporter{expected_cluster=\\\"\\\", pack=\\\"kafka\\\"})\\\
-    n            unless on(tenant) kafka_brokers{job=\\\"tenant-exporters\\\"}\\n\
-    \          or\\n          max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack=\\\"rabbitmq\\\"})\\n            unless on(tenant) rabbitmq_identity_info{job=\\\
-    \"tenant-exporters\\\"}\\n          or\\n          max without(instance, pod)\
-    \ (tenant_expected_exporter{expected_cluster=\\\"\\\", pack=\\\"jvm\\\"})\\n \
-    \           unless on(tenant) jvm_memory_used_bytes{job=\\\"tenant-exporters\\\
-    \"}\\n          or\\n          max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack=\\\"nginx\\\"})\\n            unless on(tenant) nginx_up{job=\\\"\
-    tenant-exporters\\\"}\\n          or\\n          max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack=\\\"blackbox\\\"})\\n            unless on(tenant) probe_success{job=\\\
-    \"tenant-exporters\\\"}\\n          or\\n          max without(instance, pod)\
-    \ (tenant_expected_exporter{expected_cluster=\\\"\\\", pack!~\\\"postgresql|mariadb|redis|mongodb|elasticsearch|oracle|db2|clickhouse|kafka|rabbitmq|jvm|nginx|blackbox\\\
-    \"})\\n        )\\n      )\\n    )\\n    /\\n    count without (tenant, pack)\
-    \ (max without (instance, pod, expected_cluster, da_cluster) (tenant_expected_exporter))\\\
-    n  ) > 0.1\\n)\\nunless on() absent(up{job=\\\"tenant-exporters\\\"})\\n\"\n \
-    \   for: 3m\n    labels:\n      alert_source: platform\n      severity: critical\n\
+    \ is not listed under clusters: — nothing says when it goes silent'\n  - record:\
+    \ tenant:exporter_reporting:info\n    expr: 'label_replace(group by(tenant, da_cluster)\
+    \ ((pg_up{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster,\
+    \ instance) pg_up{tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
+    \ \"pack\", \"postgresql\", \"\", \"\")\n\n      or label_replace(group by(tenant,\
+    \ da_cluster) ((mysql_up{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace,\
+    \ da_cluster, instance) mysql_up{tenant=\"\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)), \"pack\", \"mariadb\", \"\", \"\")\n\n   \
+    \   or label_replace(group by(tenant, da_cluster) ((redis_up{job=\"tenant-exporters\"\
+    , tenant!=\"\"} or on(namespace, da_cluster, instance) redis_up{tenant=\"\"} *\
+    \ on(namespace) group_left(tenant) tenant:exporter_namespace:info)), \"pack\"\
+    , \"redis\", \"\", \"\")\n\n      or label_replace(group by(tenant, da_cluster)\
+    \ ((mongodb_up{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster,\
+    \ instance) mongodb_up{tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
+    \ \"pack\", \"mongodb\", \"\", \"\")\n\n      or label_replace(group by(tenant,\
+    \ da_cluster) ((elasticsearch_exporter_build_info{job=\"tenant-exporters\", tenant!=\"\
+    \"} or on(namespace, da_cluster, instance) elasticsearch_exporter_build_info{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), \"pack\"\
+    , \"elasticsearch\", \"\", \"\")\n\n      or label_replace(group by(tenant, da_cluster)\
+    \ ((query_interval{query=\"oracle_liveness\", job=\"tenant-exporters\", tenant!=\"\
+    \"} or on(namespace, da_cluster, instance) query_interval{query=\"oracle_liveness\"\
+    , tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
+    \ \"pack\", \"oracle\", \"\", \"\")\n\n      or label_replace(group by(tenant,\
+    \ da_cluster) ((query_interval{query=\"db2_liveness\", job=\"tenant-exporters\"\
+    , tenant!=\"\"} or on(namespace, da_cluster, instance) query_interval{query=\"\
+    db2_liveness\", tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
+    \ \"pack\", \"db2\", \"\", \"\")\n\n      or label_replace(group by(tenant, da_cluster)\
+    \ ((ClickHouseMetrics_TCPConnection{job=\"tenant-exporters\", tenant!=\"\"} or\
+    \ on(namespace, da_cluster, instance) ClickHouseMetrics_TCPConnection{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), \"pack\"\
+    , \"clickhouse\", \"\", \"\")\n\n      or label_replace(group by(tenant, da_cluster)\
+    \ ((kafka_brokers{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster,\
+    \ instance) kafka_brokers{tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
+    \ \"pack\", \"kafka\", \"\", \"\")\n\n      or label_replace(group by(tenant,\
+    \ da_cluster) ((rabbitmq_identity_info{job=\"tenant-exporters\", tenant!=\"\"\
+    } or on(namespace, da_cluster, instance) rabbitmq_identity_info{tenant=\"\"} *\
+    \ on(namespace) group_left(tenant) tenant:exporter_namespace:info)), \"pack\"\
+    , \"rabbitmq\", \"\", \"\")\n\n      or label_replace(group by(tenant, da_cluster)\
+    \ ((jvm_memory_used_bytes{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace,\
+    \ da_cluster, instance) jvm_memory_used_bytes{tenant=\"\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)), \"pack\", \"jvm\", \"\", \"\")\n\n      or\
+    \ label_replace(group by(tenant, da_cluster) ((nginx_up{job=\"tenant-exporters\"\
+    , tenant!=\"\"} or on(namespace, da_cluster, instance) nginx_up{tenant=\"\"} *\
+    \ on(namespace) group_left(tenant) tenant:exporter_namespace:info)), \"pack\"\
+    , \"nginx\", \"\", \"\")\n\n      or label_replace(group by(tenant, da_cluster)\
+    \ (probe_success{job=\"tenant-exporters\"}), \"pack\", \"blackbox\", \"\", \"\"\
+    )\n\n      '\n  - alert: MassExporterOutage\n    expr: \"(\\n  count without (tenant)\
+    \ (count without (pack) (\\n    max without (instance, pod, expected_cluster,\
+    \ da_cluster) (tenant_expected_exporter)\\n    and on(tenant, pack) (\\n     \
+    \ label_replace(max without(instance, pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\
+    \"\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\", \\\"(.+)\\\
+    \")\\n        unless on(tenant, pack, da_cluster) tenant:exporter_reporting:info\\\
+    n        unless on(tenant, pack) tenant:exporter_reporting:info{da_cluster=\\\"\
+    \\\"}\\n      or\\n      max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
+    \"\\\"})\\n        unless on(tenant, pack) tenant:exporter_reporting:info\\n \
+    \   )\\n  )) > 5\\n  and\\n  (\\n    count without (tenant, pack) (\\n      max\
+    \ without (instance, pod, expected_cluster, da_cluster) (tenant_expected_exporter)\\\
+    n      and on(tenant, pack) (\\n        label_replace(max without(instance, pod,\
+    \ da_cluster) (tenant_expected_exporter{expected_cluster!=\\\"\\\"}), \\\"da_cluster\\\
+    \", \\\"$1\\\", \\\"expected_cluster\\\", \\\"(.+)\\\")\\n          unless on(tenant,\
+    \ pack, da_cluster) tenant:exporter_reporting:info\\n          unless on(tenant,\
+    \ pack) tenant:exporter_reporting:info{da_cluster=\\\"\\\"}\\n        or\\n  \
+    \      max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
+    \"\\\"})\\n          unless on(tenant, pack) tenant:exporter_reporting:info\\\
+    n      )\\n    )\\n    /\\n    count without (tenant, pack) (max without (instance,\
+    \ pod, expected_cluster, da_cluster) (tenant_expected_exporter))\\n  ) > 0.1\\\
+    n)\\nunless on() (absent(up{job=\\\"tenant-exporters\\\"}) unless on() tenant_instance:exporter_up:current)\\\
+    n\"\n    for: 3m\n    labels:\n      alert_source: platform\n      severity: critical\n\
     \    annotations:\n      description: 'More than 5 tenants AND over 10% of the\
     \ declared (tenant, pack)\n\n        pairs (the kinds tenants list in _expected_exporters)\n\
     \n        simultaneously have no exporter of that kind answering under\n\n   \

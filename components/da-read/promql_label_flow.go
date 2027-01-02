@@ -60,7 +60,7 @@ import (
 // computed from. "dropped": some series it yields lack it. "unknown": this
 // reading cannot tell (a function that writes the label, one it does not
 // model, a value copied from a series matched on other labels, a record
-// cycle, a record named but not given) — a caller that needs a proof
+// named but not given) — a caller that needs a proof
 // refuses it.
 //
 // "presence" answers the other question (#4447): can ANY series it yields
@@ -81,7 +81,7 @@ import (
 // refusal document); an empty <label> or standard input that is not the
 // object above is the caller's error (labelFlowRequestOf).
 func readPromQLLabelFlow(label string, in *labelFlowRequest) ([]byte, error) {
-	f := &flowReader{label: label, records: map[string][]recordDef{}, visiting: map[string]bool{},
+	f := &flowReader{label: label, records: map[string][]recordDef{}, visiting: map[visit]bool{},
 		aliases: map[string]bool{}}
 	for _, a := range in.Aliases {
 		f.aliases[a] = true
@@ -217,11 +217,15 @@ func labelFlowFraming(data []byte) ([]string, error) {
 	return exprs, nil
 }
 
+// visit: a record being followed for one label. Another label of the same
+// record is another question (forLabel), not the record reading itself.
+type visit struct{ record, label string }
+
 // flowReader judges label flow for one label, resolving recording rules.
 type flowReader struct {
 	label    string
 	records  map[string][]recordDef
-	visiting map[string]bool
+	visiting map[visit]bool
 	aliases  map[string]bool
 	// metrics and jobs: what the scrape says about label (#4137). Only the
 	// reader of the request's own label has them; one judging an alias
@@ -587,8 +591,16 @@ func (f *flowReader) namespacePairs(e parser.Expr) bool {
 	case *parser.AggregateExpr:
 		return (n.Op == parser.MAX || n.Op == parser.GROUP || n.Op == parser.TOPK) && f.namespacePairs(n.Expr)
 	case *parser.BinaryExpr:
+		if n.Op == parser.LAND {
+			return f.namespacePairs(n.LHS) // rows of the left side, unchanged
+		}
 		return n.Op == parser.LOR && f.namespacePairs(n.LHS) && f.namespacePairs(n.RHS)
+	case *parser.MatrixSelector:
+		return f.namespacePairs(n.VectorSelector)
 	case *parser.Call:
+		if n.Func.Name == "last_over_time" {
+			return f.namespacePairs(n.Args[0])
+		}
 		src, _, ok := copiesWhole(n)
 		if !ok {
 			return false
@@ -601,11 +613,14 @@ func (f *flowReader) namespacePairs(e parser.Expr) bool {
 	case *parser.VectorSelector:
 		name := selectorName(n)
 		defs := f.records[name]
-		if len(defs) == 0 || f.visiting[name] {
+		if len(defs) == 0 {
 			return false
 		}
-		f.visiting[name] = true
-		defer delete(f.visiting, name)
+		if f.visiting[visit{name, f.label}] {
+			return true // its own earlier rows: see selectorCarries
+		}
+		f.visiting[visit{name, f.label}] = true
+		defer delete(f.visiting, visit{name, f.label})
 		for _, d := range defs {
 			if len(d.labels) > 0 || !f.namespacePairs(d.expr) {
 				return false
@@ -695,11 +710,14 @@ func (f *flowReader) selectorCarries(vs *parser.VectorSelector) flow {
 		}
 		return f.rawCarries(name, vs)
 	}
-	if f.visiting[name] {
-		return flowUnknown
+	if f.visiting[visit{name, f.label}] {
+		// A record reading itself adds no series: each one it reads back was
+		// written by an earlier evaluation, from another term of the same
+		// definition. That term answers for it.
+		return flowKept
 	}
-	f.visiting[name] = true
-	defer delete(f.visiting, name)
+	f.visiting[visit{name, f.label}] = true
+	defer delete(f.visiting, visit{name, f.label})
 	out := flowKept
 	for _, d := range defs {
 		if v, set := d.labels[f.label]; set {
@@ -959,11 +977,11 @@ func (f *flowReader) selectorNever(vs *parser.VectorSelector) bool {
 	if !ok {
 		return !strings.Contains(name, ":") && f.metrics[name] == metricWithout
 	}
-	if f.visiting[name] {
+	if f.visiting[visit{name, f.label}] {
 		return false
 	}
-	f.visiting[name] = true
-	defer delete(f.visiting, name)
+	f.visiting[visit{name, f.label}] = true
+	defer delete(f.visiting, visit{name, f.label})
 	for _, d := range defs {
 		if v, set := d.labels[f.label]; set {
 			if v != "" {

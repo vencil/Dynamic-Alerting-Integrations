@@ -265,6 +265,7 @@ _NOT_PROBED: dict[str, str] = {
     "_lib_metric_sources.py": _PROSE_ONLY + ("; the metric family → source table and "
                                              "operator-generate's portability derivation "
                                              "(#1595 D1b): reads PromQL strings handed to it"),
+    "_lib_tenant_read.py": _PROSE_ONLY + "; builds and reads PromQL strings handed to it",
     # #4227: step 3 changes the tenant's own file through `da-guard write`.
     "ops/cutover_tenant.py": (_GO + "; changes the tenant's conf.d file through `da-guard "
                               "write` (Go writes) and reads one value of it, "

@@ -53,7 +53,8 @@ tests:
               job: tenant-exporters
             exp_annotations:
               description: |
-                No `up{job="tenant-exporters"}` series exist at all. Either
+                No tenant exporter target exists at all: none in the tenant-exporters
+                job, and no other job with a known exporter in it. Either
                 Prometheus lost the scrape job (SD/config regression) or the
                 threshold-exporter that emits tenant_expected_exporter is down —
                 in BOTH cases the per-tenant TenantExporterAbsent rule cannot fire
@@ -61,7 +62,7 @@ tests:
                 only signal. Check Prometheus /targets for the tenant-exporters job
                 and the threshold-exporter Deployment.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md"
-              summary: "Entire tenant-exporters scrape job is absent — per-tenant liveness is BLIND"
+              summary: "No tenant exporter is scraped — per-tenant liveness is BLIND"
 
   - interval: 30s
     name: job-present-silent
@@ -177,7 +178,8 @@ tests:
               job: tenant-exporters
             exp_annotations:
               description: |
-                No `up{job="tenant-exporters"}` series exist at all. Either
+                No tenant exporter target exists at all: none in the tenant-exporters
+                job, and no other job with a known exporter in it. Either
                 Prometheus lost the scrape job (SD/config regression) or the
                 threshold-exporter that emits tenant_expected_exporter is down —
                 in BOTH cases the per-tenant TenantExporterAbsent rule cannot fire
@@ -185,7 +187,7 @@ tests:
                 only signal. Check Prometheus /targets for the tenant-exporters job
                 and the threshold-exporter Deployment.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md"
-              summary: "Entire tenant-exporters scrape job is absent — per-tenant liveness is BLIND"
+              summary: "No tenant exporter is scraped — per-tenant liveness is BLIND"
 
   - interval: 30s
     name: mass-floor-5-down-silent
@@ -660,7 +662,8 @@ tests:
               job: tenant-exporters
             exp_annotations:
               description: |
-                No `up{job="tenant-exporters"}` series exist at all. Either
+                No tenant exporter target exists at all: none in the tenant-exporters
+                job, and no other job with a known exporter in it. Either
                 Prometheus lost the scrape job (SD/config regression) or the
                 threshold-exporter that emits tenant_expected_exporter is down —
                 in BOTH cases the per-tenant TenantExporterAbsent rule cannot fire
@@ -668,4 +671,4 @@ tests:
                 only signal. Check Prometheus /targets for the tenant-exporters job
                 and the threshold-exporter Deployment.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md"
-              summary: "Entire tenant-exporters scrape job is absent — per-tenant liveness is BLIND"
+              summary: "No tenant exporter is scraped — per-tenant liveness is BLIND"

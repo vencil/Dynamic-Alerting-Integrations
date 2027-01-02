@@ -214,11 +214,12 @@ tests:
       - {series: 'pg_up{job="tenant-exporters", tenant="t", instance="b"}', values: '0x60'}
       - {series: 'user_state_filter{tenant="t", filter="maintenance"}', values: '0x60'}
       - {series: 'user_state_filter{tenant="u", filter="maintenance"}', values: '1x60'}
+      # A job that lets its exporter name the tenant is not believed: v is not judged.
       - {series: 'pg_up{job="other", tenant="v", instance="c"}', values: '0x60'}
+      # A job that lets its exporter name the tenant is not believed: v is not judged.
       - {series: 'pg_replication_is_replica{job="other", tenant="v", instance="c"}', values: '1x60'}
     promql_expr_test:
       - expr: 'count by(tenant, alertname) (ALERTS{alertstate="firing", alertname=~"PostgreSQLDown|PostgreSQLClusterDown|PostgreSQLNoPrimary"})'
         eval_time: 14m
         exp_samples:
           - {labels: '{tenant="t", alertname="PostgreSQLDown"}', value: 1}
-          - {labels: '{tenant="v", alertname="PostgreSQLDown"}', value: 1}

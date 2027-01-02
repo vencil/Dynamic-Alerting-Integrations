@@ -359,7 +359,7 @@ lang: zh
 | 告警名稱 | 嚴重度 | `for` | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|---|
 | TenantExporterAbsent | critical | 3m | 照常觸發 | [tier] {{ $labels.tenant }}：沒有任何 {{ $labels.pack }} exporter 在 3 分鐘內回應抓取  | 確認相關元件已啟動、配置正確；檢查元件日誌 | tenant_expected_exporter |
-| TenantExporterReplicaDown | warning | 10m | 靜音 | [tier] {{ $labels.tenant }}：target {{ $labels.instance }} 已 10 分鐘 up=0，同租戶仍有其他 target 正常  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | up |
+| TenantExporterReplicaDown | warning | 10m | 靜音 | [tier] {{ $labels.tenant }}：target {{ $labels.instance }} 已 10 分鐘 up=0，同租戶仍有其他 target 正常  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | tenant_instance:exporter_up:current |
 | TenantExporterUndeclared | warning | 15m | 靜音 | [tier] {{ $labels.tenant }}：{{ $labels.pack }} exporter 有回應，但 _expected_exporters 沒宣告它  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | pg_up |
 | PartitionOwnerConflict | warning | 10m | 靜音 | [tier] {{ $labels.tenant }}：_partition_owners 把同一個分區同時交給多個租戶  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | da_partition_owner |
 | PartitionOwnerUnmatched | warning | 30m | 靜音 | [tier] {{ $labels.tenant }}：_partition_owners 的條目寫的 tablespace 在該資料庫沒有序列  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | da_partition_owner |

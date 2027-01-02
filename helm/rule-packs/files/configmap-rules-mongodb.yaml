@@ -14,28 +14,58 @@ metadata:
     rule-pack: mongodb
 data:
   mongodb-recording.yml: "groups:\n- name: mongodb-normalization\n  interval: 15s\n\
-    \  rules:\n  - record: tenant:mongodb_connections_current:max\n    expr: max by(tenant,\
-    \ da_cluster) (mongodb_connections{state=\"current\"})\n  - record: tenant:mongodb_connection_usage:ratio\n\
-    \    expr: \"max by(tenant, da_cluster) (\\n  mongodb_connections{state=\\\"current\\\
-    \"}\\n  / ignoring(state)\\n  (\\n    mongodb_connections{state=\\\"current\\\"\
-    }\\n    + ignoring(state)\\n    mongodb_connections{state=\\\"available\\\"}\\\
-    n  )\\n)\\n\"\n  - record: tenant:mongodb_replication_lag:max\n    expr: max by(tenant,\
-    \ da_cluster) (mongodb_mongod_replset_member_replication_lag)\n  - record: tenant:mongodb_opcounters:rate5m\n\
-    \    expr: sum by(tenant, da_cluster) (rate(mongodb_op_counters_total[5m]))\n\
-    \  - record: tenant:mongodb_primary_lag:by_replicaset\n    expr: \"max by(tenant,\
-    \ da_cluster, cl_id, rs_nm) (\\n  max by(tenant, da_cluster, instance) (mongodb_mongod_replset_member_replication_lag)\\\
-    n  * on(tenant, da_cluster, instance) group_right()\\n  max by(tenant, da_cluster,\
-    \ instance, cl_id, rs_nm) (mongodb_rs_myState == 1)\\n)\\n\"\n  - record: tenant:mongodb_oplog_lag:by_replicaset\n\
-    \    expr: \"max by(tenant, da_cluster, cl_id, rs_nm) (\\n  (\\n    max by(tenant,\
-    \ da_cluster, instance) (mongodb_mongod_replset_member_replication_lag)\\n   \
-    \ / on(tenant, da_cluster, instance)\\n    max by(tenant, da_cluster, instance)\
-    \ (\\n      (mongodb_mongod_replset_oplog_head_timestamp - mongodb_mongod_replset_oplog_tail_timestamp)\
-    \ > 0\\n    )\\n  )\\n  * on(tenant, da_cluster, instance) group_right()\\n  max\
-    \ by(tenant, da_cluster, instance, cl_id, rs_nm) (mongodb_rs_myState == 1)\\n)\\\
-    n\"\n- name: mongodb-threshold-normalization\n  interval: 15s\n  rules:\n  - record:\
-    \ tenant:alert_threshold:mongodb_connections_current\n    expr: max by(tenant)\
-    \ (user_threshold{component=\"mongodb\", metric=\"connections_current\", severity=\"\
-    warning\"})\n  - record: tenant:alert_threshold:mongodb_connections_current_critical\n\
+    \  rules:\n  - record: tenant:mongodb_connections_current:max\n    expr: 'max\
+    \ by(tenant, da_cluster) (mongodb_connections{state=\"current\", job=\"tenant-exporters\"\
+    , tenant!=\"\"} or on(namespace, da_cluster, instance) mongodb_connections{state=\"\
+    current\", tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\
+    \n      '\n  - record: tenant:mongodb_connection_usage:ratio\n    expr: \"max\
+    \ by(tenant, da_cluster) (\\n  (mongodb_connections{state=\\\"current\\\", job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ mongodb_connections{state=\\\"current\\\", tenant=\\\"\\\"} * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info)\\n  / ignoring(state)\\n\
+    \  (\\n    (mongodb_connections{state=\\\"current\\\", job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) mongodb_connections{state=\\\
+    \"current\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n    + ignoring(state)\\n    (mongodb_connections{state=\\\"available\\\", job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ mongodb_connections{state=\\\"available\\\", tenant=\\\"\\\"} * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info)\\n  )\\n)\\n\"\n  - record:\
+    \ tenant:mongodb_replication_lag:max\n    expr: 'max by(tenant, da_cluster) (mongodb_mongod_replset_member_replication_lag{job=\"\
+    tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster, instance) mongodb_mongod_replset_member_replication_lag{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\n   \
+    \   '\n  - record: tenant:mongodb_opcounters:rate5m\n    expr: 'sum by(tenant,\
+    \ da_cluster) (rate(mongodb_op_counters_total{job=\"tenant-exporters\", tenant!=\"\
+    \"}[5m]) or on(namespace, da_cluster, instance) rate(mongodb_op_counters_total{tenant=\"\
+    \"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\n\
+    \      '\n  - record: tenant:mongodb_primary_lag:by_replicaset\n    expr: \"max\
+    \ by(tenant, da_cluster, cl_id, rs_nm) (\\n  max by(tenant, da_cluster, instance)\
+    \ (mongodb_mongod_replset_member_replication_lag{job=\\\"tenant-exporters\\\"\
+    , tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) mongodb_mongod_replset_member_replication_lag{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
+    \  * on(tenant, da_cluster, instance) group_right()\\n  max by(tenant, da_cluster,\
+    \ instance, cl_id, rs_nm) ((mongodb_rs_myState{job=\\\"tenant-exporters\\\", tenant!=\\\
+    \"\\\"} or on(namespace, da_cluster, instance) mongodb_rs_myState{tenant=\\\"\\\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 1)\\\
+    n)\\n\"\n  - record: tenant:mongodb_oplog_lag:by_replicaset\n    expr: \"max by(tenant,\
+    \ da_cluster, cl_id, rs_nm) (\\n  (\\n    max by(tenant, da_cluster, instance)\
+    \ (mongodb_mongod_replset_member_replication_lag{job=\\\"tenant-exporters\\\"\
+    , tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) mongodb_mongod_replset_member_replication_lag{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
+    \    / on(tenant, da_cluster, instance)\\n    max by(tenant, da_cluster, instance)\
+    \ (\\n      ((mongodb_mongod_replset_oplog_head_timestamp{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) mongodb_mongod_replset_oplog_head_timestamp{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) - (mongodb_mongod_replset_oplog_tail_timestamp{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ mongodb_mongod_replset_oplog_tail_timestamp{tenant=\\\"\\\"} * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info)) > 0\\n    )\\n  )\\n  *\
+    \ on(tenant, da_cluster, instance) group_right()\\n  max by(tenant, da_cluster,\
+    \ instance, cl_id, rs_nm) ((mongodb_rs_myState{job=\\\"tenant-exporters\\\", tenant!=\\\
+    \"\\\"} or on(namespace, da_cluster, instance) mongodb_rs_myState{tenant=\\\"\\\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 1)\\\
+    n)\\n\"\n- name: mongodb-threshold-normalization\n  interval: 15s\n  rules:\n\
+    \  - record: tenant:alert_threshold:mongodb_connections_current\n    expr: max\
+    \ by(tenant) (user_threshold{component=\"mongodb\", metric=\"connections_current\"\
+    , severity=\"warning\"})\n  - record: tenant:alert_threshold:mongodb_connections_current_critical\n\
     \    expr: max by(tenant) (user_threshold{component=\"mongodb\", metric=\"connections_current\"\
     , severity=\"critical\"})\n  - record: tenant:alert_threshold:mongodb_replication_lag\n\
     \    expr: max by(tenant) (user_threshold{component=\"mongodb\", metric=\"replication_lag\"\
@@ -46,50 +76,57 @@ data:
     , severity=\"warning\"})\n"
   mongodb-alert.yml: "groups:\n- name: mongodb-alerts\n  rules:\n  - alert: MongoDBDown\n\
     \    expr: 'max without(alertname, alert_source, maintenance, metric_group, severity)\
-    \ (mongodb_up{tenant!=\"\"} == 0)\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"\
-    maintenance\"} == 1)\n\n      '\n    for: 1m\n    labels:\n      alert_source:\
-    \ tenant\n      maintenance: mute\n      metric_group: mongodb_liveness\n    \
-    \  severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: mongodb_up=0 on {{ $labels.instance }} — one member of an\
-    \ HA replica set being down keeps the set available (warning). Total outage escalates\
-    \ to MongoDBClusterDown (critical); loss of PRIMARY to MongoDBNoPrimary (critical).\n\
-    \      description_zh: '{{ $labels.instance }} 的 mongodb_up=0 — HA replica set\
-    \ 的單一成員停機時叢集仍可用（warning）。整體中斷會升級為 MongoDBClusterDown（critical）；失去 PRIMARY 則為 MongoDBNoPrimary（critical）。'\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
-    \ }}'\n      summary: MongoDB member {{ $labels.instance }} is down (tenant {{\
-    \ $labels.tenant }})\n      summary_zh: MongoDB 成員 {{ $labels.instance }} 停機（租戶\
-    \ {{ $labels.tenant }}）\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: MongoDBClusterDown\n    expr: max by(tenant, da_cluster) (mongodb_up{job=\"\
-    tenant-exporters\"}) == 0\n    for: 1m\n    labels:\n      alert_source: tenant\n\
-    \      maintenance: page\n      metric_group: mongodb_liveness\n      severity:\
-    \ critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
-    \ No mongod reports up=1 for tenant {{ $labels.tenant }} — total service outage,\
-    \ not a single-member failover. For a planned single-instance drain, silence via\
-    \ the Alertmanager Silence API (no maintenance-window opt-out by design; a tenant's\
-    \ silent-critical sentinel still suppresses it).\n      description_zh: 租戶 {{\
-    \ $labels.tenant }} 沒有任何 mongod 回報 up=1 — 整體服務中斷，非單一成員 failover。若為計畫性單實例維護，請用\
-    \ Alertmanager Silence API 靜音（刻意不提供維護窗 opt-out；租戶的 silent-critical sentinel 仍會壓制此告警）。\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
-    \ }}'\n      summary: 'MongoDB: ALL instances down for tenant {{ $labels.tenant\
-    \ }}'\n      summary_zh: MongoDB：租戶 {{ $labels.tenant }} 的所有實例皆停機\n      tier:\
-    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: MongoDBNoPrimary\n\
-    \    expr: 'count by(tenant, da_cluster, rs_nm) (mongodb_rs_members_state{job=\"\
-    tenant-exporters\"})\n\n      unless\n\n      count by(tenant, da_cluster, rs_nm)\
-    \ (mongodb_rs_members_state{job=\"tenant-exporters\"} == 1)\n\n      '\n    for:\
-    \ 2m\n    labels:\n      alert_source: tenant\n      maintenance: page\n     \
+    \ ((mongodb_up{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster,\
+    \ instance) mongodb_up{tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
+    \ == 0)\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
+    } == 1)\n\n      '\n    for: 1m\n    labels:\n      alert_source: tenant\n   \
+    \   maintenance: mute\n      metric_group: mongodb_liveness\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: mongodb_up=0\
+    \ on {{ $labels.instance }} — one member of an HA replica set being down keeps\
+    \ the set available (warning). Total outage escalates to MongoDBClusterDown (critical);\
+    \ loss of PRIMARY to MongoDBNoPrimary (critical).\n      description_zh: '{{ $labels.instance\
+    \ }} 的 mongodb_up=0 — HA replica set 的單一成員停機時叢集仍可用（warning）。整體中斷會升級為 MongoDBClusterDown（critical）；失去\
+    \ PRIMARY 則為 MongoDBNoPrimary（critical）。'\n      owner: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      runbook_url: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: MongoDB\
+    \ member {{ $labels.instance }} is down (tenant {{ $labels.tenant }})\n      summary_zh:\
+    \ MongoDB 成員 {{ $labels.instance }} 停機（租戶 {{ $labels.tenant }}）\n      tier: '{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: MongoDBClusterDown\n\
+    \    expr: 'max by(tenant, da_cluster) (mongodb_up{job=\"tenant-exporters\", tenant!=\"\
+    \"} or on(namespace, da_cluster, instance) mongodb_up{tenant=\"\"} * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info) == 0\n\n      '\n    for:\
+    \ 1m\n    labels:\n      alert_source: tenant\n      maintenance: page\n     \
     \ metric_group: mongodb_liveness\n      severity: critical\n      tenant: '{{\
-    \ $labels.tenant }}'\n    annotations:\n      description: Replica-set members\
-    \ are reachable but none is PRIMARY for tenant {{ $labels.tenant }} — elections\
-    \ failing / quorum lost → writes rejected. Unlike MongoDBClusterDown this fires\
-    \ while secondaries are still up.\n      description_zh: 租戶 {{ $labels.tenant\
+    \ $labels.tenant }}'\n    annotations:\n      description: No mongod reports up=1\
+    \ for tenant {{ $labels.tenant }} — total service outage, not a single-member\
+    \ failover. For a planned single-instance drain, silence via the Alertmanager\
+    \ Silence API (no maintenance-window opt-out by design; a tenant's silent-critical\
+    \ sentinel still suppresses it).\n      description_zh: 租戶 {{ $labels.tenant }}\
+    \ 沒有任何 mongod 回報 up=1 — 整體服務中斷，非單一成員 failover。若為計畫性單實例維護，請用 Alertmanager Silence\
+    \ API 靜音（刻意不提供維護窗 opt-out；租戶的 silent-critical sentinel 仍會壓制此告警）。\n      owner:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ 'MongoDB: ALL instances down for tenant {{ $labels.tenant }}'\n      summary_zh:\
+    \ MongoDB：租戶 {{ $labels.tenant }} 的所有實例皆停機\n      tier: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: MongoDBNoPrimary\n   \
+    \ expr: 'count by(tenant, da_cluster, rs_nm) (mongodb_rs_members_state{job=\"\
+    tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster, instance) mongodb_rs_members_state{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\n   \
+    \   unless\n\n      count by(tenant, da_cluster, rs_nm) ((mongodb_rs_members_state{job=\"\
+    tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster, instance) mongodb_rs_members_state{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 1)\n\
+    \n      '\n    for: 2m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ page\n      metric_group: mongodb_liveness\n      severity: critical\n     \
+    \ tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: Replica-set\
+    \ members are reachable but none is PRIMARY for tenant {{ $labels.tenant }} —\
+    \ elections failing / quorum lost → writes rejected. Unlike MongoDBClusterDown\
+    \ this fires while secondaries are still up.\n      description_zh: 租戶 {{ $labels.tenant\
     \ }} 的 replica set 成員可連線但沒有 PRIMARY — 選舉失敗／失去 quorum → 寫入被拒。與 MongoDBClusterDown\
     \ 不同，此告警在 secondary 仍存活時就會觸發。\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
@@ -100,43 +137,59 @@ data:
     \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: MongoDBReplicaSetDown\n    expr: \"(\\n  sum by(tenant) (\\n    max\
-    \ by(tenant, da_cluster, instance) (mongodb_up{tenant!=\\\"\\\"}) == bool 0\\\
-    n    and on(tenant, da_cluster)\\n    max by(tenant, da_cluster) (mongodb_up)\
-    \ == 1\\n  )\\n  - on(tenant)\\n  (\\n    count by(tenant) (\\n      max by(tenant,\
-    \ cl_id, rs_nm, member_idx) (mongodb_rs_members_state{tenant!=\\\"\\\"} != 7)\\\
-    n      unless on(tenant, cl_id, rs_nm, member_idx)\\n      mongodb_rs_members_self\\\
-    n    )\\n    or\\n    sum by(tenant) (mongodb_up{tenant!=\\\"\\\"}) * 0\\n  )\\\
-    n  >= 2\\n)\\nunless on(tenant)\\n(\\n  max by(tenant, da_cluster, instance) (mongodb_up{cluster_role!=\\\
-    \"mongos\\\"} == 1)\\n  unless on(tenant, da_cluster, instance)\\n  mongodb_rs_members_self\\\
-    n)\\n\"\n    for: 1m\n    labels:\n      alert_source: tenant\n      maintenance:\
-    \ page\n      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: '{{ $value }} members that are down belong to no replica set\
-    \ that is still running: a whole shard, or the config servers, cannot be read\
-    \ or written. The MongoDBDown alerts name them. Two or more mongos down at once\
-    \ look the same.'\n      description_zh: 有 {{ $value }} 個停機的成員不屬於任何還在運作的 replica\
-    \ set：整個 shard 或 config server 無法讀寫。是哪幾台請看同時響的 MongoDBDown 告警。同時停兩個以上的 mongos\
-    \ 也會是這個結果。\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ by(tenant, da_cluster, instance) (mongodb_up{job=\\\"tenant-exporters\\\", tenant!=\\\
+    \"\\\"} or on(namespace, da_cluster, instance) mongodb_up{tenant=\\\"\\\"} * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info) == bool 0\\n    and on(tenant,\
+    \ da_cluster)\\n    max by(tenant, da_cluster) (mongodb_up{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) mongodb_up{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) ==\
+    \ 1\\n  )\\n  - on(tenant)\\n  (\\n    count by(tenant) (\\n      max by(tenant,\
+    \ cl_id, rs_nm, member_idx) ((mongodb_rs_members_state{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) mongodb_rs_members_state{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) !=\
+    \ 7)\\n      unless on(tenant, cl_id, rs_nm, member_idx)\\n      (mongodb_rs_members_self{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ mongodb_rs_members_self{tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)\\n    )\\n    or\\n    sum by(tenant) (mongodb_up{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ mongodb_up{tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
+    \ * 0\\n  )\\n  >= 2\\n)\\nunless on(tenant)\\n(\\n  max by(tenant, da_cluster,\
+    \ instance) ((mongodb_up{cluster_role!=\\\"mongos\\\", job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) mongodb_up{cluster_role!=\\\
+    \"mongos\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
+    \ == 1)\\n  unless on(tenant, da_cluster, instance)\\n  (mongodb_rs_members_self{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ mongodb_rs_members_self{tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)\\n)\\n\"\n    for: 1m\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: page\n      severity: critical\n      tenant: '{{\
+    \ $labels.tenant }}'\n    annotations:\n      description: '{{ $value }} members\
+    \ that are down belong to no replica set that is still running: a whole shard,\
+    \ or the config servers, cannot be read or written. The MongoDBDown alerts name\
+    \ them. Two or more mongos down at once look the same.'\n      description_zh:\
+    \ 有 {{ $value }} 個停機的成員不屬於任何還在運作的 replica set：整個 shard 或 config server 無法讀寫。是哪幾台請看同時響的\
+    \ MongoDBDown 告警。同時停兩個以上的 mongos 也會是這個結果。\n      owner: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
+    \ every member of a replica set is down — restore that shard or the config servers\
+    \ first'\n      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: every member of a replica set is down — restore that shard\
-    \ or the config servers first'\n      platform_summary_zh: '[{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：有一組 replica set\
-    \ 的成員全部停機 — 請先恢復那個 shard 或 config server'\n      runbook_url: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: 'MongoDB: a\
-    \ whole replica set is down for tenant {{ $labels.tenant }}'\n      summary_zh:\
-    \ MongoDB：租戶 {{ $labels.tenant }} 有一組 replica set 全部停機\n      tier: '{{ with query\
-    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
-    \ index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: MongoDBHighConnections\n\
-    \    expr: \"(\\n  tenant:mongodb_connections_current:max\\n  > on(tenant) group_left\\\
-    n  tenant:alert_threshold:mongodb_connections_current\\n)\\nunless on(tenant)\\\
-    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n\
-    \      alert_source: tenant\n      maintenance: mute\n      metric_group: mongodb_connections_current\n\
-    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: '{{ $value }} current connections'\n      description_zh:\
-    \ '{{ $value }} 個目前連線'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ {{ $labels.tenant }}：有一組 replica set 的成員全部停機 — 請先恢復那個 shard 或 config server'\n\
+    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: 'MongoDB: a whole replica set is down for tenant {{ $labels.tenant\
+    \ }}'\n      summary_zh: MongoDB：租戶 {{ $labels.tenant }} 有一組 replica set 全部停機\n\
+    \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: MongoDBHighConnections\n    expr: \"(\\n  tenant:mongodb_connections_current:max\\\
+    n  > on(tenant) group_left\\n  tenant:alert_threshold:mongodb_connections_current\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: mongodb_connections_current\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: '{{\
+    \ $value }} current connections'\n      description_zh: '{{ $value }} 個目前連線'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
@@ -253,8 +306,10 @@ data:
     \ '{{ $labels.tenant }} 的 MongoDB 連線池接近飽和'\n      tier: '{{ with query (printf\
     \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
     \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: MongoDBMemberUnhealthy\n\
-    \    expr: \"max by(tenant, da_cluster, rs_nm, member_idx) (\\n  mongodb_rs_members_health{job=\\\
-    \"tenant-exporters\\\"} == 0\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \    expr: \"max by(tenant, da_cluster, rs_nm, member_idx) (\\n  (mongodb_rs_members_health{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ mongodb_rs_members_health{tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info) == 0\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
     \"maintenance\\\"} == 1)\\n\"\n    for: 2m\n    labels:\n      alert_source: tenant\n\
     \      maintenance: mute\n      metric_group: mongodb_liveness\n      severity:\
     \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
@@ -277,11 +332,14 @@ data:
     \ }} 連不上'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: MongoDBElection\n    expr: 'max by(tenant, da_cluster, rs_nm, cl_id)\
-    \ (mongodb_rs_term{job=\"tenant-exporters\"})\n\n      > max by(tenant, da_cluster,\
-    \ rs_nm, cl_id) (mongodb_rs_term{job=\"tenant-exporters\"} offset 10m)\n\n   \
-    \   unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"} == 1)\n\
-    \n      '\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
-    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \ (mongodb_rs_term{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster,\
+    \ instance) mongodb_rs_term{tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\
+    \n      > max by(tenant, da_cluster, rs_nm, cl_id) (mongodb_rs_term{job=\"tenant-exporters\"\
+    , tenant!=\"\"} offset 10m or on(namespace, da_cluster, instance) mongodb_rs_term{tenant=\"\
+    \"} offset 10m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\
+    \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
+    \ == 1)\n\n      '\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
     \      description: The election term rose to {{ $value }} in the last 10 minutes;\
     \ writes fail while an election runs\n      description_zh: 過去 10 分鐘內 election\
     \ term 升到 {{ $value }}；選舉期間寫入會失敗\n      owner: '{{ with query (printf `topk(1,\
@@ -327,30 +385,36 @@ data:
     \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: MongoDBNodesNotMonitored\n\
     \    expr: \"(\\n  count by(tenant, cl_id, rs_nm) (\\n    max by(tenant, cl_id,\
-    \ rs_nm, member_idx) (mongodb_rs_members_state{tenant!=\\\"\\\"} < 6)\\n    unless\
-    \ on(tenant, cl_id, rs_nm, member_idx)\\n    mongodb_rs_members_self\\n  )\\n\
-    \  - on(tenant) group_left()\\n  sum by(tenant) (max by(tenant, da_cluster, instance)\
-    \ (mongodb_up) == bool 0)\\n  > 0\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 15m\n    labels:\n      alert_source:\
-    \ tenant\n      maintenance: mute\n      severity: warning\n      tenant: '{{\
-    \ $labels.tenant }}'\n    annotations:\n      description: The connection alerts\
-    \ do not see these members, and the oplog window alert cannot fire while the primary\
-    \ is one of them. Run one mongodb_exporter for each data-bearing member, hidden\
-    \ ones included, with one host in its URI and directConnection=true. An exporter\
-    \ whose user lacks clusterMonitor counts as missing. Arbiters are not counted.\n\
-    \      description_zh: 連線數告警看不到這些成員；primary 沒接時，oplog 保留時間的告警也不會響。請替每個存資料的成員（含\
-    \ hidden）各接一個 mongodb_exporter，連線字串只寫一台並加 directConnection=true。帳號缺 clusterMonitor\
-    \ 的 exporter 也算沒接。arbiter 不計入。\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: some MongoDB replica set members have no exporter — run\
-    \ one mongodb_exporter for each data-bearing member; if each has one, check that\
-    \ its user holds clusterMonitor'\n      platform_summary_zh: '[{{ with query (printf\
+    \ rs_nm, member_idx) ((mongodb_rs_members_state{job=\\\"tenant-exporters\\\",\
+    \ tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) mongodb_rs_members_state{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) < 6)\\\
+    n    unless on(tenant, cl_id, rs_nm, member_idx)\\n    (mongodb_rs_members_self{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ mongodb_rs_members_self{tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)\\n  )\\n  - on(tenant) group_left()\\n  sum\
+    \ by(tenant) (max by(tenant, da_cluster, instance) (mongodb_up{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) mongodb_up{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) ==\
+    \ bool 0)\\n  > 0\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\
+    \"} == 1)\\n\"\n    for: 15m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: The connection alerts do not see these members, and the oplog\
+    \ window alert cannot fire while the primary is one of them. Run one mongodb_exporter\
+    \ for each data-bearing member, hidden ones included, with one host in its URI\
+    \ and directConnection=true. An exporter whose user lacks clusterMonitor counts\
+    \ as missing. Arbiters are not counted.\n      description_zh: 連線數告警看不到這些成員；primary\
+    \ 沒接時，oplog 保留時間的告警也不會響。請替每個存資料的成員（含 hidden）各接一個 mongodb_exporter，連線字串只寫一台並加 directConnection=true。帳號缺\
+    \ clusterMonitor 的 exporter 也算沒接。arbiter 不計入。\n      owner: '{{ with query (printf\
     \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：部分 MongoDB replica\
-    \ set 成員沒有 exporter — 請替每個存資料的成員各接一個 mongodb_exporter；都接了就檢查它的帳號有沒有 clusterMonitor'\n\
-    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
+    \ some MongoDB replica set members have no exporter — run one mongodb_exporter\
+    \ for each data-bearing member; if each has one, check that its user holds clusterMonitor'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：部分 MongoDB replica set 成員沒有 exporter — 請替每個存資料的成員各接一個 mongodb_exporter；都接了就檢查它的帳號有沒有\
+    \ clusterMonitor'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: 'Members of MongoDB replica set {{ $labels.rs_nm }} without\
     \ monitoring data on {{ $labels.tenant }}: {{ $value }}'\n      summary_zh: '{{\
@@ -359,9 +423,11 @@ data:
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     - name: mongodb-unset-thresholds\n  rules:\n  - alert: MongoDBThresholdNotConfigured\n\
     \    expr: \"(\\n  max without(instance, pod) (user_threshold_unset{pack=\\\"\
-    mongodb\\\"})\\n  and on(tenant)\\n  (mongodb_up{job=\\\"tenant-exporters\\\"\
-    })\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} ==\
-    \ 1)\\n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    mongodb\\\"})\\n  and on(tenant)\\n  ((mongodb_up{job=\\\"tenant-exporters\\\"\
+    , tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) mongodb_up{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
     \ mute\n      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
     \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
     \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\

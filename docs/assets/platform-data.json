@@ -554,7 +554,7 @@
       "category": "infrastructure",
       "exporter": "threshold-exporter",
       "configMap": "prometheus-rules-liveness",
-      "recordingRules": 1,
+      "recordingRules": 4,
       "alertRules": 7,
       "required": true,
       "defaultOn": false,
@@ -576,7 +576,7 @@
       "category": "infrastructure",
       "exporter": "threshold-exporter",
       "configMap": "prometheus-rules-platform",
-      "recordingRules": 1,
+      "recordingRules": 2,
       "alertRules": 76,
       "required": true,
       "defaultOn": false,
@@ -1219,10 +1219,10 @@
   },
   "totals": {
     "packs": 17,
-    "recordingRules": 252,
+    "recordingRules": 256,
     "alertRules": 302,
     "tenantAlertRules": 226,
-    "total": 554
+    "total": 558
   },
   "tenant_groups": {},
   "tenant_metadata": {

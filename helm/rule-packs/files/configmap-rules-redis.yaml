@@ -14,35 +14,88 @@ metadata:
     rule-pack: redis
 data:
   redis-recording.yml: "groups:\n- name: redis-normalization\n  interval: 15s\n  rules:\n\
-    \  - record: tenant:redis_memory_used_bytes:max\n    expr: max by(tenant, da_cluster)\
-    \ (redis_memory_used_bytes)\n  - record: tenant:redis_connected_clients:max\n\
-    \    expr: max by(tenant, da_cluster) (redis_connected_clients)\n  - record: tenant:redis_evicted_keys:rate5m\n\
-    \    expr: sum by(tenant, da_cluster) (rate(redis_evicted_keys_total[5m]))\n \
-    \ - record: tenant:redis_keyspace_hit_ratio:avg\n    expr: \"sum by(tenant, da_cluster)\
-    \ (rate(redis_keyspace_hits_total[5m]))\\n/ (\\n  sum by(tenant, da_cluster) (rate(redis_keyspace_hits_total[5m]))\\\
-    n  + sum by(tenant, da_cluster) (rate(redis_keyspace_misses_total[5m]))\\n)\\\
-    n\"\n  - record: tenant:redis_replication_lag:max\n    expr: max by(tenant, da_cluster)\
-    \ (redis_connected_slave_lag_seconds)\n  - record: tenant:redis_connection_usage:ratio\n\
-    \    expr: \"max by(tenant, da_cluster) (\\n  redis_connected_clients\\n  / ((redis_max_clients\
-    \ or redis_config_maxclients) > 0)\\n)\\n\"\n  - record: tenant:redis_memory_usage_noeviction:ratio\n\
-    \    expr: \"max by(tenant, da_cluster) (\\n  (redis_memory_used_bytes / (redis_memory_max_bytes\
-    \ > 0))\\n  and on(tenant, da_cluster, instance)\\n  redis_instance_info{maxmemory_policy=\\\
-    \"noeviction\\\", role=\\\"master\\\"}\\n)\\n\"\n  - record: tenant:redis_rejected_connections:increase5m\n\
-    \    expr: \"sum by(tenant, da_cluster) (\\n  increase(redis_rejected_connections_total[5m])\\\
-    n  and redis_rejected_connections_total offset 5m\\n)\\n\"\n  - record: tenant:redis_oom_errors:increase5m\n\
-    \    expr: \"sum by(tenant, da_cluster) (\\n  (\\n    increase(redis_errors_total{err=\\\
-    \"OOM\\\"}[5m])\\n    and redis_errors_total{err=\\\"OOM\\\"} offset 5m\\n  )\\\
-    n  or\\n  (\\n    (\\n      redis_errors_total{err=\\\"OOM\\\"}\\n      unless\
-    \ on(tenant, da_cluster, instance)\\n      redis_errors_total{err=\\\"OOM\\\"\
-    } offset 5m\\n    )\\n    and on(tenant, da_cluster, instance) (redis_up offset\
-    \ 5m == 1)\\n  )\\n)\\n\"\n  - record: tenant:redis_cluster_scraped_share:sum\n\
-    \    expr: \"sum by(tenant, da_cluster) (\\n  1 / max by(tenant, da_cluster, run_id)\
-    \ (\\n    max by(tenant, da_cluster, instance, run_id) (redis_instance_info)\\\
+    \  - record: tenant:redis_memory_used_bytes:max\n    expr: 'max by(tenant, da_cluster)\
+    \ (redis_memory_used_bytes{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace,\
+    \ da_cluster, instance) redis_memory_used_bytes{tenant=\"\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)\n\n      '\n  - record: tenant:redis_connected_clients:max\n\
+    \    expr: 'max by(tenant, da_cluster) (redis_connected_clients{job=\"tenant-exporters\"\
+    , tenant!=\"\"} or on(namespace, da_cluster, instance) redis_connected_clients{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\n   \
+    \   '\n  - record: tenant:redis_evicted_keys:rate5m\n    expr: 'sum by(tenant,\
+    \ da_cluster) (rate(redis_evicted_keys_total{job=\"tenant-exporters\", tenant!=\"\
+    \"}[5m]) or on(namespace, da_cluster, instance) rate(redis_evicted_keys_total{tenant=\"\
+    \"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\n\
+    \      '\n  - record: tenant:redis_keyspace_hit_ratio:avg\n    expr: \"sum by(tenant,\
+    \ da_cluster) (rate(redis_keyspace_hits_total{job=\\\"tenant-exporters\\\", tenant!=\\\
+    \"\\\"}[5m]) or on(namespace, da_cluster, instance) rate(redis_keyspace_hits_total{tenant=\\\
+    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n/ (\\n  sum by(tenant, da_cluster) (rate(redis_keyspace_hits_total{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster, instance) rate(redis_keyspace_hits_total{tenant=\\\
+    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n  + sum by(tenant, da_cluster) (rate(redis_keyspace_misses_total{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster, instance) rate(redis_keyspace_misses_total{tenant=\\\
+    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n)\\n\"\n  - record: tenant:redis_replication_lag:max\n    expr: 'max by(tenant,\
+    \ da_cluster) (redis_connected_slave_lag_seconds{job=\"tenant-exporters\", tenant!=\"\
+    \"} or on(namespace, da_cluster, instance) redis_connected_slave_lag_seconds{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\n   \
+    \   '\n  - record: tenant:redis_connection_usage:ratio\n    expr: \"max by(tenant,\
+    \ da_cluster) (\\n  (redis_connected_clients{job=\\\"tenant-exporters\\\", tenant!=\\\
+    \"\\\"} or on(namespace, da_cluster, instance) redis_connected_clients{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
+    \  / (((redis_max_clients{job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace,\
+    \ da_cluster, instance) redis_max_clients{tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info) or (redis_config_maxclients{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) redis_config_maxclients{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)) >\
+    \ 0)\\n)\\n\"\n  - record: tenant:redis_memory_usage_noeviction:ratio\n    expr:\
+    \ \"max by(tenant, da_cluster) (\\n  ((redis_memory_used_bytes{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) redis_memory_used_bytes{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) / ((redis_memory_max_bytes{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ redis_memory_max_bytes{tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
+    \ > 0))\\n  and on(tenant, da_cluster, instance)\\n  (redis_instance_info{maxmemory_policy=\\\
+    \"noeviction\\\", role=\\\"master\\\", job=\\\"tenant-exporters\\\", tenant!=\\\
+    \"\\\"} or on(namespace, da_cluster, instance) redis_instance_info{maxmemory_policy=\\\
+    \"noeviction\\\", role=\\\"master\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)\\n)\\n\"\n  - record: tenant:redis_rejected_connections:increase5m\n\
+    \    expr: \"sum by(tenant, da_cluster) (\\n  (increase(redis_rejected_connections_total{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster, instance)\
+    \ increase(redis_rejected_connections_total{tenant=\\\"\\\"}[5m]) * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info)\\n  and (redis_rejected_connections_total{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster,\
+    \ instance) redis_rejected_connections_total{tenant=\\\"\\\"} offset 5m * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info)\\n)\\n\"\n  - record: tenant:redis_oom_errors:increase5m\n\
+    \    expr: \"sum by(tenant, da_cluster) (\\n  (\\n    (increase(redis_errors_total{err=\\\
+    \"OOM\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace,\
+    \ da_cluster, instance) increase(redis_errors_total{err=\\\"OOM\\\", tenant=\\\
+    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n    and (redis_errors_total{err=\\\"OOM\\\", job=\\\"tenant-exporters\\\", tenant!=\\\
+    \"\\\"} offset 5m or on(namespace, da_cluster, instance) redis_errors_total{err=\\\
+    \"OOM\\\", tenant=\\\"\\\"} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n  )\\n  or\\n  (\\n    (\\n      (redis_errors_total{err=\\\"OOM\\\", job=\\\"\
+    tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ redis_errors_total{err=\\\"OOM\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)\\n      unless on(tenant, da_cluster, instance)\\\
+    n      (redis_errors_total{err=\\\"OOM\\\", job=\\\"tenant-exporters\\\", tenant!=\\\
+    \"\\\"} offset 5m or on(namespace, da_cluster, instance) redis_errors_total{err=\\\
+    \"OOM\\\", tenant=\\\"\\\"} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n    )\\n    and on(tenant, da_cluster, instance) ((redis_up{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster, instance) redis_up{tenant=\\\
+    \"\\\"} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
+    \ == 1)\\n  )\\n)\\n\"\n  - record: tenant:redis_cluster_scraped_share:sum\n \
+    \   expr: \"sum by(tenant, da_cluster) (\\n  1 / max by(tenant, da_cluster, run_id)\
+    \ (\\n    max by(tenant, da_cluster, instance, run_id) (redis_instance_info{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ redis_instance_info{tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
     n    * on(tenant, da_cluster, instance) group_left()\\n    max by(tenant, da_cluster,\
-    \ instance) (redis_cluster_known_nodes)\\n  )\\n)\\n\"\n- name: redis-threshold-normalization\n\
-    \  interval: 15s\n  rules:\n  - record: tenant:alert_threshold:redis_memory_used_bytes\n\
-    \    expr: max by(tenant) (user_threshold{component=\"redis\", metric=\"memory_used_bytes\"\
-    , severity=\"warning\"})\n  - record: tenant:alert_threshold:redis_memory_used_bytes_critical\n\
+    \ instance) (redis_cluster_known_nodes{job=\\\"tenant-exporters\\\", tenant!=\\\
+    \"\\\"} or on(namespace, da_cluster, instance) redis_cluster_known_nodes{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
+    \  )\\n)\\n\"\n- name: redis-threshold-normalization\n  interval: 15s\n  rules:\n\
+    \  - record: tenant:alert_threshold:redis_memory_used_bytes\n    expr: max by(tenant)\
+    \ (user_threshold{component=\"redis\", metric=\"memory_used_bytes\", severity=\"\
+    warning\"})\n  - record: tenant:alert_threshold:redis_memory_used_bytes_critical\n\
     \    expr: max by(tenant) (user_threshold{component=\"redis\", metric=\"memory_used_bytes\"\
     , severity=\"critical\"})\n  - record: tenant:alert_threshold:redis_connected_clients\n\
     \    expr: max by(tenant) (user_threshold{component=\"redis\", metric=\"connected_clients\"\
@@ -59,13 +112,15 @@ data:
     , severity=\"critical\"})\n"
   redis-alert.yml: "groups:\n- name: redis-alerts\n  rules:\n  - alert: RedisDown\n\
     \    expr: 'max without(alertname, alert_source, maintenance, metric_group, severity)\
-    \ (redis_up{tenant!=\"\"} == 0)\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"\
-    maintenance\"} == 1)\n\n      '\n    for: 1m\n    labels:\n      alert_source:\
-    \ tenant\n      maintenance: mute\n      metric_group: redis_liveness\n      severity:\
-    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
-    \ 'redis_exporter has read redis_up=0 for {{ $labels.instance }}: it cannot connect\
-    \ to Redis. Check that the Redis process is running and listening, and the exporter''s\
-    \ address and password settings.'\n      description_zh: redis_exporter 對 {{ $labels.instance\
+    \ ((redis_up{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster,\
+    \ instance) redis_up{tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
+    \ == 0)\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
+    } == 1)\n\n      '\n    for: 1m\n    labels:\n      alert_source: tenant\n   \
+    \   maintenance: mute\n      metric_group: redis_liveness\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'redis_exporter\
+    \ has read redis_up=0 for {{ $labels.instance }}: it cannot connect to Redis.\
+    \ Check that the Redis process is running and listening, and the exporter''s address\
+    \ and password settings.'\n      description_zh: redis_exporter 對 {{ $labels.instance\
     \ }} 讀到 redis_up=0：它連不上 Redis。請確認 Redis 程序在跑且有在監聽，以及 exporter 的位址與密碼設定。\n    \
     \  owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
@@ -81,8 +136,12 @@ data:
     \ instance {{ $labels.instance }} is DOWN\n      summary_zh: Redis 實例 {{ $labels.instance\
     \ }} 已停機\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: RedisClusterDown\n    expr: \"max by(tenant, da_cluster) (\\n  redis_up{job=\\\
-    \"tenant-exporters\\\"}\\n  unless on(tenant, da_cluster, instance)\\n  redis_sentinel_masters\\\
+    \  - alert: RedisClusterDown\n    expr: \"max by(tenant, da_cluster) (\\n  (redis_up{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ redis_up{tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n  unless on(tenant, da_cluster, instance)\\n  (redis_sentinel_masters{job=\\\"\
+    tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ redis_sentinel_masters{tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
     n) == 0\\n\"\n    for: 1m\n    labels:\n      alert_source: tenant\n      maintenance:\
     \ page\n      metric_group: redis_liveness\n      severity: critical\n      tenant:\
     \ '{{ $labels.tenant }}'\n    annotations:\n      description: 'No Redis server\
@@ -353,36 +412,50 @@ data:
     \ '{{ $labels.tenant }} 的 Redis 快取命中率過低'\n      tier: '{{ with query (printf `topk(1,\
     \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
     \ }}{{ end }}{{ end }}'\n  - alert: RedisMasterLinkDown\n    expr: \"max without(alertname,\
-    \ alert_source, maintenance, metric_group, severity) (\\n  (\\n    redis_master_link_up{tenant!=\\\
-    \"\\\"} == 0\\n    unless on(tenant, da_cluster, instance)\\n    redis_master_sync_in_progress\
-    \ == 1\\n  )\\n  or\\n  (\\n    redis_master_link_up{tenant!=\\\"\\\"} == 0\\\
-    n    and\\n    avg_over_time(redis_master_link_up[30m]) < 0.1\\n    and\\n   \
-    \ redis_master_link_up offset 30m == 0\\n  )\\n)\\n\"\n    for: 2m\n    labels:\n\
-    \      alert_source: tenant\n      maintenance: page\n      severity: critical\n\
-    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: '{{\
-    \ $labels.instance }} has no link to {{ $labels.master_host }}. If the master\
-    \ is gone and no replica was promoted, writes have nowhere to go. After 30 minutes\
-    \ it also fires while a full resync is running or keeps restarting.'\n      description_zh:\
-    \ '{{ $labels.instance }} 與 {{ $labels.master_host }} 之間沒有連線。如果 master 已經不在，也沒有複本被提升，寫入就無處可去。斷線滿\
-    \ 30 分鐘後，即使正在完整重新同步或一直重來，也會告警。'\n      owner: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
-    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
-    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: a Redis replica cannot reach its\
-    \ master — its data is going stale; check the master, the network and masterauth'\n\
-    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ alert_source, maintenance, metric_group, severity) (\\n  (\\n    (redis_master_link_up{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ redis_master_link_up{tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
+    \ == 0\\n    unless on(tenant, da_cluster, instance)\\n    (redis_master_sync_in_progress{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ redis_master_sync_in_progress{tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info) == 1\\n  )\\n  or\\n  (\\n    (redis_master_link_up{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ redis_master_link_up{tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
+    \ == 0\\n    and\\n    (avg_over_time(redis_master_link_up{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"}[30m]) or on(namespace, da_cluster, instance) avg_over_time(redis_master_link_up{tenant=\\\
+    \"\\\"}[30m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
+    \ < 0.1\\n    and\\n    (redis_master_link_up{job=\\\"tenant-exporters\\\", tenant!=\\\
+    \"\\\"} offset 30m or on(namespace, da_cluster, instance) redis_master_link_up{tenant=\\\
+    \"\\\"} offset 30m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
+    \ == 0\\n  )\\n)\\n\"\n    for: 2m\n    labels:\n      alert_source: tenant\n\
+    \      maintenance: page\n      severity: critical\n      tenant: '{{ $labels.tenant\
+    \ }}'\n    annotations:\n      description: '{{ $labels.instance }} has no link\
+    \ to {{ $labels.master_host }}. If the master is gone and no replica was promoted,\
+    \ writes have nowhere to go. After 30 minutes it also fires while a full resync\
+    \ is running or keeps restarting.'\n      description_zh: '{{ $labels.instance\
+    \ }} 與 {{ $labels.master_host }} 之間沒有連線。如果 master 已經不在，也沒有複本被提升，寫入就無處可去。斷線滿 30\
+    \ 分鐘後，即使正在完整重新同步或一直重來，也會告警。'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}：Redis 複本連不到 master — 資料正在過期；請檢查 master、網路與 masterauth'\n\
-    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
-    \ }}'\n      summary: Redis replica {{ $labels.instance }} lost its master on\
-    \ {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 的 Redis 複本 {{\
-    \ $labels.instance }} 與 master 斷線'\n      tier: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
-    \ }}{{ end }}{{ end }}'\n  - alert: RedisClusterNotOk\n    expr: 'avg by(tenant,\
-    \ da_cluster) (redis_cluster_state{tenant!=\"\"}) < 0.5\n\n      or\n\n      max\
-    \ by(tenant, da_cluster) (redis_cluster_slots_fail{tenant!=\"\"}) > 0\n\n    \
-    \  '\n    for: 2m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ {{ $labels.tenant }}: a Redis replica cannot reach its master — its data is\
+    \ going stale; check the master, the network and masterauth'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：Redis 複本連不到 master — 資料正在過期；請檢查 master、網路與 masterauth'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ Redis replica {{ $labels.instance }} lost its master on {{ $labels.tenant }}\n\
+    \      summary_zh: '{{ $labels.tenant }} 的 Redis 複本 {{ $labels.instance }} 與 master\
+    \ 斷線'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: RedisClusterNotOk\n    expr: 'avg by(tenant, da_cluster) (redis_cluster_state{job=\"\
+    tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster, instance) redis_cluster_state{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) < 0.5\n\
+    \n      or\n\n      max by(tenant, da_cluster) (redis_cluster_slots_fail{job=\"\
+    tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster, instance) redis_cluster_slots_fail{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0\n\n\
+    \      '\n    for: 2m\n    labels:\n      alert_source: tenant\n      maintenance:\
     \ page\n      metric_group: redis_cluster_state\n      severity: critical\n  \
     \    tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: Most\
     \ nodes report cluster_state:fail, or hash slots sit on a node the others agreed\
@@ -402,10 +475,12 @@ data:
     \ is not ok on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 的\
     \ Redis Cluster 狀態不正常'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: RedisClusterNodeNotOk\n    expr: 'min by(tenant, da_cluster) (redis_cluster_state{tenant!=\"\
-    \"}) == 0\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
-    } == 1)\n\n      '\n    for: 15m\n    labels:\n      alert_source: tenant\n  \
-    \    maintenance: mute\n      metric_group: redis_cluster_state\n      severity:\
+    \  - alert: RedisClusterNodeNotOk\n    expr: 'min by(tenant, da_cluster) (redis_cluster_state{job=\"\
+    tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster, instance) redis_cluster_state{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0\n\n\
+    \      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"} ==\
+    \ 1)\n\n      '\n    for: 15m\n    labels:\n      alert_source: tenant\n     \
+    \ maintenance: mute\n      metric_group: redis_cluster_state\n      severity:\
     \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
     \ At least one node has reported cluster_state:fail for 15 minutes; it refuses\
     \ commands\n      description_zh: 至少有一個節點回報 cluster_state:fail 滿 15 分鐘；它會拒絕指令\n\
@@ -424,62 +499,78 @@ data:
     \ }}\n      summary_zh: '{{ $labels.tenant }} 有 Redis Cluster 節點回報叢集不可用'\n   \
     \   tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RedisPersistenceFailing\n\
-    \    expr: \"max by(tenant, da_cluster, instance) (\\n  redis_rdb_last_bgsave_status{tenant!=\\\
-    \"\\\"} == 0\\n  or redis_aof_last_write_status{tenant!=\\\"\\\"} == 0\\n)\\n\"\
-    \n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance: page\n\
-    \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: The last RDB save or AOF write failed on {{ $labels.instance\
-    \ }}\n      description_zh: '{{ $labels.instance }} 最近一次的 RDB 儲存或 AOF 寫入失敗'\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: RDB or AOF writes fail — a restart loses data, and Redis\
-    \ may refuse writes; check disk space, permissions and free memory (fork)'\n \
-    \     platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}：RDB 或 AOF 寫入失敗 — 重啟會遺失資料，而且 Redis 可能會拒絕寫入；請檢查磁碟空間、權限與可用記憶體（fork）'\n\
-    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \    expr: \"max by(tenant, da_cluster, instance) (\\n  (redis_rdb_last_bgsave_status{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ redis_rdb_last_bgsave_status{tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info) == 0\\n  or (redis_aof_last_write_status{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ redis_aof_last_write_status{tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info) == 0\\n)\\n\"\n    for: 5m\n    labels:\n  \
+    \    alert_source: tenant\n      maintenance: page\n      severity: critical\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: The\
+    \ last RDB save or AOF write failed on {{ $labels.instance }}\n      description_zh:\
+    \ '{{ $labels.instance }} 最近一次的 RDB 儲存或 AOF 寫入失敗'\n      owner: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: RDB or AOF writes fail — a restart loses data, and Redis may refuse writes;\
+    \ check disk space, permissions and free memory (fork)'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：RDB 或 AOF 寫入失敗 — 重啟會遺失資料，而且 Redis 可能會拒絕寫入；請檢查磁碟空間、權限與可用記憶體（fork）'\n     \
+    \ runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: Redis cannot save to disk on {{ $labels.tenant }}\n    \
     \  summary_zh: '{{ $labels.tenant }} 的 Redis 無法寫入磁碟'\n      tier: '{{ with query\
     \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
     \ index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RedisAOFRewriteFailing\n\
     \    expr: 'max without(alertname, alert_source, maintenance, metric_group, severity)\
-    \ (redis_aof_last_bgrewrite_status{tenant!=\"\"} == 0)\n\n      unless on(tenant)\n\
-    \n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    for:\
-    \ 5m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n     \
-    \ severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: The last AOF rewrite failed on {{ $labels.instance }}; Redis\
-    \ keeps appending to the old file\n      description_zh: '{{ $labels.instance\
-    \ }} 最近一次的 AOF 重寫失敗；Redis 會繼續寫舊的檔案'\n      owner: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
-    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
-    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: AOF rewrite fails — nothing is lost\
-    \ yet, but the file keeps growing; check disk space and free memory (fork)'\n\
-    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}：AOF 重寫失敗 — 目前沒有遺失資料，但檔案會持續長大；請檢查磁碟空間與可用記憶體（fork）'\n   \
-    \   runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
-    \ }}'\n      summary: Redis cannot rewrite its AOF on {{ $labels.tenant }}\n \
-    \     summary_zh: '{{ $labels.tenant }} 的 Redis 無法重寫 AOF'\n      tier: '{{ with\
+    \ ((redis_aof_last_bgrewrite_status{job=\"tenant-exporters\", tenant!=\"\"} or\
+    \ on(namespace, da_cluster, instance) redis_aof_last_bgrewrite_status{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0)\n\
+    \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
+    \ == 1)\n\n      '\n    for: 5m\n    labels:\n      alert_source: tenant\n   \
+    \   maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
+    \ }}'\n    annotations:\n      description: The last AOF rewrite failed on {{\
+    \ $labels.instance }}; Redis keeps appending to the old file\n      description_zh:\
+    \ '{{ $labels.instance }} 最近一次的 AOF 重寫失敗；Redis 會繼續寫舊的檔案'\n      owner: '{{ with\
     \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RedisClusterNodesNotMonitored\n\
-    \    expr: \"(\\n  max by(tenant, da_cluster) (redis_cluster_known_nodes{tenant!=\\\
-    \"\\\"})\\n  * (ceil(tenant:redis_cluster_scraped_share:sum - 0.001) - tenant:redis_cluster_scraped_share:sum)\\\
-    n  - sum by(tenant, da_cluster) (max by(tenant, da_cluster, instance) (redis_up)\
-    \ == bool 0)\\n  * max by(tenant, da_cluster) (redis_cluster_known_nodes) / min\
-    \ by(tenant, da_cluster) (redis_cluster_known_nodes)\\n  > 0.5\\n)\\nunless on(tenant)\\\
-    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 15m\n   \
-    \ labels:\n      alert_source: tenant\n      maintenance: mute\n      severity:\
-    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
-    \ 'The memory and connection alerts cannot fire for these nodes. Run one redis_exporter\
-    \ for each node, masters and replicas. If each has one, run CLUSTER NODES: a node\
-    \ that is down together with its exporter is listed too; bring it back and do\
-    \ not remove it. Only a node that was replaced for good needs CLUSTER FORGET,\
-    \ on every other node.'\n      description_zh: 這些節點的記憶體與連線數告警不會響。請替每個節點（主從都要）各接一個\
+    \ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: AOF rewrite fails — nothing is lost yet, but the file keeps growing; check\
+    \ disk space and free memory (fork)'\n      platform_summary_zh: '[{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：AOF 重寫失敗\
+    \ — 目前沒有遺失資料，但檔案會持續長大；請檢查磁碟空間與可用記憶體（fork）'\n      runbook_url: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: Redis\
+    \ cannot rewrite its AOF on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
+    \ }} 的 Redis 無法重寫 AOF'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: RedisClusterNodesNotMonitored\n    expr: \"(\\n  max by(tenant, da_cluster)\
+    \ (redis_cluster_known_nodes{job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or\
+    \ on(namespace, da_cluster, instance) redis_cluster_known_nodes{tenant=\\\"\\\"\
+    } * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n  * (ceil(tenant:redis_cluster_scraped_share:sum\
+    \ - 0.001) - tenant:redis_cluster_scraped_share:sum)\\n  - sum by(tenant, da_cluster)\
+    \ (max by(tenant, da_cluster, instance) (redis_up{job=\\\"tenant-exporters\\\"\
+    , tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) redis_up{tenant=\\\"\
+    \\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == bool\
+    \ 0)\\n  * max by(tenant, da_cluster) (redis_cluster_known_nodes{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) redis_cluster_known_nodes{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) / min\
+    \ by(tenant, da_cluster) (redis_cluster_known_nodes{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) redis_cluster_known_nodes{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
+    \  > 0.5\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\
+    \"} == 1)\\n\"\n    for: 15m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'The memory and connection alerts cannot fire for these nodes.\
+    \ Run one redis_exporter for each node, masters and replicas. If each has one,\
+    \ run CLUSTER NODES: a node that is down together with its exporter is listed\
+    \ too; bring it back and do not remove it. Only a node that was replaced for good\
+    \ needs CLUSTER FORGET, on every other node.'\n      description_zh: 這些節點的記憶體與連線數告警不會響。請替每個節點（主從都要）各接一個\
     \ redis_exporter。都接了的話執行 CLUSTER NODES：和 exporter 一起停機的節點也會在名單裡，請把它恢復，不要移除；只有確定已經換掉的節點，才對其餘每個節點執行\
     \ CLUSTER FORGET。\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
@@ -499,15 +590,17 @@ data:
     \   tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: redis-unset-thresholds\n\
     \  rules:\n  - alert: RedisThresholdNotConfigured\n    expr: \"(\\n  max without(instance,\
-    \ pod) (user_threshold_unset{pack=\\\"redis\\\"})\\n  and on(tenant)\\n  (redis_up{job=\\\
-    \"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source:\
-    \ tenant\n      maintenance: mute\n      severity: info\n      tenant: '{{ $labels.tenant\
-    \ }}'\n    annotations:\n      description: No threshold is served for {{ $labels.key\
-    \ }}, so the {{ $labels.pack }} alert that reads it never fires. Write a threshold\
-    \ to arm it, or \"disable\" to keep it off and end this notice.\n      description_zh:\
-    \ '{{ $labels.key }} 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"\
-    disable\" 則維持關閉並結束這則提醒。'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ pod) (user_threshold_unset{pack=\\\"redis\\\"})\\n  and on(tenant)\\n  ((redis_up{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ redis_up{tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
+    \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\
+    \ to keep it off and end this notice.\n      description_zh: '{{ $labels.key }}\
+    \ 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '{{ $labels.key }}: no threshold, so its alert never\
     \ fires'\n      platform_summary_zh: '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n    \

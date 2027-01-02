@@ -58,6 +58,7 @@ from _grar_validate import find_ungated_equal_label_inhibits  # noqa: E402
 import _lib_consumer_read  # noqa: E402
 # #4434: the one judgement of `tenant` among the external labels.
 import _lib_metric_sources  # noqa: E402
+import _lib_tenant_read  # noqa: E402  (ADR-402: how a rule reads an exporter's tenant)
 
 # The orchestrator's one query call: (rows, None) or (None, why).
 query_prometheus = instant_or_error
@@ -256,11 +257,15 @@ def _judge_external_tenant(config_yaml):
             "detail": f"external_labels.{_lib_metric_sources.TENANT_LABEL} is not set"}
 
 
-#: Step 1 (#5267): the job the rule packs select, by its exact name. A looser
-#: match also takes threshold-exporter's own targets, and the check then passes
-#: with no tenant exporter scraped.
+#: Step 1 (#5267): the platform's job by its exact name — a looser match also
+#: takes threshold-exporter's own targets, and the check then passes with no
+#: tenant exporter scraped — and the targets of every other job the liveness
+#: pack found to be an exporter of a tenant's namespace (ADR-402). A target the
+#: pack found a tenant for is its row there, not the scrape's own without one.
+#: Before that pack is loaded only the second half answers.
 TENANT_EXPORTER_TARGETS_QUERY = (
-    f'count by(tenant) (up{{job="{_lib_metric_sources.TENANT_EXPORTER_JOB}"}})')
+    f"count by(tenant) ({_lib_metric_sources.TENANT_TARGET_UP_RECORD} "
+    f'or on(namespace, job, instance, da_cluster) up{{job="{_lib_metric_sources.TENANT_EXPORTER_JOB}"}})')
 
 
 def _judge_step1_tenant_label(results, err):
@@ -273,9 +278,9 @@ def _judge_step1_tenant_label(results, err):
         return {
             "check": check,
             "status": "warn",
-            "detail": f'No targets in job "{job}": no tenant exporter is scraped, or its '
-                      "job has another name. The rule packs read this job only, so "
-                      "database alerts never fire (check relabel_configs)",
+            "detail": f'No tenant exporter found: no targets in job "{job}", and no target of '
+                      "another job whose `namespace` is a tenant's (found only once the rule "
+                      "packs are loaded). Database alerts never fire until one is there",
         }
     tenants = sorted(filter(None, (r.get("metric", {}).get("tenant") for r in results)))
     found = f"tenant label found on {len(tenants)} tenant(s): {', '.join(tenants[:10])}"
@@ -433,14 +438,15 @@ def _judge_e2e_vector_matching(results, err):
 
 
 #: Step 3c (#3778): MariaDB instances the connection-usage ratio can read.
-MYSQL_PRESENT_QUERY = "count(mysql_global_status_threads_connected)"
+_MYSQL_CONNECTIONS = _lib_tenant_read.read("mysql_global_status_threads_connected")
+_MYSQL_MAX_CONNECTIONS = _lib_tenant_read.read("mysql_global_variables_max_connections")
+MYSQL_PRESENT_QUERY = f"count({_MYSQL_CONNECTIONS})"
 #: Instances with a connection count but no usable max_connections: the same
 #: label match as the rule's division (rule-pack-mariadb.yaml
 #: `tenant:mysql_connection_usage:percent`), so these drop out of the ratio and
 #: their connection alerts stay silent.
 MYSQL_NO_MAX_CONNECTIONS_QUERY = (
-    "count(mysql_global_status_threads_connected"
-    " unless (mysql_global_variables_max_connections > 0))"
+    f"count({_MYSQL_CONNECTIONS} unless ({_MYSQL_MAX_CONNECTIONS} > 0))"
 )
 
 

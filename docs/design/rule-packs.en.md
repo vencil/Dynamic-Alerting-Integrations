@@ -23,9 +23,9 @@ The excerpts are from the MariaDB pack.
 
 ### 1. Shape the metric
 
-Turn the exporter's raw metric into one value per tenant, named `tenant:<metric>:<function>`.
+Turn the exporter's raw metric into one value per tenant, named `tenant:<metric>:<function>`. This is what an author writes; in the pack, a tool has replaced each metric name with the read that finds the tenant.
 
-```yaml {.quote src="rule-packs/rule-pack-mariadb.yaml"}
+```yaml
 - record: tenant:mysql_connection_usage:percent
   expr: |
     max by(tenant, da_cluster) (
@@ -70,6 +70,7 @@ Always `max` here, never `sum`: the exporter runs two replicas, and adding them 
 
 - **A tenant sets the threshold to `disable`**: the threshold does not exist, so the alert never fires.
 - **`maintenance`**: required, `mute` or `page`; whether the alert fires while the tenant is in maintenance mode. `generate_rulepack_derived.py` writes the last two lines of `expr` from it.
+- **Reading an exporter's metric**: write the metric name alone, for example `max by(tenant) (redis_up)`. The same tool replaces it with the read that finds the tenant, see [ADR-402](../adr/402-tenant-mapping-topologies.en.md#tenant-attribution-of-database-metrics).
 - **`tenant`, `metric_group`**: Alertmanager deduplicates on them. Without them, a critical alert does not silence the warning about the same problem.
 - **`alert_source`**: `tenant` for a tenant's alert, `platform` for the platform's own; routing uses it to tell them apart.
 - **`runbook_url`, owner, tier**: not labels; they are looked up in annotations, see [Showing tenant details in a notification](high-availability.en.md#showing-tenant-details-in-a-notification).
@@ -99,10 +100,10 @@ The counts are computed from the source rule files. Alerts that tenants define t
 | Nginx | `prometheus-rules-nginx` | 9 | 9 |
 | Blackbox | `prometheus-rules-blackbox` | 8 | 6 |
 | Kubernetes | `prometheus-rules-kubernetes` | 58 | 31 |
-| Exporter Liveness | `prometheus-rules-liveness` | 1 | 7 |
+| Exporter Liveness | `prometheus-rules-liveness` | 4 | 7 |
 | Operational | `prometheus-rules-operational` | 0 | 3 |
-| Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 76 |
-| **Total** | | **252** | **302** (= **554** rules) |
+| Platform Self-Monitoring | `prometheus-rules-platform` | 2 | 76 |
+| **Total** | | **256** | **302** (= **558** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 ## Notifications in Chinese and English

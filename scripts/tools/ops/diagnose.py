@@ -50,7 +50,7 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_paths import require_dir  # noqa: E402  (#3276 / #3392)
 import _lib_input  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
-from _lib_metric_sources import TENANT_EXPORTER_JOB  # noqa: E402  (#3720)
+import _lib_tenant_read  # noqa: E402  (ADR-402: how a rule reads an exporter's tenant)
 # ADR-401 (#1200): the label that says which cluster a series came from.
 from _lib_cluster_identity import CLUSTER_IDENTITY_LABEL  # noqa: E402
 from _lib_kubectl import KubectlError, kubectl_list, kubectl_logs  # noqa: E402  (#3349)
@@ -369,10 +369,6 @@ EXPORTER_DOWN = f"Exporter reports DOWN ({MARIADB_PRESENCE_METRIC}!=1)"
 # The exporter issues that name clusters (see issue_clusters).
 EXPORTER_DOWN_IN = "Exporter reports DOWN in "
 EXPORTER_ABSENT_IN = "Exporter absent in "
-# The job matcher of the health query — the whole matcher the alert's presence
-# selectors carry (_lib_exporter_presence.JOB_SELECTOR; held equal by the same
-# test file).
-EXPORTER_JOB_MATCHER = f'job="{TENANT_EXPORTER_JOB}"'
 # What the Pod check can see: kubectl's current context, one cluster.
 POD_CHECK_SCOPE = "current kubectl context only"
 #: #4884: a tenant in several clusters, run without --cluster. Which of them
@@ -415,8 +411,7 @@ _UP_BY = f"min by(tenant, namespace, pod, {CLUSTER_IDENTITY_LABEL})"
 
 
 def up_query(tenant: str) -> str:
-    return (f'{_UP_BY} ({MARIADB_PRESENCE_METRIC}{{{EXPORTER_JOB_MATCHER},'
-            f'tenant="{label_value(tenant)}"}})')
+    return f"{_UP_BY} {_lib_tenant_read.read_of_tenant(MARIADB_PRESENCE_METRIC, label_value(tenant))}"
 
 
 def maintenance_query(tenant: str) -> str:
@@ -429,7 +424,7 @@ def silent_query(tenant: str) -> str:
 
 _BATCHED = {
     expected_query: "tenant_expected_exporter",
-    up_query: f'{_UP_BY} ({MARIADB_PRESENCE_METRIC}{{{EXPORTER_JOB_MATCHER}}})',
+    up_query: f"{_UP_BY} {_lib_tenant_read.read(MARIADB_PRESENCE_METRIC)}",
     maintenance_query: 'user_state_filter{filter="maintenance"}',
     silent_query: "user_silent_mode",
 }

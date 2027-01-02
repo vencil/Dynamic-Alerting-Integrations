@@ -67,6 +67,7 @@ from _lib_validation import positive_int_seconds  # noqa: E402
 # sample is read once, by the lib (#3213).
 from _lib_prometheus import QueryError, prometheus_instant, vector_sample  # noqa: E402
 
+import _lib_tenant_read  # noqa: E402
 from _lib_metric_sources import TENANT_NAMESPACE_SET  # noqa: E402
 
 # The query seam tests replace (the lib's raising reader).
@@ -102,6 +103,21 @@ def _limit_query(resource: str) -> str:
             f'kube_pod_init_container_resource_limits{sel}) > 0)')
 
 
+def _exporter_read(metric, wrap=lambda s: s):
+    """*metric* 在這個租戶的 exporter 上的序列，與規則包同一個讀法（_lib_tenant_read）：
+    平台的 job 抓的以抓取時寫的 `tenant` 為準，其他 job 抓的看它在不在租戶的 namespace。
+    規則包的後半向錄製規則要租戶；這裡直接篩 namespace（in_namespaces 換成租戶真正的
+    那幾個），所以還沒載入規則包也量得到。"""
+    named = f'{metric}{{{_lib_tenant_read.JOB_MATCHER}, tenant="<tenant>"}}'
+    unnamed = f'{metric}{{tenant="", namespace="<tenant>"}}'
+    expr = f"{wrap(named)} or {_lib_tenant_read.unshadowed(unnamed, metric, wrap)}"
+    return expr.replace("{", "{{").replace("}", "}}").replace("<tenant>", "{tenant}")
+
+
+#: 沒有任何序列符合：租戶沒有 namespace 時，exporter 指標只剩平台 job 抓的那一半。
+_NO_NAMESPACE = 'namespace=~".^"'
+
+
 # 預設觀測指標：PromQL 模板 (tenant 會被替換)
 # `config_key`：建議值要寫進哪個租戶 key。先前一律拼成 `mysql_<名稱>`，其中
 # mysql_memory／mysql_disk_io／mysql_slow_queries 沒有任何 rule pack 讀（issue 1196）。
@@ -116,8 +132,8 @@ DEFAULT_METRICS = {
     # （#3778），查詢是 rule-pack-mariadb.yaml `tenant:mysql_connection_usage:percent`
     # 的分子分母原文（只加上租戶篩選），取租戶內最滿的 instance。
     "connections": {
-        "query": ('max(100 * mysql_global_status_threads_connected{{tenant="{tenant}"}} / '
-                  '(mysql_global_variables_max_connections{{tenant="{tenant}"}} > 0))'),
+        "query": (f'max(100 * ({_exporter_read("mysql_global_status_threads_connected")}) / '
+                  f'(({_exporter_read("mysql_global_variables_max_connections")}) > 0))'),
         "unit": "% of max_connections",
         "description": "MariaDB connection usage % of max_connections (busiest instance)",
         "config_key": "mysql_connection_usage_percent",
@@ -140,8 +156,9 @@ DEFAULT_METRICS = {
         "no_data_note": NO_LIMIT_NOTE,
     },
     "slow_queries": {
-        "query": ('max(sum by(tenant, da_cluster) ('
-                  'rate(mysql_global_status_slow_queries{{tenant="{tenant}"}}[5m])))'),
+        # 只查一個租戶，所以分組裡不留 tenant：兩種 job 抓的要加在一起。
+        "query": ('max(sum by(da_cluster) ('
+                  + _exporter_read("mysql_global_status_slow_queries", lambda s: f"rate({s}[5m])") + '))'),
         "unit": "queries/s",
         "description": "Slow queries per second (busiest cluster)",
         "config_key": "mysql_slow_queries_rate",
@@ -170,12 +187,17 @@ DEFAULT_METRICS = {
 }
 
 
+#: 誰的 namespace。threshold-exporter 停掉時集合是空的，改讀規則包記下的對照：
+#: 資料庫規則這時也靠它（rule-pack-liveness.yaml）。
+TENANT_NAMESPACES_QUERY = f"({TENANT_NAMESPACE_SET}) or on() {_lib_tenant_read.NAMESPACE_RECORD}"
+
+
 def tenant_namespaces(prom, tenant):
     """(屬於 *tenant* 的 namespace, 說明或 None)。讀的是規則包用的同一個集合
     （ADR-402）；問不到就丟 ``QueryError``。集合裡沒有這個租戶時假設與 ID 同名，
     除非那個 namespace 是別的租戶的：那就是 []。"""
     owner = {r["metric"]["namespace"]: r["metric"].get("tenant")
-             for r in query_prometheus(prom, TENANT_NAMESPACE_SET)
+             for r in query_prometheus(prom, TENANT_NAMESPACES_QUERY)
              if r.get("metric", {}).get("namespace")}
     mine = sorted(ns for ns, t in owner.items() if t == tenant)
     if mine:
@@ -189,7 +211,9 @@ def tenant_namespaces(prom, tenant):
 
 def in_namespaces(query, tenant, namespaces):
     """*query* 裡寫成租戶同名的 namespace 換成 *namespaces*。"""
-    if len(namespaces) == 1:
+    if not namespaces:
+        want = _NO_NAMESPACE
+    elif len(namespaces) == 1:
         want = f'namespace="{namespaces[0]}"'
     else:
         # namespace 名稱是 DNS-1123 label，沒有正則運算子。
@@ -392,7 +416,7 @@ def main():
         if note:
             print(f"⚠️  {note}", file=sys.stderr)
         for key in by_namespace:
-            if namespaces:
+            if namespaces or _lib_tenant_read.JOB_MATCHER in metrics[key]["query"]:
                 metrics[key]["query"] = in_namespaces(metrics[key]["query"], args.tenant, namespaces)
             else:
                 del metrics[key]

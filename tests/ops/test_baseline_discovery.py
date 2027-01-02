@@ -19,6 +19,7 @@ import pytest
 
 # Make baseline_discovery importable
 
+import _lib_tenant_read  # noqa: E402
 import baseline_discovery  # noqa: E402
 
 
@@ -30,7 +31,7 @@ def _as_reader(query, namespaces=(("db-a", "db-a"),)):
     from _lib_prometheus import QueryError
 
     def reader(prom_url, promql, **kw):
-        if promql == baseline_discovery.TENANT_NAMESPACE_SET:
+        if promql == baseline_discovery.TENANT_NAMESPACES_QUERY:
             return [{"metric": {"namespace": ns, "tenant": t}, "value": [0, "1"]}
                     for ns, t in namespaces]
         results, err = query(prom_url, promql)
@@ -456,7 +457,8 @@ class TestMainObservationLoop:
         queried = self._run_with_namespaces(monkeypatch, tmp_path, cli_argv, rows, "cpu,connections")
         cpu, connections = queried
         assert cpu.count(want) == 3 and cpu.count("namespace=") == 3
-        assert 'tenant="db-a"' in connections and "namespace" not in connections
+        assert connections.count('job="tenant-exporters", tenant="db-a"') == 2
+        assert connections.count(f'tenant="", {want}') == 2
         assert ("假設與租戶 ID 同名" in capsys.readouterr().err) is ("db-a" not in dict(rows).values())
 
     def test_another_tenants_namespace_is_not_measured(
@@ -464,7 +466,9 @@ class TestMainObservationLoop:
         """與租戶同名的 namespace 宣告給別人：不能把別人的負載當成這個租戶的。"""
         queried = self._run_with_namespaces(
             monkeypatch, tmp_path, cli_argv, [("db-a", "pay")], "cpu,connections")
-        assert [q for q in queried if "namespace" in q] == []
+        (connections,) = queried   # 容器指標不觀測；exporter 指標只剩平台 job 抓的那一半
+        assert connections.count('job="tenant-exporters", tenant="db-a"') == 2
+        assert connections.count('tenant="", namespace=~".^"') == 2
         assert "屬於租戶 pay" in capsys.readouterr().err
         with pytest.raises(SystemExit) as exc:
             self._run_with_namespaces(monkeypatch, tmp_path, cli_argv, [("db-a", "pay")], "cpu")
@@ -487,7 +491,7 @@ class TestMainObservationLoop:
     def test_a_failed_namespace_query_ends_partial(self, capsys, monkeypatch, tmp_path, cli_argv):
         """問不到租戶的 namespace 就照同名量，但這次執行算不完整（#3133）。"""
         def _query(_url, expr):
-            if expr == baseline_discovery.TENANT_NAMESPACE_SET:
+            if expr == baseline_discovery.TENANT_NAMESPACES_QUERY:
                 raise baseline_discovery.QueryError("connection refused")
             return [{"metric": {}, "value": [0, "50.0"]}]
         cli_argv("baseline_discovery", "--tenant", "db-a", "--prometheus", "http://mock:9090",
@@ -821,16 +825,29 @@ def test_percent_query_is_the_rule_packs_own_ratio(metric, record):
     assert baseline_discovery.DEFAULT_METRICS[metric]["unit"] == "% of limit"
 
 
+def _as_the_rule_reads(query):
+    """*query*（樣板）換回規則包的讀法：規則包認所有租戶，baseline 只認一個，
+    所以要自己先排除平台 job 已經讀到的 namespace（_lib_tenant_read.unshadowed）。"""
+    query = query.replace("{{", "{").replace("}}", "}")
+    for metric in set(_re.findall(r"mysql_global_\w+", query)):
+        for wrap in (str, lambda s: f"rate({s}[5m])"):
+            mine = f'{metric}{{tenant="", namespace="{{tenant}}"}}'
+            query = query.replace(
+                f"or {_lib_tenant_read.unshadowed(mine, metric, wrap)}",
+                f'or on(namespace, da_cluster, instance) {wrap(_lib_tenant_read.unnamed_selector(metric))} '
+                f"{_lib_tenant_read.NAMESPACE_JOIN}")
+    return query.replace(', tenant="{tenant}"', ', tenant!=""')
+
+
 def test_connections_query_is_the_rule_packs_own_ratio():
     """#3778：connections 查的是 tenant:mysql_connection_usage:percent 的逐 instance
     比值原文，只在兩個指標上加租戶篩選；外層同樣取最滿的 instance。"""
     text = (_REPO / "rule-packs" / "rule-pack-mariadb.yaml").read_text(encoding="utf-8")
     body = text.split("- record: tenant:mysql_connection_usage:percent", 1)[1]
-    m = _re.search(r"max by\(tenant, da_cluster\) \((.*?)\)\s*\n\s*(?:#|- )", body, _re.S)
+    m = _re.search(r"max by\(tenant, da_cluster\) \((.*?)\n\s*\)\s*\n\s*(?:#|- )", body, _re.S)
     assert m, body[:300]
     rule = "".join(m.group(1).split())
-    query = "".join(baseline_discovery.DEFAULT_METRICS["connections"]["query"].split())
-    query = query.replace("{{", "{").replace("}}", "}").replace('{tenant="{tenant}"}', "")
+    query = "".join(_as_the_rule_reads(baseline_discovery.DEFAULT_METRICS["connections"]["query"]).split())
     assert query == f"max({rule})", (query, rule)
     assert baseline_discovery.DEFAULT_METRICS["connections"]["unit"] == "% of max_connections"
 
@@ -1025,8 +1042,8 @@ def test_slow_queries_is_measured_as_the_rule_pack_computes_it():
     pack = yaml.safe_load((_REPO / "rule-packs/rule-pack-mariadb.yaml").read_text(encoding="utf-8"))
     expr = next(r["expr"] for g in pack["groups"] for r in g["rules"]
                 if r.get("record") == "tenant:mysql_slow_queries:rate5m")
-    query = baseline_discovery.DEFAULT_METRICS["slow_queries"]["query"].format(tenant="db-a")
-    assert query.replace('{tenant="db-a"}', "") == f"max({expr})"
+    query = _as_the_rule_reads(baseline_discovery.DEFAULT_METRICS["slow_queries"]["query"])
+    assert query.replace("sum by(", "sum by(tenant, ") == f"max({expr.strip()})"
 
 
 def test_slow_queries_gets_no_critical_suggestion(capsys, monkeypatch, tmp_path, cli_argv):

@@ -38,6 +38,12 @@ PromQL's ``or`` binds looser than ``unless``, so ``A or B unless M`` would mute
 only ``B``. A clause wrapped in one pair of parentheses together with the rest
 of the expr (``( (X) unless M )``) has that pair removed with it.
 
+How a tenant exporter's series is read IS derived (ADR-402): an author writes
+the metric alone (``rate(redis_x[5m])``), in an alert or a recording rule, and
+the read that puts the right ``tenant`` on it is written in its place
+(``_lib_tenant_read.py``). A pack that reads one any other way is drift, so
+there is no second way to decide whose a series is.
+
 The label is not derived: an alert without it, or with another value, is an
 error the author has to decide (rc 1), in both modes.
 
@@ -102,7 +108,9 @@ from pathlib import Path
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
+import _lib_exporter_presence  # noqa: E402  (which series are an exporter's)
 import _lib_metric_sources  # noqa: E402  (#4137: what the scrape says about tenant)
+import _lib_tenant_read  # noqa: E402  (ADR-402: how a tenant exporter's series is read)
 sys.path.insert(0, os.path.join(_THIS_DIR, "..", "lint"))
 # The metadata annotation templates have one spelling (#3483).
 from check_metadata_annotations import METADATA_ANNOTATIONS  # noqa: E402
@@ -257,8 +265,106 @@ def _clean(text: str) -> str:
     return "\n".join(lines)
 
 
+def _node_children(node: dict) -> "list[dict]":
+    return [node[k] for k in ("expr", "param", "lhs", "rhs") if isinstance(node.get(k), dict)] \
+        + list(node.get("args") or [])
+
+
+def _ranged(node: dict) -> "dict | None":
+    """The selector *node* reads: itself, or a range function's argument."""
+    if node["kind"] == "selector":
+        return None if node["range"] else node
+    if node["kind"] == "call":
+        ranged = [a for a in node["args"] if a["kind"] == "selector" and a["range"]]
+        return ranged[0] if len(ranged) == 1 else None
+    return None
+
+
+def _platform_matchers(selector: dict) -> "list[dict]":
+    return [m for m in selector["matchers"]
+            if (m["name"], m["type"], m["value"]) in (
+                ("job", "=", _lib_metric_sources.TENANT_EXPORTER_JOB), (_lib_tenant_read.TENANT_LABEL, "!=", ""))]
+
+
+def _unnamed(selector: dict) -> bool:
+    """Whether *selector* asks for the series no scrape named a tenant for:
+    the author's own question, not a value of a tenant's."""
+    return any((m["name"], m["type"], m["value"]) == (_lib_tenant_read.TENANT_LABEL, "=", "")
+               for m in selector["matchers"])
+
+
+def is_read(node: dict) -> bool:
+    """Whether *node* is the ``or`` of a written read."""
+    if node["kind"] != "binary" or node["op"] != "or" or node["matching"] is None:
+        return False
+    m, lhs, rhs = node["matching"], _ranged(node["lhs"]), node["rhs"]
+    return (m["on"] and m["labels"] == _lib_tenant_read.TARGET_LABELS
+            and lhs is not None and len(_platform_matchers(lhs)) == 2
+            and rhs["kind"] == "binary" and rhs["op"] == "*"
+            and rhs["rhs"]["kind"] == "selector" and rhs["rhs"]["name"] == _lib_tenant_read.NAMESPACE_RECORD)
+
+
+def _read_sites(node: dict, parent: "dict | None" = None):
+    """(node to replace, node holding the selector, the selector, whether the
+    place has parentheses of its own) for every exporter series the tree
+    reads, a written read counting once."""
+    # A pair of parentheses around the series alone becomes the read's own.
+    whole = parent if parent is not None and parent["kind"] == "paren" else node
+    enclosed = whole is node and parent is not None and (
+        parent["kind"] == "aggregate" and node is parent["expr"] and parent["param"] is None)
+    if is_read(node):
+        yield whole, node["lhs"], _ranged(node["lhs"]), enclosed
+        return
+    sel = _ranged(node)
+    if sel is not None:
+        for other in node["args"] if node["kind"] == "call" else ():
+            if other is not sel and next(_read_sites(other, node), None):
+                raise ShapeError(f"{sel['name']}: another exporter series in the function that ranges over it")
+        if _lib_exporter_presence.is_exporter_series(sel["name"]) and not _unnamed(sel):
+            yield whole, node, sel, enclosed
+        return
+    if node["kind"] == "selector" and _lib_exporter_presence.is_exporter_series(node["name"]):
+        raise ShapeError(f"{node['name']}: a range outside a range function")
+    for child in _node_children(node):
+        yield from _read_sites(child, node)
+
+
+def _plain_selector(raw: bytes, sel: dict) -> "tuple[str, int]":
+    """(*sel* without the platform's matchers, where its range or offset
+    starts)."""
+    name = next((m for m in sel["matchers"] if m["name"] == "__name__"), None)
+    if not sel["name"] or name is None or name["start"] != sel["start"]:
+        raise ShapeError("an exporter series selected without its name")
+    drop = _platform_matchers(sel)
+    others = [m for m in sel["matchers"] if m is not name]
+    for m in others:
+        if m not in drop and m["name"] in (_lib_tenant_read.TENANT_LABEL, "job"):
+            raise ShapeError(f"{sel['name']}: a matcher on {m['name']} beside the tenant read")
+    if not others:
+        return sel["name"], name["end"]
+    close = raw.index(b"}", max(m["end"] for m in others)) + 1
+    # A matcher's span is its value's, as written (quotes and escapes stay).
+    kept = [f'{m["name"]}{m["type"]}{raw[m["start"]:m["end"]].decode()}' for m in others if m not in drop]
+    return sel["name"] + (f"{{{', '.join(kept)}}}" if kept else ""), close
+
+
+def expand_reads(expr: str) -> str:
+    """*expr* with every exporter series it reads written as
+    :func:`_lib_tenant_read.read`. Writing twice changes nothing."""
+    raw = expr.encode("utf-8")
+    for whole, holder, sel, enclosed in sorted(_read_sites(_tree(expr)), key=lambda s: -s[0]["start"]):
+        plain, tail = _plain_selector(raw, sel)
+        before = raw[holder["start"]:sel["start"]].decode()
+        after = raw[tail:holder["end"]].decode()
+        write = _lib_tenant_read.operands if enclosed else _lib_tenant_read.read
+        spelled = write(plain, lambda s: before + s + after)
+        raw = raw[:whole["start"]] + spelled.encode() + raw[whole["end"]:]
+    return raw.decode("utf-8")
+
+
 def derive_expr(expr: str, mute: bool) -> str:
     """The expr as the label says it must be (see the module docstring)."""
+    expr = expand_reads(_clean(expr))
     text, node = _body(expr)
     body = _clean(text)
     if not mute:
@@ -715,14 +821,18 @@ def semantic_problems(rule_files: list, selectors_of=None, alert_selectors_of=No
 
 def _underived(rule: dict) -> dict:
     """*rule* without what this tool derives: the maintenance clause, the
-    metadata annotations and the alert_source label."""
+    spelling of the exporter reads, the metadata annotations and the
+    alert_source label."""
     r = dict(rule)
     if isinstance(r.get("labels"), dict) and "alert" in r:
         r["labels"] = {k: v for k, v in r["labels"].items() if k != ALERT_SOURCE_LABEL}
     if isinstance(r.get("annotations"), dict):
         r["annotations"] = {k: v for k, v in r["annotations"].items() if k not in METADATA_ANNOTATIONS}
     try:
-        r["expr"] = strip_clause(r.get("expr", ""))
+        # Both sides in one spelling of the reads, then as Prometheus prints
+        # them: what is left to differ is what no derived part explains.
+        r["expr"] = _lib_consumer_read.promql_canonical(
+            [expand_reads(strip_clause(r.get("expr", "")))])[0]
     except ShapeError:
         pass
     return r
@@ -845,7 +955,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: {msg}", file=sys.stderr)
     if args.check and stale:
         for p in stale:
-            print(f"ERROR: {p}: derived parts (maintenance clause, metadata annotations, alert_source) are stale — run "
+            print(f"ERROR: {p}: derived parts (maintenance clause, exporter reads, metadata annotations, alert_source) are stale — run "
                   f"`python3 scripts/tools/dx/generate_rulepack_derived.py`", file=sys.stderr)
     if problems or (args.check and stale):
         return EXIT_VIOLATION

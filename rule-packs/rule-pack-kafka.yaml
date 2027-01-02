@@ -53,7 +53,8 @@ groups:
       # although the first is already firing (#5089) — except a warning while
       # another group is critical: severity dedup works per tenant.
       - record: tenant_consumergroup:kafka_consumer_lag:max
-        expr: max by(tenant, da_cluster, consumergroup) (kafka_consumergroup_lag_sum)
+        expr: |
+          max by(tenant, da_cluster, consumergroup) (kafka_consumergroup_lag_sum{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) kafka_consumergroup_lag_sum{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Consumer lag: maximum lag across all consumer groups. No alert reads
       # it: threshold-recommend and backtest want one series per tenant.
@@ -78,12 +79,13 @@ groups:
       - record: tenant:kafka_under_replicated_partitions:sum
         expr: |
           sum by(tenant, da_cluster) (
-            max by(tenant, topic, partition, da_cluster) (kafka_topic_partition_under_replicated_partition)
+            max by(tenant, topic, partition, da_cluster) (kafka_topic_partition_under_replicated_partition{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) kafka_topic_partition_under_replicated_partition{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           )
 
       # Total broker count in cluster
       - record: tenant:kafka_broker_count:max
-        expr: max by(tenant, da_cluster) (kafka_brokers)
+        expr: |
+          max by(tenant, da_cluster) (kafka_brokers{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) kafka_brokers{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Partitions without a leader. The exporter serves no leader series for
       # such a partition (measured on v1.11.0: the broker holding it stopped), so
@@ -93,11 +95,11 @@ groups:
         expr: |
           max by(tenant, da_cluster) (
             sum by(tenant, da_cluster, instance, pod) (
-              max by(tenant, topic, da_cluster, instance, pod) (kafka_topic_partitions)
+              max by(tenant, topic, da_cluster, instance, pod) (kafka_topic_partitions{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) kafka_topic_partitions{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
               - (
-                count by(tenant, topic, da_cluster, instance, pod) (kafka_topic_partition_leader)
+                count by(tenant, topic, da_cluster, instance, pod) (kafka_topic_partition_leader{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) kafka_topic_partition_leader{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
                 or
-                0 * max by(tenant, topic, da_cluster, instance, pod) (kafka_topic_partitions)
+                0 * max by(tenant, topic, da_cluster, instance, pod) (kafka_topic_partitions{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) kafka_topic_partitions{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
               )
             )
           )
@@ -109,10 +111,10 @@ groups:
       - record: tenant_consumergroup_topic:kafka_consumer_behind_seconds:max
         expr: |
           max by(tenant, da_cluster, consumergroup, topic) (
-            kafka_consumergroup_lag_sum
+            (kafka_consumergroup_lag_sum{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) kafka_consumergroup_lag_sum{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             / on(tenant, topic, da_cluster, instance, pod) group_left
             clamp_min(
-              sum by(tenant, topic, da_cluster, instance, pod) (rate(kafka_topic_partition_current_offset[1h])),
+              sum by(tenant, topic, da_cluster, instance, pod) (rate(kafka_topic_partition_current_offset{job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster, instance) rate(kafka_topic_partition_current_offset{tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info),
               1 / 3600
             )
           )
@@ -121,7 +123,7 @@ groups:
       # another topic than the one it is stuck on.
       - record: tenant_consumergroup_topic:kafka_consumer_lag:max
         expr: |
-          max by(tenant, da_cluster, consumergroup, topic) (kafka_consumergroup_lag_sum)
+          max by(tenant, da_cluster, consumergroup, topic) (kafka_consumergroup_lag_sum{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) kafka_consumergroup_lag_sum{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
   # -------------------------------------------------------
   # Threshold normalization: Kafka
@@ -329,7 +331,7 @@ groups:
             tenant_consumergroup_topic:kafka_consumer_lag:max{tenant!=""} > tenant_consumergroup_topic:kafka_consumer_lag:max{tenant!=""} offset 1h
           )
           and on(tenant, da_cluster, consumergroup)
-          max by(tenant, da_cluster, consumergroup) (kafka_consumergroup_members) > 0
+          max by(tenant, da_cluster, consumergroup) (kafka_consumergroup_members{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) kafka_consumergroup_members{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 15m
@@ -368,7 +370,7 @@ groups:
           (
             max without(instance, pod) (user_threshold_unset{pack="kafka"})
             and on(tenant)
-            (kafka_brokers{job="tenant-exporters"})
+            ((kafka_brokers{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) kafka_brokers{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)

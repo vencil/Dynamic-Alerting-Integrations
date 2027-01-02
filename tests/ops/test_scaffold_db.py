@@ -17,6 +17,7 @@ import shutil
 import pytest
 import yaml
 
+import _lib_tenant_read  # noqa: E402
 import scaffold_tenant  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -482,7 +483,8 @@ class TestKafkaRabbitMQAlertCompleteness:
         的 t-zero 租戶驗。"""
         with open(os.path.join(RULE_PACKS_DIR, "rule-pack-rabbitmq.yaml"), encoding="utf-8") as f:
             content = f.read()
-        assert "(rabbitmq_resident_memory_limit_bytes > 0)" in content
+        limit = _lib_tenant_read.read("rabbitmq_resident_memory_limit_bytes")
+        assert f"({limit} > 0)" in content
         assert "clamp_min" not in content
 
 

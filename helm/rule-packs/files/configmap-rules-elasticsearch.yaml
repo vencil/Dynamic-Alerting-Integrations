@@ -15,27 +15,65 @@ metadata:
 data:
   elasticsearch-recording.yml: "groups:\n- name: elasticsearch-normalization\n  interval:\
     \ 15s\n  rules:\n  - record: tenant:es_cluster_health:status\n    expr: \"max\
-    \ by(tenant, da_cluster) (\\n  elasticsearch_cluster_health_status{color=\\\"\
-    red\\\"} * 2\\n  or\\n  elasticsearch_cluster_health_status{color=\\\"yellow\\\
-    \"}\\n)\\n\"\n  - record: tenant:es_heap_usage_percent:max\n    expr: \"max by(tenant,\
-    \ da_cluster) (\\n  elasticsearch_jvm_memory_used_bytes{area=\\\"heap\\\"}\\n\
-    \  / elasticsearch_jvm_memory_max_bytes{area=\\\"heap\\\"}\\n) * 100\\n\"\n  -\
-    \ record: tenant:es_disk_usage_percent:max\n    expr: \"max by(tenant, da_cluster)\
-    \ (\\n  1 - (\\n    elasticsearch_filesystem_data_available_bytes\\n    / elasticsearch_filesystem_data_size_bytes\\\
-    n  )\\n) * 100\\n\"\n  - record: tenant:es_search_latency_ms:avg\n    expr: 'sum\
-    \ by(tenant, da_cluster) (rate(elasticsearch_indices_search_query_time_seconds[5m]))\n\
-    \n      / sum by(tenant, da_cluster) (rate(elasticsearch_indices_search_query_total[5m]))\n\
-    \n      * 1000\n\n      '\n  - record: tenant:es_pending_tasks:max\n    expr:\
-    \ max by(tenant, da_cluster) (elasticsearch_cluster_health_number_of_pending_tasks)\n\
-    \  - record: tenant:es_unassigned_shards:count\n    expr: max by(tenant, da_cluster)\
-    \ (elasticsearch_cluster_health_unassigned_shards)\n  - record: tenant:es_data_nodes:min\n\
-    \    expr: min by(tenant, da_cluster) (elasticsearch_cluster_health_number_of_data_nodes)\n\
-    \  - record: tenant:es_thread_pool_rejections:increase5m\n    expr: \"max by(tenant,\
-    \ da_cluster) (\\n  increase(elasticsearch_thread_pool_rejected_count{type=~\\\
-    \"write|bulk|index|search|get\\\"}[5m])\\n  and elasticsearch_thread_pool_rejected_count{type=~\\\
-    \"write|bulk|index|search|get\\\"} offset 5m\\n)\\n\"\n  - record: tenant:es_breakers_tripped:increase5m\n\
-    \    expr: \"max by(tenant, da_cluster) (\\n  increase(elasticsearch_breakers_tripped[5m])\\\
-    n  and elasticsearch_breakers_tripped offset 5m\\n)\\n\"\n- name: elasticsearch-threshold-normalization\n\
+    \ by(tenant, da_cluster) (\\n  (elasticsearch_cluster_health_status{color=\\\"\
+    red\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster,\
+    \ instance) elasticsearch_cluster_health_status{color=\\\"red\\\", tenant=\\\"\
+    \\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) * 2\\\
+    n  or\\n  (elasticsearch_cluster_health_status{color=\\\"yellow\\\", job=\\\"\
+    tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ elasticsearch_cluster_health_status{color=\\\"yellow\\\", tenant=\\\"\\\"} *\
+    \ on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n)\\n\"\n\
+    \  - record: tenant:es_heap_usage_percent:max\n    expr: \"max by(tenant, da_cluster)\
+    \ (\\n  (elasticsearch_jvm_memory_used_bytes{area=\\\"heap\\\", job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) elasticsearch_jvm_memory_used_bytes{area=\\\
+    \"heap\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n  / (elasticsearch_jvm_memory_max_bytes{area=\\\"heap\\\", job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) elasticsearch_jvm_memory_max_bytes{area=\\\
+    \"heap\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n) * 100\\n\"\n  - record: tenant:es_disk_usage_percent:max\n    expr: \"max by(tenant,\
+    \ da_cluster) (\\n  1 - (\\n    (elasticsearch_filesystem_data_available_bytes{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ elasticsearch_filesystem_data_available_bytes{tenant=\\\"\\\"} * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info)\\n    / (elasticsearch_filesystem_data_size_bytes{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ elasticsearch_filesystem_data_size_bytes{tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)\\n  )\\n) * 100\\n\"\n  - record: tenant:es_search_latency_ms:avg\n\
+    \    expr: 'sum by(tenant, da_cluster) (rate(elasticsearch_indices_search_query_time_seconds{job=\"\
+    tenant-exporters\", tenant!=\"\"}[5m]) or on(namespace, da_cluster, instance)\
+    \ rate(elasticsearch_indices_search_query_time_seconds{tenant=\"\"}[5m]) * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info)\n\n      / sum by(tenant,\
+    \ da_cluster) (rate(elasticsearch_indices_search_query_total{job=\"tenant-exporters\"\
+    , tenant!=\"\"}[5m]) or on(namespace, da_cluster, instance) rate(elasticsearch_indices_search_query_total{tenant=\"\
+    \"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\n\
+    \      * 1000\n\n      '\n  - record: tenant:es_pending_tasks:max\n    expr: 'max\
+    \ by(tenant, da_cluster) (elasticsearch_cluster_health_number_of_pending_tasks{job=\"\
+    tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster, instance) elasticsearch_cluster_health_number_of_pending_tasks{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\n   \
+    \   '\n  - record: tenant:es_unassigned_shards:count\n    expr: 'max by(tenant,\
+    \ da_cluster) (elasticsearch_cluster_health_unassigned_shards{job=\"tenant-exporters\"\
+    , tenant!=\"\"} or on(namespace, da_cluster, instance) elasticsearch_cluster_health_unassigned_shards{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\n   \
+    \   '\n  - record: tenant:es_data_nodes:min\n    expr: 'min by(tenant, da_cluster)\
+    \ (elasticsearch_cluster_health_number_of_data_nodes{job=\"tenant-exporters\"\
+    , tenant!=\"\"} or on(namespace, da_cluster, instance) elasticsearch_cluster_health_number_of_data_nodes{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\n   \
+    \   '\n  - record: tenant:es_thread_pool_rejections:increase5m\n    expr: \"max\
+    \ by(tenant, da_cluster) (\\n  (increase(elasticsearch_thread_pool_rejected_count{type=~\\\
+    \"write|bulk|index|search|get\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\
+    \"}[5m]) or on(namespace, da_cluster, instance) increase(elasticsearch_thread_pool_rejected_count{type=~\\\
+    \"write|bulk|index|search|get\\\", tenant=\\\"\\\"}[5m]) * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)\\n  and (elasticsearch_thread_pool_rejected_count{type=~\\\
+    \"write|bulk|index|search|get\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\
+    \"} offset 5m or on(namespace, da_cluster, instance) elasticsearch_thread_pool_rejected_count{type=~\\\
+    \"write|bulk|index|search|get\\\", tenant=\\\"\\\"} offset 5m * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info)\\n)\\n\"\n  - record: tenant:es_breakers_tripped:increase5m\n\
+    \    expr: \"max by(tenant, da_cluster) (\\n  (increase(elasticsearch_breakers_tripped{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster, instance)\
+    \ increase(elasticsearch_breakers_tripped{tenant=\\\"\\\"}[5m]) * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info)\\n  and (elasticsearch_breakers_tripped{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster,\
+    \ instance) elasticsearch_breakers_tripped{tenant=\\\"\\\"} offset 5m * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info)\\n)\\n\"\n- name: elasticsearch-threshold-normalization\n\
     \  interval: 15s\n  rules:\n  - record: tenant:alert_threshold:es_heap_usage_percent\n\
     \    expr: max by(tenant) (user_threshold{component=\"es\", metric=\"heap_usage_percent\"\
     , severity=\"warning\"})\n  - record: tenant:alert_threshold:es_heap_usage_percent_critical\n\
@@ -279,9 +317,14 @@ data:
     \     tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: ElasticsearchDown\n    expr: \"max without(alertname, alert_source,\
-    \ maintenance, metric_group, severity) (\\n  elasticsearch_scrape_success{collector=\\\
-    \"cluster-info\\\", tenant!=\\\"\\\"}\\n  unless on(tenant, da_cluster, instance,\
-    \ pod)\\n  elasticsearch_cluster_health_status\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \ maintenance, metric_group, severity) (\\n  (elasticsearch_scrape_success{collector=\\\
+    \"cluster-info\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace,\
+    \ da_cluster, instance) elasticsearch_scrape_success{collector=\\\"cluster-info\\\
+    \", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n  unless on(tenant, da_cluster, instance, pod)\\n  (elasticsearch_cluster_health_status{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ elasticsearch_cluster_health_status{tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
     \"maintenance\\\"} == 1)\\n\"\n    for: 2m\n    labels:\n      alert_source: tenant\n\
     \      maintenance: mute\n      metric_group: elasticsearch_liveness\n      severity:\
     \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
@@ -304,14 +347,19 @@ data:
     \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: ElasticsearchAllDown\n    expr: 'count by(tenant, da_cluster) (elasticsearch_scrape_success{collector=\"\
-    cluster-info\", tenant!=\"\"})\n\n      unless on(tenant, da_cluster)\n\n    \
-    \  elasticsearch_cluster_health_status\n\n      '\n    for: 2m\n    labels:\n\
-    \      alert_source: tenant\n      maintenance: page\n      metric_group: elasticsearch_liveness\n\
-    \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: 'No exporter of {{ $labels.tenant }} gets a cluster health.\
-    \ ElasticsearchClusterRed cannot fire then: it reads that health.'\n      description_zh:\
-    \ '{{ $labels.tenant }} 沒有任何 exporter 拿得到叢集健康狀態。這時 ElasticsearchClusterRed 不會響，因為它讀的就是這份狀態。'\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    cluster-info\", job=\"tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster,\
+    \ instance) elasticsearch_scrape_success{collector=\"cluster-info\", tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\n   \
+    \   unless on(tenant, da_cluster)\n\n      (elasticsearch_cluster_health_status{job=\"\
+    tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster, instance) elasticsearch_cluster_health_status{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\n   \
+    \   '\n    for: 2m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ page\n      metric_group: elasticsearch_liveness\n      severity: critical\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'No\
+    \ exporter of {{ $labels.tenant }} gets a cluster health. ElasticsearchClusterRed\
+    \ cannot fire then: it reads that health.'\n      description_zh: '{{ $labels.tenant\
+    \ }} 沒有任何 exporter 拿得到叢集健康狀態。這時 ElasticsearchClusterRed 不會響，因為它讀的就是這份狀態。'\n  \
+    \    owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
@@ -392,13 +440,21 @@ data:
     \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: ElasticsearchNodesNotMonitored\n    expr: \"(\\n  max by(tenant, da_cluster,\
-    \ cluster) (elasticsearch_cluster_health_number_of_nodes{tenant!=\\\"\\\"})\\\
-    n  - (\\n    count by(tenant, da_cluster, cluster) (\\n      count by(tenant,\
+    \ cluster) (elasticsearch_cluster_health_number_of_nodes{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) elasticsearch_cluster_health_number_of_nodes{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
+    \  - (\\n    count by(tenant, da_cluster, cluster) (\\n      count by(tenant,\
     \ da_cluster, cluster, host, name) (elasticsearch_jvm_memory_max_bytes{area=\\\
-    \"heap\\\"})\\n    )\\n    or max by(tenant, da_cluster, cluster) (elasticsearch_cluster_health_number_of_nodes)\
-    \ * 0\\n  )\\n  > 0\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\
-    \"} == 1)\\n\"\n    for: 15m\n    labels:\n      alert_source: tenant\n      maintenance:\
-    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \"heap\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster,\
+    \ instance) elasticsearch_jvm_memory_max_bytes{area=\\\"heap\\\", tenant=\\\"\\\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n    )\\\
+    n    or max by(tenant, da_cluster, cluster) (elasticsearch_cluster_health_number_of_nodes{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ elasticsearch_cluster_health_number_of_nodes{tenant=\\\"\\\"} * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info) * 0\\n  )\\n  > 0\\n)\\nunless\
+    \ on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n   \
+    \ for: 15m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
+    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
     \      description: The disk, heap, rejection and circuit breaker alerts cannot\
     \ fire for these nodes. Start elasticsearch_exporter with --es.all, or run one\
     \ exporter for each node. If it is set already, the exporter log says why reading\
@@ -423,8 +479,10 @@ data:
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     - name: elasticsearch-unset-thresholds\n  rules:\n  - alert: ElasticsearchThresholdNotConfigured\n\
     \    expr: \"(\\n  max without(instance, pod) (user_threshold_unset{pack=\\\"\
-    elasticsearch\\\"})\\n  and on(tenant)\\n  (elasticsearch_exporter_build_info{job=\\\
-    \"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    elasticsearch\\\"})\\n  and on(tenant)\\n  ((elasticsearch_exporter_build_info{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ elasticsearch_exporter_build_info{tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info))\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
     \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source:\
     \ tenant\n      maintenance: mute\n      severity: info\n      tenant: '{{ $labels.tenant\
     \ }}'\n    annotations:\n      description: No threshold is served for {{ $labels.key\

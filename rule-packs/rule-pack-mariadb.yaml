@@ -94,7 +94,8 @@ groups:
       # PodContainerHighCPU (rule-pack-kubernetes, cAdvisor ÷ limit/request) — complementary
       # signals, NOT equal (USE method; threads_running and CPU% decouple both ways).
       - record: tenant:mysql_threads_running:avg1m
-        expr: max by(tenant, da_cluster) (avg_over_time(mysql_global_status_threads_running[1m]))
+        expr: |
+          max by(tenant, da_cluster) (avg_over_time(mysql_global_status_threads_running{job="tenant-exporters", tenant!=""}[1m]) or on(namespace, da_cluster, instance) avg_over_time(mysql_global_status_threads_running{tenant=""}[1m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Connection usage, % of max_connections (#3778). The ratio is taken PER
       # INSTANCE first (both series come from the same exporter target, so they
@@ -109,16 +110,18 @@ groups:
       - record: tenant:mysql_connection_usage:percent
         expr: |
           max by(tenant, da_cluster) (
-            100 * mysql_global_status_threads_connected
-            / (mysql_global_variables_max_connections > 0)
+            100 * (mysql_global_status_threads_connected{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_status_threads_connected{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            / ((mysql_global_variables_max_connections{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_variables_max_connections{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0)
           )
 
       # Additional Percona-inspired normalization
       - record: tenant:mysql_slow_queries:rate5m
-        expr: sum by(tenant, da_cluster) (rate(mysql_global_status_slow_queries[5m]))
+        expr: |
+          sum by(tenant, da_cluster) (rate(mysql_global_status_slow_queries{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster, instance) rate(mysql_global_status_slow_queries{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       - record: tenant:mysql_aborted_connections:rate5m
-        expr: sum by(tenant, da_cluster) (rate(mysql_global_status_aborted_connects[5m]))
+        expr: |
+          sum by(tenant, da_cluster) (rate(mysql_global_status_aborted_connects{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster, instance) rate(mysql_global_status_aborted_connects{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # ── Async replication lag ───────────────────────────────────────────────
       # Seconds behind primary, SQL_Delay-ADJUSTED: an intentionally delayed
@@ -151,11 +154,11 @@ groups:
       - record: tenant:mysql_replication_lag:max
         expr: |
           max by(tenant, da_cluster) (
-            (mysql_slave_status_seconds_behind_master or mysql_slave_status_seconds_behind_source)
+            ((mysql_slave_status_seconds_behind_master{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_slave_status_seconds_behind_master{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) or (mysql_slave_status_seconds_behind_source{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_slave_status_seconds_behind_source{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
             - (
-              mysql_slave_status_sql_delay
-              or 0 * mysql_slave_status_seconds_behind_master
-              or 0 * mysql_slave_status_seconds_behind_source
+              (mysql_slave_status_sql_delay{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_slave_status_sql_delay{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              or 0 * (mysql_slave_status_seconds_behind_master{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_slave_status_seconds_behind_master{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              or 0 * (mysql_slave_status_seconds_behind_source{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_slave_status_seconds_behind_source{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             )
           )
 
@@ -165,8 +168,8 @@ groups:
       - record: tenant:mysql_open_files_usage:ratio
         expr: |
           max by(tenant, da_cluster) (
-            (mysql_global_status_open_files + mysql_global_status_innodb_num_open_files)
-            / (mysql_global_variables_open_files_limit > 0)
+            ((mysql_global_status_open_files{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_status_open_files{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) + (mysql_global_status_innodb_num_open_files{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_status_innodb_num_open_files{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
+            / ((mysql_global_variables_open_files_limit{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_variables_open_files_limit{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0)
           )
 
       # Prepared statements as a share of max_prepared_stmt_count, busiest
@@ -174,19 +177,21 @@ groups:
       - record: tenant:mysql_prepared_statement_usage:ratio
         expr: |
           max by(tenant, da_cluster) (
-            mysql_global_status_prepared_stmt_count
-            / (mysql_global_variables_max_prepared_stmt_count > 0)
+            (mysql_global_status_prepared_stmt_count{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_status_prepared_stmt_count{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            / ((mysql_global_variables_max_prepared_stmt_count{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_variables_max_prepared_stmt_count{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0)
           )
 
       # Waits per second for room in the InnoDB log buffer, worst instance.
       - record: tenant:mysql_innodb_log_waits:rate5m
-        expr: max by(tenant, da_cluster) (rate(mysql_global_status_innodb_log_waits[5m]))
+        expr: |
+          max by(tenant, da_cluster) (rate(mysql_global_status_innodb_log_waits{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster, instance) rate(mysql_global_status_innodb_log_waits{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Undo log entries purge has not removed yet, worst instance. MariaDB
       # serves it in SHOW GLOBAL STATUS; MySQL does not, so there the series is
       # absent and the alert stays silent.
       - record: tenant:mysql_innodb_history_list_length:max
-        expr: max by(tenant, da_cluster) (mysql_global_status_innodb_history_list_length)
+        expr: |
+          max by(tenant, da_cluster) (mysql_global_status_innodb_history_list_length{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_status_innodb_history_list_length{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
   # -------------------------------------------------------
   # Threshold normalization: MySQL
@@ -246,7 +251,7 @@ groups:
       # ClusterDown stays quiet), and their packs read no role metric for it.
       - alert: MariaDBDown
         expr: |
-          max without(alertname, alert_source, maintenance, metric_group, severity) (mysql_up{tenant!=""} == 0)
+          max without(alertname, alert_source, maintenance, metric_group, severity) ((mysql_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 1m
@@ -276,7 +281,8 @@ groups:
       # critical inhibits the per-instance warnings; total-down needs no
       # election debounce (that is MariaDBNoPrimary's longer `for`).
       - alert: MariaDBClusterDown
-        expr: max by(tenant, da_cluster) (mysql_up{job="tenant-exporters"}) == 0
+        expr: |
+          max by(tenant, da_cluster) (mysql_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
         for: 1m
         labels:
           severity: critical
@@ -335,20 +341,20 @@ groups:
       - alert: MariaDBNoPrimary
         expr: |
           (
-            count by(tenant, da_cluster) (mysql_global_variables_read_only{job="tenant-exporters"})
+            count by(tenant, da_cluster) (mysql_global_variables_read_only{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_variables_read_only{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             unless
-            count by(tenant, da_cluster) (mysql_global_variables_read_only{job="tenant-exporters"} == 0)
+            count by(tenant, da_cluster) ((mysql_global_variables_read_only{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_variables_read_only{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0)
           )
           unless
           (
             count by(tenant, da_cluster) (
               (
-                mysql_slave_status_slave_io_running{job="tenant-exporters"}
-                or mysql_slave_status_replica_io_running{job="tenant-exporters"}
+                (mysql_slave_status_slave_io_running{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_slave_status_slave_io_running{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+                or (mysql_slave_status_replica_io_running{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_slave_status_replica_io_running{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
               ) == 1
             )
             and on(tenant)
-            count by(tenant) (mysql_global_variables_read_only{job="tenant-exporters"} == 0)
+            count by(tenant) ((mysql_global_variables_read_only{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_variables_read_only{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0)
           )
         for: 2m
         labels:
@@ -390,13 +396,13 @@ groups:
           (
             max by(tenant, da_cluster) (
               (
-                mysql_global_variables_rpl_semi_sync_master_enabled{job="tenant-exporters"}
-                or mysql_global_variables_rpl_semi_sync_source_enabled{job="tenant-exporters"}
+                (mysql_global_variables_rpl_semi_sync_master_enabled{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_variables_rpl_semi_sync_master_enabled{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+                or (mysql_global_variables_rpl_semi_sync_source_enabled{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_variables_rpl_semi_sync_source_enabled{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
               ) == 1
               and on(tenant, instance, da_cluster)
               (
-                mysql_global_status_rpl_semi_sync_master_status{job="tenant-exporters"}
-                or mysql_global_status_rpl_semi_sync_source_status{job="tenant-exporters"}
+                (mysql_global_status_rpl_semi_sync_master_status{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_status_rpl_semi_sync_master_status{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+                or (mysql_global_status_rpl_semi_sync_source_status{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_status_rpl_semi_sync_source_status{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
               ) == 0
             )
           )
@@ -430,13 +436,13 @@ groups:
         expr: |
           max by(tenant, da_cluster) (
             (
-              mysql_global_variables_rpl_semi_sync_master_enabled{job="tenant-exporters"}
-              or mysql_global_variables_rpl_semi_sync_source_enabled{job="tenant-exporters"}
+              (mysql_global_variables_rpl_semi_sync_master_enabled{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_variables_rpl_semi_sync_master_enabled{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              or (mysql_global_variables_rpl_semi_sync_source_enabled{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_variables_rpl_semi_sync_source_enabled{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             ) == 1
             and on(tenant, instance, da_cluster)
             (
-              mysql_global_status_rpl_semi_sync_master_clients{job="tenant-exporters"}
-              or mysql_global_status_rpl_semi_sync_source_clients{job="tenant-exporters"}
+              (mysql_global_status_rpl_semi_sync_master_clients{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_status_rpl_semi_sync_master_clients{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              or (mysql_global_status_rpl_semi_sync_source_clients{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_status_rpl_semi_sync_source_clients{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             ) == 0
           )
         for: 1m
@@ -505,13 +511,13 @@ groups:
         expr: |
           max by(tenant, da_cluster) (
             (
-              mysql_slave_status_slave_io_running{job="tenant-exporters"}
-              or mysql_slave_status_replica_io_running{job="tenant-exporters"}
+              (mysql_slave_status_slave_io_running{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_slave_status_slave_io_running{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              or (mysql_slave_status_replica_io_running{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_slave_status_replica_io_running{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             ) == 0
             and on(tenant, instance, da_cluster)
             (
-              mysql_slave_status_master_server_id{job="tenant-exporters"}
-              or mysql_slave_status_source_server_id{job="tenant-exporters"}
+              (mysql_slave_status_master_server_id{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_slave_status_master_server_id{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              or (mysql_slave_status_source_server_id{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_slave_status_source_server_id{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             ) > 0
           )
         for: 1m
@@ -534,13 +540,13 @@ groups:
         expr: |
           max by(tenant, da_cluster) (
             (
-              mysql_slave_status_slave_sql_running{job="tenant-exporters"}
-              or mysql_slave_status_replica_sql_running{job="tenant-exporters"}
+              (mysql_slave_status_slave_sql_running{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_slave_status_slave_sql_running{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              or (mysql_slave_status_replica_sql_running{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_slave_status_replica_sql_running{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             ) == 0
             and on(tenant, instance, da_cluster)
             (
-              mysql_slave_status_master_server_id{job="tenant-exporters"}
-              or mysql_slave_status_source_server_id{job="tenant-exporters"}
+              (mysql_slave_status_master_server_id{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_slave_status_master_server_id{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              or (mysql_slave_status_source_server_id{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_slave_status_source_server_id{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             ) > 0
           )
         for: 1m
@@ -798,7 +804,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: MariaDBRecentRestart
         expr: |
-          max without(alertname, alert_source, maintenance, metric_group, severity) (mysql_global_status_uptime{tenant!=""} < 300)
+          max without(alertname, alert_source, maintenance, metric_group, severity) ((mysql_global_status_uptime{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_status_uptime{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) < 300)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 0s
@@ -876,9 +882,9 @@ groups:
       - alert: MariaDBGaleraNodeNotReady
         expr: |
           max without(alertname, alert_source, maintenance, metric_group, severity) (
-            mysql_global_status_wsrep_ready{job="tenant-exporters"} == 0
+            (mysql_global_status_wsrep_ready{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_status_wsrep_ready{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
             and on(tenant, da_cluster, instance)
-            mysql_global_variables_wsrep_on{job="tenant-exporters"} == 1
+            (mysql_global_variables_wsrep_on{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_variables_wsrep_on{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 1
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
@@ -902,9 +908,9 @@ groups:
       - alert: MariaDBGaleraClusterNotReady
         expr: |
           max by(tenant, da_cluster) (
-            mysql_global_status_wsrep_ready{job="tenant-exporters"}
+            (mysql_global_status_wsrep_ready{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_status_wsrep_ready{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             and on(tenant, da_cluster, instance)
-            mysql_global_variables_wsrep_on{job="tenant-exporters"} == 1
+            (mysql_global_variables_wsrep_on{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_variables_wsrep_on{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 1
           ) == 0
         for: 1m
         labels:
@@ -1039,19 +1045,19 @@ groups:
         expr: |
           (
             max by(tenant, wsrep_cluster_state_uuid) (
-              max by(tenant, da_cluster, instance, wsrep_cluster_state_uuid) (mysql_galera_status_info{tenant!=""})
+              max by(tenant, da_cluster, instance, wsrep_cluster_state_uuid) (mysql_galera_status_info{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_galera_status_info{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
               * on(tenant, da_cluster, instance) group_left()
-              max by(tenant, da_cluster, instance) (mysql_global_status_wsrep_cluster_size)
+              max by(tenant, da_cluster, instance) (mysql_global_status_wsrep_cluster_size{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_status_wsrep_cluster_size{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             )
             - count by(tenant, wsrep_cluster_state_uuid) (
               count_values by(tenant, wsrep_cluster_state_uuid) ("node",
-                max by(tenant, da_cluster, instance, wsrep_cluster_state_uuid) (mysql_galera_status_info)
+                max by(tenant, da_cluster, instance, wsrep_cluster_state_uuid) (mysql_galera_status_info{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_galera_status_info{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
                 * on(tenant, da_cluster, instance) group_left()
-                max by(tenant, da_cluster, instance) (mysql_global_status_wsrep_local_index)
+                max by(tenant, da_cluster, instance) (mysql_global_status_wsrep_local_index{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_global_status_wsrep_local_index{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
               )
             )
             - on(tenant) group_left()
-            sum by(tenant) (max by(tenant, da_cluster, instance) (mysql_up) == bool 0)
+            sum by(tenant) (max by(tenant, da_cluster, instance) (mysql_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == bool 0)
             > 1
           )
           unless on(tenant)
@@ -1092,7 +1098,7 @@ groups:
           (
             max without(instance, pod) (user_threshold_unset{pack="mariadb"})
             and on(tenant)
-            (mysql_up{job="tenant-exporters"})
+            ((mysql_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)

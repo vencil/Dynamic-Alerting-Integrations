@@ -36,19 +36,15 @@ _KINDS = presence.presence_table()
 _FLEETS = 60
 
 
-def _reference(aggregate_by: bool) -> str:
+def _reference() -> str:
     """The absence of a declared expectation, by one table of all presence."""
     def table(unlabelled: bool) -> str:
         return " or ".join(
             f'label_replace(group by(tenant, da_cluster) ({presence.selector(m, unlabelled)}), '
             f'"pack", "{kind}", "", "")' for kind, metrics in _KINDS.items() for m in metrics)
     declared = 'tenant_expected_exporter{expected_cluster!=""}'
-    if aggregate_by:
-        rows = (f'label_replace(label_replace(max by(tenant, pack, expected_cluster) ({declared}), '
-                '"da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")')
-    else:
-        rows = (f'label_replace(max without(instance, pod, da_cluster) ({declared}), '
-                '"da_cluster", "$1", "expected_cluster", "(.+)")')
+    rows = (f'label_replace(label_replace(max by(tenant, pack, expected_cluster) ({declared}), '
+            '"da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")')
     return (f"({rows} unless on(tenant, pack, da_cluster) ({table(False)}) "
             f"unless on(tenant, pack) ({table(True)})) or "
             '(max without(instance, pod) (tenant_expected_exporter{expected_cluster=""}) '
@@ -96,9 +92,9 @@ def _fleets() -> list[list[dict]]:
 def _mass(absent: str) -> str:
     """MassExporterOutage as shipped, with *absent* for its absence."""
     shipped = re.sub(r"\s+", " ", presence.mass_outage_expr())
-    inner = re.sub(r"\s+", " ", presence.absent_expr(aggregate_by=False))
-    assert shipped.count(inner) == 2
-    return shipped.replace(inner, absent)
+    pairs = re.sub(r"\s+", " ", presence.absent_pairs_expr())
+    assert shipped.count(pairs) == 2
+    return shipped.replace(pairs, f"{presence.DECLARED_PAIRS} and on(tenant, pack) ({absent})")
 
 
 def _replay(path: Path, pairs: list[tuple[str, str]]) -> subprocess.CompletedProcess:
@@ -111,7 +107,10 @@ def _replay(path: Path, pairs: list[tuple[str, str]]) -> subprocess.CompletedPro
     checks = [{"expr": f"(({a}) unless ({b})) or (({b}) unless ({a})) or (({a}) != ({b}))",
                "eval_time": "1m", "exp_samples": []} for a, b in pairs]
     # JSON is YAML, and writes in a fraction of the time.
-    path.write_text(json.dumps({"rule_files": [], "evaluation_interval": "1m", "tests": [
+    record = path.with_name("record.yaml")
+    record.write_text(json.dumps({"groups": [{"name": "g", "rules": [
+        {"record": presence.REPORTING_RECORD, "expr": presence.reporting_expr()}]}]}), encoding="utf-8")
+    path.write_text(json.dumps({"rule_files": [record.name], "evaluation_interval": "1m", "tests": [
         {"name": f"fleet {i}", "interval": "1m", "input_series": series, "promql_expr_test": checks}
         for i, series in enumerate(_fleets())]}), encoding="utf-8")
     return subprocess.run([exe, "test", "rules", str(path)], capture_output=True, text=True,
@@ -120,8 +119,8 @@ def _replay(path: Path, pairs: list[tuple[str, str]]) -> subprocess.CompletedPro
 
 def test_per_kind_absence_equals_the_one_table_form(tmp_path):
     run = _replay(tmp_path / "t.yaml", [
-        (presence.absent_expr(), _reference(True)),
-        (presence.mass_outage_expr(), _mass(_reference(False)))])
+        (presence.absent_expr(), _reference()),
+        (presence.mass_outage_expr(), _mass(_reference()))])
     assert run.returncode == 0, (run.stdout + run.stderr)[-3000:]
 
 
@@ -151,15 +150,16 @@ def test_the_fleets_catch(slip, tmp_path):
     shipped = presence.absent_expr()
     wrong = _SLIPS[slip](shipped)
     assert wrong != shipped
-    run = _replay(tmp_path / "t.yaml", [(wrong, _reference(True))])
+    run = _replay(tmp_path / "t.yaml", [(wrong, _reference())])
     output = run.stdout + run.stderr
     # A difference in rows — not an expression or file promtool could not read.
     assert run.returncode != 0 and "got:" in output and "parse error" not in output, output[-3000:]
 
 
-def test_ci_runs_this_module_where_promtool_is_required():
-    """Python Tests has no promtool, so there this module skips."""
-    module = Path(__file__).relative_to(ROOT).as_posix()
+@pytest.mark.parametrize("module", [
+    Path(__file__).relative_to(ROOT).as_posix(), "tests/rulepacks/test_tenant_read.py"])
+def test_ci_runs_it_where_promtool_is_required(module):
+    """Python Tests has no promtool, so there what needs it skips."""
     steps = [(job, step) for job in load_workflow(ROOT / ".github/workflows/ci.yml")["jobs"].values()
              for step in job.get("steps", []) if module in str(step.get("run", ""))]
     assert len(steps) == 1

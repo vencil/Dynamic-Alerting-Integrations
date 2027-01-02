@@ -15,7 +15,7 @@ lang: en
 
 ## Decision in brief
 
-**Which tenant a database metric belongs to is decided at scrape time: the scrape configuration labels series with `tenant`. Infrastructure metrics such as disk, PVC and node carry only `namespace`; the platform declares in conf.d which tenant a namespace belongs to, and a tenant with no declaration is the namespace named like its id.** Supported are one namespace per tenant (1:1, the default) and several namespaces per tenant (N:1). When one instance holds several tenants (1:N), Oracle and DB2 tablespace usage moves to its tenant during rule evaluation, see [ADR-110](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.en.md); for other metrics with a partition label, users rewrite `tenant` at scrape time themselves.
+**A series belongs to the tenant of its `namespace`. The platform declares in conf.d which tenant a namespace belongs to, and a tenant with no declaration is the namespace named like its id. This holds for database metrics and for infrastructure metrics such as disk, PVC and node. When an exporter is not in its tenant's namespace, or the data goes to a central Prometheus from several clusters, the platform's scrape job (`tenant-exporters`) writes `tenant` at scrape time instead.** Supported are one namespace per tenant (1:1, the default) and several namespaces per tenant (N:1). When one instance holds several tenants (1:N), Oracle and DB2 tablespace usage moves to its tenant during rule evaluation, see [ADR-110](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.en.md); for other metrics with a partition label, users rewrite `tenant` at scrape time themselves.
 
 ## Background
 
@@ -39,8 +39,35 @@ In enterprise environments, the mapping between database instances and tenants i
 
 Two topologies are supported:
 
-1. **1:1 (default)**: one namespace is one tenant. The scrape writes `namespace` into `tenant`; no extra configuration.
-2. **N:1**: several namespaces belong to one tenant. For database metrics, a `relabel_configs` regex in the scrape configuration labels all of them with the same `tenant`; `scaffold_tenant.py --namespaces ns1,ns2` produces that snippet. Kubernetes alerts take a declaration in conf.d, see "[Tenant attribution of infrastructure metrics](#tenant-attribution-of-infrastructure-metrics)".
+1. **1:1 (default)**: one namespace is one tenant; no extra configuration.
+2. **N:1**: several namespaces belong to one tenant. Declare it once in conf.d; database and Kubernetes alerts both follow it, see "[Tenant attribution of infrastructure metrics](#tenant-attribution-of-infrastructure-metrics)". When the platform's scrape job writes `tenant`, the `relabel_configs` of that job must label these namespaces with the same tenant too; `scaffold_tenant.py --namespaces ns1,ns2` produces that snippet.
+
+### Tenant attribution of database metrics
+
+The rule packs accept an exporter's series from two sources:
+
+- **The platform's scrape job (`job="tenant-exporters"`)**: the `tenant` on the series is used.
+- **Any other job**: the series has no `tenant`, and it is taken from the declaration in conf.d by `namespace`. A namespace nobody declared is not read.
+
+So an exporter that is already scraped needs no change to its scrape configuration, as long as its series carry `namespace`. The scrape configuration must write that `namespace` (a target label), and the job must not set `honor_labels`: otherwise the `namespace` an exporter serves itself is believed, and one tenant can put its series under another. Blackbox probes are the exception: a probe's namespace is the prober's, not that of the endpoint's owner, so only the platform's scrape job counts.
+
+**A `tenant` on another job's series is not believed, and the series is not read.** When the scrape configuration does not write `tenant`, the value is the one the exporter itself sends; believing it would let one tenant file its data under another's name.
+
+**When both sources scrape the same exporter, only the platform's job is used.** A sum is then not doubled. The same exporter means the same `namespace`, cluster and `instance`; one that only your job scrapes is still read, so exporters can move to the platform's job one at a time. When both jobs use Kubernetes service discovery and leave `instance` alone, its value is `<Pod IP>:<port>` in both. When one of them rewrites `instance`, one exporter counts as two and a sum doubles: write the same value in both, or keep one job.
+
+A rule pack's author writes the metric name alone; a generator writes this read into every rule, and its check mode refuses any other spelling.
+
+Example: conf.d has a tenant `shop` and no other declaration, and Prometheus holds these three series:
+
+```text
+redis_up{job="redis-metrics", namespace="shop", instance="a"} 0
+redis_up{job="redis-metrics", namespace="lab", instance="b"} 0
+redis_up{job="redis-metrics", namespace="dev", instance="c", tenant="shop"} 0
+```
+
+Only the first alerts, for `shop`. `lab` is no tenant's namespace; the `tenant` of the third was written by the exporter. `tests/rulepacks/tenant-from-namespace_test.yaml` pins these cases.
+
+The mapping is the recording rule `tenant:exporter_namespace:info`, computed from `da_tenant_namespace`. When threshold-exporter stops, it keeps what it held until threshold-exporter is back, so a database that goes down in the meantime still alerts. The exception is Prometheus itself being down for more than an hour during that time: the mapping is then lost until threshold-exporter is back.
 
 When one namespace holds several tenants, each with its own exporter, the scrape configuration writes `tenant` from a Service label or annotation ([connecting your own Prometheus](../integration/byo-prometheus-integration.en.md#other-mappings)); each exporter still belongs to one tenant, which is 1:1.
 
@@ -48,7 +75,7 @@ A common case of N:1 is one tenant running in several clusters. Each Prometheus 
 
 **When one instance holds several tenants (1:N, for example several schemas on one Oracle), partition-level metrics are attributed by the instance owner's declaration and moved to their tenant at rule evaluation; see [ADR-110](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.en.md).** A shared instance's metrics are of two kinds: those carrying a partition label (`tablespace`, `schema` and the like) can be given to tenants; instance-level ones (connections, memory, wait events, the liveness check) belong to the whole instance and go to its owner, the namespace's tenant. What is supported today is Oracle and DB2 tablespace usage: the owner writes in its own `_partition_owners` "which tablespace of which database (`db_name`) goes to which tenant", threshold-exporter serves `da_partition_owner`, the tablespace recording rules move the series to that tenant with a join, and an undeclared one stays with the owner.
 
-The rule packs read `tenant` on the scraped series, so a separate parallel series carrying `tenant` does not change which tenant an alert lands on (see "Alternatives considered"). Nor can each schema run its own exporter: the platform's Oracle and DB2 exporter configurations (`rule-packs/exporters/`) read instance-wide views (Oracle's `v$session` and `dba_tablespace_usage_metrics`, DB2's `MON_GET_DATABASE`), so every exporter would send the same numbers: duplicate alerts and multiplied connections.
+The rule packs read the scraped series itself, so a separate parallel series carrying `tenant` does not change which tenant an alert lands on (see "Alternatives considered"). Nor can each schema run its own exporter: the platform's Oracle and DB2 exporter configurations (`rule-packs/exporters/`) read instance-wide views (Oracle's `v$session` and `dba_tablespace_usage_metrics`, DB2's `MON_GET_DATABASE`), so every exporter would send the same numbers: duplicate alerts and multiplied connections.
 
 For other metrics that carry a partition label, **write `metric_relabel_configs` at scrape time yourself** (relabel rules Prometheus applies to every scraped series before storing it): rewrite `tenant` from the label that tells tenants apart on the series. The platform neither produces nor checks this snippet.
 
@@ -145,6 +172,14 @@ These are the limitations of that `metric_relabel_configs` snippet; the first tw
 - **The user maintains the snippet.** The platform neither produces nor checks it; a regex that matches nothing leaves the series on its original `tenant` without an error. The author has to know how schemas map to the exporter's labels.
 - **Nothing reads an `_instance_mapping.yaml` in the config directory.** threshold-exporter never read it, and the tools that produced and discovered it are removed. Leaving it causes no error and has no effect; it can be deleted.
 
+### Database metrics
+
+- **The series must carry `namespace`.** A series without it that the platform's job did not scrape belongs to no tenant: it never alerts, and nothing points that out.
+- **An exporter outside its tenant's namespace needs the platform's scrape job.** For example exporters gathered in one namespace, or an exporter for RDS.
+- **With several clusters the edges still write `tenant`.** Only the Prometheus that evaluates the alerts has the mapping, and what an edge sends to central is selected by `tenant`.
+- **When the platform's job scrapes only one of several exporters in a namespace, the same metric from other jobs is not read.** Scrape all exporters of one kind in a namespace with one job.
+- **`jvm_*` and `nginx_*` of ordinary applications in a tenant's namespace are judged too.** An application that sends metrics of those names is treated like the exporter.
+
 ### Infrastructure metrics
 
 - **For rules tenants write themselves, the lint has to see the conf.d.** `da-tools lint` and `migrate` read the mapping only with `--config-dir`; without it they go by the name: `lint` refuses the rules on such metrics of a tenant whose namespace is not named like its id; `migrate` refuses only rules that name another namespace, and rewrites one that names none to read the namespace of the same name, which is the wrong one.
@@ -158,6 +193,13 @@ These are the limitations of that `metric_relabel_configs` snippet; the first tw
 - **Query cost.** The tenant scope is decided by a join, so Prometheus must select the series of every namespace first and then match, instead of dropping them in the selector; rule evaluation reads more series on a large cluster. While the scrape-side `db-` filter stays, the difference is limited.
 
 ## Alternatives considered
+
+### Where the `tenant` of a database metric is written
+
+- **Always at scrape time**: the simplest rules. But every team that already runs Prometheus has to change its scrape configuration and replace its job, and the rules and dashboards that select the old `job` with it; an N:1 mapping is written twice, in the scrape configuration and in conf.d.
+- **Convert every metric into another series that carries `tenant`**: rules only change a name. But each tenant's exporter series are stored twice, and a list of metrics has to be kept; one missing from it neither alerts nor reports an error.
+- **Use `tenant` when the series has it, the mapping otherwise**: one condition less. But a `tenant` the exporter itself sends would be believed.
+- **Believe only the platform's job, map everything else by `namespace`** (chosen): what is already scraped stays as it is, and the mapping is written once. The cost is one more join per read and longer rule files, which the generator maintains.
 
 ### Which layer splits a shared instance by tenant
 

@@ -39,8 +39,12 @@ _WORLD = {
 _TENANTS = tuple(_WORLD)
 
 
+#: A matcher on one tenant; `tenant=""` asks for the series that name none.
+_ONE_TENANT = r'tenant="([^"]+)"'
+
+
 def _rows(promql: str) -> list:
-    m = re.search(r'tenant="([^"]*)"', promql)
+    m = re.search(_ONE_TENANT, promql)
     tenants = [m.group(1)] if m else list(_WORLD)
     rows = []
     for t in tenants:
@@ -71,7 +75,7 @@ class _World:
 
         def instant(prom_url, promql, **_kw):
             self.queries.append(promql)
-            if batch_fails and 'tenant="' not in promql:
+            if batch_fails and not re.search(_ONE_TENANT, promql):
                 raise _lib_prometheus.QueryError("refused")
             return _rows(promql)
         monkeypatch.setattr(diagnose, "prometheus_instant", instant)
@@ -150,7 +154,7 @@ class TestOneReadForEveryTenant:
         assert rc == 1   # t1 / t2 are findings
         assert sorted(q.split("{")[0].split("(")[0].strip() for q in world.queries) == [
             "min by", "tenant_expected_exporter", "user_silent_mode", "user_state_filter"]
-        assert not [q for q in world.queries if 'tenant="' in q]
+        assert not [q for q in world.queries if re.search(_ONE_TENANT, q)]
         assert world.pod_reads() == [["get", "pods", "-A", "-l", "app=mariadb", "-o", "json"]]
 
         alone = _World(monkeypatch)
@@ -164,7 +168,7 @@ class TestOneReadForEveryTenant:
             self, monkeypatch, capsys, cli_argv):
         world = _World(monkeypatch, batch_fails=True)
         _rc, doc = _report(capsys, cli_argv, *_TENANTS)
-        assert [q for q in world.queries if 'tenant="' in q], "fell back per tenant"
+        assert [q for q in world.queries if re.search(_ONE_TENANT, q)], "fell back per tenant"
         # The first batched read that errors stops the rest: a timed-out
         # Prometheus would make each one wait out the same budget, before
         # every tenant is asked on its own anyway.

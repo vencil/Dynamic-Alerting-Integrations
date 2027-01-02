@@ -287,6 +287,8 @@ spec:
               - configMap:
                   name: prometheus-rules-liveness
                   items:
+                    - key: liveness-recording.yml
+                      path: liveness-recording.yml
                     - key: liveness-alert.yml
                       path: liveness-alert.yml
               - configMap:

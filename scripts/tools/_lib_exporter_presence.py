@@ -25,8 +25,10 @@ the tools that ask which metrics a rule reads
 ``__name__=~`` matcher.
 
 The expression is written INTO each alert that needs it — TenantExporterAbsent
-and TenantExporterUndeclared (liveness pack) and MassExporterOutage (platform
-pack) — rather than recorded once and read back (#3771 review). A recording
+and TenantExporterUndeclared (liveness pack) — rather than recorded once and
+read back (#3771 review). MassExporterOutage (platform pack) needs it twice,
+too long for VictoriaMetrics, so the rule before it in its own group records
+it (``tenant:exporter_reporting:info``): the two are never apart. A recording
 rule one alert reads is a second rule that has to be loaded with it, in the
 same Prometheus, before it: a hand-split copy, a pack loaded alone, or the
 federation split (records on the edge, alerts on the central Prometheus,
@@ -127,8 +129,7 @@ and on nothing a Prometheus scraped itself.
   three clusters is three rows: both sides are reduced to pairs first, and a
   pair is absent when TenantExporterAbsent's expression has any row for it.
   A pair carries no ``da_cluster`` either: floor and ratio are the fleet's.
-  That expression is written there with ``without`` instead of ``by`` (see
-  :func:`absent_expr`).
+  It asks that of its own record (:func:`absent_pairs_expr`).
 
 Regenerate the three expressions after editing the registry or a template::
 
@@ -141,6 +142,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Iterator
@@ -153,7 +155,9 @@ from _lib_consumer_read import RULE_PACKS  # noqa: E402  (#3471: the rule-pack f
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     exit_on_output_write_error, is_special_file, write_repo_artifacts)
 from _lib_i18n import detect_cli_lang  # noqa: E402  (dev-rules §9: CLI help 語言)
+import _lib_metric_sources  # noqa: E402  (the up of every exporter target)
 import _lib_pack_catalog  # noqa: E402  (each pack's alert_prefix)
+import _lib_tenant_read  # noqa: E402  (ADR-402: how a tenant exporter's series is read)
 
 #: The label of ``tenant_expected_exporter`` that carries the kind — the label
 #: ``user_threshold_unset{tenant, pack, key}`` already uses.
@@ -167,6 +171,22 @@ EXPECTED_CLUSTER_LABEL = "expected_cluster"
 #: (check_cluster_identity.CLUSTER_LABEL; pinned equal by
 #: tests/rulepacks/test_exporter_presence.py).
 CLUSTER_LABEL = "da_cluster"
+
+
+#: Series whose tenant only the scrape can name. A probe's namespace is the
+#: prober's, not the endpoint's owner's, and a blackbox job that was there
+#: before the pack must not start to alert (the pack is opt-in by job).
+SCRAPE_NAMED_PREFIXES = ("probe_",)
+
+_RESERVED: "list[re.Pattern]" = []
+
+
+def is_exporter_series(metric: str) -> bool:
+    """Whether *metric* is read through :func:`_lib_tenant_read.read`: no name of the
+    platform's, none under SCRAPE_NAMED_PREFIXES."""
+    if not _RESERVED:
+        _RESERVED.append(re.compile(_lib_metric_sources.reserved_series_regex()))
+    return not metric.startswith(SCRAPE_NAMED_PREFIXES) and _RESERVED[0].fullmatch(metric) is None
 
 
 def _registry():
@@ -262,7 +282,6 @@ def unset_notice_alert(pack: str) -> str:
     return prefixes[pack] + UNSET_NOTICE_SUFFIX
 
 
-JOB_SELECTOR = 'job="tenant-exporters"'
 #: How far back TenantExporterUndeclared looks for a database exporter: an
 #: undeclared tenant whose exporters all went down stays named for this long
 #: (a gone exporter is not a fixed declaration), then the alert resolves.
@@ -281,15 +300,24 @@ _PAD = "  "
 UNLABELLED_SELECTOR = f'{CLUSTER_LABEL}=""'
 
 
-def selector(metric: str, unlabelled: bool = False) -> str:
-    """*metric* under the tenant-exporters job. A table entry is a bare name or
-    a selector with its own matchers (query-exporter's built-ins are told apart
-    by their `query` label); the job matcher joins those. *unlabelled*: only
-    the series that carry no ``da_cluster``."""
-    matchers = JOB_SELECTOR + (f", {UNLABELLED_SELECTOR}" if unlabelled else "")
-    if metric.endswith("}"):
-        return f"{metric[:-1]}, {matchers}}}"
-    return f"{metric}{{{matchers}}}"
+def selector(metric: str, unlabelled: bool = False, lookback: "str | None" = None) -> str:
+    """The read of presence series *metric*: a table entry is a bare name or a
+    selector with its own matchers (query-exporter's built-ins are told apart
+    by their `query` label). It is the read of every tenant exporter's series
+    (``_lib_tenant_read.read``), so a kind counts as present exactly where its
+    pack can judge it; a series only the scrape can name a tenant for
+    (blackbox) counts under the tenant-exporters job alone. *unlabelled*: only
+    the series that carry no ``da_cluster``. *lookback*: answered within it,
+    not just now."""
+    def wrap(one: str) -> str:
+        return one if lookback is None else f"max_over_time({one}[{lookback}])"
+
+    def add(matcher: str) -> str:
+        return f"{metric[:-1]}, {matcher}}}" if metric.endswith("}") else f"{metric}{{{matcher}}}"
+
+    if not is_exporter_series(metric.split("{")[0]):
+        return wrap(add(_lib_tenant_read.JOB_MATCHER + (f", {UNLABELLED_SELECTOR}" if unlabelled else "")))
+    return _lib_tenant_read.read(add(UNLABELLED_SELECTOR) if unlabelled else metric, wrap)
 
 
 def _indent(text: str, depth: int) -> str:
@@ -311,7 +339,7 @@ def presence_over_time_expr() -> str:
     table = presence_table()
     terms = []
     for kind in undeclared_kinds():
-        inner = " or ".join(f"max_over_time({selector(m)}[{UNDECLARED_LOOKBACK}])" for m in table[kind])
+        inner = " or ".join(selector(m, lookback=UNDECLARED_LOOKBACK) for m in table[kind])
         terms.append(f'label_replace(group by(tenant, {CLUSTER_LABEL}) ({inner}), "{KIND_LABEL}", "{kind}", "", "")')
     return "\nor ".join(terms)
 
@@ -352,20 +380,17 @@ def unset_notice_expr(pack: str) -> str:
     ])
 
 
-def _expected_rows(matchers: str, per_cluster: bool, aggregate_by: bool) -> str:
+def _expected_rows(matchers: str, per_cluster: bool) -> str:
     """The declared rows *matchers* selects, one per thing they are judged by."""
     if not per_cluster:
         return f'max without(instance, pod) (tenant_expected_exporter{{{EXPECTED_CLUSTER_LABEL}="", {matchers}}})'
     declared = f'tenant_expected_exporter{{{EXPECTED_CLUSTER_LABEL}!="", {matchers}}}'
-    if not aggregate_by:
-        return (f"label_replace(max without(instance, pod, {CLUSTER_LABEL}) ({declared}), "
-                f'"{CLUSTER_LABEL}", "$1", "{EXPECTED_CLUSTER_LABEL}", "(.+)")')
     return (f"label_replace(label_replace(max by(tenant, {KIND_LABEL}, {EXPECTED_CLUSTER_LABEL}) ({declared}), "
             f'"{CLUSTER_LABEL}", "$1", "{EXPECTED_CLUSTER_LABEL}", "(.+)"), '
             f'"{EXPECTED_CLUSTER_LABEL}", "", "", "")')
 
 
-def absent_expr(aggregate_by: bool = True) -> str:
+def absent_expr() -> str:
     """TenantExporterAbsent: every declared expectation nothing answers for.
 
     Kind by kind: each kind's declared rows are matched against that
@@ -390,32 +415,27 @@ def absent_expr(aggregate_by: bool = True) -> str:
     newer than the rules): nothing can answer for them, so they are absent
     rather than silently unjudged.
 
-    *aggregate_by* is how the per-cluster rows are reduced before the cluster
-    is copied. The reduction is not optional: the same entry federated from
-    two edges arrives as two rows that differ only in the ``da_cluster`` each
-    edge stamped, and writing the declared cluster over it would leave two
-    series with one label set — an evaluation error, the rule silent.
-
-    * True (the alert): ``max by(tenant, pack, expected_cluster)``, then
-      ``expected_cluster`` is dropped. One alert per (tenant, pack, cluster)
-      whatever else the rows carry.
-    * False (MassExporterOutage, which only asks which PAIRS have a row):
-      ``max without(instance, pod, da_cluster)``, ``expected_cluster`` left
-      on: the rows are only matched on (tenant, pack), never shown.
+    The per-cluster rows are reduced (``max by(tenant, pack, expected_cluster)``)
+    before the cluster is copied. The reduction is not optional: the same entry
+    federated from two edges arrives as two rows that differ only in the
+    ``da_cluster`` each edge stamped, and writing the declared cluster over it
+    would leave two series with one label set — an evaluation error, the rule
+    silent. ``expected_cluster`` is then dropped: one alert per (tenant, pack,
+    cluster) whatever else the rows carry.
     """
     table = presence_table()
 
     def branch(per_cluster: bool) -> str:
         terms = []
         for kind, metrics in table.items():
-            lines = [_expected_rows(f'{KIND_LABEL}="{kind}"', per_cluster, aggregate_by)]
+            lines = [_expected_rows(f'{KIND_LABEL}="{kind}"', per_cluster)]
             if per_cluster:
                 lines += [f"{_PAD}unless on(tenant, {CLUSTER_LABEL}) {selector(m)}" for m in metrics]
                 lines += [f"{_PAD}unless on(tenant) {selector(m, unlabelled=True)}" for m in metrics]
             else:
                 lines += [f"{_PAD}unless on(tenant) {selector(m)}" for m in metrics]
             terms.append("\n".join(lines))
-        terms.append(_expected_rows(f'{KIND_LABEL}!~"{"|".join(table)}"', per_cluster, aggregate_by))
+        terms.append(_expected_rows(f'{KIND_LABEL}!~"{"|".join(table)}"', per_cluster))
         return "\nor\n".join(terms)
 
     return "\n".join(["(", _indent(branch(True), 1), ")", "or", "(", _indent(branch(False), 1), ")"])
@@ -430,14 +450,36 @@ DECLARED_PAIRS = (f"max without (instance, pod, {EXPECTED_CLUSTER_LABEL}, {CLUST
                   "(tenant_expected_exporter)")
 
 
+#: Which kinds of exporter each tenant has reporting, per cluster
+#: (rule-pack-platform.yaml, the rule before MassExporterOutage in its group).
+REPORTING_RECORD = "tenant:exporter_reporting:info"
+
+
+def reporting_expr() -> str:
+    """REPORTING_RECORD: one row per (tenant, da_cluster, kind) an exporter of
+    that kind answers in now."""
+    return "\nor ".join(
+        f"label_replace(group by(tenant, {CLUSTER_LABEL}) ({' or '.join(selector(m) for m in metrics)}), "
+        f'"{KIND_LABEL}", "{kind}", "", "")' for kind, metrics in presence_table().items())
+
+
 def absent_pairs_expr() -> str:
     """The declared (tenant, pack) pairs TenantExporterAbsent has ANY row for
     — one row per pair, with the labels of :data:`DECLARED_PAIRS`, so the
-    count of them divides by the count of those."""
+    count of them divides by the count of those. Read from REPORTING_RECORD:
+    the alert needs these pairs twice, and every kind's read written out twice
+    is longer than the query VictoriaMetrics accepts (16384 bytes)."""
+    declared = f'tenant_expected_exporter{{{EXPECTED_CLUSTER_LABEL}!=""}}'
     return "\n".join([
         DECLARED_PAIRS,
         f"and on(tenant, {KIND_LABEL}) (",
-        _indent(absent_expr(aggregate_by=False), 1),
+        f"  label_replace(max without(instance, pod, {CLUSTER_LABEL}) ({declared}), "
+        f'"{CLUSTER_LABEL}", "$1", "{EXPECTED_CLUSTER_LABEL}", "(.+)")',
+        f"    unless on(tenant, {KIND_LABEL}, {CLUSTER_LABEL}) {REPORTING_RECORD}",
+        f"    unless on(tenant, {KIND_LABEL}) {REPORTING_RECORD}{{{UNLABELLED_SELECTOR}}}",
+        "  or",
+        f'  max without(instance, pod) (tenant_expected_exporter{{{EXPECTED_CLUSTER_LABEL}=""}})',
+        f"    unless on(tenant, {KIND_LABEL}) {REPORTING_RECORD}",
         ")",
     ])
 
@@ -515,37 +557,75 @@ def mass_outage_expr() -> str:
         f"    count without (tenant, {KIND_LABEL}) ({DECLARED_PAIRS})",
         "  ) > 0.1",
         ")",
-        'unless on() absent(up{job="tenant-exporters"})',
+        'unless on() (absent(up{job="tenant-exporters"}) '
+        f"unless on() {_lib_metric_sources.TENANT_TARGET_UP_RECORD})",
+    ])
+
+
+#: Which targets (namespace, job, instance) of each cluster are a tenant exporter
+#: whose scrape names no tenant (rule-pack-liveness.yaml).
+EXPORTER_JOB_RECORD = "namespace_job:tenant_exporter:info"
+
+
+def exporter_job_expr() -> str:
+    """EXPORTER_JOB_RECORD: the targets whose scrape names no tenant and that
+    are an exporter. `up` is the same for an exporter and for any other
+    application, and one job may scrape both (``kubernetes-pods``); what tells
+    them apart is that a presence series came from the target. The row stays
+    while the target is scraped: an exporter that is down serves no presence
+    series, and it is the one to judge. A target that never answered is not
+    known to be an exporter: a declared tenant without another one is
+    TenantExporterAbsent's.
+
+    A kind TenantExporterUndeclared does not name (:func:`undeclared_kinds`:
+    an application that happens to serve ``jvm_*``) is one where the tenant
+    declares it."""
+    named = undeclared_kinds()
+    series = []
+    for kind, metrics in presence_table().items():
+        read = [_lib_tenant_read.unnamed_selector(m) for m in metrics if is_exporter_series(m.split("{")[0])]
+        if kind not in named:
+            read = [f"{m} and on(namespace) ({_lib_tenant_read.NAMESPACE_RECORD} "
+                    f'and on(tenant) tenant_expected_exporter{{{KIND_LABEL}="{kind}"}})' for m in read]
+        series += read
+    return "\n".join([
+        "group by(namespace, job, instance, da_cluster) (",
+        _indent("\nor ".join(series), 1),
+        ")",
+        "or",
+        f'({EXPORTER_JOB_RECORD} and on(namespace, job, instance, da_cluster) up{{tenant=""}})',
     ])
 
 
 def alert_exprs() -> dict[tuple[Path, str], str]:
-    """(pack, alertname) → the alert's whole ``expr`` (no trailing newline)."""
+    """(pack, the alert's name — or the one record's) → its whole ``expr`` (no trailing newline)."""
     notices = {(Path(RULE_PACKS.directory) / RULE_PACKS.file_name(p), unset_notice_alert(p)):
                unset_notice_expr(p) for p in unset_notice_packs()}
     return {
         **notices,
+        (LIVENESS_PACK, EXPORTER_JOB_RECORD): exporter_job_expr(),
         (LIVENESS_PACK, "TenantExporterAbsent"): absent_expr(),
         (LIVENESS_PACK, "TenantExporterUndeclared"): undeclared_expr(),
+        (PLATFORM_PACK, REPORTING_RECORD): reporting_expr(),
         (PLATFORM_PACK, "MassExporterOutage"): mass_outage_expr(),
     }
 
 
 def _expr_span(text: str, alert: str) -> tuple[int, int, str]:
-    """(start, stop, indent) of the ``expr: |`` block scalar body of *alert*;
-    ValueError when the alert or a block-scalar expr is not there."""
+    """(start, stop, indent) of the ``expr: |`` block scalar body of *alert*
+    (an alert or a record); ValueError when the rule or a block-scalar expr is not there."""
     lines = text.split("\n")
     offsets, pos = [], 0
     for line in lines:
         offsets.append(pos)
         pos += len(line) + 1
-    heads = [i for i, line in enumerate(lines) if line.strip() == f"- alert: {alert}"]
+    heads = [i for i, line in enumerate(lines) if line.strip() in (f"- alert: {alert}", f"- record: {alert}")]
     if len(heads) != 1:
-        raise ValueError(f"alert {alert}: found {len(heads)} times, want 1")
+        raise ValueError(f"rule {alert}: found {len(heads)} times, want 1")
     i = heads[0] + 1
     key_indent = len(lines[heads[0]]) - len(lines[heads[0]].lstrip()) + 2
     if lines[i].strip() != "expr: |" or len(lines[i]) - len(lines[i].lstrip()) != key_indent:
-        raise ValueError(f"alert {alert}: the line after it is not `expr: |`")
+        raise ValueError(f"rule {alert}: the line after it is not `expr: |`")
     j = i + 1
     while j < len(lines) and (lines[j].strip() == "" or
                               len(lines[j]) - len(lines[j].lstrip()) > key_indent):
