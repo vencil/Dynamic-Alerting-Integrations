@@ -92,11 +92,14 @@
 # `retired-key-mention: <key>`（涵蓋該行與下一行；沒有對到任何提及、或沒寫 key 的標記本身就是錯）。
 #
 # packs.<pack>.exporters（#3833）：這個 pack 的原始指標要拿哪一支真實 exporter 核對——
-#   [{name, image, tag, digest, flags, server: {image, tag, digest}, states, identity}]，可以列多支
+#   [{name, image, tag, digest, flags, server: {image, tag, digest}, states, identity, every_node}]，可以列多支
 #   （租戶擇一使用）。flags 是 pack 的指標需要、而 exporter 預設不開的啟動旗標（沒有就 []）；
 #   states 是要擷取的對象狀態，各狀態怎麼做出來在 scripts/ops/exporter_capture/<pack>.sh；
 #   identity 是每個狀態的抓取裡必須有的一個樣本值（{metric, value}），證明那份抓取真的是
 #   那個狀態，兩個以上狀態時每個都要寫。
+#   every_node 選填（一支 exporter 報整個叢集的才寫）：{label, count}，label 是分辨節點的
+#   標籤，count 是叢集節點數的指標。規則讀的每個帶這個標籤的指標都要有全部節點的資料，
+#   抓取的對象至少兩個節點。
 #   scripts/ops/exporter_capture_runtime.sh <pack> 照這一筆啟動並抓 /metrics，
 #   check_exporter_capture.py 要求 pack 規則讀的每個原始選擇器都選得到序列。
 #   有 exporters 的 pack，exporter: 必須等於各筆 name 以「 or 」相連（--ci 檢查），版本與
@@ -253,17 +256,21 @@ packs:
         image: quay.io/prometheuscommunity/elasticsearch-exporter
         tag: v1.11.0
         digest: sha256:a056739b095df4baaa076f0b31321394233da9a240eeada2623d1b028b7ee7a6
-        # Every name the pack reads is served with the exporter's defaults,
-        # once it is told the node: --es.uri defaults to empty in v1.11.0 and
-        # has no environment variable — without it no elasticsearch_ series.
-        flags: []
+        # --es.all: without it the exporter reports only the node that answers
+        # it, and the heap, disk, thread pools and breakers of every other node
+        # are unwatched with no error (#5420). --es.uri defaults to empty in
+        # v1.11.0 and has no environment variable. One exporter per cluster;
+        # point it at the cluster's Service, not at one node: with that node
+        # down nothing of the cluster is reported.
+        flags: [--es.all]
         address_flag: --es.uri
         server:
           image: elasticsearch
           tag: "8.19.23"
           digest: sha256:ef5cafd961d7e273f13fed8def82e63c5ae0491106b5eecb5a69aa12d64f089b
-        # serving: a single-node cluster, green.
+        # serving: a two-node cluster, green.
         states: [serving]
+        every_node: {label: name, count: elasticsearch_cluster_health_number_of_nodes}
   oracle:
     exporter: albertodonato/query-exporter
     metric_prefixes: [oracledb_]

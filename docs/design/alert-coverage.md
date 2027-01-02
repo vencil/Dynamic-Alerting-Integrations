@@ -56,7 +56,7 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 <!-- ALERT_COVERAGE_SCORE_START -->
 | 失效類型 | 涵義 | 權重 | 已涵蓋 | 覆蓋率 | 目標 |
 |---|---|---|---|---|---|
-| 可用性 | 服務連不上、沒有主節點、工作負載起不來 | 3 | 40 / 43 | 93% | 95% |
+| 可用性 | 服務連不上、沒有主節點、工作負載起不來 | 3 | 41 / 44 | 93% | 95% |
 | 容量耗盡 | 磁碟、記憶體、連線數、檔案描述元等上限用完 | 3 | 35 / 35 | 100% | 95% |
 | 資料安全 | 複本停止或落後、備份失敗、資料遺失 | 3 | 13 / 17 | 76% | 95% |
 | 效能 | 還能服務但變慢 | 1 | 17 / 28 | 60% | — |
@@ -157,7 +157,7 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 
 ### Elasticsearch
 
-已涵蓋 10 / 11。
+已涵蓋 11 / 12。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
@@ -172,6 +172,7 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 | 效能 | 叢集任務堆積 | `ElasticsearchPendingTasks` |
 | 錯誤與異常 | thread pool 拒絕請求 | `ElasticsearchThreadPoolRejections` |
 | 錯誤與異常 | circuit breaker 跳開 | `ElasticsearchCircuitBreakerTripped` |
+| 可用性 | 叢集裡有節點沒有監控資料 | `ElasticsearchNodesNotMonitored` |
 
 ### Oracle Database
 
