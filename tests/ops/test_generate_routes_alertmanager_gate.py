@@ -215,6 +215,15 @@ class TestOutputConfigmapGate:
         assert ".webhook_configs[0].http_config.proxy_url: a quoted `null`" in err, err
         assert "(receiver 'tenant-db-null'" in err and "--show-loader-reason" not in err, err
 
+    @pytest.mark.parametrize("url", ["http://receivers[99]/", "://route.routes[0]"])
+    def test_a_value_that_reads_like_a_place_names_no_receiver(self, tenant_dir, tmp_path, url):
+        (tenant_dir / "db-odd.yaml").write_text(
+            "tenants:\n  db-odd:\n    _routing:\n      receiver: {type: webhook, url: 'http://h.example/x', "
+            f"http_config: {{proxy_url: '{url}'}}}}\n", encoding="utf-8")
+        r = _gar(["--config-dir", str(tenant_dir), "--validate", "--show-loader-reason"], tmp_path)
+        err = r.stderr.decode("utf-8", "replace")
+        assert r.returncode == 1 and url in err and "(receiver " not in err, err
+
     def test_no_da_read_is_a_caller_error(self, tenant_dir, tmp_path):
         """No reader → an environment failure (2), not a config verdict (1)
         (the run stops at the first reading it needs, before the gate)."""

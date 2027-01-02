@@ -655,8 +655,10 @@ def _reason_hint(exc: InputRefused) -> str:
 
 def _whose(am_yml: str, reason: str) -> str:
     """The receiver of the place *reason* gives in *am_yml*, text this tool
-    assembled: a line of it is in no file the operator has."""
-    at = re.search(r"\broute\.routes\[(\d+)\]|\breceivers\[(\d+)\]", reason)
+    assembled: a line of it is in no file the operator has. Only da-read's own
+    sentence gives one; the loader's reason quotes values, which may read alike."""
+    at = re.search(r"\bline \d+: (?:route\.routes\[(\d+)\](?!\.routes)|receivers\[(\d+)\])"
+                   r".*: a quoted `null`", reason)
     if not at:
         return ""
     config = yaml.safe_load(am_yml)
