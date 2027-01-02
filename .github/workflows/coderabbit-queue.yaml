@@ -1,25 +1,31 @@
 name: CodeRabbit queue
 
 # Asks CodeRabbit for one review at a time, the PRs that matter most first, and
-# shows on each PR where it stands (scripts/tools/dx/coderabbit_queue.py
-# decides; the rule is not restated here).
+# shows on each PR whether it should wait for one
+# (scripts/tools/dx/coderabbit_queue.py decides; the rule is not restated here).
 #
-# On a schedule, because what it waits for is the clock: CodeRabbit names the
-# minute its next review is free. A PR's own event only makes the first
-# request come sooner.
+# A PR's own event only posts that PR's status. Asking is left to the runs of
+# main's code, one after another: two at once would ask for the same PR twice,
+# and a failure over some other PR would turn this one's checks red.
+#
+# What those runs wait for is the clock, but GitHub starts this repository's
+# schedules hours late. "Stale overlap" ends every few minutes while anyone
+# works here, so its end is the clock and the schedule the backstop.
 
 on:
-  schedule:
-    - cron: '4/15 * * * *'
   pull_request:
     branches: [main]
-    types: [opened, reopened, ready_for_review, synchronize, labeled, unlabeled]
+    # `edited`: a PR retargeted to main has no status yet.
+    types: [opened, reopened, ready_for_review, synchronize, edited, labeled, unlabeled]
+  workflow_run:
+    workflows: [Stale overlap]
+    types: [completed]
+  schedule:
+    - cron: '4/15 * * * *'
   workflow_dispatch:
 
 concurrency:
-  # By PR: a run waiting behind another would be cancelled by a third, and
-  # its PR would show a cancelled check.
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || 'all' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || 'ask' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -28,7 +34,8 @@ permissions:
 jobs:
   queue:
     name: Run the CodeRabbit queue
-    # A fork's PR runs with a read-only token and can neither ask nor post.
+    # A fork's PR runs with a read-only token and cannot post; the next asking
+    # run does.
     if: >-
       github.event_name != 'pull_request' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
@@ -57,11 +64,12 @@ jobs:
       - name: Ask and post
         env:
           GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           python3 -X utf8 scripts/tools/dx/coderabbit_queue.py \
-            --act --repo "$GITHUB_REPOSITORY" --target-url "$RUN_URL"
+            ${PR:+--pr "$PR"} --act --repo "$GITHUB_REPOSITORY" --target-url "$RUN_URL"
 
   # A queue that stands still asks for no review and says nothing; only this
   # job holds `issues: write` (check_scheduled_failure_report.py).

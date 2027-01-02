@@ -52,7 +52,7 @@ agent 開 PR、等審查、判斷能不能合併時查這頁。CodeRabbit、Gemi
 
 ## 4. Gemini 備援審查
 
-Gemini 是**手動叫的備援**，不是第二個主審。設定在 [`.gemini/config.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.gemini/config.yaml)（開 PR 時不自動動作）與 `.gemini/styleguide.md`。排隊等不到 CodeRabbit 時由程式自動叫（第 10 節）；push 後要對最終版再看一次時，在 PR 留言 `/gemini review`。
+Gemini 是**備援**，不是第二個主審：排隊等不到 CodeRabbit 時由程式叫一次（第 10 節），其他時候手動叫。設定在 [`.gemini/config.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.gemini/config.yaml)（開 PR 時不自動動作）與 `.gemini/styleguide.md`。push 後要對最終版再看一次時，在 PR 留言 `/gemini review`。
 
 ⛔ **只有出現 review 才算審過。** 以下兩句與「什麼都沒回」都是「沒審」，不是「沒 finding」：
 
@@ -116,10 +116,12 @@ Gemini 是**手動叫的備援**，不是第二個主審。設定在 [`.gemini/c
 
 ## 10. CodeRabbit 排隊
 
-CodeRabbit 不自動審，由 `.github/workflows/coderabbit-queue.yaml` 每 15 分鐘執行 `scripts/tools/dx/coderabbit_queue.py`，依序一次叫一支。先後與等待上限以那支腳本的說明為準。
+CodeRabbit 不自動審，由 `.github/workflows/coderabbit-queue.yaml` 執行 `scripts/tools/dx/coderabbit_queue.py`，依序一次叫一支。先後與等待上限以那支腳本的說明為準。
 
 - **不要自己留言 `@coderabbitai review`**：會插隊用掉別支 PR 的額度，也算進那支 PR 的次數。
 - 看 PR 上的 `CodeRabbit queue` 狀態：`pending` 是重要的 PR 還在等，`make squash-merge` 會拒絕合併；綠燈不代表審過，要看說明文字。
+- 過了說明文字裡的時間還是 `pending`：手動啟動 `CodeRabbit queue` workflow，它會重新判斷。這個 repo 的排程常晚幾個小時，平常是靠別的 workflow 結束來觸發。
 - 要調整單一 PR：加標籤 `coderabbit: first` 排到重要的那一組，`coderabbit: skip` 不排隊、立刻可合併（在 PR 寫下理由）。
 - 它不在 `.github/required-checks.yaml`，GitHub 的合併鈕照常可按。
+- PR 開了一陣子才 push 進重要的檔案，等待時間仍從開 PR 起算；需要完整等待時加 `coderabbit: first`，會重新起算。
 - 2026-12-28～2027-01-02 的 100 支 PR 裡，重要的有 28 支被限額而沒審到，同期 60 次審查有 15 次用在影響小的 PR。
