@@ -172,6 +172,12 @@ func decodeConfigFile(data []byte, parsed *yaml.Node, generic bool) (ThresholdCo
 		if sm := stringMetadataEntries(&doc); sm != nil {
 			cfg.notes = &fileNotes{stringMetadata: sm}
 		}
+		if cc := controlCharsOf(&doc, nil); cc != nil {
+			if cfg.notes == nil {
+				cfg.notes = &fileNotes{}
+			}
+			cfg.notes.controlChars = cc
+		}
 		keepReservedMappings(&cfg, data)
 		dropNullThresholds(&cfg, data)
 		normalizeConfigKeys(&cfg)
@@ -396,6 +402,15 @@ func mayHaveStructuredReserved(bodies map[string]map[string]ScheduledValue) bool
 		}
 	}
 	return false
+}
+
+// ControlChars is the file's keys and values that hold a control character
+// or a line break their field does not take, in document order.
+func (c *ThresholdConfig) ControlChars() []ControlChar {
+	if c.notes == nil {
+		return nil
+	}
+	return c.notes.controlChars
 }
 
 // StringMetadataEntries is the file's `tenants:` / `profiles:` entries that

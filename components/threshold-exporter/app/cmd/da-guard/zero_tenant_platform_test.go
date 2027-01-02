@@ -159,6 +159,11 @@ var zeroTenantTreeLevelCases = map[string]zeroTenantPlatformCase{
 		files:   map[string]string{"_defaults.yaml": "defaults:\n  cpu: 80\ndimensions:\n  cpu_critical: [db]\n"},
 		finding: findingkind.FindingRootDimensionsCriticalBase,
 	},
+	// A control character is judged per file, whoever inherits it.
+	"line break in a root defaults value": {
+		files:   map[string]string{"_defaults.yaml": "defaults:\n  cpu: \"80\\n\"\n"},
+		finding: findingkind.FindingControlCharacter,
+	},
 	// The root `namespace_tenants:` is judged on the whole tree.
 	"namespace_tenants entry for an undeclared tenant": {
 		files:   map[string]string{"_defaults.yaml": "defaults:\n  cpu: 80\nnamespace_tenants:\n  shop-read: shop\n"},
@@ -220,6 +225,7 @@ var zeroTenantKindClass = map[string]string{
 	// tenants' defaults chains: a subtree defaults file no tenant inherits
 	// yields none, in the exporter's input, not in the guard.
 	"schedule_null_value":                  kindNeedsTenant,
+	"control_character":                    kindTreeLevel,
 	"value_not_served":                     kindNeedsTenant,
 	"custom_alert_duplicate_series":        kindNeedsTenant,
 	"custom_alert_rejected":                kindNeedsTenant,

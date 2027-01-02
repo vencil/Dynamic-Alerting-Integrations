@@ -293,6 +293,7 @@ lang: en
 - `scripts/tools/_lib_label.py`: `safe_label`: neutralise control characters in a value before it is printed.
 - `scripts/tools/_lib_makefile.py`: The one reader of this repo's Makefile: the files make reads, their text, and make's rule database.
 - `scripts/tools/_lib_metric_sources.py`: Where each metric a rule reads comes from — and whether a Prometheus Operator install has that source.
+- `scripts/tools/_lib_multiline.py`: Which conf.d fields may hold more than one line, and what every other field refuses.
 - `scripts/tools/_lib_output.py`: The output entry points: every write to an output path goes through here.
 - `scripts/tools/_lib_pack_catalog.py`: The rule-pack catalog (rule-packs/pack-catalog.yaml), read and checked.
 - `scripts/tools/_lib_parse_cache.py`: the conf.d reader of the routing tools, with a cache.

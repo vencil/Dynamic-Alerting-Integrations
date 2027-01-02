@@ -50,15 +50,17 @@ tenants:
 
 ## schema 檢查不到的事
 
-通過 schema 只代表形狀正確。下面兩種要用工具查：
+通過 schema 只代表形狀正確。下面三種要用工具查：
 
 - **拼錯的指標名稱**。`mysql_conections` 的形狀是對的，但沒有人會讀它。`da-tools validate-config --config-dir conf.d/` 會報 `unread`；要看每個鍵由誰讀，用 `da-tools explain-keys --config-dir conf.d/ --tenant <租戶>`。
 - **沒加引號的值**。`channel: true` 會被 YAML 讀成布林。`validate-config` 會報出來。
+- **值裡有換行或其他控制字元**。例如 `owner: |` 的多行寫法。只有標 `x-multiline` 的欄位（通知模板、內嵌的憑證與私鑰）可以多行，其他的 `validate-config` 會報 `control_character`。
 
 提交前跑 [`validate-config`](../cli-reference.md#validate-config)，它包含上面全部檢查。
 
 ## 修改 schema（平台維護者）
 
 - 最外層的 `_` 鍵由登錄表產生，不要直接改 schema，做法見 [ADR-205](../adr/205-keys-no-reader-reads-are-judged-by-measurement.md)。
+- 新欄位若需要多行，在該欄位加 `"x-multiline": true`，再跑 `python3 scripts/tools/dx/sync_schema.py --update` 產生 Go 用的清單。沒標的欄位一律不收換行。
 - `platform-defaults` 與 `routing-profiles` 用 `$ref` 引用 `tenant-config` 的定義，用 `jsonschema` 驗證時要同時載入 `tenant-config`，否則會得到 `Unresolvable`。
 - 要讓整個團隊的編輯器自動套用，設定方式見[編輯器 schema 驗證](../internal/editor-schema-validation.md)。

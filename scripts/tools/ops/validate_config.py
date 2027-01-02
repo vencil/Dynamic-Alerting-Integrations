@@ -741,7 +741,8 @@ def check_json_schema(config_dir: str) -> dict[str, object]:
             config_dir, tenant, jsonschema, platform, profiles,
             quoting_reported_for=frozenset(
                 label for _p, label, _s in _quoting_scope(config_dir, schemas)),
-            not_read=not_read)
+            not_read=not_read,
+            control_chars=False)  # guard_errors reports them (control_character)
     except ccs.UnresolvableSchemaRef as exc:
         return _make_result("json_schema", FAIL, [str(exc)],
                             caller_error=True)

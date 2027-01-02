@@ -82,14 +82,15 @@ func CheckAPIManaged(tenantID string, existing []byte) error {
 //  3. afterResolve, the caller's own step on that file: the TreeCheck, then the
 //     X-DA-Base-Hash precondition (afterResolveStep), for a write of either
 //     mode and its preview alike; nil for a masked preview;
-//  4. validate the body against the tree (validateReplacing): errs is its
+//  4. validate the body against the tree (validateReplacingOver, with req.Carried): errs is its
 //     blocking set, returned unwrapped so the dry-run can list it.
 //
 // err is a refusal from steps 1–3, typed as the write returns it.
-func (w *Writer) resolvePut(ctx context.Context, configDir, tenantID, yamlContent string,
+func (w *Writer) resolvePut(ctx context.Context, configDir string, req PutRequest,
 	walk func() (*cfg.TreeScan, error), beforeRead func(filePath string) error,
 	afterResolve func(existing []byte, exists bool) error,
 ) (res PutResolution, errs []string, err error) {
+	tenantID, yamlContent := req.TenantID, req.Body
 	at := time.Now() // the PUT's one instant (#4458): the validation's merge decides `expires:` at it
 	filePath, err := w.resolveTenantFilePath(configDir, tenantID, walk)
 	if err != nil {
@@ -116,7 +117,7 @@ func (w *Writer) resolvePut(ctx context.Context, configDir, tenantID, yamlConten
 	res.FilePath = filePath
 	res.Existing, res.Exists = existing, rerr == nil
 	res.Content = yamlContent
-	errs, res.Notices = validateReplacing(configDir, tenantID, filePath, yamlContent, replaceUnparseableAllowed(ctx), TenantNamesOf(ctx), at, walk)
+	errs, res.Notices = validateReplacingOver(configDir, tenantID, filePath, yamlContent, replaceUnparseableAllowed(ctx), TenantNamesOf(ctx), carriedFile{text: req.Carried}, at, walk)
 	return res, errs, nil
 }
 
@@ -139,7 +140,7 @@ func (w *Writer) PreviewPut(ctx context.Context, req PutRequest, masked bool) (r
 	if err := guardTenantID(tenantID); err != nil {
 		return res, nil, err
 	}
-	if errs := validateBodyOnly(tenantID, yamlContent); len(errs) > 0 {
+	if errs := validateBodyOnly(tenantID, yamlContent, req.Carried); len(errs) > 0 {
 		return res, errs, nil
 	}
 	// #3175: the check below runs `git status`, which runs a clean filter
@@ -182,5 +183,5 @@ func (w *Writer) PreviewPut(ctx context.Context, req PutRequest, masked bool) (r
 	if !masked {
 		afterResolve = afterResolveStep(w.configDir, tenantID, req.BaseHash, req.Check)
 	}
-	return w.resolvePut(ctx, w.configDir, tenantID, yamlContent, w.scanTreeForRead, dirty, afterResolve)
+	return w.resolvePut(ctx, w.configDir, req, w.scanTreeForRead, dirty, afterResolve)
 }

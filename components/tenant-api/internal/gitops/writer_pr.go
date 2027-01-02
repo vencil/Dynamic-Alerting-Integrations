@@ -140,7 +140,7 @@ func (w *Writer) PutPR(ctx context.Context, req PutRequest) (*PRWriteResult, err
 	// not even the tenant's path (#1718): every verdict on a tree is taken
 	// on the fresh base the write lands on, below. Its notices are not
 	// collected; the authoritative validateReplacing's are.
-	if errs := validateBodyOnly(tenantID, yamlContent); len(errs) > 0 {
+	if errs := validateBodyOnly(tenantID, yamlContent, req.Carried); len(errs) > 0 {
 		return nil, fmt.Errorf("%w: %s", ErrValidation, strings.Join(errs, "; "))
 	}
 	var filePath string
@@ -190,7 +190,7 @@ func (w *Writer) PutPR(ctx context.Context, req PutRequest) (*PRWriteResult, err
 // judged by the generator: commitStaging then finds nothing staged.
 func (w *Writer) prPutOnBase(ctx context.Context, st *stagingTree, req PutRequest) (servingPath string, notices []string, err error) {
 	tenantID := req.TenantID
-	res, errs, err := w.resolvePut(ctx, st.configDir, tenantID, req.Body, w.stagingScan(st), nil,
+	res, errs, err := w.resolvePut(ctx, st.configDir, req, w.stagingScan(st), nil,
 		afterResolveStep(st.configDir, tenantID, req.BaseHash, req.Check))
 	if err != nil {
 		return "", nil, err

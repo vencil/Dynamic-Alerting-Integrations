@@ -192,6 +192,6 @@ func PutTenantCustomAlerts(d *Deps) *BodyRoute {
 			return
 		}
 
-		commitPartial(w, r, d, tenantID, "custom alerts", merged, baseHash, gate)
+		commitPartial(w, r, d, tenantID, "custom alerts", raw, merged, baseHash, gate)
 	}).WithBaseHash(Required, "Optimistic concurrency (#4800): the source_hash GET /tenants/{id} returned. 409 if the file changed since; 400 when absent, malformed or given on two lines")
 }

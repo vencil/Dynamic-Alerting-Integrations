@@ -12,6 +12,7 @@ CheckModeEdit
 CheckTenantRootKeys
 ComputeSourceHash
 ConfDFileMode
+ControlCharWrites
 CustomAlertThresholdTexts
 DecodeError
 DecodeTenantBody

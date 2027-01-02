@@ -271,6 +271,12 @@ type CheckInput struct {
 	// schedule_null_value error; nil skips the check.
 	ScheduleNulls []config.ScheduleNull `json:"-"`
 
+	// ControlChars are the keys and values, in the files that bear on the
+	// scope, holding a control character or a line break their field does
+	// not take (config.ScopedTenants.ControlChars). Each becomes a
+	// control_character error; nil skips the check.
+	ControlChars []config.ControlChar `json:"-"`
+
 	// RedundantThresholds maps tenant ID → threshold key of the tenant's own
 	// file (TenantOverrides' top-level keys not starting with `_`) →
 	// whether that line is redundant (da-guard's redundantThresholds):

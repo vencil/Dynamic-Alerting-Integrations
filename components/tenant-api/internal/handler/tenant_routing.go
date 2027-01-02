@@ -215,6 +215,6 @@ func PutTenantRouting(d *Deps) *BodyRoute {
 		if err := gitops.PlaceholderPreflight(merged); writePlaceholderError(w, r, err) {
 			return
 		}
-		commitPartial(w, r, d, tenantID, "routing", merged, baseHash, gate)
+		commitPartial(w, r, d, tenantID, "routing", raw, merged, baseHash, gate)
 	}).WithBaseHash(Required, "Optimistic concurrency: the source_hash GET /tenants/{id}/routing returned. 409 if the file changed since; 400 when absent, malformed or given on two lines")
 }

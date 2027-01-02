@@ -352,6 +352,9 @@ type fileNotes struct {
 	// a schedule, which the decode kept only the `default` of
 	// (stripScheduledReserved).
 	scheduledReserved []ScheduledReservedEntry
+	// controlChars: the keys and values holding a control character or a
+	// line break their field does not take (controlCharsOf).
+	controlChars []ControlChar
 	// chainRespelled: the file is the root defaults carrier and its level
 	// holds a re-spelled key (rootLevelOf), kept here so a build that
 	// reuses the partial knows it without the bytes.

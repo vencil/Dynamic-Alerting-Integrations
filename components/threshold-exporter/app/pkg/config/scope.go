@@ -210,6 +210,12 @@ type ScopedTenants struct {
 	// Tenant entries of out-of-scope tenants are left out; nil when there is
 	// none.
 	ScheduleNulls []ScheduleNull
+
+	// ControlChars is every key and value, in a file some reader reads that
+	// bears on the scope, holding a control character or a line break its
+	// field does not take — refused at validation time (scopeControlChars).
+	// Set by ScopeEffective alone.
+	ControlChars []ControlChar
 }
 
 // DefaultsFile is one defaults carrier of a scan: its root-relative slash
@@ -510,10 +516,16 @@ func scopeEffectiveOf(scan *TreeScan, configDir, scopeDir string, wholeTree bool
 	if wholeTree {
 		noTenant = noTenantKeys(scan)
 	}
+	// Only the gate (ScopeEffective) judges it: /effective's whole-tree
+	// answer would pay a second parse of every file for nothing it shows.
+	var controlChars []ControlChar
+	if !wholeTree {
+		controlChars = scopeControlChars(scan, filepath.ToSlash(rel), inScope, parseFailed)
+	}
 	if len(inScope) == 0 {
 		out := &ScopedTenants{ParseFailed: parseFailed, DefaultsFiles: defaultsFiles, Unreadable: unreadable,
 			RootListErr: rootListErr, DeclaredStateFilters: stateFilters,
-			NoTenant: noTenant, Duplicated: duplicated}
+			NoTenant: noTenant, Duplicated: duplicated, ControlChars: controlChars}
 		if built != nil { // #2031: the whole tree's /metrics, whatever the scope
 			out.Config, out.scan, out.built = &built.Config, scan, built
 		}
@@ -553,6 +565,7 @@ func scopeEffectiveOf(scan *TreeScan, configDir, scopeDir string, wholeTree bool
 		NoTenant:             noTenant,
 		DeclaredStateFilters: stateFilters,
 		ScheduleNulls:        scopeScheduleNulls(scan, filepath.ToSlash(rel), inScope, parseFailed),
+		ControlChars:         controlChars,
 		Duplicated:           duplicated,
 	}
 	if built != nil {
