@@ -61,6 +61,18 @@ jobs:
       - name: Install PyYAML
         run: pip install pyyaml -c requirements/ci-constraints.txt
 
+      # TEMPORARY, for this PR alone: do the two bots answer this token?
+      - name: Ask once on this PR
+        if: github.event.action == 'ready_for_review'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          for body in '@coderabbitai review' '/gemini review'; do
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" --jq .html_url
+          done
+
       - name: Ask and post
         env:
           GH_TOKEN: ${{ github.token }}
