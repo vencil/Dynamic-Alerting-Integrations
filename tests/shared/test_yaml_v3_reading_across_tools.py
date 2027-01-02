@@ -206,6 +206,7 @@ _NOT_PROBED: dict[str, str] = {
     "_lib_write_check.py": _LIB, "_lib_confedit.py": _LIB,
     "lint/_rule_tree.py": _LIB,
     "ops/_grar_merge.py": _LIB, "ops/_grar_parse.py": _LIB, "ops/_grar_render.py": _LIB,
+    "ops/_grar_routes.py": _LIB,
     "ops/_grar_validate.py": _LIB, "ops/_gsvc_child.py": _LIB, "ops/_gsvc_proto.py": _LIB,
     "ops/_observed_map_lib.py": _LIB, "ops/_registry_lib.py": _LIB, "ops/_render_diff.py": _LIB,
     "ops/generator_service.py": ("the generator container: judges with the generator in-process; "

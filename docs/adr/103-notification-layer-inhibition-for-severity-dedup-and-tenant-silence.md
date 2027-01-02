@@ -157,7 +157,7 @@ Silent 的抑制來源不是業務告警本身，而是一則表示「這個租�
 2. **Prometheus**：`rule-pack-operational.yaml` 的告警規則讀旗標，產生 sentinel 告警 `TenantSilentWarning`、`TenantSilentCritical`。
 3. **Alertmanager**：抑制規則以 sentinel 告警為來源、同租戶同等級的告警為目標，擋下通知。
 
-業務告警規則因此完全不必知道租戶處於什麼狀態。抑制規則寫在 base 設定（`k8s/03-monitoring/configmap-alertmanager.yaml`），產生器合併時原樣保留。
+業務告警規則因此完全不必知道租戶處於什麼狀態。抑制規則由路由產生器寫進每一份產物，和 conf.d 的內容無關。base 設定不用寫；base 裡有同一條規則時（不論新舊寫法），產生器換成自己的版本。若由人寫在 base，漏寫時每個租戶的靜默都無效，而且沒有任何訊息。
 
 - **目標排除平台告警**：目標側帶 `alert_source!="platform"`。平台自我監控的告警都帶 `alert_source="platform"`，租戶的靜默設定擋不到它們；租戶 Rule Pack 的告警（`alert_source="tenant"`）與沒有 `alert_source` 標籤的告警（租戶自己寫的規則）都在目標內。心跳告警 Watchdog 不帶 `alert_source`，但它的 severity 是 `none`，本來就不在目標內。
 - **整個租戶，不分叢集**：`equal` 只有 `tenant`。sentinel 由 threshold-exporter 的序列算出，它帶的 `da_cluster` 只代表是哪一台 Prometheus 評估的，不代表被靜默的告警來自哪個叢集；把 `da_cluster` 放進 `equal`，租戶的靜默就只在一個叢集有效。

@@ -2604,7 +2604,7 @@ da-tools generate-routes --config-dir <conf.d> --validate|--output-alertmanager|
 - `--base-config` 是**來源**，由你維護；輸出是**產物**。改設定就改來源或 conf.d 再跑一次，不要改產物，也不要拿產物當來源（會被拒收）。
 - 路由順序是：平台路由 → 你的路由 → 租戶路由。你的路由攔下租戶告警又沒寫 `continue: true` 時，租戶就收不到。
 - 你可以在來源裡定義 `watchdog-heartbeat`、`custom-alerts-firehose` 等平台收件者，工具會用你的定義。名稱以 `tenant-` 或 `platform-enforced` 開頭的收件者保留給工具產生。
-- 「critical 響了就不送同一件事的 warning」的抑制規則由工具產生，不要自己寫一份。你自己告警用的通用規則，目標要寫 `alert_source=""`，見 [ADR-103](adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md#嚴重度去重)。
+- 「critical 響了就不送同一件事的 warning」的抑制規則，以及租戶靜音的三條抑制規則，都由工具產生，不要自己寫一份。你自己告警用的通用規則，目標要寫 `alert_source=""`，見 [ADR-103](adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md#嚴重度去重)。
 - 平台強制通知（`_routing_enforced`）的收件者若用了 `{{tenant}}`，你的路由與租戶路由會多包一層，告警分組的識別值跟著改變。第一次載入時，正在響的告警會再通知一次。
 
 **`--apply` 怎麼寫入**
