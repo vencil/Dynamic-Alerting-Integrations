@@ -57,11 +57,11 @@ export default function RulePackDetail() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 p-8">
+    <div className="min-h-screen bg-gradient-to-br from-[color:var(--da-color-bg)] to-[color:var(--da-color-surface-hover)] p-8">
       <div className="max-w-5xl mx-auto">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">{t('Rule Pack 詳情', 'Rule Pack Details')}</h1>
-          <p className="text-gray-600">{t('每個 Rule Pack 的規模與規則來源；規則本身請看生成的告警參考與 Rule Pack YAML',
+          <h1 className="text-3xl font-bold text-[color:var(--da-color-fg)] mb-2">{t('Rule Pack 詳情', 'Rule Pack Details')}</h1>
+          <p className="text-[color:var(--da-color-muted)]">{t('每個 Rule Pack 的規模與規則來源；規則本身請看生成的告警參考與 Rule Pack YAML',
             'Size and sources of each pack; the rules themselves are in the generated alert reference and the pack YAML')}</p>
         </div>
 
@@ -73,8 +73,8 @@ export default function RulePackDetail() {
               aria-pressed={selectedPack === key}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
                 selectedPack === key
-                  ? 'bg-blue-600 text-white shadow-md'
-                  : 'bg-white text-gray-700 border border-gray-200 hover:border-blue-300'
+                  ? 'bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] shadow-md'
+                  : 'bg-[color:var(--da-color-card-bg)] text-[color:var(--da-color-fg)] border border-[color:var(--da-color-surface-border)] hover:border-[color:var(--da-color-card-hover-border)]'
               }`}
             >
               {RULE_PACK_DATA[key].label || key}
@@ -83,37 +83,37 @@ export default function RulePackDetail() {
         </div>
 
         {pack && (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+          <div className="bg-[color:var(--da-color-card-bg)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-6 mb-6">
             <div className="flex items-start justify-between flex-wrap gap-4">
               <div>
-                <h2 className="text-2xl font-bold text-gray-900">{pack.label || selectedPack}</h2>
-                <div className="mt-2 text-xs text-gray-500">
+                <h2 className="text-2xl font-bold text-[color:var(--da-color-fg)]">{pack.label || selectedPack}</h2>
+                <div className="mt-2 text-xs text-[color:var(--da-color-muted)]">
                   {t('分類', 'Category')}: <span className="font-medium">{categoryLabel(pack.category)}</span>
                   {pack.exporter && (<>
-                    {' · '}{t('匯出器', 'Exporter')}: <code className="bg-gray-100 px-2 py-0.5 rounded">{pack.exporter}</code>
+                    {' · '}{t('匯出器', 'Exporter')}: <code className="bg-[color:var(--da-color-surface-hover)] px-2 py-0.5 rounded">{pack.exporter}</code>
                   </>)}
                 </div>
               </div>
               <div className="flex gap-4 text-center">
-                <div className="bg-blue-50 px-4 py-2 rounded-lg">
-                  <div className="text-xl font-bold text-blue-600">{pack.recordingRules ?? '—'}</div>
-                  <div className="text-xs text-gray-500">{t('記錄規則', 'Recording')}</div>
+                <div className="bg-[color:var(--da-color-accent-soft)] px-4 py-2 rounded-lg">
+                  <div className="text-xl font-bold text-[color:var(--da-color-accent)]">{pack.recordingRules ?? '—'}</div>
+                  <div className="text-xs text-[color:var(--da-color-muted)]">{t('記錄規則', 'Recording')}</div>
                 </div>
-                <div className="bg-red-50 px-4 py-2 rounded-lg">
-                  <div className="text-xl font-bold text-red-600">{pack.alertRules ?? '—'}</div>
-                  <div className="text-xs text-gray-500">{t('告警規則', 'Alerts')}</div>
+                <div className="bg-[color:var(--da-color-error-soft)] px-4 py-2 rounded-lg">
+                  <div className="text-xl font-bold text-[color:var(--da-color-error-text)]">{pack.alertRules ?? '—'}</div>
+                  <div className="text-xs text-[color:var(--da-color-muted)]">{t('告警規則', 'Alerts')}</div>
                 </div>
               </div>
             </div>
             <div className="mt-6 flex flex-wrap gap-3">
               {!NOT_IN_ALERT_REFERENCE.includes(selectedPack) && (
                 <a href={alertReferenceUrl()} target="_blank" rel="noopener noreferrer"
-                   className="px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white hover:bg-blue-700">
+                   className="px-4 py-2 rounded-lg text-sm font-medium bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] hover:bg-[color:var(--da-color-accent-hover)]">
                   {t('告警參考（觸發條件與建議操作）', 'Alert reference (triggers and suggested actions)')}
                 </a>
               )}
               <a href={`${REPO_BASE}/rule-packs/rule-pack-${selectedPack}.yaml`} target="_blank" rel="noopener noreferrer"
-                 className="px-4 py-2 rounded-lg text-sm font-medium bg-white text-gray-700 border border-gray-200 hover:border-blue-300">
+                 className="px-4 py-2 rounded-lg text-sm font-medium bg-[color:var(--da-color-card-bg)] text-[color:var(--da-color-fg)] border border-[color:var(--da-color-surface-border)] hover:border-[color:var(--da-color-card-hover-border)]">
                 {t('Rule Pack YAML（完整 PromQL）', 'Rule Pack YAML (full PromQL)')}
               </a>
             </div>

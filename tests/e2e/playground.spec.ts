@@ -35,6 +35,33 @@ test.describe('Playground @critical', () => {
     await expect(editor).toBeVisible({ timeout: 10000 });
   });
 
+  test('its header leaves the shared bar usable', async ({ page }) => {
+    await loadPortalTool(page, 'playground');
+    await expect(page.getByRole('textbox', { name: /YAML/i })).toBeVisible({ timeout: 10000 });
+    // trial: the actionability checks only. A click that another element
+    // would receive fails here.
+    await page.locator('#theme-toggle').click({ trial: true, timeout: 5000 });
+  });
+
+  // The editor used to shrink to nothing under a wrapped header, and the page
+  // was taller than the window by the height of the shared bar.
+  for (const [width, height] of [[1280, 720], [640, 360]]) {
+    test(`the editor keeps a usable height at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await loadPortalTool(page, 'playground');
+      const editor = page.getByRole('textbox', { name: /YAML/i });
+      await editor.fill(Array.from({ length: 40 }, (_, i) => `key_${i}: ${i}`).join('\n'));
+      await page.getByRole('button', { name: /^Diff/ }).click();
+      for (const pane of [editor, page.getByRole('region', { name: 'Check results' })]) {
+        expect(await pane.evaluate((el) => el.clientHeight)).toBeGreaterThan(120);
+      }
+      if (height === 720) {
+        const extra = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+        expect(extra, 'the page scrolls as well as its panes').toBeLessThanOrEqual(0);
+      }
+    });
+  }
+
   test('uses portal-safe hrefs (TRK-104 regression guard)', async ({ page }) => {
     await loadPortalTool(page, 'playground');
     await assertNoAbsoluteRootHrefs(page);

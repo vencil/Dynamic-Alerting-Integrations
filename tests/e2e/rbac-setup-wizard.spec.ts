@@ -9,6 +9,7 @@
  *   - axe-core WCAG 2.1 AA: 0 Critical violations
  */
 import { test, expect } from './fixtures/portal-test';
+import { checkA11y } from './fixtures/axe-helper';
 import {
   loadPortalTool,
   runToolSmokeChecks,
@@ -37,6 +38,21 @@ test.describe('RBAC Setup Wizard @critical', () => {
 
     const permStep = page.getByText('Set Permissions', { exact: true });
     await expect(permStep).toBeVisible({ timeout: 10000 });
+  });
+
+  test('the permission step, Admin chosen, passes axe', async ({ page }) => {
+    await loadPortalTool(page, 'rbac-setup-wizard');
+    await page.getByPlaceholder('Enter group name...').fill('team-a');
+    await page.getByRole('button', { name: /Add Group/ }).click();
+    await page.getByRole('button', { name: /^Next/ }).click();
+    await page.getByRole('button', { name: /^Next/ }).click();
+    const admin = page.getByRole('button', { name: 'Admin', exact: true });
+    await admin.click();
+    await expect(admin).toHaveAttribute('aria-pressed', 'true');
+    // axe must not read the button halfway through its colour transition.
+    await admin.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    const { violations } = await checkA11y(page);
+    expect(violations.map((v) => v.id)).toEqual([]);
   });
 
   test('uses portal-safe hrefs (TRK-104 regression guard)', async ({ page }) => {

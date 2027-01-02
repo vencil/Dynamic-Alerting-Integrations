@@ -80,3 +80,103 @@ describe('generateJSON', () => {
     expect(typeof parsed.generated_at).toBe('string'); // timestamp present, value not asserted
   });
 });
+
+// Every built-in preset writes `{{ .GroupLabels.x }}`, with spaces. The engine
+// used to accept only `{{.X}}`, so the preview showed the template source.
+describe('spaced references and pipes', () => {
+  const data = {
+    GroupLabels: { alertname: 'HighCPU', severity: 'critical' },
+    Alerts: [{ Status: 'firing' }, { Status: 'firing' }, { Status: 'resolved' }],
+  };
+
+  it('substitutes {{ .Path }} and lists it as a used variable', () => {
+    const src = 'A: {{ .GroupLabels.alertname }}';
+    expect(extractVariables(src)).toEqual(['{{ .GroupLabels.alertname }}']);
+    expect(renderTemplatePreview(src, data)).toBe('A: HighCPU');
+  });
+
+  it('applies the Alertmanager functions the presets use', () => {
+    expect(renderTemplatePreview('[{{ .GroupLabels.severity | toUpper }}]', data)).toBe('[CRITICAL]');
+    expect(renderTemplatePreview('{{ .Alerts.Firing | len }}', data)).toBe('2');
+    expect(renderTemplatePreview('{{ toJson .Alerts }}', data)).toBe(JSON.stringify(data.Alerts));
+  });
+
+  it('shows the source of a function it does not know, instead of a guess', () => {
+    expect(renderTemplatePreview('{{ .GroupLabels.severity | upper }}', data)).toBe('{{ .GroupLabels.severity | upper }}');
+    expect(renderTemplatePreview('{{ .GroupLabels.severity | constructor }}', data)).toBe('{{ .GroupLabels.severity | constructor }}');
+  });
+
+  it('a value holding $& or another reference is inserted as is', () => {
+    expect(renderTemplatePreview('{{ .a }}', { a: '$& {{ .b }}', b: 'no' })).toBe('$& {{ .b }}');
+  });
+});
+
+describe('what Alertmanager would do with it', () => {
+  const data = {
+    Status: 'firing',
+    GroupLabels: { alertname: 'HighCPU', severity: 'critical', name: '磁碟' },
+    Alerts: [{ Status: 'firing', Labels: { alertname: 'HighCPU' } }],
+  };
+  const same = (src: string) => expect(renderTemplatePreview(src, data)).toBe(src);
+
+  it('len counts the keys of a map and the bytes of a string', () => {
+    expect(renderTemplatePreview('{{ .GroupLabels | len }}', data)).toBe('3');
+    expect(renderTemplatePreview('{{ len .GroupLabels.name }}', data)).toBe('6');
+  });
+
+  it('shows the source where a function would be given a type it rejects', () => {
+    same('{{ .Alerts.Firing | toUpper }}');
+    same('{{ .Alerts.Firing | len | toUpper }}');
+    same('{{ .Alerts.Firing | len | len }}');
+  });
+
+  it('shows the source of a whole object, not [object Object]', () => {
+    same('{{ .GroupLabels }}');
+  });
+
+  it('reads only fields the data has', () => {
+    expect(renderTemplatePreview('{{ .GroupLabels.constructor }} {{ .Alerts.length }}', data)).toBe('[constructor?] [length?]');
+  });
+
+  it('leaves blocks as written, and resolves again after them', () => {
+    const block = '{{ if .GroupLabels.x }}{{ range .Alerts.Firing }}{{ .Status }}{{ end }}{{ .Status }}{{ end }}';
+    expect(renderTemplatePreview(`${block} {{ .Status }}`, data)).toBe(`${block} firing`);
+    same('{{- range .Alerts -}} {{ .Labels.alertname }} {{- end }}');
+  });
+
+  it('lists the fields used in a block, not the block keywords', () => {
+    expect(extractVariables('{{ range .Alerts }}{{ .Labels.alertname }}{{ end }}{{ if .Status }}y{{ end }}'))
+      .toEqual(['{{ .Labels.alertname }}']);
+  });
+
+  it('reads {{- … -}} and takes the white space outside it', () => {
+    const src = 'a  {{- .GroupLabels.alertname -}}  b';
+    expect(extractVariables(src)).toEqual(['{{- .GroupLabels.alertname -}}']);
+    expect(renderTemplatePreview(src, data)).toBe('aHighCPUb');
+  });
+
+  it('is not misled by braces or references in quoted text or a comment', () => {
+    same('{{ if eq .Status "}}" }}{{ .Status }}{{ end }}');
+    same('{{ if eq .Status "}" }}{{ .Status }}{{ end }}');
+    same('{{ printf "{{ .Status }}" }}');
+    same('{{ printf `{{ .Status }}` }}');
+    same('{{/* don\'t: {{ .Status }} */}}');
+    expect(extractVariables('{{ printf "{{ .Status }}" }}')).toEqual([]);
+  });
+
+  it('{{- keeps a full-width space, as Go does', () => {
+    expect(renderTemplatePreview('a\u3000 {{- .Status }}', data)).toBe('a\u3000firing');
+  });
+
+  it('stays fast on a long run of spaces', () => {
+    const src = `${' '.repeat(100000)}x`;
+    const start = performance.now();
+    expect(renderTemplatePreview(src, data)).toBe(src);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it('reads {{ toJson . }}, the whole data', () => {
+    expect(extractVariables('{{ toJson . }}')).toEqual(['{{ toJson . }}']);
+    expect(renderTemplatePreview('{{ toJson . }}', data)).toBe(JSON.stringify(data));
+  });
+});

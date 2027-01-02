@@ -63,7 +63,7 @@ function WizardShell({
       disabled={isFirst}
       className="px-4 py-2 text-sm text-[color:var(--da-color-muted)] hover:text-[color:var(--da-color-fg)] disabled:opacity-40"
     >
-      ← {t('上一步', 'Back')}
+      <span aria-hidden="true">← </span>{t('上一步', 'Back')}
     </button>
   );
 
@@ -83,13 +83,13 @@ function WizardShell({
         data-testid={testIdPrefix ? `${testIdPrefix}-next` : undefined}
         className={NEXT_CLASS}
       >
-        {t('下一步', 'Next')} →
+        {t('下一步', 'Next')}<span aria-hidden="true"> →</span>
       </button>
     );
   } else if (finish) {
     forward = (
       <button type="button" onClick={finish.onClick} className={NEXT_CLASS}>
-        {finish.label} →
+        {finish.label}<span aria-hidden="true"> →</span>
       </button>
     );
   } else if (lastStepNote) {

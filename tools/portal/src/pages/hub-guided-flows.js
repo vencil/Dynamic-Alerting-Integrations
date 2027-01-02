@@ -53,7 +53,7 @@
         var stepsHtml = steps.map(function(s, i) {
           var icon = STEP_ICONS[s.tool] || '•';
           var done = i <= progress.step;
-          return '<span class="flow-card-step' + (done ? ' is-done' : '') + '">' + (done ? '✓' : icon) + ' ' + t(s.title) + '</span>';
+          return '<span class="flow-card-step' + (done ? ' is-done' : '') + '">' + (done ? '✓ ' : '<span aria-hidden="true">' + icon + ' </span>') + t(s.title) + '</span>';
         }).join('');
 
         var resumeStep = (progress.step >= 0 && !progress.completed) ? Math.min(progress.step + 1, steps.length - 1) : 0;

@@ -53,4 +53,10 @@ describe('TenantManager — live regions', () => {
     await waitFor(() => expect(live.textContent).toBe('0 tenants listed'));
     expect(screen.getByTestId('search-status')).toBe(live);
   });
+
+  it('has a page heading and one per section, to jump by (#4898)', async () => {
+    render(<TenantManager />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tenant Manager' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /^Groups/ })).toBeInTheDocument();
+  });
 });

@@ -360,7 +360,7 @@ export default function DeploymentWizard() {
                   </button>
                 </div>
                 {/* Scrolls when long: focusable so a keyboard can scroll it (WCAG 2.1.1). */}
-                <div tabIndex={0} role="region" aria-label={rel.file} className="bg-slate-900 text-slate-100 p-6 font-mono text-sm overflow-x-auto max-h-96">
+                <div tabIndex={0} role="region" aria-label={rel.file} className="bg-[color:var(--da-color-hero-bg)] text-[color:var(--da-color-hero-fg)] p-6 font-mono text-sm overflow-x-auto max-h-96">
                   <pre className="whitespace-pre-wrap break-words">{rel.yaml}</pre>
                 </div>
                 <div className="bg-[color:var(--da-color-surface-hover)] border-t border-[color:var(--da-color-surface-border)] px-6 py-3">

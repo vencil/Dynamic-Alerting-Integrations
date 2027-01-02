@@ -157,7 +157,7 @@
       "exporter": "mongodb_exporter",
       "configMap": "prometheus-rules-mongodb",
       "recordingRules": 11,
-      "alertRules": 14,
+      "alertRules": 15,
       "required": false,
       "defaultOn": false,
       "metrics": [
@@ -1220,9 +1220,9 @@
   "totals": {
     "packs": 17,
     "recordingRules": 256,
-    "alertRules": 301,
-    "tenantAlertRules": 225,
-    "total": 557
+    "alertRules": 302,
+    "tenantAlertRules": 226,
+    "total": 558
   },
   "tenant_groups": {},
   "tenant_metadata": {

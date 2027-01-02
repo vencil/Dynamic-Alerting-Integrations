@@ -2,7 +2,7 @@
 title: "Notification Previewer — template engine"
 purpose: |
   Pure template processing + export serialization for the notification
-  previewer: brace-balance validation, {{.Var}} extraction, Go-template-style
+  previewer: brace-balance validation, {{ .Var }} extraction, Go-template-style
   preview rendering against sample alert data, and YAML / JSON export.
 
   Pre-PR-portal-17 these were inline in notification-previewer.jsx (901 LOC)
@@ -14,7 +14,7 @@ purpose: |
 
   Public API:
     validateTemplate(template)             -> [{ line, msg }]
-    extractVariables(template)             -> string[] of {{.Var}}
+    extractVariables(template)             -> string[] of {{ .Var }}, as written
     renderTemplatePreview(template, data)  -> rendered string
     generateYAML(receiverType, template, receiverLabel)  -> string
     generateJSON(receiverType, template, receiverLabel)  -> string
@@ -52,34 +52,94 @@ function validateTemplate(template) {
   return errors;
 }
 
+// A whole `{{ … }}`. Quoted text and comments are skipped over, so a brace or
+// a reference inside them is not taken for the end, or for another action.
+const ACTION = /\{\{(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`[^`]*`|\/\*[\s\S]*?\*\/|[^"'`/{}]|\/(?!\*)|\{(?!\{)|\}(?!\}))*\}\}/g;
+// `{{ range … }}`, `{{ end }}` and the like: they start or end a block.
+const BLOCK = /^(if|range|with|define|block|end)\b/;
+// What reads alert data: an optional leading function, the path, then pipes.
+// Anything else (`else`, `template "x"`, `printf "…"`) is left as written.
+const EXPRESSION = /^(?:(\w+)\s+)?(\.[\w.]*)((?:\s*\|\s*\w+)*)$/;
+
+// The actions of *template*, in order. Go's `{{- ` and ` -}}` also take the
+// white space outside the braces: trimBefore / trimAfter.
+function parseActions(template) {
+  return Array.from(template.matchAll(ACTION), ({ 0: source, index }) => {
+    const trimBefore = /^\{\{-\s/.test(source);
+    const trimAfter = /\s-\}\}$/.test(source);
+    const body = source.slice(trimBefore ? 3 : 2, trimAfter ? -3 : -2).trim();
+    const block = BLOCK.exec(body);
+    const [, lead, path, pipes] = (!block && EXPRESSION.exec(body)) || [];
+    const names = path ? [...(lead ? [lead] : []), ...(pipes.match(/\w+/g) || [])] : [];
+    return {
+      source, index, trimBefore, trimAfter, names,
+      block: block && block[1],
+      // A bare `{{ . }}` names no field and has no function: not a reference.
+      path: path === '.' && !names.length ? undefined : path,
+    };
+  });
+}
+
 function extractVariables(template) {
-  const regex = /\{\{\.[\w\.]+\}\}/g;
-  const found = new Set();
-  let match;
-  while ((match = regex.exec(template)) !== null) {
-    found.add(match[0]);
-  }
-  return Array.from(found);
+  return Array.from(new Set(parseActions(template).filter((a) => a.path).map((a) => a.source)));
 }
 
 /* ── Template preview renderer ── */
+// The Alertmanager template functions the presets and the variable list use.
+// undefined: Alertmanager rejects a value of that type.
+const onString = (fn) => (v) => (typeof v === 'string' ? fn(v) : undefined);
+const FUNCTIONS = {
+  toUpper: onString((v) => v.toUpperCase()),
+  toLower: onString((v) => v.toLowerCase()),
+  len: (v) => {
+    if (typeof v === 'string') return new TextEncoder().encode(v).length; // Go counts bytes
+    return v !== null && typeof v === 'object' ? Object.keys(v).length : undefined;
+  },
+  toJson: (v) => JSON.stringify(v),
+};
+
+// `.Alerts.Firing` / `.Alerts.Resolved` are methods of Alertmanager's list;
+// any other key is a field the data itself has.
+function readKey(value, key) {
+  if (Array.isArray(value)) {
+    return key === 'Firing' || key === 'Resolved' ? value.filter((a) => a.Status === key.toLowerCase()) : undefined;
+  }
+  return Object.hasOwn(value, key) ? value[key] : undefined;
+}
+
+// The text of one reference, or undefined where it cannot be worked out.
+function resolveReference({ path, names }, alertData) {
+  if (names.some((n) => !Object.hasOwn(FUNCTIONS, n))) return undefined;
+  let value = alertData;
+  for (const key of path.split('.')) {
+    if (!key) continue;
+    value = readKey(value, key);
+    if (!value) return `[${key}?]`;
+  }
+  const result = names.reduce((v, n) => (v === undefined ? v : FUNCTIONS[n](v)), value);
+  return result === undefined || typeof result === 'object' ? undefined : String(result);
+}
+
+// What this preview cannot work out is shown as its source, not as a guess:
+// an unknown function, a type a function does not take, a whole object, and
+// everything in a block (`.` is another value in {{ range }} and {{ with }},
+// and an {{ if }} may not print at all).
 function renderTemplatePreview(template, alertData) {
+  const isSpace = (c) => c === ' ' || c === '\t' || c === '\r' || c === '\n'; // what Go trims
+  let out = '';
+  let depth = 0;
+  let from = 0; // where the text not written yet starts
   try {
-    let result = template;
-
-    // Simple Go template variable substitution
-    const vars = extractVariables(template);
-    vars.forEach(varName => {
-      const path = varName.slice(2, -2); // Remove {{ and }}
-      const keys = path.split('.');
-      let value = alertData;
-      for (let key of keys) {
-        if (key) value = value[key] || `[${key}?]`;
-      }
-      result = result.replace(new RegExp(varName.replace(/\./g, '\\.'), 'g'), value);
-    });
-
-    return result;
+    for (const action of parseActions(template)) {
+      if (action.block) depth = Math.max(0, depth + (action.block === 'end' ? -1 : 1));
+      const text = action.path && depth === 0 ? resolveReference(action, alertData) : undefined;
+      let to = action.index;
+      if (text !== undefined && action.trimBefore) while (to > from && isSpace(template[to - 1])) to--;
+      out += template.slice(from, to) + (text ?? action.source);
+      from = action.index + action.source.length;
+      if (text !== undefined && action.trimAfter) while (isSpace(template[from])) from++;
+    }
+    return out + template.slice(from);
   } catch (e) {
     return t('[無法預覽 - 範本錯誤]', '[Preview failed - template error]');
   }

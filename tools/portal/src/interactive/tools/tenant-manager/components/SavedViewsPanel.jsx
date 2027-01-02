@@ -374,7 +374,7 @@ function SavedViewsPanel({ currentFilters, onApplyView, canWrite, savedViews, on
           style={{ ...styles.button, ...styles.buttonSecondary, ...styles.buttonSmall }}
           title={t('將目前的篩選條件存成命名視圖', 'Save current filters as a named view')}
         >
-          💾 {t('存目前篩選', 'Save current')}
+          <span aria-hidden="true">💾 </span>{t('存目前篩選', 'Save current')}
         </button>
       )}
 
