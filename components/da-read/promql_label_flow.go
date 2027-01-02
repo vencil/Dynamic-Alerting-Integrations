@@ -217,11 +217,11 @@ func labelFlowFraming(data []byte) ([]string, error) {
 	return exprs, nil
 }
 
-// flowReader judges label flow for one label, resolving recording rules.
 // visit: a record being followed for one label. Another label of the same
 // record is another question (forLabel), not the record reading itself.
 type visit struct{ record, label string }
 
+// flowReader judges label flow for one label, resolving recording rules.
 type flowReader struct {
 	label    string
 	records  map[string][]recordDef
