@@ -192,6 +192,33 @@ tests:
         eval_time: 40m
         exp_samples:
           - {labels: '{tenant="t-two"}', value: 1}
+  # Two shards of one sharded cluster: the same cl_id, told apart by rs_nm
+  # (#5447). t-shards: sh1 runs out of its window while sh2 has a member delayed
+  # an hour on purpose. t-quiet: sh1 holds a steady 60%, sh2 lags more and more
+  # within a long window; neither is running out.
+  - interval: 1m
+    input_series:
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-shards", instance="a", name="m:27017", set="sh1", job="tenant-exporters"}', values: '0+30x60'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-shards", instance="a", job="tenant-exporters"}', values: '2500x60'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-shards", instance="a", job="tenant-exporters"}', values: '1000x60'}
+      - {series: 'mongodb_rs_myState{tenant="t-shards", instance="a", rs_nm="sh1", cl_id="A", rs_state="1", job="tenant-exporters"}', values: '1x60'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-shards", instance="b", name="m:27017", set="sh2", job="tenant-exporters"}', values: '3600x60'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-shards", instance="b", job="tenant-exporters"}', values: '101000x60'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-shards", instance="b", job="tenant-exporters"}', values: '1000x60'}
+      - {series: 'mongodb_rs_myState{tenant="t-shards", instance="b", rs_nm="sh2", cl_id="A", rs_state="1", job="tenant-exporters"}', values: '1x60'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-quiet", instance="a", name="m:27017", set="sh1", job="tenant-exporters"}', values: '600x60'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-quiet", instance="a", job="tenant-exporters"}', values: '2000x60'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-quiet", instance="a", job="tenant-exporters"}', values: '1000x60'}
+      - {series: 'mongodb_rs_myState{tenant="t-quiet", instance="a", rs_nm="sh1", cl_id="A", rs_state="1", job="tenant-exporters"}', values: '1x60'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-quiet", instance="b", name="m:27017", set="sh2", job="tenant-exporters"}', values: '0+30x60'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-quiet", instance="b", job="tenant-exporters"}', values: '1001000x60'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-quiet", instance="b", job="tenant-exporters"}', values: '1000x60'}
+      - {series: 'mongodb_rs_myState{tenant="t-quiet", instance="b", rs_nm="sh2", cl_id="A", rs_state="1", job="tenant-exporters"}', values: '1x60'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MongoDBOplogWindowShort"})'
+        eval_time: 40m
+        exp_samples:
+          - {labels: '{tenant="t-shards"}', value: 1}
   # A steady lag. t-shrink is 10h behind while writes shorten the window from 40h
   # to under 12h: above 80% from 471m on. t-young is delayed 24h on purpose and
   # the oplog, 23h old at the start, is still filling: 81% at 400m, from 101%.
