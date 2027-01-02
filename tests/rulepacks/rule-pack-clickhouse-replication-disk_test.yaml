@@ -18,13 +18,13 @@ tests:
   # 4 minutes, as while Keeper's servers restart in turn.
   - interval: 15s
     input_series:
-      - {series: 'ClickHouseMetrics_ReadonlyReplica{tenant="t-lost", instance="a"}', values: '0x40 1x80'}
-      - {series: 'ClickHouseProfileEvents_ZooKeeperHardwareExceptions{tenant="t-lost", instance="a"}', values: '0x40 15+5x80'}
-      - {series: 'ClickHouseMetrics_ReadonlyReplica{tenant="t-blip", instance="a"}', values: '0x40 1x4 0x80'}
-      - {series: 'ClickHouseProfileEvents_ZooKeeperHardwareExceptions{tenant="t-blip", instance="a"}', values: '0x40 15+5x4 40x80'}
-      - {series: 'ClickHouseProfileEvents_ZooKeeperHardwareExceptions{tenant="t-roll", instance="a"}', values: '0x40 1x15 2x15 3x15 4x40'}
-      - {series: 'ClickHouseMetrics_ReadonlyReplica{tenant="t-none", instance="a"}', values: '0x120'}
-      - {series: 'ClickHouseProfileEvents_ZooKeeperHardwareExceptions{tenant="t-none", instance="a"}', values: '0x120'}
+      - {series: 'ClickHouseMetrics_ReadonlyReplica{tenant="t-lost", instance="a", job="tenant-exporters"}', values: '0x40 1x80'}
+      - {series: 'ClickHouseProfileEvents_ZooKeeperHardwareExceptions{tenant="t-lost", instance="a", job="tenant-exporters"}', values: '0x40 15+5x80'}
+      - {series: 'ClickHouseMetrics_ReadonlyReplica{tenant="t-blip", instance="a", job="tenant-exporters"}', values: '0x40 1x4 0x80'}
+      - {series: 'ClickHouseProfileEvents_ZooKeeperHardwareExceptions{tenant="t-blip", instance="a", job="tenant-exporters"}', values: '0x40 15+5x4 40x80'}
+      - {series: 'ClickHouseProfileEvents_ZooKeeperHardwareExceptions{tenant="t-roll", instance="a", job="tenant-exporters"}', values: '0x40 1x15 2x15 3x15 4x40'}
+      - {series: 'ClickHouseMetrics_ReadonlyReplica{tenant="t-none", instance="a", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'ClickHouseProfileEvents_ZooKeeperHardwareExceptions{tenant="t-none", instance="a", job="tenant-exporters"}', values: '0x120'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ClickHouseReadonlyReplica"})'
         eval_time: 14m
@@ -83,11 +83,11 @@ tests:
   # the first scrape. t-moved's pod is replaced 4 minutes after the loss. t-slow's INSERTs are delayed from 10m on.
   - interval: 15s
     input_series:
-      - {series: 'ClickHouseProfileEvents_ReplicatedDataLoss{tenant="t-loss", instance="a"}', values: '0x40 1x300'}
-      - {series: 'ClickHouseProfileEvents_ReplicatedDataLoss{tenant="t-late", instance="a"}', values: '_x20 3x300'}
-      - {series: 'ClickHouseProfileEvents_ReplicatedDataLoss{tenant="t-moved", instance="a"}', values: '0x40 1x16 stale'}
-      - {series: 'ClickHouseProfileEvents_ReplicatedDataLoss{tenant="t-moved", instance="b"}', values: '_x57 0x283'}
-      - {series: 'ClickHouseProfileEvents_DelayedInserts{tenant="t-slow", instance="a"}', values: '0x40 1+2x300'}
+      - {series: 'ClickHouseProfileEvents_ReplicatedDataLoss{tenant="t-loss", instance="a", job="tenant-exporters"}', values: '0x40 1x300'}
+      - {series: 'ClickHouseProfileEvents_ReplicatedDataLoss{tenant="t-late", instance="a", job="tenant-exporters"}', values: '_x20 3x300'}
+      - {series: 'ClickHouseProfileEvents_ReplicatedDataLoss{tenant="t-moved", instance="a", job="tenant-exporters"}', values: '0x40 1x16 stale'}
+      - {series: 'ClickHouseProfileEvents_ReplicatedDataLoss{tenant="t-moved", instance="b", job="tenant-exporters"}', values: '_x57 0x283'}
+      - {series: 'ClickHouseProfileEvents_DelayedInserts{tenant="t-slow", instance="a", job="tenant-exporters"}', values: '0x40 1+2x300'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ClickHouseReplicatedDataLoss"})'
         eval_time: 9m
@@ -176,18 +176,18 @@ tests:
       - {series: 'user_threshold{tenant="t-70", component="clickhouse", metric="disk_usage_percent", severity="critical"}', values: '90x120'}
       - {series: 'user_threshold{tenant="t-zero", component="clickhouse", metric="disk_usage_percent", severity="warning"}', values: '80x120'}
       - {series: 'user_threshold{tenant="t-zero", component="clickhouse", metric="disk_usage_percent", severity="critical"}', values: '90x120'}
-      - {series: 'ClickHouseAsyncMetrics_DiskAvailable_default{tenant="t-85", instance="a"}', values: '15x120'}
-      - {series: 'ClickHouseAsyncMetrics_DiskTotal_default{tenant="t-85", instance="a"}', values: '100x120'}
-      - {series: 'ClickHouseAsyncMetrics_DiskAvailable_default{tenant="t-85", instance="b"}', values: '60x120'}
-      - {series: 'ClickHouseAsyncMetrics_DiskTotal_default{tenant="t-85", instance="b"}', values: '100x120'}
-      - {series: 'ClickHouseAsyncMetrics_DiskAvailable_default{tenant="t-95", instance="a"}', values: '5x120'}
-      - {series: 'ClickHouseAsyncMetrics_DiskTotal_default{tenant="t-95", instance="a"}', values: '100x120'}
-      - {series: 'ClickHouseAsyncMetrics_DiskAvailable_default{tenant="t-70", instance="a"}', values: '30x120'}
-      - {series: 'ClickHouseAsyncMetrics_DiskTotal_default{tenant="t-70", instance="a"}', values: '100x120'}
-      - {series: 'ClickHouseAsyncMetrics_DiskAvailable_default{tenant="t-unset", instance="a"}', values: '1x120'}
-      - {series: 'ClickHouseAsyncMetrics_DiskTotal_default{tenant="t-unset", instance="a"}', values: '100x120'}
-      - {series: 'ClickHouseAsyncMetrics_DiskAvailable_default{tenant="t-zero", instance="a"}', values: '0x120'}
-      - {series: 'ClickHouseAsyncMetrics_DiskTotal_default{tenant="t-zero", instance="a"}', values: '0x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskAvailable_default{tenant="t-85", instance="a", job="tenant-exporters"}', values: '15x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskTotal_default{tenant="t-85", instance="a", job="tenant-exporters"}', values: '100x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskAvailable_default{tenant="t-85", instance="b", job="tenant-exporters"}', values: '60x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskTotal_default{tenant="t-85", instance="b", job="tenant-exporters"}', values: '100x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskAvailable_default{tenant="t-95", instance="a", job="tenant-exporters"}', values: '5x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskTotal_default{tenant="t-95", instance="a", job="tenant-exporters"}', values: '100x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskAvailable_default{tenant="t-70", instance="a", job="tenant-exporters"}', values: '30x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskTotal_default{tenant="t-70", instance="a", job="tenant-exporters"}', values: '100x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskAvailable_default{tenant="t-unset", instance="a", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskTotal_default{tenant="t-unset", instance="a", job="tenant-exporters"}', values: '100x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskAvailable_default{tenant="t-zero", instance="a", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskTotal_default{tenant="t-zero", instance="a", job="tenant-exporters"}', values: '0x120'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ClickHouseHighDiskUsage"})'
         eval_time: 4m

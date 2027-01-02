@@ -34,19 +34,19 @@ tests:
   - interval: 15s
     input_series:
       # db-a: 82 running threads > 50 warning, metadata present → enriched fire.
-      - series: 'mysql_global_status_threads_running{tenant="db-a"}'
+      - series: 'mysql_global_status_threads_running{tenant="db-a", job="tenant-exporters"}'
         values: '82x40'
       - series: 'user_threshold{tenant="db-a", component="mysql", metric="threads_running", severity="warning"}'
         values: '50x40'
       - series: 'tenant_metadata_info{tenant="db-a", runbook_url="http://rb/a", owner="team-a", tier="gold"}'
         values: '1x40'
       # db-b: 82 > 50, NO tenant_metadata_info → VACUUM-FIRE (branch B).
-      - series: 'mysql_global_status_threads_running{tenant="db-b"}'
+      - series: 'mysql_global_status_threads_running{tenant="db-b", job="tenant-exporters"}'
         values: '82x40'
       - series: 'user_threshold{tenant="db-b", component="mysql", metric="threads_running", severity="warning"}'
         values: '50x40'
       # db-c: 82 > 50, metadata present, BUT maintenance active → suppressed.
-      - series: 'mysql_global_status_threads_running{tenant="db-c"}'
+      - series: 'mysql_global_status_threads_running{tenant="db-c", job="tenant-exporters"}'
         values: '82x40'
       - series: 'user_threshold{tenant="db-c", component="mysql", metric="threads_running", severity="warning"}'
         values: '50x40'
@@ -55,7 +55,7 @@ tests:
       - series: 'user_state_filter{tenant="db-c", filter="maintenance"}'
         values: '1x40'
       # db-d: 82 < 100 warning threshold → no fire.
-      - series: 'mysql_global_status_threads_running{tenant="db-d"}'
+      - series: 'mysql_global_status_threads_running{tenant="db-d", job="tenant-exporters"}'
         values: '82x40'
       - series: 'user_threshold{tenant="db-d", component="mysql", metric="threads_running", severity="warning"}'
         values: '100x40'
@@ -68,7 +68,7 @@ tests:
       # `== 1` VALUE contract: a bare presence-based `unless user_state_filter{...}`
       # (dropped `== 1`) would keep suppressing on the 0-valued series forever
       # (silent-FN trap) → the 9m firing assertion below turns red.
-      - series: 'mysql_global_status_threads_running{tenant="db-e"}'
+      - series: 'mysql_global_status_threads_running{tenant="db-e", job="tenant-exporters"}'
         values: '82x40'
       - series: 'user_threshold{tenant="db-e", component="mysql", metric="threads_running", severity="warning"}'
         values: '50x40'
@@ -181,19 +181,19 @@ tests:
   - interval: 15s
     input_series:
       # db-a: 82 > 50 critical, metadata present → enriched critical fire.
-      - series: 'mysql_global_status_threads_running{tenant="db-a"}'
+      - series: 'mysql_global_status_threads_running{tenant="db-a", job="tenant-exporters"}'
         values: '82x40'
       - series: 'user_threshold{tenant="db-a", component="mysql", metric="threads_running", severity="critical"}'
         values: '50x40'
       - series: 'tenant_metadata_info{tenant="db-a", runbook_url="http://rb/a", owner="team-a", tier="gold"}'
         values: '1x40'
       # db-b: 82 > 50, NO tenant_metadata_info → VACUUM-FIRE (branch B).
-      - series: 'mysql_global_status_threads_running{tenant="db-b"}'
+      - series: 'mysql_global_status_threads_running{tenant="db-b", job="tenant-exporters"}'
         values: '82x40'
       - series: 'user_threshold{tenant="db-b", component="mysql", metric="threads_running", severity="critical"}'
         values: '50x40'
       # db-c: 82 > 50, metadata present, BUT maintenance active → suppressed.
-      - series: 'mysql_global_status_threads_running{tenant="db-c"}'
+      - series: 'mysql_global_status_threads_running{tenant="db-c", job="tenant-exporters"}'
         values: '82x40'
       - series: 'user_threshold{tenant="db-c", component="mysql", metric="threads_running", severity="critical"}'
         values: '50x40'
@@ -202,7 +202,7 @@ tests:
       - series: 'user_state_filter{tenant="db-c", filter="maintenance"}'
         values: '1x40'
       # db-d: 82 < 100 critical threshold → no critical fire.
-      - series: 'mysql_global_status_threads_running{tenant="db-d"}'
+      - series: 'mysql_global_status_threads_running{tenant="db-d", job="tenant-exporters"}'
         values: '82x40'
       - series: 'user_threshold{tenant="db-d", component="mysql", metric="threads_running", severity="critical"}'
         values: '100x40'
@@ -211,7 +211,7 @@ tests:
       # Static flag here — the maintenance-window RELEASE waveform (and the `== 1`
       # 0-value contract) is pinned ONCE for the whole two-arm class in the warning
       # block above; duplicating the transition per block is test bloat.
-      - series: 'mysql_global_status_threads_running{tenant="db-e"}'
+      - series: 'mysql_global_status_threads_running{tenant="db-e", job="tenant-exporters"}'
         values: '82x40'
       - series: 'user_threshold{tenant="db-e", component="mysql", metric="threads_running", severity="critical"}'
         values: '50x40'
@@ -276,7 +276,7 @@ tests:
   - interval: 15s
     input_series:
       # idx 0..19 sustained 120 | 20 = 100 | 21..23 = 120 | 24 = 40 (the 6m eval dip) | 25..27 = 120
-      - series: 'mysql_global_status_threads_running{tenant="db-osc"}'
+      - series: 'mysql_global_status_threads_running{tenant="db-osc", job="tenant-exporters"}'
         values: '120 120 120 120 120 120 120 120 120 120 120 120 120 120 120 120 120 120 120 120 100 120 120 120 40 120 120 120'
       - series: 'user_threshold{tenant="db-osc", component="mysql", metric="threads_running", severity="warning"}'
         values: '80x27'
@@ -285,7 +285,7 @@ tests:
       - expr: 'mysql_global_status_threads_running{tenant="db-osc"}'
         eval_time: 6m
         exp_samples:
-          - labels: 'mysql_global_status_threads_running{tenant="db-osc"}'
+          - labels: 'mysql_global_status_threads_running{job="tenant-exporters", tenant="db-osc"}'
             value: 40
       # (2) the 1m-smoothed recording rule still clears the threshold — value-agnostic: 100/116/115
       #     all > 80 ⇒ `> bool 80` is deterministically 1; a raw-gauge revert would read 40 ⇒ 0.

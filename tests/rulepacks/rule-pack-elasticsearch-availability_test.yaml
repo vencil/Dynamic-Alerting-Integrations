@@ -18,19 +18,19 @@ tests:
   # warning and not the critical (t-maint).
   - interval: 15s
     input_series:
-      - {series: 'elasticsearch_scrape_success{tenant="t-ok", instance="a", collector="cluster-info"}', values: '1x120'}
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-ok", instance="a", cluster="c", color="red"}', values: '0x120'}
-      - {series: 'elasticsearch_scrape_success{tenant="t-down", instance="a", collector="cluster-info"}', values: '1x40 0x80'}
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-down", instance="a", cluster="c", color="red"}', values: '0x40 stale'}
-      - {series: 'elasticsearch_scrape_success{tenant="t-nomaster", instance="a", collector="cluster-info"}', values: '1x120'}
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-nomaster", instance="a", cluster="c", color="red"}', values: '0x40 stale'}
-      - {series: 'elasticsearch_scrape_success{tenant="t-two", instance="a", collector="cluster-info"}', values: '1x120'}
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-two", instance="a", cluster="c", color="red"}', values: '0x120'}
-      - {series: 'elasticsearch_scrape_success{tenant="t-two", instance="b", collector="cluster-info"}', values: '1x40 0x80'}
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-two", instance="b", cluster="c", color="red"}', values: '0x40 stale'}
+      - {series: 'elasticsearch_scrape_success{tenant="t-ok", instance="a", collector="cluster-info", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-ok", instance="a", cluster="c", color="red", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'elasticsearch_scrape_success{tenant="t-down", instance="a", collector="cluster-info", job="tenant-exporters"}', values: '1x40 0x80'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-down", instance="a", cluster="c", color="red", job="tenant-exporters"}', values: '0x40 stale'}
+      - {series: 'elasticsearch_scrape_success{tenant="t-nomaster", instance="a", collector="cluster-info", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-nomaster", instance="a", cluster="c", color="red", job="tenant-exporters"}', values: '0x40 stale'}
+      - {series: 'elasticsearch_scrape_success{tenant="t-two", instance="a", collector="cluster-info", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-two", instance="a", cluster="c", color="red", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'elasticsearch_scrape_success{tenant="t-two", instance="b", collector="cluster-info", job="tenant-exporters"}', values: '1x40 0x80'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-two", instance="b", cluster="c", color="red", job="tenant-exporters"}', values: '0x40 stale'}
       - {series: 'user_state_filter{tenant="t-maint", filter="maintenance"}', values: '1x120'}
-      - {series: 'elasticsearch_scrape_success{tenant="t-maint", instance="a", collector="cluster-info"}', values: '1x40 0x80'}
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-maint", instance="a", cluster="c", color="red"}', values: '0x40 stale'}
+      - {series: 'elasticsearch_scrape_success{tenant="t-maint", instance="a", collector="cluster-info", job="tenant-exporters"}', values: '1x40 0x80'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-maint", instance="a", cluster="c", color="red", job="tenant-exporters"}', values: '0x40 stale'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ElasticsearchDown"})'
         eval_time: 11m
@@ -58,6 +58,7 @@ tests:
         alertname: ElasticsearchDown
         exp_alerts:
           - exp_labels:
+              job: tenant-exporters
               alert_source: "tenant"
               collector: "cluster-info"
               instance: "a"
@@ -76,6 +77,7 @@ tests:
               summary_zh: "t-down 有 Elasticsearch exporter 拿不到叢集健康狀態"
               tier: ""
           - exp_labels:
+              job: tenant-exporters
               alert_source: "tenant"
               collector: "cluster-info"
               instance: "a"
@@ -94,6 +96,7 @@ tests:
               summary_zh: "t-nomaster 有 Elasticsearch exporter 拿不到叢集健康狀態"
               tier: ""
           - exp_labels:
+              job: tenant-exporters
               alert_source: "tenant"
               collector: "cluster-info"
               instance: "b"
@@ -169,18 +172,18 @@ tests:
   # nothing.
   - interval: 1m
     input_series:
-      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-lost", instance="a", cluster="c"}', values: '3x9 2x1600'}
+      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-lost", instance="a", cluster="c", job="tenant-exporters"}', values: '3x9 2x1600'}
       - {series: 'user_threshold{tenant="t-lost", component="es", metric="data_nodes", severity="warning"}', values: '3x1700'}
-      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-lower", instance="a", cluster="c"}', values: '3x9 2x1600'}
+      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-lower", instance="a", cluster="c", job="tenant-exporters"}', values: '3x9 2x1600'}
       - {series: 'user_threshold{tenant="t-lower", component="es", metric="data_nodes", severity="warning"}', values: '3x59 2x1600'}
-      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-back", instance="a", cluster="c"}', values: '3x9 2x2 3x1600'}
+      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-back", instance="a", cluster="c", job="tenant-exporters"}', values: '3x9 2x2 3x1600'}
       - {series: 'user_threshold{tenant="t-back", component="es", metric="data_nodes", severity="warning"}', values: '3x1700'}
-      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-small", instance="a", cluster="big"}', values: '5x1700'}
-      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-small", instance="b", cluster="small"}', values: '3x9 2x1600'}
+      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-small", instance="a", cluster="big", job="tenant-exporters"}', values: '5x1700'}
+      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-small", instance="b", cluster="small", job="tenant-exporters"}', values: '3x9 2x1600'}
       - {series: 'user_threshold{tenant="t-small", component="es", metric="data_nodes", severity="warning"}', values: '3x1700'}
-      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-never", instance="a", cluster="c"}', values: '2x1700'}
+      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-never", instance="a", cluster="c", job="tenant-exporters"}', values: '2x1700'}
       - {series: 'user_threshold{tenant="t-never", component="es", metric="data_nodes", severity="warning"}', values: '3x1700'}
-      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-none", instance="a", cluster="c"}', values: '3x9 2x1600'}
+      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-none", instance="a", cluster="c", job="tenant-exporters"}', values: '3x9 2x1600'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ElasticsearchDataNodeLost"})'
         eval_time: 9m
@@ -252,11 +255,11 @@ tests:
   # t-new's counter first appears at 100, from before.
   - interval: 15s
     input_series:
-      - {series: 'elasticsearch_thread_pool_rejected_count{tenant="t-write", instance="a", cluster="c", name="n1", type="write"}', values: '5x40 6+1x80'}
-      - {series: 'elasticsearch_thread_pool_rejected_count{tenant="t-force", instance="a", cluster="c", name="n1", type="force_merge"}', values: '5+1x120'}
-      - {series: 'elasticsearch_thread_pool_rejected_count{tenant="t-once", instance="a", cluster="c", name="n1", type="search"}', values: '0x40 50x80'}
-      - {series: 'elasticsearch_thread_pool_rejected_count{tenant="t-new", instance="a", cluster="c", name="n1", type="search"}', values: '_x40 100x80'}
-      - {series: 'elasticsearch_breakers_tripped{tenant="t-trip", instance="a", cluster="c", name="n1", breaker="parent"}', values: '0x40 1+1x80'}
+      - {series: 'elasticsearch_thread_pool_rejected_count{tenant="t-write", instance="a", cluster="c", name="n1", type="write", job="tenant-exporters"}', values: '5x40 6+1x80'}
+      - {series: 'elasticsearch_thread_pool_rejected_count{tenant="t-force", instance="a", cluster="c", name="n1", type="force_merge", job="tenant-exporters"}', values: '5+1x120'}
+      - {series: 'elasticsearch_thread_pool_rejected_count{tenant="t-once", instance="a", cluster="c", name="n1", type="search", job="tenant-exporters"}', values: '0x40 50x80'}
+      - {series: 'elasticsearch_thread_pool_rejected_count{tenant="t-new", instance="a", cluster="c", name="n1", type="search", job="tenant-exporters"}', values: '_x40 100x80'}
+      - {series: 'elasticsearch_breakers_tripped{tenant="t-trip", instance="a", cluster="c", name="n1", breaker="parent", job="tenant-exporters"}', values: '0x40 1+1x80'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ElasticsearchThreadPoolRejections"})'
         eval_time: 14m

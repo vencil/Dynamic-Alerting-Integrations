@@ -147,17 +147,17 @@ exporter 停掉時，能分辨「exporter 不在」與「分區不存在」的�
 情境與宣告見 [ADR-110 的範例](../adr/110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md#範例)。threshold-exporter 兩個副本各送一份宣告。輸入序列（`tests/rulepacks/rule-pack-partition-owner_test.yaml` 的第一組）：
 
 ```yaml {.quote src="tests/rulepacks/rule-pack-partition-owner_test.yaml"}
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '85x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-2:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-2:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '82x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_B", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_B", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '40x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-2:9161", tablespace="APP_B", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-2:9161", tablespace="APP_B", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '45x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="SYSTEM", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="SYSTEM", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '90x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="old:9161", tablespace="APP_A", type="PERMANENT"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="old:9161", tablespace="APP_A", type="PERMANENT", job="tenant-exporters"}'
         values: '97x40'
       - series: 'da_partition_owner{tenant="t-owner", db_name="ORCL", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
         values: '1x40'

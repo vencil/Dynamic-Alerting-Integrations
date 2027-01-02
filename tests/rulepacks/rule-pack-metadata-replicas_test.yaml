@@ -60,15 +60,15 @@ tests:
         values: '1x60'
 
       # clickhouse — ClickHouseHighConnections
-      - series: 'ClickHouseMetrics_TCPConnection{tenant="t1"}'
+      - series: 'ClickHouseMetrics_TCPConnection{tenant="t1", job="tenant-exporters"}'
         values: '600x60'
       - series: 'user_threshold{tenant="t1", component="clickhouse", metric="active_connections", severity="warning"}'
         values: '500x60'
 
       # mariadb — MariaDBHighConnections；custom-alerts 的 threshold recipe 也讀同一個指標。
-      - series: 'mysql_global_status_threads_connected{tenant="t1"}'
+      - series: 'mysql_global_status_threads_connected{tenant="t1", job="tenant-exporters"}'
         values: '600x60'
-      - series: 'mysql_global_variables_max_connections{tenant="t1"}'
+      - series: 'mysql_global_variables_max_connections{tenant="t1", job="tenant-exporters"}'
         values: '1000x60'
       - series: 'user_threshold{tenant="t1", component="mysql", metric="connection_usage_percent", severity="warning"}'
         values: '50x60'
@@ -78,25 +78,25 @@ tests:
         values: '500x60'
 
       # db2 — DB2HighConnections
-      - series: 'db2_connections_current{tenant="t1"}'
+      - series: 'db2_connections_current{tenant="t1", job="tenant-exporters"}'
         values: '600x60'
       - series: 'user_threshold{tenant="t1", component="db2", metric="connections_active", severity="warning"}'
         values: '500x60'
 
       # elasticsearch — ElasticsearchPendingTasks
-      - series: 'elasticsearch_cluster_health_number_of_pending_tasks{tenant="t1"}'
+      - series: 'elasticsearch_cluster_health_number_of_pending_tasks{tenant="t1", job="tenant-exporters"}'
         values: '600x60'
       - series: 'user_threshold{tenant="t1", component="es", metric="pending_tasks", severity="warning"}'
         values: '500x60'
 
       # jvm — JVMThreadPoolExhaustion
-      - series: 'jvm_threads_current{tenant="t1"}'
+      - series: 'jvm_threads_current{tenant="t1", job="tenant-exporters"}'
         values: '600x60'
       - series: 'user_threshold{tenant="t1", component="jvm", metric="threads", severity="warning"}'
         values: '500x60'
 
       # kafka — KafkaHighConsumerLag
-      - series: 'kafka_consumergroup_lag_sum{tenant="t1"}'
+      - series: 'kafka_consumergroup_lag_sum{tenant="t1", job="tenant-exporters"}'
         values: '600x60'
       - series: 'user_threshold{tenant="t1", component="kafka", metric="consumer_lag", severity="warning"}'
         values: '500x60'
@@ -126,42 +126,42 @@ tests:
         values: '1x60'
 
       # mongodb — MongoDBHighConnections
-      - series: 'mongodb_connections{tenant="t1", state="current"}'
+      - series: 'mongodb_connections{tenant="t1", state="current", job="tenant-exporters"}'
         values: '600x60'
       - series: 'user_threshold{tenant="t1", component="mongodb", metric="connections_current", severity="warning"}'
         values: '500x60'
 
       # nginx — NginxHighConnections
-      - series: 'nginx_connections_active{tenant="t1"}'
+      - series: 'nginx_connections_active{tenant="t1", job="tenant-exporters"}'
         values: '600x60'
       - series: 'user_threshold{tenant="t1", component="nginx", metric="connections", severity="warning"}'
         values: '500x60'
 
       # oracle — OracleHighActiveSessions
-      - series: 'oracledb_sessions_active{tenant="t1"}'
+      - series: 'oracledb_sessions_active{tenant="t1", job="tenant-exporters"}'
         values: '600x60'
       - series: 'user_threshold{tenant="t1", component="oracle", metric="sessions_active", severity="warning"}'
         values: '500x60'
 
       # postgresql — PostgreSQLHighReplicationLag
-      - series: 'pg_replication_lag{tenant="t1"}'
+      - series: 'pg_replication_lag{tenant="t1", job="tenant-exporters"}'
         values: '600x60'
       - series: 'user_threshold{tenant="t1", component="pg", metric="replication_lag", severity="warning"}'
         values: '500x60'
 
       # rabbitmq — RabbitMQHighQueueDepth
-      - series: 'rabbitmq_queue_messages_ready{queue="q1", tenant="t1"}'
+      - series: 'rabbitmq_queue_messages_ready{queue="q1", tenant="t1", job="tenant-exporters"}'
         values: '600x60'
       - series: 'user_threshold{tenant="t1", component="rabbitmq", metric="queue_messages", severity="warning"}'
         values: '500x60'
 
       # redis — RedisHighConnections
-      - series: 'redis_connected_clients{tenant="t1"}'
+      - series: 'redis_connected_clients{tenant="t1", job="tenant-exporters"}'
         values: '600x60'
       - series: 'user_threshold{tenant="t1", component="redis", metric="connected_clients", severity="warning"}'
         values: '500x60'
       # t2 只在 redis 上 breach：證明重載空窗內 t2 自己的告警也照常、只發一筆。
-      - series: 'redis_connected_clients{tenant="t2"}'
+      - series: 'redis_connected_clients{tenant="t2", job="tenant-exporters"}'
         values: '600x60'
       - series: 'user_threshold{tenant="t2", component="redis", metric="connected_clients", severity="warning"}'
         values: '500x60'

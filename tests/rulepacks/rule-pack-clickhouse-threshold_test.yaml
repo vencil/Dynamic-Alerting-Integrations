@@ -25,13 +25,13 @@ tests:
   # so only the warning twin ClickHouseHighConnections would page it — ClickHouseHighConnectionsCritical must not.
   - interval: 15s
     input_series:
-      - series: "ClickHouseMetrics_TCPConnection{tenant=\"t-fire\"}"
+      - series: "ClickHouseMetrics_TCPConnection{tenant=\"t-fire\", job=\"tenant-exporters\"}"
         values: "350x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"clickhouse\", metric=\"active_connections\", severity=\"warning\"}"
         values: "200x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"clickhouse\", metric=\"active_connections\", severity=\"critical\"}"
         values: "300x60"
-      - series: "ClickHouseMetrics_TCPConnection{tenant=\"t-quiet\"}"
+      - series: "ClickHouseMetrics_TCPConnection{tenant=\"t-quiet\", job=\"tenant-exporters\"}"
         values: "250x60"
       - series: "user_threshold{tenant=\"t-quiet\", component=\"clickhouse\", metric=\"active_connections\", severity=\"warning\"}"
         values: "200x60"
@@ -76,11 +76,11 @@ tests:
   # t-rep: the tenant's queue is the larger one. t-ok stays under 50.
   - interval: 1m
     input_series:
-      - series: 'ClickHouseAsyncMetrics_ReplicasMaxQueueSize{tenant="t-rep", instance="ch-0:9363"}'
+      - series: 'ClickHouseAsyncMetrics_ReplicasMaxQueueSize{tenant="t-rep", instance="ch-0:9363", job="tenant-exporters"}'
         values: '80x15'
-      - series: 'ClickHouseAsyncMetrics_ReplicasMaxQueueSize{tenant="t-rep", instance="ch-1:9363"}'
+      - series: 'ClickHouseAsyncMetrics_ReplicasMaxQueueSize{tenant="t-rep", instance="ch-1:9363", job="tenant-exporters"}'
         values: '20x15'
-      - series: 'ClickHouseAsyncMetrics_ReplicasMaxQueueSize{tenant="t-ok", instance="ch-0:9363"}'
+      - series: 'ClickHouseAsyncMetrics_ReplicasMaxQueueSize{tenant="t-ok", instance="ch-0:9363", job="tenant-exporters"}'
         values: '10x15'
       - series: 'user_threshold{tenant="t-rep", component="clickhouse", metric="replication_queue", severity="warning"}'
         values: '50x15'

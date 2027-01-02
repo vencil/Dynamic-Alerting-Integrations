@@ -12,9 +12,9 @@ tests:
   - interval: 15s
     input_series:
       # Active log 70 % used for 10m, then 80 %: used / (used + available).
-      - series: 'db2_log_used_bytes{tenant="t-armed", instance="db-0"}'
+      - series: 'db2_log_used_bytes{tenant="t-armed", instance="db-0", job="tenant-exporters"}'
         values: '700x40 800x40'
-      - series: 'db2_log_available_bytes{tenant="t-armed", instance="db-0"}'
+      - series: 'db2_log_available_bytes{tenant="t-armed", instance="db-0", job="tenant-exporters"}'
         values: '300x40 200x40'
       - series: 'user_threshold{tenant="t-armed", component="db2", metric="log_usage_percent", severity="warning"}'
         values: '75x81'

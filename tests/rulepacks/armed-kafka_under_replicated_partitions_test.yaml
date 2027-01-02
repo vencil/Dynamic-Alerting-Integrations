@@ -19,7 +19,7 @@ tests:
   - interval: 15s
     input_series:
       # Fully replicated for 7m, then one partition under-replicated.
-      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t-armed", topic="orders", partition="0"}'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t-armed", topic="orders", partition="0", job="tenant-exporters"}'
         values: '0x28 1x40'
       - series: 'user_threshold{tenant="t-armed", component="kafka", metric="under_replicated_partitions", severity="warning"}'
         values: '0x69'

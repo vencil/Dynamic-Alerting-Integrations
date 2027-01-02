@@ -17,23 +17,23 @@ tests:
   # t-both has two clusters with a topic of one name, and one loses its leader.
   - interval: 15s
     input_series:
-      - {series: 'kafka_topic_partitions{tenant="t-ok", instance="a", topic="a"}', values: '2x120'}
-      - {series: 'kafka_topic_partition_leader{tenant="t-ok", instance="a", topic="a", partition="0"}', values: '1x120'}
-      - {series: 'kafka_topic_partition_leader{tenant="t-ok", instance="a", topic="a", partition="1"}', values: '2x120'}
-      - {series: 'kafka_topic_partitions{tenant="t-some", instance="a", topic="a"}', values: '3x120'}
-      - {series: 'kafka_topic_partition_leader{tenant="t-some", instance="a", topic="a", partition="0"}', values: '1x120'}
-      - {series: 'kafka_topic_partition_leader{tenant="t-some", instance="a", topic="a", partition="1"}', values: '2x40 stale'}
-      - {series: 'kafka_topic_partition_leader{tenant="t-some", instance="a", topic="a", partition="2"}', values: '2x40 stale'}
-      - {series: 'kafka_topic_partitions{tenant="t-all", instance="a", topic="a"}', values: '1x120'}
-      - {series: 'kafka_topic_partition_leader{tenant="t-all", instance="a", topic="a", partition="0"}', values: '2x40 stale'}
-      - {series: 'kafka_topic_partitions{tenant="t-two", instance="a", topic="a"}', values: '1x120'}
-      - {series: 'kafka_topic_partition_leader{tenant="t-two", instance="a", topic="a", partition="0"}', values: '1x120'}
-      - {series: 'kafka_topic_partitions{tenant="t-two", instance="b", topic="a"}', values: '1x120'}
-      - {series: 'kafka_topic_partition_leader{tenant="t-two", instance="b", topic="a", partition="0"}', values: '1x120'}
-      - {series: 'kafka_topic_partitions{tenant="t-both", instance="a", topic="a"}', values: '1x120'}
-      - {series: 'kafka_topic_partition_leader{tenant="t-both", instance="a", topic="a", partition="0"}', values: '1x120'}
-      - {series: 'kafka_topic_partitions{tenant="t-both", instance="b", topic="a"}', values: '1x120'}
-      - {series: 'kafka_topic_partition_leader{tenant="t-both", instance="b", topic="a", partition="0"}', values: '1x40 stale'}
+      - {series: 'kafka_topic_partitions{tenant="t-ok", instance="a", topic="a", job="tenant-exporters"}', values: '2x120'}
+      - {series: 'kafka_topic_partition_leader{tenant="t-ok", instance="a", topic="a", partition="0", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'kafka_topic_partition_leader{tenant="t-ok", instance="a", topic="a", partition="1", job="tenant-exporters"}', values: '2x120'}
+      - {series: 'kafka_topic_partitions{tenant="t-some", instance="a", topic="a", job="tenant-exporters"}', values: '3x120'}
+      - {series: 'kafka_topic_partition_leader{tenant="t-some", instance="a", topic="a", partition="0", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'kafka_topic_partition_leader{tenant="t-some", instance="a", topic="a", partition="1", job="tenant-exporters"}', values: '2x40 stale'}
+      - {series: 'kafka_topic_partition_leader{tenant="t-some", instance="a", topic="a", partition="2", job="tenant-exporters"}', values: '2x40 stale'}
+      - {series: 'kafka_topic_partitions{tenant="t-all", instance="a", topic="a", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'kafka_topic_partition_leader{tenant="t-all", instance="a", topic="a", partition="0", job="tenant-exporters"}', values: '2x40 stale'}
+      - {series: 'kafka_topic_partitions{tenant="t-two", instance="a", topic="a", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'kafka_topic_partition_leader{tenant="t-two", instance="a", topic="a", partition="0", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'kafka_topic_partitions{tenant="t-two", instance="b", topic="a", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'kafka_topic_partition_leader{tenant="t-two", instance="b", topic="a", partition="0", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'kafka_topic_partitions{tenant="t-both", instance="a", topic="a", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'kafka_topic_partition_leader{tenant="t-both", instance="a", topic="a", partition="0", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'kafka_topic_partitions{tenant="t-both", instance="b", topic="a", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'kafka_topic_partition_leader{tenant="t-both", instance="b", topic="a", partition="0", job="tenant-exporters"}', values: '1x40 stale'}
     promql_expr_test:
       - expr: 'tenant:kafka_offline_partitions:sum'
         eval_time: 9m
@@ -107,10 +107,10 @@ tests:
     input_series:
       - {series: 'user_threshold{tenant="t-two", component="kafka", metric="consumer_lag", severity="warning"}', values: '1000x120'}
       - {series: 'user_threshold{tenant="t-two", component="kafka", metric="consumer_lag", severity="critical"}', values: '5000x120'}
-      - {series: 'kafka_consumergroup_lag_sum{tenant="t-two", instance="a", consumergroup="g1", topic="a"}', values: '2000x120'}
-      - {series: 'kafka_consumergroup_lag_sum{tenant="t-two", instance="a", consumergroup="g1", topic="b"}', values: '10x120'}
-      - {series: 'kafka_consumergroup_lag_sum{tenant="t-two", instance="a", consumergroup="g2", topic="a"}', values: '5x40 9000x80'}
-      - {series: 'kafka_consumergroup_lag_sum{tenant="t-two", instance="a", consumergroup="g3", topic="a"}', values: '5x120'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-two", instance="a", consumergroup="g1", topic="a", job="tenant-exporters"}', values: '2000x120'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-two", instance="a", consumergroup="g1", topic="b", job="tenant-exporters"}', values: '10x120'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-two", instance="a", consumergroup="g2", topic="a", job="tenant-exporters"}', values: '5x40 9000x80'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-two", instance="a", consumergroup="g3", topic="a", job="tenant-exporters"}', values: '5x120'}
     promql_expr_test:
       - expr: 'count by(consumergroup) (ALERTS{alertstate="firing", alertname="KafkaHighConsumerLag"})'
         eval_time: 8m
@@ -137,34 +137,34 @@ tests:
   # t-hidden is stuck on topic a from the start; its larger lag on b shrinks.
   - interval: 1m
     input_series:
-      - {series: 'kafka_topic_partition_current_offset{tenant="t-slow", instance="a", topic="a", partition="0"}', values: '0+100x300'}
-      - {series: 'kafka_consumergroup_lag_sum{tenant="t-slow", instance="a", consumergroup="g", topic="a"}', values: '0+20x300'}
-      - {series: 'kafka_consumergroup_members{tenant="t-slow", instance="a", consumergroup="g"}', values: '2x300'}
-      - {series: 'kafka_topic_partition_current_offset{tenant="t-ramp", instance="a", topic="a", partition="0"}', values: '0+100x100 10000+200x200'}
-      - {series: 'kafka_consumergroup_lag_sum{tenant="t-ramp", instance="a", consumergroup="g", topic="a"}', values: '100+1x100 200x200'}
-      - {series: 'kafka_consumergroup_members{tenant="t-ramp", instance="a", consumergroup="g"}', values: '2x300'}
-      - {series: 'kafka_topic_partition_current_offset{tenant="t-steady", instance="a", topic="a", partition="0"}', values: '0+100x300'}
-      - {series: 'kafka_consumergroup_lag_sum{tenant="t-steady", instance="a", consumergroup="g", topic="a"}', values: '2000x300'}
-      - {series: 'kafka_consumergroup_members{tenant="t-steady", instance="a", consumergroup="g"}', values: '2x300'}
-      - {series: 'kafka_topic_partition_current_offset{tenant="t-batch", instance="a", topic="a", partition="0"}', values: '0+100x300'}
-      - {series: 'kafka_consumergroup_lag_sum{tenant="t-batch", instance="a", consumergroup="g", topic="a"}', values: '0+100x300'}
-      - {series: 'kafka_consumergroup_members{tenant="t-batch", instance="a", consumergroup="g"}', values: '0x300'}
-      - {series: 'kafka_topic_partition_current_offset{tenant="t-idle", instance="a", topic="a", partition="0"}', values: '500x300'}
-      - {series: 'kafka_consumergroup_lag_sum{tenant="t-idle", instance="a", consumergroup="g", topic="a"}', values: '500x300'}
-      - {series: 'kafka_consumergroup_members{tenant="t-idle", instance="a", consumergroup="g"}', values: '1x300'}
-      - {series: 'kafka_topic_partition_current_offset{tenant="t-commit", instance="a", topic="a", partition="0"}', values: '0+100x300'}
-      - {series: 'kafka_topic_partition_current_offset{tenant="t-mix", instance="a", topic="a", partition="0"}', values: '500x300'}
-      - {series: 'kafka_topic_partition_current_offset{tenant="t-mix", instance="a", topic="b", partition="0"}', values: '0+100x300'}
-      - {series: 'kafka_topic_partition_current_offset{tenant="t-hidden", instance="a", topic="a", partition="0"}', values: '0+1x300'}
-      - {series: 'kafka_topic_partition_current_offset{tenant="t-hidden", instance="a", topic="b", partition="0"}', values: '0+1000x300'}
-      - {series: 'kafka_consumergroup_lag_sum{tenant="t-commit", instance="a", consumergroup="g", topic="a"}', values: '0+100x44 0+100x44 0+100x44 0+100x44 0+100x44 0+100x44 0+100x44'}
-      - {series: 'kafka_consumergroup_lag_sum{tenant="t-mix", instance="a", consumergroup="g", topic="a"}', values: '5x300'}
-      - {series: 'kafka_consumergroup_lag_sum{tenant="t-mix", instance="a", consumergroup="g", topic="b"}', values: '300+5x20 400-5x20 300+5x20 400-5x20 300+5x20 400-5x20 300+5x20 400-5x20 300+5x20 400-5x20 300+5x20 400-5x20 300+5x20 400-5x20'}
-      - {series: 'kafka_consumergroup_lag_sum{tenant="t-hidden", instance="a", consumergroup="g", topic="a"}', values: '0+1x300'}
-      - {series: 'kafka_consumergroup_lag_sum{tenant="t-hidden", instance="a", consumergroup="g", topic="b"}', values: '9000-10x300'}
-      - {series: 'kafka_consumergroup_members{tenant="t-commit", instance="a", consumergroup="g"}', values: '2x300'}
-      - {series: 'kafka_consumergroup_members{tenant="t-mix", instance="a", consumergroup="g"}', values: '2x300'}
-      - {series: 'kafka_consumergroup_members{tenant="t-hidden", instance="a", consumergroup="g"}', values: '2x300'}
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-slow", instance="a", topic="a", partition="0", job="tenant-exporters"}', values: '0+100x300'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-slow", instance="a", consumergroup="g", topic="a", job="tenant-exporters"}', values: '0+20x300'}
+      - {series: 'kafka_consumergroup_members{tenant="t-slow", instance="a", consumergroup="g", job="tenant-exporters"}', values: '2x300'}
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-ramp", instance="a", topic="a", partition="0", job="tenant-exporters"}', values: '0+100x100 10000+200x200'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-ramp", instance="a", consumergroup="g", topic="a", job="tenant-exporters"}', values: '100+1x100 200x200'}
+      - {series: 'kafka_consumergroup_members{tenant="t-ramp", instance="a", consumergroup="g", job="tenant-exporters"}', values: '2x300'}
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-steady", instance="a", topic="a", partition="0", job="tenant-exporters"}', values: '0+100x300'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-steady", instance="a", consumergroup="g", topic="a", job="tenant-exporters"}', values: '2000x300'}
+      - {series: 'kafka_consumergroup_members{tenant="t-steady", instance="a", consumergroup="g", job="tenant-exporters"}', values: '2x300'}
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-batch", instance="a", topic="a", partition="0", job="tenant-exporters"}', values: '0+100x300'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-batch", instance="a", consumergroup="g", topic="a", job="tenant-exporters"}', values: '0+100x300'}
+      - {series: 'kafka_consumergroup_members{tenant="t-batch", instance="a", consumergroup="g", job="tenant-exporters"}', values: '0x300'}
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-idle", instance="a", topic="a", partition="0", job="tenant-exporters"}', values: '500x300'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-idle", instance="a", consumergroup="g", topic="a", job="tenant-exporters"}', values: '500x300'}
+      - {series: 'kafka_consumergroup_members{tenant="t-idle", instance="a", consumergroup="g", job="tenant-exporters"}', values: '1x300'}
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-commit", instance="a", topic="a", partition="0", job="tenant-exporters"}', values: '0+100x300'}
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-mix", instance="a", topic="a", partition="0", job="tenant-exporters"}', values: '500x300'}
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-mix", instance="a", topic="b", partition="0", job="tenant-exporters"}', values: '0+100x300'}
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-hidden", instance="a", topic="a", partition="0", job="tenant-exporters"}', values: '0+1x300'}
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-hidden", instance="a", topic="b", partition="0", job="tenant-exporters"}', values: '0+1000x300'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-commit", instance="a", consumergroup="g", topic="a", job="tenant-exporters"}', values: '0+100x44 0+100x44 0+100x44 0+100x44 0+100x44 0+100x44 0+100x44'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-mix", instance="a", consumergroup="g", topic="a", job="tenant-exporters"}', values: '5x300'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-mix", instance="a", consumergroup="g", topic="b", job="tenant-exporters"}', values: '300+5x20 400-5x20 300+5x20 400-5x20 300+5x20 400-5x20 300+5x20 400-5x20 300+5x20 400-5x20 300+5x20 400-5x20 300+5x20 400-5x20'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-hidden", instance="a", consumergroup="g", topic="a", job="tenant-exporters"}', values: '0+1x300'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-hidden", instance="a", consumergroup="g", topic="b", job="tenant-exporters"}', values: '9000-10x300'}
+      - {series: 'kafka_consumergroup_members{tenant="t-commit", instance="a", consumergroup="g", job="tenant-exporters"}', values: '2x300'}
+      - {series: 'kafka_consumergroup_members{tenant="t-mix", instance="a", consumergroup="g", job="tenant-exporters"}', values: '2x300'}
+      - {series: 'kafka_consumergroup_members{tenant="t-hidden", instance="a", consumergroup="g", job="tenant-exporters"}', values: '2x300'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="KafkaConsumerLagGrowing"})'
         eval_time: 60m
@@ -224,9 +224,9 @@ tests:
   # above: Prometheus and MetricsQL give its rate, so the text, a few % apart.
   - interval: 1m
     input_series:
-      - {series: 'kafka_topic_partition_current_offset{tenant="t-stuck", instance="a", topic="a", partition="0"}', values: '0x11 1x11 2x11 3x11 4x11 5x11 6x11 7x11 8x11 9x11 10x11 11x11 12x11 13x11 14x11 15x11 16x11 17x11 18x11 19x11 20x11 21x11 22x11 23x11 24x11'}
-      - {series: 'kafka_consumergroup_lag_sum{tenant="t-stuck", instance="a", consumergroup="g", topic="a"}', values: '0x11 1x11 2x11 3x11 4x11 5x11 6x11 7x11 8x11 9x11 10x11 11x11 12x11 13x11 14x11 15x11 16x11 17x11 18x11 19x11 20x11 21x11 22x11 23x11 24x11'}
-      - {series: 'kafka_consumergroup_members{tenant="t-stuck", instance="a", consumergroup="g"}', values: '1x300'}
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-stuck", instance="a", topic="a", partition="0", job="tenant-exporters"}', values: '0x11 1x11 2x11 3x11 4x11 5x11 6x11 7x11 8x11 9x11 10x11 11x11 12x11 13x11 14x11 15x11 16x11 17x11 18x11 19x11 20x11 21x11 22x11 23x11 24x11'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-stuck", instance="a", consumergroup="g", topic="a", job="tenant-exporters"}', values: '0x11 1x11 2x11 3x11 4x11 5x11 6x11 7x11 8x11 9x11 10x11 11x11 12x11 13x11 14x11 15x11 16x11 17x11 18x11 19x11 20x11 21x11 22x11 23x11 24x11'}
+      - {series: 'kafka_consumergroup_members{tenant="t-stuck", instance="a", consumergroup="g", job="tenant-exporters"}', values: '1x300'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="KafkaConsumerLagGrowing"})'
         eval_time: 60m

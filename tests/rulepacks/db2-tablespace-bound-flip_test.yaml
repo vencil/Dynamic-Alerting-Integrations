@@ -16,9 +16,9 @@ tests:
     input_series:
       # 92 % against MAXSIZE for 20m; the flip at 20m: the old series is
       # served unchanged until 30m (expiration), the new one reads 50 %.
-      - series: 'db2_tablespace_used_percent{tenant="t-flip", instance="db-0", tablespace="USERSPACE1", bound="maxsize"}'
+      - series: 'db2_tablespace_used_percent{tenant="t-flip", instance="db-0", tablespace="USERSPACE1", bound="maxsize", job="tenant-exporters"}'
         values: '92x120 stale'
-      - series: 'db2_tablespace_used_percent{tenant="t-flip", instance="db-0", tablespace="USERSPACE1", bound="fs"}'
+      - series: 'db2_tablespace_used_percent{tenant="t-flip", instance="db-0", tablespace="USERSPACE1", bound="fs", job="tenant-exporters"}'
         values: '_x79 50x80'
       - series: 'user_threshold{tenant="t-flip", component="db2", metric="tablespace_used_percent", severity="warning"}'
         values: '80x200'
@@ -50,9 +50,9 @@ tests:
   # share against them is 92 % from 20m. The new series counts at once.
   - interval: 15s
     input_series:
-      - series: 'db2_tablespace_used_percent{tenant="t-flip", instance="db-0", tablespace="USERSPACE1", bound="maxsize"}'
+      - series: 'db2_tablespace_used_percent{tenant="t-flip", instance="db-0", tablespace="USERSPACE1", bound="maxsize", job="tenant-exporters"}'
         values: '50x120 stale'
-      - series: 'db2_tablespace_used_percent{tenant="t-flip", instance="db-0", tablespace="USERSPACE1", bound="fs"}'
+      - series: 'db2_tablespace_used_percent{tenant="t-flip", instance="db-0", tablespace="USERSPACE1", bound="fs", job="tenant-exporters"}'
         values: '_x79 92x80'
       - series: 'user_threshold{tenant="t-flip", component="db2", metric="tablespace_used_percent", severity="warning"}'
         values: '80x200'

@@ -25,13 +25,13 @@ tests:
   # so only the warning twin MongoDBHighConnections would page it — MongoDBHighConnectionsCritical must not.
   - interval: 15s
     input_series:
-      - series: "mongodb_connections{tenant=\"t-fire\", state=\"current\"}"
+      - series: "mongodb_connections{tenant=\"t-fire\", state=\"current\", job=\"tenant-exporters\"}"
         values: "500x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"mongodb\", metric=\"connections_current\", severity=\"warning\"}"
         values: "300x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"mongodb\", metric=\"connections_current\", severity=\"critical\"}"
         values: "450x60"
-      - series: "mongodb_connections{tenant=\"t-quiet\", state=\"current\"}"
+      - series: "mongodb_connections{tenant=\"t-quiet\", state=\"current\", job=\"tenant-exporters\"}"
         values: "400x60"
       - series: "user_threshold{tenant=\"t-quiet\", component=\"mongodb\", metric=\"connections_current\", severity=\"warning\"}"
         values: "300x60"
@@ -75,13 +75,13 @@ tests:
   # so only the warning twin MongoDBReplicationLag would page it — MongoDBReplicationLagCritical must not.
   - interval: 15s
     input_series:
-      - series: "mongodb_mongod_replset_member_replication_lag{tenant=\"t-fire\"}"
+      - series: "mongodb_mongod_replset_member_replication_lag{tenant=\"t-fire\", job=\"tenant-exporters\"}"
         values: "45x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"mongodb\", metric=\"replication_lag\", severity=\"warning\"}"
         values: "10x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"mongodb\", metric=\"replication_lag\", severity=\"critical\"}"
         values: "30x60"
-      - series: "mongodb_mongod_replset_member_replication_lag{tenant=\"t-quiet\"}"
+      - series: "mongodb_mongod_replset_member_replication_lag{tenant=\"t-quiet\", job=\"tenant-exporters\"}"
         values: "20x60"
       - series: "user_threshold{tenant=\"t-quiet\", component=\"mongodb\", metric=\"replication_lag\", severity=\"warning\"}"
         values: "10x60"
@@ -128,13 +128,13 @@ tests:
   # mongodb_opcounters_total, which no exporter serves, leaves both silent.
   - interval: 15s
     input_series:
-      - series: 'mongodb_op_counters_total{tenant="t-fire", type="insert"}'
+      - series: 'mongodb_op_counters_total{tenant="t-fire", type="insert", job="tenant-exporters"}'
         values: '0+1500x60'
-      - series: 'mongodb_op_counters_total{tenant="t-fire", type="aggregate"}'
+      - series: 'mongodb_op_counters_total{tenant="t-fire", type="aggregate", job="tenant-exporters"}'
         values: '0+1500x60'
       - series: 'user_threshold{tenant="t-fire", component="mongodb", metric="opcounters_rate", severity="warning"}'
         values: '150x60'
-      - series: 'mongodb_op_counters_total{tenant="t-quiet", type="insert"}'
+      - series: 'mongodb_op_counters_total{tenant="t-quiet", type="insert", job="tenant-exporters"}'
         values: '0+1500x60'
       - series: 'user_threshold{tenant="t-quiet", component="mongodb", metric="opcounters_rate", severity="warning"}'
         values: '150x60'

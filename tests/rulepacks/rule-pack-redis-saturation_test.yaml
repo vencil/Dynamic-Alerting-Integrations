@@ -16,37 +16,37 @@ tests:
   # limits and they disagree: INFO's 1000 is read before CONFIG's 100.
   - interval: 15s
     input_series:
-      - series: 'redis_connected_clients{tenant="t-fire", instance="a:9121"}'
+      - series: 'redis_connected_clients{tenant="t-fire", instance="a:9121", job="tenant-exporters"}'
         values: "950x60"
-      - series: 'redis_max_clients{tenant="t-fire", instance="a:9121"}'
+      - series: 'redis_max_clients{tenant="t-fire", instance="a:9121", job="tenant-exporters"}'
         values: "1000x60"
-      - series: 'redis_config_maxclients{tenant="t-fire", instance="a:9121"}'
+      - series: 'redis_config_maxclients{tenant="t-fire", instance="a:9121", job="tenant-exporters"}'
         values: "1000x60"
-      - series: 'redis_connected_clients{tenant="t-fire", instance="b:9121"}'
+      - series: 'redis_connected_clients{tenant="t-fire", instance="b:9121", job="tenant-exporters"}'
         values: "10x60"
-      - series: 'redis_max_clients{tenant="t-fire", instance="b:9121"}'
+      - series: 'redis_max_clients{tenant="t-fire", instance="b:9121", job="tenant-exporters"}'
         values: "10000x60"
-      - series: 'redis_connected_clients{tenant="t-config", instance="c:9121"}'
+      - series: 'redis_connected_clients{tenant="t-config", instance="c:9121", job="tenant-exporters"}'
         values: "95x60"
-      - series: 'redis_config_maxclients{tenant="t-config", instance="c:9121"}'
+      - series: 'redis_config_maxclients{tenant="t-config", instance="c:9121", job="tenant-exporters"}'
         values: "100x60"
-      - series: 'redis_connected_clients{tenant="t-quiet", instance="d:9121"}'
+      - series: 'redis_connected_clients{tenant="t-quiet", instance="d:9121", job="tenant-exporters"}'
         values: "850x60"
-      - series: 'redis_max_clients{tenant="t-quiet", instance="d:9121"}'
+      - series: 'redis_max_clients{tenant="t-quiet", instance="d:9121", job="tenant-exporters"}'
         values: "1000x60"
-      - series: 'redis_connected_clients{tenant="t-mix", instance="e:9121"}'
+      - series: 'redis_connected_clients{tenant="t-mix", instance="e:9121", job="tenant-exporters"}'
         values: "900x60"
-      - series: 'redis_max_clients{tenant="t-mix", instance="e:9121"}'
+      - series: 'redis_max_clients{tenant="t-mix", instance="e:9121", job="tenant-exporters"}'
         values: "10000x60"
-      - series: 'redis_connected_clients{tenant="t-mix", instance="f:9121"}'
+      - series: 'redis_connected_clients{tenant="t-mix", instance="f:9121", job="tenant-exporters"}'
         values: "50x60"
-      - series: 'redis_max_clients{tenant="t-mix", instance="f:9121"}'
+      - series: 'redis_max_clients{tenant="t-mix", instance="f:9121", job="tenant-exporters"}'
         values: "100x60"
-      - series: 'redis_connected_clients{tenant="t-info", instance="g:9121"}'
+      - series: 'redis_connected_clients{tenant="t-info", instance="g:9121", job="tenant-exporters"}'
         values: "95x60"
-      - series: 'redis_max_clients{tenant="t-info", instance="g:9121"}'
+      - series: 'redis_max_clients{tenant="t-info", instance="g:9121", job="tenant-exporters"}'
         values: "1000x60"
-      - series: 'redis_config_maxclients{tenant="t-info", instance="g:9121"}'
+      - series: 'redis_config_maxclients{tenant="t-info", instance="g:9121", job="tenant-exporters"}'
         values: "100x60"
     promql_expr_test:
       - expr: tenant:redis_connection_usage:ratio
@@ -108,41 +108,41 @@ tests:
   # the policy is matched per instance, so its share is 50%.
   - interval: 15s
     input_series:
-      - series: 'redis_memory_used_bytes{tenant="t-fire", instance="a:9121"}'
+      - series: 'redis_memory_used_bytes{tenant="t-fire", instance="a:9121", job="tenant-exporters"}'
         values: "95x60"
-      - series: 'redis_memory_max_bytes{tenant="t-fire", instance="a:9121"}'
+      - series: 'redis_memory_max_bytes{tenant="t-fire", instance="a:9121", job="tenant-exporters"}'
         values: "100x60"
-      - series: 'redis_instance_info{tenant="t-fire", instance="a:9121", maxmemory_policy="noeviction", role="master", redis_version="7.4.11"}'
+      - series: 'redis_instance_info{tenant="t-fire", instance="a:9121", maxmemory_policy="noeviction", role="master", redis_version="7.4.11", job="tenant-exporters"}'
         values: "1x60"
-      - series: 'redis_memory_used_bytes{tenant="t-lru", instance="b:9121"}'
+      - series: 'redis_memory_used_bytes{tenant="t-lru", instance="b:9121", job="tenant-exporters"}'
         values: "95x60"
-      - series: 'redis_memory_max_bytes{tenant="t-lru", instance="b:9121"}'
+      - series: 'redis_memory_max_bytes{tenant="t-lru", instance="b:9121", job="tenant-exporters"}'
         values: "100x60"
-      - series: 'redis_instance_info{tenant="t-lru", instance="b:9121", maxmemory_policy="allkeys-lru", role="master", redis_version="7.4.11"}'
+      - series: 'redis_instance_info{tenant="t-lru", instance="b:9121", maxmemory_policy="allkeys-lru", role="master", redis_version="7.4.11", job="tenant-exporters"}'
         values: "1x60"
-      - series: 'redis_memory_used_bytes{tenant="t-unbounded", instance="c:9121"}'
+      - series: 'redis_memory_used_bytes{tenant="t-unbounded", instance="c:9121", job="tenant-exporters"}'
         values: "95x60"
-      - series: 'redis_memory_max_bytes{tenant="t-unbounded", instance="c:9121"}'
+      - series: 'redis_memory_max_bytes{tenant="t-unbounded", instance="c:9121", job="tenant-exporters"}'
         values: "0x60"
-      - series: 'redis_instance_info{tenant="t-unbounded", instance="c:9121", maxmemory_policy="noeviction", role="master", redis_version="7.4.11"}'
+      - series: 'redis_instance_info{tenant="t-unbounded", instance="c:9121", maxmemory_policy="noeviction", role="master", redis_version="7.4.11", job="tenant-exporters"}'
         values: "1x60"
-      - series: 'redis_memory_used_bytes{tenant="t-replica", instance="d:9121"}'
+      - series: 'redis_memory_used_bytes{tenant="t-replica", instance="d:9121", job="tenant-exporters"}'
         values: "95x60"
-      - series: 'redis_memory_max_bytes{tenant="t-replica", instance="d:9121"}'
+      - series: 'redis_memory_max_bytes{tenant="t-replica", instance="d:9121", job="tenant-exporters"}'
         values: "100x60"
-      - series: 'redis_instance_info{tenant="t-replica", instance="d:9121", maxmemory_policy="noeviction", role="slave", redis_version="7.4.11"}'
+      - series: 'redis_instance_info{tenant="t-replica", instance="d:9121", maxmemory_policy="noeviction", role="slave", redis_version="7.4.11", job="tenant-exporters"}'
         values: "1x60"
-      - series: 'redis_memory_used_bytes{tenant="t-mixmem", instance="e:9121"}'
+      - series: 'redis_memory_used_bytes{tenant="t-mixmem", instance="e:9121", job="tenant-exporters"}'
         values: "50x60"
-      - series: 'redis_memory_max_bytes{tenant="t-mixmem", instance="e:9121"}'
+      - series: 'redis_memory_max_bytes{tenant="t-mixmem", instance="e:9121", job="tenant-exporters"}'
         values: "100x60"
-      - series: 'redis_instance_info{tenant="t-mixmem", instance="e:9121", maxmemory_policy="noeviction", role="master", redis_version="7.4.11"}'
+      - series: 'redis_instance_info{tenant="t-mixmem", instance="e:9121", maxmemory_policy="noeviction", role="master", redis_version="7.4.11", job="tenant-exporters"}'
         values: "1x60"
-      - series: 'redis_memory_used_bytes{tenant="t-mixmem", instance="f:9121"}'
+      - series: 'redis_memory_used_bytes{tenant="t-mixmem", instance="f:9121", job="tenant-exporters"}'
         values: "99x60"
-      - series: 'redis_memory_max_bytes{tenant="t-mixmem", instance="f:9121"}'
+      - series: 'redis_memory_max_bytes{tenant="t-mixmem", instance="f:9121", job="tenant-exporters"}'
         values: "100x60"
-      - series: 'redis_instance_info{tenant="t-mixmem", instance="f:9121", maxmemory_policy="allkeys-lru", role="master", redis_version="7.4.11"}'
+      - series: 'redis_instance_info{tenant="t-mixmem", instance="f:9121", maxmemory_policy="allkeys-lru", role="master", redis_version="7.4.11", job="tenant-exporters"}'
         values: "1x60"
     promql_expr_test:
       - expr: tenant:redis_memory_usage_noeviction:ratio
@@ -191,19 +191,19 @@ tests:
   # minute a window opens or closes.
   - interval: 1m
     input_series:
-      - series: 'redis_up{tenant="t-fire", instance="a:9121"}'
+      - series: 'redis_up{tenant="t-fire", instance="a:9121", job="tenant-exporters"}'
         values: "1x20"
-      - series: 'redis_rejected_connections_total{tenant="t-fire", instance="a:9121"}'
+      - series: 'redis_rejected_connections_total{tenant="t-fire", instance="a:9121", job="tenant-exporters"}'
         values: "0x7 1 2 3 4 4x8"
-      - series: 'redis_errors_total{tenant="t-fire", instance="a:9121", err="OOM"}'
+      - series: 'redis_errors_total{tenant="t-fire", instance="a:9121", err="OOM", job="tenant-exporters"}'
         values: "0x7 1 2 3 4 4x8"
-      - series: 'redis_up{tenant="t-new", instance="b:9121"}'
+      - series: 'redis_up{tenant="t-new", instance="b:9121", job="tenant-exporters"}'
         values: "_x6 1x14"
-      - series: 'redis_rejected_connections_total{tenant="t-new", instance="b:9121"}'
+      - series: 'redis_rejected_connections_total{tenant="t-new", instance="b:9121", job="tenant-exporters"}'
         values: "_x6 7x14"
-      - series: 'redis_errors_total{tenant="t-new", instance="b:9121", err="OOM"}'
+      - series: 'redis_errors_total{tenant="t-new", instance="b:9121", err="OOM", job="tenant-exporters"}'
         values: "_x6 7x14"
-      - series: 'redis_errors_total{tenant="t-new", instance="b:9121", err="ERR"}'
+      - series: 'redis_errors_total{tenant="t-new", instance="b:9121", err="ERR", job="tenant-exporters"}'
         values: "_x6 0+5x14"
       - series: 'redis_up{tenant="t-relabel", instance="c:9121", job="old"}'
         values: "1x7"
@@ -217,17 +217,17 @@ tests:
         values: "_x8 4x12"
       - series: 'redis_errors_total{tenant="t-relabel", instance="c:9121", job="new", err="OOM"}'
         values: "_x8 4x12"
-      - series: 'redis_up{tenant="t-first", instance="d:9121"}'
+      - series: 'redis_up{tenant="t-first", instance="d:9121", job="tenant-exporters"}'
         values: "1x20"
-      - series: 'redis_rejected_connections_total{tenant="t-first", instance="d:9121"}'
+      - series: 'redis_rejected_connections_total{tenant="t-first", instance="d:9121", job="tenant-exporters"}'
         values: "0x20"
-      - series: 'redis_errors_total{tenant="t-first", instance="d:9121", err="OOM"}'
+      - series: 'redis_errors_total{tenant="t-first", instance="d:9121", err="OOM", job="tenant-exporters"}'
         values: "_x8 3x12"
-      - series: 'redis_up{tenant="t-blip", instance="e:9121"}'
+      - series: 'redis_up{tenant="t-blip", instance="e:9121", job="tenant-exporters"}'
         values: "1x3 0 1x16"
-      - series: 'redis_rejected_connections_total{tenant="t-blip", instance="e:9121"}'
+      - series: 'redis_rejected_connections_total{tenant="t-blip", instance="e:9121", job="tenant-exporters"}'
         values: "5x3 stale 5x16"
-      - series: 'redis_errors_total{tenant="t-blip", instance="e:9121", err="OOM"}'
+      - series: 'redis_errors_total{tenant="t-blip", instance="e:9121", err="OOM", job="tenant-exporters"}'
         values: "2x3 stale 2x16"
     promql_expr_test:
       - expr: (tenant:redis_rejected_connections:increase5m > 0) > bool 0

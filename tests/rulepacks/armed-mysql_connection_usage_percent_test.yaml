@@ -11,9 +11,9 @@ tests:
   - interval: 15s
     input_series:
       # 79 % of max_connections for 5m, then 81 %.
-      - series: 'mysql_global_status_threads_connected{tenant="t-armed", instance="db-0"}'
+      - series: 'mysql_global_status_threads_connected{tenant="t-armed", instance="db-0", job="tenant-exporters"}'
         values: '79x20 81x20'
-      - series: 'mysql_global_variables_max_connections{tenant="t-armed", instance="db-0"}'
+      - series: 'mysql_global_variables_max_connections{tenant="t-armed", instance="db-0", job="tenant-exporters"}'
         values: '100x41'
       - series: 'user_threshold{tenant="t-armed", component="mysql", metric="connection_usage_percent", severity="warning"}'
         values: '80x41'

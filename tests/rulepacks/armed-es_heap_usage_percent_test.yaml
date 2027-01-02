@@ -12,9 +12,9 @@ tests:
   - interval: 15s
     input_series:
       # 80 % of the max heap used for 10m, then 90 %.
-      - series: 'elasticsearch_jvm_memory_used_bytes{tenant="t-armed", instance="es-0", area="heap"}'
+      - series: 'elasticsearch_jvm_memory_used_bytes{tenant="t-armed", instance="es-0", area="heap", job="tenant-exporters"}'
         values: '80x40 90x40'
-      - series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-armed", instance="es-0", area="heap"}'
+      - series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-armed", instance="es-0", area="heap", job="tenant-exporters"}'
         values: '100x81'
       - series: 'user_threshold{tenant="t-armed", component="es", metric="heap_usage_percent", severity="warning"}'
         values: '85x81'

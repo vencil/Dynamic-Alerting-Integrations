@@ -25,13 +25,13 @@ tests:
   # so only the warning twin OracleHighActiveSessions would page it — OracleHighActiveSessionsCritical must not.
   - interval: 15s
     input_series:
-      - series: "oracledb_sessions_active{tenant=\"t-fire\"}"
+      - series: "oracledb_sessions_active{tenant=\"t-fire\", job=\"tenant-exporters\"}"
         values: "300x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"oracle\", metric=\"sessions_active\", severity=\"warning\"}"
         values: "200x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"oracle\", metric=\"sessions_active\", severity=\"critical\"}"
         values: "280x60"
-      - series: "oracledb_sessions_active{tenant=\"t-quiet\"}"
+      - series: "oracledb_sessions_active{tenant=\"t-quiet\", job=\"tenant-exporters\"}"
         values: "250x60"
       - series: "user_threshold{tenant=\"t-quiet\", component=\"oracle\", metric=\"sessions_active\", severity=\"warning\"}"
         values: "200x60"
@@ -75,13 +75,13 @@ tests:
   # so only the warning twin OracleTablespaceAlmostFull would page it — OracleTablespaceAlmostFullCritical must not.
   - interval: 15s
     input_series:
-      - series: "oracledb_tablespace_used_percent{tenant=\"t-fire\"}"
+      - series: "oracledb_tablespace_used_percent{tenant=\"t-fire\", job=\"tenant-exporters\"}"
         values: "97x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"oracle\", metric=\"tablespace_used_percent\", severity=\"warning\"}"
         values: "85x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"oracle\", metric=\"tablespace_used_percent\", severity=\"critical\"}"
         values: "95x60"
-      - series: "oracledb_tablespace_used_percent{tenant=\"t-quiet\"}"
+      - series: "oracledb_tablespace_used_percent{tenant=\"t-quiet\", job=\"tenant-exporters\"}"
         values: "90x60"
       - series: "user_threshold{tenant=\"t-quiet\", component=\"oracle\", metric=\"tablespace_used_percent\", severity=\"warning\"}"
         values: "85x60"
