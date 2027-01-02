@@ -384,35 +384,35 @@ export default function DeploymentWizard() {
             </div>
 
             {/* ── Next steps ── */}
-            <div className="bg-[color:var(--da-color-accent-soft)] rounded-xl border border-[color:var(--da-color-accent-soft)] p-6 space-y-6">
+            <div className="bg-[color:var(--da-color-info-soft)] rounded-xl border border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)] p-6 space-y-6">
               <div>
                 <h3 className="font-semibold text-[color:var(--da-color-fg)] mb-4">{t('後續步驟', 'Next Steps')}</h3>
                 <ol className="text-sm text-[color:var(--da-color-fg)] space-y-2">
                   <li className="flex gap-3">
-                    <span className="font-bold text-[color:var(--da-color-accent)]">1.</span>
+                    <span className="font-bold text-[color:var(--da-color-info-text)]">1.</span>
                     <span>{t('把每個區塊存成它標示的檔名（每個 chart 一份，不要合併）', 'Save each block under the file name shown on it (one file per chart — do not merge them)')}</span>
                   </li>
                   <li className="flex gap-3">
-                    <span className="font-bold text-[color:var(--da-color-accent)]">2.</span>
+                    <span className="font-bold text-[color:var(--da-color-info-text)]">2.</span>
                     <span>{t('根據你的環境填入 example.com、OAuth2 認證資訊等', 'Fill in example.com, OAuth2 credentials, and other environment-specific values')}</span>
                   </li>
                   <li className="flex gap-3">
-                    <span className="font-bold text-[color:var(--da-color-accent)]">3.</span>
+                    <span className="font-bold text-[color:var(--da-color-info-text)]">3.</span>
                     <span>{t('執行驗證：da-tools validate-config --config-dir ./conf.d', 'Run validation: da-tools validate-config --config-dir ./conf.d')}</span>
                   </li>
                   <li className="flex gap-3">
-                    <span className="font-bold text-[color:var(--da-color-accent)]">4.</span>
+                    <span className="font-bold text-[color:var(--da-color-info-text)]">4.</span>
                     <span>{t('依每個區塊下方的指令執行 helm upgrade --install', 'Run the helm upgrade --install command shown under each block')}</span>
                   </li>
                 </ol>
               </div>
 
               {config.tier === 'tier2' && (
-                <div className="border-t border-[color:var(--da-color-accent-soft)] pt-4">
+                <div className="border-t border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)] pt-4">
                   <h4 className="font-semibold text-[color:var(--da-color-fg)] mb-3">{t('Tier 2：建立首個租戶', 'Tier 2: Create Your First Tenant')}</h4>
                   <ol className="text-sm text-[color:var(--da-color-fg)] space-y-2">
                     <li className="flex gap-3">
-                      <span className="font-bold text-[color:var(--da-color-accent)]">5.</span>
+                      <span className="font-bold text-[color:var(--da-color-info-text)]">5.</span>
                       <span>
                         {t(
                           '使用 template-gallery 或 playground 建立首個租戶配置。查看',
@@ -424,7 +424,7 @@ export default function DeploymentWizard() {
                       </span>
                     </li>
                     <li className="flex gap-3">
-                      <span className="font-bold text-[color:var(--da-color-accent)]">6.</span>
+                      <span className="font-bold text-[color:var(--da-color-info-text)]">6.</span>
                       <span>
                         {t('透過 Portal 開啟 ', 'Open ')}
                         <a href="../assets/jsx-loader.html?component=tenant-manager" className="text-[color:var(--da-color-accent)] underline hover:text-[color:var(--da-color-accent-hover)]">
@@ -434,7 +434,7 @@ export default function DeploymentWizard() {
                       </span>
                     </li>
                     <li className="flex gap-3">
-                      <span className="font-bold text-[color:var(--da-color-accent)]">7.</span>
+                      <span className="font-bold text-[color:var(--da-color-info-text)]">7.</span>
                       <span>
                         {t('查看 ', 'Review ')}
                         <a href={`${REPO_BASE}/${t('docs/getting-started/for-platform-engineers.md', 'docs/getting-started/for-platform-engineers.en.md')}`} target="_blank" rel="noopener noreferrer" className="text-[color:var(--da-color-accent)] underline hover:text-[color:var(--da-color-accent-hover)]">

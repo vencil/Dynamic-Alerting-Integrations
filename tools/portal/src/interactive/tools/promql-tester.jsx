@@ -75,7 +75,7 @@ export default function PromQLTester() {
                     <span className="text-xs text-[color:var(--da-color-muted)]">{t('Metrics', 'Metrics')}:</span>
                     <div className="flex flex-wrap gap-1 mt-1">
                       {analysis.metrics.map((m, i) => (
-                        <span key={i} className="text-xs font-mono px-2 py-0.5 bg-[color:var(--da-color-accent-soft)] text-[color:var(--da-color-info-text)] rounded">{m}</span>
+                        <span key={i} className="text-xs font-mono px-2 py-0.5 bg-[color:var(--da-color-info-soft)] text-[color:var(--da-color-info-text)] rounded">{m}</span>
                       ))}
                     </div>
                   </div>
@@ -108,7 +108,7 @@ export default function PromQLTester() {
                   </div>
                 ))}
                 {analysis.suggestions.map((s, i) => (
-                  <div key={`s-${i}`} className="p-3 bg-[color:var(--da-color-accent-soft)] border border-[color:var(--da-color-accent-border-soft)] rounded-lg text-xs text-[color:var(--da-color-info-text)]">
+                  <div key={`s-${i}`} className="p-3 bg-[color:var(--da-color-info-soft)] border border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)] rounded-lg text-xs text-[color:var(--da-color-info-text)]">
                     💡 {s}
                   </div>
                 ))}
@@ -162,7 +162,7 @@ export default function PromQLTester() {
               {analysis.matchedRules.length > 0 ? (
                 <div className="space-y-3">
                   {analysis.matchedRules.map((rule, i) => (
-                    <div key={i} className={`p-3 rounded-lg border ${rule.matchType === 'direct' ? 'bg-[color:var(--da-color-success-soft)] border-[color:var(--da-color-success)]' : 'bg-[color:var(--da-color-accent-soft)] border-[color:var(--da-color-accent-border-soft)]'}`}>
+                    <div key={i} className={`p-3 rounded-lg border ${rule.matchType === 'direct' ? 'bg-[color:var(--da-color-success-soft)] border-[color:var(--da-color-success)]' : 'bg-[color:var(--da-color-info-soft)] border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)]'}`}>
                       <div className="flex items-center gap-2 mb-1">
                         <span className={`text-xs px-1.5 py-0.5 rounded font-bold ${rule.matchType === 'direct' ? 'bg-[color:var(--da-color-surface)] text-[color:var(--da-color-success-text)] border border-[color:var(--da-color-success)]' : 'bg-[color:var(--da-color-surface)] text-[color:var(--da-color-info-text)] border border-[color:var(--da-color-info)]'}`}>
                           {rule.matchType === 'direct' ? t('直接使用', 'Direct') : t('底層 metric', 'Underlying')}

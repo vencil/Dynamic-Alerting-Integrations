@@ -67,9 +67,9 @@ function PlatformTab() {
       </div>
 
       {/* Footer */}
-      <div className="mt-6 p-4 bg-[color:var(--da-color-accent-soft)] rounded-lg border border-[color:var(--da-color-accent-border-soft)]">
-        <h4 className="text-sm font-medium text-[color:var(--da-color-accent)] mb-2">{t('提示', 'Tips')}</h4>
-        <ul className="text-sm text-[color:var(--da-color-accent)] space-y-1">
+      <div className="mt-6 p-4 bg-[color:var(--da-color-info-soft)] rounded-lg border border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)]">
+        <h4 className="text-sm font-medium text-[color:var(--da-color-info-text)] mb-2">{t('提示', 'Tips')}</h4>
+        <ul className="text-sm text-[color:var(--da-color-info-text)] space-y-1">
           <li>{t('• 此儀表板使用模擬資料。生產環境中透過 da-tools diagnose 和 batch-diagnose 取得即時資料。',
                  '• This dashboard uses simulated data. In production, use da-tools diagnose and batch-diagnose for live data.')}</li>
           <li>{t('• 配置重載由 SHA-256 hash 比對觸發 — threshold-exporter 每 15s 檢查一次。',

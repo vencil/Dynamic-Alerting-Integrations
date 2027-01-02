@@ -512,6 +512,17 @@ test.describe('Portal Home — control names and targets (#4828) @critical', () 
     await expect(page.locator('#theme-toggle')).toHaveAccessibleName(/^主題：/);
   });
 
+  test('the header links the docs site in the page\'s language', async ({ page }) => {
+    const docs = page.locator('#area-docs');
+    await page.goto('./?lang=en');
+    await expect(docs).toHaveText('Docs');
+    await expect(docs).toHaveAttribute('href', /\/Dynamic-Alerting-Integrations\/en\/$/);
+    await expect(page.locator('#area-tools')).toHaveAttribute('aria-current', 'page');
+    await page.goto('./?lang=zh');
+    await expect(docs).toHaveText('文件');
+    await expect(docs).toHaveAttribute('href', /\/Dynamic-Alerting-Integrations\/$/);
+  });
+
   async function openBuilder(page) {
     await page.goto('./');
     await page.locator('#custom-flow-builder > summary').click();

@@ -28,7 +28,7 @@ const listNotice = { ...pageNotice, maxWidth: 'none', margin: '0 0 var(--da-spac
 const calloutStyle = {
   ...rowNotice,
   backgroundColor: 'var(--da-color-info-soft)',
-  border: '1px solid var(--da-color-accent)',
+  border: '1px solid var(--da-color-info)',
   justifyContent: 'space-between',
   gap: 'var(--da-space-3)',
   flexWrap: 'wrap',

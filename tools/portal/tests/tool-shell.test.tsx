@@ -29,7 +29,7 @@ function Reporter({ cap }: { cap: any }) {
 }
 
 describe('ToolShell header', () => {
-  it('puts the back link, the tool name and the toolbar in one row, not over the title', () => {
+  it('puts the back link and the tool name in the header, not over the title', () => {
     render(<ToolShell title={{ en: 'Tenant Manager', zh: '租戶管理器' }}><h1>Tool</h1></ToolShell>);
     const header = screen.getByTestId('tool-shell-header');
     const back = screen.getByRole('link', { name: 'All tools' });
@@ -39,6 +39,25 @@ describe('ToolShell header', () => {
     expect(screen.getByText('Tenant Manager')).toHaveAttribute('aria-current', 'page');
     // The header comes before the tool in document order.
     expect(header.compareDocumentPosition(screen.getByRole('heading', { name: 'Tool' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each([
+    ['en', 'Docs', 'Tools', 'https://vencil.github.io/Dynamic-Alerting-Integrations/en/'],
+    ['zh', '文件', '工具', 'https://vencil.github.io/Dynamic-Alerting-Integrations/'],
+  ])('links the docs site in the page\'s language and marks Tools as the current area — page in %s', (lang, docs, tools, href) => {
+    (window as any).__DA_LANG = lang;
+    (window as any).__t = (zh: string, en: string) => (lang === 'zh' ? zh : en);
+    try {
+      render(<ToolShell title="X"><div /></ToolShell>);
+      const areas = within(document.querySelector('.da-area-nav') as HTMLElement).getAllByRole('link');
+      expect(areas[0].getAttribute('href')).toBe(href);
+      expect(areas[1].getAttribute('href')).toBe('../interactive/index.html');
+      expect(areas.map((a) => a.getAttribute('aria-current'))).toEqual([null, 'true']);
+      expect(areas.map((a) => a.textContent)).toEqual([docs, tools]);
+    } finally {
+      delete (window as any).__DA_LANG;
+      delete (window as any).__t;
+    }
   });
 
   it('the buttons run the loader functions', () => {

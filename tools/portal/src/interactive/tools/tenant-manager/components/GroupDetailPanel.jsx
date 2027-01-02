@@ -28,7 +28,7 @@ const panel = {
   ...styles.controlsPanel,
   marginTop: 'var(--da-space-6)',
   backgroundColor: 'var(--da-color-info-soft)',
-  borderLeft: 'var(--da-space-1) solid var(--da-color-accent)',
+  borderLeft: 'var(--da-space-1) solid var(--da-color-info)',
 };
 const row = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--da-space-2)', flexWrap: 'wrap' };
 const memberList = { listStyle: 'none', margin: 'var(--da-space-3) 0 0', padding: 0, display: 'flex', flexWrap: 'wrap', gap: 'var(--da-space-2)' };
@@ -94,7 +94,7 @@ function GroupDetailPanel({ groupId, group, selected, canWrite, busy, onRename, 
             </button>
           </form>
         ) : (
-          <div role="heading" aria-level="2" style={{ fontWeight: 'var(--da-font-weight-bold)', color: 'var(--da-color-accent)' }}>
+          <div role="heading" aria-level="2" style={{ fontWeight: 'var(--da-font-weight-bold)', color: 'var(--da-color-fg)' }}>
             {name}
           </div>
         )}
@@ -121,7 +121,7 @@ function GroupDetailPanel({ groupId, group, selected, canWrite, busy, onRename, 
           </div>
         )}
       </div>
-      <div style={{ marginTop: 'var(--da-space-2)', fontSize: 'var(--da-font-size-xs)', color: 'var(--da-color-accent)' }}>
+      <div style={{ marginTop: 'var(--da-space-2)', fontSize: 'var(--da-font-size-xs)', color: 'var(--da-color-muted)' }}>
         {t(`${members.length} 個成員`, `${members.length} ${members.length === 1 ? 'member' : 'members'}`)}
       </div>
 

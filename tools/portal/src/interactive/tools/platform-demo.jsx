@@ -323,7 +323,7 @@ export default function PlatformDemo() {
                 onClick={() => setAutoPlay(!autoPlay)}
                 className={`px-4 py-2 rounded-lg font-medium flex items-center gap-2 transition-all ${
                   autoPlay
-                    ? 'bg-[color:var(--da-color-semantic-other)] text-[color:var(--da-color-accent-fg)] hover:opacity-90'
+                    ? 'bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] hover:opacity-90'
                     : 'bg-[color:var(--da-color-surface-hover)] text-[color:var(--da-color-fg)] hover:bg-[color:var(--da-color-accent-soft)]'
                 }`}
               >

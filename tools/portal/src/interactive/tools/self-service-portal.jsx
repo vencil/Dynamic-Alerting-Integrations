@@ -112,7 +112,7 @@ export default function SelfServicePortal() {
       </div>
 
       {/* Footer info */}
-      <div className="mt-6 p-4 bg-[color:var(--da-color-accent-soft)] rounded-lg border border-[color:var(--da-color-accent-border-soft)]">
+      <div className="mt-6 p-4 bg-[color:var(--da-color-info-soft)] rounded-lg border border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)]">
         <h4 className="text-sm font-medium text-[color:var(--da-color-info-text)] mb-2">
           {t('提示', 'Tips')}
         </h4>

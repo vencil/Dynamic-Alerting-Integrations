@@ -41,6 +41,15 @@
     applyTheme(next, true);
   });
 
+  // Back from the docs site out of the browser's back/forward cache: no script
+  // ran again, and the theme may have been changed there.
+  window.addEventListener('pageshow', function(e) {
+    if (!e.persisted) return;
+    var stored = null;
+    try { stored = localStorage.getItem('__da_theme_pref'); } catch(err) {}
+    if (CYCLE.indexOf(stored) !== -1) applyTheme(stored, false);
+  });
+
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function() {
     if (window.__DA_THEME_PREF === 'system') applyTheme('system', false);
   });

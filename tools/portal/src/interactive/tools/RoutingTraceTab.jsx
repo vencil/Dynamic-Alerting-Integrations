@@ -101,7 +101,7 @@ function RoutingTraceTab() {
 
   const layerColors = {
     platform: 'bg-[color:var(--da-color-surface-hover)] text-[color:var(--da-color-fg)] border-[color:var(--da-color-surface-border)]',
-    profile: 'bg-[color:var(--da-color-accent-soft)] text-[color:var(--da-color-info-text)] border-[color:var(--da-color-info)]',
+    profile: 'bg-[color:var(--da-color-info-soft)] text-[color:var(--da-color-info-text)] border-[color:var(--da-color-info)]',
     tenant: 'bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)] border-[color:var(--da-color-warning)]',
     enforced: 'bg-[color:var(--da-color-error-soft)] text-[color:var(--da-color-error-text)] border-[color:var(--da-color-error)]',
     skip: 'bg-[color:var(--da-color-surface-hover)] text-[color:var(--da-color-muted)] border-[color:var(--da-color-surface-border)]',
@@ -120,7 +120,7 @@ function RoutingTraceTab() {
       </p>
 
       {/* Trace controls */}
-      <div className="flex flex-wrap gap-3 mb-4 p-3 bg-[color:var(--da-color-accent-soft)] rounded-lg border border-[color:var(--da-color-accent-border-soft)]">
+      <div className="flex flex-wrap gap-3 mb-4 p-3 bg-[color:var(--da-color-info-soft)] rounded-lg border border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)]">
         <div className="flex-1 min-w-48">
           <label htmlFor="rt-trace-metric" className="text-xs font-medium text-[color:var(--da-color-info-text)] block mb-1">
             {t('追蹤 Metric', 'Trace Metric')}
@@ -184,9 +184,9 @@ function RoutingTraceTab() {
       {result && (
         <div className="mt-4">
           {/* Alert origin */}
-          <div className="p-4 rounded-lg border-2 border-[color:var(--da-color-accent)] bg-[color:var(--da-color-accent-soft)] mb-0">
+          <div className="p-4 rounded-lg border-2 border-[color:var(--da-color-info)] bg-[color:var(--da-color-info-soft)] mb-0">
             <div className="flex items-center gap-2 mb-2">
-              <span className="w-6 h-6 rounded-full bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] flex items-center justify-center text-xs font-bold">!</span>
+              <span className="w-6 h-6 rounded-full bg-[color:var(--da-color-info)] text-[color:var(--da-color-accent-fg)] flex items-center justify-center text-xs font-bold">!</span>
               <span className="font-semibold text-sm text-[color:var(--da-color-info-text)]">
                 {t('告警觸發', 'Alert Fires')}
               </span>

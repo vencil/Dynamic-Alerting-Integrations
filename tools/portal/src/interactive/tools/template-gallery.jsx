@@ -186,7 +186,7 @@ export default function TemplateGallery() {
           <button
             onClick={() => setPackFilter(null)}
             className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
-              !packFilter ? 'bg-[color:var(--da-color-accent-soft)] text-[color:var(--da-color-info-text)] border-[color:var(--da-color-accent-border-soft)]' : 'bg-[color:var(--da-color-card-bg)] text-[color:var(--da-color-muted)] border-[color:var(--da-color-surface-border)] hover:bg-[color:var(--da-color-surface-hover)]'
+              !packFilter ? 'bg-[color:var(--da-color-accent-soft)] text-[color:var(--da-color-accent)] border-[color:var(--da-color-accent-border-soft)]' : 'bg-[color:var(--da-color-card-bg)] text-[color:var(--da-color-muted)] border-[color:var(--da-color-surface-border)] hover:bg-[color:var(--da-color-surface-hover)]'
             }`}
           >
             {t('全部 Pack', 'All Packs')}

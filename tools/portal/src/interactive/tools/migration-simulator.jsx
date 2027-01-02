@@ -271,8 +271,8 @@ export default function MigrationSimulator() {
                       <div className="text-xl font-bold text-[color:var(--da-color-warning-text)]">{conversion.unconverted.length}</div>
                       <div className="text-xs text-[color:var(--da-color-warning-text)]">{t('需人工檢查', 'Manual Review')}</div>
                     </div>
-                    <div className="bg-[color:var(--da-color-accent-soft)] border border-[color:var(--da-color-accent-border-soft)] rounded-lg p-3">
-                      <div className="text-xl font-bold text-[color:var(--da-color-accent)]">{conversion.thresholdCount}</div>
+                    <div className="bg-[color:var(--da-color-info-soft)] border border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)] rounded-lg p-3">
+                      <div className="text-xl font-bold text-[color:var(--da-color-info-text)]">{conversion.thresholdCount}</div>
                       <div className="text-xs text-[color:var(--da-color-info-text)]">{t('閾值', 'Thresholds')}</div>
                     </div>
                   </div>

@@ -27,8 +27,8 @@ body {
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--da-color-hero-accent);
-  border: 1px solid var(--da-color-hero-accent);
+  color: var(--da-color-hero-muted);
+  border: 1px solid var(--da-color-hero-muted);
   border-radius: 20px;
   padding: 3px 12px;
   margin-bottom: 16px;
@@ -542,23 +542,6 @@ footer a {
   text-decoration: underline;
 }
 footer a:hover { text-decoration: none; }
-
-/* ── Language toggle ── */
-#lang-toggle {
-  margin-top: 16px;
-  padding: 6px 12px;
-  border: 1px solid var(--da-color-hero-accent);
-  background: transparent;
-  color: var(--da-color-hero-fg);
-  border-radius: 6px;
-  font-size: 0.75rem;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-#lang-toggle:hover {
-  background: var(--da-color-hero-accent);
-}
-
 
 /* ── Responsive design ── */
 @media (max-width: 640px) {

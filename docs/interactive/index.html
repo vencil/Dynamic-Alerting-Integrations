@@ -21,11 +21,22 @@
 
 <a href="#main-content" class="da-skip-link">Skip to main content</a>
 
-<!-- Theme toggle (Light / Dark / System) -->
-<button type="button" class="da-theme-toggle" id="theme-toggle" aria-label="Change theme"><span aria-hidden="true">🌙</span></button>
+<!-- The header the tool pages have too (ToolShell.jsx, design-tokens.css §10).
+     Docs is a full URL: the da-portal image serves no documentation site. -->
+<header class="da-site-header">
+  <a class="da-site-brand" href="./">Dynamic Alerting</a>
+  <nav class="da-area-nav" id="area-nav" aria-label="Site areas">
+    <a id="area-docs" href="https://vencil.github.io/Dynamic-Alerting-Integrations/en/">Docs</a>
+    <a id="area-tools" href="./" aria-current="page">Tools</a>
+  </nav>
+  <div class="da-site-tools">
+    <button type="button" id="lang-toggle" lang="zh" aria-label="中文 – 切換成中文">中文</button>
+    <button type="button" id="theme-toggle" aria-label="Change theme"><span aria-hidden="true">🌙</span></button>
+  </div>
+</header>
 
 <!-- Hero -->
-<header class="hero" role="banner">
+<section class="hero" aria-labelledby="hero-title">
   <div class="hero-inner">
     <div class="hero-badge" id="hub-badge">INTERACTIVE TOOLS HUB</div>
     <h1>
@@ -34,9 +45,8 @@
     <p class="hero-desc" id="hero-desc">
       Tools grouped by where you are in the journey. Pick your role to see what you do most.
     </p>
-    <button type="button" id="lang-toggle" lang="zh" aria-label="中文 – 切換成中文">中文</button>
   </div>
-</header>
+</section>
 
 <!-- Main content -->
 <div class="main" id="main-content" role="main">

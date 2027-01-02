@@ -373,7 +373,7 @@ function StepReview({ config, onChange }) {
                 {docker.copied ? <span aria-hidden="true">✓</span> : t('複製', 'Copy')}
               </button>
             </div>
-            <pre tabIndex={0} className="bg-[color:var(--da-color-hero-bg)] text-[color:var(--da-color-hero-accent)] p-4 rounded-lg text-xs font-mono overflow-x-auto">
+            <pre tabIndex={0} className="bg-[color:var(--da-color-hero-bg)] text-[color:var(--da-color-hero-fg)] p-4 rounded-lg text-xs font-mono overflow-x-auto">
               {dockerCmd}
             </pre>
           </div>

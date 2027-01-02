@@ -91,11 +91,13 @@ JSX 工具直接寫 `var(--da-*)`，不必自己載入這個檔。
 | 頁面 | `--da-color-bg`、`--da-color-fg`、`--da-color-muted` | 頁面底色、主文字、次要文字 |
 | 面板 | `--da-color-surface`、`-surface-hover`、`-surface-border`、`-surface-shadow` | 面板、輸入框的底色、hover、框線與陰影 |
 | 卡片 | `--da-color-card-bg`、`-card-border`、`-card-shadow`、`-card-hover-border`、`-card-hover-shadow` | 卡片與其 hover 狀態 |
-| 強調色 | `--da-color-accent`、`-accent-hover`、`-accent-soft`、`-accent-fg` | 主按鈕、連結、選取狀態；`-soft` 是淡色底，`-fg` 是強調色底上的文字 |
+| 強調色 | `--da-color-accent`、`-accent-hover`、`-accent-soft`、`-accent-fg` | 紫色。只給可以按的與已選取的東西，不表示狀態；`-soft` 是選取項目的淡色底，`-fg` 是強調色底上的文字 |
 | Hero | `--da-color-hero-bg`、`-hero-fg`、`-hero-muted`、`-hero-accent` | 深色 hero 區塊，兩種主題都是深色 |
 | 固定淺底 | `--da-color-tile-muted` | 不隨主題變色的淺底上的次要文字，例如依賴關係圖的白底 SVG |
 | 標籤 | `--da-color-tag-bg`、`-tag-fg` | 標籤與 badge |
 | 其他 | `--da-color-section-border`、`-focus-ring`、`-modal-backdrop`、`-toast-bg`、`-toast-fg`、`-link-on-dark` | 分隔線、焦點環、遮罩、toast、深底上的連結 |
+
+強調色用紫色，因為紅、琥珀、綠、藍各自已經是一種狀態。提示框用 `info` 的三個 token，不要借 `-accent-soft`；跟狀態無關、也不能按的分類（例如 Rule Pack 名稱）用中性的 `--da-color-semantic-other`。強調色與四個狀態色的距離由 `tools/portal/tests/accent-not-a-status.test.ts` 檢查。
 
 表中只寫後半段的名稱，前面都是 `--da-color`。完整清單看 `design-tokens.css`。
 
@@ -212,8 +214,11 @@ Hub 把工具按使用階段分區，各區 badge 的配色，對應 registry �
 |---|---|---|
 | Tools Hub | `tools/portal/src/pages/hub-head.js` | `hub-theme-toggle.js` |
 | 工具頁 | `tools/portal/src/pages/loader-theme.js` | `loader.js` 的 `window.__daChrome.cycleTheme` |
+| 文件站 | `docs/assets/theme-sync.js` | 同一個檔，接在 Material 的主題鈕上 |
 
-它們都是外部檔，由 build 複製到 `docs/assets/dist/`。頁面不寫 inline script，因為 portal 的 CSP 不放行。
+三處讀寫同一個 `__da_theme_pref`，所以在文件站切成深色，打開工具也是深色，反過來也一樣。
+
+前兩處的檔由 build 複製到 `docs/assets/dist/`。頁面不寫 inline script，因為 portal 的 CSP 不放行。
 
 元件通常不需要知道目前的主題，寫 token 就好。
 
@@ -301,12 +306,15 @@ padding: var(--da-space-4) var(--da-space-6);
 
 Hub 與每個工具頁的 `<body>` 開頭都有一個跳到主要內容的連結，樣式是 `design-tokens.css` 的 `.da-skip-link`。平常移到畫面外，取得焦點時才出現。工具頁的連結由 `tools/portal/src/pages/loader.js` 加上，跳到 ToolShell 的 `#tool-content`（載入失敗時跳到錯誤訊息），工具不必自己做。
 
-### 8.3 主題鈕
+### 8.3 網站頁首
 
-- Hub 的主題鈕是 `docs/interactive/index.html` 裡的 `.da-theme-toggle`。
-- 工具頁的主題鈕由共用外框 `_common/shell/ToolShell.jsx` 畫在頁首，每個工具都有。
+三處共用近黑色的頁首，都有「文件」與「工具」兩個連結，目前所在的那個加底線。樣式在 `design-tokens.css` 的 `.da-site-header`、`.da-area-nav` 與 `.da-site-tools`。
 
-工具不要自己加主題鈕，也不要自己改 `data-theme` 或 `__da_theme_pref`。
+- Hub：`docs/interactive/index.html`。
+- 工具頁：共用外框 `_common/shell/ToolShell.jsx`，每個工具都有；下面一列是回 Hub 的連結與工具名稱。
+- 文件站：Material 自己的頁首，由 `docs/overrides/partials/header.html` 加上兩個連結，顏色在 `docs/assets/extra.css`。
+
+語言鈕與主題鈕在頁首裡。工具不要自己加主題鈕，也不要自己改 `data-theme` 或 `__da_theme_pref`。
 
 ### 8.4 Toast
 

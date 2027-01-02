@@ -47,7 +47,7 @@ const styles = {
   },
   authBanner: {
     backgroundColor: 'var(--da-color-info-soft)',
-    border: '1px solid var(--da-color-accent)',
+    border: '1px solid var(--da-color-info)',
     borderRadius: 'var(--da-radius-md)',
     padding: 'var(--da-space-2) var(--da-space-4)',
     marginBottom: 'var(--da-space-4)',
@@ -55,7 +55,7 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'space-between',
     fontSize: 'var(--da-font-size-sm-md)',
-    color: 'var(--da-color-info)',
+    color: 'var(--da-color-info-text)',
   },
   sidebar: {
     backgroundColor: 'var(--da-color-surface)',
@@ -121,7 +121,7 @@ const styles = {
   statValue: {
     fontSize: 'var(--da-font-size-xl)',
     fontWeight: 'var(--da-font-weight-bold)',
-    color: 'var(--da-color-accent)',
+    color: 'var(--da-color-fg)',
     marginBottom: 'var(--da-space-1)',
   },
   statLabel: {
@@ -223,7 +223,7 @@ const styles = {
   },
   actionBar: {
     backgroundColor: 'var(--da-color-info-soft)',
-    border: '1px solid var(--da-color-accent)',
+    border: '1px solid var(--da-color-info)',
     borderRadius: 'var(--da-radius-md)',
     padding: 'var(--da-space-3)',
     marginBottom: 'var(--da-space-3)',
@@ -235,7 +235,7 @@ const styles = {
   },
   actionText: {
     fontSize: 'var(--da-font-size-sm-md)',
-    color: 'var(--da-color-info)',
+    color: 'var(--da-color-info-text)',
     fontWeight: 'var(--da-font-weight-medium)',
   },
   grid: {

@@ -29,7 +29,7 @@ function SeverityBadge({ severity }) {
   const colors = {
     critical: 'bg-[color:var(--da-color-error-soft)] text-[color:var(--da-color-error-text)] border-[color:var(--da-color-error)]',
     warning: 'bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)] border-[color:var(--da-color-warning)]',
-    info: 'bg-[color:var(--da-color-accent-soft)] text-[color:var(--da-color-info-text)] border-[color:var(--da-color-accent-border-soft)]',
+    info: 'bg-[color:var(--da-color-info-soft)] text-[color:var(--da-color-info-text)] border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)]',
   };
   return (
     <span className={`inline-block px-2 py-0.5 text-xs font-medium rounded border ${colors[severity] || 'bg-[color:var(--da-color-surface-hover)] text-[color:var(--da-color-muted)] border-[color:var(--da-color-surface-border)]'}`}>
@@ -42,7 +42,7 @@ function SeverityBadge({ severity }) {
 
 function StatCard({ label, value, sub, color = 'blue' }) {
   const borderColor = {
-    blue: 'border-[color:var(--da-color-accent)]', red: 'border-[color:var(--da-color-error)]',
+    blue: 'border-[color:var(--da-color-info)]', red: 'border-[color:var(--da-color-error)]',
     yellow: 'border-[color:var(--da-color-warning)]', green: 'border-[color:var(--da-color-success)]',
   }[color] || 'border-[color:var(--da-color-surface-border)]';
   return (
@@ -267,7 +267,7 @@ export default function AlertNoiseAnalyzer() {
           )}
 
           {/* Recommendations */}
-          <div className="bg-[color:var(--da-color-accent-soft)] border border-[color:var(--da-color-accent-border-soft)] rounded-lg p-4">
+          <div className="bg-[color:var(--da-color-info-soft)] border border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)] rounded-lg p-4">
             <h3 className="font-semibold text-[color:var(--da-color-info-text)] mb-2">
               {t('改善建議', 'Recommendations')}
             </h3>

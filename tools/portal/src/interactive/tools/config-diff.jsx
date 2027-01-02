@@ -102,8 +102,8 @@ export default function ConfigDiff() {
               <div className="text-lg font-bold text-[color:var(--da-color-warning-text)]">{keysChanged}</div>
               <div className="text-xs text-[color:var(--da-color-warning-text)]">{t('閾值變更', 'Values Changed')}</div>
             </div>
-            <div className="bg-[color:var(--da-color-accent-soft)] border border-[color:var(--da-color-accent-border-soft)] rounded-lg px-4 py-2">
-              <div className="text-lg font-bold text-[color:var(--da-color-accent)]">{keysAdded}</div>
+            <div className="bg-[color:var(--da-color-info-soft)] border border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)] rounded-lg px-4 py-2">
+              <div className="text-lg font-bold text-[color:var(--da-color-info-text)]">{keysAdded}</div>
               <div className="text-xs text-[color:var(--da-color-info-text)]">{t('新增 Key', 'Keys Added')}</div>
             </div>
             <div className="bg-[color:var(--da-color-surface-hover)] border border-[color:var(--da-color-surface-border)] rounded-lg px-4 py-2">

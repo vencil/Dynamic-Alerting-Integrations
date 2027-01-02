@@ -2,11 +2,13 @@
 title: "_common — ToolShell"
 purpose: |
   The page around every portal tool (entries/mount-tool.jsx wraps each one):
-    - one header row: a link back to the Hub (its own item, never laid over
-      the tool's title), the tool's name, and the help / language / theme
-      buttons. The buttons run the loader's own functions
+    - the site header the Hub has too (design-tokens.css §10): the site's two
+      areas, docs and tools, and the help / language / theme buttons. The
+      buttons run the loader's own functions
       (`window.__daChrome`, docs/assets/jsx-loader.html), so the keyboard
       shortcuts and the buttons do the same thing;
+    - one row under it: a link back to the Hub and the tool's name, never
+      laid over the tool's title;
     - one capability banner, at most: what the tool reported with
       useReportCapability (live / read-only / offline / demo), the reasons
       folded under "Details";
@@ -19,9 +21,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BANNER_ID, CapabilityContext, ConfirmContext, UndoContext, MODES } from './shell-context.js';
 import { ConfirmDialog } from './ConfirmDialog.jsx';
 import { UndoToast } from './UndoToast.jsx';
+import { DOCS_SITE } from '../data/repo-links.js';
 
 const t = (zh, en) => (window.__t || ((_z, e) => e))(zh, en);
 const chrome = () => window.__daChrome || {};
+const HUB = '../interactive/index.html';
 
 // How long the Undo offer stays, and the "undone" note after it.
 const UNDO_MS = 10000;
@@ -34,16 +38,13 @@ const themeLabel = (mode) => ({
   system: t('主題：跟隨系統（點擊切換）', 'Theme: system (click to change)'),
 }[mode] || t('切換主題', 'Change theme'));
 
-const header = {
-  display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-  gap: 'var(--da-space-3)', flexWrap: 'wrap',
-  padding: 'var(--da-space-2) var(--da-space-4)',
+const crumbs = {
+  display: 'flex', alignItems: 'center', gap: 'var(--da-space-2)', minWidth: 0, flexWrap: 'wrap',
+  padding: 'var(--da-space-1) var(--da-space-4)',
   borderBottom: '1px solid var(--da-color-surface-border)',
   backgroundColor: 'var(--da-color-surface)',
-  color: 'var(--da-color-fg)',
   fontSize: 'var(--da-font-size-sm)',
 };
-const crumbs = { display: 'flex', alignItems: 'center', gap: 'var(--da-space-2)', minWidth: 0, flexWrap: 'wrap' };
 const backLink = {
   display: 'inline-flex', alignItems: 'center', gap: 'var(--da-space-1)', minHeight: '1.75rem',
   padding: 'var(--da-space-1) var(--da-space-2)',
@@ -52,18 +53,6 @@ const backLink = {
   fontWeight: 'var(--da-font-weight-medium)',
 };
 const current = { color: 'var(--da-color-muted)', fontWeight: 'var(--da-font-weight-medium)' };
-const toolbar = { display: 'flex', alignItems: 'center', gap: 'var(--da-space-1)' };
-const toolButton = {
-  minHeight: '2rem', minWidth: '2rem',
-  padding: '0 var(--da-space-2)',
-  borderRadius: 'var(--da-radius-md)',
-  border: '1px solid var(--da-color-surface-border)',
-  backgroundColor: 'var(--da-color-surface)',
-  color: 'var(--da-color-fg)',
-  fontSize: 'var(--da-font-size-xs-sm)',
-  cursor: 'pointer',
-};
-
 const bannerBase = {
   margin: 'var(--da-space-3) var(--da-space-4) 0',
   padding: 'var(--da-space-2) var(--da-space-4)',
@@ -75,7 +64,7 @@ const BANNER_STYLE = {
   live: { ...bannerBase, backgroundColor: 'var(--da-color-success-soft)', border: '1px solid var(--da-color-success)' },
   readonly: { ...bannerBase, backgroundColor: 'var(--da-color-warning-soft)', border: '1px solid var(--da-color-warning)' },
   offline: { ...bannerBase, backgroundColor: 'var(--da-color-warning-soft)', border: '1px solid var(--da-color-warning)' },
-  demo: { ...bannerBase, backgroundColor: 'var(--da-color-info-soft)', border: '1px solid var(--da-color-accent)' },
+  demo: { ...bannerBase, backgroundColor: 'var(--da-color-info-soft)', border: '1px solid var(--da-color-info)' },
 };
 const headline = (mode) => ({
   live: t('即時資料：變更會直接寫入 tenant-api。', 'Live data: changes are written to tenant-api.'),
@@ -113,9 +102,28 @@ function ShellHeader({ title, titleRef }) {
   const name = title && typeof title === 'object' ? t(title.zh || title.en, title.en || title.zh) : title;
   const zh = window.__DA_LANG === 'zh';
   return (
-    <header data-testid="tool-shell-header" style={header}>
+    <header data-testid="tool-shell-header">
+      <div className="da-site-header">
+        <a href={HUB} className="da-site-brand">Dynamic Alerting</a>
+        <nav aria-label={t('網站區域', 'Site areas')} className="da-area-nav">
+          <a href={zh ? DOCS_SITE : `${DOCS_SITE}en/`}>{t('文件', 'Docs')}</a>
+          <a href={HUB} aria-current="true">{t('工具', 'Tools')}</a>
+        </nav>
+        <div role="toolbar" aria-label={t('頁面設定', 'Page settings')} className="da-site-tools">
+          <button type="button" id="kbd-hint" aria-label={t('說明：鍵盤快捷鍵', 'Help: keyboard shortcuts')}
+            title={t('鍵盤快捷鍵（?）', 'Keyboard shortcuts (?)')} onClick={() => chrome().showShortcuts?.()}>?</button>
+          <button type="button" id="lang-toggle" lang={zh ? 'en' : 'zh'}
+            aria-label={zh ? 'EN – Switch to English' : '中文 – 切換成中文'} onClick={() => chrome().toggleLang?.()}>
+            {zh ? 'EN' : '中文'}
+          </button>
+          <button type="button" id="theme-toggle" aria-label={themeLabel(theme)} title={themeLabel(theme)}
+            onClick={() => { const next = chrome().cycleTheme?.(); if (next) setTheme(next); }}>
+            <span aria-hidden="true">{THEME_ICONS[theme] || THEME_ICONS.system}</span>
+          </button>
+        </div>
+      </div>
       <nav aria-label={t('頁面位置', 'Breadcrumb')} style={crumbs}>
-        <a href="../interactive/index.html" style={backLink}>
+        <a href={HUB} style={backLink}>
           <span aria-hidden="true">←</span>
           {window.__FLOW_NAME ? t('結束導覽', 'Exit flow') : t('所有工具', 'All tools')}
         </a>
@@ -127,18 +135,6 @@ function ShellHeader({ title, titleRef }) {
           </>
         )}
       </nav>
-      <div role="toolbar" aria-label={t('頁面設定', 'Page settings')} style={toolbar}>
-        <button type="button" id="kbd-hint" style={toolButton} aria-label={t('說明：鍵盤快捷鍵', 'Help: keyboard shortcuts')}
-          title={t('鍵盤快捷鍵（?）', 'Keyboard shortcuts (?)')} onClick={() => chrome().showShortcuts?.()}>?</button>
-        <button type="button" id="lang-toggle" style={toolButton} lang={zh ? 'en' : 'zh'}
-          aria-label={zh ? 'EN – Switch to English' : '中文 – 切換成中文'} onClick={() => chrome().toggleLang?.()}>
-          {zh ? 'EN' : '中文'}
-        </button>
-        <button type="button" id="theme-toggle" style={toolButton} aria-label={themeLabel(theme)} title={themeLabel(theme)}
-          onClick={() => { const next = chrome().cycleTheme?.(); if (next) setTheme(next); }}>
-          <span aria-hidden="true">{THEME_ICONS[theme] || THEME_ICONS.system}</span>
-        </button>
-      </div>
     </header>
   );
 }

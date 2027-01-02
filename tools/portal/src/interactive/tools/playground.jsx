@@ -210,8 +210,8 @@ export default function TenantYAMLPlayground() {
             </button>
             <button
               onClick={() => setShowDiff(!showDiff)}
-              className={`px-4 py-2 rounded-md text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-info)] ${
-                showDiff ? 'bg-[color:var(--da-color-info)] text-[color:var(--da-color-card-bg)]' : 'bg-[color:var(--da-color-info-soft)] text-[color:var(--da-color-info)] hover:bg-[color:var(--da-color-info-soft)]'
+              className={`px-4 py-2 rounded-md text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-accent)] ${
+                showDiff ? 'bg-[color:var(--da-color-accent)] text-[color:var(--da-color-card-bg)]' : 'bg-[color:var(--da-color-accent-soft)] text-[color:var(--da-color-accent)] hover:bg-[color:var(--da-color-accent-soft)]'
               }`}
             >
               {showDiff ? t('隱藏差異', 'Hide Diff') : t('差異對比', 'Diff')}

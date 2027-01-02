@@ -109,14 +109,14 @@ export default function CapacityPlanner() {
                 <span className="text-xs text-[color:var(--da-color-muted)]">{t('Tenant 數量', 'Number of Tenants')}</span>
                 <input type="range" min={1} max={500} value={tenantCount} onChange={(e) => setTenantCount(parseInt(e.target.value))}
                   className="w-full mt-1" />
-                <div className="text-right text-sm font-mono font-bold text-[color:var(--da-color-accent)]">{tenantCount}</div>
+                <div className="text-right text-sm font-mono font-bold text-[color:var(--da-color-fg)]">{tenantCount}</div>
               </label>
 
               <label className="block mb-4">
                 <span className="text-xs text-[color:var(--da-color-muted)]">{t('每 Tenant 實例數', 'Instances per Tenant')}</span>
                 <input type="range" min={1} max={20} value={instancesPerTenant} onChange={(e) => setInstancesPerTenant(parseInt(e.target.value))}
                   className="w-full mt-1" />
-                <div className="text-right text-sm font-mono font-bold text-[color:var(--da-color-accent)]">{instancesPerTenant}</div>
+                <div className="text-right text-sm font-mono font-bold text-[color:var(--da-color-fg)]">{instancesPerTenant}</div>
               </label>
 
               <label className="block mb-4">
@@ -134,7 +134,7 @@ export default function CapacityPlanner() {
                 <span className="text-xs text-[color:var(--da-color-muted)]">{t('Retention（天）', 'Retention (days)')}</span>
                 <input type="range" min={1} max={90} value={retentionDays} onChange={(e) => setRetentionDays(parseInt(e.target.value))}
                   className="w-full mt-1" />
-                <div className="text-right text-sm font-mono font-bold text-[color:var(--da-color-accent)]">{retentionDays}d</div>
+                <div className="text-right text-sm font-mono font-bold text-[color:var(--da-color-fg)]">{retentionDays}d</div>
               </label>
             </div>
 
@@ -171,8 +171,8 @@ export default function CapacityPlanner() {
             {/* Key metrics */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               {[
-                { label: t('時間序列', 'Time Series'), value: estimates.totalSeries.toLocaleString(), color: 'text-[color:var(--da-color-accent)]' },
-                { label: t('TSDB 大小', 'TSDB Size'), value: `${estimates.tsdbGB.toFixed(1)} GB`, color: 'text-[color:var(--da-color-semantic-other)]' },
+                { label: t('時間序列', 'Time Series'), value: estimates.totalSeries.toLocaleString(), color: 'text-[color:var(--da-color-fg)]' },
+                { label: t('TSDB 大小', 'TSDB Size'), value: `${estimates.tsdbGB.toFixed(1)} GB`, color: 'text-[color:var(--da-color-fg)]' },
                 { label: t('Exporter 記憶體', 'Exporter Memory'), value: `${Math.round(estimates.exporterMB)} MB`, color: 'text-[color:var(--da-color-success-text)]' },
                 { label: t('Prom 記憶體', 'Prom Memory'), value: `${Math.round(estimates.promMemMB)} MB`, color: 'text-[color:var(--da-color-warning-text)]' },
               ].map((m, i) => (
