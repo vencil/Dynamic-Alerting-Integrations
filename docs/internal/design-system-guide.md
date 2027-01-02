@@ -93,7 +93,7 @@ JSX 工具直接寫 `var(--da-*)`，不必自己載入這個檔。
 | 卡片 | `--da-color-card-bg`、`-card-border`、`-card-shadow`、`-card-hover-border`、`-card-hover-shadow` | 卡片與其 hover 狀態 |
 | 強調色 | `--da-color-accent`、`-accent-hover`、`-accent-soft`、`-accent-fg` | 主按鈕、連結、選取狀態；`-soft` 是淡色底，`-fg` 是強調色底上的文字 |
 | Hero | `--da-color-hero-bg`、`-hero-fg`、`-hero-muted`、`-hero-accent` | 深色 hero 區塊，兩種主題都是深色 |
-| 固定淺底 | `--da-color-tile-muted` | 不隨主題變色的淺底上的次要文字，例如依賴關係圖的白底 SVG |
+| 固定淺底 | `--da-color-tile-muted` | 不隨主題變色的淺底上的次要文字；目前沒有頁面使用 |
 | 標籤 | `--da-color-tag-bg`、`-tag-fg` | 標籤與 badge |
 | 其他 | `--da-color-section-border`、`-focus-ring`、`-modal-backdrop`、`-toast-bg`、`-toast-fg`、`-link-on-dark` | 分隔線、焦點環、遮罩、toast、深底上的連結 |
 
@@ -172,7 +172,7 @@ Hub 把工具按使用階段分區，各區 badge 的配色，對應 registry �
 - `tests/dx/test_fleet_threshold_dashboard.py` 與 `test_federation_revocation_dashboard.py` 檢查兩份 dashboard 的顏色階都有符號。
 - `tests/e2e/threshold-heatmap.spec.ts` 只確認畫面上有符號，不檢查數值與等級的對應。
 
-已知限制：`threshold-heatmap` 的異常值格子在淺色主題下是白字配 `--da-color-error` 底，對比 3.76:1，低於 AA 的 4.5:1；它的「中」與「高」底色相同，只靠符號與文字區分。
+已知限制：`threshold-heatmap` 的「中」與「高」底色相同，只靠符號與文字區分。
 
 ---
 

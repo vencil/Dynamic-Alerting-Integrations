@@ -113,26 +113,26 @@ export default function DependencyGraph() {
   const pointerStyle = { cursor: 'pointer' };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8">
+    <div className="min-h-screen bg-gradient-to-br from-[color:var(--da-color-surface)] to-[color:var(--da-color-surface-hover)] p-8">
       <div className="max-w-6xl mx-auto">
-        <h1 className="text-3xl font-bold text-slate-900 mb-2">{t('依賴關係圖', 'Dependency Graph')}</h1>
-        <p className="text-slate-600 mb-6">{t('視覺化 Rule Pack 之間的依賴和建議搭配關係', 'Visualize dependencies and suggested pairings between Rule Packs')}</p>
+        <h1 className="text-3xl font-bold text-[color:var(--da-color-fg)] mb-2">{t('依賴關係圖', 'Dependency Graph')}</h1>
+        <p className="text-[color:var(--da-color-muted)] mb-6">{t('視覺化 Rule Pack 之間的依賴和建議搭配關係', 'Visualize dependencies and suggested pairings between Rule Packs')}</p>
 
         {/* Filter */}
         <div className="flex items-center gap-3 mb-6">
-          <span className="text-sm text-slate-600">{t('顯示', 'Show')}:</span>
+          <span className="text-sm text-[color:var(--da-color-muted)]">{t('顯示', 'Show')}:</span>
           {[
             { v: 'all', label: t('全部', 'All') },
             { v: 'requires', label: t('必要依賴', 'Required') },
             { v: 'suggests', label: t('建議搭配', 'Suggested') },
           ].map(f => (
             <button key={f.v} onClick={() => setShowType(f.v)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium ${showType === f.v ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:border-blue-300'}`}>
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium ${showType === f.v ? 'bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)]' : 'bg-[color:var(--da-color-card-bg)] border border-[color:var(--da-color-surface-border)] text-[color:var(--da-color-muted)] hover:border-[color:var(--da-color-accent)]'}`}>
               {f.label}
             </button>
           ))}
           {selected && (
-            <button onClick={() => setSelected(null)} className="ml-auto text-xs text-slate-500 hover:text-slate-700 border border-slate-200 px-3 py-1.5 rounded-lg">
+            <button onClick={() => setSelected(null)} className="ml-auto text-xs text-[color:var(--da-color-muted)] hover:text-[color:var(--da-color-fg)] border border-[color:var(--da-color-surface-border)] px-3 py-1.5 rounded-lg">
               {t('清除選取', 'Clear Selection')}
             </button>
           )}
@@ -140,7 +140,7 @@ export default function DependencyGraph() {
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* SVG Graph */}
-          <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 p-4 overflow-hidden">
+          <div className="lg:col-span-2 bg-[color:var(--da-color-card-bg)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-4 overflow-hidden">
             <svg viewBox={'0 0 ' + svgW + ' ' + svgH} className="w-full" style={svgStyle}>
               <defs>
                 <marker id="arrow-req" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="8" markerHeight="6" orient="auto">
@@ -182,7 +182,7 @@ export default function DependencyGraph() {
                       markerEnd={edge.type === 'requires' ? 'url(#arrow-req)' : 'url(#arrow-sug)'} />
                     {isHovered && (
                       <text x={(from.x + to.x) / 2} y={(from.y + to.y) / 2 - 8}
-                        textAnchor="middle" fontSize="10" fill="var(--da-color-tag-fg)"
+                        textAnchor="middle" fontSize="10" fill="var(--da-color-fg)"
                         className="pointer-events-none">
                         {edge.reason}
                       </text>
@@ -214,7 +214,7 @@ export default function DependencyGraph() {
                       paintOrder="stroke">
                       {pack.label}
                     </text>
-                    <text x={pos.x} y={pos.y + 42} textAnchor="middle" fontSize="9" fill="var(--da-color-tile-muted)">
+                    <text x={pos.x} y={pos.y + 42} textAnchor="middle" fontSize="9" fill="var(--da-color-muted)">
                       {pack.alerts}a / {pack.metrics}m
                     </text>
                   </g>
@@ -226,53 +226,53 @@ export default function DependencyGraph() {
           {/* Detail panel */}
           <div className="space-y-4">
             {/* Legend */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-              <h3 className="text-xs font-semibold text-slate-500 uppercase mb-3">{t('圖例', 'Legend')}</h3>
+            <div className="bg-[color:var(--da-color-card-bg)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-4">
+              <h3 className="text-xs font-semibold text-[color:var(--da-color-muted)] uppercase mb-3">{t('圖例', 'Legend')}</h3>
               <div className="space-y-2 text-xs">
                 {Object.entries(CATEGORY_COLORS).map(([cat, c]) => (
                   <div key={cat} className="flex items-center gap-2">
                     <span className="w-3 h-3 rounded-full" style={({ backgroundColor: c.bg })}></span>
-                    <span className="capitalize text-slate-700">{cat}</span>
+                    <span className="capitalize text-[color:var(--da-color-fg)]">{cat}</span>
                   </div>
                 ))}
-                <hr className="my-2" />
+                <hr className="my-2 border-[color:var(--da-color-surface-border)]" />
                 <div className="flex items-center gap-2">
-                  <span className="w-8 h-0 border-t-2 border-red-500" />
-                  <span className="text-slate-600">{t('必要依賴', 'Required')}</span>
+                  <span className="w-8 h-0 border-t-2 border-[color:var(--da-color-error)]" />
+                  <span className="text-[color:var(--da-color-muted)]">{t('必要依賴', 'Required')}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="w-8 h-0 border-t-2 border-blue-500 border-dashed" />
-                  <span className="text-slate-600">{t('建議搭配', 'Suggested')}</span>
+                  <span className="w-8 h-0 border-t-2 border-[color:var(--da-color-info)] border-dashed" />
+                  <span className="text-[color:var(--da-color-muted)]">{t('建議搭配', 'Suggested')}</span>
                 </div>
               </div>
             </div>
 
             {/* Selected pack detail */}
             {selectedPack ? (
-              <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-                <h3 className="font-semibold text-slate-900 mb-2">{selectedPack.label}</h3>
+              <div className="bg-[color:var(--da-color-card-bg)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-4">
+                <h3 className="font-semibold text-[color:var(--da-color-fg)] mb-2">{selectedPack.label}</h3>
                 <div className="space-y-2 text-sm">
-                  <div className="flex justify-between"><span className="text-slate-500">{t('分類', 'Category')}</span><span className="capitalize font-medium">{selectedPack.category}</span></div>
-                  <div className="flex justify-between"><span className="text-slate-500">Exporter</span><span className="font-mono text-xs">{selectedPack.exporter}</span></div>
-                  <div className="flex justify-between"><span className="text-slate-500">{t('Metrics', 'Metrics')}</span><span className="font-bold">{selectedPack.metrics}</span></div>
-                  <div className="flex justify-between"><span className="text-slate-500">{t('Alerts', 'Alerts')}</span><span className="font-bold">{selectedPack.alerts}</span></div>
+                  <div className="flex justify-between"><span className="text-[color:var(--da-color-muted)]">{t('分類', 'Category')}</span><span className="capitalize font-medium text-[color:var(--da-color-fg)]">{selectedPack.category}</span></div>
+                  <div className="flex justify-between"><span className="text-[color:var(--da-color-muted)]">Exporter</span><span className="font-mono text-xs text-[color:var(--da-color-fg)]">{selectedPack.exporter}</span></div>
+                  <div className="flex justify-between"><span className="text-[color:var(--da-color-muted)]">{t('Metrics', 'Metrics')}</span><span className="font-bold text-[color:var(--da-color-fg)]">{selectedPack.metrics}</span></div>
+                  <div className="flex justify-between"><span className="text-[color:var(--da-color-muted)]">{t('Alerts', 'Alerts')}</span><span className="font-bold text-[color:var(--da-color-fg)]">{selectedPack.alerts}</span></div>
                 </div>
                 {relatedEdges.length > 0 && (
                   <div className="mt-4">
-                    <h4 className="text-xs font-semibold text-slate-500 uppercase mb-2">{t('關聯', 'Connections')}</h4>
+                    <h4 className="text-xs font-semibold text-[color:var(--da-color-muted)] uppercase mb-2">{t('關聯', 'Connections')}</h4>
                     <div className="space-y-2">
                       {relatedEdges.map((e, i) => {
                         const other = e.from === selected ? e.to : e.from;
                         const direction = e.from === selected ? '→' : '←';
                         return (
-                          <div key={i} className="text-xs p-2 rounded-lg bg-slate-50">
+                          <div key={i} className="text-xs p-2 rounded-lg bg-[color:var(--da-color-surface)]">
                             <div className="flex items-center gap-1">
-                              <span className={`px-1.5 py-0.5 rounded ${e.type === 'requires' ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700'}`}>
+                              <span className={`px-1.5 py-0.5 rounded ${e.type === 'requires' ? 'bg-[color:var(--da-color-error-soft)] text-[color:var(--da-color-error-text)]' : 'bg-[color:var(--da-color-info-soft)] text-[color:var(--da-color-info-text)]'}`}>
                                 {e.type}
                               </span>
-                              <span>{direction} {other}</span>
+                              <span className="text-[color:var(--da-color-fg)]">{direction} {other}</span>
                             </div>
-                            <p className="text-slate-500 mt-1">{e.reason}</p>
+                            <p className="text-[color:var(--da-color-muted)] mt-1">{e.reason}</p>
                           </div>
                         );
                       })}
@@ -281,19 +281,19 @@ export default function DependencyGraph() {
                 )}
               </div>
             ) : (
-              <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 text-center text-sm text-slate-400">
+              <div className="bg-[color:var(--da-color-card-bg)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-4 text-center text-sm text-[color:var(--da-color-muted)]">
                 {t('點擊節點查看詳情', 'Click a node to see details')}
               </div>
             )}
 
             {/* Stats */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-              <h3 className="text-xs font-semibold text-slate-500 uppercase mb-2">{t('統計', 'Stats')}</h3>
+            <div className="bg-[color:var(--da-color-card-bg)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-4">
+              <h3 className="text-xs font-semibold text-[color:var(--da-color-muted)] uppercase mb-2">{t('統計', 'Stats')}</h3>
               <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="text-slate-500">{t('Rule Pack', 'Rule Packs')}</div><div className="font-bold">{PACKS.length}</div>
-                <div className="text-slate-500">{t('依賴關係', 'Dependencies')}</div><div className="font-bold">{EDGES.filter(e => e.type === 'requires').length}</div>
-                <div className="text-slate-500">{t('建議搭配', 'Suggestions')}</div><div className="font-bold">{EDGES.filter(e => e.type === 'suggests').length}</div>
-                <div className="text-slate-500">{t('總 Alerts', 'Total Alerts')}</div><div className="font-bold">{PACKS.reduce((s, p) => s + p.alerts, 0)}</div>
+                <div className="text-[color:var(--da-color-muted)]">{t('Rule Pack', 'Rule Packs')}</div><div className="font-bold text-[color:var(--da-color-fg)]">{PACKS.length}</div>
+                <div className="text-[color:var(--da-color-muted)]">{t('依賴關係', 'Dependencies')}</div><div className="font-bold text-[color:var(--da-color-fg)]">{EDGES.filter(e => e.type === 'requires').length}</div>
+                <div className="text-[color:var(--da-color-muted)]">{t('建議搭配', 'Suggestions')}</div><div className="font-bold text-[color:var(--da-color-fg)]">{EDGES.filter(e => e.type === 'suggests').length}</div>
+                <div className="text-[color:var(--da-color-muted)]">{t('總 Alerts', 'Total Alerts')}</div><div className="font-bold text-[color:var(--da-color-fg)]">{PACKS.reduce((s, p) => s + p.alerts, 0)}</div>
               </div>
             </div>
           </div>
