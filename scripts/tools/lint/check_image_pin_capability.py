@@ -1184,20 +1184,24 @@ def union_workloads(*paths: "list[Workload]") -> list[Workload]:
 TOOLS_DIR = "scripts/tools"
 RULE_PACKS_GLOB = "rule-packs/rule-pack-*.yaml"
 _TYPE_LINE_RE = re.compile(r"# TYPE ([a-zA-Z_:][a-zA-Z0-9_:]*) ")
-_METRIC_NAME_RE = re.compile(r"[a-zA-Z_:][a-zA-Z0-9_:]*")
 
 
 def metric_names_in_rules() -> set[str]:
-    """Every identifier in an `expr:` of the shipped rule packs."""
-    names: set[str] = set()
+    """Every metric an `expr:` of the shipped rule packs reads (da-read)."""
+    exprs: list[str] = []
     for path in sorted(REPO_ROOT.glob(RULE_PACKS_GLOB)):
         doc = strict_safe_load(path.read_text(encoding="utf-8")) or {}
         for group in doc.get("groups") or []:
             for rule in group.get("rules") or []:
-                names.update(_METRIC_NAME_RE.findall(str(rule.get("expr", ""))))
-    if not names:
+                exprs.append(str(rule.get("expr", "")))
+    if not exprs:
         raise CapabilityError(f"no rule expression found in {RULE_PACKS_GLOB}")
-    return names
+    try:
+        read = _lib_consumer_read.promql_metric_names(exprs, raise_refused=True)
+    except _lib_consumer_read.ConsumerReadError as exc:
+        raise CapabilityError(f"the expressions of {RULE_PACKS_GLOB} cannot be read the way "
+                              f"Prometheus reads them ({_consumer_read_detail(exc)})") from exc
+    return {name for names in read for name in names}
 
 
 def metric_workloads(workloads: list[Workload]) -> list[Workload]:
