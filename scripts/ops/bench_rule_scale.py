@@ -3,7 +3,8 @@
 
 Runs a real Prometheus and threshold-exporter on this machine (no cluster),
 scrapes synthetic tenants that have monitoring data, and reads Prometheus' own
-evaluation metrics.
+evaluation metrics. With every database down it also runs a real Alertmanager
+that calls one webhook per tenant.
 
 docs/assets/rule-scale-bench.json holds the last recorded run and is the only
 source of the numbers in docs/benchmarks{,.en}.md: `render` writes the tables
@@ -16,6 +17,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import http.server
 import itertools
 import json
@@ -42,6 +44,8 @@ import _lib_exitcodes  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, ToolArgumentParser)
 from _lib_output import exit_on_output_write_error, write_repo_artifacts  # noqa: E402
+from _grar_render import assemble_alertmanager_yml, load_base_config  # noqa: E402
+from _grar_routes import generate_inhibit_rules, generate_routes  # noqa: E402
 from _lib_prometheus import TRANSPORT_ERRORS  # noqa: E402
 from generator_service import SUPPORTED_TENANTS  # noqa: E402
 
@@ -58,16 +62,28 @@ VALUE_START, VALUE_END = "<!-- RULE_SCALE_VALUE_START -->", "<!-- RULE_SCALE_VAL
 DB_PACKS = ("mariadb", "redis", "postgresql")
 DATA_PACKS = DB_PACKS + ("kubernetes",)
 DB_INSTANCES, PODS = 2, 3
+# Tenants run plain Redis. A Redis instance that sends redis_sentinel_* is a
+# Sentinel to the rules, which count none of those as a server that is down.
+NOT_PLAIN_REDIS = ("redis_cluster_", "redis_sentinel_")
+# What an outage fires for every tenant, one alert per DB pack.
+OUTAGE_ALERTS = ("MariaDBClusterDown", "RedisClusterDown", "PostgreSQLClusterDown")
 # Seconds before the first sample: a range window costs its full price only
-# once it is full, so a sample taken earlier reads too fast.
-WARMUP_S = 600
-# Seconds sampled, one sample per evaluation. Whole minutes, so that a group
-# the packs evaluate every 60 s weighs in the CPU figure as often as it runs.
-SAMPLED_S = 120
+# once it is full, so a sample taken earlier reads too fast. The longest window
+# the rules read of these tenants' data is 1h.
+WARMUP_S = 3600
+# Prometheus cuts the series' chunks where a 2 h block ends (UTC), all of them
+# at once, and from then on every 30 minutes at a 15 s interval. Before its
+# first block end the length depends on when it was started (5 to 57 minutes).
+BLOCK_S = 2 * 3600
+# Seconds sampled, one sample per evaluation: one such round, because the time
+# grows while a chunk fills and drops when it is cut. Whole minutes, so that a
+# group the packs evaluate every 60 s weighs in the CPU figure as often as it runs.
+SAMPLED_S = 30 * 60
 # The reference deployment runs two, and each serves every threshold; with one,
 # ThresholdExporterTooFewReplicas fires after 5 minutes.
 EXPORTERS = 2
 DEPLOYED = _REPO / "k8s" / "03-monitoring" / "configmap-prometheus.yaml"
+DEPLOYED_ALERTMANAGER = DEPLOYED.with_name("configmap-alertmanager.yaml")
 PLACEHOLDER = "TENANTPLACEHOLDER"
 
 # (name, layout, tenants, every database down)
@@ -84,6 +100,17 @@ SCENARIOS = (
     (f"outage-{SUPPORTED_TENANTS}", "all", SUPPORTED_TENANTS, True),
     ("shared-100", "shared", 100, False),
     ("copied-100", "copied", 100, False),
+)
+
+# What runs side by side, in this order, so that the small runs wait out the
+# warm-up once: together they use less than a tenth of the machine. The large
+# ones run alone.
+TOGETHER = (
+    ("all-2", "all-100", "all-500", "shared-100", "copied-100"),
+    ("all-1000",),
+    ("outage-500",),
+    (f"all-{SUPPORTED_TENANTS}",),
+    (f"outage-{SUPPORTED_TENANTS}",),
 )
 
 _SELECTOR = re.compile(r"^([A-Za-z_:][\w:]*)(?:\{(.*?)\})?(?:[\[ ].*)?$", re.S)
@@ -130,7 +157,7 @@ def input_metrics(packs: dict) -> dict:
             if not m or m[1] in recorded or not re.match(
                     r"(mysql|redis|pg|kube|container)_", m[1]):
                 continue
-            if m[1].startswith("redis_cluster_"):  # tenants run plain Redis
+            if m[1].startswith(NOT_PLAIN_REDIS):
                 continue
             labels = out.setdefault(m[1], {})
             for name, op, value in _MATCHER.findall(m[2] or ""):
@@ -207,8 +234,50 @@ def write_rules(layout: str, packs: dict, tenants: list[str], out: Path) -> int:
     return len(rules_of(packs, names))
 
 
-def _serve(db: bytes, k8s: bytes) -> http.server.ThreadingHTTPServer:
+def alertmanager_config(tenants: list[str], port: int) -> str:
+    """The reference deployment's alertmanager.yml with what the route generator
+    adds for these tenants: a webhook each, to *port* of this machine."""
+    (configmap,) = _lib_consumer_read.kubernetes_documents(str(DEPLOYED_ALERTMANAGER))
+    routes, receivers, warnings = generate_routes(
+        {t: {"receiver": {"type": "webhook", "url": f"http://127.0.0.1:{port}/hook/{t}"},
+             "group_by": ["alertname", "tenant"], "group_wait": "30s",
+             "group_interval": "5m", "repeat_interval": "4h"} for t in tenants},
+        tenants=tenants)
+    inhibit, problems = generate_inhibit_rules({t: "enable" for t in tenants})
+    if warnings or problems:
+        raise BenchError(f"the route generator warns: {(warnings + problems)[0]}")
+    return assemble_alertmanager_yml(
+        load_base_config(configmap["data"]["alertmanager.yml"], DEPLOYED_ALERTMANAGER.name),
+        routes, receivers, inhibit)
+
+
+def outage_problem(firing: dict, notified: set, tenants: list[str]) -> str | None:
+    """Why a run with every database down did not measure one, or None.
+    *firing*: {alertname: firing alerts}; *notified*: the (tenant, alertname)
+    pairs a webhook was called for."""
+    for alert in OUTAGE_ALERTS:
+        if firing.get(alert, 0) != len(tenants):
+            return f"{alert} fires for {firing.get(alert, 0):.0f} of {len(tenants)} tenants"
+        missed = [t for t in tenants if (t, alert) not in notified]
+        if missed:
+            return f"{alert}: {len(missed)} of {len(tenants)} tenants were not notified"
+    return None
+
+
+def peak_rss_mib(pid: int) -> int:
+    """The most memory the process has had in RAM so far."""
+    status = Path(f"/proc/{pid}/status").read_text(encoding="ascii")
+    return round(int(re.search(r"^VmHWM:\s+(\d+) kB$", status, re.M)[1]) / 1024)
+
+
+def _serve(db: bytes, k8s: bytes, notified: set) -> http.server.ThreadingHTTPServer:
     class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            sent = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            notified.add((self.path.rpartition("/")[2], sent["groupLabels"]["alertname"]))
+            self.send_response(200)
+            self.end_headers()
+
         def do_GET(self):  # noqa: N802
             body = db if self.path.startswith("/db") else k8s
             self.send_response(200)
@@ -219,15 +288,24 @@ def _serve(db: bytes, k8s: bytes) -> http.server.ThreadingHTTPServer:
         def log_message(self, *_args):
             pass
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    srv.socket.listen(1024)  # every tenant's webhook is called at once
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv
 
 
+_PORTS: set = set()
+
+
 def _free_port() -> int:
+    """A port no run got before: runs side by side bind theirs only later."""
     import socket  # noqa: PLC0415
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    while True:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+            if port not in _PORTS:  # while bound, so no other thread has it
+                _PORTS.add(port)
+                return port
 
 
 def cpu_cores(samples: list) -> float:
@@ -242,8 +320,13 @@ def cpu_cores(samples: list) -> float:
     return used / (end - start)
 
 
+def start_delay(now: float) -> float:
+    """Seconds to wait before starting, so that a block ends during the warm-up."""
+    return max(0, BLOCK_S - now % BLOCK_S - WARMUP_S)
+
+
 def measure(layout: str, n: int, outage: bool, packs: dict, prometheus: str,
-            exporter: str, interval: int) -> dict:
+            exporter: str, alertmanager: str, interval: int) -> dict:
     tenants = [f"synth-{i:04d}" for i in range(n)]
     db, k8s, n_series = exposition(input_metrics(packs), tenants, outage)
     with tempfile.TemporaryDirectory(prefix="bench-rule-scale-") as tmp:
@@ -258,14 +341,25 @@ def measure(layout: str, n: int, outage: bool, packs: dict, prometheus: str,
                 encoding="utf-8", newline="\n")
         n_rules = write_rules(layout, packs, tenants, work / "rules")
 
-        srv = _serve(db, k8s)
-        prom_port, data_port = _free_port(), srv.server_address[1]
+        notified: set = set()
+        srv = _serve(db, k8s, notified)
+        prom_port, am_port, data_port = _free_port(), _free_port(), srv.server_address[1]
         exp_ports = [_free_port() for _ in range(EXPORTERS)]
 
         def job(name, *ports, path="/metrics"):
             return {"job_name": name, "honor_labels": True, "metrics_path": path,
                     "static_configs": [{"targets": [f"127.0.0.1:{p}" for p in ports]}]}
+        alerting, alerted_by = {}, []
+        if outage:  # with no alert firing, Alertmanager has nothing to do
+            (work / "alertmanager.yml").write_text(
+                alertmanager_config(tenants, data_port), encoding="utf-8", newline="\n")
+            alerting = {"alerting": {"alertmanagers": [
+                {"static_configs": [{"targets": [f"127.0.0.1:{am_port}"]}]}]}}
+            alerted_by = [[alertmanager, f"--config.file={work}/alertmanager.yml",
+                           f"--storage.path={work}/alertmanager", "--cluster.listen-address=",
+                           f"--web.listen-address=127.0.0.1:{am_port}"]]
         (work / "prometheus.yml").write_text(yaml.safe_dump({
+            **alerting,
             "global": {"scrape_interval": f"{interval}s", "evaluation_interval": f"{interval}s"},
             "rule_files": [f"{work}/rules/*.yaml"],
             "scrape_configs": [
@@ -289,6 +383,7 @@ def measure(layout: str, n: int, outage: bool, packs: dict, prometheus: str,
         try:
             with open(work / "log", "w", encoding="utf-8", newline="\n") as log:
                 for cmd in (
+                        *alerted_by,  # first: procs[0] below
                         *([exporter, "-config-dir", f"{work}/conf.d",
                            "-listen", f"127.0.0.1:{p}"] for p in exp_ports),
                         [prometheus, f"--config.file={work}/prometheus.yml",
@@ -318,10 +413,17 @@ def measure(layout: str, n: int, outage: bool, packs: dict, prometheus: str,
                 f'count(count by(tenant) ({{__name__=~"{"|".join(sorted(recorded))}"}}))')
             if per_tenant != n:
                 raise BenchError(f"only {per_tenant:.0f} of {n} tenants have recorded data")
-            noisy = [r["metric"]["alertname"] for r in query(
-                'count by(alertname) (ALERTS{alertstate="firing",severity=~"warning|critical"})')]
-            if noisy and not outage:
-                raise BenchError(f"alerts fire on healthy tenants: {sorted(noisy)}")
+            firing = {r["metric"]["alertname"]: float(r["value"][1]) for r in query(
+                'count by(alertname) (ALERTS{alertstate="firing",severity=~"warning|critical"})')}
+            if firing and not outage:
+                raise BenchError(f"alerts fire on healthy tenants: {sorted(firing)}")
+            alerts = {}
+            if outage:
+                problem = outage_problem(firing, notified, tenants)
+                if problem:
+                    raise BenchError(problem)
+                alerts = {"firing_alerts": round(sum(firing.values())),
+                          "alertmanager_peak_rss_mib": peak_rss_mib(procs[0].pid)}
             cores = cpu_cores(cpu[0]["values"] if cpu else [])
             rss = value('process_resident_memory_bytes{job="prometheus"}')
         finally:
@@ -334,17 +436,23 @@ def measure(layout: str, n: int, outage: bool, packs: dict, prometheus: str,
             "eval_ms": round(statistics.median(evals) * 1e3, 1),
             "slowest_group_ms": round(statistics.median(slowest) * 1e3, 1),
             "prometheus_cpu_cores": round(cores, 3),
-            "prometheus_rss_mib": round(rss / 2 ** 20)}
+            "prometheus_rss_mib": round(rss / 2 ** 20), **alerts}
 
 
-def prometheus_version(binary: str) -> str:
-    """The release a binary names, or for one built with `go install`, which
-    names none, its Go module version (v0.317.0 is release 3.17.0)."""
+def named_version(binary: str) -> str | None:
+    """The release a binary names; one built with `go install` names none."""
     said = subprocess.run([binary, "--version"], capture_output=True, encoding="utf-8",
                           timeout=30, check=True)
     found = re.search(r"version (\d\S*)", said.stdout + said.stderr)
-    if found:
-        return found[1]
+    return found[1] if found else None
+
+
+def prometheus_version(binary: str) -> str:
+    """The release a binary names, or for one that names none its Go module
+    version (v0.317.0 is release 3.17.0)."""
+    named = named_version(binary)
+    if named:
+        return named
     module = subprocess.run(["go", "version", "-m", binary], capture_output=True,
                             encoding="utf-8", timeout=30, check=True).stdout
     found = re.search(r"\bmod\s+github\.com/prometheus/prometheus\s+v0\.(\d)(\d\d)\.(\d+)", module)
@@ -355,12 +463,23 @@ def prometheus_version(binary: str) -> str:
 
 def record(args) -> dict:
     packs, interval = load_packs(), deployed_interval()
+    versions = {"prometheus": prometheus_version(args.prometheus),
+                "alertmanager": named_version(args.alertmanager)}
+    if not versions["alertmanager"]:
+        raise BenchError(f"{args.alertmanager} does not say which Alertmanager it is")
     runs: dict = {name: [] for name, *_ in SCENARIOS}
+    asked = {name: what for name, *what in SCENARIOS}
     for i in range(args.repeat):  # whole rounds, so drift hits every scenario alike
-        for name, layout, n, outage in SCENARIOS:
-            row = measure(layout, n, outage, packs, args.prometheus, args.exporter, interval)
-            runs[name].append(row)
-            print(f"[{i + 1}/{args.repeat}] {name}: {json.dumps(row)}", file=sys.stderr, flush=True)
+        for names in TOGETHER:
+            time.sleep(start_delay(time.time()))
+            with concurrent.futures.ThreadPoolExecutor(len(names)) as pool:
+                rows = pool.map(lambda name: measure(
+                    *asked[name], packs, args.prometheus, args.exporter,
+                    args.alertmanager, interval), names)
+                for name, row in zip(names, rows):
+                    runs[name].append(row)
+                    print(f"[{i + 1}/{args.repeat}] {name}: {json.dumps(row)}",
+                          file=sys.stderr, flush=True)
     return {
         "measured_on": time.strftime("%Y-%m-%d", time.gmtime()),
         "repeat": args.repeat,
@@ -368,7 +487,7 @@ def record(args) -> dict:
         "warmup_s": WARMUP_S,
         "cpus": len(os.sched_getaffinity(0)),
         "arch": platform.machine(),
-        "prometheus": prometheus_version(args.prometheus),
+        **versions,
         "scenarios": {name: {"tenants": n, "outage": outage, **{
             k: statistics.median(r[k] for r in runs[name]) for k in runs[name][0]}}
             for name, _layout, n, outage in SCENARIOS},
@@ -500,6 +619,7 @@ def main() -> int:
     rec = sub.add_parser("record", help="measure every scenario, record it, render the tables")
     rec.add_argument("--prometheus", default="prometheus", help="Prometheus binary")
     rec.add_argument("--exporter", required=True, help="threshold-exporter binary")
+    rec.add_argument("--alertmanager", default="alertmanager", help="Alertmanager binary")
     rec.add_argument("--repeat", type=int, default=3)
     ren = sub.add_parser("render", help="render the tables from the recorded run")
     ren.add_argument("--check", action="store_true", help="exit 1 if a table is out of date")
