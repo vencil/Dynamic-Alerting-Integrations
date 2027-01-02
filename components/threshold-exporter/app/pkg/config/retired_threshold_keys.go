@@ -26,9 +26,11 @@ package config
 // ⛔ Never a prefix match: `<old>_x` is not retired.
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // retiredThresholdKey is one entry of the registry's `retired_keys:`.
@@ -121,4 +123,117 @@ func RetiredThresholdHint(key string) string {
 		return r.text()
 	}
 	return ""
+}
+
+// RetiredThresholdKeys is the key of every entry of the registry's
+// `retired_keys:`, in table order: the closed label set of
+// da_config_retired_key{key}.
+func RetiredThresholdKeys() []string {
+	out := make([]string, 0, len(retiredThresholdKeys))
+	for _, r := range retiredThresholdKeys {
+		out = append(out, r.key)
+	}
+	return out
+}
+
+// RetiredThresholdKeyOf is the table entry key falls under, by the lookup
+// contract above, else "": `<old>{…}` and `<old>_critical` both give `<old>`
+// (the latter unless the table holds `<old>_critical` itself).
+func RetiredThresholdKeyOf(key string) string {
+	head, _ := splitKeyHead(key)
+	index := retiredThresholdIndex()
+	if index[head] {
+		return head
+	}
+	if base, found := strings.CutSuffix(head, criticalSuffix); found && index[base] {
+		return base
+	}
+	return ""
+}
+
+// retiredThresholdIndex is the table's keys as a set, built once: the
+// exporter asks about every key of the tree on every commit. Built on first
+// use, after init added the fixture.
+var retiredThresholdIndex = sync.OnceValue(func() map[string]bool {
+	out := make(map[string]bool, len(retiredThresholdKeys))
+	for _, r := range retiredThresholdKeys {
+		out[r.key] = true
+	}
+	return out
+})
+
+// RetiredThresholdKeyUse is one place a config file writes a retired
+// threshold key. It keeps the parts and not the text: a tree can write one in
+// every tenant, and the WARN prints only the first few.
+type RetiredThresholdKeyUse struct {
+	// Retired: the table entry (RetiredThresholdKeyOf).
+	Retired string
+	// File is the file that writes it, "" in single-file mode.
+	File string
+	// Section is the top-level block: defaults, tenants or profiles.
+	Section string
+	// Owner is the tenant or the profile, "" for defaults.
+	Owner string
+	// Key as the file writes it.
+	Key string
+}
+
+// Head is the key without its dimensions: what the hint depends on, where
+// `<old>_critical` and `<old>` have different replacements.
+func (u RetiredThresholdKeyUse) Head() string {
+	head, _ := splitKeyHead(u.Key)
+	return head
+}
+
+// Place is "<section>.<key>", or "<section>.<owner>.<key>" for a tenant's or
+// a profile's, after "<file>: " when the file is known.
+func (u RetiredThresholdKeyUse) Place() string {
+	place := u.Section + "." + u.Key
+	if u.Section != "defaults" {
+		place = u.Section + "." + u.Owner + "." + u.Key
+	}
+	if u.File != "" {
+		return u.File + ": " + place
+	}
+	return place
+}
+
+// Compare orders uses by file, section, owner and key.
+func (u RetiredThresholdKeyUse) Compare(v RetiredThresholdKeyUse) int {
+	return cmp.Or(
+		strings.Compare(u.File, v.File),
+		strings.Compare(u.Section, v.Section),
+		strings.Compare(u.Owner, v.Owner),
+		strings.Compare(u.Key, v.Key),
+	)
+}
+
+// AppendRetiredThresholdKeyUses appends to out every retired threshold key
+// this config writes with a value — in `defaults:`, a tenant or a profile —
+// in no particular order, each with File file.
+//
+// ⛔ Call it on one file's own decode: applying the profiles copies their keys
+// into the tenants and drops expired values, so after that it is no longer
+// what the file writes.
+func (c *ThresholdConfig) AppendRetiredThresholdKeyUses(out []RetiredThresholdKeyUse, file string) []RetiredThresholdKeyUse {
+	for key := range c.Defaults {
+		if r := RetiredThresholdKeyOf(key); r != "" {
+			out = append(out, RetiredThresholdKeyUse{Retired: r, File: file, Section: "defaults", Key: key})
+		}
+	}
+	for id, keys := range c.Tenants {
+		for key := range keys {
+			if r := RetiredThresholdKeyOf(key); r != "" {
+				out = append(out, RetiredThresholdKeyUse{Retired: r, File: file, Section: "tenants", Owner: id, Key: key})
+			}
+		}
+	}
+	for name, keys := range c.Profiles {
+		for key := range keys {
+			if r := RetiredThresholdKeyOf(key); r != "" {
+				out = append(out, RetiredThresholdKeyUse{Retired: r, File: file, Section: "profiles", Owner: name, Key: key})
+			}
+		}
+	}
+	return out
 }

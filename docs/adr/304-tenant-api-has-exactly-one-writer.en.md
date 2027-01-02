@@ -151,7 +151,7 @@ Fetching first and then queueing for the lock would shorten the time the lock is
 
 ### Lease as a distributed write lock (deferred)
 
-Several replicas elect the only writer through a Kubernetes Lease (a lease held by one pod at a time). Releases that do not interrupt writes, and handing writes over between pods, both go this way. Tracked in [#787](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/787).
+Several replicas elect the only writer through a Kubernetes Lease (a lease held by one pod at a time). Releases that do not interrupt writes, and handing writes over between pods, both go this way. The earlier evaluation is in [#787](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/787) (closed; reopen it when one of the conditions below holds).
 
 - **When to reconsider**: writes need releases without interruption; or multiple writers at runtime have become a real risk (`TenantApiSingleWriterBreach` fires).
 - **Prerequisite**: pushes must carry fencing (rejecting writes from a holder whose lease has expired), for example git's `--force-with-lease`. Electing a writer is not enough: an old writer that was paused or disconnected may still finish the push it had in hand when it resumes.

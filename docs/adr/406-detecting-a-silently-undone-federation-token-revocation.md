@@ -8,7 +8,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-07-04
-updated_at: 2027-01-01
+updated_at: 2027-01-02
 ---
 # ADR-406: 偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主
 
@@ -22,7 +22,7 @@ updated_at: 2027-01-01
 
 聯邦 token（federation token，租戶用來從平台外查自己資料的短效 JWT，預設效期 4 小時）被撤銷後，撤銷紀錄存在 ConfigMap 裡，而 tenant-api 依設計在執行期改寫這份 ConfigMap。本 ADR 決定：
 
-1. **主要防線是偵測，不是阻止。** 每次撤銷都另外寫一筆結構化日誌，送進 ConfigMap 以外、只能追加的日誌庫（VictoriaLogs）。一支常駐的對帳程式（reconciler）定期比對「日誌說撤銷過、還沒過期的 token」與「ConfigMap 裡現存的撤銷集」，缺一個就發 critical 告警。
+1. **主要防線是偵測，不是阻止。** 每次撤銷都另外寫一筆結構化日誌，送進 ConfigMap 以外、只能追加的日誌庫（VictoriaLogs）。一支常駐的對帳程式（reconciler）定期比對「日誌說撤銷過、還沒過期的 token」與「ConfigMap 裡現存的撤銷集」，缺一個就發 critical 告警。它也查 gateway 的存取日誌：撤銷該生效之後 token 還被放行，同樣告警。
 2. **不在 ConfigMap 內放校驗碼當主要防線。** 有寫入權的人改了內容可以順手重算校驗碼。
 3. **gateway 讀不到撤銷清單時沿用最後一份載入成功的撤銷集**（last-known-good），預設連檔案被刪也一樣，只有從沒載入過的 worker 才放行（fail-open），這是明說的風險接受，配上偵測告警。檔案不存在時的做法由 `revokedSet.onMissing` 決定：`deny` 讓從沒載入過的 worker 改成拒絕請求（fail-closed）；`allow` 則連載入過的 worker 也清空撤銷集，已撤銷的 token 跟著放行。
 
@@ -64,7 +64,8 @@ updated_at: 2027-01-01
 1. 讀撤銷集：直接以唯讀 volume 掛載同一份 `revoked.txt`。不經 tenant-api 的 API（被入侵的 tenant-api 可以回假資料），也不需要任何 RBAC。
 2. 查日誌：向 VictoriaLogs 查過去 24 小時內的撤銷事件。太新的事件先不比對：事件要比 `max(settleSeconds, projectionGraceSeconds)`（預設 60 與 180 秒）更舊才進入比對，讓日誌寫入延遲和 reconciler 自己那份 volume 的更新延遲都過去，避免把剛撤銷的 token 誤判成被撤回。
 3. 比對：日誌裡每個離到期還超過 120 秒（時鐘誤差的緩衝）的 `token_id`，都必須在現存撤銷集裡。缺幾個，`federation_revocation_tamper_suspected` 就是幾。
-4. 自身存活：只有整輪成功才更新 `federation_revocation_last_reconcile_timestamp_seconds`。任何查詢或讀檔失敗，這一輪不更新任何結果，也不回報「沒問題」；連續失敗會讓 `FederationRevocationReconcileStale` 觸發。
+4. 查放行：撤銷事件之後超過寬限（`projectionGraceSeconds` 加 `skewMarginSeconds`，預設共 300 秒），gateway 的存取日誌裡還有帶著那個 `token_id` 而且被轉送到後端的請求，就計入 `federation_revocation_token_accepted`。gateway 自己回的拒絕（403 等）沒有後端位址，不算；離到期不到 120 秒的使用也不算，那時撤銷項可能已被正常清掉。
+5. 自身存活：只有整輪成功才更新 `federation_revocation_last_reconcile_timestamp_seconds`。任何查詢或讀檔失敗，這一輪不更新任何結果，也不回報「沒問題」；連續失敗會讓 `FederationRevocationReconcileStale` 觸發。
 
 reconciler 的 pod 不掛 ServiceAccount token、沒有任何 Role，網路只能出到 DNS 與 VictoriaLogs。它刻意比一個被入侵的 tenant-api 權限更小。
 
@@ -110,9 +111,10 @@ gateway 作廢整輪重讀之後，之後新增的撤銷也都不會生效，而
 
 ### 偵測查詢只認平台標記的串流
 
-三類日誌查詢都以平台寫入的分類欄位限定來源，不只比對內容：
+四類日誌查詢都以平台寫入的分類欄位限定來源，不只比對內容：
 
 - 撤銷事件與心跳：`log_type:"federation_evidence"`。兩者必須同一個串流，否則可能出現「事件查詢讀不到、心跳仍正常」的假健康。
+- gateway 的存取日誌：`log_type:"federation_audit"`。
 - gateway 的三種重讀警告：`log_type:"gateway_operational"` 加 `app` 限定。讀取失敗與內容被拒只認 `app:"envoy"`；檔案不存在另外也認 `app:"federation-store-preflight"`，那是 gateway pod 啟動時檢查掛載的 init-container，只在掛載的目錄整個是空的（ConfigMap 不存在，或裡面還沒有任何 key）時寫一筆同樣的警告；它補的是沒收到流量、Lua 從不重讀的 gateway。`app` 只用來排除同一個 pod 裡其他 sidecar 的雜訊。沒有流量時只有啟動時那一筆，`FederationGatewayRevokedSetMissing` 會在最後一筆之後約 1 小時 10 分解除（查詢窗 600 秒加鎖存 1 小時），告警解除不代表掛載已經修好。
 
 `log_type` 由 Vector 依來源 pod 的 label 與 namespace 決定：撤銷證據只收 `tenant-api` namespace（`evidenceChannel.podNamespace`），gateway 警告只收 `monitoring` namespace（`evidenceChannel.gatewayNamespace`）。namespace 由控制面指派，pod 無法自選；pod label 與容器名則可以自己宣告。Vector 讀這些來源欄位時，用的是合併 producer 自己 JSON 之前的值，所以日誌內容蓋不掉它們。
@@ -123,21 +125,28 @@ gateway 作廢整輪重讀之後，之後新增的撤銷也都不會生效，而
 
 reconciler 每輪從頭重算指標，非零只維持一輪。若告警寫成「`> 0` 持續 5 分鐘」，單輪偵測撐不到門檻，永遠不觸發。所以會因單次事件而非零的三條告警改成鎖存：`max_over_time(<指標>[1h]) > 0`，問的是「過去一小時內是否偵測到過」，而不是「此刻是否仍成立」。
 
-| 告警 | 條件 | 等待 | 等級 |
-|---|---|---|---|
-| `FederationRevocationTamperSuspected` | `max_over_time(federation_revocation_tamper_suspected[1h]) > 0` | 5m | critical |
-| `FederationGatewayRevokedSetMissing` | `max_over_time(federation_gateway_revoked_set_missing[1h]) > 0` | 5m | critical |
-| `FederationGatewayRevokedSetReloadRejected` | `max_over_time(federation_gateway_revoked_set_reload_rejected[1h]) > 0` | 10m | critical |
-| `FederationRevocationLiveSetRejected` | `federation_revocation_live_set_rejected_lines > 0` | 10m | critical |
-| `FederationRevocationReconcileStale` | 上次成功對帳超過 1800 秒；或 Deployment 有副本卻沒有這個指標 | 10m | critical |
-| `FederationRevocationEvidenceChannelDown` | `federation_revocation_channel_up == 0` | 15m | critical |
-| `FederationGatewayRevocationLoadFailure` | `federation_gateway_revocation_load_errors > 0` | 2m | warning |
+| 告警 | 說的是什麼 |
+|---|---|
+| `FederationRevocationTamperSuspected`（鎖存） | 撤銷過的 token 不在現存撤銷集裡 |
+| `FederationRevokedTokenAccepted` | 撤銷該生效之後，token 還被 gateway 放行過 |
+| `FederationGatewayRevokedSetMissing`（鎖存） | gateway 的撤銷清單檔案不存在 |
+| `FederationGatewayRevokedSetReloadRejected`（鎖存） | gateway 拒載撤銷清單 |
+| `FederationRevocationLiveSetRejected` | reconciler 讀到的撤銷清單有違反契約的行 |
+| `FederationRevocationReconcileStale` | 太久沒有成功對帳，或 reconciler 的指標消失 |
+| `FederationRevocationEvidenceChannelDown` | 看不到 tenant-api 的心跳 |
+| `FederationGatewayRevocationLoadFailure` | gateway 讀撤銷清單失敗 |
+
+條件、等待時間與等級以 [`rule-pack-platform.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/rule-pack-platform.yaml) 為準，這裡不抄。`FederationRevokedTokenAccepted` 不需要鎖存：一次放行就讓指標一直非零，到那筆撤銷事件離開 24 小時的回看窗為止。
 
 鎖存的代價：條件消失後，告警仍會再燒最多一小時。對一條 critical 安全訊號，這是刻意的，寧可讓人確認過再消失。
 
 鎖存之後，「合法撤銷剛寫入、reconciler 自己那份 volume 還沒更新」這種一輪的假警報會直接發出，所以偵測端查日誌時才多等 `projectionGraceSeconds`，只比對夠舊的事件。不能改成「連續兩輪缺席才算」：攻擊窗短於一輪，不可能被取樣兩次。也不能改成調大共用的 `settleSeconds`：它同時是 gateway 警告查詢窗（過去 600 秒）的近端，調大會縮小那個窗。
 
-**鎖存只保證「被取樣到的偵測會送到人手上」，不保證偵測會發生。** gateway 的重讀發生在請求路徑上（Envoy 的 Lua filter 沒有計時器），攻擊者自己的請求就能觸發重讀並在同一個請求被放行，所以攻擊時長約為 kubelet 更新 volume 的延遲加上最多 30 秒。這比 reconciler 的 300 秒一輪短，攻擊可以完整落在兩次取樣之間。週期性對帳的目標是讓狀態收斂，本來就允許漏看中間狀態；要補這個洞得讓偵測由事件驅動，追蹤於 [#1322](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1322)。那不是單純加一個 watch：reconciler 現在沒有 token、沒有 RBAC、連不到 API server，加 watch 這三樣都要給它。讀取權可以收窄到一個 ConfigMap（RBAC 以 `resourceNames` 限定，watch 請求帶對應的 `metadata.name` field selector）。
+**鎖存只保證「被取樣到的偵測會送到人手上」，不保證偵測會發生。** gateway 的重讀發生在請求路徑上（Envoy 的 Lua filter 沒有計時器），攻擊者自己的請求就能觸發重讀並在同一個請求被放行，所以攻擊時長約為 kubelet 更新 volume 的延遲加上最多 30 秒。這比 reconciler 的 300 秒一輪短，攻擊可以完整落在兩次取樣之間。週期性對帳的目標是讓狀態收斂，本來就允許漏看中間狀態。
+
+這個盲區由「查放行」補上。撤回撤銷的目的是使用那個 token，而每一次使用都在 gateway 的存取日誌裡留下一筆；攻擊者能把撤銷項放回去，收不回那一筆。它不看撤銷集的狀態，所以攻擊窗比一輪短也不會漏；條件是撤銷事件與那筆存取日誌還在 24 小時的回看窗內時，至少有一輪對帳成功。它也看得到另一種情形：撤銷集沒被動過，但某個 gateway pod 沒有在用它。
+
+它只發現，不阻擋：告警時請求早已送到後端。不在 gateway 當場擋的理由見〈考慮過的替代方案〉。
 
 ### 事件不帶租戶識別碼
 
@@ -219,6 +228,8 @@ gateway 讀 `revoked.txt` 失敗時不回 500，依失敗方式有三種結果�
 - **pod 啟動時的掛載預檢訊息沒有區分模式。** 它一律說這個 workload 會執行空的撤銷集；`deny` 下實際是拒絕請求。
 - **閒置的 gateway worker 不會重讀。** 重讀掛在請求上，收不到流量的 worker 既不更新撤銷集，也不產生任何警告。只刪掉 `revoked.txt`、ConfigMap 還有其他 key 時，啟動時的掛載預檢也不會警告，所以完全沒有流量的 gateway 這時沒有任何訊號，要等第一個請求進來。
 - **token 效期不要超過對帳的回看窗。** 對帳只看過去 24 小時的撤銷事件（`reconcile.lookbackSeconds`）。把 token 效期調到超過 24 小時，撤銷滿 24 小時後才被撤回的 token 就偵測不到；兩個設定要一起調，目前沒有檢查擋這種組合。
+- **查放行依賴 gateway 的存取日誌。** 那份日誌沒進 VictoriaLogs 時，`federation_revocation_token_accepted` 一直是 0，沒有別的訊號會說；心跳只證明 tenant-api 那一段是通的。撤回後還沒被使用的 token 也不會計入，那要靠對帳。
+- **gateway 重讀間隔調得比 120 秒長時，寬限也要跟著調。** 否則正常的撤銷會被當成放行。
 - **兩端讀的是同一份 ConfigMap 的不同 volume、時間點也不同。** 所以「reconciler 這邊乾淨」不等於「gateway 載入了」；兩個拒絕指標縮小這個落差，但不消除它。
 
 ## 考慮過的替代方案
@@ -229,6 +240,8 @@ gateway 讀 `revoked.txt` 失敗時不回 500，依失敗方式有三種結果�
 | 在同一份 ConfigMap 放雜湊鏈或 `.sha256` | 不能：有寫入權就能重算 | 低 | 只能抓意外損毀或忘了同步的手改，未實作；需要時當輔助，不當主要防線 |
 | Merkle 樹或透明度日誌服務（例如 Rekor、Trillian） | 能，且密碼學上不可否認 | 高：整套日誌服務 | 延後 |
 | 帶金鑰、具前向安全的訊息驗證碼（MAC；金鑰會定期演進，舊金鑰洩漏也偽造不了新紀錄，例如 RFC 5848 的做法） | 能，連日誌庫被改也防得住 | 中高：金鑰管理 | 延後 |
+| gateway 記住離開過清單的 `token_id` 並繼續拒絕 | 擋得住一部分：沒載入過那筆撤銷的 worker、之後才啟動的 pod 照樣放行 | 每個 worker 多一份有上限的記憶，正當的移除也要等重啟才生效 | 不採用。能在 tenant-api 的 pod 裡執行程式的人，讀得到掛載的簽章私鑰，可以直接簽新的 token，不必撤回撤銷；為擋這一步把狀態放進 gateway 不划算。真的要擋，該做的是讓撤銷清單帶簽章與遞增序號 |
+| reconciler 監看（watch）ConfigMap | 能偵測 | 需要 ServiceAccount token、RBAC 與通往 API server 的網路；斷線期間的變動仍可能漏看 | 不採用：存取日誌已經在日誌庫裡，查它不必多給任何權限 |
 | reconciler 改用 CronJob | — | 平台沒有 Pushgateway 這類收短命程序指標的元件，CronJob 的結果無法被 Prometheus 抓取 | 不採用，改為常駐 Deployment 並暴露 `/metrics` |
 | reconciler 經 Kubernetes API 讀撤銷集 | — | 需要 ServiceAccount token、RBAC 與通往 API server 的網路 | 不採用，改為掛載 `revoked.txt`，reconciler 因此不需要任何 Kubernetes 權限 |
 | reconciler 經 tenant-api 的 API 讀撤銷集 | — | 被入侵的 tenant-api 可以回假資料騙過偵測 | 不採用 |
@@ -241,7 +254,7 @@ gateway 讀 `revoked.txt` 失敗時不回 500，依失敗方式有三種結果�
 | 帶金鑰的訊息驗證碼 | 威脅模型擴大到「攻擊者也能改 VictoriaLogs」 |
 | 叢集外不可變留存（寫入後不可改的儲存，或外部的安全事件分析平台） | PCI、SOC 等稽核要求叢集外不可變留存 |
 | 把 `revokedSet.onMissing` 預設改成 `deny`（opt-in 已提供） | 沒有多副本備援的單實例部署成為主要部署形態；高合規客戶要求讀不到撤銷清單就阻斷；或檔案不存在的偵測告警在現場觸發過 |
-| 事件驅動的偵測（[#1322](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1322)） | 出現一次真實的 un-revoke；token 效期大幅下修；平台開始收集 API server 稽核日誌；或相關 namespace 引入 admission control |
+| 撤銷清單帶簽章與遞增序號，gateway 拒絕回退的版本 | 出現一次真實的 un-revoke，而且要求當場擋下，不只是發現 |
 | reconciler 逐行解析或調高記憶體 | reconciler 實務上反覆因記憶體不足重啟，或正常撤銷量逼近 24 小時窗的記憶體上限 |
 | 事件格式漂移的專屬告警 | `federation_revocation_events_dropped` 在實務上持續大於 0 |
 | ConfigMap 內的撤銷集校驗碼（只當輔助，抓意外損毀或忘了同步的手改） | 延後，未設觸發條件 |

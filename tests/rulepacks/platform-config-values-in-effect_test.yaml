@@ -1,0 +1,89 @@
+# promtool rule test for the two alerts on conf.d values that are written but
+# not in effect (#3831): ConfigRetiredThresholdKey, ConfigValuesNotServed.
+#
+#   1) one retired key written, on two replicas → one alert, that key only;
+#      silent before `for: 10m`; resolves once the key is gone (gauge 0)
+#   2) values not served for one reason → one alert for that reason, with the
+#      count (replicas hold the same config: max, never their sum)
+#
+# Run: promtool test rules tests/rulepacks/platform-config-values-in-effect_test.yaml
+rule_files:
+  - ../../rule-packs/rule-pack-platform.yaml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    name: retired-key-fires-per-key-and-resolves
+    input_series:
+      - series: 'da_config_retired_key{key="mysql_cpu", instance="a", pod="a", job="threshold-exporter"}'
+        values: '1x20 0x20'
+      - series: 'da_config_retired_key{key="mysql_cpu", instance="b", pod="b", job="threshold-exporter"}'
+        values: '1x20 0x20'
+      - series: 'da_config_retired_key{key="jvm_gc_pause", instance="a", pod="a", job="threshold-exporter"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: ConfigRetiredThresholdKey
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: ConfigRetiredThresholdKey
+        exp_alerts:
+          - exp_labels:
+              key: mysql_cpu
+              job: threshold-exporter
+              severity: warning
+              alert_source: platform
+            exp_annotations:
+              summary: "conf.d still writes the retired threshold key mysql_cpu — its value alerts on nothing"
+              description: |
+                At least one conf.d file has given mysql_cpu a value for
+                more than 10 minutes. The key is retired: no shipped rule reads
+                it, so nobody is alerted at that threshold.
+                The exporter log says what to write instead and names
+                files ("write a retired threshold key"); `grep -rn` for the key
+                in conf.d finds them all, and `da-tools validate-config` reports
+                them before a merge. Read the
+                hint before copying the value: some replacements use another
+                unit. If your own rules read this
+                key, move them to a key of their own. The alert resolves on the
+                reload after the last file stops writing it.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
+      - eval_time: 30m
+        alertname: ConfigRetiredThresholdKey
+        exp_alerts: []
+
+  - interval: 1m
+    name: values-not-served-fires-per-reason-and-resolves
+    input_series:
+      - series: 'da_config_values_not_served{reason="value_unparsed", instance="a", pod="a", job="threshold-exporter"}'
+        values: '3x20 0x20'
+      - series: 'da_config_values_not_served{reason="value_unparsed", instance="b", pod="b", job="threshold-exporter"}'
+        values: '3x20 0x20'
+      - series: 'da_config_values_not_served{reason="window_invalid", instance="a", pod="a", job="threshold-exporter"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: ConfigValuesNotServed
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: ConfigValuesNotServed
+        exp_alerts:
+          - exp_labels:
+              reason: value_unparsed
+              job: threshold-exporter
+              severity: warning
+              alert_source: platform
+            exp_annotations:
+              summary: "3 conf.d threshold value(s) not served as written (value_unparsed)"
+              description: |
+                3 threshold value(s) in conf.d have not been served as
+                written for more than 10 minutes, reason value_unparsed. What
+                each reason means, and what is served instead:
+                da_config_values_not_served in
+                components/threshold-exporter/REFERENCE.md.
+                The exporter log names tenant and key ("config values not served
+                as written"); `da-guard effective` (da-tools) names the file.
+                Fix the value; the alert resolves on the next reload.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
+      - eval_time: 30m
+        alertname: ConfigValuesNotServed
+        exp_alerts: []

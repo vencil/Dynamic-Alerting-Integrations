@@ -75,6 +75,7 @@
 | [`da_config_profile_routing_keys`](#da_config_profile_routing_keys) | gauge | — |
 | [`da_config_reload_duration_seconds`](#da_config_reload_duration_seconds) | histogram | — |
 | [`da_config_reload_trigger_total`](#da_config_reload_trigger_total) | counter | `reason` |
+| [`da_config_retired_key`](#da_config_retired_key) | gauge | `key` |
 | [`da_config_scan_duration_seconds`](#da_config_scan_duration_seconds) | histogram | — |
 | [`da_config_scan_failures_total`](#da_config_scan_failures_total) | counter | `reason` |
 | [`da_config_subtree_undeliverable_tenants`](#da_config_subtree_undeliverable_tenants) | gauge | — |
@@ -213,6 +214,10 @@ End-to-end duration of one directory-mode reload: scan, per-tenant merge, blast-
 
 Count of tenants that directory-mode reloads judged changed, one per tenant and reload, labeled by what changed (source, defaults, new, delete). Counted only on in-place reloads, once the process has seen a _defaults.yaml: the load at process start is not counted, so a config change rolled out by restarting the pods never shows here.
 
+### `da_config_retired_key`
+
+Whether the committed config still writes a retired threshold key, one series per key this binary knows as retired: 1 while any file writes it, 0 otherwise. No shipped rule reads a retired key, so a value written for it alerts on nothing. Counted wherever a file gives it a value: a defaults: block at any level, a tenant or a profile, with or without dimensions; a `<key>_critical` counts as &lt;key>, unless the critical key is itself registered as retired. A file that did not parse is not counted. The key set is compiled in from the threshold registry, so it grows only with the release. State-coded: re-Set on every config commit, so it returns to 0 once no file writes the key; every key exists at 0 from the first scrape. The accompanying WARN (once per commit) names up to 20 places and what to write instead. Alert: ConfigRetiredThresholdKey (> 0 for 10m).
+
 ### `da_config_scan_duration_seconds`
 
 Duration of one conf.d tree scan (ADR-200). Observed once per scan: every watch tick and every load, both planes. Buckets reach 120s: a single file with tens of thousands of keys in one mapping scans in seconds to minutes, and da_config_max_mapping_keys names that shape.
@@ -235,7 +240,7 @@ Wall-clock unix seconds of the next threshold `expires:` the committed config wa
 
 ### `da_config_values_not_served`
 
-Number of threshold values in the committed config that /metrics does not serve as written, by reason: value_unparsed (a tenant value that is not a number the exporter reads, or whose `:severity` is not warning or critical, e.g. `70:high` or `70:`; the platform default is served instead), value_unparsed_dropped (the same for a `_critical`, dimensional or optional_overrides key, which has no default to fall back to: no series is served), window_invalid (a schedule override whose `window:` is not a UTC HH:MM-HH:MM with start different from end; that window never applies), value_rejected (a subtree _defaults.yaml value that is not threshold-shaped and is the value the tenant is shown; the tenant keeps a shallower level's value), and spelling_duplicate (a second spelling of a dimensional key the same mapping also writes (its labels in another order or spacing); only the other one is served). Counted per (tenant, key), for threshold keys only. The verdicts are the resolver's and the build's own, the same ones `da-guard effective` reports as not_served and `da-guard` as value_not_served. State-coded: re-Set on every config commit, so it returns to 0 once the values are fixed; every reason exists at 0 from the first scrape. The accompanying WARN (once per change of the set) names tenant, key and reason; `da-guard effective` names the file of each. SUGGESTED alert: > 0 for 10m — no PrometheusRule ships for it.
+Number of threshold values in the committed config that /metrics does not serve as written, by reason: value_unparsed (a tenant value that is not a number the exporter reads, or whose `:severity` is not warning or critical, e.g. `70:high` or `70:`; the platform default is served instead), value_unparsed_dropped (the same for a `_critical`, dimensional or optional_overrides key, which has no default to fall back to: no series is served), window_invalid (a schedule override whose `window:` is not a UTC HH:MM-HH:MM with start different from end; that window never applies), value_rejected (a subtree _defaults.yaml value that is not threshold-shaped and is the value the tenant is shown; the tenant keeps a shallower level's value), and spelling_duplicate (a second spelling of a dimensional key the same mapping also writes (its labels in another order or spacing); only the other one is served). Counted per (tenant, key), for threshold keys only. The verdicts are the resolver's and the build's own, the same ones `da-guard effective` reports as not_served and `da-guard` as value_not_served. State-coded: re-Set on every config commit, so it returns to 0 once the values are fixed; every reason exists at 0 from the first scrape. The accompanying WARN (once per change of the set) names tenant, key and reason; `da-guard effective` names the file of each. Alert: ConfigValuesNotServed (> 0 for 10m).
 
 ### `da_custom_alert_parse_errors`
 

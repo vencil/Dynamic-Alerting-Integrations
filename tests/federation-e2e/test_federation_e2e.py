@@ -129,6 +129,17 @@ def test_s4_revocation_propagation(gateway_url, signer):
                 query(gateway_url, token, "process_open_fds"), 403),
             timeout=12.0, interval=1.0,
             desc="revoked token rejected with 403")
+
+        # The reconciler tells "refused" from "let through" by `upstream`
+        # alone (build_accepted_query), so pin what the real Envoy writes.
+        def logged():
+            rows = [r for r in _audit_rows("s4-revoke") if r.get("token_id") == token_id]
+            by_status = {s: [r.get("upstream") for r in rows if str(r["status"]) == s]
+                         for s in ("200", "403")}
+            assert by_status["200"] and by_status["403"], by_status
+            assert all(u not in (None, "", "-") for u in by_status["200"]), by_status
+            assert all(u in (None, "", "-") for u in by_status["403"]), by_status
+        assert_eventually(logged, timeout=15.0, desc="audit rows of the revoked token")
     finally:
         # Reset so a stale id cannot affect a re-run.
         revoked_file.write_text("")

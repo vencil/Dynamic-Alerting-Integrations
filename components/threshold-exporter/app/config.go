@@ -509,8 +509,11 @@ type commit struct {
 	builtin   builtinCommit
 	// shape is the size maxima of a single file as written (before
 	// ApplyProfiles); directory mode measures flat.configs instead.
-	shape     *configShape
-	logHeader string
+	shape *configShape
+	// retiredKeys is what a single file writes of the retired threshold keys,
+	// taken where shape is; directory mode reads flat.configs instead.
+	retiredKeys []config.RetiredThresholdKeyUse
+	logHeader   string
 
 	// Filled by installConfig inside its lock window: the config source of
 	// this commit, and the hierarchy plane as it stood when this config was
@@ -561,6 +564,10 @@ func init() {
 		// ignores.
 		func(m *ConfigManager, c *commit) {
 			publishProfileRoutingKeys(m.getMetrics(), m.getLogger(), profileRoutingKeysOf(c.config, c.flat, m.path))
+		},
+		// Threshold keys no shipped rule reads any more, still written.
+		func(m *ConfigManager, c *commit) {
+			publishRetiredKeys(m.getMetrics(), m.getLogger(), retiredKeyUsesOf(c.retiredKeys, c.flat, m.path, c.parsedDefaults))
 		},
 		// What this config does with each built-in key, by the one
 		// derivation `da-guard effective` reports too (config.BuiltinStatesOf).
@@ -716,6 +723,7 @@ func (m *ConfigManager) loadSingleFile() error {
 	}
 	// Measured before ApplyProfiles — see commitConfig.
 	shape := configShapeOf(&cfg)
+	retiredKeys := cfg.AppendRetiredThresholdKeyUses(nil, "")
 
 	// The single file is the root carrier, read and parsed (an
 	// error returned above), so the built-in layer goes under its values —
@@ -729,7 +737,8 @@ func (m *ConfigManager) loadSingleFile() error {
 
 	m.commitConfig(&commit{
 		config: &cfg, hash: hash, builtin: builtinCommit{seeded: seeded}, shape: &shape,
-		logHeader: fmt.Sprintf("Config loaded (%s)", m.Mode()),
+		retiredKeys: retiredKeys,
+		logHeader:   fmt.Sprintf("Config loaded (%s)", m.Mode()),
 	})
 	return nil
 }

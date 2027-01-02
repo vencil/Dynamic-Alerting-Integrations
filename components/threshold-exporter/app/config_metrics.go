@@ -41,6 +41,10 @@ package main
 //   da_config_profile_routing_keys         (Gauge)
 //     re-Set by every commit (profileRoutingKeysOf).
 //
+//   da_config_retired_key                  (GaugeVec, labels=[key])
+//     key ∈ config.RetiredThresholdKeys (closed; the registry's retired_keys)
+//     re-Set by every commit (retiredKeyUsesOf).
+//
 //   da_config_defaults_change_noop_total   (Counter)
 //     incremented when a defaults file changed but no dependent tenant's
 //     merged_hash moved (ADR-201 "quiet defaults edit") and the edit is
@@ -554,6 +558,23 @@ func (cm *configMetrics) SetProfileRoutingKeys(n int) {
 		return
 	}
 	cm.ProfileRoutingKeys.Set(float64(n))
+}
+
+// SetRetiredKeys publishes da_config_retired_key: per retired threshold key,
+// 1 when written holds it, else 0. Called on every commit, including the
+// healthy one, so a key returns to 0 once no file writes it. Nil receiver is
+// a no-op.
+func (cm *configMetrics) SetRetiredKeys(written map[string]bool) {
+	if cm == nil {
+		return
+	}
+	for _, key := range config.RetiredThresholdKeys() {
+		v := 0.0
+		if written[key] {
+			v = 1
+		}
+		cm.RetiredKey.WithLabelValues(key).Set(v)
+	}
 }
 
 // SetBuiltinDefaultStates publishes da_config_builtin_default_state:

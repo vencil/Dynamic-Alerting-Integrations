@@ -29,6 +29,8 @@
 #        occurrence — and that is the shape of the smallest real un-revoke. 17-19
 #        are counterfactuals (they fail against the pre-#1238 rules); 20 pins the
 #        cost the latch buys rather than a benefit.
+#   21) FederationRevokedTokenAccepted (#1322): a revoked token the gateway let
+#        through. Silent at 0, fires at 1, resolves at 0.
 # Run: promtool test rules tests/rulepacks/platform-federation-revocation_test.yaml
 rule_files:
   - ../../rule-packs/rule-pack-platform.yaml
@@ -721,3 +723,44 @@ tests:
                 docs/internal/federation-revocation-reconciler-runbook.md.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
               summary: "Federation token un-revoke suspected — reconciler found a revoked-but-live token absent from the live set (ADR-406)"
+
+  # 21) One revoked token was let through (#1322): fires at `for: 1m`, and
+  # stops once the use has left the reconciler's lookback window. No latch of
+  # its own: the gauge holds the value.
+  - interval: 1m
+    name: revoked-token-accepted-fires-and-resolves
+    input_series:
+      - series: 'federation_revocation_token_accepted'
+        values: '0 1x9 0x5'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: FederationRevokedTokenAccepted
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: FederationRevokedTokenAccepted
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              alert_source: platform
+            exp_annotations:
+              description: |
+                The gateway forwarded requests with 1 token(s) well after
+                their revocation had to be in force. Treat the data as served: this
+                is detection, nothing blocked it. Either the revocation was taken out
+                of revoked.txt (an un-revoke, perhaps already put back, in which
+                case FederationRevocationTamperSuspected stays silent), or a
+                gateway pod is not enforcing the current set. ACTION: (1) the
+                reconciler's log names the token_ids ("REVOKED TOKEN ACCEPTED").
+                (2) Check each is in revoked.txt. One already past its
+                expires_at is missing by normal pruning; put back any other.
+                (3) If all are there, look for the gateway pod that served them
+                (pod_name in the access log) and for the FederationGateway* alerts.
+                (4) Find the writer, as for FederationRevocationTamperSuspected.
+                This alert stays until 24h after the revocation, also once
+                fixed; a further token raises the number without a new page.
+                Steps: docs/internal/federation-revocation-reconciler-runbook.md.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
+              summary: "1 revoked federation token(s) were still let through by the gateway (ADR-406)"
+      - eval_time: 12m
+        alertname: FederationRevokedTokenAccepted
+        exp_alerts: []

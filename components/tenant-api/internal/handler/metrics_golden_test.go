@@ -91,7 +91,10 @@ func TestMetricsHandler_Golden(t *testing.T) {
 	// platform.ResetMetricsRegistriesForTest, which is how the forge circuit and
 	// conflict registries below are kept clean by pr_test.go.
 	if tok, sub := orphan.OrphanCounts(); tok != 0 || sub != 0 {
-		t.Fatalf("precondition: orphan counts = (%d, %d), want (0, 0) — an earlier test left detector state behind", tok, sub)
+		t.Fatalf("precondition: orphan counts = (%d, %d), want (0, 0) — an earlier test left detector state behind (t.Cleanup(orphan.ResetGaugesForTest))", tok, sub)
+	}
+	if n := orphan.UnreadFiles(); n != 0 {
+		t.Fatalf("precondition: orphan unread files = %d, want 0 — an earlier test left detector state behind (t.Cleanup(orphan.ResetGaugesForTest))", n)
 	}
 	if c := history.Process().Snapshot(); c != (history.Counts{}) {
 		t.Fatalf("precondition: federation history counts = %+v, want zero — an earlier test counted into the process-wide history.Metrics instead of its own", c)

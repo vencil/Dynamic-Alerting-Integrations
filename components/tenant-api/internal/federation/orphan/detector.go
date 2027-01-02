@@ -39,6 +39,22 @@ func OrphanCounts() (tokens, subsetFiles int64) {
 // and OrphanCounts holds the last pass that did (#4609).
 func UnreadFiles() int64 { return unreadFiles.Load() }
 
+// ResetGaugesForTest puts the three gauges above back to their
+// fresh-process zero. Test-only: production runs one detector for the life of
+// the process and has no reason to call it.
+//
+// Call it from t.Cleanup in any test that runs a Detector: the gauges outlive
+// the test that wrote them, and a later test in the same binary reads them
+// (handler.TestMetricsHandler_Golden requires all three to be 0). It is an
+// idempotent reset, not save-then-restore, for the reason given at
+// platform.ResetMetricsRegistriesForTest. ⛔ It gives no isolation: two
+// parallel tests that each read their own counts still race.
+func ResetGaugesForTest() {
+	orphanedTokens.Store(0)
+	orphanedSubsets.Store(0)
+	unreadFiles.Store(0)
+}
+
 // OrphanReport is the result of one orphan scan.
 type OrphanReport struct {
 	Tokens  []string // token_id of each live token whose tenant left conf.d

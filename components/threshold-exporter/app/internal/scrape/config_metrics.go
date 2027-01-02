@@ -139,6 +139,10 @@ type ConfigMetrics struct {
 	// profiles of the committed config write. The exporter does not apply
 	// them.
 	ProfileRoutingKeys prometheus.Gauge
+
+	// RetiredKey is 1 for a retired threshold key the committed config still
+	// writes, 0 for every other one; state, re-Set on every commit.
+	RetiredKey *prometheus.GaugeVec
 	// The parse failures that are parse-tree's
 	// refusal, by file_basename and parse-tree kind. Every one is also a
 	// da_config_parse_failure_total increment; a counter of its own so that
@@ -283,7 +287,7 @@ func NewConfigMetrics() *ConfigMetrics {
 		ValuesNotServed: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name: "da_config_values_not_served",
 			Help: "Number of threshold values in the committed config that /metrics does not serve as written, by reason: " +
-				config.ValueNotServedReasonsHelp() + ". Counted per (tenant, key), for threshold keys only. The verdicts are the resolver's and the build's own, the same ones `da-guard effective` reports as not_served and `da-guard` as value_not_served. State-coded: re-Set on every config commit, so it returns to 0 once the values are fixed; every reason exists at 0 from the first scrape. The accompanying WARN (once per change of the set) names tenant, key and reason; `da-guard effective` names the file of each. SUGGESTED alert: > 0 for 10m — no PrometheusRule ships for it.",
+				config.ValueNotServedReasonsHelp() + ". Counted per (tenant, key), for threshold keys only. The verdicts are the resolver's and the build's own, the same ones `da-guard effective` reports as not_served and `da-guard` as value_not_served. State-coded: re-Set on every config commit, so it returns to 0 once the values are fixed; every reason exists at 0 from the first scrape. The accompanying WARN (once per change of the set) names tenant, key and reason; `da-guard effective` names the file of each. Alert: ConfigValuesNotServed (> 0 for 10m).",
 		}, []string{"reason"}),
 		MetadataStringForm: prometheus.NewGauge(prometheus.GaugeOpts{
 			Name: "da_config_metadata_string_form",
@@ -293,6 +297,10 @@ func NewConfigMetrics() *ConfigMetrics {
 			Name: "da_config_profile_routing_keys",
 			Help: "Number of routing-layer keys (`_severity_dedup`, and every key starting with `_routing`) written in the threshold profiles (`profiles:`) of the committed config, counted per (file, profile, key); the exporter does not fill them into any tenant. Why, and where they belong: da-guard's routing_in_unread_location (docs/cli-reference.md#guard). State-coded: re-Set on every config commit, so it returns to 0 once the profiles no longer write them. The accompanying ERROR (once per commit) names file, profile and key. SUGGESTED alert: > 0 for 10m — no PrometheusRule ships for it.",
 		}),
+		RetiredKey: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "da_config_retired_key",
+			Help: "Whether the committed config still writes a retired threshold key, one series per key this binary knows as retired: 1 while any file writes it, 0 otherwise. No shipped rule reads a retired key, so a value written for it alerts on nothing. Counted wherever a file gives it a value: a defaults: block at any level, a tenant or a profile, with or without dimensions; a `<key>_critical` counts as <key>, unless the critical key is itself registered as retired. A file that did not parse is not counted. The key set is compiled in from the threshold registry, so it grows only with the release. State-coded: re-Set on every config commit, so it returns to 0 once no file writes the key; every key exists at 0 from the first scrape. The accompanying WARN (once per commit) names up to 20 places and what to write instead. Alert: ConfigRetiredThresholdKey (> 0 for 10m).",
+		}, []string{"key"}),
 		BuiltinDefaultsInfo: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name: "da_config_builtin_defaults_info",
 			Help: "The built-in defaults table this binary was compiled with: the default-armed thresholds and their platform values, which every reader of conf.d lays under the root _defaults.yaml. Info metric, always 1; the label digest names the table (the first 12 hex digits of its SHA-256; `da-guard effective` prints the same digest under builtin_defaults.digest). tenant-api serves its own as tenant_api_builtin_defaults_info. The platform rule pack carries the digest of the threshold registry it was generated from and fires BuiltinDefaultsDigestMismatch while a component's digest differs from it, or the threshold-exporter serves no such series (a release older than the built-in layer).",
@@ -319,6 +327,9 @@ func NewConfigMetrics() *ConfigMetrics {
 	}
 	for _, r := range config.ValueNotServedReasons() {
 		s.ValuesNotServed.WithLabelValues(r)
+	}
+	for _, k := range config.RetiredThresholdKeys() {
+		s.RetiredKey.WithLabelValues(k)
 	}
 	return s
 }
@@ -350,6 +361,7 @@ func (s *ConfigMetrics) Collectors() []prometheus.Collector {
 		s.ValuesNotServed,
 		s.MetadataStringForm,
 		s.ProfileRoutingKeys,
+		s.RetiredKey,
 		s.ParseRefused,
 		s.BuiltinDefaultsInfo,
 		s.BuiltinDefaultState,
