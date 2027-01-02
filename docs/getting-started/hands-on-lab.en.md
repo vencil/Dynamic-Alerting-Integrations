@@ -162,7 +162,7 @@ Open `alertmanager.yml`; each tenant has one route:
 | prod-redis | slack | 30s | 4h | Profile `team-sre-apac` |
 | staging-pg | email | 5m | 24h | The tenant's own `_routing` |
 
-**Try it**: find `inhibit_rules`. Once a critical alert is firing, they keep the warning for the same problem from being sent as well.
+**Try it**: find `inhibit_rules`. The first three stop notifications for tenants in silent mode and are in every config. The last two are generated from `conf.d`: once a critical alert is firing, they keep the warning for the same problem from being sent as well. These two are the "2 inhibit rules" in the message above.
 
 ## Step 5: See where a tenant's notification settings come from
 

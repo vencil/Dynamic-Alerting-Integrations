@@ -96,6 +96,12 @@ func (a *tenantLabelAnalysis) always(e promqlparser.Expr) bool {
 		if n.Func.Name == "absent" || n.Func.Name == "absent_over_time" {
 			return false
 		}
+		if n.Func.Name == "label_replace" || n.Func.Name == "label_join" {
+			// Args[1] is the label written; written over, `tenant` may be empty.
+			if dst, ok := n.Args[1].(*promqlparser.StringLiteral); !ok || dst.Val == tenantLabel {
+				return false
+			}
+		}
 		return slices.ContainsFunc(n.Args, func(x promqlparser.Expr) bool { return a.always(x) })
 	case *promqlparser.BinaryExpr:
 		return a.binary(n)
@@ -226,6 +232,8 @@ func TestTenantlessAlertIsCaught(t *testing.T) {
 		{`rec:gated > 1`, true},
 		{`(time() - pg_start) < 300`, false},
 		{`absent(mysql_up{tenant!=""})`, false},
+		{`label_replace(mysql_up{tenant!=""}, "tenant", "", "", "") == 0`, false},
+		{`label_replace(mysql_up{tenant!=""}, "pod", "x", "", "") == 0`, true},
 	} {
 		var doc rulePackDoc
 		src := "groups: [{name: g, rules: [" +
