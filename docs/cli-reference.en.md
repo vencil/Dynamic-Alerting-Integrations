@@ -1761,6 +1761,7 @@ Changes that are expected, and risks to know before switching, are listed separa
 - **Run it at a normal time**: only the series there at that moment are read. What a stopped service lacks is made up: its rules may become `assumed` instead of `proved`, and a shared rule that reads too much may go unseen. The report names a namespace that has no series at all.
 - **Ask the Prometheus that runs the rules**: a query layer over several copies, such as Thanos, must deduplicate. One pod listed twice can make a rule that counts pods `proved` when it is not. An answer that says it is incomplete is refused.
 - **The list limits what can be tested**: with one series in every group, for example, `max` and `sum` give the same result and no data tells them apart. Of a condition that matches more than 40 series, 40 are used, and that is listed. A rule that looks back several days can be too large to run, and is `unproved`.
+- **With many tenants**: the time grows roughly with the number of rules to compare; on a 4-core machine, 1,000 tenants with 18 rules each take about an hour and up to about 4 GB of memory. More cores make it faster and take more memory, since more `promtool` runs go at once. Progress is printed to stderr. For a quick check first, run `onboard --share-rules` on the rule files of a few tenants alone and compare those.
 - **Alerts conf.d switches off**: with `--config-dir`, a rule whose threshold a tenant sets to `disable` is `unproved`, with that reason, and not a mismatch.
 
 ```bash

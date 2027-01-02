@@ -242,7 +242,7 @@ REGISTERED: dict[str, dict[str, int]] = {
         "save_state os.replace [state]": 1,
     },
     "scripts/tools/ops/_rule_verify.py": {
-        "_Run.ask .write_text [scratch]": 2,  # the rules and the test promtool runs
+        "_Run._ask .write_text [scratch]": 2,  # the rules and the test promtool runs
     },
     "scripts/tools/ops/verify_shared_rules.py": {
         "_served_draft shutil.copytree [scratch]": 1,  # onboard's draft conf.d
