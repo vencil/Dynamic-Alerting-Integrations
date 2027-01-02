@@ -78,7 +78,8 @@ class StaleCheckError(RuntimeError):
 def only_review_is_red(repo: str, head: str) -> Optional[str]:
     """What REVIEW_CONTEXT says when it is the only thing on *head* that did
     not pass; None when something else did not, or that could not be read."""
-    review = None
+    review, ok, bad = None, ("success", "skipped", "neutral"), []
+    passed = {}     # check name -> start of its newest run that passed
     for path, key in (("status", "statuses"), ("check-runs", "check_runs")):
         page, seen = 1, 0
         while True:
@@ -90,14 +91,19 @@ def only_review_is_red(repo: str, head: str) -> Optional[str]:
             for item in items:
                 if item.get("context") == REVIEW_CONTEXT:
                     review = item.get("description") or ""
-                elif (item.get("state") or item.get("conclusion")) not in (
-                        "success", "skipped", "neutral"):
+                elif (result := item.get("state") or item.get("conclusion")) in ok:
+                    name, start = item.get("name"), item.get("started_at") or ""
+                    passed[name] = max(start, passed.get(name, ""))
+                elif result == "cancelled":
+                    bad.append(item)
+                else:
                     return None
             seen += len(items)
             if seen >= answer.get("total_count", 0) or not items:
                 break
             page += 1
-    return review
+    # A run its workflow cancelled for a newer one stays listed beside it.
+    return None if any((c.get("started_at") or "") >= passed.get(c["name"], "") for c in bad) else review
 
 
 _LOCAL_ENV_VARS: List[str] = []

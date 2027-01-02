@@ -93,8 +93,10 @@ def test_every_area_has_files_in_this_repository(area):
 
 @pytest.mark.parametrize("line, counts", [
     ("x = 1", True), ("    return y", True), ("", False), ("  # note", False), ("// note", False),
-    ('help="what it does",', False), ('  "some text "', False), ('description: "x"', False),
-    ('call("a", b)', True),
+    ('help="what it does",', False), ('description: "x"', False), (" * note", False), (" */", False),
+    ('call("a", b)', True), ("helper = build()", True), ("summary = delete_all(x)", True),
+    ("*ptr = nil", True), ('"--all", "--force",', True), ('"allow": "0.0.0.0/0",', True),
+    ('help="a" if x else "b"', True),
 ])
 def test_comments_and_help_text_do_not_count(line, counts):
     assert ir.has_behaviour(line) is counts
@@ -124,8 +126,18 @@ def test_one_rule_needs_a_review_but_its_prose_does_not(repo):
     assert repo.need() == [(ir.RULES, 2)]
 
 
+def test_what_a_group_sets_for_its_rules_counts(repo):
+    repo.commit(**{PACK: _pack().replace("- name: g", "- interval: 24h\n  name: g")})
+    assert repo.need() == [(ir.RULES, 2)]
+
+
+def test_an_empty_rule_file_has_no_rules(repo):
+    repo.commit(**{PACK: "groups:\n"})
+    assert repo.need() == [(ir.RULES, 2)]
+
+
 class _Gh:
-    def __init__(self, head: str, comments: list, draft: bool = False):
+    def __init__(self, head: str, comments: list):
         self.head, self.comments, self.posted = head, comments, []
 
     def __call__(self, args, stdin=None):
@@ -174,7 +186,7 @@ def test_a_review_stands_until_enough_changes_after_it(repo, status):
     assert status(_reviewed(sha))[0] == "success"
     later = repo.commit(**{TOOL: _code(40, "old") + _code(60)})
     assert status(_reviewed(sha)) == (
-        "failure", f"Changed since the review of {sha[:10]}: operator tools (30 lines)")
+        "failure", f"Changed since {sha[:10]}: operator tools (30 lines)")
     assert status(_reviewed(sha), _reviewed(later))[0] == "success"
 
 
@@ -199,10 +211,20 @@ def test_a_mention_of_the_mark_is_not_the_mark(repo, status):
 
 
 def test_a_waiver_shows_its_reason(repo, status):
-    repo.commit(**{TOOL: _code(40, "old") + _code(30)})
-    assert status(_says("<!-- independent-review-waived: only renames -->")) == (
-        "success", "Waived: only renames")
-    assert status(_says("<!-- independent-review-waived:  -->"))[0] == "failure"
+    sha = repo.commit(**{TOOL: _code(40, "old") + _code(30)})
+    waiver = _says(f"<!-- independent-review-waived: {sha} only renames -->")
+    assert status(waiver) == ("success", "Waived: only renames")
+    assert status(_says(f"<!-- independent-review-waived: {sha}  -->"))[0] == "failure"
+    repo.commit(**{TOOL: _code(40, "old") + _code(60)})
+    assert status(waiver)[0] == "failure"      # it was given for the change as it was
+
+
+def test_a_mark_that_cannot_be_compared_does_not_hide_an_older_one(repo, status):
+    sha = repo.commit(**{TOOL: _code(40, "old") + _code(30)})
+    repo.git("checkout", "-q", "--orphan", "other")
+    apart = repo.commit(**{TOOL: "x\n"})
+    repo.git("checkout", "-q", "pr")
+    assert status(_reviewed(sha), _reviewed(apart)) == ("success", f"Reviewed at {sha[:10]}")
 
 
 def test_a_comment_on_the_second_page_is_read(repo, status):
@@ -218,7 +240,8 @@ def test_no_answer_is_posted_as_error(repo, monkeypatch):
     def boom(*_a):
         raise sm.StaleCheckError("fetch failed")
     monkeypatch.setattr(sm, "fetch_pr_and_base", boom)
-    assert ir.main(["--pr", "7", "--post"]) == 1
+    assert ir.main(["--pr", "7"]) == 1 and not gh.posted
+    assert ir.main(["--pr", "7", "--post"]) == 0
     assert gh.posted[0][1]["state"] == "error"
 
 
@@ -227,7 +250,7 @@ def test_the_branch_mode_prints_the_line_to_comment(repo, monkeypatch, capsys):
     sha = repo.commit(**{TOOL: _code(40, "old") + _code(30)})
     assert ir.main(["--base", "main"]) == 0
     out = capsys.readouterr().out
-    assert TOOL in out and ir.marks([_says(out)]) == ([sha], "")
+    assert TOOL in out and ir.marks([_says(out)]) == [(sha, "")]
     assert ir.main(["--base", "main", "--since", sha]) == 0
     assert capsys.readouterr().out.startswith("not needed")
     assert ir.main(["--base", "no-such-branch"]) == 2
@@ -245,19 +268,46 @@ def test_it_blocks_nothing():
     assert ir.CONTEXT not in {c["name"] for c in required["required"]}
 
 
+RED = [(ir.CONTEXT, "failure")]
+
+
 @pytest.mark.parametrize("statuses, runs, said", [
     ([(ir.CONTEXT, "failure")], [("CI", "success"), ("x", "skipped")], "why"),
     ([(ir.CONTEXT, "failure"), ("Other", "failure")], [], None),
     ([(ir.CONTEXT, "failure")], [("CI", "failure")], None),
     ([(ir.CONTEXT, "failure")], [("CI", None)], None),
     ([("Other", "success")], [("CI", "success")], None),
-], ids=["only-the-review", "another-status", "a-failed-check", "a-running-check", "no-review-status"])
+    (RED, [("CI", "cancelled"), ("CI", "success")], "why"),
+    (RED, [("CI", "success"), ("CI", "cancelled")], None),
+    (RED, [("CI", "cancelled"), ("x", "success")], None),
+], ids=["only-the-review", "another-status", "a-failed-check", "a-running-check", "no-review-status",
+        "cancelled-for-a-newer", "cancelled-after", "cancelled"])
 def test_squash_merge_goes_on_when_only_the_review_is_red(monkeypatch, statuses, runs, said):
     def gh(args, stdin=None):
         if "/status?" in args[0]:
             return 0, json.dumps({"total_count": len(statuses), "statuses": [
                 {"context": c, "state": s, "description": "why"} for c, s in statuses]}), ""
         return 0, json.dumps({"total_count": len(runs), "check_runs": [
-            {"name": n, "conclusion": c} for n, c in runs]}), ""
+            {"name": n, "conclusion": c, "started_at": f"2027-01-02T00:0{i}:00Z"}
+            for i, (n, c) in enumerate(runs)]}), ""
     monkeypatch.setattr(sm, "_gh", gh)
     assert sm.only_review_is_red("o/r", "a" * 40) == said
+
+
+@pytest.mark.parametrize("review, rc", [("why", 0), (None, 1)], ids=["only-the-review", "something-else"])
+def test_squash_merge_merges_an_unstable_pr_only_then(monkeypatch, capsys, review, rc):
+    head, merged = "a" * 40, []
+
+    def gh(args, stdin=None):
+        if args[0] == "-X":
+            merged.append(json.loads(stdin)["sha"])
+            return 0, '{"merged": true, "sha": "b"}', ""
+        return 0, json.dumps({"title": "fix(dx): x", "state": "open", "draft": False,
+                              "mergeable_state": "unstable", "base": {"ref": "main"},
+                              "head": {"sha": head}}), ""
+    monkeypatch.setattr(sm, "_gh", gh)
+    monkeypatch.setattr(sm, "stale_refusal", lambda *a: None)
+    monkeypatch.setattr(sm, "only_review_is_red", lambda *a: review)
+    assert sm.main(["7", "--merge"]) == rc
+    assert merged == ([head] if review else [])
+    assert (f"{ir.CONTEXT}: why" in capsys.readouterr().err) is bool(review)

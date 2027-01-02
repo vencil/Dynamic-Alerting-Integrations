@@ -1,6 +1,6 @@
 ---
 name: vibe-subagent-review
-description: IaC-aware 兩階段 review（code 走 spec→quality；IaC 走 blast-radius，例如改 label/selector 會牽動哪些物件）＋對抗式紀律（找問題與驗證問題分開、finding 分類與 reject）。Use after a multi-file PR or agent run before commit（Helm values/.gotmpl/Prometheus rules/VRL），或派長時 reviewer 前。SKIP for 單檔 doc-only／test-only。
+description: 獨立審查怎麼做：先用 independent_review.py 問這支 PR 要不要審，再派不帶對話的審查者、在 PR 留紀錄；加上對抗式紀律（找問題與驗證問題分開、finding 分類與 reject）。Use after a multi-file PR or agent run before commit、開 PR 前、收到 review finding 時，或派長時 reviewer 前。SKIP for 單檔 doc-only／test-only。
 ---
 <!-- 此檔為產生物，來源 .agents/skills/vibe-subagent-review/SKILL.md —— 請改那份 SSOT，再跑 `make agent-adapters`；不要直接編輯這份複本。 -->
 
@@ -22,7 +22,7 @@ python3 scripts/tools/dx/independent_review.py --since <已審的 sha>   # 補�
 1. **派一位不帶本輪對話的審查者**，只給受審的 commit、唯讀的 checkout 與根目錄 [`REVIEW.md`](../../../REVIEW.md)。不給設計理由、修法敘事或你懷疑的地方。
 2. 依下方〈收 review〉處理每一則，修完再跑一次 `--since`；回答 `needed` 才補審，而且只審那些新增的部分。
 3. **在 PR 留一則留言**：finding 與處置（沒有就寫沒有）、沒審到的部分，獨立一行放腳本印的 `<!-- independent-review: <sha> -->`。`<sha>` 是**真的被審的那個 commit**，不是修完後的 head。
-4. 真的不需要審（例如只是搬移）就留 `<!-- independent-review-waived: <理由> -->`，理由會顯示在 PR 上，由 owner 判斷。⛔ 不要用它跳過沒時間做的審查。
+4. 真的不需要審（例如只是搬移）就留 `<!-- independent-review-waived: <sha> <理由> -->`，理由會顯示在 PR 上，由 owner 判斷。⛔ 不要用它跳過沒時間做的審查。
 
 PR 上的 `Independent review` 狀態讀的就是這則留言。它目前只顯示、不擋合併；留言是自陳的，能防忘記，不能防造假。
 

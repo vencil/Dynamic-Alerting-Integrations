@@ -9,13 +9,13 @@ Two questions are answered here, and nowhere else:
   behaviour: AREAS below. Blank lines, comments and help text do not count;
   of an alert rule, everything but its annotations does. What a change needs is a default, not a verdict: a person may
   waive it with a reason, which is then shown on the PR.
-* Has it had one? A PR comment says which commit was reviewed. It stands while
+* Has it had one? A PR comment says which commit was reviewed (or waived). It stands while
   what changed since then would not need a review by the same rule; merging
   main in does not change it.
 
 The comment (one line of it, the rest is the review itself):
     <!-- independent-review: <full commit sha> -->
-    <!-- independent-review-waived: <reason> -->
+    <!-- independent-review-waived: <full commit sha> <reason> -->
 
 Usage:
     python3 scripts/tools/dx/independent_review.py                    # this branch against origin/main
@@ -25,8 +25,8 @@ Usage:
 The comment is the word of whoever wrote it. This keeps a review from being
 forgotten; it does not prove that one took place.
 
-Exit codes: 0 answered (also when a review is missing: the answer says so);
-1 no answer for the PR; 2 caller error (bad arguments, not a commit).
+Exit codes: 0 answered (also when a review is missing: the answer says so),
+or posted that there is no answer; 1 no answer for the PR and nothing posted; 2 caller error (bad arguments, not a commit).
 """
 from __future__ import annotations
 
@@ -74,9 +74,10 @@ AREAS = (
 #: Tests and generated copies of something above.
 _NOT = re.compile(r"(^|/)(tests?|testdata|fixtures|files)/|(^|/)test_[^/]*$|_test\.go$|\.test\.[jt]sx?$"
                   r"|_gen\.go$|(^|/)configmap-rules-")
-_COMMENT = ("#", "//", "/*", "*", "{{/*", "{{- /*")
-_PROSE = re.compile(r"""(help|description|summary\w*|runbook_url)\w*["']?\s*[=:]"""
-                    r"""|[fr]?(["']).*\2\s*[,)]*$""")
+_COMMENT = re.compile(r"#|//|/\*|\*(\s|/|$)|\{\{-? ?/\*")
+#: `help="…",`: a whole string given to a name that only people read.
+_PROSE = re.compile(r"""["']?(help|description|summary|runbook_url)["']?\s*[=:]\s*"""
+                    r"""[fr]?(["'])((?!\2).)*\2\s*[,)]*$""")
 
 Lines = Dict[str, Counter]     # area name -> its changed lines with behaviour
 
@@ -90,21 +91,27 @@ def area_of(path: str) -> Optional[Area]:
 def has_behaviour(line: str) -> bool:
     """Whether *line*, without its +/- mark, can change what runs."""
     text = line.strip()
-    return bool(text) and not text.startswith(_COMMENT) and not _PROSE.match(text)
+    return bool(text) and not _COMMENT.match(text) and not _PROSE.match(text)
 
 
 def _rules(repo_root: Path, commit: str, path: str) -> Counter:
-    """The rules of *path* at *commit* without their annotations."""
+    """The rules of *path* at *commit* without their annotations, and what
+    each group sets for all of its rules (`interval`)."""
     shown = squash_merge._run_git(repo_root, "show", f"{commit}:{path}")
     if shown.returncode != 0:      # not in this commit
         return Counter()
     try:
         document = decode_bytes(shown.stdout.encode("utf-8"), fmt="yaml", name=path)
-    except DocumentError as exc:
+        out: Counter = Counter()
+        for group in (document or {}).get("groups") or []:
+            rules = group.get("rules") or []
+            out[path, encode_json({k: v for k, v in group.items() if k != "rules"})] += 1
+            for rule in rules:
+                out[path, encode_json([group.get("name"), {
+                    k: v for k, v in rule.items() if k != "annotations"}])] += 1
+        return out
+    except (DocumentError, AttributeError, TypeError) as exc:   # not a rule file
         raise squash_merge.StaleCheckError(f"{path} at {commit[:10]}: {exc}") from exc
-    return Counter(
-        (path, encode_json({k: v for k, v in rule.items() if k != "annotations"}))
-        for group in document["groups"] for rule in group["rules"])
 
 
 def changed_lines(repo_root: Path, base: str, head: str) -> Lines:
@@ -115,7 +122,7 @@ def changed_lines(repo_root: Path, base: str, head: str) -> Lines:
                              fork, head)
     out: Lines = {}
     area, path, left = None, "", 0
-    for line in diff.splitlines():
+    for line in diff.split("\n"):
         if left == 0:
             hunk = re.match(r"@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@", line)
             if hunk:
@@ -156,7 +163,7 @@ def said(areas: Iterable[Tuple[str, int]]) -> str:
 
 # ---- the PR ----
 
-_MARK = re.compile(r"^<!-- independent-review(?:: ([0-9a-f]{40})|-waived: (\S.*?)) -->\s*$", re.M)
+_MARK = re.compile(r"^<!-- independent-review(?:: ([0-9a-f]{40})|-waived: ([0-9a-f]{40}) (\S.*?)) -->\s*$", re.M)
 #: Anyone may comment on a public PR; only these may say it was reviewed.
 _TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 
@@ -171,15 +178,15 @@ def _comments(repo: str, number: int) -> List[dict]:
             return out
 
 
-def marks(comments: Iterable[dict]) -> Tuple[List[str], str]:
-    """(the commits reviewed, oldest first; the newest waiver's reason or "")."""
-    reviewed, waived = [], ""
+def marks(comments: Iterable[dict]) -> List[Tuple[str, str]]:
+    """[(commit, "" when it was reviewed, the reason when that was waived)], oldest first."""
+    out = []
     for c in comments:
         if c.get("author_association") in _TRUSTED:
-            for sha, reason in _MARK.findall((c.get("body") or "").replace("\r\n", "\n")):
-                reviewed += [sha] if sha else []
-                waived = reason or waived
-    return reviewed, waived
+            for reviewed, waived, reason in _MARK.findall(
+                    (c.get("body") or "").replace("\r\n", "\n")):
+                out.append((reviewed or waived, reason))
+    return out
 
 
 def _have(repo_root: Path, repo: str, sha: str) -> bool:
@@ -197,18 +204,20 @@ def verdict(repo_root: Path, repo: str, number: int, head: str) -> Tuple[str, st
     need = needing(now)
     if not need:
         return "success", "Not needed: too little changed in the areas that need one"
-    reviewed, waived = marks(_comments(repo, number))
     since = None
-    for sha in reversed(reviewed):
-        if _have(repo_root, repo, sha):
+    for sha, waived in reversed(marks(_comments(repo, number))):
+        if not _have(repo_root, repo, sha):
+            continue
+        try:
             rest = needing(difference(now, changed_lines(repo_root, base, sha)))
-            if not rest:
-                return "success", f"Reviewed at {sha[:10]}"
-            since = since or (sha, rest)
-    if waived:
-        return "success", f"Waived: {waived}"
+        except squash_merge.StaleCheckError as exc:   # says nothing about this PR; an older one may
+            print(f"#{number}: {sha[:10]} is left out: {exc}", file=sys.stderr)
+            continue
+        if not rest:
+            return "success", f"Waived: {waived}" if waived else f"Reviewed at {sha[:10]}"
+        since = since or (sha, rest)
     if since:
-        return "failure", f"Changed since the review of {since[0][:10]}: {said(since[1])}"
+        return "failure", f"Changed since {since[0][:10]}: {said(since[1])}"
     return "failure", f"Not reviewed: {said(need)}"
 
 
@@ -229,7 +238,8 @@ def report(repo_root: Path, repo: str, number: int, url: str, post: bool) -> int
     except (RuntimeError, ValueError, KeyError) as exc:
         print(f"#{number}: {exc}", file=sys.stderr)
         return EXIT_VIOLATION
-    return EXIT_VIOLATION if state == "error" else EXIT_OK
+    # Posted, it is red there; a red run beside it would hold up squash_merge.py.
+    return EXIT_VIOLATION if state == "error" and not post else EXIT_OK
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
