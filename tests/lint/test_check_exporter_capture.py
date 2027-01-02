@@ -673,11 +673,47 @@ def test_the_blackbox_pack_is_served_by_the_pinned_exporter(da_read_env) -> None
 
 
 def test_the_elasticsearch_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
-    """elasticsearch_exporter v1.11.0 with its defaults serves every name the
-    pack reads, the `color` and `area` matchers included (fixture: see its
-    README)."""
+    """elasticsearch_exporter v1.11.0 with --es.all serves every name the pack
+    reads, the `color` and `area` matchers included, for both nodes of the
+    cluster (fixture: see its README)."""
     capture = {"0:serving": _fixture("elasticsearch.serving.prom")}
     assert cec.capture_findings("elasticsearch", DOC, capture) == []
+
+
+def test_without_es_all_the_other_node_is_missing(da_read_env) -> None:
+    """Every name is served without --es.all too, of one node (#5420): only
+    `every_node:` sees the other one missing, in every per-node family."""
+    assert DOC["packs"]["elasticsearch"]["exporters"][0]["flags"] == ["--es.all"]
+    capture = {"0:serving": _fixture("elasticsearch.serving.no-all.prom")}
+    out = cec.capture_findings("elasticsearch", DOC, capture)
+    assert out and all("has data of 1 of 2 nodes (capture-1)" in f for f in out), out
+    for family in ("elasticsearch_filesystem_data_available_bytes", "elasticsearch_jvm_memory_used_bytes",
+                   "elasticsearch_thread_pool_rejected_count", "elasticsearch_breakers_tripped"):
+        assert sum(f" {family} has" in f for f in out) == 1, family
+    # … and without the field nothing does
+    doc = _doc()
+    del doc["packs"]["elasticsearch"]["exporters"][0]["every_node"]
+    assert cec.capture_findings("elasticsearch", doc, capture) == []
+
+
+def test_every_node_needs_two_nodes_and_a_label_that_is_there() -> None:
+    entry = {"states": ["serving"], "every_node": {"label": "name", "count": "n"}}
+
+    def found(nodes: float, label: str = "name") -> list[str]:
+        samples = [("n", {}, nodes), ("m", {label: "a"}, 1.0), ("unread", {"name": "b"}, 1.0)]
+        return cec.every_node_findings([entry], {"0:serving": samples}, {"m"})
+
+    assert ["needs a cluster of two nodes" in f for f in found(1)] == [True]
+    assert ["m has data of 1 of 2 nodes (a)" in f for f in found(2)] == [True]
+    assert ["carries the label 'name'" in f for f in found(2, label="node")] == [True]
+
+
+def test_a_malformed_every_node_is_a_schema_message() -> None:
+    entry = DOC["packs"]["elasticsearch"]["exporters"][0]
+    for bad in ({}, {"label": "name"}, {"label": "name", "count": 2}, "name"):
+        doc = _doc(elasticsearch={"exporters": [{**entry, "every_node": bad}]})
+        assert registry_lib.validate_registry(doc), bad
+        registry_lib.exporters_problems(doc)   # does not crash on it
 
 
 def test_reading_only_the_old_lag_name_is_a_finding(tmp_path, da_read_env) -> None:

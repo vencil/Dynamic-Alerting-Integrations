@@ -38,9 +38,29 @@ lang: zh
 | Platform Self-Monitoring | threshold-exporter | `rule-pack-platform.yaml` | 1 | 72 |
 | **合計** | | | **251** | **292** |
 
-- **Oracle、DB2**：query-exporter 要跑的查詢在 `exporters/oracle.yaml`、`exporters/db2.yaml`。Oracle RAC 要每個 instance 各跑一個 exporter，並在 DSN 加 `&instance_name=` 固定到它，只寫 `service_name` 時 listener 會任選一台；真的 RAC 沒有實測過。CDB 要每個 PDB 各跑一個 exporter；要看全機上限再加一個連 CDB root 的，不能用它取代 PDB 的，否則 PDB 的 tablespace 沒人監控也不報錯。做法見 `exporters/oracle.yaml` 開頭。DB2 DPF（分區資料庫）要每個 member 各跑一個 exporter，並用環境變數 `DB2NODE` 指定 member，只改連線字串無效；pureScale 沒有實測過。做法見 `exporters/db2.yaml` 開頭。
+- **Oracle、DB2**：query-exporter 要跑的查詢在 `exporters/oracle.yaml`、`exporters/db2.yaml`。
 - **ClickHouse**：用內建的 `/metrics`，不是 clickhouse_exporter（指標名不同）。
 - **RabbitMQ**：用內建 plugin，需開 `prometheus.return_per_object_metrics = true`；不支援已停止維護的 kbudde/rabbitmq_exporter。
+
+### 一個叢集要接幾個 exporter
+
+接少了，沒接到的節點沒有資料，多半也不報錯。「實測」欄是「有」的，量過少接時會漏掉什麼；「—」的是依 exporter 的設計寫的，沒有量過。
+
+| Rule Pack | 要幾個 | 注意 | 實測 |
+|---|---|---|---|
+| MariaDB / MySQL | 每台一個 | 主庫與每個副本、Galera 的每個節點都要 | — |
+| PostgreSQL | 每台一個 | 主庫與每個 standby 都要 | — |
+| Redis | 每台一個 | 主從與 Cluster 的每個節點都要。接 Cluster 的其中一台只看得到它自己的記憶體與連線數，加 `--is-cluster` 也一樣。Sentinel 另外各接一個 | 有 |
+| MongoDB | 每台一個 | replica set 的每個成員都要，連線字串只寫一台並加 `directConnection=true`；列出多台時 `mongodb_up` 是 0。sharded cluster 沒有量過 | 有 |
+| Elasticsearch | 整個叢集一個 | 要加 `--es.all`，少了它只看得到回應的那一台。`--es.uri` 指向叢集的 Service，不要指單一節點，否則那台停掉時整個叢集都沒資料 | 有 |
+| Oracle Database | 每個 instance、每個 PDB 各一個 | RAC 要在 DSN 加 `&instance_name=` 固定到 instance，只寫 `service_name` 時 listener 會任選一台；用兩個單機資料庫模擬量過，真的 RAC 沒有。要看全機上限再加一個連 CDB root 的，但它看不到 PDB 的 tablespace，不能取代 PDB 的。做法見 `exporters/oracle.yaml` 開頭 | 有 |
+| IBM DB2 | 每個 member 一個 | DPF（分區資料庫）用環境變數 `DB2NODE` 指定 member，只改連線字串無效；pureScale 沒有量過。做法見 `exporters/db2.yaml` 開頭 | 有 |
+| ClickHouse | 不用裝，每台都要抓 | 每台的 `/metrics` 只有它自己的資料 | — |
+| Apache Kafka | 整個叢集一個 | 每個 broker 各寫一個 `--kafka.server`；只寫一台也看得到整個叢集，但那台停掉時 exporter 重啟會起不來 | 有 |
+| RabbitMQ | 不用裝，每台都要抓 | queue 的資料只在它的 leader 所在的那台，漏抓一台就看不到那台上的 queue | 有 |
+| JVM | 不用裝，每個程序都要抓 | 每個 JVM 程序的 `/metrics` 只有它自己的資料 | — |
+| Nginx | 每台一個 | `stub_status` 只有那一台的資料 | — |
+| Blackbox | 一個就夠 | 一個 exporter 可以探測多個網址，每個網址是一個抓取目標 | — |
 
 參考部署會載入全部的 pack。沒有對應 exporter 的 pack 算不出資料，所以不會觸發；之後裝上 exporter、設好閾值就生效，不必改 Prometheus 設定。
 

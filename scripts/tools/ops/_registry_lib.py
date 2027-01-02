@@ -1323,6 +1323,7 @@ def _well_formed_exporter(entry) -> bool:
     if not isinstance(entry, dict):
         return False
     server, identity = entry.get("server", {}), entry.get("identity", {})
+    every_node = entry.get("every_node", {})
     return (all(isinstance(entry.get(k), str) for k in ("name", "image", "tag", "digest"))
             and _is_str_list(entry.get("flags")) and _is_str_list(entry.get("states"))
             and isinstance(entry.get("address_flag", ""), str)
@@ -1335,7 +1336,9 @@ def _well_formed_exporter(entry) -> bool:
             and isinstance(identity, dict)
             and all(isinstance(v, dict) and isinstance(v.get("metric"), str)
                     and isinstance(v.get("value"), (int, float)) and not isinstance(v.get("value"), bool)
-                    for v in identity.values()))
+                    for v in identity.values())
+            and isinstance(every_node, dict)
+            and (not every_node or all(isinstance(every_node.get(k), str) for k in ("label", "count"))))
 
 
 def well_formed_exporters(meta) -> "list[dict] | None":

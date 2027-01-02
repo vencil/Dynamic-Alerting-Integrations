@@ -129,7 +129,7 @@ lang: zh
 
 ## Elasticsearch Rule Pack
 
-> 本 pack 的告警以 `prometheus-community/elasticsearch_exporter` v1.11.0 的實際輸出核對過（對象：elasticsearch 8.19.23）。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--es.uri=<伺服器位址>`。
+> 本 pack 的告警以 `prometheus-community/elasticsearch_exporter` v1.11.0 的實際輸出核對過（對象：elasticsearch 8.19.23）。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--es.all --es.uri=<伺服器位址>`。
 
 | 告警名稱 | 嚴重度 | `for` | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|---|

@@ -38,7 +38,11 @@ here, which fails unless:
     the liveness rules take as "this exporter is answering");
   * every capture holds its state's `identity:` sample (a replica's scrape
     shows `pg_replication_is_replica 1`), so a scrape of one state filed
-    under another's name does not pass for it.
+    under another's name does not pass for it;
+  * with `every_node:` (an exporter that reports a whole cluster), every
+    per-node family the pack reads has data of every node. An exporter that
+    reports only the node it is connected to serves every name, so nothing
+    above sees the other nodes missing (#5420).
 
 A capture file with a line that is not a text-format sample is exit 2: the
 file is not a scrape.
@@ -460,7 +464,9 @@ def capture_findings(pack: str, doc: dict, captures: dict, *, rule_pack: "Path |
         if not ok:
             out.append(f"capture {cid} serves none of the pack's presence selectors "
                        f"({', '.join(presence)}) — the liveness rules would read this exporter as absent")
-    out += identity_findings(registry_lib.pack_exporters(doc).get(pack) or [], captures)
+    entries = registry_lib.pack_exporters(doc).get(pack) or []
+    out += identity_findings(entries, captures)
+    out += every_node_findings(entries, captures, set(pending))
     return out
 
 
@@ -477,6 +483,39 @@ def identity_findings(entries: list[dict], captures: dict) -> list[str]:
                 seen = ", ".join(sorted({f"{v:g}" for v in values})) or "no sample"
                 out.append(f"capture {cid} is not of the state {state}: its identity "
                            f"{want['metric']} {want['value']:g} is not in it ({want['metric']}: {seen})")
+    return out
+
+
+def every_node_findings(entries: list[dict], captures: dict, families: set[str]) -> list[str]:
+    """An entry with `every_node:` reports all nodes of a cluster: each of
+    *families* (the metrics the pack's rules read) that carries its `label`
+    has one value of it per node that `count` reports (#5420). A cluster of
+    one node cannot show the difference, so it is a finding too."""
+    out = []
+    for i, entry in enumerate(entries):
+        want = entry.get("every_node")
+        if not want:
+            continue
+        label = want["label"]
+        for state in entry["states"]:
+            cid = f"{i}:{state}"
+            samples = captures.get(cid, [])
+            count = max((v for n, _, v in samples if n == want["count"]), default=0)
+            if count < 2:
+                out.append(f"capture {cid}: {want['count']} is {count:g} — every_node needs a "
+                           "cluster of two nodes or more to tell one node's data from all nodes'")
+                continue
+            nodes: dict[str, set[str]] = {}
+            for name, labels, _value in samples:
+                if name in families and labels.get(label):
+                    nodes.setdefault(name, set()).add(labels[label])
+            if not nodes:
+                out.append(f"capture {cid}: no metric the pack reads carries the label {label!r} "
+                           "that every_node names")
+            for name, seen in sorted(nodes.items()):
+                if len(seen) != count:
+                    out.append(f"capture {cid}: {name} has data of {len(seen)} of {count:g} nodes "
+                               f"({', '.join(sorted(seen))}) — the other nodes are unwatched")
     return out
 
 
