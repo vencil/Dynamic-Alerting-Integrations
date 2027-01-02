@@ -315,7 +315,8 @@ Alert names, `for` and the other labels stay the same, and every alert also carr
      - name: migrated-alerts-shadow
    ```
 
-3. Have an alert for failed rule evaluations, such as the platform rule pack's `PrometheusRuleEvaluationFailing`. When a shared rule fails, no tenant gets that alert.
+3. Rules that stay where they are and read `ALERTS` see both the old and the new alerts while the two sets run side by side. Before loading the shared rules, add `da_migrated=""` to their `ALERTS` selectors so that they read only the old ones; when you remove the old rules, change it to `da_migrated="true"`, or they have nothing to read. `verify-shared-rules` does not check the rules that stay.
+4. Have an alert for failed rule evaluations, such as the platform rule pack's `PrometheusRuleEvaluationFailing`. When a shared rule fails, no tenant gets that alert.
 
 This command does not compare old and new alerts. Before loading the shared rules, compare them with [`verify-shared-rules`](#verify-shared-rules); after loading them, keep the old ones for a few days and compare once more with its `--running`.
 
@@ -1805,7 +1806,7 @@ It checks the deployment first: both sets are loaded, equal to their files and e
 - **Look at how long was compared**: only the time this version of the shared rules was really running counts. After a change to the rule file it starts again when the new file is loaded, and after a namespace moves to another tenant, when it moved; `Time compared` is that of the rule with the least. Too short a time is not a failure: whether to wait longer is up to you.
 - **Give the live conf.d with `--config-dir`**: the thresholds in Prometheus are checked against it, and it shows which tenants have `_routing_migrated: active`. For those the originals need not be loaded, so keep the original rule files while other tenants are still to be switched. Originals that are still loaded are compared all the same, and the report says that both notify.
 - **Time with an adjusted threshold is not compared**: the original rule does not follow it.
-- **After a fix, run it again with a shorter duration**: any evaluation of the shared rules that failed in the period makes the exit code 1, even if it works again. Give the time since the fix, for example `--running 1h`.
+- **After a fix, run it again with a shorter duration**: any evaluation of the shared rules that failed in the period makes the exit code 1, even if it works again. Give the time since the fix, for example `--running 1h`. This relies on Prometheus scraping its own metrics; if it does not, past failures cannot be seen, which is listed under `To know before switching` and does not affect the exit code.
 - **When the Prometheus Operator has `enforcedNamespaceLabel` set**: it limits every rule to the namespace of its `PrometheusRule`, which breaks the shared rules. List the object of the shared rules in `excludedFromEnforcement`, and give both `onboard` and `--rule-files` here the rule files Prometheus really loads (the ConfigMaps whose names end in `-rulefiles-` and a number), not the `PrometheusRule` objects.
 - **When two Prometheus servers are redundant copies, run it once for each**: point `--prometheus` at each server, not at a query layer over both.
 - **Keep data long enough**: when the duration is longer than what Prometheus retains, only the part with data is compared.

@@ -430,6 +430,22 @@ def test_an_evaluation_that_failed_and_works_again_is_told(made, tmp_path):
     assert _said(got) == {}
 
 
+def test_time_the_rule_and_the_tenants_list_did_not_share_is_not_compared(made, tmp_path):
+    """Each was there for a good while, and never both."""
+    got = _document(_ran(made, tmp_path, ran=set(range(30, 110)), tenants_ran=set(range(130, 210))), 0)
+    assert got["summary"]["not_compared"] == 18 and got["least_compared_seconds"] is None
+    assert "never at the same time" in _said(got)["shop-1", POD][1]
+
+
+def test_results_written_back_in_time_are_waited_for(made, tmp_path):
+    """A group with a query_offset stores them that long ago."""
+    where = _made_of(made, tmp_path, "interval: 15s", "interval: 15s\n  query_offset: 10m")
+    got = _document(_ran(where, tmp_path / "hour", ("--json", "--running", "5m"), ran=set(range(STEPS - 40))), 0)
+    assert got["summary"]["not_compared"] == 18 and "10m back" in _said(got)["shop-1", POD][1]
+    got = _document(_ran(where, tmp_path / "hour", ("--json", "--running", "1h"), ran=set(range(STEPS - 40))), 0)
+    assert got["summary"]["same"] == 18 and not [r for r in got["risks"] if "was not evaluated" in r]
+
+
 def _share_again(where):
     shutil.rmtree(where / "out")
     assert _tool("onboard_platform.py", "--rule-files", where / "rules", "--tenant-label", "namespace",

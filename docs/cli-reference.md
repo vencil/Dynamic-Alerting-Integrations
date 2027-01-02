@@ -315,7 +315,8 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
      - name: migrated-alerts-shadow
    ```
 
-3. 替規則評估失敗設告警，例如平台規則包的 `PrometheusRuleEvaluationFailing`。共用規則出錯時，所有租戶都收不到那條告警。
+3. 留在原處、又讀 `ALERTS` 的規則，並行期間會同時看到新舊兩份告警。載入前先在它們的 `ALERTS` 條件加上 `da_migrated=""`，只看舊的；移除舊規則時再改成 `da_migrated="true"`，否則它們會讀不到東西。`verify-shared-rules` 不檢查留在原處的規則。
+4. 替規則評估失敗設告警，例如平台規則包的 `PrometheusRuleEvaluationFailing`。共用規則出錯時，所有租戶都收不到那條告警。
 
 這個指令不比對新舊告警。載入前用 [`verify-shared-rules`](#verify-shared-rules) 比對；載入後舊規則先不要移除，並行幾天，再用它的 `--running` 比對一次。
 
@@ -1805,7 +1806,7 @@ da-tools verify-shared-rules --rule-files rules.yaml --onboard-dir shared_output
 - **看實際比對了多久**：只算目前這一版共用規則確實在跑的時間。改過規則檔，就從載入新檔重新算起；namespace 換了租戶，就從換過去之後算起；`Time compared` 是其中最短的一條。時間不夠不算失敗，由你決定要不要再等。
 - **`--config-dir` 給正式的 conf.d**：用來核對 Prometheus 裡的閾值，也用來認出已經寫了 `_routing_migrated: active` 的租戶。這些租戶不再要求原本的規則還在，所以還有其他租戶要切換時，原本的規則檔要留著。原本的規則還載入著就照樣比對，並提醒兩邊都會通知。
 - **調過閾值的期間不比對**：原本的規則不會跟著變。
-- **修正後縮短期間再執行**：期間內只要共用規則曾經評估失敗，結束碼就是 1，現在恢復了也一樣；給修正之後的時間，例如 `--running 1h`。
+- **修正後縮短期間再執行**：期間內只要共用規則曾經評估失敗，結束碼就是 1，現在恢復了也一樣；給修正之後的時間，例如 `--running 1h`。這要靠 Prometheus 抓取自己的指標；沒有抓取時查不到過去的失敗，會列在 `To know before switching`，不影響結束碼。
 - **Prometheus Operator 設了 `enforcedNamespaceLabel` 時**：它會把每條規則限制在 `PrometheusRule` 所在的 namespace，共用規則因此失效。把共用規則的物件列進 `excludedFromEnforcement`；`onboard` 與這裡的 `--rule-files` 都改讀 Prometheus 實際載入的規則檔（名稱以 `-rulefiles-` 加數字結尾的 ConfigMap），不要讀 `PrometheusRule`。
 - **兩座 Prometheus 互為備援時各執行一次**：`--prometheus` 直接指向每一座，不要指向合併後的查詢端。
 - **保留時間要夠長**：給的期間比 Prometheus 保留的資料長時，只比對得到有資料的部分。

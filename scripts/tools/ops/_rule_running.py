@@ -281,11 +281,13 @@ def _recorded(metric: str, label: str, names: "set[str]", interval: float, *besi
 
 
 def _ran(prom: _Prometheus, metric: str, label: str, names: "set[str]", since: float, step: float,
-         interval: float, tenants: "dict[str, str] | None" = None) -> "dict[str, tuple[float, float]]":
+         interval: float, tenants: "dict[str, str] | None" = None, during: str = "") -> "dict[str, tuple[float, float]]":
     """{value of *label*: (seconds *metric*, recorded every *interval*, was
     there, seconds since it first was)}; given *tenants*, {value: its tenant},
-    only what was recorded for that tenant."""
+    only what was recorded for that tenant; and *during*, only while that was."""
     one = _recorded(metric, label, names, interval, *(["tenant"] if tenants else []))
+    if during:
+        one = f"({one} and on () {during})"
     window = f"[{max(1, round(since))}s:{max(1, round(step))}s]"
 
     def asked(query: str) -> "dict[str, float]":
@@ -296,7 +298,7 @@ def _ran(prom: _Prometheus, metric: str, label: str, names: "set[str]", since: f
     out = {n: (min(s, since), firsts.get(n, 0.0)) for n, s in counts.items() if n in names}
     if step > interval:     # what was loaded since the last step, or the one before: seen once is not a step long
         out.update({n: v for n, v in _ran(
-            prom, metric, label, names, 2 * step, interval, interval, tenants).items()
+            prom, metric, label, names, 2 * step, interval, interval, tenants, during).items()
                     if n not in out or out[n][0] <= step})
     return out
 
@@ -336,36 +338,46 @@ def _check_runs(prom: _Prometheus, rows: "list[Row]", shared: Shared, found: "di
     ran = _ran(prom, RUNS, "rule", set(rules.values()), out.since, step, max(every))
     there = _ran(prom, ENROLLED, LABEL, {r.namespace for r in rows}, out.since, step, tenants_every,
                  shared.tenants)
+    whose = defaultdict(set)
+    for r in rows:
+        whose[rules[id(r.new)]].add(r.namespace)
+    both = {rule: _ran(prom, ENROLLED, LABEL, names, out.since, step, tenants_every, shared.tenants,
+                       _recorded(RUNS, "rule", {rule}, max(every))) for rule, names in whose.items()}
     tuned = _tuned_for(prom, rows, shared, rules, out.since, step, max(every), tenants_every)
     numbers = {name: _ran(prom, name, "tenant", {shared.tenants[r.namespace] for r in rows if name in r.new.thresholds},
                           out.since, step, tenants_every)
                for name in sorted({n for r in rows for n in r.new.thresholds})}
     for row, its in zip(rows, every):
-        if out.since < _FEWEST * its:
-            row.why.append(f"its group is evaluated every {_about(its)}: {_about(out.since)} is too short to compare it, "
-                           f"ask for {_about(_FEWEST * its)} or more")
+        back = row.new.timing["query_offset"]
+        if out.since < _FEWEST * its + back:
+            row.why.append(f"its group is evaluated every {_about(its)}" + (f", {_about(back)} back" if back else "")
+                           + f": {_about(out.since)} is too short to compare it, ask for {_about(_FEWEST * its + back)} or more")
+            continue
         rule = ran.get(rules[id(row.new)], (0.0, 0.0))[0]
         mine = there.get(row.namespace, (0.0, 0.0))[0]
+        ran_for = both[rules[id(row.new)]].get(row.namespace, (0.0, 0.0))[0]
+        if rule and mine and not ran_for:
+            row.why.append("the shared rule ran, and its namespace was in the list of tenants, never at the same time")
         if not rule or not mine:
             missing = f"{RUNS}{{rule=\"{rules[id(row.new)]}\"}}" if not rule else f"{ENROLLED}"
             row.different.append(f"Prometheus has loaded the shared rule and records no {missing} for it: "
                                  "its group does not run, or is not the one onboard wrote")
         for name in row.new.thresholds:
-            lacks = min(rule, mine) - numbers[name].get(shared.tenants[row.namespace], (0.0, 0.0))[0]
+            lacks = ran_for - numbers[name].get(shared.tenants[row.namespace], (0.0, 0.0))[0]
             if lacks > max(5 * step, 0.01 * out.since):
                 row.partly.append(f"Prometheus had no threshold for it for about {_about(lacks)}, "
                                   "which switches it off")
         if row.new.thresholds and row.number is None:
             row.partly.append("which number the original has is not known: whether its threshold was adjusted is not checked")
-        less = min(tuned[id(row)], rule, mine)
-        out.covered[id(row)] = min(rule, mine) - less
+        less = min(tuned[id(row)], ran_for)
+        out.covered[id(row)] = ran_for - less
         if less:
             said = f"its threshold was not {row.number:g} for about {_about(less)}"
             if out.covered[id(row)] <= step:
                 row.why.append(f"{said}, all the time the shared rule ran")
             else:
                 row.partly.append(f"{said}: that time is not compared")
-    names = {rules[id(r.new)]: r.alert for r in rows}
+    names = {rules[id(r.new)]: r for r in rows}
 
     def gap(seconds: float, first: float) -> bool:
         return first - seconds > max(5 * step, 0.01 * first)
@@ -375,8 +387,11 @@ def _check_runs(prom: _Prometheus, rows: "list[Row]", shared: Shared, found: "di
                          f"it was loaded, for {len(missed)} namespace(s), e.g. {min(missed)}: no shared rule "
                          "alerts for them then")
     for rule, (seconds, first) in sorted(ran.items()):
-        if rule in names and gap(seconds, first):
-            out.risks.append(f"{names[rule]}: the shared rule was not evaluated for about "
+        if rule not in names:
+            continue
+        first = max(seconds, first - names[rule].new.timing["query_offset"])   # the newest are not written yet
+        if gap(seconds, first):
+            out.risks.append(f"{names[rule].alert}: the shared rule was not evaluated for about "
                              f"{_about(first - seconds)} of the time since it was loaded")
 
 
