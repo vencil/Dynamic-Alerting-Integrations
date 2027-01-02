@@ -110,7 +110,7 @@ class _Prometheus:
         """[(labels, {instant's number: value})]; one series may come in parts."""
         try:
             rows = prometheus_range(self.url, query, span.start, span.at(span.n - 1), span.step,
-                                    timeout=_TIMEOUT_S)
+                                    timeout=_TIMEOUT_S, complete=True)
         except QueryError as e:
             if span.n > 1 and ("too many samples" in str(e) or "timed out" in str(e)):
                 half = span.n // 2
@@ -316,14 +316,10 @@ def _tuned_for(prom: _Prometheus, rows: "list[Row]", shared: Shared, rules: "dic
     out: "dict[int, float]" = defaultdict(float)
     for (name, number, rule), some in of.items():
         who = _matching("tenant", {shared.tenants[r.namespace] for r in some})
-        there = _recorded(ENROLLED, LABEL, {r.namespace for r in some}, tenants_every, "tenant")
-        got = {r["metric"].get(LABEL): _value(r) * step for r in prom.now(
-            f"count_over_time(({there} and on (tenant) ({name}{who} != {number!r}) "
-            f"and on () {_recorded(RUNS, 'rule', {rule}, every[rule])})"
-            f"[{max(1, round(since))}s:{max(1, round(step))}s])")
-            if r["metric"].get("tenant") == shared.tenants.get(r["metric"].get(LABEL))}
+        got = _ran(prom, ENROLLED, LABEL, {r.namespace for r in some}, since, step, tenants_every, shared.tenants,
+                   f" and on (tenant) ({name}{who} != {number!r}) and on () {_recorded(RUNS, 'rule', {rule}, every[rule])}")
         for r in some:
-            out[id(r)] += got.get(r.namespace, 0.0)
+            out[id(r)] += got.get(r.namespace, (0.0, 0.0))[0]
     return out
 
 
@@ -638,6 +634,7 @@ class _Seen:
         self.compared = 0
         self.odd: "dict[str, list[tuple[float, tuple]]]" = defaultdict(list)
         self.expected = 0
+        self.held = 0                    # seconds the original alerted, and neither condition was met
         self.lone: "list[float]" = []    # the original alerted, on no tenant's series that a shared rule alerts on
         self.heard = 0                   # times the shared rule alerted
         self.silent: "list[float]" = []  # starts of times it should have, and only the original did
@@ -713,6 +710,10 @@ def _compare_span(prom: _Prometheus, rows: "list[Row]", found: dict, shared: Sha
             for what, at in (("missing", a - b), ("extra", b - a)):
                 to.odd[what] += [(span.at(k), key) for k in at]
         before = None
+        if row.source.alert.rule.get("keep_firing_for") and not to.compared:
+            before = _raised(prom, row.source.alert.rule, False, span, interval, own | _own(row.source.alert.rule, original=True))
+            to.held += span.step * len(ks & {k for (ns, _), states in before.items() if ns in (row.namespace, "")
+                                 for at in states.values() for k in at})
         for key, at in mine.items():
             args = _seconds(new.rule.get("for")), interval, span.step
             met, now_there = at & ran & there.get(row.namespace, set()), raised.get(
@@ -791,6 +792,9 @@ def _compare_times(prom: _Prometheus, rows: "list[Row]", found: dict, shared: Sh
                            f"rule did for no tenant, at {len(mine.lone)} instant(s) from {_clock(min(mine.lone))} to "
                            f"{_clock(max(mine.lone))}. Look at what it read then: series without `{LABEL}`, a "
                            "namespace that is not onboarded, or a sum over tenants")
+        if mine.held > 2 * found[id(row)][1].interval and not mine.compared and not row.why:
+            row.why.append("the original alerted only because of its keep_firing_for: its condition was not met while "
+                           "the shared rule ran, so there was nothing to compare")
         out.status[id(row)] = SKIPPED if row.why else SAME if mine.compared else QUIET
     some = sorted({r.alert for r in rows if seen[id(r)].expected})
     if some:

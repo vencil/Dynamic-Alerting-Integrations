@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+import _lib_prometheus
 import _rule_running
 
 OPS = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "ops"
@@ -94,6 +95,7 @@ class _Hour:
         self.tenants_ran = None               # … and the tenants' group, when not the same
         self.every = 1                       # instants to an evaluation of the alerts
         self.steady = False                   # what LOOSE reads is bad all the time
+        self.calm = False                     # … or never
         self.until = {}                       # {(tenant, alert): when its shared alerts stop}
         self.says = {}                        # {tenant: labels its original of POD gives}
         self.no_namespace = False             # the series LOOSE reads do not say whose they are
@@ -127,7 +129,7 @@ class _Hour:
         for i, ns in enumerate(SHOPS):
             mine = {"namespace": ns, "tenant": self.tenant_of[ns], "da_migrated": "true", **WARNING}
             n = {a: self.number[ns, a] for a in (POD, BARE, LOOSE)}
-            lag = [6 if self.steady or (k // 20 + i) % 4 == 0 else 1 for k in everyone]
+            lag = [6 if self.steady or (k // 20 + i) % 4 == 0 and not self.calm else 1 for k in everyone]
 
             def shared(alert, met, waits=0, **labels):
                 if (ns, alert) not in self.silent:
@@ -368,6 +370,39 @@ def test_what_was_loaded_just_now_has_run(made, tmp_path, seen):
     got = _document(_ran(made, tmp_path, ("--json", "--running", f"{2000 * step}s"),
                          ran=set(range(STEPS - 12, STEPS))), 0)
     assert got["summary"]["different"] == 0 and got["least_compared_seconds"] < 400
+
+
+def test_what_was_loaded_just_now_with_another_threshold_is_not_compared(made, tmp_path):
+    """How long it was another is read as finely as how long the rule ran."""
+    at = time.time()
+    step = next(s for s in range(1200, 2400) if 300 < at % s < s - 60)
+    got = _document(_ran(made, tmp_path, ("--json", "--running", f"{2000 * step}s"), ran=set(range(STEPS - 12, STEPS)),
+                         number=_numbers(of={("shop-3", BARE): dict.fromkeys(range(STEPS - 2), 200)})), 0)
+    assert "its threshold was not" in _said(got)["shop-3", BARE][1]
+
+
+def test_an_alert_that_only_keep_firing_for_holds_is_not_quiet(made, tmp_path):
+    """It started before the shared rules ran: they have nothing to alert on."""
+    where = _made_of(made, tmp_path, f"alert: {LOOSE}", f"alert: {LOOSE}\n    keep_firing_for: 2h")
+    got = _document(_ran(where, tmp_path / "hour", calm=True), 0)
+    for ns in SHOPS:
+        status, text = _said(got)[ns, LOOSE]
+        assert status == "not_compared" and "keep_firing_for" in text
+
+
+@pytest.mark.parametrize("says, whole", [
+    ({"warnings": ["remote_read: connection refused"]}, False), ({"isPartial": True}, False),
+    ({"warnings": ["PromQL warning: encountered a mix of histograms and floats"]}, True)])
+def test_an_answer_that_lacks_series_is_not_no_alerts(monkeypatch, says, whole):
+    """What PromQL notes about an expression takes nothing from its answer."""
+    def answer(url, **_):
+        rows = [{"metric": {}, "value": [1000, "1000"]}] if "/query?" in url else []
+        return {"status": "success", "data": {"resultType": "vector" if rows else "matrix", "result": rows},
+                **({} if rows else says)}, None
+    monkeypatch.setattr(_lib_prometheus, "http_get_json", answer)
+    prom = _rule_running._Prometheus("http://x")
+    with contextlib.nullcontext() if whole else pytest.raises(_lib_prometheus.QueryError, match="may lack series"):
+        assert prom.over("ALERTS", _rule_running._Span(0, 15, 3)) == []
 
 
 def test_a_threshold_adjusted_before_this_version_ran_is_not_taken_off(made, tmp_path):
