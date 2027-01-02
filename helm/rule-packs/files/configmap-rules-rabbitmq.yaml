@@ -300,17 +300,48 @@ data:
     \ file descriptors near the limit on {{ $labels.tenant }}\n      summary_zh: '{{\
     \ $labels.tenant }} 的 RabbitMQ 檔案描述元接近上限'\n      tier: '{{ with query (printf\
     \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: rabbitmq-unset-thresholds\n\
-    \  rules:\n  - alert: RabbitMQThresholdNotConfigured\n    expr: \"(\\n  max without(instance,\
-    \ pod) (user_threshold_unset{pack=\\\"rabbitmq\\\"})\\n  and on(tenant)\\n  (rabbitmq_identity_info{job=\\\
-    \"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source:\
-    \ tenant\n      maintenance: mute\n      severity: info\n      tenant: '{{ $labels.tenant\
-    \ }}'\n    annotations:\n      description: No threshold is served for {{ $labels.key\
-    \ }}, so the {{ $labels.pack }} alert that reads it never fires. Write a threshold\
-    \ to arm it, or \"disable\" to keep it off and end this notice.\n      description_zh:\
-    \ '{{ $labels.key }} 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"\
-    disable\" 則維持關閉並結束這則提醒。'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RabbitMQNodesNotMonitored\n\
+    \    expr: \"count by(tenant, rabbitmq_cluster_permanent_id) (\\n  max by(tenant,\
+    \ rabbitmq_cluster_permanent_id, rabbitmq_node) (\\n    label_replace(\\n    \
+    \  erlang_vm_dist_node_state{peer!~\\\"rabbitmqcli-.*\\\"}\\n      * on(tenant,\
+    \ da_cluster, instance) group_left(rabbitmq_cluster_permanent_id)\\n      max\
+    \ by(tenant, da_cluster, instance, rabbitmq_cluster_permanent_id) (rabbitmq_identity_info),\\\
+    n      \\\"rabbitmq_node\\\", \\\"$1\\\", \\\"peer\\\", \\\"(.+)\\\")\\n  )\\\
+    n  unless on(tenant, rabbitmq_cluster_permanent_id, rabbitmq_node)\\n  rabbitmq_identity_info\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 15m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: The other nodes are connected to them, but no scrape reports\
+    \ them, so the alerts on their memory, disk and queues cannot fire. Scrape /metrics\
+    \ (port 15692) of every node; one target for the whole cluster reaches only the\
+    \ node that answers.\n      description_zh: 其他節點與它們連線中，但沒有任何抓取結果來自它們，所以它們的記憶體、磁碟與\
+    \ queue 告警不會響。請抓取每個節點的 /metrics（port 15692）；整個叢集只設一個目標，只看得到回應的那一台。\n      owner:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: some RabbitMQ nodes are not scraped, so their memory, disk and queues have\
+    \ no data — add every node of the cluster as a scrape target'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：部分 RabbitMQ 節點沒有被抓取，它們的記憶體、磁碟與 queue 沒有資料 — 請把叢集的每個節點都加進抓取目標'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ 'RabbitMQ nodes that are not scraped on {{ $labels.tenant }}: {{ $value }}'\n\
+    \      summary_zh: '{{ $labels.tenant }} 的 RabbitMQ 叢集有 {{ $value }} 個節點沒有人監控'\n\
+    \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    - name: rabbitmq-unset-thresholds\n  rules:\n  - alert: RabbitMQThresholdNotConfigured\n\
+    \    expr: \"(\\n  max without(instance, pod) (user_threshold_unset{pack=\\\"\
+    rabbitmq\\\"})\\n  and on(tenant)\\n  (rabbitmq_identity_info{job=\\\"tenant-exporters\\\
+    \"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"}\
+    \ == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
+    \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\
+    \ to keep it off and end this notice.\n      description_zh: '{{ $labels.key }}\
+    \ 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '{{ $labels.key }}: no threshold, so its alert never\
     \ fires'\n      platform_summary_zh: '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n    \

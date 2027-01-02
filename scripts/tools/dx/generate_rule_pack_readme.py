@@ -196,12 +196,15 @@ groups:
 # exporter a tenant runs (the registry's `presence:`); a pack without a row, or
 # a row without a pack, fails the generator.
 EXPORTER_COUNTS: Dict[str, Tuple[str, str, bool]] = {
-    "mariadb": ("每台一個", "主庫與每個副本、Galera 的每個節點都要", False),
+    "mariadb": ("每台一個", "主庫與每個副本、Galera 的每個節點都要，並指向節點本身，不要指向共用的 Service 或 VIP。"
+                "Galera 少接 2 台以上會告警；只少一台時不會，因為分不出是不是 garbd 仲裁節點。主從少接時沒有量過，也不告警", True),
     "postgresql": ("每台一個", "主庫與每個 standby 都要", False),
     "redis": ("每台一個", "主從與 Cluster 的每個節點都要。接 Cluster 的其中一台只看得到它自己的記憶體與連線數，"
-              "加 `--is-cluster` 也一樣。Sentinel 另外各接一個", True),
+              "加 `--is-cluster` 也一樣。Sentinel 另外各接一個。Cluster 少接時會告警，但同租戶兩個 Cluster 各漏接一半時不會；"
+              "換掉節點後要執行 `CLUSTER FORGET`，否則會一直告警，跨多個 K8s 叢集的 Cluster 也會。主從少接不告警", True),
     "mongodb": ("每台一個", "replica set 的每個成員都要，連線字串只寫一台並加 `directConnection=true`；"
-                "列出多台時 `mongodb_up` 是 0。sharded cluster 沒有量過", True),
+                "列出多台時 `mongodb_up` 是 0。arbiter 不用接。少接時會告警，但所有 exporter 的帳號都缺 `clusterMonitor` 時看不出來。"
+                "sharded cluster 沒有量過", True),
     "elasticsearch": ("整個叢集一個", "要加 `--es.all`，少了它只看得到回應的那一台。`--es.uri` 指向叢集的 Service，"
                       "不要指單一節點，否則那台停掉時整個叢集都沒資料", True),
     "oracle": ("每個 instance、每個 PDB 各一個", "RAC 要在 DSN 加 `&instance_name=` 固定到 instance，只寫 `service_name` 時 "
@@ -212,7 +215,7 @@ EXPORTER_COUNTS: Dict[str, Tuple[str, str, bool]] = {
     "clickhouse": ("不用裝，每台都要抓", "每台的 `/metrics` 只有它自己的資料", False),
     "kafka": ("整個叢集一個", "每個 broker 各寫一個 `--kafka.server`；只寫一台也看得到整個叢集，"
               "但那台停掉時 exporter 重啟會起不來", True),
-    "rabbitmq": ("不用裝，每台都要抓", "queue 的資料只在它的 leader 所在的那台，漏抓一台就看不到那台上的 queue", True),
+    "rabbitmq": ("不用裝，每台都要抓", "queue 的資料只在它的 leader 所在的那台，漏抓一台就看不到那台上的 queue。漏抓時會告警", True),
     "jvm": ("不用裝，每個程序都要抓", "每個 JVM 程序的 `/metrics` 只有它自己的資料", False),
     "nginx": ("每台一個", "`stub_status` 只有那一台的資料", False),
     "blackbox": ("一個就夠", "一個 exporter 可以探測多個網址，每個網址是一個抓取目標", False),

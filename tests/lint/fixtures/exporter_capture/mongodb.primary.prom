@@ -53,3 +53,6 @@ mongodb_rs_members_health{cl_id="6b2aab1d9e64d7652207655f",cl_role="",member_idx
 # HELP mongodb_rs_term replSetGetStatus.term
 # TYPE mongodb_rs_term untyped
 mongodb_rs_term{cl_id="6b2aab1d9e64d7652207655f",cl_role="",rs_nm="rs0",rs_state="1"} 1
+# HELP mongodb_rs_members_self replSetGetStatus.members.self
+# TYPE mongodb_rs_members_self untyped
+mongodb_rs_members_self{cl_id="6b38a301c75d44edda87952c",cl_role="",member_idx="cap-22638-srv-primary:27017",member_state="PRIMARY",rs_nm="rs0",rs_state="1"} 1

@@ -9,6 +9,9 @@
 #             definitions file. The pack's queue rules read per-queue series
 #             (`queue!=""`), which exist only for a queue that exists; a broker
 #             with no queue serves none, and an empty queue serves them at 0.
+#             A second Erlang node is connected to it: the broker lists the
+#             nodes it is connected to (erlang_vm_dist_node_state), and a
+#             single one lists none.
 
 capture_states() {
   printf '%s\n' serving
@@ -43,9 +46,20 @@ capture_exporter_args() {
     -e "RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=-setcookie capture"
 }
 
-# Ready once the declared queue is served per queue: that is the definitions
-# loaded and the registry's flag in effect (without it the queue families have
-# no `queue` label).
+# The second node: a bare Erlang node in the broker's container, where the
+# cookie and the host name resolve without a second broker to cluster. The
+# series is about the connection, which is the same one a clustered broker has.
+# It retries: the broker takes connections only some seconds after its start.
+capture_exporter_started() {
+  docker exec -d "$1" sh -c 'exec erl -noinput -sname capture-peer -setcookie capture -eval "
+    F = fun(F) -> net_kernel:connect_node(list_to_atom(\"rabbit@$(hostname -s)\")), timer:sleep(1000), F(F) end, F(F)."' \
+    || cannot_run "could not start the second erlang node"
+}
+
+# Ready once the second node is listed and the declared queue is served per
+# queue: that is the definitions loaded and the registry's flag in effect
+# (without it the queue families have no `queue` label).
 capture_scrape_ready() {
-  grep -q '^rabbitmq_queue_messages_ready{.*queue="capture-probe"' "$1"
+  grep -q '^rabbitmq_queue_messages_ready{.*queue="capture-probe"' "$1" \
+    && grep -q '^erlang_vm_dist_node_state{peer="capture-peer@' "$1"
 }

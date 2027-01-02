@@ -163,9 +163,11 @@ packs:
           tag: "11.4.14"
           digest: sha256:3142de550b6cd60c30636e2b260eb2f923fe10a5675e88dc86a8ea09eacda8c5
         # primary: the exporter on the primary, a semi-sync replica attached;
-        # replica: the exporter on that replica.
-        states: [primary, replica]
+        # replica: the exporter on that replica; galera: on a one-node Galera
+        # cluster (mysql_galera_status_info exists only there).
+        states: [primary, replica, galera]
         identity:
+          galera: {metric: mysql_global_status_wsrep_cluster_size, value: 1}
           primary: {metric: mysql_global_status_rpl_semi_sync_master_clients, value: 1}
           replica: {metric: mysql_slave_status_slave_sql_running, value: 1}
       - name: prometheus/mysqld_exporter
@@ -323,7 +325,9 @@ packs:
         states: [serving]
   rabbitmq:
     exporter: rabbitmq
-    metric_prefixes: [rabbitmq_]
+    # erlang_vm_dist_node_state: the nodes a broker is connected to, from the
+    # same plugin (RabbitMQNodesNotMonitored).
+    metric_prefixes: [rabbitmq_, erlang_vm_dist_node_state]
     presence:
       - rabbitmq_identity_info
     exporters:

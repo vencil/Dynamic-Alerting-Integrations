@@ -1,0 +1,119 @@
+# promtool unit test — nodes of a RabbitMQ cluster that are not scraped (#5440).
+rule_files:
+  - ../../rule-packs/rule-pack-rabbitmq.yaml
+
+evaluation_interval: 15s
+
+tests:
+  # t-all: every node scraped. t-two / t-one: one / two of three missing.
+  # t-twice: as t-two, each node scraped by two jobs. t-single: one broker with a
+  # rabbitmqctl attached. t-span: one cluster over two Kubernetes clusters, all
+  # scraped. t-stop: a scraped node stops for good. t-maint: in maintenance.
+  - interval: 15s
+    input_series:
+      - {series: 'rabbitmq_identity_info{tenant="t-all", instance="n1", job="tenant-exporters", rabbitmq_node="rabbit@n1", rabbitmq_cluster_permanent_id="c1", rabbitmq_endpoint="per-object"}', values: '1x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-all", instance="n1", job="tenant-exporters", peer="rabbit@n2"}', values: '3x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-all", instance="n1", job="tenant-exporters", peer="rabbit@n3"}', values: '3x80'}
+      - {series: 'rabbitmq_identity_info{tenant="t-all", instance="n2", job="tenant-exporters", rabbitmq_node="rabbit@n2", rabbitmq_cluster_permanent_id="c1", rabbitmq_endpoint="per-object"}', values: '1x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-all", instance="n2", job="tenant-exporters", peer="rabbit@n1"}', values: '3x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-all", instance="n2", job="tenant-exporters", peer="rabbit@n3"}', values: '3x80'}
+      - {series: 'rabbitmq_identity_info{tenant="t-all", instance="n3", job="tenant-exporters", rabbitmq_node="rabbit@n3", rabbitmq_cluster_permanent_id="c1", rabbitmq_endpoint="per-object"}', values: '1x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-all", instance="n3", job="tenant-exporters", peer="rabbit@n1"}', values: '3x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-all", instance="n3", job="tenant-exporters", peer="rabbit@n2"}', values: '3x80'}
+      - {series: 'rabbitmq_identity_info{tenant="t-two", instance="n1", job="tenant-exporters", rabbitmq_node="rabbit@n1", rabbitmq_cluster_permanent_id="c1", rabbitmq_endpoint="per-object"}', values: '1x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-two", instance="n1", job="tenant-exporters", peer="rabbit@n2"}', values: '3x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-two", instance="n1", job="tenant-exporters", peer="rabbit@n3"}', values: '3x80'}
+      - {series: 'rabbitmq_identity_info{tenant="t-two", instance="n2", job="tenant-exporters", rabbitmq_node="rabbit@n2", rabbitmq_cluster_permanent_id="c1", rabbitmq_endpoint="per-object"}', values: '1x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-two", instance="n2", job="tenant-exporters", peer="rabbit@n1"}', values: '3x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-two", instance="n2", job="tenant-exporters", peer="rabbit@n3"}', values: '3x80'}
+      - {series: 'rabbitmq_identity_info{tenant="t-one", instance="n1", job="tenant-exporters", rabbitmq_node="rabbit@n1", rabbitmq_cluster_permanent_id="c1", rabbitmq_endpoint="per-object"}', values: '1x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-one", instance="n1", job="tenant-exporters", peer="rabbit@n2"}', values: '3x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-one", instance="n1", job="tenant-exporters", peer="rabbit@n3"}', values: '3x80'}
+      - {series: 'rabbitmq_identity_info{tenant="t-twice", instance="n1", job="tenant-exporters", rabbitmq_node="rabbit@n1", rabbitmq_cluster_permanent_id="c1", rabbitmq_endpoint="per-object"}', values: '1x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-twice", instance="n1", job="tenant-exporters", peer="rabbit@n2"}', values: '3x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-twice", instance="n1", job="tenant-exporters", peer="rabbit@n3"}', values: '3x80'}
+      - {series: 'rabbitmq_identity_info{tenant="t-twice", instance="n1", job="second", rabbitmq_node="rabbit@n1", rabbitmq_cluster_permanent_id="c1", rabbitmq_endpoint="aggregated"}', values: '1x80'}
+      - {series: 'rabbitmq_identity_info{tenant="t-twice", instance="n2", job="tenant-exporters", rabbitmq_node="rabbit@n2", rabbitmq_cluster_permanent_id="c1", rabbitmq_endpoint="per-object"}', values: '1x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-twice", instance="n2", job="tenant-exporters", peer="rabbit@n1"}', values: '3x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-twice", instance="n2", job="tenant-exporters", peer="rabbit@n3"}', values: '3x80'}
+      - {series: 'rabbitmq_identity_info{tenant="t-twice", instance="n2", job="second", rabbitmq_node="rabbit@n2", rabbitmq_cluster_permanent_id="c1", rabbitmq_endpoint="aggregated"}', values: '1x80'}
+      - {series: 'rabbitmq_identity_info{tenant="t-single", instance="n1", job="tenant-exporters", rabbitmq_node="rabbit@n1", rabbitmq_cluster_permanent_id="c1", rabbitmq_endpoint="per-object"}', values: '1x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-single", instance="n1", job="tenant-exporters", peer="rabbitmqcli-87-rabbit@n1"}', values: '3x80'}
+      - {series: 'rabbitmq_identity_info{tenant="t-span", instance="n1", job="tenant-exporters", da_cluster="east", rabbitmq_node="rabbit@n1", rabbitmq_cluster_permanent_id="c1", rabbitmq_endpoint="per-object"}', values: '1x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-span", instance="n1", job="tenant-exporters", da_cluster="east", peer="rabbit@n2"}', values: '3x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-span", instance="n1", job="tenant-exporters", da_cluster="east", peer="rabbit@n3"}', values: '3x80'}
+      - {series: 'rabbitmq_identity_info{tenant="t-span", instance="n2", job="tenant-exporters", da_cluster="east", rabbitmq_node="rabbit@n2", rabbitmq_cluster_permanent_id="c1", rabbitmq_endpoint="per-object"}', values: '1x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-span", instance="n2", job="tenant-exporters", da_cluster="east", peer="rabbit@n1"}', values: '3x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-span", instance="n2", job="tenant-exporters", da_cluster="east", peer="rabbit@n3"}', values: '3x80'}
+      - {series: 'rabbitmq_identity_info{tenant="t-span", instance="n3", job="tenant-exporters", da_cluster="west", rabbitmq_node="rabbit@n3", rabbitmq_cluster_permanent_id="c1", rabbitmq_endpoint="per-object"}', values: '1x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-span", instance="n3", job="tenant-exporters", da_cluster="west", peer="rabbit@n1"}', values: '3x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-span", instance="n3", job="tenant-exporters", da_cluster="west", peer="rabbit@n2"}', values: '3x80'}
+      - {series: 'rabbitmq_identity_info{tenant="t-maint", instance="n1", job="tenant-exporters", rabbitmq_node="rabbit@n1", rabbitmq_cluster_permanent_id="c1", rabbitmq_endpoint="per-object"}', values: '1x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-maint", instance="n1", job="tenant-exporters", peer="rabbit@n2"}', values: '3x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-maint", instance="n1", job="tenant-exporters", peer="rabbit@n3"}', values: '3x80'}
+      - {series: 'user_state_filter{tenant="t-maint", filter="maintenance"}', values: '1x80'}
+      - {series: 'rabbitmq_identity_info{tenant="t-stop", instance="n1", job="tenant-exporters", rabbitmq_node="rabbit@n1", rabbitmq_cluster_permanent_id="c1", rabbitmq_endpoint="per-object"}', values: '1x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-stop", instance="n1", job="tenant-exporters", peer="rabbit@n2"}', values: '3x20 _x60'}
+      - {series: 'rabbitmq_identity_info{tenant="t-stop", instance="n2", job="tenant-exporters", rabbitmq_node="rabbit@n2", rabbitmq_cluster_permanent_id="c1", rabbitmq_endpoint="per-object"}', values: '1x19 _x61'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RabbitMQNodesNotMonitored"})'
+        eval_time: 14m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RabbitMQNodesNotMonitored"})'
+        eval_time: 17m
+        exp_samples:
+          - {labels: '{tenant="t-one"}', value: 1}
+          - {labels: '{tenant="t-twice"}', value: 1}
+          - {labels: '{tenant="t-two"}', value: 1}
+    alert_rule_test:
+      - eval_time: 17m
+        alertname: RabbitMQNodesNotMonitored
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              rabbitmq_cluster_permanent_id: "c1"
+              severity: "warning"
+              tenant: "t-one"
+            exp_annotations:
+              description: "The other nodes are connected to them, but no scrape reports them, so the alerts on their memory, disk and queues cannot fire. Scrape /metrics (port 15692) of every node; one target for the whole cluster reaches only the node that answers."
+              description_zh: "其他節點與它們連線中，但沒有任何抓取結果來自它們，所以它們的記憶體、磁碟與 queue 告警不會響。請抓取每個節點的 /metrics（port 15692）；整個叢集只設一個目標，只看得到回應的那一台。"
+              owner: ""
+              platform_summary: "[] t-one: some RabbitMQ nodes are not scraped, so their memory, disk and queues have no data — add every node of the cluster as a scrape target"
+              platform_summary_zh: "[] t-one：部分 RabbitMQ 節點沒有被抓取，它們的記憶體、磁碟與 queue 沒有資料 — 請把叢集的每個節點都加進抓取目標"
+              runbook_url: ""
+              summary: "RabbitMQ nodes that are not scraped on t-one: 2"
+              summary_zh: "t-one 的 RabbitMQ 叢集有 2 個節點沒有人監控"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              rabbitmq_cluster_permanent_id: "c1"
+              severity: "warning"
+              tenant: "t-twice"
+            exp_annotations:
+              description: "The other nodes are connected to them, but no scrape reports them, so the alerts on their memory, disk and queues cannot fire. Scrape /metrics (port 15692) of every node; one target for the whole cluster reaches only the node that answers."
+              description_zh: "其他節點與它們連線中，但沒有任何抓取結果來自它們，所以它們的記憶體、磁碟與 queue 告警不會響。請抓取每個節點的 /metrics（port 15692）；整個叢集只設一個目標，只看得到回應的那一台。"
+              owner: ""
+              platform_summary: "[] t-twice: some RabbitMQ nodes are not scraped, so their memory, disk and queues have no data — add every node of the cluster as a scrape target"
+              platform_summary_zh: "[] t-twice：部分 RabbitMQ 節點沒有被抓取，它們的記憶體、磁碟與 queue 沒有資料 — 請把叢集的每個節點都加進抓取目標"
+              runbook_url: ""
+              summary: "RabbitMQ nodes that are not scraped on t-twice: 1"
+              summary_zh: "t-twice 的 RabbitMQ 叢集有 1 個節點沒有人監控"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              rabbitmq_cluster_permanent_id: "c1"
+              severity: "warning"
+              tenant: "t-two"
+            exp_annotations:
+              description: "The other nodes are connected to them, but no scrape reports them, so the alerts on their memory, disk and queues cannot fire. Scrape /metrics (port 15692) of every node; one target for the whole cluster reaches only the node that answers."
+              description_zh: "其他節點與它們連線中，但沒有任何抓取結果來自它們，所以它們的記憶體、磁碟與 queue 告警不會響。請抓取每個節點的 /metrics（port 15692）；整個叢集只設一個目標，只看得到回應的那一台。"
+              owner: ""
+              platform_summary: "[] t-two: some RabbitMQ nodes are not scraped, so their memory, disk and queues have no data — add every node of the cluster as a scrape target"
+              platform_summary_zh: "[] t-two：部分 RabbitMQ 節點沒有被抓取，它們的記憶體、磁碟與 queue 沒有資料 — 請把叢集的每個節點都加進抓取目標"
+              runbook_url: ""
+              summary: "RabbitMQ nodes that are not scraped on t-two: 1"
+              summary_zh: "t-two 的 RabbitMQ 叢集有 1 個節點沒有人監控"
+              tier: ""

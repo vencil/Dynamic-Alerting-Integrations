@@ -10,6 +10,8 @@
 #   primary   the exporter on the primary, with the replica attached as a
 #             semi-sync client (the semi-sync rules read the primary)
 #   replica   the exporter on the replica, which has replayed a transaction
+#   galera    the exporter on a one-node Galera cluster (MariaDB only):
+#             mysql_galera_status_info exists only on a cluster member
 #
 # The exporter connects as `exporter`, holding what mysqld_exporter's README
 # asks for (PROCESS, REPLICATION CLIENT, SELECT), on MariaDB plus SLAVE MONITOR,
@@ -21,7 +23,7 @@ MY_MONITOR_PW=Ci_monitor_pw1
 MY_REPL_PW=Ci_repl_pw1
 
 capture_states() {
-  printf '%s\n' primary replica
+  printf '%s\n' primary replica galera
 }
 
 capture_exporter_port() {
@@ -78,13 +80,18 @@ _mysql_up() {
 }
 
 _mariadb_up() {
-  local image=$1 primary="$CAP-srv-primary" replica="$CAP-srv-replica" pos
+  local image=$1 primary="$CAP-srv-primary" replica="$CAP-srv-replica" galera="$CAP-srv-galera" pos
+  # A cluster of one: --wsrep-new-cluster bootstraps it, no peer needed.
+  run_container "$galera" -e MARIADB_ROOT_PASSWORD="$MY_ROOT_PW" "$image" \
+    --wsrep-on=ON --wsrep-provider=/usr/lib/galera/libgalera_smm.so --wsrep-new-cluster \
+    --wsrep-cluster-address=gcomm:// --binlog-format=ROW --innodb-autoinc-lock-mode=2
   run_container "$primary" -e MARIADB_ROOT_PASSWORD="$MY_ROOT_PW" "$image" \
     --server-id=1 --log-bin --rpl-semi-sync-master-enabled=ON
   run_container "$replica" -e MARIADB_ROOT_PASSWORD="$MY_ROOT_PW" "$image" \
     --server-id=2 --rpl-semi-sync-slave-enabled=ON --read-only=ON
   wait_until 90 "the mariadb primary" _sql "$primary" "SELECT 1"
   wait_until 90 "the mariadb replica" _sql "$replica" "SELECT 1"
+  wait_until 90 "the mariadb galera node" _sql "$galera" "SELECT 1"
   # MAX_USER_CONNECTIONS 3 is the README's: one scrape opens up to two, and the
   # runtime script scrapes one at a time.
   local monitor="CREATE USER 'exporter'@'%' IDENTIFIED BY '$MY_MONITOR_PW' WITH MAX_USER_CONNECTIONS 3;
@@ -95,6 +102,7 @@ _mariadb_up() {
     GRANT REPLICATION SLAVE ON *.* TO 'repl'@'%'" >/dev/null \
     || cannot_run "could not create the mariadb users on the primary"
   _sql "$replica" "$monitor" >/dev/null || cannot_run "could not create the mariadb user on the replica"
+  _sql "$galera" "$monitor" >/dev/null || cannot_run "could not create the mariadb user on the galera node"
   pos=$(_sql "$primary" "SELECT @@gtid_binlog_pos") || cannot_run "could not read the primary's gtid position"
   _sql "$replica" "SET GLOBAL gtid_slave_pos='$pos';
     CHANGE MASTER TO MASTER_HOST='$primary', MASTER_USER='repl', MASTER_PASSWORD='$MY_REPL_PW',

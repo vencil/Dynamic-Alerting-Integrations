@@ -569,17 +569,50 @@ data:
     \ InnoDB history list too long on {{ $labels.tenant }}\n      summary_zh: '{{\
     \ $labels.tenant }} 的 InnoDB history list 過長'\n      tier: '{{ with query (printf\
     \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: mariadb-unset-thresholds\n\
-    \  rules:\n  - alert: MariaDBThresholdNotConfigured\n    expr: \"(\\n  max without(instance,\
-    \ pod) (user_threshold_unset{pack=\\\"mariadb\\\"})\\n  and on(tenant)\\n  (mysql_up{job=\\\
-    \"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source:\
-    \ tenant\n      maintenance: mute\n      severity: info\n      tenant: '{{ $labels.tenant\
-    \ }}'\n    annotations:\n      description: No threshold is served for {{ $labels.key\
-    \ }}, so the {{ $labels.pack }} alert that reads it never fires. Write a threshold\
-    \ to arm it, or \"disable\" to keep it off and end this notice.\n      description_zh:\
-    \ '{{ $labels.key }} 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"\
-    disable\" 則維持關閉並結束這則提醒。'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: MariaDBGaleraNodesNotMonitored\n\
+    \    expr: \"(\\n  max by(tenant, wsrep_cluster_state_uuid) (\\n    mysql_global_status_wsrep_cluster_size\\\
+    n    * on(tenant, da_cluster, instance) group_left(wsrep_cluster_state_uuid)\\\
+    n    max by(tenant, da_cluster, instance, wsrep_cluster_state_uuid) (mysql_galera_status_info)\\\
+    n  )\\n  - count by(tenant, wsrep_cluster_state_uuid) (\\n    count_values by(tenant,\
+    \ wsrep_cluster_state_uuid) (\\\"node\\\",\\n      mysql_global_status_wsrep_local_index\\\
+    n      * on(tenant, da_cluster, instance) group_left(wsrep_cluster_state_uuid)\\\
+    n      max by(tenant, da_cluster, instance, wsrep_cluster_state_uuid) (mysql_galera_status_info)\\\
+    n    )\\n  )\\n  - on(tenant) group_left()\\n  sum by(tenant) (max by(tenant,\
+    \ da_cluster, instance) (mysql_up) == bool 0)\\n  > 1\\n)\\nunless on(tenant)\\\
+    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 15m\n   \
+    \ labels:\n      alert_source: tenant\n      maintenance: mute\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ 'The alerts of this pack cannot fire for these nodes. Run one mysqld_exporter\
+    \ for each node, pointed at the node itself: a Service or virtual IP reaches one\
+    \ node at a time. A garbd arbitrator is included in the number; one node missing\
+    \ alone does not fire, as it could be garbd.'\n      description_zh: 這些節點的告警不會響。請替每個節點各接一個\
+    \ mysqld_exporter，並指向節點本身：Service 或 VIP 一次只會連到其中一台。這個數字包含 garbd 仲裁節點；只少一個時不會響，因為那可能就是\
+    \ garbd。\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: some Galera nodes have no exporter — run one mysqld_exporter\
+    \ for each node, pointed at the node and not at a shared address'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：部分 Galera 節點沒有 exporter — 請替每個節點各接一個 mysqld_exporter，並指向該節點，不要指向共用位址'\n \
+    \     runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: 'Galera nodes without monitoring data on {{ $labels.tenant\
+    \ }}: {{ $value }}'\n      summary_zh: '{{ $labels.tenant }} 的 Galera 叢集有 {{ $value\
+    \ }} 個節點沒有人監控'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    - name: mariadb-unset-thresholds\n  rules:\n  - alert: MariaDBThresholdNotConfigured\n\
+    \    expr: \"(\\n  max without(instance, pod) (user_threshold_unset{pack=\\\"\
+    mariadb\\\"})\\n  and on(tenant)\\n  (mysql_up{job=\\\"tenant-exporters\\\"})\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
+    \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\
+    \ to keep it off and end this notice.\n      description_zh: '{{ $labels.key }}\
+    \ 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '{{ $labels.key }}: no threshold, so its alert never\
     \ fires'\n      platform_summary_zh: '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n    \
