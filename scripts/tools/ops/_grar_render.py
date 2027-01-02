@@ -653,20 +653,6 @@ def _reason_hint(exc: InputRefused) -> str:
     return f" — {LOADER_REASON_HINT}" if SHOW_LOADER_REASON_FLAG in exc.detail() else ""
 
 
-def _whose(am_yml: str, reason: str) -> str:
-    """The receiver of the place *reason* gives in *am_yml*, text this tool
-    assembled: a line of it is in no file the operator has. Only da-read's own
-    sentence gives one; the loader's reason quotes values, which may read alike."""
-    at = re.search(r"\bline \d+: (?:route\.routes\[(\d+)\](?!\.routes)|receivers\[(\d+)\])"
-                   r".*: a quoted `null`", reason)
-    if not at:
-        return ""
-    config = yaml.safe_load(am_yml)
-    name = (config["route"]["routes"][int(at[1])].get("receiver") if at[1]
-            else config["receivers"][int(at[2])]["name"])
-    return f" (receiver {name!r}; the line is of the assembled text)" if name else ""
-
-
 def consumer_read_message(exc: ConsumerReadError) -> str:
     """One line for *exc*: its message and the reader's own reason."""
     return exc.detail()
@@ -1320,7 +1306,7 @@ def alertmanager_check(am_yml: str, *, what: str, refusing: str,
             return AlertmanagerCheck(
                 AM_REJECTED, EXIT_VIOLATION,
                 f"FAIL: Alertmanager's config loader refuses {what} — refusing "
-                f"to {refusing}: {reason}{safe_label(_whose(am_yml, reason))}{_reason_hint(exc)}")
+                f"to {refusing}: {reason}{_reason_hint(exc)}")
         return AlertmanagerCheck(
             AM_UNUSABLE, EXIT_CALLER_ERROR,
             f"ERROR: cannot read {what} the way Alertmanager does — refusing "
