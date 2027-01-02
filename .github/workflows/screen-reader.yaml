@@ -1,0 +1,128 @@
+# What NVDA (Windows, Chromium) and VoiceOver (macOS, WebKit) really say on
+# the portal's main flows (#4898): tests/e2e/screen-reader/. Weekly and by
+# hand, never a PR check: a hosted screen reader is slow and not ours. WebKit
+# is not Safari, and none of this replaces a person listening
+# (docs/internal/screen-reader-acceptance.md).
+name: Screen reader
+
+on:
+  schedule:
+    - cron: "23 3 * * 3" # Wednesdays, 03:23 UTC
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  # Built once on Linux: the portal build is not supported on Windows.
+  build:
+    name: Build the portal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: make portal-build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: portal-dist
+          path: docs/assets/dist
+          retention-days: 1
+
+  listen:
+    name: Listen (${{ matrix.reader }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { reader: NVDA, os: windows-2025, browser: chromium }
+          - { reader: VoiceOver, os: macos-15, browser: webkit }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: portal-dist
+          path: docs/assets/dist
+      # The API fixtures are validated with the portal's ajv.
+      - name: Install the portal's dependencies
+        working-directory: tools/portal
+        run: npm ci --no-audit --no-fund --ignore-scripts
+      - name: Install Playwright and the browser
+        working-directory: tests/e2e
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install "$BROWSER"
+      # --ignore-scripts: its only install script downloads ffmpeg, for video.
+      - name: Install Guidepup
+        working-directory: tests/e2e/screen-reader
+        run: npm ci --no-audit --no-fund --ignore-scripts
+      # macOS: Tab must reach every control, and the mouse resting in a screen
+      # corner must not open a Quick Note over the browser.
+      - name: Keyboard and screen corners (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          defaults write NSGlobalDomain AppleKeyboardUIMode -int 3
+          for corner in tl tr bl br; do defaults write com.apple.dock "wvous-$corner-corner" -int 1; done
+          killall Dock
+      - name: Set up the screen reader
+        working-directory: tests/e2e/screen-reader
+        run: |
+          npx @guidepup/setup setup --ci
+          npx @guidepup/setup install
+      - name: Listen
+        working-directory: tests/e2e/screen-reader
+        run: npx playwright test
+      - name: Keep what was heard
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: heard-${{ matrix.reader }}
+          path: |
+            tests/e2e/screen-reader/heard
+            tests/e2e/screen-reader/test-results
+
+  # The job alone holds `issues: write`
+  # (scripts/tools/lint/check_scheduled_failure_report.py).
+  report-failure:
+    name: Report a scheduled failure
+    needs: [build, listen]
+    if: github.event_name == 'schedule' && !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Fetch the reporter action
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/actions/report-scheduled-failure
+          persist-credentials: false
+
+      - uses: ./.github/actions/report-scheduled-failure
+        with:
+          title-prefix: "Screen reader run failing"
+          body: |
+            The weekly screen reader run failed: NVDA or VoiceOver no longer says something a user of the portal has to hear, or the screen reader could not be driven.
+
+            Triage:
+            1. The failing step prints the phrase it expected and what was said; the `heard-*` artifacts hold the whole transcript.
+            2. "Missing phrase" on both screen readers: the portal changed. On one of them only: first check whether that screen reader, or Guidepup, has a new version.
+            3. Run it again by hand from the Actions tab ("Screen reader").
