@@ -111,7 +111,7 @@ function EventLog({ events, currentIdx }) {
   }, [visible.length]);
 
   return (
-    <div ref={ref} className="h-48 overflow-y-auto border rounded-lg p-3 font-mono text-xs space-y-1" style={{borderColor: 'var(--da-color-surface-border)', backgroundColor: 'var(--da-color-surface-hover)'}}>
+    <div ref={ref} tabIndex={0} role="region" aria-label={t('事件紀錄', 'Event log')} className="h-48 overflow-y-auto border rounded-lg p-3 font-mono text-xs space-y-1" style={{borderColor: 'var(--da-color-surface-border)', backgroundColor: 'var(--da-color-surface-hover)'}}>
       {visible.length === 0 && <div className="italic" style={{color: 'var(--da-color-muted)'}}>{t('等待事件...', 'Waiting for events...')}</div>}
       {visible.map((ev, i) => (
         <div key={i} className="flex gap-2">

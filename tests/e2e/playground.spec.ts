@@ -62,6 +62,28 @@ test.describe('Playground @critical', () => {
     });
   }
 
+  // The numbers had their own row height and did not scroll with the text.
+  test('each line number is level with its line, also after scrolling', async ({ page }) => {
+    await loadPortalTool(page, 'playground');
+    const editor = page.getByRole('textbox', { name: /YAML/i });
+    // Line 3 is wider than the editor: it must not wrap onto a second row.
+    await editor.fill(Array.from({ length: 60 }, (_, i) => `key_${i}: ${i === 2 ? 'x'.repeat(300) : i}`).join('\n'));
+    const offsets = () => editor.evaluate((el: HTMLTextAreaElement) => {
+      const style = getComputedStyle(el);
+      const rowHeight = parseFloat(style.lineHeight);
+      const firstLine = el.getBoundingClientRect().top + parseFloat(style.paddingTop) - el.scrollTop;
+      const numbers = document.querySelector('[data-testid="line-numbers"]')!.children;
+      return [0, 19, 59].map((i) => Math.abs(numbers[i].getBoundingClientRect().top - (firstLine + i * rowHeight)));
+    });
+    for (const offset of await offsets()) expect(offset).toBeLessThanOrEqual(1);
+    // The text really is 60 rows high: nothing wrapped.
+    expect(await editor.evaluate((el) => el.scrollHeight)).toBe(60 * 20 + 32);
+
+    await editor.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await expect.poll(async () => Math.max(...await offsets())).toBeLessThanOrEqual(1);
+    expect(await editor.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  });
+
   test('uses portal-safe hrefs (TRK-104 regression guard)', async ({ page }) => {
     await loadPortalTool(page, 'playground');
     await assertNoAbsoluteRootHrefs(page);
