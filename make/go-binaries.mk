@@ -48,7 +48,8 @@ endef
 # 真的要建時 make 會在這行警告之後報「No rule to make target」。
 GO_BINARY_ROWS := $(shell rows="$$(sh scripts/ops/da_tools_go_binaries.sh --rows)" && \
 	printf '%s\n' "$$rows" | awk '{v = toupper($$1); gsub("-", "_", v); print $$1 "|" $$2 "|" $$3 "|" v}')
-ifneq ($(.SHELLSTATUS),0)
+# 看輸出是否為空，不看 .SHELLSTATUS：macOS 內建的 make 3.81 沒有這個變數（4.2 才有）。
+ifeq ($(strip $(GO_BINARY_ROWS)),)
 $(warning scripts/ops/da_tools_go_binaries.sh --rows failed; no <name>-build target from components/da-tools/app/go-binaries.txt is defined)
 GO_BINARY_ROWS :=
 endif
