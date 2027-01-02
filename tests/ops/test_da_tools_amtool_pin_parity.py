@@ -112,8 +112,8 @@ def test_upstream_license_and_notice_ship_with_amtool() -> None:
         "Dockerfile must COPY the vendored LICENSE and NOTICE into /usr/share/doc/amtool/")
 
 
-def _gomod_alertmanager_version(gomod: Path) -> str:
-    """The prometheus/alertmanager version a go.mod requires.
+def _gomod_version(gomod: Path, module: str) -> str:
+    """The version of *module* a go.mod requires.
     Read from the `require` directive (single-line or block form), not by a
     free-text search, so a comment naming a version cannot satisfy it."""
     text = gomod.read_text(encoding="utf-8")
@@ -133,12 +133,16 @@ def _gomod_alertmanager_version(gomod: Path) -> str:
             fields = line.split()[1:]
         else:
             continue
-        if len(fields) >= 2 and fields[0] == "github.com/prometheus/alertmanager":
+        if len(fields) >= 2 and fields[0] == module:
             versions.append(fields[1])
     assert len(versions) == 1, (
-        f"expected exactly one github.com/prometheus/alertmanager requirement in "
+        f"expected exactly one {module} requirement in "
         f"{gomod.relative_to(_REPO).as_posix()}, found {versions}")
     return versions[0]
+
+
+def _gomod_alertmanager_version(gomod: Path) -> str:
+    return _gomod_version(gomod, "github.com/prometheus/alertmanager")
 
 
 def _da_read_alertmanager_version() -> str:
@@ -183,3 +187,32 @@ def test_inhibit_semantics_module_links_the_deployed_alertmanager() -> None:
         f"{_AM_DEPLOYMENT.relative_to(_REPO).as_posix()} deploys {deployed}. "
         f"Bump them together (`go get github.com/prometheus/alertmanager@{deployed} "
         f"&& go mod tidy` in tests/alertmanager-inhibit).")
+
+
+# The YAML library Alertmanager's config loader decodes with.
+_YAML = "go.yaml.in/yaml/v2"
+
+# What was compared by hand, all three read at once: the deployed Alertmanager,
+# the YAML version its release binary links, and da-read's.
+_REVIEWED_YAML = ("v0.35.1", "v2.4.4", "v2.4.5")
+
+
+def test_the_yaml_library_difference_is_the_reviewed_one() -> None:
+    """#5418: the same Alertmanager version reads a config differently when it
+    links another YAML library. da-read links a newer one than the deployed
+    Alertmanager (Prometheus, in the same module, requires it), and what that
+    changes is refused in components/da-read/quoted_null.go.
+
+    tests/alertmanager-inhibit stands for the deployed Alertmanager there
+    (its `judge`), so its YAML version is held here too."""
+    found = (_gomod_alertmanager_version(_INHIBIT_GOMOD),
+             _gomod_version(_INHIBIT_GOMOD, _YAML),
+             _gomod_version(_DA_READ_GOMOD, _YAML))
+    assert found == _REVIEWED_YAML, (
+        f"(Alertmanager, its {_YAML}, da-read's {_YAML}) is {found}, reviewed was "
+        f"{_REVIEWED_YAML}. 1) The second must be what the release binary links: "
+        "`go version -m` on the amtool of that release. 2) Read the library's "
+        "changes between the second and the third. 3) Run `go test ./...` in "
+        "components/da-read: TestAgreesWithTheDeployedAlertmanager compares both on "
+        "every key, and says so when quoted_null.go is no longer needed. Add what "
+        "the changes touch to its cases. Then record the new versions here.")

@@ -209,7 +209,7 @@ ADR-203 的決策分步做完，程式碼註解以步驟編號引用它定下的
 | 文件裡的 conf.d 範例 | exporter 與產生器 | `parse-tree`（經 §7 步驟 11 的清冊） |
 | 沒有 Go 消費者的檔（GitHub workflow、pre-commit 設定、mkdocs 設定、repo 內部資料） | — | 嚴格讀法（見下方第二條邊界） |
 
-**`da-read`**：呼叫消費者自己的載入函式，印出載入後的設定，只留原文寫了的鍵（補上的預設值不印）。載入函式拒收、或原文寫了的鍵在載入結果裡對不上時拒收並點名路徑。它是獨立的 Go 模組，讓 Prometheus 與 Alertmanager 的相依不進兩個正式元件；編進的 Prometheus 版本與部署的映像相同，由版本釘值測試守住。`da-read prometheus` 與 Prometheus 一樣註冊所有內建的服務探索設定型別（上游 `discovery/install`），否則 `kubernetes_sd_configs` 這類欄位會被拒收；代價是 binary 約 82 MB，不註冊時約 21 MB。vmalert 也讀同一批規則檔，但以 rulefmt 為準。
+**`da-read`**：呼叫消費者自己的載入函式，印出載入後的設定，只留原文寫了的鍵（補上的預設值不印）。載入函式拒收、或原文寫了的鍵在載入結果裡對不上時拒收並點名路徑。`da-read alertmanager` 另外拒收部署版 Alertmanager 載入不了、但這個模組較新的 YAML 函式庫會接受的寫法：非文字欄位寫成帶引號的 `"null"` 或 `"~"`。它是獨立的 Go 模組，讓 Prometheus 與 Alertmanager 的相依不進兩個正式元件；編進的 Prometheus 版本與部署的映像相同，由版本釘值測試守住。`da-read prometheus` 與 Prometheus 一樣註冊所有內建的服務探索設定型別（上游 `discovery/install`），否則 `kubernetes_sd_configs` 這類欄位會被拒收；代價是 binary 約 82 MB，不註冊時約 21 MB。vmalert 也讀同一批規則檔，但以 rulefmt 為準。
 
 **`da-crdecode` 的兩種讀法**：同一個轉換（sigs.k8s.io/yaml，照 `kubectl apply -f` 切文件），差在對文件形狀的要求。輸出的 `reading` 欄寫明是哪一種，Python 端拿到的不是它要的那一種時當成讀不到；`differs_from_text` 列出每份文件裡讀法與原文不同的鍵與字串。
 

@@ -81,14 +81,16 @@ groups:
         for: 15m
         labels: {severity: warning, alert_source: platform}
         annotations:
-          summary: "vmalert 一直跳過規則群組 {{ $labels.group }} 的評估，告警會晚到"
+          summary: "vmalert 跳過了規則群組 {{ $labels.group }} 的評估，告警會晚到"
       - alert: VmalertNotificationsFailing
         expr: increase(vmalert_alerts_send_errors_total[10m]) > 0
         for: 15m
         labels: {severity: warning, alert_source: platform}
         annotations:
-          summary: "vmalert 送不出告警給 {{ $labels.addr }}"
+          summary: "vmalert 有告警送不到 {{ $labels.addr }}"
 ```
+
+後兩條在問題持續超過 5 分鐘或反覆發生時響，響的時候可能已經恢復。
 
 vmalert 整個停掉時，這四條不會響；連不到任何 Alertmanager 時，它們響了也送不出去。這兩種情況要靠心跳告警 `Watchdog`，見[平台自己的告警](alerting-plane-self-liveness.md)。
 
