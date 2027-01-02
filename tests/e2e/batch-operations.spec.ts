@@ -26,9 +26,9 @@ test.describe('Batch Operations @critical', () => {
     await expect(bar).toHaveCount(0);
 
     await page.getByRole('checkbox', { name: 'Select batch-tenant-a' }).check();
-    await expect(bar.getByRole('status')).toHaveText('Selected: 1 tenant');
+    await expect(page.getByTestId('selection-status')).toHaveText('Selected: 1 tenant');
     await page.getByRole('checkbox', { name: 'Select batch-tenant-b' }).check();
-    await expect(bar.getByRole('status')).toHaveText('Selected: 2 tenants');
+    await expect(page.getByTestId('selection-status')).toHaveText('Selected: 2 tenants');
 
     await bar.getByRole('button', { name: 'Deselect All' }).click();
     await expect(bar).toHaveCount(0);
@@ -38,7 +38,7 @@ test.describe('Batch Operations @critical', () => {
     await page.getByLabel('Environment').selectOption('staging');
     await expect(page.getByText('batch-tenant-a', { exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Select All Filtered' }).click();
-    await expect(page.getByRole('region', { name: 'Batch operations' }).getByRole('status'))
+    await expect(page.getByTestId('selection-status'))
       .toHaveText('Selected: 1 tenant');
   });
 

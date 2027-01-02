@@ -22,6 +22,7 @@ import yaml
 
 import _lib_consumer_read
 import _rule_checkup
+from _grar_routes import MIGRATED_LABEL, MIGRATED_VALUE
 from _registry_lib import CRITICAL_SUFFIX
 from _lib_validation import is_valid_tenant_id
 
@@ -42,6 +43,9 @@ OWN_TENANT = "migrated_tenant"
 #: first because a key that ends in ``_critical`` means something else there.
 KEY_PREFIX = "migrated_"
 _RECORD_PREFIX = "migrated:threshold:"
+#: One series per shared alert, recorded in its group: that the group ran, and
+#: with which rule. Its `rule` is ``version``'s.
+RUNS = "migrated:rule:info"
 
 SHARED, KEPT = "shared", "kept"
 #: The report's columns (shared-rules.csv), one row per entry of ``rows``.
@@ -161,6 +165,8 @@ def _own_tenant(text: str) -> "str | None":
 def _texts(rule: dict, namespace: str, tenant: str, install: str = "") -> "tuple[dict, dict] | str":
     """The shared rule's (labels, annotations), or why it cannot have them."""
     labels = dict(rule.get("labels") or {})
+    if MIGRATED_LABEL in labels:
+        return f"it has the label `{MIGRATED_LABEL}`, which tells a migrated alert from its original"
     for name, own in ((LABEL, namespace), ("tenant", tenant)):
         if name in labels and labels.pop(name) != own:
             return f"its label `{name}` is not its own {name}"
@@ -489,13 +495,27 @@ def rule_groups(plan_: Plan) -> "list[dict]":
                     f"  {who} * on (tenant) group_left () {_RECORD_PREFIX}{kind.key[len(KEY_PREFIX):]}\n)")
         else:
             expr = f"({answer})\n* on ({LABEL}) group_left ({adds}) {who}"
+        # Not in `kind.rule`: what names a threshold's key is made from that.
         rule = {"alert": kind.rule["alert"], "expr": expr,
-                **{k: v for k, v in kind.rule.items() if k != "alert" and v}}
+                **{k: v for k, v in kind.rule.items() if k != "alert" and v},
+                "labels": {**kind.rule["labels"], MIGRATED_LABEL: MIGRATED_VALUE}}
         written[id(kind)] = rule
     for timing, kinds in by_timing(plan_).items():
         groups.append({"name": "-".join(["migrated-alerts", *(f"{k}-{v}" for k, v in timing)]),
-                       **dict(timing), "rules": [written[id(k)] for k in kinds]})
+                       **dict(timing), "rules": [written[id(k)] for k in kinds]
+                       + [{"record": RUNS, "expr": "vector(1)", "labels": {
+                           "alertname": rule["alert"], "rule": version(rule)}}
+                          for rule in (written[id(k)] for k in kinds)]})
     return groups
+
+
+def version(rule: dict) -> str:
+    """Twelve characters that change with what *rule*, as the file has it,
+    fires on and with its labels: what its alerts are stored with. Its texts
+    do not change them."""
+    says = {k: str(rule[k]) for k in ("alert", "expr", "for", "keep_firing_for") if rule.get(k)}
+    says["labels"] = repr(_ordered({k: str(v) for k, v in rule["labels"].items()}))
+    return hashlib.sha256(repr(_ordered(says)).encode()).hexdigest()[:12]
 
 
 class _Dumper(yaml.SafeDumper):
@@ -511,7 +531,8 @@ def render(plan_: Plan) -> str:
     returned: a file it refuses is this module's fault, never the output."""
     text = ("# Written by onboard --share-rules (ADR-112). Do not edit: change the source rules\n"
             "# and run it again. Merge the thresholds into conf.d BEFORE loading this file, and\n"
-            "# do not load it beside the original rules yet: both would notify.\n"
+            f"# route {MIGRATED_LABEL}=\"{MIGRATED_VALUE}\" to a receiver that notifies no one: until the\n"
+            "# original rules are gone, both would notify.\n"
             + yaml.dump({"groups": rule_groups(plan_)}, Dumper=_Dumper, sort_keys=False,
                         allow_unicode=True, width=1000))
     (read,) = _lib_consumer_read.prometheus_rule_text_results([("shared-rules.yaml", text)])

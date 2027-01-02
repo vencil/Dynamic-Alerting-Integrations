@@ -15,7 +15,7 @@ lang: en
 
 ## Decision in brief
 
-**When one chart is installed many times and every install brings its own copy of the alert rules, those copies are compiled into one set shared by all tenants. Tenants are told apart by the `namespace` written at scrape time, and thresholds come from conf.d.** Customers do not change their scrape configuration. When threshold-exporter is down, the shared rules keep the last thresholds for an hour and then fall back to the chart's own numbers. A rule that cannot be compiled is kept as it is and listed with the reason; it does not hold up the others.
+**When one chart is installed many times and every install brings its own copy of the alert rules, those copies are compiled into one set shared by all tenants. Tenants are told apart by the `namespace` written at scrape time, and thresholds come from conf.d.** Customers do not change their scrape configuration. When threshold-exporter is down, the shared rules keep the last thresholds for an hour and then fall back to the chart's own numbers. A rule that cannot be compiled is kept as it is and listed with the reason; it does not hold up the others. The new rules first run beside the old ones without notifying; once they have been compared, tenants are switched one at a time.
 
 ## Background
 
@@ -47,9 +47,17 @@ Prometheus writes `namespace` from the target when it scrapes, and renames a lab
 
 Which tenant a namespace belongs to follows the declaration in [ADR-402](./402-tenant-mapping-topologies.en.md). The first version supports one install of the chart per namespace; namespaces with two or more are listed in the report and not converted.
 
-### 3. Enrolled tenants are written in the rule file
+### 3. The tenant list is in the rule file; notifications are switched per tenant by routing
 
-The namespaces that already use the shared rules are recorded in `migrated:tenant_namespace:info`, generated at compile time, one constant row per namespace. It is not read from threshold-exporter, so the rules still know which tenants to watch while the exporter is down; alerts that detect missing data, such as "the whole database is offline", need it too. Switching a whole namespace over or back means editing this list. To roll back a single rule, do not take the namespace off the list, because its other shared rules would stop too: leave that namespace's copy of the rule out of the input and generate again, and that shared rule no longer covers it.
+The namespaces that already use the shared rules are recorded in `migrated:tenant_namespace:info`, generated at compile time, one constant row per namespace. It is not read from threshold-exporter, so the rules still know which tenants to watch while the exporter is down; alerts that detect missing data, such as "the whole database is offline", need it too.
+
+Being on the list does not mean notifying. Every shared alert carries `da_migrated: "true"`, and Alertmanager routes alerts with that label to a receiver that notifies no one until the tenant has `_routing_migrated: active` in conf.d. This is the routing that [moving rules tenant by tenant](../shadow-monitoring-sop.en.md) already uses. So the shared rules can go live for all tenants at once, and tenants are then switched one by one:
+
+- **Switching**: set `_routing_migrated: active` and apply the routes, then remove that tenant's old rules. In between, one event briefly notifies twice; in the other order, no one would be notified in between.
+- **Rolling back a whole tenant**: load its old rules again, then set the value back to `shadow`.
+- **Rolling back a single rule**: leave that namespace's copy of the rule out of the input and generate again, and that shared rule no longer covers it. Do not take the namespace off the list, because its other shared rules would stop too.
+
+Switching is per tenant. When a tenant that is already switched adds a namespace, that namespace's shared alerts notify at once, with no parallel run. The same goes for a tenant that wrote `_routing_migrated: active` earlier, when its rules were [moved one tenant at a time](../shadow-monitoring-sop.en.md).
 
 ### 4. Thresholds come from three layers
 
@@ -71,7 +79,10 @@ When the exporter still serves a tenant's `da_tenant_namespace` but not a given 
     - **Proven on assumed labels**: tested the same way, but some series the rule reads do not exist now, for example those of a feature nobody uses yet, so the tool made up their labels. They are listed, and the tenant is switched only after the customer confirms that they match reality.
     - **Unproven**: it was not seen both firing and not firing. The reason is given, and the tenant stays on the old copy.
 3. **Expected differences listed**: some behaviour is meant to change, for example an old rule without a namespace condition that fires for other tenants. Each such difference is listed for the customer to confirm; any difference not on the list fails the check.
-4. **A short parallel run**: the new rules go live without notifying and are compared with the old alerts before the switch, together with the rules the cluster has actually loaded and their evaluation errors. The offline comparison cannot see deployment problems, so this step cannot be skipped.
+4. **A short parallel run**: the new rules go live without notifying and are compared with the old ones before the switch. The offline comparison cannot see deployment problems, so this step cannot be skipped. The tool runs once after the two have been side by side for a while, and reads from the same Prometheus:
+    - **The deployment**: old and new rules are loaded, equal to their files, and evaluate without errors, and every tenant's thresholds are there. An alert without its threshold counts as disabled, which looks like a quiet week, so this is checked without waiting for an alert.
+    - **What happened in that time**: for the times when alerts fired, the old and the new expression are evaluated again at the same instants and compared per tenant; where the shared rule's condition was met, its alert must be there as well. The alert records themselves are not compared, because the two sets of rules evaluate at different moments and their records differ by a few rounds whenever a value is near the threshold, and because an old alert does not always show whose it is.
+    - **The scope**: only the time this version of the shared rule was really running is compared, which `migrated:rule:info` beside each alert proves, and the tool reports how long that was. Time with an adjusted threshold is not compared.
 
 [ADR-109](./109-fault-injection-validation-of-alert-rules.en.md) does not require old and new to be equivalent, because it deals with migrations where the old rules are not available. Here they are, so they are compared directly.
 
@@ -89,7 +100,7 @@ Input, one copy per namespace:
   labels: {severity: warning}
 ```
 
-Output, one copy for all tenants; `migrated:tenant_namespace:info` has one row per namespace, of which one is shown:
+Output, one copy for all tenants; `migrated:tenant_namespace:info` has one row per namespace, and here there is one namespace:
 
 ```yaml
 - record: migrated:tenant_namespace:info
@@ -113,10 +124,13 @@ Output, one copy for all tenants; `migrated:tenant_namespace:info` has one row p
       migrated:tenant_namespace:info * on (tenant) group_left () migrated:threshold:warning_high_conn
     )
   for: 5m
-  labels: {severity: warning}
+  labels: {severity: warning, da_migrated: "true"}
+- record: migrated:rule:info
+  expr: vector(1)
+  labels: {alertname: HighConn, rule: dfc6511f81d6}
 ```
 
-The chart's number goes into conf.d, under a key made of the severity and the alert name; the report lists the actual keys:
+The `rule` of `migrated:rule:info` is a hash of the alert, so it changes with it. The chart's number goes into conf.d, under a key made of the severity and the alert name; the report lists the actual keys:
 
 ```yaml
 defaults:
@@ -137,6 +151,8 @@ All three tenants use 90% of their connections. `shop-001` keeps the threshold, 
 - **An alert disabled within the hour before the outage may fire again during it.** Its old threshold is still inside the one-hour window, so layer 2 takes it as the last value until it is more than an hour old. A number changed in that time is not affected; the new value is used.
 - **One tenant's bad data can fail a whole shared rule.** When two metrics are divided or matched and one tenant (or a namespace not enrolled yet) has duplicate series, Prometheus fails the entire rule, and no tenant gets that alert. The old rules were computed separately and did not have this risk. Failed evaluations therefore need an alert.
 - **Deploy conf.d first, then the rules.** The other way round, the exporter already serves the tenant but not yet the new threshold, which reads as disabled. Check 1 in section 5 stops this.
+- **The shadow route first, then the shared rules.** While Alertmanager does not yet send `da_migrated="true"` to a receiver that notifies no one, every event notifies twice. A customer whose Alertmanager configuration is not generated by this platform has to add that route.
+- **The parallel run sees only what happened.** Of a rule that did not fire in that time it confirms only that it is loaded, evaluates and has the right threshold; whether it is equivalent rests on the offline comparison. Old and new rules have to be in the same Prometheus; where two are redundant copies of each other, each is compared by itself.
 - **The offline comparison proves only what it tested.** A small error (4 written as 4.2, say) does not show unless a generated value falls between the two, which is why thresholds are also compared directly. It computes the way promtool does; when another compatible system evaluates the customer's rules, the short parallel run decides.
 - **Not every rule has a tunable threshold.** Rules that judge missing data or a boolean state have no number to tune; they are shared but not adjustable.
 - **The platform's rule packs still read the `tenant` label.** A customer who later moves to a rule pack still has to change the scrape configuration.
@@ -149,7 +165,9 @@ All three tenants use 90% of their connections. `shop-001` keeps the threshold, 
 - **Switch straight to the platform's rule packs**: the customer's rules need no more maintenance. But the alert conditions differ, so comparing old with new cannot validate them; customers can choose this after moving.
 - **Use the chart's number whenever there is no live threshold**: a shorter rule. But a disabled alert has no live threshold either, and would start firing again.
 - **Fill in nothing while the exporter is down**: the shortest rule. But all shared alerts of all tenants go silent together, including "the database is offline".
-- **Replay history on the customer's Prometheus and compare old with new**: it uses real values. But a healthy environment has almost no faults in it, so rules that never triggered stay unproven, and every old rule of every tenant has to be recomputed over days of data. It is a supplement for when the offline comparison leaves too many rules unproven.
+- **Only replay history on the customer's Prometheus, with no offline comparison**: it uses real values. But a healthy environment has almost no faults in it, so rules that never triggered stay unproven. The comparison of the parallel run works this way, and evaluates only the times when alerts fired.
+- **Switch notifications with the list in the rule file**: needs no routing. But for a tenant that is not on the list the shared rules are not evaluated at all, so there is no parallel run to compare.
+- **Keep a comparison program running during the parallel run**: it would compare the current alerts every few minutes. But it has to stay up, an interruption starts the clock again, and comparing alert records alone cannot tell a real difference from a different evaluation moment. Prometheus already stores this history, so reading it once afterwards is enough.
 - **An in-cluster operator that converts automatically**: customers run no command. But the result bypasses the review of configuration changes, and the operator permanently holds permission to read and write rules. A command-line tool comes first.
 
 ## Related

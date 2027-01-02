@@ -90,6 +90,20 @@ describe('OperationalModeModal — what is sent', () => {
   });
 });
 
+describe('OperationalModeModal — focus (#4898)', () => {
+  it('stays on the button while sending, then goes to Close', async () => {
+    const { fetchFn } = open('maintenance', [{ name: 't-a' }]);
+    submit().focus();
+    fireEvent.click(submit());
+    expect(submit()).toHaveAttribute('aria-disabled', 'true');
+    expect(submit()).toHaveFocus();
+    fireEvent.click(submit());
+    await screen.findByTestId('written');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+  });
+});
+
 describe('OperationalModeModal — left out', () => {
   it('an unusable file and a waiting PR are listed and not sent', async () => {
     const { fetchFn } = open('silent', [{ name: 't-bad', configError: 'malformed_yaml' }, { name: 't-pr', pendingPR: { number: 7 } }, { name: 't-a' }]);

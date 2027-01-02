@@ -248,8 +248,11 @@ describe('TenantManager — search over live data', () => {
   it('a later search that fails keeps the live, writable list and says the search failed', async () => {
     stubLive((u) => (u.includes('q=boom') ? json({ error: 'internal' }, 500) : undefined));
     const sidebar = await renderLive();
+    // in the page before the failure, or a screen reader says nothing (#4898)
+    const live = screen.getByTestId('search-status');
     fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'boom' } });
     expect(await screen.findByTestId('search-error-notice', {}, { timeout: 3000 })).toHaveTextContent(/HTTP 500/);
+    expect(live).toContainElement(screen.getByTestId('search-error-notice'));
     expect(screen.getByTestId('capability-banner')).toHaveAttribute('data-mode', 'live');
     expect(screen.getAllByText('t-1').length).toBeGreaterThan(0);
     expect(within(sidebar).getByRole('button', { name: 'Create new group' })).toBeInTheDocument();

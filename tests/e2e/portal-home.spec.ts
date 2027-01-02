@@ -172,6 +172,8 @@ test.describe('Portal Home — role entries @critical', () => {
     await page.locator('#role-clear').click();
     await expect(page).toHaveURL(/[?&]role=all$/);
     await expect(page.locator('#role-tasks')).toBeHidden();
+    // The link is gone: the focus goes to the role choice, not to <body> (#4898).
+    await expect(page.locator('#roles-title')).toBeFocused();
   });
 
   test('an unknown ?role= is the no-role page', async ({ page }) => {
@@ -351,6 +353,7 @@ test.describe('Portal Home — view state (#962) @critical', () => {
     await page.locator('#all-tools > summary').click();
     await page.locator('#filter-show-all').click();
     await expect(page).toHaveURL(/[?&]role=all$/);
+    await expect(page.locator('#all-tools > summary')).toBeFocused();
     expect(JSON.parse((await saved(page))!)).toEqual({ v: 1, view: 'all' });
   });
 

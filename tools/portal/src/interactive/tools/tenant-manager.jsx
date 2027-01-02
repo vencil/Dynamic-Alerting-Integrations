@@ -21,7 +21,7 @@ import { ConfigDerivationBanner } from './tenant-manager/components/ConfigDeriva
 import { TenantGrid } from './tenant-manager/components/TenantGrid.jsx';
 import { FilterBar, activeFilterChips } from './tenant-manager/components/FilterBar.jsx';
 import { StatsBar } from './tenant-manager/components/StatsBar.jsx';
-import { ScopeCallout, SearchErrorNotice, PendingPRsBanner } from './tenant-manager/components/Banners.jsx';
+import { ScopeCallout, SearchStatus, PendingPRsBanner } from './tenant-manager/components/Banners.jsx';
 import { capabilityOf } from './tenant-manager/utils/capability.js';
 import { IdentityStrip } from './tenant-manager/components/IdentityStrip.jsx';
 import { AccessScopePanel } from './tenant-manager/components/AccessScopePanel.jsx';
@@ -217,6 +217,7 @@ export default function TenantManager() {
   }
 
   const activeFilters = activeFilterChips(filters);
+  const selectedText = t(`已選擇：${selected.size} 個租戶`, `Selected: ${selected.size} ${selected.size === 1 ? 'tenant' : 'tenants'}`);
   const activeGroup = filters.group && groups[filters.group] ? groups[filters.group] : null;
 
   return (
@@ -240,7 +241,7 @@ export default function TenantManager() {
       <div style={styles.layoutNoSidebar}>
         <StatsBar tenants={tenants} dataSource={dataSource} />
         <OverflowBanner overflow={searchOverflow} t={t} />
-        <SearchErrorNotice searchError={searchError} />
+        <SearchStatus searchError={searchError} count={filtered.length} />
         <ConfigDerivationBanner notice={derivationNotice} t={t} />
         <PendingPRsBanner pendingPRs={pendingPRs} />
       </div>
@@ -268,12 +269,15 @@ export default function TenantManager() {
             />
           </FilterBar>
 
+          {/* The count is announced from here, politely: the bar below comes
+              with the first selection, and a live region that arrives with its
+              text is not read out (#4898). */}
+          <div className="sr-only" role="status" aria-atomic="true" data-testid="selection-status">
+            {selected.size > 0 ? selectedText : ''}
+          </div>
           {selected.size > 0 && (
             <div style={styles.actionBar} role="region" aria-label={t('批次操作', 'Batch operations')}>
-              {/* Only the count is announced (politely), not the whole bar. */}
-              <div style={styles.actionText} role="status" aria-live="polite" aria-atomic="true">
-                {t(`已選擇：${selected.size} 個租戶`, `Selected: ${selected.size} ${selected.size === 1 ? 'tenant' : 'tenants'}`)}
-              </div>
+              <div style={styles.actionText}>{selectedText}</div>
               <div style={styles.buttonGroup}>
                 <button onClick={deselectAll} style={{ ...styles.button, ...styles.buttonSecondary }}>
                   {t('取消全選', 'Deselect All')}

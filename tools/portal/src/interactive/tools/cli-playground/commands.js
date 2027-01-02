@@ -311,6 +311,7 @@ const COMMANDS = {
       { name: "--series", help: t("改從檔案讀各租戶的序列，不連 Prometheus：Prometheus 即時查詢的回應，或標籤清單（JSON）", "Read the tenants' series from a file and ask no Prometheus: its answer to an instant query, or a JSON list of labels"), oneOf: 1 },
       { name: "--prometheus", help: t("從哪個 Prometheus 讀各租戶現有的序列（預設：$PROMETHEUS_URL，否則 http://localhost:9090）", "The Prometheus to read the tenants' present series from (default: $PROMETHEUS_URL, else http://localhost:9090)"), env: "PROMETHEUS_URL", oneOf: 1 },
       { name: "--config-dir", help: t("已併入閾值的 conf.d 目錄，namespace 與租戶不同名就要給（預設：onboard 寫的草稿）", "The conf.d directory with the thresholds merged in; needed when a namespace is not named like its tenant (default: the draft onboard wrote)") },
+      { name: "--running", help: t("共用規則已與原本的規則一起載入時，改為比對兩者在 Prometheus 裡最近這段時間的表現，例如 7d", "Once the shared rules are loaded beside the originals: compare what the two did in Prometheus in the last DURATION instead, such as 7d") },
       { name: "--json", help: "Output as JSON (for CI integration)", type: "checkbox" },
     ],
   },

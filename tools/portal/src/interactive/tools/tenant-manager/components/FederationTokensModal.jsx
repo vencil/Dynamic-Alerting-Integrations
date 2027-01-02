@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { styles } from '../styles.js';
 import { useCopyToClipboard } from '../../_common/hooks/useCopyToClipboard.js';
 import { useModalFocusTrap } from '../../_common/hooks/useModalFocusTrap.js';
@@ -57,6 +57,14 @@ const t = window.__t || ((zh, en) => en);
  *
  * Write controls (issue, rotate, revoke) follow the page's capability
  * banner: disabled, and pointing at the banner, unless the page may write.
+ *
+ * Every action here removes or disables the control it was started from, so
+ * each says where the focus goes next (focusNext): the new token, the offer
+ * to revoke the old one, the revocation result, or the control again when it
+ * was refused. Without it the focus falls to <body>, and a screen reader says
+ * nothing of the outcome (#4898, heard with NVDA). While a request is in
+ * flight the controls are aria-disabled, not disabled: run() drops a second
+ * press, and a disabled control would lose the focus it has.
  *
  * Without a tenantId the dialog first asks for one: the offboarding
  * runbook revokes the tokens of a tenant already removed from conf.d
@@ -198,6 +206,20 @@ function FederationTokensModal(props) {
   // through a ref, #4928), so it calls the latest onClose prop.
   const modalRef = useModalFocusTrap(true, requestClose);
 
+  // Where the focus goes once the next render is on screen: a selector in the
+  // dialog, or the dialog itself when nothing enabled matches. A layout
+  // effect, so the focus has moved before the browser drops it.
+  const nextFocus = useRef(null);
+  const focusNext = (selector) => { nextFocus.current = selector; };
+  useLayoutEffect(() => {
+    const dialog = modalRef.current;
+    if (!nextFocus.current || !dialog) return;
+    const target = dialog.querySelector(nextFocus.current);
+    nextFocus.current = null;
+    (target && !target.disabled ? target : dialog).focus();
+  });
+  const rowButton = (testid, tokenId) => `[data-testid="${testid}"][data-token-id=${JSON.stringify(tokenId)}]`;
+
   // true when the answer was a 401 (handled here). apiFetch has already sent
   // the browser to sign in, unless the hold above (a one-time token on
   // screen: leaving would lose it) or the retry window kept it here.
@@ -333,6 +355,7 @@ function FederationTokensModal(props) {
     }
     showToken({ token: res.data.token, record: res.data.record || {} });
     setRotatedFrom(rotating);
+    focusNext('[data-testid="fed-new-token"]');
     if (!rotating) setDescription('');
     await load();
   });
@@ -341,12 +364,17 @@ function FederationTokensModal(props) {
     if (!canWrite) return; // the page may not write (capability banner)
     setError(null);
     setRevoked(null);
-    setConfirming(null);
-    setRevokeOld(null);
     let res;
     try {
       res = await api.revoke(tokenId);
     } catch (_e) {
+      res = null;
+    }
+    // Answered: only now do the controls that asked for it go away.
+    setConfirming(null);
+    setRevokeOld(null);
+    focusNext(rowButton('fed-revoke', tokenId));
+    if (!res) {
       setError(NETWORK_ERROR());
       return;
     }
@@ -356,6 +384,8 @@ function FederationTokensModal(props) {
         remedy: 'not_found',
         text: t('找不到這個 token，或你沒有撤銷它的權限。', 'No such token, or you may not revoke it.'),
       });
+      // The list read again may not have this row.
+      focusNext('#federation-tokens-title');
       await load();
       return;
     }
@@ -364,6 +394,7 @@ function FederationTokensModal(props) {
       return;
     }
     setRevoked(tokenId);
+    focusNext('[data-testid="fed-revoked"]');
     await load();
     // Not awaited: the history is best effort and must not hold the
     // controls disabled while it answers.
@@ -380,7 +411,7 @@ function FederationTokensModal(props) {
       data-testid="federation-tokens-modal"
     >
       <div ref={modalRef} style={styles.modalContent} tabIndex={-1}>
-        <div id="federation-tokens-title" style={styles.modalTitle}>
+        <div id="federation-tokens-title" tabIndex={-1} style={styles.modalTitle}>
           {t('Federation token', 'Federation tokens')}{tenantId ? <> — <span style={monoStyle}>{tenantId}</span></> : null}
         </div>
         <p style={noteStyle}>
@@ -396,6 +427,7 @@ function FederationTokensModal(props) {
               if (!id) return;
               setTenantId(id);
               setPhase('loading');
+              focusNext('#federation-tokens-title');
             }}
           >
             <label htmlFor="fed-tenant-id" style={styles.formLabel}>{t('租戶 ID', 'Tenant ID')}</label>
@@ -428,8 +460,8 @@ function FederationTokensModal(props) {
         )}
 
         {newToken && (
-          <div data-testid="fed-new-token">
-            <p style={noteStyle}>
+          <div data-testid="fed-new-token" role="group" tabIndex={-1} aria-labelledby="fed-new-token-note">
+            <p id="fed-new-token-note" style={noteStyle}>
               {t('這是唯一一次顯示這個 token，關閉後無法再取得，請現在複製保存。',
                 'This is the only time the token is shown; it cannot be read back after you close this dialog. Copy it now.')}
             </p>
@@ -445,6 +477,7 @@ function FederationTokensModal(props) {
                   setConfirmClose(false);
                   // Rotation: the old token is still valid — offer to revoke it.
                   if (rotatedFrom) { setRevokeOld(rotatedFrom); setRotatedFrom(null); }
+                  focusNext(rotatedFrom ? '[data-testid="fed-revoke-old"]' : '[data-testid="fed-issue"]');
                 }}
                 data-testid="fed-token-saved"
               >
@@ -463,7 +496,7 @@ function FederationTokensModal(props) {
               <button style={{ ...styles.button, ...styles.buttonDanger }} onClick={onClose} data-testid="fed-close-anyway">
                 {t('仍要關閉', 'Close anyway')}
               </button>
-              <button style={{ ...styles.button, ...styles.buttonSecondary }} onClick={() => setConfirmClose(false)}>
+              <button style={{ ...styles.button, ...styles.buttonSecondary }} onClick={() => { setConfirmClose(false); focusNext('[data-testid="fed-new-token"]'); }}>
                 {t('返回', 'Back')}
               </button>
             </div>
@@ -471,8 +504,8 @@ function FederationTokensModal(props) {
         )}
 
         {revokeOld && (
-          <div role="status" data-testid="fed-revoke-old" style={{ ...noteStyle, color: 'var(--da-color-fg)' }}>
-            <p style={{ margin: '0 0 var(--da-space-2)' }}>
+          <div role="group" tabIndex={-1} aria-labelledby="fed-revoke-old-note" data-testid="fed-revoke-old" style={{ ...noteStyle, color: 'var(--da-color-fg)' }}>
+            <p id="fed-revoke-old-note" style={{ margin: '0 0 var(--da-space-2)' }}>
               {t(`新 token 已簽發。舊的 ${revokeOld} 在撤銷前仍然有效；確認使用端都換成新 token 後再撤銷。`,
                 `The new token is issued. The old one, ${revokeOld}, stays valid until revoked; revoke it once every client uses the new token.`)}
             </p>
@@ -491,7 +524,8 @@ function FederationTokensModal(props) {
                   });
                   if (yes) revoke(old);
                 }}
-                disabled={busyView || !canWrite}
+                disabled={!canWrite}
+                aria-disabled={busyView || undefined}
                 aria-describedby={describedBy}
                 data-testid="fed-revoke-old-now"
               >
@@ -499,7 +533,7 @@ function FederationTokensModal(props) {
               </button>
               <button
                 style={{ ...styles.button, ...styles.buttonSecondary }}
-                onClick={() => setRevokeOld(null)}
+                onClick={() => { setRevokeOld(null); focusNext('[data-testid="fed-issue"]'); }}
                 data-testid="fed-revoke-old-later"
               >
                 {t('稍後再撤銷', 'Revoke it later')}
@@ -509,7 +543,7 @@ function FederationTokensModal(props) {
         )}
 
         {revoked && (
-          <p style={noteStyle} data-testid="fed-revoked">
+          <p style={noteStyle} tabIndex={-1} data-testid="fed-revoked">
             {t(`已撤銷 ${revoked}；約 1–2 分鐘後 gateway 才會拒絕它。`,
               `Revoked ${revoked}; the gateway starts refusing it within about 1–2 minutes.`)}
           </p>
@@ -550,11 +584,13 @@ function FederationTokensModal(props) {
                       </td>
                       <td style={cellStyle}>
                         {confirming === rec.token_id ? (
-                          <>
+                          // Its name is the question: the focus enters it on Cancel.
+                          <div key="confirm" role="group" aria-label={t(`撤銷 ${rec.token_id}？`, `Revoke ${rec.token_id}?`)}>
                             <button
                               style={{ ...styles.button, ...styles.buttonDanger }}
                               onClick={() => revoke(rec.token_id)}
-                              disabled={busyView || !canWrite}
+                              disabled={!canWrite}
+                              aria-disabled={busyView || undefined}
                               aria-describedby={describedBy}
                               data-testid="fed-revoke-confirm"
                             >
@@ -562,17 +598,19 @@ function FederationTokensModal(props) {
                             </button>
                             <button
                               style={{ ...styles.button, ...styles.buttonSecondary }}
-                              onClick={() => setConfirming(null)}
+                              onClick={() => { setConfirming(null); focusNext(rowButton('fed-revoke', rec.token_id)); }}
+                              data-testid="fed-revoke-cancel"
                             >
                               {t('取消', 'Cancel')}
                             </button>
-                          </>
+                          </div>
                         ) : (
-                          <>
+                          <div key="actions">
                             <button
                               style={{ ...styles.button, ...styles.buttonSecondary }}
                               onClick={() => rotate(rec)}
-                              disabled={busyView || Boolean(newToken) || !canWrite}
+                              disabled={Boolean(newToken) || !canWrite}
+                              aria-disabled={busyView || undefined}
                               aria-describedby={describedBy}
                               data-testid="fed-rotate"
                               title={t('簽發同類型、同說明的新 token，再決定何時撤銷這個', 'Issue a new token of the same kind and description, then choose when to revoke this one')}
@@ -581,14 +619,20 @@ function FederationTokensModal(props) {
                             </button>
                             <button
                               style={{ ...styles.button, ...styles.buttonSecondary }}
-                              onClick={() => setConfirming(rec.token_id)}
-                              disabled={busyView || !canWrite}
+                              onClick={() => {
+                                if (busy.current) return;
+                                setConfirming(rec.token_id);
+                                focusNext('[data-testid="fed-revoke-cancel"]');
+                              }}
+                              disabled={!canWrite}
+                              aria-disabled={busyView || undefined}
                               aria-describedby={describedBy}
+                              data-token-id={rec.token_id}
                               data-testid="fed-revoke"
                             >
                               {t('撤銷', 'Revoke')}
                             </button>
-                          </>
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -674,7 +718,8 @@ function FederationTokensModal(props) {
               <button
                 style={{ ...styles.button, marginTop: 'var(--da-space-2)' }}
                 onClick={issue}
-                disabled={busyView || Boolean(newToken) || !canWrite}
+                disabled={Boolean(newToken) || !canWrite}
+                aria-disabled={busyView || undefined}
                 aria-describedby={describedBy}
                 data-testid="fed-issue"
               >
