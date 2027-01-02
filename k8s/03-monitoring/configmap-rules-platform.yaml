@@ -354,27 +354,30 @@ data:
     \      summary: Prometheus rule evaluation failing in group {{ $labels.rule_group\
     \ }}\n  - alert: PrometheusRuleEvaluationsMissed\n    expr: increase(prometheus_rule_group_iterations_missed_total[10m])\
     \ > 0\n    for: 15m\n    labels:\n      alert_source: platform\n      severity:\
-    \ warning\n    annotations:\n      description: 'For 15m Prometheus has been skipping\
-    \ evaluation rounds of rule\n\n        group {{ $labels.rule_group }}: a round\
-    \ takes longer than the\n\n        group''s interval, so the next one is dropped.\
-    \ Alerts of this\n\n        group fire and resolve late, and its recording rules\
-    \ have gaps.\n\n        The usual cause is too little CPU for the number of tenants;\
-    \ a\n\n        large outage also makes every round slower while it lasts. Raise\n\
-    \n        the CPU limit of Prometheus, or make the slow group cheaper.\n\n   \
-    \     '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#prometheusruleevaluationsmissed\n\
-    \      summary: Prometheus keeps skipping evaluations of rule group {{ $labels.rule_group\
-    \ }} — its alerts come late\n  - alert: PrometheusNotificationsDropped\n    expr:\
+    \ warning\n    annotations:\n      description: 'Within the last 25m Prometheus\
+    \ skipped evaluation rounds of rule\n\n        group {{ $labels.rule_group }},\
+    \ for more than 5m or again and\n\n        again; it may be keeping up by now.\
+    \ A round took longer than the\n\n        group''s interval, so the next one was\
+    \ dropped. Alerts of this\n\n        group fired and resolved late, and its recording\
+    \ rules have gaps.\n\n        The usual cause is too little CPU for the number\
+    \ of tenants; a\n\n        large outage also makes every round slower while it\
+    \ lasts. Raise\n\n        the CPU limit of Prometheus, or make the slow group\
+    \ cheaper.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#prometheusruleevaluationsmissed\n\
+    \      summary: Prometheus skipped evaluations of rule group {{ $labels.rule_group\
+    \ }} — its alerts came late\n  - alert: PrometheusNotificationsDropped\n    expr:\
     \ increase(prometheus_notifications_dropped_total[10m]) > 0\n    for: 15m\n  \
     \  labels:\n      alert_source: platform\n      severity: warning\n    annotations:\n\
-    \      description: 'For 15m Prometheus has been giving up on alerts it should\
+    \      description: 'Within the last 25m Prometheus gave up on alerts it should\
     \ have\n\n        sent to Alertmanager{{ with $labels.alertmanager }} {{ . }}{{\
-    \ end }}: it does not answer, it\n\n        refuses them, or the send queue is\
-    \ full. Unless another\n\n        Alertmanager receives them, nobody is notified\
-    \ of those alerts.\n\n        The Prometheus log says which it is: \"Error sending\
-    \ alert\" or\n\n        \"queue full\". An Alertmanager killed for lack of memory\
-    \ during a\n\n        large outage looks like this.\n\n        '\n      runbook_url:\
+    \ end }}, for more than 5m or\n\n        again and again: it did not answer, it\
+    \ refused them, or the send\n\n        queue was full. It may be back by now:\
+    \ with a single Alertmanager\n\n        this alert arrives only once it is. Unless\
+    \ another Alertmanager\n\n        received them, nobody was notified of those\
+    \ alerts.\n\n        The Prometheus log says which it is: \"Error sending alert\"\
+    \ or\n\n        \"queue full\". An Alertmanager killed for lack of memory during\
+    \ a\n\n        large outage looks like this.\n\n        '\n      runbook_url:\
     \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#prometheusnotificationsdropped\n\
-    \      summary: Prometheus is dropping alerts instead of delivering them to Alertmanager{{\
+    \      summary: Prometheus dropped alerts it could not deliver to Alertmanager{{\
     \ with $labels.alertmanager }} {{ . }}{{ end }}\n  - alert: TenantApiConfigReloadFailing\n\
     \    expr: increase(tenant_api_config_reload_failures_total{job=\"tenant-api\"\
     }[15m]) > 2\n    for: 5m\n    labels:\n      alert_source: platform\n      severity:\
