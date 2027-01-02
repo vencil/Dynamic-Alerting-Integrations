@@ -10,7 +10,7 @@ lang: en
 
 **A multi-tenant alerting platform on Prometheus: one set of alert rules serves every tenant, and each tenant writes its own thresholds in one YAML file.**
 
-![CI](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/workflows/ci.yml/badge.svg) ![Version](https://img.shields.io/github/v/release/vencil/Dynamic-Alerting-Integrations?filter=v*&label=version) ![Coverage](https://img.shields.io/badge/coverage-%E2%89%A592%25-green) ![Rule Packs](https://img.shields.io/badge/rule%20packs-17-orange) ![Alerts](https://img.shields.io/badge/alerts-297-red) ![Bilingual](https://img.shields.io/badge/bilingual-109%20pairs-blue)
+![CI](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/workflows/ci.yml/badge.svg) ![Version](https://img.shields.io/github/v/release/vencil/Dynamic-Alerting-Integrations?filter=v*&label=version) ![Coverage](https://img.shields.io/badge/coverage-%E2%89%A592%25-green) ![Rule Packs](https://img.shields.io/badge/rule%20packs-17-orange) ![Alerts](https://img.shields.io/badge/alerts-297-red) ![Bilingual](https://img.shields.io/badge/bilingual-108%20pairs-blue)
 
 - **Add a tenant**: add one YAML file. No rules to copy.
 - **Change a rule**: change it once, for every tenant.
@@ -121,7 +121,7 @@ You can start with Git alone and add the management UI and API when tenants need
 
 ## Maturity
 
-- **Ready for production**: the rule engine, tenant custom alerts, and configuration writes through Git; eBPF request metrics, which alert on error rate and latency of applications without instrumentation, with the OBI component deployed by you ([details](docs/integration/ebpf-request-metrics.en.md)).
+- **Ready for production**: the rule engine, tenant custom alerts, and configuration writes through Git.
 - **Deployable, not generally available yet**: tenant federation, which lets tenants pull their own metrics back into their own monitoring ([details](docs/integration/tenant-federation.en.md)).
 
 Release notes are in the [CHANGELOG](CHANGELOG.md), design trade-offs in the [ADR index](docs/adr/README.en.md), and what comes next in the [roadmap](docs/design/roadmap-future.en.md).

@@ -1,4 +1,0 @@
-# Images only this test uses. OBI is toolchain/obi.env's, Prometheus is the one
-# k8s/ deploys, and threshold-exporter is built from this checkout.
-PYTHON_IMAGE: docker.io/library/python:3.14-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193
-POSTGRES_IMAGE: docker.io/library/postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5

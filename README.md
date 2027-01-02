@@ -10,7 +10,7 @@ lang: zh
 
 **建在 Prometheus 上的多租戶告警平台：一套告警規則服務所有租戶，每個租戶只用一個 YAML 檔寫自己的閾值。**
 
-![CI](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/workflows/ci.yml/badge.svg) ![Version](https://img.shields.io/github/v/release/vencil/Dynamic-Alerting-Integrations?filter=v*&label=version) ![Coverage](https://img.shields.io/badge/coverage-%E2%89%A592%25-green) ![Rule Packs](https://img.shields.io/badge/rule%20packs-17-orange) ![Alerts](https://img.shields.io/badge/alerts-297-red) ![Bilingual](https://img.shields.io/badge/bilingual-109%20pairs-blue)
+![CI](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/workflows/ci.yml/badge.svg) ![Version](https://img.shields.io/github/v/release/vencil/Dynamic-Alerting-Integrations?filter=v*&label=version) ![Coverage](https://img.shields.io/badge/coverage-%E2%89%A592%25-green) ![Rule Packs](https://img.shields.io/badge/rule%20packs-17-orange) ![Alerts](https://img.shields.io/badge/alerts-297-red) ![Bilingual](https://img.shields.io/badge/bilingual-108%20pairs-blue)
 
 - **新增租戶**：加一個 YAML 檔，不必複製規則。
 - **改規則**：改一次，所有租戶一起生效。
@@ -121,7 +121,7 @@ tenants:
 
 ## 成熟度
 
-- **可用於生產**：規則引擎、租戶自訂告警、經 Git 的設定寫入；eBPF 請求指標，應用不必埋點就能對錯誤率與延遲告警，元件 OBI 由你自己部署（[說明](docs/integration/ebpf-request-metrics.md)）。
+- **可用於生產**：規則引擎、租戶自訂告警、經 Git 的設定寫入。
 - **可部署，還沒正式發布**：租戶聯邦，讓租戶把自己的指標拉回自己的監控系統（[說明](docs/integration/tenant-federation.md)）。
 
 版本變更見 [CHANGELOG](CHANGELOG.md)，設計取捨見 [ADR 索引](docs/adr/README.md)，之後的方向見[路線圖](docs/design/roadmap-future.md)。

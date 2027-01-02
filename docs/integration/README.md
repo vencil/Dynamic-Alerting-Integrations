@@ -33,7 +33,6 @@ lang: zh
 | 滾動升版時，新舊版本用不同的 CPU、記憶體閾值 | [依版本設不同的閾值](version-aware-thresholds.md) |
 | 自訂告警要看錯誤碼、多個實例，或指標會消失 | [自訂告警的常見寫法](custom-alert-patterns.md) |
 | 磁碟快滿、磁碟讀寫異常、網址連不到時要告警 | [磁碟與端點告警](infrastructure-and-endpoint-alerts.md) |
-| 應用沒有埋點，也要對請求錯誤率與延遲告警 | [用 eBPF 看請求錯誤與延遲](ebpf-request-metrics.md) |
 | 設定告警送給誰、憑證放哪裡 | [通知路由與收件者](notification-routing.md) |
 | 決定 threshold-exporter 要多少資源 | [chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/README.md#要給多少記憶體與-cpu) |
 | 確認告警平台自己掛掉時有人知道 | [平台自己的告警](alerting-plane-self-liveness.md) |

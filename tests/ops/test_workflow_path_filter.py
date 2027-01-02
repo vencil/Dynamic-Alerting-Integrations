@@ -1886,8 +1886,7 @@ def test_the_real_ledger_holds_both_kinds_and_the_ruled_members() -> None:
     # they are traced (the next test).
     assert by_kind[wpf.DIFF_DRIVEN] == [
         "bench-gate-pr.yaml",
-        "bench-workload-effect.yaml", "bench-workload-record.yaml",
-        "obi-e2e.yaml"]
+        "bench-workload-effect.yaml", "bench-workload-record.yaml"]
     assert wpf.READ_ASSERTION_ORDER == ()
     # Every trace records its listings: backtest.yaml left with #4446's
     # merge (#4387), the last three with #4389's (generate --check: UNLISTED /

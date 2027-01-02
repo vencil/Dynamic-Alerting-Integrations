@@ -91,13 +91,6 @@ def _module_stale(result):
                for e in result["errors"])
 
 
-@pytest.mark.parametrize("bad", [None, [], {"obi": None}, {"obi": {}},
-                                 {"obi": {"metric_prefixes": None}}, {"obi": {"metric_prefixes": [1]}}])
-def test_a_malformed_optional_source_is_reported_not_raised(tmp_path, bad):
-    path = _write_registry_variant(tmp_path, lambda doc: doc.update(optional_sources=bad))
-    assert any("optional_sources" in e for e in gate.run_check(registry_path=path)["errors"])
-
-
 def test_value_edit_without_regen_leaves_the_module_stale(tmp_path):
     """The registry is authored now, so a changed value is not drift — but
     RULE_PACKS (what scaffold generates configs from) must follow it."""
