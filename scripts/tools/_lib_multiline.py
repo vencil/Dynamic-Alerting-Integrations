@@ -19,6 +19,8 @@ Standard library only: sync_schema imports this without PyYAML.
 """
 import re
 
+from _lib_label import CONTROL_CHARS
+
 #: The schema annotation.
 MARK = "x-multiline"
 
@@ -27,7 +29,7 @@ ANY_KEY = "*"
 ITEM = "[]"
 
 #: What no conf.d key or value may hold: C0, DEL, C1, U+2028, U+2029.
-_REFUSED = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+_REFUSED = re.compile(rf"(?:{CONTROL_CHARS}|[\u2028\u2029])")
 #: What a marked field may still not hold: the same less tab, LF, CR, NEL
 #: (U+0085), U+2028 and U+2029.
 _REFUSED_MULTILINE = re.compile(rf"(?![\t\n\r\x85\u2028\u2029]){_REFUSED.pattern}")
@@ -74,7 +76,7 @@ def multiline_paths(schemas):
                 node = node[part.replace("~1", "/").replace("~0", "~")]
         return node, target
 
-    def walk(node, doc, path, refs):
+    def follow(node, doc, path, refs):
         if not isinstance(node, dict):
             return
         if MARK in node:
@@ -88,7 +90,7 @@ def multiline_paths(schemas):
         if isinstance(ref, str):
             target, target_doc = resolve(ref, doc)
             if (doc, ref) not in refs:
-                walk(target, target_doc, path, refs | {(doc, ref)})
+                follow(target, target_doc, path, refs | {(doc, ref)})
             elif any(True for _ in _marked_nodes(target)):
                 # A definition that contains itself has no finite path list.
                 raise MultilineMarkError(f"{ref} contains itself and a {MARK} mark")
@@ -96,18 +98,18 @@ def multiline_paths(schemas):
             for branch in node.get(key) or ():
                 if "if" in branch or MARK in node:
                     continue  # a condition on fields declared elsewhere
-                walk(branch, doc, path, refs)
+                follow(branch, doc, path, refs)
         for name, child in (node.get("properties") or {}).items():
-            walk(child, doc, path + (name,), refs)
+            follow(child, doc, path + (name,), refs)
         for child in [node.get("additionalProperties"),
                       *(node.get("patternProperties") or {}).values()]:
-            walk(child, doc, path + (ANY_KEY,), refs)
+            follow(child, doc, path + (ANY_KEY,), refs)
         items = node.get("items")
         for child in items if isinstance(items, list) else [items]:
-            walk(child, doc, path + (ITEM,), refs)
+            follow(child, doc, path + (ITEM,), refs)
 
     for name, schema in schemas.items():
-        walk(schema, name, (), frozenset())
+        follow(schema, name, (), frozenset())
     lost = [n for s in schemas.values() for n in _marked_nodes(s) if id(n) not in reached]
     if lost:
         raise MultilineMarkError(
@@ -163,7 +165,7 @@ def find_control_chars(root, paths):
         return [p[1:] for p in live if p and p[0] == key
                 or p and p[0] == ANY_KEY and key != ITEM]
 
-    def walk(node, live, where):
+    def visit(node, live, where):
         if is_scalar(node):
             char = refused_char(node["text"], any(not p for p in live))
             if char:
@@ -171,7 +173,7 @@ def find_control_chars(root, paths):
         elif isinstance(node, list):
             inner = step(live, ITEM)
             for i, child in enumerate(node):
-                walk(child, inner, f"{where}[{i}]")
+                visit(child, inner, f"{where}[{i}]")
         else:
             for key, child in node.items():
                 if not where and key in SKIPPED_TOP_LEVEL:
@@ -180,7 +182,7 @@ def find_control_chars(root, paths):
                 char = refused_char(key, False)
                 if char:
                     hits.append(ControlChar(at, char, True))
-                walk(child, step(live, key), at)
+                visit(child, step(live, key), at)
 
-    walk(root, list(paths), "")
+    visit(root, list(paths), "")
     return hits

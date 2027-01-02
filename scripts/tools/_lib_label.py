@@ -11,7 +11,9 @@ from __future__ import annotations
 import re
 from typing import Any, Iterable
 
-_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+#: C0, DEL and C1 as a regular-expression class.
+CONTROL_CHARS = r"[\x00-\x1f\x7f-\x9f]"
+_CONTROL_CHARS_RE = re.compile(CONTROL_CHARS)
 
 
 def safe_label(value: Any) -> str:

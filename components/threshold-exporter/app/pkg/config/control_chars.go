@@ -13,8 +13,8 @@ package config
 // The exceptions (notification templates, inline PEM blocks) are the fields
 // docs/schemas/tenant-config.schema.json marks `x-multiline`, generated into
 // multilineFieldPaths. The same judgement for Python is
-// scripts/tools/_lib_multiline.py; tests/shared/
-// test_control_chars_go_python_parity.py holds the two together.
+// scripts/tools/_lib_multiline.py, and the two are held together by
+// tests/shared/test_control_chars_go_python_parity.py.
 
 import (
 	"fmt"
