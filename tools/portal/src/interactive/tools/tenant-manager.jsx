@@ -224,7 +224,7 @@ export default function TenantManager() {
     <main role="main" className="da-tm-page" style={styles.container}>
       {toast}
       <div style={styles.header}>
-        <div style={styles.title}>{t('租戶管理器', 'Tenant Manager')}</div>
+        <h1 style={styles.title}>{t('租戶管理器', 'Tenant Manager')}</h1>
         <div style={styles.subtitle}>{t('查看、搜尋和批量操作多租戶配置', 'View, search, and batch-operate tenant configurations')}</div>
       </div>
 
