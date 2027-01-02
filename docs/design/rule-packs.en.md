@@ -102,8 +102,8 @@ The counts are computed from the source rule files. Alerts that tenants define t
 | Kubernetes | `prometheus-rules-kubernetes` | 58 | 31 |
 | Exporter Liveness | `prometheus-rules-liveness` | 4 | 7 |
 | Operational | `prometheus-rules-operational` | 0 | 3 |
-| Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 76 |
-| **Total** | | **255** | **301** (= **556** rules) |
+| Platform Self-Monitoring | `prometheus-rules-platform` | 2 | 76 |
+| **Total** | | **256** | **301** (= **557** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 ## Notifications in Chinese and English

@@ -277,10 +277,26 @@ def test_no_rule_reads_a_record_another_rule_must_load_first():
     without that record, so the central half of a split still works."""
     for path in (LIVENESS, PLATFORM):
         records = {r["record"] for r in _rules(path) if "record" in r}
-        assert {x for x in records if x.startswith("tenant:exporter")} <= {tenant_read.NAMESPACE_RECORD}, path
+        assert {x for x in records if x.startswith("tenant:exporter")} <= {
+            tenant_read.NAMESPACE_RECORD, presence.REPORTING_RECORD}, path
+    # MassExporterOutage's record is the rule before it in its own group.
+    names = [[r.get("alert") or r["record"] for r in g["rules"]]
+             for g in yaml.safe_load(PLATFORM.read_text(encoding="utf-8"))["groups"]]
+    (group,) = [g for g in names if "MassExporterOutage" in g]
+    assert group.index(presence.REPORTING_RECORD) + 1 == group.index("MassExporterOutage")
     for (pack, alert), _ in presence.alert_exprs().items():
         rule = next(r for r in _rules(ROOT / pack) if alert in (r.get("alert"), r.get("record")))
-        assert "tenant:" not in rule["expr"].replace(tenant_read.NAMESPACE_RECORD, ""), (alert, "reads a recording rule")
+        expr = rule["expr"].replace(tenant_read.NAMESPACE_RECORD, "")
+        if alert == "MassExporterOutage":
+            expr = expr.replace(presence.REPORTING_RECORD, "")
+        assert "tenant:" not in expr, (alert, "reads a recording rule")
+
+
+def test_every_expression_fits_the_query_victoriametrics_accepts():
+    """-search.maxQueryLen defaults to 16384 bytes; vmalert cannot evaluate a longer rule."""
+    for path in sorted((ROOT / RULE_PACKS.directory).glob("rule-pack-*.yaml")):
+        for rule in _rules(path):
+            assert len(rule["expr"].encode()) <= 16384, (path.name, rule.get("alert") or rule["record"])
 
 
 def test_cli_check_mode_reports_fresh(capsys):
@@ -318,16 +334,12 @@ def _kind_terms(expr: str) -> list[tuple[str, bool, list[str]]]:
     return out
 
 
-@pytest.mark.parametrize("path, alert, copies", [
-    (LIVENESS, "TenantExporterAbsent", 1),
-    (PLATFORM, "MassExporterOutage", 2),   # the absent pairs are written twice: floor and ratio
-])
-def test_each_kind_is_matched_against_its_own_metrics_only(path, alert, copies):
+def test_each_kind_is_matched_against_its_own_metrics_only():
     """A kind read against another's metric lets one exporter mask another's
     outage; a kind left out is never judged. Per cluster: on (tenant,
     da_cluster) against all its presence, then on tenant against the presence
     that carries NO cluster. Without a cluster: on tenant against all."""
-    expr = next(r for r in _rules(path) if r.get("alert") == alert)["expr"]
+    expr = next(r for r in _rules(LIVENESS) if r.get("alert") == "TenantExporterAbsent")["expr"]
     sel = presence.selector
     table = presence.presence_table()
     one = [(kind, True, [f"unless on(tenant, da_cluster) {sel(m)}" for m in metrics]
@@ -336,8 +348,15 @@ def test_each_kind_is_matched_against_its_own_metrics_only(path, alert, copies):
     one += [(kind, False, [f"unless on(tenant) {sel(m)}" for m in metrics])
             for kind, metrics in table.items()]
     terms = [(k, c, [j for j in joins if "absent(" not in j]) for k, c, joins in _kind_terms(expr)]
-    assert terms == one * copies, alert
-    assert expr.count(f'pack!~"{"|".join(table)}"') == 2 * copies     # a kind the table lacks
+    assert terms == one
+    assert expr.count(f'pack!~"{"|".join(table)}"') == 2     # a kind the table lacks
+
+
+def test_the_reporting_record_has_every_kind_under_its_own_name():
+    record = next(r for r in _rules(PLATFORM) if r.get("record") == presence.REPORTING_RECORD)["expr"]
+    assert record.rstrip("\n").split("\nor ") == [
+        f"label_replace(group by(tenant, da_cluster) ({' or '.join(presence.selector(m) for m in metrics)}), "
+        f'"pack", "{kind}", "", "")' for kind, metrics in presence.presence_table().items()]
 
 
 def test_the_cluster_labels_are_the_exporters_and_the_lints():
@@ -370,7 +389,7 @@ def test_per_cluster_rows_are_reduced_before_the_cluster_is_copied():
     assert absent.count('max without(instance, pod) (tenant_expected_exporter{expected_cluster="", ') == kinds
     mass = presence.mass_outage_expr()
     assert mass.count("label_replace(max without(instance, pod, da_cluster) "
-                      '(tenant_expected_exporter{expected_cluster!="", ') == 2 * kinds
+                      '(tenant_expected_exporter{expected_cluster!=""})') == 2
     # What the platform-alert guard reads is the parse tree's label flow
     # (#4264): the `by (tenant, …)` inside the anti-joins does not reach the result.
     assert [f["result"] for f in ms.label_flow("tenant", [mass, absent])] == ["dropped", "kept"]
@@ -407,8 +426,12 @@ def test_undeclared_is_judged_per_cluster():
 def test_mass_exporter_outage_is_portable_to_operator_mode():
     """It reads tenant exporters' own series under the tenant-exporters job,
     which an Operator install scrapes as that job (#3720)."""
-    rule = next(r for r in _rules(PLATFORM) if r.get("alert") == "MassExporterOutage")
-    assert ms.operator_unportable(ms._lib_consumer_read.promql_shape([rule["expr"]])[0]) == []
+    def why(expr, produced=None):
+        return ms.operator_unportable(ms._lib_consumer_read.promql_shape([expr])[0], produced)
+
+    record = why(presence.reporting_expr())
+    assert record == []
+    assert why(presence.mass_outage_expr(), {presence.REPORTING_RECORD: record}) == []
 
 
 _SPLIT_CENTRAL_TEST = """\

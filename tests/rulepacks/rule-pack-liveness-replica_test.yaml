@@ -25,6 +25,13 @@ rule_files:
 
 evaluation_interval: 1m
 
+# promtool otherwise evaluates the groups in a random order, and an alert that
+# runs before the group it reads fires one evaluation later than R1 checks.
+group_eval_order:
+  - tenant-exporter-scope
+  - tenant-liveness
+  - partition-owner
+
 tests:
   # ── R1 必響：兩副本一掛。9m 不響、剛滿 10m 那一點就響、只點名掛掉的那個；Rule A 不響
   - interval: 1m
