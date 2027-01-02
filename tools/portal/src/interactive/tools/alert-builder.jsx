@@ -447,6 +447,7 @@ export default function AlertBuilder() {
               />
             </div>
             <pre
+              tabIndex={0} role="region" aria-label={t('產生的 YAML', 'Generated YAML')}
               data-testid="alert-builder-yaml"
               className="text-xs bg-[color:var(--da-color-toast-bg)] text-[color:var(--da-color-toast-fg)] p-4 rounded overflow-x-auto whitespace-pre"
             >

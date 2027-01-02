@@ -56,6 +56,11 @@ async function openTool(page: Page, key: string, ready?: (page: Page) => Locator
   await expect(page.getByTestId('error-boundary-fallback'), `${key}: the tool crashed into its ErrorBoundary`).toHaveCount(0);
 }
 
+// The state is the one meant only if *box* has more in it than it shows.
+async function expectScrolls(box: Locator) {
+  await expect.poll(() => box.evaluate((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)).toBe(true);
+}
+
 const TARGETS: Target[] = [
   {
     name: 'Hub, first visit',
@@ -257,6 +262,54 @@ const TARGETS: Target[] = [
       await expect(page.getByRole('region', { name: 'Changes vs. template' })).toBeVisible();
     },
   },
+  // Output long enough to scroll inside its own box (#5457).
+  {
+    name: 'notification-previewer',
+    open: async (page) => {
+      await openTool(page, 'notification-previewer', (p) => p.getByRole('region', { name: 'Exported YAML' }));
+      await expectScrolls(page.getByRole('region', { name: 'Exported YAML' }));
+    },
+  },
+  {
+    name: 'alert-builder, YAML generated',
+    open: async (page) => {
+      await openTool(page, 'alert-builder', (p) => p.getByTestId('alert-builder-name'));
+      const next = page.getByTestId('alert-builder-next');
+      await page.getByTestId('alert-builder-name').fill('HighCPUUsage');
+      await page.getByPlaceholder('CPU usage above 80%').fill('CPU usage above 80%');
+      await next.click();
+      await page.getByTestId('alert-builder-expr').fill(`sum by (tenant) (rate(node_cpu_seconds_total{mode!="idle"}[5m])) / ${'sum by (tenant) (rate(node_cpu_seconds_total[5m]))'.repeat(2)}`);
+      await page.getByTestId('alert-builder-threshold').fill('0.8');
+      await next.click();
+      await page.getByTestId('alert-builder-severity-warning').click();
+      await next.click();
+      await expectScrolls(page.getByRole('region', { name: 'Generated YAML' }));
+    },
+  },
+  {
+    name: 'simulate-preview, a long result',
+    open: async (page) => {
+      await page.route('**/api/v1/tenants/simulate', (route) => route.fulfill({
+        json: {
+          tenant_id: 'example-tenant',
+          source_hash: 'a'.repeat(16),
+          merged_hash: 'b'.repeat(16),
+          defaults_chain: ['_defaults.yaml'],
+          effective_config: Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`metric_${i}`, i])),
+        },
+      }));
+      await openTool(page, 'simulate-preview', (p) => p.getByRole('region', { name: 'effective_config' }));
+      await expectScrolls(page.getByRole('region', { name: 'effective_config' }));
+    },
+  },
+  {
+    name: 'operator-setup-wizard, version check opened',
+    open: async (page) => {
+      await openTool(page, 'operator-setup-wizard', (p) => p.getByText('How to check my version?'));
+      await page.getByText('How to check my version?').click();
+      await expect(page.getByRole('region', { name: 'Version check command' })).toBeVisible();
+    },
+  },
 ];
 
 // A failing contrast on text of one visible character (a count of "5", say)
@@ -266,6 +319,11 @@ const TARGETS: Target[] = [
 // case: the rest of `incomplete` is contrast axe could not measure.
 async function scan(page: Page, what: string) {
   await waitForPageReady(page);
+  // A button that fades to its next colour has, on the way, colours that are
+  // in neither state: measure once the transitions are over.
+  await page.evaluate(() => Promise.allSettled(
+    document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished),
+  ));
   const results = await checkA11y(page);
   const { violations } = results;
   if (violations.length > 0) console.error(`${what}:\n${formatA11yViolations(violations)}`);

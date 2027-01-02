@@ -15,7 +15,7 @@ import {
 test.describe('Health Dashboard @critical', () => {
   test('loads via jsx-loader and passes smoke checks', async ({ page }) => {
     await loadPortalTool(page, 'health-dashboard');
-    await runToolSmokeChecks(page, { allowedNonCriticalViolations: 1 });
+    await runToolSmokeChecks(page, { allowedNonCriticalViolations: 0 });
   });
 
   test('uses portal-safe hrefs (TRK-104 regression guard)', async ({ page }) => {
@@ -30,7 +30,7 @@ test.describe('Health Dashboard @critical', () => {
     await expect(tab).toHaveAttribute('aria-selected', 'true');
     await expect(page).toHaveURL(/tab=platform/);
     await expect(page.getByRole('heading', { name: /Platform Health Dashboard|平台健康儀表板/ })).toBeVisible();
-    await runToolSmokeChecks(page, { allowedNonCriticalViolations: 1 });
+    await runToolSmokeChecks(page, { allowedNonCriticalViolations: 0 });
     await assertNoAbsoluteRootHrefs(page);
   });
 });

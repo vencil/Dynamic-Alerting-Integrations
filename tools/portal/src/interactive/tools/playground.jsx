@@ -170,6 +170,7 @@ export default function TenantYAMLPlayground() {
   // depends on the width (its items wrap), so it is measured. On a short
   // window the panes keep their own minimum and the page scrolls instead.
   const rootRef = useRef(null);
+  const lineNumbersRef = useRef(null);
   const [top, setTop] = useState(0);
   useLayoutEffect(() => {
     const measure = () => setTop(Math.ceil(rootRef.current.getBoundingClientRect().top + window.scrollY));
@@ -262,18 +263,23 @@ export default function TenantYAMLPlayground() {
             </div>
           )}
           <div className="flex-1 overflow-hidden flex">
-            <div className="w-12 bg-[color:var(--da-color-tag-bg)] border-r border-[color:var(--da-color-surface-border)] flex flex-col items-center py-4 text-xs text-[color:var(--da-color-tag-fg)] font-mono">
-              {yaml.split('\n').map((_, i) => (
-                <div key={i} className="h-6 flex items-center justify-center">
-                  {i + 1}
-                </div>
-              ))}
+            {/* One number per line of text: the same top padding and line
+                height as the textarea, which does not wrap, and moved with it
+                when it scrolls. */}
+            <div className="w-12 shrink-0 overflow-hidden bg-[color:var(--da-color-tag-bg)] border-r border-[color:var(--da-color-surface-border)] text-xs text-[color:var(--da-color-tag-fg)] font-mono">
+              <div ref={lineNumbersRef} data-testid="line-numbers" className="pt-4 text-center">
+                {yaml.split('\n').map((_, i) => (
+                  <div key={i} className="h-5 leading-5">{i + 1}</div>
+                ))}
+              </div>
             </div>
             <textarea
+              wrap="off"
+              onScroll={(e) => { lineNumbersRef.current.style.transform = `translateY(${-e.currentTarget.scrollTop}px)`; }}
               value={yaml}
               onChange={(e) => setYaml(e.target.value)}
               aria-label={t('租戶 YAML 編輯器', 'Tenant YAML editor')}
-              className="flex-1 p-4 font-mono text-sm text-[color:var(--da-color-fg)] bg-[color:var(--da-color-card-bg)] focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[color:var(--da-color-accent)] resize-none"
+              className="flex-1 min-w-0 p-4 font-mono text-sm leading-5 text-[color:var(--da-color-fg)] bg-[color:var(--da-color-card-bg)] focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[color:var(--da-color-accent)] resize-none"
               spellCheck="false"
             />
           </div>

@@ -39,7 +39,7 @@
   },
   "src/interactive/tools/notification-previewer.jsx": {
     "da/no-hardcoded-px": {
-      "count": 9
+      "count": 6
     }
   },
   "src/interactive/tools/operator-setup-wizard.jsx": {

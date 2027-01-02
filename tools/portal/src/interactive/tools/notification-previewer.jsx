@@ -44,14 +44,6 @@ const styles = {
     color: 'var(--da-color-muted)',
     margin: 0,
   },
-  gridLayout: {
-    display: 'grid',
-    gridTemplateColumns: '1fr 1.2fr 1fr',
-    gap: 'var(--da-space-6)',
-    '@media (max-width: 1200px)': {
-      gridTemplateColumns: '1fr',
-    },
-  },
   section: {
     backgroundColor: 'var(--da-color-surface)',
     border: `1px solid var(--da-color-surface-border)`,
@@ -540,7 +532,7 @@ function ExportPanel({ receiverType, template }) {
 
       <div style={{ marginBottom: 'var(--da-space-3)' }}>
         <label style={styles.label}>YAML</label>
-        <div style={styles.codeBlock}>
+        <div tabIndex={0} role="region" aria-label={t('匯出的 YAML', 'Exported YAML')} style={styles.codeBlock}>
           <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordWrap: 'break-word' }}>
             {generateYAML(receiverType, template, receiverLabel)}
           </pre>
@@ -556,7 +548,7 @@ function ExportPanel({ receiverType, template }) {
 
       <div style={{ marginBottom: 'var(--da-space-3)' }}>
         <label style={styles.label}>JSON</label>
-        <div style={styles.codeBlock}>
+        <div tabIndex={0} role="region" aria-label={t('匯出的 JSON', 'Exported JSON')} style={styles.codeBlock}>
           <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordWrap: 'break-word' }}>
             {generateJSON(receiverType, template, receiverLabel)}
           </pre>
@@ -734,16 +726,10 @@ export default function NotificationTemplateEditor() {
         </div>
       </div>
 
-      {/* Three-column layout */}
+      {/* Three columns, one on a narrow window */}
       <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(300px, 1fr) minmax(350px, 1.2fr) minmax(300px, 1fr)',
-          gap: 'var(--da-space-6)',
-          '@media (max-width: 1200px)': {
-            gridTemplateColumns: '1fr',
-          },
-        }}
+        className="grid grid-cols-1 min-[1201px]:grid-cols-[minmax(300px,1fr)_minmax(350px,1.2fr)_minmax(300px,1fr)]"
+        style={{ gap: 'var(--da-space-6)' }}
       >
         {/* Left: Templates & Presets */}
         <div style={styles.section}>
