@@ -172,3 +172,12 @@ def test_help_prints_every_documented_target_without_a_file_name() -> None:
     assert not missing, f"documented with `## ` but not in `make help`: {missing}"
     twice = sorted({n for n in names if names.count(n) > 1})
     assert not twice, f"rows printed more than once by `make help`: {twice}"
+
+
+def test_no_makefile_reads_shellstatus() -> None:
+    """macOS ships GNU make 3.81; `.SHELLSTATUS` came in 4.2. There it is
+    empty, so a check against 0 takes every success for a failure."""
+    used = [f"{p.relative_to(REPO)}:{n}" for p in lm.sources(REPO)
+            for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
+            if "SHELLSTATUS" in line.split("#")[0]]
+    assert not used, f"test the output of $(shell …) instead: {used}"

@@ -38,7 +38,11 @@ here, which fails unless:
     the liveness rules take as "this exporter is answering");
   * every capture holds its state's `identity:` sample (a replica's scrape
     shows `pg_replication_is_replica 1`), so a scrape of one state filed
-    under another's name does not pass for it.
+    under another's name does not pass for it;
+  * with `every_node:` (an exporter that reports a whole cluster), every
+    per-node selector the pack reads matches data of every node. An exporter that
+    reports only the node it is connected to serves every name, so nothing
+    above sees the other nodes missing (#5420).
 
 A capture file with a line that is not a text-format sample is exit 2: the
 file is not a scrape.
@@ -416,16 +420,28 @@ def capture_findings(pack: str, doc: dict, captures: dict, *, rule_pack: "Path |
     presence_names = {n for t in presence_trees for n in _lib_consumer_read.shape_metric_names(t)}
     matched: set[tuple[int, int]] = set()
     presence_in: dict[str, bool] = dict.fromkeys(captures, not presence)
+    # With `every_node:`, which nodes' series each selector matched, per capture.
+    entries = registry_lib.pack_exporters(doc).get(pack) or []
+    node_label = {f"{i}:{state}": entry["every_node"]["label"] for i, entry in enumerate(entries)
+                  if entry.get("every_node") for state in entry["states"]}
+    node_hits: dict[str, dict[tuple[int, int], set[str]]] = {cid: {} for cid in captures}
     for cid, samples in captures.items():
         for name, labels, _value in samples:
-            wanted = (pending.get(name, set()) | pending.get("", set())) - matched
+            reading = pending.get(name, set()) | pending.get("", set())
+            wanted = reading - matched
+            of_node = labels.get(node_label[cid]) if cid in node_label else None
+            if of_node:
+                wanted |= {k for k in reading if of_node not in node_hits[cid].get(k, ())}
             need_presence = not presence_in[cid] and name in presence_names
             if not (wanted or need_presence):
                 continue
             whole = {**dict.fromkeys(matched_on, ""), **as_scraped(labels)}
             hits = _lib_consumer_read.promql_selectors(series_text(name, whole), exprs + presence, binary)
             for i, found in enumerate(hits[:len(exprs)]):
-                matched |= {(i, h["start"]) for h in found}
+                keys = {(i, h["start"]) for h in found}
+                matched |= keys
+                for key in keys if of_node else ():
+                    node_hits[cid].setdefault(key, set()).add(of_node)
             if any(hits[len(exprs):]):
                 presence_in[cid] = True
 
@@ -460,7 +476,11 @@ def capture_findings(pack: str, doc: dict, captures: dict, *, rule_pack: "Path |
         if not ok:
             out.append(f"capture {cid} serves none of the pack's presence selectors "
                        f"({', '.join(presence)}) — the liveness rules would read this exporter as absent")
-    out += identity_findings(registry_lib.pack_exporters(doc).get(pack) or [], captures)
+    out += identity_findings(entries, captures)
+    spelled = {(i, node["start"]): _spelling(exprs[i], node) for i, tree in enumerate(trees)
+               for node in _lib_consumer_read.shape_nodes(tree) if node.get("kind") == "selector"}
+    out += every_node_findings(entries, captures, {
+        cid: {spelled[key]: nodes for key, nodes in hits.items()} for cid, hits in node_hits.items()})
     return out
 
 
@@ -477,6 +497,38 @@ def identity_findings(entries: list[dict], captures: dict) -> list[str]:
                 seen = ", ".join(sorted({f"{v:g}" for v in values})) or "no sample"
                 out.append(f"capture {cid} is not of the state {state}: its identity "
                            f"{want['metric']} {want['value']:g} is not in it ({want['metric']}: {seen})")
+    return out
+
+
+def every_node_findings(entries: list[dict], captures: dict,
+                        node_hits: dict[str, dict[str, set[str]]]) -> list[str]:
+    """An entry with `every_node:` reports all nodes of a cluster: each
+    selector of the pack that matches series with its `label` matches those of
+    as many nodes as `count` reports (#5420). *node_hits*: capture id ->
+    selector -> the nodes it matched. Per selector, not per metric: a node
+    with only `area="non-heap"` is not in a rule on `area="heap"`. A cluster
+    of one node cannot show the difference, so it is a finding too."""
+    out = []
+    for i, entry in enumerate(entries):
+        want = entry.get("every_node")
+        if not want:
+            continue
+        for state in entry["states"]:
+            cid = f"{i}:{state}"
+            samples = captures.get(cid, [])
+            count = max((v for n, _, v in samples if n == want["count"]), default=0)
+            if count < 2:
+                out.append(f"capture {cid}: {want['count']} is {count:g} — every_node needs a "
+                           "cluster of two nodes or more to tell one node's data from all nodes'")
+                continue
+            nodes = node_hits.get(cid) or {}
+            if not nodes:
+                out.append(f"capture {cid}: no metric the pack reads carries the label {want['label']!r} "
+                           "that every_node names")
+            for selector, seen in sorted(nodes.items()):
+                if len(seen) != count:
+                    out.append(f"capture {cid}: {selector} has data of {len(seen)} of {count:g} nodes "
+                               f"({', '.join(sorted(seen))}) — the other nodes are unwatched")
     return out
 
 

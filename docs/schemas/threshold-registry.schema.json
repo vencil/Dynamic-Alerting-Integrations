@@ -179,6 +179,16 @@
                         "value": {"type": "number"}
                       }
                     }
+                  },
+                  "every_node": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["label", "count"],
+                    "description": "Only on an exporter that reports every node of a cluster. `label` tells the nodes apart, `count` is the metric of the cluster's node count: in every capture, each family the pack's rules read that carries `label` must have as many values of it as `count` says, and that is at least 2 (check_exporter_capture.py). Without it an exporter that reports only the node it is connected to passes.",
+                    "properties": {
+                      "label": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+                      "count": {"type": "string", "pattern": "^[A-Za-z_:][A-Za-z0-9_:]*$"}
+                    }
                   }
                 }
               }
