@@ -26,7 +26,8 @@ func TestLoad_WarnsControlCharsAndServesTheFile(t *testing.T) {
 		single: ": tenants.t-a._metadata.owner: its value holds U+000A",
 	} {
 		var buf syncBuffer
-		m := NewConfigManager(path, WithDebounce(0))
+		fresh, _ := freshMetrics(t)
+		m := NewConfigManager(path, WithDebounce(0), WithMetrics(fresh))
 		m.SetLogger(log.New(&buf, "", 0))
 		if err := m.Load(); err != nil {
 			t.Fatalf("Load: %v", err)

@@ -107,6 +107,9 @@ func TestControlCharWrites_LeavesCarriedValues(t *testing.T) {
 	aliased := func(b string) []byte {
 		return []byte("tenants: {tx: {a: &o \"5\\n\", b: " + b + ", c: *o}}\n")
 	}
+	list := func(items string) []byte {
+		return []byte("tenants: {tx: {_custom_alerts: [" + items + "]}}\n")
+	}
 	paths := func(cc []ControlChar) (out []string) {
 		for _, c := range cc {
 			out = append(out, c.Path)
@@ -122,6 +125,8 @@ func TestControlCharWrites_LeavesCarriedValues(t *testing.T) {
 		"changed, still broken":        {doc("a\nc", "70"), old, []string{"tenants.tx._metadata.owner"}},
 		"another key":                  {doc("a\nb", "7\n"), old, []string{"tenants.tx.cpu"}},
 		"one use of an alias replaced": {aliased("6"), aliased("*o"), nil},
+		"item before it deleted":       {list(`{db: "a\nb"}`), list(`{db: ok}, {db: "a\nb"}`), nil},
+		"one more copy of an item":     {list(`{db: "a\nb"}, {db: "a\nb"}`), list(`{db: "a\nb"}`), []string{"tenants.tx._custom_alerts[1].db"}},
 		"nothing carried":              {doc("a\nb", "70"), nil, []string{"tenants.tx._metadata.owner"}},
 		"carried unreadable":           {doc("a\nb", "70"), []byte("a: [\n"), []string{"tenants.tx._metadata.owner"}},
 	} {

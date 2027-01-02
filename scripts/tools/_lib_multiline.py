@@ -162,8 +162,8 @@ def find_control_chars(root, paths):
     hits = []
 
     def step(live, key):
-        return [p[1:] for p in live if p and p[0] == key
-                or p and p[0] == ANY_KEY and key != ITEM]
+        # A mapping key spelled like ITEM is a name, never a list step.
+        return [p[1:] for p in live if p and (p[0] == ANY_KEY or p[0] == key != ITEM)]
 
     def visit(node, live, where):
         if is_scalar(node):
@@ -171,7 +171,7 @@ def find_control_chars(root, paths):
             if char:
                 hits.append(ControlChar(where, char, False))
         elif isinstance(node, list):
-            inner = step(live, ITEM)
+            inner = [p[1:] for p in live if p and p[0] == ITEM]
             for i, child in enumerate(node):
                 visit(child, inner, f"{where}[{i}]")
         else:

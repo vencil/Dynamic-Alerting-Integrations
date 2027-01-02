@@ -11,10 +11,16 @@ import "github.com/vencil/threshold-exporter/internal/guard/findingkind"
 func checkControlChars(input CheckInput) []Finding {
 	var out []Finding
 	for _, c := range input.ControlChars {
+		tenant := c.Tenant
+		if _, ok := input.EffectiveConfigs[tenant]; !ok {
+			// A `tenants:` entry no tenant file declares (a platform file's)
+			// is not a tenant the summary counts.
+			tenant = ""
+		}
 		out = append(out, Finding{
 			Severity: SeverityError,
 			Kind:     findingkind.FindingControlCharacter,
-			TenantID: c.Tenant,
+			TenantID: tenant,
 			Field:    c.File + ":" + c.Path,
 			Message:  c.File + ": " + c.Problem() + ".",
 		})

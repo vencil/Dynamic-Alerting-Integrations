@@ -18,6 +18,7 @@ package config
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -283,10 +284,15 @@ func (w *controlCharWalk) add(r rune, inKey bool, value string) {
 	w.out = append(w.out, ControlChar{Path: placeString(w.at), Tenant: placeTenant(w.at), Char: r, InKey: inKey, value: value})
 }
 
+// listIndexInPath is a list index as placeString writes it.
+var listIndexInPath = regexp.MustCompile(`\[\d+\]`)
+
 // ControlCharWrites is every key and value of the conf.d document body that
 // holds a character its field refuses, less those carried — the file the
 // write is merged onto, nil for none — already holds at the same place with
-// the same text: those are not this write's. Bytes that do not parse give
+// the same text: those are not this write's. The place is read without its
+// list indexes, so an item moved by deleting one before it is still carried;
+// one more copy of it is not. Bytes that do not parse give
 // none (body: the caller's own verdict refuses them) or subtract nothing
 // (carried).
 func ControlCharWrites(body, carried []byte) []ControlChar {
@@ -294,15 +300,21 @@ func ControlCharWrites(body, carried []byte) []ControlChar {
 	if len(hits) == 0 || carried == nil {
 		return hits
 	}
-	before := map[ControlChar]bool{}
+	unindexed := func(c ControlChar) ControlChar {
+		c.Path = listIndexInPath.ReplaceAllString(c.Path, "[]")
+		return c
+	}
+	before := map[ControlChar]int{}
 	for _, c := range controlCharsIn(carried) {
-		before[c] = true
+		before[unindexed(c)]++
 	}
 	var out []ControlChar
 	for _, c := range hits {
-		if !before[c] {
-			out = append(out, c)
+		if k := unindexed(c); before[k] > 0 {
+			before[k]--
+			continue
 		}
+		out = append(out, c)
 	}
 	return out
 }

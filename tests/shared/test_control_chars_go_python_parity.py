@@ -119,7 +119,9 @@ _TREE = {
                       '    text: |\n      a\n      b\n',
     "_domain_policy.yaml": 'domain_policies:\n  fin:\n    description: |\n      two\n      lines\n',
     "_platform.yaml": 'tenants:\n  tx:\n    "k\\x07": "1"\n',
-    "_routing_profiles.yaml": 'routing_profiles:\n  p:\n    group_by: ["a\\tb"]\n',
+    "_routing_profiles.yaml": 'routing_profiles:\n  p:\n    group_by: ["a\\tb"]\n'
+                              # 名稱就叫 `[]` 的 profile 仍是一個鍵，不是清單項
+                              '  "[]":\n    receiver: {type: slack, text: "a\\nb"}\n',
     "team/_defaults.yaml": 'defaults:\n  "mem\\u0085": 1\n',
     "team/_notes.yaml": 'a: "x\\n"\n',
     "team/tx.yaml": 'tenants:\n  tx:\n    cpu: "70\\n"\n    _metadata:\n      owner: |\n        ops\n'
