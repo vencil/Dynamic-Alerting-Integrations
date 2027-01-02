@@ -75,7 +75,7 @@ lang: zh
 | 搜尋欄輸入 `beta` | 1 tenant listed |
 | 改成 `zzz` | 0 tenants listed |
 | 改成 `error` | The search failed (HTTP 500)… |
-| 改成 `busy` | API rate limit hit… |
+| 改成 `busy`（重新整理前只會出現一次） | API rate limit hit… |
 | 在「Select alpha」按 `Space` | Selected: 1 tenant |
 | 在「Maintenance mode」按 `Enter` | 對話框的名稱 Maintenance mode |
 | 結束時間改成過去 | The end must be in the future |
@@ -92,7 +92,8 @@ lang: zh
 | 說明輸入 `refuse`，按「Issue」 | You lack the permission… |
 | 說明改成別的字，按「Issue」 | This is the only time the token is shown… |
 | 直接按 `Esc` | The token is still on screen… |
-| 按「I have saved it」，再到 tok-1 的「Revoke」按 `Enter` | Revoke tok-1?… |
+| 按「I have saved it」 | Federation tokens — alpha |
+| 到 tok-1 的「Revoke」按 `Enter` | Revoke tok-1?… |
 | 按「Confirm revoke」 | Revoked tok-1… |
 | 按 `Esc` | 回到 Federation tokens 按鈕 |
 

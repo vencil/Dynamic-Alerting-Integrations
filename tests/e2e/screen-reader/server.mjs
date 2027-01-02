@@ -7,9 +7,9 @@
 //
 // What to type to get an answer that is otherwise hard to reach:
 //   search "error"                 HTTP 500
-//   search "busy"                  HTTP 429 once, then every tenant
+//   search "busy"                  HTTP 429 the first time, then every tenant
 //   token description "refuse"     HTTP 403
-// Loading a page (GET /api/v1/me) puts the tokens back to the first one.
+// Loading a page (GET /api/v1/me) starts over: one token, not yet busy.
 // The spec checks these bodies against the OpenAPI definitions.
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -59,8 +59,9 @@ reset();
 function search(q) {
   if (q === 'error') return error(500, 'INTERNAL_ERROR', 'internal error');
   if (q !== 'busy') return { body: page(TENANTS.filter((t) => t.id.includes(q))) };
-  wasBusy = !wasBusy;
-  return wasBusy ? error(429, 'RATE_LIMITED', 'rate limit exceeded', { 'Retry-After': '4' }) : { body: page(TENANTS) };
+  if (wasBusy) return { body: page(TENANTS) };
+  wasBusy = true;
+  return error(429, 'RATE_LIMITED', 'rate limit exceeded', { 'Retry-After': '4' });
 }
 
 function issue({ tenant_id: tenantId, description = '' }) {

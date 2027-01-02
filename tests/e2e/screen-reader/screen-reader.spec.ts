@@ -108,7 +108,9 @@ test('federation tokens', async ({ page }) => {
     expectSaid(await sr.press('Enter issues a token', 'Enter'), 'This is the only time the token is shown');
     expectSaid(await sr.press('Escape before it is saved', 'Escape'), 'The token is still on screen');
     await sr.during('focus I have saved it', () => page.getByTestId('fed-token-saved').focus());
-    await sr.press('Enter on I have saved it', 'Enter');
+    const saved = await sr.press('Enter on I have saved it', 'Enter');
+    expectSaid(saved, 'Federation tokens — alpha');
+    expectNotSaid(saved, 'unavailable');
     await sr.during('focus Revoke', () => page.getByTestId('fed-revoke').first().focus());
     expectSaid(await sr.press('Enter on Revoke', 'Enter'), 'Revoke tok-1?');
     await sr.during('focus Confirm revoke', () => page.getByTestId('fed-revoke-confirm').focus());
@@ -129,8 +131,8 @@ test('an alert without role="alert" is not heard', async ({ page }) => {
   });
   await loadTenantManager(page);
   await page.getByLabel('Select alpha').check();
-  await page.getByRole('button', { name: 'Maintenance mode' }).click();
   await listen(page, 'counter-example', async (sr) => {
+    await sr.during('open the dialog', () => page.getByRole('button', { name: 'Maintenance mode' }).click());
     const until = page.getByTestId('mode-until');
     await sr.during('focus the end', () => until.focus());
     const said = await sr.during('the end is in the past', () => until.fill('2020-01-01T00:00'));
