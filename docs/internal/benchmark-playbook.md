@@ -645,13 +645,21 @@ Intel Core 7 240H，`-count=5` 取中位數。數字自 2026-03 起沿用：
 
 ### 規則評估成本（`make bench-rule-scale`）
 
-在本機起真正的 Prometheus 與 threshold-exporter，用有監控資料的合成租戶量規則評估時間、CPU 與記憶體。不需要叢集，需要 `prometheus`（或設 `PROMETHEUS_BINARY`）與 `promtool`。
+在本機起真正的 Prometheus 與 threshold-exporter，用有監控資料的合成租戶量規則評估時間、CPU 與記憶體。不需要叢集，需要 `prometheus`（或設 `PROMETHEUS_BINARY`）、`alertmanager`（或設 `ALERTMANAGER_BINARY`）與 `promtool`。
+
+資料庫全部停機的情境會再起一個真正的 Alertmanager，設定由路由產生器產生，每個租戶一個 webhook。結果檔多記兩個數字：`firing_alerts`（同時觸發的告警數）與 `alertmanager_peak_rss_mib`（Alertmanager 的記憶體峰值，沒有設上限）。後者只拿來和上一次的結果比，不能當容器上限：這裡的收件端每次通知後就斷線，Alertmanager 也沒有 CPU 上限，同樣 500 租戶量到 133 MiB，放進容器、收件端保持連線時是 183 MiB。容器上限看 [benchmarks.md](../benchmarks.md) §3。
 
 結果只存在 [`rule-scale-bench.json`](../assets/rule-scale-bench.json)，[benchmarks.md §1.1](../benchmarks.md#11-平台規則規則數固定評估時間隨租戶數增加) 的表格由它產生，不要手改。只想重畫表格用 `python3 scripts/ops/bench_rule_scale.py render`。
 
-全部跑完約 5.5 小時：每個情境啟動後先等 10 分鐘再取樣，因為評估時間在頭 10 分鐘還會上升，太早取樣會低估。
+一輪約 8.5～10.5 小時（看幾點開始），預設 3 輪約 30 小時；只跑一輪用 `ARGS="--repeat 1"`。時間花在三件事：
 
-量測期間不要讓機器跑別的重工作。工具遇到規則評估失敗、漏評估、或健康租戶有告警觸發時會中止，不寫結果。至少用 4 顆 CPU：只給 2 顆時，2,500 租戶全部停機的情境可能漏評估而中止。
+- **先等 1 小時**：有些規則要讀過去 1 小時的資料，窗口沒滿，評估時間會偏低。1,000 租戶實測，10 分鐘時比穩定後低約 22%。
+- **再取樣 30 分鐘**：Prometheus 把所有序列的資料區塊同時換新，15 秒抓一次時每 30 分鐘換一輪。換之前評估時間一路上升，換完下降；1,000 租戶滿 1 小時後，任取 2 分鐘的結果在 3.2 到 4.6 秒之間。取滿一輪才是平均的成本。
+- **挑時間開始**：要先過了 UTC 偶數整點，才會固定 30 分鐘一輪；在那之前，一輪的長度看幾點啟動，5 到 57 分鐘都有。所以每組情境會等到整點落在暖機期間才啟動。
+
+100 租戶以下與 500 租戶的情境用的 CPU 很少，所以一起跑；大的情境各自單獨跑。
+
+量測期間不要讓機器跑別的重工作。工具遇到規則評估失敗、漏評估、健康租戶有告警觸發，或全部停機時有租戶沒觸發「整組停機」告警、沒收到通知，都會中止，不寫結果。至少用 4 顆 CPU：只給 2 顆時，2,500 租戶全部停機的情境可能漏評估而中止。
 
 ### Synthetic Fixture Generation 速率對照
 
