@@ -188,6 +188,15 @@ describe('readAlerts', () => {
     expect(alertsNotListed([flat])).toBe(0);
   });
 
+  it('analyzes one alert with more series than a call takes arguments', () => {
+    const many = Array.from({ length: 130000 }, (_, i) => ({
+      labels: { alertname: 'A', tenant: 't1', pod: `p${i}` }, startsAt: '2027-01-02T00:00:00Z',
+    }));
+    const r = analyzeAlerts(readAlerts(many));
+    expect(r.totalAlerts).toBe(130000);
+    expect(r.flapping).toEqual([]);
+  });
+
   it('leaves alerts that are already flat unchanged', () => {
     expect(readAlerts([flat])).toEqual([flat]);
   });

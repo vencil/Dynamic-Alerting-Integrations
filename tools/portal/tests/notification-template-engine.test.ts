@@ -6,6 +6,8 @@
  * RECEIVER_TYPES UI global (receiverLabel is now an argument). generateJSON
  * stamps a Date timestamp, so tests assert structure, not generated_at.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
   validateTemplate,
@@ -14,6 +16,14 @@ import {
   generateYAML,
   generateJSON,
 } from '../src/interactive/tools/notification-previewer/template-engine.js';
+
+describe('the built-in templates', () => {
+  it('do not read a severity from .GroupLabels: the default group_by has none', () => {
+    const page = readFileSync(resolve(__dirname, '../src/interactive/tools/notification-previewer.jsx'), 'utf-8');
+    expect(page).toContain('.CommonLabels.severity');
+    expect(page).not.toContain('.GroupLabels.severity');
+  });
+});
 
 describe('validateTemplate', () => {
   it('accepts balanced {{ }} braces', () => {

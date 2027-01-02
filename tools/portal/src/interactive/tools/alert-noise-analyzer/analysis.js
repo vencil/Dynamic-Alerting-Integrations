@@ -118,8 +118,12 @@ function alertsNotListed(parsed) {
 
 // The most of *starts* (epoch ms) that fall within one hour.
 function mostInAnHour(starts) {
-  const times = [...starts];
-  return Math.max(...times.map((from) => times.filter((t) => t >= from && t <= from + 3600000).length));
+  const times = [...starts].sort((a, b) => a - b);
+  let first = 0;
+  return times.reduce((most, t, i) => {
+    while (t - times[first] > 3600000) first += 1;
+    return Math.max(most, i - first + 1);
+  }, 0);
 }
 
 function analyzeAlerts(alerts) {
@@ -164,7 +168,7 @@ function analyzeAlerts(alerts) {
       const start = parseTime(a.startsAt);
       if (start !== null) startsOf.set(a.series, (startsOf.get(a.series) || new Set()).add(start));
     });
-    const count = Math.max(0, ...[...startsOf.values()].map(mostInAnHour));
+    const count = [...startsOf.values()].reduce((most, starts) => Math.max(most, mostInAnHour(starts)), 0);
     if (count >= 3) flapping.push({ key, count });
   });
 
