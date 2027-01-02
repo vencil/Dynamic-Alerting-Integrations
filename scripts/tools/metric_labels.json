@@ -252,6 +252,12 @@
       ],
       "type": "counter"
     },
+    "da_config_retired_key": {
+      "labels": [
+        "key"
+      ],
+      "type": "gauge"
+    },
     "da_config_scan_duration_seconds": {
       "labels": [],
       "type": "histogram"

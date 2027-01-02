@@ -98,7 +98,7 @@ scrape_configs:
       # Names only the platform serves (thresholds, recorded results, kube-state-metrics, ...): never from a tenant's exporter
       - source_labels: [__name__]
         action: drop
-        regex: "(custom|namespace_job|namespace_pod|rule_pack_kubernetes|tenant|tenant_consumergroup|tenant_consumergroup_topic|tenant_instance|tenant_version):.*|(alertmanager_|container_|da_|federation_revocation_|kube_|kubelet_|obi_|prometheus_|tenant_api_|vector_).*|custom_recipe_info|federation_gateway_revocation_load_errors|federation_gateway_revoked_set_missing|federation_gateway_revoked_set_reload_rejected|rule_pack_builtin_defaults_info|tenant_expected_exporter|tenant_federation_requests_total|tenant_log_query_requests_total|tenant_metadata_info|threshold_exporter_config_info|up|user_severity_dedup|user_silent_mode|user_slo_objective|user_state_filter|user_threshold|user_threshold_unset"
+        regex: "(custom|namespace_job|namespace_pod|rule_pack_kubernetes|tenant|tenant_consumergroup|tenant_consumergroup_topic|tenant_instance|tenant_version):.*|(alertmanager_|container_|da_|federation_revocation_|kube_|kubelet_|obi_|prometheus_|tenant_api_|vector_).*|custom_recipe_info|federation_gateway_revocation_load_errors|federation_gateway_revocation_withdrawn|federation_gateway_revoked_set_missing|federation_gateway_revoked_set_reload_rejected|rule_pack_builtin_defaults_info|tenant_expected_exporter|tenant_federation_requests_total|tenant_log_query_requests_total|tenant_metadata_info|threshold_exporter_config_info|up|user_severity_dedup|user_silent_mode|user_slo_objective|user_state_filter|user_threshold|user_threshold_unset"
 ```
 
 When you copy it, change only the namespace `regex`: list your tenant namespaces separated by `|`, and add new tenants as they come. The namespaces can have any names, but this example uses the name of the namespace as the tenant ID, so **the tenant ID in `conf.d` must equal it**: for the namespace `shop`, the tenant ID is `shop` (to map to a different name, see [Other mappings](#other-mappings)). `conf.d` decides who is a tenant; this line only keeps other services from being scraped as tenants. The rest is there for a reason:
@@ -396,7 +396,7 @@ If several clusters each have a Prometheus, see [Several Clusters: Manage Alerts
 | `prometheus-rules-jvm` | `jvm-recording.yml`, `jvm-alert.yml` | 12R + 10A |
 | `prometheus-rules-nginx` | `nginx-recording.yml`, `nginx-alert.yml` | 9R + 9A |
 | `prometheus-rules-blackbox` | `blackbox-recording.yml`, `blackbox-alert.yml` | 8R + 6A |
-| `prometheus-rules-platform` | `platform-alert.yml` | 1R + 73A |
+| `prometheus-rules-platform` | `platform-alert.yml` | 1R + 76A |
 | `prometheus-rules-liveness` | `liveness-alert.yml` | 1R + 7A |
 | `prometheus-rules-operational` | `operational-alert.yml` | 0R + 3A |
 <!-- BYO_RULEPACK_TABLE_END -->

@@ -98,7 +98,7 @@ scrape_configs:
       # 平台專用的名稱（閾值、錄製規則的結果、kube-state-metrics 等）不收租戶 exporter 送來的
       - source_labels: [__name__]
         action: drop
-        regex: "(custom|namespace_job|namespace_pod|rule_pack_kubernetes|tenant|tenant_consumergroup|tenant_consumergroup_topic|tenant_instance|tenant_version):.*|(alertmanager_|container_|da_|federation_revocation_|kube_|kubelet_|obi_|prometheus_|tenant_api_|vector_).*|custom_recipe_info|federation_gateway_revocation_load_errors|federation_gateway_revoked_set_missing|federation_gateway_revoked_set_reload_rejected|rule_pack_builtin_defaults_info|tenant_expected_exporter|tenant_federation_requests_total|tenant_log_query_requests_total|tenant_metadata_info|threshold_exporter_config_info|up|user_severity_dedup|user_silent_mode|user_slo_objective|user_state_filter|user_threshold|user_threshold_unset"
+        regex: "(custom|namespace_job|namespace_pod|rule_pack_kubernetes|tenant|tenant_consumergroup|tenant_consumergroup_topic|tenant_instance|tenant_version):.*|(alertmanager_|container_|da_|federation_revocation_|kube_|kubelet_|obi_|prometheus_|tenant_api_|vector_).*|custom_recipe_info|federation_gateway_revocation_load_errors|federation_gateway_revocation_withdrawn|federation_gateway_revoked_set_missing|federation_gateway_revoked_set_reload_rejected|rule_pack_builtin_defaults_info|tenant_expected_exporter|tenant_federation_requests_total|tenant_log_query_requests_total|tenant_metadata_info|threshold_exporter_config_info|up|user_severity_dedup|user_silent_mode|user_slo_objective|user_state_filter|user_threshold|user_threshold_unset"
 ```
 
 照抄時只改 namespace 的 `regex`：列出你的租戶 namespace，用 `|` 隔開，新增租戶時要補上。namespace 叫什麼都可以，但這個範例把 namespace 的名稱當成租戶 ID，所以 **`conf.d` 的租戶 ID 要和它同名**，例如 namespace 是 `shop`，租戶 ID 就寫 `shop`（要對到不同名稱，見[其他對應方式](#其他對應方式)）。哪些算租戶由 `conf.d` 決定，這一行只用來避免把其他服務當成租戶抓進來。其他部分有這些原因：
@@ -394,7 +394,7 @@ curl -s http://localhost:9090/api/v1/query \
 | `prometheus-rules-jvm` | `jvm-recording.yml`, `jvm-alert.yml` | 12R + 10A |
 | `prometheus-rules-nginx` | `nginx-recording.yml`, `nginx-alert.yml` | 9R + 9A |
 | `prometheus-rules-blackbox` | `blackbox-recording.yml`, `blackbox-alert.yml` | 8R + 6A |
-| `prometheus-rules-platform` | `platform-alert.yml` | 1R + 73A |
+| `prometheus-rules-platform` | `platform-alert.yml` | 1R + 76A |
 | `prometheus-rules-liveness` | `liveness-alert.yml` | 1R + 7A |
 | `prometheus-rules-operational` | `operational-alert.yml` | 0R + 3A |
 <!-- BYO_RULEPACK_TABLE_END -->

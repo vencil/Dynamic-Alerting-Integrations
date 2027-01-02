@@ -29,6 +29,8 @@
 #        occurrence — and that is the shape of the smallest real un-revoke. 17-19
 #        are counterfactuals (they fail against the pre-#1238 rules); 20 pins the
 #        cost the latch buys rather than a benefit.
+#   21-22) GatewayRevocationWithdrawn (#1322): an un-revoke seen when its token is
+#        used. One pass is enough, latched for 1h; never at 0.
 # Run: promtool test rules tests/rulepacks/platform-federation-revocation_test.yaml
 rule_files:
   - ../../rule-packs/rule-pack-platform.yaml
@@ -721,3 +723,95 @@ tests:
                 docs/internal/federation-revocation-reconciler-runbook.md.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
               summary: "Federation token un-revoke suspected — reconciler found a revoked-but-live token absent from the live set (ADR-406)"
+
+  # 21) The gateway saw an un-revoke being used (#1322), in ONE reconcile pass,
+  # then the log row aged out. Fires at `for: 1m` (not at 0m), still fires while
+  # the latch window holds the pass, and stops after it: the last non-zero
+  # sample is at 4m, so 64m is outside [1h]. A bare `> 0` would be silent at 40m.
+  - interval: 1m
+    name: gateway-revocation-withdrawn-single-pass-latches
+    input_series:
+      - series: 'federation_gateway_revocation_withdrawn'
+        values: '1 1 1 1 1 0+0x70'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: FederationGatewayRevocationWithdrawn
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: FederationGatewayRevocationWithdrawn
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              alert_source: platform
+            exp_annotations:
+              description: |
+                The gateway logged 1 warning(s) in the recent window
+                about a revocation that left revoked.txt before its token expired.
+                tenant-api never does that: it drops an id only once the token has
+                expired. So something else edited tenant-federation-store, or
+                tenant-api itself is compromised. The edit may already have been
+                put back: FederationRevocationTamperSuspected can stay silent for
+                exactly that case, so do not read its silence as an all-clear. The
+                worker that logged this still refuses the token; a gateway worker
+                that never loaded the id (it did not re-read the file while the id
+                was there, or started since) honours it until it expires.
+                EXCEPTION: a line saying "id(s) forgotten" carries no token_id and
+                means the opposite: over 20000 ids left the file within a day, and
+                the oldest are NOT refused any more. ACTION: (1) read the gateway's
+                lines: `log_type:"gateway_operational" AND app:"envoy" AND
+                "federation: revoked-set withdrawn"`. Each names at most one
+                token_id per 30s; compare the last 24h of revocation events with
+                revoked.txt for the others. (2) Put back every missing id BEFORE
+                restarting any gateway pod: a restart forgets them. (3) Find the writer, as for
+                FederationRevocationTamperSuspected. If an operator removed the id
+                on purpose, the token stays refused until it expires or every
+                gateway pod has restarted. Steps:
+                docs/internal/federation-revocation-reconciler-runbook.md.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
+              summary: "A federation token was used after its revocation was removed from the revoked set — suspected un-revoke (ADR-406)"
+      - eval_time: 40m
+        alertname: FederationGatewayRevocationWithdrawn
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              alert_source: platform
+            exp_annotations:
+              description: |
+                The gateway logged 1 warning(s) in the recent window
+                about a revocation that left revoked.txt before its token expired.
+                tenant-api never does that: it drops an id only once the token has
+                expired. So something else edited tenant-federation-store, or
+                tenant-api itself is compromised. The edit may already have been
+                put back: FederationRevocationTamperSuspected can stay silent for
+                exactly that case, so do not read its silence as an all-clear. The
+                worker that logged this still refuses the token; a gateway worker
+                that never loaded the id (it did not re-read the file while the id
+                was there, or started since) honours it until it expires.
+                EXCEPTION: a line saying "id(s) forgotten" carries no token_id and
+                means the opposite: over 20000 ids left the file within a day, and
+                the oldest are NOT refused any more. ACTION: (1) read the gateway's
+                lines: `log_type:"gateway_operational" AND app:"envoy" AND
+                "federation: revoked-set withdrawn"`. Each names at most one
+                token_id per 30s; compare the last 24h of revocation events with
+                revoked.txt for the others. (2) Put back every missing id BEFORE
+                restarting any gateway pod: a restart forgets them. (3) Find the writer, as for
+                FederationRevocationTamperSuspected. If an operator removed the id
+                on purpose, the token stays refused until it expires or every
+                gateway pod has restarted. Steps:
+                docs/internal/federation-revocation-reconciler-runbook.md.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
+              summary: "A federation token was used after its revocation was removed from the revoked set — suspected un-revoke (ADR-406)"
+      - eval_time: 64m
+        alertname: FederationGatewayRevocationWithdrawn
+        exp_alerts: []
+
+  # 22) No such warning → never fires.
+  - interval: 1m
+    name: gateway-revocation-withdrawn-clean-does-not-fire
+    input_series:
+      - series: 'federation_gateway_revocation_withdrawn'
+        values: '0+0x9'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: FederationGatewayRevocationWithdrawn
+        exp_alerts: []

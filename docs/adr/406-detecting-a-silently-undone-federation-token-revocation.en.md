@@ -19,6 +19,7 @@ When a federation token (the short-lived JWT a tenant uses to query its own data
 1. **The main defence is detection, not prevention.** Every revocation also writes a structured log line, shipped to an append-only log store outside the ConfigMap (VictoriaLogs). A long-running reconciler periodically compares "tokens the log says were revoked and have not yet expired" with "the revoked set currently in the ConfigMap"; any one missing raises a critical alert.
 2. **No checksum inside the ConfigMap as the main defence.** Whoever can write the content can recompute the checksum along with it.
 3. **When the gateway cannot read the revoked list it keeps the last revoked set it loaded successfully** (last-known-good); by default also when the file has been deleted, so that only a worker that has never loaded one lets requests through (fail-open). This is a stated risk acceptance, paired with a detection alert. What a missing file does is set by `revokedSet.onMissing`: `deny` makes a worker that has never loaded a set refuse requests instead (fail-closed); `allow` makes even a worker that has loaded one empty its set, so revoked tokens get through as well.
+4. **The gateway remembers which `token_id`s left the revoked list and keeps refusing them.** When a revocation is removed before its token expires, a worker that had loaded it still answers 403, and logs a warning when that token is used, which raises a critical alert. This covers an undo that reconciliation cannot see between two passes; a worker that never loaded the revocation cannot block it.
 
 This makes tampering visible (tamper-evident), not impossible (tamper-proof).
 
@@ -107,7 +108,7 @@ The metrics report line counts, not line contents; locating the bad line is a ma
 All three kinds of log query restrict their source by the classification fields the platform writes, not just by content:
 
 - Revocation events and heartbeats: `log_type:"federation_evidence"`. Both must use the same stream, otherwise a false healthy state is possible where "the event query reads nothing while the heartbeat looks fine".
-- The gateway's three reload warnings: `log_type:"gateway_operational"` plus an `app` restriction. Read failures and rejected content are accepted only from `app:"envoy"`; a missing file is also accepted from `app:"federation-store-preflight"`, the init-container that checks the mount when a gateway pod starts and writes the same warning once, only when the mounted directory is entirely empty (the ConfigMap does not exist, or has no key yet); it covers a gateway that receives no traffic, whose Lua never reloads. `app` only filters out noise from other sidecars in the same pod. With no traffic there is only that one start-time line, and `FederationGatewayRevokedSetMissing` resolves about 1 hour 10 minutes after the last one (the 600-second query window plus the 1-hour latch); the alert resolving does not mean the mount has been fixed.
+- The gateway's four revoked-set warnings: `log_type:"gateway_operational"` plus an `app` restriction. Read failures, rejected content and a removed revocation are accepted only from `app:"envoy"`; a missing file is also accepted from `app:"federation-store-preflight"`, the init-container that checks the mount when a gateway pod starts and writes the same warning once, only when the mounted directory is entirely empty (the ConfigMap does not exist, or has no key yet); it covers a gateway that receives no traffic, whose Lua never reloads. `app` only filters out noise from other sidecars in the same pod. With no traffic there is only that one start-time line, and `FederationGatewayRevokedSetMissing` resolves about 1 hour 10 minutes after the last one (the 600-second query window plus the 1-hour latch); the alert resolving does not mean the mount has been fixed.
 
 Vector sets `log_type` from the source pod's labels and namespace: revocation evidence is accepted only from the `tenant-api` namespace (`evidenceChannel.podNamespace`), gateway warnings only from the `monitoring` namespace (`evidenceChannel.gatewayNamespace`). A namespace is assigned by the control plane and a pod cannot pick its own; pod labels and container names, by contrast, are self-declared. Vector reads these source fields as they were before merging in the producer's own JSON, so log content cannot overwrite them.
 
@@ -115,13 +116,14 @@ This raises the bar for forgery; it does not verify the source's identity: anyon
 
 ### Latched alerts and the sampling blind spot
 
-The reconciler recomputes its metrics from scratch every pass, so a non-zero value lasts one pass. An alert written as "`> 0` for 5 minutes" would never fire on a single-pass detection, which cannot last until the threshold. So the three alerts that go non-zero on a single event are latched: `max_over_time(<metric>[1h]) > 0`, which asks "was this detected at any time in the past hour" rather than "is it still true right now".
+The reconciler recomputes its metrics from scratch every pass, so a non-zero value lasts one pass. An alert written as "`> 0` for 5 minutes" would never fire on a single-pass detection, which cannot last until the threshold. So the four alerts that go non-zero on a single event are latched: `max_over_time(<metric>[1h]) > 0`, which asks "was this detected at any time in the past hour" rather than "is it still true right now".
 
 | Alert | Condition | For | Severity |
 |---|---|---|---|
 | `FederationRevocationTamperSuspected` | `max_over_time(federation_revocation_tamper_suspected[1h]) > 0` | 5m | critical |
 | `FederationGatewayRevokedSetMissing` | `max_over_time(federation_gateway_revoked_set_missing[1h]) > 0` | 5m | critical |
 | `FederationGatewayRevokedSetReloadRejected` | `max_over_time(federation_gateway_revoked_set_reload_rejected[1h]) > 0` | 10m | critical |
+| `FederationGatewayRevocationWithdrawn` | `max_over_time(federation_gateway_revocation_withdrawn[1h]) > 0` | 1m | critical |
 | `FederationRevocationLiveSetRejected` | `federation_revocation_live_set_rejected_lines > 0` | 10m | critical |
 | `FederationRevocationReconcileStale` | Last successful reconcile more than 1800 seconds ago; or the Deployment has replicas but the metric is absent | 10m | critical |
 | `FederationRevocationEvidenceChannelDown` | `federation_revocation_channel_up == 0` | 15m | critical |
@@ -131,7 +133,15 @@ The cost of latching: once the condition clears, the alert keeps firing for up t
 
 With latching, a one-pass false alarm of the kind "a legitimate revocation was just written and the reconciler's own volume has not caught up" would page straight away, which is why the detector waits an extra `projectionGraceSeconds` when querying the log and compares only events old enough. It cannot become "missing on two consecutive passes": an attack window shorter than one pass can never be sampled twice. Nor can the shared `settleSeconds` be raised instead: it is also the near edge of the gateway-warning query window (the past 600 seconds), and raising it shrinks that window.
 
-**Latching only guarantees that a detection that was sampled reaches a human; it does not guarantee a detection happens.** The gateway reloads on the request path (Envoy's Lua filter has no timer), so the attacker's own request can trigger the reload and be let through in the same request; the attack lasts roughly the kubelet's volume-update delay plus at most 30 seconds. That is shorter than the reconciler's 300-second pass, so an attack can fall entirely between two samples. Periodic reconciliation aims at converging state and by nature may miss intermediate states; closing this gap requires event-driven detection, tracked in [#1322](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1322). That is not simply adding a watch: the reconciler today has no token, no RBAC and no route to the API server, and a watch needs all three. The read access can be narrowed to one ConfigMap (RBAC limits it with `resourceNames`, and the watch request carries the matching `metadata.name` field selector).
+**Latching only guarantees that a detection that was sampled reaches a human; it does not guarantee a detection happens.** Removing a revocation, waiting for the gateway to load the new list, using the token and putting the revocation back takes roughly the kubelet's volume-update delay plus at most 30 seconds. That is shorter than the reconciler's 300-second pass, so it can fall entirely between two samples.
+
+The gateway covers this blind spot: it re-reads the list every 30 seconds, and it is there when the token is used.
+
+- **It keeps refusing**: on a reload, every `token_id` that was in the list and no longer is gets remembered, and requests carrying it still get 403. tenant-api removes a revocation only after the token has expired, and an expired token is stopped earlier by the JWT check, so remembering these ids never blocks a legitimate request.
+- **It alerts**: if the refused token still has more than 120 seconds to live, the gateway logs a "revocation removed before expiry" warning (at most one per worker per reload interval). The reconciler counts it, which fires `FederationGatewayRevocationWithdrawn`. The 120 seconds are the same clock-skew margin reconciliation uses: tenant-api prunes by its own clock, which may run slightly ahead of the gateway's.
+- **The memory is bounded**: each worker remembers at most 20000 ids (none longer than 128 characters, which tenant-api never issues) and forgets the oldest beyond that; forgetting one that left within the last 24 hours logs the same warning.
+
+The reconciler does not watch the ConfigMap for this instead: today it has no token, no RBAC and no route to the API server, and a watch needs all three; a watch could also only detect, not keep refusing.
 
 ### Events carry no tenant identifier
 
@@ -184,7 +194,7 @@ When the gateway fails to read `revoked.txt` it does not return 500; depending o
 | Content violates the contract | Previous set kept, still blocking | `federation_gateway_revoked_set_reload_rejected` → `FederationGatewayRevokedSetReloadRejected` (critical) |
 | File does not exist | Per the chart's `revokedSet.onMissing`, see the table below | `federation_gateway_revoked_set_missing` → `FederationGatewayRevokedSetMissing` (critical) |
 
-The opening text of the three warnings is chosen so that none is a substring of another, so the reconciler can count them separately. Reading two of them as the same signal leads incident response to the opposite conclusion about "is it letting tokens through right now".
+The opening text of these three warnings and of the "revocation removed before expiry" one is chosen so that none is a substring of another, so the reconciler can count them separately. Reading two of them as the same signal leads incident response to the opposite conclusion about "is it letting tokens through right now".
 
 An attacker who can neither lock down the store nor forge revocations will next go after the defence itself: deleting or unmounting `revoked.txt` from the volume. So when the file does not exist, the default matches the other two errors: keep the last revoked set loaded successfully (last-known-good, as OPA keeps the last activated bundle when a bundle download fails, and Envoy keeps its last configuration when a configuration update fails):
 
@@ -192,7 +202,7 @@ An attacker who can neither lock down the store nor forge revocations will next 
 |---|---|---|
 | `keep` (default) | Keeps the last set, still blocking; revocations issued later take effect only once the file is back | Empty set; revoked tokens are let through until they expire |
 | `deny` | Same as `keep` | Every request gets 503 |
-| `allow` (compatibility) | Cleared to an empty set; revoked tokens are let through until they expire | Empty set, as above |
+| `allow` (compatibility) | Cleared to an empty set (along with the memory of ids that left); revoked tokens are let through until they expire | Empty set, as above |
 
 All three modes still log the "file does not exist" warning and the alert still fires; the second half of the warning states which posture is in force. `deny`'s refusal covers all three ways a first load can fail (absent, read error, contract violation); enabling only one would leave a hole. It returns 503 rather than 403: the token itself has not been judged; the gateway temporarily lacks the data needed to judge it, and a retry after at most one reload interval may succeed (the same Lua also returns 503 when it cannot read the log-store credential).
 
@@ -209,6 +219,8 @@ All three modes still log the "file does not exist" warning and the alert still 
 - **A flood of revocation events can run the reconciler out of memory.** Each pass loads the whole 24-hour window of events into memory. A flood of revocations can get the pod killed for running out of memory; the result is `FederationRevocationReconcileStale` firing: it fires once the last successful pass is more than 30 minutes old, or the metric is gone, for 10 more minutes. A detection outage does not stay silent, but can go without a signal for up to about 40 minutes.
 - **Event-format drift silently narrows coverage.** Rows that carry the revocation-event marker but lack a field or have an unparseable time are dropped, and the count is recorded in `federation_revocation_events_dropped`. When no row can be parsed, reconciliation sees zero events and looks healthy; there is no alert for this today, only the metric.
 - **The kept revoked set is frozen.** While the file is missing, the gateway blocks the list from its last load; later revocations take effect only once the file is back. If a pod restarts or scales out in the meantime, the new worker has nothing to keep and falls back to an empty set (`keep`) or refuses requests (`deny`). Each Envoy worker holds its own revoked set; nothing is shared across workers or pods.
+- **After a revocation is removed, only workers that had loaded it keep blocking.** A worker that did not re-read the list while the revocation was in it, or a pod started afterwards, has nothing to compare against: it lets the token through and logs nothing. An attacker who only ever reaches such workers is still visible to reconciliation alone. Restarting the gateway clears this memory, so put the revocation back in the list before restarting.
+- **A revocation added by mistake does not lift at once when removed.** If a `token_id` that should not be revoked is added by editing the ConfigMap directly and then removed, that token stays refused until it expires or every gateway pod has restarted, and the alert fires. The gateway cannot tell a correction from an attack; tenant-api has no operation that cancels a revocation, and the normal way out is to issue a new token.
 - **`deny`'s cold-start refusal lifts only at the next reload.** After the file comes back, that worker still returns 503 for up to one reload interval (default 30 seconds).
 - **The mount preflight message at pod start does not distinguish modes.** It always says the workload will enforce an empty revoked set; under `deny` it actually refuses requests.
 - **An idle gateway worker does not reload.** Reloading hangs off requests, so a worker receiving no traffic neither refreshes its revoked set nor emits any warning. When only `revoked.txt` is deleted and the ConfigMap still has other keys, the mount preflight at start does not warn either, so a gateway with no traffic at all gives no signal until its first request.
@@ -235,7 +247,7 @@ All three modes still log the "file does not exist" warning and the alert still 
 | Keyed message authentication code | The threat model expands to "the attacker can also alter VictoriaLogs" |
 | Immutable out-of-cluster retention (write-once storage, or an external security analytics platform) | PCI, SOC or similar audits require immutable out-of-cluster retention |
 | Change the `revokedSet.onMissing` default to `deny` (the opt-in already exists) | Single-instance deployments without multi-replica redundancy become the main deployment shape; a high-compliance customer requires blocking when the revoked list cannot be read; or the missing-file detection alert has fired in the field |
-| Event-driven detection ([#1322](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1322)) | A real un-revoke occurs; the token lifetime is cut sharply; the platform starts collecting API-server audit logs; or admission control is introduced in the relevant namespaces |
+| Event-driven detection by watching the ConfigMap (for workers that never loaded the revocation) | An un-revoke occurs that neither the gateway nor reconciliation saw; the token lifetime is cut sharply; the platform starts collecting API-server audit logs; or admission control is introduced in the relevant namespaces |
 | Line-by-line parsing in the reconciler, or more memory | The reconciler repeatedly restarts for lack of memory in practice, or normal revocation volume approaches the memory limit of the 24-hour window |
 | A dedicated alert for event-format drift | `federation_revocation_events_dropped` stays above 0 in practice |
 | A revoked-set checksum inside the ConfigMap (only as an aid, catching accidental corruption or a manual edit that forgot to sync) | Deferred, no trigger set |
@@ -252,7 +264,7 @@ All three modes still log the "file does not exist" warning and the alert still 
 | Revocation write, event, `token_id` check, load-time counting | `components/tenant-api/internal/federation/token/configmap_store.go`, `manager.go` |
 | Heartbeat | `components/tenant-api/internal/federation/token/heartbeat.go` |
 | Ended-token history (lookup aid, not evidence) | `components/tenant-api/internal/federation/history/`, `components/tenant-api/internal/handler/federation/history.go`, `helm/tenant-api/templates/configmap-federation-history.yaml` |
-| Gateway reload, the three warnings and the missing-file modes | `helm/federation-gateway/files/revoked_check.lua`, `helm/federation-gateway/values.yaml` (`revokedSet.onMissing`) |
+| Gateway reload, the four warnings and the missing-file modes | `helm/federation-gateway/files/revoked_check.lua`, `helm/federation-gateway/values.yaml` (`revokedSet.onMissing`) |
 | Reconciler | `scripts/tools/ops/_federation_revocation_reconciler.py`, `helm/federation-reconciler/` |
 | Evidence channel | `helm/vector/values.yaml` (`evidenceChannel`), `helm/vector/templates/configmap.yaml` |
 | Alerts | `rule-packs/rule-pack-platform.yaml` |

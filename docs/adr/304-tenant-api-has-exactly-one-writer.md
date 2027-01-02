@@ -8,7 +8,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-05-30
-updated_at: 2026-12-25
+updated_at: 2027-01-02
 ---
 # ADR-304: tenant-api 的寫入只能有一個寫者，讀取可以水平擴展
 
@@ -157,7 +157,7 @@ $ DA_CRDECODE_BINARY=.build/da-crdecode python3 scripts/tools/lint/check_single_
 
 ### Lease 分散式寫入鎖（延後）
 
-讓多個副本以 Kubernetes Lease（一次只由一個 pod 持有的租約）選出唯一的寫者。寫入發版要不中斷、或寫入要跨 pod 接手，都走這條路。追蹤於 [#787](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/787)。
+讓多個副本以 Kubernetes Lease（一次只由一個 pod 持有的租約）選出唯一的寫者。寫入發版要不中斷、或寫入要跨 pod 接手，都走這條路。先前的評估在 [#787](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/787)（已關閉；下列時機成立時重開）。
 
 - **重新考慮的時機**：寫入需要不中斷發版；或執行期多寫者成了真實風險（`TenantApiSingleWriterBreach` 觸發）。
 - **必要條件**：push 要帶隔離（fencing，拒絕過期持有者的寫入），例如 git 的 `--force-with-lease`。只選出寫者不夠：舊寫者暫停或斷線後恢復，仍可能把手上那筆 push 做完。

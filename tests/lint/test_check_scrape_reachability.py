@@ -263,6 +263,7 @@ _FEDERATION_SERIES = {
     "federation_gateway_revocation_load_errors": "helm/federation-reconciler",
     "federation_gateway_revoked_set_reload_rejected": "helm/federation-reconciler",
     "federation_gateway_revoked_set_missing": "helm/federation-reconciler",
+    "federation_gateway_revocation_withdrawn": "helm/federation-reconciler",
     "tenant_federation_requests_total": "helm/federation-gateway",
     "tenant_log_query_requests_total": "helm/federation-gateway",
 }

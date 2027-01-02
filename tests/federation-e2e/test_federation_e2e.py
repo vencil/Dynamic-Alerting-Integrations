@@ -12,11 +12,12 @@ bucket.
 import http.client
 import json
 import re
+import subprocess
 import time
 
 import pytest
 
-from helpers import (RENDERED, REVOKED_FILE, assert_eventually, expect_positive,
+from helpers import (GATEWAY_WITHDRAWN_PHRASE, RENDERED, REVOKED_FILE, assert_eventually, expect_positive,
                      expect_status, fresh_rsa_pem, gateway_request,
                      audit_counter, query, raw_get, reconciler_read,
                      result_series, sign_token, tenants_in, write_revoked)
@@ -388,11 +389,13 @@ def test_s10_contract_violating_revoked_set_is_refused(gateway_url, signer):
                 assert kept_id not in tokens, (where, tokens)
 
         # Control — the 403s above are the KEPT set, not a wedged reload loop:
-        # a later clean file that drops kept_id still takes effect.
+        # a later clean file naming ghost_id takes effect. (kept_id is no
+        # longer usable as the control: an id that leaves the file while its
+        # token is valid stays refused, S14.)
         write_revoked(revoked_file, ghost_id + "\n")
         assert_eventually(
             lambda: expect_status(
-                query(gateway_url, kept_tok, "process_open_fds"), 200),
+                query(gateway_url, ghost_tok, "process_open_fds"), 403),
             timeout=8.0, interval=1.0,
             desc="a later clean reload still applies")
     finally:
@@ -450,12 +453,12 @@ def test_s12_missing_revoked_file_keeps_the_last_loaded_set(gateway_url,
     (cold start) or by clearing, and are not exercised against real Envoy.
 
     Non-vacuity: the 403 during the missing phase is held across two reload
-    intervals, and the control at the end (an empty file put back takes
-    effect) shows reloads were happening throughout — so "still 403" is the
+    intervals, and the control at the end (a file put back, naming the other
+    token, takes effect) shows reloads were happening throughout — so "still 403" is the
     KEPT set, not a reload that never ran.
     """
     kept_id, kept_tok = signer("s12-missing")
-    _, free_tok = signer("s12-missing")      # never revoked
+    free_id, free_tok = signer("s12-missing")   # not revoked until the control
     away = REVOKED_FILE.with_name("revoked.txt.away")
     interval = _reload_interval()
     settle = interval * 2 + 1.5
@@ -482,17 +485,77 @@ def test_s12_missing_revoked_file_keeps_the_last_loaded_set(gateway_url,
                      ).status_code == 200, \
             "file gone: a token that was never revoked is refused"
 
-        # Control — an empty file put back is loaded: reloads were running.
+        # Control — a file put back is loaded: reloads were running.
         away.unlink()
-        write_revoked(REVOKED_FILE, "")
+        write_revoked(REVOKED_FILE, free_id + "\n")
         assert_eventually(
             lambda: expect_status(
-                query(gateway_url, kept_tok, "process_open_fds"), 200),
+                query(gateway_url, free_tok, "process_open_fds"), 403),
             timeout=8.0, interval=1.0,
-            desc="the restored (empty) file is loaded again")
+            desc="the restored file is loaded again")
     finally:
         if away.exists():
             away.unlink()
+        write_revoked(REVOKED_FILE, "")
+
+
+def _gateway_log():
+    """What the metrics gateway wrote to stdout/stderr, where Vector picks up
+    its Lua warnings. By project name only, so no compose file is needed."""
+    return subprocess.run(
+        ["docker", "compose", "-p", "federation-e2e", "logs", "--no-color",
+         "--no-log-prefix", "federation-gateway"],
+        check=True, capture_output=True, encoding="utf-8", timeout=30).stdout
+
+
+def test_s14_an_undone_revocation_stays_refused_and_is_reported(gateway_url,
+                                                               signer):
+    """S14 — a revocation is undone while its token is still valid (#1322).
+
+    Removing the id from revoked.txt used to hand the token back for the rest
+    of its TTL, and the reconciler only saw it if the id was still missing at
+    one of its 300s passes. The gateway remembers which ids left the file:
+    the token stays 403 and the worker logs the line the reconciler counts for
+    FederationGatewayRevocationWithdrawn.
+
+    Non-vacuity: ``other`` is revoked by the SAME write that undoes ``victim``,
+    so its 403 shows the file without ``victim`` really was loaded; and the
+    never-revoked token stays 200, so the gateway is not refusing everyone.
+    """
+    victim_id, victim_tok = signer("s14-undone")
+    other_id, other_tok = signer("s14-undone")
+    # Inside the margin: tenant-api may drop this id by its own clock just
+    # before `exp`, so the gateway refuses it but must not call it tampering.
+    short_id, short_tok = signer("s14-undone", ttl_seconds=100)
+    _, free_tok = signer("s14-undone")
+
+    def logged(token_id):
+        return f"{GATEWAY_WITHDRAWN_PHRASE}: {token_id} " in _gateway_log()
+
+    try:
+        write_revoked(REVOKED_FILE, victim_id + "\n" + short_id + "\n")
+        assert_eventually(
+            lambda: expect_status(
+                query(gateway_url, victim_tok, "process_open_fds"), 403),
+            timeout=8.0, interval=1.0, desc="revoked set takes effect")
+        assert not logged(victim_id), "reported while the revocation stood"
+
+        write_revoked(REVOKED_FILE, other_id + "\n")
+        assert_eventually(
+            lambda: expect_status(
+                query(gateway_url, other_tok, "process_open_fds"), 403),
+            timeout=8.0, interval=1.0, desc="the file without the victim is loaded")
+
+        # short first: the warning is rate-limited per worker, so asking in
+        # the other order could hide a wrong report behind the limit.
+        expect_status(query(gateway_url, short_tok, "process_open_fds"), 403)
+        expect_status(query(gateway_url, victim_tok, "process_open_fds"), 403)
+        expect_status(query(gateway_url, free_tok, "process_open_fds"), 200)
+        assert_eventually(
+            lambda: expect_positive(int(logged(victim_id)), "withdrawn warning"),
+            timeout=8.0, interval=1.0, desc="the un-revoke is reported")
+        assert not logged(short_id), "a token about to expire was reported as un-revoked"
+    finally:
         write_revoked(REVOKED_FILE, "")
 
 

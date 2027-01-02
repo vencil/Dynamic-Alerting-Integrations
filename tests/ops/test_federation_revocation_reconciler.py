@@ -263,11 +263,12 @@ class TestParsing:
             reload failed → could not read it;  PREVIOUS set still enforced
             rejected      → read and refused it; PREVIOUS set still enforced
             missing       → file is gone;        the set is EMPTY (#1236)
+            withdrawn     → file is fine; an id left it while its token was valid (#1322)
 
         If any phrase were a substring of another, one query would count the
         other's rows and an incident responder would read the posture backwards.
 
-        Enumerated from the module rather than hand-listed, so a FOURTH phrase is
+        Enumerated from the module rather than hand-listed, so a further phrase is
         covered by this guard the moment it is declared — hand-listed pairs are
         how the class gets half-fixed.
         """
@@ -360,6 +361,15 @@ class TestParsing:
         # entirely, and every substring assertion above still passes.
         assert f'(app:"{rec.GATEWAY_APP}" OR app:"{rec.GATEWAY_PREFLIGHT_APP}")' in q
 
+    def test_withdrawn_query_is_stream_field_qualified(self):
+        """#1322. Qualified like its siblings, and on the Envoy container only:
+        the preflight init-container never sees a request."""
+        q = rec.build_withdrawn_query(lookback_s=600, settle_s=60)
+        assert f'log_type:"{rec.LOG_TYPE_GATEWAY_OP}"' in q
+        assert f'AND app:"{rec.GATEWAY_APP}" AND' in q
+        assert rec.GATEWAY_WITHDRAWN_PHRASE in q
+        assert "now-600s" in q and "now-60s" in q
+
     def test_every_metrics_field_reaches_the_exposition(self):
         """A gauge that is computed but never rendered is the same as no gauge.
 
@@ -382,8 +392,10 @@ class TestParsing:
         m.live_set_rejected_lines = 3
         m.gateway_reload_rejected = 2
         m.gateway_revoked_set_missing = 4
+        m.gateway_revocation_withdrawn = 5
         out = m.render()
         assert "federation_gateway_revoked_set_missing 4" in out
+        assert "federation_gateway_revocation_withdrawn 5" in out
         assert "federation_revocation_live_set_rejected_lines 3" in out
         assert "federation_gateway_revoked_set_reload_rejected 2" in out
 
@@ -503,12 +515,13 @@ def _cfg(tmp_path) -> rec.Config:
     )
 
 
-def _query_router(*, events=(), failopen=(), heartbeats=(), rejected=(), missing=()):
+def _query_router(*, events=(), failopen=(), heartbeats=(), rejected=(), missing=(),
+                  withdrawn=()):
     """Route each of reconcile_once's LogsQL queries to its own rows.
 
     Dispatches on the EVENT NAME each query filters on (not a loose substring of
     the whole query) so a future query can't silently be fed another's fixture —
-    the sibling failure mode of substring matching that hides drift. The three
+    the sibling failure mode of substring matching that hides drift. The
     gateway phrases are asserted elsewhere to be pairwise non-overlapping, so
     none can absorb another's rows.
 
@@ -524,6 +537,8 @@ def _query_router(*, events=(), failopen=(), heartbeats=(), rejected=(), missing
             return list(rejected)
         if rec.GATEWAY_MISSING_PHRASE in query:
             return list(missing)
+        if rec.GATEWAY_WITHDRAWN_PHRASE in query:
+            return list(withdrawn)
         if rec.GATEWAY_FAILOPEN_PHRASE in query:
             return list(failopen)
         raise AssertionError(f"unrouted query: {query!r}")
@@ -749,7 +764,7 @@ def _future_rfc3339(seconds: int) -> str:
 class TestProjectionGraceWiring:
     """#1238. The projection grace must narrow the EVENT query and NOTHING else.
 
-    The three gateway-side gauges read a ``[now-600s, now-settle]`` window.
+    The four gateway-side gauges read a ``[now-600s, now-settle]`` window.
     Raising their near edge SHRINKS that window, which makes a single refused
     reload / missing read even harder to hold above its `for:` — the exact
     opposite of what #1238 does for them. So the obvious-looking simplification
@@ -787,8 +802,8 @@ class TestProjectionGraceWiring:
         regression: that the event window moved to the grace (or a `default`-
         swallowed grace leaves it at the settle), and that no gateway-side
         window moved with it (or "just raise --settle" silently shrinks their
-        ~600s window). The `len(others) == 4` line is the third assertion — it
-        turns "someone added a fifth query" into a failure rather than into a
+        ~600s window). The `len(others) == 5` line is the third assertion — it
+        turns "someone added a sixth query" into a failure rather than into a
         query whose near edge nobody decided.
         """
         seen = self._captured(tmp_path, monkeypatch, settle_s=60, grace_s=180)
@@ -796,9 +811,9 @@ class TestProjectionGraceWiring:
         events = [q for q in seen if "federation_token_revoked" in q]
         others = [q for q in seen if "federation_token_revoked" not in q]
         assert len(events) == 1
-        # fail-open, heartbeat, rejected, missing — if this count changes, a new
+        # fail-open, heartbeat, rejected, missing, withdrawn — if this count changes, a new
         # query was added and its near edge has to be decided deliberately.
-        assert len(others) == 4, f"unexpected query set: {others}"
+        assert len(others) == 5, f"unexpected query set: {others}"
 
         assert "now-180s" in events[0] and "now-60s" not in events[0], (
             "the event query must settle on max(settle, projection_grace)")

@@ -53,6 +53,67 @@ local revoked_loaded_at = 0
 -- the first good load) and when "deny" refuses requests.
 local revoked_ever_loaded = false
 
+-- ── Ids this worker saw in the file and then saw LEAVE it (#1322) ────────
+-- Two things take an id out of revoked.txt: tenant-api dropping it once its
+-- token has expired, and someone undoing the revocation. The second is the
+-- ADR-406 attack, and it can be over before the reconciler's next 300s pass.
+-- So an id that left stays refused here. An expired token never reaches this
+-- filter (jwt_authn rejected it), so keeping its id costs memory only; a
+-- token that is still valid and whose id left the file was un-revoked.
+--   withdrawn[id]        → its position in the queue below
+--   withdrawn_queue[pos] → {id, when it left}, oldest at withdrawn_head
+-- An id that returns to the file stays listed here: `revoked` is asked first.
+--
+-- Bounded, because whoever can rewrite the file can also churn it: beyond
+-- WITHDRAWN_MAX the oldest entry is forgotten, and forgetting one that left
+-- less than WITHDRAWN_QUIET_AGE ago is reported like a use of it. Ids longer
+-- than WITHDRAWN_ID_MAX are not remembered: tenant-api issues 36 characters,
+-- and the line contract sets no length, so they could only be there to fill
+-- this worker's memory. WITHDRAWN_QUIET_AGE assumes a token lives at most 24h,
+-- as the reconciler's look-back does (ADR-406).
+--
+-- ⛔ WHAT THIS DOES NOT COVER: the memory is per worker and per process. A
+-- worker that never loaded the id (idle while it was in the file, or started
+-- after it left) has nothing to compare against and forwards the token.
+local WITHDRAWN_MAX = 20000
+local WITHDRAWN_ID_MAX = 128
+local WITHDRAWN_QUIET_AGE = 86400
+-- Seconds of validity a token must have left before its missing id counts as
+-- an un-revoke: tenant-api drops the id at `exp` by ITS clock. Same margin as
+-- the reconciler's --skew-margin default.
+local WITHDRAWN_EXP_MARGIN = 120
+local withdrawn = {}
+local withdrawn_queue = {}
+local withdrawn_head, withdrawn_tail = 1, 0
+local withdrawn_warned_at = 0
+
+-- remember_withdrawn records every id of `revoked` that `set`, the file as
+-- just read, no longer has. Returns how many recently withdrawn ids it had to
+-- forget to stay under WITHDRAWN_MAX.
+local function remember_withdrawn(set, now)
+  for id in pairs(revoked) do
+    if not set[id] and #id <= WITHDRAWN_ID_MAX then
+      withdrawn_tail = withdrawn_tail + 1
+      withdrawn_queue[withdrawn_tail] = {id, now}
+      withdrawn[id] = withdrawn_tail
+    end
+  end
+  local forgotten = 0
+  while withdrawn_tail - withdrawn_head + 1 > WITHDRAWN_MAX do
+    local entry = withdrawn_queue[withdrawn_head]
+    withdrawn_queue[withdrawn_head] = nil
+    -- A later position means the id returned and left again; that entry holds it.
+    if withdrawn[entry[1]] == withdrawn_head then
+      withdrawn[entry[1]] = nil
+      if not set[entry[1]] and now - entry[2] < WITHDRAWN_QUIET_AGE then
+        forgotten = forgotten + 1
+      end
+    end
+    withdrawn_head = withdrawn_head + 1
+  end
+  return forgotten
+end
+
 -- reload_revoked re-reads the revoked-token file into `revoked`.
 -- The file is a key of the tenant-federation-store ConfigMap, mounted as
 -- a projected volume — projected volumes are tmpfs (memory) backed, so
@@ -108,6 +169,7 @@ local revoked_ever_loaded = false
 local function reload_revoked(handle, now)
   local rejected = false
   local missing = false
+  local forgotten = 0
   local ok, err = pcall(function()
     local f = io.open(REVOKED_FILE, "rb")
     if not f then
@@ -128,6 +190,8 @@ local function reload_revoked(handle, now)
       -- the last load are not in force.
       if ON_MISSING == "allow" then
         revoked = {}
+        withdrawn, withdrawn_queue = {}, {}
+        withdrawn_head, withdrawn_tail = 1, 0
       end
       missing = true
       return
@@ -168,6 +232,7 @@ local function reload_revoked(handle, now)
       -- Deliberately do NOT assign `revoked`: keep the previous set.
       return
     end
+    forgotten = remember_withdrawn(set, now)
     revoked = set
     revoked_ever_loaded = true
   end)
@@ -179,15 +244,17 @@ local function reload_revoked(handle, now)
   if not ok then
     handle:logWarn("federation: revoked-set reload failed: " .. tostring(err))
   elseif rejected then
-    -- ⛔ MUST stay textually distinct from the OTHER TWO warnings here. Each
-    -- feeds its own gauge and its own alert, because the three mean different
+    -- ⛔ MUST stay textually distinct from the OTHER THREE warnings here. Each
+    -- feeds its own gauge and its own alert, because the four mean different
     -- things about what is being let through right now:
     --   reload failed  → could not read it; PREVIOUS set still enforced
     --   rejected (this) → read it and refused it; PREVIOUS set still enforced
     --   missing        → file is gone; posture per ON_MISSING (the suffix
     --                    says which): last set kept, EMPTY set, or refusing
+    --   withdrawn      → the file is fine; an id LEFT it while its token was
+    --                    still valid, and is refused from memory (#1322)
     -- An IR that reads any two of them as the same signal draws the opposite
-    -- conclusion about the current posture. The reconciler asserts all three
+    -- conclusion about the current posture. The reconciler asserts all four
     -- literals are pairwise non-substrings, in both directions.
     -- The offending line is NOT logged (ADR-406 §事件不帶租戶識別碼 + the private advisory).
     handle:logWarn(
@@ -219,6 +286,13 @@ local function reload_revoked(handle, now)
     end
     handle:logWarn(
       "federation: revoked-set missing: " .. REVOKED_FILE .. " is absent" .. posture)
+  elseif forgotten > 0 then
+    -- Counted with the un-revokes: from here on this worker would forward
+    -- those ids, and an ordinary release of tokens does not churn
+    -- WITHDRAWN_MAX ids within WITHDRAWN_QUIET_AGE.
+    handle:logWarn(
+      "federation: revoked-set withdrawn: " .. forgotten .. " recently withdrawn id(s) forgotten, " ..
+      "more than " .. WITHDRAWN_MAX .. " ids left the file; they are no longer refused here")
   end
 end
 
@@ -279,6 +353,21 @@ function envoy_on_request(handle)
     return
   end
   if revoked[token_id] then
+    handle:respond({[":status"] = "403"}, "federation: token revoked")
+    return
+  end
+  if withdrawn[token_id] then
+    -- Refused whatever `exp` says; only the warning needs the margin. Gated
+    -- like the reload, since a caller can repeat this request at will. The id
+    -- is opaque (ADR-406 §事件不帶租戶識別碼) and is what the responder needs.
+    local exp = tonumber(payload.exp)
+    if (exp == nil or exp - now > WITHDRAWN_EXP_MARGIN)
+        and now - withdrawn_warned_at >= RELOAD_INTERVAL then
+      withdrawn_warned_at = now
+      handle:logWarn(
+        "federation: revoked-set withdrawn: " .. token_id .. " left the revoked set " ..
+        "before its token expired; still refused by this worker")
+    end
     handle:respond({[":status"] = "403"}, "federation: token revoked")
     return
   end

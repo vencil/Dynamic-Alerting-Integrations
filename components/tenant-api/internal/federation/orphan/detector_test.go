@@ -118,7 +118,7 @@ func TestKnownTenants_ReadError(t *testing.T) {
 // stay as they were, never spiking to "orphaned") and says how many files
 // it could not read; once the file is repaired, the next pass judges again.
 func TestDetector_ScanOnce_UnreadFileSkipsVerdict(t *testing.T) {
-	saveGauges(t)
+	t.Cleanup(ResetGaugesForTest)
 	dir, subs := seedConfDir(t)
 	subs.ids = nil
 	d := NewDetector(scanOf(dir), subs.list, func() ([]token.Record, error) {
@@ -155,7 +155,7 @@ func TestDetector_ScanOnce_UnreadFileSkipsVerdict(t *testing.T) {
 // named for, not the tenants it once declared. Their tokens are reported, and
 // the pass still judges (an Empty file is not an unread one).
 func TestDetector_ScanOnce_EmptiedFileDeclaresNoTenant(t *testing.T) {
-	saveGauges(t)
+	t.Cleanup(ResetGaugesForTest)
 	dir, subs := seedConfDir(t)
 	subs.ids = nil
 	if err := os.WriteFile(filepath.Join(dir, "db-gone.yaml"), nil, 0o600); err != nil {
@@ -176,7 +176,7 @@ func TestDetector_ScanOnce_EmptiedFileDeclaresNoTenant(t *testing.T) {
 // them and to a new one (a restart) — before #4633 the first kept pa and pb
 // live from memory, the second did not.
 func TestDetector_ScanOnce_VerdictDoesNotDependOnUptime(t *testing.T) {
-	saveGauges(t)
+	t.Cleanup(ResetGaugesForTest)
 	dir := t.TempDir()
 	pair := filepath.Join(dir, "pair.yaml")
 	if err := os.WriteFile(pair, []byte("tenants:\n  pa: {}\n  pb: {}\n"), 0o600); err != nil {
@@ -209,7 +209,7 @@ func TestDetector_ScanOnce_VerdictDoesNotDependOnUptime(t *testing.T) {
 // the same set, or a token for a tenant in a subdirectory or in a shared
 // file reads as orphaned (it did before #4609).
 func TestDetector_ScanOnce_TenantsTheRootNamesDoNotShow(t *testing.T) {
-	saveGauges(t)
+	t.Cleanup(ResetGaugesForTest)
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "pair.yaml"), []byte("tenants:\n  pa: {}\n  pb: {}\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -272,21 +272,8 @@ func TestSubsetTenants_Empty(t *testing.T) {
 // never be published as "everything is orphaned" (detector.go, the
 // "cannot scan _federation/, skipping pass" early return).
 //
-// NOT parallel: orphanedTokens / orphanedSubsets are package-level
-// gauges. Each test snapshots and restores them.
-
-// saveGauges snapshots the orphan gauges and restores them on cleanup so
-// these tests cannot leak state into each other (or future gauge tests).
-func saveGauges(t *testing.T) {
-	t.Helper()
-	prevTok, prevSub := OrphanCounts()
-	prevUnread := UnreadFiles()
-	t.Cleanup(func() {
-		orphanedTokens.Store(prevTok)
-		orphanedSubsets.Store(prevSub)
-		unreadFiles.Store(prevUnread)
-	})
-}
+// NOT parallel: the gauges are package-level and each test reads the counts
+// it published. Each resets them on cleanup (ResetGaugesForTest).
 
 // writeTenantFile drops a minimal tenant YAML into dir, declaring the
 // tenant its name's stem says (the walker counts what a file declares, not
@@ -329,7 +316,7 @@ func liveAndZombieRecords() ([]token.Record, error) {
 }
 
 func TestDetector_ScanOnce_UpdatesGauges(t *testing.T) {
-	saveGauges(t)
+	t.Cleanup(ResetGaugesForTest)
 	dir, subs := seedConfDir(t)
 
 	d := NewDetector(scanOf(dir), subs.list, liveAndZombieRecords)
@@ -357,7 +344,7 @@ func TestDetector_ScanOnce_UpdatesGauges(t *testing.T) {
 // published gauges untouched — never zero them, never spike them to
 // "all orphaned".
 func TestDetector_ScanOnce_FailSafeSkipsPass(t *testing.T) {
-	saveGauges(t)
+	t.Cleanup(ResetGaugesForTest)
 
 	// Publish a known-good baseline first: (1, 1).
 	dir, subs := seedConfDir(t)
@@ -408,7 +395,7 @@ func TestDetector_ScanOnce_FailSafeSkipsPass(t *testing.T) {
 // one scan fires immediately (before any tick), the ticker fires at
 // least one more, and closing stopCh terminates the goroutine.
 func TestDetector_Run_ScansImmediatelyTicksAndStops(t *testing.T) {
-	saveGauges(t)
+	t.Cleanup(ResetGaugesForTest)
 	dir, subs := seedConfDir(t)
 
 	var scans atomic.Int64

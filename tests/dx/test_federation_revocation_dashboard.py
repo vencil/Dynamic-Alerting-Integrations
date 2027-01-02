@@ -99,6 +99,9 @@ _INCIDENT = {
     #                                       fixtures could not tell a panel reading the
     #                                       wrong one from a correct one.
     "federation_gateway_revoked_set_missing": "6",
+    #   gateway_revocation_withdrawn = 5 -> "Revocation withdrawn" == 5 (#1322);
+    #                                       distinct for the same reason.
+    "federation_gateway_revocation_withdrawn": "5",
 }
 # counter that increases 2 per step so rate() is unambiguously positive
 _INCIDENT_COUNTER = ("federation_revocation_reconcile_errors_total", "0+2x200")
@@ -137,6 +140,7 @@ _IDLE = {
     "federation_revocation_live_set_rejected_lines": "0",
     "federation_gateway_revoked_set_reload_rejected": "0",
     "federation_gateway_revoked_set_missing": "0",
+    "federation_gateway_revocation_withdrawn": "0",
 }
 
 
@@ -189,6 +193,8 @@ _GOLDENS = [
     # reason they differ from each other.
     ("Revoked-set — MISSING", None, "incident", 2900, 6,
      '{__name__="federation_gateway_revoked_set_missing"}'),
+    ("Revocation withdrawn", None, "incident", 2900, 5,
+     '{__name__="federation_gateway_revocation_withdrawn"}'),
     # --- the divide-by-zero guard (idle feed): 0/clamp_min(0,1)=0, NOT NaN ---
     ("erosion ratio", None, "idle", 2900, 0, "{}"),
     # --- and the canary HEALTHY over that same idle feed (the state the canary
@@ -333,7 +339,7 @@ def test_status_tiles_show_now_and_the_page_refreshes():
 def test_metric_names_are_the_reconciler_contract():
     """Pin the exact source-metric names the reconciler emits — a rename on either
     side (_federation_revocation_reconciler.py or this dashboard) breaks the data
-    flow silently. These are the eleven ADR-406 §偵測主體 metrics (the #1236 missing-set gauge, six from #924, the #1234
+    flow silently. These are the twelve ADR-406 §偵測主體 metrics (the #1322 withdrawn gauge, the #1236 missing-set gauge, six from #924, the #1234
     evidence-channel canary pair, and the #1235 enforcement-plane staleness
     pair)."""
     import json
@@ -352,6 +358,7 @@ def test_metric_names_are_the_reconciler_contract():
         "federation_revocation_live_set_rejected_lines",
         "federation_gateway_revoked_set_reload_rejected",
         "federation_gateway_revoked_set_missing",
+        "federation_gateway_revocation_withdrawn",
     ):
         assert metric in exprs, f"reconciler metric {metric!r} missing from dashboard"
 
@@ -386,10 +393,10 @@ def test_colour_coded_stat_panels_carry_noncolour_state_channel():
     (including the alarming one) is left distinguished by colour alone."""
     panels = _load_panels()
     stat_panels = [p for p in panels if p.get("type") == "stat"]
-    assert len(stat_panels) == 9, (
-        f"expected 9 colour-coded stat panels (5 top-row health summary — including "
+    assert len(stat_panels) == 10, (
+        f"expected 10 colour-coded stat panels (5 top-row health summary — including "
         f"the #1234 evidence-channel canary — plus the #1235 enforcement-plane "
-        f"staleness pair and the #1236 missing-set panel, plus erosion ratio), "
+        f"staleness pair and the #1236 missing-set and #1322 withdrawn panels, plus erosion ratio), "
         f"found {len(stat_panels)} — the a11y coverage assumption drifted"
     )
     for panel in stat_panels:

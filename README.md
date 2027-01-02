@@ -10,7 +10,7 @@ lang: zh
 
 **建在 Prometheus 上的多租戶告警平台：一套告警規則服務所有租戶，每個租戶只用一個 YAML 檔寫自己的閾值。**
 
-![CI](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/workflows/ci.yml/badge.svg) ![Version](https://img.shields.io/github/v/release/vencil/Dynamic-Alerting-Integrations?filter=v*&label=version) ![Coverage](https://img.shields.io/badge/coverage-%E2%89%A592%25-green) ![Rule Packs](https://img.shields.io/badge/rule%20packs-17-orange) ![Alerts](https://img.shields.io/badge/alerts-293-red) ![Bilingual](https://img.shields.io/badge/bilingual-109%20pairs-blue)
+![CI](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/workflows/ci.yml/badge.svg) ![Version](https://img.shields.io/github/v/release/vencil/Dynamic-Alerting-Integrations?filter=v*&label=version) ![Coverage](https://img.shields.io/badge/coverage-%E2%89%A592%25-green) ![Rule Packs](https://img.shields.io/badge/rule%20packs-17-orange) ![Alerts](https://img.shields.io/badge/alerts-296-red) ![Bilingual](https://img.shields.io/badge/bilingual-109%20pairs-blue)
 
 - **新增租戶**：加一個 YAML 檔，不必複製規則。
 - **改規則**：改一次，所有租戶一起生效。

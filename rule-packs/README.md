@@ -35,8 +35,8 @@ lang: zh
 | Kubernetes | [cAdvisor](https://github.com/google/cadvisor)、[kubelet](https://kubernetes.io/docs/concepts/cluster-administration/system-metrics/)、[kube-state-metrics](https://github.com/kubernetes/kube-state-metrics) | `rule-pack-kubernetes.yaml` | 58 | 31 |
 | Exporter Liveness | threshold-exporter | `rule-pack-liveness.yaml` | 1 | 7 |
 | Operational | threshold-exporter | `rule-pack-operational.yaml` | 0 | 3 |
-| Platform Self-Monitoring | threshold-exporter | `rule-pack-platform.yaml` | 1 | 73 |
-| **合計** | | | **251** | **293** |
+| Platform Self-Monitoring | threshold-exporter | `rule-pack-platform.yaml` | 1 | 76 |
+| **合計** | | | **251** | **296** |
 
 - **Oracle、DB2**：query-exporter 要跑的查詢在 `exporters/oracle.yaml`、`exporters/db2.yaml`。Oracle RAC 要每個 instance 各跑一個 exporter，並在 DSN 加 `&instance_name=` 固定到它，只寫 `service_name` 時 listener 會任選一台；真的 RAC 沒有實測過。CDB 要每個 PDB 各跑一個 exporter；要看全機上限再加一個連 CDB root 的，不能用它取代 PDB 的，否則 PDB 的 tablespace 沒人監控也不報錯。做法見 `exporters/oracle.yaml` 開頭。DB2 DPF（分區資料庫）要每個 member 各跑一個 exporter，並用環境變數 `DB2NODE` 指定 member，只改連線字串無效；pureScale 沒有實測過。做法見 `exporters/db2.yaml` 開頭。
 - **ClickHouse**：用內建的 `/metrics`，不是 clickhouse_exporter（指標名不同）。

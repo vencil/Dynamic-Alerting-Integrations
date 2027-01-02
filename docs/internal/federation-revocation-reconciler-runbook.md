@@ -14,6 +14,7 @@ lang: zh
 | 告警 | 嚴重度 | 一句話 |
 |---|---|---|
 | [`FederationRevocationTamperSuspected`](#federationrevocationtampersuspectedcritical) | critical | 已撤銷的 token 不在撤銷集裡，疑似被撤回 |
+| [`FederationGatewayRevocationWithdrawn`](#federationgatewayrevocationwithdrawncritical) | critical | 撤銷在 token 到期前被移除，而且 token 正在被使用 |
 | [`FederationGatewayRevokedSetMissing`](#federationgatewayrevokedsetmissingcritical) | critical | gateway 的撤銷清單檔案不見了 |
 | [`FederationRevocationLiveSetRejected`](#federationrevocationlivesetrejectedfederationgatewayrevokedsetreloadrejected皆-critical) | critical | 撤銷清單有壞行（reconciler 讀檔看到） |
 | [`FederationGatewayRevokedSetReloadRejected`](#federationrevocationlivesetrejectedfederationgatewayrevokedsetreloadrejected皆-critical) | critical | gateway 拒載撤銷清單（gateway 自己說的） |
@@ -50,6 +51,7 @@ lang: zh
 | `federation_revocation_live_set_rejected_lines` | gauge | reconciler 讀到的 `revoked.txt` 裡有幾行壞掉。只計數，不回報內容 |
 | `federation_gateway_revoked_set_reload_rejected` | gauge | 近 10 分鐘 gateway 自報「拒載」的次數 |
 | `federation_gateway_revoked_set_missing` | gauge | 近 10 分鐘 gateway 自報「檔案不存在」的次數 |
+| `federation_gateway_revocation_withdrawn` | gauge | 近 10 分鐘 gateway 自報「撤銷在到期前被移除」的次數。是警告筆數，不是 token 數 |
 | `federation_gateway_revocation_load_errors` | gauge | 近 10 分鐘 gateway 自報「讀取失敗」的次數 |
 
 ## gateway 沒有新撤銷集時，擋得住什麼
@@ -83,7 +85,7 @@ kubectl -n <ns> get pod -l app.kubernetes.io/name=federation-gateway \
 1. 它說的是「過去 1 小時內偵測到過」。你接手時原始指標可能已經是 0，那不代表誤報，也不代表修好了。
 2. 修好之後它最多再響 1 小時。
 3. **響著的期間，再發生一次撤回不會有新的通知**：它是全平台單一一條告警，預設 12 小時才重發一次。所以處置期間要盯原始指標 `federation_revocation_tamper_suspected`，不要用「沒有新通知」判斷情況穩定。
-4. 對帳每 300 秒取樣一次，短於一輪的撤回可能完全沒看到（[#1322](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1322)）。沒響不代表沒發生。
+4. 對帳每 300 秒取樣一次，短於一輪的撤回可能完全沒看到。沒響不代表沒發生；那種撤回要看 [`FederationGatewayRevocationWithdrawn`](#federationgatewayrevocationwithdrawncritical)。
 
 **處置**：
 
@@ -122,6 +124,34 @@ kubectl -n <ns> get pod -l app.kubernetes.io/name=federation-gateway \
 
 - 特徵：緊跟著一次合法撤銷，而且下一輪對帳就自己消失。
 - 處置：把 `reconcile.projectionGraceSeconds`（預設 180 秒）調到確定大於該叢集 ConfigMap 傳播的最壞時間。先看 kubelet 的 `syncFrequency`；`configMapAndSecretChangeDetectionStrategy` 若不是預設值，還要多算一個 TTL。
+
+### `FederationGatewayRevocationWithdrawn`（critical）
+
+某個 `token_id` 在 token 到期前離開了撤銷清單，之後有人拿這個 token 來用。載入過那筆撤銷的 worker 仍回 403 並印出警告。tenant-api 只移除已過期的項目，所以這不是正常清理。
+
+**先知道三件事**：
+
+- 撤銷可能已經被放回去了。此時 `FederationRevocationTamperSuspected` 可能完全沒響，不要因此當成誤報。
+- **擋住的只有載入過它的 worker**。那段時間沒有重讀清單的 worker、之後才啟動的 pod 會放行，也不會印警告。
+- 這份記憶在重啟後消失。**補回撤銷之前不要重啟或擴容 gateway。**
+- 告警鎖存 1 小時，響著的期間又發生一次不會再通知。處理時盯著原始指標 `federation_gateway_revocation_withdrawn`；誤撤的用戶端一直重試，也會讓它一直響、蓋住真的撤回。
+
+手查：`log_type:"gateway_operational" AND app:"envoy" AND "federation: revoked-set withdrawn"`
+
+| 警告後半句 | 代表 |
+|---|---|
+| `ftk_… left the revoked set before its token expired; still refused by this worker` | 這個 token 的撤銷被移除了。同一個 worker 每個 `reloadIntervalSeconds`（預設 30 秒）最多印一句，同時有多個 token 時不會全部列出來 |
+| `N recently withdrawn id(s) forgotten, …` | 一天內有超過 20000 個 id 離開清單，最舊的已經不再擋。正常用量到不了，先當成有人在大量改寫清單 |
+
+**處置**：
+
+0. 警告是 `… forgotten` 那一句時，沒有 token_id 可記，而且最舊的 id **已經不再擋**：直接拿近 24 小時的撤銷事件逐一比對撤銷集，缺的全部補回，再從第 3 步做起。
+1. 記下警告裡的 token_id，查[現存撤銷集](#federationrevocationtampersuspectedcritical)（該節第 2 步）還有沒有它。可能不只一個：拿近 24 小時的撤銷事件逐一比對。
+2. 不在 ⇒ 照同一節第 3 步補回去。
+3. 照同一節第 4 步找寫入者。
+4. 評估曝險：從它離開清單到補回之間，沒載入過它的 worker 會放行。無法確定有沒有被用過時，[緊急汰換簽章金鑰](federation-key-rotation-runbook.md#3-緊急汰換私鑰疑似外洩)。
+
+**是自己人更正誤加的撤銷時**：token 會繼續被拒到到期，或到 gateway 全部重啟（`kubectl rollout restart`）為止。最簡單的做法是簽一個新 token 給對方；要重啟，先確認沒有其他撤銷也被移除。
 
 ### `FederationGatewayRevokedSetMissing`（critical）
 
@@ -262,6 +292,7 @@ gateway 讀 `revoked.txt` 失敗（檔案存在但讀不到）。
 | **4. 告警抖動** | 確認 300 秒對帳與 Prometheus 抓取間隔 | 告警不在 `for:` 邊界忽響忽停；必要時調整間隔 |
 | **4b. 短暫撤回** | 從撤銷集移除一個未過期 token，再放回。要穩定重現就讓間隔超過一輪（例如 360 秒以上）；短於 300 秒時有沒有取樣到看運氣，單次沒響不算壞掉 | 原始指標單輪非零，`TamperSuspected` 觸發並持續約 1 小時。**反向**：完全不動撤銷集時不得觸發 |
 | **4c. 合法撤銷** | 正常撤銷一個 token，不做任何竄改 | `tamper_suspected` 全程為 0。非零就照〈投影延遲造成的誤報〉調整 |
+| **4d. 撤回後使用** | 撤銷一個未過期 token，用它打一次 gateway 確認 403；從撤銷集移除它，等 kubelet 更新 volume 再加一個 `reloadIntervalSeconds`，每 10 秒打一次 | 載入過它的 worker 持續回 403，`FederationGatewayRevocationWithdrawn` 在下一輪對帳後觸發。有多個 worker 或 pod 時，可能有少數請求放行（沒載入過它的 worker） |
 | **5. 通道斷掉（必跑）** | 任選其一：停 tenant-api（`kubectl -n tenant-api scale deploy/tenant-api --replicas=0`）；把 `source.extraLabelSelector` 改回只選 gateway；把 `evidenceChannel.events` 的心跳改成不存在的名字（最像真實故障） | `heartbeats_seen` 在 30 分鐘內降到 0、`channel_up` 變 0，再 15 分鐘後告警。復原後一輪對帳內（300 秒）回到 1 |
 
 場景 5 的第三種注入在 `vector_component_discarded_events_total` 上看不出來，因為該元件平常就幾乎全丟（[平台日誌 runbook §8.7.5](platform-log-aggregation-runbook.md#875-federation_evidence-的丟棄數本來就很高)）。

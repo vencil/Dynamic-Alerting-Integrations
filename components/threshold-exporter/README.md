@@ -156,7 +156,8 @@ tenants:
 | 某個檔壞了 | `da_config_parse_failure_total{file_basename}`、`da_config_defaults_unusable` | `ConfigParseFailure`、`ConfigDefaultsUnusable` |
 | 某個檔讀不到 | `da_config_unreadable_files{reason}` | `ConfigFilesUnreadable` |
 | 租戶的閾值被截斷 | `da_tenant_metrics_over_limit`（每租戶預設上限 500，由 `max_metrics_per_tenant` 調整） | `TenantMetricsOverLimit` |
-| 某個值沒有照寫的送出 | `da_config_values_not_served{reason}`；`da-guard effective` 指出是哪個檔 | 無，要的話自己加 |
+| 某個值沒有照寫的送出 | `da_config_values_not_served{reason}`；`da-guard effective` 指出是哪個檔 | `ConfigValuesNotServed` |
+| 還有沒有人寫已退役的閾值鍵 | `da_config_retired_key{key}`（1 表示還有檔案在寫）；exporter 的 log 說該改寫什麼，最多列出 20 處；全部的用 `grep -rn` 找 | `ConfigRetiredThresholdKey` |
 | pod 載入的是不是這一版設定 | `da_config_info{config_hash}` 與 `da-guard parse-tree` 的 `config_hash` 相同 | — |
 
 `config_hash` 只在讀到相同位元組時才相同。設定檔用 CRLF 換行時，pod 掛的是已轉成 LF 的切片，兩邊的值會不同；請用 LF 的版本來比。

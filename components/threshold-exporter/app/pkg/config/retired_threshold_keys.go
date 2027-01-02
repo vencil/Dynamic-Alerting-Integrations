@@ -29,6 +29,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // retiredThresholdKey is one entry of the registry's `retired_keys:`.
@@ -121,4 +122,84 @@ func RetiredThresholdHint(key string) string {
 		return r.text()
 	}
 	return ""
+}
+
+// RetiredThresholdKeys is the key of every entry of the registry's
+// `retired_keys:`, in table order: the closed label set of
+// da_config_retired_key{key}.
+func RetiredThresholdKeys() []string {
+	out := make([]string, 0, len(retiredThresholdKeys))
+	for _, r := range retiredThresholdKeys {
+		out = append(out, r.key)
+	}
+	return out
+}
+
+// RetiredThresholdKeyOf is the table entry key falls under, by the lookup
+// contract above, else "": `<old>{…}` and `<old>_critical` both give `<old>`
+// (the latter unless the table holds `<old>_critical` itself).
+func RetiredThresholdKeyOf(key string) string {
+	head, _ := splitKeyHead(key)
+	index := retiredThresholdIndex()
+	if index[head] {
+		return head
+	}
+	if base, found := strings.CutSuffix(head, criticalSuffix); found && index[base] {
+		return base
+	}
+	return ""
+}
+
+// retiredThresholdIndex is the table's keys as a set, built once: the
+// exporter asks about every key of the tree on every commit. Built on first
+// use, after init added the fixture.
+var retiredThresholdIndex = sync.OnceValue(func() map[string]bool {
+	out := make(map[string]bool, len(retiredThresholdKeys))
+	for _, r := range retiredThresholdKeys {
+		out[r.key] = true
+	}
+	return out
+})
+
+// RetiredThresholdKeyUse is one place a config file writes a retired
+// threshold key.
+type RetiredThresholdKeyUse struct {
+	// Retired: the table entry (RetiredThresholdKeyOf).
+	Retired string
+	// Place: "<section>.<key>", or "<section>.<owner>.<key>" for a tenant's
+	// or a profile's, the key as the file writes it.
+	Place string
+}
+
+// RetiredThresholdKeyUses lists every retired threshold key this config
+// writes with a value — in `defaults:`, a tenant or a profile — in no
+// particular order. On one file's own decode that is what the file writes.
+//
+// ApplyProfiles copies a profile's keys into the tenants that elect it, so on
+// a config it ran over (single-file mode) a tenant entry its own profile also
+// writes is left to the profile's.
+func (c *ThresholdConfig) RetiredThresholdKeyUses() []RetiredThresholdKeyUse {
+	var out []RetiredThresholdKeyUse
+	add := func(place, key string) {
+		if r := RetiredThresholdKeyOf(key); r != "" {
+			out = append(out, RetiredThresholdKeyUse{Retired: r, Place: place + "." + key})
+		}
+	}
+	for key := range c.Defaults {
+		add("defaults", key)
+	}
+	for id, keys := range c.Tenants {
+		profile := c.Profiles[strings.TrimSpace(keys["_profile"].Default)]
+		for key := range keys {
+			if _, fromProfile := profile[key]; !fromProfile {
+				add("tenants."+id, key)
+			}
+		}
+	}
+	for name, keys := range c.Profiles {
+		for key := range keys {
+			add("profiles."+name, key)
+		}
+	}
+	return out
 }

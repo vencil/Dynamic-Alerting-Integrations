@@ -868,6 +868,68 @@ groups:
             Fix the YAML; the next tick reloads and the alert resolves.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
 
+      # --- Config Retired Threshold Key (issue #3831) ---
+      # da_config_retired_key{key} is 1 while any file of the committed
+      # conf.d gives a value to a threshold key the registry has retired: no
+      # shipped rule reads it, so the value alerts on nothing. The static
+      # checks (the shared key verdict: validate-config, tenant-api) refuse it before a
+      # merge; this is for a deployment that runs none of them. State-coded,
+      # so it resolves once no file writes the key. warning: one threshold is
+      # not alerted on, everything else is. `max` collapses the replicas.
+      # promtool: tests/rulepacks/platform-config-values-in-effect_test.yaml.
+      - alert: ConfigRetiredThresholdKey
+        expr: max without (instance, pod) (da_config_retired_key) > 0
+        for: 10m
+        labels:
+          severity: warning
+          alert_source: platform
+        annotations:
+          summary: "conf.d still writes the retired threshold key {{ $labels.key }} — its value alerts on nothing"
+          description: |
+            At least one conf.d file has given {{ $labels.key }} a value for
+            more than 10 minutes. The key is retired: no shipped rule reads
+            it, so nobody is alerted at that threshold.
+            The exporter log says what to write instead and names up to 20
+            files ("write a retired threshold key"); `grep -rn` for the key
+            in conf.d finds them all, and `da-tools validate-config` reports
+            them before a merge. Read the
+            hint before copying the value: some replacements use another
+            unit. If your own rules read this
+            key, move them to a key of their own. The alert resolves on the
+            reload after the last file stops writing it.
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
+
+      # --- Config Values Not Served (issue #3831) ---
+      # da_config_values_not_served{reason} counts the threshold values the
+      # committed conf.d writes and /metrics does not serve as written: the
+      # alert then fires at another threshold, or never. One alert per reason.
+      # State-coded, re-Set on every commit. warning: each one is a typo in
+      # one value, everything else is served.
+      # promtool: tests/rulepacks/platform-config-values-in-effect_test.yaml.
+      - alert: ConfigValuesNotServed
+        expr: max without (instance, pod) (da_config_values_not_served) > 0
+        for: 10m
+        labels:
+          severity: warning
+          alert_source: platform
+        annotations:
+          summary: "{{ $value }} conf.d threshold value(s) not served as written ({{ $labels.reason }})"
+          description: |
+            {{ $value }} threshold value(s) in conf.d have not been served as
+            written for more than 10 minutes, reason {{ $labels.reason }}:
+            value_unparsed — not a number, or an unknown severity; the
+            platform default is used. value_unparsed_dropped — the same with
+            no default to fall back to; there is no threshold.
+            window_invalid — a schedule window that cannot be read; it never
+            applies. value_rejected — a subtree _defaults.yaml value that is
+            not a threshold; the level above it is used.
+            spelling_duplicate — the same dimensional key written twice; only
+            one is used.
+            The exporter log names tenant and key ("config values not served
+            as written"); `da-guard effective` (da-tools) names the file.
+            Fix the value; the alert resolves on the next reload.
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
+
       # --- Config Reload Failing (issue #4414) ---
       # da_config_last_reload_successful is 0 after a config load or reload
       # attempt that failed, in every mode, and back to 1 once one
@@ -1739,7 +1801,7 @@ groups:
       # baseline exists. Errs late (a long scrape gap / <7d retention suppresses
       # it) — correct for a planning signal. CAVEAT when it fires: the read/write
       # split only buys READ zero-downtime; the WRITE path (Save) still drops on
-      # every deploy until the K8s Lease (#787, ADR-304 §Lease) lands — sequence
+      # every deploy until the K8s Lease (ADR-304 §Lease) is built — sequence
       # both, don't ship the split alone.
       # Behavioural contract: tests/rulepacks/platform-read-ha-trigger_test.yaml.
       - alert: TenantApiReadHANeeded
@@ -1771,7 +1833,7 @@ groups:
             Dashboard: tenant_api_rate_limit_active_callers.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md"
 
-      # --- tenant-api single-writer RUNTIME breach (ADR-304 §執行期偵測 / §Lease / #787) ---
+      # --- tenant-api single-writer RUNTIME breach (ADR-304 §執行期偵測 / §Lease) ---
       # The DETECTIVE control for the one residual vector ADR-304 leaves open.
       # The config guard (Helm `fail` guard + check_single_writer_invariant.py) and
       # the `strategy: Recreate` pin are STATIC — they bind only the config-authoring /
@@ -1781,12 +1843,12 @@ groups:
       # patched `replicas` (especially when `replicas` sits under
       # `ignoreDifferences` — a common footgun that silently defeats both). Two
       # pods then push to the same git working tree → tree corruption + SILENT
-      # data loss (ADR-304 背景). The real fix is the K8s Lease (ADR-304 §Lease / #787),
+      # data loss (ADR-304 背景). The real fix is the K8s Lease (ADR-304 §Lease),
       # deferred until a forcing trigger. This alert IS that trigger, codified as a
       # LEADING signal: instead of discovering the breach via a corruption incident
       # (lagging — the worst possible discovery), it pages the moment the live
       # Deployment declares > 1 replica, and doubles as the codified re-eval trigger
-      # for #787 (mirrors how the sibling TenantApiReadHANeeded codifies the
+      # for that Lease (mirrors how the sibling TenantApiReadHANeeded codifies the
       # read/write split's).
       #
       # Signal: TWO KSM gauges OR'd, for the `tenant-api` Deployment in WHATEVER
@@ -1814,7 +1876,7 @@ groups:
       # read control-plane state, which is exactly what's unreliable about a
       # partitioned node; an in-cluster observer cannot see a fully-partitioned
       # ghost. That irreducible residual is PRECISELY why the deferred K8s Lease (+ a
-      # fencing token on the git push, ADR-304 §Lease / #787) is the only true close — this
+      # fencing token on the git push, ADR-304 §Lease) is the only true close — this
       # two-gauge net narrows the gap, it does not seal it.
       # `for: 2m` debounces a GitOps self-heal that reverts a manual scale within its
       # sync loop (no page for a corrected transient) yet still pages fast on a STUCK
@@ -1855,7 +1917,7 @@ groups:
             what set it — check `kubectl get events`, the GitOps app's sync history
             / an `ignoreDifferences` on replicas, and any HPA targeting tenant-api.
             This alert is ALSO the codified re-eval trigger for the deferred K8s
-            Lease (ADR-304 §Lease / #787): if multi-writer is now a real
+            Lease (ADR-304 §Lease): if multi-writer is now a real
             operational need, build leader-election — do NOT raise replicaCount.
             Details: docs/api/tenant-api-hardening.md.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md"
@@ -1866,7 +1928,7 @@ groups:
       # tests/rulepacks/platform-federation-revocation_test.yaml (reads this
       # pack directly, #1595).
       #
-      # ⛔ THREE OF THE SEVEN LATCH — `max_over_time(...[1h]) > 0` (#1238 /
+      # ⛔ FOUR OF THESE ALERTS LATCH — `max_over_time(...[1h]) > 0` (#1238 /
       # TRK-352). Read this before "simplifying" any of them back to a bare
       # `gauge > 0`. EVERY gauge in this block is recomputed from scratch on
       # each reconcile pass (300s): either a snapshot set-diff, or a count of
@@ -1881,10 +1943,10 @@ groups:
       # ⚠️ What the latch does NOT buy (ADR-406 §鎖存告警, say it plainly):
       # it makes a detection that HAPPENED reach a human. It does not make
       # the detection happen. The reconciler samples every 300s while the
-      # smallest viable un-revoke is far shorter, so an attack reverted inside
-      # one sampling gap is never observed and no alert expression can page
-      # for it. Closing that needs an event-driven detector, not a stickier
-      # query — tracked in #1322 (TRK-357).
+      # smallest viable un-revoke is far shorter, so one reverted inside a
+      # sampling gap never moves tamper_suspected. The gateway's own account
+      # covers that case when the token is used:
+      # FederationGatewayRevocationWithdrawn below (#1322).
       #
       # ⛔ SECOND-ORDER COST OF LATCHING — a further detection during the
       # latch window produces NO new page. These gauges are platform-global
@@ -1899,8 +1961,7 @@ groups:
       # reports EVERY revoked-and-live token absent from the live set, so in
       # the emptied-set scenario these alerts exist for (#1236 / #1313) the
       # cardinality equals the whole revocation set — it explodes exactly
-      # when the alert matters. The real fix is event-driven detection
-      # (#1322); until then this is a documented trade-off, not an oversight.
+      # when the alert matters. A documented trade-off, not an oversight.
       #
       # ⚠️ `for:` is NOT a debounce on a latched alert. Once the latch is
       # true it stays true for the whole window, so a single sample satisfies
@@ -2211,6 +2272,49 @@ groups:
             entry (that completes the un-revoke); runbook IR steps 1-4 apply.
             Read together with FederationRevocationLiveSetRejected — this one
             is the gateway's account, that one is the file's. Details:
+            docs/internal/federation-revocation-reconciler-runbook.md.
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
+
+      # --- An un-revoke caught at the moment it is used (ADR-406 / #1322) ---
+      # TamperSuspected needs the id to be missing from revoked.txt when a
+      # 300s pass reads it. This one comes from the gateway, which re-reads
+      # the file every 30s, remembers the ids that left it, and logs when a
+      # token whose id left is presented while still valid. It keeps refusing
+      # that token. tenant-api drops an id only once its token has expired, so
+      # one row is a finding. Latched like its siblings: the gauge counts log
+      # rows over ~600s, and a single use leaves it non-zero for one or two
+      # passes. `for: 1m` is not a debounce either (see the first block
+      # comment); it is short because there is nothing to wait for.
+      - alert: FederationGatewayRevocationWithdrawn
+        expr: max without (tenant) (max_over_time(federation_gateway_revocation_withdrawn[1h])) > 0
+        for: 1m
+        labels:
+          severity: critical
+          alert_source: platform
+        annotations:
+          summary: "A federation token was used after its revocation was removed from the revoked set — suspected un-revoke (ADR-406)"
+          description: |
+            The gateway logged {{ $value }} warning(s) in the recent window
+            about a revocation that left revoked.txt before its token expired.
+            tenant-api never does that: it drops an id only once the token has
+            expired. So something else edited tenant-federation-store, or
+            tenant-api itself is compromised. The edit may already have been
+            put back: FederationRevocationTamperSuspected can stay silent for
+            exactly that case, so do not read its silence as an all-clear. The
+            worker that logged this still refuses the token; a gateway worker
+            that never loaded the id (it did not re-read the file while the id
+            was there, or started since) honours it until it expires.
+            EXCEPTION: a line saying "id(s) forgotten" carries no token_id and
+            means the opposite: over 20000 ids left the file within a day, and
+            the oldest are NOT refused any more. ACTION: (1) read the gateway's
+            lines: `log_type:"gateway_operational" AND app:"envoy" AND
+            "federation: revoked-set withdrawn"`. Each names at most one
+            token_id per 30s; compare the last 24h of revocation events with
+            revoked.txt for the others. (2) Put back every missing id BEFORE
+            restarting any gateway pod: a restart forgets them. (3) Find the writer, as for
+            FederationRevocationTamperSuspected. If an operator removed the id
+            on purpose, the token stays refused until it expires or every
+            gateway pod has restarted. Steps:
             docs/internal/federation-revocation-reconciler-runbook.md.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
 

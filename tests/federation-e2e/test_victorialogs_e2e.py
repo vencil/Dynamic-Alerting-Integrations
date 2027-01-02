@@ -875,12 +875,25 @@ def test_vl15_two_gateways_share_one_revoked_set(vl_gateway_url, logs_signer):
     assert _metrics_status(logs_token) == 403
     assert _query(vl_gateway_url, metrics_token).status_code == 403
 
+    # The same tenant's later tokens: proof that a 403 comes from the list, and
+    # that a gateway has re-read it.
+    logs_id2, logs_token2 = logs_signer(tenant, acct)
+    metrics_id2, metrics_token2 = sign_token(
+        tenant, private_key_pem=logs_signer.pem, kid=logs_signer.kid)
+
     try:
         write_revoked(_SHARED_REVOKED_FILE, f"{logs_id}\n{metrics_id}\n")
         assert _until(lambda: _metrics_status(metrics_token), 403) == 403
         assert _until(lambda: _query(vl_gateway_url, logs_token).status_code, 403) == 403
+        assert _metrics_status(metrics_token2) == 200
+        assert _query(vl_gateway_url, logs_token2).status_code == 200
+
+        # The first two ids leave the file while their tokens are still valid:
+        # both gateways go on refusing them (#1322).
+        write_revoked(_SHARED_REVOKED_FILE, f"{logs_id2}\n{metrics_id2}\n")
+        assert _until(lambda: _metrics_status(metrics_token2), 403) == 403
+        assert _until(lambda: _query(vl_gateway_url, logs_token2).status_code, 403) == 403
+        assert _metrics_status(metrics_token) == 403
+        assert _query(vl_gateway_url, logs_token).status_code == 403
     finally:
         write_revoked(_SHARED_REVOKED_FILE, "")
-    # Back to 200: the 403s above came from the list, not from something else.
-    assert _until(lambda: _metrics_status(metrics_token), 200) == 200
-    assert _until(lambda: _query(vl_gateway_url, logs_token).status_code, 200) == 200

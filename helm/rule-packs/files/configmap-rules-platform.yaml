@@ -302,19 +302,49 @@ data:
     \ skip unparseable defaults/profiles file ...\").\n\n        Fix the YAML; the\
     \ next tick reloads and the alert resolves.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
     \      summary: Threshold-exporter cannot parse a root platform file (_profiles.yaml\
-    \ or another _*.yaml) — its profiles and tenants entries dropped\n  - alert: ConfigReloadFailing\n\
-    \    expr: min without (instance, pod) (da_config_last_reload_successful) == 0\n\
-    \    for: 10m\n    labels:\n      alert_source: platform\n      severity: warning\n\
-    \    annotations:\n      description: 'The threshold-exporter''s last config load\
-    \ or reload attempt\n\n        failed and has kept failing for more than 10 minutes.\
-    \ It keeps\n\n        serving the last config it committed, so every edit made\
-    \ since\n\n        is ignored. Single-file mode: the file cannot be read or does\n\
-    \n        not parse (exporter log: \"WARN: cannot check config ...\" or\n\n  \
-    \      \"ERROR: failed to reload config: ...\"). Directory mode: the\n\n     \
-    \   tree cannot be scanned or the reload failed (log: \"ERROR:\n\n        debounced\
-    \ reload failed: ...\"; ConfigScanFailing names a scan\n\n        cause). Fix\
-    \ the source; the next tick reloads and the alert\n\n        resolves.\n\n   \
-    \     '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
+    \ or another _*.yaml) — its profiles and tenants entries dropped\n  - alert: ConfigRetiredThresholdKey\n\
+    \    expr: max without (instance, pod) (da_config_retired_key) > 0\n    for: 10m\n\
+    \    labels:\n      alert_source: platform\n      severity: warning\n    annotations:\n\
+    \      description: 'At least one conf.d file has given {{ $labels.key }} a value\
+    \ for\n\n        more than 10 minutes. The key is retired: no shipped rule reads\n\
+    \n        it, so nobody is alerted at that threshold.\n\n        The exporter\
+    \ log says what to write instead and names up to 20\n\n        files (\"write\
+    \ a retired threshold key\"); `grep -rn` for the key\n\n        in conf.d finds\
+    \ them all, and `da-tools validate-config` reports\n\n        them before a merge.\
+    \ Read the\n\n        hint before copying the value: some replacements use another\n\
+    \n        unit. If your own rules read this\n\n        key, move them to a key\
+    \ of their own. The alert resolves on the\n\n        reload after the last file\
+    \ stops writing it.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
+    \      summary: conf.d still writes the retired threshold key {{ $labels.key }}\
+    \ — its value alerts on nothing\n  - alert: ConfigValuesNotServed\n    expr: max\
+    \ without (instance, pod) (da_config_values_not_served) > 0\n    for: 10m\n  \
+    \  labels:\n      alert_source: platform\n      severity: warning\n    annotations:\n\
+    \      description: '{{ $value }} threshold value(s) in conf.d have not been served\
+    \ as\n\n        written for more than 10 minutes, reason {{ $labels.reason }}:\n\
+    \n        value_unparsed — not a number, or an unknown severity; the\n\n     \
+    \   platform default is used. value_unparsed_dropped — the same with\n\n     \
+    \   no default to fall back to; there is no threshold.\n\n        window_invalid\
+    \ — a schedule window that cannot be read; it never\n\n        applies. value_rejected\
+    \ — a subtree _defaults.yaml value that is\n\n        not a threshold; the level\
+    \ above it is used.\n\n        spelling_duplicate — the same dimensional key written\
+    \ twice; only\n\n        one is used.\n\n        The exporter log names tenant\
+    \ and key (\"config values not served\n\n        as written\"); `da-guard effective`\
+    \ (da-tools) names the file.\n\n        Fix the value; the alert resolves on the\
+    \ next reload.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
+    \      summary: '{{ $value }} conf.d threshold value(s) not served as written\
+    \ ({{ $labels.reason }})'\n  - alert: ConfigReloadFailing\n    expr: min without\
+    \ (instance, pod) (da_config_last_reload_successful) == 0\n    for: 10m\n    labels:\n\
+    \      alert_source: platform\n      severity: warning\n    annotations:\n   \
+    \   description: 'The threshold-exporter''s last config load or reload attempt\n\
+    \n        failed and has kept failing for more than 10 minutes. It keeps\n\n \
+    \       serving the last config it committed, so every edit made since\n\n   \
+    \     is ignored. Single-file mode: the file cannot be read or does\n\n      \
+    \  not parse (exporter log: \"WARN: cannot check config ...\" or\n\n        \"\
+    ERROR: failed to reload config: ...\"). Directory mode: the\n\n        tree cannot\
+    \ be scanned or the reload failed (log: \"ERROR:\n\n        debounced reload failed:\
+    \ ...\"; ConfigScanFailing names a scan\n\n        cause). Fix the source; the\
+    \ next tick reloads and the alert\n\n        resolves.\n\n        '\n      runbook_url:\
+    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
     \      summary: Threshold-exporter config reload failing for >10m — last good\
     \ config still served, edits ignored\n  - alert: TenantMetricsOverLimit\n    expr:\
     \ max without (instance, pod) (da_tenant_metrics_over_limit) > 0\n    for: 5m\n\
@@ -664,8 +694,8 @@ data:
     \ and find\n\n        what set it — check `kubectl get events`, the GitOps app''s\
     \ sync history\n\n        / an `ignoreDifferences` on replicas, and any HPA targeting\
     \ tenant-api.\n\n        This alert is ALSO the codified re-eval trigger for the\
-    \ deferred K8s\n\n        Lease (ADR-304 §Lease / #787): if multi-writer is now\
-    \ a real\n\n        operational need, build leader-election — do NOT raise replicaCount.\n\
+    \ deferred K8s\n\n        Lease (ADR-304 §Lease): if multi-writer is now a real\n\
+    \n        operational need, build leader-election — do NOT raise replicaCount.\n\
     \n        Details: docs/api/tenant-api-hardening.md.\n\n        '\n      runbook_url:\
     \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md\n\
     \      summary: tenant-api running >1 replica — single-writer invariant (ADR-304)\
@@ -825,15 +855,42 @@ data:
     \      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md\n\
     \      summary: 'Federation gateway REFUSED its revoked-set reload — it is enforcing\
     \ a stale set, so revocations made since are NOT in force (ADR-406 / #1235)'\n\
-    \  - alert: TenantExporterJobAbsent\n    expr: absent(up{job=\"tenant-exporters\"\
-    })\n    for: 3m\n    labels:\n      alert_source: platform\n      severity: critical\n\
-    \    annotations:\n      description: 'No `up{job=\"tenant-exporters\"}` series\
-    \ exist at all. Either\n\n        Prometheus lost the scrape job (SD/config regression)\
-    \ or the\n\n        threshold-exporter that emits tenant_expected_exporter is\
-    \ down —\n\n        in BOTH cases the per-tenant TenantExporterAbsent rule cannot\
-    \ fire\n\n        (its anti-join LHS is empty), so this catastrophic fallback\
-    \ is the\n\n        only signal. Check Prometheus /targets for the tenant-exporters\
-    \ job\n\n        and the threshold-exporter Deployment.\n\n        '\n      runbook_url:\
+    \  - alert: FederationGatewayRevocationWithdrawn\n    expr: max without (tenant)\
+    \ (max_over_time(federation_gateway_revocation_withdrawn[1h])) > 0\n    for: 1m\n\
+    \    labels:\n      alert_source: platform\n      severity: critical\n    annotations:\n\
+    \      description: 'The gateway logged {{ $value }} warning(s) in the recent\
+    \ window\n\n        about a revocation that left revoked.txt before its token\
+    \ expired.\n\n        tenant-api never does that: it drops an id only once the\
+    \ token has\n\n        expired. So something else edited tenant-federation-store,\
+    \ or\n\n        tenant-api itself is compromised. The edit may already have been\n\
+    \n        put back: FederationRevocationTamperSuspected can stay silent for\n\n\
+    \        exactly that case, so do not read its silence as an all-clear. The\n\n\
+    \        worker that logged this still refuses the token; a gateway worker\n\n\
+    \        that never loaded the id (it did not re-read the file while the id\n\n\
+    \        was there, or started since) honours it until it expires.\n\n       \
+    \ EXCEPTION: a line saying \"id(s) forgotten\" carries no token_id and\n\n   \
+    \     means the opposite: over 20000 ids left the file within a day, and\n\n \
+    \       the oldest are NOT refused any more. ACTION: (1) read the gateway''s\n\
+    \n        lines: `log_type:\"gateway_operational\" AND app:\"envoy\" AND\n\n \
+    \       \"federation: revoked-set withdrawn\"`. Each names at most one\n\n   \
+    \     token_id per 30s; compare the last 24h of revocation events with\n\n   \
+    \     revoked.txt for the others. (2) Put back every missing id BEFORE\n\n   \
+    \     restarting any gateway pod: a restart forgets them. (3) Find the writer,\
+    \ as for\n\n        FederationRevocationTamperSuspected. If an operator removed\
+    \ the id\n\n        on purpose, the token stays refused until it expires or every\n\
+    \n        gateway pod has restarted. Steps:\n\n        docs/internal/federation-revocation-reconciler-runbook.md.\n\
+    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md\n\
+    \      summary: A federation token was used after its revocation was removed from\
+    \ the revoked set — suspected un-revoke (ADR-406)\n  - alert: TenantExporterJobAbsent\n\
+    \    expr: absent(up{job=\"tenant-exporters\"})\n    for: 3m\n    labels:\n  \
+    \    alert_source: platform\n      severity: critical\n    annotations:\n    \
+    \  description: 'No `up{job=\"tenant-exporters\"}` series exist at all. Either\n\
+    \n        Prometheus lost the scrape job (SD/config regression) or the\n\n   \
+    \     threshold-exporter that emits tenant_expected_exporter is down —\n\n   \
+    \     in BOTH cases the per-tenant TenantExporterAbsent rule cannot fire\n\n \
+    \       (its anti-join LHS is empty), so this catastrophic fallback is the\n\n\
+    \        only signal. Check Prometheus /targets for the tenant-exporters job\n\
+    \n        and the threshold-exporter Deployment.\n\n        '\n      runbook_url:\
     \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md\n\
     \      summary: Entire tenant-exporters scrape job is absent — per-tenant liveness\
     \ is BLIND\n  - alert: ExpectedClusterAbsent\n    expr: 'group by(da_cluster)\

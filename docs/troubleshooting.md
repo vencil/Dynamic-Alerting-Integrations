@@ -101,6 +101,15 @@ da-tools validate-config --config-dir conf.d/
 
 修好檔案、重新部署即可，不需要另外重啟。
 
+檔案讀得進來、但某個值沒有照寫的生效時，響的是另外兩條：
+
+| 告警 | 問題是 | 影響 |
+|---|---|---|
+| `ConfigValuesNotServed` | 值不是數字、嚴重度打錯、排程時段寫錯，或同一個鍵寫了兩次 | 那個值不生效：改用上層的預設值，沒有預設值就沒有閾值。時段寫錯只影響那個時段；寫兩次時用其中一個 |
+| `ConfigRetiredThresholdKey` | 升級後還在寫已退役的閾值鍵 | 那個值不會觸發任何平台告警。改寫成哪個鍵、單位有沒有變，看 exporter 的 log |
+
+找是哪個檔：前者用 `da-tools guard effective --config-dir conf.d/`（看 `not_served`），後者用 `grep -rn <鍵> conf.d/`。
+
 ## 告警該響沒響
 
 告警是「資料」和「閾值」兩邊比出來的，缺一邊就不會響，也不會報錯。先在 Prometheus 各查一次，看缺的是哪一邊：

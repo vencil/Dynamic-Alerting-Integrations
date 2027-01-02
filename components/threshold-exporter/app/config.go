@@ -562,6 +562,10 @@ func init() {
 		func(m *ConfigManager, c *commit) {
 			publishProfileRoutingKeys(m.getMetrics(), m.getLogger(), profileRoutingKeysOf(c.config, c.flat, m.path))
 		},
+		// Threshold keys no shipped rule reads any more, still written.
+		func(m *ConfigManager, c *commit) {
+			publishRetiredKeys(m.getMetrics(), m.getLogger(), retiredKeyUsesOf(c.config, c.flat, m.path, c.parsedDefaults))
+		},
 		// What this config does with each built-in key, by the one
 		// derivation `da-guard effective` reports too (config.BuiltinStatesOf).
 		func(m *ConfigManager, c *commit) {

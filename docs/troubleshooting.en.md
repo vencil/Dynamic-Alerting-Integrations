@@ -101,6 +101,15 @@ It names the broken file. The alert that fires tells you which kind it is:
 
 Fix the file and deploy again; no extra restart is needed.
 
+When the file is read but one of its values does not take effect as written, one of these fires instead:
+
+| Alert | What is wrong | Effect |
+|---|---|---|
+| `ConfigValuesNotServed` | The value is not a number, its severity is misspelled, a schedule window is malformed, or one key is written twice | That value is not used: the default above it is, or there is no threshold when there is no default. A bad window only loses that window; of a key written twice, one is used |
+| `ConfigRetiredThresholdKey` | A retired threshold key is still written after an upgrade | The value triggers no platform alert. The exporter log says which key to write instead and whether the unit changed |
+
+To find the file, use `da-tools guard effective --config-dir conf.d/` for the first (see `not_served`), and `grep -rn <key> conf.d/` for the second.
+
 ## An alert does not fire
 
 An alert compares data with a threshold. If either side is missing it does not fire, and nothing reports an error. Query each side in Prometheus to see which one is missing:

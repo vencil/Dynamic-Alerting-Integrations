@@ -165,3 +165,24 @@ func TestRetiredKey_MysqlCPUIsServedByNothing(t *testing.T) {
 		})
 	}
 }
+
+// TestRetiredThresholdKeyOf_AgreesWithTheHint: the metric's lookup and the
+// verdict's pick the same keys, and name an entry of the closed set.
+func TestRetiredThresholdKeyOf_AgreesWithTheHint(t *testing.T) {
+	t.Parallel()
+	known := map[string]bool{}
+	for _, k := range RetiredThresholdKeys() {
+		known[k] = true
+	}
+	for k := range known {
+		for _, spelled := range []string{k, k + "_critical", k + `{queue="a"}`, k + "_x", "x" + k} {
+			got := RetiredThresholdKeyOf(spelled)
+			if (got != "") != (RetiredThresholdHint(spelled) != "") {
+				t.Errorf("RetiredThresholdKeyOf(%q) = %q, hint %q: the two disagree", spelled, got, RetiredThresholdHint(spelled))
+			}
+		}
+		if got := RetiredThresholdKeyOf(k + "_critical"); got != k && !(known[k+"_critical"] && got == k+"_critical") {
+			t.Errorf("RetiredThresholdKeyOf(%q) = %q, want %q", k+"_critical", got, k)
+		}
+	}
+}
