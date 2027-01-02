@@ -6,8 +6,7 @@ from pathlib import Path
 
 import pytest
 
-import _lib_consumer_read
-import _lib_tenant_read as lib
+import generate_rulepack_derived as derived
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -15,7 +14,7 @@ JOIN = "* on(namespace) group_left(tenant) tenant:exporter_namespace:info"
 
 
 def expand(expr: str) -> str:
-    return lib.expand(expr, _lib_consumer_read.promql_shape([expr])[0])
+    return derived.expand_reads(expr)
 
 
 READS = {
@@ -56,5 +55,5 @@ def test_what_is_not_an_exporter_read_stays(expr):
 @pytest.mark.parametrize("expr", [
     'redis_up{job="redis"}', 'redis_up{tenant=~"a.*"}', '{__name__="redis_up"}'])
 def test_a_matcher_the_read_cannot_keep_is_refused(expr):
-    with pytest.raises(lib.ReadError):
+    with pytest.raises(derived.ShapeError):
         expand(expr)

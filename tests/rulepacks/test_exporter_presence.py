@@ -482,7 +482,7 @@ def test_federation_split_central_absent_fires(tmp_path):
     edge = yaml.safe_load((out / "edge-rules" / presence.LIVENESS_PACK.name).read_text(encoding="utf-8"))
     edge_rules = [r for g in edge["groups"] for r in g["rules"]]
     assert [r.get("record") for r in edge_rules] == [
-        tenant_read.NAMESPACE_RECORD, presence.EXPORTER_JOB_RECORD, tenant_read.TARGET_UP_RECORD,
+        tenant_read.NAMESPACE_RECORD, presence.EXPORTER_JOB_RECORD, ms.TENANT_TARGET_UP_RECORD,
         po.DATABASES_RECORD]
     assert po.databases_record_expr().startswith("group by(tenant, "), "the record must keep `tenant` to be federated"
     test = tmp_path / "central_test.yaml"

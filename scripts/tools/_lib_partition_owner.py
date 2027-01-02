@@ -93,9 +93,8 @@ from pathlib import Path
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
-import _lib_consumer_read  # noqa: E402  (the syntax tree of each generated expression)
+import _lib_metric_sources  # noqa: E402  (the up of every exporter target)
 import _lib_exitcodes  # noqa: E402  (the one exit path: tests/shared/test_single_exit_path.py)
-import _lib_tenant_read  # noqa: E402  (how a rule reads the tenant of an exporter's series)
 from _lib_consumer_read import RULE_PACKS  # noqa: E402  (#3471: the rule-pack file names)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     exit_on_output_write_error, is_special_file, write_repo_artifacts)
@@ -292,7 +291,7 @@ def exporter_down_expr() -> str:
         "((" + " or ".join(f"max_over_time({sel}[{presence.UNDECLARED_LOOKBACK}])" for sel in sels)
         + f") and on(tenant) group by(tenant) ({EXPECTED_METRIC}{{{presence.KIND_LABEL}=\"{pack}\"}}))"
         for pack, sels in liveness_by_pack().items())
-    return (f"max by(tenant, instance) ({_lib_tenant_read.TARGET_UP_RECORD} == 0)"
+    return (f"max by(tenant, instance) ({_lib_metric_sources.TENANT_TARGET_UP_RECORD} == 0)"
             f" and on(tenant, instance) max by(tenant, instance) ({recent})")
 
 
@@ -417,8 +416,12 @@ def rule_exprs() -> dict[tuple[Path, str, str], str]:
     out[(LIVENESS_PACK, "alert", "PartitionOwnerUnmatched")] = unmatched_expr()
     out[(LIVENESS_PACK, "alert", "PartitionOwnerDatabaseUnseen")] = database_unseen_expr()
     out[(LIVENESS_PACK, "alert", "PartitionOwnerDatabaseAmbiguous")] = ambiguous_expr()
-    trees = _lib_consumer_read.promql_shape(list(out.values()))
-    return {key: _lib_tenant_read.expand(expr, tree) for (key, expr), tree in zip(out.items(), trees)}
+    dx_dir = os.path.join(_HERE, "dx")
+    if dx_dir not in sys.path:
+        sys.path.insert(0, dx_dir)
+    import generate_rulepack_derived  # noqa: PLC0415  (scripts/tools/dx: writes that read into every pack)
+    generate_rulepack_derived.prefetch(list(out.values()))
+    return {key: generate_rulepack_derived.expand_reads(expr) for key, expr in out.items()}
 
 
 def _expr_span(text: str, kind: str, name: str) -> tuple[int, int, str]:

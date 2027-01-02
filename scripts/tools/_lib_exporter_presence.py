@@ -142,6 +142,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Iterator
@@ -154,6 +155,7 @@ from _lib_consumer_read import RULE_PACKS  # noqa: E402  (#3471: the rule-pack f
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     exit_on_output_write_error, is_special_file, write_repo_artifacts)
 from _lib_i18n import detect_cli_lang  # noqa: E402  (dev-rules §9: CLI help 語言)
+import _lib_metric_sources  # noqa: E402  (the up of every exporter target)
 import _lib_pack_catalog  # noqa: E402  (each pack's alert_prefix)
 import _lib_tenant_read  # noqa: E402  (ADR-402: how a tenant exporter's series is read)
 
@@ -169,6 +171,22 @@ EXPECTED_CLUSTER_LABEL = "expected_cluster"
 #: (check_cluster_identity.CLUSTER_LABEL; pinned equal by
 #: tests/rulepacks/test_exporter_presence.py).
 CLUSTER_LABEL = "da_cluster"
+
+
+#: Series whose tenant only the scrape can name. A probe's namespace is the
+#: prober's, not the endpoint's owner's, and a blackbox job that was there
+#: before the pack must not start to alert (the pack is opt-in by job).
+SCRAPE_NAMED_PREFIXES = ("probe_",)
+
+_RESERVED: "list[re.Pattern]" = []
+
+
+def is_exporter_series(metric: str) -> bool:
+    """Whether *metric* is read through :func:`_lib_tenant_read.read`: no name of the
+    platform's, none under SCRAPE_NAMED_PREFIXES."""
+    if not _RESERVED:
+        _RESERVED.append(re.compile(_lib_metric_sources.reserved_series_regex()))
+    return not metric.startswith(SCRAPE_NAMED_PREFIXES) and _RESERVED[0].fullmatch(metric) is None
 
 
 def _registry():
@@ -297,7 +315,7 @@ def selector(metric: str, unlabelled: bool = False, lookback: "str | None" = Non
     def add(matcher: str) -> str:
         return f"{metric[:-1]}, {matcher}}}" if metric.endswith("}") else f"{metric}{{{matcher}}}"
 
-    if not _lib_tenant_read.is_exporter_series(metric.split("{")[0]):
+    if not is_exporter_series(metric.split("{")[0]):
         return wrap(add(_lib_tenant_read.JOB_MATCHER + (f", {UNLABELLED_SELECTOR}" if unlabelled else "")))
     return _lib_tenant_read.read(add(UNLABELLED_SELECTOR) if unlabelled else metric, wrap)
 
@@ -540,7 +558,7 @@ def mass_outage_expr() -> str:
         "  ) > 0.1",
         ")",
         'unless on() (absent(up{job="tenant-exporters"}) '
-        f"unless on() {_lib_tenant_read.TARGET_UP_RECORD})",
+        f"unless on() {_lib_metric_sources.TENANT_TARGET_UP_RECORD})",
     ])
 
 
@@ -560,7 +578,7 @@ def exporter_job_expr() -> str:
     is not an exporter."""
     table = presence_table()
     series = [_lib_tenant_read.unnamed_selector(m) for kind in undeclared_kinds() for m in table[kind]
-              if _lib_tenant_read.is_exporter_series(m.split("{")[0])]
+              if is_exporter_series(m.split("{")[0])]
     return "\n".join([
         "group by(namespace, job, da_cluster) (",
         _indent("\nor ".join(series), 1),
