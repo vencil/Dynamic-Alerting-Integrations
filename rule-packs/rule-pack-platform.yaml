@@ -1025,7 +1025,10 @@ groups:
       # `for:` is 5m longer than the window on purpose: one short episode keeps
       # increase() above 0 for the window after it ends, so a blip under 5m (a
       # CPU spike, an Alertmanager rollout) never fires, and trouble that lasts
-      # or keeps coming back does.
+      # or keeps coming back does. So they fire on trouble of a little over
+      # 5m (`for:` minus the window, plus two scrape intervals), and up to 10m after
+      # it ended. The 5m and the 25m (`for:` plus the window) in the descriptions
+      # come from these two numbers: change them together.
       #
       # No `job` matcher, as on PrometheusRuleEvaluationFailing: the metrics are
       # Prometheus' own, whatever the scrape job is called. A Prometheus that
@@ -1037,12 +1040,13 @@ groups:
           severity: warning
           alert_source: platform
         annotations:
-          summary: "Prometheus keeps skipping evaluations of rule group {{ $labels.rule_group }} — its alerts come late"
+          summary: "Prometheus skipped evaluations of rule group {{ $labels.rule_group }} — its alerts came late"
           description: |
-            For 15m Prometheus has been skipping evaluation rounds of rule
-            group {{ $labels.rule_group }}: a round takes longer than the
-            group's interval, so the next one is dropped. Alerts of this
-            group fire and resolve late, and its recording rules have gaps.
+            Within the last 25m Prometheus skipped evaluation rounds of rule
+            group {{ $labels.rule_group }}, for more than 5m or again and
+            again; it may be keeping up by now. A round took longer than the
+            group's interval, so the next one was dropped. Alerts of this
+            group fired and resolved late, and its recording rules have gaps.
             The usual cause is too little CPU for the number of tenants; a
             large outage also makes every round slower while it lasts. Raise
             the CPU limit of Prometheus, or make the slow group cheaper.
@@ -1050,7 +1054,8 @@ groups:
 
       # Counted per Alertmanager (label `alertmanager`, its URL) on the
       # Prometheus the platform deploys; 2.42, the oldest supported, has one
-      # series for all of them, hence the `with`.
+      # series for all of them, hence the `with`, and counts an alert only when
+      # none of them took it.
       # Either way it counts alerts given up on: a full queue, or an Alertmanager
       # that refused them or did not answer. With every Alertmanager gone this
       # alert cannot be delivered either — the Watchdog heartbeat is what
@@ -1063,12 +1068,14 @@ groups:
           severity: warning
           alert_source: platform
         annotations:
-          summary: "Prometheus is dropping alerts instead of delivering them to Alertmanager{{ with $labels.alertmanager }} {{ . }}{{ end }}"
+          summary: "Prometheus dropped alerts it could not deliver to Alertmanager{{ with $labels.alertmanager }} {{ . }}{{ end }}"
           description: |
-            For 15m Prometheus has been giving up on alerts it should have
-            sent to Alertmanager{{ with $labels.alertmanager }} {{ . }}{{ end }}: it does not answer, it
-            refuses them, or the send queue is full. Unless another
-            Alertmanager receives them, nobody is notified of those alerts.
+            Within the last 25m Prometheus gave up on alerts it should have
+            sent to Alertmanager{{ with $labels.alertmanager }} {{ . }}{{ end }}, for more than 5m or
+            again and again: it did not answer, it refused them, or the send
+            queue was full. It may be back by now: with a single Alertmanager
+            this alert arrives only once it is. Unless another Alertmanager
+            received them, nobody was notified of those alerts.
             The Prometheus log says which it is: "Error sending alert" or
             "queue full". An Alertmanager killed for lack of memory during a
             large outage looks like this.
