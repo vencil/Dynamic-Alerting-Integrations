@@ -2,9 +2,9 @@
 # schema：https://docs.cloud.google.com/gemini/docs/code-review/customize-repo-review
 # 審查準則在同目錄的 styleguide.md（自由格式，會接在 Gemini 內建 prompt 後面）。
 #
-# 定位：CodeRabbit 是主審，Gemini 是**手動叫的備援**——CodeRabbit 被限額跳過、
-#  或 push 後需要對最終版再看一次（.coderabbit.yaml 關了 auto_incremental_review）
-#  時，在 PR 留言 `/gemini review`。所以開 PR 時一律不自動動作：既省 Gemini 的每日
+# 定位：CodeRabbit 是主審，Gemini 是**備援**——排隊等不到 CodeRabbit 時由
+#  .github/workflows/coderabbit-queue.yaml 留言 `/gemini review`；push 後需要對
+#  最終版再看一次時手動留言。所以開 PR 時一律不自動動作：既省 Gemini 的每日
 #  額度，也免得兩個 bot 對同一份 diff 各留一輪。
 #
 # 安裝走 Google Cloud 企業版（要綁帳單的 GCP 專案）；App 頁面寫明只給 Google Cloud

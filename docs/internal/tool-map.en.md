@@ -81,6 +81,7 @@ lang: en
 | `axe_lite_static.py` | Axe-lite: static WCAG heuristics for JSX files (Phase .a0 Day 5 verification). |
 | `bench_verdict.py` | Turn a benchstat comparison into the bench gate's verdict (shared core). |
 | `check_advisory_patched_versions.py` | every advisory's `patched_versions` names a version that exists (#1269). |
+| `coderabbit_queue.py` | one queue for CodeRabbit's reviews, the PRs that matter most first. |
 | `compile_custom_alerts.py` | Compile Custom Alert recipes → rule-packs/recipes/examples/rule-pack-custom-alerts.yaml. |
 | `converge_status.py` | Judge whether a multi-round fix chain is converging, from its ROUNDS.jsonl ledger. |
 | `coverage_delta.py` | Per-file + total coverage delta between two runs. |
