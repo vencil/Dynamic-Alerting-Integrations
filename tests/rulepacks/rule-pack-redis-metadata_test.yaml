@@ -17,9 +17,9 @@ evaluation_interval: 15s
 tests:
   - interval: 15s
     input_series:
-      - series: 'redis_up{tenant="t-meta", instance="redis-a:9121"}'
+      - series: 'redis_up{tenant="t-meta", instance="redis-a:9121", job="tenant-exporters"}'
         values: '0x8'
-      - series: 'redis_up{tenant="t-bare", instance="redis-b:9121"}'
+      - series: 'redis_up{tenant="t-bare", instance="redis-b:9121", job="tenant-exporters"}'
         values: '0x8'
       - series: 'tenant_metadata_info{tenant="t-meta", runbook_url="http://rb/t-meta", owner="team-meta", tier="gold"}'
         values: '1x8'
@@ -28,6 +28,7 @@ tests:
         alertname: RedisDown
         exp_alerts:
           - exp_labels:
+              job: tenant-exporters
               alert_source: tenant
               severity: warning
               maintenance: mute
@@ -45,6 +46,7 @@ tests:
               owner: "team-meta"
               tier: "gold"
           - exp_labels:
+              job: tenant-exporters
               alert_source: tenant
               severity: warning
               maintenance: mute

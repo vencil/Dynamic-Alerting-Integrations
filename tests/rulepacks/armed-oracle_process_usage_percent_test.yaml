@@ -12,9 +12,9 @@ tests:
   - interval: 15s
     input_series:
       # 800 of PROCESSES 1000 (80 %) for 10m, then 900 (90 %).
-      - series: 'oracledb_process_count{tenant="t-armed", instance="db-0"}'
+      - series: 'oracledb_process_count{tenant="t-armed", instance="db-0", job="tenant-exporters"}'
         values: '800x40 900x40'
-      - series: 'oracledb_processes_limit{tenant="t-armed", instance="db-0"}'
+      - series: 'oracledb_processes_limit{tenant="t-armed", instance="db-0", job="tenant-exporters"}'
         values: '1000x81'
       - series: 'user_threshold{tenant="t-armed", component="oracle", metric="process_usage_percent", severity="warning"}'
         values: '85x81'

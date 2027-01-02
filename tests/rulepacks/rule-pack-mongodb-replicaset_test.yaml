@@ -100,37 +100,37 @@ tests:
   # is t-far in maintenance.
   - interval: 15s
     input_series:
-      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-far", instance="a", name="b:27017", set="rs0"}', values: '0+15x160 2400x80'}
-      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-far", instance="a"}', values: '3000x240'}
-      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-far", instance="a"}', values: '1000x240'}
-      - {series: 'mongodb_rs_myState{tenant="t-far", instance="a", rs_state="1"}', values: '1x240'}
-      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-near", instance="a", name="b:27017", set="rs0"}', values: '0+1x240'}
-      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-near", instance="a"}', values: '3000x240'}
-      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-near", instance="a"}', values: '1000x240'}
-      - {series: 'mongodb_rs_myState{tenant="t-near", instance="a", rs_state="1"}', values: '1x240'}
-      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-delay", instance="a", name="b:27017", set="rs0"}', values: '1500x240'}
-      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-delay", instance="a"}', values: '3000x240'}
-      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-delay", instance="a"}', values: '1000x240'}
-      - {series: 'mongodb_rs_myState{tenant="t-delay", instance="a", rs_state="1"}', values: '1x240'}
-      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-maint", instance="a", name="b:27017", set="rs0"}', values: '0+15x240'}
-      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-maint", instance="a"}', values: '3000x240'}
-      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-maint", instance="a"}', values: '1000x240'}
-      - {series: 'mongodb_rs_myState{tenant="t-maint", instance="a", rs_state="1"}', values: '1x240'}
-      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-short", instance="a", name="b:27017", set="rs0"}', values: '0+3x240'}
-      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-short", instance="a"}', values: '97000x240'}
-      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-short", instance="a"}', values: '1000x240'}
-      - {series: 'mongodb_rs_myState{tenant="t-short", instance="a", rs_state="1"}', values: '1x240'}
-      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-short", instance="b", name="b:27017", set="rs0"}', values: '0+3x240'}
-      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-short", instance="b"}', values: '1100x240'}
-      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-short", instance="b"}', values: '1000x240'}
-      - {series: 'mongodb_rs_myState{tenant="t-short", instance="b", rs_state="2"}', values: '2x240'}
-      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-empty", instance="a", name="b:27017", set="rs0"}', values: '0+15x240'}
-      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-empty", instance="a"}', values: '1000x240'}
-      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-empty", instance="a"}', values: '1000x240'}
-      - {series: 'mongodb_rs_myState{tenant="t-empty", instance="a", rs_state="1"}', values: '1x240'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-far", instance="a", name="b:27017", set="rs0", job="tenant-exporters"}', values: '0+15x160 2400x80'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-far", instance="a", job="tenant-exporters"}', values: '3000x240'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-far", instance="a", job="tenant-exporters"}', values: '1000x240'}
+      - {series: 'mongodb_rs_myState{tenant="t-far", instance="a", rs_state="1", job="tenant-exporters"}', values: '1x240'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-near", instance="a", name="b:27017", set="rs0", job="tenant-exporters"}', values: '0+1x240'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-near", instance="a", job="tenant-exporters"}', values: '3000x240'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-near", instance="a", job="tenant-exporters"}', values: '1000x240'}
+      - {series: 'mongodb_rs_myState{tenant="t-near", instance="a", rs_state="1", job="tenant-exporters"}', values: '1x240'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-delay", instance="a", name="b:27017", set="rs0", job="tenant-exporters"}', values: '1500x240'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-delay", instance="a", job="tenant-exporters"}', values: '3000x240'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-delay", instance="a", job="tenant-exporters"}', values: '1000x240'}
+      - {series: 'mongodb_rs_myState{tenant="t-delay", instance="a", rs_state="1", job="tenant-exporters"}', values: '1x240'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-maint", instance="a", name="b:27017", set="rs0", job="tenant-exporters"}', values: '0+15x240'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-maint", instance="a", job="tenant-exporters"}', values: '3000x240'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-maint", instance="a", job="tenant-exporters"}', values: '1000x240'}
+      - {series: 'mongodb_rs_myState{tenant="t-maint", instance="a", rs_state="1", job="tenant-exporters"}', values: '1x240'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-short", instance="a", name="b:27017", set="rs0", job="tenant-exporters"}', values: '0+3x240'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-short", instance="a", job="tenant-exporters"}', values: '97000x240'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-short", instance="a", job="tenant-exporters"}', values: '1000x240'}
+      - {series: 'mongodb_rs_myState{tenant="t-short", instance="a", rs_state="1", job="tenant-exporters"}', values: '1x240'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-short", instance="b", name="b:27017", set="rs0", job="tenant-exporters"}', values: '0+3x240'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-short", instance="b", job="tenant-exporters"}', values: '1100x240'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-short", instance="b", job="tenant-exporters"}', values: '1000x240'}
+      - {series: 'mongodb_rs_myState{tenant="t-short", instance="b", rs_state="2", job="tenant-exporters"}', values: '2x240'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-empty", instance="a", name="b:27017", set="rs0", job="tenant-exporters"}', values: '0+15x240'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-empty", instance="a", job="tenant-exporters"}', values: '1000x240'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-empty", instance="a", job="tenant-exporters"}', values: '1000x240'}
+      - {series: 'mongodb_rs_myState{tenant="t-empty", instance="a", rs_state="1", job="tenant-exporters"}', values: '1x240'}
       - {series: 'user_state_filter{tenant="t-maint", filter="maintenance"}', values: '1x240'}
-      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-far", instance="a", service="headless"}', values: '3000x240'}
-      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-far", instance="a", service="headless"}', values: '1000x240'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-far", instance="a", service="headless", job="tenant-exporters"}', values: '3000x240'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-far", instance="a", service="headless", job="tenant-exporters"}', values: '1000x240'}
     promql_expr_test:
       - expr: 'tenant:mongodb_oplog_lag:by_replicaset'
         eval_time: 10m
@@ -171,22 +171,22 @@ tests:
   # is delayed to 0.6 of its window on purpose, and rsB's lag grows far inside its own.
   - interval: 1m
     input_series:
-      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-two", instance="a", name="m:27017", set="rs0"}', values: '0+36x60'}
-      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-two", instance="a"}', values: '3000x60'}
-      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-two", instance="a"}', values: '1000x60'}
-      - {series: 'mongodb_rs_myState{tenant="t-two", instance="a", rs_nm="rs0", cl_id="A", rs_state="1"}', values: '1x60'}
-      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-two", instance="b", name="m:27017", set="rs0"}', values: '86400x60'}
-      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-two", instance="b"}', values: '173800x60'}
-      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-two", instance="b"}', values: '1000x60'}
-      - {series: 'mongodb_rs_myState{tenant="t-two", instance="b", rs_nm="rs0", cl_id="B", rs_state="1"}', values: '1x60'}
-      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-calm", instance="a", name="m:27017", set="rs0"}', values: '1200x60'}
-      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-calm", instance="a"}', values: '3000x60'}
-      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-calm", instance="a"}', values: '1000x60'}
-      - {series: 'mongodb_rs_myState{tenant="t-calm", instance="a", rs_nm="rs0", cl_id="A", rs_state="1"}', values: '1x60'}
-      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-calm", instance="b", name="m:27017", set="rs0"}', values: '0+60x60'}
-      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-calm", instance="b"}', values: '173800x60'}
-      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-calm", instance="b"}', values: '1000x60'}
-      - {series: 'mongodb_rs_myState{tenant="t-calm", instance="b", rs_nm="rs0", cl_id="B", rs_state="1"}', values: '1x60'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-two", instance="a", name="m:27017", set="rs0", job="tenant-exporters"}', values: '0+36x60'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-two", instance="a", job="tenant-exporters"}', values: '3000x60'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-two", instance="a", job="tenant-exporters"}', values: '1000x60'}
+      - {series: 'mongodb_rs_myState{tenant="t-two", instance="a", rs_nm="rs0", cl_id="A", rs_state="1", job="tenant-exporters"}', values: '1x60'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-two", instance="b", name="m:27017", set="rs0", job="tenant-exporters"}', values: '86400x60'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-two", instance="b", job="tenant-exporters"}', values: '173800x60'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-two", instance="b", job="tenant-exporters"}', values: '1000x60'}
+      - {series: 'mongodb_rs_myState{tenant="t-two", instance="b", rs_nm="rs0", cl_id="B", rs_state="1", job="tenant-exporters"}', values: '1x60'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-calm", instance="a", name="m:27017", set="rs0", job="tenant-exporters"}', values: '1200x60'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-calm", instance="a", job="tenant-exporters"}', values: '3000x60'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-calm", instance="a", job="tenant-exporters"}', values: '1000x60'}
+      - {series: 'mongodb_rs_myState{tenant="t-calm", instance="a", rs_nm="rs0", cl_id="A", rs_state="1", job="tenant-exporters"}', values: '1x60'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-calm", instance="b", name="m:27017", set="rs0", job="tenant-exporters"}', values: '0+60x60'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-calm", instance="b", job="tenant-exporters"}', values: '173800x60'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-calm", instance="b", job="tenant-exporters"}', values: '1000x60'}
+      - {series: 'mongodb_rs_myState{tenant="t-calm", instance="b", rs_nm="rs0", cl_id="B", rs_state="1", job="tenant-exporters"}', values: '1x60'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MongoDBOplogWindowShort"})'
         eval_time: 40m
@@ -198,18 +198,18 @@ tests:
   # t-new is delayed 1h and its oplog is 1h old at the start.
   - interval: 1m
     input_series:
-      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-shrink", instance="a", name="b:27017", set="rs0"}', values: '36000x560'}
-      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-shrink", instance="a"}', values: '145000-210x560'}
-      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-shrink", instance="a"}', values: '1000x560'}
-      - {series: 'mongodb_rs_myState{tenant="t-shrink", instance="a", rs_state="1"}', values: '1x560'}
-      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-young", instance="a", name="b:27017", set="rs0"}', values: '86400x560'}
-      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-young", instance="a"}', values: '83800+60x560'}
-      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-young", instance="a"}', values: '1000x560'}
-      - {series: 'mongodb_rs_myState{tenant="t-young", instance="a", rs_state="1"}', values: '1x560'}
-      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-new", instance="a", name="b:27017", set="rs0"}', values: '3600x560'}
-      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-new", instance="a"}', values: '4600+60x560'}
-      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-new", instance="a"}', values: '1000x560'}
-      - {series: 'mongodb_rs_myState{tenant="t-new", instance="a", rs_state="1"}', values: '1x560'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-shrink", instance="a", name="b:27017", set="rs0", job="tenant-exporters"}', values: '36000x560'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-shrink", instance="a", job="tenant-exporters"}', values: '145000-210x560'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-shrink", instance="a", job="tenant-exporters"}', values: '1000x560'}
+      - {series: 'mongodb_rs_myState{tenant="t-shrink", instance="a", rs_state="1", job="tenant-exporters"}', values: '1x560'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-young", instance="a", name="b:27017", set="rs0", job="tenant-exporters"}', values: '86400x560'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-young", instance="a", job="tenant-exporters"}', values: '83800+60x560'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-young", instance="a", job="tenant-exporters"}', values: '1000x560'}
+      - {series: 'mongodb_rs_myState{tenant="t-young", instance="a", rs_state="1", job="tenant-exporters"}', values: '1x560'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-new", instance="a", name="b:27017", set="rs0", job="tenant-exporters"}', values: '3600x560'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-new", instance="a", job="tenant-exporters"}', values: '4600+60x560'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-new", instance="a", job="tenant-exporters"}', values: '1000x560'}
+      - {series: 'mongodb_rs_myState{tenant="t-new", instance="a", rs_state="1", job="tenant-exporters"}', values: '1x560'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MongoDBOplogWindowShort"})'
         eval_time: 14m

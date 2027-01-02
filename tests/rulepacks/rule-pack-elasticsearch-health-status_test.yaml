@@ -15,21 +15,21 @@ evaluation_interval: 1m
 tests:
   - interval: 1m
     input_series:
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-green", instance="a", cluster="c1", color="green"}', values: '1x30'}
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-green", instance="a", cluster="c1", color="yellow"}', values: '0x30'}
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-green", instance="a", cluster="c1", color="red"}', values: '0x30'}
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-yellow", instance="a", cluster="c1", color="yellow"}', values: '1x30'}
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-yellow", instance="a", cluster="c1", color="red"}', values: '0x30'}
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-red", instance="a", cluster="c1", color="yellow"}', values: '0x30'}
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-red", instance="a", cluster="c1", color="red"}', values: '1x30'}
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-mixed", instance="a", cluster="c1", color="yellow"}', values: '0x30'}
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-mixed", instance="a", cluster="c1", color="red"}', values: '1x30'}
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-mixed", instance="b", cluster="c2", color="yellow"}', values: '1x30'}
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-mixed", instance="b", cluster="c2", color="red"}', values: '0x30'}
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-split", instance="a", cluster="c1", color="yellow"}', values: '1x30'}
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-split", instance="a", cluster="c1", color="red"}', values: '0x30'}
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-split", instance="b", cluster="c1", color="yellow"}', values: '0x30'}
-      - {series: 'elasticsearch_cluster_health_status{tenant="t-split", instance="b", cluster="c1", color="red"}', values: '1x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-green", instance="a", cluster="c1", color="green", job="tenant-exporters"}', values: '1x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-green", instance="a", cluster="c1", color="yellow", job="tenant-exporters"}', values: '0x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-green", instance="a", cluster="c1", color="red", job="tenant-exporters"}', values: '0x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-yellow", instance="a", cluster="c1", color="yellow", job="tenant-exporters"}', values: '1x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-yellow", instance="a", cluster="c1", color="red", job="tenant-exporters"}', values: '0x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-red", instance="a", cluster="c1", color="yellow", job="tenant-exporters"}', values: '0x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-red", instance="a", cluster="c1", color="red", job="tenant-exporters"}', values: '1x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-mixed", instance="a", cluster="c1", color="yellow", job="tenant-exporters"}', values: '0x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-mixed", instance="a", cluster="c1", color="red", job="tenant-exporters"}', values: '1x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-mixed", instance="b", cluster="c2", color="yellow", job="tenant-exporters"}', values: '1x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-mixed", instance="b", cluster="c2", color="red", job="tenant-exporters"}', values: '0x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-split", instance="a", cluster="c1", color="yellow", job="tenant-exporters"}', values: '1x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-split", instance="a", cluster="c1", color="red", job="tenant-exporters"}', values: '0x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-split", instance="b", cluster="c1", color="yellow", job="tenant-exporters"}', values: '0x30'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-split", instance="b", cluster="c1", color="red", job="tenant-exporters"}', values: '1x30'}
     promql_expr_test:
       - expr: 'tenant:es_cluster_health:status'
         eval_time: 20m

@@ -143,18 +143,18 @@ tests:
   # t-zero reports a limit of 0.
   - interval: 15s
     input_series:
-      - {series: 'mysql_global_status_open_files{tenant="t-fire", instance="a"}', values: '40x120'}
-      - {series: 'mysql_global_status_innodb_num_open_files{tenant="t-fire", instance="a"}', values: '40x120'}
-      - {series: 'mysql_global_variables_open_files_limit{tenant="t-fire", instance="a"}', values: '100x120'}
-      - {series: 'mysql_global_status_open_files{tenant="t-mix", instance="a"}', values: '80x120'}
-      - {series: 'mysql_global_status_innodb_num_open_files{tenant="t-mix", instance="a"}', values: '0x120'}
-      - {series: 'mysql_global_variables_open_files_limit{tenant="t-mix", instance="a"}', values: '1000x120'}
-      - {series: 'mysql_global_status_open_files{tenant="t-mix", instance="b"}', values: '10x120'}
-      - {series: 'mysql_global_status_innodb_num_open_files{tenant="t-mix", instance="b"}', values: '0x120'}
-      - {series: 'mysql_global_variables_open_files_limit{tenant="t-mix", instance="b"}', values: '100x120'}
-      - {series: 'mysql_global_status_open_files{tenant="t-zero", instance="a"}', values: '80x120'}
-      - {series: 'mysql_global_status_innodb_num_open_files{tenant="t-zero", instance="a"}', values: '0x120'}
-      - {series: 'mysql_global_variables_open_files_limit{tenant="t-zero", instance="a"}', values: '0x120'}
+      - {series: 'mysql_global_status_open_files{tenant="t-fire", instance="a", job="tenant-exporters"}', values: '40x120'}
+      - {series: 'mysql_global_status_innodb_num_open_files{tenant="t-fire", instance="a", job="tenant-exporters"}', values: '40x120'}
+      - {series: 'mysql_global_variables_open_files_limit{tenant="t-fire", instance="a", job="tenant-exporters"}', values: '100x120'}
+      - {series: 'mysql_global_status_open_files{tenant="t-mix", instance="a", job="tenant-exporters"}', values: '80x120'}
+      - {series: 'mysql_global_status_innodb_num_open_files{tenant="t-mix", instance="a", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'mysql_global_variables_open_files_limit{tenant="t-mix", instance="a", job="tenant-exporters"}', values: '1000x120'}
+      - {series: 'mysql_global_status_open_files{tenant="t-mix", instance="b", job="tenant-exporters"}', values: '10x120'}
+      - {series: 'mysql_global_status_innodb_num_open_files{tenant="t-mix", instance="b", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'mysql_global_variables_open_files_limit{tenant="t-mix", instance="b", job="tenant-exporters"}', values: '100x120'}
+      - {series: 'mysql_global_status_open_files{tenant="t-zero", instance="a", job="tenant-exporters"}', values: '80x120'}
+      - {series: 'mysql_global_status_innodb_num_open_files{tenant="t-zero", instance="a", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'mysql_global_variables_open_files_limit{tenant="t-zero", instance="a", job="tenant-exporters"}', values: '0x120'}
     promql_expr_test:
       - expr: 'tenant:mysql_open_files_usage:ratio'
         eval_time: 2m
@@ -190,12 +190,12 @@ tests:
   # Prepared statements: 85% fires, 80% does not. max_prepared_stmt_count 0 forbids them and is left out.
   - interval: 15s
     input_series:
-      - {series: 'mysql_global_status_prepared_stmt_count{tenant="t-fire", instance="a"}', values: '85x120'}
-      - {series: 'mysql_global_variables_max_prepared_stmt_count{tenant="t-fire", instance="a"}', values: '100x120'}
-      - {series: 'mysql_global_status_prepared_stmt_count{tenant="t-edge", instance="a"}', values: '80x120'}
-      - {series: 'mysql_global_variables_max_prepared_stmt_count{tenant="t-edge", instance="a"}', values: '100x120'}
-      - {series: 'mysql_global_status_prepared_stmt_count{tenant="t-off", instance="a"}', values: '0x120'}
-      - {series: 'mysql_global_variables_max_prepared_stmt_count{tenant="t-off", instance="a"}', values: '0x120'}
+      - {series: 'mysql_global_status_prepared_stmt_count{tenant="t-fire", instance="a", job="tenant-exporters"}', values: '85x120'}
+      - {series: 'mysql_global_variables_max_prepared_stmt_count{tenant="t-fire", instance="a", job="tenant-exporters"}', values: '100x120'}
+      - {series: 'mysql_global_status_prepared_stmt_count{tenant="t-edge", instance="a", job="tenant-exporters"}', values: '80x120'}
+      - {series: 'mysql_global_variables_max_prepared_stmt_count{tenant="t-edge", instance="a", job="tenant-exporters"}', values: '100x120'}
+      - {series: 'mysql_global_status_prepared_stmt_count{tenant="t-off", instance="a", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'mysql_global_variables_max_prepared_stmt_count{tenant="t-off", instance="a", job="tenant-exporters"}', values: '0x120'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MariaDBPreparedStatementsNearLimit"})'
         eval_time: 4m
@@ -227,12 +227,12 @@ tests:
   # t-low below, t-unset high but with no threshold.
   - interval: 15s
     input_series:
-      - {series: 'mysql_global_status_innodb_log_waits{tenant="t-high", instance="a"}', values: '0+300x120'}
-      - {series: 'mysql_global_status_innodb_log_waits{tenant="t-low", instance="a"}', values: '0+75x120'}
-      - {series: 'mysql_global_status_innodb_log_waits{tenant="t-unset", instance="a"}', values: '0+300x120'}
-      - {series: 'mysql_global_status_innodb_history_list_length{tenant="t-high", instance="a"}', values: '60000x120'}
-      - {series: 'mysql_global_status_innodb_history_list_length{tenant="t-low", instance="a"}', values: '40000x120'}
-      - {series: 'mysql_global_status_innodb_history_list_length{tenant="t-unset", instance="a"}', values: '60000x120'}
+      - {series: 'mysql_global_status_innodb_log_waits{tenant="t-high", instance="a", job="tenant-exporters"}', values: '0+300x120'}
+      - {series: 'mysql_global_status_innodb_log_waits{tenant="t-low", instance="a", job="tenant-exporters"}', values: '0+75x120'}
+      - {series: 'mysql_global_status_innodb_log_waits{tenant="t-unset", instance="a", job="tenant-exporters"}', values: '0+300x120'}
+      - {series: 'mysql_global_status_innodb_history_list_length{tenant="t-high", instance="a", job="tenant-exporters"}', values: '60000x120'}
+      - {series: 'mysql_global_status_innodb_history_list_length{tenant="t-low", instance="a", job="tenant-exporters"}', values: '40000x120'}
+      - {series: 'mysql_global_status_innodb_history_list_length{tenant="t-unset", instance="a", job="tenant-exporters"}', values: '60000x120'}
       - {series: 'user_threshold{tenant="t-high", component="mysql", metric="innodb_log_waits_rate", severity="warning"}', values: '10x120'}
       - {series: 'user_threshold{tenant="t-high", component="mysql", metric="innodb_history_list_length", severity="warning"}', values: '50000x120'}
       - {series: 'user_threshold{tenant="t-low", component="mysql", metric="innodb_log_waits_rate", severity="warning"}', values: '10x120'}

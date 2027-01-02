@@ -31,11 +31,11 @@ tests:
   # ── threshold recipe：t1 一致、t2 的 mode 兩個副本整段不同 ──
   - interval: 15s
     input_series:
-      - series: 'mysql_global_status_threads_connected{tenant="t1"}'
+      - series: 'mysql_global_status_threads_connected{tenant="t1", job="tenant-exporters"}'
         values: '200x48'
       - series: 'user_threshold{component="custom", metric="mysql_global_status_threads_connected", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m", tenant="t1", severity="warning", name="conns_high", mode="page"}'
         values: '150x48'
-      - series: 'mysql_global_status_threads_connected{tenant="t2"}'
+      - series: 'mysql_global_status_threads_connected{tenant="t2", job="tenant-exporters"}'
         values: '200x48'
       - series: 'user_threshold{component="custom", metric="mysql_global_status_threads_connected", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m", tenant="t2", severity="warning", name="conns_high", mode="silent"}'
         values: '150x48'
@@ -67,7 +67,7 @@ tests:
   # ── threshold recipe：只有 t2，5 分鐘時收斂到 silent ──
   - interval: 15s
     input_series:
-      - series: 'mysql_global_status_threads_connected{tenant="t2"}'
+      - series: 'mysql_global_status_threads_connected{tenant="t2", job="tenant-exporters"}'
         values: '200x48'
       - series: 'user_threshold{component="custom", metric="mysql_global_status_threads_connected", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m", tenant="t2", severity="warning", name="conns_high", mode="silent"}'
         values: '150x48'
@@ -105,11 +105,11 @@ tests:
   # ── rate recipe：t1 一致、t2 的 name 兩個副本整段不同（改名） ──
   - interval: 15s
     input_series:
-      - series: 'mysql_global_status_slow_queries{tenant="t1"}'
+      - series: 'mysql_global_status_slow_queries{tenant="t1", job="tenant-exporters"}'
         values: '0+30x48'
       - series: 'user_threshold{component="custom", metric="mysql_global_status_slow_queries", recipe_id="rate__mysql_global_status_slow_queries__gt__w5m__for1m", tenant="t1", severity="warning", name="slow_rate", mode="page"}'
         values: '1x48'
-      - series: 'mysql_global_status_slow_queries{tenant="t2"}'
+      - series: 'mysql_global_status_slow_queries{tenant="t2", job="tenant-exporters"}'
         values: '0+30x48'
       - series: 'user_threshold{component="custom", metric="mysql_global_status_slow_queries", recipe_id="rate__mysql_global_status_slow_queries__gt__w5m__for1m", tenant="t2", severity="warning", name="slow_rate_old", mode="page"}'
         values: '1x48'
@@ -141,7 +141,7 @@ tests:
   # ── rate recipe：只有 t2，5 分鐘時收斂到新名字 ──
   - interval: 15s
     input_series:
-      - series: 'mysql_global_status_slow_queries{tenant="t2"}'
+      - series: 'mysql_global_status_slow_queries{tenant="t2", job="tenant-exporters"}'
         values: '0+30x48'
       - series: 'user_threshold{component="custom", metric="mysql_global_status_slow_queries", recipe_id="rate__mysql_global_status_slow_queries__gt__w5m__for1m", tenant="t2", severity="warning", name="slow_rate_old", mode="page"}'
         values: '1x19 stale'

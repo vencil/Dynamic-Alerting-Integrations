@@ -24,19 +24,19 @@ tests:
   - interval: 15s
     input_series:
       # redis-a: 600 clients > 500 threshold, metadata present → enriched fire.
-      - series: 'redis_connected_clients{tenant="redis-a"}'
+      - series: 'redis_connected_clients{tenant="redis-a", job="tenant-exporters"}'
         values: '600x30'
       - series: 'user_threshold{tenant="redis-a", component="redis", metric="connected_clients", severity="warning"}'
         values: '500x30'
       - series: 'tenant_metadata_info{tenant="redis-a", runbook_url="http://rb/a", owner="team-a", tier="gold"}'
         values: '1x30'
       # redis-b: 600 > 500, NO tenant_metadata_info → VACUUM-FIRE (branch B).
-      - series: 'redis_connected_clients{tenant="redis-b"}'
+      - series: 'redis_connected_clients{tenant="redis-b", job="tenant-exporters"}'
         values: '600x30'
       - series: 'user_threshold{tenant="redis-b", component="redis", metric="connected_clients", severity="warning"}'
         values: '500x30'
       # redis-c: 600 > 500, metadata present, BUT maintenance active → suppressed.
-      - series: 'redis_connected_clients{tenant="redis-c"}'
+      - series: 'redis_connected_clients{tenant="redis-c", job="tenant-exporters"}'
         values: '600x30'
       - series: 'user_threshold{tenant="redis-c", component="redis", metric="connected_clients", severity="warning"}'
         values: '500x30'
@@ -45,7 +45,7 @@ tests:
       - series: 'user_state_filter{tenant="redis-c", filter="maintenance"}'
         values: '1x30'
       # redis-d: 400 < 500 threshold → no fire.
-      - series: 'redis_connected_clients{tenant="redis-d"}'
+      - series: 'redis_connected_clients{tenant="redis-d", job="tenant-exporters"}'
         values: '400x30'
       - series: 'user_threshold{tenant="redis-d", component="redis", metric="connected_clients", severity="warning"}'
         values: '500x30'
@@ -56,7 +56,7 @@ tests:
       # Static flag — the maintenance-window RELEASE waveform (and the `== 1` 0-value
       # contract) is pinned ONCE for the whole two-arm class in
       # rule-pack-mariadb-threads_test.yaml; duplicating the transition per fixture is bloat.
-      - series: 'redis_connected_clients{tenant="redis-e"}'
+      - series: 'redis_connected_clients{tenant="redis-e", job="tenant-exporters"}'
         values: '600x30'
       - series: 'user_threshold{tenant="redis-e", component="redis", metric="connected_clients", severity="warning"}'
         values: '500x30'

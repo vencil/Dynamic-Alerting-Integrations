@@ -12,7 +12,7 @@ tests:
   - interval: 15s
     input_series:
       # The fullest tablespace at 75 % for 10m, then 85 %.
-      - series: 'db2_tablespace_used_percent{tenant="t-armed", instance="db-0", tablespace="USERSPACE1"}'
+      - series: 'db2_tablespace_used_percent{tenant="t-armed", instance="db-0", tablespace="USERSPACE1", job="tenant-exporters"}'
         values: '75x40 85x40'
       - series: 'user_threshold{tenant="t-armed", component="db2", metric="tablespace_used_percent", severity="warning"}'
         values: '80x81'

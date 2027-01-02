@@ -19,21 +19,21 @@ evaluation_interval: 15s
 tests:
   - interval: 15s
     input_series:
-      - series: 'rabbitmq_queue_messages_ready{tenant="t-deep", vhost="/", queue="q1"}'
+      - series: 'rabbitmq_queue_messages_ready{tenant="t-deep", vhost="/", queue="q1", job="tenant-exporters"}'
         values: '10x20'
-      - series: 'rabbitmq_queue_messages_ready{tenant="t-deep", vhost="/", queue="q2"}'
+      - series: 'rabbitmq_queue_messages_ready{tenant="t-deep", vhost="/", queue="q2", job="tenant-exporters"}'
         values: '600x20'
       - series: 'user_threshold{tenant="t-deep", component="rabbitmq", metric="queue_messages", severity="warning"}'
         values: '500x20'
 
-      - series: 'rabbitmq_queue_messages_ready{tenant="t-spread", vhost="/", queue="q1"}'
+      - series: 'rabbitmq_queue_messages_ready{tenant="t-spread", vhost="/", queue="q1", job="tenant-exporters"}'
         values: '300x20'
-      - series: 'rabbitmq_queue_messages_ready{tenant="t-spread", vhost="/", queue="q2"}'
+      - series: 'rabbitmq_queue_messages_ready{tenant="t-spread", vhost="/", queue="q2", job="tenant-exporters"}'
         values: '300x20'
       - series: 'user_threshold{tenant="t-spread", component="rabbitmq", metric="queue_messages", severity="warning"}'
         values: '500x20'
 
-      - series: 'rabbitmq_queue_messages_ready{tenant="t-total"}'
+      - series: 'rabbitmq_queue_messages_ready{tenant="t-total", job="tenant-exporters"}'
         values: '999999x20'
       - series: 'user_threshold{tenant="t-total", component="rabbitmq", metric="queue_messages", severity="warning"}'
         values: '500x20'

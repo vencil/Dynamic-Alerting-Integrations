@@ -13,13 +13,13 @@ tests:
   # so only the warning twin RedisHighMemory would page it — RedisHighMemoryCritical must not.
   - interval: 15s
     input_series:
-      - series: "redis_memory_used_bytes{tenant=\"t-fire\"}"
+      - series: "redis_memory_used_bytes{tenant=\"t-fire\", job=\"tenant-exporters\"}"
         values: "6442450944x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"redis\", metric=\"memory_used_bytes\", severity=\"warning\"}"
         values: "4294967296x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"redis\", metric=\"memory_used_bytes\", severity=\"critical\"}"
         values: "5368709120x60"
-      - series: "redis_memory_used_bytes{tenant=\"t-quiet\"}"
+      - series: "redis_memory_used_bytes{tenant=\"t-quiet\", job=\"tenant-exporters\"}"
         values: "4831838208x60"
       - series: "user_threshold{tenant=\"t-quiet\", component=\"redis\", metric=\"memory_used_bytes\", severity=\"warning\"}"
         values: "4294967296x60"
@@ -63,13 +63,13 @@ tests:
   # so only the warning twin RedisHighConnections would page it — RedisHighConnectionsCritical must not.
   - interval: 15s
     input_series:
-      - series: "redis_connected_clients{tenant=\"t-fire\"}"
+      - series: "redis_connected_clients{tenant=\"t-fire\", job=\"tenant-exporters\"}"
         values: "350x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"redis\", metric=\"connected_clients\", severity=\"warning\"}"
         values: "200x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"redis\", metric=\"connected_clients\", severity=\"critical\"}"
         values: "300x60"
-      - series: "redis_connected_clients{tenant=\"t-quiet\"}"
+      - series: "redis_connected_clients{tenant=\"t-quiet\", job=\"tenant-exporters\"}"
         values: "250x60"
       - series: "user_threshold{tenant=\"t-quiet\", component=\"redis\", metric=\"connected_clients\", severity=\"warning\"}"
         values: "200x60"
@@ -113,13 +113,13 @@ tests:
   # so only the warning twin RedisReplicationLag would page it — RedisReplicationLagCritical must not.
   - interval: 15s
     input_series:
-      - series: "redis_connected_slave_lag_seconds{tenant=\"t-fire\"}"
+      - series: "redis_connected_slave_lag_seconds{tenant=\"t-fire\", job=\"tenant-exporters\"}"
         values: "60x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"redis\", metric=\"replication_lag\", severity=\"warning\"}"
         values: "30x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"redis\", metric=\"replication_lag\", severity=\"critical\"}"
         values: "50x60"
-      - series: "redis_connected_slave_lag_seconds{tenant=\"t-quiet\"}"
+      - series: "redis_connected_slave_lag_seconds{tenant=\"t-quiet\", job=\"tenant-exporters\"}"
         values: "40x60"
       - series: "user_threshold{tenant=\"t-quiet\", component=\"redis\", metric=\"replication_lag\", severity=\"warning\"}"
         values: "30x60"

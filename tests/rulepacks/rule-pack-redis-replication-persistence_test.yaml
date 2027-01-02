@@ -17,10 +17,10 @@ tests:
   # 39m30s. t-stuck's, from the same moment, does not end.
   - interval: 15s
     input_series:
-      - {series: 'redis_master_link_up{tenant="t-long", instance="a", master_host="m"}', values: '1x39 0x117 1x60'}
-      - {series: 'redis_master_sync_in_progress{tenant="t-long", instance="a", master_host="m"}', values: '0x39 1x117 0x60'}
-      - {series: 'redis_master_link_up{tenant="t-stuck", instance="a", master_host="m"}', values: '1x39 0x180'}
-      - {series: 'redis_master_sync_in_progress{tenant="t-stuck", instance="a", master_host="m"}', values: '0x39 1x180'}
+      - {series: 'redis_master_link_up{tenant="t-long", instance="a", master_host="m", job="tenant-exporters"}', values: '1x39 0x117 1x60'}
+      - {series: 'redis_master_sync_in_progress{tenant="t-long", instance="a", master_host="m", job="tenant-exporters"}', values: '0x39 1x117 0x60'}
+      - {series: 'redis_master_link_up{tenant="t-stuck", instance="a", master_host="m", job="tenant-exporters"}', values: '1x39 0x180'}
+      - {series: 'redis_master_sync_in_progress{tenant="t-stuck", instance="a", master_host="m", job="tenant-exporters"}', values: '0x39 1x180'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RedisMasterLinkDown"})'
         eval_time: 39m15s
@@ -36,16 +36,16 @@ tests:
   # t-new's exporter starts at 25m in the same state.
   - interval: 15s
     input_series:
-      - {series: 'redis_master_link_up{tenant="t-down", instance="a", master_host="m"}', values: '0x120'}
-      - {series: 'redis_master_link_up{tenant="t-sync", instance="a", master_host="m"}', values: '0x120'}
-      - {series: 'redis_master_link_up{tenant="t-up", instance="a", master_host="m"}', values: '1x120'}
-      - {series: 'redis_master_sync_in_progress{tenant="t-down", instance="a", master_host="m"}', values: '0x120'}
-      - {series: 'redis_master_sync_in_progress{tenant="t-sync", instance="a", master_host="m"}', values: '1x40 0x80'}
-      - {series: 'redis_master_sync_in_progress{tenant="t-up", instance="a", master_host="m"}', values: '0x120'}
-      - {series: 'redis_master_link_up{tenant="t-loop", instance="a", master_host="m"}', values: '0x60 1 0x140'}
-      - {series: 'redis_master_sync_in_progress{tenant="t-loop", instance="a", master_host="m"}', values: '0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 '}
-      - {series: 'redis_master_link_up{tenant="t-new", instance="a", master_host="m"}', values: '_x100 0x100'}
-      - {series: 'redis_master_sync_in_progress{tenant="t-new", instance="a", master_host="m"}', values: '_x100 1x100'}
+      - {series: 'redis_master_link_up{tenant="t-down", instance="a", master_host="m", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'redis_master_link_up{tenant="t-sync", instance="a", master_host="m", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'redis_master_link_up{tenant="t-up", instance="a", master_host="m", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'redis_master_sync_in_progress{tenant="t-down", instance="a", master_host="m", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'redis_master_sync_in_progress{tenant="t-sync", instance="a", master_host="m", job="tenant-exporters"}', values: '1x40 0x80'}
+      - {series: 'redis_master_sync_in_progress{tenant="t-up", instance="a", master_host="m", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'redis_master_link_up{tenant="t-loop", instance="a", master_host="m", job="tenant-exporters"}', values: '0x60 1 0x140'}
+      - {series: 'redis_master_sync_in_progress{tenant="t-loop", instance="a", master_host="m", job="tenant-exporters"}', values: '0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 '}
+      - {series: 'redis_master_link_up{tenant="t-new", instance="a", master_host="m", job="tenant-exporters"}', values: '_x100 0x100'}
+      - {series: 'redis_master_sync_in_progress{tenant="t-new", instance="a", master_host="m", job="tenant-exporters"}', values: '_x100 1x100'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RedisMasterLinkDown"})'
         eval_time: 1m
@@ -68,6 +68,7 @@ tests:
         alertname: RedisMasterLinkDown
         exp_alerts:
           - exp_labels:
+              job: tenant-exporters
               alert_source: "tenant"
               instance: "a"
               maintenance: "page"
@@ -87,16 +88,16 @@ tests:
   # t-fail reports cluster_state fail on two of three nodes; t-slots serves on with failed slots; in t-join one of three has not joined yet.
   - interval: 15s
     input_series:
-      - {series: 'redis_cluster_state{tenant="t-fail", instance="a"}', values: '0x120'}
-      - {series: 'redis_cluster_state{tenant="t-fail", instance="b"}', values: '0x120'}
-      - {series: 'redis_cluster_state{tenant="t-fail", instance="c"}', values: '1x120'}
-      - {series: 'redis_cluster_state{tenant="t-slots", instance="a"}', values: '1x120'}
-      - {series: 'redis_cluster_state{tenant="t-join", instance="a"}', values: '1x120'}
-      - {series: 'redis_cluster_state{tenant="t-join", instance="b"}', values: '1x120'}
-      - {series: 'redis_cluster_state{tenant="t-join", instance="c"}', values: '0x120'}
-      - {series: 'redis_cluster_slots_fail{tenant="t-fail", instance="a"}', values: '0x120'}
-      - {series: 'redis_cluster_slots_fail{tenant="t-slots", instance="a"}', values: '5461x120'}
-      - {series: 'redis_cluster_slots_fail{tenant="t-join", instance="a"}', values: '0x120'}
+      - {series: 'redis_cluster_state{tenant="t-fail", instance="a", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'redis_cluster_state{tenant="t-fail", instance="b", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'redis_cluster_state{tenant="t-fail", instance="c", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'redis_cluster_state{tenant="t-slots", instance="a", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'redis_cluster_state{tenant="t-join", instance="a", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'redis_cluster_state{tenant="t-join", instance="b", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'redis_cluster_state{tenant="t-join", instance="c", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'redis_cluster_slots_fail{tenant="t-fail", instance="a", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'redis_cluster_slots_fail{tenant="t-slots", instance="a", job="tenant-exporters"}', values: '5461x120'}
+      - {series: 'redis_cluster_slots_fail{tenant="t-join", instance="a", job="tenant-exporters"}', values: '0x120'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RedisClusterNotOk"})'
         eval_time: 1m
@@ -188,21 +189,21 @@ tests:
   # One tenant per failing status; t-ok saves well. t-both fails two ways at once and still gives one alert. A failed AOF rewrite is a warning of its own.
   - interval: 15s
     input_series:
-      - {series: 'redis_rdb_last_bgsave_status{tenant="t-rdb", instance="a"}', values: '0x120'}
-      - {series: 'redis_aof_last_write_status{tenant="t-rdb", instance="a"}', values: '1x120'}
-      - {series: 'redis_aof_last_bgrewrite_status{tenant="t-rdb", instance="a"}', values: '1x120'}
-      - {series: 'redis_rdb_last_bgsave_status{tenant="t-aof", instance="a"}', values: '1x120'}
-      - {series: 'redis_aof_last_write_status{tenant="t-aof", instance="a"}', values: '0x120'}
-      - {series: 'redis_aof_last_bgrewrite_status{tenant="t-aof", instance="a"}', values: '1x120'}
-      - {series: 'redis_rdb_last_bgsave_status{tenant="t-rewrite", instance="a"}', values: '1x120'}
-      - {series: 'redis_aof_last_write_status{tenant="t-rewrite", instance="a"}', values: '1x120'}
-      - {series: 'redis_aof_last_bgrewrite_status{tenant="t-rewrite", instance="a"}', values: '0x120'}
-      - {series: 'redis_rdb_last_bgsave_status{tenant="t-both", instance="a"}', values: '0x120'}
-      - {series: 'redis_aof_last_write_status{tenant="t-both", instance="a"}', values: '0x120'}
-      - {series: 'redis_aof_last_bgrewrite_status{tenant="t-both", instance="a"}', values: '1x120'}
-      - {series: 'redis_rdb_last_bgsave_status{tenant="t-ok", instance="a"}', values: '1x120'}
-      - {series: 'redis_aof_last_write_status{tenant="t-ok", instance="a"}', values: '1x120'}
-      - {series: 'redis_aof_last_bgrewrite_status{tenant="t-ok", instance="a"}', values: '1x120'}
+      - {series: 'redis_rdb_last_bgsave_status{tenant="t-rdb", instance="a", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'redis_aof_last_write_status{tenant="t-rdb", instance="a", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'redis_aof_last_bgrewrite_status{tenant="t-rdb", instance="a", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'redis_rdb_last_bgsave_status{tenant="t-aof", instance="a", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'redis_aof_last_write_status{tenant="t-aof", instance="a", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'redis_aof_last_bgrewrite_status{tenant="t-aof", instance="a", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'redis_rdb_last_bgsave_status{tenant="t-rewrite", instance="a", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'redis_aof_last_write_status{tenant="t-rewrite", instance="a", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'redis_aof_last_bgrewrite_status{tenant="t-rewrite", instance="a", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'redis_rdb_last_bgsave_status{tenant="t-both", instance="a", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'redis_aof_last_write_status{tenant="t-both", instance="a", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'redis_aof_last_bgrewrite_status{tenant="t-both", instance="a", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'redis_rdb_last_bgsave_status{tenant="t-ok", instance="a", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'redis_aof_last_write_status{tenant="t-ok", instance="a", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'redis_aof_last_bgrewrite_status{tenant="t-ok", instance="a", job="tenant-exporters"}', values: '1x120'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RedisPersistenceFailing"})'
         eval_time: 4m
@@ -273,6 +274,7 @@ tests:
         alertname: RedisAOFRewriteFailing
         exp_alerts:
           - exp_labels:
+              job: tenant-exporters
               alert_source: "tenant"
               instance: "a"
               maintenance: "mute"

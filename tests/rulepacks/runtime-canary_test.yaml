@@ -18,7 +18,7 @@ tests:
   # ── 1. LIVENESS: heartbeat=1 > threshold=0 → canary fires; meta stays quiet ──
   - interval: 15s
     input_series:
-      - series: 'canary_pipeline_heartbeat{tenant="platform-canary"}'
+      - series: 'canary_pipeline_heartbeat{tenant="platform-canary", job="tenant-exporters"}'
         values: '1x48'
       - series: 'user_threshold{component="custom", metric="canary_pipeline_heartbeat", recipe_id="threshold__canary_pipeline_heartbeat__gt__w5m__for1m", tenant="platform-canary", severity="warning", name="pipeline_heartbeat", mode="silent"}'
         values: '0x48'
@@ -60,7 +60,7 @@ tests:
   #    tenant's row independent even when a co-tenant is actively misbehaving. ──
   - interval: 15s
     input_series:
-      - series: 'canary_pipeline_heartbeat{tenant="platform-canary"}'
+      - series: 'canary_pipeline_heartbeat{tenant="platform-canary", job="tenant-exporters"}'
         values: '1x48'
       - series: 'user_threshold{component="custom", metric="canary_pipeline_heartbeat", recipe_id="threshold__canary_pipeline_heartbeat__gt__w5m__for1m", tenant="platform-canary", severity="warning", name="pipeline_heartbeat", mode="silent"}'
         values: '0x48'
@@ -69,7 +69,7 @@ tests:
       # noisy-neighbor shares the shape (same recipe_id) and is PRESENT with a wild
       # value (9999). If the join mixed values across tenants, the canary's row
       # would be polluted — it is not.
-      - series: 'canary_pipeline_heartbeat{tenant="noisy-neighbor"}'
+      - series: 'canary_pipeline_heartbeat{tenant="noisy-neighbor", job="tenant-exporters"}'
         values: '9999x48'
       - series: 'user_threshold{component="custom", metric="canary_pipeline_heartbeat", recipe_id="threshold__canary_pipeline_heartbeat__gt__w5m__for1m", tenant="noisy-neighbor", severity="warning", name="nn_heartbeat", mode="silent"}'
         values: '0x48'
@@ -127,7 +127,7 @@ tests:
   #    CustomAlertPipelineCanaryDown fires after its 5m for:. ──
   - interval: 15s
     input_series:
-      - series: 'canary_pipeline_heartbeat{tenant="platform-canary"}'
+      - series: 'canary_pipeline_heartbeat{tenant="platform-canary", job="tenant-exporters"}'
         values: '1x32'
       # NO user_threshold series — simulates exporter / conf.d-parse death.
     alert_rule_test:

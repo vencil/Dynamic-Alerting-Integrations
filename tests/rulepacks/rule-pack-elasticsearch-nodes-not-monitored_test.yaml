@@ -11,32 +11,32 @@ tests:
   # a cluster of one. t-twoclusters: one cluster complete, one not.
   - interval: 15s
     input_series:
-      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-one", instance="a", cluster="c"}', values: '3x120'}
-      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-one", instance="a", cluster="c", host="h", name="n1", area="heap"}', values: '5e8x120'}
-      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-all", instance="a", cluster="c"}', values: '3x120'}
-      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-all", instance="a", cluster="c", host="h", name="n1", area="heap"}', values: '5e8x120'}
-      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-all", instance="a", cluster="c", host="h", name="n2", area="heap"}', values: '5e8x120'}
-      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-all", instance="a", cluster="c", host="h", name="n3", area="heap"}', values: '5e8x120'}
-      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-pernode", instance="a", cluster="c"}', values: '3x120'}
-      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-pernode", instance="a", cluster="c", host="h", name="n1", area="heap"}', values: '5e8x120'}
-      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-pernode", instance="b", cluster="c"}', values: '3x120'}
-      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-pernode", instance="b", cluster="c", host="h", name="n2", area="heap"}', values: '5e8x120'}
-      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-pernode", instance="c", cluster="c"}', values: '3x120'}
-      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-pernode", instance="c", cluster="c", host="h", name="n3", area="heap"}', values: '5e8x120'}
-      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-blip", instance="a", cluster="c"}', values: '2x120'}
-      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-blip", instance="a", cluster="c", host="h", name="n1", area="heap"}', values: '5e8x120'}
-      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-blip", instance="a", cluster="c", host="h", name="n2", area="heap"}', values: '5e8x40 _x2 5e8x77'}
-      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-nodata", instance="a", cluster="c"}', values: '3x120'}
-      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-single", instance="a", cluster="c"}', values: '1x120'}
-      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-single", instance="a", cluster="c", host="h", name="n1", area="heap"}', values: '5e8x120'}
-      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-maint", instance="a", cluster="c"}', values: '3x120'}
-      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-maint", instance="a", cluster="c", host="h", name="n1", area="heap"}', values: '5e8x120'}
-      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-twoclusters", instance="a", cluster="c1"}', values: '3x120'}
-      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-twoclusters", instance="a", cluster="c1", host="h", name="n1", area="heap"}', values: '5e8x120'}
-      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-twoclusters", instance="a", cluster="c1", host="h", name="n2", area="heap"}', values: '5e8x120'}
-      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-twoclusters", instance="a", cluster="c1", host="h", name="n3", area="heap"}', values: '5e8x120'}
-      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-twoclusters", instance="b", cluster="c2"}', values: '2x120'}
-      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-twoclusters", instance="b", cluster="c2", host="h", name="n1", area="heap"}', values: '5e8x120'}
+      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-one", instance="a", cluster="c", job="tenant-exporters"}', values: '3x120'}
+      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-one", instance="a", cluster="c", host="h", name="n1", area="heap", job="tenant-exporters"}', values: '5e8x120'}
+      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-all", instance="a", cluster="c", job="tenant-exporters"}', values: '3x120'}
+      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-all", instance="a", cluster="c", host="h", name="n1", area="heap", job="tenant-exporters"}', values: '5e8x120'}
+      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-all", instance="a", cluster="c", host="h", name="n2", area="heap", job="tenant-exporters"}', values: '5e8x120'}
+      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-all", instance="a", cluster="c", host="h", name="n3", area="heap", job="tenant-exporters"}', values: '5e8x120'}
+      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-pernode", instance="a", cluster="c", job="tenant-exporters"}', values: '3x120'}
+      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-pernode", instance="a", cluster="c", host="h", name="n1", area="heap", job="tenant-exporters"}', values: '5e8x120'}
+      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-pernode", instance="b", cluster="c", job="tenant-exporters"}', values: '3x120'}
+      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-pernode", instance="b", cluster="c", host="h", name="n2", area="heap", job="tenant-exporters"}', values: '5e8x120'}
+      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-pernode", instance="c", cluster="c", job="tenant-exporters"}', values: '3x120'}
+      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-pernode", instance="c", cluster="c", host="h", name="n3", area="heap", job="tenant-exporters"}', values: '5e8x120'}
+      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-blip", instance="a", cluster="c", job="tenant-exporters"}', values: '2x120'}
+      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-blip", instance="a", cluster="c", host="h", name="n1", area="heap", job="tenant-exporters"}', values: '5e8x120'}
+      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-blip", instance="a", cluster="c", host="h", name="n2", area="heap", job="tenant-exporters"}', values: '5e8x40 _x2 5e8x77'}
+      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-nodata", instance="a", cluster="c", job="tenant-exporters"}', values: '3x120'}
+      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-single", instance="a", cluster="c", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-single", instance="a", cluster="c", host="h", name="n1", area="heap", job="tenant-exporters"}', values: '5e8x120'}
+      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-maint", instance="a", cluster="c", job="tenant-exporters"}', values: '3x120'}
+      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-maint", instance="a", cluster="c", host="h", name="n1", area="heap", job="tenant-exporters"}', values: '5e8x120'}
+      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-twoclusters", instance="a", cluster="c1", job="tenant-exporters"}', values: '3x120'}
+      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-twoclusters", instance="a", cluster="c1", host="h", name="n1", area="heap", job="tenant-exporters"}', values: '5e8x120'}
+      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-twoclusters", instance="a", cluster="c1", host="h", name="n2", area="heap", job="tenant-exporters"}', values: '5e8x120'}
+      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-twoclusters", instance="a", cluster="c1", host="h", name="n3", area="heap", job="tenant-exporters"}', values: '5e8x120'}
+      - {series: 'elasticsearch_cluster_health_number_of_nodes{tenant="t-twoclusters", instance="b", cluster="c2", job="tenant-exporters"}', values: '2x120'}
+      - {series: 'elasticsearch_jvm_memory_max_bytes{tenant="t-twoclusters", instance="b", cluster="c2", host="h", name="n1", area="heap", job="tenant-exporters"}', values: '5e8x120'}
       - {series: 'user_state_filter{tenant="t-maint", filter="maintenance"}', values: '1x120'}
     promql_expr_test:
       - expr: 'count by(tenant, cluster) (ALERTS{alertstate="firing", alertname="ElasticsearchNodesNotMonitored"})'

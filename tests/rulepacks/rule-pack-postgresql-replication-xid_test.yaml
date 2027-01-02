@@ -17,9 +17,9 @@ tests:
   # series is not a change of role. The alert ends 5 minutes after the change.
   - interval: 15s
     input_series:
-      - {series: 'pg_replication_is_replica{tenant="t-swap", instance="a"}', values: '0x20 1x100'}
-      - {series: 'pg_replication_is_replica{tenant="t-swap", instance="b"}', values: '1x20 0x100'}
-      - {series: 'pg_replication_is_replica{tenant="t-new", instance="a"}', values: '_x20 0x100'}
+      - {series: 'pg_replication_is_replica{tenant="t-swap", instance="a", job="tenant-exporters"}', values: '0x20 1x100'}
+      - {series: 'pg_replication_is_replica{tenant="t-swap", instance="b", job="tenant-exporters"}', values: '1x20 0x100'}
+      - {series: 'pg_replication_is_replica{tenant="t-new", instance="a", job="tenant-exporters"}', values: '_x20 0x100'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLRoleChanged"})'
         eval_time: 4m
@@ -36,6 +36,7 @@ tests:
         alertname: PostgreSQLRoleChanged
         exp_alerts:
           - exp_labels:
+              job: tenant-exporters
               alert_source: "tenant"
               instance: "a"
               maintenance: "mute"
@@ -52,6 +53,7 @@ tests:
               summary_zh: "t-swap 的 PostgreSQL a 主從角色改變"
               tier: ""
           - exp_labels:
+              job: tenant-exporters
               alert_source: "tenant"
               instance: "b"
               maintenance: "mute"
@@ -77,37 +79,37 @@ tests:
   # cascade (p to r1 to r2) whose primary's exporter stops.
   - interval: 1m
     input_series:
-      - {series: 'pg_replication_is_replica{tenant="t-lost", instance="p"}', values: '0x1700'}
-      - {series: 'pg_replication_is_replica{tenant="t-lost", instance="r1"}', values: '1x1700'}
-      - {series: 'pg_replication_is_replica{tenant="t-lost", instance="r2"}', values: '1x1700'}
-      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-lost", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name=""}', values: '0x1700'}
-      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-lost", instance="p", pid="2", state="streaming", application_name="walreceiver", slot_name=""}', values: '0x150 stale'}
-      - {series: 'pg_replication_is_replica{tenant="t-only", instance="p"}', values: '0x1700'}
-      - {series: 'pg_replication_is_replica{tenant="t-only", instance="r1"}', values: '1x1700'}
-      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-only", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name=""}', values: '0x150 stale'}
-      - {series: 'pg_replication_is_replica{tenant="t-barman", instance="p"}', values: '0x1700'}
-      - {series: 'pg_replication_is_replica{tenant="t-barman", instance="r1"}', values: '1x1700'}
-      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-barman", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name=""}', values: '0x150 stale'}
-      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-barman", instance="p", pid="2", state="streaming", application_name="barman_receive_wal", slot_name=""}', values: '0x1700'}
-      - {series: 'pg_replication_is_replica{tenant="t-aurora", instance="p"}', values: '0x1700'}
-      - {series: 'pg_replication_is_replica{tenant="t-aurora", instance="r1"}', values: '1x1700'}
-      - {series: 'pg_replication_is_replica{tenant="t-aurora", instance="r2"}', values: '1x1700'}
-      - {series: 'pg_replication_is_replica{tenant="t-cdc", instance="p"}', values: '0x1700'}
-      - {series: 'pg_replication_is_replica{tenant="t-cdc", instance="r1"}', values: '1x1700'}
-      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-cdc", instance="p", pid="1", state="streaming", application_name="debezium", slot_name="cdc"}', values: '0x150 stale'}
-      - {series: 'pg_replication_slots_active{tenant="t-cdc", instance="p", slot_name="cdc", database="app"}', values: '1x90 stale 1x1600'}
-      - {series: 'pg_replication_is_replica{tenant="t-back", instance="p"}', values: '0x1700'}
-      - {series: 'pg_replication_is_replica{tenant="t-back", instance="r1"}', values: '1x1700'}
-      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-back", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name=""}', values: '0x150 stale'}
-      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-back", instance="p", pid="2", state="catchup", application_name="walreceiver", slot_name=""}', values: '_x150 9x1550'}
-      - {series: 'pg_replication_is_replica{tenant="t-gone", instance="p"}', values: '0x1700'}
-      - {series: 'pg_replication_is_replica{tenant="t-gone", instance="r1"}', values: '1x150 stale'}
-      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-gone", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name=""}', values: '0x150 stale'}
-      - {series: 'pg_replication_is_replica{tenant="t-casc", instance="p"}', values: '0x150 stale'}
-      - {series: 'pg_replication_is_replica{tenant="t-casc", instance="r1"}', values: '1x1700'}
-      - {series: 'pg_replication_is_replica{tenant="t-casc", instance="r2"}', values: '1x1700'}
-      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-casc", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name=""}', values: '0x150 stale'}
-      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-casc", instance="r1", pid="2", state="streaming", application_name="walreceiver", slot_name=""}', values: '0x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-lost", instance="p", job="tenant-exporters"}', values: '0x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-lost", instance="r1", job="tenant-exporters"}', values: '1x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-lost", instance="r2", job="tenant-exporters"}', values: '1x1700'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-lost", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name="", job="tenant-exporters"}', values: '0x1700'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-lost", instance="p", pid="2", state="streaming", application_name="walreceiver", slot_name="", job="tenant-exporters"}', values: '0x150 stale'}
+      - {series: 'pg_replication_is_replica{tenant="t-only", instance="p", job="tenant-exporters"}', values: '0x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-only", instance="r1", job="tenant-exporters"}', values: '1x1700'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-only", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name="", job="tenant-exporters"}', values: '0x150 stale'}
+      - {series: 'pg_replication_is_replica{tenant="t-barman", instance="p", job="tenant-exporters"}', values: '0x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-barman", instance="r1", job="tenant-exporters"}', values: '1x1700'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-barman", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name="", job="tenant-exporters"}', values: '0x150 stale'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-barman", instance="p", pid="2", state="streaming", application_name="barman_receive_wal", slot_name="", job="tenant-exporters"}', values: '0x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-aurora", instance="p", job="tenant-exporters"}', values: '0x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-aurora", instance="r1", job="tenant-exporters"}', values: '1x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-aurora", instance="r2", job="tenant-exporters"}', values: '1x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-cdc", instance="p", job="tenant-exporters"}', values: '0x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-cdc", instance="r1", job="tenant-exporters"}', values: '1x1700'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-cdc", instance="p", pid="1", state="streaming", application_name="debezium", slot_name="cdc", job="tenant-exporters"}', values: '0x150 stale'}
+      - {series: 'pg_replication_slots_active{tenant="t-cdc", instance="p", slot_name="cdc", database="app", job="tenant-exporters"}', values: '1x90 stale 1x1600'}
+      - {series: 'pg_replication_is_replica{tenant="t-back", instance="p", job="tenant-exporters"}', values: '0x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-back", instance="r1", job="tenant-exporters"}', values: '1x1700'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-back", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name="", job="tenant-exporters"}', values: '0x150 stale'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-back", instance="p", pid="2", state="catchup", application_name="walreceiver", slot_name="", job="tenant-exporters"}', values: '_x150 9x1550'}
+      - {series: 'pg_replication_is_replica{tenant="t-gone", instance="p", job="tenant-exporters"}', values: '0x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-gone", instance="r1", job="tenant-exporters"}', values: '1x150 stale'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-gone", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name="", job="tenant-exporters"}', values: '0x150 stale'}
+      - {series: 'pg_replication_is_replica{tenant="t-casc", instance="p", job="tenant-exporters"}', values: '0x150 stale'}
+      - {series: 'pg_replication_is_replica{tenant="t-casc", instance="r1", job="tenant-exporters"}', values: '1x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-casc", instance="r2", job="tenant-exporters"}', values: '1x1700'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-casc", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name="", job="tenant-exporters"}', values: '0x150 stale'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-casc", instance="r1", pid="2", state="streaming", application_name="walreceiver", slot_name="", job="tenant-exporters"}', values: '0x1700'}
       - {series: 'user_threshold{tenant="t-lost", component="pg", metric="connected_standbys", severity="warning"}', values: '2x1700'}
       - {series: 'user_threshold{tenant="t-only", component="pg", metric="connected_standbys", severity="warning"}', values: '1x1700'}
       - {series: 'user_threshold{tenant="t-barman", component="pg", metric="connected_standbys", severity="warning"}', values: '1x1700'}
@@ -115,8 +117,8 @@ tests:
       - {series: 'user_threshold{tenant="t-gone", component="pg", metric="connected_standbys", severity="warning"}', values: '1x1700'}
       - {series: 'user_threshold{tenant="t-casc", component="pg", metric="connected_standbys", severity="warning"}', values: '2x1700'}
       - {series: 'user_threshold{tenant="t-lower", component="pg", metric="connected_standbys", severity="warning"}', values: '1x199 0x1500'}
-      - {series: 'pg_replication_is_replica{tenant="t-lower", instance="p"}', values: '0x1700'}
-      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-lower", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name=""}', values: '0x150 stale'}
+      - {series: 'pg_replication_is_replica{tenant="t-lower", instance="p", job="tenant-exporters"}', values: '0x1700'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-lower", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name="", job="tenant-exporters"}', values: '0x150 stale'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLStandbyDisconnected"})'
         eval_time: 149m
@@ -211,15 +213,15 @@ tests:
   # no WAL (no pg_wal_lsn_diff) does not.
   - interval: 15s
     input_series:
-      - {series: 'pg_replication_is_replica{tenant="t-pg", instance="p"}', values: '0x300'}
-      - {series: 'pg_replication_is_replica{tenant="t-pg", instance="r"}', values: '1x300'}
-      - {series: 'pg_replication_slots_active{tenant="t-pg", instance="p", slot_name="old", database=""}', values: '0x300'}
-      - {series: 'pg_replication_slots_active{tenant="t-pg", instance="p", slot_name="used", database=""}', values: '1x300'}
-      - {series: 'pg_replication_slots_active{tenant="t-pg", instance="p", slot_name="never", database=""}', values: '0x300'}
-      - {series: 'pg_replication_slots_active{tenant="t-pg", instance="r", slot_name="synced", database=""}', values: '0x300'}
-      - {series: 'pg_replication_slots_pg_wal_lsn_diff{tenant="t-pg", instance="p", slot_name="old", database=""}', values: '9000x300'}
-      - {series: 'pg_replication_slots_pg_wal_lsn_diff{tenant="t-pg", instance="p", slot_name="used", database=""}', values: '9000x300'}
-      - {series: 'pg_replication_slots_pg_wal_lsn_diff{tenant="t-pg", instance="r", slot_name="synced", database=""}', values: '9000x300'}
+      - {series: 'pg_replication_is_replica{tenant="t-pg", instance="p", job="tenant-exporters"}', values: '0x300'}
+      - {series: 'pg_replication_is_replica{tenant="t-pg", instance="r", job="tenant-exporters"}', values: '1x300'}
+      - {series: 'pg_replication_slots_active{tenant="t-pg", instance="p", slot_name="old", database="", job="tenant-exporters"}', values: '0x300'}
+      - {series: 'pg_replication_slots_active{tenant="t-pg", instance="p", slot_name="used", database="", job="tenant-exporters"}', values: '1x300'}
+      - {series: 'pg_replication_slots_active{tenant="t-pg", instance="p", slot_name="never", database="", job="tenant-exporters"}', values: '0x300'}
+      - {series: 'pg_replication_slots_active{tenant="t-pg", instance="r", slot_name="synced", database="", job="tenant-exporters"}', values: '0x300'}
+      - {series: 'pg_replication_slots_pg_wal_lsn_diff{tenant="t-pg", instance="p", slot_name="old", database="", job="tenant-exporters"}', values: '9000x300'}
+      - {series: 'pg_replication_slots_pg_wal_lsn_diff{tenant="t-pg", instance="p", slot_name="used", database="", job="tenant-exporters"}', values: '9000x300'}
+      - {series: 'pg_replication_slots_pg_wal_lsn_diff{tenant="t-pg", instance="r", slot_name="synced", database="", job="tenant-exporters"}', values: '9000x300'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLUnusedReplicationSlot"})'
         eval_time: 55m
@@ -233,6 +235,7 @@ tests:
         alertname: PostgreSQLUnusedReplicationSlot
         exp_alerts:
           - exp_labels:
+              job: tenant-exporters
               alert_source: "tenant"
               instance: "p"
               maintenance: "mute"
@@ -254,23 +257,23 @@ tests:
   # t-quiet's 6000 predicate locks are not in this table.
   - interval: 15s
     input_series:
-      - {series: 'pg_locks_count{tenant="t-quiet", instance="a", datname="app", mode="sireadlock"}', values: '6000x120'}
-      - {series: 'pg_locks_count{tenant="t-fire", instance="a", datname="app", mode="accesssharelock"}', values: '800x120'}
-      - {series: 'pg_locks_count{tenant="t-fire", instance="a", datname="app", mode="rowsharelock"}', values: '800x120'}
-      - {series: 'pg_settings_max_locks_per_transaction{tenant="t-fire", instance="a"}', values: '64x120'}
-      - {series: 'pg_settings_max_connections{tenant="t-fire", instance="a"}', values: '100x120'}
-      - {series: 'pg_locks_count{tenant="t-quiet", instance="a", datname="app", mode="accesssharelock"}', values: '320x120'}
-      - {series: 'pg_locks_count{tenant="t-quiet", instance="a", datname="app", mode="rowsharelock"}', values: '320x120'}
-      - {series: 'pg_settings_max_locks_per_transaction{tenant="t-quiet", instance="a"}', values: '64x120'}
-      - {series: 'pg_settings_max_connections{tenant="t-quiet", instance="a"}', values: '100x120'}
-      - {series: 'pg_locks_count{tenant="t-two", instance="a", server="x:5432", datname="app", mode="accesssharelock"}', values: '480x120'}
-      - {series: 'pg_locks_count{tenant="t-two", instance="a", server="x:5432", datname="app", mode="rowsharelock"}', values: '480x120'}
-      - {series: 'pg_settings_max_locks_per_transaction{tenant="t-two", instance="a", server="x:5432"}', values: '64x120'}
-      - {series: 'pg_settings_max_connections{tenant="t-two", instance="a", server="x:5432"}', values: '100x120'}
-      - {series: 'pg_locks_count{tenant="t-two", instance="a", server="y:5432", datname="app", mode="accesssharelock"}', values: '480x120'}
-      - {series: 'pg_locks_count{tenant="t-two", instance="a", server="y:5432", datname="app", mode="rowsharelock"}', values: '480x120'}
-      - {series: 'pg_settings_max_locks_per_transaction{tenant="t-two", instance="a", server="y:5432"}', values: '64x120'}
-      - {series: 'pg_settings_max_connections{tenant="t-two", instance="a", server="y:5432"}', values: '100x120'}
+      - {series: 'pg_locks_count{tenant="t-quiet", instance="a", datname="app", mode="sireadlock", job="tenant-exporters"}', values: '6000x120'}
+      - {series: 'pg_locks_count{tenant="t-fire", instance="a", datname="app", mode="accesssharelock", job="tenant-exporters"}', values: '800x120'}
+      - {series: 'pg_locks_count{tenant="t-fire", instance="a", datname="app", mode="rowsharelock", job="tenant-exporters"}', values: '800x120'}
+      - {series: 'pg_settings_max_locks_per_transaction{tenant="t-fire", instance="a", job="tenant-exporters"}', values: '64x120'}
+      - {series: 'pg_settings_max_connections{tenant="t-fire", instance="a", job="tenant-exporters"}', values: '100x120'}
+      - {series: 'pg_locks_count{tenant="t-quiet", instance="a", datname="app", mode="accesssharelock", job="tenant-exporters"}', values: '320x120'}
+      - {series: 'pg_locks_count{tenant="t-quiet", instance="a", datname="app", mode="rowsharelock", job="tenant-exporters"}', values: '320x120'}
+      - {series: 'pg_settings_max_locks_per_transaction{tenant="t-quiet", instance="a", job="tenant-exporters"}', values: '64x120'}
+      - {series: 'pg_settings_max_connections{tenant="t-quiet", instance="a", job="tenant-exporters"}', values: '100x120'}
+      - {series: 'pg_locks_count{tenant="t-two", instance="a", server="x:5432", datname="app", mode="accesssharelock", job="tenant-exporters"}', values: '480x120'}
+      - {series: 'pg_locks_count{tenant="t-two", instance="a", server="x:5432", datname="app", mode="rowsharelock", job="tenant-exporters"}', values: '480x120'}
+      - {series: 'pg_settings_max_locks_per_transaction{tenant="t-two", instance="a", server="x:5432", job="tenant-exporters"}', values: '64x120'}
+      - {series: 'pg_settings_max_connections{tenant="t-two", instance="a", server="x:5432", job="tenant-exporters"}', values: '100x120'}
+      - {series: 'pg_locks_count{tenant="t-two", instance="a", server="y:5432", datname="app", mode="accesssharelock", job="tenant-exporters"}', values: '480x120'}
+      - {series: 'pg_locks_count{tenant="t-two", instance="a", server="y:5432", datname="app", mode="rowsharelock", job="tenant-exporters"}', values: '480x120'}
+      - {series: 'pg_settings_max_locks_per_transaction{tenant="t-two", instance="a", server="y:5432", job="tenant-exporters"}', values: '64x120'}
+      - {series: 'pg_settings_max_connections{tenant="t-two", instance="a", server="y:5432", job="tenant-exporters"}', values: '100x120'}
     promql_expr_test:
       - expr: 'tenant:pg_lock_usage:ratio'
         eval_time: 2m
@@ -309,11 +312,11 @@ tests:
   # sends no backend_type.
   - interval: 15s
     input_series:
-      - {series: 'pg_stat_activity_max_tx_duration{tenant="t-fire", instance="a", backend_type="client backend", state="active", datname="app"}', values: '900x120'}
-      - {series: 'pg_stat_activity_max_tx_duration{tenant="t-vacuum", instance="a", backend_type="autovacuum worker", state="active", datname="app"}', values: '900x120'}
-      - {series: 'pg_stat_activity_max_tx_duration{tenant="t-vacuum", instance="a", backend_type="client backend", state="active", datname="app"}', values: '5x120'}
-      - {series: 'pg_stat_activity_max_tx_duration{tenant="t-unset", instance="a", backend_type="client backend", state="active", datname="app"}', values: '900x120'}
-      - {series: 'pg_stat_activity_max_tx_duration{tenant="t-old", instance="a", state="active", datname="app"}', values: '900x120'}
+      - {series: 'pg_stat_activity_max_tx_duration{tenant="t-fire", instance="a", backend_type="client backend", state="active", datname="app", job="tenant-exporters"}', values: '900x120'}
+      - {series: 'pg_stat_activity_max_tx_duration{tenant="t-vacuum", instance="a", backend_type="autovacuum worker", state="active", datname="app", job="tenant-exporters"}', values: '900x120'}
+      - {series: 'pg_stat_activity_max_tx_duration{tenant="t-vacuum", instance="a", backend_type="client backend", state="active", datname="app", job="tenant-exporters"}', values: '5x120'}
+      - {series: 'pg_stat_activity_max_tx_duration{tenant="t-unset", instance="a", backend_type="client backend", state="active", datname="app", job="tenant-exporters"}', values: '900x120'}
+      - {series: 'pg_stat_activity_max_tx_duration{tenant="t-old", instance="a", state="active", datname="app", job="tenant-exporters"}', values: '900x120'}
       - {series: 'user_threshold{tenant="t-fire", component="pg", metric="long_transaction_seconds", severity="warning"}', values: '300x120'}
       - {series: 'user_threshold{tenant="t-vacuum", component="pg", metric="long_transaction_seconds", severity="warning"}', values: '300x120'}
       - {series: 'user_threshold{tenant="t-old", component="pg", metric="long_transaction_seconds", severity="warning"}', values: '300x120'}
@@ -364,9 +367,9 @@ tests:
   # 56% and warns; 1.8 billion is 84% and pages, also in maintenance.
   - interval: 15s
     input_series:
-      - {series: 'pg_database_wraparound_age_datfrozenxid{tenant="t-normal", instance="a", datname="app"}', values: '200000000x120'}
-      - {series: 'pg_database_wraparound_age_datfrozenxid{tenant="t-warn", instance="a", datname="app"}', values: '1200000000x120'}
-      - {series: 'pg_database_wraparound_age_datfrozenxid{tenant="t-crit", instance="a", datname="app"}', values: '1800000000x120'}
+      - {series: 'pg_database_wraparound_age_datfrozenxid{tenant="t-normal", instance="a", datname="app", job="tenant-exporters"}', values: '200000000x120'}
+      - {series: 'pg_database_wraparound_age_datfrozenxid{tenant="t-warn", instance="a", datname="app", job="tenant-exporters"}', values: '1200000000x120'}
+      - {series: 'pg_database_wraparound_age_datfrozenxid{tenant="t-crit", instance="a", datname="app", job="tenant-exporters"}', values: '1800000000x120'}
       - {series: 'user_state_filter{tenant="t-crit", filter="maintenance"}', values: '1x120'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLXIDWraparound"})'

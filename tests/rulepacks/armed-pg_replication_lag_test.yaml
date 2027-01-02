@@ -12,7 +12,7 @@ tests:
   - interval: 15s
     input_series:
       # 20 s behind for 5m, then 40 s.
-      - series: 'pg_replication_lag{tenant="t-armed", instance="db-0"}'
+      - series: 'pg_replication_lag{tenant="t-armed", instance="db-0", job="tenant-exporters"}'
         values: '20x20 40x20'
       - series: 'user_threshold{tenant="t-armed", component="pg", metric="replication_lag", severity="warning"}'
         values: '30x41'

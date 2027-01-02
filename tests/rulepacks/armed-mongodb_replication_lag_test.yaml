@@ -19,7 +19,7 @@ tests:
   - interval: 15s
     input_series:
       # 10 s behind for 5m (the idle reading the registry desc records: not above 10), then 20 s.
-      - series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-armed", set="rs0", name="db-1:27017"}'
+      - series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-armed", set="rs0", name="db-1:27017", job="tenant-exporters"}'
         values: '10x20 20x20'
       - series: 'user_threshold{tenant="t-armed", component="mongodb", metric="replication_lag", severity="warning"}'
         values: '10x41'

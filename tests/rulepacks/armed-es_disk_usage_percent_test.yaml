@@ -12,9 +12,9 @@ tests:
   - interval: 15s
     input_series:
       # 80 % of the data path used for 10m (20 of 100 available), then 90 %.
-      - series: 'elasticsearch_filesystem_data_available_bytes{tenant="t-armed", instance="es-0"}'
+      - series: 'elasticsearch_filesystem_data_available_bytes{tenant="t-armed", instance="es-0", job="tenant-exporters"}'
         values: '20x40 10x40'
-      - series: 'elasticsearch_filesystem_data_size_bytes{tenant="t-armed", instance="es-0"}'
+      - series: 'elasticsearch_filesystem_data_size_bytes{tenant="t-armed", instance="es-0", job="tenant-exporters"}'
         values: '100x81'
       - series: 'user_threshold{tenant="t-armed", component="es", metric="disk_usage_percent", severity="warning"}'
         values: '85x81'

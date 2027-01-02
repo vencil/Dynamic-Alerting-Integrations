@@ -25,17 +25,17 @@ tests:
   # so only the warning twin ElasticsearchHighHeapUsage would page it — ElasticsearchHighHeapUsageCritical must not.
   - interval: 15s
     input_series:
-      - series: "elasticsearch_jvm_memory_used_bytes{tenant=\"t-fire\", area=\"heap\"}"
+      - series: "elasticsearch_jvm_memory_used_bytes{tenant=\"t-fire\", area=\"heap\", job=\"tenant-exporters\"}"
         values: "95x60"
-      - series: "elasticsearch_jvm_memory_max_bytes{tenant=\"t-fire\", area=\"heap\"}"
+      - series: "elasticsearch_jvm_memory_max_bytes{tenant=\"t-fire\", area=\"heap\", job=\"tenant-exporters\"}"
         values: "100x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"es\", metric=\"heap_usage_percent\", severity=\"warning\"}"
         values: "85x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"es\", metric=\"heap_usage_percent\", severity=\"critical\"}"
         values: "90x60"
-      - series: "elasticsearch_jvm_memory_used_bytes{tenant=\"t-quiet\", area=\"heap\"}"
+      - series: "elasticsearch_jvm_memory_used_bytes{tenant=\"t-quiet\", area=\"heap\", job=\"tenant-exporters\"}"
         values: "88x60"
-      - series: "elasticsearch_jvm_memory_max_bytes{tenant=\"t-quiet\", area=\"heap\"}"
+      - series: "elasticsearch_jvm_memory_max_bytes{tenant=\"t-quiet\", area=\"heap\", job=\"tenant-exporters\"}"
         values: "100x60"
       - series: "user_threshold{tenant=\"t-quiet\", component=\"es\", metric=\"heap_usage_percent\", severity=\"warning\"}"
         values: "85x60"
@@ -79,17 +79,17 @@ tests:
   # so only the warning twin ElasticsearchHighDiskUsage would page it — ElasticsearchHighDiskUsageCritical must not.
   - interval: 15s
     input_series:
-      - series: "elasticsearch_filesystem_data_available_bytes{tenant=\"t-fire\"}"
+      - series: "elasticsearch_filesystem_data_available_bytes{tenant=\"t-fire\", job=\"tenant-exporters\"}"
         values: "5x60"
-      - series: "elasticsearch_filesystem_data_size_bytes{tenant=\"t-fire\"}"
+      - series: "elasticsearch_filesystem_data_size_bytes{tenant=\"t-fire\", job=\"tenant-exporters\"}"
         values: "100x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"es\", metric=\"disk_usage_percent\", severity=\"warning\"}"
         values: "85x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"es\", metric=\"disk_usage_percent\", severity=\"critical\"}"
         values: "90x60"
-      - series: "elasticsearch_filesystem_data_available_bytes{tenant=\"t-quiet\"}"
+      - series: "elasticsearch_filesystem_data_available_bytes{tenant=\"t-quiet\", job=\"tenant-exporters\"}"
         values: "12x60"
-      - series: "elasticsearch_filesystem_data_size_bytes{tenant=\"t-quiet\"}"
+      - series: "elasticsearch_filesystem_data_size_bytes{tenant=\"t-quiet\", job=\"tenant-exporters\"}"
         values: "100x60"
       - series: "user_threshold{tenant=\"t-quiet\", component=\"es\", metric=\"disk_usage_percent\", severity=\"warning\"}"
         values: "85x60"
@@ -133,17 +133,17 @@ tests:
   # so only the warning twin ElasticsearchHighSearchLatency would page it — ElasticsearchHighSearchLatencyCritical must not.
   - interval: 15s
     input_series:
-      - series: "elasticsearch_indices_search_query_time_seconds{tenant=\"t-fire\"}"
+      - series: "elasticsearch_indices_search_query_time_seconds{tenant=\"t-fire\", job=\"tenant-exporters\"}"
         values: "0+3x60"
-      - series: "elasticsearch_indices_search_query_total{tenant=\"t-fire\"}"
+      - series: "elasticsearch_indices_search_query_total{tenant=\"t-fire\", job=\"tenant-exporters\"}"
         values: "0+1x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"es\", metric=\"search_latency_ms\", severity=\"warning\"}"
         values: "1000x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"es\", metric=\"search_latency_ms\", severity=\"critical\"}"
         values: "2000x60"
-      - series: "elasticsearch_indices_search_query_time_seconds{tenant=\"t-quiet\"}"
+      - series: "elasticsearch_indices_search_query_time_seconds{tenant=\"t-quiet\", job=\"tenant-exporters\"}"
         values: "0+1.5x60"
-      - series: "elasticsearch_indices_search_query_total{tenant=\"t-quiet\"}"
+      - series: "elasticsearch_indices_search_query_total{tenant=\"t-quiet\", job=\"tenant-exporters\"}"
         values: "0+1x60"
       - series: "user_threshold{tenant=\"t-quiet\", component=\"es\", metric=\"search_latency_ms\", severity=\"warning\"}"
         values: "1000x60"
@@ -187,13 +187,13 @@ tests:
   # so only the warning twin ElasticsearchPendingTasks would page it — ElasticsearchPendingTasksCritical must not.
   - interval: 15s
     input_series:
-      - series: "elasticsearch_cluster_health_number_of_pending_tasks{tenant=\"t-fire\"}"
+      - series: "elasticsearch_cluster_health_number_of_pending_tasks{tenant=\"t-fire\", job=\"tenant-exporters\"}"
         values: "200x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"es\", metric=\"pending_tasks\", severity=\"warning\"}"
         values: "50x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"es\", metric=\"pending_tasks\", severity=\"critical\"}"
         values: "150x60"
-      - series: "elasticsearch_cluster_health_number_of_pending_tasks{tenant=\"t-quiet\"}"
+      - series: "elasticsearch_cluster_health_number_of_pending_tasks{tenant=\"t-quiet\", job=\"tenant-exporters\"}"
         values: "100x60"
       - series: "user_threshold{tenant=\"t-quiet\", component=\"es\", metric=\"pending_tasks\", severity=\"warning\"}"
         values: "50x60"

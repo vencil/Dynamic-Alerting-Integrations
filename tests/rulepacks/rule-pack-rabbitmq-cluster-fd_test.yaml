@@ -16,17 +16,17 @@ tests:
   # node, t-nolimit reports no limit.
   - interval: 15s
     input_series:
-      - {series: 'rabbitmq_unreachable_cluster_peers_count{tenant="t-cut", instance="a"}', values: '0x40 1x80'}
-      - {series: 'rabbitmq_unreachable_cluster_peers_count{tenant="t-cut", instance="b"}', values: '0x120'}
-      - {series: 'rabbitmq_unreachable_cluster_peers_count{tenant="t-roll", instance="a"}', values: '0x40 1x8 0x80'}
-      - {series: 'rabbitmq_process_open_fds{tenant="t-fd", instance="a"}', values: '850x120'}
-      - {series: 'rabbitmq_process_max_fds{tenant="t-fd", instance="a"}', values: '1000x120'}
-      - {series: 'rabbitmq_process_open_fds{tenant="t-fd", instance="b"}', values: '10x120'}
-      - {series: 'rabbitmq_process_max_fds{tenant="t-fd", instance="b"}', values: '1000x120'}
-      - {series: 'rabbitmq_process_open_fds{tenant="t-low", instance="a"}', values: '700x120'}
-      - {series: 'rabbitmq_process_max_fds{tenant="t-low", instance="a"}', values: '1000x120'}
-      - {series: 'rabbitmq_process_open_fds{tenant="t-nolimit", instance="a"}', values: '5x120'}
-      - {series: 'rabbitmq_process_max_fds{tenant="t-nolimit", instance="a"}', values: '0x120'}
+      - {series: 'rabbitmq_unreachable_cluster_peers_count{tenant="t-cut", instance="a", job="tenant-exporters"}', values: '0x40 1x80'}
+      - {series: 'rabbitmq_unreachable_cluster_peers_count{tenant="t-cut", instance="b", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'rabbitmq_unreachable_cluster_peers_count{tenant="t-roll", instance="a", job="tenant-exporters"}', values: '0x40 1x8 0x80'}
+      - {series: 'rabbitmq_process_open_fds{tenant="t-fd", instance="a", job="tenant-exporters"}', values: '850x120'}
+      - {series: 'rabbitmq_process_max_fds{tenant="t-fd", instance="a", job="tenant-exporters"}', values: '1000x120'}
+      - {series: 'rabbitmq_process_open_fds{tenant="t-fd", instance="b", job="tenant-exporters"}', values: '10x120'}
+      - {series: 'rabbitmq_process_max_fds{tenant="t-fd", instance="b", job="tenant-exporters"}', values: '1000x120'}
+      - {series: 'rabbitmq_process_open_fds{tenant="t-low", instance="a", job="tenant-exporters"}', values: '700x120'}
+      - {series: 'rabbitmq_process_max_fds{tenant="t-low", instance="a", job="tenant-exporters"}', values: '1000x120'}
+      - {series: 'rabbitmq_process_open_fds{tenant="t-nolimit", instance="a", job="tenant-exporters"}', values: '5x120'}
+      - {series: 'rabbitmq_process_max_fds{tenant="t-nolimit", instance="a", job="tenant-exporters"}', values: '0x120'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RabbitMQPeerUnreachable"})'
         eval_time: 14m

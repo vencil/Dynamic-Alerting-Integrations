@@ -52,17 +52,17 @@ tests:
   # the undeclared one, and a series with no db_name, stay with the owner.
   - interval: 1m
     input_series:
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '85x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-2:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-2:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '82x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_B", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_B", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '40x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-2:9161", tablespace="APP_B", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-2:9161", tablespace="APP_B", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '45x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="SYSTEM", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="SYSTEM", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '90x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="old:9161", tablespace="APP_A", type="PERMANENT"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="old:9161", tablespace="APP_A", type="PERMANENT", job="tenant-exporters"}'
         values: '97x40'
       - series: 'da_partition_owner{tenant="t-owner", db_name="ORCL", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
         values: '1x40'
@@ -105,9 +105,9 @@ tests:
   # the owner's (the rule is what it was before the join).
   - interval: 1m
     input_series:
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '85x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="SYSTEM", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="SYSTEM", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '50x40'
     promql_expr_test:
       - expr: tenant:oracle_tablespace_used_percent:max
@@ -120,7 +120,7 @@ tests:
   # of a database with the same name and tablespace are not touched.
   - interval: 1m
     input_series:
-      - series: 'oracledb_tablespace_used_percent{tenant="t-other", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-other", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '70x40'
       - series: 'da_partition_owner{tenant="t-owner", db_name="ORCL", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
         values: '1x40'
@@ -136,13 +136,13 @@ tests:
   # conflict pages the owner once `for:` has passed.
   - interval: 1m
     input_series:
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '85x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-2:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-2:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '85x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_B", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_B", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '40x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="SYSTEM", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="SYSTEM", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '50x40'
       - series: 'da_partition_owner{tenant="t-owner", db_name="ORCL", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
         values: '1x40'
@@ -200,7 +200,7 @@ tests:
         values: '15x40'
       - series: 'query_timestamp{tenant="t-owner", instance="ora-1:9161", job="tenant-exporters", query="oracle_liveness"}'
         values: '0+60x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '85x40'
       - series: 'da_partition_owner{tenant="t-owner", db_name="ORCL", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
         values: '1x40'
@@ -252,9 +252,9 @@ tests:
         values: '15x40'
       - series: 'query_timestamp{tenant="t-owner", instance="db2-1:9560", job="tenant-exporters", query="db2_liveness"}'
         values: '0+60x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '85x40'
-      - series: 'db2_tablespace_used_percent{tenant="t-owner", instance="db2-1:9560", tablespace="USERSPACE1", bound="fs"}'
+      - series: 'db2_tablespace_used_percent{tenant="t-owner", instance="db2-1:9560", tablespace="USERSPACE1", bound="fs", job="tenant-exporters"}'
         values: '30x40'
       - series: 'da_partition_owner{tenant="t-owner", db_name="ORCL", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
         values: '1x40'
@@ -335,15 +335,15 @@ tests:
         values: '15x60'
       - series: 'query_timestamp{tenant="t-owner", instance="db2-1:9560", job="tenant-exporters", query="db2_liveness"}'
         values: '0+60x10 600x50'
-      - series: 'db2_tablespace_used_percent{tenant="t-owner", instance="db2-1:9560", tablespace="USERSPACE1", db_name="SAMPLE"}'
+      - series: 'db2_tablespace_used_percent{tenant="t-owner", instance="db2-1:9560", tablespace="USERSPACE1", db_name="SAMPLE", job="tenant-exporters"}'
         values: '50x10 stale'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '85x60'
       - series: 'da_partition_owner{tenant="t-owner", db_name="SAMPLE", tablespace="USERSPACE1", partition_tenant="t-part-b", instance="te-0:8080", pod="te-0"}'
         values: '1x60'
       - series: 'da_partition_owner{tenant="t-owner", db_name="ORCLX", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
         values: '1x60'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-maint", instance="ora-9:9161", tablespace="X", type="PERMANENT", db_name="M1", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-maint", instance="ora-9:9161", tablespace="X", type="PERMANENT", db_name="M1", dbid="1", job="tenant-exporters"}'
         values: '50x60'
       - series: 'da_partition_owner{tenant="t-maint", db_name="M1", tablespace="GONE", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
         values: '1x60'
@@ -376,15 +376,15 @@ tests:
         values: '15x60'
       - series: 'query_timestamp{tenant="t-owner", instance="ora-1:9161", job="tenant-exporters", query="oracle_liveness"}'
         values: '0+60x10 600x50'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '50x10 stale'
       - series: 'query_interval{tenant="t-owner", instance="ora-2:9161", job="tenant-exporters", query="oracle_liveness"}'
         values: '15x60'
       - series: 'query_timestamp{tenant="t-owner", instance="ora-2:9161", job="tenant-exporters", query="oracle_liveness"}'
         values: '0+60x60'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-2:9161", tablespace="APP_B", type="PERMANENT", db_name="ORCL2", dbid="2"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-2:9161", tablespace="APP_B", type="PERMANENT", db_name="ORCL2", dbid="2", job="tenant-exporters"}'
         values: '50x10 stale'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-2:9161", tablespace="APP_B", type="PERMANENT", db_name="ORCL3", dbid="2"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-2:9161", tablespace="APP_B", type="PERMANENT", db_name="ORCL3", dbid="2", job="tenant-exporters"}'
         values: '_x10 50x50'
       - series: 'da_partition_owner{tenant="t-owner", db_name="ORCL", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
         values: '1x60'
@@ -401,11 +401,11 @@ tests:
   # both pureScale members' series move.
   - interval: 1m
     input_series:
-      - series: 'db2_tablespace_used_percent{tenant="t-owner", instance="db2-1:9560", tablespace="APP_A", bound="fs", db_name="SAMPLE"}'
+      - series: 'db2_tablespace_used_percent{tenant="t-owner", instance="db2-1:9560", tablespace="APP_A", bound="fs", db_name="SAMPLE", job="tenant-exporters"}'
         values: '85x40'
-      - series: 'db2_tablespace_used_percent{tenant="t-owner", instance="db2-2:9560", tablespace="APP_A", bound="fs", db_name="SAMPLE"}'
+      - series: 'db2_tablespace_used_percent{tenant="t-owner", instance="db2-2:9560", tablespace="APP_A", bound="fs", db_name="SAMPLE", job="tenant-exporters"}'
         values: '70x40'
-      - series: 'db2_tablespace_used_percent{tenant="t-owner", instance="db2-1:9560", tablespace="SYSCATSPACE", bound="fs", db_name="SAMPLE"}'
+      - series: 'db2_tablespace_used_percent{tenant="t-owner", instance="db2-1:9560", tablespace="SYSCATSPACE", bound="fs", db_name="SAMPLE", job="tenant-exporters"}'
         values: '30x40'
       - series: 'da_partition_owner{tenant="t-owner", db_name="SAMPLE", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
         values: '1x40'
@@ -434,11 +434,11 @@ tests:
   # partition_owner keeps them apart. t-other keeps its result.
   - interval: 1m
     input_series:
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-1:9161", tablespace="APP", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '85x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner-2", instance="ora-1:9161", tablespace="APP", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner-2", instance="ora-1:9161", tablespace="APP", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '60x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-other", instance="ora-9:9161", tablespace="X", type="PERMANENT", db_name="OTHER", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-other", instance="ora-9:9161", tablespace="X", type="PERMANENT", db_name="OTHER", dbid="1", job="tenant-exporters"}'
         values: '50x40'
       - series: 'da_partition_owner{tenant="t-owner", db_name="ORCL", tablespace="APP", partition_tenant="t-part-b", instance="te-0:8080", pod="te-0"}'
         values: '1x40'
@@ -461,7 +461,7 @@ tests:
     input_series:
       - series: 'da_partition_owner{tenant="t-owner", db_name="ORCL", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
         values: '1x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-other", instance="ora-9:9161", tablespace="X", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-other", instance="ora-9:9161", tablespace="X", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '50x40'
     promql_expr_test:
       - expr: count by(alertname, tenant, db_name) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*"})
@@ -477,17 +477,17 @@ tests:
   # (RAC) is one database: no alert for OK1.
   - interval: 1m
     input_series:
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="free-1:9161", tablespace="USERS", type="PERMANENT", db_name="FREE/FREEPDB1", dbid="111"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="free-1:9161", tablespace="USERS", type="PERMANENT", db_name="FREE/FREEPDB1", dbid="111", job="tenant-exporters"}'
         values: '10x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="free-2:9161", tablespace="USERS", type="PERMANENT", db_name="FREE/FREEPDB1", dbid="222"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="free-2:9161", tablespace="USERS", type="PERMANENT", db_name="FREE/FREEPDB1", dbid="222", job="tenant-exporters"}'
         values: '20x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="orcl-1:9161", tablespace="USERS", type="PERMANENT", db_name="ORCL", dbid="333"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="orcl-1:9161", tablespace="USERS", type="PERMANENT", db_name="ORCL", dbid="333", job="tenant-exporters"}'
         values: '10x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="orcl-2:9161", tablespace="USERS", type="PERMANENT", db_name="ORCL", dbid="444"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="orcl-2:9161", tablespace="USERS", type="PERMANENT", db_name="ORCL", dbid="444", job="tenant-exporters"}'
         values: '10x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ok-1:9161", tablespace="USERS", type="PERMANENT", db_name="OK1", dbid="555"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ok-1:9161", tablespace="USERS", type="PERMANENT", db_name="OK1", dbid="555", job="tenant-exporters"}'
         values: '10x40'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ok-2:9161", tablespace="USERS", type="PERMANENT", db_name="OK1", dbid="555"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ok-2:9161", tablespace="USERS", type="PERMANENT", db_name="OK1", dbid="555", job="tenant-exporters"}'
         values: '10x40'
       - series: 'da_partition_owner{tenant="t-owner", db_name="FREE/FREEPDB1", tablespace="USERS", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
         values: '1x40'
@@ -539,7 +539,7 @@ tests:
         values: '1x4 stale'
       - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
         values: '1x4 0x106'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '10x4 stale'
     promql_expr_test:
       - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporterAbsent"})
@@ -569,7 +569,7 @@ tests:
         values: '1x4 stale'
       - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
         values: '1x4 stale'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '10x4 stale'
     promql_expr_test:
       - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporterAbsent"})
@@ -589,7 +589,7 @@ tests:
         values: '1x4 stale'
       - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
         values: '1x4 0x46'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '10x4 stale'
     promql_expr_test:
       - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporter.*"})
@@ -610,7 +610,7 @@ tests:
         values: '1x4 stale'
       - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
         values: '1x4 0x46'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '10x4 stale'
       - series: 'query_interval{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora2:9161"}'
         values: '1x50'
@@ -663,7 +663,7 @@ tests:
         values: '1x4 stale'
       - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
         values: '1x4 0x46'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '10x4 stale'
     promql_expr_test:
       - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporter.*"})
@@ -687,7 +687,7 @@ tests:
         values: '1x4 stale'
       - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
         values: '1x4 0x106'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '10x4 stale'
       - series: 'query_interval{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora-new:9161"}'
         values: '_x5 1x105'
@@ -695,7 +695,7 @@ tests:
         values: '_x5 1x105'
       - series: 'query_timestamp{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora-new:9161"}'
         values: '_x5 300+60x105'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-new:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora-new:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '_x5 10x105'
     promql_expr_test:
       - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*|TenantExporter.*"})
@@ -727,7 +727,7 @@ tests:
         values: '1x4 stale'
       - series: 'up{job="tenant-exporters", tenant="t-owner", instance="db2:9560"}'
         values: '1x4 0x106'
-      - series: 'db2_tablespace_used_percent{tenant="t-owner", instance="db2:9560", tablespace="USERSPACE1", bound="fs", db_name="SAMPLE"}'
+      - series: 'db2_tablespace_used_percent{tenant="t-owner", instance="db2:9560", tablespace="USERSPACE1", bound="fs", db_name="SAMPLE", job="tenant-exporters"}'
         values: '10x4 stale'
     promql_expr_test:
       - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="PartitionOwnerDatabaseUnseen"})
@@ -755,7 +755,7 @@ tests:
         values: '1x4 stale'
       - series: 'up{job="tenant-exporters", tenant="t-owner", instance="ora:9161"}'
         values: '1x4 0x46'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT", db_name="ORCL", dbid="1", job="tenant-exporters"}'
         values: '10x4 stale'
       - series: 'query_interval{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora2:9161"}'
         values: '1x50'
@@ -763,7 +763,7 @@ tests:
         values: '1x50'
       - series: 'query_timestamp{query="oracle_liveness", job="tenant-exporters", tenant="t-owner", instance="ora2:9161"}'
         values: '0+60x50'
-      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora2:9161", tablespace="APP_B", type="PERMANENT", db_name="ORCL2", dbid="2"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora2:9161", tablespace="APP_B", type="PERMANENT", db_name="ORCL2", dbid="2", job="tenant-exporters"}'
         values: '10x50'
     promql_expr_test:
       - expr: count by(alertname, db_name) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*"})

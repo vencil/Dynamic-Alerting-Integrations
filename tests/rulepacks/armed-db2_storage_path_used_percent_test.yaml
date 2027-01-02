@@ -12,9 +12,9 @@ tests:
   - interval: 15s
     input_series:
       # The storage path's file system 75 % used for 10m, then 85 %: used / total.
-      - series: 'db2_storage_path_fs_used_bytes{tenant="t-armed", instance="db-0", storage_group="IBMSTOGROUP", path="/database/data"}'
+      - series: 'db2_storage_path_fs_used_bytes{tenant="t-armed", instance="db-0", storage_group="IBMSTOGROUP", path="/database/data", job="tenant-exporters"}'
         values: '750x40 850x40'
-      - series: 'db2_storage_path_fs_total_bytes{tenant="t-armed", instance="db-0", storage_group="IBMSTOGROUP", path="/database/data"}'
+      - series: 'db2_storage_path_fs_total_bytes{tenant="t-armed", instance="db-0", storage_group="IBMSTOGROUP", path="/database/data", job="tenant-exporters"}'
         values: '1000x81'
       - series: 'user_threshold{tenant="t-armed", component="db2", metric="storage_path_used_percent", severity="warning"}'
         values: '80x81'

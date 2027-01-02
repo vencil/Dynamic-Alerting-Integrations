@@ -34,13 +34,13 @@ tests:
   # 多個 partition under-replicated：3 個 > critical 門檻 2 > warning 門檻 1。
   - interval: 15s
     input_series:
-      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0"}'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0", job="tenant-exporters"}'
         values: '1x30'
-      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="1"}'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="1", job="tenant-exporters"}'
         values: '1x30'
-      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="payments", partition="0"}'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="payments", partition="0", job="tenant-exporters"}'
         values: '1x30'
-      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="payments", partition="1"}'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="payments", partition="1", job="tenant-exporters"}'
         values: '0x30'
       - series: 'user_threshold{tenant="t1", component="kafka", metric="under_replicated_partitions", severity="warning"}'
         values: '1x30'
@@ -95,9 +95,9 @@ tests:
   # 單一 partition：1 > warning 門檻 0（出貨預設值），但不 > critical 門檻 1。
   - interval: 15s
     input_series:
-      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0"}'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0", job="tenant-exporters"}'
         values: '1x30'
-      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="1"}'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="1", job="tenant-exporters"}'
         values: '0x30'
       - series: 'user_threshold{tenant="t1", component="kafka", metric="under_replicated_partitions", severity="warning"}'
         values: '0x30'
@@ -136,9 +136,9 @@ tests:
   # 全部健康：值為 0，門檻 0 的 warning 也不響（比較是 >）。
   - interval: 15s
     input_series:
-      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0"}'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0", job="tenant-exporters"}'
         values: '0x30'
-      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="1"}'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="1", job="tenant-exporters"}'
         values: '0x30'
       - series: 'user_threshold{tenant="t1", component="kafka", metric="under_replicated_partitions", severity="warning"}'
         values: '0x30'
@@ -162,11 +162,11 @@ tests:
   # 計 1 個，不計 2 個 ⇒ critical 門檻 1 不響。另一個租戶的同名 partition 不混入。
   - interval: 15s
     input_series:
-      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0"}'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0", job="tenant-exporters"}'
         values: '1x30'
-      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.2:9308", topic="orders", partition="0"}'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.2:9308", topic="orders", partition="0", job="tenant-exporters"}'
         values: '1x30'
-      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t2", instance="10.0.1.1:9308", topic="orders", partition="0"}'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t2", instance="10.0.1.1:9308", topic="orders", partition="0", job="tenant-exporters"}'
         values: '1x30'
       - series: 'user_threshold{tenant="t1", component="kafka", metric="under_replicated_partitions", severity="warning"}'
         values: '0x30'
@@ -189,9 +189,9 @@ tests:
   # 仍計 1 個 ⇒ 門檻 0 的 warning 響。內層若改成 min 會得 0、warning 不響。
   - interval: 15s
     input_series:
-      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0"}'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0", job="tenant-exporters"}'
         values: '1x30'
-      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.2:9308", topic="orders", partition="0"}'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.2:9308", topic="orders", partition="0", job="tenant-exporters"}'
         values: '0x30'
       - series: 'user_threshold{tenant="t1", component="kafka", metric="under_replicated_partitions", severity="warning"}'
         values: '0x30'
@@ -226,11 +226,11 @@ tests:
   # 複製不足 90 秒後恢復。for: 5m 兩條都不響；改回 30s 會在 1m15s 響。
   - interval: 15s
     input_series:
-      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0"}'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0", job="tenant-exporters"}'
         values: '1x5 0x25'
-      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="1"}'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="1", job="tenant-exporters"}'
         values: '1x5 0x25'
-      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="2"}'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="2", job="tenant-exporters"}'
         values: '1x5 0x25'
       - series: 'user_threshold{tenant="t1", component="kafka", metric="under_replicated_partitions", severity="warning"}'
         values: '0x30'
@@ -253,11 +253,11 @@ tests:
   # 持續的複製不足：4m45s 還在等，5m 起響。
   - interval: 15s
     input_series:
-      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0"}'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0", job="tenant-exporters"}'
         values: '1x30'
-      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="1"}'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="1", job="tenant-exporters"}'
         values: '1x30'
-      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="2"}'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="2", job="tenant-exporters"}'
         values: '1x30'
       - series: 'user_threshold{tenant="t1", component="kafka", metric="under_replicated_partitions", severity="warning"}'
         values: '0x30'

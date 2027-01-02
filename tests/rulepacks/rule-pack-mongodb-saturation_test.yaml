@@ -15,23 +15,23 @@ tests:
   # (rs_nm, rs_state) ride along, as in a real scrape.
   - interval: 15s
     input_series:
-      - series: 'mongodb_connections{tenant="t-fire", instance="a:9216", rs_nm="rs0", rs_state="1", state="current"}'
+      - series: 'mongodb_connections{tenant="t-fire", instance="a:9216", rs_nm="rs0", rs_state="1", state="current", job="tenant-exporters"}'
         values: "850x60"
-      - series: 'mongodb_connections{tenant="t-fire", instance="a:9216", rs_nm="rs0", rs_state="1", state="available"}'
+      - series: 'mongodb_connections{tenant="t-fire", instance="a:9216", rs_nm="rs0", rs_state="1", state="available", job="tenant-exporters"}'
         values: "150x60"
-      - series: 'mongodb_connections{tenant="t-fire", instance="a:9216", rs_nm="rs0", rs_state="1", state="totalCreated"}'
+      - series: 'mongodb_connections{tenant="t-fire", instance="a:9216", rs_nm="rs0", rs_state="1", state="totalCreated", job="tenant-exporters"}'
         values: "5000x60"
-      - series: 'mongodb_connections{tenant="t-quiet", instance="b:9216", rs_nm="rs0", rs_state="1", state="current"}'
+      - series: 'mongodb_connections{tenant="t-quiet", instance="b:9216", rs_nm="rs0", rs_state="1", state="current", job="tenant-exporters"}'
         values: "750x60"
-      - series: 'mongodb_connections{tenant="t-quiet", instance="b:9216", rs_nm="rs0", rs_state="1", state="available"}'
+      - series: 'mongodb_connections{tenant="t-quiet", instance="b:9216", rs_nm="rs0", rs_state="1", state="available", job="tenant-exporters"}'
         values: "250x60"
-      - series: 'mongodb_connections{tenant="t-mix", instance="c:9216", rs_nm="rs0", rs_state="1", state="current"}'
+      - series: 'mongodb_connections{tenant="t-mix", instance="c:9216", rs_nm="rs0", rs_state="1", state="current", job="tenant-exporters"}'
         values: "900x60"
-      - series: 'mongodb_connections{tenant="t-mix", instance="c:9216", rs_nm="rs0", rs_state="1", state="available"}'
+      - series: 'mongodb_connections{tenant="t-mix", instance="c:9216", rs_nm="rs0", rs_state="1", state="available", job="tenant-exporters"}'
         values: "9100x60"
-      - series: 'mongodb_connections{tenant="t-mix", instance="d:9216", rs_nm="rs0", rs_state="2", state="current"}'
+      - series: 'mongodb_connections{tenant="t-mix", instance="d:9216", rs_nm="rs0", rs_state="2", state="current", job="tenant-exporters"}'
         values: "10x60"
-      - series: 'mongodb_connections{tenant="t-mix", instance="d:9216", rs_nm="rs0", rs_state="2", state="available"}'
+      - series: 'mongodb_connections{tenant="t-mix", instance="d:9216", rs_nm="rs0", rs_state="2", state="available", job="tenant-exporters"}'
         values: "90x60"
     promql_expr_test:
       - expr: tenant:mongodb_connection_usage:ratio

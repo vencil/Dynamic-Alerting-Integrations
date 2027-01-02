@@ -12,7 +12,7 @@ tests:
   - interval: 15s
     input_series:
       # The fullest tablespace at 80 % for 10m, then 90 %.
-      - series: 'oracledb_tablespace_used_percent{tenant="t-armed", instance="db-0", tablespace="USERS"}'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-armed", instance="db-0", tablespace="USERS", job="tenant-exporters"}'
         values: '80x40 90x40'
       - series: 'user_threshold{tenant="t-armed", component="oracle", metric="tablespace_used_percent", severity="warning"}'
         values: '85x81'

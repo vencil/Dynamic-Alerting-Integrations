@@ -12,9 +12,9 @@ tests:
   - interval: 15s
     input_series:
       # 79 % of max_connections for 5m, then 81 %.
-      - series: 'pg_stat_activity_count{tenant="t-armed", instance="db-0"}'
+      - series: 'pg_stat_activity_count{tenant="t-armed", instance="db-0", job="tenant-exporters"}'
         values: '79x20 81x20'
-      - series: 'pg_settings_max_connections{tenant="t-armed", instance="db-0"}'
+      - series: 'pg_settings_max_connections{tenant="t-armed", instance="db-0", job="tenant-exporters"}'
         values: '100x41'
       - series: 'user_threshold{tenant="t-armed", component="pg", metric="connections", severity="warning"}'
         values: '80x41'
