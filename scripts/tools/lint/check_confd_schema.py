@@ -79,6 +79,8 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
 from _lib_io import (  # noqa: E402  (#2164, #2509, #3764)
     find_misread_scalars, find_nondecimal_numbers, find_yaml11_bool_words)
+from _lib_multiline import (  # noqa: E402  (#4682)
+    MultilineMarkError, find_control_chars, multiline_paths)
 from _lib_io import misread_scalar_nodes  # noqa: E402  (#2695)
 from _lib_io import (  # noqa: E402  (#3647: one selection, one set of names)
     CONFD_PLATFORM_SCHEMA, CONFD_ROUTING_PROFILES_SCHEMA, CONFD_TENANT_SCHEMA,
@@ -483,6 +485,7 @@ def validate_dir(config_dir: str, schema: dict, validator,
                  not_read: list[str] | None = None,
                  unreadable: list[str] | None = None,
                  tenants_checked: list[str] | None = None,
+                 control_chars: bool = True,
                  ) -> tuple[int, list[str], list[str]]:
     """Return (checked_count, violation_messages, skipped_relpaths).
 
@@ -504,6 +507,11 @@ def validate_dir(config_dir: str, schema: dict, validator,
     `tenants:` (#2743) or `profiles:` (#3647) block WAS checked (a root
     platform file such as `_profiles.yaml`) — each is in the skipped list for its own shape and
     in `checked_count` for that block, so a caller can say both.
+
+    `control_chars` (#4682): report the keys and values holding a control
+    character or a line break their field is not marked `x-multiline` for.
+    False for a caller that reports da-guard's `control_character` instead
+    (validate-config's `guard_errors`), the same judgement in Go.
 
     `warnings`, when given, collects the `WARN:` lines (#2509: a YAML 1.1
     boolean word in a boolean field) — findings that do not fail the gate,
@@ -538,6 +546,10 @@ def validate_dir(config_dir: str, schema: dict, validator,
     extra = [s for s in (platform_schema, profiles_schema) if s is not None]
     registry = schema_registry(schema, *extra) if extra else None
     reader = _lib_parse_cache.reader_for(config_dir)
+    try:
+        multiline = multiline_paths(schemas)
+    except MultilineMarkError as exc:
+        raise _CallerError(f"the schemas: {exc}") from exc
 
     def _cannot_read(line: str) -> None:
         if unreadable is None:
@@ -629,6 +641,9 @@ def validate_dir(config_dir: str, schema: dict, validator,
         except ParseTreeError as exc:
             raise _CallerError(f"{rel}: cannot read the conf.d through "
                                f"`da-guard parse-tree` (ADR-203): {' '.join(str(exc).split())}")
+        if control_chars:
+            violations.extend(f"ERROR: {rel}: {hit.message()}"
+                              for hit in find_control_chars(root, multiline))
         # #2164: quoting, judged on parse-tree's tags (yaml.v3's verdict).
         # Tenant files AND `_defaults*` — the latter is where
         # `_routing_defaults` lives.

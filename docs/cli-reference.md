@@ -1329,6 +1329,7 @@ JSON 報告的 `undetermined` 列出造成結束碼 4 的檔案與鍵；`reason`
 | `cardinality_warning` | warn | 閾值列數接近上限 |
 | `value_not_served` | error | exporter 沒有照寫的值送出。訊息開頭是原因代號（見下方 `effective` 的原因表），例如值不是數字、嚴重度後綴不是 `warning`／`critical`、時段格式錯誤 |
 | `schedule_null_value` | error | 有時段覆寫的排程裡寫了 null |
+| `control_character` | error | 鍵或值裡有換行、tab 或其他控制字元（含 U+2028／U+2029）。請寫成一行。平台檔也檢查，`_domain_policy.yaml` 除外。只有通知模板（`title`、`text`、`html`、PagerDuty 的 `description`）與內嵌的憑證和私鑰可以多行 |
 | `custom_alert_duplicate_series` | error | `_custom_alerts` 有兩項形狀與嚴重度都相同，會互相衝突，請刪掉一項 |
 | `custom_alert_rejected` | error | `_custom_alerts` 有一項的欄位不合法，這條告警永遠不會觸發 |
 | `custom_alert_over_cap` | error | 租戶自己的 `_custom_alerts` 超過每租戶 20 列 |

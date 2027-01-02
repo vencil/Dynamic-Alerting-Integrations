@@ -39,6 +39,10 @@ type PutRequest struct {
 	Body     string // the tenant file's full new content (YAML)
 	BaseHash string
 	Check    TreeCheck
+	// Carried is the tenant file Body was merged onto, for a write of a part
+	// of it: a control character already there is not this write's
+	// (carriedFile). nil: Body is judged whole.
+	Carried []byte
 }
 
 // Put validates, persists, and commits a tenant's config YAML (direct mode).
@@ -63,7 +67,7 @@ type PutRequest struct {
 // messages, meaningful ONLY when err is nil — handlers surface them in the
 // 200 response of the write they are about.
 func (w *Writer) Put(ctx context.Context, req PutRequest) (notices []string, err error) {
-	return w.write(ctx, req.TenantID, req.Author, req.Body, req.BaseHash, req.Check)
+	return w.write(ctx, req)
 }
 
 // afterResolveStep is resolvePut's step 3 for the write of either mode and for
@@ -99,7 +103,8 @@ func afterResolveStep(configDir, tenantID, baseHash string, check TreeCheck) fun
 // the caller's TreeCheck on the serving tree. The body replaces the tenant's
 // file whole: the file is the tenant's alone (#3064; a git-managed one is
 // refused in resolvePut).
-func (w *Writer) write(ctx context.Context, tenantID, authorEmail, yamlContent, baseHash string, check TreeCheck) (notices []string, err error) {
+func (w *Writer) write(ctx context.Context, req PutRequest) (notices []string, err error) {
+	tenantID, authorEmail, yamlContent := req.TenantID, req.Author, req.Body
 	// Step 0: reserved-id backstop (defense-in-depth; see guardTenantID).
 	if err := guardTenantID(tenantID); err != nil {
 		return nil, err
@@ -123,7 +128,7 @@ func (w *Writer) write(ctx context.Context, tenantID, authorEmail, yamlContent, 
 	// What is left — is this body well-formed? — cannot go stale, and
 	// rejecting it here keeps a bad body from consuming the single-writer
 	// token. Step 3 is the authoritative run.
-	if errs := validateBodyOnly(tenantID, yamlContent); len(errs) > 0 {
+	if errs := validateBodyOnly(tenantID, yamlContent, req.Carried); len(errs) > 0 {
 		return nil, fmt.Errorf("%w: %s", ErrValidation, strings.Join(errs, "; "))
 	}
 
@@ -160,11 +165,11 @@ func (w *Writer) write(ctx context.Context, tenantID, authorEmail, yamlContent, 
 	//
 	// The caller's step on the resolved file: check, then the
 	// X-DA-Base-Hash precondition (afterResolveStep, shared with PreviewPut).
-	afterResolve := afterResolveStep(w.configDir, tenantID, baseHash, check)
+	afterResolve := afterResolveStep(w.configDir, tenantID, req.BaseHash, req.Check)
 	// #1535 item 6: checkTenantFileClean runs on the resolved file before
 	// resolvePut reads it — the git-managed verdict, the precondition and
 	// validateReplacing's baseline are all taken on that file.
-	res, errs, err := w.resolvePut(ctx, w.configDir, tenantID, yamlContent, w.scanTree, w.checkTenantFileClean, afterResolve)
+	res, errs, err := w.resolvePut(ctx, w.configDir, req, w.scanTree, w.checkTenantFileClean, afterResolve)
 	if err != nil {
 		return nil, err
 	}

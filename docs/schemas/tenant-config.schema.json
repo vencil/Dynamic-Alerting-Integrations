@@ -661,11 +661,13 @@
           "default": true
         },
         "html": {
+          "x-multiline": true,
           "type": "string",
           "title": "HTML Template",
           "description": "Alertmanager template for HTML email body. Optional; uses Alertmanager default if omitted."
         },
         "text": {
+          "x-multiline": true,
           "type": "string",
           "title": "Text Template",
           "description": "Alertmanager template for the plain-text email body. Optional."
@@ -720,11 +722,13 @@
           "examples": ["#alerts", "#db-team-notifications"]
         },
         "title": {
+          "x-multiline": true,
           "type": "string",
           "title": "Message Title",
           "description": "Custom title/heading for Slack message. Alertmanager template string (e.g., '{{ .GroupLabels.alertname }}')."
         },
         "text": {
+          "x-multiline": true,
           "type": "string",
           "title": "Message Body",
           "description": "Custom body text for Slack message. Alertmanager template string."
@@ -775,11 +779,13 @@
           "examples": ["https://outlook.webhook.office.com/webhookb2/XXX@XXX/xxx"]
         },
         "title": {
+          "x-multiline": true,
           "type": "string",
           "title": "Card Title",
           "description": "Custom title for Teams card. Alertmanager template string."
         },
         "text": {
+          "x-multiline": true,
           "type": "string",
           "title": "Card Text",
           "description": "Custom body text for Teams card. Alertmanager template string."
@@ -887,6 +893,7 @@
           "examples": ["critical", "error", "warning"]
         },
         "description": {
+          "x-multiline": true,
           "type": "string",
           "title": "Incident Description",
           "description": "Custom incident description. Alertmanager template string."
@@ -1069,7 +1076,7 @@
         "client_id": { "type": ["string", "null"] },
         "client_secret": { "x-credential": true, "anyOf": [{ "type": ["string", "null"] }, { "$ref": "#/definitions/secretRef" }] },
         "client_certificate_key_id": { "type": ["string", "null"] },
-        "client_certificate_key": { "x-credential": true, "anyOf": [{ "type": ["string", "null"] }, { "$ref": "#/definitions/secretRef" }] },
+        "client_certificate_key": { "x-multiline": true, "x-credential": true, "anyOf": [{ "type": ["string", "null"] }, { "$ref": "#/definitions/secretRef" }] },
         "grant_type": { "type": ["string", "null"] },
         "signature_algorithm": { "type": ["string", "null"] },
         "iss": { "type": ["string", "null"] },
@@ -1101,9 +1108,9 @@
       "type": "object",
       "title": "TLS Configuration",
       "properties": {
-        "ca": { "type": ["string", "null"] },
-        "cert": { "type": ["string", "null"] },
-        "key": { "x-credential": true, "anyOf": [{ "type": ["string", "null"] }, { "$ref": "#/definitions/secretRef" }] },
+        "ca": { "x-multiline": true, "type": ["string", "null"] },
+        "cert": { "x-multiline": true, "type": ["string", "null"] },
+        "key": { "x-multiline": true, "x-credential": true, "anyOf": [{ "type": ["string", "null"] }, { "$ref": "#/definitions/secretRef" }] },
         "server_name": { "type": ["string", "null"] },
         "insecure_skip_verify": { "type": ["boolean", "null"] },
         "min_version": { "enum": ["TLS10", "TLS11", "TLS12", "TLS13", null] },

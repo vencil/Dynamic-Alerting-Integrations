@@ -803,6 +803,7 @@ func buildCheckInput(scoped *config.ScopedTenants, f *flags, now time.Time) (gua
 		UndeclaredExporterClusters: exporterClusters,
 		// Nulls inside a schedule with windows, in-scope only.
 		ScheduleNulls: scoped.ScheduleNulls,
+		ControlChars:  scoped.ControlChars,
 		// The effective configs' not_served, in-scope tenants only.
 		ValuesNotServed: notServed,
 		// Custom alerts whose threshold the exporter refuses — the

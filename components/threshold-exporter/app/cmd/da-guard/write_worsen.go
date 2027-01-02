@@ -38,6 +38,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -320,6 +321,9 @@ func judgedBlocks(blocks []keyverdict.Block) []keyverdict.Block {
 	return out
 }
 
+// listIndex is a list index in a control_character finding's place.
+var listIndex = regexp.MustCompile(`\[\d+\]`)
+
 // treeValidation is what `da-guard --config-dir <root>` with no other flag
 // reports as an error on the tree opts makes it read, by stable key: the
 // same ScopeEffective (of the whole tree, with opts), the same flags' defaults, the
@@ -384,6 +388,16 @@ func treeValidation(root string, opts config.ScanOptions, limits *config.TreeSca
 			continue
 		}
 		field := fd.Field
+		if fd.Kind == findingkind.FindingControlCharacter {
+			// Keyed by the place in the document, not by file or list
+			// index, and by its ordinal there: a tenant moved to another file
+			// or an item deleted before it is no worse. One more still is.
+			_, place, _ := strings.Cut(field, ":")
+			place = listIndex.ReplaceAllString(place, "[]")
+			k := fd.Kind.String() + "\x00" + fd.TenantID + "\x00" + place
+			field = fmt.Sprintf("%s#%d", place, ordinal[k])
+			ordinal[k]++
+		}
 		if strings.HasPrefix(field, "_custom_alerts[") {
 			k := fd.Kind.String() + "\x00" + fd.TenantID
 			field = fmt.Sprintf("_custom_alerts#%d", ordinal[k])

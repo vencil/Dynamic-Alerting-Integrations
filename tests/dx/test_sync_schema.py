@@ -24,7 +24,7 @@ import sync_schema as ss
 
 _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _TOOL = os.path.join(_REPO, "scripts", "tools", "dx", "sync_schema.py")
-_TARGETS = (ss.PY_REL, ss.GO_REL, ss.TENANT_SCHEMA_REL, ss.PLATFORM_SCHEMA_REL, ss.PORTAL_REL,
+_TARGETS = (ss.PY_REL, ss.GO_REL, ss.MULTILINE_GO_REL, ss.TENANT_SCHEMA_REL, ss.PLATFORM_SCHEMA_REL, ss.PORTAL_REL,
             *ss.DOC_RELS.values())
 
 pytestmark = pytest.mark.skipif(
@@ -39,7 +39,7 @@ def _registry():
 
 def _copy_tree(tmp_path, registry=None):
     """The registry and the generated files under *tmp_path*."""
-    for rel in (ss.REGISTRY_REL, *_TARGETS):
+    for rel in (ss.REGISTRY_REL, ss.PROFILES_SCHEMA_REL, *_TARGETS):
         dst = tmp_path / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(os.path.join(_REPO, rel), dst)
@@ -74,6 +74,32 @@ class TestCommittedFilesAreGenerated:
         assert sorted(c.PLATFORM_ROUTING_KEYS) == d["platform_routing_keys"]
         assert sorted(c.TOP_LEVEL_READ_ELSEWHERE) == d["top_level_read_elsewhere"]
         assert c.RETIRED_RESERVED_KEYS == d["retired"]
+
+
+class TestMultilineMarks:
+    """#4682: Go's list of fields that may hold more than one line follows the schema's
+    `x-multiline` marks."""
+
+    def test_a_removed_mark_is_stale_then_gone_from_go(self, tmp_path):
+        root = _copy_tree(tmp_path)
+        schema = root / ss.TENANT_SCHEMA_REL
+        text = schema.read_text(encoding="utf-8")
+        assert text.count('"cert": { "x-multiline": true, ') == 1
+        schema.write_text(text.replace('"cert": { "x-multiline": true, ', '"cert": { '), encoding="utf-8")
+        check = _cli("--root", str(root), "--check")
+        assert check.returncode == 1 and check.stdout == f"STALE: {ss.MULTILINE_GO_REL}\n", check.stdout
+        assert _cli("--root", str(root), "--update").returncode == 0
+        go = _read(root, ss.MULTILINE_GO_REL)
+        assert "tls_config/cert" not in go and "tls_config/ca" in go
+
+    def test_a_mark_no_document_reaches_is_an_error(self, tmp_path):
+        root = _copy_tree(tmp_path)
+        schema = root / ss.TENANT_SCHEMA_REL
+        doc = json.loads(schema.read_text(encoding="utf-8"))
+        doc["definitions"]["orphan"] = {"properties": {"x": {"x-multiline": True}}}
+        schema.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+        p = _cli("--root", str(root), "--check")
+        assert p.returncode == 2 and "no conf.d document path reaches" in p.stderr, p.stderr
 
 
 class TestCheckAndUpdate:

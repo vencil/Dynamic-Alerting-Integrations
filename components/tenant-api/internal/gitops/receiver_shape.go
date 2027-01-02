@@ -71,7 +71,7 @@ func PlaceholderPreflight(yamlContent string) error {
 // dryRunPreflight is the dry-runs' pre-flight: the Writer's validateBodyOnly,
 // then — once the body is well-formed — what PlaceholderPreflight judges.
 func dryRunPreflight(tenantID, yamlContent string) []string {
-	if errs := validateBodyOnly(tenantID, yamlContent); len(errs) > 0 {
+	if errs := validateBodyOnly(tenantID, yamlContent, nil); len(errs) > 0 {
 		return errs
 	}
 	if v := placeholderViolations(yamlContent); len(v) > 0 {

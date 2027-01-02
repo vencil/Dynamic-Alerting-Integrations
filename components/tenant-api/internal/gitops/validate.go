@@ -158,7 +158,7 @@ func (w *Writer) readMergeValidateIn(configDir, tenantID, filePath string, merge
 	if err != nil {
 		return "", existing, nil, err
 	}
-	errs, notices := validateReplacingOver(configDir, tenantID, filePath, content, false, names, existing, at, walk)
+	errs, notices := validateReplacingOver(configDir, tenantID, filePath, content, false, names, carriedFile{thresholds: existing, text: existing}, at, walk)
 	if len(errs) > 0 {
 		return "", existing, nil, fmt.Errorf("%w for %s: %s", ErrValidation, tenantID, strings.Join(errs, "; "))
 	}
@@ -346,7 +346,11 @@ func validateShape(tenantID, yamlContent string) (cfg.ThresholdConfig, []string)
 // well-formed?"). The authoritative answer still comes from validate, run
 // against the tree the write lands on: every write path runs validate under
 // the lock before it commits.
-func validateBodyOnly(tenantID, yamlContent string) []string {
+//
+// carried is the file the body was merged onto (PutRequest.Carried), handed
+// in by the caller, never read here; it decides only which control characters
+// are this write's.
+func validateBodyOnly(tenantID, yamlContent string, carried []byte) []string {
 	tcfg, errs := validateShape(tenantID, yamlContent)
 	if len(errs) > 0 {
 		return errs
@@ -355,7 +359,7 @@ func validateBodyOnly(tenantID, yamlContent string) []string {
 	// belongs on this side of the line. So does a threshold written as a
 	// non-finite number (#3140): the exporter's own predicate, which da-guard's
 	// value_not_served refuses the tree over.
-	errs = nonFiniteWrites(tenantID, tcfg, nil)
+	errs = append(nonFiniteWrites(tenantID, tcfg, nil), controlCharWrites(yamlContent, carried)...)
 	return append(errs, cfg.ValidateTenantCustomAlerts(tenantID, tcfg.Tenants[tenantID], cfg.MaxCustomRecipesDefault)...)
 }
 
@@ -391,6 +395,18 @@ func nonFiniteWrites(tenantID string, tcfg cfg.ThresholdConfig, carried []byte) 
 		written[k] = v
 	}
 	return cfg.NonFiniteThresholdWrites(written)
+}
+
+// controlCharWrites is the keys and values of yamlContent holding a control
+// character or a line break their field does not take (#4682), less what
+// carried — the file a merge replaces — already holds: judged on what the
+// merge writes, like nonFiniteWrites. The value is never in the message.
+func controlCharWrites(yamlContent string, carried []byte) []string {
+	var errs []string
+	for _, c := range cfg.ControlCharWrites([]byte(yamlContent), carried) {
+		errs = append(errs, c.Problem())
+	}
+	return errs
 }
 
 // validateReplacing checks an incoming tenant YAML body before it is written.
@@ -467,15 +483,20 @@ func nonFiniteWrites(tenantID string, tcfg cfg.ThresholdConfig, carried []byte) 
 // at (#4458): the write operation's one instant, taken where it starts.
 func validateReplacing(configDir, tenantID, tenantFilePath, yamlContent string, replaceUnparseable bool, names TenantNames,
 	at time.Time, walk func() (*cfg.TreeScan, error)) (errs, notices []string) {
-	return validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent, replaceUnparseable, names, nil, at, walk)
+	return validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent, replaceUnparseable, names, carriedFile{}, at, walk)
 }
 
+// carriedFile is the file a document was merged onto, by what of it is not
+// charged to the write: its non-finite thresholds (nonFiniteWrites) and its
+// control characters (controlCharWrites). nil for either charges them all. A
+// batch patch sets both; an edit of the custom alerts or the routing sets
+// text alone — a non-finite threshold in the file refuses it.
+type carriedFile struct{ thresholds, text []byte }
+
 // validateReplacingOver is validateReplacing for a document merged onto
-// carried, the file it replaces (the merge paths: readMergeValidateIn); nil
-// for a full body. carried decides only which non-finite thresholds are
-// this write's (nonFiniteWrites).
+// carried, the file it replaces; zero for a full body.
 func validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent string, replaceUnparseable bool, names TenantNames,
-	carried []byte, at time.Time, walk func() (*cfg.TreeScan, error)) (errs, notices []string) {
+	carried carriedFile, at time.Time, walk func() (*cfg.TreeScan, error)) (errs, notices []string) {
 	// #3064: validateShape refuses a body that declares any tenant but
 	// tenantID (TenantFileManagement on the body), so the #1681 added-section
 	// gate that used to run here against the base file had nothing left to
@@ -529,7 +550,9 @@ func validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent stri
 	// #3140: a threshold written as a non-finite number, on every write path
 	// — the batch merges (WriteBatch, WritePRBatch's in-lock merge) reach no
 	// other check of it (validateBodyOnly is the full-body paths' pre-flight).
-	errs = append(errs, nonFiniteWrites(tenantID, tcfg, carried)...)
+	errs = append(errs, nonFiniteWrites(tenantID, tcfg, carried.thresholds)...)
+	// #4682: a control character or a line break, on every write path.
+	errs = append(errs, controlCharWrites(yamlContent, carried.text)...)
 
 	// B2-wide eol-expansion guard (ADR-105 §8) at the SHARED write choke point, so
 	// PutTenant + batch full-config writes are covered, not just the /custom-alerts

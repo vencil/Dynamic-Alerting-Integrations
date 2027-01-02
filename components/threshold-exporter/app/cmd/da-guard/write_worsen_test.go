@@ -400,3 +400,32 @@ func TestWrite_ADeadEntryIsRefusedWhenTheWriteMakesIt(t *testing.T) {
 		})
 	}
 }
+
+// TestWrite_AControlCharAlreadyThereDoesNotBlock: the same place under another
+// file or list index is no worse; one more is, in a list too.
+func TestWrite_AControlCharAlreadyThereDoesNotBlock(t *testing.T) {
+	tree := map[string]string{"a.yaml": "tenants:\n  t1:\n    _metadata:\n      owner: |\n        ops\n" +
+		"      tags: [\"one\", \"two\\n\"]\n", "fin/b.yaml": "tenants:\n  t2: {}\n"}
+	tags := func(list string) string {
+		return `{"files":[{"path":"a.yaml","ops":[{"op":"set","path":["tenants","t1","_metadata","tags"],"value":{"seq":[` + list + `]}}]}]}`
+	}
+	for name, tc := range map[string]struct {
+		in   string
+		code int
+	}{
+		"moved file":      {`{"files":[{"path":"fin/a.yaml","from":"a.yaml"}]}`, exitOK},
+		"item before it":  {tags(`{"str":"two\n"}`), exitOK},
+		"one more item":   {tags(`{"str":"one\n"},{"str":"two\n"}`), exitFindings},
+		"another new key": {`{"files":[{"path":"fin/b.yaml","ops":[{"op":"set","path":["tenants","t2","_metadata"],"value":{"map":[["owner",{"str":"a\nb"}]]}}]}]}`, exitFindings},
+	} {
+		t.Run(name, func(t *testing.T) {
+			code, res := runBatch(t, writeCmd, tc.in, "--config-dir", writeTree(t, tree))
+			if code != tc.code {
+				t.Fatalf("exit %d %s %q %v %v (%v)", code, res.Status, callReason(res), statuses(res), worsenedOf(res), res.Message)
+			}
+			if code != exitOK && (len(res.Worsened) != 1 || res.Worsened[0].Finding != "control_character") {
+				t.Errorf("worsened %+v, want one control_character", res.Worsened)
+			}
+		})
+	}
+}

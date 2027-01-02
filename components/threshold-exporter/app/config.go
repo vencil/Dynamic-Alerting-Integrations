@@ -554,6 +554,10 @@ func init() {
 		func(m *ConfigManager, c *commit) {
 			publishMetadataStringForm(m.getMetrics(), m.getLogger(), metadataStringFormOf(c.config, c.flat))
 		},
+		// Keys and values holding a control character or a line break.
+		func(m *ConfigManager, c *commit) {
+			warnControlChars(m.getLogger(), controlCharsOf(c.config, c.flat))
+		},
 		// The reserved keys written with a schedule, whose `default`
 		// alone is read.
 		func(m *ConfigManager, c *commit) {

@@ -68,7 +68,7 @@ func TestValidateBodyOnlyIsTheBodyHalfOfValidate(t *testing.T) {
 	}
 	for _, tc := range bodyShaped {
 		t.Run("both reject: "+tc.name, func(t *testing.T) {
-			if errs := validateBodyOnly("db-a", tc.body); len(errs) == 0 {
+			if errs := validateBodyOnly("db-a", tc.body, nil); len(errs) == 0 {
 				t.Error("validateBodyOnly accepted a body-shaped defect — the pre-flight " +
 					"has stopped catching something it is the only cheap chance to catch")
 			}

@@ -1329,6 +1329,7 @@ When several apply, the order is 3, 1, 4. Most trees have routing, so CI usually
 | `cardinality_warning` | warn | The number of threshold rows is close to the limit |
 | `value_not_served` | error | The exporter does not serve the value as written. The message starts with a reason code (see the reason table under `effective`), for example the value is not a number, the severity suffix is not `warning`/`critical`, or a time window is malformed |
 | `schedule_null_value` | error | A schedule with time windows contains a null |
+| `control_character` | error | A key or a value holds a line break, a tab or another control character (U+2028 / U+2029 included). Write it on one line. Platform files are checked too, except `_domain_policy.yaml`. Only notification templates (`title`, `text`, `html`, PagerDuty `description`) and inline certificates and private keys may span lines |
 | `custom_alert_duplicate_series` | error | Two `_custom_alerts` entries have the same shape and severity and conflict; delete one |
 | `custom_alert_rejected` | error | A `_custom_alerts` entry has an invalid field; the alert never fires |
 | `custom_alert_over_cap` | error | The tenant's own `_custom_alerts` exceed 20 rows per tenant |

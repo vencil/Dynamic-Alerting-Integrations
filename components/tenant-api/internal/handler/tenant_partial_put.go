@@ -173,11 +173,12 @@ func keepsTheRest(w http.ResponseWriter, r *http.Request, d *Deps, tenantID stri
 
 // commitPartial commits merged as tenantID's file over the base baseHash
 // names, or opens a PR/MR with it ("Update <tenant> <what>"), and answers.
-func commitPartial(w http.ResponseWriter, r *http.Request, d *Deps, tenantID, what, merged, baseHash string, gate writeGate) {
+// raw is that base, which merged changes a part of.
+func commitPartial(w http.ResponseWriter, r *http.Request, d *Deps, tenantID, what string, raw []byte, merged, baseHash string, gate writeGate) {
 	r = withTenantNames(r, d) // #3039: which other tenants the Writer's refusals may name
 	// Commit via the shared writer (re-validates schema + custom alerts,
 	// attributes the commit to the operator).
-	put := gitops.PutRequest{TenantID: tenantID, Author: rbac.RequestEmail(r), Body: merged, BaseHash: baseHash}
+	put := gitops.PutRequest{TenantID: tenantID, Author: rbac.RequestEmail(r), Body: merged, BaseHash: baseHash, Carried: raw}
 	if d.prWritePath() {
 		// ADR-301: a branch and a PR/MR, as PUT /tenants/{id}. the
 		// merge base is this server's copy; one that moved on is the in-lock 409.

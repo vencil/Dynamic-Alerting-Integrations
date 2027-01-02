@@ -82,6 +82,7 @@ ALLOWED_TOOLS_ROOT = {
     "_lib_engine.py",      # #3611: external-engine locate/run + proof of running
     "_lib_registry.py",    # #3611: does an image ref resolve, asked of its registry's v2 API
     "_lib_label.py",       # #3276: safe_label, stdlib only (_lib_io re-exports it)
+    "_lib_multiline.py",   # #4682: the x-multiline marks, stdlib only (sync_schema runs without PyYAML)
     "_lib_paths.py",       # #3276: the one judgement of a caller-given path, stdlib only
     "_lib_input.py",       # #3446: what a caller-given value selects + the one listing, stdlib only
     "_lib_yaml_strict.py",  # #4064: the one strict YAML loader, PyYAML only (_lib_io re-exports it)

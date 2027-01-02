@@ -547,6 +547,27 @@ func isNestedPlatformFile(key string) bool {
 	return strings.Contains(key, "/") && strings.HasPrefix(scanKeyBase(key), "_")
 }
 
+// isRoutingProfilesKey: the route generator reads `routing_profiles:` from
+// this file name at any level.
+func isRoutingProfilesKey(key string) bool {
+	base := path.Base(key)
+	return base == "_routing_profiles.yaml" || base == "_routing_profiles.yml"
+}
+
+// warnNestedControlChars WARNs for the control characters of a `_` file below
+// the root whose name a reader reads (a defaults carrier, the routing
+// profiles; one a sibling spelling shadows included): it is no partial, so the load's own WARN (ControlChars) does not
+// see it.
+func warnNestedControlChars(logger *log.Logger, fullPath string, doc *yaml.Node) {
+	if !confdname.IsDefaults(filepath.Base(fullPath)) && !isRoutingProfilesKey(filepath.ToSlash(fullPath)) {
+		return
+	}
+	if cc := controlCharsOf(doc, nil); len(cc) > 0 {
+		logger.Printf("WARN: %q holds %d keys or values with a control character or a line break, first %s",
+			fullPath, len(cc), cc[0].Problem())
+	}
+}
+
 // reportUnparseableNestedPlatformFile is probeNestedPlatformFile without
 // the node.
 func reportUnparseableNestedPlatformFile(fullPath string, data []byte, metrics ScanObserver, logger *log.Logger) (any, bool) {
@@ -591,6 +612,7 @@ func reportUnparseableNestedPlatformFile(fullPath string, data []byte, metrics S
 func probeNestedPlatformFile(fullPath string, data []byte, metrics ScanObserver, logger *log.Logger) (any, *yaml.Node, bool) {
 	probe, doc, err := decodeConfDoc(data) // cannot fail past the verdict; kept loud if it does
 	if err == nil {
+		warnNestedControlChars(logger, fullPath, doc)
 		// Syntactically fine; its content simply is not for this plane —
 		// except a key that exists ONLY on this plane. Subtree
 		// inheritance carries `defaults:` down the tree, but the per-tenant

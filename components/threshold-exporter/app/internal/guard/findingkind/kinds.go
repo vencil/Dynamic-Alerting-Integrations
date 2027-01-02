@@ -141,6 +141,12 @@ var (
 	// `tenants:` entry, empty for a defaults block or a profile.
 	FindingScheduleNullValue = register("schedule_null_value",
 		"judges a null inside a threshold schedule that has override windows")
+	// FindingControlCharacter (error): a key or a value holds a
+	// control character or a line break its field does not take. Field is
+	// `<file>:<path>`, such characters written `\uXXXX`; TenantID is the
+	// tenant for a `tenants:` entry, empty elsewhere.
+	FindingControlCharacter = register("control_character",
+		"judges a control character or a line break in a key or value whose field the schema does not mark x-multiline")
 	// FindingValueNotServed (error; #2065): the tenant's effective config shows
 	// Field with a value /metrics does not serve as written. The message starts
 	// with the not_served reason.
