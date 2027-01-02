@@ -44,14 +44,26 @@ class HttpErrorText(str):
     status — a ``str`` like every other error text, that also says which
     status (``http_status``). A caller that must tell "this endpoint does not
     exist here" (404) from every other failure reads the attribute; nobody
-    reads the status out of the message."""
+    reads the status out of the message. ``answer`` is the ``error`` of a
+    Prometheus-shaped body, "" for any other: why it refused the query."""
 
     http_status: int
+    answer: str
 
-    def __new__(cls, text: str, http_status: int) -> "HttpErrorText":
+    def __new__(cls, text: str, http_status: int, answer: str = "") -> "HttpErrorText":
         self = super().__new__(cls, text)
         self.http_status = http_status
+        self.answer = answer
         return self
+
+
+def _refusal(exc: urllib.error.HTTPError) -> str:
+    """The ``error`` in the JSON body of an HTTP error; "" when there is none."""
+    try:
+        body = json.loads(exc.read(65536))
+    except (*TRANSPORT_ERRORS, AttributeError):     # one made without a body has no ``read``
+        return ""
+    return peer_text(str(body.get("error") or "")) if isinstance(body, dict) else ""
 
 
 class NoReplyText(str):
@@ -120,6 +132,8 @@ class QueryError(CallerError):
         #: The HTTP error status the server answered with, when that is why
         #: (:class:`HttpErrorText`); None for every other failure.
         self.http_status: Optional[int] = getattr(message, "http_status", None)
+        #: What the body of that HTTP error said (:class:`HttpErrorText`); "" otherwise.
+        self.answer: str = getattr(message, "answer", "")
         #: True when the request got no reply to read (:class:`NoReplyText`):
         #: the source did not answer, as against answering with an error.
         self.no_reply: bool = getattr(message, "no_reply", False)
@@ -203,7 +217,7 @@ def http_get_json(
             data = json.loads(body) if body else {}
             return data, None
     except urllib.error.HTTPError as exc:
-        return None, HttpErrorText(transport_error_text(exc), exc.code)
+        return None, HttpErrorText(transport_error_text(exc), exc.code, _refusal(exc))
     except TRANSPORT_ERRORS as exc:
         # A body that does not decode (ValueError) was a reply; the rest of
         # the list is a request that got none.
@@ -339,10 +353,14 @@ def query_prometheus_range(
 
 
 def _range_url(prom_url: str, promql: str, start: float, end: float, step: Any) -> str:
+    def at(t: float) -> str:
+        # To the millisecond, as Prometheus reads it: rounded to a second, a
+        # range with a step of less than whole seconds loses its last instant.
+        return f"{t:.3f}".rstrip("0").rstrip(".")
     params: str = urllib.parse.urlencode({
         "query": promql,
-        "start": f"{start:.0f}",
-        "end": f"{end:.0f}",
+        "start": at(start),
+        "end": at(end),
         "step": step,
     })
     return f"{prom_url}/api/v1/query_range?{params}"

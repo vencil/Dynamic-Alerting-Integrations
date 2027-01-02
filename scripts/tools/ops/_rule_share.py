@@ -16,7 +16,7 @@ from __future__ import annotations
 import hashlib
 import re
 from collections import Counter, defaultdict
-from typing import Any, Callable, Iterable, NamedTuple
+from typing import Any, Callable, Iterable, Iterator, NamedTuple
 
 import yaml
 
@@ -47,12 +47,13 @@ _RECORD_PREFIX = "migrated:threshold:"
 #: group: that the group ran, for whom, and with which rule. Its `rule` is
 #: ``version``'s.
 RUNS = "migrated:rule:info"
+TENANTS = "migrated-tenants"     # the group of those before it
 
 #: A shared rule; an original it replaces; an original alert and a recording
 #: rule that stay.
 SHARED, REPLACED, KEPT, RECORDING = "shared", "replaced", "kept", "recording"
 #: The report's columns (shared-rules.csv), one row per entry of ``rows``.
-COLUMNS = ("alert", "result", "namespaces", "threshold_key", "default", "overrides", "detail",
+COLUMNS = ("alert", "severity", "result", "namespaces", "threshold_key", "default", "overrides", "detail",
            "tenant", "namespace", "source", "expr")
 _ALERTS = {"ALERTS", "ALERTS_FOR_STATE"}
 NAMED = "--keep names it"     # why one of its alerts stays
@@ -343,16 +344,14 @@ def plan(sources: "list[Source]", recording: "list[Source]",
     for s, (namespace, _) in zip(sources, about):
         defined[(namespace, *_identity(s.alert))].add(s.alert.source)
 
-    ready, asked = [], []
+    ready, asked, stay = [], [], set()     # *stay*: id of those --keep names
     for s, (namespace, why) in zip(sources, about):
         alert = s.alert
         named = {k for k in keep if k.names(alert, [namespace] if namespace else alert.tenants or ())}
         unused -= named
         if named:
             out.keep(s, NAMED, [namespace] if namespace else alert.tenants or ())
-            if namespace:
-                asked.append((s, namespace))
-            continue
+            stay.add(id(s))
         tenant = tenant_of(namespace) if namespace else None
         texts: "tuple[dict, dict] | str" = ""
         if namespace:
@@ -370,7 +369,10 @@ def plan(sources: "list[Source]", recording: "list[Source]",
             else:
                 texts = _texts(alert.rule, namespace, tenant)
                 why = texts if isinstance(texts, str) else ""
-        if why:
+        if why and named:
+            if namespace:
+                asked.append((s, namespace))
+        elif why:
             out.keep(s, why, [namespace] if namespace else alert.tenants or ())
         else:
             ready.append((s, namespace, texts))
@@ -384,7 +386,8 @@ def plan(sources: "list[Source]", recording: "list[Source]",
 
     answers = _lib_consumer_read.promql_share(
         LABEL, ENROLLED, [(str(s.alert.rule["expr"]), ns, "") for s, ns, _ in ready], INSTALL)
-    # Those --keep names say it too: what is asked for one rule changes no other.
+    # Those --keep names are read like the others, here and below, and then
+    # left out: what is asked for one rule changes no other, nor its key.
     installs = _install_names([(s, ns) for s, ns, _ in ready] + asked)
     unnamed = _without_names(ready, installs, tenant_of)
     copies = [None if "conflict" in a else _copy(s, texts, a)
@@ -396,14 +399,22 @@ def plan(sources: "list[Source]", recording: "list[Source]",
         if copy and other:
             apart[other.says].add(copy.says)
     kinds: "dict[str, Kind]" = {}
+    also: "dict[str, dict[str, set]]" = defaultdict(lambda: defaultdict(set))
     for (s, namespace, _), answer, copy, other in zip(ready, answers, copies, unnamed):
         if copy is None:
-            out.keep(s, answer["conflict"], [namespace])
+            if id(s) not in stay:
+                out.keep(s, answer["conflict"], [namespace])
             continue
         if other and len(apart[other.says]) > 1:
             copy = other
-            out.installs[namespace] = installs[namespace]
+            if id(s) not in stay:
+                out.installs[namespace] = installs[namespace]
         answer = copy.answer
+        if id(s) in stay:
+            if answer.get("number"):
+                key = threshold_key(s.alert.name, copy.rule["labels"].get("severity"))
+                also[key][copy.says].add(tenant_of(namespace))
+            continue
         kind = kinds.get(copy.says)
         if kind is None:
             kind = kinds[copy.says] = Kind(copy.rule, answer, copy.timing)
@@ -417,7 +428,7 @@ def plan(sources: "list[Source]", recording: "list[Source]",
         if number is not None:
             kind.numbers[namespace] = number
     out.kinds = list(kinds.values())
-    _name_thresholds(out, tenant_of)
+    _name_thresholds(out, tenant_of, also)
     out.kinds = [k for k in out.kinds if k.namespaces]
     out.tenants = {ns: tenant_of(ns) for ns in sorted(set().union(*(
         k.namespaces for k in out.kinds)))} if out.kinds else {}
@@ -502,9 +513,12 @@ def _note(alert: "_rule_checkup.Alert", answer: dict) -> str:
     return "; ".join(notes)
 
 
-def _name_thresholds(out: Plan, tenant_of: "Callable[[str], str | None]") -> None:
+def _name_thresholds(out: Plan, tenant_of: "Callable[[str], str | None]",
+                     also: "dict[str, dict[str, set]]") -> None:
     """Give every kind with a threshold its conf.d key, and take out the
-    namespaces whose number no conf.d can hold: one tenant's, that differ."""
+    namespaces whose number no conf.d can hold: one tenant's, that differ.
+    *also*: {key: {what it says: tenants}} of the alerts --keep names. They
+    count for the name: a tenant's value under it would be read no more."""
     by_key = defaultdict(list)
     for kind in out.kinds:
         if kind.numbers:
@@ -513,7 +527,10 @@ def _name_thresholds(out: Plan, tenant_of: "Callable[[str], str | None]") -> Non
     for key, kinds in sorted(by_key.items()):
         # Two versions of a chart share the key: a tenant runs one of them.
         # Where one tenant has both, they are two alerts with a number each.
-        together = Counter(t for k in kinds for t in {tenant_of(ns) for ns in k.namespaces})
+        has = defaultdict(set, {says: set(of) for says, of in also.get(key, {}).items()})
+        for k in kinds:
+            has[k.says] |= {tenant_of(ns) for ns in k.namespaces}
+        together = Counter(t for of in has.values() for t in of)
         apart = max(together.values()) > 1
         for kind in kinds:
             kind.key = key
@@ -609,7 +626,7 @@ def rule_groups(plan_: Plan) -> "list[dict]":
     first += [{"record": _RECORD_PREFIX + key[len(KEY_PREFIX):],
                "expr": _threshold_expr(key, numbers, plan_.defaults[key], tenants)}
               for key, numbers in sorted(plan_.thresholds.items())]
-    groups = [{"name": "migrated-tenants", "rules": first}]
+    groups = [{"name": TENANTS, "rules": first}]
     written = {}
     answers = _tenants_kept([k.answer["left"] if k.key else k.answer["expr"] for k in plan_.kinds])
     for kind, answer in zip(plan_.kinds, answers):
@@ -678,52 +695,81 @@ def rows(plan_: Plan) -> "list[dict]":
     for kind in plan_.kinds:
         numbers = plan_.thresholds.get(kind.key, {})
         mine = {plan_.tenants[ns] for ns in kind.namespaces}
-        out.append({"alert": kind.rule["alert"], "result": SHARED, "namespaces": len(kind.namespaces),
+        out.append({"alert": kind.rule["alert"], "severity": str(kind.rule["labels"].get("severity") or ""),
+                    "result": SHARED, "namespaces": len(kind.namespaces),
                     "threshold_key": kind.key, "default": plan_.defaults.get(kind.key),
                     "overrides": sum(1 for t in mine if kind.key
                                      and numbers[t] != plan_.defaults[kind.key]),
                     "detail": kind.note, "tenant": "", "namespace": "", "source": "", "expr": ""})
     replaced = [plan_.left(s, "", [str(_namespace_of(s.alert)[0])]) for k in plan_.kinds for s in k.copies]
+    keys = {id(s): k.key for k in plan_.kinds for s in k.copies}
     for result, of in ((REPLACED, replaced), (KEPT, plan_.kept), (RECORDING, plan_.records)):
         for s, namespace, tenant, why in of:
             if result != REPLACED and _reads(s, _ALERTS):
                 why += (f'; it reads alerts: give those conditions {MIGRATED_LABEL}="" before the shared rules '
                         "are loaded, and take it out when the originals of the alerts it reads go")
-            out.append({"alert": s.alert.name or str(s.alert.rule["record"]), "result": result, "namespaces": None,
-                        "threshold_key": "", "default": None, "overrides": None, "detail": why,
+            out.append({"alert": s.alert.name or str(s.alert.rule["record"]), "severity": str(_identity(s.alert)[1] or ""),
+                        "result": result, "namespaces": None, "threshold_key": keys.get(id(s), ""),
+                        "default": None, "overrides": None, "detail": why,
                         "tenant": tenant, "namespace": namespace, "source": s.alert.source,
                         "expr": str(s.alert.rule.get("expr"))})
     return out
 
 
+def _each(rows_: "Iterable[dict]") -> "Iterator[tuple[tuple[str, str, str], dict]]":
+    """((alert, namespace, severity), its row) of every original alert."""
+    for r in rows_:
+        if r["result"] in (REPLACED, KEPT):
+            for ns in filter(None, r["namespace"].split(", ")):
+                yield (r["alert"], ns, r["severity"]), r
+
+
 def unshared(before: "Iterable[dict]", after: "Iterable[dict]") -> "tuple[list, dict, list]":
     """What ``rows`` *before* has as shared and *after* has not, each as
-    (alert, namespace): those --keep now names, those that stay for another
-    reason ({…: why}), and those that are in no rule any more."""
+    (alert, namespace, severity): those --keep now names, those that stay for
+    another reason ({…: why}), and those that are in no rule any more."""
     def count(rows_: "Iterable[dict]") -> "tuple[dict, dict]":
         of, why = defaultdict(Counter), {}
-        for r in rows_:
-            if r["result"] in (REPLACED, KEPT):
-                how = NAMED if r["detail"].startswith(NAMED) else r["result"]
-                for ns in filter(None, r["namespace"].split(", ")):
-                    of[r["alert"], ns][how] += 1
-                    if how == KEPT:
-                        why[r["alert"], ns] = r["detail"]
+        for key, r in _each(rows_):
+            how = NAMED if r["detail"].startswith(NAMED) else r["result"]
+            of[key][how] += 1
+            if how == KEPT:
+                why[key] = r["detail"]
         return of, why
     (was, _), (now, why) = count(before), count(after)
     named, stays, gone = [], {}, []
     for key, had in sorted(was.items()):
         has = now.get(key, Counter())
         less = had[REPLACED] - has[REPLACED]
-        if less > 0 and has[NAMED] > had[NAMED]:
-            named.append(key)
-            less -= has[NAMED] - had[NAMED]
-        if less > 0 and has[KEPT] > had[KEPT]:
-            stays[key] = why[key]
-            less -= has[KEPT] - had[KEPT]
-        if less > 0:
+        # One that stayed before and that --keep names now takes no shared one's place.
+        lost = min(less, had.total() - has.total())
+        if less > 0 and lost > 0:
             gone.append(key)
+        if less > max(lost, 0):
+            if has[NAMED]:
+                named.append(key)
+            else:
+                stays[key] = why[key]
     return named, stays, gone
+
+
+def renamed(before: "Iterable[dict]", after: "Iterable[dict]") -> "dict[tuple[str, str], list[str]]":
+    """{(the key a threshold had, the one it has): namespaces} of the alerts
+    shared in both: what a tenant set under the first is read no more."""
+    keys = []
+    for rows_ in (before, after):
+        of = defaultdict(set)
+        for key, r in _each(rows_):
+            if r["threshold_key"]:
+                of[key].add(r["threshold_key"])
+        keys.append(of)
+    was, now = keys
+    out = defaultdict(set)
+    for key in was.keys() & now.keys():
+        for old in was[key] - now[key]:
+            for new in now[key] - was[key]:
+                out[old, new].add(key[1])
+    return {k: sorted(v) for k, v in sorted(out.items())}
 
 
 def lines(plan_: Plan) -> "list[str]":

@@ -1,2 +1,2 @@
-alert,result,namespaces,threshold_key,default,overrides,detail,tenant,namespace,source,expr
-PodsGone,shared,1,,,,,,,,
+alert,severity,result,namespaces,threshold_key,default,overrides,detail,tenant,namespace,source,expr
+PodsGone,,shared,1,,,,,,,,

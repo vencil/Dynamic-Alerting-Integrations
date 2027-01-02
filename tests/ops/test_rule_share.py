@@ -629,8 +629,8 @@ def test_an_input_that_lacks_what_is_shared_is_refused(tmp_path):
     for more in ((), ("--dry-run",), ("--drop", "shop-3"), ("--drop", "*/Offline"), ("--drop", "shop-1/Restarted")):
         proc = _run(rules, tmp_path / "out", *more)
         assert proc.returncode == 2 and out.read_bytes() == before, more
-        assert ("Offline of shop-1" in proc.stderr) is (more != ("--drop", "*/Offline")), more
-        assert ("HighConnections of shop-3" in proc.stderr) is (more != ("--drop", "shop-3")), more
+        assert ("Offline (warning) of shop-1" in proc.stderr) is (more != ("--drop", "*/Offline")), more
+        assert ("HighConnections (warning) of shop-3" in proc.stderr) is (more != ("--drop", "shop-3")), more
     assert "--drop shop-1/Restarted names nothing" in proc.stderr
     proc = _run(rules, tmp_path / "out", "--drop", "shop-3", "--drop", "shop-1/Offline")
     assert proc.returncode == 0, proc.stderr
@@ -647,7 +647,47 @@ def test_a_kept_alert_of_the_same_name_does_not_hide_one_that_is_gone(tmp_path):
     _share(tmp_path, {ns: two(ns) for ns in SHOPS}, *keep)
     rules = _write(tmp_path / "in", {ns: two(ns)[ns == "shop-1":] for ns in SHOPS})
     proc = _run(rules, tmp_path / "out", *keep)
-    assert proc.returncode == 2 and "these rules do not have Two of shop-1" in proc.stderr
+    assert proc.returncode == 2 and "these rules do not have Two (warning) of shop-1" in proc.stderr
+
+
+@pytest.mark.parametrize("severity", ["critical", "warning"])
+def test_one_that_stayed_before_takes_no_shared_ones_place(tmp_path, severity):
+    """--keep names the one that could not be shared; the other is lost."""
+    def two(ns):
+        return [_rule("Two", f'two{{namespace="{ns}"}} > 1', labels={"severity": "warning"}),
+                _rule("Two", f'absent(two{{namespace="{ns}"}})', labels={"severity": severity})]
+    _share(tmp_path, {ns: two(ns) for ns in SHOPS})
+    rules = _write(tmp_path / "in", {ns: two(ns)[ns == "shop-1":] for ns in SHOPS})
+    proc = _run(rules, tmp_path / "out", *_keep(tmp_path, ("shop-1", "Two", severity)))
+    assert proc.returncode == 2 and "these rules do not have Two (warning) of shop-1" in proc.stderr
+
+
+def _lags(ns, old=True):
+    return [_rule("Lag", f'lag{{namespace="{ns}"}} > 10'), *[_rule("Lag", f'lag_old{{namespace="{ns}"}} > 20')] * (
+        old and ns == "shop-3")]
+
+
+def _keys(rows):
+    return {r["namespace"]: r["threshold_key"] for r in _of(rows, "replaced") if r["namespace"] != "shop-3"}
+
+
+def test_keeping_one_tenants_alert_leaves_the_others_threshold_keys(tmp_path):
+    """What they set under the key would be read no more."""
+    tenants = {ns: _lags(ns) for ns in SHOPS}
+    _, _, before = _share(tmp_path, tenants)
+    proc = _run(tmp_path / "in", tmp_path / "out", *_keep(tmp_path, ("shop-3", "Lag")))
+    assert proc.returncode == 0 and "WARN: the threshold key" not in proc.stderr, proc.stderr
+    after = list(csv.DictReader((tmp_path / "out" / "phase2-rules" / "shared-rules.csv").open(encoding="utf-8")))
+    assert _keys(before) == _keys(after) and len(_keys(after)) == 2
+    assert all(k.startswith("migrated_warning_lag_") for k in _keys(after).values())
+
+
+def test_a_threshold_key_that_changes_is_told(tmp_path):
+    _share(tmp_path, {ns: _lags(ns, old=False) for ns in SHOPS})
+    proc = _run(_write(tmp_path / "in", {ns: _lags(ns) for ns in SHOPS}), tmp_path / "out")
+    assert proc.returncode == 0, proc.stderr
+    assert "the threshold key migrated_warning_lag is migrated_warning_lag_" in proc.stderr
+    assert "for 3 namespace(s), e.g. shop-1" in proc.stderr
 
 
 def test_an_alert_that_stops_being_shared_has_to_be_named(tmp_path):
@@ -659,10 +699,10 @@ def test_an_alert_that_stops_being_shared_has_to_be_named(tmp_path):
     before = report.read_bytes()
     proc = _run(rules, tmp_path / "out")
     assert proc.returncode == 2 and report.read_bytes() == before
-    assert "HighConnections of shop-3" in proc.stderr and "can no longer be shared (more than one install" in proc.stderr
+    assert "HighConnections (warning) of shop-3" in proc.stderr and "can no longer be shared (more than one install" in proc.stderr
     keep = _keep(tmp_path, *(("shop-3", a) for a in {r["alert"] for r in THREE["shop-3"]}))
     proc = _run(rules, tmp_path / "out", *keep)
-    assert proc.returncode == 0 and "HighConnections of shop-3" in proc.stderr and "Load their originals again" in proc.stderr
+    assert proc.returncode == 0 and "HighConnections (warning) of shop-3" in proc.stderr and "Load their originals again" in proc.stderr
     assert "Load their originals" not in _run(rules, tmp_path / "out", *keep).stderr    # said once
 
 

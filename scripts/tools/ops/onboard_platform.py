@@ -2039,10 +2039,10 @@ def shared_plan(args, sources, records, tenant_of):
 
 
 def _names(alerts):
-    """(alert, namespace) pairs as a message has them."""
+    """(alert, namespace, severity) as a message has them."""
     of = defaultdict(list)
-    for name, ns in alerts:
-        of[name].append(ns)
+    for name, ns, severity in alerts:
+        of[f"{name} ({severity})" if severity else name].append(ns)
     return safe_label("; ".join(f"{name} of {', '.join(ns[:5])}" + (f" and {len(ns) - 5} more" if len(ns) > 5 else "")
                                 for name, ns in sorted(of.items())))
 
@@ -2089,6 +2089,10 @@ def _refuse_lost(args, rows):
     if named:
         print(f"WARN: {_names(named)}: shared until now, and --keep names them. Load their originals again and let "
               "each run for its `for` before you load the new shared-rules.yaml", file=sys.stderr)
+    for (was, now), names in _rule_share.renamed(before, rows).items():
+        print(f"WARN: the threshold key {safe_label(was)} is {safe_label(now)} now, for {len(names)} namespace(s), "
+              f"e.g. {safe_label(names[0])}: a value a tenant set under the old key is read no more. Move it in "
+              "conf.d before you load the new shared-rules.yaml", file=sys.stderr)
 
 
 def _share_or_die(args, sources, records, summary):

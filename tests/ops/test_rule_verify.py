@@ -446,7 +446,7 @@ def test_it_says_when_it_cannot_compare(right, tmp_path):
     shutil.copytree(right / "out", out)
     report = out / REPORT
     report.write_text(report.read_text(encoding="utf-8")
-                      + "Gone,kept,,,,,why,shop-1,shop-1,x.yaml,up == 0\n", encoding="utf-8")
+                      + "Gone,,kept,,,,,why,shop-1,shop-1,x.yaml,up == 0\n", encoding="utf-8")
     proc = _verify(right, out=out)
     assert proc.returncode == 2 and "keeps Gone" in proc.stderr
     report.unlink()

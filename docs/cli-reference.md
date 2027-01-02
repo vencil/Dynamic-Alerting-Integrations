@@ -289,7 +289,7 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
 
 告警名稱、`for` 與其他標籤都不變，每條告警多了 `namespace`、`tenant` 與 `da_migrated`。說明文字裡寫死的 namespace 名稱會換成告警自己的。最外層是 `>`、`>=`、`<`、`<=` 某個數字的規則，閾值改由 conf.d 供給，鍵由 `migrated_`、嚴重度與告警名組成，實際的鍵見 `shared-rules.csv`；其他規則只共用，不能調整。
 
-`shared-rules.csv` 的 `result` 欄說明每一列是什麼。原規則各佔一列，有租戶、namespace、來源與運算式；`tenant` 空白的不屬於單一租戶：
+`shared-rules.csv` 的 `result` 欄說明每一列是什麼。原規則各佔一列，有嚴重度、租戶、namespace、來源與運算式，被取代的還有它的閾值鍵；`tenant` 空白的不屬於單一租戶：
 
 | `result` | 意思 |
 |---|---|
@@ -320,7 +320,7 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
 - **重跑要給全部的原規則，包含已經切換的租戶**。把原規則檔放進版本控制當正本，不要從叢集重新匯出：切換後 chart 的規則已經關掉，匯出的檔裡沒有它們。工具會和 `-o` 裡上次的 `shared-rules.csv` 比對。上次共用的告警這次從輸入消失，或變成不能共用（例如同一個 namespace 多裝了一份），就以 `2` 結束、不寫任何檔。確定要結束的用 `--drop <namespace>` 或 `--drop <namespace>/<告警>`；要改回原規則的寫進 `--keep`，並先載回原規則。換一個空的 `-o` 就沒有得比，所以這個目錄也要留著。
 - **重跑後某個租戶不再有閾值覆寫時**，工具會說 `.onboard/conf.d/` 裡有它不寫的檔並結束。這個目錄只是草稿，刪掉再重跑。
 - **每次重跑後**，新產生的 `.onboard/conf.d/` 與 `shared-rules.yaml` 要照下面的順序一起上線；你調過的閾值以正式的 conf.d 為準，不要被草稿蓋掉。這次沒有任何規則能共用時，不會產生新的 `shared-rules.yaml`，舊檔會留著並出現警告：刪掉它，並從 Prometheus 卸下已載入的共用規則，再載回原規則。
-- 重跑時若租戶多了同名的告警，閾值鍵會加上尾碼；已有尾碼的，在第一次加入安裝名稱不同的租戶時會換一個。`detail` 會寫出來；之前調過的數字要改到新的鍵。
+- 重跑時若租戶多了同名的告警，閾值鍵會加上尾碼；已有尾碼的，在第一次加入安裝名稱不同的租戶時會換一個。工具會警告哪個鍵改成哪個；租戶寫在舊鍵上的數字不會再生效，載入新的規則檔之前先改到新的鍵。用 `--keep` 留下規則不會改變別人的鍵。
 - 有任何一個規則檔讀不了就不產出，因為少了的租戶不會有告警。
 
 ⚠️ 上線的順序：
@@ -1827,9 +1827,9 @@ da-tools verify-shared-rules --rule-files rules.yaml --onboard-dir shared_output
 
 - **看 `To know before switching`**：共用規則只漏響一兩次、兩邊的條件成立卻都沒有響、租戶清單有一段時間沒有記錄，都列在這裡。這些不算失敗，切換前逐項看過。
 - **看實際比對了多久**：只算目前這一版共用規則確實在跑的時間。改過某條規則的內容，那條就從載入新檔重新算起；新加入的 namespace 從自己加入時算起，不影響其他租戶；namespace 換了租戶，就從換過去之後算起；`Time compared` 是其中最短的一條。時間不夠不算失敗，由你決定要不要再等。
-- **`--config-dir` 給正式的 conf.d**：用來核對 Prometheus 裡的閾值，也用來認出已經寫了 `_routing_migrated: active` 的租戶。這些租戶不再要求原本的規則還在，所以還有其他租戶要切換時，原本的規則檔要留著。原本的規則還載入著就照樣比對，並提醒兩邊都會通知。
+- **`--config-dir` 給正式的 conf.d**：用來核對 Prometheus 裡的閾值，也用來認出已經寫了 `_routing_migrated: active` 的租戶。這些租戶不再要求原本的規則還在，但共用規則必須有在替它們評估，否則就是 `different`。所以還有其他租戶要切換時，原本的規則檔要留著。原本的規則還載入著就照樣比對，並提醒兩邊都會通知。
 - **調過閾值的期間不比對**：原本的規則不會跟著變。
-- **修正後縮短期間再執行**：期間內只要共用規則曾經評估失敗，結束碼就是 1，現在恢復了也一樣；給修正之後的時間，例如 `--running 1h`。這要靠 Prometheus 抓取自己的指標；沒有抓取時查不到過去的失敗，會列在 `To know before switching`，不影響結束碼。
+- **修正後縮短期間再執行**：目前這一版共用規則開始跑之後，期間內只要曾經評估失敗，結束碼就是 1，現在恢復了也一樣；給修正之後的時間，例如 `--running 1h`。這要靠 Prometheus 抓取自己的指標；沒有抓取時查不到過去的失敗，會列在 `To know before switching`，不影響結束碼。
 - **Prometheus Operator 設了 `enforcedNamespaceLabel` 時**：它會把每條規則限制在 `PrometheusRule` 所在的 namespace，共用規則因此失效。把共用規則的物件列進 `excludedFromEnforcement`；`onboard` 與這裡的 `--rule-files` 都改讀 Prometheus 實際載入的規則檔（名稱以 `-rulefiles-` 加數字結尾的 ConfigMap），不要讀 `PrometheusRule`。
 - **兩座 Prometheus 互為備援時各執行一次**：`--prometheus` 直接指向每一座，不要指向合併後的查詢端。
 - **保留時間要夠長**：給的期間比 Prometheus 保留的資料長時，只比對得到有資料的部分。

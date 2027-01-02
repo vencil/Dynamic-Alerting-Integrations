@@ -93,7 +93,7 @@ class New:
     """One alert of the shared file."""
 
     def __init__(self, rule: dict, group: dict, tree: dict, tenants: "dict[str, str]") -> None:
-        self.rule, self.tree = rule, tree
+        self.rule, self.tree, self.group = rule, tree, str(group.get("name"))
         self.timing = _timing(group)
         nodes = [n for n in _lib_consumer_read.shape_nodes(tree) if n["kind"] == "selector"]
         self.reads = {n["name"] for n in nodes}

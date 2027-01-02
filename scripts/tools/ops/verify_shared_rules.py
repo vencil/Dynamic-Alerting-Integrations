@@ -197,7 +197,7 @@ def _running(args, sources, groups, report, tenant_of, served, plan):
         return _rule_running.compare(sources, groups, report, tenant_of, served, plan, url, args.running,
                                      active, tell=_tell)
     except QueryError as e:
-        raise CallerError(f"{safe_label(url)} did not answer: {safe_label(str(e))}", "prometheus_unreachable") from e
+        raise CallerError(f"{safe_label(url)} did not answer: {safe_label(e.answer or str(e))}", "prometheus_unreachable") from e
 
 
 def _parser():
