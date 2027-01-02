@@ -111,6 +111,7 @@ class Row:
         self.alert: str = source.alert.name
         self.install = ""                  # what the shared file says its chart is called
         self.new: "New | None" = None
+        self.number: "float | None" = None    # what it compares with, where that is a threshold in conf.d
         self.different: "list[str]" = []
         self.why: "list[str]" = []         # it is not proved
         self.assumed: "list[str]" = []     # series made up for it
@@ -231,29 +232,11 @@ def _unparen(node: dict) -> dict:
     return node
 
 
-def _number(alert: "_rule_checkup.Alert") -> "float | None":
-    """The number an original rule compares with, where it is one comparison."""
-    top = _unparen(alert.tree)
-    if top["kind"] != "binary" or top["op"] not in _COMPARISONS:
-        return None
-    expr = str(alert.rule["expr"]).encode("utf-8")
-    for side in (top["rhs"], top["lhs"]):
-        text = expr[side["start"]:side["end"]].decode("utf-8").strip("() \n").replace(" ", "")
-        if re.fullmatch(r"[+-]?0[xX][0-9a-fA-F]+", text):
-            return float(int(text, 16))
-        try:
-            return float(text)
-        except ValueError:
-            seconds = am_duration_seconds(text)     # `> 1h` is 3600
-        if seconds is not None:
-            return seconds
-    return None
-
-
 class _Planned(NamedTuple):
     """The shared rule onboard has for an original today."""
     rule: dict
     place: int                           # among the file's alerts of its name
+    numbers: "dict[str, float]"          # namespace → what its original compares with
 
 
 def _pair(rows: "list[Row]", shared: Shared, tenant_of: "Callable[[str], str | None]",
@@ -274,6 +257,7 @@ def _pair(rows: "list[Row]", shared: Shared, tenant_of: "Callable[[str], str | N
                                  f"{tenant!r}" + ("" if tenant == ns else " in conf.d"))
         row.install = shared.installs[ns]
         mine = planned.get(id(row.source))
+        row.number = mine.numbers.get(ns) if mine else None
         others = [p.rule for p in planned.values() if mine is None or p.rule != mine.rule]
         found = []
         for place, (i, new) in enumerate(named[row.alert]):
@@ -325,7 +309,7 @@ def _check_written(sources: "list[Source]", records: "list[str]",
     planned, places = {}, Counter()
     for kind, rule in zip((k for of in _rule_share.by_timing(plan).values() for k in of), alerts):
         for source in kind.copies:
-            planned[id(source)] = _Planned(rule, places[rule["alert"]])
+            planned[id(source)] = _Planned(rule, places[rule["alert"]], kind.numbers)
         places[rule["alert"]] += 1
     return planned
 
@@ -536,7 +520,7 @@ def _check_some(run: _Run, rows: "list[Row]", tenants: "set[str]", shared: Share
     if errors:
         return
     for row in rows:
-        number, tenant = _number(row.source.alert), shared.tenants[row.namespace]
+        number, tenant = row.number, shared.tenants[row.namespace]
         if number is None:
             _once(row.why, "its threshold is not one number to compare with")
             continue

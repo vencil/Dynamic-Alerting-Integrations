@@ -33,7 +33,7 @@ from _grar_routes import MIGRATED_LABEL, MIGRATED_VALUE
 from _lib_prometheus import (QueryError, label_value, prometheus_instant, prometheus_range, prometheus_rules,
                              row_samples, vector_sample)
 from _rule_share import ENROLLED, INSTALL, LABEL, OWN_TENANT, RUNS, Source, _RECORD_PREFIX, version
-from _rule_verify import DIFFERENT, New, Result, Row, Shared, _number, _seconds, _Served, _short, paired, told
+from _rule_verify import DIFFERENT, New, Result, Row, Shared, _seconds, _Served, _short, paired, told
 
 SAME, QUIET, SKIPPED = "same", "quiet", "not_compared"
 
@@ -292,7 +292,7 @@ def _tuned_for(prom: _Prometheus, rows: "list[Row]", shared: Shared, since: floa
     those whose number can be read."""
     of: "dict[tuple[str, float], list[Row]]" = defaultdict(list)
     for r in rows:
-        number = _number(r.source.alert)
+        number = r.number
         for name in r.new.thresholds if number is not None else ():
             of[name, number].append(r)
     out: "dict[int, float]" = defaultdict(float)
@@ -332,12 +332,12 @@ def _check_runs(prom: _Prometheus, rows: "list[Row]", shared: Shared, found: "di
             if lacks > max(5 * step, 0.01 * out.since):
                 row.partly.append(f"Prometheus had no threshold for it for about {_about(lacks)}, "
                                   "which switches it off")
-        if row.new.thresholds and _number(row.source.alert) is None:
-            row.partly.append("the original's number cannot be read: whether its threshold was adjusted is not checked")
+        if row.new.thresholds and row.number is None:
+            row.partly.append("which number the original has is not known: whether its threshold was adjusted is not checked")
         less = min(tuned[id(row)], rule, mine)
         out.covered[id(row)] = min(rule, mine) - less
         if less:
-            said = f"its threshold was not {_number(row.source.alert):g} for about {_about(less)}"
+            said = f"its threshold was not {row.number:g} for about {_about(less)}"
             if out.covered[id(row)] <= step:
                 row.why.append(f"{said}, all the time the shared rule ran")
             else:
@@ -390,7 +390,7 @@ def _check_thresholds(prom: _Prometheus, rows: "list[Row]", shared: Shared, serv
                          + (f" and {len(some) - 5} more" if len(some) > 5 else "")
                          + ": their alerts use the chart's number, and cannot be tuned until conf.d has the tenant")
     for row in rows:
-        tenant, number = shared.tenants[row.namespace], _number(row.source.alert)
+        tenant, number = shared.tenants[row.namespace], row.number
         for name in row.new.thresholds:
             metric, got = name[len(_RECORD_PREFIX):], has.get((name, tenant))
             want = says.get((tenant, metric), number)
@@ -491,7 +491,7 @@ def _tuned(prom: _Prometheus, new: New, rows: "list[Row]", shared: Shared, span:
     """{id(row): the instants its threshold was there and not the original's}.
     One that was not there is no such time: its alert was off."""
     out: "dict[int, set[int]]" = defaultdict(set)
-    numbers = {id(r): _number(r.source.alert) for r in rows}
+    numbers = {id(r): r.number for r in rows}
     rows = [r for r in rows if numbers[id(r)] is not None]
     for name in new.thresholds if rows else ():
         [(usual, _)] = Counter(numbers[id(r)] for r in rows).most_common(1)

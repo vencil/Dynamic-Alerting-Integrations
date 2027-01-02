@@ -25,7 +25,6 @@ from pathlib import Path
 import pytest
 import yaml
 
-import _rule_checkup
 import _rule_running
 
 OPS = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "ops"
@@ -451,13 +450,11 @@ def test_a_time_without_the_tenants_list_is_told(made, tmp_path):
     assert any("was not recorded for about 1" in r and "6 namespace(s)" in r for r in got["risks"])
 
 
-@pytest.mark.parametrize("says, number", [("80", 80), ("80.5", 80.5), ("0x50", 80), ("1h", 3600), ("y", None)])
-def test_a_number_is_read_as_onboard_reads_it(says, number):
-    tree = {"kind": "binary", "op": ">", "lhs": {"kind": "vector", "start": 0, "end": 1},
-            "rhs": {"kind": "number", "start": 4, "end": 4 + len(says)}}
-    alert = _rule_checkup.Alert(**{f: None for f in _rule_checkup.Alert._fields} | {
-        "rule": {"expr": f"x > {says}"}, "tree": tree})
-    assert _rule_running._number(alert) == number
+def test_a_tuned_threshold_is_seen_however_the_number_is_written(made, tmp_path):
+    where = _made_of(made, tmp_path, "> 80", "> 0x50")
+    tuned = {("shop-1", POD): dict.fromkeys(range(60, 140), 82)}
+    said = _said(_document(_ran(where, tmp_path / "hour", number=_numbers(of=tuned)), 0))
+    assert said == {("shop-1", POD): ("same", "its threshold was not 80 for about 20m: that time is not compared")}
 
 
 def test_an_empty_label_is_none(made, tmp_path):
