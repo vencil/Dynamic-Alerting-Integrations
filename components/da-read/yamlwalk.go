@@ -339,6 +339,12 @@ func (w *yamlWalker) walk(node *yaml.Node, rv reflect.Value, path []interface{})
 		return nil
 	}
 	sv, ok, err := shape(rv)
+	if err != nil && isNull(n) && rv.IsZero() {
+		// Written as null, and the zero value it leaves has no spelling (a
+		// TLSVersion's MarshalYAML fails on 0): print what is written.
+		w.out.WriteString("null")
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("%s: the value read cannot be spelled: %v", pathString(path), err)
 	}

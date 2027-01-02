@@ -444,6 +444,11 @@ func valueOf(key string, read map[string]interface{}, sv reflect.Value, at *yaml
 	}
 	if f.leftOut() {
 		b, err := json.Marshal(f.value.Interface())
+		if err != nil && isNull(deref(at)) {
+			// Written as null, and the zero value it leaves has no spelling
+			// (a TLSVersion's MarshalJSON fails on 0): print what is written.
+			return nil, f.value, nil
+		}
 		if err != nil {
 			return nil, reflect.Value{}, err
 		}

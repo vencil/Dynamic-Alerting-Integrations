@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/prometheus/alertmanager/config"
+	commoncfg "github.com/prometheus/common/config"
 )
 
 // deployedVerdict is one line of tests/alertmanager-inhibit/judge.
@@ -88,6 +89,10 @@ var receiverFields = map[string]map[string]string{
 	"wechat_configs":     {"api_secret": "k", "corp_id": "c"},
 }
 
+// oauth2Fields are the fields an oauth2 block needs to load: without them no
+// key below it (oauth2.tls_config.*) is compared.
+var oauth2Fields = map[string]string{"client_id": "i", "client_secret": "s", "token_url": "http://h/"}
+
 type caseBuilder struct{ cases []writtenCase }
 
 func indirect(typ reflect.Type) reflect.Type {
@@ -130,7 +135,17 @@ func (b *caseBuilder) at(path string, typ reflect.Type, depth int, doc func(stri
 	switch typ = indirect(typ); typ.Kind() {
 	case reflect.Struct:
 		eachKey(typ, func(key string, ft reflect.Type) {
-			b.at(path+"."+key, ft, depth-1, func(v string) string { return doc("{" + key + ": " + v + "}") })
+			b.at(path+"."+key, ft, depth-1, func(v string) string {
+				fields := key + ": " + v
+				if typ == reflect.TypeFor[commoncfg.OAuth2]() {
+					for k, val := range oauth2Fields {
+						if k != key {
+							fields += ", " + k + ": " + val
+						}
+					}
+				}
+				return doc("{" + fields + "}")
+			})
 		})
 	case reflect.Slice:
 		b.at(path+"[]", typ.Elem(), depth-1, func(v string) string { return doc("[" + v + "]") })
@@ -190,7 +205,8 @@ var stricterThanDeployed = map[string]bool{"webhook_configs[].url": true}
 
 // Every key of the config, with null spelled every way: da-read must not take
 // what the deployed Alertmanager cannot load, nor read it differently, and
-// must not refuse, as a quoted null, what it loads.
+// must not refuse what it loads, whatever the reason (stricterThanDeployed
+// lists the exceptions).
 func TestAgreesWithTheDeployedAlertmanager(t *testing.T) {
 	t.Parallel()
 	cases := everyKeyCases(t)
@@ -203,12 +219,15 @@ func TestAgreesWithTheDeployedAlertmanager(t *testing.T) {
 	for i, c := range cases {
 		docs[i] = c.doc
 	}
-	quoted, loaded, stricter := 0, 0, map[string]bool{}
+	quoted, loaded, oauth2TLS, stricter := 0, 0, 0, map[string]bool{}
 	for i, want := range deployedVerdicts(t, docs) {
 		c := cases[i]
 		_, err := readAlertmanager([]byte(c.doc), false)
 		if want.Loads {
 			loaded++
+			if strings.Contains(c.path, ".oauth2.tls_config.") {
+				oauth2TLS++
+			}
 		}
 		switch {
 		case err == nil && !want.Loads:
@@ -218,11 +237,10 @@ func TestAgreesWithTheDeployedAlertmanager(t *testing.T) {
 				"YAML library has the fix now, delete quoted_null.go", c.path, c.value)
 		case errors.Is(err, errQuotedNull):
 			quoted++
-		case err != nil && want.Loads && err.Error() == loaderRefused:
-			if !stricterThanDeployed[c.path] {
-				t.Errorf("%s: %s: da-read's loader refuses what the deployed one loads", c.path, c.value)
-			}
+		case err != nil && want.Loads && err.Error() == loaderRefused && stricterThanDeployed[c.path]:
 			stricter[c.path] = true
+		case err != nil && want.Loads:
+			t.Errorf("%s: %s: da-read refuses what the deployed Alertmanager loads: %v", c.path, c.value, err)
 		case err == nil:
 			cfg, err := loadAlertmanager([]byte(c.doc))
 			if err != nil {
@@ -234,9 +252,9 @@ func TestAgreesWithTheDeployedAlertmanager(t *testing.T) {
 		}
 	}
 	// A table that stopped reaching the configs that matter passes nothing.
-	if quoted == 0 || loaded < len(cases)/10 || !reflect.DeepEqual(stricter, stricterThanDeployed) {
-		t.Errorf("of %d configs, %d load and %d are refused as a quoted null; stricter on %v, want %v",
-			len(cases), loaded, quoted, stricter, stricterThanDeployed)
+	if quoted == 0 || oauth2TLS == 0 || loaded < len(cases)/10 || !reflect.DeepEqual(stricter, stricterThanDeployed) {
+		t.Errorf("of %d configs, %d load (%d below oauth2.tls_config) and %d are refused as a quoted null; "+
+			"stricter on %v, want %v", len(cases), loaded, oauth2TLS, quoted, stricter, stricterThanDeployed)
 	}
 	t.Logf("%d configs, %d load, %d refused as a quoted null", len(cases), loaded, quoted)
 }
