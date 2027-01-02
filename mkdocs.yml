@@ -143,6 +143,7 @@ theme:
 hooks:
   - scripts/mkdocs/rule_packs_bridge.py
   - scripts/mkdocs/gfm_slugify.py
+  - scripts/mkdocs/material_icons.py
 
 plugins:
   - search:
@@ -321,7 +322,8 @@ markdown_extensions:
       custom_checkbox: true
   - pymdownx.tabbed:
       alternate_style: true
-  # Emojis
+  # Emojis. For the build, scripts/mkdocs/material_icons.py swaps in Material's
+  # index and generator, which also know `:material-*:`.
   - pymdownx.emoji:
       emoji_index: !!python/name:pymdownx.emoji.twemoji
       emoji_generator: !!python/name:pymdownx.emoji.to_svg

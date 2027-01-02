@@ -217,6 +217,24 @@ test.describe('Portal Home — role entries @critical', () => {
     await expect(page.locator('#analytics-label')).toHaveText('你的進度');
   });
 
+  // The docs site links here with ?lang=; the browser of this run is English.
+  test('?lang= sets the Hub language, is saved, and the toggle still changes it', async ({ page }) => {
+    await page.goto('./?lang=zh&role=tenant');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hant');
+    await expect(page.locator('#hub-badge')).toHaveText('互動工具中心');
+    expect(await page.evaluate(() => localStorage.getItem('__da_lang_pref'))).toBe('zh');
+
+    await page.locator('#lang-toggle').click();
+    await expect(page).toHaveURL(/\?lang=en&role=tenant$/);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('#lang-toggle')).toHaveText('中文');
+
+    // An unknown value is ignored: the saved choice stays.
+    await page.goto('./?lang=xx');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    expect(await page.evaluate(() => localStorage.getItem('__da_lang_pref'))).toBe('en');
+  });
+
   test('a tool page carries its language on <html> (zh-Hant / en), and the toggle changes it', async ({ page }) => {
     await loadPortalTool(page, 'glossary', 'lang=zh');
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hant');

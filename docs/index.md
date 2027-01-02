@@ -43,7 +43,7 @@ lang: zh
 
 </div>
 
-不確定從哪開始？用[入門精靈](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../getting-started/wizard.jsx)回答兩個問題。
+不確定從哪開始？用[入門精靈](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=wizard&lang=zh)回答兩個問題。
 
 ---
 

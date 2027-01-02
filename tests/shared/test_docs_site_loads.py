@@ -105,6 +105,21 @@ def test_any_end_tag_the_parser_accepts_ends_the_script(tmp_path: Path, end: str
     assert c.check_site(_site(tmp_path, {"index.html": page})) == []
 
 
+def test_an_icon_shortcode_left_as_text_fails(tmp_path: Path) -> None:
+    page = PAGE.replace("</body>", "<li><strong>:material-rocket: Engineer</strong></li></body>")
+    assert c.check_site(_site(tmp_path, {"index.html": page})) == [
+        "index.html: :material-rocket: is shown as text, not drawn as an icon"]
+
+
+@pytest.mark.parametrize("body", [
+    '<span class="twemoji"><svg viewBox="0 0 24 24"><path d="M1 1"/></svg></span>',
+    "<p>Write <code>:material-rocket:</code></p>",
+    "<p>10:30: a time, and a:b-c: text</p>",
+])
+def test_a_drawn_or_quoted_icon_passes(tmp_path: Path, body: str) -> None:
+    assert c.check_site(_site(tmp_path, {"index.html": PAGE.replace("</body>", body + "</body>")})) == []
+
+
 def test_an_inline_script_naming_no_host_passes(tmp_path: Path) -> None:
     page = PAGE.replace("</body>", '<script>var p="/assets/x"; // https://not-a-literal.example</script></body>')
     assert c.check_site(_site(tmp_path, {"index.html": page})) == []

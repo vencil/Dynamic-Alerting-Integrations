@@ -43,7 +43,7 @@ A multi-tenant alerting platform for Prometheus users. The platform maintains th
 
 </div>
 
-Not sure where to start? Answer two questions in the [Getting Started Wizard](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../getting-started/wizard.jsx).
+Not sure where to start? Answer two questions in the [Getting Started Wizard](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=wizard&lang=en).
 
 ---
 

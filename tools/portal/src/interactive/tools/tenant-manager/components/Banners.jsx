@@ -36,7 +36,8 @@ const calloutStyle = {
 const prBannerStyle = { ...listNotice, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--da-space-2)' };
 const prLinkStyle = {
   padding: 'var(--da-space-1) var(--da-space-2)', borderRadius: 'var(--da-radius-sm)',
-  backgroundColor: 'var(--da-color-warning)', color: 'white',
+  backgroundColor: 'var(--da-color-surface)', color: 'var(--da-color-warning-text)',
+  border: '1px solid var(--da-color-warning)',
   fontSize: 'var(--da-font-size-xs)', textDecoration: 'none',
   fontWeight: 'var(--da-font-weight-medium)',
 };

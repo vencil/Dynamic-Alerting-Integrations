@@ -204,8 +204,9 @@ function TenantCard({
             title={t('有待審核的 PR', 'Pending PR')}
             style={{
               ...styles.badge,
-              backgroundColor: 'var(--da-color-warning)',
-              color: 'white',
+              backgroundColor: 'var(--da-color-warning-soft)',
+              color: 'var(--da-color-warning-text)',
+              border: '1px solid var(--da-color-warning)',
               textDecoration: 'none',
               fontSize: 'var(--da-font-size-xs)',
             }}>

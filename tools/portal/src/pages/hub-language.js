@@ -8,6 +8,13 @@
   window.__setHubLanguage = function(newLang) {
     window.__DA_HUB_LANG = newLang;
     try { localStorage.setItem('__da_lang_pref', newLang); } catch(e) {}
+    // A ?lang= in the URL beats the saved choice, so it has to change too. The
+    // entry keeps its history.state: hub-render.js reads it after the reload.
+    var url = new URL(window.location.href);
+    if (url.searchParams.has('lang')) {
+      url.searchParams.set('lang', newLang);
+      window.history.replaceState(window.history.state, '', url.href);
+    }
     window.location.reload();
   };
 
