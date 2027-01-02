@@ -14,6 +14,7 @@ pkg/config BatchUnsettable
 pkg/config BatchUnsettableReservedKeys
 pkg/config CheckModeEdit
 pkg/config CheckTenantRootKeys
+pkg/config ControlCharWrites
 pkg/config DecodeTenantBody
 pkg/config ExpectedExporterKind
 pkg/config LoadDirAt
@@ -49,6 +50,7 @@ pkg/config TenantMerge.profileLayerNoticesFor
 pkg/config TenantWritesStringMetadata
 pkg/config ValidateTenantCustomAlerts
 pkg/config bodiesHoldTimed
+pkg/config controlCharsIn
 pkg/config effectiveScanView
 pkg/config loadDirBuild
 pkg/config loadRootPlatform
