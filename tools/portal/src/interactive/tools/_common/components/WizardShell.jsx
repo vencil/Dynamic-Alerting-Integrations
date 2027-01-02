@@ -83,13 +83,13 @@ function WizardShell({
         data-testid={testIdPrefix ? `${testIdPrefix}-next` : undefined}
         className={NEXT_CLASS}
       >
-        {t('下一步', 'Next')} →
+        {t('下一步', 'Next')}<span aria-hidden="true"> →</span>
       </button>
     );
   } else if (finish) {
     forward = (
       <button type="button" onClick={finish.onClick} className={NEXT_CLASS}>
-        {finish.label} →
+        {finish.label}<span aria-hidden="true"> →</span>
       </button>
     );
   } else if (lastStepNote) {
