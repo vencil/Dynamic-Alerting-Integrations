@@ -194,7 +194,7 @@ function StepReview({ config }) {
                 'Alertmanager routing is not generated as AlertmanagerConfig CRDs: the Prometheus Operator puts their routes first with continue: true and a namespace matcher, so the platform routes (Watchdog, custom isolation, synthetic probe, sentinel) could not come first. Render alertmanager.yaml with generate-routes (each tenant\'s receiver lives in its conf.d _routing) and give it to the Alertmanager as its configSecret:',
               )}
             </p>
-            <pre style={{
+            <pre tabIndex={0} role="region" aria-label={t('Alertmanager 路由指令', 'Alertmanager routing commands')} style={{
               backgroundColor: 'var(--da-color-bg)',
               padding: 'var(--da-space-3)',
               borderRadius: 'var(--da-radius-sm)',

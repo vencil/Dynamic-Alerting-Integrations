@@ -19,7 +19,7 @@ test.describe('Capacity Planner @critical', () => {
   test('loads via jsx-loader and passes smoke checks', async ({ page }) => {
     await loadPortalTool(page, 'capacity-planner');
     await runToolSmokeChecks(page, {
-      allowedNonCriticalViolations: 1,
+      allowedNonCriticalViolations: 0,
       expectedTitleMatch: /Capacity Planner|容量規劃/i,
     });
   });
@@ -40,6 +40,6 @@ test.describe('Capacity Planner @critical', () => {
     // More tenants on the shared slider → a higher monthly cost.
     await page.getByRole('slider').first().fill('400');
     await expect(total).not.toHaveText(first || '');
-    await runToolSmokeChecks(page, { allowedNonCriticalViolations: 1 });
+    await runToolSmokeChecks(page, { allowedNonCriticalViolations: 0 });
   });
 });

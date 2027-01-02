@@ -1,101 +1,106 @@
 {
-  "measured_on": "2026-12-30",
-  "repeat": 3,
+  "measured_on": "2027-01-02",
+  "repeat": 1,
   "interval_s": 15,
-  "warmup_s": 600,
+  "warmup_s": 3600,
   "cpus": 4,
   "arch": "x86_64",
   "prometheus": "3.17.0",
+  "alertmanager": "0.35.1",
   "scenarios": {
     "all-2": {
       "tenants": 2,
       "outage": false,
-      "rules": 541,
-      "tenant_series": 582,
-      "eval_ms": 84.4,
-      "slowest_group_ms": 7.9,
+      "rules": 544,
+      "tenant_series": 578,
+      "eval_ms": 89.7,
+      "slowest_group_ms": 10.4,
       "prometheus_cpu_cores": 0.012,
-      "prometheus_rss_mib": 123
+      "prometheus_rss_mib": 136
     },
     "all-100": {
       "tenants": 100,
       "outage": false,
-      "rules": 541,
-      "tenant_series": 29100,
-      "eval_ms": 301.1,
-      "slowest_group_ms": 35.6,
-      "prometheus_cpu_cores": 0.034,
-      "prometheus_rss_mib": 199
+      "rules": 544,
+      "tenant_series": 28900,
+      "eval_ms": 383.6,
+      "slowest_group_ms": 43.0,
+      "prometheus_cpu_cores": 0.038,
+      "prometheus_rss_mib": 241
     },
     "all-500": {
       "tenants": 500,
       "outage": false,
-      "rules": 541,
-      "tenant_series": 145500,
-      "eval_ms": 1166.7,
-      "slowest_group_ms": 157.2,
-      "prometheus_cpu_cores": 0.127,
-      "prometheus_rss_mib": 491
+      "rules": 544,
+      "tenant_series": 144500,
+      "eval_ms": 1571.1,
+      "slowest_group_ms": 212.3,
+      "prometheus_cpu_cores": 0.157,
+      "prometheus_rss_mib": 635
     },
     "all-1000": {
       "tenants": 1000,
       "outage": false,
-      "rules": 541,
-      "tenant_series": 291000,
-      "eval_ms": 2694.5,
-      "slowest_group_ms": 349.4,
-      "prometheus_cpu_cores": 0.294,
-      "prometheus_rss_mib": 913
+      "rules": 544,
+      "tenant_series": 289000,
+      "eval_ms": 3128.8,
+      "slowest_group_ms": 440.4,
+      "prometheus_cpu_cores": 0.289,
+      "prometheus_rss_mib": 1034
     },
     "all-2500": {
       "tenants": 2500,
       "outage": false,
-      "rules": 541,
-      "tenant_series": 727500,
-      "eval_ms": 6771.3,
-      "slowest_group_ms": 1015.6,
-      "prometheus_cpu_cores": 0.766,
-      "prometheus_rss_mib": 2319
+      "rules": 544,
+      "tenant_series": 722500,
+      "eval_ms": 10864.7,
+      "slowest_group_ms": 1667.2,
+      "prometheus_cpu_cores": 0.973,
+      "prometheus_rss_mib": 2865
     },
     "outage-500": {
       "tenants": 500,
       "outage": true,
-      "rules": 541,
-      "tenant_series": 145500,
-      "eval_ms": 3121.5,
-      "slowest_group_ms": 731.1,
-      "prometheus_cpu_cores": 0.339,
-      "prometheus_rss_mib": 533
+      "rules": 544,
+      "tenant_series": 144500,
+      "eval_ms": 3532.6,
+      "slowest_group_ms": 878.0,
+      "prometheus_cpu_cores": 0.382,
+      "prometheus_rss_mib": 670,
+      "firing_alerts": 4500,
+      "alertmanager_peak_rss_mib": 153
     },
     "outage-2500": {
       "tenants": 2500,
       "outage": true,
-      "rules": 541,
-      "tenant_series": 727500,
-      "eval_ms": 18923.6,
-      "slowest_group_ms": 4215.6,
-      "prometheus_cpu_cores": 1.881,
-      "prometheus_rss_mib": 2647
+      "rules": 544,
+      "tenant_series": 722500,
+      "eval_ms": 36455.2,
+      "slowest_group_ms": 8611.4,
+      "prometheus_cpu_cores": 2.504,
+      "prometheus_rss_mib": 3683,
+      "firing_alerts": 22500,
+      "alertmanager_peak_rss_mib": 614
     },
     "shared-100": {
       "tenants": 100,
       "outage": false,
       "rules": 114,
-      "tenant_series": 29100,
-      "eval_ms": 82.5,
-      "slowest_group_ms": 22.7,
+      "tenant_series": 28900,
+      "eval_ms": 87.9,
+      "slowest_group_ms": 20.2,
       "prometheus_cpu_cores": 0.014,
-      "prometheus_rss_mib": 193
+      "prometheus_rss_mib": 227
     },
     "copied-100": {
       "tenants": 100,
       "outage": false,
       "rules": 11400,
-      "tenant_series": 29100,
-      "eval_ms": 1023.3,
-      "slowest_group_ms": 27.0,
-      "prometheus_cpu_cores": 0.102,
-      "prometheus_rss_mib": 236
+      "tenant_series": 28900,
+      "eval_ms": 1141.1,
+      "slowest_group_ms": 29.3,
+      "prometheus_cpu_cores": 0.111,
+      "prometheus_rss_mib": 272
     }
   }
 }

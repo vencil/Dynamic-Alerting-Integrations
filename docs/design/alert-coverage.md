@@ -56,7 +56,7 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 <!-- ALERT_COVERAGE_SCORE_START -->
 | 失效類型 | 涵義 | 權重 | 已涵蓋 | 覆蓋率 | 目標 |
 |---|---|---|---|---|---|
-| 可用性 | 服務連不上、沒有主節點、工作負載起不來 | 3 | 45 / 48 | 93% | 95% |
+| 可用性 | 服務連不上、沒有主節點、工作負載起不來 | 3 | 46 / 49 | 93% | 95% |
 | 容量耗盡 | 磁碟、記憶體、連線數、檔案描述元等上限用完 | 3 | 35 / 35 | 100% | 95% |
 | 資料安全 | 複本停止或落後、備份失敗、資料遺失 | 3 | 13 / 17 | 76% | 95% |
 | 效能 | 還能服務但變慢 | 1 | 17 / 28 | 60% | — |
@@ -141,12 +141,13 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 
 ### MongoDB
 
-已涵蓋 8 / 10。
+已涵蓋 9 / 11。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
 | 可用性 | 服務連不上 | `MongoDBDown`, `MongoDBClusterDown` |
 | 可用性 | replica set 沒有 primary | `MongoDBNoPrimary` |
+| 可用性 | 整個 shard 或 config server 停機 | `MongoDBReplicaSetDown` |
 | 可用性 | replica set 成員不健康 | `MongoDBMemberUnhealthy` |
 | 可用性 | primary 換人 | `MongoDBElection` |
 | 容量耗盡 | 連線數接近上限 | `MongoDBConnectionSaturation`, `MongoDBHighConnections` |

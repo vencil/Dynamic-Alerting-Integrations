@@ -80,15 +80,16 @@ groups:
       - record: tenant:mongodb_opcounters:rate5m
         expr: sum by(tenant, da_cluster) (rate(mongodb_op_counters_total[5m]))
 
-      # Worst replication lag as the primary of each replica set sees it. cl_id
-      # names the set: it stays the same when another member becomes primary, and
-      # differs between two sets with one name.
+      # Worst replication lag as the primary of each replica set sees it. A set is
+      # cl_id plus rs_nm: every shard of a sharded cluster, and its config servers,
+      # report the same cl_id (#5447), and two clusters may use one rs_nm. Both
+      # stay the same when another member becomes primary.
       - record: tenant:mongodb_primary_lag:by_replicaset
         expr: |
-          max by(tenant, da_cluster, cl_id) (
+          max by(tenant, da_cluster, cl_id, rs_nm) (
             max by(tenant, da_cluster, instance) (mongodb_mongod_replset_member_replication_lag)
             * on(tenant, da_cluster, instance) group_right()
-            max by(tenant, da_cluster, instance, cl_id) (mongodb_rs_myState == 1)
+            max by(tenant, da_cluster, instance, cl_id, rs_nm) (mongodb_rs_myState == 1)
           )
 
       # The same lag as a share of the primary's oplog window (the time between
@@ -96,7 +97,7 @@ groups:
       # catch up and needs a full resync.
       - record: tenant:mongodb_oplog_lag:by_replicaset
         expr: |
-          max by(tenant, da_cluster, cl_id) (
+          max by(tenant, da_cluster, cl_id, rs_nm) (
             (
               max by(tenant, da_cluster, instance) (mongodb_mongod_replset_member_replication_lag)
               / on(tenant, da_cluster, instance)
@@ -105,7 +106,7 @@ groups:
               )
             )
             * on(tenant, da_cluster, instance) group_right()
-            max by(tenant, da_cluster, instance, cl_id) (mongodb_rs_myState == 1)
+            max by(tenant, da_cluster, instance, cl_id, rs_nm) (mongodb_rs_myState == 1)
           )
 
   # -------------------------------------------------------
@@ -135,7 +136,7 @@ groups:
   - name: mongodb-alerts
     rules:
       # ── HA-aware liveness tiering (#875 / ADR-107) ───────────────────────
-      # SCOPE (#875 review): all three rules are VALUE-based (up / member_state) →
+      # SCOPE (#875 review): all these rules are VALUE-based (up / member_state) →
       # they catch process-death with the pod ALIVE. A pod/replica VANISHING in an
       # HA set makes the series ABSENT (not 0), masked by surviving nodes at every
       # rule here → HA replica-COUNT degradation is out of scope here; it is the
@@ -144,7 +145,7 @@ groups:
       # Instance vs cluster vs quorum. A single replica-set member dying during a
       # normal failover/drain is NOT a service outage → warning + maintenance
       # opt-out (so planned drains stay quiet). Total outage and loss-of-PRIMARY
-      # are caught at CRITICAL by the two rules below.
+      # are caught at CRITICAL by the rules below.
       # Oracle and DB2 still page on one instance down: a warning there is safe
       # only beside a critical for "no primary left" (with some servers up,
       # ClusterDown stays quiet), and their packs read no role metric for it.
@@ -244,6 +245,67 @@ groups:
           summary_zh: "MongoDB：租戶 {{ $labels.tenant }} 的 replica set 沒有 PRIMARY"
           description: "Replica-set members are reachable but none is PRIMARY for tenant {{ $labels.tenant }} — elections failing / quorum lost → writes rejected. Unlike MongoDBClusterDown this fires while secondaries are still up."
           description_zh: "租戶 {{ $labels.tenant }} 的 replica set 成員可連線但沒有 PRIMARY — 選舉失敗／失去 quorum → 寫入被拒。與 MongoDBClusterDown 不同，此告警在 secondary 仍存活時就會觸發。"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+
+      # One whole replica set down while others of the tenant run: a shard, or the
+      # config servers, of a sharded cluster (#5447). ClusterDown stays quiet (other
+      # members are up) and NoPrimary too (no member is left to report the set).
+      # An exporter that cannot reach its member serves mongodb_up 0 and no set
+      # name, so the set is found by what is left over: exporters without their
+      # member, minus the members that running sets list and no exporter reports.
+      # Every down member of a set that still has one running is in that list, so
+      # the rest belongs to sets with nobody left. Nothing here reads the past.
+      # Two or more: one left over may be a mongos, which looks the same when down.
+      # Arbiters (7) have no exporter and are not listed. An exporter that reaches
+      # its member but may not read the set (no clusterMonitor) leaves the list
+      # short, so the rule stays quiet for that tenant. A Kubernetes cluster with
+      # all its members down is ClusterDown's.
+      # No metric_group: the MongoDBDown warnings stay, they name the members this
+      # rule cannot. NO maintenance opt-out.
+      # da_cluster: tenant-wide by-drops-cluster (tenant) — a set may span Kubernetes clusters, so its members are matched over all of them
+      # da_cluster: tenant-wide by-drops-cluster (tenant) — the members left without an exporter are counted over the same clusters
+      # da_cluster: tenant-wide by-drops-cluster (tenant,cl_id,rs_nm,member_idx) — the set id and name are the same in every cluster
+      - alert: MongoDBReplicaSetDown
+        expr: |
+          (
+            sum by(tenant) (
+              max by(tenant, da_cluster, instance) (mongodb_up{tenant!=""}) == bool 0
+              and on(tenant, da_cluster)
+              max by(tenant, da_cluster) (mongodb_up) == 1
+            )
+            - on(tenant)
+            (
+              count by(tenant) (
+                max by(tenant, cl_id, rs_nm, member_idx) (mongodb_rs_members_state{tenant!=""} != 7)
+                unless on(tenant, cl_id, rs_nm, member_idx)
+                mongodb_rs_members_self
+              )
+              or
+              sum by(tenant) (mongodb_up{tenant!=""}) * 0
+            )
+            >= 2
+          )
+          unless on(tenant)
+          (
+            max by(tenant, da_cluster, instance) (mongodb_up{cluster_role!="mongos"} == 1)
+            unless on(tenant, da_cluster, instance)
+            mongodb_rs_members_self
+          )
+        for: 1m
+        labels:
+          severity: critical
+          maintenance: page
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "MongoDB: a whole replica set is down for tenant {{ $labels.tenant }}"
+          summary_zh: "MongoDB：租戶 {{ $labels.tenant }} 有一組 replica set 全部停機"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: every member of a replica set is down — restore that shard or the config servers first"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：有一組 replica set 的成員全部停機 — 請先恢復那個 shard 或 config server"
+          description: "{{ $value }} members that are down belong to no replica set that is still running: a whole shard, or the config servers, cannot be read or written. The MongoDBDown alerts name them. Two or more mongos down at once look the same."
+          description_zh: "有 {{ $value }} 個停機的成員不屬於任何還在運作的 replica set：整個 shard 或 config server 無法讀寫。是哪幾台請看同時響的 MongoDBDown 告警。同時停兩個以上的 mongos 也會是這個結果。"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
@@ -465,7 +527,7 @@ groups:
           max by(tenant, da_cluster) (
             (
               tenant:mongodb_oplog_lag:by_replicaset{tenant!=""} > 0.5
-              and on(tenant, da_cluster, cl_id)
+              and on(tenant, da_cluster, cl_id, rs_nm)
               (tenant:mongodb_primary_lag:by_replicaset{tenant!=""} - tenant:mongodb_primary_lag:by_replicaset{tenant!=""} offset 30m) > 60
             )
             or
@@ -527,8 +589,8 @@ groups:
           summary_zh: "{{ $labels.tenant }} 的 MongoDB replica set {{ $labels.rs_nm }} 有 {{ $value }} 個成員沒有人監控"
           platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: some MongoDB replica set members have no exporter — run one mongodb_exporter for each data-bearing member; if each has one, check that its user holds clusterMonitor"
           platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：部分 MongoDB replica set 成員沒有 exporter — 請替每個存資料的成員各接一個 mongodb_exporter；都接了就檢查它的帳號有沒有 clusterMonitor"
-          description: "The connection and replication alerts cannot fire for these members. Run one mongodb_exporter for each data-bearing member, hidden ones included, with one host in its URI and directConnection=true. An exporter whose user lacks clusterMonitor counts as missing. Arbiters are not counted."
-          description_zh: "這些成員的連線數與複寫告警不會響。請替每個存資料的成員（含 hidden）各接一個 mongodb_exporter，連線字串只寫一台並加 directConnection=true。帳號缺 clusterMonitor 的 exporter 也算沒接。arbiter 不計入。"
+          description: "The connection alerts do not see these members, and the oplog window alert cannot fire while the primary is one of them. Run one mongodb_exporter for each data-bearing member, hidden ones included, with one host in its URI and directConnection=true. An exporter whose user lacks clusterMonitor counts as missing. Arbiters are not counted."
+          description_zh: "連線數告警看不到這些成員；primary 沒接時，oplog 保留時間的告警也不會響。請替每個存資料的成員（含 hidden）各接一個 mongodb_exporter，連線字串只寫一台並加 directConnection=true。帳號缺 clusterMonitor 的 exporter 也算沒接。arbiter 不計入。"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"

@@ -24,7 +24,7 @@ test.describe('Access Report Dry-Run @critical', () => {
   test('loads via jsx-loader and passes smoke checks', async ({ page }) => {
     await loadPortalTool(page, 'access-report-dryrun');
     await runToolSmokeChecks(page, {
-      allowedNonCriticalViolations: 1,
+      allowedNonCriticalViolations: 0,
       // jsx-loader derives the <title> from the tool KEY (access-report-dryrun →
       // "Access Report Dryrun", :467-469), not the registry title — so "Dryrun"
       // is one segment, no hyphen. The in-page H1 is the correct "Dry-Run".
