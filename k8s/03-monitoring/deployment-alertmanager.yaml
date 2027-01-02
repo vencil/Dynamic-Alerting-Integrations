@@ -46,6 +46,13 @@ spec:
             # so a burst of alerts is less likely to end in an OOM kill. Needs
             # Alertmanager >= v0.35.0; it follows the limit, nothing to tune.
             - "--auto-gomemlimit"
+            # A restart loses every alert. Prometheus sends them again over up to
+            # its resend delay (1m) plus one evaluation, in any order: until the
+            # alert a silence rests on is back, what it silences is notified.
+            # group_wait does not help, it is skipped for an alert that started
+            # earlier. Nothing is sent in this time, new alerts included; a
+            # reload does not wait. Needs Alertmanager >= v0.30.0.
+            - "--dispatch.start-delay=90s"
             # ⛔ 這裡曾有 `--web.enable-lifecycle`（#1243 移除）。**Alertmanager 沒有這個
             # flag**——那是 Prometheus 的；v0.33.1 實跑會 `unknown long flag` 直接退出，
             # 這個 Deployment 帶著它根本起不來。Alertmanager 的 `/-/reload` 是**無條件

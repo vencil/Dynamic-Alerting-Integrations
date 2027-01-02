@@ -225,13 +225,16 @@ alertmanager:
   alertmanagerSpec:
     useExistingSecret: true           # the chart stops reading alertmanager.config and templateFiles
     configSecret: da-alertmanager-config
+    minReadySeconds: 120              # after a restart, wait 2 minutes before notifying; the reason is below
     secrets:                          # every mounts[].name in secret-mounts.json
       - da-db-a
 ```
 
 ⛔ First check that every Secret listed under `secrets` exists (`kubectl get secret -n monitoring`). If one does not, the Alertmanager Pod cannot start.
 
-If you manage the Alertmanager CR yourself, put `configSecret` and `secrets` in its `spec`, and do not set `spec.alertmanagerConfiguration`: it overrides `configSecret`.
+`minReadySeconds` keeps silence working when Alertmanager restarts: without it, a restart notifies silenced tenants. 120 seconds suits the 30-second evaluation interval kube-prometheus-stack uses by default; for the reason, the cost and other intervals, see [BYO Alertmanager](byo-alertmanager-integration.en.md#3-deploy-and-reload). It needs Operator 0.88 and Alertmanager 0.30 or later; on an older Operator (from 0.82), add `name: dispatch.start-delay`, `value: 2m` to `additionalArgs` instead.
+
+If you manage the Alertmanager CR yourself, put `configSecret`, `minReadySeconds` and `secrets` in its `spec`, and do not set `spec.alertmanagerConfiguration`: it overrides `configSecret`.
 
 `secrets` lists the receivers' credentials, including those your own config uses (such as `watchdog-heartbeat`). They must be in Alertmanager's namespace. Leave one out, and the notifications that use it cannot be sent. For how to write credentials, see [Receiver credentials](notification-routing.en.md#keep-credentials-in-a-secret). Leave the paths alone: the Operator mounts where `generate-routes` expects by default.
 

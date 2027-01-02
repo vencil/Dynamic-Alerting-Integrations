@@ -103,6 +103,8 @@ curl -sf -X POST http://localhost:9093/-/reload && echo "reload OK"
 
 **Make sure the memory limit is high enough.** When many tenants are in trouble at once, Alertmanager uses several times its normal memory; with too little it is killed right then, and notifications arrive late and are sent again. How much to set per tenant count is in the [capacity table](../benchmarks.en.md#alertmanager-memory); that is for the platform's alerts, so add what your own alerts need. On Alertmanager 0.35 or later also pass `--auto-gomemlimit`; older versions (from 0.28) have `--enable-feature=auto-gomemlimit`.
 
+**Wait 90 seconds after a restart before notifying.** On Alertmanager 0.30 or later pass `--dispatch.start-delay=90s`. A restart loses every alert, and Prometheus takes over a minute to send them all again; until then silence and severity dedup are not back, and a silenced tenant is notified. The cost: for 90 seconds after every restart no notification goes out, new alerts included. Reloading the configuration is not affected. 90 seconds suits an evaluation interval of 15 seconds or less. With a longer one, or a changed `--rules.alert.resend-delay` on Prometheus (1 minute by default), use the sum of the two plus 15 to 30 seconds: `2m` for an interval of 30 seconds. Older versions have no such flag, and a restart lets those notifications through.
+
 Finally, make sure Prometheus sends its alerts here:
 
 ```yaml
