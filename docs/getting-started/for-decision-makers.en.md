@@ -79,7 +79,7 @@ On 2 CPUs, 2,500 tenants with every database down can miss evaluations. For the 
 ## Maturity
 
 <!-- MATURITY_START -->
-- **Ready for production**: the rule engine, tenant custom alerts, and configuration writes through Git; eBPF request metrics, which alert on error rate and latency of applications without instrumentation, with the OBI component deployed by you ([details](../integration/ebpf-request-metrics.en.md)).
+- **Ready for production**: the rule engine, tenant custom alerts, and configuration writes through Git.
 - **Deployable, not generally available yet**: tenant federation, which lets tenants pull their own metrics back into their own monitoring ([details](../integration/tenant-federation.en.md)).
 <!-- MATURITY_END -->
 

@@ -51,14 +51,6 @@ def test_every_family_threshold_exporter_serves_is_dropped():
     assert [f for f in families if not _dropped(f)] == []
 
 
-def test_every_optional_sources_metric_is_dropped():
-    """A tenant's exporter serving `obi_…` would answer for what OBI measures."""
-    registry = yaml.safe_load((REPO / "rule-packs" / "threshold-registry.yaml").read_text(encoding="utf-8"))
-    prefixes = [p for s in registry["optional_sources"].values() for p in s["metric_prefixes"]]
-    assert "obi_" in prefixes
-    assert [p for p in prefixes if not _dropped(p + "http_server_request_duration_seconds_count")] == []
-
-
 @pytest.mark.parametrize("name", [
     "user_logins_total", "tenant_orders_total", "user_threshold_total", "mysql_up", "upload_total",
     "vllm:num_requests_running"])
@@ -106,8 +98,6 @@ _RELABEL = ("    metric_relabel_configs:\n      - source_labels: [__name__]\n"
         + "      - source_labels: [as]\n        target_label: __name__\n"), "fail"),
     ("a keep that names a platform series", _JOB % ("mysql", "/metrics", "tenant: db-a", _RELABEL % (
         "keep", "mysql_.*|kube_node_status_condition")), "fail"),
-    ("a keep that names an optional source", _JOB % ("mysql", "/metrics", "tenant: db-a", _RELABEL % (
-        "keep", "mysql_.*|obi_.*")), "fail"),
     ("a keep by suffix", _JOB % ("mysql", "/metrics", "tenant: db-a",
                                  _RELABEL % ("keep", ".*_total")), "fail"),
     ("a keep of two exporters", _JOB % ("mysql", "/metrics", "tenant: db-a", _RELABEL % (

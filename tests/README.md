@@ -24,7 +24,6 @@ lang: zh
 | tenant-api 的回應符合 OpenAPI | [`tests/contract/`](contract/README.md) |
 | 聯邦查詢的整條請求路徑 | [`tests/federation-e2e/`](federation-e2e/README.md) |
 | 改設定到收到告警的延遲 | [`tests/e2e-bench/`](e2e-bench/README.md) |
-| 真實的 OBI 量到的請求指標算給哪個租戶 | [`tests/obi-e2e/`](obi-e2e/README.md) |
 
 `tests/manual/` 是要人工對真叢集執行的腳本，pytest 與 CI 都不跑。
 
