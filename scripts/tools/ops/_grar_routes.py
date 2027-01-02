@@ -31,6 +31,9 @@ Functions:
     (pre3899_dedup_inhibit_rule / pre4097_dedup_inhibit_rule /
     pre4355_dedup_inhibit_rules / pre_platform_gate_dedup_inhibit_rules:
     older shapes, recognition only)
+
+  Silence inhibit rules (ADR-103; the same in every output):
+    build_silence_inhibit_rules / is_silence_rule
 """
 from __future__ import annotations
 
@@ -65,6 +68,7 @@ from _grar_validate import (  # noqa: E402
     _split_matcher_element,
     PLATFORM_ALERT_EXCLUSION,
     PLATFORM_ALERT_SOURCE_LABEL,
+    PLATFORM_ALERT_SOURCE_VALUE,
     group_by_problem_text,
     group_by_problems,
     receiver_name_collisions,
@@ -1673,6 +1677,68 @@ def generate_inhibit_rules(dedup_configs: "dict[str, str | None]") -> tuple[list
     if not enabled:
         return [], all_warnings
     return build_dedup_inhibit_rules(excluded), all_warnings
+
+
+#: Matchers an operator's copy of a silence rule may lack or carry
+#: (``is_silence_rule``): the presence gates, the migrated gate (#4355), and
+#: the platform exclusion in its two spellings (``alert_source=""`` until
+#: #1273).
+_SILENCE_OPTIONAL_ATOMS = frozenset({
+    ("tenant", "=~", ".+"), ("name", "=~", ".+"), (MIGRATED_LABEL, "=", ""),
+    (PLATFORM_ALERT_SOURCE_LABEL, "!=", PLATFORM_ALERT_SOURCE_VALUE),
+    (PLATFORM_ALERT_SOURCE_LABEL, "=", "")})
+
+
+def build_silence_inhibit_rules() -> list[dict]:
+    """THE inhibit rules a tenant's silence rests on (ADR-103): Silent Mode
+    for warning and for critical (``_silent_mode``), and one custom alert's
+    ``mode: silent``. Each is set off by a sentinel alert the rule packs fire
+    and drops the notification only; the silenced alert still fires.
+
+    The same three whatever conf.d holds, so ``merge_generated`` writes them
+    into every output itself: a source without them would leave every
+    tenant's silence without effect, and nothing would say so.
+
+    * ``equal`` never holds ``da_cluster``: a sentinel carries the cluster of
+      the Prometheus that evaluated it, not of the alerts it silences, so a
+      silence would hold in one cluster only.
+    * Every ``equal`` label is presence-gated on both sides (#1132), the
+      source excludes migrated alerts (#4355), and the target excludes the
+      platform's own alerts
+      (``assert_platform_alerts_not_tenant_silenceable``).
+
+    The copies in ``k8s/03-monitoring/configmap-alertmanager.yaml`` and
+    ``try-local/alertmanager.yml`` — loaded as they are, without the
+    generator — are held equal to these by
+    ``tests/ops/test_grar_silence_rules.py``."""
+    def rule(sentinel: str, target: str, equal: list[str]) -> dict:
+        gates = [f'{label}=~".+"' for label in equal]
+        return {
+            "source_matchers": [f'alertname="{sentinel}"', *gates, MIGRATED_SOURCE_GATE],
+            "target_matchers": [target, *gates, PLATFORM_ALERT_EXCLUSION],
+            "equal": equal,
+        }
+
+    return [
+        rule("TenantSilentWarning", 'severity="warning"', ["tenant"]),
+        rule("TenantSilentCritical", 'severity="critical"', ["tenant"]),
+        rule("CustomRecipeSilent", 'component="custom"', ["tenant", "name"]),
+    ]
+
+
+def is_silence_rule(rule: object) -> bool:
+    """Whether *rule* is one of ``build_silence_inhibit_rules``, in any
+    spelling the platform's documents or reference config ever had: the
+    matchers in ``_SILENCE_OPTIONAL_ATOMS`` do not count. A rule that says
+    anything else (one tenant, another target, another ``equal``) is the
+    operator's own."""
+    def core(r: object) -> "tuple[frozenset, frozenset, frozenset] | None":
+        sides = _normalised_rule(r)
+        return sides and (sides[0] - _SILENCE_OPTIONAL_ATOMS,
+                          sides[1] - _SILENCE_OPTIONAL_ATOMS, sides[2])
+
+    got = core(rule)
+    return got is not None and got in [core(r) for r in build_silence_inhibit_rules()]
 
 
 def _regex_alternatives_as_literals(value: str) -> list[str]:

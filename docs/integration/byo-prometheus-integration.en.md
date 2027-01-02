@@ -246,7 +246,7 @@ The chart's NetworkPolicy restricts the port but not the source by default. To a
 
 ## Step 3: Load the rule packs
 
-⚠️ Alerts start going out as soon as the rules load. If your Prometheus is already connected to your Alertmanager, prepare the [silent-mode rules and the heartbeat receiver](byo-alertmanager-integration.en.md) first: `Watchdog` always fires, and `TenantSilentWarning` and `TenantSilentCritical` are signals for the silent-mode rules. Without that preparation they all go to your default receiver.
+⚠️ Alerts start going out as soon as the rules load. If your Prometheus is already connected to your Alertmanager, [connect Alertmanager](byo-alertmanager-integration.en.md) first, so that it runs the generated config: `Watchdog` always fires, and `TenantSilentWarning` and `TenantSilentCritical` are signals for silent mode. Without that they all go to your default receiver.
 
 **1. Install the rule-packs chart.** For `-n`, use the namespace Prometheus runs in: a Pod can mount only ConfigMaps of its own namespace.
 

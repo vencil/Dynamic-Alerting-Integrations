@@ -452,7 +452,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: JVMThreadsDeadlocked
         expr: |
-          tenant:jvm_threads_deadlocked:max > 0
+          tenant:jvm_threads_deadlocked:max{tenant!=""} > 0
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m
@@ -473,7 +473,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: JVMNonHeapNearLimit
         expr: |
-          tenant:jvm_nonheap_used:percent > 90
+          tenant:jvm_nonheap_used:percent{tenant!=""} > 90
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 10m

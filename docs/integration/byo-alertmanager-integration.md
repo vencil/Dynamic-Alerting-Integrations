@@ -40,28 +40,13 @@ cp /etc/alertmanager/alertmanager.yml alertmanager.base.yml
 - 把 `api_url`、`auth_password` 這類欄位改成讀檔的寫法（`api_url_file`、`auth_password_file`），檔案由 Secret 掛載。
 - `global:` 不能放 `smtp_auth_*`，也不能在 `http_config` 放憑證，否則整份會被拒收：租戶的收件者會沿用它們，把你的憑證送到租戶指定的位址。請改寫到你自己的各個收件者。
 
-接著補上兩樣東西。
+**接著補上心跳的收件者。** 平台有一條永遠在響的 `Watchdog` 告警，用來發現監控本身掛掉。定義名為 `watchdog-heartbeat` 的收件者，把它送到平台外部的監測服務，做法見[平台自己的告警](alerting-plane-self-liveness.md#1-設定外部心跳)。
 
-**心跳的收件者**。平台有一條永遠在響的 `Watchdog` 告警，用來發現監控本身掛掉。定義名為 `watchdog-heartbeat` 的收件者，把它送到平台外部的監測服務，做法見[平台自己的告警](alerting-plane-self-liveness.md#1-設定外部心跳)。
+**靜音與嚴重度去重的抑制規則不用寫。** 產生器會寫進每一份產物；你的設定裡若有以前照文件抄的靜音規則，會換成它的版本，可以直接刪掉。
 
-**靜音模式的抑制規則**。租戶的靜音模式靠下面三條規則攔住通知，產生器不會替你加。缺了它們，租戶開了靜音還是會收到通知：
+你自己寫的抑制規則，來源條件要求有 `tenant` 的，目標一定要排除平台告警（寫 `alert_source!="platform"`），否則產生器會拒收整份設定。租戶的告警不能讓平台自己的告警消音。
 
-```yaml
-inhibit_rules:
-  - source_matchers: ['alertname="TenantSilentWarning"', 'tenant=~".+"', 'da_migrated=""']
-    target_matchers: ['severity="warning"', 'tenant=~".+"', 'alert_source!="platform"']
-    equal: ["tenant"]
-  - source_matchers: ['alertname="TenantSilentCritical"', 'tenant=~".+"', 'da_migrated=""']
-    target_matchers: ['severity="critical"', 'tenant=~".+"', 'alert_source!="platform"']
-    equal: ["tenant"]
-  - source_matchers: ['alertname="CustomRecipeSilent"', 'tenant=~".+"', 'name=~".+"', 'da_migrated=""']
-    target_matchers: ['component="custom"', 'tenant=~".+"', 'name=~".+"', 'alert_source!="platform"']
-    equal: ["tenant", "name"]
-```
-
-你自己寫的抑制規則也一樣：來源條件要求有 `tenant` 的，目標一定要排除平台告警（寫 `alert_source!="platform"`），否則產生器會拒收整份設定。租戶的告警不能讓平台自己的告警消音。
-
-平台告警與租戶告警的「critical 響了就不再送同一件事的 warning」由產生器負責，不要自己寫。你原本就有、來源是任何告警的通用規則，要限定在你自己的告警：在 `target_matchers` 加上 `alert_source=""`。沒加的話，一個租戶的 critical 會讓平台與別的租戶的 warning 都不通知；產生器會警告，加了 `--strict` 就拒收：
+你原本就有、來源是任何告警的通用規則，要限定在你自己的告警：在 `target_matchers` 加上 `alert_source=""`。沒加的話，一個租戶的 critical 會讓平台與別的租戶的 warning 都不通知；產生器會警告，加了 `--strict` 就拒收：
 
 ```yaml
   - source_matchers: ['severity="critical"', 'da_migrated=""']
@@ -136,12 +121,6 @@ da-tools byo-check alertmanager --alertmanager http://localhost:9093
 
 它檢查 Alertmanager 是否就緒、租戶路由有沒有載入。最好在有告警響著的時候跑，才能用實際的告警檢查抑制規則會不會誤傷。
 
-它**不會**發現步驟 1 的靜音規則漏了。自己查一次，三個名稱都要出現：
-
-```bash
-grep -oE 'TenantSilentWarning|TenantSilentCritical|CustomRecipeSilent' alertmanager.yml
-```
-
 再查一條告警會送到誰手上：
 
 ```bash
@@ -155,14 +134,14 @@ amtool config routes test --config.file=alertmanager.yml \
 
 | 症狀 | 原因與處理 |
 |---|---|
-| 產生時說 base 看起來是本工具的輸出 | 你給的是產物。改給 `alertmanager.base.yml`；找不到來源時，從產物刪掉開頭的標記、平台與租戶的路由、`tenant-*` 與 `platform-enforced*` 收件者，以及 severity dedup 的抑制規則 |
+| 產生時說 base 看起來是本工具的輸出 | 你給的是產物。改給 `alertmanager.base.yml`；找不到來源時，從產物刪掉開頭的標記、平台與租戶的路由、`tenant-*` 與 `platform-enforced*` 收件者，以及產生器寫的抑制規則（嚴重度去重） |
 | 結束碼 1，說 `global section sets …` | 你的 `global:` 裡有憑證，見步驟 1 |
 | 說 Alertmanager 的設定載入器拒收 | 加 `--show-loader-reason` 看原因。輸出可能包含設定值，不要在公開的 CI 記錄裡用 |
 | 結束碼 1，說 `Platform-alert silencing invariant violated` | 訊息點名的抑制規則沒有排除平台告警。在它的 `target_matchers` 加上 `alert_source!="platform"`，見步驟 1 |
 | 結束碼 1，說 `Any-alert inhibit invariant violated` | 訊息點名的抑制規則來源是任何告警。照訊息改：通常是在它的 `target_matchers` 加上 `alert_source=""`，見步驟 1 |
 | 收到 `watchdog_undelivered` 警告 | 還沒設定心跳收件者，見步驟 1 |
 | 租戶收不到通知 | 用步驟 4 的 `amtool` 查它落在哪個收件者。常見原因是你自己的路由先攔走，或租戶的收件者有錯被略過（跑 `--validate` 看） |
-| 開了靜音還是收到通知 | 缺步驟 1 的抑制規則，或規則寫的是舊的 `alert_source=""`，要改成 `alert_source!="platform"` |
+| 開了靜音還是收到通知 | Alertmanager 載入的不是產物，或產物是舊版工具產生的：重做步驟 2 與步驟 3 |
 | 平台自己的告警沒有人收到 | 大部分預設不送，見[平台自己的告警](alerting-plane-self-liveness.md#3-接收平台的其他告警) |
 
 ## 相關

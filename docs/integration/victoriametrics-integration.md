@@ -30,7 +30,7 @@ up{da_cluster=""}
 
 ## 步驟 2：用 vmalert 載入規則包
 
-⚠️ 規則一載入就會開始送告警。先把[靜音規則與心跳收件者](byo-alertmanager-integration.md)準備好。
+⚠️ 規則一載入就會開始送告警。先[接好 Alertmanager](byo-alertmanager-integration.md)，載入產生器產生的設定。
 
 照 Prometheus 那一頁的[步驟 3](byo-prometheus-integration.md#步驟-3載入規則包) 建立 ConfigMap，挑選規則包，掛到 **vmalert** 的 Pod。`platform`、`liveness`、`operational` 三個一樣必掛。vmalert 的參數：
 

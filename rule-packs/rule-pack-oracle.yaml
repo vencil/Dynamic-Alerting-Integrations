@@ -580,7 +580,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: OracleHighSessionUtilization
         expr: |
-          tenant:oracle_session_utilization:ratio > 0.85
+          tenant:oracle_session_utilization:ratio{tenant!=""} > 0.85
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m

@@ -68,7 +68,7 @@ from _grar_routes import (  # noqa: E402
     _build_migrated_alert_routes, MIGRATED_SHADOW_RECEIVER, MIGRATED_LABEL, MIGRATED_VALUE,
     _build_sentinel_sinkhole_route,
     assert_migrated_alerts_mute_nothing, find_migrated_sourced_inhibits,
-    is_generated_dedup_rule,
+    build_silence_inhibit_rules, is_generated_dedup_rule, is_silence_rule,
     ENFORCED_RECEIVER_PREFIX, SINGLE_ENFORCED_RECEIVER, TENANT_RECEIVER_PREFIX,
     tenant_receiver_name)
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION, CallerError  # noqa: E402
@@ -1026,7 +1026,10 @@ def merge_generated(base: dict, routes: list[dict], receivers: list[dict],
 
     Receivers — the base's, then this run's; a name-only platform
     placeholder defers to a richer base definition (watchdog-heartbeat's
-    ``url_file``). Inhibit rules — the base's, then this run's.
+    ``url_file``). Inhibit rules — the base's, then the platform's silence
+    rules (``_grar_routes.build_silence_inhibit_rules``, in every output; the
+    base's own copies of them are dropped, ``is_silence_rule``), then this
+    run's.
 
     Raises ``ValueError`` for a base that is not a source, a base holding a
     severity dedup rule (#3899), a receiver name
@@ -1087,8 +1090,12 @@ def merge_generated(base: dict, routes: list[dict], receivers: list[dict],
                 "to route a tenant's migrated alerts, set `_routing_migrated: active` "
                 "in its conf.d.")
 
-    merged["inhibit_rules"] = (list(merged.get("inhibit_rules") or [])
-                               + list(inhibit_rules or []))
+    # Silent Mode works only through these rules, so they are the generator's
+    # in every output, as the platform routes are; a base may still hold the
+    # copy it was told to write before, in whatever spelling it had then.
+    merged["inhibit_rules"] = (
+        [r for r in merged.get("inhibit_rules") or [] if not is_silence_rule(r)]
+        + build_silence_inhibit_rules() + list(inhibit_rules or []))
 
     # ADR-106 §1: fail-closed if any inhibit rule (base or generated) would
     # suppress the always-firing Watchdog heartbeat — it must always egress.
