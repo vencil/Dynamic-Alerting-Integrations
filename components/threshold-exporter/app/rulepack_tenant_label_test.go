@@ -93,7 +93,8 @@ func (a *tenantLabelAnalysis) always(e promqlparser.Expr) bool {
 		}
 		return slices.Contains(n.Grouping, tenantLabel) != n.Without && a.always(n.Expr)
 	case *promqlparser.Call:
-		if n.Func.Name == "absent" || n.Func.Name == "absent_over_time" {
+		switch n.Func.Name {
+		case "absent", "absent_over_time", "scalar": // the argument's labels are not the result's
 			return false
 		}
 		if n.Func.Name == "label_replace" || n.Func.Name == "label_join" {
@@ -231,7 +232,11 @@ func TestTenantlessAlertIsCaught(t *testing.T) {
 		{`rec:bare > 1`, false},
 		{`rec:gated > 1`, true},
 		{`(time() - pg_start) < 300`, false},
+		{`rec:self_bare > 1`, false},
+		{`rec:self_gated > 1`, true},
 		{`absent(mysql_up{tenant!=""})`, false},
+		{`mysql_up == scalar(mysql_x{tenant!=""})`, false},
+		{`mysql_up{tenant!=""} == scalar(mysql_x)`, true},
 		{`label_replace(mysql_up{tenant!=""}, "tenant", "", "", "") == 0`, false},
 		{`label_replace(mysql_up{tenant!=""}, "pod", "x", "", "") == 0`, true},
 	} {
@@ -239,6 +244,8 @@ func TestTenantlessAlertIsCaught(t *testing.T) {
 		src := "groups: [{name: g, rules: [" +
 			"{record: 'rec:bare', expr: 'max by(tenant) (mysql_up)'}," +
 			"{record: 'rec:gated', expr: 'max by(tenant) (mysql_up{tenant!=\"\"})'}," +
+			"{record: 'rec:self_bare', expr: 'mysql_up or rec:self_bare offset 1m'}," +
+			"{record: 'rec:self_gated', expr: 'mysql_up{tenant!=\"\"} or rec:self_gated offset 1m'}," +
 			"{alert: A, expr: '" + tc.expr + "', labels: {alert_source: tenant}}]}]"
 		if err := yaml.Unmarshal([]byte(src), &doc); err != nil {
 			t.Fatal(err)
