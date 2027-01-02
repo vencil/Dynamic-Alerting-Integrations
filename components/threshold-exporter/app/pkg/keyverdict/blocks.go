@@ -51,13 +51,13 @@ func (b Block) own() string { return b.Tenant + "\x00" + b.Key + "\x00" + b.read
 // a finding on a file is one per file and key.
 func (b Block) at() string { return b.File + "\x00" + b.Key + "\x00" + b.reading }
 
-// seriesKeys is a series_collision's keys in one spelling, retired names and
-// `{…}` parts (quotes, label order) alike: respelling a key is no new
+// seriesKeys is a series_collision's keys in one spelling of their
+// `{…}` parts (quotes, label order): respelling a key is no new
 // collision.
 func (b Block) seriesKeys() map[string]bool {
 	out := map[string]bool{}
 	for _, k := range append([]string{b.Key}, b.SameSeriesAs...) {
-		out[config.CanonicalDimensionalKey(canonicalSpelling(k))] = true
+		out[config.CanonicalDimensionalKey(k)] = true
 	}
 	return out
 }

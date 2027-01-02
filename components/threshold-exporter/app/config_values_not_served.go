@@ -77,7 +77,7 @@ func collectValuesNotServed(cfg *ThresholdConfig, verdicts, rejected map[string]
 	}
 	for tenant, keys := range verdicts {
 		for canon, reason := range keys {
-			key := writtenSpelling(cfg.Tenants[tenant], canon)
+			key := canon
 			if !config.ValueNotServedAsWritten(key, reason) {
 				continue
 			}
@@ -97,13 +97,6 @@ func collectValuesNotServed(cfg *ThresholdConfig, verdicts, rejected map[string]
 		return out[i].Key < out[j].Key
 	})
 	return out
-}
-
-// writtenSpelling is the spelling the tenant wrote canonical key canon's
-// line in — the decode and the resolver key the canonical spelling (#1231,
-// #4253), the effective config the written one.
-func writtenSpelling(overrides map[string]ScheduledValue, canon string) string {
-	return config.WrittenSpellingOf(overrides, canon)
 }
 
 // countValuesNotServed is the gauge's value per reason — (tenant, key) pairs
@@ -185,13 +178,13 @@ func collectKeysUnread(cfg *ThresholdConfig, verdicts map[string]map[string]stri
 	var out []valueNotServed
 	for tenant, keys := range disabled {
 		for _, canon := range keys {
-			out = append(out, valueNotServed{Tenant: tenant, Key: writtenSpelling(cfg.Tenants[tenant], canon), Reason: keysUnreadDisabled})
+			out = append(out, valueNotServed{Tenant: tenant, Key: canon, Reason: keysUnreadDisabled})
 		}
 	}
 	for tenant, keys := range verdicts {
 		for canon, reason := range keys {
 			if reason == config.NotServedUnconsumed {
-				out = append(out, valueNotServed{Tenant: tenant, Key: writtenSpelling(cfg.Tenants[tenant], canon), Reason: reason})
+				out = append(out, valueNotServed{Tenant: tenant, Key: canon, Reason: reason})
 			}
 		}
 	}

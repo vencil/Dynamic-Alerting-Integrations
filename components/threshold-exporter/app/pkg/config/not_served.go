@@ -128,8 +128,7 @@ package config
 //
 // The effective side only answers WHOSE value the effective config shows
 // (keySources, the winning layer and file) and looks that up in the tables
-// above. A retired spelling is not a reason: /metrics serves it under
-// the canonical spelling (`da-guard key-spellings` maps one to the other).
+// above.
 
 import (
 	"path/filepath"
@@ -158,8 +157,7 @@ const (
 	// root `defaults:`, which reaches no tenant.
 	NotServedRootDefaultsReserved = "root_defaults_reserved"
 	// NotServedSpellingDuplicate: one layer — one file's map —
-	// writes a threshold under two spellings (two spellings of one
-	// dimensional key, or both spellings); /metrics serves one of them
+	// writes one dimensional key in two label spellings; /metrics serves one of them
 	// (keySpellings.dups).
 	NotServedSpellingDuplicate = "spelling_duplicate"
 	// NotServedUnregistered: a `_` key the reserved-key registry does
@@ -516,8 +514,8 @@ var valueNotServedReasonTable = []valueNotServedReason{
 	{NotServedValueRejected, "a subtree _defaults.yaml value that is not threshold-shaped and is the value the " +
 		"tenant is shown; the tenant keeps a shallower level's value",
 		"keeps a shallower level's value"},
-	{NotServedSpellingDuplicate, "a second spelling of a threshold the same mapping also writes — a key under both its current " +
-		"name and a deprecated alias, or two spellings of one dimensional key; only the other one is served",
+	{NotServedSpellingDuplicate, "a second spelling of a dimensional key the same mapping also writes (its labels in another order " +
+		"or spacing); only the other one is served",
 		"is a second spelling of a threshold the same mapping writes and only the other one is served"},
 }
 
@@ -796,7 +794,6 @@ func (v *servedVerdicts) notServed(tenantID string, view map[string]any, ks map[
 			continue
 		}
 		atRoot := src.Layer == KeyLayerDefaults && src.Level != nil && *src.Level == rootLevel
-		canon, _ := canonicalKeyFor(k)
 		var reason string
 		switch {
 		case v.parseFailed[src.File]:
@@ -805,25 +802,25 @@ func (v *servedVerdicts) notServed(tenantID string, view map[string]any, ks map[
 			reason = NotServedUnregistered
 		case atRoot && v.rootUnread[k]:
 			reason = NotServedRootDefaultsUnwrapped
-		case atRoot && (v.rootRefused[k] != "" || v.rootRefused[canon] != ""):
+		case atRoot && v.rootRefused[k] != "":
 			reason = NotServedRootDefaultRefused
 		case atRoot && v.rootReserved[k]:
 			reason = NotServedRootDefaultsReserved
 		case src.Layer == KeyLayerDefaults && !atRoot && v.rejected[src.File][k] && !v.tenantSets[tenantID][src.File][k]:
 			reason = NotServedValueRejected
-		case unparsed[canon] == NotServedValueUnparsedDropped:
+		case unparsed[k] == NotServedValueUnparsedDropped:
 			reason = NotServedValueUnparsedDropped
-		case unparsed[canon] == NotServedValueUnparsed && !atRoot:
+		case unparsed[k] == NotServedValueUnparsed && !atRoot:
 			// At the root, the default /metrics falls back to IS the value
 			// the effective config shows.
 			reason = NotServedValueUnparsed
-		case unparsed[canon] == NotServedWindowInvalid:
+		case unparsed[k] == NotServedWindowInvalid:
 			reason = NotServedWindowInvalid
 		case v.undeliverable[tenantID][k]:
 			reason = NotServedUndeliverable
 		case v.rootNull[tenantID][k]:
 			reason = NotServedRootNullUndeclared
-		case unparsed[canon] == NotServedUnconsumed:
+		case unparsed[k] == NotServedUnconsumed:
 			// #3378. After root_null_undeclared: a tenant value for a key
 			// the root writes as null is one no phase reads, so the resolver
 			// records it unconsumed too — but its cause is the root null,
@@ -832,7 +829,7 @@ func (v *servedVerdicts) notServed(tenantID string, view map[string]any, ks map[
 			// the overlay never writes an undeliverable key into the map the
 			// resolver reads.
 			reason = NotServedUnconsumed
-		case unparsed[canon] == NotServedBaseDisabled:
+		case unparsed[k] == NotServedBaseDisabled:
 			// The weakest verdict, recorded only when the day holds no
 			// other for the key.
 			reason = NotServedBaseDisabled

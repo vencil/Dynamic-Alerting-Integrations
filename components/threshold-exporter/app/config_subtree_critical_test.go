@@ -64,7 +64,7 @@ func TestSubtreeCritical_UndeliverableUnlessTheBaseIsValued(t *testing.T) {
 			keyed := res.Keyed
 			var got float64
 			for _, k := range keyed {
-				if k.Tenant == "tx" && k.Key == "redis_memory_critical" && !k.LegacyTwin {
+				if k.Tenant == "tx" && k.Key == "redis_memory_critical" {
 					got = k.Value
 				}
 			}

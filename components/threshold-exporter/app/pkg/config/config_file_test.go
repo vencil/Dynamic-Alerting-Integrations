@@ -267,10 +267,8 @@ func sameConfig(a, b ThresholdConfig) bool {
 			return false
 		}
 	}
-	// rootFolds and spelled are the decode's record of what it re-spelled,
-	// not content.
+	// spelled is the decode's record of what it re-spelled, not content.
 	a.Defaults, b.Defaults = nil, nil
-	a.rootFolds, b.rootFolds = nil, nil
 	a.spelled, b.spelled = false, false
 	// written is a tenant file's record of the same parse, not content
 	// (pinned by TestTheTypedDecodeRecordsWhatParseTenantDocReads).

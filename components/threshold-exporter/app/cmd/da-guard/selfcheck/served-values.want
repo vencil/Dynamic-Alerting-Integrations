@@ -1,5 +1,5 @@
 {
-  "schema": "da-guard.served-values/v9",
+  "schema": "da-guard.served-values/v10",
   "config_hash": "52288814bb386bd985ea1713ac5b51d1e5c4ff7ada90fa3bf2d45f08e309bcb8",
   "at": "2026-01-01T00:00:00Z",
   "parse_failed": [],
@@ -88,7 +88,6 @@
               "tenant": "t1"
             },
             "metric_key": "blackbox_cert_expiry_days",
-            "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}
           }
@@ -103,7 +102,6 @@
               "tenant": "t1"
             },
             "metric_key": "container_cpu",
-            "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}
           }
@@ -118,7 +116,6 @@
               "tenant": "t1"
             },
             "metric_key": "container_cpu_throttle",
-            "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}
           }
@@ -133,7 +130,6 @@
               "tenant": "t1"
             },
             "metric_key": "container_memory",
-            "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}
           }
@@ -148,7 +144,6 @@
               "tenant": "t1"
             },
             "metric_key": "db2_log_usage_percent",
-            "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}
           }
@@ -163,7 +158,6 @@
               "tenant": "t1"
             },
             "metric_key": "db2_storage_path_used_percent",
-            "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}
           }
@@ -178,7 +172,6 @@
               "tenant": "t1"
             },
             "metric_key": "db2_tablespace_used_percent",
-            "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}
           }
@@ -193,7 +186,6 @@
               "tenant": "t1"
             },
             "metric_key": "es_disk_usage_percent",
-            "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}
           }
@@ -208,7 +200,6 @@
               "tenant": "t1"
             },
             "metric_key": "es_heap_usage_percent",
-            "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}
           }
@@ -223,7 +214,6 @@
               "tenant": "t1"
             },
             "metric_key": "kafka_under_replicated_partitions",
-            "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}
           }
@@ -238,7 +228,6 @@
               "tenant": "t1"
             },
             "metric_key": "mongodb_replication_lag",
-            "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}
           }
@@ -253,7 +242,6 @@
               "tenant": "t1"
             },
             "metric_key": "mysql_connection_usage_percent",
-            "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}
           }
@@ -268,7 +256,6 @@
               "tenant": "t1"
             },
             "metric_key": "mysql_replication_lag",
-            "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}
           }
@@ -283,7 +270,6 @@
               "tenant": "t1"
             },
             "metric_key": "oracle_process_usage_percent",
-            "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}
           }
@@ -298,7 +284,6 @@
               "tenant": "t1"
             },
             "metric_key": "oracle_tablespace_used_percent",
-            "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}
           }
@@ -313,7 +298,6 @@
               "tenant": "t1"
             },
             "metric_key": "pg_connections",
-            "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}
           }
@@ -328,7 +312,6 @@
               "tenant": "t1"
             },
             "metric_key": "pg_replication_lag",
-            "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}
           }
@@ -343,7 +326,6 @@
               "tenant": "t1"
             },
             "metric_key": "quota_usage_percent",
-            "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}
           }
@@ -358,7 +340,6 @@
               "tenant": "t1"
             },
             "metric_key": "rabbitmq_node_mem_percent",
-            "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}
           }
@@ -373,7 +354,6 @@
               "tenant": "t1"
             },
             "metric_key": "volume_usage_percent",
-            "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}
           }

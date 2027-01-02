@@ -455,7 +455,7 @@ func refusedThresholdText(key, raw string) string {
 }
 
 // refusedThresholdTextWhole is why the row resolvers refuse raw, the value of
-// threshold key key (canonical): RefusedNonFinite, RefusedUnparsed or "" — the one
+// threshold key key: RefusedNonFinite, RefusedUnparsed or "" — the one
 // classifier of a threshold key's value, which RefusedValueAt (da-guard)
 // and the write gate's threshold value finding (ValidateTenantKeys)
 // both are. whole reports that resolveCriticalRows' whole-value reading is

@@ -143,9 +143,7 @@ func newTenantDoc(doc any) *TenantDoc {
 				if !ok {
 					continue
 				}
-				// Re-keyed even with nothing to record: a lone retired
-				// spelling is folded too.
-				nb, s := normalizeKeysTaking(b, levelTakes) // #2031, #4253
+				nb, s := normalizeKeys(b) // #2031
 				block[tid] = nb
 				if s == nil {
 					continue

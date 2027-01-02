@@ -8,7 +8,6 @@ import (
 	"os"
 	"reflect"
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 
@@ -135,7 +134,7 @@ func (w *Writer) readMerge(tenantID, filePath string, merge MergeFunc) (content 
 // new-tenant case. A merge error means the on-disk file is
 // unparseable/structurally wrong — the caller must NOT fall back to an
 // overwrite (the silent key-loss this path exists to prevent). notices is
-// validateReplacing's advisory deprecation channel (#1231 1b), meaningful only when
+// validateReplacing's advisory channel, meaningful only when
 // err is nil. names is the
 // caller's TenantNames, walk its bounded walk of that tree (validateReplacing).
 // at is the instant the write's entry point took once (#4458): both
@@ -151,7 +150,7 @@ func (w *Writer) readMergeValidateIn(configDir, tenantID, filePath string, merge
 		// for what the file already holds (B2 round 3 — a file with no
 		// section for this tenant, or a key validate rejects, used to turn
 		// a successful no-op into a 400). Only the file's notices are taken
-		// from validate (#1231 F5); its errors are deliberately dropped. The
+		// from validate; its errors are deliberately dropped. The
 		// caller sees ErrMergeNoOp with the notices.
 		_, notices := validateReplacing(configDir, tenantID, filePath, string(existing), false, names, at, nil)
 		return "", existing, notices, err
@@ -394,44 +393,6 @@ func nonFiniteWrites(tenantID string, tcfg cfg.ThresholdConfig, carried []byte) 
 	return cfg.NonFiniteThresholdWrites(written)
 }
 
-// twinSpellingWrites is the refusal of a threshold the tenant's section
-// writes under both #1231 spellings (#4253): the exporter keeps one line and
-// folds the other away (config.TwinSpelledThresholds), so the second is a
-// value that is never served. Refused only where this write puts the pair
-// there — one the file on disk (prior) already holds is the rename notice it
-// always was, so an unrelated edit of that tenant is not blocked (#3227's
-// ratchet). Both sides are read by the exporter's decode (DecodeTenantBody).
-func twinSpellingWrites(tenantID, yamlContent string, prior []byte) []string {
-	body, err := cfg.DecodeTenantBody([]byte(yamlContent))
-	if err != nil {
-		return nil
-	}
-	twins := cfg.TwinSpelledThresholds(body.Tenants[tenantID])
-	if len(twins) == 0 {
-		return nil
-	}
-	var had map[string][2]string
-	if len(prior) > 0 {
-		if base, err := cfg.DecodeTenantBody(prior); err == nil {
-			had = cfg.TwinSpelledThresholds(base.Tenants[tenantID])
-		}
-	}
-	keys := make([]string, 0, len(twins))
-	for k := range twins {
-		if _, carried := had[k]; !carried {
-			keys = append(keys, k)
-		}
-	}
-	sort.Strings(keys)
-	out := make([]string, 0, len(keys))
-	for _, k := range keys {
-		p := twins[k]
-		out = append(out, fmt.Sprintf("tenant=%s: %q and %q are one threshold (#1231 rename) — only %q is served; "+
-			"keep one spelling (%q) and delete the other", tenantID, p[0], p[1], p[0], k))
-	}
-	return out
-}
-
 // validateReplacing checks an incoming tenant YAML body before it is written.
 //
 // yamlContent is the tenant-only document the portal sends (the real
@@ -475,13 +436,13 @@ func twinSpellingWrites(tenantID, yamlContent string, prior []byte) []string {
 // configDir == "" falls back to structural-only key validation (unit tests
 // that exercise YAML shape without a defaults fixture).
 //
-// Returns two channels (#1231 1b, mirroring cfg.KeyValidation): errs is the
+// Returns two channels (mirroring cfg.KeyValidation): errs is the
 // blocking set every write gate turns into ErrValidation; notices is the
-// advisory set (deprecated-key alias advisories, problems in a root
+// advisory set (problems in a root
 // platform file's entry for the tenant, #2208, and in the part of its
 // elected profile that reaches it, #1385) that must NEVER block a
 // write — callers thread it up to the handler responses so the config author
-// sees the migration signal on the write path itself, not only via GET /
+// sees them on the write path itself, not only via GET /
 // POST /validate. Structural failures (bad YAML / root keys / missing tenant
 // section) return nil notices: key validation never ran.
 //
@@ -537,9 +498,8 @@ func validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent stri
 	if configDir != "" {
 		baseRaw, baseErr = readTenantFile(tenantFilePath) // never blocks on a FIFO (#2939)
 	}
-	// #1231 c2: the write gate consumes KeyValidation.Errors ONLY — Notices
-	// (deprecated-key alias advisories) must never block a write; they ride
-	// the second return value instead (1b author-facing wiring).
+	// The write gate consumes KeyValidation.Errors ONLY — Notices must never
+	// block a write; they ride the second return value instead.
 	kv, walkErr := keyChecks(configDir, yamlContent, tcfg, at, walk)
 	// #3227: a reserved value the exporter ignores blocks the write only when
 	// this write puts it there; one the file already holds, read alike, is a
@@ -570,9 +530,6 @@ func validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent stri
 	// — the batch merges (WriteBatch, WritePRBatch's in-lock merge) reach no
 	// other check of it (validateBodyOnly is the full-body paths' pre-flight).
 	errs = append(errs, nonFiniteWrites(tenantID, tcfg, carried)...)
-	// #4253: one threshold under both #1231 spellings, where this write puts
-	// the pair there; a pair the file already holds stays a notice.
-	errs = append(errs, twinSpellingWrites(tenantID, yamlContent, baseRaw)...)
 
 	// B2-wide eol-expansion guard (ADR-105 §8) at the SHARED write choke point, so
 	// PutTenant + batch full-config writes are covered, not just the /custom-alerts

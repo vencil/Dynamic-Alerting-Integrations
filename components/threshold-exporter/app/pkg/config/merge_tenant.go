@@ -113,7 +113,7 @@ type TenantMerge struct {
 // platformNotices is the platform-side notices both ValidateTenantKeys and
 // ValidateTenantKeysByTenant open with.
 func (m *TenantMerge) platformNotices() []string {
-	n := m.display.defaultsKeyNotices()
+	var n []string
 	if m.carrierNotice != "" {
 		n = append([]string{m.carrierNotice}, n...)
 	}
@@ -146,23 +146,13 @@ type platformSupply struct {
 //   - Errors: the tenant layer's Errors, and nothing else. A root platform
 //     file's entry never blocks a write to the tenant and is never the
 //     tenant's error.
-//   - A tenant LEGACY key whose canonical spelling a platform file also
-//     writes is the
-//     tenant's: supplyFor never supplies a threshold the body writes under
-//     any spelling, so the usual rename notice ("the old name still
-//     resolves") is true, and it is the one given.
 //   - Notices: the tenant layer's Notices, then one notice per problem in a
 //     platform file's entry — every message ValidateTenantKeys would give
 //     had the tenant written those keys (unknown key, bad `expires:`,
 //     dangling `_critical`, unknown `_profile`, bad version label, renamed
 //     key), naming the file to fix — then the same for the keys the
 //     elected profile fills in for the tenant (profileLayerNotices),
-//     naming the profile and the file that defines each key. That part
-//     never carries a renamed-key notice: ApplyProfiles fills from
-//     canonicalView(profile), so a legacy spelling in a profile reaches
-//     the tenant under its canonical key (ApplyProfiles' #1231 F4 rule —
-//     the profile author's deprecation signal is deliberately not
-//     surfaced to the tenant).
+//     naming the profile and the file that defines each key.
 //   - The tenant's own `_profile` is judged against the profiles the root
 //     platform files define (ThresholdConfig.Profiles, the set /metrics
 //     expands from): a name no root platform file defines is still an
@@ -208,7 +198,7 @@ func (m *TenantMerge) ValidateTenantKeysByTenant() KeyValidationByTenant {
 		Platform: KeyValidation{Notices: m.platformNotices()},
 		Tenants:  make(map[string]KeyValidation, len(m.own)),
 	}
-	canonDeclared := canonicalizeOptionalOverrides(m.display.OptionalOverrides)
+	canonDeclared := declaredSet(m.display.OptionalOverrides)
 	for tid := range m.own {
 		v := m.ownLayerKeys(tid)
 		v.Notices = append(v.Notices, m.platformLayerNotices(tid)...)
@@ -271,7 +261,7 @@ func (m *TenantMerge) profileLayerNotices() []string {
 		tenants = append(tenants, tid)
 	}
 	sort.Strings(tenants)
-	canonDeclared := canonicalizeOptionalOverrides(m.display.OptionalOverrides)
+	canonDeclared := declaredSet(m.display.OptionalOverrides)
 	var out []string
 	for _, tid := range tenants {
 		out = append(out, m.profileLayerNoticesFor(tid, canonDeclared)...)
@@ -280,7 +270,7 @@ func (m *TenantMerge) profileLayerNotices() []string {
 }
 
 // profileLayerNoticesFor is profileLayerNotices for one tenant; canonDeclared
-// is canonicalizeOptionalOverrides(m.display.OptionalOverrides).
+// is declaredSet(m.display.OptionalOverrides).
 func (m *TenantMerge) profileLayerNoticesFor(tid string, canonDeclared map[string]struct{}) []string {
 	// The layer ApplyProfiles read: the tenant's own keys and what the
 	// platform files supply (never a key the tenant writes).
@@ -337,19 +327,12 @@ func (m *TenantMerge) profileLayerNoticesFor(tid string, canonDeclared map[strin
 	return out
 }
 
-// profileKeyFiles maps each key of canonicalView(Profiles[name]) to the file
-// its value came from: the canonical spelling's file when the profile
-// writes it (canonicalView lets it win), else the legacy spelling's.
+// profileKeyFiles maps each key of Profiles[name] to the file its value came
+// from.
 func (m *TenantMerge) profileKeyFiles(name string) map[string]string {
 	raw := m.profileFiles[name]
 	out := make(map[string]string, len(raw))
 	for k, f := range raw {
-		if canon, alias := canonicalKeyFor(k); alias {
-			if _, set := out[canon]; !set {
-				out[canon] = f
-			}
-			continue
-		}
 		out[k] = f
 	}
 	return out
@@ -450,7 +433,7 @@ func DecodeTenantBody(data []byte) (ThresholdConfig, error) {
 // decode too, falling back to a plain yaml.Unmarshal of the body when the
 // exporter's decode refuses it: there a key written as null is in
 // the tenant map with an empty value — and keeps the platform entry's and
-// the profile's value for that key (under any spelling) out of this merge,
+// the profile's value for that key out of this merge,
 // with any platform-file or profile Notice about it. The gate reads only
 // ValidateTenantKeys, whose Errors come from the tenant's own layer, so a
 // null key is still validated there (an unknown key written as null is
@@ -539,7 +522,7 @@ func (r RootPlatform) Merge(body ThresholdConfig, at time.Time) TenantMerge {
 //     layer — the body's, else a platform entry's. An unknown or empty name
 //     expands nothing.
 //   - WHICH KEYS: profileFill — never a key the body or a platform entry
-//     sets under any spelling, never one the root carrier declares in
+//     sets, never one the root carrier declares in
 //     `optional_overrides` (except `_critical`).
 func mergeTenantConfig(root rootPlatform, tenantCfg ThresholdConfig) TenantMerge {
 	merged := ThresholdConfig{
@@ -588,7 +571,6 @@ func mergeTenantConfig(root rootPlatform, tenantCfg ThresholdConfig) TenantMerge
 			defaults := c.parsed.cfg
 			for k, v := range defaults.Defaults {
 				merged.Defaults[k] = v
-				mergeRootFold(&merged, defaults, k)
 			}
 			// Carried for the same reason as Defaults: this function is the
 			// whole of what the tenant-api write path knows about the platform
@@ -743,21 +725,11 @@ func (r rootPlatform) supplyFor(tenant string, own map[string]ScheduledValue) []
 			if k == "_metadata" {
 				continue
 			}
-			// Per THRESHOLD, not per spelling: the body writing
-			// one spelling owns the other too, and a later
-			// file's spelling drops an earlier file's other one — the
-			// flat plane's overlayAcrossSpellings, applied to ownership.
-			if hasAliasEquivalent(own, k) {
+			if _, held := own[k]; held {
 				continue
 			}
 			if owner == nil {
 				owner = make(map[string]int)
-			}
-			var buf [2]string
-			for _, s := range otherSpellings(k, &buf) {
-				if _, same := entry[s]; !same {
-					delete(owner, s)
-				}
 			}
 			owner[k] = i
 		}

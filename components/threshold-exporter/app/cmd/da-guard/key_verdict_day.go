@@ -61,7 +61,6 @@ import (
 // switches nothing off does not turn it into a warning.
 var dayReasonOrder = []string{
 	keyReasonBaseDisabled,
-	keyReasonShadowed,
 	keyReasonUndeliverable,
 	keyReasonRootDefaultRefused,
 	keyReasonRetired,
@@ -149,18 +148,14 @@ func servedDay(cfg *config.ThresholdConfig, at time.Time,
 		}
 	}
 	for tenant, tv := range out {
-		// Once per tenant: each copies the tenant's map.
-		described, written := cfg.DescribedTenant(tenant), cfg.WrittenTenant(tenant)
+		// Once per tenant: it copies the tenant's map.
+		described := cfg.DescribedTenant(tenant)
 		for k, e := range tv.Keys {
 			if strings.HasPrefix(k, "_") {
 				continue
 			}
 			// The schedule as written: a piece's value is fixed, so it has none.
 			e.DeadEntries = deadEntriesOf(described, undeliverable[tenant], k)
-			// Of the lines as written: past the kept line's `expires:` the
-			// other one is served, and described no longer pairs the two.
-			e.foldedBeside = config.FoldedAway(written, k)
-			e.inPlaceOf = config.LineInPlaceOf(described, written, k)
 			tv.Keys[k] = e
 		}
 	}
@@ -267,12 +262,10 @@ func foldSameSeries(d, p [][]string) [][]string {
 }
 
 // hasRow reports whether the reading tv has a /metrics row, kept or
-// dropped, for key k (its canonical spelling, as Values and Dropped key
-// them).
+// dropped, for key k.
 func hasRow(tv servedTenantValues, k string) bool {
-	canon, _ := config.CanonicalKeyFor(k)
-	_, kept := tv.Values[canon]
-	_, dropped := tv.Dropped[canon]
+	_, kept := tv.Values[k]
+	_, dropped := tv.Dropped[k]
 	return kept || dropped
 }
 

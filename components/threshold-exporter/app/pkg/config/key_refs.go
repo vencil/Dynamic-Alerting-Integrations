@@ -7,7 +7,7 @@ package config
 //
 // A tool that retires metric `m` has to find every key that stops being
 // valid once `m` leaves the platform surface: `m` itself, but also its
-// `_critical` tier and its dimensional keys in any spelling. Which keys those
+// `_critical` tier and its dimensional keys. Which keys those
 // are is the exporter's own judgement — ValidateTenantKeys checks each
 // override key against exactly one platform key — so it is answered here,
 // with the function that check uses, and never re-derived by a reader.
@@ -36,8 +36,7 @@ const (
 	shapeFlat
 )
 
-// overrideKeyShape classifies a CANONICAL override key (canonicalKeyFor
-// already applied) and returns the platform key — the `defaults:` /
+// overrideKeyShape classifies an override key and returns the platform key — the `defaults:` /
 // `optional_overrides:` entry — its membership is judged against. The one
 // classifier of validateOverrideKeys and PlatformKeyFor.
 func overrideKeyShape(canonKey string) (overrideShape, string) {
@@ -74,8 +73,7 @@ func overrideKeyShape(canonKey string) (overrideShape, string) {
 // `<base>` like `<base>_critical` does, so a tool retiring `<base>` finds it.
 // Only this answer maps it: validateOverrideKeys' membership is unchanged.
 func PlatformKeyFor(key string) (string, bool) {
-	canon, _ := canonicalKeyFor(key)
-	shape, base := overrideKeyShape(canon)
+	shape, base := overrideKeyShape(key)
 	if shape == shapeReserved {
 		return "", false
 	}

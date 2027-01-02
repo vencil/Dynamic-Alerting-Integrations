@@ -202,94 +202,6 @@ func canonicalDimensionalKey(key string) (string, bool) {
 	return b.String(), true
 }
 
-// normalizeKeys is one layer's map with every dimensional key in its
-// canonical spelling, and what that changed (nil: nothing). m itself, with
-// no allocation, when no key needs re-spelling — the steady state.
-//
-// Two spellings of one threshold in the same map: the spelling that already
-// is canonical wins, else the smallest text; a spelling that writes nothing
-// (null, nullThreshold) never wins over one that writes, and is not a
-// duplicate either (#2418's rule: a null beside another spelling writes
-// nothing). The losers are recorded in dups. A retired spelling is
-// not this function's: the decode folds it first (normalizeKeysTaking).
-func normalizeKeys[V any](m map[string]V) (map[string]V, *keySpellings) {
-	out := m
-	var s *keySpellings
-	respell := false
-	for k := range m {
-		if c, ok := canonicalDimensionalKey(k); ok && c != k {
-			respell = true
-			break
-		}
-	}
-	if respell {
-		groups := make(map[string][]string, len(m))
-		for k := range m {
-			c, _ := canonicalDimensionalKey(k)
-			groups[c] = append(groups[c], k)
-		}
-		out = make(map[string]V, len(groups))
-		s = &keySpellings{}
-		for c, ks := range groups {
-			win := ks[0]
-			if len(ks) > 1 {
-				win = spellingWinner(c, ks, m)
-				for _, k := range ks {
-					if k != win && !nullThreshold(c, any(m[k])) {
-						s.addDup(c, k)
-					}
-				}
-			}
-			out[c] = m[win]
-			if win != c {
-				if s.written == nil {
-					s.written = make(map[string]string)
-				}
-				s.written[c] = win
-			}
-		}
-	}
-	return out, s
-}
-
-// spellingWinner picks which of ks — spellings of canonical key c in m —
-// the layer serves (see normalizeKeys).
-func spellingWinner[V any](c string, ks []string, m map[string]V) string {
-	win := ""
-	winWrites := false
-	for _, k := range ks {
-		writes := !nullThreshold(c, any(m[k]))
-		switch {
-		case win == "":
-		case writes != winWrites:
-			if !writes {
-				continue
-			}
-		case win == c:
-			continue
-		case k != c && k > win:
-			continue
-		}
-		win, winWrites = k, writes
-	}
-	return win
-}
-
-// writtenAs is key spelled with written's label text: the base stays key's
-// (an output may spell the base canonically), the `{…}` part is the
-// one the layer wrote. key when written is empty or either is not
-// dimensional.
-func writtenAs(key, written string) string {
-	if written == "" || written == key {
-		return key
-	}
-	i, j := strings.IndexByte(key, '{'), strings.IndexByte(written, '{')
-	if i <= 0 || j <= 0 {
-		return key
-	}
-	return key[:i] + written[j:]
-}
-
 // layerSpellings is, for one tenant's resolve, each layer's keySpellings
 // — the lookup keySources' attribution is read through.
 type layerSpellings struct {
@@ -353,13 +265,11 @@ func (l layerSpellings) of(src KeySource) *keySpellings {
 // forView is, for each key of view, the spelling its winning layer (ks)
 // wrote, where that is not the key (EffectiveConfig.KeySpellings), and the
 // spellings that layer wrote beside the one it serves, each a
-// NotServedSpellingDuplicate in that layer's file. A layer is asked under
-// every spelling of the key: the profile layer is laid canonically.
+// NotServedSpellingDuplicate in that layer's file.
 func (l layerSpellings) forView(view map[string]any, ks map[string]KeySource) (written map[string]string, dups map[string]NotServedKey) {
 	if !l.any() {
 		return nil, nil
 	}
-	var buf [2]string
 	for k := range view {
 		src, ok := ks[k]
 		if !ok {
@@ -369,38 +279,27 @@ func (l layerSpellings) forView(view map[string]any, ks map[string]KeySource) (w
 		if s == nil {
 			continue
 		}
-		for _, sk := range append([]string{k}, otherSpellings(k, &buf)...) {
-			if w, ok := s.written[sk]; ok && writtenAs(k, w) != k {
-				if written == nil {
-					written = make(map[string]string)
-				}
-				written[k] = writtenAs(k, w)
+		if w, ok := s.written[k]; ok && w != k {
+			if written == nil {
+				written = make(map[string]string)
 			}
-			for _, loser := range s.dups[sk] {
-				if dups == nil {
-					dups = make(map[string]NotServedKey)
-				}
-				dups[loser] = NotServedKey{Reason: NotServedSpellingDuplicate, File: src.File}
+			written[k] = w
+		}
+		for _, loser := range s.dups[k] {
+			if dups == nil {
+				dups = make(map[string]NotServedKey)
 			}
+			dups[loser] = NotServedKey{Reason: NotServedSpellingDuplicate, File: src.File}
 		}
 	}
 	return written, dups
 }
 
 // WrittenKey is key as spellings (an EffectiveConfig.KeySpellings) spells
-// it, asked under every spelling of key: a reader may hold the
-// canonical base (an overlay's Keys, served-values) where EffectiveConfig
-// keeps the layer's. Only the `{…}` part is taken from spellings; key itself
-// when spellings has none of them.
+// it; key itself when spellings has none of it.
 func WrittenKey(spellings map[string]string, key string) string {
 	if w, ok := spellings[key]; ok {
-		return writtenAs(key, w)
-	}
-	var buf [2]string
-	for _, s := range otherSpellings(key, &buf) {
-		if w, ok := spellings[s]; ok {
-			return writtenAs(key, w)
-		}
+		return w
 	}
 	return key
 }

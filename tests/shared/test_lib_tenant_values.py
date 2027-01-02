@@ -442,7 +442,7 @@ def test_schedules_are_parsed_as_da_guard_writes_them(tmp_path, da_guard):
     def ident(severity: str, component: str = "mysql", metric: str = "connection_usage_percent") -> tuple:
         return (tv.Series("user_threshold", {"tenant": "tenant-a", "component": component,
                                              "metric": metric, "severity": severity},
-                          f"{component}_{metric}", False, {}, {}),)
+                          f"{component}_{metric}", {}, {}),)
     warn, crit = ident("warning"), ident("critical")
     assert got.schedules["mysql_connection_usage_percent"] == tv.KeySchedule([
         S("00:00", "06:00", 95.0, "warning", None, warn), S("06:00", "12:00", 70.0, "warning", None, warn),
@@ -615,8 +615,7 @@ def test_served_schedules_refuse_a_document_with_instant_fields(tmp_path):
 def test_a_field_name_da_guard_wrote_is_counted_not_named(tmp_path):
     """#3961: a refusal about a document's fields gives counts, not the names
     it found — `key_checks[i]` and a `--schedules-only` tenant alike."""
-    rec = {"kind": "renamed", "key": "k", "head": "k", "replacement_head": "k2", "reason": "r",
-           _CANARY: 1}
+    rec = {"kind": "version_label_empty", "key": "k", "head": "k", "reason": "r", _CANARY: 1}
     with pytest.raises(TypeError) as ei:
         tv._key_checks([rec])
     assert "has 1 other(s)" in str(ei.value) and _CANARY not in str(ei.value), ei.value
@@ -1074,7 +1073,7 @@ def test_real_da_guard_names_the_schema_this_reader_reads(tmp_path, da_guard):
     conf_d = _tree(tmp_path, {"t.yaml": "tenants:\n  t:\n    _silent_mode: disable\n"})
     proc = subprocess.run([da_guard, "served-values", "--config-dir", str(conf_d)],
                           capture_output=True, text=True, encoding="utf-8", check=True, timeout=120)
-    assert json.loads(proc.stdout)["schema"] == tv.SERVED_VALUES_SCHEMA == "da-guard.served-values/v9"
+    assert json.loads(proc.stdout)["schema"] == tv.SERVED_VALUES_SCHEMA == "da-guard.served-values/v10"
     assert tv.load_served_values(conf_d, binary=da_guard)["t"].state_filters == {}
 
 
@@ -1367,7 +1366,7 @@ def test_root_defaults_refused_not_of_its_shape_is_refused(tmp_path, entries):
 @pytest.mark.parametrize("reason", ["typo", None])
 def test_a_segment_reason_not_of_its_shape_is_refused(reason):
     seg = {"from": "00:00", "to": "24:00", "value": 5, "severity": "warning", "series": [
-        {"name": "user_threshold", "labels": {}, "metric_key": "k", "legacy_twin": False,
+        {"name": "user_threshold", "labels": {}, "metric_key": "k",
          "dimensions": {}, "dimensions_regex": {}}], "reason": "disabled"}
     if reason is not None:
         seg = {"from": "00:00", "to": "24:00", "value": None, "reason": reason}
@@ -1584,18 +1583,15 @@ def test_a_request_is_sorted_and_deduplicated():
 
 def test_key_checks_of_the_wrong_shape_are_refused_not_read_as_none():
     """served-values' key_checks is the exporter's word: a document of the
-    wrong shape (a field missing or extra, a kind outside the closed set, a
-    replacement on a `version` label kind) is a broken da-guard, never "no
+    wrong shape (a field missing or extra, a kind outside the closed set) is a broken da-guard, never "no
     check". The sentences a da-guard older than #3703 wrote are named older
     by the document's schema, not here: under this reader's schema they are
     broken output too."""
-    rec = {"kind": "renamed", "key": "mysql_cpu", "head": "mysql_cpu",
-           "replacement_head": "mysql_threads_running", "reason": "r"}
-    assert tv._key_checks([rec]) == (tv.KeyCheck("renamed", "mysql_cpu", "mysql_cpu",
-                                                 "mysql_threads_running", "r"),)
+    rec = {"kind": "version_label_empty", "key": 'm{version=""}', "head": "m", "reason": "r"}
+    assert tv._key_checks([rec]) == (tv.KeyCheck("version_label_empty", 'm{version=""}', "m", "r"),)
     assert tv._key_checks([]) == ()
     for bad in ({"version_labels": []}, ["a"], [dict(rec, kind="typo")], [dict(rec, replacement_head=None)],
-                [dict(rec, kind="version_label_empty")], [dict(rec, extra=1)], [dict(rec, key=1)],
+                [dict(rec, kind="renamed")], [dict(rec, extra=1)], [dict(rec, key=1)],
                 [{k: v for k, v in rec.items() if k != "reason"}], "a"):
         with pytest.raises((TypeError, ValueError)):
             tv._key_checks(bad)

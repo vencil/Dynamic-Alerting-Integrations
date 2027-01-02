@@ -32,32 +32,9 @@ package config
 // that says why not.
 
 import (
-	"sort"
 	"strings"
 	"testing"
 )
-
-// aliasUnderTest returns the one deprecated spelling currently inside its
-// transition window, taken from the alias table instead of hard-coded.
-//
-// Two reasons, both load-bearing. It keeps this file under the pre-commit
-// pygrep gate that forbids re-introducing the retired key as a live value: the seven
-// files that DO spell it literally each bought a per-file entry on that hook's
-// exclude list, which blinds the gate to everything else in them forever. And
-// when the window closes and the table empties, these cases retire with it
-// rather than pinning a spelling the platform has already withdrawn.
-func aliasUnderTest(t *testing.T) (legacy, canonical string) {
-	t.Helper()
-	legacies := make([]string, 0, len(deprecatedKeyAliases))
-	for l := range deprecatedKeyAliases {
-		legacies = append(legacies, l)
-	}
-	if len(legacies) == 0 {
-		t.Skip("no deprecated alias is inside its transition window")
-	}
-	sort.Strings(legacies) // deterministic if the table ever holds more than one
-	return legacies[0], deprecatedKeyAliases[legacies[0]]
-}
 
 // declaredCfg builds a config whose platform surface is exactly one valued key
 // and one declared-without-value key, with a single tenant's overrides.
@@ -83,56 +60,6 @@ func TestDeclaredKey_FlatOverrideIsAccepted(t *testing.T) {
 	}
 	if len(kv.Notices) != 0 {
 		t.Fatalf("no deprecation involved, want 0 notices, got: %v", kv.Notices)
-	}
-}
-
-// ⭐ The pin the whole design rests on. ValidateTenantKeys compares the
-// tenant's CANONICALIZED key against the canonical root defaults, so the
-// declared list has to be canonicalized by the same table — otherwise a key
-// listed under its retired spelling never matches, the platform declares
-// something permanently un-settable, and nothing says so. That is the exact
-// silent drift this change exists to end, reappearing inside its own fix.
-//
-// Uses the one live alias (mysql_cpu → mysql_threads_running), not a synthetic
-// one: a test that invents its own alias stops covering the real table.
-func TestDeclaredKey_ListedUnderRetiredSpellingStillMatches(t *testing.T) {
-	t.Parallel()
-	legacy, canonical := aliasUnderTest(t)
-	cfg := declaredCfg(
-		[]string{legacy}, // platform listed the OLD spelling
-		map[string]ScheduledValue{canonical: {Default: "60"}},
-	)
-
-	kv := cfg.ValidateTenantKeys()
-
-	if len(kv.Errors) != 0 {
-		t.Fatalf("declared list must be canonicalized before comparison; "+
-			"a retired spelling on the list silently un-declares the key: %v", kv.Errors)
-	}
-}
-
-func TestDeclaredKey_TenantUsesRetiredSpellingOfDeclaredKey(t *testing.T) {
-	t.Parallel()
-	legacy, canonical := aliasUnderTest(t)
-	overrides := map[string]ScheduledValue{}
-	overrides[legacy] = ScheduledValue{Default: "60"}
-	cfg := declaredCfg(
-		[]string{canonical}, // platform listed the canonical name
-		overrides,
-	)
-
-	kv := cfg.ValidateTenantKeys()
-
-	if len(kv.Errors) != 0 {
-		t.Fatalf("the rename window applies to declared keys too, got: %v", kv.Errors)
-	}
-	if len(kv.Notices) != 1 {
-		t.Fatalf("want exactly 1 rename notice, got %d: %v", len(kv.Notices), kv.Notices)
-	}
-	for _, want := range []string{legacy, canonical} {
-		if !strings.Contains(kv.Notices[0], want) {
-			t.Errorf("notice should name %q, got %q", want, kv.Notices[0])
-		}
 	}
 }
 

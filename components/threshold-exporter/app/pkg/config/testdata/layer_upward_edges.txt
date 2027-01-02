@@ -85,9 +85,7 @@ ThresholdConfig.ResolveThresholdExpiriesAtLogf -> expiryHonoured
 ThresholdConfig.UnsetThresholdsAt -> RootDisabledDefault
 ThresholdConfig.ValidateTenantKeys -> KeyValidation
 ThresholdConfig.ValidateTenantKeysByTenant -> KeyValidation
-ThresholdConfig.ValidateTenantKeysByTenant -> KeyValidation.Notices
 ThresholdConfig.ValidateTenantKeysByTenant -> KeyValidationByTenant
-ThresholdConfig.ValidateTenantKeysByTenant -> KeyValidationByTenant.Platform
 ThresholdConfig.ValidateTenantKeysByTenant -> KeyValidationByTenant.Tenants
 ThresholdConfig.ValuesNotServedAndDisabled -> rejectRecorder
 ThresholdConfig.ValuesNotServedAndDisabled -> rejectRecorder.byTenant
@@ -97,7 +95,6 @@ ThresholdConfig.appendDimensionalRow -> NotServedValueUnparsedDropped
 ThresholdConfig.appendDimensionalRow -> rejectRecorder
 ThresholdConfig.appendDimensionalRow -> rejectRecorder.note
 ThresholdConfig.appendDimensionalRow -> rejectRecorder.noteInvalidWindows
-ThresholdConfig.appendDimensionalRow -> rowSink
 ThresholdConfig.applyProfiles -> profileFill
 ThresholdConfig.expiryCanLapse -> expiryHonoured
 ThresholdConfig.familyHeadOff -> familyHeadOffSplit
@@ -116,7 +113,6 @@ ThresholdConfig.resolveBaseRows -> rejectRecorder
 ThresholdConfig.resolveBaseRows -> rejectRecorder.claim
 ThresholdConfig.resolveBaseRows -> rejectRecorder.note
 ThresholdConfig.resolveBaseRows -> rejectRecorder.noteInvalidWindows
-ThresholdConfig.resolveBaseRows -> rowSink
 ThresholdConfig.resolveCriticalRows -> CriticalRowKey
 ThresholdConfig.resolveCriticalRows -> NotServedBaseDisabled
 ThresholdConfig.resolveCriticalRows -> NotServedValueUnparsed
@@ -127,18 +123,15 @@ ThresholdConfig.resolveCriticalRows -> rejectRecorder
 ThresholdConfig.resolveCriticalRows -> rejectRecorder.claim
 ThresholdConfig.resolveCriticalRows -> rejectRecorder.note
 ThresholdConfig.resolveCriticalRows -> rejectRecorder.noteInvalidWindows
-ThresholdConfig.resolveCriticalRows -> rowSink
 ThresholdConfig.resolveDeclaredRows -> NotServedValueUnparsedDropped
 ThresholdConfig.resolveDeclaredRows -> rejectRecorder
 ThresholdConfig.resolveDeclaredRows -> rejectRecorder.claim
 ThresholdConfig.resolveDeclaredRows -> rejectRecorder.note
 ThresholdConfig.resolveDeclaredRows -> rejectRecorder.noteInvalidWindows
-ThresholdConfig.resolveDeclaredRows -> rowSink
 ThresholdConfig.resolveDimensionalRows -> dimensionalRowRead
 ThresholdConfig.resolveDimensionalRows -> discardLogf
 ThresholdConfig.resolveDimensionalRows -> rejectRecorder
 ThresholdConfig.resolveDimensionalRows -> rejectRecorder.claim
-ThresholdConfig.resolveDimensionalRows -> rowSink
 ThresholdConfig.resolveMaintenanceExpiriesAt -> maintenanceFilterName
 ThresholdConfig.resolveRows -> KeyedThreshold
 ThresholdConfig.resolveRows -> ResolveStats
@@ -149,7 +142,6 @@ ThresholdConfig.resolveRows -> ResolveStats.SloObjectives
 ThresholdConfig.resolveRows -> customAlertsKey
 ThresholdConfig.resolveRows -> rejectRecorder
 ThresholdConfig.resolveRows -> rejectRecorder.noteUnclaimed
-ThresholdConfig.resolveRows -> rowSink
 ThresholdConfig.resolveRows -> segmentPairs
 ThresholdConfig.resolveRows -> segmentPairs.add
 ThresholdConfig.resolveRows -> segmentPairs.finish
@@ -167,10 +159,8 @@ ThresholdConfig.resolveWith -> checkKeyed
 ThresholdConfig.validateOverrideKeys -> KeyValidation
 ThresholdConfig.validateOverrideKeys -> KeyValidation.Errors
 ThresholdConfig.validateOverrideKeys -> KeyValidation.KeyChecks
-ThresholdConfig.validateOverrideKeys -> KeyValidation.Notices
 ThresholdConfig.validateOverrideKeys -> KeyValidation.Values
 ThresholdConfig.validateOverrideKeys -> baseRowsSkipKey
-ThresholdConfig.validateOverrideKeys -> normalizeKeys
 ThresholdConfig.validateOverrideKeys -> overrideKeyShape
 ThresholdConfig.validateOverrideKeys -> shapeDimensional
 ThresholdConfig.validateOverrideKeys -> shapeReserved
@@ -191,7 +181,6 @@ TreeScan.RootCarrier -> rootCarrierOf
 TreeScan.RootMaxMetricsPerTenant -> rootCarrierOf
 TreeScan.TenantSet -> declaredTenantIDs
 TreeScan.TenantSet -> isPlatformKey
-appendWithLegacyTwin -> rowSink
 applySubtreeDefaults -> relRejected
 bodiesHoldTimed -> baseRowsSkipKey
 deadEntriesJudged -> PlatformKeyFor
@@ -215,7 +204,6 @@ effectiveResolver.resolve -> servedVerdicts.notServed
 effectiveResolver.resolve -> servedVerdicts.unparsedOf
 filterBodies -> baseRowsSkipKey
 filterLevels -> baseRowsSkipKey
-foldBodies -> isThresholdShaped
 keyCanReachTheOutputPlane -> criticalRowBase
 keyCheckReasons -> versionLabelPattern
 lapsesToRoot -> CriticalRowKey
@@ -225,11 +213,8 @@ layerSpellings.forView -> NotServedKey
 layerSpellings.forView -> NotServedKey.File
 layerSpellings.forView -> NotServedKey.Reason
 layerSpellings.forView -> NotServedSpellingDuplicate
-levelTakes -> subtreeLevelRead
 maxMetricsOf -> ParseConfigFile
-normalizeBodies -> normalizeKeys
-normalizeConfigKeys -> normalizeKeys
-normalizeKeysTaking -> normalizeKeys
+normalizeKeys -> canonicalDimensionalKey
 rawServedValue -> mappingReservedKeys
 rawServedValue -> scheduledValueFromRaw
 readAlike -> baseRowsSkipKey
@@ -240,8 +225,6 @@ rootNullUndeclared -> baseRowsSkipKey
 rootNullUndeclared -> criticalRowBase
 rootNullUndeclared -> disabledEverywhere
 rootNullUndeclared -> keyCanReachTheOutputPlane
-rootTakes -> RootDisabledDefault
-rootTakesRaw -> rootRefusesRaw
 scanRootDefaults -> discardLogger
 scanRootPlatform -> discardLogger
 scheduledReserved -> mappingReservedKeys

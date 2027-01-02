@@ -14,7 +14,7 @@ step 0 的政策：Python 工具不自己解讀 YAML 語意，值一律來自 Go
 
 每格比對：`extract_changes_from_dirs` 的答案 == 直接對兩棵樹跑 served-values、在同一個
 `at` 逐租戶、逐條 series（名稱加完整 label set）比值得到的答案（一邊沒送的 series 或租戶記
-None；舊拼法的 twin 不算一條）。排程只在一天
+None）。排程只在一天
 其他時段不同的 key 另有幾格釘死數字與 `window`（每一段不同都要列出，不只第一段；同一組
 新舊值只算一個變更，`window` 列出它成立的所有時段）。
 da-guard 拒收的樹、或某時段 /metrics 收不到，都要 exit 2。
@@ -119,15 +119,14 @@ def _alert(s: "tv.Series") -> str:
 
 def _rows_at(conf_d: Path) -> dict[tuple, list]:
     """{(tenant, (name, labels)): [value, {keys}, series]}: every /metrics row
-    (not a legacy twin) served at AT, with the threshold keys serving it."""
+    served at AT, with the threshold keys serving it."""
     out: dict[tuple, list] = {}
     for t, v in tv.load_served_values(conf_d, at=AT).items():
         for k, series in v.series.items():
             for s in series:
-                if not s.legacy_twin:
-                    row = out.setdefault((t, (s.name, tuple(sorted(s.labels.items())))),
-                                         [_text(v.values[k]), set(), s])
-                    row[1].add(k)
+                row = out.setdefault((t, (s.name, tuple(sorted(s.labels.items())))),
+                                     [_text(v.values[k]), set(), s])
+                row[1].add(k)
     return out
 
 
@@ -260,10 +259,10 @@ def test_a_severity_window_is_a_row_of_its_own(
 
 
 def _ident(metric_key: str, severity: str, component: str = "mysql",
-           metric: str = "connection_usage_percent", twin: bool = False) -> "tv.Series":
+           metric: str = "connection_usage_percent") -> "tv.Series":
     """The identity served-values gives a plain tx key (pinned, #2750)."""
     return tv.Series("user_threshold", {"tenant": "tx", "component": component, "metric": metric,
-                                        "severity": severity}, metric_key, twin, {}, {})
+                                        "severity": severity}, metric_key, {}, {})
 
 
 @pytest.mark.parametrize("value", ["70:high", "70:", "70:a|b"])
@@ -728,17 +727,15 @@ def x_mapped(monkeypatch):
 @pytest.mark.usefixtures("x_mapped")
 @pytest.mark.parametrize("metric,series,want", [
     # The reason is served-values' fields, never the key's name.
-    ("plain", [tv.Series("user_threshold", {}, "plain", False, {"db": "a"}, {})], "dimensioned key"),
-    ("plain", [tv.Series("user_threshold", {}, "plain", False, {}, {"ts": "SYS.*"})], "dimensioned key"),
-    ('x{db="a"}', [tv.Series("user_threshold", {"severity": "warning"}, "x", False, {}, {})], None),
+    ("plain", [tv.Series("user_threshold", {}, "plain", {"db": "a"}, {})], "dimensioned key"),
+    ("plain", [tv.Series("user_threshold", {}, "plain", {}, {"ts": "SYS.*"})], "dimensioned key"),
+    ('x{db="a"}', [tv.Series("user_threshold", {"severity": "warning"}, "x", {}, {})], None),
     # #3017: a row of a severity no threshold rule selects (`60:high`).
-    ("x", [tv.Series("user_threshold", {"severity": "high"}, "x", False, {}, {})],
+    ("x", [tv.Series("user_threshold", {"severity": "high"}, "x", {}, {})],
      "severity 'high' is selected by no threshold rule"),
-    ("x_critical", [tv.Series("user_threshold", {"severity": "critical"}, "x", False, {}, {})], None),
+    ("x_critical", [tv.Series("user_threshold", {"severity": "critical"}, "x", {}, {})], None),
     # Nothing to ask Prometheus about is not "no data" (fail closed, #2750 N2).
-    ("x", [], "served-values gave no non-twin /metrics series"),
-    ("x", [tv.Series("user_threshold", {}, "x_old", True, {}, {})],
-     "served-values gave no non-twin /metrics series"),
+    ("x", [], "served-values gave no /metrics series"),
 ])
 def test_not_backtestable_reads_the_series_fields(metric: str, series: list, want: str | None) -> None:
     change = {"tenant": "tx", "metric": metric, "old_value": "1", "new_value": "2", "series": series}
@@ -747,18 +744,17 @@ def test_not_backtestable_reads_the_series_fields(metric: str, series: list, wan
 
 def test_a_change_with_nothing_to_query_is_not_reported_as_no_data(
         tmp_path: Path, monkeypatch, capsys, cli_argv) -> None:
-    """A change whose series are only a legacy twin (or none) asks Prometheus
+    """A change with no series asks Prometheus
     nothing; the report says so, it does not say "No historical data found"
     (#2750 N2)."""
     b = _tree(tmp_path / "base", {"_defaults.yaml": _DEFAULTS, "tx.yaml": _wrapper("50")})
     c = _tree(tmp_path / "cur", {"_defaults.yaml": _DEFAULTS, "tx.yaml": _wrapper("60")})
-    twin_only = [_ident("k_old", "warning", metric="old", twin=True)]
     monkeypatch.setattr(bt, "extract_changes_from_dirs", lambda cur, base, **kw: [
-        {"tenant": "tx", "metric": "k", "old_value": "50", "new_value": "60", "series": twin_only}])
+        {"tenant": "tx", "metric": "k", "old_value": "50", "new_value": "60", "series": []}])
     _, out, asked = _run_main(monkeypatch, capsys, cli_argv, b, c, "--json")
     rows = json.loads(out.out)["changes"]
     assert [(r["metric"], r["status"], r["backtest"]) for r in rows] == [
-        ("k", "not_backtested", "skipped: served-values gave no non-twin /metrics series")]
+        ("k", "not_backtested", "skipped: served-values gave no /metrics series")]
     assert asked == []
 
 
@@ -768,7 +764,7 @@ def test_alert_keys_read_the_series_severity() -> None:
     its dimension part (#3017); one no shipped alert compares is no threshold
     (#3111 (e))."""
     change = {"tenant": "tx", "metric": "mysql_threads_running_critical", "series": [
-        tv.Series("user_threshold", {"severity": "critical"}, "mysql_threads_running", False, {}, {})]}
+        tv.Series("user_threshold", {"severity": "critical"}, "mysql_threads_running", {}, {})]}
     assert bt._alert_keys(change) == (["mysql_threads_running_critical"], None)
 
     def written(metric: str) -> dict:

@@ -188,17 +188,10 @@ func buildWithPartials(scan *TreeScan, in FlatBuildInput, edited map[string]Thre
 // decodedSpelling is the key of m (a tenant's decoded map) that key, as the
 // tenant's file spells it, is decoded to: the key itself, or the one with the
 // same canonical dimensional spelling (canonicalDimensionalKey — label order
-// and spacing are not the decode's) — or, for a retired spelling, the
-// canonical key the decode holds its line under.
+// and spacing are not the decode's).
 func decodedSpelling(m map[string]ScheduledValue, key string) (string, bool) {
 	if _, ok := m[key]; ok {
 		return key, true
-	}
-	if canon, retired := canonicalKeyFor(key); retired {
-		if k, ok := decodedSpelling(m, canon); ok && m[k].writtenAs(k) != k {
-			return k, true
-		}
-		return "", false
 	}
 	want, dim := canonicalDimensionalKey(key)
 	if !dim {
@@ -248,7 +241,7 @@ func oneTenant(c *ThresholdConfig, tenant string) *ThresholdConfig {
 }
 
 // tenantRows is c's rows (c holds one tenant), each printed whole (labels,
-// value, severity, legacy twin), sorted and joined.
+// value, severity), sorted and joined.
 func servedRowsOf(c *ThresholdConfig, now time.Time) string {
 	rows, _ := c.resolveAtWithStats(now, nil, nil, nil)
 	ss := make([]string, len(rows))

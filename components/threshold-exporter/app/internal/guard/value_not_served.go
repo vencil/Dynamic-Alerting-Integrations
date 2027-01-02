@@ -163,7 +163,7 @@ func valueNotServedMessage(k string, ns config.NotServedKey) string {
 			file, k)
 	case config.NotServedSpellingDuplicate:
 		return fmt.Sprintf("spelling_duplicate: %s writes `%s` beside another spelling of the same threshold in the "+
-			"same mapping (dimensional labels in another order or quoted differently, or the retired #1231 name). "+
+			"same mapping (dimensional labels in another order or quoted differently). "+
 			"Keep one spelling and delete the other.",
 			file, k)
 	default: // config.NotServedValueRejected

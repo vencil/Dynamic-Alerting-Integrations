@@ -21,7 +21,6 @@ type keyCheckFixture struct {
 	keys    map[string]string
 	key     string // the key the check is on, as written
 	head    string
-	replace string // ReplacementHead
 	message string
 }
 
@@ -72,7 +71,7 @@ func keyCheckConfig(keys map[string]string) *ThresholdConfig {
 func hasCanary(s string) bool { return strings.Contains(strings.ToLower(s), keyCheckCanary) }
 
 // TestKeyCheckEveryKind: every kind of KeyCheckKinds has a fixture
-// (an IsRenamed one excepted), a Reason and a Message, and nothing else is a kind.
+// a Reason and a Message, and nothing else is a kind.
 func TestKeyCheckEveryKind(t *testing.T) {
 	t.Parallel()
 	seen := map[KeyCheckKind]bool{}
@@ -81,9 +80,7 @@ func TestKeyCheckEveryKind(t *testing.T) {
 			t.Errorf("kind %q listed twice", k)
 		}
 		seen[k] = true
-		// No fixture for an IsRenamed kind: the alias table is empty, so no
-		// key is checked as renamed.
-		if _, ok := keyCheckFixtures[k]; !ok && !k.IsRenamed() {
+		if _, ok := keyCheckFixtures[k]; !ok {
 			t.Errorf("kind %q has no fixture in keyCheckFixtures", k)
 		}
 		if _, ok := keyCheckReasons[k]; !ok {
@@ -102,7 +99,7 @@ func TestKeyCheckEveryKind(t *testing.T) {
 
 // TestKeyCheck_RenderingsPerKind: per kind, the check is found on the
 // fixture key; its Message is the pre-record literal and is the entry
-// Errors / Notices carries; its Reason and ReplacementHead carry no canary.
+// Errors carries; its Reason carries no canary.
 func TestKeyCheck_RenderingsPerKind(t *testing.T) {
 	t.Parallel()
 	for _, kind := range KeyCheckKinds() {
@@ -123,21 +120,16 @@ func TestKeyCheck_RenderingsPerKind(t *testing.T) {
 				t.Fatalf("key checks %+v, want one %s", v.KeyChecks, kind)
 			}
 			c := got[0]
-			if c.Tenant != "t-kc" || c.Key != fx.key || c.Head != fx.head || c.ReplacementHead != fx.replace {
-				t.Errorf("record %+v, want key %q head %q replacement %q", c, fx.key, fx.head, fx.replace)
+			if c.Tenant != "t-kc" || c.Key != fx.key || c.Head != fx.head {
+				t.Errorf("record %+v, want key %q head %q", c, fx.key, fx.head)
 			}
 			if c.Message() != fx.message {
 				t.Errorf("Message()\n got %s\nwant %s", c.Message(), fx.message)
 			}
-			channel := v.Errors
-			if kind.IsRenamed() {
-				channel = v.Notices
+			if len(v.Errors) != 1 || v.Errors[0] != fx.message || len(v.Notices) != 0 {
+				t.Errorf("Errors %q / Notices %q, want only %q in Errors", v.Errors, v.Notices, fx.message)
 			}
-			if len(channel) != 1 || channel[0] != fx.message {
-				t.Errorf("Errors %q / Notices %q, want only %q in the %s channel", v.Errors, v.Notices,
-					fx.message, map[bool]string{true: "Notices", false: "Errors"}[kind.IsRenamed()])
-			}
-			for _, s := range []string{c.Reason(), c.ReplacementHead, string(c.Kind)} {
+			for _, s := range []string{c.Reason(), string(c.Kind)} {
 				if hasCanary(s) {
 					t.Errorf("a field the generator prints as is carries the author's text: %q", s)
 				}

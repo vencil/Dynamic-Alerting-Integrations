@@ -304,25 +304,6 @@ func TestDeclaredEmission_CountsTowardCardinalityCap(t *testing.T) {
 	}
 }
 
-// The transition-window dual-emit applies here too: a declared key that is an
-// alias target must ship its legacy twin, or declared keys would be the only
-// shape whose rename window silently drops a series.
-func TestDeclaredEmission_AliasTargetDualEmits(t *testing.T) {
-	t.Parallel()
-	legacy, canonical := aliasUnderTest(t)
-	cfg := declaredEmissionCfg(nil, []string{canonical},
-		map[string]ScheduledValue{canonical: {Default: "60"}})
-
-	rows := cfg.ResolveAt(fixedNow)
-
-	if got := rowsFor(rows, canonical); len(got) != 1 {
-		t.Errorf("canonical row missing: %+v", rows)
-	}
-	if got := rowsFor(rows, legacy); len(got) != 1 {
-		t.Errorf("legacy twin missing for declared key: %+v", rows)
-	}
-}
-
 // Every registry key is in the built-in layer (valued at the root,
 // if only off), so its listing blocks nothing; the declared tier's rule below
 // is about a key outside the layer — `app_queue_depth`, the platform's own.

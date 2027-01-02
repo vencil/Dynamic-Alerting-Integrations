@@ -19,7 +19,7 @@ package config
 //     lays them);
 //   - one value per threshold: a layer's threshold value (a key not starting
 //     with `_`) that is a scalar, a list or a schedule replaces what the
-//     layers below hold under any spelling of that threshold, whole — the
+//     layers below hold for that threshold, whole — the
 //     shape /metrics serves (layerPerThreshold). A schedule is the one layer's
 //     schedule, never merged leaf by leaf with the one below;
 //   - the key is spelled as the winning layer wrote it (mergedAsWritten);
