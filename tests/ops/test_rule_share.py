@@ -110,7 +110,7 @@ SERIES = [
 def _expected(shared):
     """What the originals raise at 5m, and the shared rules, which add the tenant."""
     def of(ns, severity, summary=None, **labels):
-        own = {"namespace": ns, "tenant": ns} if shared else {}
+        own = {"namespace": ns, "tenant": ns, "da_migrated": "true"} if shared else {}
         return {"exp_labels": {"severity": severity, **own, **labels},
                 **({"exp_annotations": {"summary": summary}} if summary else {})}
     return [
@@ -200,7 +200,7 @@ def test_tenants_that_chose_other_names_share_the_rules(tmp_path):
     assert originals.returncode == 0, originals.stdout + originals.stderr
     rules = tmp_path / "out" / "phase2-rules" / "shared-rules.yaml"
     result = _promtool(tmp_path, [rules], series, expected(
-        lambda ns, add: {"namespace": ns, "tenant": ns, **_own(add)}))
+        lambda ns, add: {"namespace": ns, "tenant": ns, "da_migrated": "true", **_own(add)}))
     assert result.returncode == 0, result.stdout + result.stderr
 
 
@@ -223,7 +223,7 @@ def test_a_tenant_label_of_the_metrics_own_is_kept_apart(tmp_path):
 
     def expected(new):
         def alert(name, ns, own, **more):
-            owner = {"namespace": ns, "tenant": ns} if new else {}
+            owner = {"namespace": ns, "tenant": ns, "da_migrated": "true"} if new else {}
             mine = {("migrated_tenant" if new else "tenant"): own} if own else {}
             return {"exp_labels": {"severity": "warning", **more, **mine, **owner},
                     **({"exp_annotations": {"summary": f"{own} of {own}"}} if name == "High" else {})}
@@ -350,7 +350,7 @@ def test_the_threshold_is_live_then_the_last_one_then_the_charts(tmp_path):
 
     def at(when, *who):
         return {"eval_time": when, "alertname": "HighConnections", "exp_alerts": [
-            {"exp_labels": {"severity": "warning", "namespace": ns, "tenant": ns, "pod": "a"},
+            {"exp_labels": {"severity": "warning", "da_migrated": "true", "namespace": ns, "tenant": ns, "pod": "a"},
              "exp_annotations": {"summary": f"{ns}/db has 85"}} for ns in who]}
     path = tmp_path / "out" / "phase2-rules" / "shared-rules.yaml"
     got = _promtool(tmp_path, [path], series,

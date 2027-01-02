@@ -6,9 +6,15 @@ them, and compares the two (ADR-112 §5): promtool runs both sets of rules on
 data made for them. Prometheus is only asked which series the tenants have, and
 not even that with ``--series``. Nothing is changed.
 
+``--running 7d`` compares them where both run instead, once the shared rules are
+loaded beside the originals: what Prometheus has loaded, and what the two did in
+that time. It is asked once; nothing stays running.
+
 Usage:
   da-tools verify-shared-rules --rule-files rules/ --onboard-dir onboard_output \\
     --prometheus http://prometheus:9090
+  da-tools verify-shared-rules --rule-files rules/ --onboard-dir onboard_output \\
+    --config-dir conf.d/ --prometheus http://prometheus:9090 --running 7d
 """
 import argparse
 import os
@@ -31,11 +37,13 @@ from _lib_io import (  # noqa: E402
     PROMETHEUS_DEFAULT_URL, PROMETHEUS_ENV, add_prometheus_arg, exit_on_yaml_file_error, prometheus_url)
 from _lib_label import safe_label  # noqa: E402
 from _lib_prometheus import QueryError, label_value, partial_answer, prometheus_instant  # noqa: E402
-from _lib_validation import is_valid_tenant_id  # noqa: E402
+from _lib_validation import am_duration_seconds, is_valid_tenant_id  # noqa: E402
 import _lib_consumer_read  # noqa: E402
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
 import _lib_tenant_values  # noqa: E402
+import _grar_parse  # noqa: E402
+import _rule_running  # noqa: E402
 import _rule_share  # noqa: E402
 import _rule_verify  # noqa: E402
 import onboard_platform  # noqa: E402
@@ -68,14 +76,18 @@ def _series_list(document):
     return found
 
 
+def _refuse_login(url, instead):
+    if "@" in urllib.parse.urlsplit(url).netloc:    # never sent, and every message would print it
+        raise CallerError("the Prometheus URL holds a user name or password, which is not supported: "
+                          + instead, "url_userinfo")
+
+
 def _series_now(url, namespaces):
     """The labels of every series Prometheus has of *namespaces* now. Not its
     ``/api/v1/series``: that also lists series that ended within the time asked
     for, and a comparison would take a pod that is gone for one more.
     One namespace's at a time: a fleet's are too many to hold."""
-    if "@" in urllib.parse.urlsplit(url).netloc:    # never sent, and every message would print it
-        raise CallerError("the Prometheus URL holds a user name or password, which is not supported: save the "
-                          "answer with a client that logs in, and give it with --series", "url_userinfo")
+    _refuse_login(url, "save the answer with a client that logs in, and give it with --series")
     where, found = safe_label(url), False
     for ns in sorted(namespaces):
         try:
@@ -168,6 +180,26 @@ def _originals(args):
     return sources, [r["name"] for r in records]
 
 
+def _period(text):
+    """argparse ``type=`` of --running."""
+    seconds = am_duration_seconds(text)
+    if not seconds or seconds < 60:
+        raise argparse.ArgumentTypeError("not a duration of at least a minute, such as 7d or 12h")
+    return seconds
+
+
+def _running(args, sources, groups, report, tenant_of, served, records):
+    """What --running found."""
+    url = prometheus_url(args.prometheus)
+    _refuse_login(url, "give one that needs none")
+    active = frozenset() if args.config_dir is None else _grar_parse.load_tenant_tree(args.config_dir).migrated_active
+    try:
+        return _rule_running.compare(sources, groups, report, tenant_of, served, records, url, args.running,
+                                     active, tell=_tell)
+    except QueryError as e:
+        raise CallerError(f"{safe_label(url)} did not answer: {safe_label(str(e))}", "prometheus_unreachable") from e
+
+
 def _parser():
     parser = ToolArgumentParser(
         description=i18n_text(
@@ -178,6 +210,8 @@ def _parser():
         epilog=textwrap.dedent("""\
             Examples:
               %(prog)s --rule-files rules/ --onboard-dir onboard_output --prometheus http://prometheus:9090
+              %(prog)s --rule-files rules/ --onboard-dir onboard_output --config-dir conf.d/ \\
+                --prometheus http://prometheus:9090 --running 7d
         """))
     _lib_input.add_input(parser, "--rule-files", select=_lib_consumer_read.FILES_TO_READ, many=True,
                          required=True, empty=_lib_input.EMPTY_REFUSED, metavar="PATH",
@@ -207,6 +241,10 @@ def _parser():
                              "已併入閾值的 conf.d 目錄，namespace 與租戶不同名就要給（預設：onboard 寫的草稿）",
                              "The conf.d directory with the thresholds merged in; needed when a namespace "
                              "is not named like its tenant (default: the draft onboard wrote)"))
+    parser.add_argument("--running", type=_period, metavar="DURATION", help=i18n_text(
+        "共用規則已與原本的規則一起載入時，改為比對兩者在 Prometheus 裡最近這段時間的表現，例如 7d",
+        "Once the shared rules are loaded beside the originals: compare what the two did in Prometheus "
+        "in the last DURATION instead, such as 7d"))
     add_json_arg(parser)
     return parser
 
@@ -217,7 +255,11 @@ def _parser():
 def main():
     """CLI entry point: compare the shared rules with the originals."""
     try_utf8_stdout()
-    args = _parser().parse_args()
+    parser = _parser()
+    args = parser.parse_args()
+    if args.running is not None and args.series is not None:
+        parser.error("argument --series: not allowed with argument --running")
+    compared = _rule_verify if args.running is None else _rule_running
     series = None if args.series is None else iter([
         _series_list(_lib_input.document(args, "series", lang="en"))])
     try:
@@ -230,18 +272,21 @@ def main():
                 served = _served(Path(args.config_dir))
             else:
                 served = _served_draft(args, about)
-        if series is None:    # last: the files' faults are told without it
+        if args.running is None and series is None:    # last: the files' faults are told without it
             series = _series_now(prometheus_url(args.prometheus), about)
-        result = _rule_verify.verify(sources, groups, report, series, tenant_of, served, records,
-                                     tell=_tell)
+        if args.running is None:
+            result = _rule_verify.verify(sources, groups, report, series, tenant_of, served, records,
+                                         tell=_tell)
+        else:
+            result = _running(args, sources, groups, report, tenant_of, served, records)
     except (_rule_verify.CannotVerify, _lib_consumer_read.ConsumerReadError) as e:
         said = _lib_consumer_read.error_text(e) if isinstance(
             e, _lib_consumer_read.ConsumerReadError) else str(e)
         raise CallerError(f"cannot compare the rules: {safe_label(said)}", "not_compared") from e
     status = EXIT_VIOLATION if result.found else EXIT_OK
     if args.json:
-        return Report(_rule_verify.document(result), status)
-    print("\n".join(safe_label(line) for line in _rule_verify.lines(result)))
+        return Report(compared.document(result), status)
+    print("\n".join(safe_label(line) for line in compared.lines(result)))
     return status
 
 

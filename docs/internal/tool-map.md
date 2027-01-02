@@ -348,6 +348,7 @@ lang: zh
 - `scripts/tools/ops/_render_diff.py`：Render both sides of a config change and compare what they render to (ADR-204).
 - `scripts/tools/ops/_rule_checkup.py`：What stands in the way of turning per-tenant copies of alert rules into one
 - `scripts/tools/ops/_rule_packs_generated.py`：GENERATED from rule-packs/threshold-registry.yaml and pack-catalog.yaml — DO NOT EDIT.
+- `scripts/tools/ops/_rule_running.py`：Whether the shared rules, running beside the originals in one Prometheus,
 - `scripts/tools/ops/_rule_share.py`：Per-tenant copies of alert rules turned into one shared set (ADR-112,
 - `scripts/tools/ops/_rule_verify.py`：Whether the shared rules answer as the original ones do (ADR-112 §5).
 - `scripts/tools/ops/_threshold_alerts.py`：Which alerts read a threshold key — looked up in the rule packs, not guessed.

@@ -285,7 +285,7 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
 | `.onboard/conf.d/_defaults.yaml` | The rules' own thresholds; the number most tenants use is the default |
 | `.onboard/conf.d/<tenant>.yaml` | The overrides of a tenant whose number is not the default |
 
-Alert names, `for` and the other labels stay the same, and every alert also carries `namespace` and `tenant`. A namespace name written into the text is replaced by the alert's own. When a rule ends in `>`, `>=`, `<` or `<=` and a number, its threshold comes from conf.d under a key made of `migrated_`, the severity and the alert name (`shared-rules.csv` has the actual keys); other rules are shared but cannot be tuned.
+Alert names, `for` and the other labels stay the same, and every alert also carries `namespace`, `tenant` and `da_migrated`. A namespace name written into the text is replaced by the alert's own. When a rule ends in `>`, `>=`, `<` or `<=` and a number, its threshold comes from conf.d under a key made of `migrated_`, the severity and the alert name (`shared-rules.csv` has the actual keys); other rules are shared but cannot be tuned.
 
 - **Rules that cannot be converted stay where they are** and do not hold up the others. Examples are `absent()`, more than one install in a namespace, a rule that reads a recording rule of the same files or `ALERTS`, one where only some metrics have a tenant condition, and `or vector(0)` inside a subquery.
 - **A missing tenant condition is added**, which changes behavior: each copy used to alert on every tenant's data, and now each tenant has its own. The `detail` column of `shared-rules.csv` marks these with `changed:`.
@@ -304,10 +304,20 @@ Alert names, `for` and the other labels stay the same, and every alert also carr
 ⚠️ The order for going live:
 
 1. Merge `.onboard/conf.d/` into the live conf.d, run [`guard defaults-impact`](#guard), deploy it, and only then load `shared-rules.yaml`. The other way round, an alert without a threshold counts as disabled. The new defaults apply to every tenant; if `guard` reports `cardinality_exceeded`, raise `max_metrics_per_tenant` first, or even tenants that are not migrating can lose thresholds.
-2. Do not load the shared rules while the old ones are still there: the same event would notify twice.
+2. Before loading them, have Alertmanager send the shared rules' alerts to a receiver that notifies no one, or every event notifies twice. Every shared alert carries `da_migrated: "true"`, and the configuration [`generate-routes`](#generate-routes) writes has this route. If yours is not written by it, add this as the first of `routes`:
+
+   ```yaml
+   route:
+     routes:
+       - matchers: ['da_migrated="true"']
+         receiver: migrated-alerts-shadow
+   receivers:
+     - name: migrated-alerts-shadow
+   ```
+
 3. Have an alert for failed rule evaluations, such as the platform rule pack's `PrometheusRuleEvaluationFailing`. When a shared rule fails, no tenant gets that alert.
 
-This command does not compare old and new alerts. Before going live, compare them with [`verify-shared-rules`](#verify-shared-rules).
+This command does not compare old and new alerts. Before loading the shared rules, compare them with [`verify-shared-rules`](#verify-shared-rules); after loading them, keep the old ones for a few days and compare once more with its `--running`.
 
 **Cluster name**
 
@@ -1721,7 +1731,7 @@ da-tools shadow-verify convergence --report-csv validation_output/validation-rep
 
 #### verify-shared-rules
 
-Compares the shared rules [`onboard --share-rules`](#onboard) wrote with the original per-tenant ones and checks that they raise the same alerts ([ADR-112](adr/112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.en.md)). It asks Prometheus only which series the tenants have now, compares locally with `promtool`, and changes no file.
+Compares the shared rules [`onboard --share-rules`](#onboard) wrote with the original per-tenant ones and checks that they raise the same alerts ([ADR-112](adr/112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.en.md)). It asks Prometheus only which series the tenants have now, compares locally with `promtool`, and changes no file. Once the shared rules are loaded, use `--running` to compare [what the two really do](#comparing-them-side-by-side).
 
 ```bash
 da-tools verify-shared-rules --rule-files <PATH>... --onboard-dir <DIR> [--prometheus <URL> | --series <FILE>] [options]
@@ -1739,6 +1749,7 @@ da-tools verify-shared-rules --rule-files <PATH>... --onboard-dir <DIR> [--prome
 | `--series <FILE>` | Read the tenants' series from a file and ask no Prometheus: its answer to an instant query, or a JSON list of labels | — |
 | `--prometheus <URL>` | The Prometheus to read the tenants' present series from | `$PROMETHEUS_URL`, else `http://localhost:9090` |
 | `--config-dir <DIR>` | The conf.d directory with the thresholds merged in; needed when a namespace is not named like its tenant | the draft onboard wrote |
+| `--running <DURATION>` | Once the shared rules are loaded beside the originals: compare what the two did in Prometheus in the last DURATION instead, such as 7d | — |
 | `--json` | Output as JSON (for CI integration) | — |
 
 <!-- DATOOLS_ARGS_END -->
@@ -1772,9 +1783,36 @@ curl -sG http://prometheus:9090/api/v1/query --data-urlencode 'query={namespace=
 da-tools verify-shared-rules --rule-files rules.yaml --onboard-dir shared_output --series series.json
 ```
 
+##### Comparing them side by side
+
+Once the shared and the original rules have run in the same Prometheus for a few days, run this once:
+
+```bash
+da-tools verify-shared-rules --rule-files rules.yaml --onboard-dir shared_output \
+  --config-dir conf.d/ --prometheus http://prometheus:9090 --running 7d
+```
+
+It checks the deployment first: both sets are loaded, equal to their files and evaluate without errors, and every tenant's thresholds are there. Then that time: wherever alerts fired, both expressions are evaluated again at the same instants and compared per tenant, and where the shared rule's condition was met, its alert must be there as well.
+
+| Result | Meaning |
+|---|---|
+| `same` | It fired in that time, the same on both sides |
+| `quiet` | Neither side fired. The rule is loaded, evaluates and has the right threshold; whether it is equivalent rests on the offline comparison |
+| `not_compared` | Not compared, with the reason: conf.d disables it, the tenant is already switched, or the original rule itself fails, for example |
+| `different` | Not loaded, not evaluated, without its threshold, or not the same on both sides. Fix it first |
+
+- **Look at how long was compared**: only the time this version of the shared rules was really running counts. After a change to the rule file it starts again when the new file is loaded; `Time compared` is that of the rule with the least. Too short a time is not a failure: whether to wait longer is up to you.
+- **Give the live conf.d with `--config-dir`**: the thresholds in Prometheus are checked against it, and it shows which tenants have `_routing_migrated: active`. For those only the shared rules are checked and the originals need not be loaded, so keep the original rule files while other tenants are still to be switched.
+- **Time with an adjusted threshold is not compared**: the original rule does not follow it.
+- **After a fix, run it again with a shorter duration**: an evaluation that failed before the fix stays in the history and is still listed. Give the time since the fix, for example `--running 1h`.
+- **When the Prometheus Operator has `enforcedNamespaceLabel` set**: it limits every rule to the namespace of its `PrometheusRule`, which breaks the shared rules. List the object of the shared rules in `excludedFromEnforcement`, and give both `onboard` and `--rule-files` here the rule files Prometheus really loads (the ConfigMaps whose names end in `-rulefiles-` and a number), not the `PrometheusRule` objects.
+- **When two Prometheus servers are redundant copies, run it once for each**: point `--prometheus` at each server, not at a query layer over both.
+- **Keep data long enough**: when the duration is longer than what Prometheus retains, only the part with data is compared.
+- **With many alerts**: the time grows with how long alerts fired and with the number of original rules. Each original rule is queried by itself, at most 8 at a time.
+
 | Code | Description |
 |---|---|
-| `0` | Nothing disagrees. There can still be `assumed` and `unproved` rules: read the result |
+| `0` | Nothing disagrees. There can still be `assumed`, `unproved` or `not_compared` rules: read the result |
 | `1` | Something disagrees, or a shared rule fails to evaluate |
 | `2` | A problem with the arguments or files, or the rules cannot be compared, for example without `promtool` or when Prometheus does not answer |
 

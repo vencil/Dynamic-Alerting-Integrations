@@ -383,6 +383,19 @@ jobs:
             tests/rulepacks/test_exporter_presence_equivalence.py \
             -q -rs
 
+      # The server in the tarball promtool came from (toolchain/promtool.env): the
+      # copy that Install promtool verified and kept.
+      - name: verify-shared-rules --running against the deployed Prometheus
+        env:
+          RULE_RUNNING_PROMETHEUS_REQUIRE: "1"
+        run: |
+          . toolchain/promtool.env
+          bin="$RUNNER_TEMP/prometheus-bin"
+          mkdir "$bin"
+          tar -xzf "$HOME/.cache/vibe-dl-promtool/promtool-$PROMTOOL_VERSION-${PROMTOOL_URL##*/}" \
+            -C "$bin" --strip-components=1 "${PROMTOOL_MEMBER%promtool}prometheus"
+          PATH="$bin:$PATH" python -m pytest tests/ops/test_rule_running.py -q -rs
+
       # #1200: every `arming: default` key is bound to a promtool test;
       # ARMED_PROMTOOL_REQUIRE=1 makes a missing promtool fail. The module pins this step.
       - name: Armed threshold keys are bound to a promtool test
