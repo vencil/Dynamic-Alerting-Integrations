@@ -442,14 +442,14 @@ class TestAssemblyValueErrorIsAVerdict:
 
     @_POSIX_ONLY
     def test_output_configmap_with_a_base_that_breaks_an_invariant(self, tenant_dir, tmp_path):
-        """A base whose Silent-Mode inhibit could mute a platform alert (the
-        try-local shape): measured as a traceback at rc 1 before."""
+        """A base whose own tenant-triggered inhibit could mute a platform
+        alert: measured as a traceback at rc 1 before."""
         base = tmp_path / "base.yml"
         base.write_text(yaml.safe_dump({
             "route": {"receiver": "default"},
             "receivers": [{"name": "default"}],
             "inhibit_rules": [{
-                "source_matchers": ['alertname = "TenantSilentWarning"', 'tenant =~ ".+"'],
+                "source_matchers": ['alertname = "TenantMaintenance"', 'tenant =~ ".+"'],
                 "target_matchers": ['severity = "warning"', 'tenant =~ ".+"'],
                 "equal": ["tenant"]}],
         }), encoding="utf-8")

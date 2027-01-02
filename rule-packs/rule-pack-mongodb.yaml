@@ -150,7 +150,7 @@ groups:
       # ClusterDown stays quiet), and their packs read no role metric for it.
       - alert: MongoDBDown
         expr: |
-          max without(alertname, alert_source, maintenance, metric_group, severity) (mongodb_up == 0)
+          max without(alertname, alert_source, maintenance, metric_group, severity) (mongodb_up{tenant!=""} == 0)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 1m
@@ -386,7 +386,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: MongoDBConnectionSaturation
         expr: |
-          tenant:mongodb_connection_usage:ratio > 0.8
+          tenant:mongodb_connection_usage:ratio{tenant!=""} > 0.8
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m
@@ -464,15 +464,15 @@ groups:
         expr: |
           max by(tenant, da_cluster) (
             (
-              tenant:mongodb_oplog_lag:by_replicaset > 0.5
+              tenant:mongodb_oplog_lag:by_replicaset{tenant!=""} > 0.5
               and on(tenant, da_cluster, cl_id)
-              (tenant:mongodb_primary_lag:by_replicaset - tenant:mongodb_primary_lag:by_replicaset offset 30m) > 60
+              (tenant:mongodb_primary_lag:by_replicaset{tenant!=""} - tenant:mongodb_primary_lag:by_replicaset{tenant!=""} offset 30m) > 60
             )
             or
             (
-              tenant:mongodb_oplog_lag:by_replicaset > 0.8
+              tenant:mongodb_oplog_lag:by_replicaset{tenant!=""} > 0.8
               and
-              tenant:mongodb_oplog_lag:by_replicaset > 0.9 * (tenant:mongodb_oplog_lag:by_replicaset offset 6h)
+              tenant:mongodb_oplog_lag:by_replicaset{tenant!=""} > 0.9 * (tenant:mongodb_oplog_lag:by_replicaset{tenant!=""} offset 6h)
             )
           )
           unless on(tenant)

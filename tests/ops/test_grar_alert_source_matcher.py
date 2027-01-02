@@ -148,7 +148,7 @@ _BASE = {
     + [{"name": "watchdog-heartbeat",
         "webhook_configs": [{"url": "https://deadman.example.com/h"}]}],
     "inhibit_rules": [
-        {"source_matchers": ['alertname="TenantSilentWarning"', 'tenant=~".+"',
+        {"source_matchers": ['alertname="TenantMaintenance"', 'tenant=~".+"',
                              'da_migrated=""'],
          "target_matchers": ['severity="warning"', 'alert_source=""', 'tenant=~".+"'],
          "equal": ["tenant"]},

@@ -34,6 +34,8 @@ inhibit_rules:
   # Every target excludes the platform's own alerts (`alert_source != "platform"`):
   # a tenant's alert never mutes them. The generator refuses a rule without it.
 
+  # The two Silent Mode rules are the generator's, copied here because try-local
+  # does not run it; tests/ops/test_grar_silence_rules.py holds them equal.
   # Silent Mode (warning): TenantSilentWarning suppresses warning notifications
   # for the same tenant.
   - source_matchers: ['alertname = "TenantSilentWarning"', 'tenant =~ ".+"', 'da_migrated = ""']

@@ -171,8 +171,8 @@ data:
     \ on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 上 JVM thread\
     \ pool 嚴重耗盡'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: JVMThreadsDeadlocked\n    expr: 'tenant:jvm_threads_deadlocked:max\
-    \ > 0\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
+    \  - alert: JVMThreadsDeadlocked\n    expr: 'tenant:jvm_threads_deadlocked:max{tenant!=\"\
+    \"} > 0\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
     } == 1)\n\n      '\n    for: 5m\n    labels:\n      alert_source: tenant\n   \
     \   maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
     \ }}'\n    annotations:\n      description: '{{ $value | printf \"%.0f\" }} threads\
@@ -191,8 +191,8 @@ data:
     \ are deadlocked in a JVM on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
     \ }} 有 JVM 發生執行緒死結'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: JVMNonHeapNearLimit\n    expr: 'tenant:jvm_nonheap_used:percent >\
-    \ 90\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
+    \  - alert: JVMNonHeapNearLimit\n    expr: 'tenant:jvm_nonheap_used:percent{tenant!=\"\
+    \"} > 90\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
     } == 1)\n\n      '\n    for: 10m\n    labels:\n      alert_source: tenant\n  \
     \    maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
     \ }}'\n    annotations:\n      description: The fullest pool outside the heap\

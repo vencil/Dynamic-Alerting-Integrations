@@ -27,6 +27,7 @@ _REPO = Path(__file__).resolve().parents[2]
 import _grar_render as render  # noqa: E402
 from _grar_routes import (  # noqa: E402
     build_dedup_inhibit_rules,
+    build_silence_inhibit_rules,
     is_generated_dedup_rule,
     pre3899_dedup_inhibit_rule,
     pre4097_dedup_inhibit_rule,
@@ -218,9 +219,9 @@ def test_todays_output_without_its_marker_holds_a_recognised_rule(tmp_path, da_g
     text = out.read_text(encoding="utf-8")
     assert text.startswith(render.GENERATED_OUTPUT_HEADER)
     rules = yaml.safe_load(text[len(render.GENERATED_OUTPUT_HEADER):])["inhibit_rules"]
-    assert [is_generated_dedup_rule(r) for r in rules] == [True, True]
-    assert all('tenant!~"tb"' in r["target_matchers"] for r in rules)
-    assert rules == build_dedup_inhibit_rules(["tb"])
+    assert rules == build_silence_inhibit_rules() + build_dedup_inhibit_rules(["tb"])
+    dedup = [r for r in rules if is_generated_dedup_rule(r)]
+    assert len(dedup) == 2 and all('tenant!~"tb"' in r["target_matchers"] for r in dedup)
 
 
 # ── kept: everything else is operator policy ─────────────────────────────

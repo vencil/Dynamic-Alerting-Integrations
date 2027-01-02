@@ -102,34 +102,34 @@ receivers:
 inhibit_rules:
 - source_matchers:
   - alertname="TenantSilentWarning"
-  - da_migrated=""
   - tenant=~".+"
+  - da_migrated=""
   target_matchers:
-  - alert_source!="platform"
   - severity="warning"
   - tenant=~".+"
+  - alert_source!="platform"
   equal:
   - tenant
 - source_matchers:
   - alertname="TenantSilentCritical"
-  - da_migrated=""
   - tenant=~".+"
+  - da_migrated=""
   target_matchers:
-  - alert_source!="platform"
   - severity="critical"
   - tenant=~".+"
+  - alert_source!="platform"
   equal:
   - tenant
 - source_matchers:
   - alertname="CustomRecipeSilent"
+  - tenant=~".+"
+  - name=~".+"
   - da_migrated=""
-  - name=~".+"
-  - tenant=~".+"
   target_matchers:
-  - alert_source!="platform"
   - component="custom"
-  - name=~".+"
   - tenant=~".+"
+  - name=~".+"
+  - alert_source!="platform"
   equal:
   - tenant
   - name
