@@ -32,7 +32,7 @@ describe('ToolShell header', () => {
   it('puts the back link, the tool name and the toolbar in one row, not over the title', () => {
     render(<ToolShell title={{ en: 'Tenant Manager', zh: '租戶管理器' }}><h1>Tool</h1></ToolShell>);
     const header = screen.getByTestId('tool-shell-header');
-    const back = screen.getByRole('link', { name: '← All tools' });
+    const back = screen.getByRole('link', { name: 'All tools' });
     expect(header).toContainElement(back);
     expect(back.getAttribute('href')).toBe('../interactive/index.html');
     expect(back.style.position).toBe('');
@@ -78,7 +78,7 @@ describe('ToolShell header', () => {
   it('in a guided flow the back link ends the flow', () => {
     (window as any).__FLOW_NAME = 'onboarding';
     render(<ToolShell title="X"><div /></ToolShell>);
-    expect(screen.getByRole('link', { name: '← Exit flow' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Exit flow' })).toBeInTheDocument();
   });
 });
 

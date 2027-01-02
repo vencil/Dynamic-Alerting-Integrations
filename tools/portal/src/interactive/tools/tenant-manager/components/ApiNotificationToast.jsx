@@ -55,7 +55,7 @@ function ApiNotificationToast({ notification, onDismiss, t }) {
 
   return (
     <div role="alert" aria-live="assertive" style={toastStyle}>
-      <span>{icon}</span>
+      <span aria-hidden="true">{icon}</span>
       <span style={messageStyle}>{notification.message}</span>
       <button
         onClick={onDismiss}

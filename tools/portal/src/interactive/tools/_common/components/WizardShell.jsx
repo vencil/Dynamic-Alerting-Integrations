@@ -63,7 +63,7 @@ function WizardShell({
       disabled={isFirst}
       className="px-4 py-2 text-sm text-[color:var(--da-color-muted)] hover:text-[color:var(--da-color-fg)] disabled:opacity-40"
     >
-      ← {t('上一步', 'Back')}
+      <span aria-hidden="true">← </span>{t('上一步', 'Back')}
     </button>
   );
 
