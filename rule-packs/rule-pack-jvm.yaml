@@ -136,11 +136,11 @@ groups:
         expr: |
           100 * max by(tenant, da_cluster) (
             sum without(action, cause, gc) (
-              rate(jvm_gc_pause_seconds_sum[5m])
-              or rate(jvm_gc_concurrent_phase_time_seconds_sum{gc="G1 Concurrent GC"}[5m])
+              (rate(jvm_gc_pause_seconds_sum{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) rate(jvm_gc_pause_seconds_sum{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              or (rate(jvm_gc_concurrent_phase_time_seconds_sum{gc="G1 Concurrent GC", job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) rate(jvm_gc_concurrent_phase_time_seconds_sum{gc="G1 Concurrent GC", tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             )
             or
-            sum without(action, cause, gc) (rate(jvm_gc_collection_seconds_sum{gc!~".*Cycles"}[5m]))
+            sum without(action, cause, gc) (rate(jvm_gc_collection_seconds_sum{gc!~".*Cycles", job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) rate(jvm_gc_collection_seconds_sum{gc!~".*Cycles", tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           )
 
       # Heap memory usage — the fullest long-lived heap space as % of its max,
@@ -196,8 +196,8 @@ groups:
       - record: tenant:jvm_memory_used:percent
         expr: |
           max by(tenant, da_cluster) (
-            100 * jvm_memory_used_bytes{area="heap", id!~"(?i).*(eden|survivor|young|nursery).*"}
-              / (jvm_memory_max_bytes{area="heap", id!~"(?i).*(eden|survivor|young|nursery).*"} > 0)
+            100 * (jvm_memory_used_bytes{area="heap", id!~"(?i).*(eden|survivor|young|nursery).*", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) jvm_memory_used_bytes{area="heap", id!~"(?i).*(eden|survivor|young|nursery).*", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              / ((jvm_memory_max_bytes{area="heap", id!~"(?i).*(eden|survivor|young|nursery).*", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) jvm_memory_max_bytes{area="heap", id!~"(?i).*(eden|survivor|young|nursery).*", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0)
           )
 
       # Live thread count (daemon + non-daemon), the JVM with the most threads
@@ -221,13 +221,14 @@ groups:
       - record: tenant:jvm_threads:current
         expr: |
           max by(tenant, da_cluster) (
-            jvm_threads_live_threads or jvm_threads_current
+            (jvm_threads_live_threads{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) jvm_threads_live_threads{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) or (jvm_threads_current{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) jvm_threads_current{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           )
 
       # Threads in a deadlock, worst JVM. client_java serves it by default;
       # Micrometer only when the application registers JvmThreadDeadlockMetrics.
       - record: tenant:jvm_threads_deadlocked:max
-        expr: max by(tenant, da_cluster) (jvm_threads_deadlocked_threads or jvm_threads_deadlocked)
+        expr: |
+          max by(tenant, da_cluster) ((jvm_threads_deadlocked_threads{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) jvm_threads_deadlocked_threads{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) or (jvm_threads_deadlocked{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) jvm_threads_deadlocked{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
 
       # Fullest memory pool outside the heap that has a limit: code cache,
       # compressed class space, and metaspace when -XX:MaxMetaspaceSize is set (no
@@ -235,11 +236,11 @@ groups:
       - record: tenant:jvm_nonheap_used:percent
         expr: |
           max by(tenant, da_cluster) (
-            100 * jvm_memory_used_bytes{area="nonheap", id!=""}
-              / (jvm_memory_max_bytes{area="nonheap", id!=""} > 0)
+            100 * (jvm_memory_used_bytes{area="nonheap", id!="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) jvm_memory_used_bytes{area="nonheap", id!="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              / ((jvm_memory_max_bytes{area="nonheap", id!="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) jvm_memory_max_bytes{area="nonheap", id!="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0)
             or
-            100 * jvm_memory_pool_used_bytes{pool=~"(?i).*(metaspace|class|code).*"}
-              / (jvm_memory_pool_max_bytes{pool=~"(?i).*(metaspace|class|code).*"} > 0)
+            100 * (jvm_memory_pool_used_bytes{pool=~"(?i).*(metaspace|class|code).*", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) jvm_memory_pool_used_bytes{pool=~"(?i).*(metaspace|class|code).*", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              / ((jvm_memory_pool_max_bytes{pool=~"(?i).*(metaspace|class|code).*", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) jvm_memory_pool_max_bytes{pool=~"(?i).*(metaspace|class|code).*", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0)
           )
 
       # Open file descriptors as a share of the limit, busiest JVM. client_java's
@@ -248,12 +249,12 @@ groups:
       - record: tenant:jvm_fd_usage:ratio
         expr: |
           max by(tenant, da_cluster) (
-            process_files_open_files{job="tenant-exporters"} / (process_files_max_files{job="tenant-exporters"} > 0)
+            (process_files_open_files{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) process_files_open_files{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) / ((process_files_max_files{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) process_files_max_files{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0)
             or
             (
-              process_open_fds{job="tenant-exporters"} / (process_max_fds{job="tenant-exporters"} > 0)
+              (process_open_fds{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) process_open_fds{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) / ((process_max_fds{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) process_max_fds{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0)
               and on(tenant, da_cluster, instance, pod)
-              jvm_threads_current
+              (jvm_threads_current{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) jvm_threads_current{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             )
           )
 
@@ -533,7 +534,7 @@ groups:
           (
             max without(instance, pod) (user_threshold_unset{pack="jvm"})
             and on(tenant)
-            (jvm_memory_used_bytes{job="tenant-exporters"})
+            ((jvm_memory_used_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) jvm_memory_used_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)

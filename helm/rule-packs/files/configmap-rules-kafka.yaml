@@ -14,28 +14,46 @@ metadata:
     rule-pack: kafka
 data:
   kafka-recording.yml: "groups:\n- name: kafka-normalization\n  interval: 15s\n  rules:\n\
-    \  - record: tenant_consumergroup:kafka_consumer_lag:max\n    expr: max by(tenant,\
-    \ da_cluster, consumergroup) (kafka_consumergroup_lag_sum)\n  - record: tenant:kafka_consumer_lag:max\n\
-    \    expr: max by(tenant, da_cluster) (tenant_consumergroup:kafka_consumer_lag:max)\n\
-    \  - record: tenant:kafka_under_replicated_partitions:sum\n    expr: \"sum by(tenant,\
-    \ da_cluster) (\\n  max by(tenant, topic, partition, da_cluster) (kafka_topic_partition_under_replicated_partition)\\\
-    n)\\n\"\n  - record: tenant:kafka_broker_count:max\n    expr: max by(tenant, da_cluster)\
-    \ (kafka_brokers)\n  - record: tenant:kafka_offline_partitions:sum\n    expr:\
-    \ \"max by(tenant, da_cluster) (\\n  sum by(tenant, da_cluster, instance, pod)\
-    \ (\\n    max by(tenant, topic, da_cluster, instance, pod) (kafka_topic_partitions)\\\
-    n    - (\\n      count by(tenant, topic, da_cluster, instance, pod) (kafka_topic_partition_leader)\\\
-    n      or\\n      0 * max by(tenant, topic, da_cluster, instance, pod) (kafka_topic_partitions)\\\
-    n    )\\n  )\\n)\\n\"\n  - record: tenant_consumergroup_topic:kafka_consumer_behind_seconds:max\n\
-    \    expr: \"max by(tenant, da_cluster, consumergroup, topic) (\\n  kafka_consumergroup_lag_sum\\\
-    n  / on(tenant, topic, da_cluster, instance, pod) group_left\\n  clamp_min(\\\
-    n    sum by(tenant, topic, da_cluster, instance, pod) (rate(kafka_topic_partition_current_offset[1h])),\\\
+    \  - record: tenant_consumergroup:kafka_consumer_lag:max\n    expr: 'max by(tenant,\
+    \ da_cluster, consumergroup) (kafka_consumergroup_lag_sum{job=\"tenant-exporters\"\
+    , tenant!=\"\"} or on(namespace, da_cluster) kafka_consumergroup_lag_sum{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\n   \
+    \   '\n  - record: tenant:kafka_consumer_lag:max\n    expr: max by(tenant, da_cluster)\
+    \ (tenant_consumergroup:kafka_consumer_lag:max)\n  - record: tenant:kafka_under_replicated_partitions:sum\n\
+    \    expr: \"sum by(tenant, da_cluster) (\\n  max by(tenant, topic, partition,\
+    \ da_cluster) (kafka_topic_partition_under_replicated_partition{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) kafka_topic_partition_under_replicated_partition{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n)\\\
+    n\"\n  - record: tenant:kafka_broker_count:max\n    expr: 'max by(tenant, da_cluster)\
+    \ (kafka_brokers{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster)\
+    \ kafka_brokers{tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\
+    \n      '\n  - record: tenant:kafka_offline_partitions:sum\n    expr: \"max by(tenant,\
+    \ da_cluster) (\\n  sum by(tenant, da_cluster, instance, pod) (\\n    max by(tenant,\
+    \ topic, da_cluster, instance, pod) (kafka_topic_partitions{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) kafka_topic_partitions{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
+    \    - (\\n      count by(tenant, topic, da_cluster, instance, pod) (kafka_topic_partition_leader{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) kafka_topic_partition_leader{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
+    \      or\\n      0 * max by(tenant, topic, da_cluster, instance, pod) (kafka_topic_partitions{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) kafka_topic_partitions{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
+    \    )\\n  )\\n)\\n\"\n  - record: tenant_consumergroup_topic:kafka_consumer_behind_seconds:max\n\
+    \    expr: \"max by(tenant, da_cluster, consumergroup, topic) (\\n  (kafka_consumergroup_lag_sum{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) kafka_consumergroup_lag_sum{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
+    \  / on(tenant, topic, da_cluster, instance, pod) group_left\\n  clamp_min(\\\
+    n    sum by(tenant, topic, da_cluster, instance, pod) (rate(kafka_topic_partition_current_offset{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster) rate(kafka_topic_partition_current_offset{tenant=\\\
+    \"\\\"}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info),\\\
     n    1 / 3600\\n  )\\n)\\n\"\n  - record: tenant_consumergroup_topic:kafka_consumer_lag:max\n\
-    \    expr: 'max by(tenant, da_cluster, consumergroup, topic) (kafka_consumergroup_lag_sum)\n\
-    \n      '\n- name: kafka-threshold-normalization\n  interval: 15s\n  rules:\n\
-    \  - record: tenant:alert_threshold:kafka_consumer_lag\n    expr: max by(tenant)\
-    \ (user_threshold{component=\"kafka\", metric=\"consumer_lag\", severity=\"warning\"\
-    })\n  - record: tenant:alert_threshold:kafka_consumer_lag_critical\n    expr:\
-    \ max by(tenant) (user_threshold{component=\"kafka\", metric=\"consumer_lag\"\
+    \    expr: 'max by(tenant, da_cluster, consumergroup, topic) (kafka_consumergroup_lag_sum{job=\"\
+    tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster) kafka_consumergroup_lag_sum{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\n   \
+    \   '\n- name: kafka-threshold-normalization\n  interval: 15s\n  rules:\n  - record:\
+    \ tenant:alert_threshold:kafka_consumer_lag\n    expr: max by(tenant) (user_threshold{component=\"\
+    kafka\", metric=\"consumer_lag\", severity=\"warning\"})\n  - record: tenant:alert_threshold:kafka_consumer_lag_critical\n\
+    \    expr: max by(tenant) (user_threshold{component=\"kafka\", metric=\"consumer_lag\"\
     , severity=\"critical\"})\n  - record: tenant:alert_threshold:kafka_under_replicated_partitions\n\
     \    expr: max by(tenant) (user_threshold{component=\"kafka\", metric=\"under_replicated_partitions\"\
     , severity=\"warning\"})\n  - record: tenant:alert_threshold:kafka_under_replicated_partitions_critical\n\
@@ -177,40 +195,45 @@ data:
     \"\\\"}[1h]) > 900\\n  and\\n  tenant_consumergroup_topic:kafka_consumer_lag:max{tenant!=\\\
     \"\\\"} > tenant_consumergroup_topic:kafka_consumer_lag:max{tenant!=\\\"\\\"}\
     \ offset 1h\\n)\\nand on(tenant, da_cluster, consumergroup)\\nmax by(tenant, da_cluster,\
-    \ consumergroup) (kafka_consumergroup_members) > 0\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 15m\n    labels:\n      alert_source:\
-    \ tenant\n      maintenance: mute\n      severity: warning\n      tenant: '{{\
-    \ $labels.tenant }}'\n    annotations:\n      description: 'About {{ $value |\
-    \ humanizeDuration }} behind the producers on one topic, and not caught up once\
-    \ in the last hour. Ends once the lag is no larger than an hour before: up to\
-    \ an hour after it stops growing, also when the producers stop'\n      description_zh:\
-    \ 在某個 topic 上落後生產者約 {{ $value | humanizeDuration }}，過去一小時內從未追上。落後量不再高於一小時前時告警才結束，所以停止增加後最多還會響一小時，生產者停止時也一樣\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: consumer group {{ $labels.consumergroup }} does not keep\
-    \ up — add consumers or look for a stuck one'\n      platform_summary_zh: '[{{\
+    \ consumergroup) (kafka_consumergroup_members{job=\\\"tenant-exporters\\\", tenant!=\\\
+    \"\\\"} or on(namespace, da_cluster) kafka_consumergroup_members{tenant=\\\"\\\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0\\nunless\
+    \ on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n   \
+    \ for: 15m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
+    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'About {{ $value | humanizeDuration }} behind the producers\
+    \ on one topic, and not caught up once in the last hour. Ends once the lag is\
+    \ no larger than an hour before: up to an hour after it stops growing, also when\
+    \ the producers stop'\n      description_zh: 在某個 topic 上落後生產者約 {{ $value | humanizeDuration\
+    \ }}，過去一小時內從未追上。落後量不再高於一小時前時告警才結束，所以停止增加後最多還會響一小時，生產者停止時也一樣\n      owner: '{{\
     \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}：consumer group {{ $labels.consumergroup }} 跟不上生產者 — 請增加 consumer，或檢查有沒有卡住的'\n\
-    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
-    \ }}'\n      summary: Consumer group {{ $labels.consumergroup }} falls further\
-    \ behind on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 的 consumer\
-    \ group {{ $labels.consumergroup }} 越落越後面'\n      tier: '{{ with query (printf\
+    \ }}: consumer group {{ $labels.consumergroup }} does not keep up — add consumers\
+    \ or look for a stuck one'\n      platform_summary_zh: '[{{ with query (printf\
     \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: kafka-unset-thresholds\n\
-    \  rules:\n  - alert: KafkaThresholdNotConfigured\n    expr: \"(\\n  max without(instance,\
-    \ pod) (user_threshold_unset{pack=\\\"kafka\\\"})\\n  and on(tenant)\\n  (kafka_brokers{job=\\\
-    \"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source:\
-    \ tenant\n      maintenance: mute\n      severity: info\n      tenant: '{{ $labels.tenant\
-    \ }}'\n    annotations:\n      description: No threshold is served for {{ $labels.key\
-    \ }}, so the {{ $labels.pack }} alert that reads it never fires. Write a threshold\
-    \ to arm it, or \"disable\" to keep it off and end this notice.\n      description_zh:\
-    \ '{{ $labels.key }} 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"\
-    disable\" 則維持關閉並結束這則提醒。'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：consumer group\
+    \ {{ $labels.consumergroup }} 跟不上生產者 — 請增加 consumer，或檢查有沒有卡住的'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ Consumer group {{ $labels.consumergroup }} falls further behind on {{ $labels.tenant\
+    \ }}\n      summary_zh: '{{ $labels.tenant }} 的 consumer group {{ $labels.consumergroup\
+    \ }} 越落越後面'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    - name: kafka-unset-thresholds\n  rules:\n  - alert: KafkaThresholdNotConfigured\n\
+    \    expr: \"(\\n  max without(instance, pod) (user_threshold_unset{pack=\\\"\
+    kafka\\\"})\\n  and on(tenant)\\n  ((kafka_brokers{job=\\\"tenant-exporters\\\"\
+    , tenant!=\\\"\\\"} or on(namespace, da_cluster) kafka_brokers{tenant=\\\"\\\"\
+    } * on(namespace) group_left(tenant) tenant:exporter_namespace:info))\\n)\\nunless\
+    \ on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n   \
+    \ for: 30m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
+    \      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
+    \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\
+    \ to keep it off and end this notice.\n      description_zh: '{{ $labels.key }}\
+    \ 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '{{ $labels.key }}: no threshold, so its alert never\
     \ fires'\n      platform_summary_zh: '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n    \

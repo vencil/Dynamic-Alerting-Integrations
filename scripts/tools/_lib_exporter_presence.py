@@ -154,6 +154,7 @@ from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     exit_on_output_write_error, is_special_file, write_repo_artifacts)
 from _lib_i18n import detect_cli_lang  # noqa: E402  (dev-rules §9: CLI help 語言)
 import _lib_pack_catalog  # noqa: E402  (each pack's alert_prefix)
+import _lib_tenant_read  # noqa: E402  (ADR-402: how a tenant exporter's series is read)
 
 #: The label of ``tenant_expected_exporter`` that carries the kind — the label
 #: ``user_threshold_unset{tenant, pack, key}`` already uses.
@@ -262,7 +263,6 @@ def unset_notice_alert(pack: str) -> str:
     return prefixes[pack] + UNSET_NOTICE_SUFFIX
 
 
-JOB_SELECTOR = 'job="tenant-exporters"'
 #: How far back TenantExporterUndeclared looks for a database exporter: an
 #: undeclared tenant whose exporters all went down stays named for this long
 #: (a gone exporter is not a fixed declaration), then the alert resolves.
@@ -281,15 +281,24 @@ _PAD = "  "
 UNLABELLED_SELECTOR = f'{CLUSTER_LABEL}=""'
 
 
-def selector(metric: str, unlabelled: bool = False) -> str:
-    """*metric* under the tenant-exporters job. A table entry is a bare name or
-    a selector with its own matchers (query-exporter's built-ins are told apart
-    by their `query` label); the job matcher joins those. *unlabelled*: only
-    the series that carry no ``da_cluster``."""
-    matchers = JOB_SELECTOR + (f", {UNLABELLED_SELECTOR}" if unlabelled else "")
-    if metric.endswith("}"):
-        return f"{metric[:-1]}, {matchers}}}"
-    return f"{metric}{{{matchers}}}"
+def selector(metric: str, unlabelled: bool = False, lookback: "str | None" = None) -> str:
+    """The read of presence series *metric*: a table entry is a bare name or a
+    selector with its own matchers (query-exporter's built-ins are told apart
+    by their `query` label). It is the read of every tenant exporter's series
+    (``_lib_tenant_read.read``), so a kind counts as present exactly where its
+    pack can judge it; a series only the scrape can name a tenant for
+    (blackbox) counts under the tenant-exporters job alone. *unlabelled*: only
+    the series that carry no ``da_cluster``. *lookback*: answered within it,
+    not just now."""
+    def wrap(one: str) -> str:
+        return one if lookback is None else f"max_over_time({one}[{lookback}])"
+
+    def add(matcher: str) -> str:
+        return f"{metric[:-1]}, {matcher}}}" if metric.endswith("}") else f"{metric}{{{matcher}}}"
+
+    if not _lib_tenant_read.is_exporter_series(metric.split("{")[0]):
+        return wrap(add(_lib_tenant_read.JOB_MATCHER + (f", {UNLABELLED_SELECTOR}" if unlabelled else "")))
+    return _lib_tenant_read.read(add(UNLABELLED_SELECTOR) if unlabelled else metric, wrap)
 
 
 def _indent(text: str, depth: int) -> str:
@@ -311,7 +320,7 @@ def presence_over_time_expr() -> str:
     table = presence_table()
     terms = []
     for kind in undeclared_kinds():
-        inner = " or ".join(f"max_over_time({selector(m)}[{UNDECLARED_LOOKBACK}])" for m in table[kind])
+        inner = " or ".join(selector(m, lookback=UNDECLARED_LOOKBACK) for m in table[kind])
         terms.append(f'label_replace(group by(tenant, {CLUSTER_LABEL}) ({inner}), "{KIND_LABEL}", "{kind}", "", "")')
     return "\nor ".join(terms)
 
@@ -515,16 +524,44 @@ def mass_outage_expr() -> str:
         f"    count without (tenant, {KIND_LABEL}) ({DECLARED_PAIRS})",
         "  ) > 0.1",
         ")",
-        'unless on() absent(up{job="tenant-exporters"})',
+        'unless on() (absent(up{job="tenant-exporters"}) '
+        f"unless on() {_lib_tenant_read.TARGET_UP_RECORD})",
+    ])
+
+
+#: Which (namespace, job) pairs of each cluster scrape a tenant exporter without naming its
+#: tenant (rule-pack-liveness.yaml).
+EXPORTER_JOB_RECORD = "namespace_job:tenant_exporter:info"
+
+
+def exporter_job_expr() -> str:
+    """EXPORTER_JOB_RECORD: the (namespace, job) pairs of the scrapes that
+    name no tenant and have an exporter behind them. `up` is the same for an
+    exporter and for any other application of the namespace; what tells them
+    apart is that a presence series came from the job. The pair stays while
+    the job has targets: an exporter that is down serves no presence series,
+    and its target is the one to judge. The kinds are TenantExporterUndeclared's
+    (:func:`undeclared_kinds`): an application that happens to serve ``jvm_*``
+    is not an exporter."""
+    table = presence_table()
+    series = [_lib_tenant_read.unnamed_selector(m) for kind in undeclared_kinds() for m in table[kind]
+              if _lib_tenant_read.is_exporter_series(m.split("{")[0])]
+    return "\n".join([
+        "group by(namespace, job, da_cluster) (",
+        _indent("\nor ".join(series), 1),
+        ")",
+        "or",
+        f'({EXPORTER_JOB_RECORD} and on(namespace, job, da_cluster) up{{tenant=""}})',
     ])
 
 
 def alert_exprs() -> dict[tuple[Path, str], str]:
-    """(pack, alertname) → the alert's whole ``expr`` (no trailing newline)."""
+    """(pack, the alert's name — or the one record's) → its whole ``expr`` (no trailing newline)."""
     notices = {(Path(RULE_PACKS.directory) / RULE_PACKS.file_name(p), unset_notice_alert(p)):
                unset_notice_expr(p) for p in unset_notice_packs()}
     return {
         **notices,
+        (LIVENESS_PACK, EXPORTER_JOB_RECORD): exporter_job_expr(),
         (LIVENESS_PACK, "TenantExporterAbsent"): absent_expr(),
         (LIVENESS_PACK, "TenantExporterUndeclared"): undeclared_expr(),
         (PLATFORM_PACK, "MassExporterOutage"): mass_outage_expr(),
@@ -532,20 +569,20 @@ def alert_exprs() -> dict[tuple[Path, str], str]:
 
 
 def _expr_span(text: str, alert: str) -> tuple[int, int, str]:
-    """(start, stop, indent) of the ``expr: |`` block scalar body of *alert*;
-    ValueError when the alert or a block-scalar expr is not there."""
+    """(start, stop, indent) of the ``expr: |`` block scalar body of *alert*
+    (an alert or a record); ValueError when the rule or a block-scalar expr is not there."""
     lines = text.split("\n")
     offsets, pos = [], 0
     for line in lines:
         offsets.append(pos)
         pos += len(line) + 1
-    heads = [i for i, line in enumerate(lines) if line.strip() == f"- alert: {alert}"]
+    heads = [i for i, line in enumerate(lines) if line.strip() in (f"- alert: {alert}", f"- record: {alert}")]
     if len(heads) != 1:
-        raise ValueError(f"alert {alert}: found {len(heads)} times, want 1")
+        raise ValueError(f"rule {alert}: found {len(heads)} times, want 1")
     i = heads[0] + 1
     key_indent = len(lines[heads[0]]) - len(lines[heads[0]].lstrip()) + 2
     if lines[i].strip() != "expr: |" or len(lines[i]) - len(lines[i].lstrip()) != key_indent:
-        raise ValueError(f"alert {alert}: the line after it is not `expr: |`")
+        raise ValueError(f"rule {alert}: the line after it is not `expr: |`")
     j = i + 1
     while j < len(lines) and (lines[j].strip() == "" or
                               len(lines[j]) - len(lines[j].lstrip()) > key_indent):

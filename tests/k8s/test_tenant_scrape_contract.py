@@ -57,7 +57,7 @@ def _with_drop(text: str) -> str:
 
 def test_the_name_is_the_one_the_packs_select():
     liveness = (REPO / "rule-packs" / "rule-pack-liveness.yaml").read_text(encoding="utf-8")
-    assert f'(up{{job="{JOB}"}} == 1)' in liveness
+    assert f'up{{job="{JOB}", tenant!=""}}' in liveness
 
 
 @pytest.mark.parametrize("doc", SCRAPE_DOCS)

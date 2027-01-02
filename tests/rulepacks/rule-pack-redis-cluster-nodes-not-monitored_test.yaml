@@ -90,12 +90,12 @@ tests:
       - {series: 'redis_up{instance="x0", job="tenant-exporters"}', values: '1x80'}
       - {series: 'redis_instance_info{instance="x0", job="tenant-exporters", run_id="x0", redis_mode="cluster"}', values: '1x80'}
       - {series: 'redis_cluster_known_nodes{instance="x0", job="tenant-exporters"}', values: '3x80'}
-      - {series: 'redis_up{tenant="t-amb", instance="x0", target="a"}', values: '1x80'}
-      - {series: 'redis_instance_info{tenant="t-amb", instance="x0", target="a", run_id="a", redis_mode="cluster"}', values: '1x80'}
-      - {series: 'redis_cluster_known_nodes{tenant="t-amb", instance="x0", target="a"}', values: '2x80'}
-      - {series: 'redis_up{tenant="t-amb", instance="x0", target="b"}', values: '1x80'}
-      - {series: 'redis_instance_info{tenant="t-amb", instance="x0", target="b", run_id="b", redis_mode="cluster"}', values: '1x80'}
-      - {series: 'redis_cluster_known_nodes{tenant="t-amb", instance="x0", target="b"}', values: '2x80'}
+      - {series: 'redis_up{tenant="t-amb", instance="x0", target="a", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'redis_instance_info{tenant="t-amb", instance="x0", target="a", run_id="a", redis_mode="cluster", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'redis_cluster_known_nodes{tenant="t-amb", instance="x0", target="a", job="tenant-exporters"}', values: '2x80'}
+      - {series: 'redis_up{tenant="t-amb", instance="x0", target="b", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'redis_instance_info{tenant="t-amb", instance="x0", target="b", run_id="b", redis_mode="cluster", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'redis_cluster_known_nodes{tenant="t-amb", instance="x0", target="b", job="tenant-exporters"}', values: '2x80'}
       - {series: 'redis_up{tenant="t-small-down", instance="a0", job="tenant-exporters"}', values: '1x80'}
       - {series: 'redis_instance_info{tenant="t-small-down", instance="a0", job="tenant-exporters", run_id="a0", redis_mode="cluster"}', values: '1x80'}
       - {series: 'redis_cluster_known_nodes{tenant="t-small-down", instance="a0", job="tenant-exporters"}', values: '6x80'}

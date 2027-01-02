@@ -66,11 +66,13 @@ groups:
 
       # Queue depth: messages ready for delivery, deepest queue
       - record: tenant:rabbitmq_queue_messages:max
-        expr: max by(tenant, da_cluster) (rabbitmq_queue_messages_ready{queue!=""})
+        expr: |
+          max by(tenant, da_cluster) (rabbitmq_queue_messages_ready{queue!="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) rabbitmq_queue_messages_ready{queue!="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Total connections to the broker
       - record: tenant:rabbitmq_connections:max
-        expr: max by(tenant, da_cluster) (rabbitmq_connections)
+        expr: |
+          max by(tenant, da_cluster) (rabbitmq_connections{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) rabbitmq_connections{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Memory used as a percentage of the memory high watermark, PER NODE,
       # fullest node per tenant (#3929). 100 % is RabbitMQ's memory alarm:
@@ -83,7 +85,7 @@ groups:
       - record: tenant:rabbitmq_node_mem_percent:ratio
         expr: |
           max by(tenant, da_cluster) (
-            100 * rabbitmq_process_resident_memory_bytes / (rabbitmq_resident_memory_limit_bytes > 0)
+            100 * (rabbitmq_process_resident_memory_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) rabbitmq_process_resident_memory_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) / ((rabbitmq_resident_memory_limit_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) rabbitmq_resident_memory_limit_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0)
           )
 
       # Resource alarms (#3973): 1 while any node of the tenant has its memory
@@ -96,23 +98,28 @@ groups:
       #     (vm_memory_high_watermark = 0 blocks every publisher at once): this
       #     is the signal that still fires for it.
       - record: tenant:rabbitmq_memory_alarm:max
-        expr: max by(tenant, da_cluster) (rabbitmq_alarms_memory_used_watermark)
+        expr: |
+          max by(tenant, da_cluster) (rabbitmq_alarms_memory_used_watermark{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) rabbitmq_alarms_memory_used_watermark{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       - record: tenant:rabbitmq_disk_alarm:max
-        expr: max by(tenant, da_cluster) (rabbitmq_alarms_free_disk_space_watermark)
+        expr: |
+          max by(tenant, da_cluster) (rabbitmq_alarms_free_disk_space_watermark{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) rabbitmq_alarms_free_disk_space_watermark{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Unacknowledged messages (typically indicates consumer slowness), queue
       # with the most
       - record: tenant:rabbitmq_unacked_messages:max
-        expr: max by(tenant, da_cluster) (rabbitmq_queue_messages_unacked{queue!=""})
+        expr: |
+          max by(tenant, da_cluster) (rabbitmq_queue_messages_unacked{queue!="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) rabbitmq_queue_messages_unacked{queue!="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Cluster members a node cannot reach, node that misses the most.
       - record: tenant:rabbitmq_unreachable_peers:max
-        expr: max by(tenant, da_cluster) (rabbitmq_unreachable_cluster_peers_count)
+        expr: |
+          max by(tenant, da_cluster) (rabbitmq_unreachable_cluster_peers_count{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) rabbitmq_unreachable_cluster_peers_count{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Open file descriptors as a share of the limit, busiest node.
       - record: tenant:rabbitmq_fd_usage:ratio
-        expr: max by(tenant, da_cluster) (rabbitmq_process_open_fds / (rabbitmq_process_max_fds > 0))
+        expr: |
+          max by(tenant, da_cluster) ((rabbitmq_process_open_fds{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) rabbitmq_process_open_fds{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) / ((rabbitmq_process_max_fds{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) rabbitmq_process_max_fds{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0))
 
   # -------------------------------------------------------
   # Threshold normalization: RabbitMQ
@@ -481,15 +488,15 @@ groups:
           count by(tenant, rabbitmq_cluster_permanent_id) (
             max by(tenant, rabbitmq_cluster_permanent_id, rabbitmq_node) (
               label_replace(
-                erlang_vm_dist_node_state{tenant!="", peer!~"rabbitmqcli-.*"}
+                (erlang_vm_dist_node_state{peer!~"rabbitmqcli-.*", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) erlang_vm_dist_node_state{peer!~"rabbitmqcli-.*", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
                 * on(tenant, da_cluster, instance) group_left(rabbitmq_cluster_permanent_id)
                 topk by(tenant, da_cluster, instance) (1,
-                  max by(tenant, da_cluster, instance, rabbitmq_cluster_permanent_id) (rabbitmq_identity_info)
+                  max by(tenant, da_cluster, instance, rabbitmq_cluster_permanent_id) (rabbitmq_identity_info{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) rabbitmq_identity_info{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
                 ),
                 "rabbitmq_node", "$1", "peer", "(.+)")
             )
             unless on(tenant, rabbitmq_cluster_permanent_id, rabbitmq_node)
-            rabbitmq_identity_info
+            (rabbitmq_identity_info{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) rabbitmq_identity_info{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
@@ -529,7 +536,7 @@ groups:
           (
             max without(instance, pod) (user_threshold_unset{pack="rabbitmq"})
             and on(tenant)
-            (rabbitmq_identity_info{job="tenant-exporters"})
+            ((rabbitmq_identity_info{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) rabbitmq_identity_info{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)

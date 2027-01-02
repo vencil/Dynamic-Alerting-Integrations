@@ -38,6 +38,12 @@ PromQL's ``or`` binds looser than ``unless``, so ``A or B unless M`` would mute
 only ``B``. A clause wrapped in one pair of parentheses together with the rest
 of the expr (``( (X) unless M )``) has that pair removed with it.
 
+How a tenant exporter's series is read IS derived (ADR-402): an author writes
+the metric alone (``rate(redis_x[5m])``), in an alert or a recording rule, and
+the read that puts the right ``tenant`` on it is written in its place
+(``_lib_tenant_read.py``). A pack that reads one any other way is drift, so
+there is no second way to decide whose a series is.
+
 The label is not derived: an alert without it, or with another value, is an
 error the author has to decide (rc 1), in both modes.
 
@@ -103,6 +109,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 import _lib_metric_sources  # noqa: E402  (#4137: what the scrape says about tenant)
+import _lib_tenant_read  # noqa: E402  (ADR-402: how a tenant exporter's series is read)
 sys.path.insert(0, os.path.join(_THIS_DIR, "..", "lint"))
 # The metadata annotation templates have one spelling (#3483).
 from check_metadata_annotations import METADATA_ANNOTATIONS  # noqa: E402
@@ -257,8 +264,17 @@ def _clean(text: str) -> str:
     return "\n".join(lines)
 
 
+def expand_reads(expr: str) -> str:
+    """*expr* with every exporter series read as _lib_tenant_read says."""
+    try:
+        return _lib_tenant_read.expand(expr, _tree(expr))
+    except _lib_tenant_read.ReadError as exc:
+        raise ShapeError(str(exc)) from exc
+
+
 def derive_expr(expr: str, mute: bool) -> str:
     """The expr as the label says it must be (see the module docstring)."""
+    expr = expand_reads(_clean(expr))
     text, node = _body(expr)
     body = _clean(text)
     if not mute:
@@ -715,14 +731,18 @@ def semantic_problems(rule_files: list, selectors_of=None, alert_selectors_of=No
 
 def _underived(rule: dict) -> dict:
     """*rule* without what this tool derives: the maintenance clause, the
-    metadata annotations and the alert_source label."""
+    spelling of the exporter reads, the metadata annotations and the
+    alert_source label."""
     r = dict(rule)
     if isinstance(r.get("labels"), dict) and "alert" in r:
         r["labels"] = {k: v for k, v in r["labels"].items() if k != ALERT_SOURCE_LABEL}
     if isinstance(r.get("annotations"), dict):
         r["annotations"] = {k: v for k, v in r["annotations"].items() if k not in METADATA_ANNOTATIONS}
     try:
-        r["expr"] = strip_clause(r.get("expr", ""))
+        # Both sides in one spelling of the reads, then as Prometheus prints
+        # them: what is left to differ is what no derived part explains.
+        r["expr"] = _lib_consumer_read.promql_canonical(
+            [expand_reads(strip_clause(r.get("expr", "")))])[0]
     except ShapeError:
         pass
     return r
@@ -845,7 +865,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: {msg}", file=sys.stderr)
     if args.check and stale:
         for p in stale:
-            print(f"ERROR: {p}: derived parts (maintenance clause, metadata annotations, alert_source) are stale — run "
+            print(f"ERROR: {p}: derived parts (maintenance clause, exporter reads, metadata annotations, alert_source) are stale — run "
                   f"`python3 scripts/tools/dx/generate_rulepack_derived.py`", file=sys.stderr)
     if problems or (args.check and stale):
         return EXIT_VIOLATION

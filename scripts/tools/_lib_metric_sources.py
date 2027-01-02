@@ -278,6 +278,12 @@ CHART_JOB_PATTERNS: dict[str, str] = {
 #: tests/k8s/test_tenant_scrape_contract.py.
 TENANT_EXPORTER_JOB = "tenant-exporters"
 
+#: The liveness pack's records that every pack's rules read (_lib_tenant_read):
+#: which namespace is whose, and the `up` of every exporter target. That pack
+#: is always loaded, so they are there for each of the others.
+TENANT_NAMESPACE_RECORD = "tenant:exporter_namespace:info"
+TENANT_TARGET_UP_RECORD = "tenant_instance:exporter_up:current"
+
 #: The standard tail (#4883): each label the scrape contracts read off the
 #: samples, with the meta label it is copied from. A job carries it only when
 #: the LAST relabel step that may write or remove the label is the copy
@@ -761,7 +767,7 @@ def operator_unportable(tree: dict, produced: "dict[str, list[str]] | None" = No
                 reasons.append(f"{metric}: its recording rule is not portable")
             continue
         jobs = reads[metric]
-        if metric in ALERT_SERIES:
+        if metric in ALERT_SERIES or metric in (TENANT_NAMESPACE_RECORD, TENANT_TARGET_UP_RECORD):
             continue
         if metric == "up":
             have = operator_jobs()
@@ -780,7 +786,9 @@ def operator_unportable(tree: dict, produced: "dict[str, list[str]] | None" = No
             # job (#3771: the liveness alerts read each kind's presence metric
             # inline): the Operator doc's ServiceMonitor scrapes those targets
             # as that job (#3720), so they exist in an Operator install too.
-            if jobs and all(job == ("=", TENANT_EXPORTER_JOB) for job in jobs):
+            # The read's other half (_lib_tenant_read) selects no job: the
+            # series of whichever job scrapes the tenant's namespace.
+            if jobs and set(jobs) <= {("=", TENANT_EXPORTER_JOB), None} and set(jobs) != {None}:
                 continue
             reasons.append(f"{metric}: no modelled source (FAMILY_TABLE / FAMILY_EXACT)")
             continue

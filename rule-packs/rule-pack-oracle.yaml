@@ -80,7 +80,8 @@ groups:
     rules:
       # Active sessions
       - record: tenant:oracle_sessions_active:max
-        expr: max by(tenant, da_cluster) (oracledb_sessions_active)
+        expr: |
+          max by(tenant, da_cluster) (oracledb_sessions_active{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) oracledb_sessions_active{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Tablespace usage percentage (key dimensional metric)
       # A shared database (ADR-110, #4391, #4581): a tablespace its owner hands
@@ -94,7 +95,7 @@ groups:
           max by(tenant, da_cluster) (
             label_replace(
               label_replace(
-                oracledb_tablespace_used_percent
+                (oracledb_tablespace_used_percent{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) oracledb_tablespace_used_percent{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
                 * on(tenant, db_name, tablespace) group_left(partition_tenant)
                 topk by(tenant, db_name, tablespace) (1,
                   max by(tenant, db_name, tablespace, partition_tenant) (da_partition_owner{tablespace!=""})
@@ -103,7 +104,7 @@ groups:
               "tenant", "$1", "partition_tenant", "(.+)")
             or
             (
-              oracledb_tablespace_used_percent
+              (oracledb_tablespace_used_percent{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) oracledb_tablespace_used_percent{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
               unless on(tenant, db_name, tablespace)
               max by(tenant, db_name, tablespace, partition_tenant) (da_partition_owner{tablespace!=""})
             )
@@ -118,7 +119,7 @@ groups:
       - record: tenant:oracle_wait_time:rate5m
         expr: |
           max by(tenant, da_cluster) (
-            sum by(tenant, da_cluster, instance) (rate(oracledb_wait_time_seconds_total[5m]))
+            sum by(tenant, da_cluster, instance) (rate(oracledb_wait_time_seconds_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) rate(oracledb_wait_time_seconds_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           )
 
       # Process usage, % of the PROCESSES parameter (#1320). PROCESSES is an
@@ -133,8 +134,8 @@ groups:
       - record: tenant:oracle_process_usage:percent
         expr: |
           max by(tenant, da_cluster) (
-            100 * oracledb_process_count
-            / (oracledb_processes_limit > 0)
+            100 * (oracledb_process_count{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) oracledb_process_count{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            / ((oracledb_processes_limit{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) oracledb_processes_limit{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0)
           )
 
       # PGA usage, % of PGA_AGGREGATE_LIMIT (#1320): past the limit Oracle
@@ -146,8 +147,8 @@ groups:
       - record: tenant:oracle_pga_usage:percent
         expr: |
           max by(tenant, da_cluster) (
-            100 * oracledb_pga_allocated_bytes
-            / (oracledb_pga_aggregate_limit_bytes > 0)
+            100 * (oracledb_pga_allocated_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) oracledb_pga_allocated_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            / ((oracledb_pga_aggregate_limit_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) oracledb_pga_aggregate_limit_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0)
           )
 
       # Hard parse time, % of DB time (#1174): v$sys_time_model "hard parse
@@ -163,8 +164,8 @@ groups:
       - record: tenant:oracle_hard_parse_time:percent
         expr: |
           max by(tenant, da_cluster) (
-            100 * rate(oracledb_hard_parse_elapsed_seconds_total[5m])
-            / (rate(oracledb_db_time_seconds_total[5m]) >= 1)
+            100 * (rate(oracledb_hard_parse_elapsed_seconds_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) rate(oracledb_hard_parse_elapsed_seconds_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            / ((rate(oracledb_db_time_seconds_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) rate(oracledb_db_time_seconds_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) >= 1)
           )
 
       # Session utilization ratio: sessions counted against the SESSIONS parameter
@@ -181,7 +182,7 @@ groups:
       - record: tenant:oracle_session_utilization:ratio
         expr: |
           max by(tenant, da_cluster) (
-            oracledb_sessions_current / (oracledb_sessions_limit > 0)
+            (oracledb_sessions_current{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) oracledb_sessions_current{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) / ((oracledb_sessions_limit{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) oracledb_sessions_limit{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0)
           )
 
   # -------------------------------------------------------
@@ -246,21 +247,21 @@ groups:
       - alert: OracleDatabaseDown
         expr: |
           max by(tenant, instance, da_cluster) (
-            changes(query_timestamp{job="tenant-exporters", query="oracle_liveness"}[90s]) == 0
+            (changes(query_timestamp{query="oracle_liveness", job="tenant-exporters", tenant!=""}[90s]) or on(namespace, da_cluster) changes(query_timestamp{query="oracle_liveness", tenant=""}[90s]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
             and
-            count_over_time(query_timestamp{job="tenant-exporters", query="oracle_liveness"}[90s]) > 1
+            (count_over_time(query_timestamp{query="oracle_liveness", job="tenant-exporters", tenant!=""}[90s]) or on(namespace, da_cluster) count_over_time(query_timestamp{query="oracle_liveness", tenant=""}[90s]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 1
             and
-            query_timestamp{job="tenant-exporters", query="oracle_liveness"} offset 90s
+            (query_timestamp{query="oracle_liveness", job="tenant-exporters", tenant!=""} offset 90s or on(namespace, da_cluster) query_timestamp{query="oracle_liveness", tenant=""} offset 90s * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           )
           or
           max by(tenant, instance, da_cluster) (
             (
-              query_interval{job="tenant-exporters", query="oracle_liveness"}
+              (query_interval{query="oracle_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) query_interval{query="oracle_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
               unless on(tenant, instance, da_cluster)
-              count_over_time(query_timestamp{job="tenant-exporters", query="oracle_liveness"}[90s])
+              (count_over_time(query_timestamp{query="oracle_liveness", job="tenant-exporters", tenant!=""}[90s]) or on(namespace, da_cluster) count_over_time(query_timestamp{query="oracle_liveness", tenant=""}[90s]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             )
             and on(tenant, instance, da_cluster)
-            query_interval{job="tenant-exporters", query="oracle_liveness"} offset 90s
+            (query_interval{query="oracle_liveness", job="tenant-exporters", tenant!=""} offset 90s or on(namespace, da_cluster) query_interval{query="oracle_liveness", tenant=""} offset 90s * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           )
         for: 15s
         labels:
@@ -289,28 +290,28 @@ groups:
         expr: |
           (
             max by(tenant, instance, query, da_cluster) (
-              increase(queries_total{job="tenant-exporters", query=~"oracle_.+", query!="oracle_liveness", status="success"}[5m]) == 0
+              (increase(queries_total{query=~"oracle_.+", query!="oracle_liveness", status="success", job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) increase(queries_total{query=~"oracle_.+", query!="oracle_liveness", status="success", tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
               and
-              count_over_time(queries_total{job="tenant-exporters", query=~"oracle_.+", query!="oracle_liveness", status="success"}[5m]) > 1
+              (count_over_time(queries_total{query=~"oracle_.+", query!="oracle_liveness", status="success", job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) count_over_time(queries_total{query=~"oracle_.+", query!="oracle_liveness", status="success", tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 1
             )
             or
             max by(tenant, instance, query, da_cluster) (
-              query_interval{job="tenant-exporters", query=~"oracle_.+", query!="oracle_liveness"}
+              (query_interval{query=~"oracle_.+", query!="oracle_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) query_interval{query=~"oracle_.+", query!="oracle_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
               unless on(tenant, instance, query, da_cluster)
-              queries_total{job="tenant-exporters", query=~"oracle_.+", query!="oracle_liveness", status="success"}
+              (queries_total{query=~"oracle_.+", query!="oracle_liveness", status="success", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) queries_total{query=~"oracle_.+", query!="oracle_liveness", status="success", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             )
           )
           unless on(tenant, instance, da_cluster)
           max by(tenant, instance, da_cluster) (
             (
-              changes(query_timestamp{job="tenant-exporters", query="oracle_liveness"}[5m]) == 0
+              (changes(query_timestamp{query="oracle_liveness", job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) changes(query_timestamp{query="oracle_liveness", tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
               and
-              count_over_time(query_timestamp{job="tenant-exporters", query="oracle_liveness"}[5m]) > 1
+              (count_over_time(query_timestamp{query="oracle_liveness", job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) count_over_time(query_timestamp{query="oracle_liveness", tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 1
             )
             or
-            (query_interval{job="tenant-exporters", query="oracle_liveness"}
+            ((query_interval{query="oracle_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) query_interval{query="oracle_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
              unless on(tenant, instance, da_cluster)
-             count_over_time(query_timestamp{job="tenant-exporters", query="oracle_liveness"}[5m]))
+             (count_over_time(query_timestamp{query="oracle_liveness", job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) count_over_time(query_timestamp{query="oracle_liveness", tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
@@ -555,7 +556,7 @@ groups:
       - alert: OraclePGALimitNotSet
         expr: |
           (
-            max by(tenant, instance, da_cluster) (oracledb_pga_aggregate_limit_bytes == 0)
+            max by(tenant, instance, da_cluster) ((oracledb_pga_aggregate_limit_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) oracledb_pga_aggregate_limit_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0)
             and on(tenant)
             tenant:alert_threshold:oracle_pga_usage_percent
           )
@@ -620,7 +621,7 @@ groups:
           (
             max without(instance, pod) (user_threshold_unset{pack="oracle"})
             and on(tenant)
-            (query_interval{query="oracle_liveness", job="tenant-exporters"})
+            ((query_interval{query="oracle_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) query_interval{query="oracle_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)

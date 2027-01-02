@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 
+import _lib_tenant_read  # noqa: E402
 import byo_check as bc  # noqa: E402
 from _lib_exitcodes import CallerError, emit_result, exit_on_crash  # noqa: E402  (#3216: in-process main() → exit status)
 
@@ -649,7 +650,7 @@ class TestJudgeStep1TenantLabel:
         c = bc._judge_step1_tenant_label([], None)
         assert c["status"] == "warn"
         assert "caller_error" not in c
-        assert "relabel_configs" in c["detail"]
+        assert "whose `namespace` is a tenant's" in c["detail"]
 
 
 class TestJudgeStep2ThresholdExporterScrape:
@@ -903,8 +904,9 @@ class TestJudgeStep3cMysqlMaxConnections:
         series, or one that reads 0 (rule-pack-mariadb.yaml `> 0`)."""
         text = (Path(__file__).resolve().parents[2] / "rule-packs"
                 / "rule-pack-mariadb.yaml").read_text(encoding="utf-8")
-        assert "/ (mysql_global_variables_max_connections > 0)" in text
-        assert "unless (mysql_global_variables_max_connections > 0)" in \
+        denominator = f"({_lib_tenant_read.read('mysql_global_variables_max_connections')} > 0)"
+        assert f"/ {denominator}" in text
+        assert f"unless {denominator}" in \
             bc.MYSQL_NO_MAX_CONNECTIONS_QUERY
 
     def test_orchestrator_warns_when_mysql_lacks_max_connections(self):
@@ -1539,7 +1541,7 @@ class TestStep1ReadsTheTenantExporterJob:
             lambda q: _vector() if 'job="tenant-exporters"' in q else _vector("2"))
         c = checks["step1_tenant_label"]
         assert c["status"] == "warn"
-        assert 'No targets in job "tenant-exporters"' in c["detail"]
+        assert 'no targets in job "tenant-exporters"' in c["detail"]
 
     def test_a_failed_query_is_a_caller_error(self):
         checks = TestAnswersReadByTheLib()._prometheus(

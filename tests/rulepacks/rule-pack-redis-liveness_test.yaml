@@ -102,10 +102,10 @@ tests:
       - {series: 'redis_up{job="tenant-exporters", tenant="t", instance="b"}', values: '0x60'}
       - {series: 'user_state_filter{tenant="t", filter="maintenance"}', values: '0x60'}
       - {series: 'user_state_filter{tenant="u", filter="maintenance"}', values: '1x60'}
+      # A job that lets its exporter name the tenant is not believed: v is not judged.
       - {series: 'redis_up{job="other", tenant="v", instance="c"}', values: '0x60'}
     promql_expr_test:
       - expr: 'count by(tenant, alertname) (ALERTS{alertstate="firing", alertname=~"RedisDown|RedisClusterDown"})'
         eval_time: 14m
         exp_samples:
           - {labels: '{tenant="t", alertname="RedisDown"}', value: 1}
-          - {labels: '{tenant="v", alertname="RedisDown"}', value: 1}

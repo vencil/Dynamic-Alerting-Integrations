@@ -23,9 +23,9 @@ parent: architecture-and-design.md
 
 ### 1. 整理指標
 
-把 exporter 的原始指標算成每個租戶一個值，命名是 `tenant:<指標>:<函式>`。
+把 exporter 的原始指標算成每個租戶一個值，命名是 `tenant:<指標>:<函式>`。下面是作者寫的樣子；規則包裡的指標名稱已由工具換成會認租戶的讀法。
 
-```yaml {.quote src="rule-packs/rule-pack-mariadb.yaml"}
+```yaml
 - record: tenant:mysql_connection_usage:percent
   expr: |
     max by(tenant, da_cluster) (
@@ -70,6 +70,7 @@ parent: architecture-and-design.md
 
 - **租戶把閾值設成 `disable`**：閾值不存在，這條告警就不會響。
 - **`maintenance`**：必填，`mute` 或 `page`，決定租戶在維護模式時要不要告警。`expr` 最後兩行由 `generate_rulepack_derived.py` 依它寫入。
+- **讀 exporter 的指標**：只寫指標名稱，例如 `max by(tenant) (redis_up)`。同一支工具會換成會認租戶的讀法，見 [ADR-402](../adr/402-tenant-mapping-topologies.md#資料庫指標的租戶歸屬)。
 - **`tenant`、`metric_group`**：Alertmanager 靠它們去重。少了的話，嚴重告警響的時候壓不掉同一件事的警告。
 - **`alert_source`**：`tenant` 是租戶的告警，`platform` 是平台自己的，路由時用來分開。
 - **`runbook_url`、owner、tier**：不是 label，寫在 annotation 裡查詢，見[通知裡要顯示租戶資料](high-availability.md#通知裡要顯示租戶資料)。
@@ -99,10 +100,10 @@ parent: architecture-and-design.md
 | Nginx | `prometheus-rules-nginx` | 9 | 9 |
 | Blackbox | `prometheus-rules-blackbox` | 8 | 6 |
 | Kubernetes | `prometheus-rules-kubernetes` | 58 | 31 |
-| Exporter Liveness | `prometheus-rules-liveness` | 1 | 7 |
+| Exporter Liveness | `prometheus-rules-liveness` | 4 | 7 |
 | Operational | `prometheus-rules-operational` | 0 | 3 |
 | Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 76 |
-| **總計** | | **252** | **301** (= **553** rules) |
+| **總計** | | **255** | **301** (= **556** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 ## 中英文通知

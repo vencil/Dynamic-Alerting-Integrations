@@ -22,6 +22,7 @@ from unittest import mock
 import pytest
 
 import diagnose  # noqa: E402
+import _lib_tenant_read  # noqa: E402
 
 PROM = "http://prom:9090"
 _DECLARED = [{"metric": {"tenant": "t1", "pack": "mariadb"}, "value": [0, "1"]}]
@@ -246,4 +247,4 @@ def test_the_batched_pod_list_answers_any_namespace(monkeypatch):
 
 def test_the_health_query_groups_by_where_the_exporter_is():
     assert diagnose.up_query("t1") == ('min by(tenant, namespace, pod, da_cluster) '
-                                       '(mysql_up{job="tenant-exporters",tenant="t1"})')
+                                       + _lib_tenant_read.read_of_tenant("mysql_up", "t1"))

@@ -83,17 +83,17 @@ groups:
       - record: tenant:es_cluster_health:status
         expr: |
           max by(tenant, da_cluster) (
-            elasticsearch_cluster_health_status{color="red"} * 2
+            (elasticsearch_cluster_health_status{color="red", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) elasticsearch_cluster_health_status{color="red", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) * 2
             or
-            elasticsearch_cluster_health_status{color="yellow"}
+            (elasticsearch_cluster_health_status{color="yellow", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) elasticsearch_cluster_health_status{color="yellow", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           )
 
       # JVM heap usage percent
       - record: tenant:es_heap_usage_percent:max
         expr: |
           max by(tenant, da_cluster) (
-            elasticsearch_jvm_memory_used_bytes{area="heap"}
-            / elasticsearch_jvm_memory_max_bytes{area="heap"}
+            (elasticsearch_jvm_memory_used_bytes{area="heap", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) elasticsearch_jvm_memory_used_bytes{area="heap", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            / (elasticsearch_jvm_memory_max_bytes{area="heap", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) elasticsearch_jvm_memory_max_bytes{area="heap", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           ) * 100
 
       # Disk usage percent
@@ -101,30 +101,33 @@ groups:
         expr: |
           max by(tenant, da_cluster) (
             1 - (
-              elasticsearch_filesystem_data_available_bytes
-              / elasticsearch_filesystem_data_size_bytes
+              (elasticsearch_filesystem_data_available_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) elasticsearch_filesystem_data_available_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              / (elasticsearch_filesystem_data_size_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) elasticsearch_filesystem_data_size_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             )
           ) * 100
 
       # Search latency (ms)
       - record: tenant:es_search_latency_ms:avg
         expr: |
-          sum by(tenant, da_cluster) (rate(elasticsearch_indices_search_query_time_seconds[5m]))
-          / sum by(tenant, da_cluster) (rate(elasticsearch_indices_search_query_total[5m]))
+          sum by(tenant, da_cluster) (rate(elasticsearch_indices_search_query_time_seconds{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) rate(elasticsearch_indices_search_query_time_seconds{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+          / sum by(tenant, da_cluster) (rate(elasticsearch_indices_search_query_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) rate(elasticsearch_indices_search_query_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           * 1000
 
       # Pending cluster tasks
       - record: tenant:es_pending_tasks:max
-        expr: max by(tenant, da_cluster) (elasticsearch_cluster_health_number_of_pending_tasks)
+        expr: |
+          max by(tenant, da_cluster) (elasticsearch_cluster_health_number_of_pending_tasks{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) elasticsearch_cluster_health_number_of_pending_tasks{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Unassigned shards
       - record: tenant:es_unassigned_shards:count
-        expr: max by(tenant, da_cluster) (elasticsearch_cluster_health_unassigned_shards)
+        expr: |
+          max by(tenant, da_cluster) (elasticsearch_cluster_health_unassigned_shards{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) elasticsearch_cluster_health_unassigned_shards{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Data nodes of the tenant's smallest cluster: the maximum would let a large
       # cluster hide a node lost in a small one.
       - record: tenant:es_data_nodes:min
-        expr: min by(tenant, da_cluster) (elasticsearch_cluster_health_number_of_data_nodes)
+        expr: |
+          min by(tenant, da_cluster) (elasticsearch_cluster_health_number_of_data_nodes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) elasticsearch_cluster_health_number_of_data_nodes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Requests the pools clients use refused in the last 5 minutes, worst node
       # and pool; `and X offset 5m` counts only series that existed 5 minutes ago,
@@ -133,16 +136,16 @@ groups:
       - record: tenant:es_thread_pool_rejections:increase5m
         expr: |
           max by(tenant, da_cluster) (
-            increase(elasticsearch_thread_pool_rejected_count{type=~"write|bulk|index|search|get"}[5m])
-            and elasticsearch_thread_pool_rejected_count{type=~"write|bulk|index|search|get"} offset 5m
+            (increase(elasticsearch_thread_pool_rejected_count{type=~"write|bulk|index|search|get", job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) increase(elasticsearch_thread_pool_rejected_count{type=~"write|bulk|index|search|get", tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            and (elasticsearch_thread_pool_rejected_count{type=~"write|bulk|index|search|get", job="tenant-exporters", tenant!=""} offset 5m or on(namespace, da_cluster) elasticsearch_thread_pool_rejected_count{type=~"write|bulk|index|search|get", tenant=""} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           )
 
       # Requests a circuit breaker refused in the last 5 minutes, worst node.
       - record: tenant:es_breakers_tripped:increase5m
         expr: |
           max by(tenant, da_cluster) (
-            increase(elasticsearch_breakers_tripped[5m])
-            and elasticsearch_breakers_tripped offset 5m
+            (increase(elasticsearch_breakers_tripped{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) increase(elasticsearch_breakers_tripped{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            and (elasticsearch_breakers_tripped{job="tenant-exporters", tenant!=""} offset 5m or on(namespace, da_cluster) elasticsearch_breakers_tripped{tenant=""} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           )
 
   # -------------------------------------------------------
@@ -474,9 +477,9 @@ groups:
       - alert: ElasticsearchDown
         expr: |
           max without(alertname, alert_source, maintenance, metric_group, severity) (
-            elasticsearch_scrape_success{collector="cluster-info", tenant!=""}
+            (elasticsearch_scrape_success{collector="cluster-info", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) elasticsearch_scrape_success{collector="cluster-info", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             unless on(tenant, da_cluster, instance, pod)
-            elasticsearch_cluster_health_status
+            (elasticsearch_cluster_health_status{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) elasticsearch_cluster_health_status{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
@@ -499,9 +502,9 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: ElasticsearchAllDown
         expr: |
-          count by(tenant, da_cluster) (elasticsearch_scrape_success{collector="cluster-info", tenant!=""})
+          count by(tenant, da_cluster) (elasticsearch_scrape_success{collector="cluster-info", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) elasticsearch_scrape_success{collector="cluster-info", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           unless on(tenant, da_cluster)
-          elasticsearch_cluster_health_status
+          (elasticsearch_cluster_health_status{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) elasticsearch_cluster_health_status{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
         for: 2m
         labels:
           severity: critical
@@ -601,12 +604,12 @@ groups:
       - alert: ElasticsearchNodesNotMonitored
         expr: |
           (
-            max by(tenant, da_cluster, cluster) (elasticsearch_cluster_health_number_of_nodes{tenant!=""})
+            max by(tenant, da_cluster, cluster) (elasticsearch_cluster_health_number_of_nodes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) elasticsearch_cluster_health_number_of_nodes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             - (
               count by(tenant, da_cluster, cluster) (
-                count by(tenant, da_cluster, cluster, host, name) (elasticsearch_jvm_memory_max_bytes{area="heap"})
+                count by(tenant, da_cluster, cluster, host, name) (elasticsearch_jvm_memory_max_bytes{area="heap", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) elasticsearch_jvm_memory_max_bytes{area="heap", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
               )
-              or max by(tenant, da_cluster, cluster) (elasticsearch_cluster_health_number_of_nodes) * 0
+              or max by(tenant, da_cluster, cluster) (elasticsearch_cluster_health_number_of_nodes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) elasticsearch_cluster_health_number_of_nodes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) * 0
             )
             > 0
           )
@@ -648,7 +651,7 @@ groups:
           (
             max without(instance, pod) (user_threshold_unset{pack="elasticsearch"})
             and on(tenant)
-            (elasticsearch_exporter_build_info{job="tenant-exporters"})
+            ((elasticsearch_exporter_build_info{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) elasticsearch_exporter_build_info{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)

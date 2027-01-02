@@ -226,6 +226,6 @@ def test_the_multi_cluster_guide_runs_the_kubernetes_recordings_on_the_edges(doc
     assert "--rule-packs-dir k8s-pack/" in text
     assert "k8s-split/edge-rules/rule-pack-kubernetes.yaml" in text
     assert "k8s-split/central-rules/rule-pack-kubernetes.yaml" in text
-    from_central = "da_partition_owner|da_tenant_namespace|tenant_metadata_info|user_state_filter|user_threshold"
+    from_central = "da_partition_owner|da_tenant_namespace|tenant:exporter_namespace:info|tenant_metadata_info|user_state_filter|user_threshold"
     assert "- '{tenant!=\"\", __name__!~\"" + from_central + "\"}'" in text
     assert f'regex: "{from_central}"\n        action: drop' in text

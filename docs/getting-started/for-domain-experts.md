@@ -32,7 +32,7 @@ Rule Pack 是平台附的 Prometheus 規則，每種資料庫一個檔（例如 
 
 ### 1. 把原始指標整理成每個租戶一個值
 
-```yaml {.quote src="rule-packs/rule-pack-mariadb.yaml"}
+```yaml
 - record: tenant:mysql_connection_usage:percent
   expr: |
     max by(tenant, da_cluster) (
@@ -44,7 +44,7 @@ Rule Pack 是平台附的 Prometheus 規則，每種資料庫一個檔（例如 
   expr: sum by(tenant, da_cluster) (rate(mysql_global_status_slow_queries[5m]))
 ```
 
-名稱固定是 `tenant:<指標>:<函式>`。使用率取 `max`（最滿的那一台），速率取 `sum`（整個叢集的總量）。
+你只寫指標名稱；存進規則包時，`make rulepack-regen` 會換成會認租戶的讀法（見 [ADR-402](../adr/402-tenant-mapping-topologies.md#資料庫指標的租戶歸屬)）。名稱固定是 `tenant:<指標>:<函式>`。使用率取 `max`（最滿的那一台），速率取 `sum`（整個叢集的總量）。
 
 ### 2. 取出租戶的閾值
 

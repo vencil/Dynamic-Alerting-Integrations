@@ -1,0 +1,140 @@
+# promtool unit test — a tenant's exporters scraped by a job the platform did
+# not write (ADR-402): the series carry no `tenant`, and conf.d says whose
+# their namespace is. Redis stands for every pack: one generator writes the
+# read in all of them (scripts/tools/_lib_tenant_read.py), and its --check
+# refuses a pack that reads an exporter series any other way.
+# Run: promtool test rules tests/rulepacks/tenant-from-namespace_test.yaml
+rule_files:
+  - ../../rule-packs/rule-pack-liveness.yaml
+  - ../../rule-packs/rule-pack-platform.yaml
+  - ../../rule-packs/rule-pack-redis.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # shop's own job: its database down is shop's alert. pay and pay-db are two
+  # namespaces of one tenant: one of its databases answers, so no cluster-down.
+  # lab is nobody's namespace. evil's exporter names another tenant: neither
+  # evil nor the one it names gets an alert.
+  - interval: 1m
+    name: the-namespace-names-the-tenant
+    input_series:
+      - {series: 'da_tenant_namespace{tenant="t-shop", tenant_namespace="shop", instance="te-0"}', values: '1x60'}
+      - {series: 'da_tenant_namespace{tenant="t-shop", tenant_namespace="shop", instance="te-1"}', values: '1x60'}
+      - {series: 'da_tenant_namespace{tenant="t-pay", tenant_namespace="pay", instance="te-0"}', values: '1x60'}
+      - {series: 'da_tenant_namespace{tenant="t-pay", tenant_namespace="pay-db", instance="te-0"}', values: '1x60'}
+      - {series: 'da_tenant_namespace{tenant="t-evil", tenant_namespace="evil", instance="te-0"}', values: '1x60'}
+      - {series: 'da_tenant_namespace{tenant="t-victim", tenant_namespace="victim", instance="te-0"}', values: '1x60'}
+      - {series: 'redis_up{job="redis-metrics", namespace="shop", instance="a"}', values: '0x60'}
+      - {series: 'redis_up{job="redis-metrics", namespace="pay", instance="b"}', values: '0x60'}
+      - {series: 'redis_up{job="cache", namespace="pay-db", instance="c"}', values: '1x60'}
+      - {series: 'redis_up{job="redis-metrics", namespace="lab", instance="d"}', values: '0x60'}
+      - {series: 'redis_up{job="redis-metrics", namespace="evil", instance="e", tenant="t-victim"}', values: '0x60'}
+    promql_expr_test:
+      - expr: 'count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"RedisDown|RedisClusterDown"})'
+        eval_time: 15m
+        exp_samples:
+          - {labels: '{alertname="RedisClusterDown", tenant="t-shop"}', value: 1}
+          - {labels: '{alertname="RedisDown", tenant="t-shop"}', value: 1}
+          - {labels: '{alertname="RedisDown", tenant="t-pay"}', value: 1}
+
+  # One exporter scraped by the platform's job and by the tenant's own: its
+  # evictions are added once. The tenant's own job alone: added as they are.
+  - interval: 1m
+    name: two-scrapes-of-one-exporter-count-once
+    input_series:
+      - {series: 'da_tenant_namespace{tenant="t-shop", tenant_namespace="shop"}', values: '1x60'}
+      - {series: 'da_tenant_namespace{tenant="t-pay", tenant_namespace="pay"}', values: '1x60'}
+      - {series: 'redis_evicted_keys_total{job="tenant-exporters", tenant="t-shop", namespace="shop", instance="a"}', values: '0+60x60'}
+      - {series: 'redis_evicted_keys_total{job="redis-metrics", namespace="shop", instance="a"}', values: '0+60x60'}
+      - {series: 'redis_evicted_keys_total{job="redis-metrics", namespace="pay", instance="b"}', values: '0+60x60'}
+      - {series: 'redis_evicted_keys_total{job="redis-metrics", namespace="pay", instance="c"}', values: '0+60x60'}
+    promql_expr_test:
+      - expr: 'tenant:redis_evicted_keys:rate5m'
+        eval_time: 30m
+        exp_samples:
+          - {labels: 'tenant:redis_evicted_keys:rate5m{tenant="t-shop"}', value: 1}
+          - {labels: 'tenant:redis_evicted_keys:rate5m{tenant="t-pay"}', value: 2}
+
+  # threshold-exporter stops at 30m and stays down; the databases stop
+  # hours later. moved went from t-old to t-new before that, and stays t-new's.
+  - interval: 1m
+    name: the-namespaces-outlive-threshold-exporter
+    input_series:
+      - {series: 'da_tenant_namespace{tenant="t-shop", tenant_namespace="shop"}', values: '1x30 stale'}
+      - {series: 'da_tenant_namespace{tenant="t-old", tenant_namespace="moved"}', values: '1x10 stale'}
+      - {series: 'da_tenant_namespace{tenant="t-new", tenant_namespace="moved"}', values: '_x11 1x19 stale'}
+      - {series: 'redis_up{job="redis-metrics", namespace="shop", instance="a"}', values: '1x300 0x60'}
+      - {series: 'redis_up{job="redis-metrics", namespace="moved", instance="b"}', values: '1x300 0x60'}
+    promql_expr_test:
+      - expr: 'tenant:exporter_namespace:info'
+        eval_time: 300m
+        exp_samples:
+          - {labels: 'tenant:exporter_namespace:info{tenant="t-shop", namespace="shop"}', value: 1}
+          - {labels: 'tenant:exporter_namespace:info{tenant="t-new", namespace="moved"}', value: 1}
+      - expr: 'count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="RedisClusterDown"})'
+        eval_time: 320m
+        exp_samples:
+          - {labels: '{alertname="RedisClusterDown", tenant="t-shop"}', value: 1}
+          - {labels: '{alertname="RedisClusterDown", tenant="t-new"}', value: 1}
+
+  # Two threshold-exporters disagree about one namespace: one of them wins, and
+  # the other tenants' rules still evaluate.
+  - interval: 1m
+    name: a-namespace-claimed-twice-breaks-nobody
+    input_series:
+      - {series: 'da_tenant_namespace{tenant="t-a", tenant_namespace="both", instance="te-0"}', values: '1x60'}
+      - {series: 'da_tenant_namespace{tenant="t-b", tenant_namespace="both", instance="te-1"}', values: '1x60'}
+      - {series: 'da_tenant_namespace{tenant="t-shop", tenant_namespace="shop", instance="te-0"}', values: '1x60'}
+      - {series: 'redis_up{job="redis-metrics", namespace="both", instance="a"}', values: '0x60'}
+      - {series: 'redis_up{job="redis-metrics", namespace="shop", instance="b"}', values: '0x60'}
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertstate="firing", alertname="RedisClusterDown"})'
+        eval_time: 15m
+        exp_samples:
+          - {labels: '{}', value: 2}
+
+  # The exporters behind a tenant's own jobs are watched like the platform's.
+  # t-half: one of two targets down; its web application down is not an
+  # exporter. t-gone: declared, its exporter gone. No job of the platform's
+  # exists, and that is no outage of it.
+  - interval: 1m
+    name: own-jobs-are-watched
+    input_series:
+      - {series: 'da_tenant_namespace{tenant="t-half", tenant_namespace="half"}', values: '1x120'}
+      - {series: 'da_tenant_namespace{tenant="t-gone", tenant_namespace="gone"}', values: '1x120'}
+      - {series: 'da_tenant_namespace{tenant="t-new", tenant_namespace="new"}', values: '1x120'}
+      - {series: 'tenant_metadata_info{tenant="t-half"}', values: '1x120'}
+      - {series: 'tenant_metadata_info{tenant="t-gone"}', values: '1x120'}
+      - {series: 'tenant_metadata_info{tenant="t-new"}', values: '1x120'}
+      - {series: 'tenant_expected_exporter{tenant="t-half", pack="redis"}', values: '1x120'}
+      - {series: 'tenant_expected_exporter{tenant="t-gone", pack="redis"}', values: '1x120'}
+      - {series: 'redis_up{job="redis-metrics", namespace="half", instance="a"}', values: '1x120'}
+      - {series: 'redis_up{job="redis-metrics", namespace="half", instance="b"}', values: '1x10 stale'}
+      - {series: 'up{job="redis-metrics", namespace="half", instance="a"}', values: '1x120'}
+      - {series: 'up{job="redis-metrics", namespace="half", instance="b"}', values: '1x10 0x110'}
+      - {series: 'up{job="web", namespace="half", instance="w"}', values: '0x120'}
+      - {series: 'redis_up{job="redis-metrics", namespace="gone", instance="c"}', values: '1x10 stale'}
+      - {series: 'up{job="redis-metrics", namespace="gone", instance="c"}', values: '1x10 stale'}
+      - {series: 'redis_up{job="redis-metrics", namespace="new", instance="d"}', values: '1x120'}
+      - {series: 'up{job="redis-metrics", namespace="new", instance="d"}', values: '1x120'}
+    promql_expr_test:
+      - expr: 'count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname=~"TenantExporter.*"})'
+        eval_time: 110m
+        exp_samples:
+          - {labels: '{alertname="TenantExporterReplicaDown", tenant="t-half", instance="b"}', value: 1}
+          - {labels: '{alertname="TenantExporterAbsent", tenant="t-gone"}', value: 1}
+          - {labels: '{alertname="TenantExporterUndeclared", tenant="t-new"}', value: 1}
+
+  # The platform's job is scraped and the tenants' own jobs are not there yet,
+  # or nothing is: only the second is the whole job missing.
+  - interval: 1m
+    name: no-exporter-target-at-all
+    input_series:
+      - {series: 'up{job="web", namespace="shop", instance="w"}', values: '1x60'}
+      - {series: 'da_tenant_namespace{tenant="t-shop", tenant_namespace="shop"}', values: '1x60'}
+    promql_expr_test:
+      - expr: 'count by(alertname) (ALERTS{alertstate="firing", alertname="TenantExporterJobAbsent"})'
+        eval_time: 30m
+        exp_samples:
+          - {labels: '{alertname="TenantExporterJobAbsent"}', value: 1}

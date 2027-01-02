@@ -13,6 +13,7 @@ import shutil
 import sys
 from pathlib import Path
 
+import _lib_tenant_read
 import pytest
 
 _REPO = Path(__file__).resolve().parents[2]
@@ -31,41 +32,41 @@ def test_wrapped_clause_becomes_the_canonical_tail():
     wrapped = (
         "(\n"
         "  (\n"
-        "    a > on(tenant) group_left b\n"
+        "    tenant:a > on(tenant) group_left tenant:b\n"
         "  )\n"
         "  unless on(tenant)\n"
         '  (user_state_filter{filter="maintenance"} == 1)\n'
         ")"
     )
-    assert grd.derive_expr(wrapped, mute=True) == "(\n  a > on(tenant) group_left b\n)\n" + TAIL
+    assert grd.derive_expr(wrapped, mute=True) == "(\n  tenant:a > on(tenant) group_left tenant:b\n)\n" + TAIL
 
 
 def test_canonical_form_is_a_fixed_point():
-    expr = "x > 1\n" + TAIL
+    expr = "tenant:x > 1\n" + TAIL
     assert grd.derive_expr(expr, mute=True) == expr
     assert grd.derive_expr(grd.derive_expr(expr, mute=True), mute=True) == expr
 
 
 def test_page_strips_the_clause():
-    assert grd.derive_expr("x > 1\n" + TAIL, mute=False) == "x > 1"
+    assert grd.derive_expr("tenant:x > 1\n" + TAIL, mute=False) == "tenant:x > 1"
 
 
 def test_mute_adds_the_clause_to_a_bare_expr():
-    assert grd.derive_expr("pg_up == 0", mute=True) == "pg_up == 0\n" + TAIL
+    assert grd.derive_expr("tenant:pg_up == 0", mute=True) == "tenant:pg_up == 0\n" + TAIL
 
 
 def test_top_level_or_is_parenthesised_before_the_tail():
     # `A or B unless M` parses as `A or (B unless M)`: only B would be muted.
-    got = grd.derive_expr("a > 1 or b > 1", mute=True)
-    assert got == "(\n  a > 1 or b > 1\n)\n" + TAIL
+    got = grd.derive_expr("tenant:a > 1 or tenant:b > 1", mute=True)
+    assert got == "(\n  tenant:a > 1 or tenant:b > 1\n)\n" + TAIL
 
 
 def test_or_inside_parens_or_label_values_is_not_top_level():
     """Only an `or` at the root of the parse tree is parenthesised before the
     tail; one in parentheses, a label value or a name is not an `or`."""
-    for expr in ('(a or b) > 1', 'x{job="or"} > 1', 'x_or_y > 1'):
+    for expr in ('(tenant:a or tenant:b) > 1', 'tenant:x{job="or"} > 1', 'tenant:x_or_y > 1'):
         assert grd.derive_expr(expr, mute=True) == expr + "\n" + grd.MAINTENANCE_TAIL
-    assert grd.derive_expr("a or b", mute=True).startswith("(\n")
+    assert grd.derive_expr("tenant:a or tenant:b", mute=True).startswith("(\n")
 
 
 def test_two_clauses_are_refused():
@@ -89,12 +90,12 @@ def test_a_clause_in_the_middle_is_refused():
 
 
 def test_other_user_state_filters_are_left_alone():
-    expr = 'x * on(tenant) group_left max by(tenant) (user_state_filter{filter="container_crashloop"})'
+    expr = 'tenant:x * on(tenant) group_left max by(tenant) (user_state_filter{filter="container_crashloop"})'
     assert grd.derive_expr(expr, mute=False) == expr
 
 
 def test_a_commented_out_clause_does_not_count():
-    expr = "x > 1\n# unless on(tenant) (user_state_filter{filter=\"maintenance\"} == 1)"
+    expr = "tenant:x > 1\n# unless on(tenant) (user_state_filter{filter=\"maintenance\"} == 1)"
     assert grd.clause_count(expr) == 0
 
 
@@ -105,11 +106,11 @@ _PACK = """groups:
     rules:
       - record: r:core
         expr: |
-          y > 1
+          tenant:y > 1
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
       - alert: A
-        expr: x > 1
+        expr: tenant:x > 1
         for: 1m
         labels:
           severity: warning
@@ -117,7 +118,7 @@ _PACK = """groups:
       - alert: B
         expr: |
           (
-            (z > 1)
+            (tenant:z > 1)
             unless on(tenant) (user_state_filter{filter="maintenance"} == 1)
           )
         labels:
@@ -129,10 +130,10 @@ _PACK = """groups:
 def test_sync_rewrites_every_item_to_its_label():
     out, problems = grd.sync_text(_PACK.replace("@A@", "mute").replace("@B@", "page"), "p.yaml")
     assert problems == []
-    assert "      - alert: A\n        expr: |\n          x > 1\n          unless on(tenant)\n" in out
-    assert "        expr: |\n          (z > 1)\n        labels:" in out
+    assert "      - alert: A\n        expr: |\n          tenant:x > 1\n          unless on(tenant)\n" in out
+    assert "        expr: |\n          (tenant:z > 1)\n        labels:" in out
     # a record keeps the clause it was written with (#5014), in the canonical spelling
-    assert ("      - record: r:core\n        expr: |\n          y > 1\n          unless on(tenant)\n"
+    assert ("      - record: r:core\n        expr: |\n          tenant:y > 1\n          unless on(tenant)\n"
             "          (user_state_filter{filter=\"maintenance\"} == 1)\n      - alert: A") in out
     again, problems = grd.sync_text(out, "p.yaml")
     assert again == out and problems == []
@@ -171,11 +172,11 @@ def _alert(name, expr, value):
 
 
 def test_semantic_check_follows_recording_rules():
-    rules = [{"record": "r:core", "expr": "y > 1\n" + TAIL},
+    rules = [{"record": "r:core", "expr": "tenant:y > 1\n" + TAIL},
              _alert("ViaCore", "r:core", "mute"),
              _alert("PageButMuted", "r:core", "page"),
-             _alert("MuteButBare", "y > 1", "mute"),
-             _alert("Unlabelled", "y > 1", None)]
+             _alert("MuteButBare", "tenant:y > 1", "mute"),
+             _alert("Unlabelled", "tenant:y > 1", None)]
     problems = grd.semantic_problems([_RF(rules)])
     assert not any("ViaCore" in p for p in problems)
     assert any("PageButMuted" in p and "hold 1" in p for p in problems)
@@ -273,20 +274,20 @@ def test_a_multi_line_plain_scalar_is_refused_not_spliced():
 
 @pytest.mark.parametrize("indicator", ["|2", ">-", ">"])
 def test_other_block_scalar_styles_are_refused(indicator):
-    pack = _ONE.replace("@EXPR@", indicator + "\n          x > 1")
+    pack = _ONE.replace("@EXPR@", indicator + "\n          tenant:x > 1")
     with pytest.raises(grd.ShapeError):
         grd.sync_text(pack, "p.yaml")
 
 
 def test_inline_labels_are_refused_with_a_reason():
     pack = _ONE.replace("        labels:\n          severity: info\n          maintenance: mute\n",
-                        "        labels: {severity: info, maintenance: mute}\n").replace("@EXPR@", "x > 1")
+                        "        labels: {severity: info, maintenance: mute}\n").replace("@EXPR@", "tenant:x > 1")
     with pytest.raises(grd.ShapeError, match="labels written inline"):
         grd.sync_text(pack, "p.yaml")
 
 
 def test_only_a_label_key_counts_not_text_inside_a_label_value():
-    pack = (_ONE.replace("@EXPR@", "x > 1")
+    pack = (_ONE.replace("@EXPR@", "tenant:x > 1")
             .replace("          maintenance: mute\n",
                      "          note: |\n            maintenance: page\n          maintenance: mute\n"))
     items = grd.parse_items(pack.split("\n"))
@@ -319,9 +320,9 @@ _STRAY_SELECTORS = [
 _REDIS_CLUSTER_DOWN = (
     '      - alert: RedisClusterDown\n        expr: |\n'
     '          max by(tenant, da_cluster) (\n'
-    '            redis_up{job="tenant-exporters"}\n'
+    f'            {_lib_tenant_read.read("redis_up")}\n'
     '            unless on(tenant, da_cluster, instance)\n'
-    '            redis_sentinel_masters\n'
+    f'            {_lib_tenant_read.read("redis_sentinel_masters")}\n'
     '          ) == 0\n')
 
 
@@ -455,7 +456,7 @@ def test_alert_source_tenant_is_written_and_is_a_fixed_point(labels):
 def test_semantic_check_wants_alert_source_tenant():
     """#1273: read the way Prometheus reads it — the compiled pack included,
     which this tool never writes."""
-    rules = [_alert("Missing", "y > 1", "page"), _alert("Platform", "y > 1", "page")]
+    rules = [_alert("Missing", "tenant:y > 1", "page"), _alert("Platform", "tenant:y > 1", "page")]
     del rules[0]["labels"]["alert_source"]
     rules[1]["labels"]["alert_source"] = "platform"
     problems = grd.semantic_problems([_RF(rules)])
@@ -602,7 +603,7 @@ def test_a_rule_reading_alert_series_fails_the_check(da_read_env, tmp_path, caps
 
 def test_reading_another_series_the_same_way_passes(da_read_env, tmp_path):
     """Negative control: same join, a series that is not an alert's."""
-    rp = _page_alert_reading(tmp_path, 'and on(tenant) redis_up')
+    rp = _page_alert_reading(tmp_path, f'and on(tenant) {_lib_tenant_read.read("redis_up")}')
     assert grd.main(["--check", "--rule-packs-dir", str(rp)]) == 0
 
 
@@ -627,7 +628,8 @@ def test_a_mute_clause_whose_left_side_dropped_tenant_fails_the_check(da_read_en
 
 def test_a_mute_clause_whose_left_side_keeps_tenant_passes(da_read_env, tmp_path):
     """Negative control: the aggregation keeps `tenant`."""
-    rp = _pack_with(tmp_path, _MUTE_GROUP.format(lhs='max by(tenant) (clickhouse_up) == 0'))
+    rp = _pack_with(tmp_path, _MUTE_GROUP.format(
+        lhs=f'max by(tenant) ({_lib_tenant_read.read("clickhouse_up")}) == 0'))
     assert grd.main(["--check", "--rule-packs-dir", str(rp)]) == 0
 
 
@@ -751,4 +753,4 @@ def test_a_clause_on_one_side_of_an_or_is_refused():
     only. The text scan took the trailing clause for the whole expr's; the
     parse tree says where it binds, and anywhere but the root is refused."""
     with pytest.raises(grd.ShapeError, match="not the whole expr's last operator"):
-        grd.derive_expr("a or b\n" + TAIL, mute=True)
+        grd.derive_expr("tenant:a or tenant:b\n" + TAIL, mute=True)

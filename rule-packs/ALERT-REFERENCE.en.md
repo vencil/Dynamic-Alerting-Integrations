@@ -358,7 +358,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | Alert Name | Severity | `for` | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|---|
 | TenantExporterAbsent | critical | 3m | fires | [tier] {{ $labels.tenant }}: no {{ $labels.pack }} exporter has answered a scrape for 3m  | Verify component is running and configured correctly; check component logs | tenant_expected_exporter |
-| TenantExporterReplicaDown | warning | 10m | muted | [tier] {{ $labels.tenant }}: target {{ $labels.instance }} down 10m while another is up  | Immediately check server status and network connectivity; review system logs | up |
+| TenantExporterReplicaDown | warning | 10m | muted | [tier] {{ $labels.tenant }}: target {{ $labels.instance }} down 10m while another is up  | Immediately check server status and network connectivity; review system logs | tenant_instance:exporter_up:current |
 | TenantExporterUndeclared | warning | 15m | muted | [tier] {{ $labels.tenant }}: a {{ $labels.pack }} exporter answers but _expected_exporters omits it  | Check alert metrics and review related logs; contact platform team for assistance if needed | pg_up |
 | PartitionOwnerConflict | warning | 10m | muted | [tier] {{ $labels.tenant }}: one partition handed to more than one tenant in _partition_owners  | Check alert metrics and review related logs; contact platform team for assistance if needed | da_partition_owner |
 | PartitionOwnerUnmatched | warning | 30m | muted | [tier] {{ $labels.tenant }}: a _partition_owners tablespace its database does not serve  | Check alert metrics and review related logs; contact platform team for assistance if needed | da_partition_owner |

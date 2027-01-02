@@ -16,32 +16,70 @@ data:
   postgresql-recording.yml: "groups:\n- name: postgresql-normalization\n  interval:\
     \ 15s\n  rules:\n  - record: tenant:pg_connection_usage:ratio\n    expr: \"100\
     \ * max by(tenant, da_cluster) (\\n  sum by(tenant, da_cluster, instance, server)\
-    \ (pg_stat_activity_count{backend_type=~\\\"client backend|\\\"})\\n  / on(tenant,\
-    \ da_cluster, instance, server)\\n  clamp_min(max by(tenant, da_cluster, instance,\
-    \ server) (pg_settings_max_connections), 1)\\n)\\n\"\n  - record: tenant:pg_replication_lag:max\n\
-    \    expr: \"max by(tenant, da_cluster) (\\n  pg_replication_lag_seconds or pg_replication_lag\\\
-    n)\\n\"\n  - record: tenant:pg_deadlocks:increase5m\n    expr: sum by(tenant,\
-    \ da_cluster) (increase(pg_stat_database_deadlocks[5m]))\n  - record: tenant:pg_rollback_ratio:rate5m\n\
-    \    expr: \"sum by(tenant, da_cluster) (rate(pg_stat_database_xact_rollback[5m]))\\\
-    n/ on(tenant, da_cluster)\\nclamp_min(\\n  sum by(tenant, da_cluster) (rate(pg_stat_database_xact_commit[5m]))\\\
-    n  + sum by(tenant, da_cluster) (rate(pg_stat_database_xact_rollback[5m])),\\\
+    \ (pg_stat_activity_count{backend_type=~\\\"client backend|\\\", job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) pg_stat_activity_count{backend_type=~\\\
+    \"client backend|\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n  / on(tenant, da_cluster, instance, server)\\n  clamp_min(max by(tenant, da_cluster,\
+    \ instance, server) (pg_settings_max_connections{job=\\\"tenant-exporters\\\"\
+    , tenant!=\\\"\\\"} or on(namespace, da_cluster) pg_settings_max_connections{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info), 1)\\\
+    n)\\n\"\n  - record: tenant:pg_replication_lag:max\n    expr: \"max by(tenant,\
+    \ da_cluster) (\\n  (pg_replication_lag_seconds{job=\\\"tenant-exporters\\\",\
+    \ tenant!=\\\"\\\"} or on(namespace, da_cluster) pg_replication_lag_seconds{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) or\
+    \ (pg_replication_lag{job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace,\
+    \ da_cluster) pg_replication_lag{tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)\\n)\\n\"\n  - record: tenant:pg_deadlocks:increase5m\n\
+    \    expr: 'sum by(tenant, da_cluster) (increase(pg_stat_database_deadlocks{job=\"\
+    tenant-exporters\", tenant!=\"\"}[5m]) or on(namespace, da_cluster) increase(pg_stat_database_deadlocks{tenant=\"\
+    \"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\n\
+    \      '\n  - record: tenant:pg_rollback_ratio:rate5m\n    expr: \"sum by(tenant,\
+    \ da_cluster) (rate(pg_stat_database_xact_rollback{job=\\\"tenant-exporters\\\"\
+    , tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster) rate(pg_stat_database_xact_rollback{tenant=\\\
+    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n/ on(tenant, da_cluster)\\nclamp_min(\\n  sum by(tenant, da_cluster) (rate(pg_stat_database_xact_commit{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster) rate(pg_stat_database_xact_commit{tenant=\\\
+    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n  + sum by(tenant, da_cluster) (rate(pg_stat_database_xact_rollback{job=\\\"\
+    tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster) rate(pg_stat_database_xact_rollback{tenant=\\\
+    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info),\\\
     n  1\\n)\\n\"\n  - record: tenant:pg_lock_usage:ratio\n    expr: \"max by(tenant,\
     \ da_cluster) (\\n  sum by(tenant, da_cluster, instance, server) (pg_locks_count{mode!=\\\
-    \"sireadlock\\\"})\\n  / on(tenant, da_cluster, instance, server)\\n  (\\n   \
-    \ (\\n      max by(tenant, da_cluster, instance, server) (pg_settings_max_locks_per_transaction)\\\
-    n      * on(tenant, da_cluster, instance, server)\\n      max by(tenant, da_cluster,\
-    \ instance, server) (pg_settings_max_connections)\\n    ) > 0\\n  )\\n)\\n\"\n\
-    \  - record: tenant:pg_long_transaction_seconds:max\n    expr: \"max by(tenant,\
-    \ da_cluster) (\\n  pg_stat_activity_max_tx_duration{backend_type=~\\\"client\
-    \ backend|\\\"}\\n)\\n\"\n  - record: tenant:pg_xid_age:ratio\n    expr: max by(tenant,\
-    \ da_cluster) (pg_database_wraparound_age_datfrozenxid) / 2147483648\n  - record:\
-    \ tenant:pg_connected_standbys:count\n    expr: \"count by(tenant, da_cluster)\
-    \ (\\n  pg_stat_replication_pg_wal_lsn_diff{state=~\\\"streaming|catchup\\\",\
-    \ application_name!~\\\"(barman|pg_receivewal|pg_basebackup).*\\\"}\\n  unless\
-    \ on(tenant, da_cluster, instance, slot_name)\\n  pg_replication_slots_active{database!=\\\
-    \"\\\"}\\n)\\nor\\n0 * count by(tenant, da_cluster) (pg_replication_is_replica\
-    \ == 0)\\n\"\n- name: postgresql-threshold-normalization\n  interval: 15s\n  rules:\n\
-    \  - record: tenant:alert_threshold:pg_connections\n    expr: max by(tenant) (user_threshold{component=\"\
+    \"sireadlock\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace,\
+    \ da_cluster) pg_locks_count{mode!=\\\"sireadlock\\\", tenant=\\\"\\\"} * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info)\\n  / on(tenant, da_cluster,\
+    \ instance, server)\\n  (\\n    (\\n      max by(tenant, da_cluster, instance,\
+    \ server) (pg_settings_max_locks_per_transaction{job=\\\"tenant-exporters\\\"\
+    , tenant!=\\\"\\\"} or on(namespace, da_cluster) pg_settings_max_locks_per_transaction{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
+    \      * on(tenant, da_cluster, instance, server)\\n      max by(tenant, da_cluster,\
+    \ instance, server) (pg_settings_max_connections{job=\\\"tenant-exporters\\\"\
+    , tenant!=\\\"\\\"} or on(namespace, da_cluster) pg_settings_max_connections{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
+    \    ) > 0\\n  )\\n)\\n\"\n  - record: tenant:pg_long_transaction_seconds:max\n\
+    \    expr: \"max by(tenant, da_cluster) (\\n  pg_stat_activity_max_tx_duration{backend_type=~\\\
+    \"client backend|\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace,\
+    \ da_cluster) pg_stat_activity_max_tx_duration{backend_type=~\\\"client backend|\\\
+    \", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info\\\
+    n)\\n\"\n  - record: tenant:pg_xid_age:ratio\n    expr: 'max by(tenant, da_cluster)\
+    \ (pg_database_wraparound_age_datfrozenxid{job=\"tenant-exporters\", tenant!=\"\
+    \"} or on(namespace, da_cluster) pg_database_wraparound_age_datfrozenxid{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) / 2147483648\n\
+    \n      '\n  - record: tenant:pg_connected_standbys:count\n    expr: \"count by(tenant,\
+    \ da_cluster) (\\n  (pg_stat_replication_pg_wal_lsn_diff{state=~\\\"streaming|catchup\\\
+    \", application_name!~\\\"(barman|pg_receivewal|pg_basebackup).*\\\", job=\\\"\
+    tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) pg_stat_replication_pg_wal_lsn_diff{state=~\\\
+    \"streaming|catchup\\\", application_name!~\\\"(barman|pg_receivewal|pg_basebackup).*\\\
+    \", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n  unless on(tenant, da_cluster, instance, slot_name)\\n  (pg_replication_slots_active{database!=\\\
+    \"\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster)\
+    \ pg_replication_slots_active{database!=\\\"\\\", tenant=\\\"\\\"} * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info)\\n)\\nor\\n0 * count by(tenant,\
+    \ da_cluster) ((pg_replication_is_replica{job=\\\"tenant-exporters\\\", tenant!=\\\
+    \"\\\"} or on(namespace, da_cluster) pg_replication_is_replica{tenant=\\\"\\\"\
+    } * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0)\\n\"\
+    \n- name: postgresql-threshold-normalization\n  interval: 15s\n  rules:\n  - record:\
+    \ tenant:alert_threshold:pg_connections\n    expr: max by(tenant) (user_threshold{component=\"\
     pg\", metric=\"connections\", severity=\"warning\"})\n  - record: tenant:alert_threshold:pg_connections_critical\n\
     \    expr: max by(tenant) (user_threshold{component=\"pg\", metric=\"connections\"\
     , severity=\"critical\"})\n  - record: tenant:alert_threshold:pg_replication_lag\n\
@@ -59,45 +97,51 @@ data:
     , severity=\"warning\"})\n"
   postgresql-alert.yml: "groups:\n- name: postgresql-alerts\n  rules:\n  - alert:\
     \ PostgreSQLDown\n    expr: 'max without(alertname, alert_source, maintenance,\
-    \ metric_group, severity) (pg_up{tenant!=\"\"} == 0)\n\n      unless on(tenant)\n\
-    \n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    for:\
-    \ 1m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n     \
-    \ metric_group: postgresql_liveness\n      severity: warning\n      tenant: '{{\
-    \ $labels.tenant }}'\n    annotations:\n      description: pg_up=0 on {{ $labels.instance\
-    \ }} — postgres_exporter cannot query it. While another server of the cluster\
-    \ is up this is a warning; PostgreSQLClusterDown (critical) covers all of them\
-    \ down, PostgreSQLNoPrimary (critical) covers no primary left.\n      description_zh:\
-    \ '{{ $labels.instance }} 的 pg_up=0 — postgres_exporter 查不到它。同叢集還有別台在跑時是 warning；全部停機由\
-    \ PostgreSQLClusterDown（critical）負責，沒有 primary 由 PostgreSQLNoPrimary（critical）負責。'\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ metric_group, severity) ((pg_up{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace,\
+    \ da_cluster) pg_up{tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
+    \ == 0)\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
+    } == 1)\n\n      '\n    for: 1m\n    labels:\n      alert_source: tenant\n   \
+    \   maintenance: mute\n      metric_group: postgresql_liveness\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ pg_up=0 on {{ $labels.instance }} — postgres_exporter cannot query it. While\
+    \ another server of the cluster is up this is a warning; PostgreSQLClusterDown\
+    \ (critical) covers all of them down, PostgreSQLNoPrimary (critical) covers no\
+    \ primary left.\n      description_zh: '{{ $labels.instance }} 的 pg_up=0 — postgres_exporter\
+    \ 查不到它。同叢集還有別台在跑時是 warning；全部停機由 PostgreSQLClusterDown（critical）負責，沒有 primary\
+    \ 由 PostgreSQLNoPrimary（critical）負責。'\n      owner: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
+    \ }}{{ end }}{{ end }}'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: PostgreSQL instance {{ $labels.instance }} is down (tenant\
     \ {{ $labels.tenant }})\n      summary_zh: PostgreSQL 實例 {{ $labels.instance }}\
     \ 停機（租戶 {{ $labels.tenant }}）\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: PostgreSQLClusterDown\n    expr: 'max by(tenant, da_cluster) (pg_up{job=\"\
-    tenant-exporters\"}) == 0\n\n      '\n    for: 1m\n    labels:\n      alert_source:\
-    \ tenant\n      maintenance: page\n      metric_group: postgresql_liveness\n \
-    \     severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: 'No PostgreSQL server of tenant {{ $labels.tenant }} in this\
-    \ cluster reports pg_up=1 — total outage. Fires during maintenance too: for planned\
-    \ work, create an Alertmanager silence.'\n      description_zh: 租戶 {{ $labels.tenant\
-    \ }} 在這個叢集沒有任何 PostgreSQL 回報 pg_up=1 — 整體服務中斷。維護期間也會觸發：計畫性作業請建立 Alertmanager silence。\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
-    \ }}'\n      summary: 'PostgreSQL: ALL instances down for tenant {{ $labels.tenant\
-    \ }}{{ with $labels.da_cluster }} in cluster {{ . }}{{ end }}'\n      summary_zh:\
-    \ PostgreSQL：租戶 {{ $labels.tenant }} 的所有實例皆停機{{ with $labels.da_cluster }}（叢集\
-    \ {{ . }}）{{ end }}\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: PostgreSQLNoPrimary\n    expr: \"(\\n  count by(tenant, da_cluster)\
-    \ (pg_replication_is_replica{job=\\\"tenant-exporters\\\"})\\n  unless\\n  count\
-    \ by(tenant, da_cluster) (pg_replication_is_replica{job=\\\"tenant-exporters\\\
-    \"} == 0)\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"pg_primary_elsewhere\\\
+    tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster) pg_up{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0\n\n\
+    \      '\n    for: 1m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ page\n      metric_group: postgresql_liveness\n      severity: critical\n  \
+    \    tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'No\
+    \ PostgreSQL server of tenant {{ $labels.tenant }} in this cluster reports pg_up=1\
+    \ — total outage. Fires during maintenance too: for planned work, create an Alertmanager\
+    \ silence.'\n      description_zh: 租戶 {{ $labels.tenant }} 在這個叢集沒有任何 PostgreSQL\
+    \ 回報 pg_up=1 — 整體服務中斷。維護期間也會觸發：計畫性作業請建立 Alertmanager silence。\n      owner: '{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ 'PostgreSQL: ALL instances down for tenant {{ $labels.tenant }}{{ with $labels.da_cluster\
+    \ }} in cluster {{ . }}{{ end }}'\n      summary_zh: PostgreSQL：租戶 {{ $labels.tenant\
+    \ }} 的所有實例皆停機{{ with $labels.da_cluster }}（叢集 {{ . }}）{{ end }}\n      tier: '{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: PostgreSQLNoPrimary\n\
+    \    expr: \"(\\n  count by(tenant, da_cluster) (pg_replication_is_replica{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) pg_replication_is_replica{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
+    \  unless\\n  count by(tenant, da_cluster) ((pg_replication_is_replica{job=\\\"\
+    tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) pg_replication_is_replica{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) ==\
+    \ 0)\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"pg_primary_elsewhere\\\
     \"} == 1)\\n\"\n    for: 2m\n    labels:\n      alert_source: tenant\n      maintenance:\
     \ page\n      metric_group: postgresql_liveness\n      severity: critical\n  \
     \    tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: Every\
@@ -238,9 +282,11 @@ data:
     \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: PostgreSQLRecentRestart\n    expr: 'max without(alertname, alert_source,\
-    \ maintenance, metric_group, severity) ((time() - pg_postmaster_start_time_seconds{tenant!=\"\
-    \"}) < 300)\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
-    } == 1)\n\n      '\n    for: 0s\n    labels:\n      alert_source: tenant\n   \
+    \ maintenance, metric_group, severity) ((time() - (pg_postmaster_start_time_seconds{job=\"\
+    tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster) pg_postmaster_start_time_seconds{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)) < 300)\n\
+    \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
+    \ == 1)\n\n      '\n    for: 0s\n    labels:\n      alert_source: tenant\n   \
     \   maintenance: mute\n      severity: info\n      tenant: '{{ $labels.tenant\
     \ }}'\n    annotations:\n      description: PostgreSQL uptime is only {{ $value\
     \ | printf \"%.0f\" }}s (< 5 min)\n      description_zh: PostgreSQL 運行時間僅 {{ $value\
@@ -252,12 +298,16 @@ data:
     \ '{{ $labels.instance }} 最近已重新啟動'\n      tier: '{{ with query (printf `topk(1,\
     \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
     \ }}{{ end }}{{ end }}'\n  - alert: PostgreSQLRoleChanged\n    expr: \"max without(alertname,\
-    \ alert_source, maintenance, metric_group, severity) (\\n  pg_replication_is_replica{tenant!=\\\
-    \"\\\"}\\n  !=\\n  pg_replication_is_replica offset 5m\\n)\\nunless on(tenant)\\\
-    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    labels:\n    \
-    \  alert_source: tenant\n      maintenance: mute\n      severity: warning\n  \
-    \    tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: '{{\
-    \ $labels.instance }} was promoted or became a standby in the last 5 minutes'\n\
+    \ alert_source, maintenance, metric_group, severity) (\\n  (pg_replication_is_replica{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) pg_replication_is_replica{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
+    \  !=\\n  (pg_replication_is_replica{job=\\\"tenant-exporters\\\", tenant!=\\\"\
+    \\\"} offset 5m or on(namespace, da_cluster) pg_replication_is_replica{tenant=\\\
+    \"\\\"} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    labels:\n      alert_source: tenant\n      maintenance: mute\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ '{{ $labels.instance }} was promoted or became a standby in the last 5 minutes'\n\
     \      description_zh: '{{ $labels.instance }} 在過去 5 分鐘內被提升為 primary 或變成 standby'\n\
     \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
@@ -276,33 +326,42 @@ data:
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: PostgreSQLStandbyDisconnected\n    expr: \"(\\n  tenant:pg_connected_standbys:count\\\
     n  < on(tenant) group_left\\n  tenant:alert_threshold:pg_connected_standbys\\\
-    n)\\nand on(tenant, da_cluster)\\npg_replication_is_replica == 0\\nunless on(tenant)\\\
-    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n\
-    \      alert_source: tenant\n      maintenance: mute\n      severity: critical\n\
-    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: Only\
-    \ {{ $value }} standbys are connected, fewer than pg_connected_standbys. A disconnected\
-    \ standby reports a replication lag of 0 once it has replayed what it received,\
-    \ so PostgreSQLHighReplicationLag does not see it. If a standby was removed on\
-    \ purpose, lower pg_connected_standbys.\n      description_zh: 只有 {{ $value }}\
-    \ 個 standby 連著，少於 pg_connected_standbys。斷線的 standby 重播完收到的資料後，複寫延遲會回報 0，所以 PostgreSQLHighReplicationLag\
-    \ 看不到。如果是刻意移除 standby，請調低 pg_connected_standbys。\n      owner: '{{ with query\
-    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
-    \ index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: a standby lost its primary — its copy is going stale and cannot take over'\n\
-    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    n)\\nand on(tenant, da_cluster)\\n(pg_replication_is_replica{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) pg_replication_is_replica{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) ==\
+    \ 0\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: Only {{ $value }} standbys are connected, fewer than pg_connected_standbys.\
+    \ A disconnected standby reports a replication lag of 0 once it has replayed what\
+    \ it received, so PostgreSQLHighReplicationLag does not see it. If a standby was\
+    \ removed on purpose, lower pg_connected_standbys.\n      description_zh: 只有 {{\
+    \ $value }} 個 standby 連著，少於 pg_connected_standbys。斷線的 standby 重播完收到的資料後，複寫延遲會回報\
+    \ 0，所以 PostgreSQLHighReplicationLag 看不到。如果是刻意移除 standby，請調低 pg_connected_standbys。\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}：standby 與 primary 斷線 — 它的資料正在過期，不能接手'\n      runbook_url:\
-    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
-    \ A PostgreSQL standby is disconnected on {{ $labels.tenant }}\n      summary_zh:\
-    \ '{{ $labels.tenant }} 有 PostgreSQL standby 與 primary 斷線'\n      tier: '{{ with\
-    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: PostgreSQLUnusedReplicationSlot\n\
-    \    expr: \"max without(alertname, alert_source, maintenance, metric_group, severity)\
-    \ (\\n  pg_replication_slots_active{tenant!=\\\"\\\"} == 0\\n  and\\n  pg_replication_slots_pg_wal_lsn_diff\
-    \ > 0\\n  and on(tenant, da_cluster, instance)\\n  pg_replication_is_replica ==\
+    \ {{ $labels.tenant }}: a standby lost its primary — its copy is going stale and\
+    \ cannot take over'\n      platform_summary_zh: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}：standby 與 primary 斷線 — 它的資料正在過期，不能接手'\n\
+    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: A PostgreSQL standby is disconnected on {{ $labels.tenant\
+    \ }}\n      summary_zh: '{{ $labels.tenant }} 有 PostgreSQL standby 與 primary 斷線'\n\
+    \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: PostgreSQLUnusedReplicationSlot\n    expr: \"max without(alertname,\
+    \ alert_source, maintenance, metric_group, severity) (\\n  (pg_replication_slots_active{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) pg_replication_slots_active{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) ==\
+    \ 0\\n  and\\n  (pg_replication_slots_pg_wal_lsn_diff{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) pg_replication_slots_pg_wal_lsn_diff{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0\\\
+    n  and on(tenant, da_cluster, instance)\\n  (pg_replication_is_replica{job=\\\"\
+    tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) pg_replication_is_replica{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) ==\
     \ 0\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} ==\
     \ 1)\\n\"\n    for: 1h\n    labels:\n      alert_source: tenant\n      maintenance:\
     \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
@@ -413,21 +472,22 @@ data:
     \ index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: postgresql-unset-thresholds\n\
     \  rules:\n  - alert: PostgreSQLThresholdNotConfigured\n    expr: \"(\\n  max\
     \ without(instance, pod) (user_threshold_unset{pack=\\\"postgresql\\\"})\\n  and\
-    \ on(tenant)\\n  (pg_up{job=\\\"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\\
-    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 30m\n   \
-    \ labels:\n      alert_source: tenant\n      maintenance: mute\n      severity:\
-    \ info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
-    \ No threshold is served for {{ $labels.key }}, so the {{ $labels.pack }} alert\
-    \ that reads it never fires. Write a threshold to arm it, or \"disable\" to keep\
-    \ it off and end this notice.\n      description_zh: '{{ $labels.key }} 沒有送出任何門檻值，{{\
-    \ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n     \
-    \ owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
-    \ '{{ $labels.key }}: no threshold, so its alert never fires'\n      platform_summary_zh:\
-    \ '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n      runbook_url: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: '{{ $labels.key\
-    \ }} has no threshold for {{ $labels.tenant }}: the alert on it stays silent'\n\
-    \      summary_zh: '{{ $labels.tenant }} 沒有設定 {{ $labels.key }}：讀它的告警不會響'\n  \
-    \    tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n"
+    \ on(tenant)\\n  ((pg_up{job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace,\
+    \ da_cluster) pg_up{tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
+    \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\
+    \ to keep it off and end this notice.\n      description_zh: '{{ $labels.key }}\
+    \ 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '{{ $labels.key }}: no threshold, so its alert never\
+    \ fires'\n      platform_summary_zh: '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n    \
+    \  runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: '{{ $labels.key }} has no threshold for {{ $labels.tenant\
+    \ }}: the alert on it stays silent'\n      summary_zh: '{{ $labels.tenant }} 沒有設定\
+    \ {{ $labels.key }}：讀它的告警不會響'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n"

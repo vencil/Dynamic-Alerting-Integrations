@@ -319,6 +319,8 @@ func TestRecordsAreFollowed(t *testing.T) {
 		"tenant:probe_up:min": `min by(tenant) (up)`,
 		"a:loop":              `b:loop`,
 		"b:loop":              `a:loop`,
+		"self:tenant":         `max by(tenant) (up) or on() self:tenant or on() last_over_time(self:tenant[1h])`,
+		"self:job":            `max by(job) (up) or on() self:job`,
 	}
 	clause := ` unless on(tenant) (user_state_filter{filter="maintenance"} == 1)`
 	for lhs, want := range map[string]flow{
@@ -326,8 +328,12 @@ func TestRecordsAreFollowed(t *testing.T) {
 		`job:probe_up:min == 0`:              flowDropped,
 		`tenant:probe_up:min == 0`:           flowKept,
 		`up == 0`:                            flowKept,
-		`a:loop`:                             flowUnknown,
-		`{__name__=~"job:.*"} == 0`:          flowUnknown,
+		// A record reading itself adds no series; its other terms decide. Two
+		// that read only each other never have one.
+		`self:tenant`:               flowKept,
+		`self:job`:                  flowDropped,
+		`a:loop`:                    flowKept,
+		`{__name__=~"job:.*"} == 0`: flowUnknown,
 		// #4098 review: a record outside the given ones is unseen — a
 		// regex name can match one, a colon name is one.
 		`{__name__=~"nothing_here.*"} == 0`: flowUnknown,
@@ -353,7 +359,8 @@ func TestNamespaceMatchTakesOnlyTheServedPairs(t *testing.T) {
 	recs := map[string]string{
 		"tenant:namespace_declared:info": record,
 		"r:mixed":                        pairs + ` or up`,
-		"r:cycle":                        `r:cycle`,
+		"r:self":                         `topk by(namespace) (1, max by(tenant, namespace) (` + pairs + ` or on() r:self or on() last_over_time(r:self[1h])))`,
+		"r:self_mixed":                   pairs + ` or up or on() r:self_mixed`,
 	}
 	for one, want := range map[string]flow{
 		`tenant:namespace_declared:info`:              flowKept,
@@ -363,7 +370,8 @@ func TestNamespaceMatchTakesOnlyTheServedPairs(t *testing.T) {
 		// The pairs without tenant: nothing to copy.
 		`max by(namespace) (` + pairs + `)`: flowDropped,
 		`r:mixed`:                           flowUnknown,
-		`r:cycle`:                           flowUnknown,
+		`r:self`:                            flowKept,
+		`r:self_mixed`:                      flowUnknown,
 		`r:not_given`:                       flowUnknown,
 		`up`:                                flowUnknown,
 		// The raw row's own namespace is the exporter's, not the pair's.
@@ -609,7 +617,7 @@ func TestScrapeFactsAreTheRequestLabelsOnly(t *testing.T) {
 // is EVALUATED by the engine: "never" — no series the engine returns has a
 // tenant; "maybe" with seen — some series it returns has one (the case is
 // not a "never" this reading missed). "maybe" without seen is a reading that
-// cannot prove "never" (a label writer, a record cycle), pinned as such.
+// cannot prove "never" (a label writer), pinned as such.
 var presenceCases = []struct {
 	name, expr string
 	never      bool

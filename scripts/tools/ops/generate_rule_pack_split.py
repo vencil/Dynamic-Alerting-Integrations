@@ -73,6 +73,7 @@ from _lib_exitcodes import (  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_consumer_read  # noqa: E402  (#3206: rule packs as Prometheus reads them)
 import _registry_lib  # noqa: E402  (#4270: the exporter kinds' metric prefixes)
+import _lib_tenant_read  # noqa: E402  (the record a read of an exporter's series joins)
 import _lib_metric_sources  # noqa: E402  (#4219: the series Prometheus manufactures)
 
 
@@ -242,6 +243,11 @@ def _is_external_pipeline_input(metric: str) -> bool:
     central, a provenance category this validator does not model. Give them that
     category; do NOT excuse them by name shape again.
     """
+    if metric == _lib_tenant_read.NAMESPACE_RECORD:
+        # The liveness pack's, recorded on the edge. A central read of an
+        # exporter's series names it only for the series without a tenant,
+        # and none of those is federated.
+        return True
     if ":" in metric:
         return False
     if metric in _lib_metric_sources.MANUFACTURED:

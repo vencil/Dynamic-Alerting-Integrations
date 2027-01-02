@@ -188,7 +188,7 @@ def test_no_alert_lets_a_series_bring_a_label_the_alert_sets():
 
 # ── what one tenant's forged series would do to another tenant's alert ──────
 _REDIS = [
-    'redis_connected_clients{tenant="t-b",instance="b:1"} 9',
+    'redis_connected_clients{job="tenant-exporters",tenant="t-b",instance="b:1"} 9',
     *(f'user_threshold{{tenant="{t}",component="redis",metric="connected_clients",severity="warning"}} 1'
       for t in ("t-a", "t-b"))]
 
@@ -225,6 +225,6 @@ def test_a_forged_recorded_threshold_would_fail_the_rule_for_every_tenant(tmp_pa
     ("mariadb", "MariaDBDown", "mysql_up"), ("redis", "RedisDown", "redis_up")])
 def test_one_tenants_extra_labels_do_not_cost_another_its_alert(tmp_path, pack, alert, metric):
     run = _firing(tmp_path, pack, alert, [
-        f'{metric}{{tenant="t-b",instance="b:1"}} 0',
-        *(f'{metric}{{tenant="t-a",instance="a:1",severity="{n}"}} 0' for n in (1, 2))])
+        f'{metric}{{job="tenant-exporters",tenant="t-b",instance="b:1"}} 0',
+        *(f'{metric}{{job="tenant-exporters",tenant="t-a",instance="a:1",severity="{n}"}} 0' for n in (1, 2))])
     assert run.returncode == 0, run.stdout + run.stderr

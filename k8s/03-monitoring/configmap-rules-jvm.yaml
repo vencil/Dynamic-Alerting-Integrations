@@ -15,30 +15,73 @@ metadata:
 data:
   jvm-recording.yml: "groups:\n- name: jvm-normalization\n  interval: 15s\n  rules:\n\
     \  - record: tenant:jvm_gc_time:percent\n    expr: \"100 * max by(tenant, da_cluster)\
-    \ (\\n  sum without(action, cause, gc) (\\n    rate(jvm_gc_pause_seconds_sum[5m])\\\
-    n    or rate(jvm_gc_concurrent_phase_time_seconds_sum{gc=\\\"G1 Concurrent GC\\\
-    \"}[5m])\\n  )\\n  or\\n  sum without(action, cause, gc) (rate(jvm_gc_collection_seconds_sum{gc!~\\\
-    \".*Cycles\\\"}[5m]))\\n)\\n\"\n  - record: tenant:jvm_memory_used:percent\n \
-    \   expr: \"max by(tenant, da_cluster) (\\n  100 * jvm_memory_used_bytes{area=\\\
-    \"heap\\\", id!~\\\"(?i).*(eden|survivor|young|nursery).*\\\"}\\n    / (jvm_memory_max_bytes{area=\\\
-    \"heap\\\", id!~\\\"(?i).*(eden|survivor|young|nursery).*\\\"} > 0)\\n)\\n\"\n\
-    \  - record: tenant:jvm_threads:current\n    expr: \"max by(tenant, da_cluster)\
-    \ (\\n  jvm_threads_live_threads or jvm_threads_current\\n)\\n\"\n  - record:\
-    \ tenant:jvm_threads_deadlocked:max\n    expr: max by(tenant, da_cluster) (jvm_threads_deadlocked_threads\
-    \ or jvm_threads_deadlocked)\n  - record: tenant:jvm_nonheap_used:percent\n  \
-    \  expr: \"max by(tenant, da_cluster) (\\n  100 * jvm_memory_used_bytes{area=\\\
-    \"nonheap\\\", id!=\\\"\\\"}\\n    / (jvm_memory_max_bytes{area=\\\"nonheap\\\"\
-    , id!=\\\"\\\"} > 0)\\n  or\\n  100 * jvm_memory_pool_used_bytes{pool=~\\\"(?i).*(metaspace|class|code).*\\\
-    \"}\\n    / (jvm_memory_pool_max_bytes{pool=~\\\"(?i).*(metaspace|class|code).*\\\
-    \"} > 0)\\n)\\n\"\n  - record: tenant:jvm_fd_usage:ratio\n    expr: \"max by(tenant,\
-    \ da_cluster) (\\n  process_files_open_files{job=\\\"tenant-exporters\\\"} / (process_files_max_files{job=\\\
-    \"tenant-exporters\\\"} > 0)\\n  or\\n  (\\n    process_open_fds{job=\\\"tenant-exporters\\\
-    \"} / (process_max_fds{job=\\\"tenant-exporters\\\"} > 0)\\n    and on(tenant,\
-    \ da_cluster, instance, pod)\\n    jvm_threads_current\\n  )\\n)\\n\"\n- name:\
-    \ jvm-threshold-normalization\n  interval: 15s\n  rules:\n  - record: tenant:alert_threshold:jvm_gc_time_percent\n\
-    \    expr: max by(tenant) (user_threshold{component=\"jvm\", metric=\"gc_time_percent\"\
-    , severity=\"warning\"})\n  - record: tenant:alert_threshold:jvm_gc_time_percent_critical\n\
-    \    expr: max by(tenant) (user_threshold{component=\"jvm\", metric=\"gc_time_percent\"\
+    \ (\\n  sum without(action, cause, gc) (\\n    (rate(jvm_gc_pause_seconds_sum{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster) rate(jvm_gc_pause_seconds_sum{tenant=\\\
+    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n    or (rate(jvm_gc_concurrent_phase_time_seconds_sum{gc=\\\"G1 Concurrent GC\\\
+    \", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster)\
+    \ rate(jvm_gc_concurrent_phase_time_seconds_sum{gc=\\\"G1 Concurrent GC\\\", tenant=\\\
+    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n  )\\n  or\\n  sum without(action, cause, gc) (rate(jvm_gc_collection_seconds_sum{gc!~\\\
+    \".*Cycles\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace,\
+    \ da_cluster) rate(jvm_gc_collection_seconds_sum{gc!~\\\".*Cycles\\\", tenant=\\\
+    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n)\\n\"\n  - record: tenant:jvm_memory_used:percent\n    expr: \"max by(tenant,\
+    \ da_cluster) (\\n  100 * (jvm_memory_used_bytes{area=\\\"heap\\\", id!~\\\"(?i).*(eden|survivor|young|nursery).*\\\
+    \", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster)\
+    \ jvm_memory_used_bytes{area=\\\"heap\\\", id!~\\\"(?i).*(eden|survivor|young|nursery).*\\\
+    \", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n    / ((jvm_memory_max_bytes{area=\\\"heap\\\", id!~\\\"(?i).*(eden|survivor|young|nursery).*\\\
+    \", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster)\
+    \ jvm_memory_max_bytes{area=\\\"heap\\\", id!~\\\"(?i).*(eden|survivor|young|nursery).*\\\
+    \", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
+    \ > 0)\\n)\\n\"\n  - record: tenant:jvm_threads:current\n    expr: \"max by(tenant,\
+    \ da_cluster) (\\n  (jvm_threads_live_threads{job=\\\"tenant-exporters\\\", tenant!=\\\
+    \"\\\"} or on(namespace, da_cluster) jvm_threads_live_threads{tenant=\\\"\\\"\
+    } * on(namespace) group_left(tenant) tenant:exporter_namespace:info) or (jvm_threads_current{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) jvm_threads_current{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n)\\\
+    n\"\n  - record: tenant:jvm_threads_deadlocked:max\n    expr: 'max by(tenant,\
+    \ da_cluster) ((jvm_threads_deadlocked_threads{job=\"tenant-exporters\", tenant!=\"\
+    \"} or on(namespace, da_cluster) jvm_threads_deadlocked_threads{tenant=\"\"} *\
+    \ on(namespace) group_left(tenant) tenant:exporter_namespace:info) or (jvm_threads_deadlocked{job=\"\
+    tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster) jvm_threads_deadlocked{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))\n\n  \
+    \    '\n  - record: tenant:jvm_nonheap_used:percent\n    expr: \"max by(tenant,\
+    \ da_cluster) (\\n  100 * (jvm_memory_used_bytes{area=\\\"nonheap\\\", id!=\\\"\
+    \\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster)\
+    \ jvm_memory_used_bytes{area=\\\"nonheap\\\", id!=\\\"\\\", tenant=\\\"\\\"} *\
+    \ on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n    / ((jvm_memory_max_bytes{area=\\\
+    \"nonheap\\\", id!=\\\"\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or\
+    \ on(namespace, da_cluster) jvm_memory_max_bytes{area=\\\"nonheap\\\", id!=\\\"\
+    \\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
+    \ > 0)\\n  or\\n  100 * (jvm_memory_pool_used_bytes{pool=~\\\"(?i).*(metaspace|class|code).*\\\
+    \", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster)\
+    \ jvm_memory_pool_used_bytes{pool=~\\\"(?i).*(metaspace|class|code).*\\\", tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
+    \    / ((jvm_memory_pool_max_bytes{pool=~\\\"(?i).*(metaspace|class|code).*\\\"\
+    , job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster)\
+    \ jvm_memory_pool_max_bytes{pool=~\\\"(?i).*(metaspace|class|code).*\\\", tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0)\\\
+    n)\\n\"\n  - record: tenant:jvm_fd_usage:ratio\n    expr: \"max by(tenant, da_cluster)\
+    \ (\\n  (process_files_open_files{job=\\\"tenant-exporters\\\", tenant!=\\\"\\\
+    \"} or on(namespace, da_cluster) process_files_open_files{tenant=\\\"\\\"} * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info) / ((process_files_max_files{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) process_files_max_files{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0)\\\
+    n  or\\n  (\\n    (process_open_fds{job=\\\"tenant-exporters\\\", tenant!=\\\"\
+    \\\"} or on(namespace, da_cluster) process_open_fds{tenant=\\\"\\\"} * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info) / ((process_max_fds{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) process_max_fds{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0)\\\
+    n    and on(tenant, da_cluster, instance, pod)\\n    (jvm_threads_current{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) jvm_threads_current{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
+    \  )\\n)\\n\"\n- name: jvm-threshold-normalization\n  interval: 15s\n  rules:\n\
+    \  - record: tenant:alert_threshold:jvm_gc_time_percent\n    expr: max by(tenant)\
+    \ (user_threshold{component=\"jvm\", metric=\"gc_time_percent\", severity=\"warning\"\
+    })\n  - record: tenant:alert_threshold:jvm_gc_time_percent_critical\n    expr:\
+    \ max by(tenant) (user_threshold{component=\"jvm\", metric=\"gc_time_percent\"\
     , severity=\"critical\"})\n  - record: tenant:alert_threshold:jvm_memory\n   \
     \ expr: max by(tenant) (user_threshold{component=\"jvm\", metric=\"memory\", severity=\"\
     warning\"})\n  - record: tenant:alert_threshold:jvm_memory_critical\n    expr:\
@@ -235,15 +278,17 @@ data:
     \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: jvm-unset-thresholds\n\
     \  rules:\n  - alert: JVMThresholdNotConfigured\n    expr: \"(\\n  max without(instance,\
-    \ pod) (user_threshold_unset{pack=\\\"jvm\\\"})\\n  and on(tenant)\\n  (jvm_memory_used_bytes{job=\\\
-    \"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source:\
-    \ tenant\n      maintenance: mute\n      severity: info\n      tenant: '{{ $labels.tenant\
-    \ }}'\n    annotations:\n      description: No threshold is served for {{ $labels.key\
-    \ }}, so the {{ $labels.pack }} alert that reads it never fires. Write a threshold\
-    \ to arm it, or \"disable\" to keep it off and end this notice.\n      description_zh:\
-    \ '{{ $labels.key }} 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"\
-    disable\" 則維持關閉並結束這則提醒。'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ pod) (user_threshold_unset{pack=\\\"jvm\\\"})\\n  and on(tenant)\\n  ((jvm_memory_used_bytes{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) jvm_memory_used_bytes{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
+    \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\
+    \ to keep it off and end this notice.\n      description_zh: '{{ $labels.key }}\
+    \ 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '{{ $labels.key }}: no threshold, so its alert never\
     \ fires'\n      platform_summary_zh: '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n    \

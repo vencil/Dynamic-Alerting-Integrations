@@ -37,6 +37,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 import _registry_lib as registry_lib  # noqa: E402
+import _lib_tenant_read  # noqa: E402
 import check_exporter_capture as cec  # noqa: E402
 
 FIXTURES = Path(__file__).parent / "fixtures" / "exporter_capture"
@@ -459,10 +460,10 @@ def test_without_the_registrys_flags_two_rules_have_no_series(da_read_env) -> No
         "--collector.postmaster", "--collector.database_wraparound"]
     out = sorted(cec.capture_findings("postgresql", DOC, _pinned(flagged=False)))
     assert len(out) == 2, out
-    for finding, (rule, family, labels) in zip(out, (
-            ("PostgreSQLRecentRestart", "pg_postmaster_start_time_seconds", '{tenant!=""}'),
-            ("tenant:pg_xid_age:ratio", "pg_database_wraparound_age_datfrozenxid", ""))):
-        assert (f"rule {rule} reads {family}{labels} — the family {family} is in no capture "
+    for finding, (rule, family) in zip(out, (
+            ("PostgreSQLRecentRestart", "pg_postmaster_start_time_seconds"),
+            ("tenant:pg_xid_age:ratio", "pg_database_wraparound_age_datfrozenxid"))):
+        assert (f"rule {rule} reads {_lib_tenant_read.platform_selector(family)} — the family {family} is in no capture "
                 "(0:primary, 0:replica)") in finding
 
 
@@ -550,7 +551,7 @@ def test_without_the_registrys_config_the_queue_rules_have_no_series(da_read_env
     families = ("rabbitmq_queue_messages_ready", "rabbitmq_queue_messages_unacked")
     assert len(out) == len(families), out
     for family in families:
-        assert any(f'{family}{{queue!=""}}' in f and "no series of" in f for f in out), (family, out)
+        assert any(_lib_tenant_read.platform_selector(f'{family}{{queue!=""}}') in f and "no series of" in f for f in out), (family, out)
 
 
 def test_config_is_for_an_image_that_is_its_own_server() -> None:
@@ -708,7 +709,8 @@ def test_a_node_without_the_series_a_selector_matches_is_missing(da_read_env) ->
     assert len(cut) == len(whole) - 1
     assert cec.capture_findings("elasticsearch", DOC, {"0:serving": whole}) == []
     (found,) = cec.capture_findings("elasticsearch", DOC, {"0:serving": cut})
-    assert 'elasticsearch_jvm_memory_used_bytes{area="heap"} has data of 1 of 2 nodes (capture-1)' in found
+    heap = _lib_tenant_read.platform_selector('elasticsearch_jvm_memory_used_bytes{area="heap"}')
+    assert f"{heap} has data of 1 of 2 nodes (capture-1)" in found
 
 
 def test_every_node_needs_two_nodes_and_a_label_that_is_there() -> None:
@@ -735,12 +737,14 @@ def test_reading_only_the_old_lag_name_is_a_finding(tmp_path, da_read_env) -> No
     """The pack before #4354: the pinned exporter serves no pg_replication_lag."""
     pack = ROOT / registry_lib.pack_rule_file("postgresql")
     text = pack.read_text(encoding="utf-8")
-    new = "pg_replication_lag_seconds or pg_replication_lag\n"
+    only = _lib_tenant_read.read("pg_replication_lag")
+    new = f"{_lib_tenant_read.read('pg_replication_lag_seconds')} or {only}\n"
     assert text.count(new) == 1
     old = tmp_path / pack.name
-    old.write_text(text.replace(new, "pg_replication_lag\n"), encoding="utf-8")
+    old.write_text(text.replace(new, only + "\n"), encoding="utf-8")
     out = cec.capture_findings("postgresql", DOC, _pinned(), rule_pack=old)
-    assert any("rule tenant:pg_replication_lag:max reads pg_replication_lag — the family "
+    assert any("rule tenant:pg_replication_lag:max reads "
+               f"{_lib_tenant_read.platform_selector('pg_replication_lag')} — the family "
                "pg_replication_lag is in no capture" in f for f in out), out
     # … and the registry's unchecked alternative is then stale, which is also said
     assert any("STALE-EXEMPTION" in f for f in out)

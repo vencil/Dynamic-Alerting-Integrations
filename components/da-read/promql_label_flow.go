@@ -60,7 +60,7 @@ import (
 // computed from. "dropped": some series it yields lack it. "unknown": this
 // reading cannot tell (a function that writes the label, one it does not
 // model, a value copied from a series matched on other labels, a record
-// cycle, a record named but not given) — a caller that needs a proof
+// named but not given) — a caller that needs a proof
 // refuses it.
 //
 // "presence" answers the other question (#4447): can ANY series it yields
@@ -588,7 +588,12 @@ func (f *flowReader) namespacePairs(e parser.Expr) bool {
 		return (n.Op == parser.MAX || n.Op == parser.GROUP || n.Op == parser.TOPK) && f.namespacePairs(n.Expr)
 	case *parser.BinaryExpr:
 		return n.Op == parser.LOR && f.namespacePairs(n.LHS) && f.namespacePairs(n.RHS)
+	case *parser.MatrixSelector:
+		return f.namespacePairs(n.VectorSelector)
 	case *parser.Call:
+		if n.Func.Name == "last_over_time" {
+			return f.namespacePairs(n.Args[0])
+		}
 		src, _, ok := copiesWhole(n)
 		if !ok {
 			return false
@@ -601,8 +606,11 @@ func (f *flowReader) namespacePairs(e parser.Expr) bool {
 	case *parser.VectorSelector:
 		name := selectorName(n)
 		defs := f.records[name]
-		if len(defs) == 0 || f.visiting[name] {
+		if len(defs) == 0 {
 			return false
+		}
+		if f.visiting[name] {
+			return true // its own earlier rows: see selectorCarries
 		}
 		f.visiting[name] = true
 		defer delete(f.visiting, name)
@@ -696,7 +704,10 @@ func (f *flowReader) selectorCarries(vs *parser.VectorSelector) flow {
 		return f.rawCarries(name, vs)
 	}
 	if f.visiting[name] {
-		return flowUnknown
+		// A record reading itself adds no series: each one it reads back was
+		// written by an earlier evaluation, from another term of the same
+		// definition. That term answers for it.
+		return flowKept
 	}
 	f.visiting[name] = true
 	defer delete(f.visiting, name)

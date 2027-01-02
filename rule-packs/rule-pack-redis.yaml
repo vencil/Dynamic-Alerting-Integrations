@@ -58,28 +58,32 @@ groups:
     rules:
       # Memory usage (absolute bytes)
       - record: tenant:redis_memory_used_bytes:max
-        expr: max by(tenant, da_cluster) (redis_memory_used_bytes)
+        expr: |
+          max by(tenant, da_cluster) (redis_memory_used_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_memory_used_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Connected clients
       - record: tenant:redis_connected_clients:max
-        expr: max by(tenant, da_cluster) (redis_connected_clients)
+        expr: |
+          max by(tenant, da_cluster) (redis_connected_clients{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_connected_clients{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Key eviction rate
       - record: tenant:redis_evicted_keys:rate5m
-        expr: sum by(tenant, da_cluster) (rate(redis_evicted_keys_total[5m]))
+        expr: |
+          sum by(tenant, da_cluster) (rate(redis_evicted_keys_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) rate(redis_evicted_keys_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Keyspace hit ratio
       - record: tenant:redis_keyspace_hit_ratio:avg
         expr: |
-          sum by(tenant, da_cluster) (rate(redis_keyspace_hits_total[5m]))
+          sum by(tenant, da_cluster) (rate(redis_keyspace_hits_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) rate(redis_keyspace_hits_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           / (
-            sum by(tenant, da_cluster) (rate(redis_keyspace_hits_total[5m]))
-            + sum by(tenant, da_cluster) (rate(redis_keyspace_misses_total[5m]))
+            sum by(tenant, da_cluster) (rate(redis_keyspace_hits_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) rate(redis_keyspace_hits_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            + sum by(tenant, da_cluster) (rate(redis_keyspace_misses_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) rate(redis_keyspace_misses_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           )
 
       # Replication lag (for replicas)
       - record: tenant:redis_replication_lag:max
-        expr: max by(tenant, da_cluster) (redis_connected_slave_lag_seconds)
+        expr: |
+          max by(tenant, da_cluster) (redis_connected_slave_lag_seconds{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_connected_slave_lag_seconds{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Connections as a share of maxclients (#1320). redis_max_clients is
       # INFO's maxclients, served when CONFIG is renamed or disabled (managed
@@ -89,8 +93,8 @@ groups:
       - record: tenant:redis_connection_usage:ratio
         expr: |
           max by(tenant, da_cluster) (
-            redis_connected_clients
-            / ((redis_max_clients or redis_config_maxclients) > 0)
+            (redis_connected_clients{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_connected_clients{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            / (((redis_max_clients{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_max_clients{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) or (redis_config_maxclients{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_config_maxclients{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)) > 0)
           )
 
       # Memory as a share of maxmemory, on noeviction masters only (#1320).
@@ -101,9 +105,9 @@ groups:
       - record: tenant:redis_memory_usage_noeviction:ratio
         expr: |
           max by(tenant, da_cluster) (
-            (redis_memory_used_bytes / (redis_memory_max_bytes > 0))
+            ((redis_memory_used_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_memory_used_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) / ((redis_memory_max_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_memory_max_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0))
             and on(tenant, da_cluster, instance)
-            redis_instance_info{maxmemory_policy="noeviction", role="master"}
+            (redis_instance_info{maxmemory_policy="noeviction", role="master", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_instance_info{maxmemory_policy="noeviction", role="master", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           )
 
       # Limit already hit (#1320): connections refused at maxclients, writes
@@ -124,25 +128,25 @@ groups:
       - record: tenant:redis_rejected_connections:increase5m
         expr: |
           sum by(tenant, da_cluster) (
-            increase(redis_rejected_connections_total[5m])
-            and redis_rejected_connections_total offset 5m
+            (increase(redis_rejected_connections_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) increase(redis_rejected_connections_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            and (redis_rejected_connections_total{job="tenant-exporters", tenant!=""} offset 5m or on(namespace, da_cluster) redis_rejected_connections_total{tenant=""} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           )
 
       - record: tenant:redis_oom_errors:increase5m
         expr: |
           sum by(tenant, da_cluster) (
             (
-              increase(redis_errors_total{err="OOM"}[5m])
-              and redis_errors_total{err="OOM"} offset 5m
+              (increase(redis_errors_total{err="OOM", job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) increase(redis_errors_total{err="OOM", tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              and (redis_errors_total{err="OOM", job="tenant-exporters", tenant!=""} offset 5m or on(namespace, da_cluster) redis_errors_total{err="OOM", tenant=""} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             )
             or
             (
               (
-                redis_errors_total{err="OOM"}
+                (redis_errors_total{err="OOM", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_errors_total{err="OOM", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
                 unless on(tenant, da_cluster, instance)
-                redis_errors_total{err="OOM"} offset 5m
+                (redis_errors_total{err="OOM", job="tenant-exporters", tenant!=""} offset 5m or on(namespace, da_cluster) redis_errors_total{err="OOM", tenant=""} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
               )
-              and on(tenant, da_cluster, instance) (redis_up offset 5m == 1)
+              and on(tenant, da_cluster, instance) ((redis_up{job="tenant-exporters", tenant!=""} offset 5m or on(namespace, da_cluster) redis_up{tenant=""} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 1)
             )
           )
 
@@ -154,9 +158,9 @@ groups:
         expr: |
           sum by(tenant, da_cluster) (
             1 / max by(tenant, da_cluster, run_id) (
-              max by(tenant, da_cluster, instance, run_id) (redis_instance_info)
+              max by(tenant, da_cluster, instance, run_id) (redis_instance_info{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_instance_info{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
               * on(tenant, da_cluster, instance) group_left()
-              max by(tenant, da_cluster, instance) (redis_cluster_known_nodes)
+              max by(tenant, da_cluster, instance) (redis_cluster_known_nodes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_cluster_known_nodes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             )
           )
 
@@ -201,7 +205,7 @@ groups:
       # cluster are not told apart: one of them down is a warning too.
       - alert: RedisDown
         expr: |
-          max without(alertname, alert_source, maintenance, metric_group, severity) (redis_up{tenant!=""} == 0)
+          max without(alertname, alert_source, maintenance, metric_group, severity) ((redis_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 1m
@@ -229,9 +233,9 @@ groups:
       - alert: RedisClusterDown
         expr: |
           max by(tenant, da_cluster) (
-            redis_up{job="tenant-exporters"}
+            (redis_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             unless on(tenant, da_cluster, instance)
-            redis_sentinel_masters
+            (redis_sentinel_masters{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_sentinel_masters{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           ) == 0
         for: 1m
         labels:
@@ -567,17 +571,17 @@ groups:
         expr: |
           max without(alertname, alert_source, maintenance, metric_group, severity) (
             (
-              redis_master_link_up{tenant!=""} == 0
+              (redis_master_link_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_master_link_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
               unless on(tenant, da_cluster, instance)
-              redis_master_sync_in_progress == 1
+              (redis_master_sync_in_progress{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_master_sync_in_progress{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 1
             )
             or
             (
-              redis_master_link_up{tenant!=""} == 0
+              (redis_master_link_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_master_link_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
               and
-              avg_over_time(redis_master_link_up[30m]) < 0.1
+              (avg_over_time(redis_master_link_up{job="tenant-exporters", tenant!=""}[30m]) or on(namespace, da_cluster) avg_over_time(redis_master_link_up{tenant=""}[30m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) < 0.1
               and
-              redis_master_link_up offset 30m == 0
+              (redis_master_link_up{job="tenant-exporters", tenant!=""} offset 30m or on(namespace, da_cluster) redis_master_link_up{tenant=""} offset 30m * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
             )
           )
         for: 2m
@@ -601,9 +605,9 @@ groups:
       # every slot.
       - alert: RedisClusterNotOk
         expr: |
-          avg by(tenant, da_cluster) (redis_cluster_state{tenant!=""}) < 0.5
+          avg by(tenant, da_cluster) (redis_cluster_state{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_cluster_state{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) < 0.5
           or
-          max by(tenant, da_cluster) (redis_cluster_slots_fail{tenant!=""}) > 0
+          max by(tenant, da_cluster) (redis_cluster_slots_fail{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_cluster_slots_fail{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0
         for: 2m
         labels:
           severity: critical
@@ -625,7 +629,7 @@ groups:
       # small dead cluster next to a larger healthy one; this does.
       - alert: RedisClusterNodeNotOk
         expr: |
-          min by(tenant, da_cluster) (redis_cluster_state{tenant!=""}) == 0
+          min by(tenant, da_cluster) (redis_cluster_state{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_cluster_state{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 15m
@@ -650,8 +654,8 @@ groups:
       - alert: RedisPersistenceFailing
         expr: |
           max by(tenant, da_cluster, instance) (
-            redis_rdb_last_bgsave_status{tenant!=""} == 0
-            or redis_aof_last_write_status{tenant!=""} == 0
+            (redis_rdb_last_bgsave_status{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_rdb_last_bgsave_status{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
+            or (redis_aof_last_write_status{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_aof_last_write_status{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
           )
         for: 5m
         labels:
@@ -671,7 +675,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: RedisAOFRewriteFailing
         expr: |
-          max without(alertname, alert_source, maintenance, metric_group, severity) (redis_aof_last_bgrewrite_status{tenant!=""} == 0)
+          max without(alertname, alert_source, maintenance, metric_group, severity) ((redis_aof_last_bgrewrite_status{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_aof_last_bgrewrite_status{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m
@@ -703,10 +707,10 @@ groups:
       - alert: RedisClusterNodesNotMonitored
         expr: |
           (
-            max by(tenant, da_cluster) (redis_cluster_known_nodes{tenant!=""})
+            max by(tenant, da_cluster) (redis_cluster_known_nodes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_cluster_known_nodes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             * (ceil(tenant:redis_cluster_scraped_share:sum - 0.001) - tenant:redis_cluster_scraped_share:sum)
-            - sum by(tenant, da_cluster) (max by(tenant, da_cluster, instance) (redis_up) == bool 0)
-            * max by(tenant, da_cluster) (redis_cluster_known_nodes) / min by(tenant, da_cluster) (redis_cluster_known_nodes)
+            - sum by(tenant, da_cluster) (max by(tenant, da_cluster, instance) (redis_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == bool 0)
+            * max by(tenant, da_cluster) (redis_cluster_known_nodes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_cluster_known_nodes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) / min by(tenant, da_cluster) (redis_cluster_known_nodes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_cluster_known_nodes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             > 0.5
           )
           unless on(tenant)
@@ -747,7 +751,7 @@ groups:
           (
             max without(instance, pod) (user_threshold_unset{pack="redis"})
             and on(tenant)
-            (redis_up{job="tenant-exporters"})
+            ((redis_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)

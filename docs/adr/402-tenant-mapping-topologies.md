@@ -20,7 +20,7 @@ updated_at: 2027-01-02
 
 ## 決策摘要
 
-**資料庫指標屬於哪個租戶，在抓取時決定：抓取設定把序列標上 `tenant`。磁碟、PVC、節點這類基礎設施指標只帶 `namespace`，namespace 屬於哪個租戶由平台在 conf.d 宣告，沒宣告的租戶就是與它的 ID 同名的 namespace。** 支援一個 namespace 是一個租戶（1:1，預設），與多個 namespace 屬於同一個租戶（N:1）。一個實例裡有好幾個租戶（1:N）時，Oracle 與 DB2 的 tablespace 使用率在規則評估時移轉租戶，見 [ADR-110](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md)；其他帶分區 label 的指標由使用者在抓取時自己改寫 `tenant`。
+**一條序列屬於哪個租戶，由它的 `namespace` 決定；namespace 屬於哪個租戶由平台在 conf.d 宣告，沒宣告的租戶就是與它的 ID 同名的 namespace。資料庫指標與磁碟、PVC、節點這類基礎設施指標都是這樣認。exporter 不在租戶的 namespace 裡、或資料要跨叢集送到中央時，改由平台的抓取 job（`tenant-exporters`）在抓取時寫上 `tenant`。** 支援一個 namespace 是一個租戶（1:1，預設），與多個 namespace 屬於同一個租戶（N:1）。一個實例裡有好幾個租戶（1:N）時，Oracle 與 DB2 的 tablespace 使用率在規則評估時移轉租戶，見 [ADR-110](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md)；其他帶分區 label 的指標由使用者在抓取時自己改寫 `tenant`。
 
 ## 背景
 
@@ -44,8 +44,35 @@ updated_at: 2027-01-02
 
 支援兩種拓撲：
 
-1. **1:1（預設）**：一個 namespace 是一個租戶。抓取時把 `namespace` 寫成 `tenant`，不需要額外設定。
-2. **N:1**：多個 namespace 屬於同一個租戶。資料庫指標由抓取設定用 `relabel_configs` 的 regex 把這幾個 namespace 都標成同一個 `tenant`；`scaffold_tenant.py --namespaces ns1,ns2` 產生這段設定。Kubernetes 告警另外在 conf.d 宣告，見〈[基礎設施指標的租戶歸屬](#基礎設施指標的租戶歸屬)〉。
+1. **1:1（預設）**：一個 namespace 是一個租戶，不需要額外設定。
+2. **N:1**：多個 namespace 屬於同一個租戶。在 conf.d 宣告一次，資料庫與 Kubernetes 告警都照它認，見〈[基礎設施指標的租戶歸屬](#基礎設施指標的租戶歸屬)〉。由平台的抓取 job 寫 `tenant` 時，那個 job 的 `relabel_configs` 也要把這幾個 namespace 標成同一個租戶；`scaffold_tenant.py --namespaces ns1,ns2` 產生這段設定。
+
+### 資料庫指標的租戶歸屬
+
+規則包讀 exporter 序列時，兩種來源都認：
+
+- **平台的抓取 job（`job="tenant-exporters"`）**：用序列上的 `tenant`。
+- **其他任何 job**：序列沒有 `tenant`，由 `namespace` 對照 conf.d 的宣告補上。沒有宣告的 namespace 不讀。
+
+所以原本就在抓的 exporter 不必為了平台改抓取設定，序列只要帶 `namespace`。blackbox 探測例外：探測序列的 namespace 是探測程式的，不是被探測端點的擁有者，只認平台的抓取 job。
+
+**其他 job 的序列自己帶著 `tenant` 時不採信，也不讀。** 抓取設定沒有寫 `tenant` 時，序列上的值是 exporter 自己送的，相信它就等於讓一個租戶把資料掛到另一個租戶名下。
+
+**同一個 namespace 的同一個指標，兩種來源都有時只用平台的 job。** 同一台 exporter 被抓兩次時，加總才不會變兩倍。
+
+規則包的作者只寫指標名稱，這段讀法由產生器寫進每條規則，它的檢查模式會擋下其他寫法。
+
+範例：conf.d 有租戶 `shop`，沒有其他宣告，Prometheus 裡有這三條序列：
+
+```text
+redis_up{job="redis-metrics", namespace="shop", instance="a"} 0
+redis_up{job="redis-metrics", namespace="lab", instance="b"} 0
+redis_up{job="redis-metrics", namespace="dev", instance="c", tenant="shop"} 0
+```
+
+只有第一條會告警，歸 `shop`。`lab` 不是任何租戶的 namespace；第三條的 `tenant` 是 exporter 自己寫的。這些情形釘在 `tests/rulepacks/tenant-from-namespace_test.yaml`。
+
+對照表是 recording rule `tenant:exporter_namespace:info`，由 `da_tenant_namespace` 算出。threshold-exporter 停掉時沿用停掉前的內容，直到它恢復，這段期間資料庫掛掉仍然會告警。
 
 同一個 namespace 裡有好幾個租戶、各有自己的 exporter 時，抓取設定從 Service 的 label 或 annotation 寫 `tenant`（[接上你自己的 Prometheus](../integration/byo-prometheus-integration.md#其他對應方式)）；每個 exporter 仍只屬於一個租戶，等同 1:1。
 
@@ -53,7 +80,7 @@ N:1 的一個常見情形是同一個租戶跑在好幾個叢集。這時每台 
 
 **一個實例裡有好幾個租戶（1:N，例如一台 Oracle 的多個 schema）時，分區層級的指標由實例擁有者宣告歸屬，在規則評估時移轉租戶，見 [ADR-110](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md)。** 共用實例的指標分兩種：帶分區 label（`tablespace`、`schema` 這類）的可以分給各租戶，實例層級的（連線數、記憶體、等待事件、存活判定）屬於整台實例，歸給實例的擁有者，也就是 namespace 那個租戶。目前支援的是 Oracle 與 DB2 的 tablespace 使用率：擁有者在自己的 `_partition_owners` 寫「哪個資料庫（`db_name`）的哪個 tablespace 交給哪個租戶」，threshold-exporter 送出 `da_partition_owner`，tablespace 的 recording rule 以 join 把序列移給該租戶，沒宣告的留給擁有者。
 
-規則包讀的是抓到的序列上的 `tenant`，所以另外產生一條帶 `tenant` 的平行序列不會改變告警落在哪個租戶（見「考慮過的替代方案」）。也不能讓每個 schema 各跑一個 exporter：平台附的 Oracle 與 DB2 exporter 設定（`rule-packs/exporters/`）讀的是整台實例的視圖（Oracle 的 `v$session`、`dba_tablespace_usage_metrics`，DB2 的 `MON_GET_DATABASE`），每個 exporter 都會送出同一份數字，告警重複、連線倍增。
+規則包讀的是抓到的那條序列，所以另外產生一條帶 `tenant` 的平行序列不會改變告警落在哪個租戶（見「考慮過的替代方案」）。也不能讓每個 schema 各跑一個 exporter：平台附的 Oracle 與 DB2 exporter 設定（`rule-packs/exporters/`）讀的是整台實例的視圖（Oracle 的 `v$session`、`dba_tablespace_usage_metrics`，DB2 的 `MON_GET_DATABASE`），每個 exporter 都會送出同一份數字，告警重複、連線倍增。
 
 其他帶分區 label 的指標，**在抓取時自己寫 `metric_relabel_configs`**（Prometheus 在每條抓到的序列存進資料庫前套用的 relabel 規則）：依序列上區分租戶的 label 改寫 `tenant`。平台不產生也不檢查這段設定。
 
@@ -150,6 +177,14 @@ da_tenant_namespace{tenant="shop", tenant_namespace="shop-read"} 1
 - **這段設定由使用者自己維護。** 平台不產生也不檢查；regex 沒配中時序列留在原本的 `tenant`，不會報錯。寫的人得知道 schema 怎麼對應到 exporter 的 label。
 - **設定目錄裡的 `_instance_mapping.yaml` 沒有任何東西讀。** threshold-exporter 本來就不讀它，產生與探索它的工具也已移除。留著不會報錯，也不生效，可以刪掉。
 
+### 資料庫指標
+
+- **序列要帶 `namespace`。** 沒有 `namespace`、也不是平台的 job 抓的序列，不屬於任何租戶，不會告警，也沒有東西提醒。
+- **不在租戶 namespace 裡的 exporter 要用平台的抓取 job。** 例如集中放在一個 namespace 的 exporter、監控 RDS 的 exporter。
+- **多叢集仍然要在邊緣寫 `tenant`。** 對照表只在評估告警的 Prometheus 上有；邊緣送到中央的資料也是用 `tenant` 挑的。
+- **同一個 namespace 裡，平台的 job 只抓了其中一台時，其他 job 抓的同一個指標不會讀。** 一個 namespace 的同一種 exporter 用同一個 job 抓。
+- **租戶 namespace 裡一般應用的 `jvm_*`、`nginx_*` 也會被判斷。** 應用自己送出同名指標，就和 exporter 送的一樣。
+
 ### 基礎設施指標
 
 - **租戶自己寫的規則要給 lint 看 conf.d。** `da-tools lint` 與 `migrate` 帶 `--config-dir` 才讀得到這份對照；不帶時以同名判定：`lint` 會擋下 namespace 與 ID 不同名的租戶讀這類指標的規則；`migrate` 只擋寫明其他 namespace 的規則，沒寫 namespace 的會改寫成只讀同名的那個，因此讀錯地方。
@@ -163,6 +198,13 @@ da_tenant_namespace{tenant="shop", tenant_namespace="shop-read"} 1
 - **查詢成本。** 租戶範圍以 join 決定，Prometheus 要先選出全部 namespace 的序列再比對，無法在選擇器裡就濾掉；大叢集上規則評估讀的序列較多，抓取端的 `db-` 篩選仍在時差異有限。
 
 ## 考慮過的替代方案
+
+### 資料庫指標的 `tenant` 寫在哪裡
+
+- **一律在抓取時寫**：規則最簡單。但每個已經有 Prometheus 的團隊都要改抓取設定、換掉原本的 job，用舊 `job` 篩選的規則與 dashboard 也要跟著改；N:1 的對照要在抓取設定與 conf.d 各寫一次。
+- **把每個指標先轉成帶 `tenant` 的另一條序列**：規則只要換名字。但每個租戶的 exporter 序列都多存一份，還要維護一份指標清單，漏列的指標不會告警也不會報錯。
+- **序列上有 `tenant` 就用，沒有才對照**：少一個條件。但 exporter 自己送的 `tenant` 也會被採信。
+- **只信平台的 job，其餘由 `namespace` 對照**（採用）：已經在抓的不用改，對照只寫一次。代價是每個讀取多一次 join，規則檔變長，由產生器維護。
 
 ### 共用實例的租戶在哪一層切開
 

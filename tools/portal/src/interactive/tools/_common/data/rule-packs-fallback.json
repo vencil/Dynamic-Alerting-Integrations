@@ -1151,7 +1151,7 @@
       "category": "infrastructure",
       "exporter": "threshold-exporter",
       "configMap": "prometheus-rules-liveness",
-      "recordingRules": 1,
+      "recordingRules": 4,
       "alertRules": 7,
       "required": true,
       "defaultOn": false,

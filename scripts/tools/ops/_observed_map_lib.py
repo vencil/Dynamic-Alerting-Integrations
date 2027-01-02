@@ -28,6 +28,7 @@ Guardrails baked in (#719 / Gemini adversarial review):
   - R3 denylist: only ``tenant:`` / ``tenant_version:`` colon-delimited recording
     rules count as observed; ``tenant_metadata_info`` / ``user_state_filter`` /
     ``tenant:alert_threshold:*`` are excluded.
+    So is ``tenant:exporter_namespace:info``, which an exporter read joins (ADR-402).
   - Scaling guard: if a numeric ``* N`` / ``/ N`` is applied to the observed
     operand inside the alert, the bare recording-rule query would be off by a
     factor -> ``needs_review``.
@@ -83,7 +84,9 @@ def _threshold_keys(tree: dict) -> "set[str]":
 def _observed(tree: dict) -> "set[str]":
     names = {PER_LABEL_SERIES.get(n, n) for n in _lib_consumer_read.shape_metric_names(tree)}
     return {n for n in names
-            if OBSERVED_RE.fullmatch(n) and not THRESHOLD_RE.fullmatch(n)}
+            if OBSERVED_RE.fullmatch(n) and not THRESHOLD_RE.fullmatch(n)
+            # which tenant a namespace is, never a value an alert compares
+            and n != _lib_metric_sources.TENANT_NAMESPACE_RECORD}
 
 
 def _unparen(node: dict) -> dict:
@@ -416,6 +419,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # repo layout: _lib_compat
 from _lib_compat import find_project_root  # noqa: E402
 from _lib_exitcodes import die_caller_error  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206: rule packs as Prometheus reads them)
+import _lib_metric_sources  # noqa: E402
 if yaml is not None:
     from _lib_yaml_strict import strict_safe_load  # noqa: E402  (#4111: duplicate keys refused)
 

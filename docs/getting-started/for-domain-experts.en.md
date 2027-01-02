@@ -32,7 +32,7 @@ Using MariaDB connection usage as the example.
 
 ### 1. Turn the raw metric into one value per tenant
 
-```yaml {.quote src="rule-packs/rule-pack-mariadb.yaml"}
+```yaml
 - record: tenant:mysql_connection_usage:percent
   expr: |
     max by(tenant, da_cluster) (
@@ -44,7 +44,7 @@ Using MariaDB connection usage as the example.
   expr: sum by(tenant, da_cluster) (rate(mysql_global_status_slow_queries[5m]))
 ```
 
-The name is always `tenant:<metric>:<function>`. Usage takes `max` (the fullest instance); a rate takes `sum` (the total of the cluster).
+You write the metric name alone; `make rulepack-regen` replaces it in the pack with the read that finds the tenant (see [ADR-402](../adr/402-tenant-mapping-topologies.en.md#tenant-attribution-of-database-metrics)). The name is always `tenant:<metric>:<function>`. Usage takes `max` (the fullest instance); a rate takes `sum` (the total of the cluster).
 
 ### 2. Read the tenant's threshold
 

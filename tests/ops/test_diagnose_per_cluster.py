@@ -22,6 +22,7 @@ import pytest
 
 import _lib_cluster_identity  # noqa: E402
 import _lib_exporter_presence  # noqa: E402
+import _lib_tenant_read  # noqa: E402
 import batch_diagnose  # noqa: E402
 import diagnose  # noqa: E402
 
@@ -171,7 +172,7 @@ def test_a_single_prometheus_reads_as_before(up, want):
 def test_the_health_query_is_per_cluster():
     _, asked = _run(_declared(), _up(none="1"))
     assert asked[1] == ('min by(tenant, namespace, pod, da_cluster) '
-                        '(mysql_up{job="tenant-exporters",tenant="t1"})'), asked
+                        + _lib_tenant_read.read_of_tenant("mysql_up", "t1")), asked
 
 
 # ── Pod 檢查：只看目前的 kubectl context ──────────────────────────
@@ -316,13 +317,15 @@ def test_the_names_are_the_alerts_own():
     assert _lib_exporter_presence.CLUSTER_LABEL == diagnose.CLUSTER_IDENTITY_LABEL
 
 
-def test_the_job_matcher_is_the_alerts_whole_matcher():
-    """整個 matcher 相等，不是子字串：告警的選擇器改成 `job=~"tenant-exporters-v2"`
-    時，`"tenant-exporters" in …` 照樣成立。diagnose 的查詢用的就是這個 matcher。"""
-    assert diagnose.EXPORTER_JOB_MATCHER == _lib_exporter_presence.JOB_SELECTOR
-    _, asked = _run(_declared(), _up(none="1"))
-    assert asked[1] == (f'min by(tenant, namespace, pod, da_cluster) '
-                        f'(mysql_up{{{_lib_exporter_presence.JOB_SELECTOR},tenant="t1"}})'), asked
+def test_the_health_query_reads_what_the_alert_reads():
+    """一個租戶的查詢是告警那個讀法的兩半各加上這個租戶，不是另一份近似的選擇器：
+    告警認得的 exporter（不論哪個 job 抓的），diagnose 也要看得到。"""
+    alerts = _lib_exporter_presence.selector(diagnose.MARIADB_PRESENCE_METRIC)
+    asked = diagnose.up_query("t1")
+    join = _lib_tenant_read.NAMESPACE_JOIN
+    assert asked.replace(f'{join}{{tenant="t1"}}', join).replace('tenant="t1"', 'tenant!=""') == (
+        f"min by(tenant, namespace, pod, da_cluster) {alerts}")
+    assert diagnose._BATCHED[diagnose.up_query] == f"min by(tenant, namespace, pod, da_cluster) {alerts}"
 
 
 def test_batch_diagnose_counts_an_absent_cluster_as_an_issue():

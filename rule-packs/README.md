@@ -33,10 +33,10 @@ lang: zh
 | Nginx | [nginx-prometheus-exporter](https://github.com/nginx/nginx-prometheus-exporter) | `rule-pack-nginx.yaml` | 9 | 9 |
 | Blackbox | [blackbox_exporter](https://github.com/prometheus/blackbox_exporter) | `rule-pack-blackbox.yaml` | 8 | 6 |
 | Kubernetes | [cAdvisor](https://github.com/google/cadvisor)、[kubelet](https://kubernetes.io/docs/concepts/cluster-administration/system-metrics/)、[kube-state-metrics](https://github.com/kubernetes/kube-state-metrics) | `rule-pack-kubernetes.yaml` | 58 | 31 |
-| Exporter Liveness | threshold-exporter | `rule-pack-liveness.yaml` | 1 | 7 |
+| Exporter Liveness | threshold-exporter | `rule-pack-liveness.yaml` | 4 | 7 |
 | Operational | threshold-exporter | `rule-pack-operational.yaml` | 0 | 3 |
 | Platform Self-Monitoring | threshold-exporter | `rule-pack-platform.yaml` | 1 | 76 |
-| **合計** | | | **252** | **301** |
+| **合計** | | | **255** | **301** |
 
 - **Oracle、DB2**：query-exporter 要跑的查詢在 `exporters/oracle.yaml`、`exporters/db2.yaml`。
 - **ClickHouse**：用內建的 `/metrics`，不是 clickhouse_exporter（指標名不同）。

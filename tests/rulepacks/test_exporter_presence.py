@@ -51,6 +51,7 @@ import _registry_lib  # noqa: E402
 import _grar_validate  # noqa: E402
 import check_cluster_identity  # noqa: E402
 import _lib_partition_owner as po  # noqa: E402
+import _lib_tenant_read as tenant_read  # noqa: E402
 
 SCHEMA = ROOT / "docs" / "schemas" / "tenant-config.schema.json"
 LIVENESS = ROOT / presence.LIVENESS_PACK
@@ -243,7 +244,7 @@ def test_alert_exprs_are_fresh():
     """The three alerts' expr in the packs are exactly what the table renders
     (parsed YAML, not text)."""
     for (pack, alert), want in presence.alert_exprs().items():
-        rule = next(r for r in _rules(ROOT / pack) if r.get("alert") == alert)
+        rule = next(r for r in _rules(ROOT / pack) if alert in (r.get("alert"), r.get("record")))
         assert rule["expr"] == want + "\n", (
             f"{pack}: {alert} is stale: python3 scripts/tools/_lib_exporter_presence.py --write")
 
@@ -255,7 +256,7 @@ def test_presence_reads_every_table_metric_on_the_tenant_exporters_job():
         for metric in metrics:
             assert f"unless on(tenant) {presence.selector(metric)}" in expr, kind
             assert 'job="tenant-exporters"' in presence.selector(metric)
-            assert (f'max_over_time({presence.selector(metric)}[1h])' in
+            assert (presence.selector(metric, lookback="1h") in
                     presence.presence_over_time_expr()) == (kind in undeclared)
 
 
@@ -270,14 +271,16 @@ def test_undeclared_presence_rows_carry_exactly_the_labels_the_alert_joins_on():
 
 
 def test_no_rule_reads_a_record_another_rule_must_load_first():
-    """#3771 review: the liveness alerts and MassExporterOutage read raw series
-    only — no recording rule of their own, none of another pack."""
+    """#3771 review: a presence alert reads raw series and the read's own
+    (tenant, namespace) record only — no record of the presence itself, in
+    its pack or another. A series whose scrape named the tenant is read
+    without that record, so the central half of a split still works."""
     for path in (LIVENESS, PLATFORM):
         records = {r["record"] for r in _rules(path) if "record" in r}
-        assert not {x for x in records if x.startswith("tenant:exporter")}, path
+        assert {x for x in records if x.startswith("tenant:exporter")} <= {tenant_read.NAMESPACE_RECORD}, path
     for (pack, alert), _ in presence.alert_exprs().items():
-        rule = next(r for r in _rules(ROOT / pack) if r.get("alert") == alert)
-        assert "tenant:" not in rule["expr"], (alert, "reads a recording rule")
+        rule = next(r for r in _rules(ROOT / pack) if alert in (r.get("alert"), r.get("record")))
+        assert "tenant:" not in rule["expr"].replace(tenant_read.NAMESPACE_RECORD, ""), (alert, "reads a recording rule")
 
 
 def test_cli_check_mode_reports_fresh(capsys):
@@ -292,7 +295,7 @@ def test_cli_check_mode_reports_stale(tmp_path):
         dst = tmp_path / pack
         dst.parent.mkdir(parents=True, exist_ok=True)
         texts[dst] = (ROOT / pack).read_text(encoding="utf-8")
-        stale = (texts[dst].replace('mysql_up{job="tenant-exporters"}', "mysql_up")
+        stale = (texts[dst].replace('mysql_up{job="tenant-exporters", ', "mysql_up{")
                  if pack in (presence.LIVENESS_PACK, presence.PLATFORM_PACK) else texts[dst])
         dst.write_text(stale, encoding="utf-8")
     _copy_registry(tmp_path)
@@ -349,8 +352,8 @@ def test_the_cluster_labels_are_the_exporters_and_the_lints():
 
 def test_an_unlabelled_selector_keeps_the_entrys_own_matchers():
     for metric in ("mysql_up", 'query_interval{query="oracle_liveness"}'):
-        assert presence.selector(metric, unlabelled=True) == (
-            presence.selector(metric)[:-1] + ', da_cluster=""}')
+        named = metric.replace("}", ', da_cluster=""}') if "{" in metric else metric + '{da_cluster=""}'
+        assert presence.selector(metric, unlabelled=True) == tenant_read.read(named)
 
 
 def test_per_cluster_rows_are_reduced_before_the_cluster_is_copied():
@@ -448,14 +451,16 @@ def test_federation_split_central_absent_fires(tmp_path):
     assert proc.returncode == 0, proc.stdout[-1500:] + proc.stderr[-1500:]
     central = out / "central-rules" / presence.LIVENESS_PACK.name
     assert central.is_file()
-    # The liveness pack's only recording rule is the partition owner's record
-    # of which databases each exporter serves: it reads raw exporter series,
-    # so the split puts it on the edge, and it carries `tenant`, so the
-    # federation brings it to the central alerts that read it. Nothing else
-    # of the pack lives on the edge.
+    # The liveness pack's recording rules read raw exporter series, so the
+    # split puts them on the edge: which databases each exporter serves and
+    # the exporter targets' `up` carry `tenant`, so the federation brings
+    # them to the central alerts that read them; the other two are the edge's
+    # own (which namespace is whose). Nothing else of the pack lives there.
     edge = yaml.safe_load((out / "edge-rules" / presence.LIVENESS_PACK.name).read_text(encoding="utf-8"))
     edge_rules = [r for g in edge["groups"] for r in g["rules"]]
-    assert [r.get("record") for r in edge_rules] == [po.DATABASES_RECORD]
+    assert [r.get("record") for r in edge_rules] == [
+        tenant_read.NAMESPACE_RECORD, presence.EXPORTER_JOB_RECORD, tenant_read.TARGET_UP_RECORD,
+        po.DATABASES_RECORD]
     assert po.databases_record_expr().startswith("group by(tenant, "), "the record must keep `tenant` to be federated"
     test = tmp_path / "central_test.yaml"
     test.write_text(_SPLIT_CENTRAL_TEST.format(central=central), encoding="utf-8")
@@ -513,7 +518,7 @@ def test_threshold_not_configured_joins_the_pack_on_tenant_outside_maintenance()
     expr = presence.unset_notice_expr("redis")
     assert 'max without(instance, pod) (user_threshold_unset{pack="redis"})' in expr
     assert "and on(tenant)" in expr
-    assert 'redis_up{job="tenant-exporters"}' in expr
+    assert presence.selector("redis_up") in expr
     assert 'unless on(tenant)\n(user_state_filter{filter="maintenance"} == 1)' in expr
 
 
@@ -596,7 +601,7 @@ def _stale_tree(tmp_path):
         dst = tmp_path / pack
         dst.parent.mkdir(parents=True, exist_ok=True)
         fresh[dst] = (ROOT / pack).read_text(encoding="utf-8")
-        stale = (fresh[dst].replace('mysql_up{job="tenant-exporters"}', "mysql_up")
+        stale = (fresh[dst].replace('mysql_up{job="tenant-exporters", ', "mysql_up{")
                  if pack in (presence.LIVENESS_PACK, presence.PLATFORM_PACK) else fresh[dst])
         dst.write_text(stale, encoding="utf-8")
     _copy_registry(tmp_path)
@@ -683,7 +688,7 @@ def test_root_reads_that_trees_registry(tmp_path):
     doc = yaml.safe_load((tmp_path / presence.LIVENESS_PACK).read_text(encoding="utf-8"))
     (absent,) = [r["expr"] for g in doc["groups"] for r in g.get("rules", [])
                  if r.get("alert") == "TenantExporterAbsent"]
-    assert 'mysqld_up{job="tenant-exporters"}' in absent
+    assert presence.selector("mysqld_up") in absent
     assert "mysql_up{" not in absent
     assert presence.main(["--root", str(ROOT)]) == 0
 

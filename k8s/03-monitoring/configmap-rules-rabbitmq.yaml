@@ -14,19 +14,42 @@ metadata:
     rule-pack: rabbitmq
 data:
   rabbitmq-recording.yml: "groups:\n- name: rabbitmq-normalization\n  interval: 15s\n\
-    \  rules:\n  - record: tenant:rabbitmq_queue_messages:max\n    expr: max by(tenant,\
-    \ da_cluster) (rabbitmq_queue_messages_ready{queue!=\"\"})\n  - record: tenant:rabbitmq_connections:max\n\
-    \    expr: max by(tenant, da_cluster) (rabbitmq_connections)\n  - record: tenant:rabbitmq_node_mem_percent:ratio\n\
-    \    expr: \"max by(tenant, da_cluster) (\\n  100 * rabbitmq_process_resident_memory_bytes\
-    \ / (rabbitmq_resident_memory_limit_bytes > 0)\\n)\\n\"\n  - record: tenant:rabbitmq_memory_alarm:max\n\
-    \    expr: max by(tenant, da_cluster) (rabbitmq_alarms_memory_used_watermark)\n\
-    \  - record: tenant:rabbitmq_disk_alarm:max\n    expr: max by(tenant, da_cluster)\
-    \ (rabbitmq_alarms_free_disk_space_watermark)\n  - record: tenant:rabbitmq_unacked_messages:max\n\
-    \    expr: max by(tenant, da_cluster) (rabbitmq_queue_messages_unacked{queue!=\"\
-    \"})\n  - record: tenant:rabbitmq_unreachable_peers:max\n    expr: max by(tenant,\
-    \ da_cluster) (rabbitmq_unreachable_cluster_peers_count)\n  - record: tenant:rabbitmq_fd_usage:ratio\n\
-    \    expr: max by(tenant, da_cluster) (rabbitmq_process_open_fds / (rabbitmq_process_max_fds\
-    \ > 0))\n- name: rabbitmq-threshold-normalization\n  interval: 15s\n  rules:\n\
+    \  rules:\n  - record: tenant:rabbitmq_queue_messages:max\n    expr: 'max by(tenant,\
+    \ da_cluster) (rabbitmq_queue_messages_ready{queue!=\"\", job=\"tenant-exporters\"\
+    , tenant!=\"\"} or on(namespace, da_cluster) rabbitmq_queue_messages_ready{queue!=\"\
+    \", tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\
+    \n      '\n  - record: tenant:rabbitmq_connections:max\n    expr: 'max by(tenant,\
+    \ da_cluster) (rabbitmq_connections{job=\"tenant-exporters\", tenant!=\"\"} or\
+    \ on(namespace, da_cluster) rabbitmq_connections{tenant=\"\"} * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info)\n\n      '\n  - record: tenant:rabbitmq_node_mem_percent:ratio\n\
+    \    expr: \"max by(tenant, da_cluster) (\\n  100 * (rabbitmq_process_resident_memory_bytes{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) rabbitmq_process_resident_memory_bytes{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) / ((rabbitmq_resident_memory_limit_bytes{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) rabbitmq_resident_memory_limit_bytes{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0)\\\
+    n)\\n\"\n  - record: tenant:rabbitmq_memory_alarm:max\n    expr: 'max by(tenant,\
+    \ da_cluster) (rabbitmq_alarms_memory_used_watermark{job=\"tenant-exporters\"\
+    , tenant!=\"\"} or on(namespace, da_cluster) rabbitmq_alarms_memory_used_watermark{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\n   \
+    \   '\n  - record: tenant:rabbitmq_disk_alarm:max\n    expr: 'max by(tenant, da_cluster)\
+    \ (rabbitmq_alarms_free_disk_space_watermark{job=\"tenant-exporters\", tenant!=\"\
+    \"} or on(namespace, da_cluster) rabbitmq_alarms_free_disk_space_watermark{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\n   \
+    \   '\n  - record: tenant:rabbitmq_unacked_messages:max\n    expr: 'max by(tenant,\
+    \ da_cluster) (rabbitmq_queue_messages_unacked{queue!=\"\", job=\"tenant-exporters\"\
+    , tenant!=\"\"} or on(namespace, da_cluster) rabbitmq_queue_messages_unacked{queue!=\"\
+    \", tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\
+    \n      '\n  - record: tenant:rabbitmq_unreachable_peers:max\n    expr: 'max by(tenant,\
+    \ da_cluster) (rabbitmq_unreachable_cluster_peers_count{job=\"tenant-exporters\"\
+    , tenant!=\"\"} or on(namespace, da_cluster) rabbitmq_unreachable_cluster_peers_count{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\n   \
+    \   '\n  - record: tenant:rabbitmq_fd_usage:ratio\n    expr: 'max by(tenant, da_cluster)\
+    \ ((rabbitmq_process_open_fds{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace,\
+    \ da_cluster) rabbitmq_process_open_fds{tenant=\"\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info) / ((rabbitmq_process_max_fds{job=\"tenant-exporters\"\
+    , tenant!=\"\"} or on(namespace, da_cluster) rabbitmq_process_max_fds{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0))\n\
+    \n      '\n- name: rabbitmq-threshold-normalization\n  interval: 15s\n  rules:\n\
     \  - record: tenant:alert_threshold:rabbitmq_queue_messages\n    expr: max by(tenant)\
     \ (user_threshold{component=\"rabbitmq\", metric=\"queue_messages\", severity=\"\
     warning\"})\n  - record: tenant:alert_threshold:rabbitmq_queue_messages_critical\n\
@@ -304,39 +327,48 @@ data:
     \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RabbitMQNodesNotMonitored\n\
     \    expr: \"count by(tenant, rabbitmq_cluster_permanent_id) (\\n  max by(tenant,\
     \ rabbitmq_cluster_permanent_id, rabbitmq_node) (\\n    label_replace(\\n    \
-    \  erlang_vm_dist_node_state{tenant!=\\\"\\\", peer!~\\\"rabbitmqcli-.*\\\"}\\\
+    \  (erlang_vm_dist_node_state{peer!~\\\"rabbitmqcli-.*\\\", job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) erlang_vm_dist_node_state{peer!~\\\
+    \"rabbitmqcli-.*\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
     n      * on(tenant, da_cluster, instance) group_left(rabbitmq_cluster_permanent_id)\\\
     n      topk by(tenant, da_cluster, instance) (1,\\n        max by(tenant, da_cluster,\
-    \ instance, rabbitmq_cluster_permanent_id) (rabbitmq_identity_info)\\n      ),\\\
-    n      \\\"rabbitmq_node\\\", \\\"$1\\\", \\\"peer\\\", \\\"(.+)\\\")\\n  )\\\
-    n  unless on(tenant, rabbitmq_cluster_permanent_id, rabbitmq_node)\\n  rabbitmq_identity_info\\\
-    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 15m\n    labels:\n      alert_source: tenant\n      maintenance:\
-    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: The other nodes are connected to them, but no scrape reports\
-    \ them, so the alerts on their memory, disk and queues cannot fire. Scrape /metrics\
-    \ (port 15692) of every node; one target for the whole cluster reaches only the\
-    \ node that answers.\n      description_zh: 其他節點與它們連線中，但沒有任何抓取結果來自它們，所以它們的記憶體、磁碟與\
-    \ queue 告警不會響。請抓取每個節點的 /metrics（port 15692）；整個叢集只設一個目標，只看得到回應的那一台。\n      owner:\
+    \ instance, rabbitmq_cluster_permanent_id) (rabbitmq_identity_info{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) rabbitmq_identity_info{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
+    \      ),\\n      \\\"rabbitmq_node\\\", \\\"$1\\\", \\\"peer\\\", \\\"(.+)\\\"\
+    )\\n  )\\n  unless on(tenant, rabbitmq_cluster_permanent_id, rabbitmq_node)\\\
+    n  (rabbitmq_identity_info{job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or\
+    \ on(namespace, da_cluster) rabbitmq_identity_info{tenant=\\\"\\\"} * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info)\\n)\\nunless on(tenant)\\\
+    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 15m\n   \
+    \ labels:\n      alert_source: tenant\n      maintenance: mute\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ The other nodes are connected to them, but no scrape reports them, so the alerts\
+    \ on their memory, disk and queues cannot fire. Scrape /metrics (port 15692) of\
+    \ every node; one target for the whole cluster reaches only the node that answers.\n\
+    \      description_zh: 其他節點與它們連線中，但沒有任何抓取結果來自它們，所以它們的記憶體、磁碟與 queue 告警不會響。請抓取每個節點的\
+    \ /metrics（port 15692）；整個叢集只設一個目標，只看得到回應的那一台。\n      owner: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
+    \ some RabbitMQ nodes are not scraped — add every node of the cluster as a scrape\
+    \ target'\n      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：部分 RabbitMQ 節點沒有被抓取 — 請把叢集的每個節點都加進抓取目標'\n      runbook_url:\
     \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: some RabbitMQ nodes are not scraped — add every node of the cluster as a\
-    \ scrape target'\n      platform_summary_zh: '[{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
-    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}：部分 RabbitMQ 節點沒有被抓取 — 請把叢集的每個節點都加進抓取目標'\n\
-    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
-    \ }}'\n      summary: 'RabbitMQ nodes that are not scraped on {{ $labels.tenant\
-    \ }}: {{ $value }}'\n      summary_zh: '{{ $labels.tenant }} 的 RabbitMQ 叢集有 {{\
-    \ $value }} 個節點沒有人監控'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ 'RabbitMQ nodes that are not scraped on {{ $labels.tenant }}: {{ $value }}'\n\
+    \      summary_zh: '{{ $labels.tenant }} 的 RabbitMQ 叢集有 {{ $value }} 個節點沒有人監控'\n\
+    \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     - name: rabbitmq-unset-thresholds\n  rules:\n  - alert: RabbitMQThresholdNotConfigured\n\
     \    expr: \"(\\n  max without(instance, pod) (user_threshold_unset{pack=\\\"\
-    rabbitmq\\\"})\\n  and on(tenant)\\n  (rabbitmq_identity_info{job=\\\"tenant-exporters\\\
-    \"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"}\
-    \ == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    rabbitmq\\\"})\\n  and on(tenant)\\n  ((rabbitmq_identity_info{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) rabbitmq_identity_info{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
     \ mute\n      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
     \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
     \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\

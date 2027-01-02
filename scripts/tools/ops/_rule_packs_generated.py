@@ -1185,6 +1185,7 @@ SHIPPED_RULE_GROUPS = frozenset({
     'redis-normalization',
     'redis-threshold-normalization',
     'redis-unset-thresholds',
+    'tenant-exporter-scope',
     'tenant-liveness',
 })
 

@@ -86,7 +86,7 @@ def test_cli_check_mode_reports_stale_and_write_restores(tmp_path):
         dst = tmp_path / pack
         dst.parent.mkdir(parents=True, exist_ok=True)
         texts[dst] = (ROOT / pack).read_text(encoding="utf-8")
-        dst.write_text(texts[dst].replace("topk by(", "bottomk by("), encoding="utf-8")
+        dst.write_text(texts[dst].replace("topk by(tenant", "bottomk by(tenant"), encoding="utf-8")
     _copy_registry(tmp_path)
     assert po.main(["--root", str(tmp_path)]) == 1
     assert po.main(["--root", str(tmp_path), "--write"]) == 0
@@ -178,10 +178,12 @@ def test_database_unseen_reads_the_presence_registry():
     presence registry's for every pack with partition metrics, not a copy."""
     import _lib_exporter_presence as presence
     table = presence.presence_table()
-    want = [presence.selector(e) for pack in po.PARTITION_METRICS for e in table[pack]]
+    want = [e for pack in po.PARTITION_METRICS for e in table[pack]]
     assert want and po.liveness_selectors() == want
     for sel in want:
         assert sel in po.database_unseen_expr()
+        assert presence.selector(sel) in po.rule_exprs()[
+            (po.LIVENESS_PACK, "alert", "PartitionOwnerDatabaseUnseen")]
 
 
 def test_a_presence_series_query_exporter_does_not_serve_is_refused(monkeypatch):
@@ -189,7 +191,7 @@ def test_a_presence_series_query_exporter_does_not_serve_is_refused(monkeypatch)
     query_timestamp beside the presence query_interval: a pack told by any
     other series cannot say, and the generator refuses it rather than treat
     its databases as always up."""
-    monkeypatch.setattr(po, "liveness_selectors", lambda: ['oracledb_up{job="tenant-exporters"}'])
+    monkeypatch.setattr(po, "liveness_selectors", lambda: ["oracledb_up"])
     with pytest.raises(ValueError, match="cannot tell whether its database answers"):
         po.database_down_expr()
 
@@ -213,7 +215,7 @@ tests:
         values: '1x50'
       - series: 'oracledb_up{{job="tenant-exporters", tenant="t", instance="ora:9161"}}'
         values: '1x4 stale'
-      - series: 'up{{job="tenant-exporters", tenant="t", instance="ora:9161"}}'
+      - series: 'tenant_instance:exporter_up:current{{job="tenant-exporters", tenant="t", instance="ora:9161"}}'
         values: '1x4 0x46'
     promql_expr_test:
       - expr: count(ALERTS{{alertstate="firing", alertname="Unseen"}})
@@ -269,7 +271,7 @@ def test_a_refused_pack_is_rc2_and_writes_nothing(tmp_path):
         dst = tmp_path / pack
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_text((ROOT / pack).read_text(encoding="utf-8").replace(
-            "topk by(", "bottomk by("), encoding="utf-8")
+            "topk by(tenant", "bottomk by(tenant"), encoding="utf-8")
         stale[dst] = dst.read_bytes()
     _copy_registry(tmp_path)
     # The Oracle pack: stale (its record has the topk), and written after
@@ -313,7 +315,7 @@ def test_root_reads_that_trees_presence_registry(tmp_path):
     assert po.main(["--root", str(other), "--write"]) == 0
     (unseen,) = [r["expr"] for r in _rules(other / po.LIVENESS_PACK)
                  if r.get("alert") == "PartitionOwnerDatabaseUnseen"]
-    assert 'query_interval{query="oracle_alive", job="tenant-exporters"}' in unseen
+    assert 'query_interval{query="oracle_alive", job="tenant-exporters", tenant!=""}' in unseen
     assert 'query="oracle_liveness"' not in unseen
     assert po.main(["--root", str(other)]) == 0
     assert po.main(["--root", str(ROOT)]) == 0           # this tree is untouched by it
