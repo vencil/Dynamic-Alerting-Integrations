@@ -130,7 +130,7 @@ The reconciler recomputes its metrics from scratch every pass, so a non-zero val
 | `FederationRevocationEvidenceChannelDown` | tenant-api's heartbeat is not seen |
 | `FederationGatewayRevocationLoadFailure` | The gateway failed to read the revoked list |
 
-Conditions, waiting times and severities live in [`rule-pack-platform.yaml`](../../rule-packs/rule-pack-platform.yaml) and are not copied here. `FederationRevokedTokenAccepted` needs no latch: one use keeps the metric non-zero until the revocation event leaves the 24-hour look-back window.
+Conditions, waiting times and severities live in [`rule-pack-platform.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/rule-pack-platform.yaml) and are not copied here. `FederationRevokedTokenAccepted` needs no latch: one use keeps the metric non-zero until the revocation event leaves the 24-hour look-back window.
 
 The cost of latching: once the condition clears, the alert keeps firing for up to another hour. For a critical security signal this is deliberate: better that someone confirms it before it goes away.
 

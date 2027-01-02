@@ -136,7 +136,7 @@ reconciler 每輪從頭重算指標，非零只維持一輪。若告警寫成「
 | `FederationRevocationEvidenceChannelDown` | 看不到 tenant-api 的心跳 |
 | `FederationGatewayRevocationLoadFailure` | gateway 讀撤銷清單失敗 |
 
-條件、等待時間與等級以 [`rule-pack-platform.yaml`](../../rule-packs/rule-pack-platform.yaml) 為準，這裡不抄。`FederationRevokedTokenAccepted` 不需要鎖存：一次放行就讓指標一直非零，到那筆撤銷事件離開 24 小時的回看窗為止。
+條件、等待時間與等級以 [`rule-pack-platform.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/rule-pack-platform.yaml) 為準，這裡不抄。`FederationRevokedTokenAccepted` 不需要鎖存：一次放行就讓指標一直非零，到那筆撤銷事件離開 24 小時的回看窗為止。
 
 鎖存的代價：條件消失後，告警仍會再燒最多一小時。對一條 critical 安全訊號，這是刻意的，寧可讓人確認過再消失。
 
