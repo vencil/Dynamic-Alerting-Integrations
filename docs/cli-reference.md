@@ -315,7 +315,7 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
      - name: migrated-alerts-shadow
    ```
 
-3. 留在原處、又讀 `ALERTS` 的規則，並行期間會同時看到新舊兩份告警。載入前先在它們的 `ALERTS` 條件加上 `da_migrated=""`，只看舊的；移除舊規則時再改成 `da_migrated="true"`，否則它們會讀不到東西。`verify-shared-rules` 不檢查留在原處的規則。
+3. 留在原處、又讀 `ALERTS` 的規則，並行期間會同時看到新舊兩份告警，用 `count()` 的會多算一次。載入前先在它們的 `ALERTS` 條件加上 `da_migrated=""`，只看舊的。移除某個租戶的舊規則時，讀那個租戶告警的規則要拿掉這個條件，否則讀不到共用規則的告警；同時讀好幾個租戶的，第一個租戶移除時就拿掉，其他租戶在移除前會多算一次。每次改完都重跑 `onboard --share-rules`，否則 `verify-shared-rules` 會說報告與規則檔不符。它不檢查留在原處的規則。
 4. 替規則評估失敗設告警，例如平台規則包的 `PrometheusRuleEvaluationFailing`。共用規則出錯時，所有租戶都收不到那條告警。
 
 這個指令不比對新舊告警。載入前用 [`verify-shared-rules`](#verify-shared-rules) 比對；載入後舊規則先不要移除，並行幾天，再用它的 `--running` 比對一次。

@@ -440,10 +440,44 @@ def test_time_the_rule_and_the_tenants_list_did_not_share_is_not_compared(made, 
 def test_results_written_back_in_time_are_waited_for(made, tmp_path):
     """A group with a query_offset stores them that long ago."""
     where = _made_of(made, tmp_path, "interval: 15s", "interval: 15s\n  query_offset: 10m")
-    got = _document(_ran(where, tmp_path / "hour", ("--json", "--running", "5m"), ran=set(range(STEPS - 40))), 0)
+    loaded = []     # without it: what this Prometheus evaluates itself cannot be written where the hour already is
+    for path in [*sorted((where / "rules").glob("*.yaml")), _shared(where)]:
+        text = path.read_text(encoding="utf-8")
+        assert "query_offset: 10m" in text
+        loaded.append(tmp_path / path.name)
+        loaded[-1].write_text(text.replace("query_offset: 10m", ""), encoding="utf-8")
+    got = _document(_ran(where, tmp_path / "hour", ("--json", "--running", "5m"), loaded, ran=set(range(STEPS - 40))), 0)
     assert got["summary"]["not_compared"] == 18 and "10m back" in _said(got)["shop-1", POD][1]
-    got = _document(_ran(where, tmp_path / "hour", ("--json", "--running", "1h"), ran=set(range(STEPS - 40))), 0)
+    got = _document(_ran(where, tmp_path / "hour", ("--json", "--running", "1h"), loaded, ran=set(range(STEPS - 40))), 0)
     assert got["summary"]["same"] == 18 and not [r for r in got["risks"] if "was not evaluated" in r]
+
+
+def test_a_threshold_missing_since_the_last_version_is_told(made, tmp_path):
+    """That it was there while an older version ran does not make up for it."""
+    gone = {k: None for k in range(120, STEPS) if 5 <= k % 20 < 19}
+    got = _document(_ran(made, tmp_path, short=True, older=set(range(120)), number=_numbers(of={("shop-1", POD): gone})), 0)
+    assert "had no threshold" in _said(got)["shop-1", POD][1]
+
+
+def test_a_slow_group_does_not_hide_that_another_stopped(made, tmp_path):
+    """How long a rule ran is read at its own group's interval."""
+    where = shutil.copytree(made, tmp_path / "made")
+    for ns in SHOPS:
+        path = where / "rules" / f"{ns}.yaml"
+        group = yaml.safe_load(path.read_text(encoding="utf-8"))["groups"][0]
+        slow = {"name": f"{ns}-slow", "interval": "10m", "rules": [r for r in group["rules"] if r["alert"] == LOOSE]}
+        group["rules"] = [r for r in group["rules"] if r["alert"] != LOOSE]
+        path.write_text(yaml.safe_dump({"groups": [group, slow]}), encoding="utf-8")
+    _share_again(where)
+    (tmp_path / "hour").mkdir()
+    got = _document(_ran(where, tmp_path / "hour", ran=set(range(STEPS)) - set(range(100, 140)),
+                         tenants_ran=set(range(STEPS))), 0)
+    assert [r for r in got["risks"] if r.startswith(f"{POD}: the shared rule was not evaluated for about 10m")]
+
+
+@pytest.mark.parametrize("seconds, says", [(60, "60s"), (150, "3m"), (380, "7m"), (600, "10m"), (15000, "5h")])
+def test_the_period_to_ask_for_is_never_too_short(seconds, says):
+    assert _rule_running._about(seconds, math.ceil) == says
 
 
 def _share_again(where):

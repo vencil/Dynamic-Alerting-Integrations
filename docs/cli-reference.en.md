@@ -315,7 +315,7 @@ Alert names, `for` and the other labels stay the same, and every alert also carr
      - name: migrated-alerts-shadow
    ```
 
-3. Rules that stay where they are and read `ALERTS` see both the old and the new alerts while the two sets run side by side. Before loading the shared rules, add `da_migrated=""` to their `ALERTS` selectors so that they read only the old ones; when you remove the old rules, change it to `da_migrated="true"`, or they have nothing to read. `verify-shared-rules` does not check the rules that stay.
+3. Rules that stay where they are and read `ALERTS` see both the old and the new alerts while the two sets run side by side, so a `count()` counts twice. Before loading the shared rules, add `da_migrated=""` to their `ALERTS` selectors so that they read only the old ones. When you remove a tenant's old rules, take it out of the rules that read that tenant's alerts, or they no longer see the shared rules' alerts; a rule that reads several tenants loses it when the first of them is removed, and counts the others twice until theirs are. Run `onboard --share-rules` again after each change, or `verify-shared-rules` says that the report does not match the rule files. It does not check the rules that stay.
 4. Have an alert for failed rule evaluations, such as the platform rule pack's `PrometheusRuleEvaluationFailing`. When a shared rule fails, no tenant gets that alert.
 
 This command does not compare old and new alerts. Before loading the shared rules, compare them with [`verify-shared-rules`](#verify-shared-rules); after loading them, keep the old ones for a few days and compare once more with its `--running`.
