@@ -225,13 +225,16 @@ alertmanager:
   alertmanagerSpec:
     useExistingSecret: true           # chart 不再讀 alertmanager.config 與 templateFiles
     configSecret: da-alertmanager-config
+    minReadySeconds: 120              # 重啟後先等 2 分鐘再送通知，原因見下方
     secrets:                          # secret-mounts.json 裡每個 mounts[].name
       - da-db-a
 ```
 
 ⛔ 先確認 `secrets` 列的每個 Secret 都存在（`kubectl get secret -n monitoring`）。列了不存在的，Alertmanager Pod 起不來。
 
-自己管理 Alertmanager CR 時，把 `configSecret` 與 `secrets` 寫在它的 `spec`，而且不要設 `spec.alertmanagerConfiguration`，它會蓋過 `configSecret`。
+`minReadySeconds` 讓靜音在 Alertmanager 重啟時也有效：少了它，重啟後靜音中的租戶會收到通知。120 秒適合 kube-prometheus-stack 預設的 30 秒評估間隔；原因、代價與其他間隔怎麼設，見 [BYO Alertmanager](byo-alertmanager-integration.md#3-部署並重新載入)。需要 Operator 0.88 與 Alertmanager 0.30 以上；較舊的 Operator（0.82 起）改在 `additionalArgs` 加 `name: dispatch.start-delay`、`value: 2m`。
+
+自己管理 Alertmanager CR 時，把 `configSecret`、`minReadySeconds` 與 `secrets` 寫在它的 `spec`，而且不要設 `spec.alertmanagerConfiguration`，它會蓋過 `configSecret`。
 
 `secrets` 列的是 receiver 的憑證，包含你自己設定裡用到的（例如 `watchdog-heartbeat`），要與 Alertmanager 在同一個 namespace。漏列一個，用到它的通知就送不出去。憑證怎麼寫見 [receiver 憑證](notification-routing.md#憑證放在-secret)。路徑不用改：Operator 掛載的位置就是 `generate-routes` 的預設值。
 

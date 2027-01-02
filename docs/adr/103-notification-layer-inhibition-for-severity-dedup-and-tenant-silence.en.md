@@ -225,6 +225,7 @@ Result: `db-a`'s warning alerts fire as usual and stay in the TSDB, but their no
     - Every alert without `alert_source` that the operator or a tenant wrote counts as "the operator's own" and they still inhibit each other, even when they carry a `tenant`.
     - A rule with `alertname` in `equal`: a tenant's own alert that shares a platform alert's name inhibits it. The name of a tenant custom alert holds neither the tenant nor the severity, so a critical of one custom alert inhibits other tenants' warnings of the same kind; listing `tenant` in `equal` too prevents that.
     - A source that names a tenant alert (`alertname="TenantSilentWarning"` alone) only gets a warning.
+- Inhibition needs its source alert to be present. A restart of Alertmanager loses every alert, and until Prometheus has sent them all again neither silence nor dedup holds; `group_wait` does not help, because an alert that has been firing for a while does not wait for it. The reference deployment therefore sets `--dispatch.start-delay=90s`, so nothing is notified in the first 90 seconds after a restart; the cost is that new alerts in that time are late too. Without the flag (Alertmanager 0.30 or later), any restart may notify a silenced tenant. How to set it: [BYO Alertmanager](../integration/byo-alertmanager-integration.en.md#3-deploy-and-reload).
 - Silent adds the sentinel-alert layer, which is conceptually more complex: troubleshooting has to look at the exporter's flag metric, the sentinel alert rule and the inhibit rule together.
 
 **Out of scope**

@@ -231,6 +231,7 @@ Alertmanager 的抑制規則：
     - 運維或租戶自己寫、不帶 `alert_source` 的告警都算「運維自己的告警」，彼此仍會抑制；帶 `tenant` 的也一樣。
     - `equal` 含 `alertname` 的規則：自己寫的租戶告警若與平台告警同名，會抑制它。租戶自訂告警的名稱不含租戶與嚴重度，同一種自訂告警的 critical 會抑制別的租戶的 warning；`equal` 同時列出 `tenant` 就不會。
     - 以名稱指定租戶告警當來源（例如只寫 `alertname="TenantSilentWarning"`）只有警告。
+- 抑制要靠來源告警在場。Alertmanager 重啟會清空告警，Prometheus 重送齊之前，靜默與去重都不成立；`group_wait` 擋不住，早就觸發的告警不等它。所以參考部署用 `--dispatch.start-delay=90s` 讓重啟後的前 90 秒不送通知，代價是這段時間的新告警也晚送。沒設這個參數（Alertmanager 0.30 起才有）時，每次重啟都可能通知靜默中的租戶。設定方式見 [BYO Alertmanager](../integration/byo-alertmanager-integration.md#3-部署並重新載入)。
 - Silent 多了 sentinel 告警這一層，概念上較複雜：排查時要同時看 exporter 的旗標指標、sentinel 告警規則與抑制規則。
 
 **不涵蓋的範圍**
