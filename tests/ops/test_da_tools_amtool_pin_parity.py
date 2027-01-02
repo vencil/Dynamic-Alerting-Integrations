@@ -10,9 +10,15 @@ amtool's call: ``generate-routes`` asks da-read, which
 version.)
 
 The version SSOT is ``k8s/03-monitoring/deployment-alertmanager.yaml``. The
-Dockerfile takes amtool with ``COPY --from=<that image ref>``, and this test
-requires the two refs to be byte-identical — repository, tag AND digest — not
-merely the same tag: a tag is mutable, the digest is what actually ran.
+Dockerfile takes that release's amtool with ``COPY --from=<that image ref>``,
+and this test requires the two refs to be byte-identical — repository, tag AND
+digest — not merely the same tag: a tag is mutable, the digest is what actually
+ran.
+
+The image ships that amtool REBUILT with a fixed Go (app/rebuilt/build.sh), so
+"the same Alertmanager" is held in two halves: here, the module it is built from
+is the deployed tag; in the image build, build.sh compares the result with the
+binary copied from the ref (version, and every dependency but golang.org/x/*).
 
 Pure file parsing — no Docker — so it runs in the standard Python Tests lane.
 """
@@ -28,6 +34,7 @@ _DOCKERFILE = _REPO / "components" / "da-tools" / "app" / "Dockerfile"
 _AM_DEPLOYMENT = _REPO / "k8s" / "03-monitoring" / "deployment-alertmanager.yaml"
 _THIRD_PARTY = _REPO / "components" / "da-tools" / "app" / "third_party" / "alertmanager"
 _DA_READ_GOMOD = _REPO / "components" / "da-read" / "go.mod"
+_REBUILT_GOMOD = _REPO / "components" / "da-tools" / "app" / "rebuilt" / "amtool" / "go.mod"
 _INHIBIT_GOMOD = _REPO / "tests" / "alertmanager-inhibit" / "go.mod"
 
 # `COPY --from=<ref> ...` where <ref> names the Alertmanager image. Anchored to
@@ -82,12 +89,26 @@ def test_ref_is_digest_pinned() -> None:
         f"amtool source {ref!r} is not tag@sha256-pinned")
 
 
-def test_amtool_lands_on_path() -> None:
+def test_the_rebuilt_amtool_is_checked_against_the_deployed_one_and_lands_on_path() -> None:
     _ref, src, dst = _dockerfile_amtool_copy()
     assert src == "/bin/amtool", f"upstream image ships amtool at /bin/amtool, not {src!r}"
-    assert dst == "/usr/local/bin/amtool", (
-        f"amtool must land on PATH as `amtool` (explain-route --trace looks it up "
-        f"there), got {dst!r}")
+    dockerfile = _DOCKERFILE.read_text(encoding="utf-8")
+    assert re.search(rf'^RUN sh /rebuilt/build\.sh amtool {re.escape(dst)} "\$\{{TARGETARCH\}}" /amtool$',
+                     dockerfile, re.MULTILINE), (
+        f"the amtool stage must hand the deployed release's amtool ({dst}) to "
+        "rebuilt/build.sh, which proves the rebuild is that release")
+    assert re.search(r"^COPY --from=amtool /amtool /usr/local/bin/amtool$", dockerfile, re.MULTILINE), (
+        "amtool must land on PATH as `amtool` (explain-route --trace looks it up there)")
+
+
+def test_the_rebuilt_amtool_is_built_from_the_deployed_release() -> None:
+    deployed = _deployed_alertmanager_image().split(":", 1)[1].split("@", 1)[0]
+    gomod = _gomod_alertmanager_version(_REBUILT_GOMOD)
+    assert gomod == deployed, (
+        f"{_REBUILT_GOMOD.relative_to(_REPO).as_posix()} builds amtool {gomod}, but "
+        f"{_AM_DEPLOYMENT.relative_to(_REPO).as_posix()} deploys {deployed}. If the new "
+        "release's own amtool passes Trivy, stop rebuilding it; the header of "
+        "components/da-tools/app/rebuilt/build.sh says how. If not, bump the two together.")
 
 
 def test_upstream_license_and_notice_ship_with_amtool() -> None:

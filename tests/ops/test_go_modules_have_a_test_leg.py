@@ -56,6 +56,9 @@ UNTESTED_GO_MODULES = {
     "scripts/bench/bench-canary":
         "the bench canary workload; built and run by the bench-* workflows, "
         "never by a ci.yml test leg",
+    "components/da-tools/app/rebuilt/amtool":
+        "no Go source of ours: a go.mod that pins the upstream release the image "
+        "rebuilds amtool from; rebuilt/build.sh checks the result in the image build",
     **VENDORED_GO_MODULES,
 }
 

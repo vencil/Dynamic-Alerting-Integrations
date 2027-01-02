@@ -124,15 +124,23 @@ if grep '🔕' frag-imgA.txt | grep -qE 'CVE-[0-9]{4}-[0-9]+'; then
 fi
 echo "ok: case9 (register → waiver line, count unchanged)"
 
-# --- Case 10: register named but missing, or with no entries → abort (no silent hide) ---
+# --- Case 10: register named but missing, or one whose entries cannot be read →
+#     abort (no silent hide); an explicit empty list waives nothing → no line ---
 if TRIVY_WAIVER_REGISTER=nope.yaml bash "$SCRIPT" imgA >/dev/null 2>&1; then
   fail "case10 missing register should abort, but exited 0"
 fi
-printf 'vulnerabilities: []\n' > empty.yaml
-if TRIVY_WAIVER_REGISTER=empty.yaml bash "$SCRIPT" imgA >/dev/null 2>&1; then
-  fail "case10 empty register should abort, but exited 0"
+printf 'vulnerabilities: [{id: CVE-1, expired_at: 2027-03-01}]\n' > flow.yaml
+if TRIVY_WAIVER_REGISTER=flow.yaml bash "$SCRIPT" imgA >/dev/null 2>&1; then
+  fail "case10 register with entries in an unread shape should abort, but exited 0"
 fi
-echo "ok: case10 (missing / empty register → abort)"
+printf 'vulnerabilities:\n' > empty.yaml
+if TRIVY_WAIVER_REGISTER=empty.yaml bash "$SCRIPT" imgA >/dev/null 2>&1; then
+  fail "case10 register with no list should abort, but exited 0"
+fi
+printf 'vulnerabilities: []\n' > none.yaml
+TRIVY_WAIVER_REGISTER=none.yaml bash "$SCRIPT" imgA >/dev/null || fail "case10 an explicit empty list aborted"
+if grep -qE '🔕|⏰' frag-imgA.txt; then fail "case10 waiver line for an empty list"; fi
+echo "ok: case10 (missing / unreadable register → abort; empty list → no line)"
 
 # --- Case 11: no register → no waiver line ---
 bash "$SCRIPT" imgA >/dev/null

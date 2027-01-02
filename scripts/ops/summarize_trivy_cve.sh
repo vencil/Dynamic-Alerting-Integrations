@@ -172,7 +172,12 @@ if [ -n "$REGISTER" ]; then
   [ -f "$REGISTER" ] || { echo "ERROR: waiver register ${REGISTER} not found" >&2; exit 1; }
   TODAY="${WAIVER_TODAY:-$(date -u +%F)}"
   DATES="$(grep -E '^[[:space:]]+expired_at:' "$REGISTER" | awk '{print $2}' | tr -d "\"'" || true)"
-  [ -n "$DATES" ] || { echo "ERROR: waiver register ${REGISTER} has no entries" >&2; exit 1; }
+  # `vulnerabilities: []`, in that spelling, is a register that waives nothing.
+  # Any other register without a date is one this grep cannot read.
+  if [ -z "$DATES" ] && ! grep -qxE 'vulnerabilities: \[\]' "$REGISTER"; then
+    echo "ERROR: waiver register ${REGISTER} has no entries" >&2
+    exit 1
+  fi
   ACTIVE="$(printf '%s\n' "$DATES" | awk -v t="$TODAY" '$1 >= t' | sort)"
   EXPIRED="$(printf '%s\n' "$DATES" | awk -v t="$TODAY" '$1 < t' | grep -c . || true)"
   if [ -n "$ACTIVE" ]; then

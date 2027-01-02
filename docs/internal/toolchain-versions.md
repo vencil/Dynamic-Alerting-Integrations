@@ -120,7 +120,7 @@ Renovate 每週跑一次（設定在 `renovate.json`，每條規則的理由寫�
 | ShellCheck | `.pre-commit-config.yaml` 的 `rev` | 重新確認該 hook 註解裡的三道 fail-closed 檢查 | 靠人 |
 | deadcode | `tests/ops/test_exporter_deadcode_ratchet.py` 與 `test_tenant_api_deadcode_ratchet.py` 的 `DEADCODE`（兩處同版） | 結果可能改變，重新對帳兩份 `*_deadcode_allowlist.txt` | 兩支測試本身 |
 | vulture | `requirements/ci.in` | 重新對帳 `tests/ops/datools_deadcode_allowlist.txt`、`repo_deadcode_allowlist.txt` | `tests/ops/test_datools_deadcode_ratchet.py` |
-| amtool | 從部署的 Alertmanager 映像取出，沒有自己的版號 | 無 | `tests/ops/test_da_tools_amtool_pin_parity.py` |
+| amtool | 跟著部署的 Alertmanager 映像，沒有自己的版號。da-tools 映像裡的那支暫時用修好漏洞的 Go 重編同一版（`components/da-tools/app/rebuilt/`） | 新版的 amtool 掃得過就停止重編，做法在該目錄 `build.sh` 檔頭 | `tests/ops/test_da_tools_amtool_pin_parity.py` |
 | ESLint、`@typescript-eslint/parser` | `tests/e2e/package-lock.json` | `tools/portal/package-lock.json`，兩份一起升 | `test_toolchain_pin_parity.py` |
 | Tailwind、`postcss`、`autoprefixer` | `tools/portal/package.json`（確切版號）與 lockfile | 重跑 `tools/portal/tests/tailwind-build.test.ts` 與 `make portal-build` | `test_toolchain_pin_parity.py` |
 | knip | `tools/portal/package.json`（確切版號）與 lockfile | 重跑 `tools/portal/scripts/dead-code-check.mjs`；與 `dead-code-allowlist.json` 不符的逐條查證 | `test_toolchain_pin_parity.py` |

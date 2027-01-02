@@ -490,6 +490,12 @@
       "enabled": false
     },
     {
+      "description": "The amtool rebuilt for the da-tools image is the deployed release plus named security bumps (components/da-tools/app/rebuilt/build.sh): any other bump would make it another program. On a new upstream release the parity tests turn that image PR red, and their message says whether to drop the rebuild.",
+      "matchManagers": ["gomod"],
+      "matchFileNames": ["components/da-tools/app/rebuilt/**"],
+      "enabled": false
+    },
+    {
       "description": "#5010 — requirements a local replace satisfies are not upstream's: gopkg.in/yaml.v3 is the vendored tree (#2681, tests/ops/test_vendored_yaml_v3.py; refreshed only by re-vendoring) and github.com/vencil/threshold-exporter is this repo's own module.",
       "matchManagers": ["gomod"],
       "matchDepNames": ["gopkg.in/yaml.v3", "github.com/vencil/threshold-exporter"],
