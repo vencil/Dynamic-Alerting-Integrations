@@ -163,7 +163,10 @@ groups:
       # tenant with none is the namespace of its own name), one row per
       # namespace: two rows would fail every join on it, for every tenant.
       # One conf.d cannot name two tenants for a namespace; two exporters on
-      # different trees, or mid-reload, can, hence the topk.
+      # different trees, or mid-reload, can, hence the topk. The tenant the
+      # record already names stays while it is still declared: between equals
+      # topk may pick another one at every evaluation, and no alert of either
+      # would outlast its `for:`.
       #
       # When threshold-exporter stops, the record keeps the rows it had — for
       # as long as the outage lasts, and across a Prometheus restart of up to
@@ -181,6 +184,12 @@ groups:
         expr: |
           topk by(namespace) (1,
             max by(tenant, namespace) (
+              (
+                tenant:exporter_namespace:info
+                and on(tenant, namespace)
+                label_replace(da_tenant_namespace{tenant_namespace!=""}, "namespace", "$1", "tenant_namespace", "(.+)")
+              )
+              or on(namespace)
               label_replace(da_tenant_namespace{tenant_namespace!=""}, "namespace", "$1", "tenant_namespace", "(.+)")
               or on()
               tenant:exporter_namespace:info

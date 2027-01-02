@@ -361,6 +361,8 @@ func TestNamespaceMatchTakesOnlyTheServedPairs(t *testing.T) {
 		"r:mixed":                        pairs + ` or up`,
 		"r:self":                         `topk by(namespace) (1, max by(tenant, namespace) (` + pairs + ` or on() r:self or on() last_over_time(r:self[1h])))`,
 		"r:self_mixed":                   pairs + ` or up or on() r:self_mixed`,
+		"r:and":                          `(r:and and on(tenant, namespace) ` + pairs + `) or on(namespace) ` + pairs,
+		"r:and_mixed":                    `up and on(tenant, namespace) ` + pairs,
 	}
 	for one, want := range map[string]flow{
 		`tenant:namespace_declared:info`:              flowKept,
@@ -372,8 +374,11 @@ func TestNamespaceMatchTakesOnlyTheServedPairs(t *testing.T) {
 		`r:mixed`:                           flowUnknown,
 		`r:self`:                            flowKept,
 		`r:self_mixed`:                      flowUnknown,
-		`r:not_given`:                       flowUnknown,
-		`up`:                                flowUnknown,
+		// `and` keeps rows of its left side only.
+		`r:and`:       flowKept,
+		`r:and_mixed`: flowUnknown,
+		`r:not_given`: flowUnknown,
+		`up`:          flowUnknown,
 		// The raw row's own namespace is the exporter's, not the pair's.
 		`da_tenant_namespace`: flowUnknown,
 		`label_replace(da_tenant_namespace{tenant="t2"}, "namespace", "t1", "", "")`:                                               flowUnknown,

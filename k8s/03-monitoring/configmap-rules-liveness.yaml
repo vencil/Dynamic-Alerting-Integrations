@@ -15,7 +15,10 @@ metadata:
 data:
   liveness-recording.yml: "groups:\n- name: tenant-exporter-scope\n  interval: 15s\n\
     \  rules:\n  - record: tenant:exporter_namespace:info\n    expr: \"topk by(namespace)\
-    \ (1,\\n  max by(tenant, namespace) (\\n    label_replace(da_tenant_namespace{tenant_namespace!=\\\
+    \ (1,\\n  max by(tenant, namespace) (\\n    (\\n      tenant:exporter_namespace:info\\\
+    n      and on(tenant, namespace)\\n      label_replace(da_tenant_namespace{tenant_namespace!=\\\
+    \"\\\"}, \\\"namespace\\\", \\\"$1\\\", \\\"tenant_namespace\\\", \\\"(.+)\\\"\
+    )\\n    )\\n    or on(namespace)\\n    label_replace(da_tenant_namespace{tenant_namespace!=\\\
     \"\\\"}, \\\"namespace\\\", \\\"$1\\\", \\\"tenant_namespace\\\", \\\"(.+)\\\"\
     )\\n    or on()\\n    tenant:exporter_namespace:info\\n    or on()\\n    last_over_time(tenant:exporter_namespace:info[1h])\\\
     n  )\\n)\\n\"\n  - record: namespace_job:tenant_exporter:info\n    expr: \"group\

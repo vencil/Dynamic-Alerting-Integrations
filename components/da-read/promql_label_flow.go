@@ -587,6 +587,9 @@ func (f *flowReader) namespacePairs(e parser.Expr) bool {
 	case *parser.AggregateExpr:
 		return (n.Op == parser.MAX || n.Op == parser.GROUP || n.Op == parser.TOPK) && f.namespacePairs(n.Expr)
 	case *parser.BinaryExpr:
+		if n.Op == parser.LAND {
+			return f.namespacePairs(n.LHS) // rows of the left side, unchanged
+		}
 		return n.Op == parser.LOR && f.namespacePairs(n.LHS) && f.namespacePairs(n.RHS)
 	case *parser.MatrixSelector:
 		return f.namespacePairs(n.VectorSelector)
