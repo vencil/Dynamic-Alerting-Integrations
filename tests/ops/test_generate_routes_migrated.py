@@ -272,7 +272,9 @@ def test_the_builders_routes_are_not_modified_in_place():
     assert routes_mod._build_watchdog_route()[0][0]["matchers"] == before
 
 
-_UNGATED = {"source_matchers": ['alertname="TenantSilentWarning"', 'tenant=~".+"'],
+#: An operator's own rule: a copy of the generator's silence rules is replaced
+#: in the merge, not judged (tests/ops/test_grar_silence_rules.py).
+_UNGATED = {"source_matchers": ['alertname="OpsMaintenance"', 'tenant=~".+"'],
             "target_matchers": ['severity="warning"', 'tenant=~".+"', 'alert_source=""'],
             "equal": ["tenant"]}
 

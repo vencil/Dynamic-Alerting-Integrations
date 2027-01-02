@@ -244,7 +244,7 @@ chart 建的 NetworkPolicy 預設只限 port、不限來源。只想放行你的
 
 ## 步驟 3：載入規則包
 
-⚠️ 規則一載入就會開始送告警。Prometheus 若已接到你的 Alertmanager，先把[靜音規則與心跳收件者](byo-alertmanager-integration.md)準備好：`Watchdog` 永遠在響，`TenantSilentWarning` 與 `TenantSilentCritical` 是給靜音規則用的訊號，沒準備好會全部送到預設收件者。
+⚠️ 規則一載入就會開始送告警。Prometheus 若已接到你的 Alertmanager，先[接好 Alertmanager](byo-alertmanager-integration.md)，載入產生器產生的設定：`Watchdog` 永遠在響，`TenantSilentWarning` 與 `TenantSilentCritical` 是給靜音用的訊號，沒先接好會全部送到預設收件者。
 
 **1. 安裝規則包 chart。** `-n` 填 Prometheus 所在的 namespace，因為 Pod 只能掛同一個 namespace 的 ConfigMap：
 

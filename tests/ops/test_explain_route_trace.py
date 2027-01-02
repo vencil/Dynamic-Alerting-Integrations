@@ -555,8 +555,8 @@ class TestBaseConfigFlag:
                      "--trace", "--json"])
 
 
-_SILENT_MODE_RULE = {
-    "source_matchers": ['alertname="TenantSilentWarning"', 'tenant=~".+"'],
+_OWN_RULE = {
+    "source_matchers": ['alertname="TenantMaintenance"', 'tenant=~".+"'],
     "target_matchers": ['severity="warning"', 'tenant=~".+"',
                         'alert_source!="platform"'],
     "equal": ["tenant"]}
@@ -578,7 +578,7 @@ class TestInhibitRulesStep:
         base = tmp_path / "base.yml"
         base.write_text(yaml.safe_dump({
             "route": {"receiver": "ops"}, "receivers": [{"name": "ops"}],
-            "inhibit_rules": [_SILENT_MODE_RULE]}), encoding="utf-8")
+            "inhibit_rules": [_OWN_RULE]}), encoding="utf-8")
         handed: list[str] = []
 
         def _stub(am_yml, *_a, **_k):
@@ -591,7 +591,7 @@ class TestInhibitRulesStep:
         [am_yml] = handed
         rules = er.alertmanager_reading(am_yml)["inhibit_rules"]
         # the base's own rule is kept
-        assert _matcher_sets(_SILENT_MODE_RULE) in [_matcher_sets(r) for r in rules]
+        assert _matcher_sets(_OWN_RULE) in [_matcher_sets(r) for r in rules]
         step4 = trace["steps"][3]
         assert yaml.safe_load(step4["inhibit_rules_yaml"]) == rules
         assert "not evaluate" in step4["detail"]
@@ -601,7 +601,7 @@ class TestInhibitRulesStep:
             assert _main(["--config-dir", str(conf), "--tenant", _TT,
                             "--trace", *args]) == 0
             out = capsys.readouterr().out
-            assert note in out and "TenantSilentWarning" in out
+            assert note in out and "TenantMaintenance" in out
             assert "Inhibited:" not in out and "抑制:" not in out
 
     @pytest.mark.parametrize("extra, value", [

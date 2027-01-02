@@ -30,7 +30,7 @@ up{da_cluster=""}
 
 ## Step 2: load the rule packs with vmalert
 
-⚠️ The rules start sending alerts as soon as they are loaded. Prepare the [inhibition rules and the heartbeat receiver](byo-alertmanager-integration.en.md) first.
+⚠️ The rules start sending alerts as soon as they are loaded. [Connect Alertmanager](byo-alertmanager-integration.en.md) first, so that it runs the generated config.
 
 Follow [step 3](byo-prometheus-integration.en.md#step-3-load-the-rule-packs) of the Prometheus page to create the ConfigMaps and choose the packs, and mount them into the **vmalert** Pod. `platform`, `liveness` and `operational` are required here as well. vmalert's flags:
 
