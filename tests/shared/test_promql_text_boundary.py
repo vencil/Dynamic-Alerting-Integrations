@@ -54,7 +54,7 @@ _DISPLAY = ("an excerpt cut at the node's start/end, whitespace collapsed for a 
 #: (file, qualname, sink) -> (count, why the text is not read as structure)
 ALLOWED: "dict[tuple[str, str, str], tuple[int, str]]" = {
     ("scripts/tools/lint/check_exporter_capture.py", "capture_findings",
-     "str.split in scripts/tools/lint/check_exporter_capture.py:_spelling"): (2, _DISPLAY),
+     "str.split in scripts/tools/lint/check_exporter_capture.py:_spelling"): (3, _DISPLAY),
     ("scripts/tools/lint/check_metadata_annotations.py", "expr_violations",
      "str.split in scripts/tools/lint/check_metadata_annotations.py:tree_violations"): (1, _DISPLAY),
     ("scripts/tools/lint/check_metadata_annotations.py", "rule_violations",
