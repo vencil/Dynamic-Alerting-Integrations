@@ -105,7 +105,7 @@ da-tools validate-config --config-dir conf.d/
 
 | 告警 | 問題是 | 影響 |
 |---|---|---|
-| `ConfigValuesNotServed` | 值不是數字、嚴重度打錯、排程時段寫錯，或同一個鍵寫了兩次 | 那個值不生效：改用上層的預設值，沒有預設值就沒有閾值。時段寫錯只影響那個時段；寫兩次時用其中一個 |
+| `ConfigValuesNotServed` | 值不是數字、嚴重度打錯、排程時段寫錯，或同一個帶維度的鍵用兩種寫法各寫一次（標籤順序或空白不同） | 那個值不生效：改用上層的預設值，沒有預設值就沒有閾值。時段寫錯只影響那個時段；兩種寫法只用其中一個。一字不差的重複鍵不在這裡：那是整個檔讀不進來，見上表 |
 | `ConfigRetiredThresholdKey` | 升級後還在寫已退役的閾值鍵 | 那個值不會觸發任何平台告警。改寫成哪個鍵、單位有沒有變，看 exporter 的 log |
 
 找是哪個檔：前者用 `da-tools guard effective --config-dir conf.d/`（看 `not_served`），後者用 `grep -rn <鍵> conf.d/`。

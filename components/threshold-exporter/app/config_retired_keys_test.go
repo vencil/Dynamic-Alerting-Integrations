@@ -82,7 +82,9 @@ func TestLoad_DirMode_PublishesRetiredKeys(t *testing.T) {
 		"finance/_defaults.yaml: defaults.jvm_gc_pause",
 		"_profiles.yaml: profiles.std.rabbitmq_consumers",
 		"tx.yaml: tenants.tx.mysql_cpu_critical",
-		"write `mysql_connection_usage_percent` instead")
+		"write `mysql_connection_usage_percent` instead",
+		// A critical tier is replaced by the critical tier.
+		"mysql_cpu_critical: retired threshold key (#", "write `mysql_threads_running_critical` instead")
 
 	writeTestYAML(t, filepath.Join(sub, "ty.yaml"), "tenants:\n  ty:\n    mysql_threads_running: \"71\"\n")
 	if _, _, err := m.diffAndReload(); err != nil {
@@ -100,13 +102,16 @@ func TestLoad_DirMode_PublishesRetiredKeys(t *testing.T) {
 	wantRetired(t, "after the fix", retiredKeyGauges(t, fresh))
 }
 
-// TestLoad_SingleFile_PublishesRetiredKeys: a profile's key is named at the
-// profile, not at each tenant it was copied into.
+// TestLoad_SingleFile_PublishesRetiredKeys: the file as written is what
+// counts. A profile's key is named at the profile, not at each tenant it was
+// copied into; a tenant that writes the key as well is named too; an expired
+// value is still written.
 func TestLoad_SingleFile_PublishesRetiredKeys(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	writeTestYAML(t, path, "defaults:\n  mysql_threads_running: 80\nprofiles:\n  gold:\n    mysql_cpu: 60\n"+
-		"tenants:\n  t-a:\n    _profile: gold\n")
+		"  old:\n    jvm_gc_pause:\n      default: \"1\"\n      expires: \"2020-01-01T00:00:00Z\"\n      reason: test\n"+
+		"tenants:\n  t-a:\n    _profile: gold\n  t-b:\n    _profile: gold\n    mysql_cpu: \"90\"\n")
 	fresh, _ := freshMetrics(t)
 	var logs bytes.Buffer
 	m := NewConfigManager(path, WithDebounce(0))
@@ -115,8 +120,12 @@ func TestLoad_SingleFile_PublishesRetiredKeys(t *testing.T) {
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	wantRetired(t, "after Load", retiredKeyGauges(t, fresh), "mysql_cpu")
-	assertLogLineWith(t, logs.String(), retiredKeyAnchor, "WARN: 1 ", "profiles.gold.mysql_cpu")
+	wantRetired(t, "after Load", retiredKeyGauges(t, fresh), "mysql_cpu", "jvm_gc_pause")
+	assertLogLineWith(t, logs.String(), retiredKeyAnchor, "WARN: 3 ",
+		"profiles.gold.mysql_cpu", "profiles.old.jvm_gc_pause", "tenants.t-b.mysql_cpu")
+	if strings.Contains(logs.String(), "tenants.t-a.mysql_cpu") {
+		t.Errorf("a profile's key is named at the tenant it was copied into: %s", logs.String())
+	}
 }
 
 // TestPublishRetiredKeys_CapsThePlaces: the count is of every entry, the list
@@ -130,7 +139,7 @@ func TestPublishRetiredKeys_CapsThePlaces(t *testing.T) {
 			cfg.Tenants[fmt.Sprintf("t-%03d", i)] = map[string]ScheduledValue{"mysql_cpu": {Default: "80"}}
 		}
 		var logs bytes.Buffer
-		publishRetiredKeys(fresh, log.New(&logs, "", 0), retiredKeyUsesOf(cfg, nil, "", nil))
+		publishRetiredKeys(fresh, log.New(&logs, "", 0), retiredKeyUsesOf(cfg.AppendRetiredThresholdKeyUses(nil, ""), nil, "", nil))
 		got := logs.String()
 		if want := fmt.Sprintf("WARN: %d config entries", n); !strings.Contains(got, want) {
 			t.Errorf("%d uses: log lacks %q: %s", n, want, got)

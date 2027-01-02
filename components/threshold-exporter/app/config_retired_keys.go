@@ -19,12 +19,11 @@ import (
 // was merged from (flatScanState.configs, cached partials included, so an
 // unchanged file is named on a reload as on the cold load) and the committed
 // hierarchy's defaults-chain cache for the subtree `_defaults.yaml`; single
-// file mode reads cfg. A file that did not parse is in none of them.
-func retiredKeyUsesOf(cfg *ThresholdConfig, flatScan *flatScanState, root string, subtree map[string]map[string]any) []config.RetiredThresholdKeyUse {
-	var uses []config.RetiredThresholdKeyUse
-	if flatScan == nil {
-		uses = cfg.AppendRetiredThresholdKeyUses(nil, "")
-	} else {
+// file mode (flatScan nil) passes singleFile, taken from the file as written.
+// A file that did not parse is in none of them.
+func retiredKeyUsesOf(singleFile []config.RetiredThresholdKeyUse, flatScan *flatScanState, root string, subtree map[string]map[string]any) []config.RetiredThresholdKeyUse {
+	uses := singleFile
+	if flatScan != nil {
 		uses = config.SubtreeRetiredThresholdKeyUses(root, subtree)
 		for name := range flatScan.configs {
 			c := flatScan.configs[name]
@@ -40,6 +39,7 @@ func retiredKeyUsesOf(cfg *ThresholdConfig, flatScan *flatScanState, root string
 // replacement.
 func publishRetiredKeys(metrics *configMetrics, logger *log.Logger, uses []config.RetiredThresholdKeyUse) {
 	written := make(map[string]bool)
+	hinted := make(map[string]bool)
 	var places, hints []string
 	for _, u := range uses {
 		// One more than cappedList prints, so it marks the rest. Quoted: a
@@ -48,9 +48,10 @@ func publishRetiredKeys(metrics *configMetrics, logger *log.Logger, uses []confi
 		if len(places) <= maxLoggedScheduledReserved {
 			places = append(places, strconv.Quote(u.Place()))
 		}
-		if !written[u.Retired] {
-			written[u.Retired] = true
-			hints = append(hints, u.Retired+": "+config.RetiredThresholdHint(u.Retired))
+		written[u.Retired] = true
+		if head := u.Head(); !hinted[head] {
+			hinted[head] = true
+			hints = append(hints, head+": "+config.RetiredThresholdHint(head))
 		}
 	}
 	metrics.SetRetiredKeys(written)

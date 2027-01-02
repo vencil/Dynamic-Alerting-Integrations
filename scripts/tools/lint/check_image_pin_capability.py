@@ -594,6 +594,17 @@ def show_blob(git_tag: str, path: str) -> str | None:
     return out if code == 0 else None
 
 
+def tool_paths_at(git_tag: str, basename: str) -> list[str]:
+    """Where *git_tag* keeps the tool *basename*. By name, as the image ships it
+    flat: a tool that only moved to another directory is the same tool."""
+    ref = source_ref(git_tag) or git_tag
+    if ref == WORKTREE:
+        return [p.relative_to(REPO_ROOT).as_posix()
+                for p in sorted((REPO_ROOT / TOOLS_DIR).rglob(basename))]
+    code, out = _git(["ls-tree", "-r", "--name-only", ref, "--", f"{TOOLS_DIR}/"])
+    return [p for p in out.splitlines() if p.rsplit("/", 1)[-1] == basename] if code == 0 else []
+
+
 def unknown_command_exit_code(git_tag: str) -> int:
     """The rc the entrypoint AT *git_tag* uses for `Unknown command`.
 
@@ -1230,8 +1241,9 @@ def evaluate(workload: Workload) -> str | None:
     if workload.kind == "metric":
         capabilities_for_tag(workload.git_tag)  # an unresolvable tag raises
         metric = workload.entry.removeprefix("metric:")
-        src = show_blob(workload.git_tag, workload.script or "") or ""
-        if metric in _TYPE_LINE_RE.findall(src):
+        name = Path(workload.script or "").name
+        if any(metric in _TYPE_LINE_RE.findall(show_blob(workload.git_tag, path) or "")
+               for path in tool_paths_at(workload.git_tag, name)):
             return None
         return (f"{workload.script} at {workload.git_tag} does not serve "
                 f"{metric}, which a shipped rule reads (that alert can never "

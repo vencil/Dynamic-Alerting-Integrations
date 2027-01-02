@@ -790,6 +790,16 @@ class TestRevokedTokenAccepted:
         assert 'upstream:* AND NOT upstream:="-"' in q
         assert f'token_id:in(_time:[now-86400s, now] AND log_type:"{rec.LOG_TYPE_EVIDENCE}"' in q
 
+    def test_a_late_use_in_the_same_minute_hides_no_earlier_one(self):
+        """The store returns one row per minute; its last use alone may be past
+        the token's range."""
+        rows = [{"token_id": "ftk_a", "first_at": "1970-01-01T00:31:10Z", "last_at": "1970-01-01T00:31:30Z"}]
+        used = rec.parse_accepted(rows)
+        assert used == {"ftk_a": [1870.0, 1890.0]}
+        assert self._check([self._ev("ftk_a", 1000.0, exp=2000.0)], used) == ["ftk_a"]
+        q = rec.build_accepted_query(lookback_s=86400, settle_s=60)
+        assert "min(_time) as first_at, max(_time) as last_at" in q
+
     def test_audit_class_is_the_one_vector_writes(self):
         """A rename on the Vector side would leave this query matching nothing."""
         vector = (Path(__file__).resolve().parents[2] / "helm/vector/templates/configmap.yaml").read_text(encoding="utf-8")
@@ -803,8 +813,8 @@ class TestRevokedTokenAccepted:
         monkeypatch.setattr(rec, "query_victorialogs", _query_router(
             events=[{"_time": _future_rfc3339(-3000), "token_id": t, "expires_at": _future_rfc3339(3600)}
                     for t in ("ftk_a", "ftk_b")],
-            accepted=[{"token_id": "ftk_a", "accepted_at": _future_rfc3339(-1500)},
-                      {"token_id": "ftk_b", "accepted_at": _future_rfc3339(-3100)}]))
+            accepted=[{"token_id": "ftk_a", "first_at": _future_rfc3339(-1500), "last_at": _future_rfc3339(-1490)},
+                      {"token_id": "ftk_b", "first_at": _future_rfc3339(-3100), "last_at": _future_rfc3339(-3100)}]))
         rec.reconcile_once(_cfg(tmp_path), m, now=_now())
         assert (m.token_accepted, m.tamper_suspected, m.reconcile_errors_total) == (1, 0, 0)
         err = capsys.readouterr().err

@@ -195,6 +195,12 @@ class TestMetricsTheRulesRead:
         assert defect and "v2027.1.0" in defect and "federation_revocation_token_accepted" in defect
         assert gate.evaluate(self._metric("federation_revocation_tamper_suspected", self.OLD[1])) is None
 
+    def test_a_tool_that_only_moved_is_read_at_its_old_place(self):
+        """The image ships tools flat, so the directory is not part of the tool."""
+        w = self._metric("federation_revocation_tamper_suspected", self.OLD[1])
+        w.script = "scripts/tools/elsewhere/_federation_revocation_reconciler.py"
+        assert gate.evaluate(w) is None
+
     def test_the_tree_version_reads_the_working_tree(self):
         tag = gate.unreleased_tools_tag()
         assert gate.evaluate(self._metric("federation_revocation_token_accepted", tag)) is None

@@ -178,6 +178,13 @@ type RetiredThresholdKeyUse struct {
 	Key string
 }
 
+// Head is the key without its dimensions: what the hint depends on, where
+// `<old>_critical` and `<old>` have different replacements.
+func (u RetiredThresholdKeyUse) Head() string {
+	head, _ := splitKeyHead(u.Key)
+	return head
+}
+
 // Place is "<section>.<key>", or "<section>.<owner>.<key>" for a tenant's or
 // a profile's, after "<file>: " when the file is known.
 func (u RetiredThresholdKeyUse) Place() string {
@@ -203,12 +210,11 @@ func (u RetiredThresholdKeyUse) Compare(v RetiredThresholdKeyUse) int {
 
 // AppendRetiredThresholdKeyUses appends to out every retired threshold key
 // this config writes with a value — in `defaults:`, a tenant or a profile —
-// in no particular order, each with File file. On one file's own decode that
-// is what the file writes.
+// in no particular order, each with File file.
 //
-// ApplyProfiles copies a profile's keys into the tenants that elect it, so on
-// a config it ran over (single-file mode) a tenant entry its own profile also
-// writes is left to the profile's.
+// ⛔ Call it on one file's own decode: applying the profiles copies their keys
+// into the tenants and drops expired values, so after that it is no longer
+// what the file writes.
 func (c *ThresholdConfig) AppendRetiredThresholdKeyUses(out []RetiredThresholdKeyUse, file string) []RetiredThresholdKeyUse {
 	for key := range c.Defaults {
 		if r := RetiredThresholdKeyOf(key); r != "" {
@@ -216,13 +222,8 @@ func (c *ThresholdConfig) AppendRetiredThresholdKeyUses(out []RetiredThresholdKe
 		}
 	}
 	for id, keys := range c.Tenants {
-		profile := c.Profiles[strings.TrimSpace(keys["_profile"].Default)]
 		for key := range keys {
-			r := RetiredThresholdKeyOf(key)
-			if r == "" {
-				continue
-			}
-			if _, fromProfile := profile[key]; !fromProfile {
+			if r := RetiredThresholdKeyOf(key); r != "" {
 				out = append(out, RetiredThresholdKeyUse{Retired: r, File: file, Section: "tenants", Owner: id, Key: key})
 			}
 		}

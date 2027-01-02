@@ -553,7 +553,7 @@ def build_missing_query(lookback_s: int, settle_s: int) -> str:
 
 
 def build_accepted_query(lookback_s: int, settle_s: int) -> str:
-    """LogsQL: when each revoked token was last forwarded, per minute (#1322).
+    """LogsQL: when each revoked token was forwarded, first and last per minute (#1322).
 
     Reads the gateway's access log (``log_type`` set by the platform, like
     every query here). A request the gateway answers itself — the revocation
@@ -564,27 +564,31 @@ def build_accepted_query(lookback_s: int, settle_s: int) -> str:
     The store does the join and returns at most one row per revoked token and
     minute, whatever the traffic. Same window as the revocation events:
     a use is never older than its revocation, and a reconciler that was down
-    for hours still finds it."""
+    for hours still finds it.
+
+    Both ends of each minute come back: the last one alone may be past the
+    token's range (at its expiry) and hide an earlier use that counts."""
     window = f"_time:[now-{lookback_s}s, now-{settle_s}s]"
     return (
         f'{window} AND log_type:"{LOG_TYPE_AUDIT}" '
         f'AND upstream:* AND NOT upstream:="-" '
         f'AND token_id:in(_time:[now-{lookback_s}s, now] AND log_type:"{LOG_TYPE_EVIDENCE}" '
         f'AND event:"federation_token_revoked" | fields token_id) '
-        f'| stats by (token_id, _time:1m) max(_time) as accepted_at'
+        f'| stats by (token_id, _time:1m) min(_time) as first_at, max(_time) as last_at'
     )
 
 
 def parse_accepted(rows: list[dict]) -> dict[str, list[float]]:
     """token_id → times of its forwarded requests. An unreadable row raises:
-    the query names both fields itself, so that is a store we misread, and the
+    the query names every field itself, so that is a store we misread, and the
     pass must fail closed rather than report no use."""
     out: dict[str, list[float]] = {}
     for row in rows:
-        at = _parse_rfc3339(str(row.get("accepted_at", "")))
-        if not row.get("token_id") or at is None:
-            raise ValueError("unreadable row in the accepted-token query result")
-        out.setdefault(str(row["token_id"]), []).append(at)
+        for end in ("first_at", "last_at"):
+            at = _parse_rfc3339(str(row.get(end, "")))
+            if not row.get("token_id") or at is None:
+                raise ValueError("unreadable row in the accepted-token query result")
+            out.setdefault(str(row["token_id"]), []).append(at)
     return out
 
 

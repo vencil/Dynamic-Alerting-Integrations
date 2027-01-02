@@ -105,7 +105,7 @@ When the file is read but one of its values does not take effect as written, one
 
 | Alert | What is wrong | Effect |
 |---|---|---|
-| `ConfigValuesNotServed` | The value is not a number, its severity is misspelled, a schedule window is malformed, or one key is written twice | That value is not used: the default above it is, or there is no threshold when there is no default. A bad window only loses that window; of a key written twice, one is used |
+| `ConfigValuesNotServed` | The value is not a number, its severity is misspelled, a schedule window is malformed, or one dimensional key is written in two spellings (label order or spacing) | That value is not used: the default above it is, or there is no threshold when there is no default. A bad window only loses that window; of two spellings, one is used. An exact duplicate key is not this alert: the whole file is then refused, see the table above |
 | `ConfigRetiredThresholdKey` | A retired threshold key is still written after an upgrade | The value triggers no platform alert. The exporter log says which key to write instead and whether the unit changed |
 
 To find the file, use `da-tools guard effective --config-dir conf.d/` for the first (see `not_served`), and `grep -rn <key> conf.d/` for the second.
