@@ -5,9 +5,11 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
@@ -115,4 +117,32 @@ func TestLoad_SingleFile_PublishesRetiredKeys(t *testing.T) {
 	}
 	wantRetired(t, "after Load", retiredKeyGauges(t, fresh), "mysql_cpu")
 	assertLogLineWith(t, logs.String(), retiredKeyAnchor, "WARN: 1 ", "profiles.gold.mysql_cpu")
+}
+
+// TestPublishRetiredKeys_CapsThePlaces: the count is of every entry, the list
+// stops at the cap and says there is more.
+func TestPublishRetiredKeys_CapsThePlaces(t *testing.T) {
+	t.Parallel()
+	fresh, _ := freshMetrics(t)
+	for _, n := range []int{maxLoggedScheduledReserved, maxLoggedScheduledReserved + 5} {
+		cfg := &ThresholdConfig{Tenants: map[string]map[string]ScheduledValue{}}
+		for i := range n {
+			cfg.Tenants[fmt.Sprintf("t-%03d", i)] = map[string]ScheduledValue{"mysql_cpu": {Default: "80"}}
+		}
+		var logs bytes.Buffer
+		publishRetiredKeys(fresh, log.New(&logs, "", 0), retiredKeyUsesOf(cfg, nil, "", nil))
+		got := logs.String()
+		if want := fmt.Sprintf("WARN: %d config entries", n); !strings.Contains(got, want) {
+			t.Errorf("%d uses: log lacks %q: %s", n, want, got)
+		}
+		if c := strings.Count(got, `"tenants.t-`); c != maxLoggedScheduledReserved {
+			t.Errorf("%d uses: %d places printed, want %d", n, c, maxLoggedScheduledReserved)
+		}
+		if more := strings.Contains(got, "\" …"); more != (n > maxLoggedScheduledReserved) {
+			t.Errorf("%d uses: marked as cut = %v: %s", n, more, got)
+		}
+		if !strings.Contains(got, "tenants.t-000.mysql_cpu") {
+			t.Errorf("%d uses: the first place in order is not printed: %s", n, got)
+		}
+	}
 }

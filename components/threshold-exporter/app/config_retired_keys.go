@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"slices"
 	"sort"
 	"strconv"
 
@@ -22,18 +23,15 @@ import (
 func retiredKeyUsesOf(cfg *ThresholdConfig, flatScan *flatScanState, root string, subtree map[string]map[string]any) []config.RetiredThresholdKeyUse {
 	var uses []config.RetiredThresholdKeyUse
 	if flatScan == nil {
-		uses = cfg.RetiredThresholdKeyUses()
+		uses = cfg.AppendRetiredThresholdKeyUses(nil, "")
 	} else {
 		uses = config.SubtreeRetiredThresholdKeyUses(root, subtree)
 		for name := range flatScan.configs {
 			c := flatScan.configs[name]
-			for _, u := range c.RetiredThresholdKeyUses() {
-				u.Place = name + ": " + u.Place
-				uses = append(uses, u)
-			}
+			uses = c.AppendRetiredThresholdKeyUses(uses, name)
 		}
 	}
-	sort.Slice(uses, func(i, j int) bool { return uses[i].Place < uses[j].Place })
+	slices.SortFunc(uses, config.RetiredThresholdKeyUse.Compare)
 	return uses
 }
 
@@ -44,9 +42,12 @@ func publishRetiredKeys(metrics *configMetrics, logger *log.Logger, uses []confi
 	written := make(map[string]bool)
 	var places, hints []string
 	for _, u := range uses {
-		// Quoted: a file name may hold bytes that are not UTF-8, which the
-		// log must not carry raw.
-		places = append(places, strconv.Quote(u.Place))
+		// One more than cappedList prints, so it marks the rest. Quoted: a
+		// file name may hold bytes that are not UTF-8, which the log must not
+		// carry raw.
+		if len(places) <= maxLoggedScheduledReserved {
+			places = append(places, strconv.Quote(u.Place()))
+		}
 		if !written[u.Retired] {
 			written[u.Retired] = true
 			hints = append(hints, u.Retired+": "+config.RetiredThresholdHint(u.Retired))

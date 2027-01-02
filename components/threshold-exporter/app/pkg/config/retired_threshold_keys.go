@@ -26,6 +26,7 @@ package config
 // ⛔ Never a prefix match: `<old>_x` is not retired.
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 	"strings"
@@ -162,43 +163,75 @@ var retiredThresholdIndex = sync.OnceValue(func() map[string]bool {
 })
 
 // RetiredThresholdKeyUse is one place a config file writes a retired
-// threshold key.
+// threshold key. It keeps the parts and not the text: a tree can write one in
+// every tenant, and the WARN prints only the first few.
 type RetiredThresholdKeyUse struct {
 	// Retired: the table entry (RetiredThresholdKeyOf).
 	Retired string
-	// Place: "<section>.<key>", or "<section>.<owner>.<key>" for a tenant's
-	// or a profile's, the key as the file writes it.
-	Place string
+	// File is the file that writes it, "" in single-file mode.
+	File string
+	// Section is the top-level block: defaults, tenants or profiles.
+	Section string
+	// Owner is the tenant or the profile, "" for defaults.
+	Owner string
+	// Key as the file writes it.
+	Key string
 }
 
-// RetiredThresholdKeyUses lists every retired threshold key this config
-// writes with a value — in `defaults:`, a tenant or a profile — in no
-// particular order. On one file's own decode that is what the file writes.
+// Place is "<section>.<key>", or "<section>.<owner>.<key>" for a tenant's or
+// a profile's, after "<file>: " when the file is known.
+func (u RetiredThresholdKeyUse) Place() string {
+	place := u.Section + "." + u.Key
+	if u.Section != "defaults" {
+		place = u.Section + "." + u.Owner + "." + u.Key
+	}
+	if u.File != "" {
+		return u.File + ": " + place
+	}
+	return place
+}
+
+// Compare orders uses by file, section, owner and key.
+func (u RetiredThresholdKeyUse) Compare(v RetiredThresholdKeyUse) int {
+	return cmp.Or(
+		strings.Compare(u.File, v.File),
+		strings.Compare(u.Section, v.Section),
+		strings.Compare(u.Owner, v.Owner),
+		strings.Compare(u.Key, v.Key),
+	)
+}
+
+// AppendRetiredThresholdKeyUses appends to out every retired threshold key
+// this config writes with a value — in `defaults:`, a tenant or a profile —
+// in no particular order, each with File file. On one file's own decode that
+// is what the file writes.
 //
 // ApplyProfiles copies a profile's keys into the tenants that elect it, so on
 // a config it ran over (single-file mode) a tenant entry its own profile also
 // writes is left to the profile's.
-func (c *ThresholdConfig) RetiredThresholdKeyUses() []RetiredThresholdKeyUse {
-	var out []RetiredThresholdKeyUse
-	add := func(place, key string) {
-		if r := RetiredThresholdKeyOf(key); r != "" {
-			out = append(out, RetiredThresholdKeyUse{Retired: r, Place: place + "." + key})
-		}
-	}
+func (c *ThresholdConfig) AppendRetiredThresholdKeyUses(out []RetiredThresholdKeyUse, file string) []RetiredThresholdKeyUse {
 	for key := range c.Defaults {
-		add("defaults", key)
+		if r := RetiredThresholdKeyOf(key); r != "" {
+			out = append(out, RetiredThresholdKeyUse{Retired: r, File: file, Section: "defaults", Key: key})
+		}
 	}
 	for id, keys := range c.Tenants {
 		profile := c.Profiles[strings.TrimSpace(keys["_profile"].Default)]
 		for key := range keys {
+			r := RetiredThresholdKeyOf(key)
+			if r == "" {
+				continue
+			}
 			if _, fromProfile := profile[key]; !fromProfile {
-				add("tenants."+id, key)
+				out = append(out, RetiredThresholdKeyUse{Retired: r, File: file, Section: "tenants", Owner: id, Key: key})
 			}
 		}
 	}
 	for name, keys := range c.Profiles {
 		for key := range keys {
-			add("profiles."+name, key)
+			if r := RetiredThresholdKeyOf(key); r != "" {
+				out = append(out, RetiredThresholdKeyUse{Retired: r, File: file, Section: "profiles", Owner: name, Key: key})
+			}
 		}
 	}
 	return out
