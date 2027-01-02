@@ -81,14 +81,16 @@ groups:
         for: 15m
         labels: {severity: warning, alert_source: platform}
         annotations:
-          summary: "vmalert keeps skipping evaluations of rule group {{ $labels.group }}; its alerts come late"
+          summary: "vmalert skipped evaluations of rule group {{ $labels.group }}; its alerts came late"
       - alert: VmalertNotificationsFailing
         expr: increase(vmalert_alerts_send_errors_total[10m]) > 0
         for: 15m
         labels: {severity: warning, alert_source: platform}
         annotations:
-          summary: "vmalert cannot deliver alerts to {{ $labels.addr }}"
+          summary: "vmalert could not deliver alerts to {{ $labels.addr }}"
 ```
+
+The last two fire on trouble that lasts more than 5 minutes or keeps coming back, and it may be over by then.
 
 If vmalert stops altogether, these four do not fire; if it can reach no Alertmanager, they fire but are not delivered. The `Watchdog` heartbeat covers both; see [The platform's own alerts](alerting-plane-self-liveness.en.md).
 
