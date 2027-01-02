@@ -441,6 +441,18 @@ def test_the_rules_keep_names_are_read_from_its_file(tmp_path):
     assert any("the same --keep" in d for d in got["different"])
 
 
+def test_the_one_severity_that_is_kept_is_told_from_the_other(tmp_path):
+    """They say the same but for how long it has to last."""
+    def two(ns):
+        return [{"alert": "Two", "expr": f'conn{{namespace="{ns}"}} > 80', "for": wait, "labels": {"severity": severity}}
+                for severity, wait in (("warning", "1m"), ("critical", "5m"))]
+    (tmp_path / "made").mkdir()
+    keep = tmp_path / "keep.yaml"
+    keep.write_text("- {namespace: shop-3, alert: Two, severity: critical}\n", encoding="utf-8")
+    where = _made(tmp_path / "made", {ns: two(ns) for ns in SHOPS}, None, "--keep", str(keep))
+    assert _document(_verify(where, "--json", "--keep", keep), 0)["summary"]["kept"] == 1
+
+
 def test_it_says_when_it_cannot_compare(right, tmp_path):
     out = tmp_path / "out"
     shutil.copytree(right / "out", out)

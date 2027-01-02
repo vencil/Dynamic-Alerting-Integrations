@@ -315,7 +315,7 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
 
 - **只退回一個 namespace 的一條規則**：先載回舊的那條，等它跑滿自己的 `for`，再加進 `--keep`、重跑並載入新的共用規則。載回的規則從零計時，太早換掉共用規則，中間兩邊都不會響。等待期間兩邊都會通知。
 - **加入或留下某個 namespace 的規則，不影響其他租戶已經並行的時間**。例外是規則的寫法因此改變，那條告警的時間就重新算：第一個安裝名稱不同的 namespace 加入或離開，或有租戶帶著第二條同名同嚴重度的告警加入，使閾值鍵多出尾碼。
-- **同名、不同嚴重度的告警**（例如 warning 與 critical 各一條），切換後不能再互相壓制，兩條都會通知，因為 [`generate-routes`](#generate-routes) 要求 `inhibit_rules` 的來源排除 `da_migrated`。`detail` 會點名這些告警。
+- **同名、不同嚴重度的告警**（例如 warning 與 critical 各一條），切換後，共用的那條不能再壓制另一條，因為 [`generate-routes`](#generate-routes) 要求 `inhibit_rules` 的來源排除 `da_migrated`。用 `--keep` 留下的原規則仍然可以。`detail` 會點名這些告警。
 - 不能和 `--alertmanager-config` 一起給，因為兩者都會寫租戶檔。請分兩次執行，各用一個輸出目錄。
 - **重跑要給全部的原規則，包含已經切換的租戶**。把原規則檔放進版本控制當正本，不要從叢集重新匯出：切換後 chart 的規則已經關掉，匯出的檔裡沒有它們。工具會和 `-o` 裡上次的 `shared-rules.csv` 比對。上次共用的告警這次從輸入消失，或變成不能共用（例如同一個 namespace 多裝了一份），就以 `2` 結束、不寫任何檔。確定要結束的用 `--drop <namespace>` 或 `--drop <namespace>/<告警>`；要改回原規則的寫進 `--keep`，並先載回原規則。換一個空的 `-o` 就沒有得比，所以這個目錄也要留著。
 - **重跑後某個租戶不再有閾值覆寫時**，工具會說 `.onboard/conf.d/` 裡有它不寫的檔並結束。這個目錄只是草稿，刪掉再重跑。

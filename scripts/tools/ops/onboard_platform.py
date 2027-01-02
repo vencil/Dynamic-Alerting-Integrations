@@ -76,10 +76,11 @@ from _lib_io import (  # noqa: E402
     OutputWriteError,
     ensure_dir_or_die,
     write_operator_output_or_die,
+    write_repo_artifact,
 )
 from _lib_validation import threshold_number_text, validate_and_clamp, output_dir_type  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
-    EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, Report)
+    EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, Report, die_caller_error)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_consumer_read  # noqa: E402  (ADR-203 §12: the Alertmanager config as its consumers read it)
 from _lib_label import printable_lines  # noqa: E402  (#4774: a child's lines as shown)
@@ -1280,12 +1281,16 @@ def write_checkup_csv(checkup, output_path):
 
 
 def write_shared_csv(rows, output_path):
-    """shared-rules.csv: a row per shared rule, then per original rule."""
+    """shared-rules.csv: a row per shared rule, then per original rule. Whole
+    or not at all: the next run reads what was shared from it."""
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=_rule_share.COLUMNS)
     writer.writeheader()
     writer.writerows(rows)
-    write_operator_output_or_die(output_path, buf.getvalue(), flag=_OUTPUT_FLAG)
+    try:
+        write_repo_artifact(output_path, buf.getvalue(), flag=_OUTPUT_FLAG, mode=0o600, atomic_only=True)
+    except OutputWriteError as exc:
+        die_caller_error(f"ERROR: {safe_label(str(exc))}", reason="output_unwritable")
 
 
 def write_migration_csv(candidates, output_path):
@@ -2060,11 +2065,11 @@ def _refuse_lost(args, rows):
     if path.exists() or (where / "shared-rules.yaml").exists():
         text = _lib_input.read_bytes(path, flag=_OUTPUT_FLAG, lang="en").decode("utf-8", "replace")
         reader = csv.DictReader(io.StringIO(text))
-        if reader.fieldnames != list(_rule_share.COLUMNS):
+        before = list(reader)
+        if reader.fieldnames != list(_rule_share.COLUMNS) or not _rule_share.whole(before):
             raise CallerError(f"{_OUTPUT_FLAG} {safe_label(str(path))} is not as onboard wrote it, so which alerts are "
                               "shared already is not known. Restore it; if none is in use, use another "
                               f"{_OUTPUT_FLAG}", "earlier_output")
-        before = list(reader)
 
     def dropped(alert):
         by = {d for d in drop if d[0] in (alert[1], _rule_share.ANY) and d[1] in ("", alert[0])}

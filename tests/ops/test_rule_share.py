@@ -792,6 +792,30 @@ def test_a_recording_rule_read_by_a_pattern_of_its_name_is_read(tmp_path):
         "read by ByName, which stay; named in the text of Told"}
 
 
+def test_who_reads_a_recording_rule_is_told_also_where_it_is_hard_to_see(tmp_path):
+    """Its own name, and a class of letters only RE2 knows."""
+    for name, alert, expr in (("same", "Lag", 'Lag{{namespace="{ns}"}} > 1'),
+                              ("class", "Any", '{{__name__=~"[[:alpha:]]+",namespace="{ns}"}} > 1')):
+        (tmp_path / name).mkdir()
+        _, _, rows = _share(tmp_path / name, {ns: [
+            {"record": "Lag", "expr": f'max by (namespace) (lag{{namespace="{ns}"}})'},
+            _rule(alert, expr.format(ns=ns))] for ns in SHOPS})
+        assert {r["detail"] for r in _of(rows, "recording")} == {f"read by {alert}, which stay"}
+
+
+def test_a_report_that_was_cut_short_is_not_taken_for_the_whole(tmp_path):
+    """It would say that less was shared."""
+    _share(tmp_path, {ns: _chart(ns) for ns in SHOPS})
+    report = tmp_path / "out" / "phase2-rules" / "shared-rules.csv"
+    text = report.read_text(encoding="utf-8")
+    rules = _write(tmp_path / "in", {ns: _chart(ns) for ns in SHOPS[1:]})
+    first = text.index(",replaced,")
+    for cut in (first, first - 20, text.rindex(",replaced,") + 20, text.rindex(",replaced,") - 20):
+        report.write_text(text[:cut], encoding="utf-8")
+        proc = _run(rules, tmp_path / "out")
+        assert proc.returncode == 2 and "is not as onboard wrote it" in proc.stderr, (cut, proc.stderr)
+
+
 def test_keeping_an_alert_of_no_namespace_says_that_it_stays(tmp_path):
     rules = _write(tmp_path / "in", {"shop-1": [*_chart("shop-1"), _rule("Dead", "vector(1)")]})
     proc = _run(rules, tmp_path / "out", *_keep(tmp_path, ("shop-1", "Dead")))

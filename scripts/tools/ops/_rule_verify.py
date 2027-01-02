@@ -285,7 +285,7 @@ def _pair(rows: "list[Row]", shared: Shared, tenant_of: "Callable[[str], str | N
 def _of_report(row: dict) -> "tuple[str, ...]":
     """What tells a kept rule from the others. Of the source only the file's
     name: onboard may have been given the path from another directory."""
-    return (row["alert"], row["expr"].replace("\r\n", "\n").strip(), row["namespace"],
+    return (row["alert"], row["severity"], row["expr"].replace("\r\n", "\n").strip(), row["namespace"],
             PureWindowsPath(row["source"]).name)    # which takes either slash
 
 
@@ -341,6 +341,7 @@ def _to_replace(sources: "list[Source]", report: "list[dict]", out: Result) -> "
     for s in sources:
         namespace, why = _namespace_of(s.alert)
         name = _of_report({"alert": s.alert.name, "expr": str(s.alert.rule.get("expr")),
+                           "severity": str((s.alert.rule.get("labels") or {}).get("severity") or ""),
                            "source": s.alert.source,
                            "namespace": namespace or ", ".join(sorted(s.alert.tenants or ()))})
         if kept[name]:

@@ -436,6 +436,8 @@ def plan(sources: "list[Source]", recording: "list[Source]",
 
 def _takes(matcher: dict, name: str) -> bool:
     """Whether a matcher of ``__name__`` lets *name* through."""
+    if matcher["type"] in ("=~", "!~") and "[:" in matcher["value"]:
+        return True     # [[:alpha:]] is RE2's: Python takes it for another set, without a word
     try:
         same = (name == matcher["value"] if matcher["type"] in ("=", "!=")
                 else re.fullmatch(matcher["value"], name) is not None)
@@ -458,7 +460,8 @@ def _recording(out: Plan, record: Source, stay: "list[Source]", sources: "list[S
     """*record*, and which of the rules that *stay* read it, or of all the
     *sources* name it in a text, as `{{ query "…" }}` does."""
     name = record.alert.rule["record"]
-    readers = sorted({s.alert.name or str(s.alert.rule["record"]) for s in stay if _reads(s, [name])} - {name})
+    readers = sorted({s.alert.name or str(s.alert.rule["record"]) for s in stay
+                      if s.alert.rule.get("record") != name and _reads(s, [name])})
     texts = sorted({x.alert.name for x in sources
                     if name in repr((x.alert.rule.get("labels"), x.alert.rule.get("annotations")))})
     own = _rule_checkup.label_tenant(record.alert.rule, LABEL)
@@ -483,7 +486,7 @@ def _note_severities(out: Plan, sources: "list[Source]", about: "list[tuple[str 
             kind.note = "; ".join(x for x in (kind.note, (
                 f"an inhibit rule whose source leaves out {MIGRATED_LABEL}, as generate-routes wants, no longer "
                 f"lets this one silence {name} at severity {', '.join(others)} once the tenant is switched: "
-                "both notify")) if x)
+                "only one that stays still does")) if x)
 
 
 def _ordered(value: Any) -> Any:
@@ -719,6 +722,20 @@ def _each(rows_: "Iterable[dict]") -> "Iterator[tuple[tuple[str, str, str], dict
         if r["result"] in (REPLACED, KEPT):
             for ns in filter(None, r["namespace"].split(", ")):
                 yield (r["alert"], ns, r["severity"]), r
+
+
+def whole(rows_: "list[dict]") -> bool:
+    """Whether a report as read has every row: of each shared rule, as many
+    originals as it says it has namespaces, and no row cut short."""
+    if any(v is None for r in rows_ for v in r.values()):
+        return False
+    says, has = Counter(), Counter()
+    for r in rows_:
+        if r["result"] == SHARED:
+            says[r["alert"], r["severity"]] += int(r["namespaces"]) if r["namespaces"].isdecimal() else -1
+        elif r["result"] == REPLACED:
+            has[r["alert"], r["severity"]] += 1
+    return all(has[k] >= n >= 0 for k, n in says.items())
 
 
 def _one_severity(before: "Iterable[dict]", after: "Iterable[dict]") -> "list[dict]":
