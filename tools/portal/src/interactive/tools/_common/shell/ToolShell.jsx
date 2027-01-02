@@ -45,7 +45,7 @@ const header = {
 };
 const crumbs = { display: 'flex', alignItems: 'center', gap: 'var(--da-space-2)', minWidth: 0, flexWrap: 'wrap' };
 const backLink = {
-  display: 'inline-flex', alignItems: 'center', minHeight: '1.75rem',
+  display: 'inline-flex', alignItems: 'center', gap: 'var(--da-space-1)', minHeight: '1.75rem',
   padding: 'var(--da-space-1) var(--da-space-2)',
   borderRadius: 'var(--da-radius-sm)',
   color: 'var(--da-color-accent)', textDecoration: 'none',
@@ -116,7 +116,8 @@ function ShellHeader({ title, titleRef }) {
     <header data-testid="tool-shell-header" style={header}>
       <nav aria-label={t('頁面位置', 'Breadcrumb')} style={crumbs}>
         <a href="../interactive/index.html" style={backLink}>
-          {window.__FLOW_NAME ? t('← 結束導覽', '← Exit flow') : t('← 所有工具', '← All tools')}
+          <span aria-hidden="true">←</span>
+          {window.__FLOW_NAME ? t('結束導覽', 'Exit flow') : t('所有工具', 'All tools')}
         </a>
         {name && (
           <>

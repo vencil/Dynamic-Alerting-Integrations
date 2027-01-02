@@ -35,6 +35,7 @@ const styles = {
     margin: '0 auto var(--da-space-6)',
   },
   title: {
+    marginTop: 0,
     fontSize: 'var(--da-font-size-2xl)',
     fontWeight: 'var(--da-font-weight-bold)',
     color: 'var(--da-color-fg)',
@@ -260,6 +261,7 @@ const styles = {
     cursor: 'pointer',
   },
   cardTitle: {
+    marginTop: 0,
     fontSize: '18px',
     fontWeight: 'var(--da-font-weight-bold)',
     color: 'var(--da-color-fg)',

@@ -82,7 +82,7 @@ function GroupSidebar({ groups, activeGroupId, onSelectGroup, onCreateGroup, onD
   return (
     <div style={styles.sidebar} role="complementary" aria-label={t('群組管理側欄', 'Group management sidebar')}>
       <div style={styles.sidebarTitle}>
-        <span>{t('群組', 'Groups')} ({groupEntries.length})</span>
+        <h2 style={{ margin: 0, font: 'inherit' }}>{t('群組', 'Groups')} ({groupEntries.length})</h2>
         {canWrite && (
           <button
             onClick={() => setShowCreate(!showCreate)}

@@ -35,7 +35,7 @@ function OverflowBanner({ overflow, t }) {
   if (!overflow) return null;
   return (
     <div role="status" aria-live="polite" aria-atomic="true" style={overflowBannerStyle}>
-      <span>📊</span>
+      <span aria-hidden="true">📊</span>
       <span style={overflowMsgStyle}>
         {t(
           `顯示 ${overflow.shown} / ${overflow.totalMatched} 個租戶。請使用搜尋或篩選縮小範圍。`,
