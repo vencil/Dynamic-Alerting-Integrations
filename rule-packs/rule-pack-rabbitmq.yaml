@@ -472,6 +472,8 @@ groups:
       # has nobody watching its memory, disk and the queues whose leader it holds. A
       # node that stops drops out of its peers' lists, so an outage adds nothing here.
       # rabbitmqctl joins the same lists as a node of its own while it runs.
+      # topk keeps one id per instance: with two, the rule would fail to evaluate
+      # for every tenant.
       # The cluster id is unique, and a cluster may span Kubernetes clusters.
       # da_cluster: tenant-wide by-drops-cluster (tenant,rabbitmq_cluster_permanent_id,rabbitmq_node) — the id is unique, and the nodes may be in different clusters
       - alert: RabbitMQNodesNotMonitored
@@ -481,7 +483,9 @@ groups:
               label_replace(
                 erlang_vm_dist_node_state{tenant!="", peer!~"rabbitmqcli-.*"}
                 * on(tenant, da_cluster, instance) group_left(rabbitmq_cluster_permanent_id)
-                max by(tenant, da_cluster, instance, rabbitmq_cluster_permanent_id) (rabbitmq_identity_info),
+                topk by(tenant, da_cluster, instance) (1,
+                  max by(tenant, da_cluster, instance, rabbitmq_cluster_permanent_id) (rabbitmq_identity_info)
+                ),
                 "rabbitmq_node", "$1", "peer", "(.+)")
             )
             unless on(tenant, rabbitmq_cluster_permanent_id, rabbitmq_node)

@@ -45,7 +45,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | MariaDBPreparedStatementsNearLimit | warning | 5m | muted | [tier] {{ $labels.tenant }}: prepared statements near max_prepared_stmt_count  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_prepared_statement_usage:ratio |
 | MariaDBHighInnoDBLogWaits | warning | 5m | muted | [tier] {{ $labels.tenant }}: transactions wait for the InnoDB log buffer  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_innodb_log_waits:rate5m |
 | MariaDBHighHistoryListLength | warning | 15m | muted | [tier] {{ $labels.tenant }}: InnoDB purge is falling behind  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_innodb_history_list_length:max |
-| MariaDBGaleraNodesNotMonitored | warning | 15m | muted | [tier] {{ $labels.tenant }}: some Galera nodes have no exporter  | Check alert metrics and review related logs; contact platform team for assistance if needed | mysql_global_status_wsrep_cluster_size |
+| MariaDBGaleraNodesNotMonitored | warning | 15m | muted | [tier] {{ $labels.tenant }}: some Galera nodes have no exporter  | Check alert metrics and review related logs; contact platform team for assistance if needed | mysql_galera_status_info |
 | MariaDBThresholdNotConfigured | info | 30m | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
 
 ---

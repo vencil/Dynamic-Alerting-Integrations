@@ -306,7 +306,8 @@ data:
     \ rabbitmq_cluster_permanent_id, rabbitmq_node) (\\n    label_replace(\\n    \
     \  erlang_vm_dist_node_state{tenant!=\\\"\\\", peer!~\\\"rabbitmqcli-.*\\\"}\\\
     n      * on(tenant, da_cluster, instance) group_left(rabbitmq_cluster_permanent_id)\\\
-    n      max by(tenant, da_cluster, instance, rabbitmq_cluster_permanent_id) (rabbitmq_identity_info),\\\
+    n      topk by(tenant, da_cluster, instance) (1,\\n        max by(tenant, da_cluster,\
+    \ instance, rabbitmq_cluster_permanent_id) (rabbitmq_identity_info)\\n      ),\\\
     n      \\\"rabbitmq_node\\\", \\\"$1\\\", \\\"peer\\\", \\\"(.+)\\\")\\n  )\\\
     n  unless on(tenant, rabbitmq_cluster_permanent_id, rabbitmq_node)\\n  rabbitmq_identity_info\\\
     n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\

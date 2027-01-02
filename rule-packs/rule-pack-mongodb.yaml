@@ -497,7 +497,8 @@ groups:
       # reports itself (members_self) and lists every member with its state: below 6
       # is a running data-bearing member, so arbiters (7) and members that are down
       # (8) are not asked for. Exporters that cannot reach their member are
-      # subtracted: MongoDBDown fires for those.
+      # subtracted, MongoDBDown fires for those; until they are back they may hide
+      # members without an exporter.
       # The set id is unique, and a set may span Kubernetes clusters.
       # da_cluster: tenant-wide by-drops-cluster (tenant,cl_id,rs_nm,member_idx) — the id is unique, and the nodes may be in different clusters
       # da_cluster: tenant-wide by-drops-cluster (tenant) — an exporter that cannot reach its node may be in any cluster

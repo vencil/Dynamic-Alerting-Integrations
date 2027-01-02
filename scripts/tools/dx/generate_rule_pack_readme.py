@@ -114,7 +114,7 @@ lang: zh
 
 ### 一個叢集要接幾個 exporter
 
-接少了，沒接到的節點沒有資料，多半也不報錯。「實測」欄是「有」的，量過少接時會漏掉什麼；「—」的是依 exporter 的設計寫的，沒有量過。
+接少了，沒接到的節點沒有資料，多半也不報錯。「實測」欄是「有」的，量過少接時會漏掉什麼；「—」的是依 exporter 的設計寫的，沒有量過。少接時會告警的那幾種，同租戶有資料庫連不上時可能暫時不響，恢復後才響。
 
 {exporter_counts}
 
@@ -197,7 +197,7 @@ groups:
 # a row without a pack, fails the generator.
 EXPORTER_COUNTS: Dict[str, Tuple[str, str, bool]] = {
     "mariadb": ("每台一個", "主庫與每個副本、Galera 的每個節點都要，並指向節點本身，不要指向共用的 Service 或 VIP。"
-                "Galera 少接 2 台以上會告警；只少一台時不會，因為分不出是不是 garbd 仲裁節點。主從少接時沒有量過，也不告警", True),
+                "Galera 少接 2 台以上會告警；只少一台時不會，因為分不出是不是 garbd 仲裁節點；exporter 指向 Service 或 VIP 時也不一定會響。主從少接時沒有量過，也不告警", True),
     "postgresql": ("每台一個", "主庫與每個 standby 都要", False),
     "redis": ("每台一個", "主從與 Cluster 的每個節點都要。接 Cluster 的其中一台只看得到它自己的記憶體與連線數，"
               "加 `--is-cluster` 也一樣。Sentinel 另外各接一個。Cluster 少接時會告警，但同租戶兩個 Cluster 各漏接一半時不會；"

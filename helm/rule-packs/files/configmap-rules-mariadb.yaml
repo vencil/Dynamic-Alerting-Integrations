@@ -571,13 +571,14 @@ data:
     \ $labels.tenant }} 的 InnoDB history list 過長'\n      tier: '{{ with query (printf\
     \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
     \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: MariaDBGaleraNodesNotMonitored\n\
-    \    expr: \"(\\n  max by(tenant, wsrep_cluster_state_uuid) (\\n    mysql_global_status_wsrep_cluster_size{tenant!=\\\
-    \"\\\"}\\n    * on(tenant, da_cluster, instance) group_left(wsrep_cluster_state_uuid)\\\
-    n    max by(tenant, da_cluster, instance, wsrep_cluster_state_uuid) (mysql_galera_status_info)\\\
-    n  )\\n  - count by(tenant, wsrep_cluster_state_uuid) (\\n    count_values by(tenant,\
-    \ wsrep_cluster_state_uuid) (\\\"node\\\",\\n      mysql_global_status_wsrep_local_index\\\
-    n      * on(tenant, da_cluster, instance) group_left(wsrep_cluster_state_uuid)\\\
-    n      max by(tenant, da_cluster, instance, wsrep_cluster_state_uuid) (mysql_galera_status_info)\\\
+    \    expr: \"(\\n  max by(tenant, wsrep_cluster_state_uuid) (\\n    max by(tenant,\
+    \ da_cluster, instance, wsrep_cluster_state_uuid) (mysql_galera_status_info{tenant!=\\\
+    \"\\\"})\\n    * on(tenant, da_cluster, instance) group_left()\\n    max by(tenant,\
+    \ da_cluster, instance) (mysql_global_status_wsrep_cluster_size)\\n  )\\n  - count\
+    \ by(tenant, wsrep_cluster_state_uuid) (\\n    count_values by(tenant, wsrep_cluster_state_uuid)\
+    \ (\\\"node\\\",\\n      max by(tenant, da_cluster, instance, wsrep_cluster_state_uuid)\
+    \ (mysql_galera_status_info)\\n      * on(tenant, da_cluster, instance) group_left()\\\
+    n      max by(tenant, da_cluster, instance) (mysql_global_status_wsrep_local_index)\\\
     n    )\\n  )\\n  - on(tenant) group_left()\\n  sum by(tenant) (max by(tenant,\
     \ da_cluster, instance) (mysql_up) == bool 0)\\n  > 1\\n)\\nunless on(tenant)\\\
     n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 15m\n   \

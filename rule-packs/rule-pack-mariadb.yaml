@@ -1022,9 +1022,12 @@ groups:
       # one: a garbd arbitrator counts in wsrep_cluster_size and no exported series
       # tells it from a database node, so a cluster with one would fire for good.
       # Nodes are counted by wsrep_local_index, not by exporter: several exporters
-      # behind one Service reach the same node. Exporters that cannot reach their
-      # node are subtracted: MariaDBDown fires for those. wsrep_on is not read, so
-      # that this covers Percona XtraDB Cluster, which does not serve it.
+      # behind one Service may reach the same node (when they reach different ones
+      # by turns, this does not fire). Exporters that cannot reach their node are
+      # subtracted, MariaDBDown fires for those; until they are back they may hide
+      # nodes without an exporter. wsrep_on is not read, so that this covers Percona
+      # XtraDB Cluster, which does not serve it. The right side of each join is one
+      # series per instance: with two, the rule would fail for every tenant.
       # The cluster uuid is unique, and a cluster may span Kubernetes clusters.
       # da_cluster: tenant-wide by-drops-cluster (tenant,wsrep_cluster_state_uuid) — the id is unique, and the nodes may be in different clusters
       # da_cluster: tenant-wide by-drops-cluster (tenant,wsrep_cluster_state_uuid) — the id is unique, and the nodes may be in different clusters
@@ -1033,15 +1036,15 @@ groups:
         expr: |
           (
             max by(tenant, wsrep_cluster_state_uuid) (
-              mysql_global_status_wsrep_cluster_size{tenant!=""}
-              * on(tenant, da_cluster, instance) group_left(wsrep_cluster_state_uuid)
-              max by(tenant, da_cluster, instance, wsrep_cluster_state_uuid) (mysql_galera_status_info)
+              max by(tenant, da_cluster, instance, wsrep_cluster_state_uuid) (mysql_galera_status_info{tenant!=""})
+              * on(tenant, da_cluster, instance) group_left()
+              max by(tenant, da_cluster, instance) (mysql_global_status_wsrep_cluster_size)
             )
             - count by(tenant, wsrep_cluster_state_uuid) (
               count_values by(tenant, wsrep_cluster_state_uuid) ("node",
-                mysql_global_status_wsrep_local_index
-                * on(tenant, da_cluster, instance) group_left(wsrep_cluster_state_uuid)
                 max by(tenant, da_cluster, instance, wsrep_cluster_state_uuid) (mysql_galera_status_info)
+                * on(tenant, da_cluster, instance) group_left()
+                max by(tenant, da_cluster, instance) (mysql_global_status_wsrep_local_index)
               )
             )
             - on(tenant) group_left()

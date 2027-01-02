@@ -45,7 +45,7 @@ lang: zh
 | MariaDBPreparedStatementsNearLimit | warning | 5m | 靜音 | [tier] {{ $labels.tenant }}：prepared statement 數接近 max_prepared_stmt_count  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_prepared_statement_usage:ratio |
 | MariaDBHighInnoDBLogWaits | warning | 5m | 靜音 | [tier] {{ $labels.tenant }}：交易在等 InnoDB log buffer  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_innodb_log_waits:rate5m |
 | MariaDBHighHistoryListLength | warning | 15m | 靜音 | [tier] {{ $labels.tenant }}：InnoDB purge 跟不上  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_innodb_history_list_length:max |
-| MariaDBGaleraNodesNotMonitored | warning | 15m | 靜音 | [tier] {{ $labels.tenant }}：部分 Galera 節點沒有 exporter  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mysql_global_status_wsrep_cluster_size |
+| MariaDBGaleraNodesNotMonitored | warning | 15m | 靜音 | [tier] {{ $labels.tenant }}：部分 Galera 節點沒有 exporter  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mysql_galera_status_info |
 | MariaDBThresholdNotConfigured | info | 30m | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---

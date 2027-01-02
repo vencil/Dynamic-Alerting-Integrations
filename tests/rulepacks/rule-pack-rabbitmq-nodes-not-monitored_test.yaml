@@ -10,6 +10,8 @@ tests:
   # rabbitmqctl attached. t-span: one cluster over two Kubernetes clusters, all
   # scraped. t-stop: a scraped node stops for good. t-maint: in maintenance.
   # One more cluster, one of three scraped, has no tenant label: no alert.
+  # t-amb: one exporter address answers for two nodes, and the rule still evaluates
+  # for the other tenants.
   - interval: 15s
     input_series:
       - {series: 'rabbitmq_identity_info{tenant="t-all", instance="n1", job="tenant-exporters", rabbitmq_node="rabbit@n1", rabbitmq_cluster_permanent_id="c1", rabbitmq_endpoint="per-object"}', values: '1x80'}
@@ -43,6 +45,9 @@ tests:
       - {series: 'rabbitmq_identity_info{instance="n1", job="legacy", rabbitmq_node="rabbit@n1", rabbitmq_cluster_permanent_id="c1", rabbitmq_endpoint="per-object"}', values: '1x80'}
       - {series: 'erlang_vm_dist_node_state{instance="n1", job="legacy", peer="rabbit@n2"}', values: '3x80'}
       - {series: 'erlang_vm_dist_node_state{instance="n1", job="legacy", peer="rabbit@n3"}', values: '3x80'}
+      - {series: 'rabbitmq_identity_info{tenant="t-amb", instance="n1", job="tenant-exporters", rabbitmq_node="rabbit@n1", rabbitmq_cluster_permanent_id="c1"}', values: '1x80'}
+      - {series: 'rabbitmq_identity_info{tenant="t-amb", instance="n1", job="tenant-exporters", rabbitmq_node="rabbit@n1", rabbitmq_cluster_permanent_id="c2"}', values: '1x80'}
+      - {series: 'erlang_vm_dist_node_state{tenant="t-amb", instance="n1", job="tenant-exporters", peer="rabbit@n1"}', values: '3x80'}
       - {series: 'rabbitmq_identity_info{tenant="t-span", instance="n1", job="tenant-exporters", da_cluster="east", rabbitmq_node="rabbit@n1", rabbitmq_cluster_permanent_id="c1", rabbitmq_endpoint="per-object"}', values: '1x80'}
       - {series: 'erlang_vm_dist_node_state{tenant="t-span", instance="n1", job="tenant-exporters", da_cluster="east", peer="rabbit@n2"}', values: '3x80'}
       - {series: 'erlang_vm_dist_node_state{tenant="t-span", instance="n1", job="tenant-exporters", da_cluster="east", peer="rabbit@n3"}', values: '3x80'}
