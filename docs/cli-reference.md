@@ -1802,10 +1802,10 @@ da-tools verify-shared-rules --rule-files rules.yaml --onboard-dir shared_output
 | `different` | 沒載入、沒有在評估、缺閾值，或兩邊不一致，先修正 |
 
 - **看 `To know before switching`**：共用規則只漏響一兩次、兩邊的條件成立卻都沒有響、租戶清單有一段時間沒有記錄，都列在這裡。這些不算失敗，切換前逐項看過。
-- **看實際比對了多久**：只算目前這一版共用規則確實在跑的時間。改過規則檔，就從載入新檔重新算起；`Time compared` 是其中最短的一條。時間不夠不算失敗，由你決定要不要再等。
-- **`--config-dir` 給正式的 conf.d**：用來核對 Prometheus 裡的閾值，也用來認出已經寫了 `_routing_migrated: active` 的租戶。後者只查共用規則，不再要求原本的規則還在，所以還有其他租戶要切換時，原本的規則檔要留著。
+- **看實際比對了多久**：只算目前這一版共用規則確實在跑的時間。改過規則檔，就從載入新檔重新算起；namespace 換了租戶，就從換過去之後算起；`Time compared` 是其中最短的一條。時間不夠不算失敗，由你決定要不要再等。
+- **`--config-dir` 給正式的 conf.d**：用來核對 Prometheus 裡的閾值，也用來認出已經寫了 `_routing_migrated: active` 的租戶。這些租戶不再要求原本的規則還在，所以還有其他租戶要切換時，原本的規則檔要留著。原本的規則還載入著就照樣比對，並提醒兩邊都會通知。
 - **調過閾值的期間不比對**：原本的規則不會跟著變。
-- **修正後縮短期間再執行**：修正前的評估失敗仍在歷史裡，會繼續列出；給修正之後的時間，例如 `--running 1h`。
+- **修正後縮短期間再執行**：期間內只要共用規則曾經評估失敗，結束碼就是 1，現在恢復了也一樣；給修正之後的時間，例如 `--running 1h`。
 - **Prometheus Operator 設了 `enforcedNamespaceLabel` 時**：它會把每條規則限制在 `PrometheusRule` 所在的 namespace，共用規則因此失效。把共用規則的物件列進 `excludedFromEnforcement`；`onboard` 與這裡的 `--rule-files` 都改讀 Prometheus 實際載入的規則檔（名稱以 `-rulefiles-` 加數字結尾的 ConfigMap），不要讀 `PrometheusRule`。
 - **兩座 Prometheus 互為備援時各執行一次**：`--prometheus` 直接指向每一座，不要指向合併後的查詢端。
 - **保留時間要夠長**：給的期間比 Prometheus 保留的資料長時，只比對得到有資料的部分。

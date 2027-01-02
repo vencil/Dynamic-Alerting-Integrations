@@ -57,7 +57,7 @@ Being on the list does not mean notifying. Every shared alert carries `da_migrat
 - **Rolling back a whole tenant**: load its old rules again, then set the value back to `shadow`.
 - **Rolling back a single rule**: leave that namespace's copy of the rule out of the input and generate again, and that shared rule no longer covers it. Do not take the namespace off the list, because its other shared rules would stop too.
 
-Switching is per tenant. When a tenant that is already switched adds a namespace, that namespace's shared alerts notify at once, with no parallel run.
+Switching is per tenant. When a tenant that is already switched adds a namespace, that namespace's shared alerts notify at once, with no parallel run. The same goes for a tenant that wrote `_routing_migrated: active` earlier, when its rules were [moved one tenant at a time](../shadow-monitoring-sop.en.md).
 
 ### 4. Thresholds come from three layers
 

@@ -97,6 +97,8 @@ class _Hour:
         self.until = {}                       # {(tenant, alert): when its shared alerts stop}
         self.says = {}                        # {tenant: labels its original of POD gives}
         self.no_namespace = False             # the series LOOSE reads do not say whose they are
+        self.before = {}                      # {tenant: (who had its namespace, when)}
+        self.failed = set()                   # when an evaluation of the alerts' group failed
         self.older = set()                    # … and when those were another version, with other labels
         self.version = {r["labels"]["alertname"]: r["labels"]["rule"] for g in rules["groups"]
                         for r in g["rules"] if r.get("record") == "migrated:rule:info"}
@@ -149,9 +151,12 @@ class _Hour:
             if not self.no_namespace:
                 shared(LOOSE, lag.__getitem__)
             there = self.ran if self.tenants_ran is None else self.tenants_ran
-            for name in ("da_tenant_namespace", "migrated:tenant_namespace:info"):
-                self._add(name, {"tenant": ns, "namespace": ns},
-                          [1 if name[0] == "d" or k in there else None for k in everyone])
+            self._add("da_tenant_namespace", {"tenant": ns, "namespace": ns}, [1] * STEPS)
+            other, then = self.before.get(ns, ("", ()))
+            for who, at in ((ns, set(there) - set(then)), (other, set(there) & set(then))):
+                if who:
+                    self._add("migrated:tenant_namespace:info", {"tenant": who, "namespace": ns},
+                              [1 if k in at else None for k in everyone])
             for alert, key in ((POD, "pod_busy"), (BARE, "all_busy"), (LOOSE, "lagging")):
                 self._add(f"migrated:threshold:warning_{key}", {"tenant": ns}, n[alert])
                 self._add("user_threshold", {"tenant": ns, "component": "migrated", **WARNING,
@@ -160,6 +165,9 @@ class _Hour:
         for alert, version in self.version.items():
             self._add("migrated:rule:info", {"alertname": alert, "rule": version},
                       [1 if k in self.ran - self.older else None for k in everyone])
+        if self.failed:
+            self._add("prometheus_rule_evaluation_failures_total", {"rule_group": "/x.yaml;migrated-alerts-interval-15s"},
+                      [sum(f <= k for f in self.failed) for k in everyone])
         text, last = [], None
         for name, labels, values in sorted(self.series, key=lambda s: s[0]):
             if name != last:
@@ -249,8 +257,10 @@ def test_what_a_tenants_rules_did_is_told_of_that_tenant(made, tmp_path):
     _conf(conf_d, "shop-4", migrated_warning_pod_busy="82")
     _conf(conf_d, "shop-5", _routing_migrated="active")
     _conf(conf_d, "shop-6", migrated_warning_pod_busy="disable")
+    loaded = shutil.copytree(made / "rules", tmp_path / "rules")
+    (loaded / "shop-5.yaml").unlink()
     got = _document(_ran(
-        made, tmp_path, conf_d=conf_d, silent={("shop-1", POD)},
+        made, tmp_path, conf_d=conf_d, rules=[loaded / "*.yaml", _shared(made)], silent={("shop-1", POD)},
         number=_numbers(of={
             ("shop-2", POD): dict.fromkeys(early, None),                        # it had none for a time
             ("shop-3", BARE): dict.fromkeys(early, 200),                        # tuned, and set back
@@ -392,6 +402,32 @@ def test_a_native_histogram_is_an_answer(monkeypatch):
         {"metric": {"a": "b"}, "histograms": [[100, {"count": "1", "sum": "1"}], [110, {"count": "1", "sum": "1"}]]}])
     [(labels, values)] = prom.over("h", _rule_running._Span(100, 10, 3))
     assert labels == {"a": "b"} and set(values) == {0, 1}
+
+
+def test_a_switched_tenant_whose_originals_still_run_is_compared(made, tmp_path):
+    """conf.d says what was asked for, not that its originals may go: the
+    routes may not be applied, or it was switched with rules moved before."""
+    conf_d = shutil.copytree(made / "conf.d", tmp_path / "conf.d")
+    for ns in ("shop-4", "shop-5"):
+        _conf(conf_d, ns, _routing_migrated="active")
+    got = _document(_ran(made, tmp_path, conf_d=conf_d, silent={("shop-5", POD)}), 1)
+    assert list(_said(got)) == [("shop-5", POD)] and got["summary"]["same"] == 17
+    assert [r for r in got["risks"] if "shop-4, shop-5" in r and "both notify" in r]
+
+
+def test_the_time_a_namespace_was_another_tenants_is_not_compared(made, tmp_path):
+    then = range(160)
+    got = _document(_ran(made, tmp_path, before={"shop-3": ("shop-9", then)},
+                         number=_numbers(of={("shop-3", POD): dict.fromkeys(then, None)})), 0)
+    assert _said(got) == {}
+    for r in got["rules"]:
+        assert (900 < r["compared_seconds"] < 1500) if r["namespace"] == "shop-3" else r["compared_seconds"] > 3000
+
+
+def test_an_evaluation_that_failed_and_works_again_is_told(made, tmp_path):
+    got = _document(_ran(made, tmp_path, failed={100}), 1)
+    assert [d.split(":")[0] for d in got["different"]] == ["group migrated-alerts-interval-15s"]
+    assert _said(got) == {}
 
 
 def _share_again(where):

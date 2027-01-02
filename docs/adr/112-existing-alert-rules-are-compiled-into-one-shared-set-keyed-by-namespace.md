@@ -62,7 +62,7 @@ namespace 對應到哪個租戶，照 [ADR-402](./402-tenant-mapping-topologies.
 - **退回整個租戶**：先載回舊規則，再把設定改回 `shadow`。
 - **只退回一條規則**：把那個 namespace 的那條規則從輸入拿掉，重新產生，那條共用規則就不再看它。不能把 namespace 移出清單，否則它其他的共用規則也會停。
 
-切換以租戶為單位。已經切換的租戶再加入新的 namespace 時，新 namespace 的共用告警會直接通知，沒有並行的期間。
+切換以租戶為單位。已經切換的租戶再加入新的 namespace 時，新 namespace 的共用告警會直接通知，沒有並行的期間。先前用[逐租戶搬規則](../shadow-monitoring-sop.md)寫過 `_routing_migrated: active` 的租戶也一樣。
 
 ### 4. 閾值分三層取得
 
