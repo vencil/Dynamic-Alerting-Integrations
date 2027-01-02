@@ -42,7 +42,7 @@ da-tools init --ci github --deploy kustomize \
   --non-interactive
 ```
 
-Not sure what to pick? Answer a few questions in the [CI/CD setup wizard](../assets/jsx-loader.html?component=../interactive/tools/cicd-setup-wizard.jsx), and it builds this command.
+Not sure what to pick? Answer a few questions in the [CI/CD setup wizard](../assets/jsx-loader.html?component=cicd-setup-wizard&lang=en), and it builds this command.
 
 The two `--deploy` methods differ in where the split configuration lives:
 

@@ -11,7 +11,7 @@ lang: en
  * with the design system and enables theme-aware styling.
  * Token mapping: neutrals (slate → --da-color-surface/fg/border),
  * severity colors (red/orange/yellow/green → --da-color-error/warning/success/info),
- * accent/interactive (blue → --da-color-accent), card backgrounds (white → --da-color-card-bg).
+ * accent/interactive (→ --da-color-accent), card backgrounds (white → --da-color-card-bg).
  */
 
 import React, { useState, useMemo } from 'react';
@@ -198,7 +198,7 @@ export default function ThresholdHeatmap() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[color:var(--da-color-accent-soft)] to-[color:var(--da-color-info-soft)] p-8">
+    <div className="min-h-screen bg-gradient-to-br from-[color:var(--da-color-surface)] to-[color:var(--da-color-surface-hover)] p-8">
       <div className="max-w-full mx-auto">
         {/* Header */}
         <div className="mb-8">
@@ -449,7 +449,7 @@ export default function ThresholdHeatmap() {
                   <span className="text-xs font-semibold text-[color:var(--da-color-muted)] uppercase tracking-wide">
                     {t('當前閾值', 'Current Threshold')}
                   </span>
-                  <div className="text-2xl font-mono font-bold text-[color:var(--da-color-accent)]">
+                  <div className="text-2xl font-mono font-bold text-[color:var(--da-color-fg)]">
                     {Number.isFinite(detailCell.value) ? detailCell.value.toFixed(2) : 'N/A'}
                   </div>
                 </div>

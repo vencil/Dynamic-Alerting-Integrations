@@ -28,7 +28,7 @@ lang: zh
 | **領域專家**（DBA、SRE） | [已涵蓋的技術](rule-packs/README.md)、[全部告警](rule-packs/ALERT-REFERENCE.md) | [上手指南](docs/getting-started/for-domain-experts.md) | [客製規則的治理](docs/custom-rule-governance.md) |
 | **租戶** | [一個閾值如何變成通知](docs/adr/threshold-journey.md) | [上手指南](docs/getting-started/for-tenants.md) | [調閾值、設通知、開維護模式](docs/getting-started/for-tenants.md#常見操作) |
 
-不確定自己是哪個角色？用[入門精靈](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../getting-started/wizard.jsx)。
+不確定自己是哪個角色？用[入門精靈](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=wizard&lang=zh)。
 
 ## 在本機試用
 

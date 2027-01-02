@@ -286,7 +286,11 @@ def scan_file(path: Path, site: str = "") -> list[Violation]:
 
 
 def collect_html_files() -> list[Path]:
-    """Return all .html files under docs/ (recursive).
+    """Return all .html files under docs/ (recursive), docs/overrides/ left out.
+
+    That directory holds the theme's Jinja templates: mkdocs renders their
+    links (``{{ … | url }}``) per page, and no image or browser gets the files
+    themselves. ``mkdocs build --strict`` covers the pages made from them.
 
     Uses os.walk with onerror=ignore so stray unreadable entries (e.g. a
     broken symlink on a mounted filesystem) do not abort the whole scan.
@@ -299,7 +303,8 @@ def collect_html_files() -> list[Path]:
     results: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(DOCS_ROOT, onerror=lambda _e: None):
         # Skip symlinked dirs that would resolve outside docs/
-        dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+        dirnames[:] = [d for d in dirnames if not d.startswith(".")
+                       and Path(dirpath) / d != DOCS_ROOT / "overrides"]
         for name in filenames:
             if name.endswith(".html"):
                 results.append(Path(dirpath) / name)

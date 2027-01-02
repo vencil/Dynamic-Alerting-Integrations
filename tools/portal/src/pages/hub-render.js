@@ -7,6 +7,8 @@
   // the <head> (window.__DA_HUB_LANG) before any script here runs.
   var i18n = {
     en: {
+      'area-docs': 'Docs',
+      'area-tools': 'Tools',
       'hub-badge': 'INTERACTIVE TOOLS HUB',
       'hero-title': 'Dynamic Alerting — Interactive Tools Hub',
       'hero-desc': '{N} tools, grouped by where you are in the journey. Pick your role to see what you do most.',
@@ -43,6 +45,8 @@
       'footer-link': 'Platform Setup',
     },
     zh: {
+      'area-docs': '文件',
+      'area-tools': '工具',
       'hub-badge': '互動工具中心',
       'hero-title': '動態告警平台 — 互動工具中心',
       'hero-desc': '{N} 個工具，依使用旅程分段。先選你的角色，看你最常做的事。',
@@ -136,6 +140,14 @@
     });
   };
   window.__applyHubI18n();
+  (function() {
+    var zh = lang() === 'zh';
+    var nav = document.getElementById('area-nav');
+    if (nav) nav.setAttribute('aria-label', zh ? '網站區域' : 'Site areas');
+    // The docs site's language is in its path: Chinese at the root, English in en/.
+    var docs = document.getElementById('area-docs');
+    if (docs && zh) docs.setAttribute('href', docs.getAttribute('href').replace(/en\/$/, ''));
+  })();
 
   var hub = { tools: [], roles: [], icons: {} };
 

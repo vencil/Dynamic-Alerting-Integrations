@@ -599,7 +599,7 @@ export default function RecipeBuilder(props) {
           )}
 
           {/* plain-English summary state machine */}
-          <div className="my-4 p-3 rounded-md bg-[color:var(--da-color-accent-soft)]" data-testid="summary">
+          <div className="my-4 p-3 rounded-md bg-[color:var(--da-color-info-soft)]" data-testid="summary">
             {summary
               ? <span className="text-sm text-[color:var(--da-color-fg)]">{summary}</span>
               : <span className="text-sm text-[color:var(--da-color-muted)]">

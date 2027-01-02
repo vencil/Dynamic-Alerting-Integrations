@@ -202,7 +202,7 @@ function YamlValidatorTab() {
               <div key={i} data-issue-level={issue.level} className={`p-3 rounded-lg border ${
                 issue.level === 'error' ? 'bg-[color:var(--da-color-error-soft)] border-[color:var(--da-color-error)] text-[color:var(--da-color-error-text)]' :
                 issue.level === 'warning' ? 'bg-[color:var(--da-color-warning-soft)] border-[color:var(--da-color-warning)] text-[color:var(--da-color-warning-text)]' :
-                'bg-[color:var(--da-color-accent-soft)] border-[color:var(--da-color-accent-border-soft)] text-[color:var(--da-color-info-text)]'
+                'bg-[color:var(--da-color-info-soft)] border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)] text-[color:var(--da-color-info-text)]'
               }`}>
                 <span className="mr-2">{issueIcon(issue.level)}</span>
                 <code className="text-xs font-mono bg-[color:var(--da-color-surface)] px-1 rounded">{issue.field}</code>

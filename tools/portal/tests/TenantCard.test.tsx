@@ -146,6 +146,9 @@ describe('TenantCard', () => {
     expect(link).toBeInTheDocument();
     // #2833: the href is the API's web_url, not a field the API never sends.
     expect(link.closest('a')?.getAttribute('href')).toBe(pendingPR.web_url);
+    // White on the saturated warning was 2.15:1; this pair is measured in
+    // design-token-text-contrast.test.ts.
+    expect(link.closest('a')?.getAttribute('style')).toMatch(/background-color: var\(--da-color-warning-soft\); color: var\(--da-color-warning-text\)/);
   });
 
   it('omits pending-PR badge when pendingPR is null', () => {

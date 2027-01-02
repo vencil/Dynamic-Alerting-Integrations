@@ -88,7 +88,7 @@ export default function RulePackMatrix() {
         <div className="flex gap-4 mb-6">
           <div className="bg-[color:var(--da-color-card-bg)] rounded-lg border border-[color:var(--da-color-surface-border)] px-4 py-2">
             <span className="text-xs text-[color:var(--da-color-muted)]">{t('顯示', 'Showing')}: </span>
-            <span className="font-bold text-[color:var(--da-color-accent)]">{filtered.length}</span>
+            <span className="font-bold text-[color:var(--da-color-fg)]">{filtered.length}</span>
             <span className="text-xs text-[color:var(--da-color-muted)]"> packs</span>
           </div>
           <div className="bg-[color:var(--da-color-card-bg)] rounded-lg border border-[color:var(--da-color-surface-border)] px-4 py-2">
@@ -122,7 +122,7 @@ export default function RulePackMatrix() {
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
                       <span className="font-semibold text-[color:var(--da-color-fg)]">{p.label}</span>
-                      {p.required && <span className="text-xs bg-[color:var(--da-color-accent-soft)] text-[color:var(--da-color-info-text)] px-1.5 py-0.5 rounded font-medium">required</span>}
+                      {p.required && <span className="text-xs bg-[color:var(--da-color-info-soft)] text-[color:var(--da-color-info-text)] px-1.5 py-0.5 rounded font-medium">required</span>}
                     </div>
                   </td>
                   <td className="px-4 py-3 text-xs text-[color:var(--da-color-muted)]">{p.cat}</td>

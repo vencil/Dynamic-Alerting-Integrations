@@ -224,7 +224,7 @@ function SchemaNode({ node, depth, path = [node.key], search, expandedKeys, togg
         )}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <code className="text-sm font-bold text-[color:var(--da-color-info-text)] bg-[color:var(--da-color-accent-soft)] px-1.5 py-0.5 rounded">{node.key}</code>
+            <code className="text-sm font-bold text-[color:var(--da-color-info-text)] bg-[color:var(--da-color-info-soft)] px-1.5 py-0.5 rounded">{node.key}</code>
             <span className="text-xs text-[color:var(--da-color-muted)] font-mono">{node.type}</span>
             {node.rulePack && node.rulePack !== 'all' && (
               <span className="text-xs px-1.5 py-0.5 rounded bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-semantic-other)]">{node.rulePack}</span>
@@ -347,7 +347,7 @@ export default function SchemaExplorer() {
 
         {/* Legend */}
         <div className="mt-6 flex flex-wrap gap-4 text-xs text-[color:var(--da-color-muted)]">
-          <span><code className="bg-[color:var(--da-color-accent-soft)] text-[color:var(--da-color-info-text)] px-1 rounded">key</code> {t('鍵名', 'Key name')}</span>
+          <span><code className="bg-[color:var(--da-color-info-soft)] text-[color:var(--da-color-info-text)] px-1 rounded">key</code> {t('鍵名', 'Key name')}</span>
           <span><span className="font-mono text-[color:var(--da-color-muted)]">type</span> {t('資料類型', 'Data type')}</span>
           <span><span className="px-1.5 py-0.5 rounded bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-semantic-other)]">pack</span> {t('所屬 Rule Pack', 'Rule Pack')}</span>
           <span>[range] {t('合法範圍', 'Valid range')}</span>

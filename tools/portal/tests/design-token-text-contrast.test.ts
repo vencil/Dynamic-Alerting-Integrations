@@ -72,6 +72,20 @@ describe.each(Object.entries(THEMES))('%s theme: dependency-graph labels pass WC
   });
 });
 
+// The site header (design-tokens.css §10) is near-black in both themes; its
+// buttons fill with hero-accent on hover.
+describe.each(Object.entries(THEMES))('%s theme: header and controls pass WCAG AA', (_theme, tokens) => {
+  it.each([
+    ['hero-fg', 'hero-bg'], ['hero-muted', 'hero-bg'], ['hero-accent', 'hero-bg'], ['hero-bg', 'hero-accent'],
+    ['accent-fg', 'accent'], ['accent-fg', 'accent-hover'],
+    ['accent', 'bg'], ['accent', 'surface'], ['accent', 'surface-hover'], ['accent', 'accent-soft'],
+    ['info-text', 'info-soft'], ['semantic-other', 'surface'], ['semantic-other', 'tag-bg'],
+  ])('%s on %s ≥ 4.5:1', (fg, bg) => {
+    const ratio = contrast(tokens[`--da-color-${fg}`], tokens[`--da-color-${bg}`]);
+    expect(ratio, `${fg} on ${bg}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe('light theme: the saturated token fails AA as text (why the lint rule exists)', () => {
   it.each(['error', 'warning'])('%s on %s-soft < 4.5:1', (tone) => {
     const t = THEMES.light;

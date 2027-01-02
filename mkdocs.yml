@@ -111,20 +111,30 @@ theme:
     - announce.dismiss
 
   palette:
-    # Light mode
-    - scheme: default
-      primary: deep orange
-      accent: deep orange
+    # The tools' three modes, in the order their theme button goes through
+    # (system, light, dark): docs/assets/theme-sync.js maps the saved choice to
+    # an entry by position. Colours: docs/assets/extra.css.
+    - media: "(prefers-color-scheme)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-auto
+        name: 主題：跟隨系統（點擊切換）
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-7
-        name: 深色模式
-    # Dark mode
-    - scheme: slate
-      primary: deep orange
-      accent: deep orange
+        name: 主題：淺色（點擊切換）
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-4
-        name: 淺色模式
+        name: 主題：深色（點擊切換）
 
   # No web font (#4918): with one set, Material loads it from Google Fonts on
   # every page, a request that can carry no integrity hash. The system font is
@@ -143,6 +153,7 @@ theme:
 hooks:
   - scripts/mkdocs/rule_packs_bridge.py
   - scripts/mkdocs/gfm_slugify.py
+  - scripts/mkdocs/material_icons.py
 
 plugins:
   - search:
@@ -321,7 +332,8 @@ markdown_extensions:
       custom_checkbox: true
   - pymdownx.tabbed:
       alternate_style: true
-  # Emojis
+  # Emojis. For the build, scripts/mkdocs/material_icons.py swaps in Material's
+  # index and generator, which also know `:material-*:`.
   - pymdownx.emoji:
       emoji_index: !!python/name:pymdownx.emoji.twemoji
       emoji_generator: !!python/name:pymdownx.emoji.to_svg
@@ -372,6 +384,8 @@ extra:
     provider: mike
 
 extra_css:
+  # The tools' design tokens, the same file: extra.css maps them to Material.
+  - assets/design-tokens.css
   - assets/extra.css
 
 extra_javascript:

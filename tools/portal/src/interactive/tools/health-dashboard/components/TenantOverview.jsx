@@ -9,7 +9,7 @@ purpose: |
   `--da-color-*` arbitrary values (threshold-heatmap pattern). State
   badges by visual intent: normal → success, maintenance → warning,
   silent → tag (neutral pill; tag-bg/tag-fg map cleanly to the old
-  gray-100/gray-500). Rule-pack pills: blue → accent. Firing → error,
+  gray-100/gray-500). Rule-pack pills: blue → info. Firing → error,
   zero → success. Neutral chrome → tag/surface/muted.
   Badge TEXT on the maintenance / firing pills uses the AA-verified
   `-warning-text` / `-error-text` variants (saturated warning/error fail
@@ -107,7 +107,7 @@ function TenantOverview() {
                 <td className="px-3 py-2">
                   <div className="flex flex-wrap gap-1">
                     {tenant.packs.map(p => (
-                      <span key={p} className="text-xs px-1.5 py-0.5 bg-[color:var(--da-color-accent-soft)] text-[color:var(--da-color-accent)] rounded">
+                      <span key={p} className="text-xs px-1.5 py-0.5 bg-[color:var(--da-color-info-soft)] text-[color:var(--da-color-info-text)] rounded">
                         {p}
                       </span>
                     ))}

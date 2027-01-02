@@ -42,7 +42,7 @@ da-tools init --ci github --deploy kustomize \
   --non-interactive
 ```
 
-不確定要選什麼時，用 [CI/CD 設定精靈](../assets/jsx-loader.html?component=../interactive/tools/cicd-setup-wizard.jsx)回答幾個問題，它會組出這條指令。
+不確定要選什麼時，用 [CI/CD 設定精靈](../assets/jsx-loader.html?component=cicd-setup-wizard&lang=zh)回答幾個問題，它會組出這條指令。
 
 `--deploy` 有兩種，差別在切好的設定放哪裡：
 

@@ -7,14 +7,12 @@ purpose: |
 
   Design-token migration (ADR-500): Tailwind palette classes →
   `--da-color-*` arbitrary values (threshold-heatmap pattern). Event-type
-  tints: reload → accent (blue), update → success (green), alert →
-  warning (yellow), state → semantic-other border (purple).
+  tints: reload → info (blue), update → success (green), alert →
+  warning (yellow), state → semantic-other border (neutral).
 
-  TOKEN GAP (reported): the design system has no purple *-soft
-  background, so the `state` row's old `bg-purple-50` maps to the
-  closest neutral, `surface-hover`. Type is still distinguished by the
-  🔧 icon + the semantic-other (purple) left/full border. All other
-  rows keep their color-tinted soft bg.
+  The `state` row is neutral (`surface-hover`): a mode change is not a
+  status. Its 🔧 icon and description tell it apart; the other rows keep
+  their colour-tinted soft bg.
 
   Closure deps (window globals): t (`window.__t` i18n helper).
   Behavior contract: identical to the inline section.
@@ -33,11 +31,10 @@ function ReloadTimeline() {
 
   const typeIcons = { reload: '🔄', update: '📦', alert: '🔔', state: '🔧' };
   const typeColors = {
-    reload: 'border-[color:var(--da-color-accent)] bg-[color:var(--da-color-accent-soft)]',
+    reload: 'border-[color:var(--da-color-info)] bg-[color:var(--da-color-info-soft)]',
     update: 'border-[color:var(--da-color-success)] bg-[color:var(--da-color-success-soft)]',
     alert: 'border-[color:var(--da-color-warning)] bg-[color:var(--da-color-warning-soft)]',
-    // No purple *-soft token exists; keep the purple cue via the
-    // semantic-other border, fall back to a neutral surface bg.
+    // Not a status: the neutral semantic-other border on a neutral bg.
     state: 'border-[color:var(--da-color-semantic-other)] bg-[color:var(--da-color-surface-hover)]',
   };
 

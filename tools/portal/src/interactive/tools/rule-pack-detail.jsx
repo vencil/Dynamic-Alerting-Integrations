@@ -95,8 +95,8 @@ export default function RulePackDetail() {
                 </div>
               </div>
               <div className="flex gap-4 text-center">
-                <div className="bg-[color:var(--da-color-accent-soft)] px-4 py-2 rounded-lg">
-                  <div className="text-xl font-bold text-[color:var(--da-color-accent)]">{pack.recordingRules ?? '—'}</div>
+                <div className="bg-[color:var(--da-color-info-soft)] px-4 py-2 rounded-lg">
+                  <div className="text-xl font-bold text-[color:var(--da-color-info-text)]">{pack.recordingRules ?? '—'}</div>
                   <div className="text-xs text-[color:var(--da-color-muted)]">{t('記錄規則', 'Recording')}</div>
                 </div>
                 <div className="bg-[color:var(--da-color-error-soft)] px-4 py-2 rounded-lg">

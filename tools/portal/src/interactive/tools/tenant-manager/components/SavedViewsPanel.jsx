@@ -113,7 +113,7 @@ const activeChip = {
   gap: 'var(--da-space-1)',
   padding: 'var(--da-space-1) var(--da-space-2)',
   borderRadius: 'var(--da-radius-md)',
-  border: '1px solid var(--da-color-accent)',
+  border: '1px solid var(--da-color-info)',
   backgroundColor: 'var(--da-color-info-soft)',
   color: 'var(--da-color-fg)',
   fontSize: 'var(--da-font-size-xs-sm)',

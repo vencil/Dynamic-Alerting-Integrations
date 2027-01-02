@@ -56,6 +56,12 @@ def test_a_live_link_passes(line: str) -> None:
     assert _rules(line) == []
 
 
+def test_theme_templates_are_not_pages() -> None:
+    files = {f.relative_to(lint.DOCS_ROOT).as_posix() for f in lint.collect_html_files()}
+    assert "interactive/index.html" in files
+    assert not [f for f in files if f.startswith("overrides/")]
+
+
 def test_the_real_tree_is_read_and_clean() -> None:
     sources = lint.collect_portal_sources()
     assert len(sources) > 100, "the portal source moved: re-point collect_portal_sources()"

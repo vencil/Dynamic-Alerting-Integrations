@@ -28,7 +28,7 @@ Find your role, then the stage you are at.
 | **Domain expert** (DBA, SRE) | [Technologies covered](rule-packs/README.md) (Chinese), [All alerts](rule-packs/ALERT-REFERENCE.en.md) | [Getting started](docs/getting-started/for-domain-experts.en.md) | [Custom rule governance](docs/custom-rule-governance.en.md) |
 | **Tenant** | [How a threshold becomes a notification](docs/adr/threshold-journey.en.md) | [Getting started](docs/getting-started/for-tenants.en.md) | [Tune thresholds, set notifications, enter maintenance](docs/getting-started/for-tenants.en.md#common-operations) |
 
-Not sure which role fits? Use the [getting-started wizard](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../getting-started/wizard.jsx).
+Not sure which role fits? Use the [getting-started wizard](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=wizard&lang=en).
 
 ## Try it locally
 

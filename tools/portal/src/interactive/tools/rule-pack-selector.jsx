@@ -177,7 +177,7 @@ ${generateHelmValues()}`;
               <p className="text-[color:var(--da-color-muted)] mb-6">{t('選擇您要監控的服務和資料庫：', 'Choose which services and databases you monitor:')}</p>
 
               {/* Always Included Banner */}
-              <div className="mb-8 p-4 bg-[color:var(--da-color-accent-soft)] border border-[color:var(--da-color-accent-border-soft)] rounded-lg">
+              <div className="mb-8 p-4 bg-[color:var(--da-color-info-soft)] border border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)] rounded-lg">
                 <p className="text-sm font-semibold text-[color:var(--da-color-info-text)]">{t('始終包含', 'Always Included')}</p>
                 <p className="text-sm text-[color:var(--da-color-info-text)]">{t(`${REQUIRED_PACKS.map(key => RULE_PACK_DATA[key].label).join('、')} Rule Pack 始終包含（基礎設施必需）`, `${REQUIRED_PACKS.map(key => RULE_PACK_DATA[key].label).join(', ')} rule packs are always included (infrastructure essentials)`)}</p>
               </div>
@@ -274,7 +274,7 @@ ${generateHelmValues()}`;
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
                     <span className="text-[color:var(--da-color-muted)]">{t('Rule Packs 數量', 'Rule Packs')}:</span>
-                    <span className="text-2xl font-bold text-[color:var(--da-color-accent)]">{totalRulePacks}</span>
+                    <span className="text-2xl font-bold text-[color:var(--da-color-fg)]">{totalRulePacks}</span>
                   </div>
                   <div className="flex justify-between items-center">
                     <span className="text-[color:var(--da-color-muted)]">{t('記錄規則', 'Recording Rules')}:</span>

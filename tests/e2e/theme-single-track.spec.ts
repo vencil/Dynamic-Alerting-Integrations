@@ -28,7 +28,7 @@ import { tailwindGeneratedRules } from './fixtures/portal-tool-smoke';
 const DARK_BODY = 'rgb(11, 15, 26)';
 const LIGHT_BODY = 'rgb(250, 251, 252)';
 // --da-color-accent in each theme (design-tokens.css).
-const BACK_LINK = { dark: 'rgb(96, 165, 250)', light: 'rgb(37, 99, 235)' };
+const BACK_LINK = { dark: 'rgb(216, 180, 254)', light: 'rgb(107, 33, 168)' };
 
 async function openLoader(page: Page, pref: string) {
   await page.addInitScript((p) => {
@@ -47,7 +47,7 @@ async function themeState(page: Page) {
     theme: document.documentElement.getAttribute('data-theme'),
     darkClass: document.documentElement.classList.contains('dark'),
     body: getComputedStyle(document.body).backgroundColor,
-    backLink: getComputedStyle(document.querySelector('[data-testid="tool-shell-header"] nav a') as Element).color,
+    backLink: getComputedStyle(document.querySelector('[data-testid="tool-shell-header"] nav[aria-label="Breadcrumb"] a') as Element).color,
   }));
 }
 

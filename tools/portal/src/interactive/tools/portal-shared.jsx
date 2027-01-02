@@ -130,7 +130,7 @@ function RulePackSelector({ selected, onChange }) {
                     isRequired
                       ? 'bg-[color:var(--da-color-surface-hover)] text-[color:var(--da-color-muted)] border-[color:var(--da-color-surface-border)] cursor-not-allowed'
                       : isSelected
-                        ? 'bg-[color:var(--da-color-info-soft)] text-[color:var(--da-color-info-text)] border-[color:var(--da-color-info)] hover:bg-[color:var(--da-color-accent-soft)]'
+                        ? 'bg-[color:var(--da-color-accent-soft)] text-[color:var(--da-color-accent)] border-[color:var(--da-color-accent)] hover:bg-[color:var(--da-color-accent-soft)]'
                         : 'bg-[color:var(--da-color-surface)] text-[color:var(--da-color-muted)] border-[color:var(--da-color-surface-border)] hover:bg-[color:var(--da-color-surface-hover)]'
                   }`}
                   title={isRequired ? t('必選（自動啟用）', 'Required (auto-enabled)') : ''}

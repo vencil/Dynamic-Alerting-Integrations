@@ -132,7 +132,7 @@ function StepReview({ config }) {
               style={{
                 padding: 'var(--da-space-2) var(--da-space-3)',
                 backgroundColor: 'var(--da-color-accent)',
-                color: 'white',
+                color: 'var(--da-color-accent-fg)',
                 border: 'none',
                 borderRadius: 'var(--da-radius-md)',
                 fontWeight: 'var(--da-font-weight-semibold)',
@@ -167,7 +167,7 @@ function StepReview({ config }) {
                   style={{
                     padding: 'var(--da-space-2) var(--da-space-3)',
                     backgroundColor: 'var(--da-color-accent)',
-                    color: 'white',
+                    color: 'var(--da-color-accent-fg)',
                     border: 'none',
                     borderRadius: 'var(--da-radius-md)',
                     fontWeight: 'var(--da-font-weight-semibold)',
@@ -213,7 +213,7 @@ function StepReview({ config }) {
               style={{
                 padding: 'var(--da-space-2) var(--da-space-3)',
                 backgroundColor: 'var(--da-color-accent)',
-                color: 'white',
+                color: 'var(--da-color-accent-fg)',
                 border: 'none',
                 borderRadius: 'var(--da-radius-md)',
                 fontWeight: 'var(--da-font-weight-semibold)',

@@ -6,7 +6,7 @@ purpose: |
 
   Design-token migration (ADR-500): Tailwind palette classes →
   `--da-color-*` arbitrary values (threshold-heatmap pattern). Bar track
-  → tag-bg (neutral), bar fill → accent (blue), labels → muted.
+  → tag-bg (neutral), bar fill → info, labels → muted.
 
   Deps: PLATFORM_HEALTH_DATA comes from the ESM import below (not a
   window global — the jsx-loader import transform was retired in
@@ -46,7 +46,7 @@ function RulePackDistribution() {
             <span className="text-xs font-mono w-24 text-[color:var(--da-color-muted)]">{pack}</span>
             <div className="flex-1 bg-[color:var(--da-color-tag-bg)] rounded-full h-4 overflow-hidden">
               <div
-                className="h-full bg-[color:var(--da-color-accent)] rounded-full transition-all"
+                className="h-full bg-[color:var(--da-color-info)] rounded-full transition-all"
                 style={barWidth}
               />
             </div>

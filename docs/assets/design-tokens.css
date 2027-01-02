@@ -27,17 +27,20 @@
   --da-color-surface-border:  #e2e6ea;
   --da-color-surface-shadow:  0 1px 3px rgba(0,0,0,0.06);
 
-  /* ── Accent / Interactive ── */
-  --da-color-accent:          #2563eb;
-  --da-color-accent-hover:    #1d4ed8;
-  --da-color-accent-soft:     #eff6ff;
+  /* ── Accent / Interactive ──
+     Only for what can be clicked or is selected, never for a status. Purple
+     because red, amber, green and blue each name a status already; the
+     distance is measured in tools/portal/tests/accent-not-a-status.test.ts. */
+  --da-color-accent:          #6b21a8;
+  --da-color-accent-hover:    #581c87;
+  --da-color-accent-soft:     #faf5ff;
   --da-color-accent-fg:       #ffffff;
 
   /* ── Hero (dark header area) ── */
   --da-color-hero-bg:         #0f172a;
   --da-color-hero-fg:         #e2e8f0;
   --da-color-hero-muted:      #94a3b8; /* Hero dark bg (#0f172a) context ONLY: 7.2:1 on dark navy (AA pass). Do NOT use for light-bg text -- see --da-color-tile-muted below. */
-  --da-color-hero-accent:     #38bdf8;
+  --da-color-hero-accent:     #d8b4fe;
 
   /* ── Tile / Card muted text (light-bg contexts regardless of theme) ── */
   --da-color-tile-muted:      #6b7280; /* TECH-DEBT-007 resolution (PR#1c): for muted text on always-light backgrounds like table cells with hsl(x, 60%, 90%) or SVG on bg-white. 4.83:1 on white (AA pass). See v2.8.0-planning.md section 12.4 Trap #10 + dev-rules.md token-split clause. */
@@ -45,9 +48,9 @@
   /* ── Card ── */
   --da-color-card-bg:         #ffffff;
   --da-color-card-border:     #e2e6ea;
-  --da-color-card-hover-border: #3b82f6;
+  --da-color-card-hover-border: #9333ea;
   --da-color-card-shadow:     0 1px 3px rgba(0,0,0,0.06);
-  --da-color-card-hover-shadow: 0 4px 12px rgba(59,130,246,0.15);
+  --da-color-card-hover-shadow: 0 4px 12px rgba(107,33,168,0.15);
 
   /* ── Tag / Badge ── */
   --da-color-tag-bg:          #f1f5f9;
@@ -99,9 +102,9 @@
   --da-color-dep-middleware-bg:    #f59e0b;
   --da-color-dep-middleware-light: #fef3c7;
   --da-color-dep-middleware-text:  #92400e;
-  --da-color-dep-runtime-bg:       #8b5cf6;
-  --da-color-dep-runtime-light:    #ede9fe;
-  --da-color-dep-runtime-text:     #5b21b6;
+  --da-color-dep-runtime-bg:       #0891b2;
+  --da-color-dep-runtime-light:    #cffafe;
+  --da-color-dep-runtime-text:     #155e75;
   --da-color-dep-custom-bg:        #6b7280;
   --da-color-dep-custom-light:     #f3f4f6;
   --da-color-dep-custom-text:      #374151;
@@ -115,8 +118,8 @@
   --da-color-journey-monitor-bg:      rgba(16, 185, 129, 0.2);
   --da-color-journey-troubleshoot:    #92400e;
   --da-color-journey-troubleshoot-bg: rgba(245, 158, 11, 0.2);
-  --da-color-journey-reference:       #6d28d9;
-  --da-color-journey-reference-bg:    rgba(139, 92, 246, 0.2);
+  --da-color-journey-reference:       #334155;
+  --da-color-journey-reference-bg:    rgba(100, 116, 139, 0.2);
 
   /* ── Operational mode ── */
   --da-color-mode-normal:     #10b981;
@@ -135,7 +138,7 @@
   --da-color-modal-shadow:    0 20px 25px rgba(0,0,0,0.15);
 
   /* ── Focus ── */
-  --da-color-focus-ring:      rgba(59,130,246,0.5);
+  --da-color-focus-ring:      rgba(147,51,234,0.5);
 
   /* ── Toast ── */
   --da-color-toast-bg:        #1e293b;
@@ -144,15 +147,15 @@
   /* ── A-3 Tier B closure (S#85): tokens for wizard.jsx deferred sites ── */
   /* Link color on dark bg (toast/hero contexts where surface is dark in
      both themes; value identical to dark-mode --da-color-accent). */
-  --da-color-link-on-dark:    #93c5fd;
-  /* Decorative subtle-blue card border (modal accents). */
-  --da-color-accent-border-soft: #c7d2fe;
-  /* Semantic "other-path" / "compared-only" text color (purple keeps
-     contrast against `--da-color-success` green for shared vs other). */
-  --da-color-semantic-other:  #7e22ce;
+  --da-color-link-on-dark:    #d8b4fe;
+  /* Border of a selected card or chip on accent-soft. */
+  --da-color-accent-border-soft: #e9d5ff;
+  /* A category that is neither a status nor clickable (a Rule Pack's name, a
+     suppressed alert, a compared-only key): neutral on purpose. */
+  --da-color-semantic-other:  #475569;
   /* Page-level hero gradient (composite token consumed via
      `bg-[image:var(--da-color-hero-gradient)]` arbitrary value). */
-  --da-color-hero-gradient:   linear-gradient(to bottom right, #eff6ff, #ffffff, #eef2ff);
+  --da-color-hero-gradient:   linear-gradient(to bottom right, #f8fafc, #ffffff, #f1f5f9);
 }
 
 /* ══════════════════════════════════════════════════════════════════════
@@ -168,24 +171,24 @@
   --da-color-surface-border:  #334155;
   --da-color-surface-shadow:  0 1px 3px rgba(0,0,0,0.3);
 
-  --da-color-accent:          #60a5fa;
-  --da-color-accent-hover:    #93c5fd;
-  --da-color-accent-soft:     #1e3a5f;
+  --da-color-accent:          #d8b4fe;
+  --da-color-accent-hover:    #e9d5ff;
+  --da-color-accent-soft:     #3b0764;
   --da-color-accent-fg:       #0f172a;
 
   --da-color-hero-bg:         #0f172a;
   --da-color-hero-fg:         #e2e8f0;
   --da-color-hero-muted:      #94a3b8; /* Hero dark bg context ONLY (same as light mode; hero bg does not flip themes). See light-mode comment. */
-  --da-color-hero-accent:     #38bdf8;
+  --da-color-hero-accent:     #d8b4fe;
 
   /* Tile / Card muted text: same value as light mode -- always-light-bg consumers */
   --da-color-tile-muted:      #6b7280;
 
   --da-color-card-bg:         #1e293b;
   --da-color-card-border:     #334155;
-  --da-color-card-hover-border: #60a5fa;
+  --da-color-card-hover-border: #d8b4fe;
   --da-color-card-shadow:     0 1px 3px rgba(0,0,0,0.3);
-  --da-color-card-hover-shadow: 0 4px 12px rgba(96,165,250,0.2);
+  --da-color-card-hover-shadow: 0 4px 12px rgba(216,180,254,0.2);
 
   --da-color-tag-bg:          #1e293b;
   --da-color-tag-fg:          #94a3b8;
@@ -220,11 +223,11 @@
 
   /* ── Dependency-graph node category colors (dark) ──
      Derivation mirrors the file's light→dark conventions:
-       bg    → brand-400 (one step lighter; same value the accent / icon
-               tokens flip to in dark, e.g. accent #2563eb→#60a5fa)
-       light → the hue's existing soft-dark value (reuses accent-soft
+       bg    → brand-400 (one step lighter; same value the info / icon
+               tokens flip to in dark, e.g. info #2563eb→#60a5fa)
+       light → the hue's existing soft-dark value (reuses info-soft
                #1e3a5f / success-soft #064e3b / warning-soft #451a03 /
-               icon-rules-bg #2e1065; custom uses gray-700 #374151 so the
+               runtime uses cyan-900 #164e63; custom uses gray-700 #374151 so the
                unselected node stays distinct from surface #1e293b)
        text  → bright-200 — WCAG-AA (>7:1) on the deep `light` soft fill. */
   --da-color-dep-infra-bg:         #60a5fa;
@@ -236,9 +239,9 @@
   --da-color-dep-middleware-bg:    #fbbf24;
   --da-color-dep-middleware-light: #451a03;
   --da-color-dep-middleware-text:  #fde68a;
-  --da-color-dep-runtime-bg:       #a78bfa;
-  --da-color-dep-runtime-light:    #2e1065;
-  --da-color-dep-runtime-text:     #ddd6fe;
+  --da-color-dep-runtime-bg:       #22d3ee;
+  --da-color-dep-runtime-light:    #164e63;
+  --da-color-dep-runtime-text:     #a5f3fc;
   --da-color-dep-custom-bg:        #9ca3af;
   --da-color-dep-custom-light:     #374151;
   --da-color-dep-custom-text:      #e5e7eb;
@@ -251,8 +254,8 @@
   --da-color-journey-monitor-bg:      rgba(16, 185, 129, 0.2);
   --da-color-journey-troubleshoot:    #fcd34d;
   --da-color-journey-troubleshoot-bg: rgba(245, 158, 11, 0.2);
-  --da-color-journey-reference:       #c4b5fd;
-  --da-color-journey-reference-bg:    rgba(139, 92, 246, 0.2);
+  --da-color-journey-reference:       #cbd5e1;
+  --da-color-journey-reference-bg:    rgba(148, 163, 184, 0.2);
 
   --da-color-mode-normal:     #34d399;
   --da-color-mode-normal-bg:  #064e3b;
@@ -267,20 +270,18 @@
   --da-color-modal-backdrop:  rgba(0,0,0,0.7);
   --da-color-modal-shadow:    0 20px 25px rgba(0,0,0,0.4);
 
-  --da-color-focus-ring:      rgba(96,165,250,0.5);
+  --da-color-focus-ring:      rgba(216,180,254,0.5);
 
   --da-color-toast-bg:        #334155;
   --da-color-toast-fg:        #e2e8f0;
 
   /* ── A-3 Tier B closure (S#85): dark-mode overrides ── */
   /* link-on-dark unchanged (toast bg is dark in both themes). */
-  --da-color-link-on-dark:    #93c5fd;
-  /* Darker indigo for visibility on dark surfaces. */
-  --da-color-accent-border-soft: #3730a3;
-  /* Lighter purple for contrast on dark theme. */
-  --da-color-semantic-other:  #c084fc;
+  --da-color-link-on-dark:    #d8b4fe;
+  --da-color-accent-border-soft: #7e22ce;
+  --da-color-semantic-other:  #cbd5e1;
   /* Dark hero gradient: deep navy stops aligned with --da-color-hero-bg. */
-  --da-color-hero-gradient:   linear-gradient(to bottom right, #0f172a, #1e293b, #1e1b4b);
+  --da-color-hero-gradient:   linear-gradient(to bottom right, #0f172a, #1e293b, #0f172a);
 }
 
 /* ══════════════════════════════════════════════════════════════════════
@@ -335,12 +336,12 @@
    ══════════════════════════════════════════════════════════════════════ */
 :root {
   --da-shadow-subtle:     0 1px 3px rgba(0,0,0,0.06);
-  --da-shadow-hover:      0 4px 12px rgba(59,130,246,0.15);
+  --da-shadow-hover:      0 4px 12px rgba(107,33,168,0.15);
   --da-shadow-modal:      0 20px 25px rgba(0,0,0,0.15);
 }
 [data-theme="dark"] {
   --da-shadow-subtle:     0 1px 3px rgba(0,0,0,0.3);
-  --da-shadow-hover:      0 4px 12px rgba(96,165,250,0.2);
+  --da-shadow-hover:      0 4px 12px rgba(216,180,254,0.2);
   --da-shadow-modal:      0 20px 25px rgba(0,0,0,0.4);
 }
 
@@ -400,35 +401,60 @@
 }
 
 /* ══════════════════════════════════════════════════════════════════════
-   §10  THEME TOGGLE BUTTON (reusable component)
+   §10  SITE HEADER (the Hub, every tool page, and the docs site's area links)
    ══════════════════════════════════════════════════════════════════════ */
-.da-theme-toggle {
-  position: fixed;
-  top: 12px;
-  right: 12px;
-  z-index: 50;
+/* Near-black in both themes, so the coloured things on a page are statuses
+   and controls. The docs site keeps Material's own header bar and takes only
+   .da-area-nav from here (docs/overrides/partials/header.html). */
+.da-site-header {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 36px;
-  min-width: 36px;
-  padding: 0 10px;
-  font-size: 0.85rem;
-  font-weight: var(--da-font-weight-medium);
-  color: var(--da-color-muted);
-  background: var(--da-color-surface);
-  border: 1px solid var(--da-color-surface-border);
+  flex-wrap: wrap;
+  gap: var(--da-space-1) var(--da-space-4);
+  min-height: 48px;
+  padding: var(--da-space-1) var(--da-space-4);
+  background: var(--da-color-hero-bg);
+  color: var(--da-color-hero-fg);
+  font-size: var(--da-font-size-sm-md);
+}
+.da-site-brand {
+  color: inherit;
+  font-weight: var(--da-font-weight-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.da-area-nav { display: flex; gap: var(--da-space-1); }
+.da-area-nav a {
+  padding: var(--da-space-2);
+  color: var(--da-color-hero-fg);
+  text-decoration: none;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+}
+.da-area-nav a:hover { color: var(--da-color-hero-accent); }
+.da-area-nav a[aria-current] {
+  border-bottom-color: var(--da-color-hero-accent);
+  font-weight: var(--da-font-weight-semibold);
+}
+.da-site-tools { display: flex; gap: var(--da-space-1); margin-left: auto; }
+.da-site-tools button {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 var(--da-space-2);
+  color: var(--da-color-hero-fg);
+  background: transparent;
+  border: 1px solid var(--da-color-hero-muted);
   border-radius: var(--da-radius-md);
+  font-size: var(--da-font-size-xs-sm);
   cursor: pointer;
-  backdrop-filter: blur(8px);
-  transition: border-color var(--da-transition-fast),
-              color var(--da-transition-fast);
 }
-.da-theme-toggle:hover {
-  border-color: var(--da-color-accent);
-  color: var(--da-color-accent);
+.da-site-tools button:hover {
+  color: var(--da-color-hero-bg);
+  background: var(--da-color-hero-accent);
 }
+/* §8's outline takes the page's accent, dark in the light theme. */
+.da-site-header *:focus-visible,
+.da-area-nav a:focus-visible { outline-color: var(--da-color-hero-accent); }
 
 /* ══════════════════════════════════════════════════════════════════════
    §11  ASSET NOTICE (the host pages' "a file did not load" banner, #4984)

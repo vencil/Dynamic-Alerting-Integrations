@@ -3,7 +3,7 @@
 
 Reads the site ``mkdocs build`` wrote (scripts/tools/lint/mkdocs_strict_check.sh
 runs this on the ``site/`` it leaves behind), so it sees what the theme writes
-into every page, not only what the docs sources say. Four rules:
+into every page, not only what the docs sources say. Five rules:
 
 1. Every ``<script src>`` and ``<link href>`` in a built ``.html`` that names
    another origin is pinned and hash-checked: an exact ``@X.Y.Z`` in the
@@ -26,6 +26,10 @@ into every page, not only what the docs sources say. Four rules:
    string literal. Material's analytics is such a script: it builds a
    ``<script>`` for googletagmanager at run time, so rule 1 never sees a tag.
    Same tripwire limit as rule 3.
+5. No page shows an icon shortcode (``:material-rocket:``) as text. It does
+   when the name is wrong, or when scripts/mkdocs/material_icons.py did not put
+   in Material's index; neither makes ``mkdocs build --strict`` warn. Text inside
+   ``<code>``, ``<script>`` and ``<style>`` is not read.
 
 Not covered: pages not built from the theme (docs/assets/jsx-loader.html,
 docs/interactive/) are scanned by rule 1 but have no stub to check; what the
@@ -37,7 +41,7 @@ Usage:   python3 scripts/tools/lint/check_docs_site_loads.py [SITE_DIR]
 Exit:    0 clean | 1 findings | 2 SITE_DIR is not a built site
 
 Lint class: (a) enumerated source of truth for rule 3 (the pinned Material
-version in requirements/ci-constraints.txt); rules 1, 2 and 4 need no list.
+version in requirements/ci-constraints.txt); rules 1, 2, 4 and 5 need no list.
 """
 
 import argparse
@@ -81,6 +85,11 @@ _END = r"</script(?:[\s/][^>]*)?>"
 _SCRIPT_END = re.compile(_END, re.I)
 _URL_LITERAL = re.compile(r"""["'`]https?://([A-Za-z0-9.-]+)""")
 _INLINE_SCRIPT = re.compile(r"""<script\b((?:"[^"]*"|'[^']*'|[^'">])*)>(.*?)""" + _END, re.I | re.S)
+
+
+# The icon sets Material bundles; what is inside these elements is not page text.
+_ICON = re.compile(r":(?:material|octicons|fontawesome|simple)-[a-z0-9-]+:")
+_NOT_TEXT = re.compile(r"<(code|script|style)\b.*?</\1\s*>", re.I | re.S)
 
 
 def _attrs(tag: str) -> dict[str, str]:
@@ -143,6 +152,11 @@ def inline_hosts(text: str) -> set[str]:
     return found
 
 
+def raw_icons(text: str) -> set[str]:
+    """Rule 5 for one page: icon shortcodes left as text."""
+    return set(_ICON.findall(_NOT_TEXT.sub("", text)))
+
+
 def theme_hosts(js_files: list[Path]) -> set[str]:
     """Hosts named at the start of a string literal in *js_files*."""
     found: set[str] = set()
@@ -165,6 +179,7 @@ def check_site(site: Path) -> list[str]:
         out += [f"{rel}: {ld['_url']}: {why}" for ld in external_loads(text) for why in problems(ld)]
         out += [f"{rel}: {why}" for why in stub_problems(text)]
         out += [f"{rel}: an inline script names {h}" for h in sorted(inline_hosts(text))]
+        out += [f"{rel}: {i} is shown as text, not drawn as an icon" for i in sorted(raw_icons(text))]
     hosts = theme_hosts(js)
     for h in sorted(hosts - set(THEME_HOSTS)):
         out.append(f"assets/javascripts: the theme names {h}, which THEME_HOSTS does not list")
@@ -184,9 +199,9 @@ def main() -> int:
         print(f"check_docs_site_loads: {e}", file=sys.stderr)
         return EXIT_CALLER_ERROR
     if not findings:
-        print("OK the built docs site loads no third-party file unpinned.")
+        print("OK the built docs site loads no third-party file unpinned and shows no raw icon shortcode.")
         return EXIT_OK
-    print("❌ the built docs site loads third-party files unpinned (#4918):")
+    print("❌ the built docs site loads third-party files unpinned (#4918), or shows an icon as text:")
     for f in findings:
         print(f"  {f}")
     return EXIT_VIOLATION

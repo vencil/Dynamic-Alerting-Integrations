@@ -1,1 +1,55 @@
-/* Dynamic Alerting Platform — custom styles */
+/* Dynamic Alerting Platform — custom styles.
+   Colours are the tools' --da-* tokens (design-tokens.css, loaded before this
+   file), never a second copy: theme-sync.js keeps <html data-theme> on the
+   scheme Material shows. */
+
+[data-md-color-scheme="default"],
+[data-md-color-scheme="slate"] {
+  --md-default-bg-color: var(--da-color-bg);
+
+  /* "Primary" is the header bar. */
+  --md-primary-fg-color: var(--da-color-hero-bg);
+  --md-primary-fg-color--light: var(--da-color-hero-muted);
+  --md-primary-fg-color--dark: var(--da-color-hero-bg);
+  --md-primary-bg-color: var(--da-color-hero-fg);
+  --md-primary-bg-color--light: var(--da-color-hero-muted);
+
+  /* Links, and whatever is hovered, focused or chosen. */
+  --md-typeset-a-color: var(--da-color-accent);
+  --md-accent-fg-color: var(--da-color-accent-hover);
+  --md-accent-fg-color--transparent: color-mix(in srgb, var(--da-color-accent) 10%, transparent);
+  --md-accent-bg-color: var(--da-color-accent-fg);
+}
+
+/* Links in running text are underlined: purple alone is close to a browser's
+   "visited" colour, and colour alone is no cue (WCAG 1.4.1). */
+.md-typeset :is(p, li, td, dd) a:not(.md-button, .headerlink, .footnote-ref, .footnote-backref) {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+/* Material draws buttons in "primary", here the header's near-black. */
+.md-typeset .md-button {
+  color: var(--da-color-accent);
+  border-color: var(--da-color-accent);
+}
+.md-typeset .md-button--primary,
+.md-typeset .md-button:is(:hover, :focus) {
+  color: var(--da-color-accent-fg);
+  background-color: var(--da-color-accent);
+  border-color: var(--da-color-accent);
+}
+.md-typeset .md-button--primary:is(:hover, :focus) {
+  background-color: var(--da-color-accent-hover);
+  border-color: var(--da-color-accent-hover);
+}
+
+/* The header bar is near-black in both themes: its hover and focus colours are
+   the ones for a dark ground. */
+.md-header :is(a, button, label):focus-visible,
+.md-tabs a:focus-visible { outline-color: var(--da-color-hero-accent); }
+.md-tabs__link:is(:hover, :focus) { color: var(--da-color-hero-accent); }
+
+/* The areas (docs/overrides/partials/header.html), .da-area-nav's look from
+   design-tokens.css in Material's font size. */
+.md-header .da-area-nav { flex-shrink: 0; margin: 0 0.4rem; font-size: 0.7rem; }

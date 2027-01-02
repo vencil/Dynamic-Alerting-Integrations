@@ -21,6 +21,12 @@
 -#}
 {% extends "base.html" %}
 
+{#- Before Material's own theme script, which is at the top of <body>. -#}
+{% block extrahead %}
+  {{ super() }}
+  <script src="{{ 'assets/theme-sync.js' | url }}"></script>
+{% endblock %}
+
 {% block scripts %}
   {{ super() }}
   <script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js"
