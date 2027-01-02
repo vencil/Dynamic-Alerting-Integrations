@@ -199,7 +199,6 @@ import yaml
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
-from _lib_yaml_strict import strict_safe_load  # noqa: E402  (#4111: duplicate keys refused)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import DEV_VERSION, try_utf8_stdout  # noqa: E402
@@ -1182,25 +1181,23 @@ def union_workloads(*paths: "list[Workload]") -> list[Workload]:
 # itself. A shipped rule on a family the PINNED image does not write is an
 # alert that can never fire, and nothing at run time says so.
 TOOLS_DIR = "scripts/tools"
-RULE_PACKS_GLOB = "rule-packs/rule-pack-*.yaml"
 _TYPE_LINE_RE = re.compile(r"# TYPE ([a-zA-Z_:][a-zA-Z0-9_:]*) ")
 
 
 def metric_names_in_rules() -> set[str]:
     """Every metric an `expr:` of the shipped rule packs reads (da-read)."""
-    exprs: list[str] = []
-    for path in sorted(REPO_ROOT.glob(RULE_PACKS_GLOB)):
-        doc = strict_safe_load(path.read_text(encoding="utf-8")) or {}
-        for group in doc.get("groups") or []:
-            for rule in group.get("rules") or []:
-                exprs.append(str(rule.get("expr", "")))
-    if not exprs:
-        raise CapabilityError(f"no rule expression found in {RULE_PACKS_GLOB}")
+    directory = _lib_consumer_read.RULE_PACKS.directory
     try:
+        packs = _lib_consumer_read.prometheus_rule_files(
+            _lib_consumer_read.rule_pack_files(REPO_ROOT / directory))
+        exprs = [str(rule["expr"]) for pack in packs for group in pack.groups
+                 for rule in group.get("rules") or []]
         read = _lib_consumer_read.promql_metric_names(exprs, raise_refused=True)
     except _lib_consumer_read.ConsumerReadError as exc:
-        raise CapabilityError(f"the expressions of {RULE_PACKS_GLOB} cannot be read the way "
+        raise CapabilityError(f"the rule packs in {directory}/ cannot be read the way "
                               f"Prometheus reads them ({_consumer_read_detail(exc)})") from exc
+    if not exprs:
+        raise CapabilityError(f"no rule expression found in {directory}/")
     return {name for names in read for name in names}
 
 
