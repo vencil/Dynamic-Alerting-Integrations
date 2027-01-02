@@ -105,6 +105,8 @@ MANIFESTS: Tuple[Manifest, ...] = (
     Manifest("toolchain-npm-portal-dev", "toolchain", "tools/portal/package-lock.json", "npm",
              dev_deps=True, minus="shipped-npm-portal"),
     Manifest("toolchain-npm-e2e", "toolchain", "tests/e2e/package-lock.json", "npm", dev_deps=True),
+    Manifest("toolchain-npm-screen-reader", "toolchain",
+             "tests/e2e/screen-reader/package-lock.json", "npm", dev_deps=True),
     Manifest("toolchain-pip-ci-constraints", "toolchain", "requirements/ci-constraints.txt", "pip"),
     Manifest("toolchain-pip-federation-e2e", "toolchain",
              "tests/federation-e2e/requirements.txt", "pip"),

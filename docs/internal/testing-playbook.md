@@ -252,7 +252,7 @@ Shell 測試另外兩點：找含括號的 PromQL 用 `grep -F`；會呼叫 `kub
 
 ## Playwright E2E 測試
 
-怎麼跑、fixture 契約、新 spec 的模板與 tag，看 [`tests/e2e/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/e2e/README.md)。這裡只列坑。
+怎麼跑、fixture 契約、新 spec 的模板與 tag，看 [`tests/e2e/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/e2e/README.md)。用真的螢幕閱讀器聽，看[螢幕閱讀器驗收](screen-reader-acceptance.md)。這裡只列坑。
 
 ### 頁面或工具載不起來
 

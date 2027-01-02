@@ -29,6 +29,8 @@ portal 的靜態伺服器會自動啟動在 8080。
 | 比照 CI | `CI=true npm test` |
 | 對另一個 portal 跑 | `BASE_URL=http://my-portal.dev npm test` |
 
+螢幕閱讀器的測試在 `screen-reader/`，要在 Windows 或 macOS 上用真的 NVDA 或 VoiceOver 跑，所以不在 `npm test` 裡，每週由 `screen-reader.yaml` 執行。真人驗收的步驟見[螢幕閱讀器驗收](../../docs/internal/screen-reader-acceptance.md)。
+
 ## 新增一支 portal 工具的測試
 
 ```typescript
