@@ -172,7 +172,7 @@ Hub 把工具按使用階段分區，各區 badge 的配色，對應 registry �
 - `tests/dx/test_fleet_threshold_dashboard.py` 與 `test_federation_revocation_dashboard.py` 檢查兩份 dashboard 的顏色階都有符號。
 - `tests/e2e/threshold-heatmap.spec.ts` 只確認畫面上有符號，不檢查數值與等級的對應。
 
-已知限制：`threshold-heatmap` 的異常值格子在淺色主題下是白字配 `--da-color-error` 底，對比 3.76:1，低於 AA 的 4.5:1；它的「中」與「高」底色相同，只靠符號與文字區分。
+已知限制：`threshold-heatmap` 的「中」與「高」底色相同，只靠符號與文字區分。
 
 ---
 
