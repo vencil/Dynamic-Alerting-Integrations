@@ -232,6 +232,8 @@ ALLOWED = {
         (1, "the base Alertmanager config (--base-config), read through _lib_input.document as text (#3797): no YAML is parsed in Python, da-read alertmanager reads it"),
     ('scripts/tools/ops/generate_alertmanager_routes.py', '_run'):
         (1, "the base Alertmanager config (--base-config), read through _lib_input.document as text (#3797): no YAML is parsed in Python, da-read alertmanager reads it"),
+    ('scripts/tools/ops/_grar_render.py', '_whose'):
+        (1, "the Alertmanager text this tool assembled, after da-read refused it (so there is no reading to ask for): it only names the receiver in the message, the verdict is da-read's"),
     ('scripts/tools/ops/_grar_validate.py', 'resolve_policy'):
         (1, 'the deployment policy (--policy); its reader is the generator itself (Python), tenant-api only hashes it'),
     ('scripts/tools/ops/migrate_rule.py', 'main'):
