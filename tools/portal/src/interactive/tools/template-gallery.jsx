@@ -52,28 +52,22 @@ function hydrateTemplate(raw) {
   };
 }
 
-/* ── Pack badge colors ── */
-const PACK_COLORS = {
-  mariadb: 'bg-blue-100 text-blue-700',
-  postgresql: 'bg-indigo-100 text-indigo-700',
-  redis: 'bg-red-100 text-red-700',
-  mongodb: 'bg-green-100 text-green-700',
-  elasticsearch: 'bg-purple-100 text-purple-700',
-  oracle: 'bg-rose-100 text-rose-700',
-  db2: 'bg-sky-100 text-sky-700',
-  clickhouse: 'bg-orange-100 text-orange-700',
-  kafka: 'bg-amber-100 text-amber-700',
-  rabbitmq: 'bg-lime-100 text-lime-700',
-  jvm: 'bg-teal-100 text-teal-700',
-  nginx: 'bg-emerald-100 text-emerald-700',
-  kubernetes: 'bg-cyan-100 text-cyan-700',
+/* ── Pack badge colors ──
+ * One colour per pack *category* (the dependency graph's node palette), so a
+ * new pack gets its colour from platform-data and both themes are covered. */
+const CATEGORY_COLORS = {
+  database: 'bg-[color:var(--da-color-dep-database-light)] text-[color:var(--da-color-dep-database-text)]',
+  messaging: 'bg-[color:var(--da-color-dep-middleware-light)] text-[color:var(--da-color-dep-middleware-text)]',
+  runtime: 'bg-[color:var(--da-color-dep-runtime-light)] text-[color:var(--da-color-dep-runtime-text)]',
+  webserver: 'bg-[color:var(--da-color-dep-custom-light)] text-[color:var(--da-color-dep-custom-text)]',
+  infrastructure: 'bg-[color:var(--da-color-dep-infra-light)] text-[color:var(--da-color-dep-infra-text)]',
 };
 
 const PackBadge = ({ id, allPacks }) => {
   const pack = allPacks.find(p => p.id === id);
   if (!pack) return null;
   return (
-    <span className={`inline-block px-2 py-0.5 text-xs font-medium rounded ${PACK_COLORS[id] || 'bg-gray-100 text-gray-700'}`}>
+    <span className={`inline-block px-2 py-0.5 text-xs font-medium rounded ${CATEGORY_COLORS[pack.category] || CATEGORY_COLORS.webserver}`}>
       {pack.label}
     </span>
   );
@@ -139,7 +133,7 @@ export default function TemplateGallery() {
   /* ── Loading state ── PR-portal-8: shared <Loading> swap. */
   if (!templateData && !loadError) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8 flex items-center justify-center">
+      <div className="min-h-screen bg-gradient-to-br from-[color:var(--da-color-bg)] to-[color:var(--da-color-surface-hover)] p-8 flex items-center justify-center">
         <Loading message={t('載入模板資料...', 'Loading template data...')} />
       </div>
     );
@@ -148,28 +142,28 @@ export default function TemplateGallery() {
   /* ── Error state ── */
   if (loadError && TEMPLATES.length === 0) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8 flex items-center justify-center">
-        <div className="text-center bg-red-50 border border-red-200 rounded-xl p-6 max-w-md">
-          <p className="text-red-700 font-medium mb-2">{t('載入失敗', 'Failed to Load')}</p>
-          <p className="text-red-600 text-sm">{t('無法載入 template-data.json', 'Could not load template-data.json')}: {loadError}</p>
+      <div className="min-h-screen bg-gradient-to-br from-[color:var(--da-color-bg)] to-[color:var(--da-color-surface-hover)] p-8 flex items-center justify-center">
+        <div className="text-center bg-[color:var(--da-color-error-soft)] border border-[color:var(--da-color-error)] rounded-xl p-6 max-w-md">
+          <p className="text-[color:var(--da-color-error-text)] font-medium mb-2">{t('載入失敗', 'Failed to Load')}</p>
+          <p className="text-[color:var(--da-color-error-text)] text-sm">{t('無法載入 template-data.json', 'Could not load template-data.json')}: {loadError}</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8">
+    <div className="min-h-screen bg-gradient-to-br from-[color:var(--da-color-bg)] to-[color:var(--da-color-surface-hover)] p-8">
       <div className="max-w-5xl mx-auto">
         <div className="mb-6">
-          <h1 className="text-3xl font-bold text-slate-900 mb-2">{t('配置模板庫', 'Config Template Gallery')}</h1>
-          <p className="text-slate-600">
+          <h1 className="text-3xl font-bold text-[color:var(--da-color-fg)] mb-2">{t('配置模板庫', 'Config Template Gallery')}</h1>
+          <p className="text-[color:var(--da-color-muted)]">
             {t(`${TEMPLATES.length} 個模板覆蓋全部 ${coveredPacks.size} 個 Rule Pack — 場景模板多 Pack 組合，快速入門模板單 Pack 開箱即用`,
                `${TEMPLATES.length} templates covering all ${coveredPacks.size} Rule Packs — scenario templates combine multiple packs, quick-start templates for single-pack setup`)}
           </p>
         </div>
 
         {/* View mode toggle */}
-        <div className="flex gap-1 bg-white p-1 rounded-lg border mb-4">
+        <div className="flex gap-1 bg-[color:var(--da-color-card-bg)] p-1 rounded-lg border border-[color:var(--da-color-surface-border)] mb-4">
           {[
             { id: 'all', label: () => t('全部', 'All') },
             { id: 'scenarios', label: () => t('場景模板', 'Scenarios') },
@@ -179,7 +173,7 @@ export default function TemplateGallery() {
               key={mode.id}
               onClick={() => setViewMode(mode.id)}
               className={`flex-1 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                viewMode === mode.id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+                viewMode === mode.id ? 'bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)]' : 'text-[color:var(--da-color-muted)] hover:bg-[color:var(--da-color-surface-hover)]'
               }`}
             >
               {mode.label()}
@@ -192,7 +186,7 @@ export default function TemplateGallery() {
           <button
             onClick={() => setPackFilter(null)}
             className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
-              !packFilter ? 'bg-blue-100 text-blue-800 border-blue-300' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+              !packFilter ? 'bg-[color:var(--da-color-accent-soft)] text-[color:var(--da-color-info-text)] border-[color:var(--da-color-accent-border-soft)]' : 'bg-[color:var(--da-color-card-bg)] text-[color:var(--da-color-muted)] border-[color:var(--da-color-surface-border)] hover:bg-[color:var(--da-color-surface-hover)]'
             }`}
           >
             {t('全部 Pack', 'All Packs')}
@@ -203,8 +197,8 @@ export default function TemplateGallery() {
               onClick={() => setPackFilter(packFilter === p.id ? null : p.id)}
               className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
                 packFilter === p.id
-                  ? (PACK_COLORS[p.id] || 'bg-blue-100 text-blue-800') + ' border-current'
-                  : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+                  ? (CATEGORY_COLORS[p.category] || CATEGORY_COLORS.webserver) + ' border-current'
+                  : 'bg-[color:var(--da-color-card-bg)] text-[color:var(--da-color-muted)] border-[color:var(--da-color-surface-border)] hover:bg-[color:var(--da-color-surface-hover)]'
               }`}
             >
               {p.label}
@@ -217,15 +211,15 @@ export default function TemplateGallery() {
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           placeholder={t('搜尋模板或技術棧...', 'Search templates or stack...')}
-          className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 mb-6 bg-white"
+          className="w-full px-4 py-3 rounded-xl border border-[color:var(--da-color-surface-border)] text-sm focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-accent)] mb-6 bg-[color:var(--da-color-card-bg)]"
         />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filtered.map(tpl => (
             <div
               key={tpl.id}
-              className={`bg-white rounded-xl border transition-all hover:shadow-md cursor-pointer ${
-                selected === tpl.id ? 'border-blue-500 shadow-md' : 'border-slate-200'
+              className={`bg-[color:var(--da-color-card-bg)] rounded-xl border transition-all hover:shadow-md cursor-pointer ${
+                selected === tpl.id ? 'border-[color:var(--da-color-accent)] shadow-md' : 'border-[color:var(--da-color-surface-border)]'
               }`}
               onClick={() => setSelected(selected === tpl.id ? null : tpl.id)}
             >
@@ -233,8 +227,8 @@ export default function TemplateGallery() {
                 <div className="flex items-start gap-3 mb-3">
                   <span className="text-2xl">{tpl.icon}</span>
                   <div className="flex-1">
-                    <h3 className="font-semibold text-slate-900">{tpl.name()}</h3>
-                    <p className="text-xs text-slate-500 mt-1">{tpl.desc()}</p>
+                    <h3 className="font-semibold text-[color:var(--da-color-fg)]">{tpl.name()}</h3>
+                    <p className="text-xs text-[color:var(--da-color-muted)] mt-1">{tpl.desc()}</p>
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -242,8 +236,8 @@ export default function TemplateGallery() {
                 </div>
               </div>
               {selected === tpl.id && (
-                <div className="border-t border-slate-100 p-5">
-                  <pre className="bg-slate-900 text-slate-100 p-4 rounded-lg text-xs overflow-x-auto font-mono max-h-56 overflow-y-auto mb-3">
+                <div className="border-t border-[color:var(--da-color-surface-border)] p-5">
+                  <pre tabIndex={0} role="region" aria-label={t('範本 YAML', 'Template YAML')} className="bg-[color:var(--da-color-hero-bg)] text-[color:var(--da-color-hero-fg)] p-4 rounded-lg text-xs overflow-x-auto font-mono max-h-56 overflow-y-auto mb-3">
                     {tpl.yaml}
                   </pre>
                   <div className="flex gap-2">
@@ -251,8 +245,8 @@ export default function TemplateGallery() {
                       onClick={(e) => { e.stopPropagation(); copyYaml(tpl); }}
                       className={`flex-1 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
                         copiedKey === tpl.id
-                          ? 'bg-green-600 text-white'
-                          : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                          ? 'bg-[color:var(--da-color-success)] text-[color:var(--da-color-accent-fg)]'
+                          : 'bg-[color:var(--da-color-surface-hover)] text-[color:var(--da-color-fg)] hover:bg-[color:var(--da-color-accent-soft)]'
                       }`}
                     >
                       {copiedKey === tpl.id ? <><span aria-hidden="true">✓</span> {t('已複製', 'Copied')}</> : t('複製 YAML', 'Copy YAML')}
@@ -265,14 +259,14 @@ export default function TemplateGallery() {
         </div>
 
         {filtered.length === 0 && (
-          <div className="text-center text-slate-400 py-12">
+          <div className="text-center text-[color:var(--da-color-muted)] py-12">
             {t('沒有符合的模板', 'No templates match your search.')}
           </div>
         )}
 
         {/* Coverage summary */}
-        <div className="mt-8 p-4 bg-white rounded-xl border">
-          <h4 className="text-sm font-medium text-slate-700 mb-2">
+        <div className="mt-8 p-4 bg-[color:var(--da-color-card-bg)] rounded-xl border border-[color:var(--da-color-surface-border)]">
+          <h4 className="text-sm font-medium text-[color:var(--da-color-fg)] mb-2">
             {t('Rule Pack 覆蓋率', 'Rule Pack Coverage')}
           </h4>
           <div className="flex flex-wrap gap-1.5">
@@ -280,14 +274,14 @@ export default function TemplateGallery() {
               <span
                 key={p.id}
                 className={`text-xs px-2 py-0.5 rounded ${
-                  coveredPacks.has(p.id) ? PACK_COLORS[p.id] || 'bg-green-100 text-green-700' : 'bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-tag-fg)]'
+                  coveredPacks.has(p.id) ? (CATEGORY_COLORS[p.category] || CATEGORY_COLORS.webserver) : 'bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-tag-fg)]'
                 }`}
               >
                 {coveredPacks.has(p.id) ? <span aria-hidden="true">✓</span> : <span aria-hidden="true">✗</span>} {p.label}
               </span>
             ))}
           </div>
-          <div className="mt-2 text-xs text-slate-500">
+          <div className="mt-2 text-xs text-[color:var(--da-color-muted)]">
             {t(`${coveredPacks.size} / ${ALL_PACKS.length} selectable Rule Packs 有模板（${REQUIRED_LABELS.join('、')} 自動啟用，無需 tenant 配置）`,
                `${coveredPacks.size} / ${ALL_PACKS.length} selectable Rule Packs have templates (${REQUIRED_LABELS.join(', ')} are auto-enabled, no tenant config needed)`)}
           </div>

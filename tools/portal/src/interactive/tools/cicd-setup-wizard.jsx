@@ -201,7 +201,7 @@ function StepTenants({ config, onChange }) {
         <button
           onClick={addTenant}
           disabled={!input.trim()}
-          className="px-4 py-2 bg-[color:var(--da-color-accent)] text-white rounded-lg text-sm hover:bg-[color:var(--da-color-accent-hover)] disabled:opacity-50"
+          className="px-4 py-2 bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] rounded-lg text-sm hover:bg-[color:var(--da-color-accent-hover)] disabled:opacity-50"
         >
           {t('新增', 'Add')}
         </button>
@@ -351,12 +351,12 @@ function StepReview({ config, onChange }) {
               <button
                 onClick={() => cmd.copy(initCmd)}
                 aria-label={t('複製 da-tools init 命令', 'Copy da-tools init command')}
-                className={`text-xs px-2 py-1 rounded ${cmd.copied ? 'bg-[color:var(--da-color-success)] text-white' : 'bg-[color:var(--da-color-tag-bg)] hover:bg-[color:var(--da-color-surface-hover)]'}`}
+                className={`text-xs px-2 py-1 rounded ${cmd.copied ? 'bg-[color:var(--da-color-success)] text-[color:var(--da-color-accent-fg)]' : 'bg-[color:var(--da-color-tag-bg)] hover:bg-[color:var(--da-color-surface-hover)]'}`}
               >
                 {cmd.copied ? <span aria-hidden="true">✓</span> : t('複製', 'Copy')}
               </button>
             </div>
-            <pre className="bg-[color:var(--da-color-hero-bg)] text-[color:var(--da-color-success)] p-4 rounded-lg text-xs font-mono overflow-x-auto">
+            <pre tabIndex={0} className="bg-[color:var(--da-color-hero-bg)] text-[color:var(--da-color-success)] p-4 rounded-lg text-xs font-mono overflow-x-auto">
               {initCmd}
             </pre>
           </div>
@@ -368,12 +368,12 @@ function StepReview({ config, onChange }) {
               <button
                 onClick={() => docker.copy(dockerCmd)}
                 aria-label={t('複製 Docker 命令', 'Copy Docker command')}
-                className={`text-xs px-2 py-1 rounded ${docker.copied ? 'bg-[color:var(--da-color-success)] text-white' : 'bg-[color:var(--da-color-tag-bg)] hover:bg-[color:var(--da-color-surface-hover)]'}`}
+                className={`text-xs px-2 py-1 rounded ${docker.copied ? 'bg-[color:var(--da-color-success)] text-[color:var(--da-color-accent-fg)]' : 'bg-[color:var(--da-color-tag-bg)] hover:bg-[color:var(--da-color-surface-hover)]'}`}
               >
                 {docker.copied ? <span aria-hidden="true">✓</span> : t('複製', 'Copy')}
               </button>
             </div>
-            <pre className="bg-[color:var(--da-color-hero-bg)] text-[color:var(--da-color-hero-accent)] p-4 rounded-lg text-xs font-mono overflow-x-auto">
+            <pre tabIndex={0} className="bg-[color:var(--da-color-hero-bg)] text-[color:var(--da-color-hero-accent)] p-4 rounded-lg text-xs font-mono overflow-x-auto">
               {dockerCmd}
             </pre>
           </div>
@@ -399,7 +399,7 @@ function StepReview({ config, onChange }) {
           {pipeline && (
             <div className="mb-4">
               <span className="text-xs font-medium text-[color:var(--da-color-muted)]">.github/workflows/dynamic-alerting.yaml</span>
-              <pre className="mt-1 bg-[color:var(--da-color-hero-bg)] text-[color:var(--da-color-hero-fg)] p-4 rounded-lg text-xs font-mono overflow-x-auto max-h-64 overflow-y-auto">
+              <pre tabIndex={0} className="mt-1 bg-[color:var(--da-color-hero-bg)] text-[color:var(--da-color-hero-fg)] p-4 rounded-lg text-xs font-mono overflow-x-auto max-h-64 overflow-y-auto">
                 {pipeline}
               </pre>
             </div>
@@ -504,7 +504,7 @@ export default function CICDSetupWizard() {
   const step = wizard.index;
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
+    <div className="max-w-3xl mx-auto p-6 space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-[color:var(--da-color-fg)]">
           {t('CI/CD 導入精靈', 'CI/CD Setup Wizard')}

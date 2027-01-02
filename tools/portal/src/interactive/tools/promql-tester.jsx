@@ -120,7 +120,7 @@ export default function PromQLTester() {
               <h2 className="text-sm font-semibold text-[color:var(--da-color-fg)] mb-3">{t('模擬結果預覽', 'Simulated Results Preview')}</h2>
               {simulated ? (
                 <>
-                  <div className="h-32 flex items-end gap-1">
+                  <div className="h-32 flex gap-1">
                     {simulated.map((v, i) => {
                       const numV = typeof v === 'string' ? parseFloat(v) : v;
                       const max = Math.max(...simulated.map(x => typeof x === 'string' ? parseFloat(x) : x));
@@ -130,15 +130,18 @@ export default function PromQLTester() {
                       const label = typeof v === 'number' ? (v > 1000 ? (v / 1000).toFixed(0) + 'K' : v > 100 ? Math.round(v) : v.toFixed ? v.toFixed(1) : v) : v;
                       return (
                         <div key={i} className="flex-1 flex flex-col items-center gap-1">
+                          {/* The bar's height is a percentage, so its parent needs a height of its own. */}
+                          <div className="w-full flex-1 min-h-0 flex items-end">
+                            <div className="w-full bg-[color:var(--da-color-accent)] rounded-t" style={barStyle} data-testid="sim-bar"></div>
+                          </div>
                           <span className="text-xs text-[color:var(--da-color-muted)] font-mono text-[8px]">
                             {label}
                           </span>
-                          <div className="w-full bg-[color:var(--da-color-accent)] rounded-t" style={barStyle}></div>
                         </div>
                       );
                     })}
                   </div>
-                  <div className="text-xs text-[color:var(--da-color-muted)] mt-2 text-center">{t('10 個模擬數據點（15s 間隔）', '10 simulated data points (15s interval)')}</div>
+                  <div className="text-xs text-[color:var(--da-color-muted)] mt-2 text-center">{t(`${simulated.length} 個模擬數據點（15s 間隔）`, `${simulated.length} simulated data points (15s interval)`)}</div>
                 </>
               ) : (
                 <div className="text-sm text-[color:var(--da-color-muted)] text-center py-6">

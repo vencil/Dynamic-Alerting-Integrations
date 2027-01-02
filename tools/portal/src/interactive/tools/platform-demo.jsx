@@ -73,19 +73,19 @@ function Terminal({ lines, isTyping, typingIndex }) {
   }, [lines, isTyping, typingIndex]);
 
   return (
-    <div className="bg-slate-900 rounded-lg overflow-hidden border border-slate-700 shadow-xl">
+    <div className="bg-[color:var(--da-color-hero-bg)] rounded-lg overflow-hidden border border-[color:var(--da-color-hero-muted)] shadow-xl">
       {/* Terminal Title Bar */}
-      <div className="bg-slate-800 px-4 py-3 border-b border-slate-700 flex items-center gap-2">
+      <div className="bg-[color:var(--da-color-hero-bg)] px-4 py-3 border-b border-[color:var(--da-color-hero-muted)] flex items-center gap-2">
         <div className="flex gap-2">
-          <div className="w-3 h-3 rounded-full bg-red-500"></div>
-          <div className="w-3 h-3 rounded-full bg-yellow-500"></div>
-          <div className="w-3 h-3 rounded-full bg-green-500"></div>
+          <div className="w-3 h-3 rounded-full bg-[color:var(--da-color-hero-muted)]"></div>
+          <div className="w-3 h-3 rounded-full bg-[color:var(--da-color-hero-muted)]"></div>
+          <div className="w-3 h-3 rounded-full bg-[color:var(--da-color-hero-muted)]"></div>
         </div>
-        <span className="text-slate-400 text-sm ml-2 font-mono">demo-terminal</span>
+        <span className="text-[color:var(--da-color-hero-muted)] text-sm ml-2 font-mono">demo-terminal</span>
       </div>
 
       {/* Terminal Content */}
-      <div className="p-4 font-mono text-sm text-green-400 overflow-y-auto max-h-96 bg-slate-950">
+      <div className="p-4 font-mono text-sm text-[color:var(--da-color-hero-fg)] overflow-y-auto max-h-96 bg-[color:var(--da-color-hero-bg)]" tabIndex={0} role="region" aria-label={t('終端機輸出', 'Terminal output')}>
         {displayedLines.map((line, idx) => (
           <div key={idx} className="whitespace-pre-wrap break-words">
             {line}
@@ -106,15 +106,15 @@ function Stepper({ phases, currentPhase, completedPhases }) {
         const isActive = phase.id === currentPhase;
         const isCompleted = completedPhases.includes(phase.id);
 
-        let bgColor = 'bg-slate-200 text-slate-700';
-        let borderColor = 'border-slate-300';
+        let bgColor = 'bg-[color:var(--da-color-surface-hover)] text-[color:var(--da-color-fg)]';
+        let borderColor = 'border-[color:var(--da-color-surface-border)]';
 
         if (isActive) {
-          bgColor = 'bg-blue-500 text-white animate-pulse';
-          borderColor = 'border-blue-400';
+          bgColor = 'bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)]';
+          borderColor = 'border-[color:var(--da-color-accent)]';
         } else if (isCompleted) {
-          bgColor = 'bg-green-500 text-white';
-          borderColor = 'border-green-400';
+          bgColor = 'bg-[color:var(--da-color-success)] text-[color:var(--da-color-accent-fg)]';
+          borderColor = 'border-[color:var(--da-color-success)]';
         }
 
         return (
@@ -132,12 +132,12 @@ function Stepper({ phases, currentPhase, completedPhases }) {
             <div className="flex-1">
               <h3
                 className={`font-semibold ${
-                  isActive ? 'text-blue-600' : isCompleted ? 'text-green-600' : 'text-slate-500'
+                  isActive ? 'text-[color:var(--da-color-accent)]' : isCompleted ? 'text-[color:var(--da-color-success)]' : 'text-[color:var(--da-color-muted)]'
                 }`}
               >
                 {phase.title}
               </h3>
-              <p className="text-sm text-slate-500">{phase.description}</p>
+              <p className="text-sm text-[color:var(--da-color-muted)]">{phase.description}</p>
             </div>
           </div>
         );
@@ -148,8 +148,8 @@ function Stepper({ phases, currentPhase, completedPhases }) {
 
 function CodeBlock({ code }) {
   return (
-    <div className="bg-slate-100 rounded-lg p-4 overflow-x-auto border border-slate-200">
-      <pre className="font-mono text-sm text-slate-800">
+    <div className="bg-[color:var(--da-color-surface-hover)] rounded-lg p-4 overflow-x-auto border border-[color:var(--da-color-surface-border)]" tabIndex={0} role="region" aria-label={t('範例內容', 'Sample content')}>
+      <pre className="font-mono text-sm text-[color:var(--da-color-fg)]">
         <code>{code}</code>
       </pre>
     </div>
@@ -163,7 +163,7 @@ function SampleSection({ sample }) {
     <div className="mt-6">
       <button
         onClick={() => setIsExpanded(!isExpanded)}
-        className="text-sm font-medium text-blue-600 hover:text-blue-700 flex items-center gap-2"
+        className="text-sm font-medium text-[color:var(--da-color-accent)] hover:text-[color:var(--da-color-accent-hover)] flex items-center gap-2"
       >
         <ChevronRight
           className={`w-4 h-4 transition-transform ${isExpanded ? 'rotate-90' : ''}`}
@@ -199,12 +199,12 @@ function PhaseContent({ phase, isActive, isRunning, onRun, typingSpeed }) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-3xl font-bold text-slate-900">{phase.title}</h2>
-        <p className="text-slate-600 mt-2">{phase.description}</p>
+        <h2 className="text-3xl font-bold text-[color:var(--da-color-fg)]">{phase.title}</h2>
+        <p className="text-[color:var(--da-color-muted)] mt-2">{phase.description}</p>
       </div>
 
       <div>
-        <div className="text-sm font-mono text-slate-600 bg-slate-100 p-3 rounded-lg border border-slate-200">
+        <div className="text-sm font-mono text-[color:var(--da-color-muted)] bg-[color:var(--da-color-surface-hover)] p-3 rounded-lg border border-[color:var(--da-color-surface-border)]">
           {phase.command}
         </div>
       </div>
@@ -221,7 +221,7 @@ function PhaseContent({ phase, isActive, isRunning, onRun, typingSpeed }) {
         <button
           onClick={onRun}
           disabled={isRunning}
-          className="px-6 py-3 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 disabled:bg-slate-400 flex items-center gap-2 transition-all"
+          className="px-6 py-3 bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] rounded-lg font-medium hover:bg-[color:var(--da-color-accent-hover)] disabled:bg-[color:var(--da-color-surface-border)] disabled:text-[color:var(--da-color-muted)] flex items-center gap-2 transition-all"
         >
           <Play className="w-4 h-4" />
           {isRunning ? t('執行中...', 'Running...') : t('執行階段', 'Run Phase')}
@@ -281,12 +281,12 @@ export default function PlatformDemo() {
   const allCompleted = PHASE_CONFIG.every((p) => completedPhases.includes(p.id));
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
+    <div className="min-h-screen bg-gradient-to-br from-[color:var(--da-color-bg)] to-[color:var(--da-color-surface-hover)]">
       {/* Header */}
-      <div className="bg-white border-b border-slate-200 shadow-sm">
+      <div className="bg-[color:var(--da-color-card-bg)] border-b border-[color:var(--da-color-surface-border)] shadow-sm">
         <div className="max-w-7xl mx-auto px-6 py-8">
-          <h1 className="text-4xl font-bold text-slate-900">{t('平台展示', 'Platform Demo')}</h1>
-          <p className="text-slate-600 mt-2 text-lg">
+          <h1 className="text-4xl font-bold text-[color:var(--da-color-fg)]">{t('平台展示', 'Platform Demo')}</h1>
+          <p className="text-[color:var(--da-color-muted)] mt-2 text-lg">
             {t('導覽平台工作流（scaffold → migrate → validate → routes → baseline）— 真實 da-tools 指令、預錄輸出（瀏覽器內重播），無需叢集', 'A walkthrough of the platform workflow (scaffold → migrate → validate → routes → baseline) — real da-tools commands, recorded output replayed in the browser, no cluster required')}
           </p>
         </div>
@@ -313,7 +313,7 @@ export default function PlatformDemo() {
               <button
                 onClick={handleRun}
                 disabled={isRunning}
-                className="px-4 py-2 bg-green-600 text-white rounded-lg font-medium hover:bg-green-700 disabled:bg-slate-400 flex items-center gap-2 transition-all"
+                className="px-4 py-2 bg-[color:var(--da-color-success)] text-[color:var(--da-color-accent-fg)] rounded-lg font-medium hover:opacity-90 disabled:bg-[color:var(--da-color-surface-border)] disabled:text-[color:var(--da-color-muted)] flex items-center gap-2 transition-all"
               >
                 <Play className="w-4 h-4" />
                 {t('執行', 'Run')}
@@ -323,8 +323,8 @@ export default function PlatformDemo() {
                 onClick={() => setAutoPlay(!autoPlay)}
                 className={`px-4 py-2 rounded-lg font-medium flex items-center gap-2 transition-all ${
                   autoPlay
-                    ? 'bg-purple-600 text-white hover:bg-purple-700'
-                    : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                    ? 'bg-[color:var(--da-color-semantic-other)] text-[color:var(--da-color-accent-fg)] hover:opacity-90'
+                    : 'bg-[color:var(--da-color-surface-hover)] text-[color:var(--da-color-fg)] hover:bg-[color:var(--da-color-accent-soft)]'
                 }`}
               >
                 <Zap className="w-4 h-4" />
@@ -333,7 +333,7 @@ export default function PlatformDemo() {
 
               <button
                 onClick={handleReset}
-                className="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg font-medium hover:bg-slate-300 flex items-center gap-2 transition-all"
+                className="px-4 py-2 bg-[color:var(--da-color-surface-hover)] text-[color:var(--da-color-fg)] rounded-lg font-medium hover:bg-[color:var(--da-color-accent-soft)] flex items-center gap-2 transition-all"
               >
                 <RotateCcw className="w-4 h-4" />
                 {t('重置', 'Reset')}
@@ -343,7 +343,7 @@ export default function PlatformDemo() {
                 value={typingSpeed}
                 onChange={(e) => setTypingSpeed(parseInt(e.target.value))}
                 aria-label={t('打字速度', 'Typing speed')}
-                className="px-3 py-2 bg-slate-200 text-slate-700 rounded-lg font-medium text-sm"
+                className="px-3 py-2 bg-[color:var(--da-color-surface-hover)] text-[color:var(--da-color-fg)] rounded-lg font-medium text-sm"
               >
                 <option value={5}>{t('速度: 快', 'Speed: Fast')}</option>
                 <option value={20}>{t('速度: 正常', 'Speed: Normal')}</option>
@@ -365,19 +365,19 @@ export default function PlatformDemo() {
               <button
                 onClick={handlePrev}
                 disabled={currentPhaseIdx === 0}
-                className="px-6 py-3 bg-slate-200 text-slate-700 rounded-lg font-medium hover:bg-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                className="px-6 py-3 bg-[color:var(--da-color-surface-hover)] text-[color:var(--da-color-fg)] rounded-lg font-medium hover:bg-[color:var(--da-color-accent-soft)] disabled:opacity-50 disabled:cursor-not-allowed transition-all"
               >
                 {t('← 上一個', '← Previous')}
               </button>
 
-              <div className="text-center text-slate-600 font-medium">
+              <div className="text-center text-[color:var(--da-color-muted)] font-medium">
                 {t(`階段 ${currentPhaseIdx + 1} / ${PHASE_CONFIG.length}`, `Phase ${currentPhaseIdx + 1} of ${PHASE_CONFIG.length}`)}
               </div>
 
               <button
                 onClick={handleNext}
                 disabled={currentPhaseIdx === PHASE_CONFIG.length - 1}
-                className="px-6 py-3 bg-slate-200 text-slate-700 rounded-lg font-medium hover:bg-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2"
+                className="px-6 py-3 bg-[color:var(--da-color-surface-hover)] text-[color:var(--da-color-fg)] rounded-lg font-medium hover:bg-[color:var(--da-color-accent-soft)] disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2"
               >
                 {t('下一個 →', 'Next →')}
               </button>
@@ -385,31 +385,31 @@ export default function PlatformDemo() {
 
             {/* Completion Summary */}
             {allCompleted && (
-              <div className="bg-gradient-to-r from-green-50 to-emerald-50 border border-green-200 rounded-lg p-6 shadow-sm">
-                <h3 className="text-xl font-bold text-green-900">{t('展示完成!', 'Demo Complete!')}</h3>
-                <p className="text-green-800 mt-2">
+              <div className="bg-gradient-to-r from-[color:var(--da-color-success-soft)] to-[color:var(--da-color-success-soft)] border border-[color:var(--da-color-success)] rounded-lg p-6 shadow-sm">
+                <h3 className="text-xl font-bold text-[color:var(--da-color-success-text)]">{t('展示完成!', 'Demo Complete!')}</h3>
+                <p className="text-[color:var(--da-color-success-text)] mt-2">
                   {t('您已走完整個平台工作流導覽（真實指令、預錄輸出）。', "You've walked through the entire platform workflow tour (real commands, recorded output).")}
                 </p>
                 <div className="mt-4 space-y-2">
-                  <p className="font-semibold text-green-900">{t('後續步驟:', 'Next Steps:')}</p>
-                  <ul className="list-disc list-inside text-green-800 text-sm space-y-1">
+                  <p className="font-semibold text-[color:var(--da-color-success-text)]">{t('後續步驟:', 'Next Steps:')}</p>
+                  <ul className="list-disc list-inside text-[color:var(--da-color-success-text)] text-sm space-y-1">
                     <li>
-                      <a href={`${REPO_BASE}/${t('docs/getting-started/for-platform-engineers.md', 'docs/getting-started/for-platform-engineers.en.md')}`} target="_blank" rel="noopener noreferrer" className="underline hover:text-green-700">
+                      <a href={`${REPO_BASE}/${t('docs/getting-started/for-platform-engineers.md', 'docs/getting-started/for-platform-engineers.en.md')}`} target="_blank" rel="noopener noreferrer" className="underline hover:text-[color:var(--da-color-success)]">
                         {t('部署到您的 Kubernetes 叢集', 'Deploy to your Kubernetes cluster')}
                       </a>
                     </li>
                     <li>
-                      <a href={`${REPO_BASE}/${t('docs/cli-reference.md', 'docs/cli-reference.en.md')}`} target="_blank" rel="noopener noreferrer" className="underline hover:text-green-700">
+                      <a href={`${REPO_BASE}/${t('docs/cli-reference.md', 'docs/cli-reference.en.md')}`} target="_blank" rel="noopener noreferrer" className="underline hover:text-[color:var(--da-color-success)]">
                         {t('探索完整的 CLI 參考', 'Explore the full CLI reference')}
                       </a>
                     </li>
                     <li>
-                      <a href={`${REPO_BASE}/try-local/README.md`} target="_blank" rel="noopener noreferrer" className="underline hover:text-green-700">
+                      <a href={`${REPO_BASE}/try-local/README.md`} target="_blank" rel="noopener noreferrer" className="underline hover:text-[color:var(--da-color-success)]">
                         {t('在本機跑起整套平台', 'Run the whole platform on your machine')}
                       </a>
                     </li>
                     <li>
-                      <a href={`${REPO_BASE}/${t('docs/architecture-and-design.md', 'docs/architecture-and-design.en.md')}`} target="_blank" rel="noopener noreferrer" className="underline hover:text-green-700">
+                      <a href={`${REPO_BASE}/${t('docs/architecture-and-design.md', 'docs/architecture-and-design.en.md')}`} target="_blank" rel="noopener noreferrer" className="underline hover:text-[color:var(--da-color-success)]">
                         {t('了解架構', 'Understand the architecture')}
                       </a>
                     </li>
