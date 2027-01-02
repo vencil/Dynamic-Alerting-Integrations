@@ -181,8 +181,12 @@ func TestRetiredThresholdKeyOf_AgreesWithTheHint(t *testing.T) {
 				t.Errorf("RetiredThresholdKeyOf(%q) = %q, hint %q: the two disagree", spelled, got, RetiredThresholdHint(spelled))
 			}
 		}
-		if got := RetiredThresholdKeyOf(k + "_critical"); got != k && !(known[k+"_critical"] && got == k+"_critical") {
-			t.Errorf("RetiredThresholdKeyOf(%q) = %q, want %q", k+"_critical", got, k)
+		want := k
+		if known[k+"_critical"] {
+			want = k + "_critical"
+		}
+		if got := RetiredThresholdKeyOf(k + "_critical"); got != want {
+			t.Errorf("RetiredThresholdKeyOf(%q) = %q, want %q", k+"_critical", got, want)
 		}
 	}
 }
