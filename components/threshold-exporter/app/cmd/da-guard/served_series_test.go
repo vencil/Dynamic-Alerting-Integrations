@@ -51,7 +51,6 @@ type seriesIdentityOut struct {
 	Name            string            `json:"name"`
 	Labels          map[string]string `json:"labels"`
 	MetricKey       string            `json:"metric_key"`
-	LegacyTwin      bool              `json:"legacy_twin"`
 	Dimensions      map[string]string `json:"dimensions"`
 	DimensionsRegex map[string]string `json:"dimensions_regex"`
 }

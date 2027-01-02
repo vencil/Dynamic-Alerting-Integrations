@@ -405,9 +405,14 @@ def _da_guard_answering(tmp_path, document: str) -> str:
     # #5198: v6 — findings without `same_series_as`.
     '{"schema": "da-guard.key-verdict/v6", "config_hash": null, "at": "x", "blocks": false, "tenants": {},'
     ' "findings": [], "key_checks": {}, "parse_failed": [], "unreadable": []}',
+    # v7 — a key check with `replacement_head`.
+    '{"schema": "da-guard.key-verdict/v7", "config_hash": null, "at": "x", "blocks": false, "tenants": {},'
+    ' "findings": [], "key_checks": {"t": [{"kind": "version_label_empty", "key": "k", "head": "k",'
+    ' "replacement_head": null, "reason": "r"}]}, "parse_failed": [], "unreadable": []}',
 ], ids=["v1", "v2-without-parse_failed", "v2-without-blocks", "v2-without-undecidable_blocks",
         "partial-disable", "disable_partial-finding", "v2-without-dead_entries", "v2-without-hint",
-        "v3-key-checks-as-sentences", "v2-at-one-instant", "v5-with-undecidable", "v6-without-same_series_as"])
+        "v3-key-checks-as-sentences", "v2-at-one-instant", "v5-with-undecidable", "v6-without-same_series_as",
+        "v7-with-replacement_head"])
 def test_an_older_da_guard_is_named_older_not_broken(tmp_path, document):
     """#3489 審查：舊版 da-guard 的文件要說「比這支工具舊」（stale），不是「壞掉」——
     呼叫端與使用者據此知道要升級 da-guard，而不是去查樹。"""
@@ -425,8 +430,7 @@ _ROW = {"key": "k", "layer": "tenant", "file": "a.yaml", "read_by": [], "verdict
 _FINDING = {"severity": "error", "kind": "unread", "key": "k", "file": "a.yaml", "tenants": ["t"],
             "reason": "no_row", "hint": None, "base": None, "dead_entries": None, "blocks": True,
             "gate_kind": None, "same_series_as": None}
-_CHECK = {"kind": "version_label_empty", "key": 'm{version=""}', "head": "m", "replacement_head": None,
-          "reason": "r"}
+_CHECK = {"kind": "version_label_empty", "key": 'm{version=""}', "head": "m", "reason": "r"}
 _DEAD = {"entry": "overrides[1]", "window": "01:00-03:00", "value": "5", "reason": "window_covered"}
 
 
@@ -476,8 +480,7 @@ def _doc(**over):
     # output, and so is a record of another shape or kind.
     _doc(key_checks={"t": {"version_labels": [], "renames": []}}),
     _doc(key_checks={"t": [dict(_CHECK, kind="typo")]}),
-    _doc(key_checks={"t": [dict(_CHECK, replacement_head="m")]}),
-    _doc(key_checks={"t": [dict(_CHECK, kind="renamed")]}),
+    _doc(key_checks={"t": [dict(_CHECK, kind="renamed")]}),  # v7's, no kind of v8
     _doc(key_checks={"t": [dict(_CHECK, extra=1)]}),
     _doc(key_checks={"t": [{k: v for k, v in _CHECK.items() if k != "head"}]}),
     _doc(key_checks={"t": [dict(_CHECK, key=None)]}),

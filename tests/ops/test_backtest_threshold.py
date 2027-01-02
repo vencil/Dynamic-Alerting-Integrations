@@ -1010,8 +1010,8 @@ class TestAlertComparison:
     # ── served-values 的 row（#2750 × #3017）──
     def _served(self, metric, *rows):
         import _lib_tenant_values as tv
-        series = [tv.Series("user_threshold", {"severity": sev}, key, twin, {}, {})
-                  for key, sev, twin in rows]
+        series = [tv.Series("user_threshold", {"severity": sev}, key, {}, {})
+                  for key, sev in rows]
         return {"tenant": "t-x", "metric": metric, "old_value": "1", "new_value": "2",
                 "series": series}
 
@@ -1019,23 +1019,23 @@ class TestAlertComparison:
         _map_with(monkeypatch, k=_upper("tenant:k:max"),
                   k_critical={"scope": "tenant", "direction": "<",
                               "observed_series": "tenant:k_crit:min"})
-        assert bt.alert_comparison(self._served("k", ("k", "critical", False))) == (
+        assert bt.alert_comparison(self._served("k", ("k", "critical"))) == (
             "tenant:k_crit:min", "below", None)
-        assert bt.alert_comparison(self._served("k", ("k", "warning", False))) == (
+        assert bt.alert_comparison(self._served("k", ("k", "warning"))) == (
             "tenant:k:max", "above", None)
 
     def test_rows_compared_differently_are_not_backtested(self, monkeypatch):
         _map_with(monkeypatch, k=_upper("tenant:k:max"), k_critical=_upper("tenant:k_crit:max"))
         monkeypatch.setattr(bt, "query_range", _boom)
-        change = self._served("k", ("k", "warning", False), ("k", "critical", False))
+        change = self._served("k", ("k", "warning"), ("k", "critical"))
         r = bt.backtest_change("http://prom", change, 86400)
         assert r["status"] == "not_backtested"
         assert r["backtest"].startswith("skipped: rows compared differently")
 
     def test_rows_compared_alike_are_backtested_once(self, monkeypatch):
         """mysql_connection_usage_percent 與其 _critical 比同一條 series、同方向：照常回測。"""
-        change = self._served("mysql_connection_usage_percent", ("mysql_connection_usage_percent", "warning", False),
-                              ("mysql_connection_usage_percent", "critical", False))
+        change = self._served("mysql_connection_usage_percent", ("mysql_connection_usage_percent", "warning"),
+                              ("mysql_connection_usage_percent", "critical"))
         assert bt.alert_comparison(change) == ("tenant:mysql_connection_usage:percent", "above", None)
 
     def test_mongodb_critical_row_has_no_alert(self, monkeypatch):
@@ -1044,7 +1044,7 @@ class TestAlertComparison:
         時段沒有 alert 在比，不借 base 的。"""
         monkeypatch.setattr(bt, "query_range", _boom)
         change = self._served("mongodb_opcounters_rate",
-                              ("mongodb_opcounters_rate", "critical", False))
+                              ("mongodb_opcounters_rate", "critical"))
         reason = bt.not_backtestable(change)
         assert reason.startswith("mongodb_opcounters_rate_critical: no shipped alert")
         assert bt.backtest_change("http://prom", change, 86400)["status"] == "not_backtested"

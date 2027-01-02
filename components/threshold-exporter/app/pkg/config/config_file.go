@@ -49,9 +49,7 @@ import (
 // key's mapping is kept whole even when it has a `default` key
 // (keepReservedMappings), a value written
 // as null is no write (dropNullThresholds, #2518 — a `defaults:` key, and a
-// threshold key of a `tenants:` / `profiles:` body), inside `defaults:`
-// a spelling that writes nothing beside one that does is dropped
-// (foldRootSpellings), and a reserved key written with a
+// threshold key of a `tenants:` / `profiles:` body), and a reserved key written with a
 // schedule keeps only its `default` — the part its readers read
 // (stripScheduledReserved, #3269; recorded in ScheduledReservedEntries). The
 // tenant set of a file is the key set of the returned Tenants. It also
@@ -177,10 +175,6 @@ func decodeConfigFile(data []byte, parsed *yaml.Node, generic bool) (ThresholdCo
 		keepReservedMappings(&cfg, data)
 		dropNullThresholds(&cfg, data)
 		normalizeConfigKeys(&cfg)
-		// After the dimensional re-spelling: two spellings of one threshold
-		// whose labels are written differently are one threshold to the fold.
-		twins := foldConfigSpellings(&cfg)
-		cfg.spelled = cfg.spelled || twins
 	}
 	return cfg, err
 }
@@ -208,33 +202,6 @@ func normalizeBodies(m map[string]map[string]ScheduledValue) bool {
 	}
 	return spelled
 }
-
-// foldConfigSpellings is the decode's fold (foldSpellings):
-// after it no map of cfg holds a retired spelling. Every decode runs it; a
-// config assembled by hand (a test's) runs it to be one a decode produced.
-// It reports whether some map wrote one threshold under both spellings —
-// the second is a duplicate the spelling readers name (cfg.spelled).
-func foldConfigSpellings(cfg *ThresholdConfig) bool {
-	twins := foldRootSpellings(cfg)
-	twins = foldBodies(cfg.Tenants) || twins
-	return foldBodies(cfg.Profiles) || twins
-}
-
-// foldRootSpellings folds the root `defaults:` map's retired #1231
-// spellings into their canonical keys (foldSpellings). A line the root
-// takes is a number it serves or its `disable`; a refused value (`abc`,
-// `"off"`, `0x10`, ±Inf, NaN — readRootDefault) is a line it does not take,
-// so beside the other spelling's value that value is the threshold's, the
-// same whatever the refused text looks like. (A null never reaches here:
-// dropNullThresholds runs first.) The folds are kept in cfg.rootFolds.
-func foldRootSpellings(cfg *ThresholdConfig) bool {
-	cfg.Defaults, cfg.rootFolds = foldSpellings(cfg.Defaults, func(_ string, v float64) bool { return rootTakes(v) })
-	return anyTwin(cfg.rootFolds)
-}
-
-// rootTakes reports whether a decoded root `defaults:` value is one the root
-// serves: a finite number, or its `disable`.
-func rootTakes(v float64) bool { return finiteThreshold(v) || RootDisabledDefault(v) }
 
 // ParseTenantFile is ParseConfigFile for a file that declares tenants — a
 // non-`_` conf.d file (the walker's parseTenantDecls) or the single config

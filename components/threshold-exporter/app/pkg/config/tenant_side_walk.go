@@ -95,10 +95,7 @@ func carried(k string, v any, chain map[string]any) bool {
 // keys whose laid value is that file's and that the effective config
 // carries (carried). nil when none.
 func (w tenantWalk) platformSources(overlay []PlatformBlock, chain map[string]any) []PlatformOverlaySource {
-	byFile := w.sourcesOf(KeyLayerPlatform, chain, func(k string) string {
-		canon, _ := canonicalKeyFor(k)
-		return canon
-	})
+	byFile := w.sourcesOf(KeyLayerPlatform, chain, func(k string) string { return k })
 	if byFile == nil {
 		return nil
 	}

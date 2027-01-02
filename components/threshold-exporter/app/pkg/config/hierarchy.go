@@ -134,8 +134,7 @@ type EffectiveConfig struct {
 	TenantOverridesRaw map[string]any `json:"-"`
 
 	// tenantTwins: the keys of TenantOverridesRaw the tenant's own block
-	// writes twice — under both spellings, which the decode folds into
-	// one, or two label spellings of one dimensional key.
+	// writes twice — two label spellings of one dimensional key.
 	// Deleting the kept line serves the other one, which no inherited value
 	// can stand for (JudgeableTenantOverrides).
 	tenantTwins map[string][]string
@@ -550,12 +549,12 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 // profile file. Like withNotCarried, the value is applied by no
 // plane, so it is not in the effective config and is named only here.
 //
-// The key is the canonical name profileFill decides on (it runs over
-// canonicalView) — the one ApplyProfiles' WARN names — not the profile's
+// The key is the name profileFill decides on — the one ApplyProfiles'
+// WARN names — not the profile's
 // spelling: a dimensional key is named in its canonical label form. Not re-spelled here: that would be a second
 // naming rule beside the decision.
 //
-// A key the view holds under any spelling is left out: the entry would read
+// A key the view holds is left out: the entry would read
 // as a verdict on that value. The tenant side never sets such a key
 // (profileFill skips one it sets), so the view holds it only from the chain
 // — a subtree `_defaults.yaml` valuing it. Then effective shows and
@@ -564,7 +563,7 @@ func (r *effectiveResolver) resolve(tenantID string) (*EffectiveConfig, error) {
 // reports the decision and not_served does not.
 func withProfileNotFilled(notServed map[string]NotServedKey, view map[string]any, notFilled map[string]string) map[string]NotServedKey {
 	for k, file := range notFilled {
-		if hasAliasEquivalent(view, k) {
+		if _, held := view[k]; held {
 			continue
 		}
 		if notServed == nil {
@@ -819,7 +818,7 @@ func platformFallbackSide(overlay []PlatformBlock, profiles *PlatformProfiles, p
 	if profile == "" {
 		return s.own
 	}
-	for k, e := range profileFill(canonicalView(profiles.byName[profile]), s.own, profiles.declared, nil) {
+	for k, e := range profileFill(profiles.byName[profile], s.own, profiles.declared, nil) {
 		if e.value != nil && k != "_profile" {
 			s.own[k] = e.value
 		}
@@ -879,12 +878,12 @@ func rootRefusesRaw(k string, v any) bool {
 }
 
 // noteTenantMapOnlyWriters records the tenantMapOnlyKey keys one non-root
-// chain level writes — "writes" being levelWritesSpelling, the predicate
+// chain level writes — "writes" being levelWritesKey, the predicate
 // applySubtreeDefaults uses to decide what it hands the tenant's override
 // map. s stays nil until one is seen.
 func noteTenantMapOnlyWriters(s map[string]bool, block map[string]any) map[string]bool {
 	for k := range block {
-		if !tenantMapOnlyKey(k) || !levelWritesSpelling(block, k) {
+		if !tenantMapOnlyKey(k) || !levelWritesKey(block, k) {
 			continue
 		}
 		if s == nil {
@@ -897,8 +896,7 @@ func noteTenantMapOnlyWriters(s map[string]bool, block map[string]any) map[strin
 
 // ChainDefaults is one defaults file's level of the chain, read once from
 // one decode for every reader of the level: the merge and merged_hash
-// (block), the reported view (block, or asRoot for the conf.d root's own
-// level: chainViewOf) and the typed build's subtree overlay (level). It
+// (block), the reported view (block) and the typed build's subtree overlay (level). It
 // exists so a caller merging MANY tenants over one tree reads each defaults
 // file once instead of once per tenant whose chain contains it (a
 // 1000-tenant, four-level cold load parsed the root `_defaults.yaml` 1000
@@ -912,26 +910,19 @@ func noteTenantMapOnlyWriters(s map[string]bool, block map[string]any) map[strin
 // hand-off (defaultsDictOf → the parsedDefaults cache) is read-only.
 type ChainDefaults struct {
 	// block is the level as written (chainDefaultsOf): every value in the
-	// kind the file wrote it, of two spellings of one threshold the one a
-	// subtree level takes kept (levelTakes). nil: the document has no
+	// kind the file wrote it, of two label spellings of one threshold the
+	// one normalizeKeys keeps. nil: the document has no
 	// defaults mapping (skipped by the merge).
 	block map[string]any
 	err   error // the yaml.Unmarshal error, unwrapped
 	// spell is what normalizeKeys changed in block: the level's own
 	// spellings and the thresholds it writes twice. nil: nothing.
 	spell *keySpellings
-	// asRoot and asRootSpell are block and spell with the root decode's
-	// choice of two spellings of one threshold (rootTakesRaw): the level as
-	// the view reads the conf.d root's own `_defaults.yaml`. The same map as
-	// block when the level writes no threshold twice.
-	asRoot      map[string]any
-	asRootSpell *keySpellings
 	// level is the typed build's reading of each value of block
 	// (readLevelValue): everything the subtree overlay asks of a value. nil
 	// for an empty block.
 	level map[string]levelValue
-	// respelled: block holds a dimensional key or both spellings of a
-	// threshold (levelRespelled).
+	// respelled: block holds a dimensional key (levelRespelled).
 	respelled bool
 }
 
@@ -962,9 +953,7 @@ func ParseChainDefaults(b []byte) ChainDefaults {
 // chainDefaultsOf is the level a defaults file's decode raw (of node doc)
 // holds: its `defaults:` mapping, or the whole document when it has none
 // (extractDefaultsBlock); each threshold leaf as the file wrote it; the keys
-// normalised, of two spellings of one threshold the one the level takes
-// kept (normalizeKeysTaking) — under a subtree level's reading (block) and
-// the root's (asRoot) — and each value read as the typed build reads it
+// normalised (normalizeKeys), and each value read as the typed build reads it
 // (level). The one reading of a level, for ParseChainDefaults and for the
 // build's nested carriers (BuildFlatConfig), which decode the file
 // themselves.
@@ -972,8 +961,7 @@ func chainDefaultsOf(raw any, doc *yaml.Node) ChainDefaults {
 	written := extractDefaultsBlock(normalizeYAMLToJSON(raw))
 	withThresholdLeaves(written, defaultsBlockNode(doc)) // #3250, #3361
 	var cd ChainDefaults
-	cd.block, cd.spell = normalizeKeysTaking(written, levelTakes)          // #2031
-	cd.asRoot, cd.asRootSpell = normalizeKeysTaking(written, rootTakesRaw) // #4253
+	cd.block, cd.spell = normalizeKeys(written) // #2031
 	if len(cd.block) > 0 {
 		cd.level = make(map[string]levelValue, len(cd.block))
 		for k, v := range cd.block {
@@ -1333,4 +1321,21 @@ func mergedHashOf(merged map[string]any) (string, error) {
 func ComputeSourceHash(tenantYAMLBytes []byte) string {
 	sum := sha256.Sum256(tenantYAMLBytes)
 	return fmt.Sprintf("%x", sum)[:16]
+}
+
+// JudgeableTenantOverrides is TenantOverridesRaw without every threshold the
+// tenant's block writes twice: deleting the line kept serves
+// the other one's value, which no inherited value can stand for — so the
+// redundant-override check judges none of them.
+func (ec *EffectiveConfig) JudgeableTenantOverrides() map[string]any {
+	if len(ec.tenantTwins) == 0 {
+		return ec.TenantOverridesRaw
+	}
+	out := make(map[string]any, len(ec.TenantOverridesRaw))
+	for k, v := range ec.TenantOverridesRaw {
+		if _, twice := ec.tenantTwins[k]; !twice {
+			out[k] = v
+		}
+	}
+	return out
 }

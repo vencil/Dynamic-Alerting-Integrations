@@ -17,11 +17,9 @@ package config
 // walk's, not its drivers':
 //
 //   - LAYERS, per threshold (lay): a layer's key replaces what the layers
-//     below it laid under any spelling of that threshold, unless the layer
-//     writes that spelling too — then the canonical-wins dedup inside the
-//     layer decides (overlayAcrossSpellings has the measured reason);
-//   - THE PROFILE fills in last, and only what no layer above it sets under
-//     any spelling (fillSide, with profileFill's one per-key decision);
+//     below it laid;
+//   - THE PROFILE fills in last, and only what no layer above it sets
+//     (fillSide, with profileFill's one per-key decision);
 //   - SOURCES: a walk that records (tenantSide.from) notes, as it lays each
 //     key, the layer whose value is the one laid. platform_overlay,
 //     profile_overlay and the tenant side of key_sources are read off that
@@ -50,24 +48,17 @@ type tenantSide[V any] struct {
 	from map[string]sideFrom
 }
 
-// lay lays one layer, src, over the side, per threshold
-// (overlayAcrossSpellings): each key src writes replaces what is laid under
-// every other spelling of that threshold src does not write itself. A
-// recording walk notes at as the source of each key src writes; at.layer ""
+// lay lays one layer, src, over the side: each key src writes replaces what
+// is laid. A recording walk notes at as the source of each key src writes; at.layer ""
 // is the tenant file.
 func (s *tenantSide[V]) lay(src map[string]V, at sideFrom) {
 	if s.from == nil {
-		overlayAcrossSpellings(s.own, src)
+		for k, v := range src {
+			s.own[k] = v
+		}
 		return
 	}
-	var buf [2]string
 	for k, v := range src {
-		for _, o := range otherSpellings(k, &buf) {
-			if _, writes := src[o]; !writes {
-				delete(s.own, o)
-				delete(s.from, o)
-			}
-		}
 		s.own[k] = v
 		if at.layer == "" {
 			delete(s.from, k)

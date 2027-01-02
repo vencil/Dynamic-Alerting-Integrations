@@ -126,7 +126,7 @@ func TestNormalizeKeys(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got, s := normalizeKeysTaking(tc.in, levelTakes)
+			got, s := normalizeKeys(tc.in)
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("map = %v, want %v", got, tc.want)
 			}

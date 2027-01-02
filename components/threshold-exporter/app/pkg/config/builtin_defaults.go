@@ -60,11 +60,6 @@ package config
 // carrier, or one whose `defaults:` is empty, is a legal tree and gets the
 // whole table.
 //
-// ⚠️ No key of the table may have a alias spelling
-// (TestBuiltinDefaults_NoAliasSpelling): fillBuiltinUnder fills a key by its
-// own spelling only, so a root writing another spelling of it would not
-// displace the built-in value in the leaf merge.
-//
 // Why a digest and not a version: the exporter, da-tools (da-guard) and
 // tenant-api are released on lines of their own, and the rule packs have no
 // release line at all, so "the same version" names nothing two of them can
@@ -172,27 +167,17 @@ func BuiltinOffKeys() []string {
 }
 
 // seedBuiltinOff lays the off table under d in place: every off key d holds
-// no value for, under ANY spelling, gets the off value (builtinOffNaN).
-// Unlike the table of values, a key of this table may have a retired
-// spelling: a root that values the
-// retired spelling values the key, and an off value under the canonical
-// spelling beside it would take its place when the defaults are
-// canonicalised. A value the root decode refused (refusedDefault) is KEPT,
-// unlike above: it reads exactly as off (valued, no row of its own, no
-// family off) and stays a refusal, so served-values and backtest still name
-// root_default_refused for a root that mistyped a key the platform ships no
-// value for — replacing it with off would leave the mistake silent.
+// no value for gets the off value (builtinOffNaN). A value the root decode
+// refused (refusedDefault) is KEPT, unlike above: it reads exactly as off
+// (valued, no row of its own, no family off) and stays a refusal, so
+// served-values and backtest still name root_default_refused for a root that
+// mistyped a key the platform ships no value for — replacing it with off
+// would leave the mistake silent.
 func seedBuiltinOff(d map[string]float64) {
-	held := make(map[string]bool, len(d))
-	for k := range d {
-		canon, _ := CanonicalKeyFor(k)
-		held[canon] = true
-	}
 	for k := range builtinOffKeys {
-		if held[k] {
-			continue
+		if _, held := d[k]; !held {
+			d[k] = builtinOffDefault()
 		}
-		d[k] = builtinOffDefault()
 	}
 }
 
@@ -379,14 +364,12 @@ func BuiltinDefaultKeys() []string {
 
 // InheritedRootDisables is, sorted, the built-in keys the root `defaults:`
 // writes as `disable` (RootDisabledDefault, #3832 decision 3) whose family
-// tenant's merged config leaves to that `disable`: it writes the key under
-// no spelling, or writes a value the base phase does not serve in some part
+// tenant's merged config leaves to that `disable`: it does not write the
+// key, or writes a value the base phase does not serve in some part
 // of the day — one past its `expires:` at at, or one whose default or some
 // time window is no number it reads (a `disable` of its own included). A
 // tenant whose value is a number it reads all day has the family back and
-// is not listed. (Built-in keys have no alias spelling,
-// TestBuiltinDefaults_NoAliasSpelling, so the tenant writes one spelling.) da-guard reads each key listed as
-// a `disable` of the tenant's (served-values keys[], --disable-effects),
+// is not listed. da-guard reads each key listed as a `disable` of the tenant's (served-values keys[], --disable-effects),
 // judged against the built-in value, as it judges a tenant's own `disable`
 // against the platform default.
 func (c *ThresholdConfig) InheritedRootDisables(tenant string, at time.Time) []string {
@@ -395,14 +378,7 @@ func (c *ThresholdConfig) InheritedRootDisables(tenant string, at time.Time) []s
 		if !RootDisabledDefault(v) {
 			continue
 		}
-		var sv ScheduledValue
-		written := false
-		for tk, tv := range c.Tenants[tenant] {
-			if canon, _ := CanonicalKeyFor(tk); canon == k {
-				sv, written = tv, true
-				break
-			}
-		}
+		sv, written := c.Tenants[tenant][k]
 		if written && !isThresholdExpired(sv, c.expiryReadAt(at)) && servesNumberAllDay(sv) {
 			continue
 		}

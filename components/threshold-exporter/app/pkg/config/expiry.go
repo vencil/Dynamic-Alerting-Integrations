@@ -84,14 +84,14 @@ func (c *ThresholdConfig) ValidAt(t time.Time) bool {
 // served keys): every value the instant serves (Tenants), and beside it
 // every value the merge left out because its `expires:` passed — the line
 // is still written. Where both name one threshold the served one is
-// described; both spellings stay when both are served. Tenants[tenant]
+// described. Tenants[tenant]
 // itself when the build decided nothing away. One tenant at a time: O(its
-// keys). Keyed as the tenant wrote its lines (TenantAsWritten).
+// keys).
 func (c *ThresholdConfig) DescribedTenant(tenant string) map[string]ScheduledValue {
 	if c == nil {
 		return nil
 	}
-	return TenantAsWritten(c.describedTenant(tenant))
+	return c.describedTenant(tenant)
 }
 
 func (c *ThresholdConfig) describedTenant(tenant string) map[string]ScheduledValue {
@@ -104,8 +104,7 @@ func (c *ThresholdConfig) describedTenant(tenant string) map[string]ScheduledVal
 	for k, v := range written {
 		m[k] = v
 	}
-	// Both maps are keyed canonically: the served line replaces the
-	// written one under the same key.
+	// The served line replaces the written one.
 	for k, v := range served {
 		m[k] = v
 	}
@@ -121,7 +120,7 @@ func (c *ThresholdConfig) expiryWritten(tenant string) (map[string]ScheduledValu
 	return lines, ok
 }
 
-// GaveWay reports whether tenant's line for key (any spelling) passed
+// GaveWay reports whether tenant's line for key passed
 // its `expires:` at the instant the config was built and gave way: the merge
 // left it out, so what the tenant is served is what the tree serves with the
 // line deleted. A describe-reader reads such a key as that.
@@ -129,11 +128,10 @@ func (c *ThresholdConfig) GaveWay(tenant, key string) bool {
 	if c == nil || c.expiry == nil || c.expiry.written == nil {
 		return false
 	}
-	canon, _ := canonicalKeyFor(key)
-	if _, held := c.Tenants[tenant][canon]; held {
+	if _, held := c.Tenants[tenant][key]; held {
 		return false
 	}
-	sv, written := c.expiry.written[tenant][canon]
+	sv, written := c.expiry.written[tenant][key]
 	if !written {
 		return false
 	}
@@ -143,16 +141,15 @@ func (c *ThresholdConfig) GaveWay(tenant, key string) bool {
 
 // WrittenTenant is tenant's merged map of the whole tree as written, before
 // `expires:` was decided: every time-boxed value in place, expired or not.
-// Tenants[tenant] when the build decided nothing away. Keyed as the
-// tenant wrote its lines (TenantAsWritten).
+// Tenants[tenant] when the build decided nothing away.
 func (c *ThresholdConfig) WrittenTenant(tenant string) map[string]ScheduledValue {
 	if c == nil {
 		return nil
 	}
 	if c.expiry == nil || c.expiry.written == nil {
-		return TenantAsWritten(c.Tenants[tenant])
+		return c.Tenants[tenant]
 	}
-	return TenantAsWritten(c.expiry.written[tenant])
+	return c.expiry.written[tenant]
 }
 
 // ValidUntil is the first `expires:` of the tree after the instant the
@@ -186,7 +183,7 @@ func (c *ThresholdConfig) NextLapse() (time.Time, []string) {
 	}
 	for tenant, overrides := range c.Tenants {
 		var first time.Time
-		eachTimed(overrides, func(_, _ string, _ ScheduledValue, t time.Time) {
+		eachTimed(overrides, func(_ string, _ ScheduledValue, t time.Time) {
 			if !t.After(at) {
 				t = c.expiry.validUntil // put back
 			}
@@ -258,16 +255,6 @@ func keepUntimed(sv ScheduledValue) bool {
 	return !ok
 }
 
-// lapseOf is the line the layer writes in sv's place once sv's `expires:`
-// passes: the other spelling's line sv was folded over (valueFold.other),
-// when its reader serves it (tenantValueServes); and whether there is one.
-func lapseOf(key string, sv ScheduledValue) (ScheduledValue, bool) {
-	if sv.fold == nil || sv.fold.other == nil || !tenantValueServes(key, *sv.fold.other) {
-		return ScheduledValue{}, false
-	}
-	return *sv.fold.other, true
-}
-
 // bodiesHoldTimed is whether any threshold value of bodies (not a `_` key)
 // carries an `expires:`.
 func bodiesHoldTimed(bodies map[string]map[string]ScheduledValue) bool {
@@ -294,20 +281,6 @@ func filterBodies(bodies map[string]map[string]ScheduledValue, keep expiryKeep) 
 			// A `_` key is no threshold: it never lapses (eachTimed skips
 			// it, the readers ignore its `expires:`), so it is never cut.
 			if baseRowsSkipKey(k) || keep(sv) {
-				continue
-			}
-			// A line folded over another spelling's gives way to it
-			// (lapseOf) — the other line is what the layer writes with this
-			// one deleted.
-			lapse, hasLapse := lapseOf(k, sv)
-			if hasLapse && keep(lapse) {
-				if kept == nil {
-					kept = make(map[string]ScheduledValue, len(body))
-					for k2, v2 := range body {
-						kept[k2] = v2
-					}
-				}
-				kept[k] = lapse
 				continue
 			}
 			if kept == nil {
@@ -383,23 +356,21 @@ func filterLevels(levels map[string]map[string]levelValue, keep expiryKeep) map[
 // root gives the key a value a resolver serves (lapsesToRoot). The silence
 // test of PREVENT #656.
 func servable(view *ThresholdConfig, tenant, key string, canonDefaults map[string]float64) bool {
-	canon, _ := canonicalKeyFor(key)
-	if sv, ok := view.Tenants[tenant][canon]; ok {
-		if tenantValueServes(canon, sv) {
+	if sv, ok := view.Tenants[tenant][key]; ok {
+		if tenantValueServes(key, sv) {
 			return true
 		}
 		// A dimensional key's resolver takes the tenant's own value over the
 		// root's and drops it unread: the root serves nothing then. A base or
 		// `_critical` key's falls to the root's number.
-		if isDimensionalKey(canon) {
+		if isDimensionalKey(key) {
 			return false
 		}
 	}
-	return lapsesToRoot(canon, canonDefaults)
+	return lapsesToRoot(key, canonDefaults)
 }
 
-// tenantValueServes reports whether a tenant layer's value sv for key
-// (canonical) is one its reader serves: threshold-shaped, and for a
+// tenantValueServes reports whether a tenant layer's value sv for key is one its reader serves: threshold-shaped, and for a
 // `<base>_critical` key a value the critical reader takes — its whole text a
 // number (or its `disable`), never `7:critical` (resolveCriticalRows reads
 // it with parseThresholdNumber). A schedule is judged by its shape.
@@ -418,8 +389,7 @@ func tenantValueServes(key string, sv ScheduledValue) bool {
 	return ok
 }
 
-// lapsesToRoot reports whether, with no value of the tenant's for key
-// (canonical), the root `defaults:` serves it one. For a base key that is
+// lapsesToRoot reports whether, with no value of the tenant's for key, the root `defaults:` serves it one. For a base key that is
 // expiryHonoured (a refused root value of a key with a platform value falls
 // to the built-in one). A `<base>_critical` or dimensional key has no
 // such layer: only a finite root number is one.
@@ -439,8 +409,6 @@ func lapsesToRoot(key string, defaults map[string]float64) bool {
 //
 // The events are the expired values that gave way — the one each tenant got
 // in the whole tree — and the time-boxed values now serves that can give way.
-// An event names the line as the tenant wrote it (the decode holds a
-// retired spelling under the canonical key).
 // ⚠️ Of several expired values stacked over one key, only the one the tenant
 // got names its expiry: the ones under it never served.
 func decideExpiry(at time.Time, full, now, untimed *ThresholdConfig, last, next time.Time) {
@@ -449,33 +417,33 @@ func decideExpiry(at time.Time, full, now, untimed *ThresholdConfig, last, next 
 	nowDefaults, untimedDefaults := now.Defaults, untimed.Defaults // canonical
 	owned := map[string]bool{}                                     // tenants whose map of now putBack already copied
 	for tenant, overrides := range full.Tenants {
-		eachTimed(overrides, func(key, canon string, sv ScheduledValue, t time.Time) {
+		eachTimed(overrides, func(key string, sv ScheduledValue, t time.Time) {
 			if t.After(at) {
 				return // not expired: judged on now, below
 			}
-			if !servable(now, tenant, canon, nowDefaults) {
+			if !servable(now, tenant, key, nowDefaults) {
 				putBack(now, owned, tenant, key, sv)
 				return // judged on now, below: honoured false
 			}
 			if st.honoured[tenant] == nil {
 				st.honoured[tenant] = map[string]bool{}
 			}
-			st.honoured[tenant][canon] = true // it gave way (a write check reads the value as written)
+			st.honoured[tenant][key] = true // it gave way (a write check reads the value as written)
 			st.events = append(st.events, ResolvedThresholdExpiry{
-				Tenant: tenant, MetricKey: sv.writtenAs(key), Expires: t, ExpiresText: sv.Expiry.Expires, Reason: sv.Expiry.Reason, Expired: true,
+				Tenant: tenant, MetricKey: key, Expires: t, ExpiresText: sv.Expiry.Expires, Reason: sv.Expiry.Reason, Expired: true,
 			})
 		})
 	}
 	for tenant, overrides := range now.Tenants {
-		eachTimed(overrides, func(key, canon string, sv ScheduledValue, t time.Time) {
-			honoured := servable(untimed, tenant, canon, untimedDefaults)
+		eachTimed(overrides, func(key string, sv ScheduledValue, t time.Time) {
+			honoured := servable(untimed, tenant, key, untimedDefaults)
 			if st.honoured[tenant] == nil {
 				st.honoured[tenant] = map[string]bool{}
 			}
-			st.honoured[tenant][canon] = honoured
+			st.honoured[tenant][key] = honoured
 			if honoured && t.After(at) {
 				st.events = append(st.events, ResolvedThresholdExpiry{
-					Tenant: tenant, MetricKey: sv.writtenAs(key), Expires: t, ExpiresText: sv.Expiry.Expires, Reason: sv.Expiry.Reason,
+					Tenant: tenant, MetricKey: key, Expires: t, ExpiresText: sv.Expiry.Expires, Reason: sv.Expiry.Reason,
 				})
 			}
 		})
@@ -484,29 +452,22 @@ func decideExpiry(at time.Time, full, now, untimed *ThresholdConfig, last, next 
 }
 
 // eachTimed calls f for every threshold value of one tenant's merged map
-// with a parsed `expires:` — not a `_` key, and not a retired spelling the
-// map also writes canonically (it never governed the value).
-func eachTimed(overrides map[string]ScheduledValue, f func(key, canon string, sv ScheduledValue, t time.Time)) {
+// with a parsed `expires:` that is not a `_` key.
+func eachTimed(overrides map[string]ScheduledValue, f func(key string, sv ScheduledValue, t time.Time)) {
 	for key, sv := range overrides {
 		t, ok := expiryInstant(sv)
 		if !ok {
 			continue
 		}
-		canon, isAlias := canonicalKeyFor(key)
-		if isAlias {
-			if _, canonToo := overrides[canon]; canonToo {
-				continue
-			}
-		}
-		if baseRowsSkipKey(canon) {
+		if baseRowsSkipKey(key) {
 			continue
 		}
-		f(key, canon, sv, t)
+		f(key, sv, t)
 	}
 }
 
 // putBack writes sv, the tenant's value of key in the whole tree, into its
-// merged map of now in place of any other spelling of the threshold. The map
+// merged map of now. The map
 // may be shared with another merge, so it is copied — once per build: owned
 // records the tenants whose map is already this build's own.
 func putBack(now *ThresholdConfig, owned map[string]bool, tenant, key string, sv ScheduledValue) {
@@ -520,11 +481,11 @@ func putBack(now *ThresholdConfig, owned map[string]bool, tenant, key string, sv
 		now.Tenants[tenant] = m
 		owned[tenant] = true
 	}
-	m[key] = sv // keyed canonically, as the merge holds it
+	m[key] = sv
 }
 
 // expiryCanLapse reports whether the `expires:` of tenant's value of key
-// (canonical) can take effect: the build's decision (honoured) when c was
+// can take effect: the build's decision (honoured) when c was
 // built from a tree, else the root alone (expiryHonoured), as before the
 // decision moved to the merge.
 func (c *ThresholdConfig) expiryCanLapse(tenant, key string, canonDefaults map[string]float64) bool {
@@ -620,13 +581,7 @@ func eachUnparsedExpiry(overrides map[string]ScheduledValue, f func(key, text st
 		if err == nil {
 			continue
 		}
-		canon, isAlias := canonicalKeyFor(key)
-		if isAlias {
-			if _, canonToo := overrides[canon]; canonToo {
-				continue
-			}
-		}
-		if baseRowsSkipKey(canon) {
+		if baseRowsSkipKey(key) {
 			continue
 		}
 		f(key, sv.Expiry.Expires, err)

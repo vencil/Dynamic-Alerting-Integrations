@@ -289,8 +289,7 @@ func TestLayerValueProblems_CarryNoAuthorText(t *testing.T) {
 			if err := yamlUnmarshalForTest(key+": "+shape, &m); err != nil {
 				t.Fatalf("%s: %s: %v", key, shape, err)
 			}
-			values := map[string]ScheduledValue{key: m[key]}
-			p := layerValueProblem(ValueLayerTenant, key, m[key], values, nil)
+			p := layerValueProblem(ValueLayerTenant, key, m[key], nil)
 			if p == "" {
 				continue
 			}

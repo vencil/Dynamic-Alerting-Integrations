@@ -358,6 +358,76 @@ def test_the_series_are_read_from_prometheus(right, monkeypatch):
         assert empty.returncode == 2 and empty.stdout == "" and "has no series" in empty.stderr
 
 
+def test_a_fleet_is_compared_in_parts_and_says_the_same(tmp_path):
+    """Few namespaces at once: what is found, and what is said of it, is what
+    one part finds; a fault in the last part is seen too."""
+    shops = [f"shop-{i}" for i in range(1, 8)]
+    where = _made(tmp_path, {ns: _chart(ns, "95" if ns == "shop-2" else "80") for ns in shops})
+    parts = ("import sys; sys.path[:0] = [sys.argv.pop(1)]; import verify_shared_rules as t, _rule_verify as v; "
+             "import _lib_exitcodes; v._AT_ONCE, v._TOGETHER = 3, 3; _lib_exitcodes.run(t.main)")
+
+    def in_parts(out):
+        return subprocess.run([sys.executable, "-c", parts, str(OPS), "--rule-files", str(where / "rules"),
+                               "--onboard-dir", str(out), "--series", str(where / "series.json"), "--json"],
+                              capture_output=True, text=True, encoding="utf-8", timeout=300)
+    whole, some = _verify(where, "--json"), in_parts(where / "out")
+    assert _document(some, 0) == _document(whole, 0)
+    assert "compared 3 of 21 alerts" in some.stderr
+    draft = where / "out" / DEFAULTS
+    draft.write_text(draft.read_text(encoding="utf-8").replace(": 80", ": 70"), encoding="utf-8")
+    said = {r["namespace"]: r["status"] for r in _document(in_parts(where / "out"), 1)["rules"]
+            if r["alert"] == "HighConnections"}
+    assert said == {ns: "proved" if ns == "shop-2" else "different" for ns in shops}
+
+
+def test_a_threshold_taken_from_a_tenant_of_another_part_shows(tmp_path):
+    """Only shop-4's number is another, and everyone gets it once the exporter
+    is gone. Two tenants at once: each of the others is seen beside it."""
+    shops = ["shop-1", "shop-2", "shop-3", "shop-4"]
+    where = _made(tmp_path, {ns: _chart(ns, "95" if ns == "shop-4" else "80") for ns in shops})
+    shared = where / "out" / RULES
+    text = shared.read_text(encoding="utf-8")
+    last = ('last_over_time(user_threshold{component="migrated",metric="warning_high_connections",'
+            'severity="warning"}[1h])')
+    each = f"max by (tenant) ({last})"
+    assert each in text
+    shared.write_text(text.replace(each, f"0 * {each} + scalar(max({last}))"), encoding="utf-8")
+    run = subprocess.run([sys.executable, "-c", "import sys; sys.path[:0] = [sys.argv.pop(1)]; import "
+                          "verify_shared_rules as t, _rule_verify as v, _lib_exitcodes; v._AT_ONCE = 2; "
+                          "_lib_exitcodes.run(t.main)", str(OPS), "--rule-files", str(where / "rules"),
+                          "--onboard-dir", str(where / "out"), "--series", str(where / "series.json"), "--json"],
+                         capture_output=True, text=True, encoding="utf-8", timeout=300)
+    wrong = [r for r in _document(run, 1)["rules"] if r["alert"] == "HighConnections" and r["different"]]
+    assert [r["namespace"] for r in wrong] == shops[:3]
+    assert all("just gone it is 95" in r["different"][0] for r in wrong)
+
+
+SHOPS = ("shop-1", "shop-2", "shop-3")
+
+
+@pytest.mark.parametrize("expr, labels, listed, edit", [
+    # `lag` is not listed: what is made up for it looks like the metrics no rule reads.
+    ('lag{{namespace="{ns}"}} > 5', {}, None,
+     lambda expr: expr.replace('(lag{namespace!=""}', '(max without (pod) (lag{namespace!=""})')),
+    # Only wrong while the others are enrolled and have no data, and not in a case's last minute.
+    ("max by (namespace, pod) (lag) > 5", {"namespace": "{ns}"},
+     [{"__name__": "lag", "namespace": ns, "pod": p} for ns in SHOPS for p in ("a", "b")],
+     lambda expr: f"({expr}) and on () (count(migrated:tenant_namespace:info) == 1 "
+                  "or on () count(count_over_time(lag[10m]) > 3))"),
+], ids=["pods of an unread metric", "others enrolled"])
+def test_what_a_small_run_leaves_out_still_shows(tmp_path, expr, labels, listed, edit):
+    where = _made(tmp_path, {ns: [_rule("Lag", expr.format(ns=ns), labels={
+        "severity": "critical", **{k: v.format(ns=ns) for k, v in labels.items()}})] for ns in SHOPS}, listed)
+    assert not any(r["different"] for r in _document(_verify(where, "--json"), 0)["rules"])
+    shared = where / "out" / RULES
+    doc = yaml.safe_load(shared.read_text(encoding="utf-8"))
+    for rule in (r for g in doc["groups"] for r in g["rules"] if "alert" in r):
+        was, rule["expr"] = rule["expr"], edit(rule["expr"])
+        assert rule["expr"] != was
+    shared.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    assert [r["status"] for r in _document(_verify(where, "--json"), 1)["rules"]] == ["different"] * 3
+
+
 def test_it_says_when_it_cannot_compare(right, tmp_path):
     out = tmp_path / "out"
     shutil.copytree(right / "out", out)

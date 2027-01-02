@@ -22,7 +22,7 @@ import (
 // (the generic decode, normalized, threshold leaves re-read from their
 // nodes, re-keyed by normalizeKeys), and its `optional_overrides:` keys.
 // Built once by platformWrittenOf and only read afterwards; every reader
-// copies what it takes (mergeInto, overlayAcrossSpellings into a new map).
+// copies what it takes (mergeInto into a new map).
 type platformWritten struct {
 	// source is the SHA-256 of the bytes the record was decoded from: what
 	// a reader matches against the file's hash before it reads the record
@@ -43,7 +43,7 @@ type platformWritten struct {
 	// nil: nothing.
 	profileSpell map[string]*keySpellings
 	// declared is the canonical keys of the file's `optional_overrides:`
-	// (canonicalizeOptionalOverrides); nil when it lists none. Read only
+	// (declaredSet); nil when it lists none. Read only
 	// for a defaults carrier (PlatformProfiles.declared).
 	declared map[string]struct{}
 }
@@ -78,7 +78,7 @@ func platformWrittenOf(doc *yaml.Node, optionalOverrides []string, data []byte) 
 		return w
 	}
 	if len(optionalOverrides) > 0 {
-		w.declared = canonicalizeOptionalOverrides(optionalOverrides)
+		w.declared = declaredSet(optionalOverrides)
 	}
 	if len(p.Profiles) > 0 {
 		w.readProfiles(doc, p.Profiles)
@@ -117,7 +117,7 @@ func (w *platformWritten) readTenants(doc *yaml.Node, tenants map[string]any) {
 			w.tenants = make(map[string]map[string]any, len(tenants))
 		}
 		var spell *keySpellings
-		if m, spell = normalizeKeysTaking(m, levelTakes); spell != nil { // #2031, #4253
+		if m, spell = normalizeKeys(m); spell != nil { // #2031
 			if w.tenantSpell == nil {
 				w.tenantSpell = make(map[string]*keySpellings)
 			}
@@ -142,7 +142,7 @@ func (w *platformWritten) readProfiles(doc *yaml.Node, profiles map[string]any) 
 		if n, ok := nodes.Profiles[name]; ok {
 			withThresholdLeaves(m, resolveAlias(&n)) // #3250
 		}
-		m, spell := normalizeKeysTaking(m, levelTakes) // #2031, #4253
+		m, spell := normalizeKeys(m) // #2031
 		if spell != nil {
 			if w.profileSpell == nil {
 				w.profileSpell = make(map[string]*keySpellings)

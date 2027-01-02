@@ -46,15 +46,17 @@ from _lib_validation import ShapeError, shown_file, shown_key, shown_value  # no
 import _lib_tenant_values as tv  # noqa: E402
 
 SUBCOMMAND = "key-verdict"
-SCHEMA = "da-guard.key-verdict/v7"
+SCHEMA = "da-guard.key-verdict/v8"
 #: Earlier versions of the document: a da-guard writing one is older than
 #: this tool (v1: the ERROR layer only; v2: judged at one instant, each row
 #: with what /metrics served then — #3835; v3: `key_checks` as sentences
 #: that quoted the key — #3703; v4: no `gate_kind` — #3996; v5: with
 #: `undecidable` and `undecidable_blocks`, which no key had been since the
-#: built-in layer — #3832; v6: findings without `same_series_as` — #5198).
+#: built-in layer — #3832; v6: findings without `same_series_as` — #5198;
+#: v7: a key check with `replacement_head` — #1231).
 OLDER_SCHEMAS = ("da-guard.key-verdict/v1", "da-guard.key-verdict/v2", "da-guard.key-verdict/v3",
-                 "da-guard.key-verdict/v4", "da-guard.key-verdict/v5", "da-guard.key-verdict/v6")
+                 "da-guard.key-verdict/v4", "da-guard.key-verdict/v5", "da-guard.key-verdict/v6",
+                 "da-guard.key-verdict/v7")
 
 READ, UNREAD = "read", "unread"
 ERROR, WARNING, NOTICE = "error", "warning", "notice"
@@ -120,7 +122,7 @@ class TreeVerdict(NamedTuple):
     keys: dict[str, list[KeyVerdict]]   # tenant → its keys, sorted by key
     findings: list[Finding]
     # ADR-205 §11: per tenant, the exporter's own checks on its keys'
-    # `version` labels and retired spellings (served-values' key_checks,
+    # `version` labels (served-values' key_checks,
     # `tv.KeyCheck` records), which a CI reader prints with
     # `key_check_line`. Not part of the verdict on whether a key is read.
     key_checks: "dict[str, tuple[tv.KeyCheck, ...]]" = {}
@@ -140,17 +142,12 @@ def key_check_lines(verdict: TreeVerdict) -> "list[tuple[str, tv.KeyCheck]]":
 
 def key_check_line(tenant: str, c: "tv.KeyCheck") -> str:
     """The one line a report prints for key check *c* of *tenant* (#3703):
-    a constant sentence around the record's fields — the level (WARN for a
-    `version` label that fails the exporter's check, NOTICE for a retired spelling), the
-    tenant, the kind, the metric name, the key and the replacing metric name
-    each through `shown_key` (a key with labels is never name-like, so it is
+    a constant sentence around the record's fields — the level (WARN), the
+    tenant, the kind, the metric name and the key each through `shown_key` (a key with labels is never name-like, so it is
     its stand-in), and Go's constant `reason`. Nothing the author wrote is
     printed as it is unless `shown_key` lets it."""
-    renamed = c.kind in tv.KEY_CHECK_RENAMED_KINDS
-    replacement = (f", replacement metric {shown_key(c.replacement_head)}"
-                   if c.replacement_head is not None else "")
-    return (f"{'NOTICE' if renamed else 'WARN'}: tenant={shown_key(tenant)}: key check {c.kind}: "
-            f"metric {shown_key(c.head)}, key {shown_key(c.key)}{replacement} — {c.reason}")
+    return (f"WARN: tenant={shown_key(tenant)}: key check {c.kind}: "
+            f"metric {shown_key(c.head)}, key {shown_key(c.key)} — {c.reason}")
 
 
 def _reader_for(conf_d: str | os.PathLike[str], binary: str | None) -> Any:

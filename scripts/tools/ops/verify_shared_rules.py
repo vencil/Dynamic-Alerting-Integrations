@@ -71,11 +71,12 @@ def _series_list(document):
 def _series_now(url, namespaces):
     """The labels of every series Prometheus has of *namespaces* now. Not its
     ``/api/v1/series``: that also lists series that ended within the time asked
-    for, and a comparison would take a pod that is gone for one more."""
+    for, and a comparison would take a pod that is gone for one more.
+    One namespace's at a time: a fleet's are too many to hold."""
     if "@" in urllib.parse.urlsplit(url).netloc:    # never sent, and every message would print it
         raise CallerError("the Prometheus URL holds a user name or password, which is not supported: save the "
                           "answer with a client that logs in, and give it with --series", "url_userinfo")
-    where, found = safe_label(url), []
+    where, found = safe_label(url), False
     for ns in sorted(namespaces):
         try:
             rows = prometheus_instant(url, f'{{{_rule_share.LABEL}="{label_value(ns)}"}}',
@@ -84,12 +85,19 @@ def _series_now(url, namespaces):
             raise CallerError(f"cannot read the tenants' series from {where}: {safe_label(str(e))}. Name "
                               "another with --prometheus, or give a saved answer with --series",
                               "prometheus_unreachable") from e
-        found += [row.get("metric") or {} for row in rows]
-    if namespaces and not _rule_verify.tenants_own(found):
+        series = [row.get("metric") or {} for row in rows]
+        found = found or bool(_rule_verify.tenants_own(series))
+        yield series
+    if namespaces and not found:
         raise CallerError(f"{where} has no series of any of the rules' "
                           f"{len(namespaces)} namespaces: is it the Prometheus that runs them?",
                           "no_series")
-    return found
+
+
+def _tell(done, of):
+    """Say on stderr how far a long comparison is."""
+    if done < of:
+        print(f"compared {done} of {of} alerts", file=sys.stderr, flush=True)
 
 
 def _onboard_files(args):
@@ -210,7 +218,8 @@ def main():
     """CLI entry point: compare the shared rules with the originals."""
     try_utf8_stdout()
     args = _parser().parse_args()
-    series = None if args.series is None else _series_list(_lib_input.document(args, "series", lang="en"))
+    series = None if args.series is None else iter([
+        _series_list(_lib_input.document(args, "series", lang="en"))])
     try:
         groups, report = _onboard_files(args)
         sources, records = _originals(args)
@@ -223,7 +232,8 @@ def main():
                 served = _served_draft(args, about)
         if series is None:    # last: the files' faults are told without it
             series = _series_now(prometheus_url(args.prometheus), about)
-        result = _rule_verify.verify(sources, groups, report, series, tenant_of, served, records)
+        result = _rule_verify.verify(sources, groups, report, series, tenant_of, served, records,
+                                     tell=_tell)
     except (_rule_verify.CannotVerify, _lib_consumer_read.ConsumerReadError) as e:
         said = _lib_consumer_read.error_text(e) if isinstance(
             e, _lib_consumer_read.ConsumerReadError) else str(e)

@@ -185,11 +185,6 @@ type ScheduledValue struct {
 	// MergePartialConfigs (bench-gate #871). Honored only on base standard metrics
 	// (those in _defaults.yaml); ignored elsewhere (v1).
 	Expiry *ExpiryMeta
-	// fold is what the decode's fold did to this line (foldSpellings):
-	// nil for a line written under the canonical key with no other
-	// spelling beside it — every line but a retired spelling's. Behind a
-	// pointer for Expiry's reason.
-	fold *valueFold
 	// deleted marks a reserved (`_`) key a `tenants:` / `profiles:` body
 	// wrote as null: "delete the inherited value"
 	// (reservedNullMarker). Its Default is "", so a reader that does not ask
@@ -307,8 +302,8 @@ type ThresholdConfig struct {
 	MaxMetricsPerTenant int                                  `yaml:"max_metrics_per_tenant"`
 
 	// spelled is set by ParseConfigFile when the file writes a dimensional
-	// key in another spelling than the canonical one, or a threshold under
-	// two spellings in one map (normalizeKeys): the readers that give
+	// key in another spelling than the canonical one, or in two
+	// spellings in one map (normalizeKeys): the readers that give
 	// keys back as written, or count the duplicates, resolve the effective
 	// config of the tenants it bears on (spellingCandidates). Not merged:
 	// only a file's own decode carries it.
@@ -327,13 +322,6 @@ type ThresholdConfig struct {
 	// config: one read through ParseConfigFile, a merge, one made by hand.
 	// Shared, never written after the decode (TenantDoc).
 	written *TenantDoc
-
-	// rootFolds is what the decode folded in `defaults:` (foldSpellings),
-	// per canonical key: the spelling the kept line was written in,
-	// and the line folded away beside it. Merged with Defaults, key by key,
-	// for the readers that report what the root wrote (defaultsKeyNotices,
-	// RootSpellingKept). nil when no root file writes a retired spelling.
-	rootFolds map[string]spellingFold
 
 	// expiry is what the build decided about `expires:` at its instant
 	// (expiry.go): nil for a config assembled by hand or one file's
@@ -389,16 +377,6 @@ type ResolvedThreshold struct {
 	Component    string
 	CustomLabels map[string]string // dimensional labels from {key="value"} syntax
 	RegexLabels  map[string]string // regex labels from {key=~"pattern"} syntax
-
-	// legacyTwinOf carries the canonical base key when this row is the
-	// transition-window legacy dual-emit twin of that key, and is
-	// empty on every other row. Unexported by design: it is resolve-internal
-	// ordering metadata — truncationSortKey sorts a twin immediately AFTER
-	// its canonical row so the cardinality-cap cut can never keep the twin
-	// while dropping the canonical — and it must never leak into the
-	// tenant-api JSON (encoding/json skips unexported fields) or the
-	// Prometheus label set (the collector reads exported fields only).
-	legacyTwinOf string
 }
 
 // ResolvedSeverityDedup represents a tenant's severity deduplication preference.

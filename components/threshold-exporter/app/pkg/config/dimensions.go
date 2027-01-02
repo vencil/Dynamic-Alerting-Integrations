@@ -36,23 +36,13 @@ func unionLabels(a, b []string) []string {
 	return out
 }
 
-// canonicalDimensionBase is a declared base in its canonical
-// spelling, so a declaration under a retired spelling names the same base.
-func canonicalDimensionBase(base string) string {
-	if canon, ok := canonicalKeyFor(base); ok {
-		return canon
-	}
-	return base
-}
-
-// DimensionBaseRefused reports whether a `dimensions:` base (in either #1231
-// spelling, which share the suffix) is a `<base>_critical` name. That
+// DimensionBaseRefused reports whether a `dimensions:` base is a `<base>_critical` name. That
 // name is the severity=critical tier of `<base>` — everywhere, a root
 // `defaults:` value included (every tenant's critical default; with
 // no base value it serves nothing, root_defaults_critical_key). A
 // dimensional `<base>_critical{…}` is no tier:
 // when declared it was served as a metric of its own, `<base>_critical` at
-// severity=warning, which no rule pack reads and which has no twin. A
+// severity=warning, which no rule pack reads. A
 // per-dimension critical threshold is `<base>{label="v"}: "N:critical"`. So
 // such a base declares nothing (dimensionDeclared) in every case, the
 // root declaration is an error (da-guard's
@@ -68,8 +58,7 @@ func DimensionBaseRefused(base string) bool {
 const RegexLabelSuffix = "_re"
 
 // dimensionDeclared reports whether every label the dimensional key's row
-// SERVES is declared under `dimensions:` for its base (either #1231
-// spelling, on both sides): an exact matcher serves its own name, a regex
+// SERVES is declared under `dimensions:` for its base: an exact matcher serves its own name, a regex
 // matcher `<label>_re` (RegexLabelSuffix) — `version=~"v3.*"` is served as
 // `version_re`, which a rule grouping by `version` folds into its
 // version-less group. A key with no parsable label is not declared, nor is
@@ -79,18 +68,13 @@ func dimensionDeclared(key string, dims map[string][]string) bool {
 	if i <= 0 || !strings.HasSuffix(key, "}") {
 		return false
 	}
-	base := canonicalDimensionBase(key[:i])
+	base := key[:i]
 	if DimensionBaseRefused(base) {
 		return false // #3556: a `_critical` tier is no base
 	}
 	declared := map[string]struct{}{}
-	for b, labels := range dims {
-		if canonicalDimensionBase(b) != base {
-			continue
-		}
-		for _, l := range labels {
-			declared[l] = struct{}{}
-		}
+	for _, l := range dims[base] {
+		declared[l] = struct{}{}
 	}
 	exact, regex := parseLabelsStringWithOp(key[i+1 : len(key)-1])
 	if len(exact)+len(regex) == 0 {

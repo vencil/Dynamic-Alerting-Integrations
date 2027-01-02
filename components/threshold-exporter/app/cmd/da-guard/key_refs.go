@@ -3,8 +3,8 @@ package main
 // key-refs: which keys of a conf.d tree belong to the metrics a caller is
 // about to retire, as JSON, for `deprecate_rule` — so that tool asks
 // the exporter, instead of guessing, (i) whether the exporter reads the
-// tree's files at all and (ii) which keys, in which spelling, still name a
-// metric once its canonical key is gone.
+// tree's files at all and (ii) which keys still name a metric once its own
+// key is gone.
 //
 // ⛔ NO SEMANTICS OF ITS OWN. parse_failed / unreadable are the exporter's
 // own load's (config.LoadDirReportAt, as served-values reads them); every
@@ -72,13 +72,13 @@ func parseKeyRefsFlags(args []string, errOut io.Writer) (string, []string, error
 	var configDir string
 	var metrics metricList
 	fs.StringVar(&configDir, "config-dir", "", "Path to the conf.d/ root. Required.")
-	fs.Var(&metrics, "metric", "A platform metric key (canonical spelling) to list the references of. "+
+	fs.Var(&metrics, "metric", "A platform metric key to list the references of. "+
 		"Repeatable; at least one.")
 	fs.Usage = func() {
 		fmt.Fprintf(errOut, "Usage: %s %s --config-dir <dir> --metric <key> [--metric <key> ...]\n", programName, keyRefsCmd)
 		fmt.Fprintf(errOut, "Print, as JSON, every key of the tree whose platform key is one of the --metric keys,\n"+
-			"as the exporter judges it (the check ValidateTenantKeys runs): the key itself, a retired\n"+
-			"alias spelling, its _critical tier and its dimensional keys in any label spelling. Each\n"+
+			"as the exporter judges it (the check ValidateTenantKeys runs): the key itself,\n"+
+			"its _critical tier and its dimensional keys in any label spelling. Each\n"+
 			"reference is {file, section (defaults|optional_overrides|tenants|profiles), owner, key,\n"+
 			"nested} with key as written; nested marks a _-prefixed file below the root, which the flat\n"+
 			"load does not merge. Files the exporter drops are named in parse_failed / unreadable and\n"+

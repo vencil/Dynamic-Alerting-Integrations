@@ -168,7 +168,7 @@ func indexTenantDeclarations(newConfigs map[string]ThresholdConfig) tenantDeclar
 // reclaimTenantFrom returns the overrides the files of newConfigs declare for
 // tenant, and whether any file does: the union per key across every
 // declaring file in sortFlatMergeOrder, the later file winning — per
-// threshold across spellings and `_metadata` per key, as projectFiles
+// threshold and `_metadata` per key, as projectFiles
 // lays them.
 //
 // ⛔ Every branch returns a FRESH map, the single-file one included: the

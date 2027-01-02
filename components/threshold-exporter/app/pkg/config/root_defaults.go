@@ -73,8 +73,7 @@ func BuiltinOffDefault(v float64) bool { return math.Float64bits(v) == builtinOf
 // RootDisableText reports whether text, the value the conf.d root
 // `defaults:` writes for key, opts the whole tree out of key (#3832
 // decision 3): key is in the built-in layer — its table of values or its
-// off table (BuiltinOff) — under its current spelling or a retired one, as
-// every other value of the root is read, and text is the word `disable`
+// off table (BuiltinOff), and text is the word `disable`
 // (any letter case, no `:<severity>`). Nothing else is a root opt-out:
 //
 //   - not the aliases a subtree level reads as off (`false`, `off`,
@@ -86,8 +85,7 @@ func BuiltinOffDefault(v float64) bool { return math.Float64bits(v) == builtinOf
 //   - not a schedule or an `expires:` — a mapping is no scalar, and the
 //     root decode reads none (readRootDefault).
 func RootDisableText(key, text string) bool {
-	canon, _ := canonicalKeyFor(key)
-	if _, builtin := builtinDefaults[canon]; !builtin && !BuiltinOff(canon) {
+	if _, builtin := builtinDefaults[key]; !builtin && !BuiltinOff(key) {
 		return false
 	}
 	return strings.EqualFold(strings.TrimSpace(text), disabledSpelling)
@@ -409,26 +407,4 @@ func readRootDefault(key string, vn *yaml.Node) (v float64, refused *string, err
 	}
 	text := vn.Value
 	return refusedDefault(refusedReason(text)), &text, nil
-}
-
-// RootSpellingKept is the spelling of key's threshold that the root decode
-// keeps from data (one file's bytes), the one every reader of the root
-// `defaults:` serves: the line foldSpellings kept, as the file wrote
-// it. "" when the root writes neither spelling, or data does not
-// parse. For da-guard's root_default_refused, which must say which of two
-// spellings written in one file is served, and must not keep its own copy of
-// that rule.
-func RootSpellingKept(data []byte, key string) string {
-	cfg, err := ParseConfigFile(data)
-	if err != nil {
-		return ""
-	}
-	canon, _ := canonicalKeyFor(key)
-	if _, ok := cfg.Defaults[canon]; !ok {
-		return ""
-	}
-	if f := cfg.rootFolds[canon]; f.written != "" {
-		return f.written
-	}
-	return canon
 }

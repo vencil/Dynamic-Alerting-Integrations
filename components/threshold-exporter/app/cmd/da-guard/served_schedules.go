@@ -84,22 +84,21 @@ func addSchedules(cfg *config.ThresholdConfig, at time.Time, tenants map[string]
 
 	expiryOf := map[string]map[string]config.ResolvedThresholdExpiry{}
 	for _, te := range expiries {
-		canon, _ := config.CanonicalKeyFor(te.MetricKey)
 		if expiryOf[te.Tenant] == nil {
 			expiryOf[te.Tenant] = map[string]config.ResolvedThresholdExpiry{}
 		}
-		if prev, dup := expiryOf[te.Tenant][canon]; dup {
+		if prev, dup := expiryOf[te.Tenant][te.MetricKey]; dup {
 			// One key names at most two: the expired value that gave
 			// way and the time-boxed one it gave way to, now served — whose
 			// `expires:` is the served value's.
 			if prev.Expired == te.Expired {
-				return nil, fmt.Errorf("internal: tenant %s: keys %q and %q both time-box %q", te.Tenant, prev.MetricKey, te.MetricKey, canon)
+				return nil, fmt.Errorf("internal: tenant %s: keys %q and %q both time-box %q", te.Tenant, prev.MetricKey, te.MetricKey, te.MetricKey)
 			}
 			if !prev.Expired {
 				continue
 			}
 		}
-		expiryOf[te.Tenant][canon] = te
+		expiryOf[te.Tenant][te.MetricKey] = te
 	}
 
 	names := make([]string, 0, len(tenants))
@@ -185,16 +184,11 @@ func tenantSchedules(cfg *config.ThresholdConfig, at time.Time, tenant string, c
 		keys[k] = true
 	}
 	// Why a segment serves no row, read off the key's written
-	// value at the segment's start (nullReason). k is the served,
-	// canonical name; when the tenant writes both spellings, the line cfg
-	// holds is the one served, never the one folded away (keys' shadowed).
+	// value at the segment's start (nullReason). k is the served
+	// name.
 	writtenOf := map[string]string{}
 	for wk := range cfg.Tenants[tenant] {
-		canon, isAlias := config.CanonicalKeyFor(wk)
-		if _, canonWritten := cfg.Tenants[tenant][canon]; isAlias && canonWritten {
-			continue
-		}
-		writtenOf[name(tenant, canon)] = wk
+		writtenOf[name(tenant, wk)] = wk
 	}
 	recorded := recordedReasons(cfg, tenant, at)
 	view := cfg.FamilyView(tenant)
@@ -502,11 +496,10 @@ func nullReason(cfg *config.ThresholdConfig, tenant, served, written string, at 
 		}
 		return ""
 	}
-	canon, _ := config.CanonicalKeyFor(written)
 	if config.DisabledAt(sv, t) {
 		return keyReasonDisabled
 	}
-	if r := config.RefusedValueAt(canon, sv, t); r != "" && isRecordedRefusal(recorded(canon)) {
+	if r := config.RefusedValueAt(written, sv, t); r != "" && isRecordedRefusal(recorded(written)) {
 		return refusedReason(r)
 	}
 	if view.SwitchedOffWithBase(written, at, t) {

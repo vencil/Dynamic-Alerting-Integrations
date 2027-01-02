@@ -101,15 +101,9 @@ func disableEffects(cfg *config.ThresholdConfig, at time.Time, name keyNamer, qu
 				perTenant[tenant] = append(perTenant[tenant], k)
 			}
 		}
-		// A written one is listed under the spelling its threshold is
-		// described by — its own, or the other one the instant serves: that
-		// is the threshold's keys entry, the one its effect lands on.
 		for k, sv := range cfg.WrittenTenant(tenant) {
 			if !switchedOff(sv) || registeredReserved(k) {
 				continue
-			}
-			if at, ok := describedSpelling(described, k); ok {
-				k = at
 			}
 			if listed[k] {
 				continue
@@ -121,14 +115,8 @@ func disableEffects(cfg *config.ThresholdConfig, at time.Time, name keyNamer, qu
 		// the tenant's `disable` as one a subtree level hands it is; taken
 		// away, the tenant gets the built-in value (withoutDisables).
 		for _, k := range cfg.InheritedRootDisables(tenant, at) {
-			keys := []string{k}
-			if line, ok := gaveWayLine(cfg, described, tenant, k); ok {
-				keys = append(keys, line) // addRootDisabled reads it as that `disable` too
-			}
-			for _, key := range keys {
-				if !slices.Contains(perTenant[tenant], key) {
-					perTenant[tenant] = append(perTenant[tenant], key)
-				}
+			if !slices.Contains(perTenant[tenant], k) {
+				perTenant[tenant] = append(perTenant[tenant], k)
 			}
 		}
 		sort.Strings(perTenant[tenant])
@@ -248,17 +236,16 @@ func disableEffects(cfg *config.ThresholdConfig, at time.Time, name keyNamer, qu
 // the keys the `disable` switches off with its base, read off
 // /metrics, not decided by a rule here. Sorted, as cfg spells them.
 func switchedOffFamily(with, without map[string][]metricsSeries, key string) []string {
-	canon, _ := config.CanonicalKeyFor(key)
 	var out []string
 	for k, ss := range without {
-		if kc, _ := config.CanonicalKeyFor(k); kc == canon {
+		if k == key {
 			continue
 		}
 		if _, served := with[k]; served {
 			continue
 		}
 		for _, s := range ss {
-			if s.MetricKey == canon {
+			if s.MetricKey == key {
 				out = append(out, k)
 				break
 			}
@@ -307,14 +294,7 @@ func withoutDisables(cfg *config.ThresholdConfig, set []tenantKey) *config.Thres
 		out.Tenants[t] = m
 	}
 	for _, tk := range set {
-		// tk.key names the line as written; the config holds it under
-		// the canonical key.
-		ck, _ := config.CanonicalKeyFor(tk.key)
-		// A line folded away beside the threshold's other spelling is not
-		// the one served: taking it away takes nothing away.
-		if spelling, _, ok := config.FoldedLine(cfg.Tenants[tk.tenant][ck]); ok && spelling == tk.key {
-			continue
-		}
+		ck := tk.key
 		// A key the root `disable`s (InheritedRootDisables) is taken
 		// away by giving the tenant the built-in value — what the tree serves
 		// it when the root does not opt out — whatever the tenant writes for
@@ -325,7 +305,7 @@ func withoutDisables(cfg *config.ThresholdConfig, set []tenantKey) *config.Thres
 		if v, root := cfg.Defaults[ck]; root && config.RootDisabledDefault(v) {
 			m := make(map[string]config.ScheduledValue, len(out.Tenants[tk.tenant])+1)
 			for k, v := range out.Tenants[tk.tenant] {
-				if kc, _ := config.CanonicalKeyFor(k); kc != ck {
+				if k != ck {
 					m[k] = v
 				}
 			}
@@ -416,14 +396,13 @@ func familyLeak(part *config.ThresholdConfig, base *cutReading, tk tenantKey, at
 // their metric_key (its `_critical`, its dimensional spellings) in one part
 // of the tenant's day (series: that part's), sorted.
 func familyServed(series map[string][]metricsSeries, key string) []string {
-	canon, _ := config.CanonicalKeyFor(key)
 	var out []string
 	for k, ss := range series {
-		if k == canon {
+		if k == key {
 			continue
 		}
 		for _, s := range ss {
-			if s.MetricKey == canon {
+			if s.MetricKey == key {
 				out = append(out, k)
 				break
 			}
@@ -431,19 +410,4 @@ func familyServed(series map[string][]metricsSeries, key string) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-// describedSpelling is the spelling under which described holds key's
-// threshold — key itself first — and whether it holds it at all.
-func describedSpelling(described map[string]config.ScheduledValue, key string) (string, bool) {
-	if _, ok := described[key]; ok {
-		return key, true
-	}
-	_, spellings := config.SpellingsOf(key)
-	for _, s := range spellings {
-		if _, ok := described[s]; ok {
-			return s, true
-		}
-	}
-	return "", false
 }

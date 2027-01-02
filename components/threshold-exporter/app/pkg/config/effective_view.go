@@ -15,13 +15,9 @@ import (
 // gate reads as EffectiveConfig.MergedConfig) is not that in two shapes, both
 // measured on main fc5438c4:
 //
-//   - F1, one threshold under two spellings across layers. Root
-//     `mysql_threads_running` at 30, subtree `_defaults.yaml` the retired
-//     spelling at 40: the merge kept both keys (40 and 30) while /metrics
-//     serves 40 — applySubtreeDefaults hands the deeper level down per
-//     threshold, and the tenant side beats the chain per threshold too
-//     (tenantAuthoredThreshold). A tenant writing the retired spelling at
-//     "60" over a root 80 was the same: both keys, /metrics 60.
+//   - F1, one dimensional threshold in two label spellings across layers
+//     (`x{a="1", b="2"}` / `x{b="2",a="1"}`): a merge by the text written
+//     keeps both keys while /metrics serves the deeper level's value.
 //   - F4, a schedule merged leaf by leaf. Subtree `{default: "150",
 //     overrides: [22:00-06:00 → 300]}`, tenant `{default: "160"}`: the merge
 //     gave {default: "160", overrides: [...]}, while /metrics takes the
@@ -33,8 +29,8 @@ import (
 // effectiveView is that answer: each layer — chain level by level (root
 // first), then the tenant side (tenant file + platform `tenants:` + profile,
 // already one map: effectiveParts.override) — first deduplicated the way
-// /metrics dedups one layer (both spellings written → the canonical one
-// stays, as the decode folds them), then laid over the layers
+// /metrics dedups one layer (a dimensional key written in two label
+// spellings → one stays, normalizeKeys), then laid over the layers
 // below PER THRESHOLD: a threshold key (a key not starting with `_`) whose
 // value is a scalar, a list or a schedule replaces whatever the lower layers
 // hold under ANY of its spellings, whole. The winning layer's own spelling
@@ -48,9 +44,7 @@ import (
 // /metrics serves (a subtree level's uncarried reserved keys, a reserved
 // key's null schedule, a reserved schedule's `default`) is applied to it.
 // da-guard's main gate (schema / required fields, cardinality) keeps judging
-// the leaf-by-leaf merge (EffectiveConfig.MergedConfig): resolvePath reads
-// no alias, so the view would report a required canonical key missing where
-// the subtree writes the retired spelling.
+// the leaf-by-leaf merge (EffectiveConfig.MergedConfig).
 //
 // A threshold written as null, or as a schedule that writes nothing
 // (`{default: null}`, nullThreshold), writes nothing here either, as in
@@ -142,7 +136,6 @@ func layerOver(base, over map[string]any, asNull func(string, any) bool) map[str
 		return base
 	}
 	var leafMerged map[string]any
-	var buf [2]string
 	for k, v := range over {
 		if strings.HasPrefix(k, "_") || mappingNotSchedule(v) {
 			if leafMerged == nil {
@@ -154,11 +147,8 @@ func layerOver(base, over map[string]any, asNull func(string, any) bool) map[str
 			leafMerged[k] = v
 			continue
 		}
-		if !writesThreshold(k, v) || shadowedInLayer(over, k) {
+		if !writesThreshold(k, v) {
 			continue
-		}
-		for _, s := range otherSpellings(k, &buf) {
-			delete(base, s)
 		}
 		base[k] = deepCopyValue(v)
 	}
@@ -256,25 +246,10 @@ func writesThreshold(k string, v any) bool {
 	return v != nil && !nullThreshold(k, v)
 }
 
-// shadowedInLayer reports whether k is a retired spelling whose canonical
-// spelling the same layer also writes: /metrics serves only the canonical
-// one (canonical wins inside one layer). A canonical spelling written as
-// null shadows nothing — /metrics serves the retired spelling's value then,
-// as levelWritesSpelling rules for the chain.
-func shadowedInLayer(layer map[string]any, k string) bool {
-	canon, isAlias := canonicalKeyFor(k)
-	if !isAlias {
-		return false
-	}
-	v, in := layer[canon]
-	return in && writesThreshold(canon, v)
-}
-
 // chainView is a tenant's defaults chain as the view lays it (chainViewOf).
 type chainView struct {
 	// blocks is each level, root first, as the view lays it: the level as
-	// written (ChainDefaults.block), the conf.d root's as the root decode
-	// reads it (ChainDefaults.asRoot) without its built-in keys whose value
+	// written (ChainDefaults.block), the conf.d root's without its built-in keys whose value
 	// that decode refuses, and a subtree level's without the reserved keys a
 	// subtree does not carry. keySources attributes the view's keys to them.
 	blocks []map[string]any
@@ -293,8 +268,7 @@ type chainView struct {
 // them over the built-in layer (when builtin), reading each level's record
 // as the typed build reads the same values:
 //
-//   - the root level as the root decode reads it (ChainDefaults.asRoot),
-//     with a built-in key whose value that decode refuses
+//   - the root level with a built-in key whose value that decode refuses
 //     (refusedRootThresholds) taken out, so the built-in value shows
 //     through as /metrics serves it (seedBuiltinDefaults);
 //   - a subtree level without the reserved keys a subtree does not carry
@@ -312,12 +286,12 @@ func chainViewOf(levels []ChainDefaults, rootLevel int, builtin bool) chainView 
 	}
 	for i, cd := range levels {
 		if i == rootLevel {
-			cv.blocks[i], cv.spells[i] = cd.asRoot, cd.asRootSpell
+			cv.blocks[i], cv.spells[i] = cd.block, cd.spell
 			if !builtin {
 				continue
 			}
-			if refused := refusedRootThresholds(cd.asRoot); refused != nil {
-				cv.blocks[i] = withoutKeys(cd.asRoot, func(k string) bool {
+			if refused := refusedRootThresholds(cd.block); refused != nil {
+				cv.blocks[i] = withoutKeys(cd.block, func(k string) bool {
 					_, isBuiltin := builtinDefaults[k]
 					return isBuiltin && refused[k]
 				})

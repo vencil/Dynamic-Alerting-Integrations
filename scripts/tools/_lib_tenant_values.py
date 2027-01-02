@@ -91,15 +91,11 @@ would have.
   follow that verdict.
 * `series` (#2750) — for each threshold key of `severities` (exactly those
   keys), the /metrics series its rows are, a tuple of `Series(name, labels,
-  metric_key, legacy_twin, dimensions, dimensions_regex)`: `name` and `labels`
+  metric_key, dimensions, dimensions_regex)`: `name` and `labels`
   (the full label set) as the Gather of the exporter's /metrics returns them,
   `metric_key` the key the exporter's resolver parsed the `component` /
   `metric` labels from (`X` for `X_critical` and for `X{db="a"}`), and the
-  dimensional labels the key writes (`{}` for none). Every key derived from a
-  retired alias's target (the target, its `_critical`, its dimensional
-  spellings) has two: its own row first, then its legacy twin — the same
-  value under the retired metric identity, `legacy_twin` True (the
-  resolver's mark). A key /metrics serves no row for
+  dimensional labels the key writes (`{}` for none). A key /metrics serves no row for
   (`unserved`, or only `dropped`) has no entry, nor does `_custom_alerts`.
 * `state_filters` (ADR-204) — every state filter on for the tenant at `at`,
   filter name -> the `severity` label of its `user_state_filter` row on
@@ -208,7 +204,7 @@ rejects (a tenant declared twice among them).
 `load_key_refs(conf_d, metrics, binary=None)` returns a `KeyRefsTree`
 (#1822): for each metric key asked about, every key of the tree whose
 platform key the exporter judges it to be (`da-guard key-refs`: the check
-ValidateTenantKeys runs — a retired alias spelling, the `_critical` tier,
+ValidateTenantKeys runs — the key itself, the `_critical` tier,
 a dimensional key in any label spelling), each a `KeyRef(file, section,
 owner, key, nested)` with `key` as written and `nested` marking a
 `_`-prefixed file below the root; beside them the load's `parse_failed`
@@ -353,7 +349,7 @@ __all__ = [
 
 SUBCOMMAND = "served-values"
 # The `schema` value load_served_tree reads; any other is refused (ADR-204).
-SERVED_VALUES_SCHEMA = "da-guard.served-values/v9"
+SERVED_VALUES_SCHEMA = "da-guard.served-values/v10"
 #: Earlier versions of the document: a da-guard writing one is older than
 #: this tool (v1: `key_checks` as sentences that quoted the key — #3703;
 #: v2: no `ungathered` beside the schedules — #3991; v3: no
@@ -363,11 +359,14 @@ SERVED_VALUES_SCHEMA = "da-guard.served-values/v9"
 #: #4097; v6: no `severity_dedup` among a --config-facts tenant's fields, no
 #: `severity_dedup_problems` / `severity_dedup_schedules` — #4535; v7: no
 #: `namespaces` among a --config-facts tenant's fields — #5327; v8: no
-#: `next_expiry` in a --schedules-only document — #3802).
+#: `next_expiry` in a --schedules-only document — #3802; v9: `legacy_twin` in a
+#: series and `replacement_head` in a key check, of a renamed key served under
+#: both names — #1231).
 SERVED_VALUES_OLDER_SCHEMAS = ("da-guard.served-values/v1", "da-guard.served-values/v2",
                                "da-guard.served-values/v3", "da-guard.served-values/v4",
                                "da-guard.served-values/v5", "da-guard.served-values/v6",
-                               "da-guard.served-values/v7", "da-guard.served-values/v8")
+                               "da-guard.served-values/v7", "da-guard.served-values/v8",
+                               "da-guard.served-values/v9")
 #: The fields of every --config-facts tenant (#3918), and those it may lack:
 #: `custom_alerts_error` only beside a block that does not decode, `routing`
 #: when the resolver accepts no `_routing` (#4109).
@@ -406,7 +405,6 @@ class Series(NamedTuple):
     name: str                          # the family name, as the Gather returns it
     labels: dict[str, str]             # the series' full label set
     metric_key: str                    # the key the resolver parsed component/metric from
-    legacy_twin: bool                  # the #1231 twin: the row again under the retired identity
     dimensions: dict[str, str]         # `{db="a"}` -> {"db": "a"}; {} for none
     dimensions_regex: dict[str, str]   # `{ts=~"SYS.*"}` -> {"ts": "SYS.*"}; {} for none
 
@@ -504,32 +502,23 @@ class TenantValues(NamedTuple):
 
 #: The kinds of a key check — Go's `config.KeyCheckKinds`
 #: (pkg/config/key_check.go): a dimensional key's `version` label
-#: (ADR-102 §1) and a key in a retired spelling (#1231). A closed set: a kind
-#: outside it is output this reader cannot read.
+#: (ADR-102 §1). A closed set: a kind outside it is output this reader cannot
+#: read.
 #: tests/shared/test_key_check_kinds_parity.py reads the Go constants and
-#: holds both sets to them.
+#: holds this set to them.
 KEY_CHECK_KINDS = frozenset({
     "version_label_regex", "version_label_empty", "version_label_default", "version_label_charset",
-    "renamed_shadowed", "renamed_critical_dimensional", "renamed", "renamed_over_refused",
 })
-#: The kinds about a retired spelling (Go's `KeyCheckKind.IsRenamed`): an
-#: advisory; the others are about a `version` label that fails the exporter's check.
-KEY_CHECK_RENAMED_KINDS = frozenset({"renamed_shadowed", "renamed_critical_dimensional", "renamed",
-                                     "renamed_over_refused"})
-
 
 class KeyCheck(NamedTuple):
     """One entry of served-values' per-tenant `key_checks` (#3703): one of
     the exporter's checks on a key as written (Go's `config.KeyCheck`).
     `key` (the key as the tenant's config writes it) and `head` (its metric
     name) are the author's text — a message names them through
-    `shown_key`; `reason` is Go's constant sentence for the kind, and
-    `replacement_head` the alias table's name of the replacing spelling (a
-    renamed kind only, else None). A reader prints them and judges nothing."""
+    `shown_key`; `reason` is Go's constant sentence for the kind. A reader prints them and judges nothing."""
     kind: str
     key: str
     head: str
-    replacement_head: str | None
     reason: str
 
 
@@ -538,8 +527,7 @@ _KEY_CHECK_FIELDS = frozenset(KeyCheck._fields)
 
 def _key_checks(e: Any, what: str = "key_checks") -> "tuple[KeyCheck, ...]":
     """A tenant's `key_checks`, checked: a list of records, each with every
-    field of `KeyCheck` and no other, `kind` from `KEY_CHECK_KINDS`, and a
-    `replacement_head` exactly on a renamed kind. The mapping of sentences a
+    field of `KeyCheck` and no other, `kind` from `KEY_CHECK_KINDS`. The mapping of sentences a
     da-guard older than #3703 wrote is named by its document's schema
     (served-values v1, key-verdict v3), never here: under this reader's
     schemas it is broken output.
@@ -562,15 +550,10 @@ def _key_checks(e: Any, what: str = "key_checks") -> "tuple[KeyCheck, ...]":
         for f in ("kind", "key", "head", "reason"):
             if not isinstance(c[f], str):
                 raise _ShapeError(f"{w}.{f} is a {type(c[f]).__name__}, not a string")
-        kind, repl = c["kind"], c["replacement_head"]
+        kind = c["kind"]
         if kind not in KEY_CHECK_KINDS:
             raise _ShapeError(f"{w}.kind is none of {sorted(KEY_CHECK_KINDS)}")
-        if not isinstance(repl, (str, type(None))):
-            raise _ShapeError(f"{w}.replacement_head is a {type(repl).__name__}, not a string or null")
-        # `kind` is one of KEY_CHECK_KINDS here: Go's word, safe to name.
-        if (repl is not None) != (kind in KEY_CHECK_RENAMED_KINDS):
-            raise _ShapeError(f"{w}: kind {kind} {'with' if repl is not None else 'without'} a replacement_head")
-        out.append(KeyCheck(kind, c["key"], c["head"], repl, c["reason"]))
+        out.append(KeyCheck(kind, c["key"], c["head"], c["reason"]))
     return tuple(out)
 
 
@@ -644,7 +627,7 @@ DISABLE_EFFECTS = frozenset({"effective", "noop"})
 #: The closed set of served-values' `keys[*].reason` (cmd/da-guard
 #: served_values.go keyReason*).
 SERVED_KEY_REASONS = frozenset({
-    "disabled", "no_row", "dimension_undeclared", "undeliverable", "shadowed", "not_exporter_key",
+    "disabled", "no_row", "dimension_undeclared", "undeliverable", "not_exporter_key",
     "state_filter_undeclared", "unregistered", "retired",
     "value_non_finite", "value_unparsed", "root_default_refused", "base_disabled",
 })
@@ -2036,10 +2019,7 @@ def _series_list(items: Any) -> tuple[Series, ...]:
         raise _ShapeError(f"series is not a non-empty list: {shown_value(items)}")
     out = []
     for s in items:
-        twin = s["legacy_twin"]
-        if not isinstance(twin, bool):
-            raise _ShapeError(f"legacy_twin is not a boolean: {shown_value(twin)}")
-        out.append(Series(str(s["name"]), _str_map(s["labels"]), str(s["metric_key"]), twin,
+        out.append(Series(str(s["name"]), _str_map(s["labels"]), str(s["metric_key"]),
                           _str_map(s["dimensions"]), _str_map(s["dimensions_regex"])))
     return tuple(out)
 
@@ -2523,7 +2503,7 @@ def written_config(effective: TenantEffective, metadata: Any) -> dict[str, Any]:
       it shallowly (#2115 R4). The fields the exporter fills in empty (`""`,
       `[]`) are not written, and with none left there is no `_metadata`.
 
-    Threshold keys are as written (a retired spelling stays retired)."""
+    Threshold keys are as written."""
     out: dict[str, Any] = {}
     for key, value in effective.effective_config.items():
         if not key.startswith("_") or (key != "_metadata" and is_tenant_reserved_key(key)):
