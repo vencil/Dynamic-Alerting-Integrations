@@ -594,14 +594,19 @@ groups:
       # Nodes of the cluster that no exporter reports: an exporter started without
       # --es.all reports only the node that answers it, with no error (#5420).
       # Counted over all exporters of the tenant, so one exporter per node is fine.
-      # A node that leaves drops out of both counts at once, restarts included; a
-      # cluster with no node data at all is ElasticsearchDown's.
+      # A node that leaves drops out of both counts at once, restarts included.
+      # The `or ... * 0`: when /_nodes/stats fails (a 403, a timeout) the exporter
+      # still serves the cluster health, so ElasticsearchDown is quiet too. With no
+      # health either, nothing here fires and ElasticsearchDown does.
       - alert: ElasticsearchNodesNotMonitored
         expr: |
           (
             max by(tenant, da_cluster, cluster) (elasticsearch_cluster_health_number_of_nodes)
-            - count by(tenant, da_cluster, cluster) (
-              count by(tenant, da_cluster, cluster, host, name) (elasticsearch_jvm_memory_max_bytes{area="heap"})
+            - (
+              count by(tenant, da_cluster, cluster) (
+                count by(tenant, da_cluster, cluster, host, name) (elasticsearch_jvm_memory_max_bytes{area="heap"})
+              )
+              or max by(tenant, da_cluster, cluster) (elasticsearch_cluster_health_number_of_nodes) * 0
             )
             > 0
           )
@@ -616,10 +621,10 @@ groups:
         annotations:
           summary: "Nodes of Elasticsearch cluster {{ $labels.cluster }} without monitoring data on {{ $labels.tenant }}: {{ $value }}"
           summary_zh: "{{ $labels.tenant }} 的 Elasticsearch 叢集 {{ $labels.cluster }} 有 {{ $value }} 個節點沒有人監控"
-          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: no disk, heap, thread pool or circuit breaker data of some nodes — start elasticsearch_exporter with --es.all"
-          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：部分節點沒有磁碟、heap、thread pool 與 circuit breaker 的資料 — 請替 elasticsearch_exporter 加上 --es.all"
-          description: "The disk, heap, rejection and circuit breaker alerts cannot fire for these nodes. Start elasticsearch_exporter with --es.all, or run one exporter for each node."
-          description_zh: "這些節點的磁碟、heap、拒絕請求與 circuit breaker 告警不會響。請替 elasticsearch_exporter 加上 --es.all，或每個節點各接一個 exporter。"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: no disk, heap, thread pool or circuit breaker data of some nodes — start elasticsearch_exporter with --es.all; if it is set, check that the exporter can read /_nodes/stats"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：部分節點沒有磁碟、heap、thread pool 與 circuit breaker 的資料 — 請替 elasticsearch_exporter 加上 --es.all；已經加了就檢查它能不能讀 /_nodes/stats"
+          description: "The disk, heap, rejection and circuit breaker alerts cannot fire for these nodes. Start elasticsearch_exporter with --es.all, or run one exporter for each node. If it is set already, the exporter log says why reading the node stats fails."
+          description_zh: "這些節點的磁碟、heap、拒絕請求與 circuit breaker 告警不會響。請替 elasticsearch_exporter 加上 --es.all，或每個節點各接一個 exporter。已經加了的話，讀取節點統計失敗的原因在 exporter 的 log。"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"

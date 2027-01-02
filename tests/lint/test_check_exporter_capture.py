@@ -682,26 +682,38 @@ def test_the_elasticsearch_pack_is_served_by_the_pinned_exporter(da_read_env) ->
 
 def test_without_es_all_the_other_node_is_missing(da_read_env) -> None:
     """Every name is served without --es.all too, of one node (#5420): only
-    `every_node:` sees the other one missing, in every per-node family."""
+    `every_node:` sees the other one missing, in every per-node selector."""
     assert DOC["packs"]["elasticsearch"]["exporters"][0]["flags"] == ["--es.all"]
     capture = {"0:serving": _fixture("elasticsearch.serving.no-all.prom")}
     out = cec.capture_findings("elasticsearch", DOC, capture)
     assert out and all("has data of 1 of 2 nodes (capture-1)" in f for f in out), out
     for family in ("elasticsearch_filesystem_data_available_bytes", "elasticsearch_jvm_memory_used_bytes",
                    "elasticsearch_thread_pool_rejected_count", "elasticsearch_breakers_tripped"):
-        assert sum(f" {family} has" in f for f in out) == 1, family
+        assert any(f"0:serving: {family}" in f for f in out), family
     # … and without the field nothing does
     doc = _doc()
     del doc["packs"]["elasticsearch"]["exporters"][0]["every_node"]
     assert cec.capture_findings("elasticsearch", doc, capture) == []
 
 
+def test_a_node_without_the_series_a_selector_matches_is_missing(da_read_env) -> None:
+    """A node that serves the metric with other label values only is not in the
+    rule: here the second node has non-heap memory and no heap."""
+    whole = _fixture("elasticsearch.serving.prom")
+    cut = [s for s in whole if not (s[0] == "elasticsearch_jvm_memory_used_bytes"
+                                    and s[1]["name"] == "capture-2" and s[1]["area"] == "heap")]
+    assert len(cut) == len(whole) - 1
+    assert cec.capture_findings("elasticsearch", DOC, {"0:serving": whole}) == []
+    (found,) = cec.capture_findings("elasticsearch", DOC, {"0:serving": cut})
+    assert 'elasticsearch_jvm_memory_used_bytes{area="heap"} has data of 1 of 2 nodes (capture-1)' in found
+
+
 def test_every_node_needs_two_nodes_and_a_label_that_is_there() -> None:
     entry = {"states": ["serving"], "every_node": {"label": "name", "count": "n"}}
 
     def found(nodes: float, label: str = "name") -> list[str]:
-        samples = [("n", {}, nodes), ("m", {label: "a"}, 1.0), ("unread", {"name": "b"}, 1.0)]
-        return cec.every_node_findings([entry], {"0:serving": samples}, {"m"})
+        hits = {"m": {"a"}} if label == "name" else {}
+        return cec.every_node_findings([entry], {"0:serving": [("n", {}, nodes)]}, {"0:serving": hits})
 
     assert ["needs a cluster of two nodes" in f for f in found(1)] == [True]
     assert ["m has data of 1 of 2 nodes (a)" in f for f in found(2)] == [True]
