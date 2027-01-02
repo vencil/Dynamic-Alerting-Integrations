@@ -557,6 +557,7 @@ footer a:hover { text-decoration: none; }
 }
 #lang-toggle:hover {
   background: var(--da-color-hero-accent);
+  color: var(--da-color-hero-bg);
 }
 
 
