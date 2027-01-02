@@ -230,7 +230,6 @@ plugins:
             未來擴展路線: Roadmap
             整合指南導覽: Integration Guide Overview
             磁碟與端點告警: Disk and Endpoint Alerts
-            用 eBPF 看請求錯誤與延遲: Request Errors and Latency with eBPF
             通知路由與收件者: Notification Routing and Receivers
             平台自己的告警: The Platform's Own Alerts
             VictoriaMetrics 整合: VictoriaMetrics Integration
@@ -468,7 +467,6 @@ nav:
     - BYO Prometheus: integration/byo-prometheus-integration.md
     - 自訂告警的常見寫法: integration/custom-alert-patterns.md
     - 磁碟與端點告警: integration/infrastructure-and-endpoint-alerts.md
-    - 用 eBPF 看請求錯誤與延遲: integration/ebpf-request-metrics.md
     - BYO Alertmanager: integration/byo-alertmanager-integration.md
     - 通知路由與收件者: integration/notification-routing.md
     - 平台自己的告警: integration/alerting-plane-self-liveness.md

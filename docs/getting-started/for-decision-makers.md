@@ -79,7 +79,7 @@ graph LR
 ## 成熟度
 
 <!-- MATURITY_START -->
-- **可用於生產**：規則引擎、租戶自訂告警、經 Git 的設定寫入；eBPF 請求指標，應用不必埋點就能對錯誤率與延遲告警，元件 OBI 由你自己部署（[說明](../integration/ebpf-request-metrics.md)）。
+- **可用於生產**：規則引擎、租戶自訂告警、經 Git 的設定寫入。
 - **可部署，還沒正式發布**：租戶聯邦，讓租戶把自己的指標拉回自己的監控系統（[說明](../integration/tenant-federation.md)）。
 <!-- MATURITY_END -->
 
