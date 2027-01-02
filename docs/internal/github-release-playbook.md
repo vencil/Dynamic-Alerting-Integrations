@@ -41,7 +41,7 @@ lang: zh
 
 1. 確認這一版要的變更都已合併，而且 main 最新 commit 的 CI 全綠。
 
-   效能數字不必每版重新量測。[`rule-scale-bench.json`](../assets/rule-scale-bench.json) 的 `measured_on` 之後，規則包的規則數或租戶告警的運算式有變，或 exporter 的效能有明顯變化，才照[規則評估成本](benchmark-playbook.md#規則評估成本make-bench-rule-scale)重新量測，約 5.5 小時。設定載入與端到端延遲取 CI 的結果，見[更新對外文件的數字](benchmark-playbook.md#更新對外文件的數字)。
+   效能數字不必每版重新量測。[`rule-scale-bench.json`](../assets/rule-scale-bench.json) 的 `measured_on` 之後，規則包的規則數或租戶告警的運算式有變，或 exporter 的效能有明顯變化，才照[規則評估成本](benchmark-playbook.md#規則評估成本make-bench-rule-scale)重新量測，一輪約 8.5～10.5 小時。設定載入與端到端延遲取 CI 的結果，見[更新對外文件的數字](benchmark-playbook.md#更新對外文件的數字)。
    有大方向可講的版本（或預覽的不相容變更只剩標題，就是太多了），先開 PR 在 `CHANGELOG.md` 加一段 `## v<版號>`：這一版的重點、升級前要做的事，最多一到兩頁，寫法見[版本段落](commit-convention.md#release-sections-in-changelogmd)。它會成為發布說明的開頭。以修正為主的小版本可以不寫。跨月後版號會變，段落標題要跟著改，否則 `Plan` 會停。預覽：
 
    ```bash
