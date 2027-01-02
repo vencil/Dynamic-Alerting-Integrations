@@ -8,7 +8,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-03-16
-updated_at: 2026-12-28
+updated_at: 2027-01-02
 ---
 # ADR-402: 租戶映射拓撲 (1:1, N:1)
 
