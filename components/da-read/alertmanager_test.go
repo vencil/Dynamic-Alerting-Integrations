@@ -100,6 +100,14 @@ func TestKeepsOnlyTheWrittenKeys(t *testing.T) {
 				`"receivers":[{"name":"r","slack_configs":[{"channel":"#c"}]}]}`},
 		// A mapping written as null writes no key.
 		{"null-mapping", "global:\n" + minimal, `{"global":{},"route":{"receiver":"r"},"receivers":[{"name":"r"}]}`},
+		// A null whose zero value has no spelling is printed as null, a
+		// merged or aliased one too.
+		{"null-tls-version", "global: {http_config: {tls_config: {min_version: &n null, max_version: *n}}}\n" + minimal,
+			`{"global":{"http_config":{"tls_config":{"min_version":null,"max_version":null}}},` +
+				`"route":{"receiver":"r"},"receivers":[{"name":"r"}]}`},
+		{"merged-null-tls-version", "global: {http_config: {tls_config: {<<: {min_version: ~}, max_version: TLS13}}}\n" + minimal,
+			`{"global":{"http_config":{"tls_config":{"min_version":null,"max_version":"TLS13"}}},` +
+				`"route":{"receiver":"r"},"receivers":[{"name":"r"}]}`},
 		// encoding/json leaves out an empty `omitempty` field; written, it is
 		// printed as its value.
 		// An empty list encoding/json leaves out (omitempty) is printed too.
