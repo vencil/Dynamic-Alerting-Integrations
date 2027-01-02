@@ -6,7 +6,7 @@
 與 `test_config_diff_carriers.py` 的分工：那邊問「平台檔的每個頂層鍵改了，該響的
 面向有沒有響」；這裡問「響的內容對不對」，租戶自己的檔也在內。
 
-期望值是依範例樹的內容手寫的，不是從輸出抄的。`test_every_section_has_an_injection`
+期望值是依範例樹的內容手寫的，不是從輸出抄的；平台內建預設讀閾值登記檔。`test_every_section_has_an_injection`
 要求報告的每個變更區段至少有一個注入；新增區段時會紅。
 """
 from __future__ import annotations
@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -151,8 +152,8 @@ CASES = [
 
 # Sections no case above fills, and where each is held instead.
 ELSEWHERE = {
-    "tenants_added": "test_a_tenant_added_or_removed_is_reported_for_that_tenant_alone",
-    "tenants_removed": "test_a_tenant_added_or_removed_is_reported_for_that_tenant_alone",
+    "tenants_added": "test_a_tenant_added_or_removed_is_reported_whole",
+    "tenants_removed": "test_a_tenant_added_or_removed_is_reported_whole",
     "inhibit_changes": "test_a_tenant_out_of_severity_dedup_changes_its_inhibit_rules_alone",
     "uncovered_files": "test_a_platform_key_no_render_reads_is_named",
     "base_refused": "the base side, not the PR's change: test_render_diff.py",
@@ -192,33 +193,70 @@ def test_the_report_holds_the_injected_change_and_nothing_else(tmp_path, edit, r
     assert doc["exit_code"] == rc
 
 
+def _built_in_defaults() -> dict:
+    """What a tenant that sets nothing is served, read from the registry, not from a render."""
+    keys = yaml.safe_load((ROOT / "rule-packs/threshold-registry.yaml").read_text(encoding="utf-8"))["keys"]
+    return {k: v["value"] for k, v in keys.items() if v.get("arming") == "default"}
+
+
 @pytest.mark.parametrize("added", [True, False], ids=["added", "removed"])
-def test_a_tenant_added_or_removed_is_reported_for_that_tenant_alone(tmp_path, added) -> None:
-    rel, tenant = ("zz-new.yaml", "zz-new") if added else ("examples/es-prod.yaml", "es-prod")
+def test_a_tenant_added_or_removed_is_reported_whole(tmp_path, added) -> None:
+    """Its thresholds (its own values over the defaults), its two routes and its
+    receiver, all from `_routing_defaults`, each once and for that tenant alone."""
+    tenant, own = (("zz-new", {"container_cpu": 61}) if added
+                   else ("es-prod", {"es_pending_tasks": 50, "es_search_latency_ms": 1000}))
+    change = "added" if added else "removed"
 
     def edit(d: Path) -> None:
         if added:
-            (d / rel).write_text(f'tenants:\n  {tenant}:\n    container_cpu: "61"\n', encoding="utf-8")
+            (d / "zz-new.yaml").write_text(f'tenants:\n  {tenant}:\n    container_cpu: "61"\n', encoding="utf-8")
         else:
-            (d / rel).unlink()
-    got = _sections(_report(tmp_path, edit))
-    own, gone = ("container_cpu", "old") if added else ("es_pending_tasks", "new")
-    assert got.pop("tenants_added" if added else "tenants_removed") == [tenant]
-    thresholds = {c["key"]: c for c in got["threshold_changes"]}
-    assert thresholds[own]["new" if added else "old"] == (61 if added else 50)
-    assert {c[gone] for c in thresholds.values()} == {None}
-    for section, rows in got.items():
-        assert {tuple(r["tenants"]) for r in rows} == {(tenant,)}, (section, rows)
-    assert {"route_changes", "receiver_changes"} <= set(got)
+            (d / "examples/es-prod.yaml").unlink()
+
+    def side(value):
+        return _pair(None, value) if added else _pair(value, None)
+
+    def sides(values: dict) -> dict:
+        return {k: side(v) for k, v in values.items()}
+
+    doc = _report(tmp_path, edit)
+    receiver = f"tenant-{tenant}"
+    assert _sections(doc) == {
+        f"tenants_{change}": [tenant],
+        "threshold_changes": [{"key": k, **side(v), "change": change, "tenants": [tenant]}
+                              for k, v in sorted({**_built_in_defaults(), **own}.items())],
+        "route_changes": [
+            {"change": change, "fields": sides({"receiver": receiver}), "tenants": [tenant],
+             "paths": [['component="custom", da_migrated=""', *_node(tenant)]]},
+            {"change": change, "tenants": [tenant], "paths": [_node(tenant)],
+             "fields": sides({"receiver": receiver, "group_by": ["alertname", "tenant"], "group_wait": "30s",
+                              "group_interval": "5m", "repeat_interval": "4h"})}],
+        "receiver_changes": [
+            {"change": change, "receivers": [receiver], "tenants": [tenant],
+             "fields": sides({"name": receiver, "email_configs.0.to": "dba-oncall@example.com",
+                              "email_configs.0.from": "alerting@example.com",
+                              "email_configs.0.smarthost": "smtp.example.com:587"})}],
+    }
+    assert doc["exit_code"] == 1
 
 
 def test_a_tenant_out_of_severity_dedup_changes_its_inhibit_rules_alone(tmp_path) -> None:
-    got = _sections(_report(tmp_path, _add_to_db_a('    _severity_dedup: "disable"\n')))
-    rows = got.pop("inhibit_changes")
-    assert got == _settings(["db-a"], ("_severity_dedup", "enable", "disable", "modified"))
-    assert {tuple(r["tenants"]) for r in rows} == {("db-a",)}
-    added = [r["rule"]["target_matchers"] for r in rows if r["change"] == "added"]
-    assert added and all('tenant!~"db-a"' in m for m in added), rows
+    """The dedup rule comes in two, with and without `da_cluster`; each is
+    replaced by itself plus the tenant's exclusion."""
+    def rule(da_cluster: str, equal: list, *excluded: str) -> dict:
+        both = [da_cluster, 'metric_group=~".+"', 'tenant=~".+"']
+        return {"equal": equal,
+                "source_matchers": sorted([*both, 'da_migrated=""', 'severity="critical"']),
+                "target_matchers": [*sorted([*both, 'alert_source!="platform"', 'severity="warning"']), *excluded]}
+
+    doc = _report(tmp_path, _add_to_db_a('    _severity_dedup: "disable"\n'))
+    want = [{"change": change, "rule": rule(*variant, *excluded), "tenants": ["db-a"]}
+            for variant in (('da_cluster=~".+"', ["tenant", "metric_group", "da_cluster"]),
+                            ('da_cluster=""', ["tenant", "metric_group"]))
+            for change, excluded in (("removed", ()), ("added", ('tenant!~"db-a"',)))]
+    assert _sections(doc) == {
+        **_settings(["db-a"], ("_severity_dedup", "enable", "disable", "modified")), "inhibit_changes": want}
+    assert doc["exit_code"] == 1
 
 
 def test_a_platform_key_no_render_reads_is_named(tmp_path) -> None:

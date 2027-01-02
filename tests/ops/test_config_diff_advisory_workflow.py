@@ -111,6 +111,9 @@ def test_only_the_comment_job_may_write_and_a_fork_does_not_start_it() -> None:
     assert comment["needs"] == "config-diff"
     assert "github.event.pull_request.head.repo.full_name == github.repository" in comment["if"]
     assert "!cancelled()" in comment["if"], "a red config-diff would leave the previous comment standing"
+    assert comment["steps"][-1]["if"] == "${{ !cancelled() }}", "so would a failed download"
+    for name in ("rc", "json_rc"):
+        assert _job()["outputs"][name] == f"${{{{ steps.diff.outputs.{name} }}}}"
 
 
 def _run_step(step: dict, cwd: Path, env: dict) -> tuple[subprocess.CompletedProcess, dict]:
@@ -173,7 +176,7 @@ def test_only_no_result_fails_the_step(tmp_path, stub_python, rc, json_rc, green
         f"{proc.returncode}.\n{proc.stdout}{proc.stderr}")
     assert ("::error::" in proc.stdout) == (not green), proc.stdout
     # Written before the verdict: the comment job reads both on a red run too.
-    assert out.get("rc") == str(rc), f"the step reported rc {out.get('rc')!r}, config-diff exited {rc}"
+    assert (out.get("rc"), out.get("json_rc")) == (str(rc), str(json_rc)), out
     summary = Path(env["RUNNER_TEMP"]) / "step_summary"
     assert summary.read_text(encoding="utf-8") == "REPORT\n", "the report is not in the run summary"
 

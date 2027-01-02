@@ -530,6 +530,16 @@ def test_a_pr_with_nothing_to_compare_gets_no_new_comment_and_no_stale_one() -> 
     assert "nothing to compare" in write["body"] and "REPORT-BODY" not in write["body"]
 
 
+@pytest.mark.parametrize("json_exit, said", [("1", False), ("2", True)])
+def test_a_json_run_that_disagrees_is_said_in_the_comment(json_exit, said) -> None:
+    """Either run fails the check; the comment shows only the Markdown one's report."""
+    (step,) = _script_steps(".github/workflows/config-diff-advisory.yml")
+    env = {**{k: "" for k in step["env"]}, "COMPARED": "true", "DIFF_EXIT": "1", "JSON_EXIT": json_exit}
+    (write,) = _run(step["with"]["script"], env, existing=[])
+    assert "REPORT-BODY" in write["body"]
+    assert (f"exited {json_exit}, not 1" in write["body"]) == said, write["body"]
+
+
 # ============================================================
 # ── The sticky comment is found past the first page (#2485) ──
 # ============================================================
