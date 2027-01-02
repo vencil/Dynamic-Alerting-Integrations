@@ -302,6 +302,8 @@ groups:
         annotations:
           summary: "MongoDB: a whole replica set is down for tenant {{ $labels.tenant }}"
           summary_zh: "MongoDB：租戶 {{ $labels.tenant }} 有一組 replica set 全部停機"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: every member of a replica set is down — restore that shard or the config servers first"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：有一組 replica set 的成員全部停機 — 請先恢復那個 shard 或 config server"
           description: "{{ $value }} members that are down belong to no replica set that is still running: a whole shard, or the config servers, cannot be read or written. The MongoDBDown alerts name them. Two or more mongos down at once look the same."
           description_zh: "有 {{ $value }} 個停機的成員不屬於任何還在運作的 replica set：整個 shard 或 config server 無法讀寫。是哪幾台見同時響的 MongoDBDown。同時停兩個以上的 mongos 也會是這個結果。"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
