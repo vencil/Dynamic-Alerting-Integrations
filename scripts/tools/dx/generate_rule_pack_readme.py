@@ -4,7 +4,8 @@
 Generate rule-packs/README.md from actual YAML rule pack files.
 
 The pack table is derived: rule counts from the YAML files, names and exporter
-links from pack-catalog.yaml. The prose lives in README_TEMPLATE below.
+links from pack-catalog.yaml. The prose lives in README_TEMPLATE below, the
+exporters a multi-node deployment needs in EXPORTER_COUNTS.
 
 Usage:
     python3 generate_rule_pack_readme.py                  # Dry-run (stdout)
@@ -21,6 +22,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 sys.path.insert(0, os.path.join(_THIS_DIR, "..", "lint"))
+sys.path.insert(0, os.path.join(_THIS_DIR, "..", "ops"))
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
@@ -28,6 +30,7 @@ from _lib_io import (  # noqa: E402  (#3981: the committed README is a repo arti
     exit_on_output_write_error, write_repo_artifact)
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 import _lib_pack_catalog  # noqa: E402  (required packs are not optional)
+import _registry_lib as registry_lib  # noqa: E402  (which packs a tenant runs an exporter for)
 # The metadata annotation templates' one spelling (#3483): the example below must
 # match what check_metadata_annotations enforces on the real packs.
 from check_metadata_annotations import METADATA_ANNOTATIONS  # noqa: E402
@@ -105,9 +108,15 @@ lang: zh
 
 {table}
 
-- **Oracle、DB2**：query-exporter 要跑的查詢在 `exporters/oracle.yaml`、`exporters/db2.yaml`。Oracle RAC 要每個 instance 各跑一個 exporter，並在 DSN 加 `&instance_name=` 固定到它，只寫 `service_name` 時 listener 會任選一台；真的 RAC 沒有實測過。CDB 要每個 PDB 各跑一個 exporter；要看全機上限再加一個連 CDB root 的，不能用它取代 PDB 的，否則 PDB 的 tablespace 沒人監控也不報錯。做法見 `exporters/oracle.yaml` 開頭。DB2 DPF（分區資料庫）要每個 member 各跑一個 exporter，並用環境變數 `DB2NODE` 指定 member，只改連線字串無效；pureScale 沒有實測過。做法見 `exporters/db2.yaml` 開頭。
+- **Oracle、DB2**：query-exporter 要跑的查詢在 `exporters/oracle.yaml`、`exporters/db2.yaml`。
 - **ClickHouse**：用內建的 `/metrics`，不是 clickhouse_exporter（指標名不同）。
 - **RabbitMQ**：用內建 plugin，需開 `prometheus.return_per_object_metrics = true`；不支援已停止維護的 kbudde/rabbitmq_exporter。
+
+### 一個叢集要接幾個 exporter
+
+接少了，沒接到的節點沒有資料，多半也不報錯。「實測」欄是「有」的，量過少接時會漏掉什麼；「—」的是依 exporter 的設計寫的，沒有量過。
+
+{exporter_counts}
 
 參考部署會載入全部的 pack。沒有對應 exporter 的 pack 算不出資料，所以不會觸發；之後裝上 exporter、設好閾值就生效，不必改 Prometheus 設定。
 
@@ -182,6 +191,51 @@ groups:
 """
 
 
+# How many exporters a multi-node deployment needs, per pack: (how many, what
+# to know, whether leaving nodes out was measured). One row per pack whose
+# exporter a tenant runs (the registry's `presence:`); a pack without a row, or
+# a row without a pack, fails the generator.
+EXPORTER_COUNTS: Dict[str, Tuple[str, str, bool]] = {
+    "mariadb": ("每台一個", "主庫與每個副本、Galera 的每個節點都要", False),
+    "postgresql": ("每台一個", "主庫與每個 standby 都要", False),
+    "redis": ("每台一個", "主從與 Cluster 的每個節點都要。接 Cluster 的其中一台只看得到它自己的記憶體與連線數，"
+              "加 `--is-cluster` 也一樣。Sentinel 另外各接一個", True),
+    "mongodb": ("每台一個", "replica set 的每個成員都要，連線字串只寫一台並加 `directConnection=true`；"
+                "列出多台時 `mongodb_up` 是 0。sharded cluster 沒有量過", True),
+    "elasticsearch": ("整個叢集一個", "要加 `--es.all`，少了它只看得到回應的那一台。`--es.uri` 指向叢集的 Service，"
+                      "不要指單一節點，否則那台停掉時整個叢集都沒資料", True),
+    "oracle": ("每個 instance、每個 PDB 各一個", "RAC 要在 DSN 加 `&instance_name=` 固定到 instance，只寫 `service_name` 時 "
+               "listener 會任選一台；用兩個單機資料庫模擬量過，真的 RAC 沒有。要看全機上限再加一個連 CDB root 的，"
+               "但它看不到 PDB 的 tablespace，不能取代 PDB 的。做法見 `exporters/oracle.yaml` 開頭", True),
+    "db2": ("每個 member 一個", "DPF（分區資料庫）用環境變數 `DB2NODE` 指定 member，只改連線字串無效；"
+            "pureScale 沒有量過。做法見 `exporters/db2.yaml` 開頭", True),
+    "clickhouse": ("不用裝，每台都要抓", "每台的 `/metrics` 只有它自己的資料", False),
+    "kafka": ("整個叢集一個", "每個 broker 各寫一個 `--kafka.server`；只寫一台也看得到整個叢集，"
+              "但那台停掉時 exporter 重啟會起不來", True),
+    "rabbitmq": ("不用裝，每台都要抓", "queue 的資料只在它的 leader 所在的那台，漏抓一台就看不到那台上的 queue", True),
+    "jvm": ("不用裝，每個程序都要抓", "每個 JVM 程序的 `/metrics` 只有它自己的資料", False),
+    "nginx": ("每台一個", "`stub_status` 只有那一台的資料", False),
+    "blackbox": ("一個就夠", "一個 exporter 可以探測多個網址，每個網址是一個抓取目標", False),
+}
+
+
+def render_exporter_counts() -> str:
+    """The table of `EXPORTER_COUNTS`, in catalog order."""
+    catalog = _lib_pack_catalog.load_pack_catalog()["packs"]
+    kinds = {name for name, meta in registry_lib.committed_registry_doc()["packs"].items()
+             if meta.get("presence")}
+    if set(EXPORTER_COUNTS) != kinds:
+        raise ValueError(
+            "EXPORTER_COUNTS must have one row per registry pack with presence: — missing "
+            f"{sorted(kinds - set(EXPORTER_COUNTS))}, not such a pack {sorted(set(EXPORTER_COUNTS) - kinds)}")
+    lines = ["| Rule Pack | 要幾個 | 注意 | 實測 |", "|---|---|---|---|"]
+    for name, entry in catalog.items():
+        if name in EXPORTER_COUNTS:
+            count, note, measured = EXPORTER_COUNTS[name]
+            lines.append(f"| {entry['label']} | {count} | {note} | {'有' if measured else '—'} |")
+    return "\n".join(lines)
+
+
 def render_pack_table(rows: List[Dict], total_records: int, total_alerts: int) -> str:
     """One row per pack: catalog label and exporter links, counted rules.
 
@@ -208,6 +262,7 @@ def generate_readme_content(rows: List[Dict], total_records: int, total_alerts: 
                 if entry["required"]]
     return README_TEMPLATE.format(
         table=render_pack_table(rows, total_records, total_alerts),
+        exporter_counts=render_exporter_counts(),
         required="、".join(f"`{n}`" for n in required),
         annotations="\n".join(f'          {label}: "{tpl}"'
                               for label, tpl in METADATA_ANNOTATIONS.items()),
@@ -261,7 +316,11 @@ def main():
         print(f"Error: rule files: {_lib_consumer_read.error_text(e)}", file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
 
-    generated_content = generate_readme_content(rows, total_records, total_alerts)
+    try:
+        generated_content = generate_readme_content(rows, total_records, total_alerts)
+    except ValueError as e:   # EXPORTER_COUNTS and the registry disagree
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(EXIT_VIOLATION)
     readme_path = _readme_path(args.rule_packs_dir)
 
     if args.check:

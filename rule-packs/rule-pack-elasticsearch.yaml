@@ -11,7 +11,7 @@
 # scripts/ops/exporter_capture_runtime.sh elasticsearch）。其他版本或旗標組合沒有核對過。
 #   prometheus-community/elasticsearch_exporter v1.11.0
 #     映像：quay.io/prometheuscommunity/elasticsearch-exporter@sha256:a056739b095df4baaa076f0b31321394233da9a240eeada2623d1b028b7ee7a6
-#     啟動旗標（非預設，少了就有規則讀不到資料）：--es.uri=<伺服器位址>
+#     啟動旗標（非預設，少了就有規則讀不到資料）：--es.all --es.uri=<伺服器位址>
 #     核對對象：elasticsearch 8.19.23；狀態：serving
 #
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
@@ -588,6 +588,43 @@ groups:
           platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：為了保護 heap 而拒絕請求 — 請找出過大的聚合或 bulk 請求，或給節點更多 heap"
           description: "A circuit breaker refused requests repeatedly over the last 10 minutes"
           description_zh: "過去 10 分鐘內 circuit breaker 反覆拒絕請求"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # Nodes of the cluster that no exporter reports: an exporter started without
+      # --es.all reports only the node that answers it, with no error (#5420).
+      # Counted over all exporters of the tenant, so one exporter per node is fine.
+      # A node that leaves drops out of both counts at once, restarts included.
+      # The `or ... * 0`: when /_nodes/stats fails (a 403, a timeout) the exporter
+      # still serves the cluster health, so ElasticsearchDown is quiet too. With no
+      # health either, nothing here fires and ElasticsearchDown does.
+      - alert: ElasticsearchNodesNotMonitored
+        expr: |
+          (
+            max by(tenant, da_cluster, cluster) (elasticsearch_cluster_health_number_of_nodes)
+            - (
+              count by(tenant, da_cluster, cluster) (
+                count by(tenant, da_cluster, cluster, host, name) (elasticsearch_jvm_memory_max_bytes{area="heap"})
+              )
+              or max by(tenant, da_cluster, cluster) (elasticsearch_cluster_health_number_of_nodes) * 0
+            )
+            > 0
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 15m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Nodes of Elasticsearch cluster {{ $labels.cluster }} without monitoring data on {{ $labels.tenant }}: {{ $value }}"
+          summary_zh: "{{ $labels.tenant }} 的 Elasticsearch 叢集 {{ $labels.cluster }} 有 {{ $value }} 個節點沒有人監控"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: no disk, heap, thread pool or circuit breaker data of some nodes — start elasticsearch_exporter with --es.all; if it is set, check that the exporter can read /_nodes/stats"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：部分節點沒有磁碟、heap、thread pool 與 circuit breaker 的資料 — 請替 elasticsearch_exporter 加上 --es.all；已經加了就檢查它能不能讀 /_nodes/stats"
+          description: "The disk, heap, rejection and circuit breaker alerts cannot fire for these nodes. Start elasticsearch_exporter with --es.all, or run one exporter for each node. If it is set already, the exporter log says why reading the node stats fails."
+          description_zh: "這些節點的磁碟、heap、拒絕請求與 circuit breaker 告警不會響。請替 elasticsearch_exporter 加上 --es.all，或每個節點各接一個 exporter。已經加了的話，讀取節點統計失敗的原因在 exporter 的 log。"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"

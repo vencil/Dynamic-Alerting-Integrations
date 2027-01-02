@@ -512,8 +512,8 @@ def test_an_address_flag_is_named_as_a_flag_the_tenant_sets() -> None:
     for pack in flagged:
         for e in gar.THRESHOLD_PACKS[pack]["exporters"]:
             if e.get("address_flag"):
-                assert f"`{e['address_flag']}=<伺服器位址>`" in "\n".join(gar.exporter_note(pack, "zh"))
-                assert f"`{e['address_flag']}=<server address>`" in "\n".join(gar.exporter_note(pack, "en"))
+                assert f"{e['address_flag']}=<伺服器位址>`" in "\n".join(gar.exporter_note(pack, "zh"))
+                assert f"{e['address_flag']}=<server address>`" in "\n".join(gar.exporter_note(pack, "en"))
 
 
 def test_start_arguments_are_one_span_in_order() -> None:

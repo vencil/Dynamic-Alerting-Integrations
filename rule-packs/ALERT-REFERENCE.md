@@ -129,7 +129,7 @@ lang: zh
 
 ## Elasticsearch Rule Pack
 
-> 本 pack 的告警以 `prometheus-community/elasticsearch_exporter` v1.11.0 的實際輸出核對過（對象：elasticsearch 8.19.23）。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--es.uri=<伺服器位址>`。
+> 本 pack 的告警以 `prometheus-community/elasticsearch_exporter` v1.11.0 的實際輸出核對過（對象：elasticsearch 8.19.23）。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--es.all --es.uri=<伺服器位址>`。
 
 | 告警名稱 | 嚴重度 | `for` | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|---|
@@ -149,6 +149,7 @@ lang: zh
 | ElasticsearchDataNodeLost | warning | 5m | 靜音 | [tier] {{ $labels.tenant }}：Elasticsearch data node 少於宣告的數量  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:es_data_nodes:min |
 | ElasticsearchThreadPoolRejections | warning | 5m | 靜音 | [tier] {{ $labels.tenant }}：Elasticsearch 拒絕搜尋或寫入  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:es_thread_pool_rejections:increase5m |
 | ElasticsearchCircuitBreakerTripped | warning | 5m | 靜音 | [tier] {{ $labels.tenant }}：為了保護 heap 而拒絕請求  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:es_breakers_tripped:increase5m |
+| ElasticsearchNodesNotMonitored | warning | 15m | 靜音 | [tier] {{ $labels.tenant }}：部分節點沒有磁碟、heap、thread pool 與 circuit breaker 的資料  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | elasticsearch_cluster_health_number_of_nodes |
 | ElasticsearchThresholdNotConfigured | info | 30m | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---

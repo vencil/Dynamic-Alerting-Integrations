@@ -56,6 +56,16 @@ def test_the_table_lists_the_authoritative_pack_set():
     assert "| MariaDB / MySQL | [mysqld_exporter](" in table
 
 
+def test_every_pack_a_tenant_runs_an_exporter_for_says_how_many(monkeypatch):
+    """A new pack cannot ship without its row, and a row cannot outlive its pack."""
+    table = grpr.render_exporter_counts()
+    assert table.count("\n") == 1 + len(grpr.EXPORTER_COUNTS)
+    short = {k: v for k, v in grpr.EXPORTER_COUNTS.items() if k != "redis"}
+    monkeypatch.setattr(grpr, "EXPORTER_COUNTS", {**short, "gone": ("x", "x", False)})
+    with pytest.raises(ValueError, match=r"missing \['redis'\], not such a pack \['gone'\]"):
+        grpr.render_exporter_counts()
+
+
 def test_check_mode_passes_with_default_dir():
     """End-to-end: ``--check`` with the default dir exits 0 (gate live + in sync).
 

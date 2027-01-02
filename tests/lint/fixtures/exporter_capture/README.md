@@ -11,6 +11,7 @@
 | 檔名含 | 少了什麼 |
 |---|---|
 | `postgresql.*.no-flags` | 所有旗標 |
+| `elasticsearch.serving.no-all` | `--es.all`，只剩連到的那個節點 |
 | `mongodb.*.no-compat` | `--compatible-mode`，較舊的指標名稱全部不存在 |
 | `rabbitmq.serving.no-config` | `prometheus.return_per_object_metrics`，佇列指標只剩節點合計 |
 
@@ -37,7 +38,7 @@ scripts/ops/exporter_capture_runtime.sh <pack>
 | `redis.cluster` | 釘住的映像 | 單節點 Redis Cluster，服務全部 slot |
 | `redis.sentinel` | redis_exporter v1.97.0，`go install` 編出 | Redis 7.0.15 Sentinel，監看一台 master |
 | `mongodb.*` | 釘住的映像 | MongoDB 9.0.8，兩成員 replica set |
-| `elasticsearch.serving` | elasticsearch_exporter v1.11.0 上游 binary | Elasticsearch 8.19.23 單節點，一個 index |
+| `elasticsearch.*` | 釘住的映像 | Elasticsearch 8.19.23 兩節點叢集 |
 | `clickhouse.serving` | ClickHouse 25.8.33.6 內建 endpoint | 單一 server，沒有任何表 |
 | `kafka.serving` | kafka_exporter v1.11.0 上游 binary | Kafka 4.4.0 單節點，topic `capture-probe`；`kafka_topic_*` 只留它的序列 |
 | `rabbitmq.*` | 釘住的映像 | RabbitMQ 4.4.1，一個空佇列 `capture-probe` |
