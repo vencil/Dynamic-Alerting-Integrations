@@ -2065,8 +2065,10 @@ def _refuse_lost(args, rows):
     if path.exists() or (where / "shared-rules.yaml").exists():
         text = _lib_input.read_bytes(path, flag=_OUTPUT_FLAG, lang="en").decode("utf-8", "replace")
         reader = csv.DictReader(io.StringIO(text))
+        csv.field_size_limit(max(csv.field_size_limit(), len(text)))      # an expression can be longer
         before = list(reader)
-        if reader.fieldnames != list(_rule_share.COLUMNS) or not _rule_share.whole(before):
+        if (reader.fieldnames != list(_rule_share.COLUMNS) or not _rule_share.whole(before)
+                or not before and (where / "shared-rules.yaml").exists()):
             raise CallerError(f"{_OUTPUT_FLAG} {safe_label(str(path))} is not as onboard wrote it, so which alerts are "
                               "shared already is not known. Restore it; if none is in use, use another "
                               f"{_OUTPUT_FLAG}", "earlier_output")

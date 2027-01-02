@@ -61,7 +61,7 @@ def _refusal(exc: urllib.error.HTTPError) -> str:
     """The ``error`` in the JSON body of an HTTP error; "" when there is none."""
     try:
         body = json.loads(exc.read(65536))
-    except (*TRANSPORT_ERRORS, AttributeError):     # one made without a body has no ``read``
+    except (*TRANSPORT_ERRORS, AttributeError, RecursionError):     # one made without a body has no ``read``
         return ""
     return peer_text(str(body.get("error") or "")) if isinstance(body, dict) else ""
 
@@ -325,8 +325,8 @@ def query_prometheus_range(
         prom_url: Prometheus base URL.
         promql: PromQL query string (percent-encoded here — callers must
             NOT pre-encode).
-        start: Range start as a unix timestamp (int/float; formatted with
-            ``:.0f``, matching all pre-consolidation call sites).
+        start: Range start as a unix timestamp (int/float; sent to the
+            millisecond, which is what Prometheus keeps).
         end: Range end as a unix timestamp (same formatting).
         step: Query resolution step — Prometheus duration string (``"5m"``)
             or plain seconds (``60``); passed through as-is.

@@ -4521,7 +4521,7 @@ UNREACHED_WRITER_CALLS: dict[tuple[str, str, str], int] = {
     ("ops/onboard_platform.py", "write_checkup_csv", "write_operator_output_or_die"): 1,
     ("ops/onboard_platform.py", "write_migration_csv", "write_operator_output_or_die"): 1,
     ("ops/onboard_platform.py", "write_outputs", "write_onboard_hints"): 1,
-    ("ops/onboard_platform.py", "write_shared_csv", "write_operator_output_or_die"): 1,
+    ("ops/onboard_platform.py", "write_shared_csv", "write_repo_artifact"): 1,
     ("ops/operator_generate.py", "write_crds", "write_yaml_crd"): 1,
     # #4250, batch guard: the migrated state files, one batch — `--state-dir`
     # has no row (NO_ROW: `MIGRATIONS` is empty, no control run migrates

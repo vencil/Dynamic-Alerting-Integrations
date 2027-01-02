@@ -434,14 +434,25 @@ def plan(sources: "list[Source]", recording: "list[Source]",
     return out
 
 
+# [[:alpha:]] is RE2's; Python takes it for another set, without a word.
+_BRACKET = re.compile(r"\\.|\[\^?\]?(?:\[:\^?\w+:\]|\\.|[^\]\\])*\]", re.DOTALL)
+_CLASS = re.compile(r"\[:(\^?\w+):\]")
+_SETS = {"alnum": "0-9A-Za-z", "alpha": "A-Za-z", "digit": "0-9", "lower": "a-z", "upper": "A-Z",
+         "word": "0-9A-Za-z_", "xdigit": "0-9A-Fa-f"}
+
+
+def _python_set(bracket: "re.Match[str]") -> str:
+    """A bracket expression with its classes spelt out; KeyError for one of
+    punctuation, blanks or what is not in a class."""
+    return bracket[0][:1] + _CLASS.sub(lambda m: _SETS[m[1]], bracket[0][1:])
+
+
 def _takes(matcher: dict, name: str) -> bool:
     """Whether a matcher of ``__name__`` lets *name* through."""
-    if matcher["type"] in ("=~", "!~") and "[:" in matcher["value"]:
-        return True     # [[:alpha:]] is RE2's: Python takes it for another set, without a word
     try:
         same = (name == matcher["value"] if matcher["type"] in ("=", "!=")
-                else re.fullmatch(matcher["value"], name) is not None)
-    except re.error:     # RE2's own: not known, so it may
+                else re.fullmatch(_BRACKET.sub(_python_set, matcher["value"]), name) is not None)
+    except (re.error, KeyError):     # RE2's own: not known, so it may
         return True
     return same is (matcher["type"] in ("=", "=~"))
 
@@ -462,8 +473,9 @@ def _recording(out: Plan, record: Source, stay: "list[Source]", sources: "list[S
     name = record.alert.rule["record"]
     readers = sorted({s.alert.name or str(s.alert.rule["record"]) for s in stay
                       if s.alert.rule.get("record") != name and _reads(s, [name])})
-    texts = sorted({x.alert.name for x in sources
-                    if name in repr((x.alert.rule.get("labels"), x.alert.rule.get("annotations")))})
+    word = re.compile(rf"(?<![\w:]){re.escape(name)}(?![\w:])")
+    texts = sorted({x.alert.name for x in sources for field in ("labels", "annotations")
+                    if any(word.search(str(v)) for v in (x.alert.rule.get(field) or {}).values())})
     own = _rule_checkup.label_tenant(record.alert.rule, LABEL)
     said = ([f"read by {', '.join(readers)}, which stay"] if readers else []) + (
         [f"named in the text of {', '.join(texts)}"] if texts else [])
@@ -725,16 +737,16 @@ def _each(rows_: "Iterable[dict]") -> "Iterator[tuple[tuple[str, str, str], dict
 
 
 def whole(rows_: "list[dict]") -> bool:
-    """Whether a report as read has every row: of each shared rule, as many
+    """Whether a report as read has every row: of each shared alert, as many
     originals as it says it has namespaces, and no row cut short."""
     if any(v is None for r in rows_ for v in r.values()):
         return False
     says, has = Counter(), Counter()
     for r in rows_:
         if r["result"] == SHARED:
-            says[r["alert"], r["severity"]] += int(r["namespaces"]) if r["namespaces"].isdecimal() else -1
+            says[r["alert"]] += int(r["namespaces"]) if r["namespaces"].isdecimal() else -1
         elif r["result"] == REPLACED:
-            has[r["alert"], r["severity"]] += 1
+            has[r["alert"]] += 1
     return all(has[k] >= n >= 0 for k, n in says.items())
 
 
@@ -761,34 +773,47 @@ def _one_severity(before: "Iterable[dict]", after: "Iterable[dict]") -> "list[di
 def unshared(before: "Iterable[dict]", after: "Iterable[dict]") -> "tuple[list, dict, list]":
     """What ``rows`` *before* has as shared and *after* has not, each as
     (alert, namespace, severity): those --keep now names, those that stay for
-    another reason ({…: why}), and those that are in no rule any more."""
-    def count(rows_: "Iterable[dict]") -> "tuple[dict, dict, dict]":
-        of, why = defaultdict(Counter), {}
-        exprs = defaultdict(lambda: defaultdict(Counter))
+    another reason ({…: why}), and those that are in no rule any more.
+
+    Each is followed by its expression. One whose expression is in no rule now
+    was changed when there is a new one to be it, and is gone when not."""
+    def count(rows_: "Iterable[dict]") -> "tuple[dict, dict]":
+        of, why = defaultdict(lambda: defaultdict(Counter)), {}     # {alert: {how: {expression: rules}}}
         for key, r in _each(rows_):
             how = NAMED if r["detail"].startswith(NAMED) else r["result"]
-            of[key][how] += 1
-            exprs[key][how == REPLACED][r["expr"]] += 1
-            if how == KEPT:
-                why[key] = r["detail"]
-        return of, why, exprs
-    (was, _, read), (now, why, reads) = count(_one_severity(before, after)), count(after)
+            of[key][how][r["expr"]] += 1
+            why[key, r["expr"]] = r["detail"]
+        return of, why
+    (was, _), (now, why) = count(_one_severity(before, after)), count(after)
     named, stays, gone = [], {}, []
     for key, had in sorted(was.items()):
-        has = now.get(key, Counter())
-        less = had[REPLACED] - has[REPLACED]
-        # When there are fewer, those whose expression is in no rule now are gone: one
-        # that stayed before, and is named or shared now, does not take their place.
-        missing = (read[key][True] - (reads[key][True] + reads[key][False])).total()
-        lost = max(0, min(missing, had.total() - has.total()))
-        if lost:
-            gone.append(key)
-        if less > lost:
-            if has[NAMED] and has[NAMED] - had[NAMED] >= less - lost or key not in why:
+        has = now[key]
+        more = {how: has[how] - had[how] for how in (REPLACED, NAMED, KEPT)}
+        new = sum((has[h] for h in more), Counter()) - sum((had[h] for h in more), Counter())
+        changed = []
+        for expr, n in (had[REPLACED] - has[REPLACED]).items():
+            for how in (NAMED, KEPT):       # the same rule, left where it is now
+                here = min(n, more[how][expr])
+                more[how][expr] -= here
+                n -= here
+                if here and how == NAMED:
+                    named.append(key)
+                elif here:
+                    stays[key] = why[key, expr]
+            changed += [expr] * n
+        for _ in changed:
+            how, to = next(((h, e) for h in (REPLACED, NAMED, KEPT) for e, n in new.items()
+                            if n > 0 and more[h][e] > 0), (None, ""))
+            if how is None:
+                gone.append(key)
+                continue
+            new[to] -= 1
+            more[how][to] -= 1
+            if how == NAMED:
                 named.append(key)
-            else:
-                stays[key] = why[key]
-    return named, stays, gone
+            elif how == KEPT:
+                stays[key] = why[key, to]
+    return sorted(set(named)), stays, sorted(set(gone))
 
 
 def renamed(before: "Iterable[dict]", after: "Iterable[dict]") -> "dict[tuple[str, str], list[str]]":

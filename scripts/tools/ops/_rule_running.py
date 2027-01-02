@@ -739,8 +739,7 @@ def _compare_span(prom: _Prometheus, rows: "list[Row]", peers: "list[Row]", foun
                 # Another tenant's series, if it says so or the shared rule alerted for another.
                 lone = set() if any(k == LABEL for k, _ in key) else a - others[key]
                 to.unsure += len(lone & adjusted)
-                lone -= adjusted
-                to.lone += [span.at(k) for k in lone]
+                to.lone += [span.at(k) for k in lone - adjusted]
                 to.expected += bool(a - b - lone)
                 a &= b
             to.compared += bool(a | b)
@@ -833,9 +832,12 @@ def _compare_times(prom: _Prometheus, rows: "list[Row]", found: dict, shared: Sh
                            f"{_clock(max(mine.lone))}. Look at what it read then: series without `{LABEL}`, a "
                            "namespace that is not onboarded, or a sum over tenants")
         elif mine.unsure:
-            row.partly.append("the original, whose alerts do not say whose series they are about, alerted when the shared "
-                              f"rule did for no tenant, at {mine.unsure} instant(s). A tenant was not in the shared rule "
-                              "yet then, or had another threshold: whether it was that one's series is not known")
+            # With nothing else to go by, that is no "neither side alerted".
+            (row.partly if mine.compared else row.why).append(
+                "the original, whose alerts do not say whose series they are about, alerted when the shared "
+                f"rule did for no tenant, at {mine.unsure} instant(s). A tenant was not in the shared rule "
+                "yet then, or had another threshold: whether it was that one's series, or series without "
+                f"`{LABEL}` that no shared rule can alert on, is not known")
         if mine.held > 2 * found[id(row)][1].interval and not mine.compared and not row.why:
             row.why.append("the original alerted only because of its keep_firing_for: its condition was not met while "
                            "the shared rule ran, so there was nothing to compare")

@@ -792,10 +792,39 @@ def test_a_recording_rule_read_by_a_pattern_of_its_name_is_read(tmp_path):
         "read by ByName, which stay; named in the text of Told"}
 
 
+@pytest.mark.parametrize("before, after", [((80,), (90, 80)), ((80, 90), (90, 80))], ids=["added", "moved"])
+def test_another_alert_does_not_take_the_place_of_the_shared_one(tmp_path, before, after):
+    """As many are shared as before, and the one whose original is gone is not."""
+    def two(numbers):
+        return {ns: [_rule("High", f'conn{{namespace="{ns}"}} > {n}') for n in numbers] for ns in SHOPS}
+    _, _, rows = _share(tmp_path, two(before))
+    assert {r["expr"][-2:] for r in _of(rows, "replaced")} == {"80"}
+    proc = _run(_write(tmp_path / "again", two(after)), tmp_path / "out")
+    assert proc.returncode == 2 and "High (warning) of shop-1" in proc.stderr
+    assert "can no longer be shared (the same alert, with another threshold" in proc.stderr
+
+
+def test_the_same_rules_again_are_not_refused(tmp_path):
+    """A severity that is written anew, classes only RE2 has, a very long one."""
+    long = "|".join(f"pod-{i:06}" for i in range(14000))
+    rules = {ns: [_rule("Sev", f'conn{{namespace="{ns}"}} > 80', labels={"severity": "{{ $labels.tenant }}"}),
+                  _rule("Class", f'{{__name__=~"kube_[[:alpha:]]+",namespace="{ns}"}} > 80'),
+                  _rule("Long", f'conn{{namespace="{ns}",pod=~"{long}"}} > 80')] for ns in SHOPS}
+    limit = csv.field_size_limit(2**20)
+    try:
+        _, _, rows = _share(tmp_path, rules)
+    finally:
+        csv.field_size_limit(limit)
+    assert not _kept(rows)
+    proc = _run(tmp_path / "in", tmp_path / "out")
+    assert proc.returncode == 0, proc.stderr[:500]
+
+
 def test_who_reads_a_recording_rule_is_told_also_where_it_is_hard_to_see(tmp_path):
-    """Its own name, and a class of letters only RE2 knows."""
+    """Its own name, a class of letters only RE2 has, and one not known here."""
     for name, alert, expr in (("same", "Lag", 'Lag{{namespace="{ns}"}} > 1'),
-                              ("class", "Any", '{{__name__=~"[[:alpha:]]+",namespace="{ns}"}} > 1')):
+                              ("class", "Any", '{{__name__=~"[[:alpha:]]+",namespace="{ns}"}} > 1'),
+                              ("other", "Any", '{{__name__=~"[^[:punct:]]+",namespace="{ns}"}} > 1')):
         (tmp_path / name).mkdir()
         _, _, rows = _share(tmp_path / name, {ns: [
             {"record": "Lag", "expr": f'max by (namespace) (lag{{namespace="{ns}"}})'},
@@ -810,7 +839,7 @@ def test_a_report_that_was_cut_short_is_not_taken_for_the_whole(tmp_path):
     text = report.read_text(encoding="utf-8")
     rules = _write(tmp_path / "in", {ns: _chart(ns) for ns in SHOPS[1:]})
     first = text.index(",replaced,")
-    for cut in (first, first - 20, text.rindex(",replaced,") + 20, text.rindex(",replaced,") - 20):
+    for cut in (text.index("\n") + 1, first, first - 20, text.rindex(",replaced,") + 20, text.rindex(",replaced,") - 20):
         report.write_text(text[:cut], encoding="utf-8")
         proc = _run(rules, tmp_path / "out")
         assert proc.returncode == 2 and "is not as onboard wrote it" in proc.stderr, (cut, proc.stderr)

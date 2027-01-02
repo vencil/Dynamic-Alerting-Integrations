@@ -558,7 +558,7 @@ def test_a_query_that_cannot_be_made_smaller_ends_as_one_without_an_answer(made,
     assert proc.returncode == 2 and "too many samples" in proc.stderr, proc.stderr
 
 
-def test_a_tenant_tuned_all_the_time_does_not_stop_the_others_comparison(made, tmp_path, monkeypatch):
+def test_a_tenant_tuned_all_the_time_leaves_open_whose_alert_it_was(made, tmp_path, monkeypatch):
     """Its series still fires every original that reads them all, and those
     alerts do not say whose it is."""
     class High(_Hour):
@@ -572,9 +572,9 @@ def test_a_tenant_tuned_all_the_time_does_not_stop_the_others_comparison(made, t
     got = _document(_ran(made, tmp_path, conf_d=conf_d, calm=True, number=_numbers(
         of={("shop-6", LOOSE): dict.fromkeys(range(STEPS), 10)})), 0)
     status = {r["namespace"]: r["status"] for r in got["rules"] if r["alert"] == LOOSE}
-    assert status == {**dict.fromkeys(SHOPS, "quiet"), "shop-6": "not_compared"}
-    assert all("had another threshold" in " ".join(r["partly"]) for r in got["rules"]
-               if r["alert"] == LOOSE and r["namespace"] != "shop-6")
+    assert status == dict.fromkeys(SHOPS, "not_compared")     # "quiet" would say that nothing alerted
+    assert all("had another threshold" in _said(got)[ns, LOOSE][1] for ns in SHOPS if ns != "shop-6")
+    assert not [x for x in got["expected_differences"] if LOOSE in x]
 
 
 def test_time_the_rule_and_the_tenants_list_did_not_share_is_no_time_it_ran(made, tmp_path):

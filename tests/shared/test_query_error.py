@@ -292,7 +292,7 @@ def test_an_http_error_carries_what_its_body_said(monkeypatch):
     import io
     import urllib.error
     for body, said in ((b'{"status":"error","error":"too many\\nsamples"}', "too many?samples"), (b"<html>", ""),
-                       (b"[1]", ""), (b"\xff", ""), (b"", "")):
+                       (b"[1]", ""), (b"\xff", ""), (b"", ""), (b"[" * 60000, "")):
         def refuse(*_a, _body=body, **_k):
             raise urllib.error.HTTPError("http://prom", 422, "Unprocessable Entity", email.message.Message(), io.BytesIO(_body))
         monkeypatch.setattr(lp.urllib.request, "urlopen", refuse)
