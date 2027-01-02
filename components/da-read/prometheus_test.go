@@ -91,7 +91,7 @@ func TestPrometheusNullAtEveryKeyIsRead(t *testing.T) {
 	add("scrape_configs[]", reflect.TypeFor[config.ScrapeConfig](), "scrape_configs: [{job_name: j, ", "}]\n")
 	add("remote_write[]", reflect.TypeFor[config.RemoteWriteConfig](), "remote_write: [{url: http://h/, ", "}]\n")
 	add("remote_read[]", reflect.TypeFor[config.RemoteReadConfig](), "remote_read: [{url: http://h/, ", "}]\n")
-	loaded := 0
+	loaded, oauth2TLS := 0, 0
 	for _, c := range b.cases {
 		if c.path == "config.scrape_config_files[]" {
 			continue // refused on purpose: da-read does not read those files
@@ -100,13 +100,16 @@ func TestPrometheusNullAtEveryKeyIsRead(t *testing.T) {
 			continue
 		}
 		loaded++
+		if strings.Contains(c.path, ".oauth2.tls_config.") {
+			oauth2TLS++
+		}
 		if _, err := readPrometheus([]byte(c.doc)); err != nil {
 			t.Errorf("%s: %s: da-read refuses what Prometheus loads: %v", c.path, c.value, err)
 		}
 	}
 	// Cases that stopped loading would pass nothing.
-	if loaded < len(b.cases)/10 {
-		t.Errorf("of %d configs, %d load", len(b.cases), loaded)
+	if oauth2TLS == 0 || loaded < len(b.cases)/10 {
+		t.Errorf("of %d configs, %d load, %d below oauth2.tls_config", len(b.cases), loaded, oauth2TLS)
 	}
 	t.Logf("%d configs, %d load", len(b.cases), loaded)
 }
