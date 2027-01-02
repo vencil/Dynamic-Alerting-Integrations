@@ -469,8 +469,10 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       # Nodes of the cluster that Prometheus does not scrape (#5440): every node
       # lists the others it is connected to, and one that is in no scrape of its own
-      # has nobody watching its memory, disk and the queues whose leader it holds. A
-      # node that stops drops out of its peers' lists, so an outage adds nothing here.
+      # has nobody watching its memory, disk and the queues whose leader it holds.
+      # Only links that are up (3) count: a node that stops leaves its peers' lists,
+      # but while its host does not answer they keep trying and list it as pending (1).
+      # RabbitMQPeerUnreachable fires for an outage.
       # rabbitmqctl joins the same lists as a node of its own while it runs.
       # topk keeps one id per instance: with two, the rule would fail to evaluate
       # for every tenant.
@@ -481,7 +483,7 @@ groups:
           count by(tenant, rabbitmq_cluster_permanent_id) (
             max by(tenant, rabbitmq_cluster_permanent_id, rabbitmq_node) (
               label_replace(
-                erlang_vm_dist_node_state{tenant!="", peer!~"rabbitmqcli-.*"}
+                (erlang_vm_dist_node_state{tenant!="", peer!~"rabbitmqcli-.*"} == 3)
                 * on(tenant, da_cluster, instance) group_left(rabbitmq_cluster_permanent_id)
                 topk by(tenant, da_cluster, instance) (1,
                   max by(tenant, da_cluster, instance, rabbitmq_cluster_permanent_id) (rabbitmq_identity_info)
