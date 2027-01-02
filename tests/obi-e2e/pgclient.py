@@ -25,6 +25,7 @@ class Metrics(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.send_response(200)
+        self.send_header("Content-Type", "text/plain; version=0.0.4")
         self.end_headers()
         self.wfile.write("".join(
             f'app_db_calls_total{{result="{k}"}} {v}\n' for k, v in CALLS.items()).encode())

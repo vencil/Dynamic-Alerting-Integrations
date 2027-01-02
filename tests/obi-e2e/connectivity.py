@@ -175,11 +175,12 @@ def watch(cluster: Cluster, name: str, seconds: int) -> dict:
 
 def measure(cluster: Cluster, images: dict[str, str], near: str, far: str) -> dict:
     out = {}
-    e2e.wait("every client works and OBI counts connections to the database", lambda: (
-        len(cluster.query('increase(app_db_calls_total{result="ok"}[1m]) > 0')) == len(TEAMS) * len(MODES)
-        and {r["metric"]["k8s_src_namespace"] for r in cluster.query(
-            'count by (k8s_src_namespace) (obi_stat_tcp_successful_connections_total{dst_port="5432",'
-            'network_tcp_handshake_role="client"})')} >= set(TEAMS)), 240)
+    e2e.wait("every client works", lambda: len(cluster.query(
+        'increase(app_db_calls_total{result="ok"}[1m]) > 0')) == len(TEAMS) * len(MODES), 240)
+    e2e.wait("OBI counts connections to the database", lambda: {
+        r["metric"].get("k8s_src_namespace") for r in cluster.query(
+            'obi_stat_tcp_successful_connections_total{dst_port="5432", network_tcp_handshake_role="client"}')}
+        >= set(TEAMS), 120)
     time.sleep(60)  # the start's own failures leave the window
     out["healthy"] = watch(cluster, "healthy", WATCH)
     out["series"] = {name: int(r["value"][1]) for name in (
