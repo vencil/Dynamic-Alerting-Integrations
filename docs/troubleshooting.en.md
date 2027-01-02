@@ -23,6 +23,7 @@ Common situations after the platform is live. For problems during a migration, s
 | Platform alerts fire in Prometheus but nobody is told | [Platform alerts send no notification](#platform-alerts-send-no-notification) |
 | You use the Prometheus Operator and rules are not loaded | [The Prometheus Operator does not load the rules](#the-prometheus-operator-does-not-load-the-rules) |
 | `CronJobLastRunFailed` is firing | [CronJobLastRunFailed](#cronjoblastrunfailed) |
+| `ChargebackQueryLogOff` is firing | [ChargebackQueryLogOff](#chargebackquerylogoff) |
 | `MassExporterOutage` is firing | [MassExporterOutage](#massexporteroutage) |
 | `PrometheusRuleEvaluationsMissed` is firing, or alerts are late across the board | [PrometheusRuleEvaluationsMissed](#prometheusruleevaluationsmissed) |
 | `PrometheusNotificationsDropped` is firing | [PrometheusNotificationsDropped](#prometheusnotificationsdropped) |
@@ -214,6 +215,15 @@ If it is none of these:
 - **Other scrape targets are failing too**: check Prometheus itself first.
 - **You just removed a batch of tenants**: their `_expected_exporters` is still in conf.d. Remove it and the alert clears.
 - **You want to know which cluster**: this alert is not per cluster. Read `da_cluster` on the `TenantExporterAbsent` alerts firing with it. This needs your metrics to carry `da_cluster`; without it, a single missing cluster goes unnoticed.
+
+## ChargebackQueryLogOff
+
+The billing job `chargeback-aggregator` is on, but Prometheus writes no query log, so what tenants query right now is **not recorded and cannot be recovered later**. The query log is off by default; you are most likely to see this after an upgrade when you already billed for queries.
+
+- **You bill for queries**: add `query_log_file: /dev/stderr` to `global` in the Prometheus configuration, then send Prometheus `POST /-/reload`; no restart is needed. The alert clears once `prometheus_engine_query_log_enabled` is 1.
+- **You do not**: remove `chargeback-aggregator`, or suspend it: `kubectl patch cronjob chargeback-aggregator -n <namespace> -p '{"spec":{"suspend":true}}'`.
+
+A Prometheus that does not scrape itself never fires this alert. Then the daily job fails, and [`CronJobLastRunFailed`](#cronjoblastrunfailed) tells you.
 
 ## PrometheusRuleEvaluationsMissed
 

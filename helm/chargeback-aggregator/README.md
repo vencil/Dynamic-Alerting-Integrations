@@ -15,7 +15,7 @@ Prometheus query log → vector → victorialogs → 每日 CronJob → PVC 上�
 
 ## 安裝
 
-先裝好 [`victorialogs`](../victorialogs/README.md)，並讓 [`vector`](../vector/README.md) 收 Prometheus 的 query log（步驟在 runbook）。
+先裝好 [`victorialogs`](../victorialogs/README.md)，打開 Prometheus 的 query log（預設關閉），並讓 [`vector`](../vector/README.md) 收它，步驟都在 runbook。統計區間內一筆 query log 都沒有時，Job 會失敗，不會寫出空報表。
 
 ```bash
 helm install chargeback ./helm/chargeback-aggregator -n monitoring \

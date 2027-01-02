@@ -35,7 +35,7 @@ helm upgrade vector ./helm/vector -n vector --reuse-values \
 
 # 4) 假 SIEM 收到了嗎
 kubectl logs -n monitoring -l app.kubernetes.io/name=mock-siem --tail=5 \
-  | grep SIEM_RECV   # 期望看到 log_type=prometheus_query_log tenant_id=... msg_len=...
+  | grep SIEM_RECV   # 期望看到 log_type=... tenant_id=... msg_len=...
 
 # 5) 停掉 SIEM，Vector 應該照常運作
 kubectl scale -n monitoring deploy/mock-siem --replicas=0

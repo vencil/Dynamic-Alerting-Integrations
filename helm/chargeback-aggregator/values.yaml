@@ -65,10 +65,10 @@ victorialogs:
 windowHours: 24
 
 # CronJob schedule. Daily at 02:00 (UTC unless cluster overrides) —
-# clear of the rule-evaluation peak. cron-format. Pause via
-# `--set schedule="@never"` (alias for "0 5 31 2 *" — a non-existent
-# date so it never fires) when reconciliation work needs the report
-# generation paused without uninstalling the chart.
+# clear of the rule-evaluation peak. cron-format. To pause the reports
+# without uninstalling the chart, suspend the CronJob (`kubectl patch
+# cronjob chargeback-aggregator -p '{"spec":{"suspend":true}}'`): the
+# platform alerts about this job go quiet with it.
 schedule: "0 2 * * *"
 
 # Per CronJob spec — keeps the controller from spawning a parallel run

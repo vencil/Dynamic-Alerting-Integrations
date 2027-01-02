@@ -356,7 +356,7 @@ size ≈ (audit_RPS × 1 KB × retention_seconds × 1.3 overhead) / compression_
 
 VictoriaLogs 平均壓縮比約 10 倍。以 50 RPS、每列 1 KB、30 天為例：原始約 130 GB，套上式約 17 GB，預設 30 GiB 夠用。
 
-開了 chargeback（§6）之後多了 Prometheus query log，流量會翻倍以上，要重估。
+開了 chargeback（§6）之後多了 Prometheus query log，要重估：每條規則每次評估都寫一行，沒有租戶時原始量就約每天 2.6 GB，租戶越多越大。
 
 ## 6. Chargeback
 

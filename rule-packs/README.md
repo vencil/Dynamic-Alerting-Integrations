@@ -35,8 +35,8 @@ lang: zh
 | Kubernetes | [cAdvisor](https://github.com/google/cadvisor)、[kubelet](https://kubernetes.io/docs/concepts/cluster-administration/system-metrics/)、[kube-state-metrics](https://github.com/kubernetes/kube-state-metrics) | `rule-pack-kubernetes.yaml` | 58 | 31 |
 | Exporter Liveness | threshold-exporter | `rule-pack-liveness.yaml` | 1 | 7 |
 | Operational | threshold-exporter | `rule-pack-operational.yaml` | 0 | 3 |
-| Platform Self-Monitoring | threshold-exporter | `rule-pack-platform.yaml` | 1 | 72 |
-| **合計** | | | **251** | **293** |
+| Platform Self-Monitoring | threshold-exporter | `rule-pack-platform.yaml` | 1 | 73 |
+| **合計** | | | **251** | **294** |
 
 - **Oracle、DB2**：query-exporter 要跑的查詢在 `exporters/oracle.yaml`、`exporters/db2.yaml`。
 - **ClickHouse**：用內建的 `/metrics`，不是 clickhouse_exporter（指標名不同）。
