@@ -15,7 +15,7 @@ Prometheus query log → vector → victorialogs → daily CronJob → CSV on a 
 
 ## Install
 
-Install [`victorialogs`](../victorialogs/README.en.md) first and have [`vector`](../vector/README.en.md) collect Prometheus's query log (steps in the runbook).
+Install [`victorialogs`](../victorialogs/README.en.md) first, turn on Prometheus's query log (off by default) and have [`vector`](../vector/README.en.md) collect it; the steps are in the runbook. When the window holds no query log at all, the Job fails instead of writing an empty report.
 
 ```bash
 helm install chargeback ./helm/chargeback-aggregator -n monitoring \

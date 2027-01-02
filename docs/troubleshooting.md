@@ -23,6 +23,7 @@ lang: zh
 | 平台告警在 Prometheus 有響，沒人收到 | [平台告警沒有收到通知](#平台告警沒有收到通知) |
 | 用 Prometheus Operator，規則沒載入 | [Prometheus Operator 沒載入規則](#prometheus-operator-沒載入規則) |
 | `CronJobLastRunFailed` 在響 | [CronJobLastRunFailed](#cronjoblastrunfailed) |
+| `ChargebackQueryLogOff` 在響 | [ChargebackQueryLogOff](#chargebackquerylogoff) |
 | `MassExporterOutage` 在響 | [MassExporterOutage](#massexporteroutage) |
 | `PrometheusRuleEvaluationsMissed` 在響，或告警普遍晚到 | [PrometheusRuleEvaluationsMissed](#prometheusruleevaluationsmissed) |
 | `PrometheusNotificationsDropped` 在響 | [PrometheusNotificationsDropped](#prometheusnotificationsdropped) |
@@ -214,6 +215,15 @@ curl -s localhost:9090/api/v1/targets | jq -r '.data.activeTargets[]
 - **其他監控目標也同時異常**：先看 Prometheus 自己是否正常。
 - **剛移除一批租戶**：conf.d 裡的 `_expected_exporters` 沒有一起刪，刪掉就會解除。
 - **想知道是哪個叢集**：這條告警不分叢集，看同時響的 `TenantExporterAbsent` 帶的 `da_cluster`。前提是你的指標本身帶有 `da_cluster`；沒帶時，只缺一個叢集不會被發現。
+
+## ChargebackQueryLogOff
+
+計費工作 `chargeback-aggregator` 開著，但 Prometheus 沒有寫查詢日誌，所以租戶現在的查詢用量**沒有被記下來，事後也補不回來**。查詢日誌預設關閉；從舊版升級、原本就在用計費時最容易遇到。
+
+- **要計費**：在 Prometheus 設定的 `global` 加上 `query_log_file: /dev/stderr`，再對 Prometheus 送 `POST /-/reload`，不用重啟。`prometheus_engine_query_log_enabled` 變成 1 就會解除。
+- **不計費**：移除 `chargeback-aggregator`，或暫停它：`kubectl patch cronjob chargeback-aggregator -n <namespace> -p '{"spec":{"suspend":true}}'`。
+
+Prometheus 沒有抓自己的指標時，這條不會響。那時要等每天的計費工作失敗，由 [`CronJobLastRunFailed`](#cronjoblastrunfailed) 通知。
 
 ## PrometheusRuleEvaluationsMissed
 

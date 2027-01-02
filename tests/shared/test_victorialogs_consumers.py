@@ -198,19 +198,22 @@ def _the_password_env(container: dict, where: str) -> str:
 
 class _Capture(http.server.BaseHTTPRequestHandler):
     seen: list[tuple[str, str | None]] = []
+    answer = b""
 
     def do_GET(self) -> None:  # noqa: N802
         type(self).seen.append((self.path.split("?", 1)[0], self.headers.get("Authorization")))
         self.send_response(200)
-        self.send_header("Content-Length", "0")
+        self.send_header("Content-Length", str(len(self.answer)))
         self.end_headers()
+        self.wfile.write(self.answer)
 
     def log_message(self, *_a) -> None:
         pass
 
 
-def _serve() -> tuple[http.server.HTTPServer, str]:
+def _serve(answer: bytes = b"") -> tuple[http.server.HTTPServer, str]:
     _Capture.seen = []
+    _Capture.answer = answer
     srv = http.server.HTTPServer(("127.0.0.1", 0), _Capture)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, f"http://127.0.0.1:{srv.server_address[1]}"
@@ -277,7 +280,8 @@ def _run_chargeback(docs: list[dict], tmp: Path) -> Observed:
     for kind in ("CronJob", "Job"):
         c = _pod_spec(next(d for d in docs if d["kind"] == kind))["containers"][0]
         env_name = _the_password_env(c, f"chargeback {kind}")
-        srv, url = _serve()
+        # One row: the script fails on an empty answer.
+        srv, url = _serve(b'{"tenant_id":"t1","samples_scanned":"1","queries":"1"}\n')
         try:
             env = {**os.environ, **_literal_env(c), "VICTORIALOGS_URL": url, "OUTPUT_DIR": str(tmp),
                    env_name: PASSWORD}
