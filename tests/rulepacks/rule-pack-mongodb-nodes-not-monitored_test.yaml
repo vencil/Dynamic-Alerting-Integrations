@@ -142,8 +142,8 @@ tests:
               severity: "warning"
               tenant: "t-one"
             exp_annotations:
-              description: "The connection and replication alerts cannot fire for these members. Run one mongodb_exporter for each data-bearing member, hidden ones included, with one host in its URI and directConnection=true. An exporter whose user lacks clusterMonitor counts as missing. Arbiters are not counted."
-              description_zh: "這些成員的連線數與複寫告警不會響。請替每個存資料的成員（含 hidden）各接一個 mongodb_exporter，連線字串只寫一台並加 directConnection=true。帳號缺 clusterMonitor 的 exporter 也算沒接。arbiter 不計入。"
+              description: "The connection alerts do not see these members, and the oplog window alert cannot fire while the primary is one of them. Run one mongodb_exporter for each data-bearing member, hidden ones included, with one host in its URI and directConnection=true. An exporter whose user lacks clusterMonitor counts as missing. Arbiters are not counted."
+              description_zh: "連線數告警看不到這些成員；primary 沒接時，oplog 保留時間的告警也不會響。請替每個存資料的成員（含 hidden）各接一個 mongodb_exporter，連線字串只寫一台並加 directConnection=true。帳號缺 clusterMonitor 的 exporter 也算沒接。arbiter 不計入。"
               owner: ""
               platform_summary: "[] t-one: some MongoDB replica set members have no exporter — run one mongodb_exporter for each data-bearing member; if each has one, check that its user holds clusterMonitor"
               platform_summary_zh: "[] t-one：部分 MongoDB replica set 成員沒有 exporter — 請替每個存資料的成員各接一個 mongodb_exporter；都接了就檢查它的帳號有沒有 clusterMonitor"
@@ -159,8 +159,8 @@ tests:
               severity: "warning"
               tenant: "t-twice"
             exp_annotations:
-              description: "The connection and replication alerts cannot fire for these members. Run one mongodb_exporter for each data-bearing member, hidden ones included, with one host in its URI and directConnection=true. An exporter whose user lacks clusterMonitor counts as missing. Arbiters are not counted."
-              description_zh: "這些成員的連線數與複寫告警不會響。請替每個存資料的成員（含 hidden）各接一個 mongodb_exporter，連線字串只寫一台並加 directConnection=true。帳號缺 clusterMonitor 的 exporter 也算沒接。arbiter 不計入。"
+              description: "The connection alerts do not see these members, and the oplog window alert cannot fire while the primary is one of them. Run one mongodb_exporter for each data-bearing member, hidden ones included, with one host in its URI and directConnection=true. An exporter whose user lacks clusterMonitor counts as missing. Arbiters are not counted."
+              description_zh: "連線數告警看不到這些成員；primary 沒接時，oplog 保留時間的告警也不會響。請替每個存資料的成員（含 hidden）各接一個 mongodb_exporter，連線字串只寫一台並加 directConnection=true。帳號缺 clusterMonitor 的 exporter 也算沒接。arbiter 不計入。"
               owner: ""
               platform_summary: "[] t-twice: some MongoDB replica set members have no exporter — run one mongodb_exporter for each data-bearing member; if each has one, check that its user holds clusterMonitor"
               platform_summary_zh: "[] t-twice：部分 MongoDB replica set 成員沒有 exporter — 請替每個存資料的成員各接一個 mongodb_exporter；都接了就檢查它的帳號有沒有 clusterMonitor"
@@ -176,8 +176,8 @@ tests:
               severity: "warning"
               tenant: "t-two"
             exp_annotations:
-              description: "The connection and replication alerts cannot fire for these members. Run one mongodb_exporter for each data-bearing member, hidden ones included, with one host in its URI and directConnection=true. An exporter whose user lacks clusterMonitor counts as missing. Arbiters are not counted."
-              description_zh: "這些成員的連線數與複寫告警不會響。請替每個存資料的成員（含 hidden）各接一個 mongodb_exporter，連線字串只寫一台並加 directConnection=true。帳號缺 clusterMonitor 的 exporter 也算沒接。arbiter 不計入。"
+              description: "The connection alerts do not see these members, and the oplog window alert cannot fire while the primary is one of them. Run one mongodb_exporter for each data-bearing member, hidden ones included, with one host in its URI and directConnection=true. An exporter whose user lacks clusterMonitor counts as missing. Arbiters are not counted."
+              description_zh: "連線數告警看不到這些成員；primary 沒接時，oplog 保留時間的告警也不會響。請替每個存資料的成員（含 hidden）各接一個 mongodb_exporter，連線字串只寫一台並加 directConnection=true。帳號缺 clusterMonitor 的 exporter 也算沒接。arbiter 不計入。"
               owner: ""
               platform_summary: "[] t-two: some MongoDB replica set members have no exporter — run one mongodb_exporter for each data-bearing member; if each has one, check that its user holds clusterMonitor"
               platform_summary_zh: "[] t-two：部分 MongoDB replica set 成員沒有 exporter — 請替每個存資料的成員各接一個 mongodb_exporter；都接了就檢查它的帳號有沒有 clusterMonitor"

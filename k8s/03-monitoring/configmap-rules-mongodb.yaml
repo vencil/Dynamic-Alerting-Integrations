@@ -302,11 +302,12 @@ data:
     \ (mongodb_up) == bool 0)\\n  > 0\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
     \"maintenance\\\"} == 1)\\n\"\n    for: 15m\n    labels:\n      alert_source:\
     \ tenant\n      maintenance: mute\n      severity: warning\n      tenant: '{{\
-    \ $labels.tenant }}'\n    annotations:\n      description: The connection and\
-    \ replication alerts cannot fire for these members. Run one mongodb_exporter for\
-    \ each data-bearing member, hidden ones included, with one host in its URI and\
-    \ directConnection=true. An exporter whose user lacks clusterMonitor counts as\
-    \ missing. Arbiters are not counted.\n      description_zh: 這些成員的連線數與複寫告警不會響。請替每個存資料的成員（含\
+    \ $labels.tenant }}'\n    annotations:\n      description: The connection alerts\
+    \ do not see these members, and the oplog window alert cannot fire while the primary\
+    \ is one of them. Run one mongodb_exporter for each data-bearing member, hidden\
+    \ ones included, with one host in its URI and directConnection=true. An exporter\
+    \ whose user lacks clusterMonitor counts as missing. Arbiters are not counted.\n\
+    \      description_zh: 連線數告警看不到這些成員；primary 沒接時，oplog 保留時間的告警也不會響。請替每個存資料的成員（含\
     \ hidden）各接一個 mongodb_exporter，連線字串只寫一台並加 directConnection=true。帳號缺 clusterMonitor\
     \ 的 exporter 也算沒接。arbiter 不計入。\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
