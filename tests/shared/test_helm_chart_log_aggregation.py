@@ -532,6 +532,58 @@ class TestChargebackAggregator:
         assert "sidecar.unlink()" in script
 
     @_needs_helm
+    @pytest.mark.parametrize("answer, rc, says", [
+        ('{"tenant_id":"t1","samples_scanned":"5","exec_time_s":"0.5","queries":"2"}\n', 0, "OK: wrote"),
+        ("", 1, "no Prometheus query log in the last 24h"),
+        ("\n", 1, "no Prometheus query log in the last 24h"),
+        ("<html>proxy error</html>\n", 1, "no row of it is valid JSON"),
+    ])
+    def test_aggregate_fails_without_data(self, repo_root: Path, tmp_path: Path,
+                                          answer: str, rc: int, says: str) -> None:
+        """The Prometheus query log is off by default, so an empty window means
+        nobody recorded usage: the Job has to fail rather than report zero
+        tenants. Old reports expire either way, and a failed run leaves neither
+        a CSV nor a manifest line."""
+        import http.server
+        import os
+        import subprocess
+        import sys
+        import threading
+
+        class Store(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(answer.encode("utf-8"))))
+                self.end_headers()
+                self.wfile.write(answer.encode("utf-8"))
+
+            def log_message(self, *_a) -> None:
+                pass
+
+        docs = _render(repo_root / "helm/chargeback-aggregator")
+        cm = [d for d in docs if d.get("kind") == "ConfigMap" and "script" in d["metadata"]["name"]][0]
+        script = tmp_path / "aggregate.py"
+        script.write_text(cm["data"]["aggregate.py"], encoding="utf-8")
+        out = tmp_path / "reports"
+        out.mkdir()
+        for name in ("chargeback-2020-01-01.csv", "chargeback-2020-01-01.csv.sha256"):
+            (out / name).write_text("old", encoding="utf-8")
+        srv = http.server.HTTPServer(("127.0.0.1", 0), Store)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            run = subprocess.run(
+                [sys.executable, "-I", str(script)], capture_output=True, text=True,
+                encoding="utf-8", timeout=60, check=False,
+                env={**os.environ, "OUTPUT_DIR": str(out),
+                     "VICTORIALOGS_URL": f"http://127.0.0.1:{srv.server_address[1]}"})
+        finally:
+            srv.shutdown()
+        assert run.returncode == rc, run.stderr
+        assert says in run.stdout + run.stderr
+        left = sorted(p.name.split("-")[0] for p in out.iterdir())
+        assert left == ([] if rc else ["chargeback", "chargeback", "manifest.jsonl"]), left
+
+    @_needs_helm
     def test_chargeback_extra_env_renders(self, repo_root: Path) -> None:
         """#566 Q5: chargeback CronJob accepts extraEnv (same shape as
         helm/vector). Without this, operators with multi-tenant

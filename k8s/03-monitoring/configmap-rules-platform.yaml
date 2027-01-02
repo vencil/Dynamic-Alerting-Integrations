@@ -88,10 +88,22 @@ data:
     \ run clears this without\n\n        anyone deleting the failed Job. Suspending\
     \ the CronJob also\n\n        silences it.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#cronjoblastrunfailed\n\
     \      summary: 'CronJob {{ $labels.owner_name }}: most recent run failed'\n \
-    \ - alert: ThresholdExporterDown\n    expr: min without (tenant) (up{job=\"threshold-exporter\"\
-    }) == 0\n    for: 1m\n    labels:\n      alert_source: platform\n      severity:\
-    \ warning\n    annotations:\n      description: up=0 for 1m — partial HA degradation\n\
-    \      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/high-availability.md\n\
+    \ - alert: ChargebackQueryLogOff\n    expr: \"max by (namespace, cronjob, da_cluster)\
+    \ (\\n  kube_cronjob_spec_suspend{cronjob=\\\"chargeback-aggregator\\\"} == 0\\\
+    n)\\nand on ()\\nmax(prometheus_engine_query_log_enabled) == 0\\n\"\n    for:\
+    \ 5m\n    labels:\n      alert_source: platform\n      severity: warning\n   \
+    \ annotations:\n      description: 'CronJob {{ $labels.cronjob }} in namespace\
+    \ {{ $labels.namespace }}\n\n        works out what each tenant''s queries cost\
+    \ from the Prometheus\n\n        query log, and no Prometheus is writing one.\
+    \ Queries made until it\n\n        is on cannot be billed afterwards. Set `query_log_file`\
+    \ in the\n\n        Prometheus configuration and reload it, or suspend the CronJob\
+    \ if\n\n        you do not bill for queries.\n\n        '\n      runbook_url:\
+    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#chargebackquerylogoff\n\
+    \      summary: Chargeback is on but the Prometheus query log is off — today's\
+    \ usage is not being recorded\n  - alert: ThresholdExporterDown\n    expr: min\
+    \ without (tenant) (up{job=\"threshold-exporter\"}) == 0\n    for: 1m\n    labels:\n\
+    \      alert_source: platform\n      severity: warning\n    annotations:\n   \
+    \   description: up=0 for 1m — partial HA degradation\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/high-availability.md\n\
     \      summary: Threshold exporter instance {{ $labels.instance }} is DOWN\n \
     \ - alert: ThresholdExporterAbsent\n    expr: absent(up{job=\"threshold-exporter\"\
     } == 1)\n    for: 1m\n    labels:\n      alert_source: platform\n      severity:\

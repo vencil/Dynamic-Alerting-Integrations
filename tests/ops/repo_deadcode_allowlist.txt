@@ -77,6 +77,7 @@ tests/shared/test_declared_input_fault_injection.py method log_message
 tests/shared/test_dry_run_no_write.py attribute daemon_threads
 tests/shared/test_entrypoint_copies.py method visit_AnnAssign
 tests/shared/test_entrypoint_copies.py method visit_JoinedStr
+tests/shared/test_helm_chart_log_aggregation.py method log_message
 tests/shared/test_json_stdout_contract.py attribute daemon_threads
 tests/shared/test_json_stdout_contract.py method do_DELETE
 tests/shared/test_json_stdout_contract.py method log_message

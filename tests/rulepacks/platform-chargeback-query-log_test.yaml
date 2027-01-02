@@ -1,0 +1,161 @@
+# promtool behavioural test for ChargebackQueryLogOff: chargeback-aggregator is
+# on while no Prometheus writes the query log it counts from. The cases:
+#   1) chargeback on, log off: fires with the CronJob's name and namespace.
+#   2) log on; chargeback not installed; chargeback suspended: quiet.
+#   3) two Prometheus replicas, one still without the log: quiet.
+#   4) an upgrade turns the log off: fires 5m later, clears once it is on again.
+#   5) a central Prometheus, whose own metrics have no da_cluster while the
+#      CronJob's do: fires. Another cluster's Prometheus logs: quiet.
+#   6) a Prometheus that does not scrape itself: quiet (the Job's own failure
+#      is what tells then).
+# Run: promtool test rules tests/rulepacks/platform-chargeback-query-log_test.yaml
+rule_files:
+  - ../../rule-packs/rule-pack-platform.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    name: chargeback-on-log-off
+    input_series:
+      - series: 'kube_cronjob_spec_suspend{cronjob="chargeback-aggregator", namespace="billing", job="kube-state-metrics"}'
+        values: '0x30'
+      - series: 'prometheus_engine_query_log_enabled{job="prometheus", instance="a"}'
+        values: '0x30'
+    alert_rule_test:
+      - {eval_time: 4m, alertname: ChargebackQueryLogOff, exp_alerts: []}
+      - eval_time: 6m
+        alertname: ChargebackQueryLogOff
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              alert_source: platform
+              cronjob: chargeback-aggregator
+              namespace: billing
+            exp_annotations:
+              summary: "Chargeback is on but the Prometheus query log is off — today's usage is not being recorded"
+              description: |
+                CronJob chargeback-aggregator in namespace billing
+                works out what each tenant's queries cost from the Prometheus
+                query log, and no Prometheus is writing one. Queries made until it
+                is on cannot be billed afterwards. Set `query_log_file` in the
+                Prometheus configuration and reload it, or suspend the CronJob if
+                you do not bill for queries.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#chargebackquerylogoff"
+
+  - interval: 1m
+    name: log-on
+    input_series:
+      - series: 'kube_cronjob_spec_suspend{cronjob="chargeback-aggregator", namespace="billing", job="kube-state-metrics"}'
+        values: '0x30'
+      - series: 'prometheus_engine_query_log_enabled{job="prometheus", instance="a"}'
+        values: '1x30'
+    alert_rule_test:
+      - {eval_time: 20m, alertname: ChargebackQueryLogOff, exp_alerts: []}
+
+  - interval: 1m
+    name: no-chargeback
+    input_series:
+      - series: 'prometheus_engine_query_log_enabled{job="prometheus", instance="a"}'
+        values: '0x30'
+    alert_rule_test:
+      - {eval_time: 20m, alertname: ChargebackQueryLogOff, exp_alerts: []}
+
+  - interval: 1m
+    name: chargeback-suspended
+    input_series:
+      - series: 'kube_cronjob_spec_suspend{cronjob="chargeback-aggregator", namespace="billing", job="kube-state-metrics"}'
+        values: '1x30'
+      - series: 'prometheus_engine_query_log_enabled{job="prometheus", instance="a"}'
+        values: '0x30'
+    alert_rule_test:
+      - {eval_time: 20m, alertname: ChargebackQueryLogOff, exp_alerts: []}
+
+  - interval: 1m
+    name: one-replica-logs
+    input_series:
+      - series: 'kube_cronjob_spec_suspend{cronjob="chargeback-aggregator", namespace="billing", job="kube-state-metrics"}'
+        values: '0x30'
+      - series: 'prometheus_engine_query_log_enabled{job="prometheus", instance="a"}'
+        values: '1x30'
+      - series: 'prometheus_engine_query_log_enabled{job="prometheus", instance="b"}'
+        values: '0x30'
+    alert_rule_test:
+      - {eval_time: 20m, alertname: ChargebackQueryLogOff, exp_alerts: []}
+
+  - interval: 1m
+    name: an-upgrade-turns-it-off
+    input_series:
+      - series: 'kube_cronjob_spec_suspend{cronjob="chargeback-aggregator", namespace="billing", job="kube-state-metrics"}'
+        values: '0x30'
+      - series: 'prometheus_engine_query_log_enabled{job="prometheus", instance="a"}'
+        values: '1x9 0x10 1x10'
+    alert_rule_test:
+      - {eval_time: 14m, alertname: ChargebackQueryLogOff, exp_alerts: []}
+      - eval_time: 16m
+        alertname: ChargebackQueryLogOff
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              alert_source: platform
+              cronjob: chargeback-aggregator
+              namespace: billing
+            exp_annotations:
+              summary: "Chargeback is on but the Prometheus query log is off — today's usage is not being recorded"
+              description: |
+                CronJob chargeback-aggregator in namespace billing
+                works out what each tenant's queries cost from the Prometheus
+                query log, and no Prometheus is writing one. Queries made until it
+                is on cannot be billed afterwards. Set `query_log_file` in the
+                Prometheus configuration and reload it, or suspend the CronJob if
+                you do not bill for queries.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#chargebackquerylogoff"
+      - {eval_time: 22m, alertname: ChargebackQueryLogOff, exp_alerts: []}
+
+  - interval: 1m
+    name: central-prometheus-log-off
+    input_series:
+      - series: 'kube_cronjob_spec_suspend{cronjob="chargeback-aggregator", namespace="billing", job="kube-state-metrics", da_cluster="c2"}'
+        values: '0x30'
+      - series: 'prometheus_engine_query_log_enabled{job="prometheus", instance="b"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: ChargebackQueryLogOff
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              alert_source: platform
+              cronjob: chargeback-aggregator
+              namespace: billing
+              da_cluster: c2
+            exp_annotations:
+              summary: "Chargeback is on but the Prometheus query log is off — today's usage is not being recorded"
+              description: |
+                CronJob chargeback-aggregator in namespace billing
+                works out what each tenant's queries cost from the Prometheus
+                query log, and no Prometheus is writing one. Queries made until it
+                is on cannot be billed afterwards. Set `query_log_file` in the
+                Prometheus configuration and reload it, or suspend the CronJob if
+                you do not bill for queries.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#chargebackquerylogoff"
+
+  - interval: 1m
+    name: another-cluster-logs
+    input_series:
+      - series: 'kube_cronjob_spec_suspend{cronjob="chargeback-aggregator", namespace="billing", job="kube-state-metrics", da_cluster="c2"}'
+        values: '0x30'
+      - series: 'prometheus_engine_query_log_enabled{job="prometheus", instance="a", da_cluster="c1"}'
+        values: '1x30'
+      - series: 'prometheus_engine_query_log_enabled{job="prometheus", instance="b", da_cluster="c2"}'
+        values: '0x30'
+    alert_rule_test:
+      - {eval_time: 20m, alertname: ChargebackQueryLogOff, exp_alerts: []}
+
+  - interval: 1m
+    name: no-self-scrape
+    input_series:
+      - series: 'kube_cronjob_spec_suspend{cronjob="chargeback-aggregator", namespace="billing", job="kube-state-metrics"}'
+        values: '0x30'
+    alert_rule_test:
+      - {eval_time: 20m, alertname: ChargebackQueryLogOff, exp_alerts: []}

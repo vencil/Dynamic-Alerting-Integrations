@@ -23,7 +23,8 @@ data:
 
     Exit codes:
       0  success — CSV written
-      1  VictoriaLogs query failed (network, 5xx, malformed response)
+      1  no usable data: the VictoriaLogs query failed, its answer was
+         malformed, or the window holds no query log. No CSV written
       2  output write failed (PVC full, permission)
       3  argv / env misuse
     """
@@ -93,7 +94,28 @@ data:
             total += f
         return total
 
-    # ── Step 2: query VictoriaLogs ────────────────────────────────────
+    # ── Step 2: retention prune ───────────────────────────────────────
+    # Before the query, so reports expire on time on days without a new one.
+    # Delete chargeback-YYYY-MM-DD.csv (+ its .sha256 sidecar) older than
+    # RETENTION_DAYS. Manifest is NEVER pruned — it's the audit trail
+    # that survives the rolling CSV window.
+    cutoff = dt.date.today() - dt.timedelta(days=RETENTION_DAYS)
+    pruned = 0
+    for f in OUT_DIR.glob("chargeback-*.csv"):
+        try:
+            date_str = f.stem.removeprefix("chargeback-")
+            file_date = dt.date.fromisoformat(date_str)
+        except ValueError:
+            continue
+        if file_date < cutoff:
+            f.unlink()
+            # Prune the .sha256 sidecar too — orphan hashes are misleading.
+            sidecar = f.with_suffix(".csv.sha256")
+            if sidecar.exists():
+                sidecar.unlink()
+            pruned += 1
+
+    # ── Step 3: query VictoriaLogs ────────────────────────────────────
     req = urllib.request.Request(
         f"{VL_URL}/select/logsql/query?query={urllib.parse.quote(query)}",
         headers={"Accept": "application/json"},
@@ -113,10 +135,10 @@ data:
         print(f"ERROR: VictoriaLogs query failed: {e}", file=sys.stderr)
         sys.exit(1)
 
-    # VictoriaLogs returns newline-delimited JSON (one row per stream
-    # group). Empty body = no data in window — write a header-only CSV
-    # so downstream consumers see "file exists, zero tenants" rather
-    # than guessing whether the job ran.
+    # VictoriaLogs returns newline-delimited JSON (one row per tenant).
+    # No row at all is never a quiet day: Prometheus logs the platform's own
+    # rule evaluations too, every few seconds. Something is off upstream, and a
+    # report of zero tenants would read as "nobody used anything".
     rows = []
     for line in body.splitlines():
         line = line.strip()
@@ -128,7 +150,20 @@ data:
             # One malformed row shouldn't kill the report; log and skip.
             print(f"WARN: skipping malformed row: {e}: {line[:200]}", file=sys.stderr)
 
-    # ── Step 3: write CSV ──────────────────────────────────────────────
+    if not body.strip():
+        print(
+            f"ERROR: no Prometheus query log in the last {window}; no report written. "
+            "Either the log is off (query_log_file in the Prometheus configuration, "
+            "then POST /-/reload) or it does not reach VictoriaLogs (Vector's "
+            "additionalSources). Runbook: docs/internal/chargeback-aggregator-runbook.md",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    if not rows:
+        print("ERROR: VictoriaLogs answered, but no row of it is valid JSON; no report written", file=sys.stderr)
+        sys.exit(1)
+
+    # ── Step 4: write CSV ──────────────────────────────────────────────
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     today = dt.date.today().isoformat()
     out_path = OUT_DIR / f"chargeback-{today}.csv"
@@ -153,7 +188,7 @@ data:
         print(f"ERROR: writing {out_path} failed: {e}", file=sys.stderr)
         sys.exit(2)
 
-    # ── Step 4: integrity hash + append-only manifest (#566 T2-4) ──────
+    # ── Step 5: integrity hash + append-only manifest (#566 T2-4) ──────
     # The CSV sits on a PVC; anyone with `kubectl exec` into a pod that
     # mounts it can rewrite arbitrary days' bills. Finance audit needs
     # tamper detection. Two-layer:
@@ -190,26 +225,6 @@ data:
     # if multiple entries for one date with different sha256 appear.
     with manifest_path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(manifest_entry, separators=(",", ":")) + "\n")
-
-    # ── Step 5: retention prune ───────────────────────────────────────
-    # Delete chargeback-YYYY-MM-DD.csv (+ its .sha256 sidecar) older than
-    # RETENTION_DAYS. Manifest is NEVER pruned — it's the audit trail
-    # that survives the rolling CSV window.
-    cutoff = dt.date.today() - dt.timedelta(days=RETENTION_DAYS)
-    pruned = 0
-    for f in OUT_DIR.glob("chargeback-*.csv"):
-        try:
-            date_str = f.stem.removeprefix("chargeback-")
-            file_date = dt.date.fromisoformat(date_str)
-        except ValueError:
-            continue
-        if file_date < cutoff:
-            f.unlink()
-            # Prune the .sha256 sidecar too — orphan hashes are misleading.
-            sidecar = f.with_suffix(".csv.sha256")
-            if sidecar.exists():
-                sidecar.unlink()
-            pruned += 1
 
     print(
         f"OK: wrote {out_path} ({len(rows)} tenants, sha256={csv_sha[:12]}…); "

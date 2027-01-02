@@ -296,6 +296,38 @@ groups:
             silences it.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#cronjoblastrunfailed"
 
+      # --- Chargeback has nothing to count ---
+      # The Prometheus query log is off by default and chargeback-aggregator
+      # reads nothing else. The daily Job fails without it, but up to a day
+      # later, and the queries of that day are in no log to count again.
+      # `max` and `on ()`: quiet as soon as one Prometheus logs, be it the
+      # replica that reloaded first or another cluster's. Not per da_cluster:
+      # a central Prometheus has no such label on its own metrics, so the two
+      # sides would never match there.
+      # A Prometheus that does not scrape itself, or VictoriaMetrics, has no
+      # such series: then only the failing Job tells (CronJobLastRunFailed).
+      - alert: ChargebackQueryLogOff
+        expr: |
+          max by (namespace, cronjob, da_cluster) (
+            kube_cronjob_spec_suspend{cronjob="chargeback-aggregator"} == 0
+          )
+          and on ()
+          max(prometheus_engine_query_log_enabled) == 0
+        for: 5m
+        labels:
+          severity: warning
+          alert_source: platform
+        annotations:
+          summary: "Chargeback is on but the Prometheus query log is off — today's usage is not being recorded"
+          description: |
+            CronJob {{ $labels.cronjob }} in namespace {{ $labels.namespace }}
+            works out what each tenant's queries cost from the Prometheus
+            query log, and no Prometheus is writing one. Queries made until it
+            is on cannot be billed afterwards. Set `query_log_file` in the
+            Prometheus configuration and reload it, or suspend the CronJob if
+            you do not bill for queries.
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#chargebackquerylogoff"
+
       # --- Exporter Health ---
       - alert: ThresholdExporterDown
         expr: min without (tenant) (up{job="threshold-exporter"}) == 0

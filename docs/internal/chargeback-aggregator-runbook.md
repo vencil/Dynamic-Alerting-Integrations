@@ -28,10 +28,14 @@ Prometheus query log → Vector → VictoriaLogs（log_type=prometheus_query_log
 前提：[平台日誌管線](platform-log-aggregation-runbook.md)（`helm/victorialogs` ＋ `helm/vector`）已裝好。
 
 ```sh
-# 1) Prometheus 的 query log（k8s/03-monitoring/configmap-prometheus.yaml 的
-#    global.query_log_file: /dev/stderr，已預設開）
+# 1) 打開 Prometheus 的 query log（預設關閉）。先把
+#    k8s/03-monitoring/configmap-prometheus.yaml 裡 query_log_file 那行的 # 拿掉
 kubectl apply -f k8s/03-monitoring/configmap-prometheus.yaml
-kubectl rollout restart -n monitoring deploy/prometheus
+#    等約一分鐘讓設定檔同步進 pod，再重新載入，不用重啟
+kubectl port-forward -n monitoring svc/prometheus 9090:9090 &
+curl -X POST http://localhost:9090/-/reload
+curl -s http://localhost:9090/metrics | grep '^prometheus_engine_query_log_enabled'
+#    期望是 1；還是 0 就是設定檔還沒同步，過一會兒再 reload 一次
 
 # 2) 讓 Vector 也收 Prometheus 的日誌
 helm upgrade vector ./helm/vector -n vector --reuse-values \
@@ -103,7 +107,8 @@ Prometheus query log 本身不帶租戶。federation-proxy 會在查詢裡注入
 | 症狀 | 原因 | 處置 |
 |---|---|---|
 | CSV 只有 `platform` | 沒有 federation 查詢進來 | 確認 federation-gateway 與 federation-proxy 在跑 |
-| 日誌庫裡沒有 `prometheus_query_log` | Prometheus 沒重啟，`query_log_file` 沒生效 | `kubectl logs -n monitoring deploy/prometheus \| grep query_log` |
+| `ChargebackQueryLogOff` 在響；或 Job 失敗，log 是 `no Prometheus query log in the last 24h` | query log 沒開，或日誌沒進日誌庫 | 查 `prometheus_engine_query_log_enabled`：0 就照 [§1](#1-啟用) 第 1 步打開；1 就檢查第 2 步的 Vector 設定。沒記到的那段時間補不回來 |
+| Job 失敗，log 是 `no row of it is valid JSON` | 回應的不是日誌庫，多半是中間的代理 | 看 log 裡 `skipping malformed row` 後面的內容，檢查 `victorialogs.url` |
 | Job 失敗，錯誤是 401 | 沒帶帳密或密碼不同 | 照[平台日誌 runbook §1.2](platform-log-aggregation-runbook.md#12-消費端認證vmauth) 修，下一次 Job 自動生效 |
 | Job 失敗，連不上日誌庫 | URL 改了，或 NetworkPolicy 擋住 | `helm get values chargeback -n monitoring`；看 `kubectl logs job/chargeback-…` |
 | `helm install` 卡在 PVC Pending | 用了 `--wait` | 拿掉 `--wait` 重裝 |
