@@ -236,7 +236,9 @@ Prometheus 沒有抓自己的指標時，這條不會響。那時要等每天的
 
 ## PrometheusRuleEvaluationsMissed
 
-有規則群組算一輪的時間超過評估間隔，下一輪就被跳過，而且持續了 15 分鐘。這個群組的告警會晚響、晚解除。零星漏一次不會觸發這條。
+過去 25 分鐘內，有規則群組算一輪的時間超過評估間隔，下一輪被跳過，而且持續超過 5 分鐘或反覆發生。這個群組的告警會晚響、晚解除。零星漏一次不會觸發這條。
+
+**響的時候可能已經恢復**。看最近 5 分鐘還有沒有在漏，用 `increase(prometheus_rule_group_iterations_missed_total[5m]) > 0`，沒有結果就是恢復了。
 
 先看哪些群組太慢、Prometheus 的 CPU 夠不夠。把 Prometheus port-forward 到 `localhost:9090`，查：
 
@@ -255,7 +257,11 @@ rate(process_cpu_seconds_total{job="prometheus"}[5m])
 
 ## PrometheusNotificationsDropped
 
-Prometheus 有告警要送，但送不到 Alertmanager 而放棄，而且持續了 15 分鐘。告警的 `alertmanager` 標籤是哪一台（較舊的 Prometheus 沒有這個標籤）。還有別台 Alertmanager 收得到時，通知不受影響；只有一台時，這段時間的告警**沒有人收到**，先到 Prometheus 的 `/alerts` 頁面看有什麼在響。
+過去 25 分鐘內，Prometheus 有告警送不到 Alertmanager 而放棄，而且持續超過 5 分鐘或反覆發生。告警的 `alertmanager` 標籤是哪一台（較舊的 Prometheus 沒有這個標籤；2.42 要每一台都送不到才會響）。
+
+**收到時 Alertmanager 可能已經恢復**：只有一台時，要等它恢復，這條告警才送得出來。看最近 5 分鐘還有沒有在丟，用 `increase(prometheus_notifications_dropped_total[5m]) > 0`，沒有結果就是恢復了。
+
+還有別台 Alertmanager 收得到時，通知不受影響；只有一台時，這段時間的告警**沒有人收到**，先到 Prometheus 的 `/alerts` 頁面看有什麼在響。
 
 ```bash
 kubectl -n monitoring logs deploy/prometheus -c prometheus | grep -iE 'Error sending alert|dropping alerts' | tail

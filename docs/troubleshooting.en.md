@@ -236,7 +236,9 @@ A Prometheus that does not scrape itself never fires this alert. Then the daily 
 
 ## PrometheusRuleEvaluationsMissed
 
-A rule group takes longer to evaluate than its interval, so Prometheus skips the next round, and this has gone on for 15 minutes. Alerts of that group fire and resolve late. A single missed round now and then does not fire this alert.
+Within the last 25 minutes a rule group took longer to evaluate than its interval, so Prometheus skipped the next round, for more than 5 minutes or again and again. Alerts of that group fire and resolve late. A single missed round now and then does not fire this alert.
+
+**It may be over by the time this fires.** To see whether rounds were missed in the last 5 minutes, query `increase(prometheus_rule_group_iterations_missed_total[5m]) > 0`; no result means it has recovered.
 
 First find out which groups are slow and whether Prometheus has enough CPU. Port-forward Prometheus to `localhost:9090` and query:
 
@@ -255,7 +257,11 @@ rate(process_cpu_seconds_total{job="prometheus"}[5m])
 
 ## PrometheusNotificationsDropped
 
-Prometheus had alerts to send, could not deliver them to Alertmanager and gave up, and this has gone on for 15 minutes. The `alertmanager` label says which one (older Prometheus versions have no such label). If another Alertmanager receives the alerts, notifications are unaffected; if there is only one, **nobody received** the alerts of that period, so look at the `/alerts` page of Prometheus first to see what is firing.
+Within the last 25 minutes Prometheus could not deliver alerts to Alertmanager and gave up, for more than 5 minutes or again and again. The `alertmanager` label says which one (older Prometheus versions have no such label; on 2.42 this fires only when none of them can be reached).
+
+**Alertmanager may be back by the time you get this**: with only one, this alert cannot be delivered until it is. To see whether alerts were dropped in the last 5 minutes, query `increase(prometheus_notifications_dropped_total[5m]) > 0`; no result means it has recovered.
+
+If another Alertmanager receives the alerts, notifications are unaffected; if there is only one, **nobody received** the alerts of that period, so look at the `/alerts` page of Prometheus first to see what is firing.
 
 ```bash
 kubectl -n monitoring logs deploy/prometheus -c prometheus | grep -iE 'Error sending alert|dropping alerts' | tail
