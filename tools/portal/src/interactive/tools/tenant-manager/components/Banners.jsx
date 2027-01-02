@@ -4,7 +4,8 @@ purpose: |
   The page's notices, each a pure function of its props (whether the page
   can write at all is the ToolShell banner's, utils/capability.js):
     ScopeCallout       first-visit pointer at the access-scope panel
-    SearchErrorNotice  a later search failed; the list is the last result
+    SearchStatus       how many tenants are listed (read out, not shown), or
+                       that a later search failed: the list is the last result
     PendingPRsBanner   open write-back PRs/MRs (ADR-301)
 ---
 
@@ -67,13 +68,21 @@ function ScopeCallout({ onOpen, onDismiss }) {
   );
 }
 
-function SearchErrorNotice({ searchError }) {
-  if (!searchError) return null;
+// The live region stays in the page and only its content changes: one that
+// arrives together with its text is not read out (#4898, heard with NVDA).
+function SearchStatus({ searchError, count }) {
   return (
-    <div role="status" data-testid="search-error-notice" style={listNotice}>
-      {searchError.status
-        ? t(`搜尋失敗（HTTP ${searchError.status}），下方仍是上一次的結果。`, `The search failed (HTTP ${searchError.status}); the list below is still the previous result.`)
-        : t('搜尋失敗（無法連線），下方仍是上一次的結果。', 'The search failed (could not connect); the list below is still the previous result.')}
+    <div role="status" data-testid="search-status">
+      {!searchError && (
+        <span className="sr-only">{t(`列出 ${count} 個租戶`, `${count} ${count === 1 ? 'tenant' : 'tenants'} listed`)}</span>
+      )}
+      {searchError && (
+        <div data-testid="search-error-notice" style={listNotice}>
+          {searchError.status
+            ? t(`搜尋失敗（HTTP ${searchError.status}），下方仍是上一次的結果。`, `The search failed (HTTP ${searchError.status}); the list below is still the previous result.`)
+            : t('搜尋失敗（無法連線），下方仍是上一次的結果。', 'The search failed (could not connect); the list below is still the previous result.')}
+        </div>
+      )}
     </div>
   );
 }
@@ -105,4 +114,4 @@ function PendingPRsBanner({ pendingPRs }) {
   );
 }
 
-export { ScopeCallout, SearchErrorNotice, PendingPRsBanner };
+export { ScopeCallout, SearchStatus, PendingPRsBanner };

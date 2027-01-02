@@ -23,7 +23,7 @@ purpose: |
   has expired; prMode; onClose(); onWritten() after a direct write; now (tests).
 ---
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { styles } from '../styles.js';
 import { useModalFocusTrap } from '../../_common/hooks/useModalFocusTrap.js';
 import { apiRequest } from '../../_common/api/api-request.js';
@@ -144,7 +144,14 @@ function OperationalModeModal({ kind, tenants, prMode, onClose, onWritten, now }
   const expires = fromLocalInput(until);
   const badTime = action === 'start' && !(Date.parse(expires) > at.getTime());
   const tooMany = names.length > MAX_TENANTS;
-  const blocked = saving || badTime || tooMany || names.length === 0;
+  const blocked = badTime || tooMany || names.length === 0;
+  const unavailable = { ...styles.button, ...(blocked || saving ? styles.buttonDisabled : {}) };
+
+  // The submit button goes away with the result: the focus moves to Close
+  // rather than fall to <body> (#4898). While sending it is aria-disabled,
+  // not disabled, which would drop the focus it has.
+  const closeRef = useRef(null);
+  useLayoutEffect(() => { if (done) closeRef.current.focus(); }, [done]);
 
   function choose(next) {
     setAction(next);
@@ -153,6 +160,7 @@ function OperationalModeModal({ kind, tenants, prMode, onClose, onWritten, now }
   }
 
   async function send(ids) {
+    if (saving) return;
     setSaving(true);
     setError('');
     // tenant-api refuses in stages, so the rest may meet a new refusal: keep
@@ -265,17 +273,17 @@ function OperationalModeModal({ kind, tenants, prMode, onClose, onWritten, now }
 
         <div style={styles.buttonGroup2}>
           {!done && (
-            <button type="button" data-testid="mode-submit" disabled={blocked} onClick={() => send(names)}
-              style={{ ...styles.button, ...(blocked ? styles.buttonDisabled : {}) }}>
+            <button type="button" data-testid="mode-submit" disabled={blocked} aria-disabled={saving || undefined} onClick={() => send(names)}
+              style={unavailable}>
               {saving ? t('送出中…', 'Sending…') : t(`套用到 ${names.length} 個租戶`, `Apply to ${names.length} ${names.length === 1 ? 'tenant' : 'tenants'}`)}
             </button>
           )}
           {!done && refused.length > 0 && rest.length > 0 && (
-            <button type="button" data-testid="mode-submit-rest" disabled={blocked} onClick={() => send(rest)} style={styles.button}>
+            <button type="button" data-testid="mode-submit-rest" disabled={blocked} aria-disabled={saving || undefined} onClick={() => send(rest)} style={unavailable}>
               {t(`略過被拒絕的，套用到其餘 ${rest.length} 個`, `Skip the refused, apply to the other ${rest.length}`)}
             </button>
           )}
-          <button type="button" onClick={requestClose} style={{ ...styles.button, ...styles.buttonSecondary }}>{t('關閉', 'Close')}</button>
+          <button type="button" ref={closeRef} onClick={requestClose} style={{ ...styles.button, ...styles.buttonSecondary }}>{t('關閉', 'Close')}</button>
         </div>
       </div>
     </div>

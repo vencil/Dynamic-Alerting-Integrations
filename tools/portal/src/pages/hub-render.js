@@ -397,6 +397,11 @@
     if (a.classList.contains('role-card')) {
       var tasks = document.getElementById('role-tasks');
       if (!tasks.hidden) tasks.scrollIntoView({ block: 'nearest' });
+    } else {
+      // The link just used is gone from the page. Without this the focus
+      // falls to <body> and a screen reader starts the page over (#4898).
+      var all = a.id === 'filter-show-all' && document.querySelector('#all-tools > summary');
+      (all || document.getElementById('roles-title')).focus();
     }
   });
   window.addEventListener('popstate', function() { applyView(urlView()); });
