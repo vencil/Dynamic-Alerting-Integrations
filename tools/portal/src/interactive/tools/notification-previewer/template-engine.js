@@ -95,8 +95,23 @@ const FUNCTIONS = {
     if (typeof v === 'string') return new TextEncoder().encode(v).length; // Go counts bytes
     return v !== null && typeof v === 'object' ? Object.keys(v).length : undefined;
   },
-  toJson: (v) => JSON.stringify(v),
+  toJson: (v) => JSON.stringify(asJson(v))
+    .replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`), // as Go writes them
 };
+
+// Alertmanager's JSON names of the fields of its template data and of an
+// alert, in the order it writes them. What is not listed is a set of labels
+// or annotations, whose own names it keeps and sorts.
+const DATA_JSON = { Receiver: 'receiver', Status: 'status', Alerts: 'alerts', NotificationReason: 'notification_reason', GroupLabels: 'groupLabels', CommonLabels: 'commonLabels', CommonAnnotations: 'commonAnnotations', RouteLabels: 'routeLabels', ExternalURL: 'externalURL' };
+const ALERT_JSON = { Status: 'status', Labels: 'labels', Annotations: 'annotations', StartsAt: 'startsAt', EndsAt: 'endsAt', GeneratorURL: 'generatorURL', Fingerprint: 'fingerprint' };
+
+function asJson(v) {
+  const fields = (names, o) => Object.fromEntries(Object.entries(names)
+    .filter(([name]) => Object.hasOwn(o, name)).map(([name, json]) => [json, asJson(o[name])]));
+  if (Array.isArray(v)) return v.map((alert) => fields(ALERT_JSON, alert));
+  if (v === null || typeof v !== 'object') return v;
+  return Array.isArray(v.Alerts) ? fields(DATA_JSON, v) : Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)));
+}
 
 // `.Alerts.Firing` / `.Alerts.Resolved` are methods of Alertmanager's list;
 // any other key is a field the data itself has.

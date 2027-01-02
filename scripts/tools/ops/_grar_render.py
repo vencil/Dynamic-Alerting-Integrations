@@ -647,10 +647,22 @@ SHOW_LOADER_REASON_FLAG = _lib_consumer_read.SHOW_LOADER_REASON_FLAG
 LOADER_REASON_HINT = f"generate-routes {SHOW_LOADER_REASON_FLAG} prints the loader's reason"
 
 
-def _reason_hint(show_loader_reason: bool) -> str:
-    """The tail of a refusal by Alertmanager's loader: the flag that prints
-    its reason, unless it was given."""
-    return "" if show_loader_reason else f" — {LOADER_REASON_HINT}"
+def _reason_hint(exc: InputRefused) -> str:
+    """The tail of refusal *exc*: the flag that prints the loader's reason,
+    when da-read says it kept one back (it names its own flag then)."""
+    return f" — {LOADER_REASON_HINT}" if SHOW_LOADER_REASON_FLAG in exc.detail() else ""
+
+
+def _whose(am_yml: str, reason: str) -> str:
+    """The receiver of the place *reason* gives in *am_yml*, text this tool
+    assembled: a line of it is in no file the operator has."""
+    at = re.search(r"\broute\.routes\[(\d+)\]|\breceivers\[(\d+)\]", reason)
+    if not at:
+        return ""
+    config = yaml.safe_load(am_yml)
+    name = (config["route"]["routes"][int(at[1])].get("receiver") if at[1]
+            else config["receivers"][int(at[2])]["name"])
+    return f" (receiver {name!r}; the line is of the assembled text)" if name else ""
 
 
 def consumer_read_message(exc: ConsumerReadError) -> str:
@@ -734,7 +746,7 @@ def load_base_config(raw_text: str | None, path: str | None = None, *,
                 f"--base-config: cannot read {path!r} the way Alertmanager does: {exc}") from exc
         raise BaseConfigInputError(
             f"--base-config: Alertmanager's config loader refuses {path!r}: "
-            f"{consumer_read_message(exc)}{_reason_hint(show_loader_reason)}\n"
+            f"{consumer_read_message(exc)}{_reason_hint(exc)}\n"
             "  --base-config takes a complete Alertmanager config (at least `route:` and "
             "the `receivers:` it names); `global:` / `inhibit_rules:` may be left out.") from exc
     # #1211 gap 2: an output fed back as the source (BaseIsAnOutputError, rc 1).
@@ -1306,7 +1318,7 @@ def alertmanager_check(am_yml: str, *, what: str, refusing: str,
             return AlertmanagerCheck(
                 AM_REJECTED, EXIT_VIOLATION,
                 f"FAIL: Alertmanager's config loader refuses {what} — refusing "
-                f"to {refusing}: {reason}{_reason_hint(show_loader_reason)}")
+                f"to {refusing}: {reason}{safe_label(_whose(am_yml, reason))}{_reason_hint(exc)}")
         return AlertmanagerCheck(
             AM_UNUSABLE, EXIT_CALLER_ERROR,
             f"ERROR: cannot read {what} the way Alertmanager does — refusing "
@@ -1564,7 +1576,7 @@ def _read_existing_configmap(namespace: str, configmap_name: str, *,
                 "whitespace only)") if looks_empty else ""
         warnings.append(
             f"ERROR: Alertmanager's config loader refuses ConfigMap key "
-            f"'{key}'{hint}: {consumer_read_message(exc)}{_reason_hint(show_loader_reason)}")
+            f"'{key}'{hint}: {consumer_read_message(exc)}{_reason_hint(exc)}")
         return None, warnings, None, None
     return existing, warnings, existing_yml, cm
 

@@ -201,7 +201,19 @@ class TestOutputConfigmapGate:
         err = r.stderr.decode("utf-8", "replace")
         assert r.returncode == 2, err  # the --base-config file is the caller's input
         assert not out.exists()
-        assert "a quoted `null` or `~`" in err and _ACCEPTED not in err, err
+        assert "line 5: route.routes[0].match_re{}: a quoted `null` or `~`" in err, err
+        assert _ACCEPTED not in err and "--show-loader-reason" not in err, err
+
+    def test_a_quoted_null_of_a_tenant_names_its_receiver(self, tenant_dir, tmp_path):
+        """The line is of text that is written nowhere, so it finds no tenant."""
+        (tenant_dir / "db-null.yaml").write_text(
+            "tenants:\n  db-null:\n    _routing:\n      receiver: {type: webhook, url: 'http://h.example/x', "
+            "http_config: {proxy_url: 'null'}}\n", encoding="utf-8")
+        r = _gar(["--config-dir", str(tenant_dir), "--validate"], tmp_path)
+        err = r.stderr.decode("utf-8", "replace")
+        assert r.returncode == 1, err
+        assert ".webhook_configs[0].http_config.proxy_url: a quoted `null`" in err, err
+        assert "(receiver 'tenant-db-null'" in err and "--show-loader-reason" not in err, err
 
     def test_no_da_read_is_a_caller_error(self, tenant_dir, tmp_path):
         """No reader → an environment failure (2), not a config verdict (1)

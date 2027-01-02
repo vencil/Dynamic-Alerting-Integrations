@@ -98,7 +98,19 @@ describe('spaced references and pipes', () => {
   it('applies the Alertmanager functions the presets use', () => {
     expect(renderTemplatePreview('[{{ .GroupLabels.severity | toUpper }}]', data)).toBe('[CRITICAL]');
     expect(renderTemplatePreview('{{ .Alerts.Firing | len }}', data)).toBe('2');
-    expect(renderTemplatePreview('{{ toJson .Alerts }}', data)).toBe(JSON.stringify(data.Alerts));
+  });
+
+  // What Alertmanager v0.35.1's template package writes for the same data.
+  it('writes toJson with the names and escapes Alertmanager writes', () => {
+    const alert = {
+      Status: 'firing', Labels: { tenant: 't', Status: 'kept' }, Annotations: { summary: 'x > 1 & y' },
+      StartsAt: '2027-01-02T00:00:00Z', EndsAt: '0001-01-01T00:00:00Z', GeneratorURL: '', Fingerprint: 'f',
+    };
+    expect(renderTemplatePreview('{{ toJson .Alerts }}', { Alerts: [alert] })).toBe(
+      '[{"status":"firing","labels":{"Status":"kept","tenant":"t"},"annotations":{"summary":"x \\u003e 1 \\u0026 y"},'
+      + '"startsAt":"2027-01-02T00:00:00Z","endsAt":"0001-01-01T00:00:00Z","generatorURL":"","fingerprint":"f"}]',
+    );
+    expect(renderTemplatePreview('{{ .Status | toJson }}', { Status: 'firing' })).toBe('"firing"');
   });
 
   it('shows the source of a function it does not know, instead of a guess', () => {
@@ -177,6 +189,8 @@ describe('what Alertmanager would do with it', () => {
 
   it('reads {{ toJson . }}, the whole data', () => {
     expect(extractVariables('{{ toJson . }}')).toEqual(['{{ toJson . }}']);
-    expect(renderTemplatePreview('{{ toJson . }}', data)).toBe(JSON.stringify(data));
+    expect(renderTemplatePreview('{{ toJson . }}', data)).toBe(
+      '{"status":"firing","alerts":[{"status":"firing","labels":{"alertname":"HighCPU"}}],"groupLabels":{"alertname":"HighCPU","name":"磁碟","severity":"critical"}}',
+    );
   });
 });

@@ -107,7 +107,7 @@ func readAlertmanager(data []byte, showReason bool) ([]byte, error) {
 		top = root.Content[0]
 	}
 	w := &walker{c: newComposed()}
-	if err := refuseQuotedNull(w.c, top); err != nil {
+	if err := refuseQuotedNull(top); err != nil {
 		return nil, err
 	}
 	w.out.WriteString(`{"documents":[`)
