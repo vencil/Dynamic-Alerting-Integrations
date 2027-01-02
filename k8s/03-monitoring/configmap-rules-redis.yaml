@@ -564,25 +564,26 @@ data:
     \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
     \      description: 'The memory and connection alerts cannot fire for these nodes.\
     \ Run one redis_exporter for each node, masters and replicas. If each has one,\
-    \ run CLUSTER NODES: a node that was replaced stays listed until every other node\
-    \ gets CLUSTER FORGET.'\n      description_zh: 這些節點的記憶體與連線數告警不會響。請替每個節點（主從都要）各接一個\
-    \ redis_exporter。都接了的話執行 CLUSTER NODES：換掉的節點會一直留在名單裡，直到對其餘每個節點執行 CLUSTER FORGET。\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ run CLUSTER NODES: a node that is down together with its exporter is listed\
+    \ too; bring it back and do not remove it. Only a node that was replaced for good\
+    \ needs CLUSTER FORGET, on every other node.'\n      description_zh: 這些節點的記憶體與連線數告警不會響。請替每個節點（主從都要）各接一個\
+    \ redis_exporter。都接了的話執行 CLUSTER NODES：和 exporter 一起停機的節點也會在名單裡，請把它恢復，不要移除；只有確定已經換掉的節點，才對其餘每個節點執行\
+    \ CLUSTER FORGET。\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
     \ {{ $labels.tenant }}: some Redis Cluster nodes have no exporter — run one redis_exporter\
-    \ for each node; if each has one, a replaced node may still be listed: remove\
-    \ it with CLUSTER FORGET'\n      platform_summary_zh: '[{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：部分 Redis Cluster\
-    \ 節點沒有 exporter — 請替每個節點各接一個 redis_exporter；都接了的話，可能是換掉的節點還留在名單裡，用 CLUSTER FORGET\
-    \ 移除'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ for each node; if each has one, a node may be down together with its exporter,\
+    \ or a replaced one still listed: check CLUSTER NODES before any CLUSTER FORGET'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：部分 Redis Cluster 節點沒有 exporter — 請替每個節點各接一個 redis_exporter；都接了的話，可能是節點和它的\
+    \ exporter 一起停機，或換掉的節點還留在名單裡：先用 CLUSTER NODES 確認，再決定要不要 CLUSTER FORGET'\n    \
+    \  runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
-    \ }}'\n      summary: 'Redis Cluster nodes without monitoring data on {{ $labels.tenant\
-    \ }}: up to {{ $value | printf `%.0f` }}'\n      summary_zh: '{{ $labels.tenant\
-    \ }} 的 Redis Cluster 有節點沒有人監控，最多 {{ $value | printf `%.0f` }} 個'\n      tier:\
-    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}'\n      summary: Redis Cluster nodes without monitoring data on {{ $labels.tenant\
+    \ }}\n      summary_zh: '{{ $labels.tenant }} 的 Redis Cluster 有節點沒有監控資料'\n   \
+    \   tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: redis-unset-thresholds\n\
     \  rules:\n  - alert: RedisThresholdNotConfigured\n    expr: \"(\\n  max without(instance,\
     \ pod) (user_threshold_unset{pack=\\\"redis\\\"})\\n  and on(tenant)\\n  ((redis_up{job=\\\

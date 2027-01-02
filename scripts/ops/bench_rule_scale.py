@@ -502,14 +502,15 @@ TEXT = {
         "shared": "一套規則共用（本平台）", "copied": "每個租戶複製一套",
         "ratio": "同樣的告警，共用一套的規則數是逐租戶複製的 1/{rules}，評估快約 {speed} 倍，"
                  "記憶體少約 {mem}%。",
-        "how": "量測條件：{date}，Prometheus {prom}，{cpus} 顆 CPU（{arch}），評估間隔 {interval} 秒（同參考部署；規則包另訂間隔的群組照原樣），每個情境跑 {repeat} 次取中位數，每次啟動 {warmup} 分鐘後才取樣。"
+        "how": "量測條件：{date}，Prometheus {prom}，{cpus} 顆 CPU（{arch}），評估間隔 {interval} 秒（同參考部署；規則包另訂間隔的群組照原樣），每個情境{runs}，每次啟動 {warmup} 分鐘後才取樣。"
                "每個租戶都有 MariaDB、Redis、PostgreSQL 與 Kubernetes 的監控資料，共 {series} 條序列"
                "（只含規則會讀的指標，真實 exporter 通常送得更多）。"
                "評估時間是所有規則群組耗時的總和；群組會並行，實際等待時間較短。"
                "CPU 是取樣期間 Prometheus 平均用掉的核數，含抓取。",
+        "once": "只跑 1 次", "median": "跑 {n} 次取中位數",
         "value": "| 100 個租戶，同樣的告警 | 每個租戶複製一套 | 一套共用（本平台） |",
         "value_rules": "要維護的規則", "value_eval": "算完一輪", "value_mem": "Prometheus 記憶體",
-        "value_how": "合成資料的實測（{date}），不是客戶環境的數字。用 {cpus} 顆 CPU 最大測到 {largest} 個租戶，"
+        "value_how": "合成資料的實測（{date}，每個情境{runs}），不是客戶環境的數字。用 {cpus} 顆 CPU 最大測到 {largest} 個租戶，"
                      "規則每 {interval} 秒評估一次，沒有漏掉任何一次，資料庫全部停機時也是。",
     },
     "en": {
@@ -520,20 +521,26 @@ TEXT = {
         "ratio": "For the same alerts, the shared set has 1/{rules} of the rules, evaluates about "
                  "{speed}× faster and uses about {mem}% less memory.",
         "how": "Measured {date} on Prometheus {prom}, {cpus} CPUs ({arch}), evaluating every "
-               "{interval} s as the reference deployment does (groups with their own interval keep it), the median of {repeat} runs per "
+               "{interval} s as the reference deployment does (groups with their own interval keep it), {runs} "
                "scenario, each sampled {warmup} minutes after start. Every tenant has MariaDB, Redis, PostgreSQL and Kubernetes "
                "metrics, {series} series in all (only the metrics the rules read; real exporters "
                "usually send more). Evaluation time is the sum over all rule groups; groups run in parallel, "
                "so the wall-clock time is shorter. CPU is what Prometheus used on average while "
                "sampled, scraping included.",
+        "once": "a single run per", "median": "the median of {n} runs per",
         "value": "| 100 tenants, the same alerts | One copy per tenant | One shared set (this platform) |",
         "value_rules": "Rules to maintain", "value_eval": "One evaluation round",
         "value_mem": "Prometheus memory",
-        "value_how": "Measured on synthetic data ({date}), not in a customer environment. The largest "
+        "value_how": "Measured on synthetic data ({date}, {runs} scenario), not in a customer environment. The largest "
                      "run had {largest} tenants on {cpus} CPUs: with an evaluation every {interval} s, none was missed, "
                      "also with every database down.",
     },
 }
+
+
+def runs(result: dict, t: dict) -> str:
+    """A single run has no median; the page has to say so."""
+    return t["once"] if result["repeat"] == 1 else t["median"].format(n=result["repeat"])
 
 
 def tables(result: dict, lang: str) -> str:
@@ -563,7 +570,7 @@ def tables(result: dict, lang: str) -> str:
         mem=round(100 * (1 - shared["prometheus_rss_mib"] / copied["prometheus_rss_mib"])))]
     lines += ["", t["how"].format(
         date=result["measured_on"], prom=result["prometheus"], cpus=result["cpus"],
-        arch=result["arch"], repeat=result["repeat"], interval=result["interval_s"],
+        arch=result["arch"], runs=runs(result, t), interval=result["interval_s"],
         warmup=result["warmup_s"] // 60,
         series=round(shared["tenant_series"] / shared["tenants"]))]
     return "\n".join(lines) + "\n"
@@ -585,7 +592,7 @@ def value_table(result: dict, lang: str) -> str:
               for label, key, unit in (("value_rules", "rules", ""), ("value_eval", "eval_ms", " ms"),
                                        ("value_mem", "prometheus_rss_mib", " MiB"))]
     lines += ["", t["value_how"].format(
-        date=result["measured_on"], interval=result["interval_s"], cpus=result["cpus"],
+        date=result["measured_on"], runs=runs(result, t), interval=result["interval_s"], cpus=result["cpus"],
         largest=f"{max(r['tenants'] for r in rows.values()):,}")]
     return "\n".join(lines) + "\n"
 

@@ -1034,9 +1034,12 @@ groups:
       # nodes without an exporter. wsrep_on is not read, so that this covers Percona
       # XtraDB Cluster, which does not serve it. The right side of each join is one
       # series per instance: with two, the rule would fail for every tenant.
-      # The cluster uuid is unique, and a cluster may span Kubernetes clusters.
-      # da_cluster: tenant-wide by-drops-cluster (tenant,wsrep_cluster_state_uuid) — the id is unique, and the nodes may be in different clusters
-      # da_cluster: tenant-wide by-drops-cluster (tenant,wsrep_cluster_state_uuid) — the id is unique, and the nodes may be in different clusters
+      # A cluster may span Kubernetes clusters, so its nodes are joined by the cluster
+      # uuid alone. The uuid comes with the data directory: a cluster started from a
+      # copy of another one's (a snapshot, for disaster recovery) has the same uuid,
+      # the two count as one here, and nodes without an exporter can be missed.
+      # da_cluster: tenant-wide by-drops-cluster (tenant,wsrep_cluster_state_uuid) — the nodes of one Galera cluster may be in different Kubernetes clusters
+      # da_cluster: tenant-wide by-drops-cluster (tenant,wsrep_cluster_state_uuid) — the nodes of one Galera cluster may be in different Kubernetes clusters
       # da_cluster: tenant-wide by-drops-cluster (tenant) — an exporter that cannot reach its node may be in any cluster
       - alert: MariaDBGaleraNodesNotMonitored
         expr: |

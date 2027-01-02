@@ -142,24 +142,28 @@ def test_the_first_sample_waits_for_the_longest_window(da_read_env):
     assert max(windows) <= bench.WARMUP_S * 1000
 
 
-# What the run recorded on 2026-12-30 lacks; its re-run is pending. A later
-# recording gets no such allowance, and the note has to go with it.
-PENDING_RERUN = "2026-12-30"
-PENDING_NOTE = {"zh": "每個租戶少算一則 Redis 告警", "en": "one Redis alert short per tenant"}
-
-
 def test_the_recorded_run_waited_as_long_as_the_tool_does_now(result):
     """A shorter wait reads rules whose windows are not full, so changing it
     asks for a new run."""
-    pending = result["measured_on"] == PENDING_RERUN
-    assert result["warmup_s"] == (600 if pending else bench.WARMUP_S)
-    for lang, path in bench.DOCS.items():
-        assert (PENDING_NOTE[lang] in path.read_text(encoding="utf-8")) == pending, path.name
+    assert result["warmup_s"] == bench.WARMUP_S
     for name, *_, outage in bench.SCENARIOS:
-        assert ("alertmanager_peak_rss_mib" in result["scenarios"][name]) == (
-            outage and not pending), name
+        assert ("alertmanager_peak_rss_mib" in result["scenarios"][name]) == outage, name
     for lang, minutes in (("zh", "分鐘後才取樣"), ("en", "minutes after start")):
         assert f"{result['warmup_s'] // 60} {minutes}" in bench.tables(result, lang)
+
+
+@pytest.mark.parametrize("repeat, zh, en", [
+    (1, "每個情境只跑 1 次", "a single run per scenario"),
+    (3, "每個情境跑 3 次取中位數", "the median of 3 runs per scenario")])
+def test_both_pages_say_how_many_runs_stand_behind_the_numbers(result, repeat, zh, en):
+    for lang, said in (("zh", zh), ("en", en)):
+        for render in (bench.tables, bench.value_table):
+            assert said in render({**result, "repeat": repeat}, lang)
+
+
+def test_an_outage_at_the_supported_size_needs_more_than_two_cpus(result):
+    """The pages say 2 CPUs are not enough for it, on the strength of this."""
+    assert result["scenarios"][f"outage-{bench.SUPPORTED_TENANTS}"]["prometheus_cpu_cores"] > 2
 
 
 def test_every_scenario_records_the_cpu_and_the_tables_show_it(result):

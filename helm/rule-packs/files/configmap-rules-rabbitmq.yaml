@@ -327,10 +327,10 @@ data:
     \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RabbitMQNodesNotMonitored\n\
     \    expr: \"count by(tenant, rabbitmq_cluster_permanent_id) (\\n  max by(tenant,\
     \ rabbitmq_cluster_permanent_id, rabbitmq_node) (\\n    label_replace(\\n    \
-    \  (erlang_vm_dist_node_state{peer!~\\\"rabbitmqcli-.*\\\", job=\\\"tenant-exporters\\\
+    \  ((erlang_vm_dist_node_state{peer!~\\\"rabbitmqcli-.*\\\", job=\\\"tenant-exporters\\\
     \", tenant!=\\\"\\\"} or on(namespace, da_cluster) erlang_vm_dist_node_state{peer!~\\\
-    \"rabbitmqcli-.*\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
-    n      * on(tenant, da_cluster, instance) group_left(rabbitmq_cluster_permanent_id)\\\
+    \"rabbitmqcli-.*\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
+    \ == 3)\\n      * on(tenant, da_cluster, instance) group_left(rabbitmq_cluster_permanent_id)\\\
     n      topk by(tenant, da_cluster, instance) (1,\\n        max by(tenant, da_cluster,\
     \ instance, rabbitmq_cluster_permanent_id) (rabbitmq_identity_info{job=\\\"tenant-exporters\\\
     \", tenant!=\\\"\\\"} or on(namespace, da_cluster) rabbitmq_identity_info{tenant=\\\
