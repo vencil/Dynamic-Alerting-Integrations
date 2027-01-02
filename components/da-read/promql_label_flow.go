@@ -81,7 +81,7 @@ import (
 // refusal document); an empty <label> or standard input that is not the
 // object above is the caller's error (labelFlowRequestOf).
 func readPromQLLabelFlow(label string, in *labelFlowRequest) ([]byte, error) {
-	f := &flowReader{label: label, records: map[string][]recordDef{}, visiting: map[string]bool{},
+	f := &flowReader{label: label, records: map[string][]recordDef{}, visiting: map[visit]bool{},
 		aliases: map[string]bool{}}
 	for _, a := range in.Aliases {
 		f.aliases[a] = true
@@ -218,10 +218,14 @@ func labelFlowFraming(data []byte) ([]string, error) {
 }
 
 // flowReader judges label flow for one label, resolving recording rules.
+// visit: a record being followed for one label. Another label of the same
+// record is another question (forLabel), not the record reading itself.
+type visit struct{ record, label string }
+
 type flowReader struct {
 	label    string
 	records  map[string][]recordDef
-	visiting map[string]bool
+	visiting map[visit]bool
 	aliases  map[string]bool
 	// metrics and jobs: what the scrape says about label (#4137). Only the
 	// reader of the request's own label has them; one judging an alias
@@ -612,11 +616,11 @@ func (f *flowReader) namespacePairs(e parser.Expr) bool {
 		if len(defs) == 0 {
 			return false
 		}
-		if f.visiting[name] {
+		if f.visiting[visit{name, f.label}] {
 			return true // its own earlier rows: see selectorCarries
 		}
-		f.visiting[name] = true
-		defer delete(f.visiting, name)
+		f.visiting[visit{name, f.label}] = true
+		defer delete(f.visiting, visit{name, f.label})
 		for _, d := range defs {
 			if len(d.labels) > 0 || !f.namespacePairs(d.expr) {
 				return false
@@ -706,14 +710,14 @@ func (f *flowReader) selectorCarries(vs *parser.VectorSelector) flow {
 		}
 		return f.rawCarries(name, vs)
 	}
-	if f.visiting[name] {
+	if f.visiting[visit{name, f.label}] {
 		// A record reading itself adds no series: each one it reads back was
 		// written by an earlier evaluation, from another term of the same
 		// definition. That term answers for it.
 		return flowKept
 	}
-	f.visiting[name] = true
-	defer delete(f.visiting, name)
+	f.visiting[visit{name, f.label}] = true
+	defer delete(f.visiting, visit{name, f.label})
 	out := flowKept
 	for _, d := range defs {
 		if v, set := d.labels[f.label]; set {
@@ -973,11 +977,11 @@ func (f *flowReader) selectorNever(vs *parser.VectorSelector) bool {
 	if !ok {
 		return !strings.Contains(name, ":") && f.metrics[name] == metricWithout
 	}
-	if f.visiting[name] {
+	if f.visiting[visit{name, f.label}] {
 		return false
 	}
-	f.visiting[name] = true
-	defer delete(f.visiting, name)
+	f.visiting[visit{name, f.label}] = true
+	defer delete(f.visiting, visit{name, f.label})
 	for _, d := range defs {
 		if v, set := d.labels[f.label]; set {
 			if v != "" {

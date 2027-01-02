@@ -108,9 +108,10 @@ def _exporter_read(metric, wrap=lambda s: s):
     平台的 job 抓的以抓取時寫的 `tenant` 為準，其他 job 抓的看它在不在租戶的 namespace。
     規則包的後半向錄製規則要租戶；這裡直接篩 namespace（in_namespaces 換成租戶真正的
     那幾個），所以還沒載入規則包也量得到。"""
-    named = f'{metric}{{{{{_lib_tenant_read.JOB_MATCHER}, tenant="{{tenant}}"}}}}'
-    unnamed = f'{metric}{{{{tenant="", namespace="{{tenant}}"}}}}'
-    return f"{wrap(named)} or on(namespace, da_cluster) {wrap(unnamed)}"
+    named = f'{metric}{{{_lib_tenant_read.JOB_MATCHER}, tenant="<tenant>"}}'
+    unnamed = f'{metric}{{tenant="", namespace="<tenant>"}}'
+    expr = f"{wrap(named)} or {_lib_tenant_read.unshadowed(unnamed, metric, wrap)}"
+    return expr.replace("{", "{{").replace("}", "}}").replace("<tenant>", "{tenant}")
 
 
 #: 沒有任何序列符合：租戶沒有 namespace 時，exporter 指標只剩平台 job 抓的那一半。
@@ -186,12 +187,17 @@ DEFAULT_METRICS = {
 }
 
 
+#: 誰的 namespace。threshold-exporter 停掉時集合是空的，改讀規則包記下的對照：
+#: 資料庫規則這時也靠它（rule-pack-liveness.yaml）。
+TENANT_NAMESPACES_QUERY = f"({TENANT_NAMESPACE_SET}) or on() {_lib_tenant_read.NAMESPACE_RECORD}"
+
+
 def tenant_namespaces(prom, tenant):
     """(屬於 *tenant* 的 namespace, 說明或 None)。讀的是規則包用的同一個集合
     （ADR-402）；問不到就丟 ``QueryError``。集合裡沒有這個租戶時假設與 ID 同名，
     除非那個 namespace 是別的租戶的：那就是 []。"""
     owner = {r["metric"]["namespace"]: r["metric"].get("tenant")
-             for r in query_prometheus(prom, TENANT_NAMESPACE_SET)
+             for r in query_prometheus(prom, TENANT_NAMESPACES_QUERY)
              if r.get("metric", {}).get("namespace")}
     mine = sorted(ns for ns, t in owner.items() if t == tenant)
     if mine:

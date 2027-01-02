@@ -269,7 +269,7 @@ If you use all of them:
 
 ```yaml
       "match[]":
-        - '{__name__=~"da_partition_owner|da_tenant_namespace|tenant:exporter_namespace:info|tenant_metadata_info|user_state_filter|user_threshold"}'
+        - '{__name__=~"da_partition_owner|da_tenant_namespace|tenant_metadata_info|user_state_filter|user_threshold"}'
 ```
 
 - `rule-pack-split` prints what your packs need on the lines starting with `NOTE`.

@@ -72,7 +72,16 @@ def operands(selector: str, wrap=lambda s: s) -> str:
 
 def read_of_tenant(metric: str, tenant: str, wrap=lambda s: s) -> str:
     """:func:`read` of *metric* for one tenant (*tenant* escaped as a label
-    value), as a query a tool asks: the same series the rules judge."""
+    value), as a query a tool asks: the same series the rules judge. What the
+    platform's job reads in a namespace leaves the other jobs' copy out
+    whichever tenant it names, so that is asked before one is picked."""
     named = f'{metric}{{{JOB_MATCHER}, {TENANT_LABEL}="{tenant}"}}'
-    return (f"({wrap(named)} or on({NAMESPACE_LABEL}, {CLUSTER_LABEL}) "
-            f'{wrap(unnamed_selector(metric))} {NAMESPACE_JOIN}{{{TENANT_LABEL}="{tenant}"}})')
+    return (f"({wrap(named)} or {unshadowed(unnamed_selector(metric), metric, wrap)} "
+            f'{NAMESPACE_JOIN}{{{TENANT_LABEL}="{tenant}"}})')
+
+
+def unshadowed(unnamed: str, metric: str, wrap=lambda s: s) -> str:
+    """*unnamed* (a selector of *metric*), less the namespaces where the
+    platform's job reads *metric* — for whichever tenant."""
+    return (f"({wrap(unnamed)} unless on({NAMESPACE_LABEL}, {CLUSTER_LABEL}) "
+            f"{wrap(platform_selector(metric))})")

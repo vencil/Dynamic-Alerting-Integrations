@@ -173,7 +173,7 @@ groups:
       # an hour: without them a database that goes down during the outage would
       # alert nobody. Both fallbacks are read only while NO live row is there,
       # so a namespace that changed hands never shows its old tenant beside
-      # the new one.
+      # the new one; of the last hour's rows the latest one counts.
       #
       # ⛔ Only the Prometheus that evaluates the alerts may hold this record.
       # A copy brought in from another one is a second row per namespace:
@@ -194,15 +194,19 @@ groups:
               or on()
               tenant:exporter_namespace:info
               or on()
-              last_over_time(tenant:exporter_namespace:info[1h])
+              (
+                last_over_time(tenant:exporter_namespace:info[1h])
+                and on(tenant, namespace)
+                topk by(namespace) (1, max_over_time(timestamp(tenant:exporter_namespace:info)[1h:1m]))
+              )
             )
           )
 
-      # Which jobs without a `tenant` scrape an exporter. Generated from the
+      # Which targets without a `tenant` are an exporter. Generated from the
       # registry's `presence:` by _lib_exporter_presence.py; do not edit.
       - record: namespace_job:tenant_exporter:info
         expr: |
-          group by(namespace, job, da_cluster) (
+          group by(namespace, job, instance, da_cluster) (
             pg_up{tenant=""}
             or mysql_up{tenant=""}
             or redis_up{tenant=""}
@@ -213,10 +217,11 @@ groups:
             or ClickHouseMetrics_TCPConnection{tenant=""}
             or kafka_brokers{tenant=""}
             or rabbitmq_identity_info{tenant=""}
+            or jvm_memory_used_bytes{tenant=""} and on(namespace) (tenant:exporter_namespace:info and on(tenant) tenant_expected_exporter{pack="jvm"})
             or nginx_up{tenant=""}
           )
           or
-          (namespace_job:tenant_exporter:info and on(namespace, job, da_cluster) up{tenant=""})
+          (namespace_job:tenant_exporter:info and on(namespace, job, instance, da_cluster) up{tenant=""})
       # `up` of every tenant exporter, its tenant on it: the platform's own job
       # names the tenant at scrape time, any other job's comes from the
       # namespace. ⛔ Unlike a metric's read, a target of both kinds stays: here
@@ -225,7 +230,7 @@ groups:
         expr: |
           up{job="tenant-exporters", tenant!=""}
           or
-          (up{tenant=""} and on(namespace, job, da_cluster) namespace_job:tenant_exporter:info)
+          (up{tenant=""} and on(namespace, job, instance, da_cluster) namespace_job:tenant_exporter:info)
             * on(namespace) group_left(tenant) tenant:exporter_namespace:info
 
   - name: tenant-liveness

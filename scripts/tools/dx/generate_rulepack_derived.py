@@ -317,6 +317,9 @@ def _read_sites(node: dict, parent: "dict | None" = None):
         return
     sel = _ranged(node)
     if sel is not None:
+        for other in node["args"] if node["kind"] == "call" else ():
+            if other is not sel and next(_read_sites(other, node), None):
+                raise ShapeError(f"{sel['name']}: another exporter series in the function that ranges over it")
         if _lib_exporter_presence.is_exporter_series(sel["name"]) and not _unnamed(sel):
             yield whole, node, sel, enclosed
         return

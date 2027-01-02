@@ -47,8 +47,8 @@ First decide where `tenant` comes from. Its value must equal the tenant name in 
 
 ```yaml
 scrape_configs:
-  # ⛔ The job must be named tenant-exporters: every tenant rule pack selects
-  # up{job="tenant-exporters"}, so under any other name healthy tenants page as absent.
+  # ⛔ This job writes tenant, so it must be named tenant-exporters: the rules trust no
+  # other job's tenant, and under any other name healthy tenants page as absent.
   - job_name: "tenant-exporters"
     scrape_interval: 10s
     kubernetes_sd_configs:
@@ -103,7 +103,7 @@ scrape_configs:
 
 When you copy it, change only the namespace `regex`: list your tenant namespaces separated by `|`, and add new tenants as they come. The namespaces can have any names, but this example uses the name of the namespace as the tenant ID, so **the tenant ID in `conf.d` must equal it**: for the namespace `shop`, the tenant ID is `shop` (to map to a different name, see [Other mappings](#other-mappings)). `conf.d` decides who is a tenant; this line only keeps other services from being scraped as tenants. The rest is there for a reason:
 
-- **The job name** must be `tenant-exporters`: the rule packs use it to tell whether an exporter is there. If a job of yours already scrapes these exporters, replace it with this one; do not keep both.
+- **The job name** must be `tenant-exporters`: the rules trust the `tenant` of this job only. A job of yours that already scrapes these exporters, with a `namespace` and no `tenant` on the series, can stay as it is: the rules find the tenant from `namespace_tenants:` in `conf.d` (undeclared, the tenant of the same name). That takes threshold-exporter v2027.1.0 or later.
 - **The `namespace` and `pod` steps** stay last, as written. `da-tools diagnose` finds Pods by them.
 - **`metric_relabel_configs`** drops series that use the platform's own names. Without it a tenant can send thresholds or maintenance state itself and affect other tenants. Every job that scrapes tenants' exporters needs it.
 - Scrape kube-state-metrics and the platform components in other jobs, not in this one.

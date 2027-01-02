@@ -260,11 +260,12 @@ def _judge_external_tenant(config_yaml):
 #: Step 1 (#5267): the platform's job by its exact name — a looser match also
 #: takes threshold-exporter's own targets, and the check then passes with no
 #: tenant exporter scraped — and the targets of every other job the liveness
-#: pack found to be an exporter of a tenant's namespace (ADR-402). Before that
-#: pack is loaded only the first half answers.
+#: pack found to be an exporter of a tenant's namespace (ADR-402). A target the
+#: pack found a tenant for is its row there, not the scrape's own without one.
+#: Before that pack is loaded only the second half answers.
 TENANT_EXPORTER_TARGETS_QUERY = (
-    f'count by(tenant) (up{{job="{_lib_metric_sources.TENANT_EXPORTER_JOB}"}} '
-    f'or {_lib_metric_sources.TENANT_TARGET_UP_RECORD})')
+    f"count by(tenant) ({_lib_metric_sources.TENANT_TARGET_UP_RECORD} "
+    f'or on(namespace, job, instance, da_cluster) up{{job="{_lib_metric_sources.TENANT_EXPORTER_JOB}"}})')
 
 
 def _judge_step1_tenant_label(results, err):

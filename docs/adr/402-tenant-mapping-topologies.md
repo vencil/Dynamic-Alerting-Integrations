@@ -72,7 +72,7 @@ redis_up{job="redis-metrics", namespace="dev", instance="c", tenant="shop"} 0
 
 只有第一條會告警，歸 `shop`。`lab` 不是任何租戶的 namespace；第三條的 `tenant` 是 exporter 自己寫的。這些情形釘在 `tests/rulepacks/tenant-from-namespace_test.yaml`。
 
-對照表是 recording rule `tenant:exporter_namespace:info`，由 `da_tenant_namespace` 算出。threshold-exporter 停掉時沿用停掉前的內容，直到它恢復，這段期間資料庫掛掉仍然會告警。
+對照表是 recording rule `tenant:exporter_namespace:info`，由 `da_tenant_namespace` 算出。threshold-exporter 停掉時沿用停掉前的內容，直到它恢復，這段期間資料庫掛掉仍然會告警。例外是 Prometheus 也在這段期間停了超過一小時：對照會遺失，要等 threshold-exporter 恢復。
 
 同一個 namespace 裡有好幾個租戶、各有自己的 exporter 時，抓取設定從 Service 的 label 或 annotation 寫 `tenant`（[接上你自己的 Prometheus](../integration/byo-prometheus-integration.md#其他對應方式)）；每個 exporter 仍只屬於一個租戶，等同 1:1。
 

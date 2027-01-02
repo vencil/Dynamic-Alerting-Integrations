@@ -96,7 +96,7 @@ tests:
 
   # The exporters behind a tenant's own jobs are watched like the platform's.
   # t-half: one of two targets down; its web application down is not an
-  # exporter. t-gone: declared, its exporter gone. No job of the platform's
+  # exporter, in a job of its own or in the exporters'. t-gone: declared, its exporter gone. No job of the platform's
   # exists, and that is no outage of it.
   - interval: 1m
     name: own-jobs-are-watched
@@ -114,6 +114,7 @@ tests:
       - {series: 'up{job="redis-metrics", namespace="half", instance="a"}', values: '1x120'}
       - {series: 'up{job="redis-metrics", namespace="half", instance="b"}', values: '1x10 0x110'}
       - {series: 'up{job="web", namespace="half", instance="w"}', values: '0x120'}
+      - {series: 'up{job="redis-metrics", namespace="half", instance="w2"}', values: '0x120'}
       - {series: 'redis_up{job="redis-metrics", namespace="gone", instance="c"}', values: '1x10 stale'}
       - {series: 'up{job="redis-metrics", namespace="gone", instance="c"}', values: '1x10 stale'}
       - {series: 'redis_up{job="redis-metrics", namespace="new", instance="d"}', values: '1x120'}
@@ -138,3 +139,26 @@ tests:
         eval_time: 30m
         exp_samples:
           - {labels: '{alertname="TenantExporterJobAbsent"}', value: 1}
+
+  # `jvm_*` is an application's too: a target that serves it is an exporter
+  # where the tenant declares jvm. t-jvm has one of two down; t-app declares
+  # nothing and its application is not watched.
+  - interval: 1m
+    name: a-declared-jvm-is-watched
+    input_series:
+      - {series: 'da_tenant_namespace{tenant="t-jvm", tenant_namespace="jvm"}', values: '1x120'}
+      - {series: 'da_tenant_namespace{tenant="t-app", tenant_namespace="app"}', values: '1x120'}
+      - {series: 'tenant_metadata_info{tenant="t-jvm"}', values: '1x120'}
+      - {series: 'tenant_metadata_info{tenant="t-app"}', values: '1x120'}
+      - {series: 'tenant_expected_exporter{tenant="t-jvm", pack="jvm"}', values: '1x120'}
+      - {series: 'jvm_memory_used_bytes{job="pods", namespace="jvm", instance="a", area="heap"}', values: '1x120'}
+      - {series: 'jvm_memory_used_bytes{job="pods", namespace="jvm", instance="b", area="heap"}', values: '1x10 stale'}
+      - {series: 'jvm_memory_used_bytes{job="pods", namespace="app", instance="c", area="heap"}', values: '1x10 stale'}
+      - {series: 'up{job="pods", namespace="jvm", instance="a"}', values: '1x120'}
+      - {series: 'up{job="pods", namespace="jvm", instance="b"}', values: '1x10 0x110'}
+      - {series: 'up{job="pods", namespace="app", instance="c"}', values: '1x10 0x110'}
+    promql_expr_test:
+      - expr: 'count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname=~"TenantExporter.*"})'
+        eval_time: 110m
+        exp_samples:
+          - {labels: '{alertname="TenantExporterReplicaDown", tenant="t-jvm", instance="b"}', value: 1}

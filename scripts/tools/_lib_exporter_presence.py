@@ -562,29 +562,38 @@ def mass_outage_expr() -> str:
     ])
 
 
-#: Which (namespace, job) pairs of each cluster scrape a tenant exporter without naming its
-#: tenant (rule-pack-liveness.yaml).
+#: Which targets (namespace, job, instance) of each cluster are a tenant exporter
+#: whose scrape names no tenant (rule-pack-liveness.yaml).
 EXPORTER_JOB_RECORD = "namespace_job:tenant_exporter:info"
 
 
 def exporter_job_expr() -> str:
-    """EXPORTER_JOB_RECORD: the (namespace, job) pairs of the scrapes that
-    name no tenant and have an exporter behind them. `up` is the same for an
-    exporter and for any other application of the namespace; what tells them
-    apart is that a presence series came from the job. The pair stays while
-    the job has targets: an exporter that is down serves no presence series,
-    and its target is the one to judge. The kinds are TenantExporterUndeclared's
-    (:func:`undeclared_kinds`): an application that happens to serve ``jvm_*``
-    is not an exporter."""
-    table = presence_table()
-    series = [_lib_tenant_read.unnamed_selector(m) for kind in undeclared_kinds() for m in table[kind]
-              if is_exporter_series(m.split("{")[0])]
+    """EXPORTER_JOB_RECORD: the targets whose scrape names no tenant and that
+    are an exporter. `up` is the same for an exporter and for any other
+    application, and one job may scrape both (``kubernetes-pods``); what tells
+    them apart is that a presence series came from the target. The row stays
+    while the target is scraped: an exporter that is down serves no presence
+    series, and it is the one to judge. A target that never answered is not
+    known to be an exporter: a declared tenant without another one is
+    TenantExporterAbsent's.
+
+    A kind TenantExporterUndeclared does not name (:func:`undeclared_kinds`:
+    an application that happens to serve ``jvm_*``) is one where the tenant
+    declares it."""
+    named = undeclared_kinds()
+    series = []
+    for kind, metrics in presence_table().items():
+        read = [_lib_tenant_read.unnamed_selector(m) for m in metrics if is_exporter_series(m.split("{")[0])]
+        if kind not in named:
+            read = [f"{m} and on(namespace) ({_lib_tenant_read.NAMESPACE_RECORD} "
+                    f'and on(tenant) tenant_expected_exporter{{{KIND_LABEL}="{kind}"}})' for m in read]
+        series += read
     return "\n".join([
-        "group by(namespace, job, da_cluster) (",
+        "group by(namespace, job, instance, da_cluster) (",
         _indent("\nor ".join(series), 1),
         ")",
         "or",
-        f'({EXPORTER_JOB_RECORD} and on(namespace, job, da_cluster) up{{tenant=""}})',
+        f'({EXPORTER_JOB_RECORD} and on(namespace, job, instance, da_cluster) up{{tenant=""}})',
     ])
 
 

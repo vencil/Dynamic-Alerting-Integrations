@@ -31,7 +31,7 @@ def _as_reader(query, namespaces=(("db-a", "db-a"),)):
     from _lib_prometheus import QueryError
 
     def reader(prom_url, promql, **kw):
-        if promql == baseline_discovery.TENANT_NAMESPACE_SET:
+        if promql == baseline_discovery.TENANT_NAMESPACES_QUERY:
             return [{"metric": {"namespace": ns, "tenant": t}, "value": [0, "1"]}
                     for ns, t in namespaces]
         results, err = query(prom_url, promql)
@@ -491,7 +491,7 @@ class TestMainObservationLoop:
     def test_a_failed_namespace_query_ends_partial(self, capsys, monkeypatch, tmp_path, cli_argv):
         """問不到租戶的 namespace 就照同名量，但這次執行算不完整（#3133）。"""
         def _query(_url, expr):
-            if expr == baseline_discovery.TENANT_NAMESPACE_SET:
+            if expr == baseline_discovery.TENANT_NAMESPACES_QUERY:
                 raise baseline_discovery.QueryError("connection refused")
             return [{"metric": {}, "value": [0, "50.0"]}]
         cli_argv("baseline_discovery", "--tenant", "db-a", "--prometheus", "http://mock:9090",
@@ -826,11 +826,17 @@ def test_percent_query_is_the_rule_packs_own_ratio(metric, record):
 
 
 def _as_the_rule_reads(query):
-    """*query*（樣板）換回規則包的讀法：規則包認所有租戶，baseline 只認一個。"""
-    return (query.replace("{{", "{").replace("}}", "}")
-            .replace(', tenant="{tenant}"', ', tenant!=""')
-            .replace('{tenant="", namespace="{tenant}"}[5m])', '{tenant=""}[5m]) ' + _lib_tenant_read.NAMESPACE_JOIN)
-            .replace('{tenant="", namespace="{tenant}"}', '{tenant=""} ' + _lib_tenant_read.NAMESPACE_JOIN))
+    """*query*（樣板）換回規則包的讀法：規則包認所有租戶，baseline 只認一個，
+    所以要自己先排除平台 job 已經讀到的 namespace（_lib_tenant_read.unshadowed）。"""
+    query = query.replace("{{", "{").replace("}}", "}")
+    for metric in set(_re.findall(r"mysql_global_\w+", query)):
+        for wrap in (str, lambda s: f"rate({s}[5m])"):
+            mine = f'{metric}{{tenant="", namespace="{{tenant}}"}}'
+            query = query.replace(
+                f"or {_lib_tenant_read.unshadowed(mine, metric, wrap)}",
+                f'or on(namespace, da_cluster) {wrap(_lib_tenant_read.unnamed_selector(metric))} '
+                f"{_lib_tenant_read.NAMESPACE_JOIN}")
+    return query.replace(', tenant="{tenant}"', ', tenant!=""')
 
 
 def test_connections_query_is_the_rule_packs_own_ratio():

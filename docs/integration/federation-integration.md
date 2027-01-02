@@ -269,7 +269,7 @@ da-tools rule-pack-split --rule-packs-dir rule-packs/ --output-dir split-output/
 
 ```yaml
       "match[]":
-        - '{__name__=~"da_partition_owner|da_tenant_namespace|tenant:exporter_namespace:info|tenant_metadata_info|user_state_filter|user_threshold"}'
+        - '{__name__=~"da_partition_owner|da_tenant_namespace|tenant_metadata_info|user_state_filter|user_threshold"}'
 ```
 
 - 你的規則包實際需要哪些，`rule-pack-split` 會印在 `NOTE` 開頭的行。

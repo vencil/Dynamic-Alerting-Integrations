@@ -323,6 +323,11 @@ def test_the_health_query_reads_what_the_alert_reads():
     alerts = _lib_exporter_presence.selector(diagnose.MARIADB_PRESENCE_METRIC)
     asked = diagnose.up_query("t1")
     join = _lib_tenant_read.NAMESPACE_JOIN
+    metric = diagnose.MARIADB_PRESENCE_METRIC
+    unnamed = _lib_tenant_read.unnamed_selector(metric)
+    # One tenant is picked first, so what the platform's job reads as another's is left out by name.
+    asked = asked.replace(f"or {_lib_tenant_read.unshadowed(unnamed, metric)}",
+                          f"or on(namespace, da_cluster) {unnamed}")
     assert asked.replace(f'{join}{{tenant="t1"}}', join).replace('tenant="t1"', 'tenant!=""') == (
         f"min by(tenant, namespace, pod, da_cluster) {alerts}")
     assert diagnose._BATCHED[diagnose.up_query] == f"min by(tenant, namespace, pod, da_cluster) {alerts}"

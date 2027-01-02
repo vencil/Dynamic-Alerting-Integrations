@@ -67,7 +67,7 @@ redis_up{job="redis-metrics", namespace="dev", instance="c", tenant="shop"} 0
 
 Only the first alerts, for `shop`. `lab` is no tenant's namespace; the `tenant` of the third was written by the exporter. `tests/rulepacks/tenant-from-namespace_test.yaml` pins these cases.
 
-The mapping is the recording rule `tenant:exporter_namespace:info`, computed from `da_tenant_namespace`. When threshold-exporter stops, it keeps what it held until threshold-exporter is back, so a database that goes down in the meantime still alerts.
+The mapping is the recording rule `tenant:exporter_namespace:info`, computed from `da_tenant_namespace`. When threshold-exporter stops, it keeps what it held until threshold-exporter is back, so a database that goes down in the meantime still alerts. The exception is Prometheus itself being down for more than an hour during that time: the mapping is then lost until threshold-exporter is back.
 
 When one namespace holds several tenants, each with its own exporter, the scrape configuration writes `tenant` from a Service label or annotation ([connecting your own Prometheus](../integration/byo-prometheus-integration.en.md#other-mappings)); each exporter still belongs to one tenant, which is 1:1.
 

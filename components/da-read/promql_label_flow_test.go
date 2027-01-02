@@ -260,7 +260,7 @@ func TestPromQLLabelFlowCommand(t *testing.T) {
 }
 
 func newFlow(records map[string]string) *flowReader {
-	f := &flowReader{label: "tenant", records: map[string][]recordDef{}, visiting: map[string]bool{},
+	f := &flowReader{label: "tenant", records: map[string][]recordDef{}, visiting: map[visit]bool{},
 		aliases: map[string]bool{"namespace": true, "partition_tenant": true}}
 	for name, e := range records {
 		n, err := ruleParser.ParseExpr(e)
@@ -363,6 +363,7 @@ func TestNamespaceMatchTakesOnlyTheServedPairs(t *testing.T) {
 		"r:self_mixed":                   pairs + ` or up or on() r:self_mixed`,
 		"r:and":                          `(r:and and on(tenant, namespace) ` + pairs + `) or on(namespace) ` + pairs,
 		"r:and_mixed":                    `up and on(tenant, namespace) ` + pairs,
+		"r:loop":                         `max by(tenant) (up) or label_replace(r:loop, "tenant", "$1", "namespace", "(.*)")`,
 	}
 	for one, want := range map[string]flow{
 		`tenant:namespace_declared:info`:              flowKept,
@@ -377,6 +378,8 @@ func TestNamespaceMatchTakesOnlyTheServedPairs(t *testing.T) {
 		// `and` keeps rows of its left side only.
 		`r:and`:       flowKept,
 		`r:and_mixed`: flowUnknown,
+		// Its own namespace is another question than its tenant.
+		`r:loop`:      flowUnknown,
 		`r:not_given`: flowUnknown,
 		`up`:          flowUnknown,
 		// The raw row's own namespace is the exporter's, not the pair's.

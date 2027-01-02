@@ -20,18 +20,22 @@ data:
     \"\\\"}, \\\"namespace\\\", \\\"$1\\\", \\\"tenant_namespace\\\", \\\"(.+)\\\"\
     )\\n    )\\n    or on(namespace)\\n    label_replace(da_tenant_namespace{tenant_namespace!=\\\
     \"\\\"}, \\\"namespace\\\", \\\"$1\\\", \\\"tenant_namespace\\\", \\\"(.+)\\\"\
-    )\\n    or on()\\n    tenant:exporter_namespace:info\\n    or on()\\n    last_over_time(tenant:exporter_namespace:info[1h])\\\
-    n  )\\n)\\n\"\n  - record: namespace_job:tenant_exporter:info\n    expr: \"group\
-    \ by(namespace, job, da_cluster) (\\n  pg_up{tenant=\\\"\\\"}\\n  or mysql_up{tenant=\\\
-    \"\\\"}\\n  or redis_up{tenant=\\\"\\\"}\\n  or mongodb_up{tenant=\\\"\\\"}\\\
-    n  or elasticsearch_exporter_build_info{tenant=\\\"\\\"}\\n  or query_interval{query=\\\
+    )\\n    or on()\\n    tenant:exporter_namespace:info\\n    or on()\\n    (\\n\
+    \      last_over_time(tenant:exporter_namespace:info[1h])\\n      and on(tenant,\
+    \ namespace)\\n      topk by(namespace) (1, max_over_time(timestamp(tenant:exporter_namespace:info)[1h:1m]))\\\
+    n    )\\n  )\\n)\\n\"\n  - record: namespace_job:tenant_exporter:info\n    expr:\
+    \ \"group by(namespace, job, instance, da_cluster) (\\n  pg_up{tenant=\\\"\\\"\
+    }\\n  or mysql_up{tenant=\\\"\\\"}\\n  or redis_up{tenant=\\\"\\\"}\\n  or mongodb_up{tenant=\\\
+    \"\\\"}\\n  or elasticsearch_exporter_build_info{tenant=\\\"\\\"}\\n  or query_interval{query=\\\
     \"oracle_liveness\\\", tenant=\\\"\\\"}\\n  or query_interval{query=\\\"db2_liveness\\\
     \", tenant=\\\"\\\"}\\n  or ClickHouseMetrics_TCPConnection{tenant=\\\"\\\"}\\\
     n  or kafka_brokers{tenant=\\\"\\\"}\\n  or rabbitmq_identity_info{tenant=\\\"\
-    \\\"}\\n  or nginx_up{tenant=\\\"\\\"}\\n)\\nor\\n(namespace_job:tenant_exporter:info\
-    \ and on(namespace, job, da_cluster) up{tenant=\\\"\\\"})\\n\"\n  - record: tenant_instance:exporter_up:current\n\
+    \\\"}\\n  or jvm_memory_used_bytes{tenant=\\\"\\\"} and on(namespace) (tenant:exporter_namespace:info\
+    \ and on(tenant) tenant_expected_exporter{pack=\\\"jvm\\\"})\\n  or nginx_up{tenant=\\\
+    \"\\\"}\\n)\\nor\\n(namespace_job:tenant_exporter:info and on(namespace, job,\
+    \ instance, da_cluster) up{tenant=\\\"\\\"})\\n\"\n  - record: tenant_instance:exporter_up:current\n\
     \    expr: \"up{job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"}\\nor\\n(up{tenant=\\\
-    \"\\\"} and on(namespace, job, da_cluster) namespace_job:tenant_exporter:info)\\\
+    \"\\\"} and on(namespace, job, instance, da_cluster) namespace_job:tenant_exporter:info)\\\
     n  * on(namespace) group_left(tenant) tenant:exporter_namespace:info\\n\"\n"
   liveness-alert.yml: "groups:\n- name: tenant-liveness\n  rules:\n  - alert: TenantExporterAbsent\n\
     \    expr: \"(\\n  label_replace(label_replace(max by(tenant, pack, expected_cluster)\
