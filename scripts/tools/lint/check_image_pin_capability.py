@@ -49,6 +49,14 @@ git tag the image was built from (`git_tag_of`):
                              (build.sh copies TOOL_FILES flat into the image's
                              /opt/da-tools, so the basename is the contract).
 
+  metric                  a family a shipped rule pack's `expr:` reads and the
+                          workload's tool writes today (`# TYPE <name> …` as a
+                          literal in its source)
+                          -> the tool's source at that tag must write it too,
+                             or the alert can never fire on that image. A
+                             family whose TYPE line is built at run time is
+                             not seen.
+
 Scan surface
 ------------
   k8s/**/*.yaml             literal `image:` strings, read the way kubectl
@@ -168,7 +176,8 @@ Usage
                         orphaned). A chart that yields no workload is exit 2.
 
 Exit codes:
-  0 = every da-tools pin can run its workload and every recipe-preview pin
+  0 = every da-tools pin can run its workload and serves the metrics the
+      shipped rules read from it, and every recipe-preview pin
       names a tag that built that image (registered exemptions aside)
   1 = at least one incapable pin, or an EXEMPTIONS entry to delete — stale
       (the image now provides the entry point) or orphaned (no workload
@@ -253,7 +262,13 @@ CAPABILITY_SOURCES = {
 # pinned tag has since SATISFIED is reported as a violation (a stale entry is
 # a lie about the deploy plane, and an un-self-cleaning registry only grows) —
 # the fix is to delete the two lines.
-EXEMPTIONS: dict[tuple[str, str, str], str] = {}
+EXEMPTIONS: dict[tuple[str, str, str], str] = {
+    ("helm/federation-reconciler", "metric:federation_revocation_token_accepted", "v2027.1.0"):
+        "FederationRevokedTokenAccepted (#1322) reads a gauge the released image "
+        "does not serve yet, so it cannot fire; the other reconciler alerts are "
+        "unaffected. EXIT: the next release's image serves it; delete this entry "
+        "when the chart's pin moves to that release.",
+}
 
 # --- YAML loading (the strip path only) -------------------------------------
 # Only the STRIPPED TEMPLATES are read here: text this gate makes, with no
@@ -758,8 +773,9 @@ class Workload:
         self.source = source          # EXEMPTIONS key half: manifest path or chart dir
         self.where = where            # human-readable location for the message
         self.image_tag = image_tag    # "v2.9.0"
-        self.kind = kind              # "subcommand" | "script" | "image"
-        self.entry = entry            # "threshold-govern" | "foo.py"
+        self.kind = kind              # "subcommand" | "script" | "image" | "metric"
+        self.entry = entry            # "threshold-govern" | "foo.py" | "metric:<name>"
+        self.script: str | None = None  # kind "metric": the tool's repo path
 
     @property
     def git_tag(self) -> str:
@@ -1161,8 +1177,64 @@ def union_workloads(*paths: "list[Workload]") -> list[Workload]:
     return out
 
 
+# --- metrics the shipped rules read -----------------------------------------
+# A tool that serves /metrics writes each family's `# TYPE <name> <type>` line
+# itself. A shipped rule on a family the PINNED image does not write is an
+# alert that can never fire, and nothing at run time says so.
+TOOLS_DIR = "scripts/tools"
+RULE_PACKS_GLOB = "rule-packs/rule-pack-*.yaml"
+_TYPE_LINE_RE = re.compile(r"# TYPE ([a-zA-Z_:][a-zA-Z0-9_:]*) ")
+_METRIC_NAME_RE = re.compile(r"[a-zA-Z_:][a-zA-Z0-9_:]*")
+
+
+def metric_names_in_rules() -> set[str]:
+    """Every identifier in an `expr:` of the shipped rule packs."""
+    names: set[str] = set()
+    for path in sorted(REPO_ROOT.glob(RULE_PACKS_GLOB)):
+        doc = strict_safe_load(path.read_text(encoding="utf-8")) or {}
+        for group in doc.get("groups") or []:
+            for rule in group.get("rules") or []:
+                names.update(_METRIC_NAME_RE.findall(str(rule.get("expr", ""))))
+    if not names:
+        raise CapabilityError(f"no rule expression found in {RULE_PACKS_GLOB}")
+    return names
+
+
+def metric_workloads(workloads: list[Workload]) -> list[Workload]:
+    """One kind-"metric" entry per family a shipped rule reads off a pinned tool.
+
+    The families are those the tool's CURRENT source writes: the rules are in
+    the same tree, so that is where a rule's metric comes from."""
+    used = metric_names_in_rules()
+    command_map = parse_command_map_text(
+        (REPO_ROOT / CAPABILITY_SOURCES["entrypoint"]).read_text(encoding="utf-8"))
+    out: dict[tuple[str, str, str], Workload] = {}
+    for workload in workloads:
+        name = (command_map.get(workload.entry) if workload.kind == "subcommand" else
+                workload.entry if workload.kind == "script" else None)
+        if name is None:
+            continue
+        for path in sorted((REPO_ROOT / TOOLS_DIR).rglob(name)):
+            served = set(_TYPE_LINE_RE.findall(path.read_text(encoding="utf-8")))
+            for metric in sorted(served & used):
+                entry = Workload(workload.source, workload.where, workload.image_tag,
+                                 "metric", f"metric:{metric}")
+                entry.script = path.relative_to(REPO_ROOT).as_posix()
+                out.setdefault(entry.key, entry)
+    return list(out.values())
+
+
 def evaluate(workload: Workload) -> str | None:
     """Return a defect description if the pinned tag cannot run *workload*, else None."""
+    if workload.kind == "metric":
+        capabilities_for_tag(workload.git_tag)  # an unresolvable tag raises
+        metric = workload.entry.removeprefix("metric:")
+        src = show_blob(workload.git_tag, workload.script or "") or ""
+        if metric in _TYPE_LINE_RE.findall(src):
+            return None
+        return (f"{workload.script} at {workload.git_tag} does not serve "
+                f"{metric}, which a shipped rule reads (that alert can never "
+                f"fire on this image)")
     if workload.kind == "image":
         if builds_recipe_preview(workload.git_tag):
             return None
@@ -1296,6 +1368,7 @@ def main() -> int:
         return EXIT_CALLER_ERROR
 
     try:
+        workloads += metric_workloads(workloads)
         violations, exempted, stale, orphaned = run_check(
             workloads, exemptions)
     except CapabilityError as exc:
@@ -1317,7 +1390,7 @@ def main() -> int:
         if violations:
             print(
                 "\nFix: bump the pin to a release whose tree contains the "
-                "entry point, or — if no released tag does yet — register the "
+                "entry point (or serves the metric), or — if no released tag does yet — register the "
                 "workload in EXEMPTIONS "
                 "(scripts/tools/lint/check_image_pin_capability.py) with a "
                 "rationale AND an exit "
@@ -1334,8 +1407,10 @@ def main() -> int:
             )
         return EXIT_VIOLATION
 
-    print(f"OK: {len(workloads)} da-tools workload(s) checked; every pinned image "
-          f"contains the entry point it is asked to run "
+    metrics = sum(w.kind == "metric" for w in workloads)
+    print(f"OK: {len(workloads) - metrics} da-tools workload(s) checked; every pinned image "
+          f"contains the entry point it is asked to run and serves the "
+          f"{metrics} metric(s) shipped rules read from it "
           f"({len(exempted)} registered exemption(s)).")
     return EXIT_OK
 

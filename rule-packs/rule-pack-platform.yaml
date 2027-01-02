@@ -889,7 +889,7 @@ groups:
             At least one conf.d file has given {{ $labels.key }} a value for
             more than 10 minutes. The key is retired: no shipped rule reads
             it, so nobody is alerted at that threshold.
-            The exporter log says what to write instead and names up to 20
+            The exporter log says what to write instead and names
             files ("write a retired threshold key"); `grep -rn` for the key
             in conf.d finds them all, and `da-tools validate-config` reports
             them before a merge. Read the
@@ -904,7 +904,8 @@ groups:
       # committed conf.d writes and /metrics does not serve as written: the
       # alert then fires at another threshold, or never. One alert per reason.
       # State-coded, re-Set on every commit. warning: each one is a typo in
-      # one value, everything else is served.
+      # one value, everything else is served. The reasons are not listed here:
+      # REFERENCE.md is generated from the exporter's own table.
       # promtool: tests/rulepacks/platform-config-values-in-effect_test.yaml.
       - alert: ConfigValuesNotServed
         expr: max without (instance, pod) (da_config_values_not_served) > 0
@@ -916,15 +917,10 @@ groups:
           summary: "{{ $value }} conf.d threshold value(s) not served as written ({{ $labels.reason }})"
           description: |
             {{ $value }} threshold value(s) in conf.d have not been served as
-            written for more than 10 minutes, reason {{ $labels.reason }}:
-            value_unparsed — not a number, or an unknown severity; the
-            platform default is used. value_unparsed_dropped — the same with
-            no default to fall back to; there is no threshold.
-            window_invalid — a schedule window that cannot be read; it never
-            applies. value_rejected — a subtree _defaults.yaml value that is
-            not a threshold; the level above it is used.
-            spelling_duplicate — the same dimensional key written twice; only
-            one is used.
+            written for more than 10 minutes, reason {{ $labels.reason }}. What
+            each reason means, and what is served instead:
+            da_config_values_not_served in
+            components/threshold-exporter/REFERENCE.md.
             The exporter log names tenant and key ("config values not served
             as written"); `da-guard effective` (da-tools) names the file.
             Fix the value; the alert resolves on the next reload.
@@ -1944,9 +1940,8 @@ groups:
       # it makes a detection that HAPPENED reach a human. It does not make
       # the detection happen. The reconciler samples every 300s while the
       # smallest viable un-revoke is far shorter, so one reverted inside a
-      # sampling gap never moves tamper_suspected. The gateway's own account
-      # covers that case when the token is used:
-      # FederationGatewayRevocationWithdrawn below (#1322).
+      # sampling gap never moves tamper_suspected. When the token is used in
+      # that gap, FederationRevokedTokenAccepted below reports it (#1322).
       #
       # ⛔ SECOND-ORDER COST OF LATCHING — a further detection during the
       # latch window produces NO new page. These gauges are platform-global
@@ -2275,47 +2270,38 @@ groups:
             docs/internal/federation-revocation-reconciler-runbook.md.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
 
-      # --- An un-revoke caught at the moment it is used (ADR-406 / #1322) ---
+      # --- A revoked token the gateway let through (ADR-406 / #1322) ---
       # TamperSuspected needs the id to be missing from revoked.txt when a
-      # 300s pass reads it. This one comes from the gateway, which re-reads
-      # the file every 30s, remembers the ids that left it, and logs when a
-      # token whose id left is presented while still valid. It keeps refusing
-      # that token. tenant-api drops an id only once its token has expired, so
-      # one row is a finding. Latched like its siblings: the gauge counts log
-      # rows over ~600s, and a single use leaves it non-zero for one or two
-      # passes. `for: 1m` is not a debounce either (see the first block
-      # comment); it is short because there is nothing to wait for.
-      - alert: FederationGatewayRevocationWithdrawn
-        expr: max without (tenant) (max_over_time(federation_gateway_revocation_withdrawn[1h])) > 0
+      # 300s pass reads it, so an un-revoke put back in between leaves it
+      # nothing. This one reads the gateway's access log: the token was
+      # revoked, the grace for the revocation to reach the gateway is over,
+      # and a request with it was still forwarded. NOT latched with
+      # max_over_time like its siblings: one use keeps the gauge non-zero until
+      # the revocation event leaves the reconciler's 24h lookback.
+      - alert: FederationRevokedTokenAccepted
+        expr: max without (tenant) (federation_revocation_token_accepted) > 0
         for: 1m
         labels:
           severity: critical
           alert_source: platform
         annotations:
-          summary: "A federation token was used after its revocation was removed from the revoked set — suspected un-revoke (ADR-406)"
+          summary: "{{ $value }} revoked federation token(s) were still let through by the gateway (ADR-406)"
           description: |
-            The gateway logged {{ $value }} warning(s) in the recent window
-            about a revocation that left revoked.txt before its token expired.
-            tenant-api never does that: it drops an id only once the token has
-            expired. So something else edited tenant-federation-store, or
-            tenant-api itself is compromised. The edit may already have been
-            put back: FederationRevocationTamperSuspected can stay silent for
-            exactly that case, so do not read its silence as an all-clear. The
-            worker that logged this still refuses the token; a gateway worker
-            that never loaded the id (it did not re-read the file while the id
-            was there, or started since) honours it until it expires.
-            EXCEPTION: a line saying "id(s) forgotten" carries no token_id and
-            means the opposite: over 20000 ids left the file within a day, and
-            the oldest are NOT refused any more. ACTION: (1) read the gateway's
-            lines: `log_type:"gateway_operational" AND app:"envoy" AND
-            "federation: revoked-set withdrawn"`. Each names at most one
-            token_id per 30s; compare the last 24h of revocation events with
-            revoked.txt for the others. (2) Put back every missing id BEFORE
-            restarting any gateway pod: a restart forgets them. (3) Find the writer, as for
-            FederationRevocationTamperSuspected. If an operator removed the id
-            on purpose, the token stays refused until it expires or every
-            gateway pod has restarted. Steps:
-            docs/internal/federation-revocation-reconciler-runbook.md.
+            The gateway forwarded requests with {{ $value }} token(s) well after
+            their revocation had to be in force. Treat the data as served: this
+            is detection, nothing blocked it. Either the revocation was taken out
+            of revoked.txt (an un-revoke, perhaps already put back, in which
+            case FederationRevocationTamperSuspected stays silent), or a
+            gateway pod is not enforcing the current set. ACTION: (1) the
+            reconciler's log names the token_ids ("REVOKED TOKEN ACCEPTED").
+            (2) Check each is in revoked.txt. One already past its
+            expires_at is missing by normal pruning; put back any other.
+            (3) If all are there, look for the gateway pod that served them
+            (pod_name in the access log) and for the FederationGateway* alerts.
+            (4) Find the writer, as for FederationRevocationTamperSuspected.
+            This alert stays until 24h after the revocation, also once
+            fixed; a further token raises the number without a new page.
+            Steps: docs/internal/federation-revocation-reconciler-runbook.md.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
 
       # --- Tenant-exporter liveness: catastrophic fallback (#869) ---

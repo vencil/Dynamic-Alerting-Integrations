@@ -192,7 +192,6 @@ FAMILY_EXACT: dict[str, tuple[str, object]] = {
     "federation_gateway_revocation_load_errors": ("helm-service", FEDERATION_RECONCILER_CHART),
     "federation_gateway_revoked_set_reload_rejected": ("helm-service", FEDERATION_RECONCILER_CHART),
     "federation_gateway_revoked_set_missing": ("helm-service", FEDERATION_RECONCILER_CHART),
-    "federation_gateway_revocation_withdrawn": ("helm-service", FEDERATION_RECONCILER_CHART),
     # custom_alert_compile.go, one per (recipe_id, severity) it compiles a rule for.
     "custom_recipe_info": ("compiled", "da-tools compile-custom-alerts"),
 }

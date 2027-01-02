@@ -38,7 +38,7 @@ tests:
                 At least one conf.d file has given mysql_cpu a value for
                 more than 10 minutes. The key is retired: no shipped rule reads
                 it, so nobody is alerted at that threshold.
-                The exporter log says what to write instead and names up to 20
+                The exporter log says what to write instead and names
                 files ("write a retired threshold key"); `grep -rn` for the key
                 in conf.d finds them all, and `da-tools validate-config` reports
                 them before a merge. Read the
@@ -76,15 +76,10 @@ tests:
               summary: "3 conf.d threshold value(s) not served as written (value_unparsed)"
               description: |
                 3 threshold value(s) in conf.d have not been served as
-                written for more than 10 minutes, reason value_unparsed:
-                value_unparsed — not a number, or an unknown severity; the
-                platform default is used. value_unparsed_dropped — the same with
-                no default to fall back to; there is no threshold.
-                window_invalid — a schedule window that cannot be read; it never
-                applies. value_rejected — a subtree _defaults.yaml value that is
-                not a threshold; the level above it is used.
-                spelling_duplicate — the same dimensional key written twice; only
-                one is used.
+                written for more than 10 minutes, reason value_unparsed. What
+                each reason means, and what is served instead:
+                da_config_values_not_served in
+                components/threshold-exporter/REFERENCE.md.
                 The exporter log names tenant and key ("config values not served
                 as written"); `da-guard effective` (da-tools) names the file.
                 Fix the value; the alert resolves on the next reload.

@@ -308,10 +308,10 @@ data:
     \      description: 'At least one conf.d file has given {{ $labels.key }} a value\
     \ for\n\n        more than 10 minutes. The key is retired: no shipped rule reads\n\
     \n        it, so nobody is alerted at that threshold.\n\n        The exporter\
-    \ log says what to write instead and names up to 20\n\n        files (\"write\
-    \ a retired threshold key\"); `grep -rn` for the key\n\n        in conf.d finds\
-    \ them all, and `da-tools validate-config` reports\n\n        them before a merge.\
-    \ Read the\n\n        hint before copying the value: some replacements use another\n\
+    \ log says what to write instead and names\n\n        files (\"write a retired\
+    \ threshold key\"); `grep -rn` for the key\n\n        in conf.d finds them all,\
+    \ and `da-tools validate-config` reports\n\n        them before a merge. Read\
+    \ the\n\n        hint before copying the value: some replacements use another\n\
     \n        unit. If your own rules read this\n\n        key, move them to a key\
     \ of their own. The alert resolves on the\n\n        reload after the last file\
     \ stops writing it.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
@@ -320,17 +320,12 @@ data:
     \ without (instance, pod) (da_config_values_not_served) > 0\n    for: 10m\n  \
     \  labels:\n      alert_source: platform\n      severity: warning\n    annotations:\n\
     \      description: '{{ $value }} threshold value(s) in conf.d have not been served\
-    \ as\n\n        written for more than 10 minutes, reason {{ $labels.reason }}:\n\
-    \n        value_unparsed — not a number, or an unknown severity; the\n\n     \
-    \   platform default is used. value_unparsed_dropped — the same with\n\n     \
-    \   no default to fall back to; there is no threshold.\n\n        window_invalid\
-    \ — a schedule window that cannot be read; it never\n\n        applies. value_rejected\
-    \ — a subtree _defaults.yaml value that is\n\n        not a threshold; the level\
-    \ above it is used.\n\n        spelling_duplicate — the same dimensional key written\
-    \ twice; only\n\n        one is used.\n\n        The exporter log names tenant\
-    \ and key (\"config values not served\n\n        as written\"); `da-guard effective`\
-    \ (da-tools) names the file.\n\n        Fix the value; the alert resolves on the\
-    \ next reload.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
+    \ as\n\n        written for more than 10 minutes, reason {{ $labels.reason }}.\
+    \ What\n\n        each reason means, and what is served instead:\n\n        da_config_values_not_served\
+    \ in\n\n        components/threshold-exporter/REFERENCE.md.\n\n        The exporter\
+    \ log names tenant and key (\"config values not served\n\n        as written\"\
+    ); `da-guard effective` (da-tools) names the file.\n\n        Fix the value; the\
+    \ alert resolves on the next reload.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
     \      summary: '{{ $value }} conf.d threshold value(s) not served as written\
     \ ({{ $labels.reason }})'\n  - alert: ConfigReloadFailing\n    expr: min without\
     \ (instance, pod) (da_config_last_reload_successful) == 0\n    for: 10m\n    labels:\n\
@@ -855,43 +850,35 @@ data:
     \      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md\n\
     \      summary: 'Federation gateway REFUSED its revoked-set reload — it is enforcing\
     \ a stale set, so revocations made since are NOT in force (ADR-406 / #1235)'\n\
-    \  - alert: FederationGatewayRevocationWithdrawn\n    expr: max without (tenant)\
-    \ (max_over_time(federation_gateway_revocation_withdrawn[1h])) > 0\n    for: 1m\n\
-    \    labels:\n      alert_source: platform\n      severity: critical\n    annotations:\n\
-    \      description: 'The gateway logged {{ $value }} warning(s) in the recent\
-    \ window\n\n        about a revocation that left revoked.txt before its token\
-    \ expired.\n\n        tenant-api never does that: it drops an id only once the\
-    \ token has\n\n        expired. So something else edited tenant-federation-store,\
-    \ or\n\n        tenant-api itself is compromised. The edit may already have been\n\
-    \n        put back: FederationRevocationTamperSuspected can stay silent for\n\n\
-    \        exactly that case, so do not read its silence as an all-clear. The\n\n\
-    \        worker that logged this still refuses the token; a gateway worker\n\n\
-    \        that never loaded the id (it did not re-read the file while the id\n\n\
-    \        was there, or started since) honours it until it expires.\n\n       \
-    \ EXCEPTION: a line saying \"id(s) forgotten\" carries no token_id and\n\n   \
-    \     means the opposite: over 20000 ids left the file within a day, and\n\n \
-    \       the oldest are NOT refused any more. ACTION: (1) read the gateway''s\n\
-    \n        lines: `log_type:\"gateway_operational\" AND app:\"envoy\" AND\n\n \
-    \       \"federation: revoked-set withdrawn\"`. Each names at most one\n\n   \
-    \     token_id per 30s; compare the last 24h of revocation events with\n\n   \
-    \     revoked.txt for the others. (2) Put back every missing id BEFORE\n\n   \
-    \     restarting any gateway pod: a restart forgets them. (3) Find the writer,\
-    \ as for\n\n        FederationRevocationTamperSuspected. If an operator removed\
-    \ the id\n\n        on purpose, the token stays refused until it expires or every\n\
-    \n        gateway pod has restarted. Steps:\n\n        docs/internal/federation-revocation-reconciler-runbook.md.\n\
-    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md\n\
-    \      summary: A federation token was used after its revocation was removed from\
-    \ the revoked set — suspected un-revoke (ADR-406)\n  - alert: TenantExporterJobAbsent\n\
-    \    expr: absent(up{job=\"tenant-exporters\"})\n    for: 3m\n    labels:\n  \
-    \    alert_source: platform\n      severity: critical\n    annotations:\n    \
-    \  description: 'No `up{job=\"tenant-exporters\"}` series exist at all. Either\n\
-    \n        Prometheus lost the scrape job (SD/config regression) or the\n\n   \
-    \     threshold-exporter that emits tenant_expected_exporter is down —\n\n   \
-    \     in BOTH cases the per-tenant TenantExporterAbsent rule cannot fire\n\n \
-    \       (its anti-join LHS is empty), so this catastrophic fallback is the\n\n\
-    \        only signal. Check Prometheus /targets for the tenant-exporters job\n\
-    \n        and the threshold-exporter Deployment.\n\n        '\n      runbook_url:\
-    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md\n\
+    \  - alert: FederationRevokedTokenAccepted\n    expr: max without (tenant) (federation_revocation_token_accepted)\
+    \ > 0\n    for: 1m\n    labels:\n      alert_source: platform\n      severity:\
+    \ critical\n    annotations:\n      description: 'The gateway forwarded requests\
+    \ with {{ $value }} token(s) well after\n\n        their revocation had to be\
+    \ in force. Treat the data as served: this\n\n        is detection, nothing blocked\
+    \ it. Either the revocation was taken out\n\n        of revoked.txt (an un-revoke,\
+    \ perhaps already put back, in which\n\n        case FederationRevocationTamperSuspected\
+    \ stays silent), or a\n\n        gateway pod is not enforcing the current set.\
+    \ ACTION: (1) the\n\n        reconciler''s log names the token_ids (\"REVOKED\
+    \ TOKEN ACCEPTED\").\n\n        (2) Check each is in revoked.txt. One already\
+    \ past its\n\n        expires_at is missing by normal pruning; put back any other.\n\
+    \n        (3) If all are there, look for the gateway pod that served them\n\n\
+    \        (pod_name in the access log) and for the FederationGateway* alerts.\n\
+    \n        (4) Find the writer, as for FederationRevocationTamperSuspected.\n\n\
+    \        This alert stays until 24h after the revocation, also once\n\n      \
+    \  fixed; a further token raises the number without a new page.\n\n        Steps:\
+    \ docs/internal/federation-revocation-reconciler-runbook.md.\n\n        '\n  \
+    \    runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md\n\
+    \      summary: '{{ $value }} revoked federation token(s) were still let through\
+    \ by the gateway (ADR-406)'\n  - alert: TenantExporterJobAbsent\n    expr: absent(up{job=\"\
+    tenant-exporters\"})\n    for: 3m\n    labels:\n      alert_source: platform\n\
+    \      severity: critical\n    annotations:\n      description: 'No `up{job=\"\
+    tenant-exporters\"}` series exist at all. Either\n\n        Prometheus lost the\
+    \ scrape job (SD/config regression) or the\n\n        threshold-exporter that\
+    \ emits tenant_expected_exporter is down —\n\n        in BOTH cases the per-tenant\
+    \ TenantExporterAbsent rule cannot fire\n\n        (its anti-join LHS is empty),\
+    \ so this catastrophic fallback is the\n\n        only signal. Check Prometheus\
+    \ /targets for the tenant-exporters job\n\n        and the threshold-exporter\
+    \ Deployment.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/byo-prometheus-integration.md\n\
     \      summary: Entire tenant-exporters scrape job is absent — per-tenant liveness\
     \ is BLIND\n  - alert: ExpectedClusterAbsent\n    expr: 'group by(da_cluster)\
     \ (label_replace(da_expected_cluster{expected_cluster!=\"\"}, \"da_cluster\",\

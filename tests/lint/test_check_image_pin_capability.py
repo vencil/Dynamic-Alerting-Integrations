@@ -76,7 +76,7 @@ def live():
     workloads = gate.union_workloads(
         gate.collect_k8s_workloads(errors) + gate.collect_helm_workloads(errors),
         gate.collect_rendered_workloads(errors))
-    return workloads, errors
+    return workloads + gate.metric_workloads(workloads), errors
 
 
 # ── live repo ───────────────────────────────────────────────────────────────
@@ -170,6 +170,34 @@ def test_de_registering_an_exemption_turns_the_gate_red(live):
     # The message must name the tag and the mechanism, not just "failed".
     assert "tools/v2.9.0" in violations[0]
     assert _INCAPABLE.entry in violations[0]
+
+
+class TestMetricsTheRulesRead:
+    """A shipped alert on a metric the pinned image does not serve never fires."""
+
+    OLD = ("helm/federation-reconciler", "v2027.1.0")
+    SCRIPT = "scripts/tools/ops/_federation_revocation_reconciler.py"
+
+    def _metric(self, name, tag):
+        w = gate.Workload(self.OLD[0], "where", tag, "metric", f"metric:{name}")
+        w.script = self.SCRIPT
+        return w
+
+    def test_the_live_reconciler_metrics_are_in_scope(self, live):
+        found = {w.entry for w in live[0] if w.source == self.OLD[0] and w.kind == "metric"}
+        assert {"metric:federation_revocation_tamper_suspected",
+                "metric:federation_revocation_token_accepted"} <= found
+        # served, but no shipped rule reads it
+        assert "metric:federation_revocation_heartbeats_seen" not in found
+
+    def test_a_metric_the_tag_lacks_is_a_defect_and_one_it_has_is_not(self):
+        defect = gate.evaluate(self._metric("federation_revocation_token_accepted", self.OLD[1]))
+        assert defect and "v2027.1.0" in defect and "federation_revocation_token_accepted" in defect
+        assert gate.evaluate(self._metric("federation_revocation_tamper_suspected", self.OLD[1])) is None
+
+    def test_the_tree_version_reads_the_working_tree(self):
+        tag = gate.unreleased_tools_tag()
+        assert gate.evaluate(self._metric("federation_revocation_token_accepted", tag)) is None
 
 
 class TestExemptionIsTagScoped:
@@ -1353,6 +1381,7 @@ def _exempt_the_reconciler(monkeypatch):
     monkeypatch.setattr(gate, "evaluate", lambda w: (
         "synthetic: no such script" if w.key[:2] == _RECONCILER else evaluate(w)))
     monkeypatch.setattr(gate, "EXEMPTIONS", {(*_RECONCILER, tag): "synthetic — EXIT: never"})
+    monkeypatch.setattr(gate, "metric_workloads", lambda workloads: [])
 
 
 def _argv(monkeypatch, *args: str) -> None:

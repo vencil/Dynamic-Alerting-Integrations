@@ -103,21 +103,6 @@ def write_revoked(path, text):
     path.write_text(text, encoding="utf-8", newline="")
 
 
-def _reconciler():
-    """The shipped reconciler module (see reconciler_read for why not a copy)."""
-    import sys
-    ops = str(REPO_ROOT / "scripts" / "tools" / "ops")
-    if ops not in sys.path:
-        sys.path.insert(0, ops)
-    import _federation_revocation_reconciler as reconciler
-    return reconciler
-
-
-# The phrase the reconciler counts, from the reconciler: S14 asserts the real
-# gateway writes what the real consumer looks for.
-GATEWAY_WITHDRAWN_PHRASE = _reconciler().GATEWAY_WITHDRAWN_PHRASE
-
-
 def reconciler_read(path):
     """Read `path` with the ADR-406 reconciler's OWN production entry point.
 
@@ -134,7 +119,12 @@ def reconciler_read(path):
     still reading as though it compared two readers on one file. Taking the
     same path the deployed reconciler takes is the whole point.
     Returns (token_ids, rejected_count)."""
-    return _reconciler().read_live_set(str(path))
+    import sys
+    ops = str(REPO_ROOT / "scripts" / "tools" / "ops")
+    if ops not in sys.path:
+        sys.path.insert(0, ops)
+    import _federation_revocation_reconciler as reconciler
+    return reconciler.read_live_set(str(path))
 
 
 def gateway_request(gateway_url, path, *, token=None, method="GET",

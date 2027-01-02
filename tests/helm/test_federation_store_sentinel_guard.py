@@ -201,22 +201,21 @@ def test_the_preflight_emits_the_phrase_the_missing_alert_queries() -> None:
     )
 
 
-def test_the_preflight_cannot_be_mistaken_for_another_warning() -> None:
-    """⛔ The gateway's four revoked-set warnings mean different things about
+def test_the_preflight_cannot_be_mistaken_for_the_other_two_warnings() -> None:
+    """⛔ The gateway's three revoked-set warnings mean different things about
     what is being let through right now, and each feeds its own gauge. The
-    reconciler pins pairwise non-containment for the Lua's four; the preflight
-    is another emitter of one of them and has to obey the same rule — its
+    reconciler pins pairwise non-containment for the Lua's three; the preflight
+    is a FOURTH emitter of one of them and has to obey the same rule — its
     legacy line especially, which must not be counted as "no revoked set" when
     a set is in fact being enforced."""
     failopen = _python_const("GATEWAY_FAILOPEN_PHRASE")
     rejected = _python_const("GATEWAY_REJECTED_PHRASE")
     missing = _python_const("GATEWAY_MISSING_PHRASE")
-    withdrawn = _python_const("GATEWAY_WITHDRAWN_PHRASE")
     gw = (_GATEWAY / "templates/deployment.yaml").read_text(encoding="utf-8")
     legacy_lines = [ln for ln in gw.splitlines() if "store mount preflight" in ln and "echo" in ln]
     assert legacy_lines, "the legacy-store branch no longer emits anything"
     for ln in legacy_lines:
-        for other in (failopen, rejected, missing, withdrawn):
+        for other in (failopen, rejected, missing):
             assert other not in ln, (
                 f"the legacy-store line contains {other!r}; it would be counted "
                 f"as that warning and read as a posture it does not describe"

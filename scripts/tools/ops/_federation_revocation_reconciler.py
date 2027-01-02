@@ -15,7 +15,10 @@ shipped to VictoriaLogs at *legitimate* revoke time (Certificate-Transparency
 temporal ordering: the anchor predates the attack).
 
 Detection: a ``token_id`` the log says was revoked, still comfortably before its
-``expires_at``, but ABSENT from the live set → a suspected un-revoke.
+``expires_at``, but ABSENT from the live set → a suspected un-revoke. That only
+sees the set at the moment of a pass, so a second check reads what the gateways
+did: a revoked token their access log shows being forwarded after the
+revocation had to be in force (#1322).
 
 Design notes (ADR-406 §考慮過的替代方案):
   * Long-running Deployment + ``/metrics`` (not a CronJob): the platform has no
@@ -134,6 +137,8 @@ DEFAULT_HEARTBEAT_LOOKBACK_S = 1800  # evidence-channel canary window (30m): ten
 # channel too, so the tuple is covered end to end.
 EVENT_HEARTBEAT = "federation_revocation_channel_heartbeat"
 LOG_TYPE_EVIDENCE = "federation_evidence"
+# The gateway's access log, as the platform classifies it (helm/vector).
+LOG_TYPE_AUDIT = "federation_audit"
 
 # The Vector stream class for gateway operational output (non-JSON Envoy stderr
 # / Lua logWarn), plus the container whose output legitimately lands there.
@@ -181,6 +186,7 @@ class RevocationEvent:
     """One federation_token_revoked event as recovered from the log."""
     token_id: str
     expires_at: float  # unix seconds
+    revoked_at: float | None = None  # unix seconds, the row's own log time
 
 
 def parse_revoked_file(text: str) -> tuple[set[str], int]:
@@ -244,7 +250,8 @@ def parse_events(rows: list[dict]) -> list[RevocationEvent]:
         ts = _parse_rfc3339(exp)
         if ts is None:
             continue
-        out.append(RevocationEvent(token_id=str(tid), expires_at=ts))
+        out.append(RevocationEvent(token_id=str(tid), expires_at=ts,
+                                   revoked_at=_parse_rfc3339(str(row.get("_time", "")))))
     return out
 
 
@@ -299,6 +306,49 @@ def reconcile(
             suspected.append(ev.token_id)
     suspected.sort()
     return ReconcileResult(checked=len(checked_ids), suspected=suspected)
+
+
+def accepted_grace_s(projection_grace_s: float, skew_margin_s: float) -> float:
+    """How long after its revocation a token may still be let through.
+
+    A gateway enforces a revocation once its kubelet has projected the new
+    revoked.txt (``projection_grace_s``, sized from the documented worst case)
+    and the worker has re-read it (30s by default). ``skew_margin_s`` is added
+    for the rest: that re-read, a request logged when it ENDS (the route
+    timeout is 30s), and two clocks on different nodes. Derived rather than a
+    third number, so a cluster that raises either one moves this with it. ⚠️ A gateway whose
+    ``revokedSet.reloadIntervalSeconds`` is raised above the skew margin needs
+    a larger ``projection_grace_s`` as well."""
+    return projection_grace_s + skew_margin_s
+
+
+def accepted_after_revocation(
+    events: list[RevocationEvent],
+    accepted_at: dict[str, list[float]],
+    grace_s: float,
+    skew_margin_s: float,
+) -> list[str]:
+    """Revoked tokens the gateway let through after it had to refuse them (#1322).
+
+    ``accepted_at`` is token_id → times of requests forwarded upstream. The
+    question ``reconcile`` asks is about the revoked set NOW, so an id removed
+    and put back between two passes leaves it nothing to see. This one is about
+    what the gateway DID, which is logged outside the cluster's ConfigMaps and
+    cannot be put back. It also covers the cases in which the set was never
+    undone but a gateway did not enforce it.
+
+    The earliest revocation of a token counts: a later duplicate must not
+    excuse uses that came before it. A use within ``skew_margin_s`` of the
+    expiry does not count: tenant-api drops a revocation at expiry, while the
+    gateway still takes the JWT for a clock-skew leeway after it."""
+    bounds: dict[str, tuple[float, float]] = {}
+    for ev in events:
+        if ev.revoked_at is not None:
+            start, end = bounds.get(ev.token_id, (ev.revoked_at, ev.expires_at))
+            bounds[ev.token_id] = (min(start, ev.revoked_at), max(end, ev.expires_at))
+    return sorted(tid for tid, (start, end) in bounds.items()
+                  if any(start + grace_s < at < end - skew_margin_s
+                         for at in accepted_at.get(tid, ())))
 
 
 def event_settle_s(settle_s: int, projection_grace_s: int) -> int:
@@ -424,7 +474,7 @@ def build_failopen_query(lookback_s: int, settle_s: int) -> str:
     )
 
 
-# ⛔ The gateway's FOUR revoked-set warnings mean different things about what is
+# ⛔ The gateway's THREE revoked-set warnings mean different things about what is
 # being let through right now, and each feeds its own gauge:
 #
 #   reload failed → could not read it;  the PREVIOUS set is still enforced
@@ -435,22 +485,16 @@ def build_failopen_query(lookback_s: int, settle_s: int) -> str:
 #                   set is EMPTY (`allow`, or a worker that never loaded one),
 #                   or every request is refused (`deny` before any load). The
 #                   rest of the line names which; the gauge counts all of them.
-#   withdrawn     → the file is fine, but an id LEFT it while its token was still
-#                   valid, and the token was then presented (#1322): an un-revoke
-#                   seen at the moment it is used. That worker still refuses it.
-#                   Its "id(s) forgotten" variant is the reverse: so many ids
-#                   left that the oldest are no longer refused.
 #
 # No literal here may be a substring of another, in either direction, or one
 # query would count another's rows and an incident responder would read the
 # posture backwards — "we are letting revoked tokens through" about a gateway
 # that is still enforcing, or the reverse, which is worse.
-# tests/ops/test_federation_revocation_reconciler.py pins all four against the
+# tests/ops/test_federation_revocation_reconciler.py pins all three against the
 # shipped Lua and asserts pairwise non-containment.
 GATEWAY_FAILOPEN_PHRASE = "federation: revoked-set reload failed"
 GATEWAY_REJECTED_PHRASE = "federation: revoked-set rejected"
 GATEWAY_MISSING_PHRASE = "federation: revoked-set missing"
-GATEWAY_WITHDRAWN_PHRASE = "federation: revoked-set withdrawn"
 
 # The gateway's #1316 store-mount preflight init-container. It emits
 # GATEWAY_MISSING_PHRASE at pod start when its projected volume resolved to an
@@ -460,8 +504,9 @@ GATEWAY_WITHDRAWN_PHRASE = "federation: revoked-set withdrawn"
 # (helm/vector's demux, #1294), and an init-container of the gateway pod carries
 # its own name there — so counting the preflight's line needs this second value.
 # Pinned against the chart by tests/helm/test_federation_store_sentinel_guard.py.
-# ⛔ MISSING ONLY. The preflight cannot produce the other three warnings (they need
-# an actual reload attempt or a request), so widening their queries would only add a way to miscount.
+# ⛔ MISSING ONLY. The preflight cannot produce the other two warnings (they mean
+# "read it and could not use it", which requires an actual reload attempt), so
+# widening the failopen / rejected queries would only add a way to miscount.
 GATEWAY_PREFLIGHT_APP = "federation-store-preflight"
 
 
@@ -479,7 +524,7 @@ def build_missing_query(lookback_s: int, settle_s: int) -> str:
     shape of the namespace misconfiguration, #1313). The gateway emits the
     phrase in every mode; the posture is in the rest of the line.
 
-    Same window as the other gateway queries — each asks "what did the
+    Same window as the other two gateway queries — all three ask "what did the
     gateway say in the recent past". Source-qualified on ``log_type`` + ``app``
     exactly like them; see :func:`build_failopen_query` for the honest boundary
     on what that qualification does and does not prove about the producer.
@@ -505,6 +550,42 @@ def build_missing_query(lookback_s: int, settle_s: int) -> str:
         f'AND (app:"{GATEWAY_APP}" OR app:"{GATEWAY_PREFLIGHT_APP}") '
         f'AND "{GATEWAY_MISSING_PHRASE}"'
     )
+
+
+def build_accepted_query(lookback_s: int, settle_s: int) -> str:
+    """LogsQL: when each revoked token was last forwarded, per minute (#1322).
+
+    Reads the gateway's access log (``log_type`` set by the platform, like
+    every query here). A request the gateway answers itself — the revocation
+    403 included — has no upstream host, so a non-empty ``upstream`` means the
+    request reached the data. ``"-"`` is how Envoy writes an absent value in a
+    text format; the chart's JSON format writes null.
+
+    The store does the join and returns at most one row per revoked token and
+    minute, whatever the traffic. Same window as the revocation events:
+    a use is never older than its revocation, and a reconciler that was down
+    for hours still finds it."""
+    window = f"_time:[now-{lookback_s}s, now-{settle_s}s]"
+    return (
+        f'{window} AND log_type:"{LOG_TYPE_AUDIT}" '
+        f'AND upstream:* AND NOT upstream:="-" '
+        f'AND token_id:in(_time:[now-{lookback_s}s, now] AND log_type:"{LOG_TYPE_EVIDENCE}" '
+        f'AND event:"federation_token_revoked" | fields token_id) '
+        f'| stats by (token_id, _time:1m) max(_time) as accepted_at'
+    )
+
+
+def parse_accepted(rows: list[dict]) -> dict[str, list[float]]:
+    """token_id → times of its forwarded requests. An unreadable row raises:
+    the query names both fields itself, so that is a store we misread, and the
+    pass must fail closed rather than report no use."""
+    out: dict[str, list[float]] = {}
+    for row in rows:
+        at = _parse_rfc3339(str(row.get("accepted_at", "")))
+        if not row.get("token_id") or at is None:
+            raise ValueError("unreadable row in the accepted-token query result")
+        out.setdefault(str(row["token_id"]), []).append(at)
+    return out
 
 
 def build_rejected_query(lookback_s: int, settle_s: int) -> str:
@@ -533,25 +614,6 @@ def build_rejected_query(lookback_s: int, settle_s: int) -> str:
         f'AND log_type:"{LOG_TYPE_GATEWAY_OP}" '
         f'AND app:"{GATEWAY_APP}" '
         f'AND "{GATEWAY_REJECTED_PHRASE}"'
-    )
-
-
-def build_withdrawn_query(lookback_s: int, settle_s: int) -> str:
-    """LogsQL for the gateway seeing an un-revoke being used (#1322).
-
-    :func:`reconcile` samples the file every ``interval_s``, so an id removed
-    and put back between two passes is never in front of it. The gateway reads
-    the file every 30s and remembers which ids left; it logs this line when a
-    token whose id left is presented before it expires. Any row is a finding:
-    nothing in normal operation removes the id of a token that is still valid.
-
-    Counts ROWS, not tokens: each worker logs at most one per reload interval.
-    Source-qualified like its siblings; see :func:`build_failopen_query`."""
-    return (
-        f'_time:[now-{lookback_s}s, now-{settle_s}s] '
-        f'AND log_type:"{LOG_TYPE_GATEWAY_OP}" '
-        f'AND app:"{GATEWAY_APP}" '
-        f'AND "{GATEWAY_WITHDRAWN_PHRASE}"'
     )
 
 
@@ -610,10 +672,11 @@ class Metrics:
         # revocation events still inside the window to say anything, so until
         # #1236 nothing at the ENFORCEMENT end said it at all.
         self.gateway_revoked_set_missing = 0  # gauge: gateway "file is absent" warns in window
-        # The enforcement end's own sighting of an un-revoke (#1322). Where
-        # tamper_suspected needs the id to be absent at the moment of a pass,
-        # this needs the token to be used at a worker that had loaded the id.
-        self.gateway_revocation_withdrawn = 0  # gauge: gateway "id left while its token was valid" warns in window
+
+        # What the gateways DID, where everything above is what a file or a
+        # gateway says (#1322). Not a recent-window count: it stays up as long
+        # as both the revocation and the use are in the lookback window.
+        self.token_accepted = 0              # gauge: revoked tokens forwarded after the grace
 
     def render(self) -> str:
         lines = [
@@ -650,9 +713,9 @@ class Metrics:
             "# HELP federation_gateway_revoked_set_missing Gateway reports the revoked-set file is ABSENT (#1236). By default (revokedSet.onMissing=keep, #996) a worker that had loaded a set keeps enforcing it, frozen; a worker that never loaded one, or onMissing=allow, enforces an EMPTY set and honours every revoked token until its TTL.",
             "# TYPE federation_gateway_revoked_set_missing gauge",
             f"federation_gateway_revoked_set_missing {self.gateway_revoked_set_missing}",
-            "# HELP federation_gateway_revocation_withdrawn Gateway warnings in the window about a revocation that left the revoked set before its token expired, i.e. a suspected un-revoke seen when the token was used (#1322). The worker that logged it still refuses the token, except for a line saying ids were forgotten: those are no longer refused. Rows, not tokens.",
-            "# TYPE federation_gateway_revocation_withdrawn gauge",
-            f"federation_gateway_revocation_withdrawn {self.gateway_revocation_withdrawn}",
+            "# HELP federation_revocation_token_accepted Revoked tokens the gateway still forwarded after the revocation had to be in force, from its access log over the lookback window (#1322). Catches an un-revoke that was put back between two reconciles, and a gateway that never enforced the revocation.",
+            "# TYPE federation_revocation_token_accepted gauge",
+            f"federation_revocation_token_accepted {self.token_accepted}",
         ]
         return "\n".join(lines) + "\n"
 
@@ -761,12 +824,14 @@ def reconcile_once(cfg: "Config", metrics: Metrics, now: float) -> None:
         # value rather than publish a reassuring zero.
         ms_rows = query_victorialogs(
             cfg.victorialogs_url, build_missing_query(cfg.failopen_lookback_s, cfg.settle_s))
-        # An un-revoke the gateway saw being used (#1322), same window.
-        wd_rows = query_victorialogs(
-            cfg.victorialogs_url, build_withdrawn_query(cfg.failopen_lookback_s, cfg.settle_s))
+        ac_rows = query_victorialogs(
+            cfg.victorialogs_url, build_accepted_query(cfg.lookback_s, cfg.settle_s))
         live, live_rejected = read_live_set(cfg.revoked_file)
         parsed = parse_events(ev_rows)
         result = reconcile(parsed, live, now, cfg.skew_margin_s)
+        accepted = accepted_after_revocation(
+            parsed, parse_accepted(ac_rows),
+            accepted_grace_s(cfg.projection_grace_s, cfg.skew_margin_s), cfg.skew_margin_s)
     except Exception as exc:  # noqa: BLE001 — any failure is fail-closed
         metrics.reconcile_errors_total += 1
         # A failed request's text may be VictoriaLogs' own (a reason phrase, a
@@ -781,7 +846,9 @@ def reconcile_once(cfg: "Config", metrics: Metrics, now: float) -> None:
     # as a gauge so the drift is visible, even though any single drop is benign:
     # a fully-drifted feed would otherwise reconcile to a clean, healthy zero
     # while a real un-revoke went unseen (ADR-406 §後果與已知限制 honest-boundary).
-    metrics.events_dropped = len(ev_rows) - len(parsed)
+    # A row with no readable time cannot be checked against the access log.
+    metrics.events_dropped = (len(ev_rows) - len(parsed)
+                              + sum(ev.revoked_at is None for ev in parsed))
     metrics.gateway_load_errors = len(fo_rows)
     # Evidence-channel liveness (#1234). Only reached on a SUCCESSFUL pass, so a
     # 0 here means "the store was reachable and held no canary in the window" —
@@ -791,7 +858,7 @@ def reconcile_once(cfg: "Config", metrics: Metrics, now: float) -> None:
     metrics.live_set_rejected_lines = live_rejected
     metrics.gateway_reload_rejected = len(rj_rows)
     metrics.gateway_revoked_set_missing = len(ms_rows)
-    metrics.gateway_revocation_withdrawn = len(wd_rows)
+    metrics.token_accepted = len(accepted)
     metrics.last_reconcile_ts = now
     if live_rejected:
         # Count only — never the line itself (ADR-406 §事件不帶租戶識別碼; the content is the
@@ -819,6 +886,9 @@ def reconcile_once(cfg: "Config", metrics: Metrics, now: float) -> None:
             file=sys.stderr,
             flush=True,
         )
+    if accepted:
+        print("REVOKED TOKEN ACCEPTED: token_ids the gateway forwarded after their revocation: "
+              + ",".join(accepted), file=sys.stderr, flush=True)
 
 
 @dataclasses.dataclass

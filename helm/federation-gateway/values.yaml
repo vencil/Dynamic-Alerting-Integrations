@@ -223,10 +223,6 @@ revokedSet:
   # once per reload interval per worker, so FederationGatewayRevokedSetMissing
   # fires either way; the rest of that line says which posture is in force.
   # Any other value fails the render.
-  # Separately (#1322): an id that leaves the file while the file is still
-  # there stays refused by every worker that had loaded it, since tenant-api
-  # removes one only after its token expired. A missing file does not lift that
-  # under `keep` or `deny`; `allow` forgets those ids too.
   onMissing: keep
   # ── revoked.txt line contract (#1235 / TRK-349) ────────────────────
   # The strict shape a revoked.txt line must have to be accepted. It is

@@ -152,9 +152,9 @@ federation_gateway_revoked_set_reload_rejected 0
 # HELP federation_gateway_revoked_set_missing Gateway "file is absent" warnings in the window. 0=OK.
 # TYPE federation_gateway_revoked_set_missing gauge
 federation_gateway_revoked_set_missing 0
-# HELP federation_gateway_revocation_withdrawn Gateway "a revocation left the set before its token expired" warnings in the window. 0=OK.
-# TYPE federation_gateway_revocation_withdrawn gauge
-federation_gateway_revocation_withdrawn 0
+# HELP federation_revocation_token_accepted Revoked tokens the gateway still let through. 0=OK.
+# TYPE federation_revocation_token_accepted gauge
+federation_revocation_token_accepted 0
 EOF
 
   # --retry-connrefused rides out pushgateway listen lag on first boot (it has

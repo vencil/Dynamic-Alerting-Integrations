@@ -10,6 +10,7 @@ from __future__ import annotations
 import dataclasses
 import os
 import re
+from pathlib import Path
 
 import pytest
 
@@ -263,12 +264,11 @@ class TestParsing:
             reload failed → could not read it;  PREVIOUS set still enforced
             rejected      → read and refused it; PREVIOUS set still enforced
             missing       → file is gone;        the set is EMPTY (#1236)
-            withdrawn     → file is fine; an id left it while its token was valid (#1322)
 
         If any phrase were a substring of another, one query would count the
         other's rows and an incident responder would read the posture backwards.
 
-        Enumerated from the module rather than hand-listed, so a further phrase is
+        Enumerated from the module rather than hand-listed, so a FOURTH phrase is
         covered by this guard the moment it is declared — hand-listed pairs are
         how the class gets half-fixed.
         """
@@ -361,15 +361,6 @@ class TestParsing:
         # entirely, and every substring assertion above still passes.
         assert f'(app:"{rec.GATEWAY_APP}" OR app:"{rec.GATEWAY_PREFLIGHT_APP}")' in q
 
-    def test_withdrawn_query_is_stream_field_qualified(self):
-        """#1322. Qualified like its siblings, and on the Envoy container only:
-        the preflight init-container never sees a request."""
-        q = rec.build_withdrawn_query(lookback_s=600, settle_s=60)
-        assert f'log_type:"{rec.LOG_TYPE_GATEWAY_OP}"' in q
-        assert f'AND app:"{rec.GATEWAY_APP}" AND' in q
-        assert rec.GATEWAY_WITHDRAWN_PHRASE in q
-        assert "now-600s" in q and "now-60s" in q
-
     def test_every_metrics_field_reaches_the_exposition(self):
         """A gauge that is computed but never rendered is the same as no gauge.
 
@@ -392,10 +383,10 @@ class TestParsing:
         m.live_set_rejected_lines = 3
         m.gateway_reload_rejected = 2
         m.gateway_revoked_set_missing = 4
-        m.gateway_revocation_withdrawn = 5
+        m.token_accepted = 5
         out = m.render()
         assert "federation_gateway_revoked_set_missing 4" in out
-        assert "federation_gateway_revocation_withdrawn 5" in out
+        assert "federation_revocation_token_accepted 5" in out
         assert "federation_revocation_live_set_rejected_lines 3" in out
         assert "federation_gateway_revoked_set_reload_rejected 2" in out
 
@@ -516,12 +507,12 @@ def _cfg(tmp_path) -> rec.Config:
 
 
 def _query_router(*, events=(), failopen=(), heartbeats=(), rejected=(), missing=(),
-                  withdrawn=()):
+                  accepted=()):
     """Route each of reconcile_once's LogsQL queries to its own rows.
 
     Dispatches on the EVENT NAME each query filters on (not a loose substring of
     the whole query) so a future query can't silently be fed another's fixture —
-    the sibling failure mode of substring matching that hides drift. The
+    the sibling failure mode of substring matching that hides drift. The three
     gateway phrases are asserted elsewhere to be pairwise non-overlapping, so
     none can absorb another's rows.
 
@@ -531,14 +522,14 @@ def _query_router(*, events=(), failopen=(), heartbeats=(), rejected=(), missing
     def _q(_url, query, **_k):
         if rec.EVENT_HEARTBEAT in query:
             return list(heartbeats)
+        if rec.LOG_TYPE_AUDIT in query:
+            return list(accepted)
         if "federation_token_revoked" in query:
             return list(events)
         if rec.GATEWAY_REJECTED_PHRASE in query:
             return list(rejected)
         if rec.GATEWAY_MISSING_PHRASE in query:
             return list(missing)
-        if rec.GATEWAY_WITHDRAWN_PHRASE in query:
-            return list(withdrawn)
         if rec.GATEWAY_FAILOPEN_PHRASE in query:
             return list(failopen)
         raise AssertionError(f"unrouted query: {query!r}")
@@ -676,11 +667,13 @@ class TestReconcileOnceFailClosed:
         m = rec.Metrics()
 
         ev_rows = [
-            {"token_id": "ftk_a11ce", "expires_at": _future_rfc3339(3600)},
-            {"token_id": "ftk_b0b", "expires_at": _future_rfc3339(3600)},
+            {"_time": _future_rfc3339(-600), "token_id": "ftk_a11ce", "expires_at": _future_rfc3339(3600)},
+            {"_time": _future_rfc3339(-600), "token_id": "ftk_b0b", "expires_at": _future_rfc3339(3600)},
         ]
 
         def _query(_url, query, **_k):
+            if rec.LOG_TYPE_AUDIT in query:
+                return []
             return ev_rows if "federation_token_revoked" in query else [{}, {}]  # 2 fail-open warns
 
         monkeypatch.setattr(rec, "query_victorialogs", _query)
@@ -711,7 +704,7 @@ class TestReconcileOnceFailClosed:
         ev_rows = [{"token_id": "ftk_a11ce", "expires_at": _future_rfc3339(3600)}]
         monkeypatch.setattr(
             rec, "query_victorialogs",
-            lambda _u, query, **_k: ev_rows if "federation_token_revoked" in query else [],
+            _query_router(events=ev_rows),
         )
         rec.reconcile_once(cfg, m, now=_now())
 
@@ -728,13 +721,13 @@ class TestReconcileOnceFailClosed:
         (tmp_path / "revoked.txt").write_text("", encoding="utf-8")
         m = rec.Metrics()
         ev_rows = [
-            {"token_id": "ftk_ok", "expires_at": _future_rfc3339(3600)},
+            {"_time": _future_rfc3339(-600), "token_id": "ftk_ok", "expires_at": _future_rfc3339(3600)},
             {"token_id": "ftk_no_exp"},                    # malformed: missing expires_at
             {"expires_at": _future_rfc3339(3600)},          # malformed: missing token_id
         ]
         monkeypatch.setattr(
             rec, "query_victorialogs",
-            lambda _u, query, **_k: ev_rows if "federation_token_revoked" in query else [],
+            _query_router(events=ev_rows),
         )
         rec.reconcile_once(cfg, m, now=_now())
 
@@ -761,10 +754,82 @@ def _future_rfc3339(seconds: int) -> str:
     return (dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+class TestRevokedTokenAccepted:
+    """#1322: what the gateway DID, read from its access log."""
+
+    GRACE = 300
+
+    def _ev(self, tid, at, exp=99999.0):
+        return rec.RevocationEvent(token_id=tid, expires_at=exp, revoked_at=at)
+
+    def _check(self, events, used):
+        return rec.accepted_after_revocation(events, used, self.GRACE, 120)
+
+    @pytest.mark.parametrize("used,expected", [
+        ([], []),
+        ([900.0], []),                  # before the revocation
+        ([1300.0], []),                 # the last instant of the grace
+        ([1300.1], ["ftk_a"]),
+        ([1879.9], ["ftk_a"]),
+        ([1880.0, 2050.0], []),         # at expiry: pruned normally, JWT leeway
+        ([900.0, 1500.0, 2050.0], ["ftk_a"]),   # a late use hides no earlier one
+    ])
+    def test_only_a_use_between_grace_and_expiry_counts(self, used, expected):
+        assert self._check([self._ev("ftk_a", 1000.0, exp=2000.0)], {"ftk_a": used}) == expected
+
+    def test_the_earliest_revocation_counts(self):
+        evs = [self._ev("ftk_a", 5000.0), self._ev("ftk_a", 1000.0)]
+        assert self._check(evs, {"ftk_a": [4000.0]}) == ["ftk_a"]
+
+    def test_a_token_never_revoked_is_ignored(self):
+        assert self._check([], {"ftk_a": [9999.0]}) == []
+
+    def test_query_asks_for_forwarded_requests_of_revoked_tokens(self):
+        q = rec.build_accepted_query(lookback_s=86400, settle_s=60)
+        assert f'log_type:"{rec.LOG_TYPE_AUDIT}"' in q
+        assert 'upstream:* AND NOT upstream:="-"' in q
+        assert f'token_id:in(_time:[now-86400s, now] AND log_type:"{rec.LOG_TYPE_EVIDENCE}"' in q
+
+    def test_audit_class_is_the_one_vector_writes(self):
+        """A rename on the Vector side would leave this query matching nothing."""
+        vector = (Path(__file__).resolve().parents[2] / "helm/vector/templates/configmap.yaml").read_text(encoding="utf-8")
+        assert f'.log_type = "{rec.LOG_TYPE_AUDIT}"' in vector
+
+    def test_an_undo_put_back_between_two_passes_is_reported(self, tmp_path, monkeypatch, capsys):
+        """The revoked set is complete when the pass runs, so tamper_suspected
+        has nothing to see; the access log still has the use."""
+        (tmp_path / "revoked.txt").write_text("ftk_a\nftk_b\n", encoding="utf-8", newline="\n")
+        m = rec.Metrics()
+        monkeypatch.setattr(rec, "query_victorialogs", _query_router(
+            events=[{"_time": _future_rfc3339(-3000), "token_id": t, "expires_at": _future_rfc3339(3600)}
+                    for t in ("ftk_a", "ftk_b")],
+            accepted=[{"token_id": "ftk_a", "accepted_at": _future_rfc3339(-1500)},
+                      {"token_id": "ftk_b", "accepted_at": _future_rfc3339(-3100)}]))
+        rec.reconcile_once(_cfg(tmp_path), m, now=_now())
+        assert (m.token_accepted, m.tamper_suspected, m.reconcile_errors_total) == (1, 0, 0)
+        err = capsys.readouterr().err
+        assert "REVOKED TOKEN ACCEPTED" in err and "ftk_a" in err and "ftk_b" not in err
+
+    def test_an_unreadable_result_fails_the_pass(self, tmp_path, monkeypatch):
+        m = rec.Metrics()
+        m.token_accepted = 1
+        monkeypatch.setattr(rec, "query_victorialogs", _query_router(accepted=[{"token_id": "ftk_a"}]))
+        rec.reconcile_once(_cfg(tmp_path), m, now=_now())
+        assert (m.reconcile_errors_total, m.token_accepted, m.last_reconcile_ts) == (1, 1, 0.0)
+
+    def test_an_event_without_a_readable_time_is_counted(self, tmp_path, monkeypatch):
+        (tmp_path / "revoked.txt").write_text("ftk_a\n", encoding="utf-8", newline="\n")
+        m = rec.Metrics()
+        monkeypatch.setattr(rec, "query_victorialogs", _query_router(
+            events=[{"token_id": "ftk_a", "expires_at": _future_rfc3339(3600)}]))
+        rec.reconcile_once(_cfg(tmp_path), m, now=_now())
+        assert (m.events_checked, m.events_dropped) == (1, 1)
+
+
 class TestProjectionGraceWiring:
     """#1238. The projection grace must narrow the EVENT query and NOTHING else.
 
-    The four gateway-side gauges read a ``[now-600s, now-settle]`` window.
+    The three gateway-side gauges read a ``[now-600s, now-settle]`` window.
     Raising their near edge SHRINKS that window, which makes a single refused
     reload / missing read even harder to hold above its `for:` — the exact
     opposite of what #1238 does for them. So the obvious-looking simplification
@@ -808,10 +873,10 @@ class TestProjectionGraceWiring:
         """
         seen = self._captured(tmp_path, monkeypatch, settle_s=60, grace_s=180)
 
-        events = [q for q in seen if "federation_token_revoked" in q]
-        others = [q for q in seen if "federation_token_revoked" not in q]
+        events = [q for q in seen if "federation_token_revoked" in q and rec.LOG_TYPE_AUDIT not in q]
+        others = [q for q in seen if q not in events]
         assert len(events) == 1
-        # fail-open, heartbeat, rejected, missing, withdrawn — if this count changes, a new
+        # fail-open, heartbeat, rejected, missing, accepted — if this count changes, a new
         # query was added and its near edge has to be decided deliberately.
         assert len(others) == 5, f"unexpected query set: {others}"
 

@@ -85,8 +85,7 @@ type: application
 # 0.13.3 — documentation only: a values.yaml comment names the merged tenant guide.
 # 0.14.0 — #5276: new value `fullnameOverride` (empty = the old fixed name), so a metrics and a logs release fit in one namespace and share one revocation list. It must start with `federation-gateway-` and be at most 46 characters, or the render fails. Labels and selectors do not change. MINOR: a new value key; the default render is unchanged but for the chart version label.
 # 0.14.1 — #4869: replicas are spread over nodes with topologySpreadConstraints + matchLabelKeys (this revision's Pods only) instead of podAntiAffinity, which also counted the outgoing Pods: once both shared a node, every rolling update moved them together. Still a preference. PATCH: no value keys change.
-# 0.15.0 — #1322: revoked_check.lua remembers the ids that leave revoked.txt and keeps answering 403 to their tokens, per worker, until the process restarts; a token that still had more than 120s to live is logged as `federation: revoked-set withdrawn` (at most once per reloadIntervalSeconds per worker). Undoing a revocation by editing the ConfigMap therefore no longer takes effect on a worker that had loaded it. MINOR: behaviour change, no value keys change. The FederationGatewayRevocationWithdrawn alert needs the federation-reconciler image from the same release.
-version: 0.15.0
+version: 0.14.1
 # No appVersion (#1243): it only restated values.yaml `image.tag`, which Renovate
 # moves and appVersion it cannot. The pinned Envoy is `image.tag` / `image.digest`;
 # the app.kubernetes.io/version label is derived from `image.tag` in _helpers.tpl

@@ -67,7 +67,7 @@ An outlier is a value more than 1.5 interquartile ranges outside the quartiles, 
 ### Federation Revocation Reconciler: all green does not make the alert a false alarm
 
 - **Read Tamper status together with Reconciler freshness and Evidence channel.** When either of those is not green, a green Tamper status is an old value, or no evidence is arriving at all.
-- **The alerts recover later than the panels.** The alerts for suspected tampering, a revocation removed before expiry, a refused revocation list and a missing revocation list fire on "happened in the past hour"; the panels show the present. Green panels with an alert still firing are expected; follow the alert's runbook.
+- **The alerts recover later than the panels.** The alerts for suspected tampering, a refused revocation list and a missing revocation list fire on "happened in the past hour"; the panels show the present. Green panels with an alert still firing are expected; follow the alert's runbook.
 
 ### Federation Audit and Tenant Log Query: two statuses are not rejections
 

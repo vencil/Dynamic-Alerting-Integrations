@@ -67,7 +67,7 @@ count(max without(instance, pod) (user_threshold))
 ### Federation Revocation Reconciler：全綠不代表告警是誤報
 
 - **Tamper status 要和 Reconciler freshness、Evidence channel 一起看。** 後兩個不是綠的時候，Tamper status 的綠色是舊值，或是根本沒有收到證據。
-- **告警會比面板晚恢復。** 疑似竄改、撤銷在到期前被移除、撤銷清單被拒載、撤銷清單不見這四條告警，條件是「過去 1 小時曾經發生」；面板畫的是現在。面板已經回到綠色、告警還在響是正常的，處理方式照告警的 runbook。
+- **告警會比面板晚恢復。** 疑似竄改、撤銷清單被拒載、撤銷清單不見這三條告警，條件是「過去 1 小時曾經發生」；面板畫的是現在。面板已經回到綠色、告警還在響是正常的，處理方式照告警的 runbook。
 
 ### Federation Audit 與 Tenant Log Query：拒絕率不含兩種狀態
 
