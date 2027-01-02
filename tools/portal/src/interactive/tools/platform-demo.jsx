@@ -85,7 +85,7 @@ function Terminal({ lines, isTyping, typingIndex }) {
       </div>
 
       {/* Terminal Content */}
-      <div className="p-4 font-mono text-sm text-[color:var(--da-color-hero-fg)] overflow-y-auto max-h-96 bg-[color:var(--da-color-hero-bg)]">
+      <div className="p-4 font-mono text-sm text-[color:var(--da-color-hero-fg)] overflow-y-auto max-h-96 bg-[color:var(--da-color-hero-bg)]" tabIndex={0} role="region" aria-label={t('終端機輸出', 'Terminal output')}>
         {displayedLines.map((line, idx) => (
           <div key={idx} className="whitespace-pre-wrap break-words">
             {line}
@@ -148,7 +148,7 @@ function Stepper({ phases, currentPhase, completedPhases }) {
 
 function CodeBlock({ code }) {
   return (
-    <div className="bg-[color:var(--da-color-surface-hover)] rounded-lg p-4 overflow-x-auto border border-[color:var(--da-color-surface-border)]">
+    <div className="bg-[color:var(--da-color-surface-hover)] rounded-lg p-4 overflow-x-auto border border-[color:var(--da-color-surface-border)]" tabIndex={0} role="region" aria-label={t('範例內容', 'Sample content')}>
       <pre className="font-mono text-sm text-[color:var(--da-color-fg)]">
         <code>{code}</code>
       </pre>
@@ -221,7 +221,7 @@ function PhaseContent({ phase, isActive, isRunning, onRun, typingSpeed }) {
         <button
           onClick={onRun}
           disabled={isRunning}
-          className="px-6 py-3 bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] rounded-lg font-medium hover:bg-[color:var(--da-color-accent-hover)] disabled:bg-[color:var(--da-color-surface-border)] flex items-center gap-2 transition-all"
+          className="px-6 py-3 bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] rounded-lg font-medium hover:bg-[color:var(--da-color-accent-hover)] disabled:bg-[color:var(--da-color-surface-border)] disabled:text-[color:var(--da-color-muted)] flex items-center gap-2 transition-all"
         >
           <Play className="w-4 h-4" />
           {isRunning ? t('執行中...', 'Running...') : t('執行階段', 'Run Phase')}
@@ -313,7 +313,7 @@ export default function PlatformDemo() {
               <button
                 onClick={handleRun}
                 disabled={isRunning}
-                className="px-4 py-2 bg-[color:var(--da-color-success)] text-[color:var(--da-color-accent-fg)] rounded-lg font-medium hover:opacity-90 disabled:bg-[color:var(--da-color-surface-border)] flex items-center gap-2 transition-all"
+                className="px-4 py-2 bg-[color:var(--da-color-success)] text-[color:var(--da-color-accent-fg)] rounded-lg font-medium hover:opacity-90 disabled:bg-[color:var(--da-color-surface-border)] disabled:text-[color:var(--da-color-muted)] flex items-center gap-2 transition-all"
               >
                 <Play className="w-4 h-4" />
                 {t('執行', 'Run')}

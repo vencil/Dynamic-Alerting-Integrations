@@ -253,7 +253,7 @@ function StepPermissions({ groups, onChange }) {
           {['read', 'write', 'admin'].map(perm => (
             <div key={perm} className="flex items-start gap-3">
               <div className={`w-6 h-6 rounded flex items-center justify-center text-[color:var(--da-color-accent-fg)] font-bold text-xs ${
-                perm === 'read' ? 'bg-[color:var(--da-color-success)]' : perm === 'write' ? 'bg-[color:var(--da-color-accent)]' : 'bg-[color:var(--da-color-error)]'
+                perm === 'read' ? 'bg-[color:var(--da-color-success)]' : perm === 'write' ? 'bg-[color:var(--da-color-accent)]' : 'bg-[color:var(--da-color-error-text)]'
               }`}>
                 {perm === 'read' ? 'R' : perm === 'write' ? 'W' : 'A'}
               </div>
@@ -282,7 +282,7 @@ function StepPermissions({ groups, onChange }) {
                         ? 'bg-[color:var(--da-color-success)] text-[color:var(--da-color-accent-fg)]'
                         : perm === 'write'
                         ? 'bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)]'
-                        : 'bg-[color:var(--da-color-error)] text-[color:var(--da-color-accent-fg)]'
+                        : 'bg-[color:var(--da-color-error-text)] text-[color:var(--da-color-accent-fg)]'
                       : 'bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-fg)] hover:bg-[color:var(--da-color-surface-hover)]'
                   }`}
                 >

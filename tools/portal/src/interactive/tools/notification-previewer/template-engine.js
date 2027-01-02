@@ -52,45 +52,74 @@ function validateTemplate(template) {
   return errors;
 }
 
+// Go's `{{- ` and ` -}}` also take the white space outside the braces.
+const OPEN = '(?:\\s*\\{\\{-\\s|\\{\\{)\\s*';
+const CLOSE = '\\s*(?:\\s-\\}\\}\\s*|\\}\\})';
+// `{{ range … }}`, `{{ end }}` and the like: they start or end a block.
+const BLOCK = `${OPEN}(if|range|with|define|block|end)\\b[^}]*\\}\\}`;
 // One `{{ … }}` that reads alert data: an optional leading function, the path,
 // then pipes. Spaces inside the braces are optional, as in Go templates.
-// Anything else ({{ range }}, {{ if }}, {{ template }}) is left as written.
-const EXPRESSION = /\{\{\s*(?:(\w+)\s+)?(\.[\w.]+)((?:\s*\|\s*\w+)*)\s*\}\}/g;
+// Anything else ({{ else }}, {{ template }}) is left as written.
+const EXPRESSION = `${OPEN}(?:(\\w+)\\s+)?(\\.[\\w.]*)((?:\\s*\\|\\s*\\w+)*)${CLOSE}`;
+const ACTION = new RegExp(`${BLOCK}|${EXPRESSION}`, 'g');
+
+// The functions of an EXPRESSION in the order they run. A bare `{{ . }}` has
+// none and names no field, so it is not a reference.
+const functionsOf = (lead, pipes) => [...(lead ? [lead] : []), ...(pipes.match(/\w+/g) || [])];
+const isReference = (path, names) => path !== '.' || names.length > 0;
 
 function extractVariables(template) {
-  return Array.from(new Set(Array.from(template.matchAll(EXPRESSION), (m) => m[0])));
+  const found = Array.from(template.matchAll(ACTION))
+    .filter(([, block, lead, path, pipes]) => !block && isReference(path, functionsOf(lead, pipes)))
+    .map(([source]) => source.trim());
+  return Array.from(new Set(found));
 }
 
 /* ── Template preview renderer ── */
 // The Alertmanager template functions the presets and the variable list use.
+// undefined: Alertmanager rejects a value of that type.
+const onString = (fn) => (v) => (typeof v === 'string' ? fn(v) : undefined);
 const FUNCTIONS = {
-  toUpper: (v) => String(v).toUpperCase(),
-  toLower: (v) => String(v).toLowerCase(),
-  len: (v) => v.length,
+  toUpper: onString((v) => v.toUpperCase()),
+  toLower: onString((v) => v.toLowerCase()),
+  len: (v) => {
+    if (typeof v === 'string') return new TextEncoder().encode(v).length; // Go counts bytes
+    return v !== null && typeof v === 'object' ? Object.keys(v).length : undefined;
+  },
   toJson: (v) => JSON.stringify(v),
 };
 
-// `.Alerts.Firing` / `.Alerts.Resolved` are methods of Alertmanager's list.
+// `.Alerts.Firing` / `.Alerts.Resolved` are methods of Alertmanager's list;
+// any other key is a field the data itself has.
 function readKey(value, key) {
-  if (Array.isArray(value) && (key === 'Firing' || key === 'Resolved')) {
-    return value.filter((a) => a.Status === key.toLowerCase());
+  if (Array.isArray(value)) {
+    return key === 'Firing' || key === 'Resolved' ? value.filter((a) => a.Status === key.toLowerCase()) : undefined;
   }
-  return value[key];
+  return Object.hasOwn(value, key) ? value[key] : undefined;
 }
 
+// What this preview cannot work out is shown as its source, not as a guess:
+// an unknown function, a type a function does not take, a whole object, and
+// everything in a block (`.` is another value in {{ range }} and {{ with }},
+// and an {{ if }} may not print at all).
 function renderTemplatePreview(template, alertData) {
+  let depth = 0;
   try {
-    return template.replace(EXPRESSION, (source, lead, path, pipes) => {
-      const names = [...(lead ? [lead] : []), ...(pipes.match(/\w+/g) || [])];
-      // A function this preview does not know: show the source, not a guess.
-      if (names.some((n) => !Object.hasOwn(FUNCTIONS, n))) return source;
+    return template.replace(ACTION, (source, block, lead, path, pipes) => {
+      if (block) {
+        depth = Math.max(0, depth + (block === 'end' ? -1 : 1));
+        return source;
+      }
+      const names = functionsOf(lead, pipes);
+      if (depth > 0 || !isReference(path, names) || names.some((n) => !Object.hasOwn(FUNCTIONS, n))) return source;
       let value = alertData;
       for (const key of path.split('.')) {
         if (!key) continue;
         value = readKey(value, key);
         if (!value) return `[${key}?]`;
       }
-      return String(names.reduce((v, n) => FUNCTIONS[n](v), value));
+      const result = names.reduce((v, n) => (v === undefined ? v : FUNCTIONS[n](v)), value);
+      return result === undefined || typeof result === 'object' ? source : String(result);
     });
   } catch (e) {
     return t('[無法預覽 - 範本錯誤]', '[Preview failed - template error]');

@@ -8,8 +8,8 @@ purpose: |
 
   Pre-PR-portal-22 these were inline in alert-noise-analyzer.jsx (367 LOC)
   with 0% coverage. The analysis carries no i18n, so this module has no
-  window.__t dependency. parseTime falls back to Date.now() only when a
-  timestamp is absent (callers pass startsAt/endsAt).
+  window.__t dependency. A timestamp that is absent, unparsable or Go's zero
+  time is null, and the alert is left out of the figures that need it.
 
   Public API:
     readAlerts(parsed)           -> flat alerts from what the page accepts:
@@ -17,6 +17,9 @@ purpose: |
                                     body), Prometheus /api/v1/alerts,
                                     `da-tools alert-correlate --json`, or
                                     alerts that are already flat
+    alertsNotListed(parsed)      -> how many alerts an alert-correlate report
+                                    counts but does not list (it lists only
+                                    the clustered ones)
     analyzeAlerts(alerts)        -> { totalAlerts, bySeverity, byTenant, topNoisy, mttr, flapping, dedupRate, resolvedCount } | null
     formatDuration(minutes)      -> e.g. "45s" / "12m" / "1.5h"
     parseTime(ts)  durationMinutes(startMs, endMs)
@@ -26,8 +29,11 @@ purpose: |
 
 // ── Utility ───────────────────────────────────────────────────────
 
+// Epoch ms, or null for a time that is absent, unparsable, or Go's zero time
+// (0001-01-01T00:00:00Z, which means "not set").
 function parseTime(ts) {
-  return ts ? new Date(ts).getTime() : Date.now();
+  const ms = ts ? new Date(ts).getTime() : NaN;
+  return ms > 0 ? ms : null;
 }
 
 function durationMinutes(startMs, endMs) {
@@ -45,26 +51,47 @@ function formatDuration(minutes) {
 // Same reading as alert_correlate.py's AlertEvent.from_alertmanager: the
 // identity is under `labels`, and Prometheus names the start `activeAt`.
 function flattenAlert(raw) {
-  const labels = raw.labels || raw;
+  const labels = { ...raw, ...raw.labels };
   return {
     alertname: labels.alertname || 'unknown',
     tenant: labels.tenant || labels.namespace || 'unknown',
     severity: labels.severity || 'warning',
     startsAt: raw.startsAt || raw.activeAt,
     endsAt: raw.endsAt,
-    // A string in a webhook body, `{ state }` in /api/v2/alerts.
-    status: typeof raw.status === 'object' && raw.status ? raw.status.state : raw.status,
+    status: readStatus(raw),
   };
+}
+
+// A webhook body says firing / resolved. /api/v2/alerts has an object whose
+// state is active / suppressed / unprocessed, never resolved: there an alert
+// is over once its endsAt has passed (until then endsAt is a timeout).
+function readStatus(raw) {
+  if (!raw.status || typeof raw.status !== 'object') return raw.status || raw.state;
+  const end = parseTime(raw.endsAt);
+  return end !== null && end <= Date.now() ? 'resolved' : raw.status.state;
+}
+
+const isObject = (v) => v !== null && typeof v === 'object';
+
+// Each alert of *list*. An entry that holds alerts itself (a group of
+// /api/v2/alerts/groups, a cluster of alert-correlate) is replaced by them.
+function eachAlert(list) {
+  return list.filter(isObject).flatMap((a) => (Array.isArray(a.alerts) ? a.alerts.filter(isObject) : [a]));
 }
 
 function readAlerts(parsed) {
   const root = parsed || {};
   const data = root.data || root;
-  let list = [];
-  if (Array.isArray(data)) list = data;
-  else if (Array.isArray(data.alerts)) list = data.alerts;
-  else if (Array.isArray(data.clusters)) list = data.clusters.flatMap((c) => c.alerts || []);
-  return list.filter((a) => a && typeof a === 'object').map(flattenAlert);
+  const list = [data, data.alerts, data.clusters].find(Array.isArray) || [];
+  // A Prometheus `pending` alert has not fired, so it is no noise yet.
+  return eachAlert(list)
+    .filter((a) => a.state !== 'pending')
+    .map(flattenAlert);
+}
+
+function alertsNotListed(parsed) {
+  if (!parsed || !Array.isArray(parsed.clusters)) return 0;
+  return Math.max(0, (Number(parsed.total_alerts) || 0) - readAlerts(parsed).length);
 }
 
 // ── Analysis Functions ─────────────────────────────────────────────
@@ -84,9 +111,14 @@ function analyzeAlerts(alerts) {
     byName[a.alertname] = (byName[a.alertname] || 0) + 1;
   });
 
-  // MTTR: Mean Time To Resolve
-  const resolved = alerts.filter(a => a.endsAt && a.status === 'resolved');
-  const durations = resolved.map(a => durationMinutes(parseTime(a.startsAt), parseTime(a.endsAt)));
+  // MTTR: Mean Time To Resolve, over the resolved alerts whose start and end
+  // are both known. An end in the future is a timeout, not a resolution.
+  const now = Date.now();
+  const durations = alerts
+    .filter(a => a.status === 'resolved')
+    .map(a => [parseTime(a.startsAt), parseTime(a.endsAt)])
+    .filter(([start, end]) => start !== null && end !== null && end <= now)
+    .map(([start, end]) => durationMinutes(start, end));
   const mttr = durations.length ? durations.reduce((s, d) => s + d, 0) / durations.length : 0;
 
   // Flapping detection: alerts that fire ≥3 times in 1h
@@ -95,8 +127,8 @@ function analyzeAlerts(alerts) {
   alerts.forEach(a => {
     const key = `${a.tenant}/${a.alertname}`;
     if (!nameGroups[key]) nameGroups[key] = [];
-    // No start time (alert-correlate --json) is not "now": it cannot flap.
-    nameGroups[key].push(a.startsAt ? parseTime(a.startsAt) : null);
+    // No known start time (alert-correlate --json has none): it cannot flap.
+    nameGroups[key].push(parseTime(a.startsAt));
   });
   Object.entries(nameGroups).forEach(([key, starts]) => {
     const times = starts.filter((ts) => ts !== null).sort((a, b) => a - b);
@@ -114,7 +146,8 @@ function analyzeAlerts(alerts) {
     .slice(0, 5)
     .map(([name, count]) => ({ name, count, pct: (count / totalAlerts * 100).toFixed(1) }));
 
-  // Dedup effectiveness: count alerts that overlap in time with same name+tenant
+  // Repeats: every alert after the first with the same name and tenant. Their
+  // times are not compared, so this is the most that deduplication could save.
   let dedupCandidates = 0;
   Object.values(nameGroups).forEach(times => {
     if (times.length > 1) dedupCandidates += times.length - 1;
@@ -129,8 +162,8 @@ function analyzeAlerts(alerts) {
     mttr,
     flapping,
     dedupRate,
-    resolvedCount: resolved.length,
+    resolvedCount: durations.length,
   };
 }
 
-export { readAlerts, parseTime, durationMinutes, formatDuration, analyzeAlerts };
+export { readAlerts, alertsNotListed, parseTime, durationMinutes, formatDuration, analyzeAlerts };

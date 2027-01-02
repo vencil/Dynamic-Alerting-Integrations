@@ -205,7 +205,7 @@ ${generateHelmValues()}`;
                         </span>
                         <button
                           onClick={() => toggleSelection(h.pack)}
-                          className="ml-3 px-2 py-0.5 text-xs font-medium bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)] rounded hover:opacity-90 transition-colors"
+                          className="ml-3 px-2 py-0.5 text-xs font-medium border border-[color:var(--da-color-warning)] bg-[color:var(--da-color-card-bg)] text-[color:var(--da-color-warning-text)] rounded hover:opacity-90 transition-colors"
                         >
                           {t('+ 新增', '+ Add')}
                         </button>
@@ -251,7 +251,7 @@ ${generateHelmValues()}`;
                                   <span>🚨 {t('告警規則', 'Alerts')}: <strong>{pack.alertRules}</strong></span>
                                 </div>
                                 <div className="mt-2 text-xs text-[color:var(--da-color-muted)]">
-                                  {t('ConfigMap', 'ConfigMap')}: <code className="bg-[color:var(--da-color-surface-hover)] px-2 py-1 rounded">{pack.configMap}</code>
+                                  {t('ConfigMap', 'ConfigMap')}: <code className="bg-[color:var(--da-color-card-bg)] px-2 py-1 rounded">{pack.configMap}</code>
                                 </div>
                               </div>
                             )}

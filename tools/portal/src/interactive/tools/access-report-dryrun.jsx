@@ -137,7 +137,7 @@ function Card({ children, className }) {
 // A neutral bucket tag — ⛔ NO good/bad red-green (R7). Slate / indigo only.
 function BucketTag({ label }) {
   return (
-    <span className="text-xs font-semibold px-2 py-0.5 rounded bg-[color:var(--da-color-surface-hover)] text-[color:var(--da-color-fg)]">
+    <span className="text-xs font-semibold px-2 py-0.5 rounded border border-[color:var(--da-color-surface-border)] bg-[color:var(--da-color-card-bg)] text-[color:var(--da-color-fg)]">
       {label}
     </span>
   );
@@ -469,7 +469,7 @@ function ResultView({ result, onCopyRedacted, copyState, copyDisabled }) {
             </div>
             {/* Verbatim server parse detail — may be long/English → wrap + scroll.
                 ⛔ not persisted anywhere. */}
-            <pre className="whitespace-pre-wrap break-words max-h-64 overflow-auto text-xs bg-[color:var(--da-color-surface-hover)] border border-[color:var(--da-color-surface-border)] rounded p-3 text-[color:var(--da-color-fg)]">
+            <pre tabIndex={0} role="region" aria-label={t('伺服器回傳的細節', 'Detail from the server')} className="whitespace-pre-wrap break-words max-h-64 overflow-auto text-xs bg-[color:var(--da-color-surface-hover)] border border-[color:var(--da-color-surface-border)] rounded p-3 text-[color:var(--da-color-fg)]">
               {result.error || t('（伺服器未提供細節）', '(no detail provided by server)')}
             </pre>
           </div>

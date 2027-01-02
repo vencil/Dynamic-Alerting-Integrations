@@ -110,3 +110,53 @@ describe('spaced references and pipes', () => {
     expect(renderTemplatePreview('{{ .a }}', { a: '$& {{ .b }}', b: 'no' })).toBe('$& {{ .b }}');
   });
 });
+
+describe('what Alertmanager would do with it', () => {
+  const data = {
+    Status: 'firing',
+    GroupLabels: { alertname: 'HighCPU', severity: 'critical', name: '磁碟' },
+    Alerts: [{ Status: 'firing', Labels: { alertname: 'HighCPU' } }],
+  };
+  const same = (src: string) => expect(renderTemplatePreview(src, data)).toBe(src);
+
+  it('len counts the keys of a map and the bytes of a string', () => {
+    expect(renderTemplatePreview('{{ .GroupLabels | len }}', data)).toBe('3');
+    expect(renderTemplatePreview('{{ len .GroupLabels.name }}', data)).toBe('6');
+  });
+
+  it('shows the source where a function would be given a type it rejects', () => {
+    same('{{ .Alerts.Firing | toUpper }}');
+    same('{{ .Alerts.Firing | len | toUpper }}');
+    same('{{ .Alerts.Firing | len | len }}');
+  });
+
+  it('shows the source of a whole object, not [object Object]', () => {
+    same('{{ .GroupLabels }}');
+  });
+
+  it('reads only fields the data has', () => {
+    expect(renderTemplatePreview('{{ .GroupLabels.constructor }} {{ .Alerts.length }}', data)).toBe('[constructor?] [length?]');
+  });
+
+  it('leaves blocks as written, and resolves again after them', () => {
+    const block = '{{ if .GroupLabels.x }}{{ range .Alerts.Firing }}{{ .Status }}{{ end }}{{ .Status }}{{ end }}';
+    expect(renderTemplatePreview(`${block} {{ .Status }}`, data)).toBe(`${block} firing`);
+    same('{{- range .Alerts -}} {{ .Labels.alertname }} {{- end }}');
+  });
+
+  it('lists the fields used in a block, not the block keywords', () => {
+    expect(extractVariables('{{ range .Alerts }}{{ .Labels.alertname }}{{ end }}{{ if .Status }}y{{ end }}'))
+      .toEqual(['{{ .Labels.alertname }}']);
+  });
+
+  it('reads {{- … -}} and takes the white space outside it', () => {
+    const src = 'a  {{- .GroupLabels.alertname -}}  b';
+    expect(extractVariables(src)).toEqual(['{{- .GroupLabels.alertname -}}']);
+    expect(renderTemplatePreview(src, data)).toBe('aHighCPUb');
+  });
+
+  it('reads {{ toJson . }}, the whole data', () => {
+    expect(extractVariables('{{ toJson . }}')).toEqual(['{{ toJson . }}']);
+    expect(renderTemplatePreview('{{ toJson . }}', data)).toBe(JSON.stringify(data));
+  });
+});

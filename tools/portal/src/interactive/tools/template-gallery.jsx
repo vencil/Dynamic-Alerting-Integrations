@@ -237,7 +237,7 @@ export default function TemplateGallery() {
               </div>
               {selected === tpl.id && (
                 <div className="border-t border-[color:var(--da-color-surface-border)] p-5">
-                  <pre className="bg-[color:var(--da-color-hero-bg)] text-[color:var(--da-color-hero-fg)] p-4 rounded-lg text-xs overflow-x-auto font-mono max-h-56 overflow-y-auto mb-3">
+                  <pre tabIndex={0} role="region" aria-label={t('範本 YAML', 'Template YAML')} className="bg-[color:var(--da-color-hero-bg)] text-[color:var(--da-color-hero-fg)] p-4 rounded-lg text-xs overflow-x-auto font-mono max-h-56 overflow-y-auto mb-3">
                     {tpl.yaml}
                   </pre>
                   <div className="flex gap-2">

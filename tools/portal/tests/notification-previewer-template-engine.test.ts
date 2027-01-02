@@ -145,7 +145,7 @@ describe('validateTemplate — balance & branches', () => {
 
 /* ────────────────────────────────────────────────────────────────────────────
  * extractVariables — `{{ .Path | fn }}`, Set-deduped, insertion order kept.
- * Needs `{{` + `.` (no space) + ≥1 of [A-Za-z0-9_.] + `}}`.
+ * Spaces inside the braces are optional; the path is `.` + [A-Za-z0-9_.].
  * ──────────────────────────────────────────────────────────────────────────── */
 describe('extractVariables — regex character-class matrix', () => {
   it('dotted path {{.Alert.Name}} is extracted whole', () => {
@@ -211,9 +211,9 @@ describe('extractVariables — regex character-class matrix', () => {
 });
 
 /* ────────────────────────────────────────────────────────────────────────────
- * renderTemplatePreview — extract vars, split path on '.', walk alertData with
- *   `if (key) value = value[key] || `[${key}?]``, then global-replace the ref.
- * Leading '.' of every path yields a first '' key that `if (key)` skips.
+ * renderTemplatePreview — each reference is resolved in one pass: split the
+ *   path on '.', walk alertData, show `[key?]` where a value is missing or
+ *   falsy. The leading '.' yields a first '' key, which is skipped.
  * ──────────────────────────────────────────────────────────────────────────── */
 describe('renderTemplatePreview — resolution & quirks', () => {
   it('resolves a nested var against alertData', () => {

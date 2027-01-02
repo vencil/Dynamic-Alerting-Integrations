@@ -295,7 +295,7 @@ export default function MigrationSimulator() {
                           <div className="grid grid-cols-2 gap-2 text-xs">
                             <div>
                               <div className="text-[color:var(--da-color-muted)] mb-1">{t('原始', 'Original')}</div>
-                              <code className="bg-[color:var(--da-color-error-soft)] text-[color:var(--da-color-error-text)] px-2 py-1 rounded block overflow-x-auto">{r.expr}</code>
+                              <code className="bg-[color:var(--da-color-error-soft)] text-[color:var(--da-color-error-text)] px-2 py-1 rounded block whitespace-pre-wrap break-words">{r.expr}</code>
                             </div>
                             <div>
                               <div className="text-[color:var(--da-color-muted)] mb-1">{t('轉換為', 'Converts to')}</div>
@@ -329,7 +329,7 @@ export default function MigrationSimulator() {
                 {/* Generated YAML */}
                 <div className="bg-[color:var(--da-color-card-bg)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-6">
                   <h3 className="text-sm font-semibold text-[color:var(--da-color-fg)] mb-3">{t('生成的 YAML', 'Generated YAML')}</h3>
-                  <pre className="bg-[color:var(--da-color-hero-bg)] text-[color:var(--da-color-hero-fg)] p-4 rounded-lg text-xs overflow-x-auto font-mono max-h-48 overflow-y-auto">
+                  <pre tabIndex={0} role="region" aria-label={t('生成的 YAML', 'Generated YAML')} className="bg-[color:var(--da-color-hero-bg)] text-[color:var(--da-color-hero-fg)] p-4 rounded-lg text-xs overflow-x-auto font-mono max-h-48 overflow-y-auto">
                     {conversion.yaml}
                   </pre>
                   <div className="flex gap-2 mt-3">

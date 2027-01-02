@@ -72,7 +72,7 @@ function TenantTab() {
   const suppressedCount = tenant.alerts.filter(a => a.state === 'suppressed').length;
   const okCount = tenant.alerts.filter(a => a.state === 'ok').length;
 
-  const modeColors = { normal: 'bg-[color:var(--da-color-success-soft)] text-[color:var(--da-color-success-text)]', maintenance: 'bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)]', silent: 'bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-tag-fg)]' };
+  const modeColors = { normal: 'bg-[color:var(--da-color-success-soft)] text-[color:var(--da-color-success-text)]', maintenance: 'bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)]', silent: 'bg-[color:var(--da-color-surface-hover)] text-[color:var(--da-color-fg)]' };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[color:var(--da-color-bg)] to-[color:var(--da-color-surface-hover)] p-8">
@@ -94,7 +94,7 @@ function TenantTab() {
             >
               {key}
               {TENANT_HEALTH[key].alerts.some(a => a.state === 'firing') && (
-                <span className="ml-1.5 inline-block w-2 h-2 bg-[color:var(--da-color-error)] border border-[color:var(--da-color-card-bg)] rounded-full">
+                <span className="ml-1.5 inline-block w-3 h-3 bg-[color:var(--da-color-error)] border-2 border-[color:var(--da-color-card-bg)] rounded-full">
                   <span className="sr-only">{t('有告警觸發中', 'alerts firing')}</span>
                 </span>
               )}
@@ -172,7 +172,7 @@ function TenantTab() {
                       <div className="text-xs text-[color:var(--da-color-error-text)] mt-1">{t('已觸發', 'Firing')} {a.since} — {a.value}</div>
                     )}
                     {a.state === 'suppressed' && (
-                      <div className="text-xs text-[color:var(--da-color-semantic-other)] mt-1">{a.reason}</div>
+                      <div className="text-xs text-[color:var(--da-color-fg)] mt-1">{a.reason}</div>
                     )}
                   </div>
                 );

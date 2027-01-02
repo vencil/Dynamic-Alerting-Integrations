@@ -30,8 +30,11 @@
  * validation run, a simulation, a routing trace).
  * Last, the other ten pages that were drawn in a fixed light palette until they
  * moved to the --da-color-* tokens (the
- * rule-pack selector above was the eleventh), each as it first renders: a colour that
- * does not follow the theme fails the dark run.
+ * rule-pack selector above was the eleventh), each as it first renders, and
+ * those with colours that show only after a click once more in that state.
+ * What this does not see: most of these pages have a gradient behind them,
+ * and axe files text directly on a gradient as incomplete, not as a
+ * violation. Text on a card, a badge or a button is measured.
  */
 import { test, expect, Locator, Page } from './fixtures/portal-test';
 import { checkA11y, formatA11yViolations, shortTextContrastFailures, waitForPageReady } from './fixtures/axe-helper';
@@ -220,6 +223,40 @@ const TARGETS: Target[] = [
     'access-report-dryrun', 'alert-noise-analyzer', 'config-diff', 'health-dashboard', 'migration-simulator',
     'platform-demo', 'rule-pack-detail', 'rule-pack-matrix', 'schema-explorer', 'template-gallery',
   ].map((key) => ({ name: key, open: (page: Page) => openTool(page, key, (p) => p.getByRole('heading').first()) })),
+  {
+    // The tenant in silent mode, with a suppressed alert and its reason.
+    name: 'health-dashboard, suppressed alert',
+    open: async (page) => {
+      await openTool(page, 'health-dashboard', (p) => p.getByRole('button', { name: 'cache' }));
+      await page.getByRole('button', { name: 'cache' }).click();
+      await expect(page.getByText('Maintenance mode').first()).toBeVisible();
+    },
+  },
+  {
+    name: 'migration-simulator, converted',
+    open: async (page) => {
+      await openTool(page, 'migration-simulator', (p) => p.getByRole('button', { name: 'Simulate Conversion' }));
+      await page.getByRole('button', { name: 'Simulate Conversion' }).click();
+      await expect(page.getByRole('region', { name: 'Generated YAML' })).toBeVisible();
+    },
+  },
+  {
+    name: 'template-gallery, a template opened',
+    open: async (page) => {
+      await openTool(page, 'template-gallery', (p) => p.getByRole('heading', { level: 3 }).first());
+      await page.getByRole('heading', { level: 3 }).first().click();
+      await expect(page.getByRole('region', { name: 'Template YAML' })).toBeVisible();
+    },
+  },
+  {
+    name: 'playground, diff open',
+    open: async (page) => {
+      await openTool(page, 'playground', (p) => p.getByRole('textbox', { name: /YAML/i }));
+      await page.getByRole('textbox', { name: /YAML/i }).fill(Array.from({ length: 40 }, (_, i) => `key_${i}: ${i}`).join('\n'));
+      await page.getByRole('button', { name: /^Diff/ }).click();
+      await expect(page.getByRole('region', { name: 'Changes vs. template' })).toBeVisible();
+    },
+  },
 ];
 
 // A failing contrast on text of one visible character (a count of "5", say)

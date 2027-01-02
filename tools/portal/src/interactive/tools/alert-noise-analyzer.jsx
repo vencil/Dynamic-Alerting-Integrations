@@ -7,7 +7,7 @@ import React, { useState, useMemo } from 'react';
 
 // PR-portal-22: alert-history analysis (counts, MTTR, flapping, dedup) + time
 // helpers extracted to a unit-testable, i18n-free module (was inline + 0%-covered).
-import { readAlerts, analyzeAlerts, formatDuration } from './alert-noise-analyzer/analysis.js';
+import { readAlerts, alertsNotListed, analyzeAlerts, formatDuration } from './alert-noise-analyzer/analysis.js';
 
 const t = window.__t || ((zh, en) => en);
 
@@ -86,13 +86,22 @@ export default function AlertNoiseAnalyzer() {
   const [jsonInput, setJsonInput] = useState('');
   const [alerts, setAlerts] = useState(SAMPLE_ALERTS);
   const [error, setError] = useState('');
+  const [notListed, setNotListed] = useState(0);
 
   const handleLoad = () => {
     try {
       const parsed = JSON.parse(jsonInput);
       const arr = readAlerts(parsed);
-      if (!arr.length) { setError(t('空的告警資料', 'Empty alert data')); return; }
+      const missing = alertsNotListed(parsed);
+      if (!arr.length) {
+        setError(missing
+          ? t(`這份報告有 ${missing} 筆告警，但都沒有成群，報告裡沒有列出內容，無法分析`,
+              `The report counts ${missing} alerts, but none is in a cluster and it does not list them, so there is nothing to analyze`)
+          : t('沒有已觸發的告警可以分析', 'No fired alerts to analyze'));
+        return;
+      }
       setAlerts(arr);
+      setNotListed(missing);
       setError('');
     } catch (e) {
       setError(t('JSON 解析失敗: ', 'JSON parse error: ') + e.message);
@@ -101,6 +110,7 @@ export default function AlertNoiseAnalyzer() {
 
   const handleLoadSample = () => {
     setAlerts(SAMPLE_ALERTS);
+    setNotListed(0);
     setJsonInput('');
     setError('');
   };
@@ -152,6 +162,12 @@ export default function AlertNoiseAnalyzer() {
         <p className="text-xs text-[color:var(--da-color-muted)] mt-2">
           {t(`目前載入 ${alerts.length} 筆告警`, `Currently loaded: ${alerts.length} alerts`)}
         </p>
+        {notListed > 0 && (
+          <p className="text-xs text-[color:var(--da-color-warning-text)] mt-1">
+            {t(`報告另有 ${notListed} 筆沒有成群的告警，內容沒有列出，不在以下統計內`,
+               `The report counts ${notListed} more alerts that are in no cluster; it does not list them, so they are not in the figures below`)}
+          </p>
+        )}
       </div>
 
       {/* Stats Overview */}
@@ -165,7 +181,7 @@ export default function AlertNoiseAnalyzer() {
             />
             <StatCard
               label={t('平均解決時間 (MTTR)', 'MTTR')}
-              value={formatDuration(analysis.mttr)}
+              value={analysis.resolvedCount ? formatDuration(analysis.mttr) : '—'}
               sub={t(`${analysis.resolvedCount} 筆已解決`, `${analysis.resolvedCount} resolved`)}
               color="green"
             />
@@ -178,7 +194,7 @@ export default function AlertNoiseAnalyzer() {
             <StatCard
               label={t('去重空間', 'Dedup Opportunity')}
               value={`${analysis.dedupRate}%`}
-              sub={t('可被去重的重複告警', 'Duplicate alerts reducible')}
+              sub={t('同名同租戶的重複告警，不比對時間', 'Repeats of the same alert and tenant; times not compared')}
               color="yellow"
             />
           </div>
