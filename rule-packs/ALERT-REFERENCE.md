@@ -256,7 +256,7 @@ lang: zh
 | RabbitMQDiskAlarm | critical | 1m | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 磁碟告警  | 釋放該節點的磁碟空間（清除或搬移資料、擴充磁碟）；調低 disk_free_limit 只會縮小磁碟寫滿前的安全邊際 | tenant:rabbitmq_disk_alarm:max |
 | RabbitMQPeerUnreachable | critical | 5m | 靜音 | [tier] {{ $labels.tenant }}：有 RabbitMQ 叢集成員停止，或被網路分裂隔開  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_unreachable_peers:max |
 | RabbitMQFileDescriptorsNearLimit | warning | 5m | 靜音 | [tier] {{ $labels.tenant }}：到上限後 RabbitMQ 不再接受新連線  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_fd_usage:ratio |
-| RabbitMQNodesNotMonitored | warning | 15m | 靜音 | [tier] {{ $labels.tenant }}：部分 RabbitMQ 節點沒有被抓取，它們的記憶體、磁碟與 queue 沒有資料  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | erlang_vm_dist_node_state |
+| RabbitMQNodesNotMonitored | warning | 15m | 靜音 | [tier] {{ $labels.tenant }}：部分 RabbitMQ 節點沒有被抓取  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | erlang_vm_dist_node_state |
 | RabbitMQThresholdNotConfigured | info | 30m | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
