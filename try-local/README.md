@@ -75,7 +75,7 @@ make chaos-heal       # 復原
 | Windows 上網頁突然連不上 | WSL2 停了。重新打開 WSL2 終端機，服務會自己恢復；告警要再跑一次 `docker compose up -d seed-metrics` |
 | `:8080` 回 502 | portal 或 tenant-api 還在啟動，用 `docker compose ps` 確認 |
 | build 失敗 | 需要連得到 Docker Hub、quay.io，以及 npm、Go、PyPI、Alpine 的套件來源 |
-| build 失敗，訊息有 `failed to parse platform` | Docker 少了 buildx，用 Homebrew 裝的 Docker 不含它。執行 `brew install docker-buildx`，並照它印出的說明接上 Docker |
+| build 失敗，訊息有 `failed to parse platform` | Docker 少了 buildx，用 Homebrew 裝的 Docker 不含它。執行 `brew install docker-buildx`，再照 `brew info docker-buildx` 的說明修改 `~/.docker/config.json`，Docker 才找得到它 |
 | 想把示範設定還原 | `make clean-local && git checkout try-local/seed/conf.d` |
 
 沒有 `make` 時：`bash try-local/smoke.sh`；清除用 `docker compose down -v --remove-orphans`。
