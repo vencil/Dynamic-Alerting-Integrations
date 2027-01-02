@@ -3,7 +3,7 @@ title: "Alert Noise Analyzer — analysis engine"
 purpose: |
   Pure alert-history analysis: analyzeAlerts derives counts by
   severity/tenant/name, MTTR over resolved alerts, flapping detection
-  (>=3 fires within a sliding 1h window), the top-5 noisiest alerts, and a
+  (one series fires >=3 times within a sliding 1h window), the top-5 noisiest alerts, and a
   dedup-opportunity rate. Plus the small time helpers it builds on.
 
   Pre-PR-portal-22 these were inline in alert-noise-analyzer.jsx (367 LOC)
@@ -59,7 +59,14 @@ function flattenAlert(raw) {
     startsAt: raw.startsAt || raw.activeAt,
     endsAt: raw.endsAt,
     status: readStatus(raw),
+    series: seriesOf(raw),
   };
+}
+
+// What tells one series of an alert from another (three pods of one alert are
+// three series), or undefined where the JSON does not say.
+function seriesOf(raw) {
+  return raw.fingerprint || (isObject(raw.labels) ? JSON.stringify(Object.entries(raw.labels).sort()) : undefined);
 }
 
 // A webhook body says firing / resolved. /api/v2/alerts has an object whose
@@ -74,17 +81,22 @@ const isObject = (v) => v !== null && typeof v === 'object';
 
 // Each alert of *list*. An entry that holds alerts itself (a group of
 // /api/v2/alerts/groups, a cluster of alert-correlate) is replaced by them.
-// An alert routed to several receivers is in several groups: one firing (same
-// labels, same start), so it is read once.
+// An alert routed to several receivers is in several groups, and a saved list
+// of webhook bodies has it firing and then resolved: one firing (same series,
+// same start), so it is read once, resolved when any of them is.
 function eachAlert(list) {
-  const seen = new Set();
-  const isNew = (a) => {
-    if (!a.startsAt) return true;
-    const key = JSON.stringify([a.fingerprint || a.labels, a.startsAt, readStatus(a)]);
-    return !seen.has(key) && Boolean(seen.add(key));
+  const firings = new Map();
+  const read = (a) => {
+    const series = a.startsAt && seriesOf(a);
+    // Nothing to tell it by: a firing of its own.
+    const key = series ? JSON.stringify([series, a.startsAt]) : Symbol('unnamed');
+    if (!firings.has(key) || readStatus(a) === 'resolved') firings.set(key, a);
   };
-  return list.filter(isObject)
-    .flatMap((a) => (Array.isArray(a.alerts) ? a.alerts.filter((x) => isObject(x) && isNew(x)) : [a]));
+  list.filter(isObject).forEach((a) => {
+    if (Array.isArray(a.alerts)) a.alerts.filter(isObject).forEach(read);
+    else firings.set(Symbol('listed'), a); // a flat list is a history: nothing in it is merged
+  });
+  return [...firings.values()];
 }
 
 function readAlerts(parsed) {
@@ -103,6 +115,16 @@ function alertsNotListed(parsed) {
 }
 
 // ── Analysis Functions ─────────────────────────────────────────────
+
+// The most of *starts* (epoch ms) that fall within one hour.
+function mostInAnHour(starts) {
+  const times = [...starts].sort((a, b) => a - b);
+  let first = 0;
+  return times.reduce((most, t, i) => {
+    while (t - times[first] > 3600000) first += 1;
+    return Math.max(most, i - first + 1);
+  }, 0);
+}
 
 function analyzeAlerts(alerts) {
   if (!alerts.length) return null;
@@ -129,23 +151,25 @@ function analyzeAlerts(alerts) {
     .map(([start, end]) => durationMinutes(start, end));
   const mttr = durations.length ? durations.reduce((s, d) => s + d, 0) / durations.length : 0;
 
-  // Flapping detection: alerts that fire ≥3 times in 1h
-  const flapping = [];
   const nameGroups = {};
   alerts.forEach(a => {
     const key = `${a.tenant}/${a.alertname}`;
-    if (!nameGroups[key]) nameGroups[key] = [];
-    // No known start time (alert-correlate --json has none): it cannot flap.
-    nameGroups[key].push(parseTime(a.startsAt));
+    (nameGroups[key] ||= []).push(a);
   });
-  Object.entries(nameGroups).forEach(([key, starts]) => {
-    const times = starts.filter((ts) => ts !== null).sort((a, b) => a - b);
-    // Sliding 1-hour window
-    for (let i = 0; i < times.length; i++) {
-      const windowEnd = times[i] + 3600000;
-      const count = times.filter(t => t >= times[i] && t <= windowEnd).length;
-      if (count >= 3) { flapping.push({ key, count }); break; }
-    }
+
+  // Flapping: one series of the alert starts ≥3 times within 1h. Three pods
+  // that each fire once do not flap. An alert whose JSON names no series is
+  // taken as one; one with no known start time (alert-correlate --json has
+  // none) cannot flap.
+  const flapping = [];
+  Object.entries(nameGroups).forEach(([key, group]) => {
+    const startsOf = new Map();
+    group.forEach((a) => {
+      const start = parseTime(a.startsAt);
+      if (start !== null) startsOf.set(a.series, (startsOf.get(a.series) || new Set()).add(start));
+    });
+    const count = [...startsOf.values()].reduce((most, starts) => Math.max(most, mostInAnHour(starts)), 0);
+    if (count >= 3) flapping.push({ key, count });
   });
 
   // Top noisy alerts
@@ -157,8 +181,8 @@ function analyzeAlerts(alerts) {
   // Repeats: every alert after the first with the same name and tenant. Their
   // times are not compared, so this is the most that deduplication could save.
   let dedupCandidates = 0;
-  Object.values(nameGroups).forEach(times => {
-    if (times.length > 1) dedupCandidates += times.length - 1;
+  Object.values(nameGroups).forEach(group => {
+    dedupCandidates += group.length - 1;
   });
   const dedupRate = totalAlerts > 0 ? ((dedupCandidates / totalAlerts) * 100).toFixed(1) : 0;
 

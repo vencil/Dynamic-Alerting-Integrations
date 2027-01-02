@@ -209,7 +209,18 @@ class TestRoutesRowMatchesValidate:
         _loader(monkeypatch, "refuse")
         row = vc.check_routes(str(tenant_dir))
         assert any("fake-2311" in d for d in row["details"]), row
-        assert row["hint"] == vc.AM_REJECTED_ROUTES_HINT
+        assert row["hint"] == vc.AM_REJECTED_SAID_ROUTES_HINT
+
+    @pytest.mark.parametrize("value, hint", [
+        ("'null'", vc.AM_REJECTED_SAID_ROUTES_HINT),      # da-read gives this reason itself
+        ("'://x'", vc.AM_REJECTED_ROUTES_HINT),           # the loader's reason, kept back
+    ])
+    def test_the_flag_is_advised_only_where_a_reason_is_kept_back(self, tenant_dir, value, hint):
+        (tenant_dir / "t2.yaml").write_text(
+            "tenants:\n  t2:\n    _routing:\n      receiver: {type: webhook, url: 'https://h.example/x', "
+            f"http_config: {{proxy_url: {value}}}}}\n", encoding="utf-8")
+        row = vc.check_routes(str(tenant_dir))
+        assert row["status"] == vc.FAIL and row["hint"] == hint, row
 
     def test_alertmanager_unusable_is_a_caller_error(self, tenant_dir,
                                                      monkeypatch, capsys):

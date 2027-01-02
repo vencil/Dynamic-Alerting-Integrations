@@ -31,11 +31,15 @@ import (
 var errQuotedNull = errors.New("a quoted `null` or `~` in a field that is not plain text: the deployed " +
 	"Alertmanager fails to load it (write the value you mean, or leave the key out)")
 
-// refuseQuotedNull returns errQuotedNull, with the line, when *top*, a config
-// config.Load accepts, holds such a value.
-func refuseQuotedNull(c *composed, top *yaml.Node) error {
-	w := quotedNulls{c: c, seen: map[typedNode]bool{}}
-	return w.walk(top, reflect.TypeFor[config.Config]())
+// refuseQuotedNull returns errQuotedNull, with the line and the field, when
+// *top*, a config config.Load accepts, holds such a value.
+//
+// It refuses one spelling the deployed version takes: after the non-specific
+// tag, `! "null"`, whose mark the YAML node does not keep. Nobody writes it by
+// accident, and the refusal says what to write.
+func refuseQuotedNull(top *yaml.Node) error {
+	w := quotedNulls{seen: map[typedNode]bool{}}
+	return w.walk(top, reflect.TypeFor[config.Config](), "")
 }
 
 type typedNode struct {
@@ -44,11 +48,13 @@ type typedNode struct {
 }
 
 type quotedNulls struct {
-	c    *composed
 	seen map[typedNode]bool // an anchor is read once per type it is used as
 }
 
-func (w *quotedNulls) walk(node *yaml.Node, t reflect.Type) error {
+// walk checks *node*, read as a *t*. *path* is where it is, in Alertmanager's
+// own field names and places in lists: of a map's key it says only `{}`, as
+// that is text of the file.
+func (w *quotedNulls) walk(node *yaml.Node, t reflect.Type, path string) error {
 	n := deref(node)
 	if n == nil || w.seen[typedNode{n, t}] {
 		return nil
@@ -58,31 +64,53 @@ func (w *quotedNulls) walk(node *yaml.Node, t reflect.Type) error {
 		if t.Kind() == reflect.String || t.Kind() == reflect.Interface {
 			return nil
 		}
-		return fmt.Errorf("line %d: %w", n.Line, errQuotedNull)
+		return fmt.Errorf("line %d: %s: %w", n.Line, strings.TrimPrefix(path, "."), errQuotedNull)
 	}
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
 	switch {
 	case n.Kind == yaml.SequenceNode && t.Kind() == reflect.Slice:
-		for _, item := range n.Content {
-			if err := w.walk(item, t.Elem()); err != nil {
+		for i, item := range n.Content {
+			if err := w.walk(item, t.Elem(), fmt.Sprintf("%s[%d]", path, i)); err != nil {
 				return err
 			}
 		}
 	case n.Kind == yaml.MappingNode && (t.Kind() == reflect.Struct || t.Kind() == reflect.Map):
-		wm, err := w.c.entries(n)
-		if err != nil {
-			return err
-		}
-		for _, key := range wm.order {
-			child, ok := yamlFieldType(t, key)
-			if !ok {
-				continue
-			}
-			if err := w.walk(wm.value[key], child); err != nil {
+		return w.mapping(n, t, path)
+	}
+	return nil
+}
+
+// mapping checks every value *n* writes or merges in, not the one that wins:
+// go-yaml v2 decodes each in turn into the same field, so one that a later key
+// or an earlier `<<` overrides fails the load too.
+func (w *quotedNulls) mapping(n *yaml.Node, t reflect.Type, path string) error {
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k, v := n.Content[i], n.Content[i+1]
+		if isMerge(k) {
+			sources, err := mergeSources(v)
+			if err != nil {
 				return err
 			}
+			for _, src := range sources {
+				if err := w.walk(src, t, path); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		key := deref(k).Value
+		child, ok := yamlFieldType(t, key)
+		if !ok {
+			continue
+		}
+		at := path + "." + key
+		if t.Kind() == reflect.Map {
+			at = path + "{}"
+		}
+		if err := w.walk(v, child, at); err != nil {
+			return err
 		}
 	}
 	return nil

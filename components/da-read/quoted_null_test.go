@@ -215,6 +215,19 @@ func TestAgreesWithTheDeployedAlertmanager(t *testing.T) {
 		cases = append(cases, writtenCase{"http_config.proxy_url", v,
 			minimal + "global:\n http_config:\n  proxy_url: " + strings.ReplaceAll(v, "\n", "\n ") + "\n"})
 	}
+	// A value that a `<<` or a later key overrides is decoded all the same.
+	for _, v := range []string{
+		"{<<: {proxy_url: \"null\"}, proxy_url: http://p/}",
+		"{proxy_url: \"null\", <<: {proxy_url: http://p/}}",
+		"{<<: [{proxy_url: http://p/}, {proxy_url: '~'}]}",
+		"{<<: {proxy_url: 'null'}, proxy_url: null}",
+		"{<<: {proxy_url: http://q/}, proxy_url: http://p/}",
+	} {
+		cases = append(cases, writtenCase{"http_config", v, minimal + "global: {http_config: " + v + "}\n"})
+	}
+	for _, v := range []string{"{<<: {match_re: {x: \"null\"}}, match_re: {y: b}}", "{<<: {match_re: {x: a}}, match_re: {y: b}}"} {
+		cases = append(cases, writtenCase{"route.routes[]", v, "route: {receiver: a, routes: [" + v + "]}\nreceivers: [{name: a}]\n"})
+	}
 	docs := make([]string, len(cases))
 	for i, c := range cases {
 		docs[i] = c.doc
@@ -263,9 +276,11 @@ func TestQuotedNullIsRefused(t *testing.T) {
 	t.Parallel()
 	const head = "route:\n  receiver: r\n  routes:\n  - receiver: r\n"
 	for name, tc := range map[string]struct{ in, line string }{
-		"match_re":    {head + "    match_re: {tenant: \"null\"}\nreceivers: [{name: r}]\n", "line 5: "},
-		"alias":       {head + "    match: {a: &n '~'}\n    match_re: {b: *n}\nreceivers: [{name: r}]\n", "line 5: "},
-		"merged-keys": {head + "    match_re: {<<: {tenant: '~'}}\nreceivers: [{name: r}]\n", "line 5: "},
+		"match_re":    {head + "    match_re: {tenant: \"null\"}\nreceivers: [{name: r}]\n", "line 5: route.routes[0].match_re{}: "},
+		"alias":       {head + "    match: {a: &n '~'}\n    match_re: {b: *n}\nreceivers: [{name: r}]\n", "line 5: route.routes[0].match_re{}: "},
+		"merged-keys": {head + "    match_re: {<<: {tenant: '~'}}\nreceivers: [{name: r}]\n", "line 5: route.routes[0].match_re{}: "},
+		"receiver": {"route: {receiver: r}\nreceivers:\n- name: r\n  webhook_configs:\n  - {url: http://h/, http_config: {proxy_url: \"null\"}}\n",
+			"line 5: receivers[0].webhook_configs[0].http_config.proxy_url: "},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

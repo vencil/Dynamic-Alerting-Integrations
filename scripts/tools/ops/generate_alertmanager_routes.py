@@ -181,7 +181,7 @@ from _grar_render import assert_base_global_inherits_no_credentials  # noqa: E40
 # Used, so no F401 marker.
 from _grar_render import GeneratedConfigVerdict, evaluate_generated_config  # noqa: E402
 from _grar_render import (  # noqa: E402, F401  (read as `gen.…` by validate_config)
-    AM_REJECTED, AM_UNUSABLE,
+    AM_REJECTED, AM_UNUSABLE, LOADER_REASON_HINT,
 )
 # #2279: the shared "is this generation result unusable" predicate (a tree
 # with nothing to render asks it here; `evaluate_generated_config` otherwise).

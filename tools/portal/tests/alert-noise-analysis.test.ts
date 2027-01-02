@@ -67,6 +67,14 @@ describe('analyzeAlerts', () => {
     expect(r.flapping).toEqual([{ key: 'db-a/A', count: 3 }]);
   });
 
+  it('counts the firings of each series apart: three pods firing once do not flap', () => {
+    const pod = (name: string, startsAt = '2025-01-15T10:00:00Z') =>
+      ({ labels: { alertname: 'PodCrashLoop', tenant: 't1', pod: name }, startsAt, status: { state: 'active' } });
+    expect(analyzeAlerts(readAlerts([pod('p1'), pod('p2'), pod('p3')])).flapping).toEqual([]);
+    const again = ['10:00', '10:20', '10:40'].map((at) => pod('p1', `2025-01-15T${at}:00Z`));
+    expect(analyzeAlerts(readAlerts([...again, pod('p2')])).flapping).toEqual([{ key: 't1/PodCrashLoop', count: 3 }]);
+  });
+
   it('does not flap a single-fire alert', () => {
     const single = [
       { alertname: 'C', tenant: 't', severity: 'info', startsAt: '2025-01-15T09:00:00Z', endsAt: '2025-01-15T09:05:00Z', status: 'resolved' },
@@ -108,7 +116,7 @@ describe('readAlerts', () => {
 
   it('reads Alertmanager /api/v2/alerts: not resolved, even when its timeout has passed since', () => {
     const alerts = readAlerts([{ labels, ...times, status: { state: 'active', silencedBy: [], inhibitedBy: [] } }]);
-    expect(alerts).toEqual([{ ...flat, status: 'active' }]);
+    expect(alerts).toEqual([{ ...flat, status: 'active', series: expect.any(String) }]);
     expect(analyzeAlerts(alerts).mttrCount).toBe(0);
   });
 
@@ -128,13 +136,28 @@ describe('readAlerts', () => {
     expect(readAlerts([alert, alert])).toHaveLength(2);
   });
 
+  it('reads the firing and the resolved notice of one firing once, as resolved', () => {
+    const firing = { labels, startsAt: times.startsAt, endsAt: '0001-01-01T00:00:00Z', status: 'firing' };
+    const resolved = { labels, ...times, status: 'resolved' };
+    for (const bodies of [[firing, resolved], [resolved, firing]]) {
+      const alerts = readAlerts(bodies.map((a) => ({ status: a.status, alerts: [a] })));
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0]).toMatchObject({ status: 'resolved', endsAt: times.endsAt });
+    }
+  });
+
+  it('keeps every alert of a group that has neither fingerprint nor labels', () => {
+    const at = { startsAt: times.startsAt, status: 'firing' };
+    expect(readAlerts([{ alerts: [{ alertname: 'A', ...at }, { alertname: 'B', ...at }] }])).toHaveLength(2);
+  });
+
   it('keeps the outer fields of an alert whose labels hold only some', () => {
     expect(readAlerts([{ alertname: 'Top', tenant: 't1', labels: { severity: 'critical' } }])[0])
       .toMatchObject({ alertname: 'Top', tenant: 't1', severity: 'critical' });
   });
 
   it('reads a webhook body: { alerts: [...] } with a string status', () => {
-    expect(readAlerts({ version: '4', alerts: [{ labels, ...times, status: 'resolved' }] })).toEqual([flat]);
+    expect(readAlerts({ version: '4', alerts: [{ labels, ...times, status: 'resolved' }] })).toEqual([{ ...flat, series: expect.any(String) }]);
   });
 
   it('reads Prometheus /api/v1/alerts: data.alerts and activeAt', () => {
@@ -163,6 +186,15 @@ describe('readAlerts', () => {
     expect(readAlerts(report)).toHaveLength(2);
     expect(alertsNotListed(report)).toBe(3);
     expect(alertsNotListed([flat])).toBe(0);
+  });
+
+  it('analyzes one alert with more series than a call takes arguments', () => {
+    const many = Array.from({ length: 130000 }, (_, i) => ({
+      labels: { alertname: 'A', tenant: 't1', pod: `p${i}` }, startsAt: '2027-01-02T00:00:00Z',
+    }));
+    const r = analyzeAlerts(readAlerts(many));
+    expect(r.totalAlerts).toBe(130000);
+    expect(r.flapping).toEqual([]);
   });
 
   it('leaves alerts that are already flat unchanged', () => {

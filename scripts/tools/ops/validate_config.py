@@ -255,6 +255,10 @@ AM_REJECTED_ROUTES_HINT = (
     "Often it is a receiver value in _routing (e.g. a proxy URL, or a "
     "string where http_config wants a bool) that the generator accepts but "
     "Alertmanager cannot load. Fix that value, then re-run.")
+#: The same refusal when its reason, with the line and field, is already above.
+AM_REJECTED_SAID_ROUTES_HINT = (
+    "Alertmanager's config loader refused the config generated from this "
+    "tree, for the reason above. Fix the value it names in the tree, then re-run.")
 AM_UNUSABLE_ROUTES_HINT = (
     "Alertmanager's reading could not be had (no da-read / da-crdecode, or "
     "one could not run) — that is this environment, not your config. Fix "
@@ -884,7 +888,8 @@ def _routes_fail_hint(gen, outcome, findings: list, strict: bool) -> str | None:
         return ROUTES_INVARIANT_HINT
     am = verdict.alertmanager
     if am is not None and am.status == gen.AM_REJECTED:
-        return AM_REJECTED_ROUTES_HINT
+        return (AM_REJECTED_ROUTES_HINT if gen.LOADER_REASON_HINT in am.message
+                else AM_REJECTED_SAID_ROUTES_HINT)
     if am is not None and am.status == gen.AM_UNUSABLE:
         return AM_UNUSABLE_ROUTES_HINT
     return None
