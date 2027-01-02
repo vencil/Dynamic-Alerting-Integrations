@@ -156,9 +156,10 @@ def test_the_fleets_catch(slip, tmp_path):
     assert run.returncode != 0 and "got:" in output and "parse error" not in output, output[-3000:]
 
 
-def test_ci_runs_this_module_where_promtool_is_required():
-    """Python Tests has no promtool, so there this module skips."""
-    module = Path(__file__).relative_to(ROOT).as_posix()
+@pytest.mark.parametrize("module", [
+    Path(__file__).relative_to(ROOT).as_posix(), "tests/rulepacks/test_tenant_read.py"])
+def test_ci_runs_it_where_promtool_is_required(module):
+    """Python Tests has no promtool, so there what needs it skips."""
     steps = [(job, step) for job in load_workflow(ROOT / ".github/workflows/ci.yml")["jobs"].values()
              for step in job.get("steps", []) if module in str(step.get("run", ""))]
     assert len(steps) == 1

@@ -2,6 +2,8 @@
 the writer turns an author's selector into, and what it leaves alone."""
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -15,6 +17,7 @@ import generate_rulepack_derived as derived
 from _lib_consumer_read import RULE_PACKS
 
 REPO = Path(__file__).resolve().parents[2]
+_REQUIRE_ENV = "PRESENCE_PROMTOOL_REQUIRE"
 
 JOIN = "* on(namespace) group_left(tenant) tenant:exporter_namespace:info"
 
@@ -69,6 +72,11 @@ def test_a_read_it_cannot_write_is_refused(expr):
 
 def _promtool(tmp_path, series: "dict[str, str]", asks: "list[tuple[str, str, list[tuple[str, float]]]]"):
     """Evaluate each (expr, at, the samples expected) over *series*."""
+    exe = shutil.which("promtool")
+    if exe is None:
+        if os.environ.get(_REQUIRE_ENV) == "1":
+            pytest.fail(f"{_REQUIRE_ENV}=1 but promtool is not on PATH")
+        pytest.skip(f"promtool is not on PATH ({_REQUIRE_ENV}=1 makes this a failure)")
     doc = {"evaluation_interval": "1m", "tests": [{
         "interval": "1m",
         "input_series": [{"series": k, "values": v} for k, v in series.items()],
@@ -77,7 +85,7 @@ def _promtool(tmp_path, series: "dict[str, str]", asks: "list[tuple[str, str, li
             for expr, at, want in asks]}]}
     path = tmp_path / "query_test.yaml"
     path.write_text(yaml.safe_dump(doc), encoding="utf-8")
-    run = subprocess.run(["promtool", "test", "rules", str(path)], capture_output=True,
+    run = subprocess.run([exe, "test", "rules", str(path)], capture_output=True,
                          text=True, encoding="utf-8", timeout=120, check=False)
     assert run.returncode == 0, run.stdout[-3000:] + run.stderr[-2000:]
 

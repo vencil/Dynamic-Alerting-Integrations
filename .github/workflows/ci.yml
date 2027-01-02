@@ -380,6 +380,7 @@ jobs:
             tests/ops/test_rule_share.py \
             tests/rulepacks/test_doc_federate_jobs.py \
             tests/rulepacks/test_exporter_presence_equivalence.py \
+            tests/rulepacks/test_tenant_read.py \
             -q -rs
 
       # The server in the tarball promtool came from (toolchain/promtool.env): the
