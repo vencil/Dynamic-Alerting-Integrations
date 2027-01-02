@@ -63,6 +63,10 @@ KNOWN_UNEXERCISED: set[str] = {
     "validate_migration.py",
 }
 
+# Modules that are no tool and query Prometheus themselves, each with the tool
+# whose recipes must be seen doing so from there.
+RUN_BY: dict[str, str] = {"_rule_running.py": "verify_shared_rules.py"}
+
 # A floor for what no recipe runs; the run-time check is the authority.
 _RAW_HTTP_MODULES = ("urllib.request", "http.client", "http.server", "socket", "requests",
                      "urllib3", "httpx", "aiohttp", "asyncio", "ssl", "smtplib", "ftplib",
@@ -176,6 +180,8 @@ def test_a_tools_http_goes_through_the_lib(tool, tmp_path, stub_url, sandbox_rep
     if tool in _http_capable():
         assert events, (f"{tool} can use HTTP and has recipes, but the hook logged nothing: "
                         "the recipes no longer reach the network, or the hook is not running")
+    for module in (m for m, by in RUN_BY.items() if by == tool):
+        assert module in {e["frame"] for e in events}, f"no recipe of {tool} makes {module} use the network"
 
 
 def test_the_allowlist_is_the_tools_that_import_raw_http():
@@ -187,7 +193,8 @@ def test_the_allowlist_is_the_tools_that_import_raw_http():
 
 
 def test_the_unexercised_set_is_exact():
-    measured = _http_capable() - set(_BY_TOOL)
+    assert set(RUN_BY.values()) <= set(_BY_TOOL)
+    measured = _http_capable() - set(_BY_TOOL) - set(RUN_BY)
     assert measured, "no HTTP-capable tool found without a recipe — check the enumeration"
     assert measured == KNOWN_UNEXERCISED, (
         f"HTTP-capable ops tool with no recipe (give it one): {sorted(measured - KNOWN_UNEXERCISED)}; "

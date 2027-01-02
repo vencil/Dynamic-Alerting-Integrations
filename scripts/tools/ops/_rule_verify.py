@@ -40,9 +40,10 @@ import _lib_consumer_read
 import _lib_engine
 import _rule_checkup
 import _rule_share
+from _grar_routes import MIGRATED_LABEL, MIGRATED_VALUE
 from _lib_exitcodes import encode_json
 from _lib_validation import am_duration_seconds
-from _rule_share import (ENROLLED, INSTALL, KEPT, KEY_PREFIX, LABEL, OWN_TENANT, SHARED, Source,
+from _rule_share import (ENROLLED, INSTALL, KEPT, KEY_PREFIX, LABEL, OWN_TENANT, RUNS, SHARED, Source,
                          _ACTION, _RECORD_PREFIX, _namespace_of)
 
 PROVED, ASSUMED, UNPROVED, DIFFERENT = "proved", "assumed", "unproved", "different"
@@ -110,6 +111,7 @@ class Row:
         self.alert: str = source.alert.name
         self.install = ""                  # what the shared file says its chart is called
         self.new: "New | None" = None
+        self.number: "float | None" = None    # what it compares with, where that is a threshold in conf.d
         self.different: "list[str]" = []
         self.why: "list[str]" = []         # it is not proved
         self.assumed: "list[str]" = []     # series made up for it
@@ -171,7 +173,7 @@ class Shared:
     def __init__(self, groups: "list[dict]", out: Result) -> None:
         rules = [(r, g) for g in groups for r in g.get("rules") or []]
         self.enrolled = [r for r, _ in rules if r.get("record") == ENROLLED]
-        self.records = {r["record"]: r for r, _ in rules if "record" in r and r["record"] != ENROLLED}
+        self.records = {r["record"]: r for r, _ in rules if "record" in r and r["record"] not in (ENROLLED, RUNS)}
         self.tenants: "dict[str, str]" = {}
         self.installs: "dict[str, str]" = {}
         for r in self.enrolled:
@@ -212,6 +214,8 @@ def _differences(row: Row, new: New, tenant: str, install: str) -> "list[str]":
             out.append(f"its group's `{k}` is {new.timing[k]:g}s, was {was:g}s")
     for what in ("labels", "annotations"):
         was, now = (_said(r, what, row.namespace, tenant, install) for r in (old, new.rule))
+        if what == "labels":
+            was[MIGRATED_LABEL] = MIGRATED_VALUE    # without it, both notify
         for k in sorted(was.keys() | now.keys()):
             if was.get(k) != now.get(k):
                 out.append(f"{what[:-1]} `{k}` is {_short(now.get(k))}, was {_short(was.get(k))}")
@@ -228,24 +232,11 @@ def _unparen(node: dict) -> dict:
     return node
 
 
-def _number(alert: "_rule_checkup.Alert") -> "float | None":
-    """The number an original rule compares with, where it is one comparison."""
-    top = _unparen(alert.tree)
-    if top["kind"] != "binary" or top["op"] not in _COMPARISONS:
-        return None
-    expr = str(alert.rule["expr"]).encode("utf-8")
-    for side in (top["rhs"], top["lhs"]):
-        try:
-            return float(expr[side["start"]:side["end"]].decode("utf-8").strip("() \n").replace(" ", ""))
-        except ValueError:
-            continue
-    return None
-
-
 class _Planned(NamedTuple):
     """The shared rule onboard has for an original today."""
     rule: dict
     place: int                           # among the file's alerts of its name
+    numbers: "dict[str, float]"          # namespace → what its original compares with
 
 
 def _pair(rows: "list[Row]", shared: Shared, tenant_of: "Callable[[str], str | None]",
@@ -266,6 +257,7 @@ def _pair(rows: "list[Row]", shared: Shared, tenant_of: "Callable[[str], str | N
                                  f"{tenant!r}" + ("" if tenant == ns else " in conf.d"))
         row.install = shared.installs[ns]
         mine = planned.get(id(row.source))
+        row.number = mine.numbers.get(ns) if mine else None
         others = [p.rule for p in planned.values() if mine is None or p.rule != mine.rule]
         found = []
         for place, (i, new) in enumerate(named[row.alert]):
@@ -317,7 +309,7 @@ def _check_written(sources: "list[Source]", records: "list[str]",
     planned, places = {}, Counter()
     for kind, rule in zip((k for of in _rule_share.by_timing(plan).values() for k in of), alerts):
         for source in kind.copies:
-            planned[id(source)] = _Planned(rule, places[rule["alert"]])
+            planned[id(source)] = _Planned(rule, places[rule["alert"]], kind.numbers)
         places[rule["alert"]] += 1
     return planned
 
@@ -528,7 +520,7 @@ def _check_some(run: _Run, rows: "list[Row]", tenants: "set[str]", shared: Share
     if errors:
         return
     for row in rows:
-        number, tenant = _number(row.source.alert), shared.tenants[row.namespace]
+        number, tenant = row.number, shared.tenants[row.namespace]
         if number is None:
             _once(row.why, "its threshold is not one number to compare with")
             continue
@@ -641,7 +633,7 @@ def _rules_of(rows: "list[Row]", everyone: "list[Row]", new: New, shared: Shared
         # The data's own `tenant` is OWN_TENANT in the shared rule. One the
         # original writes itself covers it, in the original only.
         covered = "tenant" in labels
-        apart = ", ".join(["alertname", _SRC, _NS, LABEL, "tenant", INSTALL] + [OWN_TENANT] * covered)
+        apart = ", ".join(["alertname", _SRC, _NS, LABEL, "tenant", INSTALL, MIGRATED_LABEL] + [OWN_TENANT] * covered)
         own = (lambda v: v) if covered else (
             lambda v: f'label_replace(label_replace({v}, "{OWN_TENANT}", "$1", "tenant", "(.+)"), '
                       '"tenant", "", "", "")')
@@ -1018,6 +1010,17 @@ def _listed(series: "Iterable[list[dict[str, str]]]", rows: "list[Row]", out: Re
     return found
 
 
+def paired(sources: "list[Source]", groups: "list[dict]", report: "list[dict]",
+           tenant_of: "Callable[[str], str | None]", records: "list[str]", out: Result) -> Shared:
+    """Give *out* the originals to replace, each with its shared rule, and what
+    reading the files says of them."""
+    rows = out.rows = _to_replace(sources, report, out)
+    planned = _check_written(sources, records, tenant_of, groups, report, out)
+    shared = Shared(groups, out)
+    _pair([r for r in rows if r.namespace], shared, tenant_of, planned, out)
+    return shared
+
+
 def verify(sources: "list[Source]", groups: "list[dict]", report: "list[dict]",
            series: "Iterable[list[dict[str, str]]]", tenant_of: "Callable[[str], str | None]",
            served: _Served, records: "list[str]",
@@ -1027,10 +1030,8 @@ def verify(sources: "list[Source]", groups: "list[dict]", report: "list[dict]",
     wrote; *series*: the labels of the tenants' series, a namespace never in two parts;
     *served*: conf.d; *tell* is called with how many alerts are compared, of how many."""
     out = Result()
-    rows = out.rows = _to_replace(sources, report, out)
-    planned = _check_written(sources, records, tenant_of, groups, report, out)
-    shared = Shared(groups, out)
-    _pair([r for r in rows if r.namespace], shared, tenant_of, planned, out)
+    shared = paired(sources, groups, report, tenant_of, records, out)
+    rows = out.rows
     out.expected = [f"{r['alert']}: {part}" for r in report if r["result"] == SHARED
                     for part in re.split(r"; (?=if one tenant|a tenant has)", r["detail"]) if part.startswith("changed: ")]
     out.risks = _risks(shared, rows)
@@ -1065,6 +1066,20 @@ def verify(sources: "list[Source]", groups: "list[dict]", report: "list[dict]",
     return out
 
 
+def told(head: str, rows: "list[Row]", says: "Callable[[Row], list[str]]") -> "list[str]":
+    """*rows* under *head*, those that say the same together."""
+    if not rows:
+        return []
+    out, of = ["", f"{head} ({len(rows)}):"], defaultdict(list)
+    for r in rows:
+        of[(r.alert, tuple(_anyones(x, r) for x in says(r)))].append(r.namespace or "?")
+    for (alert, said), names in of.items():
+        some = ", ".join(sorted(names)[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+        out.append(f"  {alert} [{some}]")
+        out.extend(f"    {x}" for x in said)
+    return out
+
+
 def lines(result: Result) -> "list[str]":
     """The result as the summary prints it."""
     by = defaultdict(list)
@@ -1077,18 +1092,8 @@ def lines(result: Result) -> "list[str]":
               if result.different else ""),
            f"Series listed: {result.series}."]
 
-    def part(head: str, rows: "list[Row]", says: "Callable[[Row], list[str]]") -> None:
-        if not rows:
-            return
-        out.append("")
-        out.append(f"{head} ({len(rows)}):")
-        of = defaultdict(list)
-        for r in rows:
-            of[(r.alert, tuple(_anyones(x, r) for x in says(r)))].append(r.namespace or "?")
-        for (alert, said), names in of.items():
-            some = ", ".join(sorted(names)[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
-            out.append(f"  {alert} [{some}]")
-            out.extend(f"    {x}" for x in said)
+    def part(*of: Any) -> None:
+        out.extend(told(*of))
 
     if result.different:
         out += ["", f"DIFFERENT, in the shared file itself ({len(result.different)}):",

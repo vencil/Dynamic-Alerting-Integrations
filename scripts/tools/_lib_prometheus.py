@@ -520,11 +520,15 @@ def _matrix_rows(body: Any) -> list[dict[str, Any]]:
 
 def partial_answer(body: Any) -> Optional[str]:
     """What *body*, an answer of Prometheus' query API, says it lacks, or None:
-    its ``warnings`` (remote read, Thanos) or ``isPartial`` (VictoriaMetrics)."""
+    its ``warnings`` (remote read, Thanos) or ``isPartial`` (VictoriaMetrics).
+    Not what PromQL notes about the expression: its answer is whole."""
     if not isinstance(body, dict):
         return None
-    if body.get("warnings"):
-        return peer_text(body["warnings"])
+    warnings = body.get("warnings")
+    if isinstance(warnings, list):
+        warnings = [w for w in warnings if not str(w).startswith("PromQL warning")]
+    if warnings:
+        return peer_text(warnings)
     return "isPartial" if body.get("isPartial") else None
 
 
@@ -600,11 +604,13 @@ def prometheus_range(
     step: Any,
     *,
     timeout: int = 30,
+    complete: bool = False,
 ) -> list[dict[str, Any]]:
     """Execute a Prometheus range query; return its rows or raise.
 
     Same request as :func:`query_prometheus_range` (one percent-encoding
-    point, #1112), but a query that was not answered is never a value.
+    point, #1112), but a query that was not answered is never a value, nor,
+    with *complete*, one that may lack series (:func:`partial_answer`).
 
     Returns:
         The matrix rows — each a dict with ``values`` (a list of
@@ -623,6 +629,9 @@ def prometheus_range(
                               timeout=timeout)
     if err:
         raise QueryError(err)
+    lacks = partial_answer(data) if complete else None
+    if lacks:
+        raise QueryError(f"the answer may lack series: {lacks}")
     return _matrix_rows(data)
 
 

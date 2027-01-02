@@ -285,7 +285,7 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
 | `.onboard/conf.d/_defaults.yaml` | 規則原本的閾值，多數租戶用的那個數字當預設值 |
 | `.onboard/conf.d/<tenant>.yaml` | 數字和預設值不同的租戶，各自的覆寫 |
 
-告警名稱、`for` 與其他標籤都不變，每條告警多了 `namespace` 與 `tenant`。說明文字裡寫死的 namespace 名稱會換成告警自己的。最外層是 `>`、`>=`、`<`、`<=` 某個數字的規則，閾值改由 conf.d 供給，鍵由 `migrated_`、嚴重度與告警名組成，實際的鍵見 `shared-rules.csv`；其他規則只共用，不能調整。
+告警名稱、`for` 與其他標籤都不變，每條告警多了 `namespace`、`tenant` 與 `da_migrated`。說明文字裡寫死的 namespace 名稱會換成告警自己的。最外層是 `>`、`>=`、`<`、`<=` 某個數字的規則，閾值改由 conf.d 供給，鍵由 `migrated_`、嚴重度與告警名組成，實際的鍵見 `shared-rules.csv`；其他規則只共用，不能調整。
 
 - **不能轉換的規則留在原處**，不影響其他規則。例如 `absent()`、同一個 namespace 裝了不只一份、讀同一批檔裡的 recording rule、讀 `ALERTS`、只有部分指標寫了租戶條件，或子查詢裡有 `or vector(0)`。
 - **漏了租戶條件的規則會補上**，行為因此改變：原本每一份都會對所有租戶的資料告警，之後各看各的。`shared-rules.csv` 的 `detail` 會以 `changed:` 標出。
@@ -304,10 +304,21 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
 ⚠️ 上線的順序：
 
 1. 先把 `.onboard/conf.d/` 併入正式的 conf.d，跑 [`guard defaults-impact`](#guard) 再部署，然後才載入 `shared-rules.yaml`。順序反過來，沒有閾值的告警會被當成停用。新的預設值會套用到所有租戶；`guard` 報 `cardinality_exceeded` 時，先調高 `max_metrics_per_tenant`，否則連沒有遷移的租戶都可能少掉閾值。
-2. 舊規則還在時不要直接載入共用規則，同一件事會通知兩次。
-3. 替規則評估失敗設告警，例如平台規則包的 `PrometheusRuleEvaluationFailing`。共用規則出錯時，所有租戶都收不到那條告警。
+2. 載入之前，先讓 Alertmanager 把共用規則的告警送到不通知任何人的接收端，否則同一件事會通知兩次。每條共用告警都帶 `da_migrated: "true"`，[`generate-routes`](#generate-routes) 產生的設定已有這條路由。設定不是由它產生時，自己加在 `routes` 的最前面：
 
-這個指令不比對新舊告警。上線前用 [`verify-shared-rules`](#verify-shared-rules) 比對。
+   ```yaml
+   route:
+     routes:
+       - matchers: ['da_migrated="true"']
+         receiver: migrated-alerts-shadow
+   receivers:
+     - name: migrated-alerts-shadow
+   ```
+
+3. 留在原處、又讀 `ALERTS` 的規則，並行期間會同時看到新舊兩份告警，用 `count()` 的會多算一次。載入前先在它們的 `ALERTS` 條件加上 `da_migrated=""`，只看舊的。移除某個租戶的舊規則時，讀那個租戶告警的規則要拿掉這個條件，否則讀不到共用規則的告警；同時讀好幾個租戶的，第一個租戶移除時就拿掉，其他租戶在移除前會多算一次。每次改完都重跑 `onboard --share-rules`，否則 `verify-shared-rules` 會說報告與規則檔不符。它不檢查留在原處的規則。
+4. 替規則評估失敗設告警，例如平台規則包的 `PrometheusRuleEvaluationFailing`。共用規則出錯時，所有租戶都收不到那條告警。
+
+這個指令不比對新舊告警。載入前用 [`verify-shared-rules`](#verify-shared-rules) 比對；載入後舊規則先不要移除，並行幾天，再用它的 `--running` 比對一次。
 
 **叢集名稱**
 
@@ -1721,7 +1732,7 @@ da-tools shadow-verify convergence --report-csv validation_output/validation-rep
 
 #### verify-shared-rules
 
-比對 [`onboard --share-rules`](#onboard) 產出的共用規則與原本各租戶的規則，確認告警結果相同（[ADR-112](adr/112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.md)）。只向 Prometheus 查各租戶現有的序列，比對在本機用 `promtool` 進行，不修改任何檔案。
+比對 [`onboard --share-rules`](#onboard) 產出的共用規則與原本各租戶的規則，確認告警結果相同（[ADR-112](adr/112-existing-alert-rules-are-compiled-into-one-shared-set-keyed-by-namespace.md)）。只向 Prometheus 查各租戶現有的序列，比對在本機用 `promtool` 進行，不修改任何檔案。共用規則載入後，改用 `--running` 比對[兩邊實際的表現](#並行期間的比對)。
 
 ```bash
 da-tools verify-shared-rules --rule-files <PATH>... --onboard-dir <DIR> [--prometheus <URL> | --series <FILE>] [options]
@@ -1739,6 +1750,7 @@ da-tools verify-shared-rules --rule-files <PATH>... --onboard-dir <DIR> [--prome
 | `--series <FILE>` | 改從檔案讀各租戶的序列，不連 Prometheus：Prometheus 即時查詢的回應，或標籤清單（JSON） | — |
 | `--prometheus <URL>` | 從哪個 Prometheus 讀各租戶現有的序列 | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
 | `--config-dir <DIR>` | 已併入閾值的 conf.d 目錄，namespace 與租戶不同名就要給 | onboard 寫的草稿 |
+| `--running <DURATION>` | 共用規則已與原本的規則一起載入時，改為比對兩者在 Prometheus 裡最近這段時間的表現，例如 7d | — |
 | `--json` | Output as JSON (for CI integration) | — |
 
 <!-- DATOOLS_ARGS_END -->
@@ -1772,9 +1784,37 @@ curl -sG http://prometheus:9090/api/v1/query --data-urlencode 'query={namespace=
 da-tools verify-shared-rules --rule-files rules.yaml --onboard-dir shared_output --series series.json
 ```
 
+##### 並行期間的比對
+
+共用規則和原本的規則在同一座 Prometheus 並行幾天後，執行一次：
+
+```bash
+da-tools verify-shared-rules --rule-files rules.yaml --onboard-dir shared_output \
+  --config-dir conf.d/ --prometheus http://prometheus:9090 --running 7d
+```
+
+先查部署：兩邊的規則都已載入、內容與檔案相同、沒有評估錯誤，每個租戶的閾值都在。再查這段時間：在告警響過的時段，把兩邊的運算式在相同的時刻重算，逐租戶比對；共用規則的條件成立時，也要真的有告警。
+
+| 結果 | 意思 |
+|---|---|
+| `same` | 這段時間響過，兩邊相同 |
+| `quiet` | 兩邊都沒有響過。規則已載入、有在評估、閾值正確，但是否等價要看離線比對的結果 |
+| `not_compared` | 沒有比對，會附原因，例如 conf.d 停用、租戶已經切換、原本的規則自己評估失敗，或原本的告警沒說是哪個 namespace，而它響的時候共用規則沒有任何租戶響 |
+| `different` | 沒載入、沒有在評估、缺閾值，或兩邊不一致，先修正 |
+
+- **看 `To know before switching`**：共用規則只漏響一兩次、兩邊的條件成立卻都沒有響、租戶清單有一段時間沒有記錄，都列在這裡。這些不算失敗，切換前逐項看過。
+- **看實際比對了多久**：只算目前這一版共用規則確實在跑的時間。改過規則檔，就從載入新檔重新算起；namespace 換了租戶，就從換過去之後算起；`Time compared` 是其中最短的一條。時間不夠不算失敗，由你決定要不要再等。
+- **`--config-dir` 給正式的 conf.d**：用來核對 Prometheus 裡的閾值，也用來認出已經寫了 `_routing_migrated: active` 的租戶。這些租戶不再要求原本的規則還在，所以還有其他租戶要切換時，原本的規則檔要留著。原本的規則還載入著就照樣比對，並提醒兩邊都會通知。
+- **調過閾值的期間不比對**：原本的規則不會跟著變。
+- **修正後縮短期間再執行**：期間內只要共用規則曾經評估失敗，結束碼就是 1，現在恢復了也一樣；給修正之後的時間，例如 `--running 1h`。這要靠 Prometheus 抓取自己的指標；沒有抓取時查不到過去的失敗，會列在 `To know before switching`，不影響結束碼。
+- **Prometheus Operator 設了 `enforcedNamespaceLabel` 時**：它會把每條規則限制在 `PrometheusRule` 所在的 namespace，共用規則因此失效。把共用規則的物件列進 `excludedFromEnforcement`；`onboard` 與這裡的 `--rule-files` 都改讀 Prometheus 實際載入的規則檔（名稱以 `-rulefiles-` 加數字結尾的 ConfigMap），不要讀 `PrometheusRule`。
+- **兩座 Prometheus 互為備援時各執行一次**：`--prometheus` 直接指向每一座，不要指向合併後的查詢端。
+- **保留時間要夠長**：給的期間比 Prometheus 保留的資料長時，只比對得到有資料的部分。
+- **告警很多時**：時間隨告警響過的時段與原規則條數成長，每條原規則各查一次，最多同時 8 個查詢。
+
 | 代碼 | 說明 |
 |---|---|
-| `0` | 沒有不一致。仍可能有 `assumed` 與 `unproved`，請看結果 |
+| `0` | 沒有不一致。仍可能有 `assumed`、`unproved` 或 `not_compared`，請看結果 |
 | `1` | 有不一致，或共用規則評估失敗 |
 | `2` | 參數或檔案有問題，或無法比對，例如沒有 `promtool`、Prometheus 沒有回應 |
 

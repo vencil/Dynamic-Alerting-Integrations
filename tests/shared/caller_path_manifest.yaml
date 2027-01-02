@@ -255,6 +255,7 @@ commands:
   verify-shared-rules:
     "--exclude": not_path
     "--prometheus": url
+    "--running": not_path
   silencer-drift-check:
     "--exclude": not_path
   state-reconcile:

@@ -123,8 +123,9 @@ FAULTS = [
      'metric="warning_high_conections"', "conf.d says nothing"),
     ("the chart's number for an exporter that is gone", RULES, "+ 95", "+ 90", "over an hour it is 90"),
     ("for", RULES, "for: 1m", "for: 2m", "`for` is 2m"),
-    ("the severity", RULES, "severity: warning\n    annotations", "severity: critical\n    annotations",
+    ("the severity", RULES, "severity: warning\n      da_migrated", "severity: critical\n      da_migrated",
      "label `severity`"),
+    ("the label that keeps it from notifying", RULES, "      da_migrated: 'true'\n", "", "label `da_migrated`"),
     ("a text", RULES, "{{ $labels.namespace }}/db", "{{ $labels.pod }}/db", "annotation `summary`"),
     ("the name", RULES, "alert: Offline", "alert: Online", "no shared rule of this name"),
     # one pod in each of its groups: no data of theirs tells max() from sum()
