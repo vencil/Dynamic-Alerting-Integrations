@@ -1925,13 +1925,6 @@ def test_every_listed_directory_of_every_traced_workflow_is_covered_for_a_new_fi
      # were listed by hand; `go:embed recipe_contract.json` is in it)
      ["components/threshold-exporter/app/pkg/config/*",
       "scripts/ops/guard_defaults_scopes.py"]),
-    # No `rule-packs/*` (#4387): config-diff reads no rule pack — measured on
-    # two CI runs (#4386's and #4446's trace) and by strace locally; the
-    # trace #4385 recorded still listed them.
-    ("config-diff-advisory.yml", (),
-     ["components/threshold-exporter/config/conf.d/**"],
-     ["components/threshold-exporter/app/cmd/da-guard/*",
-      "scripts/tools/ops/config_diff.py", "scripts/tools/_lib_io.py"]),
 ])
 def test_the_diff_driven_advisories_are_traced_with_their_subject_declared(
         name: str, data: tuple[str, ...], subject: list[str], code: list[str]) -> None:
@@ -1947,8 +1940,7 @@ def test_the_diff_driven_advisories_are_traced_with_their_subject_declared(
         if entry.endswith("/*"):
             # A listed directory: never subject data, but it may overlap the
             # hand-written subject (`selfcheck/conf.d/*` beside
-            # `_defaults.yaml`; config-diff's `<CONF_D>/*` inside
-            # `<CONF_D>/**`, redundant there) — no hand-written pattern drops it.
+            # `_defaults.yaml`) — no hand-written pattern drops it.
             assert not wpf.in_data(data, wpf.listing_probe(entry[:-2])), entry
             continue
         for f in wpf.matching(entry, tracked):

@@ -4,8 +4,7 @@ on:
     paths:
       - 'components/threshold-exporter/config/conf.d/**'
       # #3111: the tool, the modules that decide what it compares, and this
-      # workflow, so a change to how the backtest runs is run here too (as
-      # config-diff-advisory.yml lists its own). A PR that changes none of
+      # workflow, so a change to how the backtest runs is run here too. A PR that changes none of
       # conf.d/ still gets a result: without a reachable Prometheus (no
       # PROMETHEUS_URL secret) it is "Prometheus is unavailable" — that check
       # comes before the "no threshold changes found." one — and goes to the

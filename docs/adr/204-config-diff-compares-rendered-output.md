@@ -8,7 +8,7 @@ tracking_kind: adr
 status: accepted
 domain: platform
 created_at: 2026-10-10
-updated_at: 2026-12-25
+updated_at: 2027-01-02
 ---
 
 # ADR-204: config-diff 改為比較渲染結果
@@ -145,8 +145,16 @@ state filter 是平台宣告的狀態類告警開關（例如容器陷入 CrashL
 
 ### 6. 上線方式
 
-1. 先在平台 repo 的 CI 以**只留言、不擋 merge** 的方式運作（`.github/workflows/config-diff-advisory.yml`）：範例 conf.d 或這個工作用到的程式變更時觸發，base 側取自 merge base，結束碼 2 只發警告。目前在這一步。
-2. 改為必要檢查的條件（全部成立）：至少 20 個觸發的 PR 或 6 週（取較晚者），期間誤報 0、漏報 0，1000 個租戶的樹在 5 分鐘內比較完。記錄方式寫在該 workflow 的檔頭。
+1. 先在平台 repo 的 CI 以**只顯示、不擋 merge** 的方式運作（`.github/workflows/config-diff-advisory.yml`）。每支 PR 都回報：範例 conf.d 與 merge base 相同時直接寫明沒有東西可比，不同時才渲染比較。結束碼 0、1 是綠燈，其他是紅燈；「有變更」從來不算失敗。目前在這一步。
+2. 改為必要檢查的條件（全部成立）：
+    - **重播歷史變更**：範例 conf.d 的每一個歷史 commit，拿它與前一版比較，再把報告和兩份渲染結果的原始輸出逐筆核對（鍵、租戶、前後值），誤報與漏報都是 0。
+    - **注入已知變更**：`tests/ops/test_config_diff_carriers.py`（每個載體都會響）與 `tests/ops/test_config_diff_injection.py`（報告剛好寫出那個變更，不多不少）全過。
+    - 1000 個租戶的樹在 5 分鐘內比較完。
+    - 觀察期內，實際的 PR 沒有誤報或漏報。
+
+    重播取代的是「等到夠多 PR」：歷史變更當下就能全部驗完，少見的變更種類則由注入測試補上。
+
+    舊版設定裡有這一版拒收的寫法時，重播分兩種：擋住渲染的，兩側先做同樣的修正再比；不擋渲染、只是沒有效果的，報告寫「沒有變更」不算漏報，因為 `validate-config` 會擋下寫了它的 PR（決定 3）。
 3. 客戶端：`da-tools init` 產生的 CI 會呼叫 `config-diff`，換上帶這個行為的 da-tools 映像就自動改用。
 
 ## 後果與已知限制
@@ -157,7 +165,7 @@ state filter 是平台宣告的狀態類告警開關（例如容器陷入 CrashL
 - **matcher 完全相同的兄弟節點**只能依出現順序對應；順序改變時，可能報成一刪一增。
 - **放寬或刪除 `domain_policies`、`_policies` 的規則不會被擋**：它們只列為提示，不影響結束碼；`severity: warning` 的 `_policies` 規則被違反時，CI 也不會失敗。
 - **閾值 profile 裡寫的路由層鍵**（`_routing`、`_severity_dedup` 等）沒有讀取端套用，報告把這種變更列為沒有效果；原因見 [`routing_in_unread_location`](../cli-reference.md#guard)。
-- **PR 同時改了渲染程式時，看不到渲染程式本身的效果。** 平台 CI 兩側都用 PR 這一版的工具渲染，所以報告只回答「這一版下，設定的改動做了什麼」。da-guard 解讀的改變，只有落在它的自我檢查（`da-guard self-check`）或 `tests/golden/golden.json` 的小型測試樹上才看得到；範例 conf.d 的渲染輸出沒有完整快照，只有載體測試與上面兩個範例這類個別斷言。補上快照的觸發條件，是記錄到一則這類漏報：渲染程式的變更改了範例 conf.d 的閾值或路由，而各處都沒有顯示。試行期的誤報與漏報也以「同一版工具下的設定差異」為判準。
+- **PR 同時改了渲染程式時，看不到渲染程式本身的效果。** 平台 CI 兩側都用 PR 這一版的工具渲染，所以報告只回答「這一版下，設定的改動做了什麼」。da-guard 解讀的改變，只有落在它的自我檢查（`da-guard self-check`）或 `tests/golden/golden.json` 的小型測試樹上才看得到；範例 conf.d 的渲染輸出沒有完整快照，只有載體測試與上面兩個範例這類個別斷言。補上快照的觸發條件，是記錄到一則這類漏報：渲染程式的變更改了範例 conf.d 的閾值或路由，而各處都沒有顯示。誤報與漏報也以「同一版工具下的設定差異」為判準。
 
 ## 考慮過的替代方案
 
@@ -178,4 +186,4 @@ state filter 是平台宣告的狀態類告警開關（例如容器陷入 CrashL
 - [ADR-201](./201-conf-d-defaults-are-inherited-level-by-level.md)：conf.d 的目錄繼承與合併
 - [ADR-203](./203-conf-d-is-parsed-once.md)：YAML 只由 Go 解析；路由與 domain policy 只由產生器判
 - 實作位置：`scripts/tools/ops/config_diff.py`（報告與載體表）、`scripts/tools/ops/_render_diff.py`（渲染與比較）、`components/threshold-exporter/app/cmd/da-guard/served_values.go`
-- [#1516](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1516)：試行階段記錄誤報與漏報的地方
+- [#1516](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1516)：重播結果、觀察期的期滿日，與觀察期間誤報漏報的紀錄

@@ -67,14 +67,14 @@ times (owner ruling on #3756). Three pieces:
         comparison of the parsed step plus a check of WHERE it sits (see
         `Traced.wiring_errors`), not a search for a command name.
 
-A DIFF-DRIVEN job (guard-defaults-impact.yml, config-diff-advisory.yml) reads
+A DIFF-DRIVEN job (guard-defaults-impact.yml) reads
 two kinds of file: its code — the same on every run — and its SUBJECT, the
 files whose change it reports on, of which a run reads whatever the PR's diff
 reaches. The subject is declared, never measured, in two places of the
 workflow and nowhere else:
 
   * its trigger entries, hand-written in `on.pull_request.paths` outside the
-    region (the `**/_*` pair; `<CONF_D>/**`). As every hand-written pattern,
+    region (the `**/_*` pair). As every hand-written pattern,
     a read under one is accepted and left out of the trace;
   * `data=<glob>` on the `path-trace` BEGIN line, once per glob, read in
     order with `!` taking one back (as `paths`): subject data the job reads
@@ -103,8 +103,7 @@ before the first `record` is not caught. `data=` on any
 other line — another region's BEGIN, an END line — is exit 2. That the
 hand-written entries are exactly the subject, and that `data=` is exactly the
 trees the job validates, is pinned beside each workflow's own tests
-(tests/ops/test_guard_defaults_scopes.py,
-tests/ops/test_config_diff_advisory_workflow.py), which compare them with the
+(tests/ops/test_guard_defaults_scopes.py), which compare them with the
 set the job picks its work items from. ⚠️ Those tests are the only thing that
 notices `data=` deleted from a workflow altogether: nothing here knows a
 workflow ought to declare one, and the job's `assert` then names the subject
@@ -327,9 +326,9 @@ def parse_leg(text: object) -> tuple[int, int]:
 #                 is not in this ledger: it is traced, with its subject
 #                 declared in the workflow — the hand-written trigger entries
 #                 and `data=` (module docstring) — and its code measured.
-#                 guard-defaults-impact and config-diff-advisory left here
+#                 guard-defaults-impact left here
 #                 that way (owner ruling 2026-11-28 on #3756, replacing point
-#                 2 of the 11-14 one: their hand-written code entries had
+#                 2 of the 11-14 one: its hand-written code entries had
 #                 drifted from what the job reads — Go compiles a package
 #                 whole, and nine of pkg/config's files were listed).
 #   AWAITS_READ_ASSERTION
