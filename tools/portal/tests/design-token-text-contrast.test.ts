@@ -77,7 +77,11 @@ describe.each(Object.entries(THEMES))('%s theme: dependency-graph labels pass WC
 describe.each(Object.entries(THEMES))('%s theme: Hub language button on hover passes WCAG AA', (_theme, tokens) => {
   it('hover text on hover fill ≥ 4.5:1', () => {
     const hub = readFileSync(resolve(PORTAL, 'src/pages/hub.css'), 'utf8');
-    const rule = (selector: string) => hub.split(`\n${selector} {`)[1]?.split('}')[0] ?? '';
+    const rule = (selector: string) => {
+      const m = hub.match(new RegExp(`^${selector}\\s*\\{([^}]*)\\}`, 'm'));
+      if (!m) throw new Error(`${selector} not found in hub.css`);
+      return m[1];
+    };
     const token = (body: string, prop: string) => body.match(new RegExp(`(?:^|[;\\s])${prop}:\\s*var\\((--da-[\\w-]+)\\)`))?.[1];
     const hover = rule('#lang-toggle:hover');
     const fg = token(hover, 'color') ?? token(rule('#lang-toggle'), 'color');
