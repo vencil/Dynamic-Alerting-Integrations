@@ -56,7 +56,7 @@ args:
 
 ## 步驟 3：監控 vmalert 自己
 
-規則包裡的 `PrometheusRuleEvaluationFailing` 與 `PrometheusConfigReloadFailed` 讀的是 Prometheus 自己的指標，**在 VM 上永遠不會響**。讓 vmagent 抓 vmalert 的 `/metrics`，再加上這兩條代替它們：
+規則包裡的 `PrometheusRuleEvaluationFailing`、`PrometheusConfigReloadFailed`、`PrometheusRuleEvaluationsMissed` 與 `PrometheusNotificationsDropped` 讀的是 Prometheus 自己的指標：**看不到 vmalert 的問題**，Prometheus 關掉後也不會再響。讓 vmagent 抓 vmalert 的 `/metrics`，再加上這四條：
 
 ```yaml
 groups:
@@ -76,9 +76,21 @@ groups:
         labels: {severity: warning, alert_source: platform}
         annotations:
           summary: "vmalert 載入規則失敗，還在用舊的規則"
+      - alert: VmalertEvaluationsMissed
+        expr: increase(vmalert_iteration_missed_total[10m]) > 0
+        for: 15m
+        labels: {severity: warning, alert_source: platform}
+        annotations:
+          summary: "vmalert 一直跳過規則群組 {{ $labels.group }} 的評估，告警會晚到"
+      - alert: VmalertNotificationsFailing
+        expr: increase(vmalert_alerts_send_errors_total[10m]) > 0
+        for: 15m
+        labels: {severity: warning, alert_source: platform}
+        annotations:
+          summary: "vmalert 送不出告警給 {{ $labels.addr }}"
 ```
 
-vmalert 整個停掉時，這兩條也不會響。那要靠心跳告警 `Watchdog`，見[平台自己的告警](alerting-plane-self-liveness.md)。
+vmalert 整個停掉時，這四條不會響；連不到任何 Alertmanager 時，它們響了也送不出去。這兩種情況要靠心跳告警 `Watchdog`，見[平台自己的告警](alerting-plane-self-liveness.md)。
 
 ## 步驟 4：驗證
 

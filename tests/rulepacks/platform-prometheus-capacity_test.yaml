@@ -1,0 +1,164 @@
+# promtool behavioural test for PrometheusRuleEvaluationsMissed and
+# PrometheusNotificationsDropped: a Prometheus that cannot keep up with its rule
+# groups, or cannot hand its alerts to Alertmanager. Both counters are Prometheus'
+# own. The cases:
+#   1) a group that keeps missing rounds fires for that group and no other, and
+#      clears once it keeps up again.
+#   2) one short episode does not fire, however many rounds it cost: increase()
+#      stays above 0 for the 10m window, and `for: 15m` is longer than that.
+#   3) misses that keep coming back, a few minutes apart, fire.
+#   4) one of two Alertmanagers unreachable fires for that one.
+#   5) a Prometheus whose counter has no `alertmanager` label (2.42) fires, and the
+#      text reads without it.
+#   6) an Alertmanager rollout of a few minutes does not fire.
+# Run: promtool test rules tests/rulepacks/platform-prometheus-capacity_test.yaml
+rule_files:
+  - ../../rule-packs/rule-pack-platform.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # 1) From minute 5 to 40 the group misses a round every minute; its neighbour none.
+  - interval: 1m
+    name: a-group-that-keeps-missing-rounds
+    input_series:
+      - series: 'prometheus_rule_group_iterations_missed_total{job="prometheus", instance="localhost:9090", rule_group="/etc/prometheus/rules/a.yml;slow"}'
+        values: '0x5 1+1x34 35x40'
+      - series: 'prometheus_rule_group_iterations_missed_total{job="prometheus", instance="localhost:9090", rule_group="/etc/prometheus/rules/a.yml;fast"}'
+        values: '0x80'
+    alert_rule_test:
+      - eval_time: 19m        # above 0 since minute 6: inside `for: 15m`
+        alertname: PrometheusRuleEvaluationsMissed
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: PrometheusRuleEvaluationsMissed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              alert_source: platform
+              job: prometheus
+              instance: localhost:9090
+              rule_group: /etc/prometheus/rules/a.yml;slow
+            exp_annotations:
+              summary: "Prometheus keeps skipping evaluations of rule group /etc/prometheus/rules/a.yml;slow — its alerts come late"
+              description: |
+                For 15m Prometheus has been skipping evaluation rounds of rule
+                group /etc/prometheus/rules/a.yml;slow: a round takes longer than the
+                group's interval, so the next one is dropped. Alerts of this
+                group fire and resolve late, and its recording rules have gaps.
+                The usual cause is too little CPU for the number of tenants; a
+                large outage also makes every round slower while it lasts. Raise
+                the CPU limit of Prometheus, or make the slow group cheaper.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#prometheusruleevaluationsmissed"
+      - eval_time: 55m        # the last miss left the window
+        alertname: PrometheusRuleEvaluationsMissed
+        exp_alerts: []
+
+  # 2) Nine rounds missed within 3 minutes, then none.
+  - interval: 1m
+    name: one-short-episode-does-not-fire
+    input_series:
+      - series: 'prometheus_rule_group_iterations_missed_total{job="prometheus", instance="localhost:9090", rule_group="/etc/prometheus/rules/a.yml;slow"}'
+        values: '0x5 3 6 9x60'
+    promql_expr_test:
+      - expr: 'increase(prometheus_rule_group_iterations_missed_total[10m]) > bool 0'   # the episode was seen
+        eval_time: 10m
+        exp_samples:
+          - labels: '{job="prometheus", instance="localhost:9090", rule_group="/etc/prometheus/rules/a.yml;slow"}'
+            value: 1
+    alert_rule_test:
+      - {eval_time: 15m, alertname: PrometheusRuleEvaluationsMissed, exp_alerts: []}
+      - {eval_time: 20m, alertname: PrometheusRuleEvaluationsMissed, exp_alerts: []}
+      - {eval_time: 25m, alertname: PrometheusRuleEvaluationsMissed, exp_alerts: []}
+      - {eval_time: 40m, alertname: PrometheusRuleEvaluationsMissed, exp_alerts: []}
+
+  # 3) One round missed every 6 minutes.
+  - interval: 1m
+    name: misses-that-keep-coming-back-fire
+    input_series:
+      - series: 'prometheus_rule_group_iterations_missed_total{job="prometheus", instance="localhost:9090", rule_group="/etc/prometheus/rules/a.yml;slow"}'
+        values: '0x5 1x5 2x5 3x5 4x5 5x5 6x5'
+    promql_expr_test:
+      - expr: 'count by(rule_group) (ALERTS{alertname="PrometheusRuleEvaluationsMissed", alertstate="firing"})'
+        eval_time: 30m
+        exp_samples:
+          - labels: '{rule_group="/etc/prometheus/rules/a.yml;slow"}'
+            value: 1
+
+  # 4) Two Alertmanagers; the second does not answer.
+  - interval: 1m
+    name: one-of-two-alertmanagers-unreachable
+    input_series:
+      - series: 'prometheus_notifications_dropped_total{job="prometheus", instance="localhost:9090", alertmanager="http://am-0:9093/api/v2/alerts"}'
+        values: '0x60'
+      - series: 'prometheus_notifications_dropped_total{job="prometheus", instance="localhost:9090", alertmanager="http://am-1:9093/api/v2/alerts"}'
+        values: '0x5 4+4x54'
+    alert_rule_test:
+      - eval_time: 19m
+        alertname: PrometheusNotificationsDropped
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: PrometheusNotificationsDropped
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              alert_source: platform
+              job: prometheus
+              instance: localhost:9090
+              alertmanager: http://am-1:9093/api/v2/alerts
+            exp_annotations:
+              summary: "Prometheus is dropping alerts instead of delivering them to Alertmanager http://am-1:9093/api/v2/alerts"
+              description: |
+                For 15m Prometheus has been giving up on alerts it should have
+                sent to Alertmanager http://am-1:9093/api/v2/alerts: it does not answer, it
+                refuses them, or the send queue is full. Unless another
+                Alertmanager receives them, nobody is notified of those alerts.
+                The Prometheus log says which it is: "Error sending alert" or
+                "queue full". An Alertmanager killed for lack of memory during a
+                large outage looks like this.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#prometheusnotificationsdropped"
+
+  # 5) One series for every Alertmanager.
+  - interval: 1m
+    name: no-alertmanager-label
+    input_series:
+      - series: 'prometheus_notifications_dropped_total{job="prometheus", instance="localhost:9090"}'
+        values: '0x5 4+4x54'
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: PrometheusNotificationsDropped
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              alert_source: platform
+              job: prometheus
+              instance: localhost:9090
+            exp_annotations:
+              summary: "Prometheus is dropping alerts instead of delivering them to Alertmanager"
+              description: |
+                For 15m Prometheus has been giving up on alerts it should have
+                sent to Alertmanager: it does not answer, it
+                refuses them, or the send queue is full. Unless another
+                Alertmanager receives them, nobody is notified of those alerts.
+                The Prometheus log says which it is: "Error sending alert" or
+                "queue full". An Alertmanager killed for lack of memory during a
+                large outage looks like this.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#prometheusnotificationsdropped"
+
+  # 6) Four minutes without an answer, then delivered again.
+  - interval: 1m
+    name: an-alertmanager-rollout-does-not-fire
+    input_series:
+      - series: 'prometheus_notifications_dropped_total{job="prometheus", instance="localhost:9090", alertmanager="http://am-0:9093/api/v2/alerts"}'
+        values: '0x5 20 40 60 80x60'
+    promql_expr_test:
+      - expr: 'increase(prometheus_notifications_dropped_total[10m]) > bool 0'
+        eval_time: 10m
+        exp_samples:
+          - labels: '{job="prometheus", instance="localhost:9090", alertmanager="http://am-0:9093/api/v2/alerts"}'
+            value: 1
+    alert_rule_test:
+      - {eval_time: 15m, alertname: PrometheusNotificationsDropped, exp_alerts: []}
+      - {eval_time: 20m, alertname: PrometheusNotificationsDropped, exp_alerts: []}
+      - {eval_time: 25m, alertname: PrometheusNotificationsDropped, exp_alerts: []}
+      - {eval_time: 40m, alertname: PrometheusNotificationsDropped, exp_alerts: []}

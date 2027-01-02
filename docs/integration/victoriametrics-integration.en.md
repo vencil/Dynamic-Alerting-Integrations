@@ -56,7 +56,7 @@ The URLs differ for a cluster:
 
 ## Step 3: monitor vmalert itself
 
-`PrometheusRuleEvaluationFailing` and `PrometheusConfigReloadFailed` in the rule packs read Prometheus' own metrics, so **they never fire with VM**. Have vmagent scrape vmalert's `/metrics`, and add these two in their place:
+`PrometheusRuleEvaluationFailing`, `PrometheusConfigReloadFailed`, `PrometheusRuleEvaluationsMissed` and `PrometheusNotificationsDropped` in the rule packs read Prometheus' own metrics: **they do not see vmalert's problems**, and once Prometheus is gone they no longer fire. Have vmagent scrape vmalert's `/metrics`, and add these four:
 
 ```yaml
 groups:
@@ -76,9 +76,21 @@ groups:
         labels: {severity: warning, alert_source: platform}
         annotations:
           summary: "vmalert could not load the rules and still uses the old ones"
+      - alert: VmalertEvaluationsMissed
+        expr: increase(vmalert_iteration_missed_total[10m]) > 0
+        for: 15m
+        labels: {severity: warning, alert_source: platform}
+        annotations:
+          summary: "vmalert keeps skipping evaluations of rule group {{ $labels.group }}; its alerts come late"
+      - alert: VmalertNotificationsFailing
+        expr: increase(vmalert_alerts_send_errors_total[10m]) > 0
+        for: 15m
+        labels: {severity: warning, alert_source: platform}
+        annotations:
+          summary: "vmalert cannot deliver alerts to {{ $labels.addr }}"
 ```
 
-If vmalert stops altogether, these two do not fire either. The `Watchdog` heartbeat covers that; see [The platform's own alerts](alerting-plane-self-liveness.en.md).
+If vmalert stops altogether, these four do not fire; if it can reach no Alertmanager, they fire but are not delivered. The `Watchdog` heartbeat covers both; see [The platform's own alerts](alerting-plane-self-liveness.en.md).
 
 ## Step 4: verify
 

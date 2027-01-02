@@ -24,6 +24,8 @@ Common situations after the platform is live. For problems during a migration, s
 | You use the Prometheus Operator and rules are not loaded | [The Prometheus Operator does not load the rules](#the-prometheus-operator-does-not-load-the-rules) |
 | `CronJobLastRunFailed` is firing | [CronJobLastRunFailed](#cronjoblastrunfailed) |
 | `MassExporterOutage` is firing | [MassExporterOutage](#massexporteroutage) |
+| `PrometheusRuleEvaluationsMissed` is firing, or alerts are late across the board | [PrometheusRuleEvaluationsMissed](#prometheusruleevaluationsmissed) |
+| `PrometheusNotificationsDropped` is firing | [PrometheusNotificationsDropped](#prometheusnotificationsdropped) |
 | Saving from the portal or the API fails | [tenant-api rejects a write](#tenant-api-rejects-a-write) |
 | The PR is merged but the page shows the old value | [The old value is still shown after a merge](#the-old-value-is-still-shown-after-a-merge) |
 
@@ -212,6 +214,44 @@ If it is none of these:
 - **Other scrape targets are failing too**: check Prometheus itself first.
 - **You just removed a batch of tenants**: their `_expected_exporters` is still in conf.d. Remove it and the alert clears.
 - **You want to know which cluster**: this alert is not per cluster. Read `da_cluster` on the `TenantExporterAbsent` alerts firing with it. This needs your metrics to carry `da_cluster`; without it, a single missing cluster goes unnoticed.
+
+## PrometheusRuleEvaluationsMissed
+
+A rule group takes longer to evaluate than its interval, so Prometheus skips the next round, and this has gone on for 15 minutes. Alerts of that group fire and resolve late. A single missed round now and then does not fire this alert.
+
+First find out which groups are slow and whether Prometheus has enough CPU. Port-forward Prometheus to `localhost:9090` and query:
+
+```promql
+# evaluation time as a share of the interval; near or above 1, rounds are missed
+topk(5, prometheus_rule_group_last_duration_seconds / prometheus_rule_group_interval_seconds)
+# CPUs in use; right at the limit means there are too few
+rate(process_cpu_seconds_total{job="prometheus"}[5m])
+```
+
+| What you see | What to do |
+|---|---|
+| Many groups are slow and CPU sits at the limit | Raise the CPU of Prometheus. For usage by tenant count, see [Benchmarks](benchmarks.en.md#3-capacity-how-to-size-it) |
+| Many tenants are down at the same time | An outage means more alerts to evaluate, so every round is slower. Deal with the outage first; if this still fires afterwards, add CPU |
+| Only rules you added yourself are slow | Simplify the rule, or give its group a longer `interval` |
+
+## PrometheusNotificationsDropped
+
+Prometheus had alerts to send, could not deliver them to Alertmanager and gave up, and this has gone on for 15 minutes. The `alertmanager` label says which one (older Prometheus versions have no such label). If another Alertmanager receives the alerts, notifications are unaffected; if there is only one, **nobody received** the alerts of that period, so look at the `/alerts` page of Prometheus first to see what is firing.
+
+```bash
+kubectl -n monitoring logs deploy/prometheus -c prometheus | grep -iE 'Error sending alert|dropping alerts' | tail
+kubectl -n monitoring get pods -l app=alertmanager
+kubectl -n monitoring describe pod -l app=alertmanager | grep -A5 'Last State'
+```
+
+| What you see | What to do |
+|---|---|
+| `Last State` of Alertmanager is `OOMKilled` | Raise the memory of Alertmanager. Its usage jumps when many tenants go down at once; for how much, see the [capacity table](benchmarks.en.md#alertmanager-memory) |
+| `connection refused`, a timeout or an unknown host | Check that the Alertmanager pod is Ready and that no NetworkPolicy blocks it |
+| A 4xx or 5xx response | Read the Alertmanager log |
+| `Alert notification queue full` | Alertmanager takes alerts in too slowly; check its CPU and memory first |
+
+When no Alertmanager can be reached, this alert cannot be delivered either. The [`Watchdog` heartbeat](integration/alerting-plane-self-liveness.en.md) is what notices that.
 
 ## tenant-api rejects a write
 

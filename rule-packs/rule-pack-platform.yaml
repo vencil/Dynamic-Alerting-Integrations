@@ -983,6 +983,65 @@ groups:
             limit together.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md"
 
+      # --- Prometheus cannot keep up, or cannot hand its alerts over ---
+      # PrometheusRuleEvaluationFailing above sees an evaluation that ran and
+      # failed. These two see what no failure counter records: a round that was
+      # never run because the one before it was still going, and an alert that
+      # never reached an Alertmanager. Nothing else in the pack reads either, so
+      # a Prometheus sized too small shows only as alerts that come late.
+      #
+      # `for:` is 5m longer than the window on purpose: one short episode keeps
+      # increase() above 0 for the window after it ends, so a blip under 5m (a
+      # CPU spike, an Alertmanager rollout) never fires, and trouble that lasts
+      # or keeps coming back does.
+      #
+      # No `job` matcher, as on PrometheusRuleEvaluationFailing: the metrics are
+      # Prometheus' own, whatever the scrape job is called. A Prometheus that
+      # does not scrape itself has neither series and neither alert.
+      - alert: PrometheusRuleEvaluationsMissed
+        expr: increase(prometheus_rule_group_iterations_missed_total[10m]) > 0
+        for: 15m
+        labels:
+          severity: warning
+          alert_source: platform
+        annotations:
+          summary: "Prometheus keeps skipping evaluations of rule group {{ $labels.rule_group }} — its alerts come late"
+          description: |
+            For 15m Prometheus has been skipping evaluation rounds of rule
+            group {{ $labels.rule_group }}: a round takes longer than the
+            group's interval, so the next one is dropped. Alerts of this
+            group fire and resolve late, and its recording rules have gaps.
+            The usual cause is too little CPU for the number of tenants; a
+            large outage also makes every round slower while it lasts. Raise
+            the CPU limit of Prometheus, or make the slow group cheaper.
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#prometheusruleevaluationsmissed"
+
+      # Counted per Alertmanager (label `alertmanager`, its URL) on the
+      # Prometheus the platform deploys; 2.42, the oldest supported, has one
+      # series for all of them, hence the `with`.
+      # Either way it counts alerts given up on: a full queue, or an Alertmanager
+      # that refused them or did not answer. With every Alertmanager gone this
+      # alert cannot be delivered either — the Watchdog heartbeat is what
+      # notices that; this one still shows on /alerts, and goes out once one is
+      # back.
+      - alert: PrometheusNotificationsDropped
+        expr: increase(prometheus_notifications_dropped_total[10m]) > 0
+        for: 15m
+        labels:
+          severity: warning
+          alert_source: platform
+        annotations:
+          summary: "Prometheus is dropping alerts instead of delivering them to Alertmanager{{ with $labels.alertmanager }} {{ . }}{{ end }}"
+          description: |
+            For 15m Prometheus has been giving up on alerts it should have
+            sent to Alertmanager{{ with $labels.alertmanager }} {{ . }}{{ end }}: it does not answer, it
+            refuses them, or the send queue is full. Unless another
+            Alertmanager receives them, nobody is notified of those alerts.
+            The Prometheus log says which it is: "Error sending alert" or
+            "queue full". An Alertmanager killed for lack of memory during a
+            large outage looks like this.
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#prometheusnotificationsdropped"
+
       # --- tenant-api config reload failure (Gemini #1056 disposition 3a) ---
       # Every tenant-api config manager keeps serving the LAST-GOOD snapshot
       # when a reload parse fails (configwatcher.load() returns the error
