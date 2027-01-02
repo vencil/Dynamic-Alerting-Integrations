@@ -77,7 +77,11 @@ test.describe('Playground @critical', () => {
     });
     for (const offset of await offsets()) expect(offset).toBeLessThanOrEqual(1);
     // The text really is 60 rows high: nothing wrapped.
-    expect(await editor.evaluate((el) => el.scrollHeight)).toBe(60 * 20 + 32);
+    const extraHeight = await editor.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return el.scrollHeight - 60 * parseFloat(style.lineHeight) - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    });
+    expect(Math.abs(extraHeight)).toBeLessThanOrEqual(1);
 
     await editor.evaluate((el) => { el.scrollTop = el.scrollHeight; });
     await expect.poll(async () => Math.max(...await offsets())).toBeLessThanOrEqual(1);
