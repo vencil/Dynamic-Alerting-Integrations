@@ -181,8 +181,8 @@ export default function AlertNoiseAnalyzer() {
             />
             <StatCard
               label={t('平均解決時間 (MTTR)', 'MTTR')}
-              value={analysis.resolvedCount ? formatDuration(analysis.mttr) : '—'}
-              sub={t(`${analysis.resolvedCount} 筆已解決`, `${analysis.resolvedCount} resolved`)}
+              value={analysis.mttrCount ? formatDuration(analysis.mttr) : '—'}
+              sub={t(`依 ${analysis.mttrCount} 筆起訖時間已知的告警`, `from ${analysis.mttrCount} resolved alerts with known times`)}
               color="green"
             />
             <StatCard

@@ -20,7 +20,7 @@ purpose: |
     alertsNotListed(parsed)      -> how many alerts an alert-correlate report
                                     counts but does not list (it lists only
                                     the clustered ones)
-    analyzeAlerts(alerts)        -> { totalAlerts, bySeverity, byTenant, topNoisy, mttr, flapping, dedupRate, resolvedCount } | null
+    analyzeAlerts(alerts)        -> { totalAlerts, bySeverity, byTenant, topNoisy, mttr, flapping, dedupRate, mttrCount } | null
     formatDuration(minutes)      -> e.g. "45s" / "12m" / "1.5h"
     parseTime(ts)  durationMinutes(startMs, endMs)
 
@@ -63,20 +63,28 @@ function flattenAlert(raw) {
 }
 
 // A webhook body says firing / resolved. /api/v2/alerts has an object whose
-// state is active / suppressed / unprocessed, never resolved: there an alert
-// is over once its endsAt has passed (until then endsAt is a timeout).
+// state is active / suppressed / unprocessed: it leaves out alerts that are
+// over, and the endsAt of those it returns is a timeout. So none of them is
+// resolved, however late the saved JSON is loaded here.
 function readStatus(raw) {
-  if (!raw.status || typeof raw.status !== 'object') return raw.status || raw.state;
-  const end = parseTime(raw.endsAt);
-  return end !== null && end <= Date.now() ? 'resolved' : raw.status.state;
+  return isObject(raw.status) ? raw.status.state : raw.status || raw.state;
 }
 
 const isObject = (v) => v !== null && typeof v === 'object';
 
 // Each alert of *list*. An entry that holds alerts itself (a group of
 // /api/v2/alerts/groups, a cluster of alert-correlate) is replaced by them.
+// An alert routed to several receivers is in several groups: one firing (same
+// labels, same start), so it is read once.
 function eachAlert(list) {
-  return list.filter(isObject).flatMap((a) => (Array.isArray(a.alerts) ? a.alerts.filter(isObject) : [a]));
+  const seen = new Set();
+  const isNew = (a) => {
+    if (!a.startsAt) return true;
+    const key = JSON.stringify([a.fingerprint || a.labels, a.startsAt, readStatus(a)]);
+    return !seen.has(key) && Boolean(seen.add(key));
+  };
+  return list.filter(isObject)
+    .flatMap((a) => (Array.isArray(a.alerts) ? a.alerts.filter((x) => isObject(x) && isNew(x)) : [a]));
 }
 
 function readAlerts(parsed) {
@@ -162,7 +170,7 @@ function analyzeAlerts(alerts) {
     mttr,
     flapping,
     dedupRate,
-    resolvedCount: durations.length,
+    mttrCount: durations.length,
   };
 }
 

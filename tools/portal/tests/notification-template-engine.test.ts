@@ -155,6 +155,26 @@ describe('what Alertmanager would do with it', () => {
     expect(renderTemplatePreview(src, data)).toBe('aHighCPUb');
   });
 
+  it('is not misled by braces or references in quoted text or a comment', () => {
+    same('{{ if eq .Status "}}" }}{{ .Status }}{{ end }}');
+    same('{{ if eq .Status "}" }}{{ .Status }}{{ end }}');
+    same('{{ printf "{{ .Status }}" }}');
+    same('{{ printf `{{ .Status }}` }}');
+    same('{{/* don\'t: {{ .Status }} */}}');
+    expect(extractVariables('{{ printf "{{ .Status }}" }}')).toEqual([]);
+  });
+
+  it('{{- keeps a full-width space, as Go does', () => {
+    expect(renderTemplatePreview('a\u3000 {{- .Status }}', data)).toBe('a\u3000firing');
+  });
+
+  it('stays fast on a long run of spaces', () => {
+    const src = `${' '.repeat(100000)}x`;
+    const start = performance.now();
+    expect(renderTemplatePreview(src, data)).toBe(src);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
   it('reads {{ toJson . }}, the whole data', () => {
     expect(extractVariables('{{ toJson . }}')).toEqual(['{{ toJson . }}']);
     expect(renderTemplatePreview('{{ toJson . }}', data)).toBe(JSON.stringify(data));

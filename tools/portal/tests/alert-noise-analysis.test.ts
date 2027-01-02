@@ -53,7 +53,7 @@ describe('analyzeAlerts', () => {
     expect(r.totalAlerts).toBe(4);
     expect(r.bySeverity).toEqual({ warning: 3, critical: 1 });
     expect(r.byTenant).toEqual({ 'db-a': 3, 'db-b': 1 });
-    expect(r.resolvedCount).toBe(4);
+    expect(r.mttrCount).toBe(4);
     // durations: A=10m x3, B=30m -> mean (10+10+10+30)/4 = 15
     expect(r.mttr).toBeCloseTo(15, 10);
     // top-noisy sorted by count, with percentage of total
@@ -88,7 +88,7 @@ describe('alerts whose times are missing or wrong', () => {
       at(good.startsAt, '0001-01-01T00:00:00Z'),
     ]);
     expect(r.mttr).toBe(20);
-    expect(r.resolvedCount).toBe(1);
+    expect(r.mttrCount).toBe(1);
     expect(r.totalAlerts).toBe(5);
   });
 
@@ -106,18 +106,26 @@ describe('readAlerts', () => {
   const labels = { alertname: 'A', tenant: 't1', severity: 'critical' };
   const times = { startsAt: flat.startsAt, endsAt: flat.endsAt };
 
-  it('reads Alertmanager /api/v2/alerts: resolved by endsAt, as its state never says so', () => {
-    const status = { state: 'active', silencedBy: [], inhibitedBy: [] };
-    const future = '2999-01-01T00:00:00Z';
-    expect(readAlerts([{ labels, ...times, status }, { labels, ...times, endsAt: future, status }]))
-      .toEqual([flat, { ...flat, endsAt: future, status: 'active' }]);
+  it('reads Alertmanager /api/v2/alerts: not resolved, even when its timeout has passed since', () => {
+    const alerts = readAlerts([{ labels, ...times, status: { state: 'active', silencedBy: [], inhibitedBy: [] } }]);
+    expect(alerts).toEqual([{ ...flat, status: 'active' }]);
+    expect(analyzeAlerts(alerts).mttrCount).toBe(0);
   });
 
   it('reads Alertmanager /api/v2/alerts/groups: the alerts of every group', () => {
-    const group = { labels: { alertname: 'A' }, receiver: { name: 'default' }, alerts: [{ labels, ...times }, { labels, ...times }] };
+    const other = { labels: { ...labels, instance: 'b' }, ...times };
+    const group = { labels: { alertname: 'A' }, receiver: { name: 'default' }, alerts: [{ labels, ...times }, other] };
     const alerts = readAlerts([group, { ...group, alerts: [null] }]);
     expect(alerts).toHaveLength(2);
     expect(alerts[0]).toMatchObject({ tenant: 't1', startsAt: flat.startsAt });
+  });
+
+  it('reads an alert that is in several groups once, but every firing of it', () => {
+    const alert = { fingerprint: 'f1', labels, ...times };
+    const again = { ...alert, startsAt: '2025-01-15T10:30:00Z' };
+    expect(readAlerts([{ alerts: [alert] }, { alerts: [alert] }, { alerts: [alert, again] }])).toHaveLength(2);
+    // A flat list is a history: nothing in it is merged.
+    expect(readAlerts([alert, alert])).toHaveLength(2);
   });
 
   it('keeps the outer fields of an alert whose labels hold only some', () => {
