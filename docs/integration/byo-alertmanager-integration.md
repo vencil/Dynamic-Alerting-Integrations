@@ -103,7 +103,7 @@ curl -sf -X POST http://localhost:9093/-/reload && echo "reload OK"
 
 **確認記憶體上限夠用**。大量租戶同時出事時，Alertmanager 的用量會是平常的好幾倍；不夠的話它會在那時被終止，通知會晚到並重送。照租戶數設多少見[容量表](../benchmarks.md#alertmanager-記憶體)；那是平台告警的用量，你原本的告警要另外加。Alertmanager 0.35 以上請加 `--auto-gomemlimit`，較舊的版本（0.28 起）用 `--enable-feature=auto-gomemlimit`。
 
-**重啟時先等 90 秒再送通知**。Alertmanager 0.30 以上請加 `--dispatch.start-delay=90s`。重啟會清空告警，Prometheus 要一分多鐘才會全部重送；這段時間靜音與嚴重度去重還沒恢復，靜音中的租戶會收到通知。代價是每次重啟後的 90 秒內不送任何通知，新的告警也一樣；重新載入設定不受影響。90 秒適合 15 秒以下的評估間隔。間隔更長，或改過 Prometheus 的 `--rules.alert.resend-delay`（預設 1 分鐘）時，設成兩者相加再多 15 到 30 秒，例如 30 秒間隔設 `2m`。更舊的版本沒有這個參數，重啟時會漏送。
+**重啟時先等 90 秒再送通知**。Alertmanager 0.30 以上請加 `--dispatch.start-delay=90s`。重啟會清空告警，Prometheus 要一分多鐘才會全部重送；這段時間靜音與嚴重度去重還沒恢復，靜音中的租戶會收到通知。代價是每次重啟後的 90 秒內不送任何通知，新的告警也一樣；重新載入設定不受影響。90 秒適合 15 秒以下的評估間隔。間隔更長，或改過 Prometheus 的 `--rules.alert.resend-delay`（預設 1 分鐘）時，設成兩者相加再多 15 到 30 秒，例如 30 秒間隔設 `2m`。更舊的版本沒有這個參數，重啟時會送出本來該擋下的通知。
 
 最後確認 Prometheus 會把告警送過來：
 
