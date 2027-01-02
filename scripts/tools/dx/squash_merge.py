@@ -37,6 +37,7 @@ from _github_repo import GITHUB_REPO  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_i18n import detect_cli_lang  # noqa: E402
+from _lib_input import DocumentError, decode_bytes  # noqa: E402
 import pr_preflight  # noqa: E402
 
 # GitHub's `mergeable_state` values a merge may proceed from. `clean`: every
@@ -86,7 +87,10 @@ def only_review_is_red(repo: str, head: str) -> Optional[str]:
             rc, stdout, _ = _gh([f"repos/{repo}/commits/{head}/{path}?per_page=100&page={page}"])
             if rc != 0:
                 return None
-            answer = json.loads(stdout)
+            try:
+                answer = decode_bytes(stdout.encode("utf-8"), fmt="json", name=path)
+            except DocumentError:
+                return None
             items = answer.get(key) or []
             for item in items:
                 if item.get("context") == REVIEW_CONTEXT:

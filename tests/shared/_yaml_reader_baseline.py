@@ -211,6 +211,8 @@ ALLOWED = {
         (1, "the portal ESLint directive baseline (tools/portal/eslint-directive-baseline.json), read by _lib_input.decode_bytes as JSON (#4887): no YAML is parsed"),
     ('scripts/tools/dx/stale_overlap_status.py', '_read'):
         (1, "GitHub's REST answer (`gh api`), read by _lib_input.decode_bytes as JSON (#4930): no YAML is parsed"),
+    ('scripts/tools/dx/squash_merge.py', 'only_review_is_red'):
+        (1, "GitHub's REST answer (`gh api`), read by _lib_input.decode_bytes as JSON: no YAML is parsed"),
     ('scripts/tools/dx/independent_review.py', '_rules'):
         (1, "a rule pack at a commit (`git show`), read by _lib_input.decode_bytes to count the rules a PR changes: this tool's own count, nothing deployed reads it"),
     ('scripts/tools/ops/lint_custom_rules.py', 'main'):
