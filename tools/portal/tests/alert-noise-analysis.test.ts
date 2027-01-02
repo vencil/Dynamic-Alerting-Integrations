@@ -3,11 +3,12 @@
  *
  * Extracted from alert-noise-analyzer.jsx (PR-portal-22), previously
  * 0%-covered. analyzeAlerts derives counts, MTTR, flapping (>=3 fires in a
- * sliding 1h window), top-noisy, and dedup rate. Tests use fixed timestamps so
- * parseTime never hits its Date.now() fallback.
+ * sliding 1h window), top-noisy, and dedup rate.
  */
 import { describe, it, expect } from 'vitest';
 import {
+  readAlerts,
+  alertsNotListed,
   parseTime,
   durationMinutes,
   formatDuration,
@@ -24,6 +25,10 @@ const ALERTS = [
 describe('time helpers', () => {
   it('parseTime parses an ISO timestamp to epoch ms', () => {
     expect(parseTime('2025-01-15T10:00:00Z')).toBe(Date.parse('2025-01-15T10:00:00Z'));
+  });
+
+  it('parseTime is null for a time that is absent, unparsable or Go\'s zero time', () => {
+    for (const ts of [undefined, null, '', 'not-a-date', '0001-01-01T00:00:00Z']) expect(parseTime(ts)).toBeNull();
   });
 
   it('durationMinutes converts and clamps negatives to 0', () => {
@@ -48,7 +53,7 @@ describe('analyzeAlerts', () => {
     expect(r.totalAlerts).toBe(4);
     expect(r.bySeverity).toEqual({ warning: 3, critical: 1 });
     expect(r.byTenant).toEqual({ 'db-a': 3, 'db-b': 1 });
-    expect(r.resolvedCount).toBe(4);
+    expect(r.mttrCount).toBe(4);
     // durations: A=10m x3, B=30m -> mean (10+10+10+30)/4 = 15
     expect(r.mttr).toBeCloseTo(15, 10);
     // top-noisy sorted by count, with percentage of total
@@ -67,5 +72,109 @@ describe('analyzeAlerts', () => {
       { alertname: 'C', tenant: 't', severity: 'info', startsAt: '2025-01-15T09:00:00Z', endsAt: '2025-01-15T09:05:00Z', status: 'resolved' },
     ];
     expect(analyzeAlerts(single).flapping).toEqual([]);
+  });
+});
+
+describe('alerts whose times are missing or wrong', () => {
+  const at = (startsAt?: string, endsAt?: string) => ({ alertname: 'A', tenant: 't', severity: 'warning', startsAt, endsAt, status: 'resolved' });
+  const good = at('2025-01-15T10:00:00Z', '2025-01-15T10:20:00Z');
+
+  it('are left out of MTTR and its count', () => {
+    const r = analyzeAlerts([
+      good,
+      at('not-a-date', good.endsAt),
+      at(undefined, good.endsAt),
+      at(good.startsAt, '2999-01-01T00:00:00Z'),
+      at(good.startsAt, '0001-01-01T00:00:00Z'),
+    ]);
+    expect(r.mttr).toBe(20);
+    expect(r.mttrCount).toBe(1);
+    expect(r.totalAlerts).toBe(5);
+  });
+
+  it('do not disturb the flapping count of the others', () => {
+    const starts = ['2025-01-15T10:10:00Z', '2025-01-15T10:20:00Z', '2025-01-15T10:30:00Z', 'not-a-date', '2025-01-15T10:00:00Z'];
+    expect(analyzeAlerts(starts.map((s) => at(s))).flapping).toEqual([{ key: 't/A', count: 4 }]);
+  });
+});
+
+describe('readAlerts', () => {
+  const flat = {
+    alertname: 'A', tenant: 't1', severity: 'critical',
+    startsAt: '2025-01-15T10:00:00Z', endsAt: '2025-01-15T10:10:00Z', status: 'resolved',
+  };
+  const labels = { alertname: 'A', tenant: 't1', severity: 'critical' };
+  const times = { startsAt: flat.startsAt, endsAt: flat.endsAt };
+
+  it('reads Alertmanager /api/v2/alerts: not resolved, even when its timeout has passed since', () => {
+    const alerts = readAlerts([{ labels, ...times, status: { state: 'active', silencedBy: [], inhibitedBy: [] } }]);
+    expect(alerts).toEqual([{ ...flat, status: 'active' }]);
+    expect(analyzeAlerts(alerts).mttrCount).toBe(0);
+  });
+
+  it('reads Alertmanager /api/v2/alerts/groups: the alerts of every group', () => {
+    const other = { labels: { ...labels, instance: 'b' }, ...times };
+    const group = { labels: { alertname: 'A' }, receiver: { name: 'default' }, alerts: [{ labels, ...times }, other] };
+    const alerts = readAlerts([group, { ...group, alerts: [null] }]);
+    expect(alerts).toHaveLength(2);
+    expect(alerts[0]).toMatchObject({ tenant: 't1', startsAt: flat.startsAt });
+  });
+
+  it('reads an alert that is in several groups once, but every firing of it', () => {
+    const alert = { fingerprint: 'f1', labels, ...times };
+    const again = { ...alert, startsAt: '2025-01-15T10:30:00Z' };
+    expect(readAlerts([{ alerts: [alert] }, { alerts: [alert] }, { alerts: [alert, again] }])).toHaveLength(2);
+    // A flat list is a history: nothing in it is merged.
+    expect(readAlerts([alert, alert])).toHaveLength(2);
+  });
+
+  it('keeps the outer fields of an alert whose labels hold only some', () => {
+    expect(readAlerts([{ alertname: 'Top', tenant: 't1', labels: { severity: 'critical' } }])[0])
+      .toMatchObject({ alertname: 'Top', tenant: 't1', severity: 'critical' });
+  });
+
+  it('reads a webhook body: { alerts: [...] } with a string status', () => {
+    expect(readAlerts({ version: '4', alerts: [{ labels, ...times, status: 'resolved' }] })).toEqual([flat]);
+  });
+
+  it('reads Prometheus /api/v1/alerts: data.alerts and activeAt', () => {
+    const [a] = readAlerts({ status: 'success', data: { alerts: [{ labels, activeAt: flat.startsAt, state: 'firing' }] } });
+    expect(a).toMatchObject({ alertname: 'A', tenant: 't1', startsAt: flat.startsAt, status: 'firing' });
+  });
+
+  it('leaves out Prometheus alerts that are pending: they have not fired', () => {
+    const alert = (state: string) => ({ labels, activeAt: flat.startsAt, state });
+    expect(readAlerts({ data: { alerts: [alert('pending'), alert('pending'), alert('firing')] } })).toHaveLength(1);
+  });
+
+  it('reads da-tools alert-correlate --json: the alerts of every cluster', () => {
+    const report = { total_alerts: 4, clusters: [{ alerts: [labels, labels] }, { alerts: [labels, labels] }] };
+    const alerts = readAlerts(report);
+    expect(alerts).toHaveLength(4);
+    // The report carries no times, so nothing in it can be called flapping.
+    const r = analyzeAlerts(alerts);
+    expect(r.byTenant).toEqual({ t1: 4 });
+    expect(r.flapping).toEqual([]);
+  });
+
+  it('counts the alerts an alert-correlate report does not list, and survives a broken cluster', () => {
+    expect(alertsNotListed({ total_alerts: 5, clusters: [] })).toBe(5);
+    const report = { total_alerts: 5, clusters: [null, { alerts: [labels, labels] }] };
+    expect(readAlerts(report)).toHaveLength(2);
+    expect(alertsNotListed(report)).toBe(3);
+    expect(alertsNotListed([flat])).toBe(0);
+  });
+
+  it('leaves alerts that are already flat unchanged', () => {
+    expect(readAlerts([flat])).toEqual([flat]);
+  });
+
+  it('falls back the way alert_correlate.py does, never to undefined', () => {
+    expect(readAlerts([{ labels: { namespace: 'ns1' } }])[0])
+      .toMatchObject({ alertname: 'unknown', tenant: 'ns1', severity: 'warning' });
+  });
+
+  it('returns no alert for JSON that holds none', () => {
+    for (const v of [null, {}, [], { data: null }, 'text', 3, [null, 1]]) expect(readAlerts(v)).toEqual([]);
   });
 });

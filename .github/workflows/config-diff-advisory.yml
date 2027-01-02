@@ -1,134 +1,35 @@
-# config-diff-advisory.yml — config-diff on rendered output, advisory run
-# (ADR-204 §6, step 1). Runs this checkout's `config_diff.py` on the platform's
-# conf.d: PR side = the checkout, base side = the merge base in a second
-# worktree, both rendered by a da-guard built from this checkout. Posts one
-# sticky comment; Markdown + JSON reports go to an artifact.
+# config-diff-advisory.yml — config-diff on rendered output (ADR-204 §6, step 1).
+# Runs this checkout's `config_diff.py` on the platform's conf.d: PR side = the
+# checkout, base side = the merge base in a second worktree, both rendered by
+# binaries built from this checkout. The reports go to the run summary, an
+# artifact and (a second job) one sticky comment.
 # A report answers what the PR's config change does under the PR's renderers
 # (ADR-204 §1); a renderer change's own effect is in ADR-204's known limits.
 #
-# ⛔ ADVISORY: never blocks a merge. Exit 0 / 1 are normal; exit 2 (no result)
-# is a `::warning::` and the comment says so. Not a required check (`advisory:`
-# in .github/required-checks.yaml) until the exit criteria are met (ADR-204 §6
-# step 2). Red means a workflow bug (git, building the binaries) — unless the PR
-# breaks the Go they build from — or a fork PR's comment step (read-only token;
-# the report is in the artifact). tests/ops/test_config_diff_advisory_workflow.py
+# Reports on every PR (no `paths`), so that it can become a required check. A PR
+# whose conf.d is the merge base's has nothing to compare: the job says so and
+# builds nothing. That the shipped tree renders at all is other checks' business
+# (`Validate Tenant Config & Routes`, the end-to-end test named below).
+#
+# Verdict: exit 0 and 1 (a change) are green; anything else — 2 is "no result" —
+# is red. Not a required check yet (`advisory:` in .github/required-checks.yaml).
+# The comment is a job of its own: a fork PR's token cannot write, and a failed
+# comment is not a failed comparison. tests/ops/test_config_diff_advisory_workflow.py
 # runs the steps' shell.
 #
-# Exit criteria (all; owner @vencil, start date on #1516): at least 20
-# triggering PRs (changing the conf.d tree, not just the tool) or 6 weeks,
-# whichever is LATER; 0 false reports and 0 missed changes in that period; a
-# 1000-tenant tree compared within 5 minutes. Record each case as one comment
-# on #1516, first line `config-diff advisory: false report` or
+# Exit criteria (ADR-204 §6 step 2; owner @vencil; results and the end of the
+# observation period on #1516). Record each case seen meanwhile as one comment
+# there, first line `config-diff advisory: false report` or
 # `config-diff advisory: missed change`, then PR, stamped commit, what the
 # report said, what the change did.
-#
-# Trigger: the conf.d tree (the only hand-written `paths` entry) plus what the
-# job was measured to read, GENERATED (#3756; scripts/ops/workflow_path_filter.py,
-# .github/path-traces/). Reads of the base worktree are not measured.
 
-name: Config Diff (rendered, advisory)
+name: Config Diff (rendered)
 
 on:
   pull_request:
-    # No `branches:` (#3756): workflow_path_filter.py refuses a narrowed trigger.
-    paths:
-      - "components/threshold-exporter/config/conf.d/**"
-      # ⛔ The entry above is the subject and the only hand-written one (pinned to
-      # CONF_D by tests/ops/test_config_diff_advisory_workflow.py); reads under it are
-      # not listed. The rest is generated.
-      # BEGIN GENERATED path-trace
-      - ".github/actions/go-build-cache/action.yml"
-      - ".github/path-traces/config-diff-advisory.yml.json"
-      - ".github/workflows/config-diff-advisory.yml"
-      - ".python-version"
-      - "Makefile"
-      - "components/da-read/*"
-      - "components/da-read/selfcheck/*"
-      - "components/da-tools/app/go-binaries.txt"
-      - "components/threshold-exporter/app/cmd/da-crdecode/*"
-      - "components/threshold-exporter/app/cmd/da-crdecode/selfcheck/*"
-      - "components/threshold-exporter/app/cmd/da-guard/*"
-      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/*"
-      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/conf.d/*"
-      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/conf.d/team/*"
-      - "components/threshold-exporter/app/go.mod"
-      - "components/threshold-exporter/app/go.sum"
-      - "components/threshold-exporter/app/internal/atomicfile/*"
-      - "components/threshold-exporter/app/internal/confdlayout/*"
-      - "components/threshold-exporter/app/internal/guard/*"
-      - "components/threshold-exporter/app/internal/guard/findingkind/*"
-      - "components/threshold-exporter/app/internal/scrape/*"
-      - "components/threshold-exporter/app/internal/thresholdmetric/*"
-      - "components/threshold-exporter/app/pkg/confdmount/*"
-      - "components/threshold-exporter/app/pkg/confdname/*"
-      - "components/threshold-exporter/app/pkg/confedit/*"
-      - "components/threshold-exporter/app/pkg/config/*"
-      - "components/threshold-exporter/app/pkg/keyverdict/*"
-      - "components/threshold-exporter/app/pkg/metricdecl/*"
-      - "components/threshold-exporter/app/pkg/parsetree/*"
-      - "components/threshold-exporter/app/pkg/receiverspec/*"
-      - "components/threshold-exporter/app/pkg/strictjson/*"
-      - "components/threshold-exporter/app/pkg/tenantid/*"
-      - "components/threshold-exporter/app/third_party/yaml.v3/*"
-      - "components/threshold-exporter/config/conf.d/*"
-      - "components/threshold-exporter/config/conf.d/examples/*"
-      - "docs/schemas/tenant-config.schema.json"
-      - "helm/threshold-exporter/Chart.yaml"
-      - "k8s/03-monitoring/configmap-rules-platform.yaml"
-      - "make/*"
-      - "requirements/ci-constraints.txt"
-      - "scripts/ops/atime_trace.py"
-      - "scripts/ops/da_tools_go_binaries.sh"
-      - "scripts/ops/go_build.sh"
-      - "scripts/ops/paths_filter_glob.py"
-      - "scripts/ops/workflow_path_filter.py"
-      - "scripts/tools/_lib_atomic_write.py"
-      - "scripts/tools/_lib_cluster_identity.py"
-      - "scripts/tools/_lib_compat.py"
-      - "scripts/tools/_lib_confd.py"
-      - "scripts/tools/_lib_constants.py"
-      - "scripts/tools/_lib_consumer_read.py"
-      - "scripts/tools/_lib_engine.py"
-      - "scripts/tools/_lib_exitcodes.py"
-      - "scripts/tools/_lib_godispatch.py"
-      - "scripts/tools/_lib_i18n.py"
-      - "scripts/tools/_lib_input.py"
-      - "scripts/tools/_lib_io.py"
-      - "scripts/tools/_lib_key_verdict.py"
-      - "scripts/tools/_lib_kubectl.py"
-      - "scripts/tools/_lib_label.py"
-      - "scripts/tools/_lib_makefile.py"
-      - "scripts/tools/_lib_metric_sources.py"
-      - "scripts/tools/_lib_output.py"
-      - "scripts/tools/_lib_parse_cache.py"
-      - "scripts/tools/_lib_parse_tree.py"
-      - "scripts/tools/_lib_paths.py"
-      - "scripts/tools/_lib_policy_rules.py"
-      - "scripts/tools/_lib_prompt.py"
-      - "scripts/tools/_lib_redact.py"
-      - "scripts/tools/_lib_tenant_values.py"
-      - "scripts/tools/_lib_tool_fault.py"
-      - "scripts/tools/_lib_validation.py"
-      - "scripts/tools/_lib_yaml_strict.py"
-      - "scripts/tools/metric_labels.json"
-      - "scripts/tools/ops/_grar_merge.py"
-      - "scripts/tools/ops/_grar_parse.py"
-      - "scripts/tools/ops/_grar_render.py"
-      - "scripts/tools/ops/_grar_routes.py"
-      - "scripts/tools/ops/_grar_validate.py"
-      - "scripts/tools/ops/_render_diff.py"
-      - "scripts/tools/ops/_rule_packs_generated.py"
-      - "scripts/tools/ops/_threshold_alerts.py"
-      - "scripts/tools/ops/config_diff.py"
-      - "scripts/tools/ops/generate_alertmanager_routes.py"
-      - "scripts/tools/ops/lint_custom_rules.py"
-      - "scripts/tools/ops/policy_engine.py"
-      - "toolchain/*"
-      # END GENERATED path-trace
 
 permissions:
   contents: read
-  pull-requests: write
 
 # ⛔ One run per pull request (#1518): see the same block in
 # guard-defaults-impact.yml; tests/ops/test_pr_report_workflow_concurrency.py.
@@ -138,49 +39,20 @@ concurrency:
 
 jobs:
   config-diff:
-    name: Config Diff Advisory (rendered)
+    name: Config Diff (rendered)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
       CONF_D: components/threshold-exporter/config/conf.d
+    outputs:
+      compared: ${{ steps.base.outputs.changed }}
+      rc: ${{ steps.diff.outputs.rc }}
+      json_rc: ${{ steps.diff.outputs.json_rc }}
     steps:
       - name: Checkout PR branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0  # the merge-base and its commit time
-
-      # BEGIN GENERATED path-trace-env job=config-diff
-      - name: Set access times back, to measure what this job reads (#3756)
-        run: python3 -I scripts/ops/atime_trace.py reset --state "$RUNNER_TEMP/atime-trace.json" --canary-dir "$GITHUB_WORKSPACE/.git/atime-canary"
-      # END GENERATED path-trace-env
-
-      - name: Set up Go
-        uses: ./.github/actions/go-build-cache
-
-      - name: Build da-guard
-        run: |
-          # The shipped shape: scripts/ops/go_build.sh holds the build flags
-          # (#3174 CGO_ENABLED=0, #3425 -trimpath / -s -w), as build.sh / release.yaml.
-          sh scripts/ops/go_build.sh -X "main.Version=ci-$GITHUB_SHA" \
-              components/threshold-exporter/app ./cmd/da-guard "$RUNNER_TEMP/da-guard"
-          "$RUNNER_TEMP/da-guard" --version
-
-      # #3206 (ADR-203 §12): the routes view reads the generator's ConfigMap
-      # the way kubectl does (da-crdecode) and its alertmanager.yml the way
-      # Alertmanager loads it (da-read alertmanager).
-      - name: Build da-crdecode and da-read
-        run: |
-          make da-crdecode-build da-read-build
-          echo "DA_CRDECODE_BINARY=$PWD/.build/da-crdecode" >> "$GITHUB_ENV"
-          echo "DA_READ_BINARY=$PWD/.build/da-read" >> "$GITHUB_ENV"
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: .python-version
-
-      - name: Install dependencies
-        run: pip install pyyaml -c requirements/ci-constraints.txt
 
       # The merge base, whole, in a second worktree. `--at` is that commit's time, so
       # time-dependent settings are read at one instant on both sides and a re-run
@@ -192,6 +64,11 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
+          # Both sides without the tree would read as "the same" below.
+          if [ ! -d "$CONF_D" ]; then
+            echo "::error::this checkout has no $CONF_D — did the tree move? Update CONF_D rather than compare nothing"
+            exit 1
+          fi
           if ! git rev-parse --verify --quiet "origin/${BASE_REF}^{commit}" >/dev/null; then
             echo "::error::base ref origin/${BASE_REF} does not resolve — the checkout step must keep fetch-depth: 0"
             exit 1
@@ -200,6 +77,20 @@ jobs:
             echo "::error::origin/${BASE_REF} and HEAD have no merge base (or git failed) — there is no base side to compare against"
             exit 1
           fi
+          diff_rc=0
+          git diff --quiet "$mb" HEAD -- "$CONF_D" || diff_rc=$?
+          case "$diff_rc" in
+            0)
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+              echo "$CONF_D is the same as at the merge base $mb: nothing to compare." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+              ;;
+            1) ;;
+            *)
+              echo "::error::git diff exited $diff_rc — cannot tell whether $CONF_D changed"
+              exit 1
+              ;;
+          esac
           if ! git worktree add --detach "$RUNNER_TEMP/base" "$mb"; then
             echo "::error::could not check out the merge-base $mb into $RUNNER_TEMP/base — refusing to compare against a missing base side"
             exit 1
@@ -210,63 +101,129 @@ jobs:
             echo "::error::the merge-base $mb has no $CONF_D — did the tree move? Update CONF_D rather than compare against nothing"
             exit 1
           fi
-          # ⛔ `git log -1`, not `git show -s` (#4522): `show -s` still diffs
-          # the commit against its parent, and when that diff both adds and
-          # deletes files, git's rename detection reads this checkout's
-          # .gitattributes — a read that follows the shape of whatever main
-          # last merged, not this job's inputs. `log` without a diff option
-          # computes no diff.
           if ! at=$(git log -1 --format=%cI "$mb") || [ -z "$at" ]; then
             echo "::error::cannot read the commit time of the merge-base $mb"
             exit 1
           fi
           echo "Base side: $mb ($at)"
           {
+            echo "changed=true"
             echo "sha=$mb"
             echo "at=$at"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Set up Go
+        if: steps.base.outputs.changed == 'true'
+        uses: ./.github/actions/go-build-cache
+
+      - name: Build da-guard
+        if: steps.base.outputs.changed == 'true'
+        run: |
+          # The shipped shape: scripts/ops/go_build.sh holds the build flags
+          # (#3174 CGO_ENABLED=0, #3425 -trimpath / -s -w), as build.sh / release.yaml.
+          sh scripts/ops/go_build.sh -X "main.Version=ci-$GITHUB_SHA" \
+              components/threshold-exporter/app ./cmd/da-guard "$RUNNER_TEMP/da-guard"
+          "$RUNNER_TEMP/da-guard" --version
+
+      # #3206 (ADR-203 §12): the routes view reads the generator's ConfigMap
+      # the way kubectl does (da-crdecode) and its alertmanager.yml the way
+      # Alertmanager loads it (da-read alertmanager).
+      - name: Build da-crdecode and da-read
+        if: steps.base.outputs.changed == 'true'
+        run: |
+          make da-crdecode-build da-read-build
+          echo "DA_CRDECODE_BINARY=$PWD/.build/da-crdecode" >> "$GITHUB_ENV"
+          echo "DA_READ_BINARY=$PWD/.build/da-read" >> "$GITHUB_ENV"
+
+      - name: Set up Python
+        if: steps.base.outputs.changed == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+
+      - name: Install dependencies
+        if: steps.base.outputs.changed == 'true'
+        run: pip install pyyaml -c requirements/ci-constraints.txt
+
       - name: Run config-diff
         id: diff
+        if: steps.base.outputs.changed == 'true'
         env:
           AT: ${{ steps.base.outputs.at }}
           BASE_TREE: ${{ runner.temp }}/base
           DA_GUARD_BINARY: ${{ runner.temp }}/da-guard
-        # ⛔ `set +e`: under `bash -e` config-diff's exit 1 ("a change") would end the step.
         run: |
-          set +e -uo pipefail
+          set -euo pipefail
           out="$RUNNER_TEMP/config-diff"
           mkdir -p "$out"
           if [ -z "${AT:-}" ]; then
             echo "::error::the base step wrote no commit time — refusing to run without --at, which would read the time-dependent settings at the time of the run"
             exit 1
           fi
+          rc=0
           python3 scripts/tools/ops/config_diff.py \
             --old-dir "$BASE_TREE/$CONF_D" --new-dir "$CONF_D" \
-            --at "$AT" --format markdown > "$out/report.md"
-          rc=$?
+            --at "$AT" --format markdown > "$out/report.md" || rc=$?
+          json_rc=0
           python3 scripts/tools/ops/config_diff.py \
             --old-dir "$BASE_TREE/$CONF_D" --new-dir "$CONF_D" \
-            --at "$AT" --format json > "$out/report.json"
-          json_rc=$?
-          case "$rc" in
-            0|1) ;;
-            2) echo "::warning::config-diff exited 2: no result (the PR side or a tool failed). Advisory: this does not block the merge." ;;
-            *) echo "::warning::config-diff exited $rc, which is outside its contract (0, 1, 2). Advisory: this does not block the merge." ;;
-          esac
-          if [ "$json_rc" != "$rc" ]; then
-            echo "::warning::the Markdown run exited $rc and the JSON run exited $json_rc on the same inputs"
-          fi
+            --at "$AT" --format json > "$out/report.json" || json_rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          echo "json_rc=$json_rc" >> "$GITHUB_OUTPUT"
+          cat "$out/report.md" >> "$GITHUB_STEP_SUMMARY"
           if [ ! -s "$out/report.md" ]; then
             echo "::warning::config-diff exited $rc and wrote no Markdown report"
           fi
-          echo "rc=$rc" >> "$GITHUB_OUTPUT"
-          exit 0
+          if [ "$json_rc" != "$rc" ]; then
+            echo "::warning::the Markdown run exited $rc and the JSON run exited $json_rc on the same inputs"
+          fi
+          for code in "$rc" "$json_rc"; do
+            case "$code" in
+              0|1) ;;
+              2) echo "::error::config-diff exited 2: no result (the PR side does not render, or a tool failed); see the log above"; exit 1 ;;
+              *) echo "::error::config-diff exited $code, which is outside its contract (0, 1, 2)"; exit 1 ;;
+            esac
+          done
 
+      # Kept for the advisory period, so a report can be re-read weeks later.
+      - name: Upload reports
+        if: ${{ !cancelled() && steps.diff.outputs.rc != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: config-diff-advisory
+          path: |
+            ${{ runner.temp }}/config-diff/report.md
+            ${{ runner.temp }}/config-diff/report.json
+          retention-days: 90
+          if-no-files-found: warn
+
+  comment:
+    name: Config Diff Comment
+    needs: config-diff
+    # Also when config-diff is red: the comment then says there is no result. Not when
+    # it never got to decide whether conf.d changed, and not for a fork (read-only token).
+    if: ${{ !cancelled() && needs.config-diff.outputs.compared != '' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Download reports
+        if: needs.config-diff.outputs.rc != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: config-diff-advisory
+          path: ${{ runner.temp }}/config-diff
+
+      # Also when the download failed: it then says there is no report, instead
+      # of leaving the previous commit's report standing.
       - name: Post sticky PR comment
+        if: ${{ !cancelled() }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          DIFF_EXIT: ${{ steps.diff.outputs.rc }}
+          COMPARED: ${{ needs.config-diff.outputs.compared }}
+          DIFF_EXIT: ${{ needs.config-diff.outputs.rc }}
+          JSON_EXIT: ${{ needs.config-diff.outputs.json_rc }}
           REPORT_PATH: ${{ runner.temp }}/config-diff/report.md
         with:
           script: |
@@ -276,20 +233,28 @@ jobs:
             const report = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, 'utf8') : '';
             // An empty report is said out loud: a sticky comment that keeps
             // the previous text would look like this run's result.
-            const body0 = report.trim()
+            const same = process.env.COMPARED === 'false';
+            // The check judges both runs, the report is the Markdown one's.
+            const jsonRc = process.env.JSON_EXIT || '';
+            const disagree = !same && jsonRc !== '' && jsonRc !== rc
+              ? `_The JSON run of the same comparison exited ${jsonRc}, not ${rc}: do not rely on this report; see the run log._\n\n`
+              : '';
+            const body0 = same
+              ? '_The sample conf.d is the same as at the merge base: nothing to compare._\n'
+              : report.trim()
               ? report
-              : `_config-diff exited ${rc} and wrote no report; see the run log._\n`;
+              : `_config-diff exited ${rc} and left no report here; see the run log._\n`;
             // ⛔ Provenance — see the equivalent block in guard-defaults-impact.yml.
             const sha = (context.payload.pull_request?.head?.sha || context.sha).slice(0, 7);
             const runUrl = context.serverUrl + '/' + context.repo.owner + '/' + context.repo.repo + '/actions/runs/' + context.runId;
             const stamp = '\n<sub>commit `' + sha + '` • [run log](' + runUrl + ')</sub>\n';
             const marker = '<!-- config-diff-advisory -->';
-            const head = '## 🧪 Config Diff — rendered (advisory)\n\n'
-              + '> Advisory run of config-diff on rendered output (ADR-204). It does not block the merge. '
+            const head = '## 🧪 Config Diff — rendered\n\n'
+              + '> What this PR\'s conf.d change does, as config-diff renders it (ADR-204). A change is not a failure; only "no result" is. '
               + 'A wrong line or a missed change: comment on #1516 as the header of '
               + '`.github/workflows/config-diff-advisory.yml` describes.\n\n';
-            const footer = `\n\n---\n*Generated by [config-diff](../blob/main/scripts/tools/ops/config_diff.py) from this checkout • exit code: \`${rc}\`*\n${stamp}`;
-            const body = `${marker}\n${head}${body0}${footer}`;
+            const footer = `\n\n---\n*Generated by [config-diff](../blob/main/scripts/tools/ops/config_diff.py) from this checkout • exit code: \`${same ? 'not run' : rc}\`*\n${stamp}`;
+            const body = `${marker}\n${head}${disagree}${body0}${footer}`;
             // paginate, not one listComments call: that returns only the first
             // 30 comments, and a marker past them means a NEW comment every run (#2485).
             const comments = await github.paginate(github.rest.issues.listComments, {
@@ -305,7 +270,8 @@ jobs:
                 comment_id: existing.id,
                 body,
               });
-            } else {
+            } else if (!same) {
+              // A PR that never touched conf.d gets no comment.
               await github.rest.issues.createComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
@@ -313,29 +279,3 @@ jobs:
                 body,
               });
             }
-
-      # Kept for the advisory period, so a report can be re-read weeks later.
-      - name: Upload reports
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: config-diff-advisory
-          path: |
-            ${{ runner.temp }}/config-diff/report.md
-            ${{ runner.temp }}/config-diff/report.json
-          retention-days: 90
-          if-no-files-found: warn
-
-      # BEGIN GENERATED path-trace-assert job=config-diff
-      - name: Path filter covers everything this job read (#3756)
-        if: ${{ !cancelled() }}
-        run: python3 -I scripts/ops/atime_trace.py finish --state "$RUNNER_TEMP/atime-trace.json" && python3 scripts/ops/workflow_path_filter.py assert --workflow config-diff-advisory.yml --job config-diff --state "$RUNNER_TEMP/atime-trace.json" --out "$RUNNER_TEMP/path-trace.json" --leg "${{ strategy.job-index }}/${{ strategy.job-total }}"
-      # END GENERATED path-trace-assert
-
-      - name: Upload the trace
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: path-trace-config-diff-advisory-config-diff
-          path: ${{ runner.temp }}/path-trace.json
-          if-no-files-found: warn

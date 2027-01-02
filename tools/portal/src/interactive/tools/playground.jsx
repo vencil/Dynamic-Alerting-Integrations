@@ -3,7 +3,7 @@ title: "YAML Playground"
 lang: en
 ---
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useLayoutEffect } from 'react';
 
 // Parse-layer check only (#2033): YAML syntax + tenants structure via js-yaml.
 // No semantic verdicts — the exporter is the authority on values.
@@ -166,10 +166,23 @@ export default function TenantYAMLPlayground() {
     copy(link);
   };
 
+  // The page fills the window under the shared shell's bar, whose height
+  // depends on the width (its items wrap), so it is measured. On a short
+  // window the panes keep their own minimum and the page scrolls instead.
+  const rootRef = useRef(null);
+  const [top, setTop] = useState(0);
+  useLayoutEffect(() => {
+    const measure = () => setTop(Math.ceil(rootRef.current.getBoundingClientRect().top + window.scrollY));
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+
   return (
-    <div className="flex h-screen bg-[color:var(--da-color-surface)]">
-      {/* Header */}
-      <div className="fixed top-0 left-0 right-0 bg-[color:var(--da-color-card-bg)] border-b border-[color:var(--da-color-surface-border)] p-4 shadow-sm z-10">
+    <div ref={rootRef} className="flex flex-col bg-[color:var(--da-color-surface)]" style={{ height: `calc(100vh - ${top}px)` }}>
+      {/* Header: in the flow, under the shared shell's bar. Fixed to the
+          window top it covered the back link and the language/theme buttons. */}
+      <div className="bg-[color:var(--da-color-card-bg)] border-b border-[color:var(--da-color-surface-border)] p-4 shadow-sm">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-[color:var(--da-color-fg)]">{t('租戶 YAML 語法檢查器', 'Tenant YAML Syntax Checker')}</h1>
@@ -223,7 +236,7 @@ export default function TenantYAMLPlayground() {
       </div>
 
       {/* Main Content */}
-      <div className="flex w-full pt-24">
+      <div className="flex flex-1 min-h-[24rem] w-full">
         {/* Left Pane: YAML Editor */}
         <div className="w-1/2 border-r border-[color:var(--da-color-surface-border)] flex flex-col bg-[color:var(--da-color-card-bg)]">
           <div className="px-6 py-4 border-b border-[color:var(--da-color-surface-border)]">
@@ -231,7 +244,7 @@ export default function TenantYAMLPlayground() {
             <p className="text-xs text-[color:var(--da-color-muted)] mt-1">{t('在下方編輯 YAML。語法檢查即時更新。', 'Edit YAML below. The syntax check updates in real-time.')}</p>
           </div>
           {showDiff && (
-            <div className="border-b border-[color:var(--da-color-surface-border)] bg-[color:var(--da-color-surface)] px-6 py-3 max-h-48 overflow-y-auto">
+            <div className="border-b border-[color:var(--da-color-surface-border)] bg-[color:var(--da-color-surface)] px-6 py-3 max-h-[30%] shrink-0 overflow-y-auto" tabIndex={0} role="region" aria-label={t('相對於範本的變化', 'Changes vs. template')}>
               <div className="text-xs font-semibold text-[color:var(--da-color-fg)] mb-2">{t('相對於範本的變化:', 'Changes vs. template:')}</div>
               <pre className="font-mono text-xs leading-relaxed">
                 {diff.map((d, i) => {

@@ -60,7 +60,7 @@ function NextStep({ step, index, done, onToggle }) {
             data-testid={`gs-link-${step.id}`}
             className="text-base font-semibold text-[color:var(--da-color-accent)] hover:underline underline-offset-4"
           >
-            {index + 1}. {step.label} →
+            {index + 1}. {step.label}<span aria-hidden="true"> →</span>
           </a>
           <span className="ml-2 text-xs text-[color:var(--da-color-muted)]">
             {isTool ? t("互動工具", "Interactive tool") : t("文件（另開分頁）", "Document (opens a new tab)")}

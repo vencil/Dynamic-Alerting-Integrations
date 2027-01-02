@@ -139,8 +139,16 @@ The type of `_state_<filter>` inside `values` stays true/false: a reader decides
 
 ### 6. Rollout
 
-1. First in the platform repo's CI as **comment-only, not blocking merge** (`.github/workflows/config-diff-advisory.yml`): it triggers when the sample conf.d or the code this job uses changes, takes the base side from the merge base, and turns exit code 2 into a warning only. This is the current step.
-2. It becomes a required check when all of these hold: at least 20 triggering PRs or 6 weeks, whichever is later, with zero false reports and zero missed changes, and a 1,000-tenant tree compared within 5 minutes. How cases are recorded is in that workflow's header.
+1. First in the platform repo's CI as **display-only, not blocking merge** (`.github/workflows/config-diff-advisory.yml`). It reports on every PR: when the sample conf.d is the same as at the merge base it says there is nothing to compare, and it renders and compares only when they differ. Exit codes 0 and 1 are green, anything else is red; "there is a change" is never a failure. This is the current step.
+2. It becomes a required check when all of these hold:
+    - **Replay of past changes**: every past commit of the sample conf.d is compared with the version before it, and the report is checked entry by entry (key, tenants, before and after) against the raw output of the two renders, with zero false reports and zero missed changes.
+    - **Injected known changes**: `tests/ops/test_config_diff_carriers.py` (every carrier rings) and `tests/ops/test_config_diff_injection.py` (the report holds exactly that change, no more and no less) pass.
+    - A 1,000-tenant tree is compared within 5 minutes.
+    - No false report and no missed change on real PRs during the observation period.
+
+    The replay replaces waiting for enough PRs: past changes can all be checked at once, and the injection tests cover the kinds of change that are rare in them.
+
+    Where an old version holds something this version refuses, the replay treats two cases apart. What stops a render gets the same correction on both sides before the comparison. What does not stop a render and merely has no effect is not a missed change when the report says "no change", because `validate-config` stops a PR that writes it (decision 3).
 3. Customers: the CI that `da-tools init` generates calls `config-diff`, so they get this behavior once they run a da-tools image that has it.
 
 ## Consequences and known limitations
@@ -151,7 +159,7 @@ The type of `_state_<filter>` inside `values` stays true/false: a reader decides
 - **Sibling nodes with identical matchers** can only be paired by order; if their order changes, the report may show one removal and one addition.
 - **Loosening or removing a `domain_policies` or `_policies` rule is not blocked**: they are listed as notes only and do not affect the exit code; a violated `_policies` rule of `severity: warning` does not fail CI either.
 - **Routing-layer keys written in a threshold profile** (`_routing`, `_severity_dedup`, …) are applied by no reader, so the report lists such a change as having no effect; why is under [`routing_in_unread_location`](../cli-reference.en.md#guard).
-- **A PR that also changes a renderer does not show what the renderer change itself does.** The platform CI renders both sides with the PR's version of the tools, so the report only answers "what does the config change do under this version". A change in da-guard's reading shows only when it falls on the small test trees of its self-check (`da-guard self-check`) or of `tests/golden/golden.json`; the rendered output of the sample conf.d has no full snapshot, only individual assertions such as the carrier test and the two examples above. The trigger for adding a snapshot is a recorded missed change of this kind: a renderer change altered the sample conf.d's thresholds or routing, and nothing showed it. False reports and missed changes during the trial are judged by the same yardstick, the config difference under one version of the tools.
+- **A PR that also changes a renderer does not show what the renderer change itself does.** The platform CI renders both sides with the PR's version of the tools, so the report only answers "what does the config change do under this version". A change in da-guard's reading shows only when it falls on the small test trees of its self-check (`da-guard self-check`) or of `tests/golden/golden.json`; the rendered output of the sample conf.d has no full snapshot, only individual assertions such as the carrier test and the two examples above. The trigger for adding a snapshot is a recorded missed change of this kind: a renderer change altered the sample conf.d's thresholds or routing, and nothing showed it. False reports and missed changes are judged by the same yardstick, the config difference under one version of the tools.
 
 ## Alternatives considered
 
@@ -172,4 +180,4 @@ The type of `_state_<filter>` inside `values` stays true/false: a reader decides
 - [ADR-201](./201-conf-d-defaults-are-inherited-level-by-level.en.md): directory inheritance and merging in conf.d
 - [ADR-203](./203-conf-d-is-parsed-once.en.md): YAML is parsed only by Go; routing and domain policy are judged only by the generator
 - Implementation: `scripts/tools/ops/config_diff.py` (report and carrier table), `scripts/tools/ops/_render_diff.py` (rendering and comparison), `components/threshold-exporter/app/cmd/da-guard/served_values.go`
-- [#1516](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1516): where false reports and missed changes are recorded during the trial
+- [#1516](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1516): the replay results, the end of the observation period, and the false reports and missed changes recorded during it

@@ -91,63 +91,65 @@ function shown(value) {
 // Metadata rows of a healthy card. #4141: no rule-pack pills — every
 // tenant reported the same packs once the readers serve the built-in keys;
 // what a tenant declares is its Expected exporters row (`_expected_exporters`).
+// A label and its value are divs: NVDA runs adjacent spans together
+// ("Domainfinance", #4898).
 function TenantMetadataRows({ data, modeColors }) {
   return (
     <>
       {/* The gap below the badges the (often empty) pill row used to give. */}
       <div style={{ ...styles.row, marginTop: 'var(--da-space-3)' }}>
-        <span style={styles.rowLabel}>
+        <div style={styles.rowLabel}>
           {data.operational_mode_source === 'config'
             ? t('模式（依設定推算）', 'Mode (derived from config)')
             : t('模式', 'Mode')}
-        </span>
+        </div>
         {KNOWN_MODES.has(data.operational_mode) ? (
-          <span style={styles.rowValue}>
+          <div style={styles.rowValue}>
             <span style={{ ...styles.modeIndicator, backgroundColor: modeColors[data.operational_mode] }} />
             {data.operational_mode}
             {(data.expired_modes || []).length > 0 && (
               <span style={styles.rowNote} data-testid="tenant-mode-expired">{t('有已到期的設定', 'an expired setting is left')}</span>
             )}
-          </span>
+          </div>
         ) : (
-          <span style={styles.rowValue} data-testid="tenant-mode-unknown">
+          <div style={styles.rowValue} data-testid="tenant-mode-unknown">
             {NONE}
             <span style={styles.rowNote}>{modeUnknownReason(data.operational_mode_source)}</span>
-          </span>
+          </div>
         )}
       </div>
 
       <div style={styles.row}>
-        <span style={styles.rowLabel}>{t('域', 'Domain')}</span>
-        <span style={styles.rowValue}>{shown(data.domain)}</span>
+        <div style={styles.rowLabel}>{t('域', 'Domain')}</div>
+        <div style={styles.rowValue}>{shown(data.domain)}</div>
       </div>
 
       <div style={styles.row}>
-        <span style={styles.rowLabel}>{t('預期的 exporter', 'Expected exporters')}</span>
-        <span style={styles.rowValue}>{shown(expectedExportersOf(data.expected_exporters).join(', '))}</span>
+        <div style={styles.rowLabel}>{t('預期的 exporter', 'Expected exporters')}</div>
+        <div style={styles.rowValue}>{shown(expectedExportersOf(data.expected_exporters).join(', '))}</div>
       </div>
 
       <div style={styles.row}>
-        <span style={styles.rowLabel}>{t('所有者', 'Owner')}</span>
-        <span style={styles.rowValue}>{shown(data.owner)}</span>
+        <div style={styles.rowLabel}>{t('所有者', 'Owner')}</div>
+        <div style={styles.rowValue}>{shown(data.owner)}</div>
       </div>
 
       {/* Only the offline data has these two: the tenant search gives neither
           (undefined there), and a row that can only say "—" is not drawn. */}
       {data.routing_channel !== undefined && (
         <div style={styles.row}>
-          <span style={styles.rowLabel}>{t('路由', 'Routing')}</span>
+          <div style={styles.rowLabel}>{t('路由', 'Routing')}</div>
           {/* eslint-disable-next-line da/no-hardcoded-px -- routing value truncation width */}
-          <span style={{ ...styles.rowValue, fontSize: 'var(--da-font-size-xs-sm)', maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis' }} title={data.routing_channel || undefined}>
+          <div style={{ ...styles.rowValue, fontSize: 'var(--da-font-size-xs-sm)', maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis' }} title={data.routing_channel || undefined}>
             {shown(data.routing_channel)}
-          </span>
+          </div>
         </div>
       )}
 
       {data.metric_count !== undefined && (
         <div style={styles.row}>
-          <span style={styles.rowLabel}>{t('指標數', 'Metrics')}</span>
-          <span style={styles.rowValue}>{shown(data.metric_count)}</span>
+          <div style={styles.rowLabel}>{t('指標數', 'Metrics')}</div>
+          <div style={styles.rowValue}>{shown(data.metric_count)}</div>
         </div>
       )}
     </>
@@ -179,7 +181,7 @@ function TenantCard({
         style={styles.cardCheckbox}
         aria-label={`Select ${name}`}
       />
-      <div style={styles.cardTitle}>{name}</div>
+      <h2 style={styles.cardTitle}>{name}</h2>
 
       {data.config_error && <ConfigErrorNotice name={name} code={data.config_error} />}
 
@@ -224,7 +226,7 @@ function TenantCard({
             data-testid={`tenant-card-${name}-thresholds`}
             style={{ ...styles.cardToolLink, background: 'none' }}
           >
-            🎚️ {t('閾值', 'Thresholds')}
+            <span aria-hidden="true">🎚️</span>{t('閾值', 'Thresholds')}
           </button>
         )}
         {onEditRouting && !data.config_error && (
@@ -235,7 +237,7 @@ function TenantCard({
             data-testid={`tenant-card-${name}-routing`}
             style={{ ...styles.cardToolLink, background: 'none' }}
           >
-            📮 {t('通知', 'Notify')}
+            <span aria-hidden="true">📮</span>{t('通知', 'Notify')}
           </button>
         )}
         <a
@@ -246,7 +248,7 @@ function TenantCard({
           data-testid={`tenant-card-${name}-build-alert`}
           style={styles.cardToolLink}
         >
-          🛠️ {t('告警', 'Alert')}
+          <span aria-hidden="true">🛠️</span>{t('告警', 'Alert')}
         </a>
         <a
           href={buildToolUrl('routing-trace', name)}
@@ -256,7 +258,7 @@ function TenantCard({
           data-testid={`tenant-card-${name}-trace-routing`}
           style={styles.cardToolLink}
         >
-          🧭 {t('路由', 'Route')}
+          <span aria-hidden="true">🧭</span>{t('路由', 'Route')}
         </a>
         <a
           href={buildToolUrl('simulate-preview', name)}
@@ -266,7 +268,7 @@ function TenantCard({
           data-testid={`tenant-card-${name}-simulate-preview`}
           style={styles.cardToolLink}
         >
-          🔍 {t('預覽', 'Preview')}
+          <span aria-hidden="true">🔍</span>{t('預覽', 'Preview')}
         </a>
       </div>
     </article>

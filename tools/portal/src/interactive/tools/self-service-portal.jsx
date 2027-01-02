@@ -51,7 +51,7 @@ export default function SelfServicePortal() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto">
+    <div className="max-w-4xl mx-auto p-6">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-[color:var(--da-color-fg)]">
           {t('租戶自助入口', 'Tenant Self-Service Portal')}

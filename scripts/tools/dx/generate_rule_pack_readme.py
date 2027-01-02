@@ -205,7 +205,8 @@ EXPORTER_COUNTS: Dict[str, Tuple[str, str, bool]] = {
               "換掉節點後要執行 `CLUSTER FORGET`，否則會一直告警，跨多個 K8s 叢集的 Cluster 也會。主從少接不告警", True),
     "mongodb": ("每台一個", "replica set 的每個成員都要，連線字串只寫一台並加 `directConnection=true`；"
                 "列出多台時 `mongodb_up` 是 0。arbiter 不用接。少接時會告警，但所有 exporter 的帳號都缺 `clusterMonitor` 時看不出來。"
-                "sharded cluster 沒有量過", True),
+                "sharded cluster 的每個 shard 與 config server 都照 replica set 接；mongos 也各接一個，"
+                "沒接時 mongos 停機沒有告警。同時停兩個以上的 mongos 會被當成整個 shard 停機", True),
     "elasticsearch": ("整個叢集一個", "要加 `--es.all`，少了它只看得到回應的那一台。`--es.uri` 指向叢集的 Service，"
                       "不要指單一節點，否則那台停掉時整個叢集都沒資料", True),
     "oracle": ("每個 instance、每個 PDB 各一個", "RAC 要在 DSN 加 `&instance_name=` 固定到 instance，只寫 `service_name` 時 "

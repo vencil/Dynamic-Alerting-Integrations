@@ -14,21 +14,6 @@
       "count": 3
     }
   },
-  "src/interactive/tools/_common/format/severity.js": {
-    "da/no-tailwind-palette": {
-      "count": 4
-    }
-  },
-  "src/interactive/tools/access-report-dryrun.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 117
-    }
-  },
-  "src/interactive/tools/alert-noise-analyzer.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 52
-    }
-  },
   "src/interactive/tools/alert-timeline.jsx": {
     "da/no-tailwind-palette": {
       "count": 21
@@ -39,37 +24,12 @@
       "count": 10
     }
   },
-  "src/interactive/tools/cicd-setup-wizard.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 3
-    }
-  },
-  "src/interactive/tools/config-diff.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 70
-    }
-  },
   "src/interactive/tools/dependency-graph.jsx": {
     "da/no-hardcoded-px": {
       "count": 1
     },
     "da/no-tailwind-palette": {
       "count": 48
-    }
-  },
-  "src/interactive/tools/deployment-wizard.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 2
-    }
-  },
-  "src/interactive/tools/health-dashboard.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 63
-    }
-  },
-  "src/interactive/tools/migration-simulator.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 62
     }
   },
   "src/interactive/tools/multi-tenant-comparison.jsx": {
@@ -90,41 +50,6 @@
   "src/interactive/tools/operator-setup-wizard/components/StepReview.jsx": {
     "da/no-hardcoded-px": {
       "count": 2
-    }
-  },
-  "src/interactive/tools/platform-demo.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 76
-    }
-  },
-  "src/interactive/tools/rbac-setup-wizard.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 9
-    }
-  },
-  "src/interactive/tools/rule-pack-detail.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 28
-    }
-  },
-  "src/interactive/tools/rule-pack-matrix.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 46
-    }
-  },
-  "src/interactive/tools/rule-pack-selector.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 51
-    }
-  },
-  "src/interactive/tools/schema-explorer.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 42
-    }
-  },
-  "src/interactive/tools/template-gallery.jsx": {
-    "da/no-tailwind-palette": {
-      "count": 80
     }
   },
   "src/interactive/tools/tenant-manager/components/ApiNotificationToast.jsx": {

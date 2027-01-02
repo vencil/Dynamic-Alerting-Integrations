@@ -70,7 +70,7 @@ function StepGroups({ groups, onChange }) {
                     onChange={(e) => updateGroup(idx, { name: e.target.value })}
                     placeholder={t('群組名稱 (如: engineering-team)', 'Group name (e.g., engineering-team)')}
                     aria-label={t('群組名稱', 'Group name')}
-                    className="w-full px-3 py-2 border border-[color:var(--da-color-surface-border)] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)]"
+                    className="w-full px-3 py-2 border border-[color:var(--da-color-surface-border)] bg-[color:var(--da-color-card-bg)] text-[color:var(--da-color-fg)] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)]"
                   />
                 </div>
                 <button
@@ -89,7 +89,7 @@ function StepGroups({ groups, onChange }) {
                 onChange={(e) => updateGroup(idx, { description: e.target.value })}
                 placeholder={t('描述（選填，僅供填寫時參考，不會匯出至 YAML）', 'Description (optional — a local note for you, not exported to YAML)')}
                 aria-label={t('群組描述', 'Group description')}
-                className="w-full px-3 py-2 border border-[color:var(--da-color-surface-border)] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)]"
+                className="w-full px-3 py-2 border border-[color:var(--da-color-surface-border)] bg-[color:var(--da-color-card-bg)] text-[color:var(--da-color-fg)] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)]"
               />
             </div>
           ))}
@@ -105,11 +105,11 @@ function StepGroups({ groups, onChange }) {
           onChange={(e) => setNewGroup(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && addGroup()}
           placeholder={t('輸入新群組名稱...', 'Enter group name...')}
-          className="flex-1 px-3 py-2 border border-[color:var(--da-color-surface-border)] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)]"
+          className="flex-1 px-3 py-2 border border-[color:var(--da-color-surface-border)] bg-[color:var(--da-color-card-bg)] text-[color:var(--da-color-fg)] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)]"
         />
         <button
           onClick={addGroup}
-          className="px-4 py-2 bg-[color:var(--da-color-accent)] text-white rounded-lg text-sm font-medium hover:bg-[color:var(--da-color-accent-hover)]"
+          className="px-4 py-2 bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] rounded-lg text-sm font-medium hover:bg-[color:var(--da-color-accent-hover)]"
         >
           {t('加入群組', 'Add Group')}
         </button>
@@ -211,7 +211,7 @@ function StepTenants({ groups, onChange }) {
                           aria-pressed={group.specificTenants.includes(tenant)}
                           className={`px-3 py-1 rounded text-sm font-medium transition-colors ${
                             group.specificTenants.includes(tenant)
-                              ? 'bg-[color:var(--da-color-accent)] text-white'
+                              ? 'bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)]'
                               : 'bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-fg)] hover:bg-[color:var(--da-color-surface-hover)]'
                           }`}
                         >
@@ -252,8 +252,8 @@ function StepPermissions({ groups, onChange }) {
         <div className="space-y-2">
           {['read', 'write', 'admin'].map(perm => (
             <div key={perm} className="flex items-start gap-3">
-              <div className={`w-6 h-6 rounded flex items-center justify-center text-white font-bold text-xs ${
-                perm === 'read' ? 'bg-[color:var(--da-color-success)]' : perm === 'write' ? 'bg-[color:var(--da-color-accent)]' : 'bg-[color:var(--da-color-error)]'
+              <div className={`w-6 h-6 rounded flex items-center justify-center text-[color:var(--da-color-accent-fg)] font-bold text-xs ${
+                perm === 'read' ? 'bg-[color:var(--da-color-success)]' : perm === 'write' ? 'bg-[color:var(--da-color-accent)]' : 'bg-[color:var(--da-color-error-text)]'
               }`}>
                 {perm === 'read' ? 'R' : perm === 'write' ? 'W' : 'A'}
               </div>
@@ -279,10 +279,10 @@ function StepPermissions({ groups, onChange }) {
                   className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
                     group.permission === perm
                       ? perm === 'read'
-                        ? 'bg-[color:var(--da-color-success)] text-white'
+                        ? 'bg-[color:var(--da-color-success)] text-[color:var(--da-color-accent-fg)]'
                         : perm === 'write'
-                        ? 'bg-[color:var(--da-color-accent)] text-white'
-                        : 'bg-[color:var(--da-color-error)] text-white'
+                        ? 'bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)]'
+                        : 'bg-[color:var(--da-color-error-text)] text-[color:var(--da-color-accent-fg)]'
                       : 'bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-fg)] hover:bg-[color:var(--da-color-surface-hover)]'
                   }`}
                 >
@@ -366,7 +366,7 @@ function StepFilters({ groups, onChange }) {
                     aria-pressed={group.environments.includes(env)}
                     className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
                       group.environments.includes(env)
-                        ? 'bg-[color:var(--da-color-accent)] text-white ring-2 ring-[color:color-mix(in_srgb,var(--da-color-accent)_40%,transparent)]'
+                        ? 'bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] ring-2 ring-[color:color-mix(in_srgb,var(--da-color-accent)_40%,transparent)]'
                         : 'bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-fg)] hover:bg-[color:var(--da-color-surface-hover)]'
                     }`}
                   >
@@ -520,7 +520,7 @@ function StepIdentity({ groups, onChange }) {
                       onChange={(e) => updateClaimKey(groupIdx, claimIdx, e.target.value)}
                       placeholder={t('宣告鍵（如 org-code）', 'Claim key (e.g. org-code)')}
                       aria-label={t('宣告鍵', 'Claim key')}
-                      className="flex-1 px-3 py-2 border border-[color:var(--da-color-surface-border)] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)]"
+                      className="flex-1 px-3 py-2 border border-[color:var(--da-color-surface-border)] bg-[color:var(--da-color-card-bg)] text-[color:var(--da-color-fg)] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)]"
                     />
                     <button
                       onClick={() => removeClaim(groupIdx, claimIdx)}
@@ -556,7 +556,7 @@ function StepIdentity({ groups, onChange }) {
                         e.currentTarget.value = '';
                       }
                     }}
-                    className="w-full px-3 py-2 border border-[color:var(--da-color-surface-border)] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)]"
+                    className="w-full px-3 py-2 border border-[color:var(--da-color-surface-border)] bg-[color:var(--da-color-card-bg)] text-[color:var(--da-color-fg)] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)]"
                   />
                 </div>
               ))}
@@ -579,7 +579,7 @@ function StepIdentity({ groups, onChange }) {
                 onChange={(e) => updateGroup(groupIdx, { orgScope: e.target.value })}
                 placeholder={t('組織宣告鍵（如 org-code）', 'Org claim key (e.g. org-code)')}
                 aria-label={t('組織範圍宣告鍵', 'Org-scope claim key')}
-                className="w-full px-3 py-2 border border-[color:var(--da-color-surface-border)] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)]"
+                className="w-full px-3 py-2 border border-[color:var(--da-color-surface-border)] bg-[color:var(--da-color-card-bg)] text-[color:var(--da-color-fg)] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)]"
               />
               {group.orgScope && (
                 <div className="mt-2 p-3 text-sm bg-[color:var(--da-color-warning-soft)] border border-[color:color-mix(in_srgb,var(--da-color-warning)_30%,transparent)] rounded-lg text-[color:var(--da-color-fg)]" role="alert" aria-live="polite">
@@ -652,13 +652,13 @@ function StepReview({ groups }) {
       <div className="flex gap-2">
         <button
           onClick={copyToClipboard}
-          className="px-4 py-2 bg-[color:var(--da-color-accent)] text-white rounded-lg text-sm font-medium hover:bg-[color:var(--da-color-accent-hover)]"
+          className="px-4 py-2 bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] rounded-lg text-sm font-medium hover:bg-[color:var(--da-color-accent-hover)]"
         >
           📋 {t('複製到剪貼板', 'Copy to Clipboard')}
         </button>
         <button
           onClick={downloadYaml}
-          className="px-4 py-2 bg-[color:var(--da-color-success)] text-white rounded-lg text-sm font-medium hover:opacity-90"
+          className="px-4 py-2 bg-[color:var(--da-color-success)] text-[color:var(--da-color-accent-fg)] rounded-lg text-sm font-medium hover:opacity-90"
         >
           ⬇️ {t('下載 _rbac.yaml', 'Download _rbac.yaml')}
         </button>

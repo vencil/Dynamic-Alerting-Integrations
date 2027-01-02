@@ -245,4 +245,26 @@ describe('TenantCard — a mode the data does not hold', () => {
     expect(screen.queryByTestId('tenant-mode-unknown')).toBeNull();
     expect(screen.getByText('silent')).toBeInTheDocument();
   });
+
+  // What a screen reader reads (#4898): the name is a heading to jump to, the
+  // tool links carry no emoji, and no label runs into its value.
+  it('reads as a heading, plain link names, and labels apart from values', () => {
+    render(
+      <TenantCard
+        name="t-1"
+        data={tenantData}
+        isSelected={false}
+        pendingPR={null}
+        modeColors={modeColors}
+        onEditThresholds={() => {}}
+        onEditRouting={() => {}}
+        {...noopHandlers}
+      />,
+    );
+    expect(screen.getByRole('heading', { level: 2, name: 't-1' })).toBeInTheDocument();
+    for (const name of ['Thresholds', 'Notify']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    for (const name of ['Alert', 'Route', 'Preview']) expect(screen.getByRole('link', { name })).toBeInTheDocument();
+    expect(screen.getByText('Domain').tagName).toBe('DIV');
+    expect(screen.getByText('finance').tagName).toBe('DIV');
+  });
 });

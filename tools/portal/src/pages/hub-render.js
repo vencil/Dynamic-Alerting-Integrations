@@ -282,7 +282,7 @@
           iconHtml(tool) +
           '<div class="card-title">' + esc(tr(tool.title)) + '</div>' +
           '<div class="card-desc">' + esc(tr(tool.desc)) + '</div>' +
-          '<div class="tags">' + tags.map(function(t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') +
+          '<div class="tags">' + tags.map(function(t) { return '<div class="tag">' + esc(t) + '</div>'; }).join('') +
           '</div></a>';
       }).join('');
     });

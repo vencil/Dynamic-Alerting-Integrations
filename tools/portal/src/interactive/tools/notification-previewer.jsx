@@ -255,7 +255,7 @@ const RECEIVER_TYPES = {
     icon: '💬',
     defaultTemplate: {
       titleTemplate: '{{ .GroupLabels.alertname }}',
-      bodyTemplate: '*Severity:* {{ .GroupLabels.severity }}\n*Tenant:* {{ .GroupLabels.tenant }}\n{{ .GroupAnnotations.summary }}',
+      bodyTemplate: '*Severity:* {{ .GroupLabels.severity }}\n*Tenant:* {{ .GroupLabels.tenant }}\n{{ .CommonAnnotations.summary }}',
       customLabels: {},
     },
     fieldLimits: { bodyTemplate: 3000 },
@@ -275,7 +275,7 @@ const RECEIVER_TYPES = {
     icon: '📧',
     defaultTemplate: {
       titleTemplate: '[{{ .GroupLabels.severity }}] {{ .GroupLabels.alertname }}',
-      bodyTemplate: 'Tenant: {{ .GroupLabels.tenant }}\n\n{{ .GroupAnnotations.summary }}\n\nRunbook: {{ .GroupAnnotations.runbook_url }}',
+      bodyTemplate: 'Tenant: {{ .GroupLabels.tenant }}\n\n{{ .CommonAnnotations.summary }}\n\nRunbook: {{ .CommonAnnotations.runbook_url }}',
       customLabels: {},
     },
     fieldLimits: {},
@@ -284,8 +284,8 @@ const RECEIVER_TYPES = {
     label: 'PagerDuty',
     icon: '🚨',
     defaultTemplate: {
-      titleTemplate: '[{{ .GroupLabels.severity | upper }}] {{ .GroupLabels.alertname }}',
-      bodyTemplate: '{{ .GroupAnnotations.platform_summary }}',
+      titleTemplate: '[{{ .GroupLabels.severity | toUpper }}] {{ .GroupLabels.alertname }}',
+      bodyTemplate: '{{ .CommonAnnotations.platform_summary }}',
       customLabels: { severity: 'critical' },
     },
     fieldLimits: {},
@@ -295,7 +295,7 @@ const RECEIVER_TYPES = {
     icon: '🟦',
     defaultTemplate: {
       titleTemplate: '{{ .GroupLabels.alertname }}',
-      bodyTemplate: '*Severity:* {{ .GroupLabels.severity }}\n*Tenant:* {{ .GroupLabels.tenant }}\n{{ .GroupAnnotations.summary }}',
+      bodyTemplate: '*Severity:* {{ .GroupLabels.severity }}\n*Tenant:* {{ .GroupLabels.tenant }}\n{{ .CommonAnnotations.summary }}',
       customLabels: {},
     },
     fieldLimits: {},
@@ -305,7 +305,7 @@ const RECEIVER_TYPES = {
     icon: '🚀',
     defaultTemplate: {
       titleTemplate: '{{ .GroupLabels.alertname }}',
-      bodyTemplate: 'Severity: {{ .GroupLabels.severity }}\nTenant: {{ .GroupLabels.tenant }}\n{{ .GroupAnnotations.summary }}',
+      bodyTemplate: 'Severity: {{ .GroupLabels.severity }}\nTenant: {{ .GroupLabels.tenant }}\n{{ .CommonAnnotations.summary }}',
       customLabels: {},
     },
     fieldLimits: {},
@@ -315,7 +315,7 @@ const RECEIVER_TYPES = {
     icon: '🔔',
     defaultTemplate: {
       titleTemplate: '{{ .GroupLabels.alertname }}',
-      bodyTemplate: '{{ .GroupAnnotations.summary }}',
+      bodyTemplate: '{{ .CommonAnnotations.summary }}',
       customLabels: { priority: 'P1' },
     },
     fieldLimits: {},
@@ -326,10 +326,10 @@ const TEMPLATE_VARIABLES = [
   { name: '{{ .GroupLabels.alertname }}', desc: 'Alert rule name' },
   { name: '{{ .GroupLabels.severity }}', desc: 'Severity level' },
   { name: '{{ .GroupLabels.tenant }}', desc: 'Tenant ID' },
-  { name: '{{ .GroupAnnotations.summary }}', desc: 'Alert summary (English)' },
-  { name: '{{ .GroupAnnotations.summary_zh }}', desc: 'Alert summary (Chinese)' },
-  { name: '{{ .GroupAnnotations.platform_summary }}', desc: 'Platform NOC view' },
-  { name: '{{ .GroupAnnotations.runbook_url }}', desc: 'Runbook URL' },
+  { name: '{{ .CommonAnnotations.summary }}', desc: 'Alert summary (English)' },
+  { name: '{{ .CommonAnnotations.summary_zh }}', desc: 'Alert summary (Chinese)' },
+  { name: '{{ .CommonAnnotations.platform_summary }}', desc: 'Platform NOC view' },
+  { name: '{{ .CommonAnnotations.runbook_url }}', desc: 'Runbook URL' },
   { name: '{{ .CommonLabels.rule_pack }}', desc: 'Rule pack name' },
   { name: '{{ .Status }}', desc: 'Alert status (firing/resolved)' },
   { name: '{{ .Alerts.Firing | len }}', desc: 'Number of firing alerts' },
@@ -342,15 +342,15 @@ const TEMPLATE_PRESETS = {
       name: t('詳細 (全欄位)', 'Detailed (all fields)'),
       template: {
         titleTemplate: '{{ .GroupLabels.alertname }}',
-        bodyTemplate: '*Severity:* {{ .GroupLabels.severity }}\n*Tenant:* {{ .GroupLabels.tenant }}\n*Rule Pack:* {{ .CommonLabels.rule_pack }}\n\n{{ .GroupAnnotations.summary }}',
+        bodyTemplate: '*Severity:* {{ .GroupLabels.severity }}\n*Tenant:* {{ .GroupLabels.tenant }}\n*Rule Pack:* {{ .CommonLabels.rule_pack }}\n\n{{ .CommonAnnotations.summary }}',
         customLabels: {},
       },
     },
     {
       name: t('簡潔 (嚴重度優先)', 'Compact (critical only)'),
       template: {
-        titleTemplate: '[{{ .GroupLabels.severity | upper }}] {{ .GroupLabels.alertname }}',
-        bodyTemplate: '{{ .GroupAnnotations.summary }}',
+        titleTemplate: '[{{ .GroupLabels.severity | toUpper }}] {{ .GroupLabels.alertname }}',
+        bodyTemplate: '{{ .CommonAnnotations.summary }}',
         customLabels: {},
       },
     },
@@ -358,7 +358,7 @@ const TEMPLATE_PRESETS = {
       name: t('雙語 (ZH+EN)', 'Bilingual (ZH+EN)'),
       template: {
         titleTemplate: '{{ .GroupLabels.alertname }}',
-        bodyTemplate: '*English:* {{ .GroupAnnotations.summary }}\n*中文:* {{ .GroupAnnotations.summary_zh }}',
+        bodyTemplate: '*English:* {{ .CommonAnnotations.summary }}\n*中文:* {{ .CommonAnnotations.summary_zh }}',
         customLabels: {},
       },
     },
@@ -368,15 +368,15 @@ const TEMPLATE_PRESETS = {
       name: t('詳細 (全欄位)', 'Detailed (all fields)'),
       template: {
         titleTemplate: '[{{ .GroupLabels.severity }}] {{ .GroupLabels.alertname }} — {{ .GroupLabels.tenant }}',
-        bodyTemplate: 'Severity: {{ .GroupLabels.severity }}\nTenant: {{ .GroupLabels.tenant }}\nRule Pack: {{ .CommonLabels.rule_pack }}\n\n{{ .GroupAnnotations.summary }}\n\nRunbook: {{ .GroupAnnotations.runbook_url }}',
+        bodyTemplate: 'Severity: {{ .GroupLabels.severity }}\nTenant: {{ .GroupLabels.tenant }}\nRule Pack: {{ .CommonLabels.rule_pack }}\n\n{{ .CommonAnnotations.summary }}\n\nRunbook: {{ .CommonAnnotations.runbook_url }}',
         customLabels: {},
       },
     },
     {
       name: t('簡潔 (嚴重度優先)', 'Compact (critical only)'),
       template: {
-        titleTemplate: '[{{ .GroupLabels.severity | upper }}] {{ .GroupLabels.alertname }}',
-        bodyTemplate: '{{ .GroupAnnotations.summary }}',
+        titleTemplate: '[{{ .GroupLabels.severity | toUpper }}] {{ .GroupLabels.alertname }}',
+        bodyTemplate: '{{ .CommonAnnotations.summary }}',
         customLabels: {},
       },
     },
@@ -398,7 +398,7 @@ const SAMPLE_ALERTS = [
   {
     GroupLabels: { alertname: 'MariaDBHighConnections', severity: 'warning', tenant: 'prod-mariadb' },
     CommonLabels: { rule_pack: 'mariadb' },
-    GroupAnnotations: {
+    CommonAnnotations: {
       summary: 'MySQL connections at 165 (threshold: 150)',
       summary_zh: 'MySQL 連線數達到 165（閾值：150）',
       platform_summary: '[prod-mariadb] MariaDB connections warning — 165/150',
@@ -421,7 +421,10 @@ function TemplateEditorPanel({ template, onTemplateChange }) {
   const [showVariables, setShowVariables] = useState(false);
   const titleErrors = useMemo(() => validateTemplate(template.titleTemplate), [template.titleTemplate]);
   const bodyErrors = useMemo(() => validateTemplate(template.bodyTemplate), [template.bodyTemplate]);
-  const usedVariables = useMemo(() => extractVariables(template.bodyTemplate), [template.bodyTemplate]);
+  const usedVariables = useMemo(
+    () => Array.from(new Set([template.titleTemplate, template.bodyTemplate].flatMap(extractVariables))),
+    [template.titleTemplate, template.bodyTemplate],
+  );
 
   return (
     <div style={styles.space}>

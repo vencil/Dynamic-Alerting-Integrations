@@ -19,9 +19,8 @@
  *       where the dangling `{{` actually sits (multi-line offset is ignored).
  *   Q2  validateTemplate emits "Unclosed {{" AT MOST ONCE even when several `{{` are
  *       open (openCount>0 is a single post-loop check, not one-per-open-brace).
- *   Q3  extractVariables regex needs `{{.` with NO space and ≥1 [\w.] after the dot, so
- *       `{{ .X }}`, `{{X}}`, `{{.}}`, `{{.a-b}}` are all NOT extracted — but `{{..}}`
- *       IS (a second dot satisfies `[\w.]+`).
+ *   Q3  extractVariables takes a `{{ … }}` that reads alert data (`.Path`), with or
+ *       without inner spaces and pipes; `{{X}}`, `{{.}}` and `{{.a-b}}` are not one.
  *   Q4  renderTemplatePreview resolves each key with `value[key] || `[${key}?]``, so a
  *       FALSY real value (0, '', false) renders as the missing-placeholder `[key?]`
  *       instead of the real value. (RANKED most bug-like — see report.)
@@ -145,8 +144,8 @@ describe('validateTemplate — balance & branches', () => {
 });
 
 /* ────────────────────────────────────────────────────────────────────────────
- * extractVariables — /\{\{\.[\w\.]+\}\}/g, Set-deduped, insertion order kept.
- * Needs `{{` + `.` (no space) + ≥1 of [A-Za-z0-9_.] + `}}`.
+ * extractVariables — `{{ .Path | fn }}`, Set-deduped, insertion order kept.
+ * Spaces inside the braces are optional; the path is `.` + [A-Za-z0-9_.].
  * ──────────────────────────────────────────────────────────────────────────── */
 describe('extractVariables — regex character-class matrix', () => {
   it('dotted path {{.Alert.Name}} is extracted whole', () => {
@@ -181,12 +180,12 @@ describe('extractVariables — regex character-class matrix', () => {
     expect(extractVariables('no vars here')).toEqual([]);
   });
 
-  it('QUIRK Q3 spaced {{ .X }} is NOT extracted (needs `{{.` with no gap)', () => {
-    expect(extractVariables('{{ .X }}')).toEqual([]);
+  it('spaces inside the braces are optional: {{ .X }} is extracted as written', () => {
+    expect(extractVariables('{{ .X }}')).toEqual(['{{ .X }}']);
   });
 
-  it('QUIRK Q3 trailing space {{.X }} is NOT extracted (space breaks [\\w.]+ before }})', () => {
-    expect(extractVariables('{{.X }}')).toEqual([]);
+  it('a trailing space is accepted too: {{.X }}', () => {
+    expect(extractVariables('{{.X }}')).toEqual(['{{.X }}']);
   });
 
   it('QUIRK Q3 no-dot {{X}} is NOT extracted (regex requires the leading dot)', () => {
@@ -205,16 +204,16 @@ describe('extractVariables — regex character-class matrix', () => {
     expect(extractVariables('{{..}}')).toEqual(['{{..}}']);
   });
 
-  it('mixed valid + invalid: only the valid ref survives', () => {
-    // `{{ .spaced }}` and `{{nodot}}` are rejected; `{{.ok}}` kept.
-    expect(extractVariables('{{ .spaced }} {{nodot}} {{.ok}}')).toEqual(['{{.ok}}']);
+  it('mixed valid + invalid: the one without a dot is dropped', () => {
+    // `{{nodot}}` reads no alert data.
+    expect(extractVariables('{{ .spaced }} {{nodot}} {{.ok}}')).toEqual(['{{ .spaced }}', '{{.ok}}']);
   });
 });
 
 /* ────────────────────────────────────────────────────────────────────────────
- * renderTemplatePreview — extract vars, split path on '.', walk alertData with
- *   `if (key) value = value[key] || `[${key}?]``, then global-replace the ref.
- * Leading '.' of every path yields a first '' key that `if (key)` skips.
+ * renderTemplatePreview — each reference is resolved in one pass: split the
+ *   path on '.', walk alertData, show `[key?]` where a value is missing or
+ *   falsy. The leading '.' yields a first '' key, which is skipped.
  * ──────────────────────────────────────────────────────────────────────────── */
 describe('renderTemplatePreview — resolution & quirks', () => {
   it('resolves a nested var against alertData', () => {
