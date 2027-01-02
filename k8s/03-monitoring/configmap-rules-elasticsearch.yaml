@@ -389,17 +389,44 @@ data:
     \    summary_zh: '{{ $labels.tenant }} 的 Elasticsearch circuit breaker 持續跳開'\n\
     \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    - name: elasticsearch-unset-thresholds\n  rules:\n  - alert: ElasticsearchThresholdNotConfigured\n\
-    \    expr: \"(\\n  max without(instance, pod) (user_threshold_unset{pack=\\\"\
-    elasticsearch\\\"})\\n  and on(tenant)\\n  (elasticsearch_exporter_build_info{job=\\\
-    \"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source:\
-    \ tenant\n      maintenance: mute\n      severity: info\n      tenant: '{{ $labels.tenant\
-    \ }}'\n    annotations:\n      description: No threshold is served for {{ $labels.key\
-    \ }}, so the {{ $labels.pack }} alert that reads it never fires. Write a threshold\
-    \ to arm it, or \"disable\" to keep it off and end this notice.\n      description_zh:\
-    \ '{{ $labels.key }} 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"\
-    disable\" 則維持關閉並結束這則提醒。'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \  - alert: ElasticsearchNodesNotMonitored\n    expr: \"(\\n  max by(tenant, da_cluster,\
+    \ cluster) (elasticsearch_cluster_health_number_of_nodes)\\n  - count by(tenant,\
+    \ da_cluster, cluster) (\\n    count by(tenant, da_cluster, cluster, host, name)\
+    \ (elasticsearch_jvm_memory_max_bytes{area=\\\"heap\\\"})\\n  )\\n  > 0\\n)\\\
+    nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\
+    \n    for: 15m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
+    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: The disk, heap, rejection and circuit breaker alerts cannot\
+    \ fire for these nodes. Start elasticsearch_exporter with --es.all, or run one\
+    \ exporter for each node.\n      description_zh: 這些節點的磁碟、heap、拒絕請求與 circuit breaker\
+    \ 告警不會響。請替 elasticsearch_exporter 加上 --es.all，或每個節點各接一個 exporter。\n      owner:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: no disk, heap, thread pool or circuit breaker data of some nodes — start\
+    \ elasticsearch_exporter with --es.all'\n      platform_summary_zh: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：部分節點沒有磁碟、heap、thread\
+    \ pool 與 circuit breaker 的資料 — 請替 elasticsearch_exporter 加上 --es.all'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ 'Nodes of Elasticsearch cluster {{ $labels.cluster }} without monitoring data\
+    \ on {{ $labels.tenant }}: {{ $value }}'\n      summary_zh: '{{ $labels.tenant\
+    \ }} 的 Elasticsearch 叢集 {{ $labels.cluster }} 有 {{ $value }} 個節點沒有人監控'\n     \
+    \ tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: elasticsearch-unset-thresholds\n\
+    \  rules:\n  - alert: ElasticsearchThresholdNotConfigured\n    expr: \"(\\n  max\
+    \ without(instance, pod) (user_threshold_unset{pack=\\\"elasticsearch\\\"})\\\
+    n  and on(tenant)\\n  (elasticsearch_exporter_build_info{job=\\\"tenant-exporters\\\
+    \"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"}\
+    \ == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
+    \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\
+    \ to keep it off and end this notice.\n      description_zh: '{{ $labels.key }}\
+    \ 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '{{ $labels.key }}: no threshold, so its alert never\
     \ fires'\n      platform_summary_zh: '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n    \

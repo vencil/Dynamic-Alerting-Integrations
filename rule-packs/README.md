@@ -23,7 +23,7 @@ lang: zh
 | PostgreSQL | [postgres_exporter](https://github.com/prometheus-community/postgres_exporter) | `rule-pack-postgresql.yaml` | 16 | 18 |
 | Redis | [redis_exporter](https://github.com/oliver006/redis_exporter) | `rule-pack-redis.yaml` | 17 | 20 |
 | MongoDB | [mongodb_exporter](https://github.com/percona/mongodb_exporter) | `rule-pack-mongodb.yaml` | 11 | 13 |
-| Elasticsearch | [elasticsearch_exporter](https://github.com/prometheus-community/elasticsearch_exporter) | `rule-pack-elasticsearch.yaml` | 18 | 17 |
+| Elasticsearch | [elasticsearch_exporter](https://github.com/prometheus-community/elasticsearch_exporter) | `rule-pack-elasticsearch.yaml` | 18 | 18 |
 | Oracle Database | [query-exporter](https://github.com/albertodonato/query-exporter) | `rule-pack-oracle.yaml` | 15 | 13 |
 | IBM DB2 | [query-exporter](https://github.com/albertodonato/query-exporter) | `rule-pack-db2.yaml` | 18 | 13 |
 | ClickHouse | [built-in /metrics](https://clickhouse.com/docs/operations/server-configuration-parameters/settings#prometheus) | `rule-pack-clickhouse.yaml` | 20 | 15 |
@@ -36,7 +36,7 @@ lang: zh
 | Exporter Liveness | threshold-exporter | `rule-pack-liveness.yaml` | 1 | 7 |
 | Operational | threshold-exporter | `rule-pack-operational.yaml` | 0 | 3 |
 | Platform Self-Monitoring | threshold-exporter | `rule-pack-platform.yaml` | 1 | 72 |
-| **合計** | | | **251** | **292** |
+| **合計** | | | **251** | **293** |
 
 - **Oracle、DB2**：query-exporter 要跑的查詢在 `exporters/oracle.yaml`、`exporters/db2.yaml`。
 - **ClickHouse**：用內建的 `/metrics`，不是 clickhouse_exporter（指標名不同）。

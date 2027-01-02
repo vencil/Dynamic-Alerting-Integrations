@@ -19,7 +19,7 @@
     "operational",
     "platform"
   ],
-  "tenantAlertRules": 220,
+  "tenantAlertRules": 221,
   "declaredKeys": {
     "mariadb": [
       {
@@ -803,7 +803,7 @@
       "exporter": "elasticsearch_exporter",
       "configMap": "prometheus-rules-elasticsearch",
       "recordingRules": 18,
-      "alertRules": 17,
+      "alertRules": 18,
       "required": false,
       "defaultOn": false,
       "defaults": {

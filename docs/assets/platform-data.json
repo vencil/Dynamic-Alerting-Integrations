@@ -191,7 +191,7 @@
       "exporter": "elasticsearch_exporter",
       "configMap": "prometheus-rules-elasticsearch",
       "recordingRules": 18,
-      "alertRules": 17,
+      "alertRules": 18,
       "required": false,
       "defaultOn": false,
       "metrics": [
@@ -1220,9 +1220,9 @@
   "totals": {
     "packs": 17,
     "recordingRules": 251,
-    "alertRules": 292,
-    "tenantAlertRules": 220,
-    "total": 543
+    "alertRules": 293,
+    "tenantAlertRules": 221,
+    "total": 544
   },
   "tenant_groups": {},
   "tenant_metadata": {

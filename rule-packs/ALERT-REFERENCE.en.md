@@ -149,6 +149,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | ElasticsearchDataNodeLost | warning | 5m | muted | [tier] {{ $labels.tenant }}: fewer Elasticsearch data nodes than declared  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:es_data_nodes:min |
 | ElasticsearchThreadPoolRejections | warning | 5m | muted | [tier] {{ $labels.tenant }}: Elasticsearch rejects searches or writes  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:es_thread_pool_rejections:increase5m |
 | ElasticsearchCircuitBreakerTripped | warning | 5m | muted | [tier] {{ $labels.tenant }}: requests are refused to protect the heap  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:es_breakers_tripped:increase5m |
+| ElasticsearchNodesNotMonitored | warning | 15m | muted | [tier] {{ $labels.tenant }}: no disk, heap, thread pool or circuit breaker data of some nodes  | Check alert metrics and review related logs; contact platform team for assistance if needed | elasticsearch_cluster_health_number_of_nodes |
 | ElasticsearchThresholdNotConfigured | info | 30m | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
 
 ---
