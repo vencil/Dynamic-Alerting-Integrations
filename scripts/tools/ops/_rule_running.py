@@ -332,7 +332,8 @@ def _check_runs(prom: _Prometheus, rows: "list[Row]", shared: Shared, found: "di
                 tenants_every: float, out: Running) -> "dict[str, float]":
     """How long each row's shared rule ran for its namespace with the
     original's threshold; of a switched tenant, whether it ran. Returned:
-    {name of a shared group: seconds since the rules it has now first ran}."""
+    {name of a shared group: seconds since the rules it has now first ran, or
+    somewhat more}."""
     if not rows:
         return {}
     # By the rule, not its version: two that differ in their text or interval have one.
@@ -355,6 +356,9 @@ def _check_runs(prom: _Prometheus, rows: "list[Row]", shared: Shared, found: "di
                  for n in names for some in [[r for r in of[new] if n in r.new.thresholds]]})
     with concurrent.futures.ThreadPoolExecutor(_SIDE_BY_SIDE) as pool:
         ran = dict(zip(of, pool.map(times, of)))
+    lately = {new: {r["metric"].get(LABEL) for r in prom.now(_recorded(
+        RUNS, LABEL, {r.namespace for r in some}, max(200.0, 3 * every[new]) + some[0].new.timing["query_offset"],
+        rule=rules[new]))} for new, some in of.items()}      # within five minutes, or four evaluations and a half
     there = _ran(prom, ENROLLED, LABEL, {r.namespace for r in rows}, out.since, step, tenants_every,
                  shared.tenants)
     tuned = _tuned_for(prom, [r for r in rows if found[id(r)][0]], shared, rules, out.since, step, every)
@@ -378,6 +382,9 @@ def _check_runs(prom: _Prometheus, rows: "list[Row]", shared: Shared, found: "di
             missing = f"{RUNS}{{rule=\"{rules[id(row.new)]}\"}}" if mine else f"{ENROLLED}"
             row.different.append(f"Prometheus has loaded the shared rule and records no {missing} for it: "
                                  "its group does not run, or is not the one onboard wrote")
+        elif row.namespace not in lately[id(row.new)]:
+            row.different.append("the shared rule ran for this namespace before and does not now: no shared alert "
+                                 "for it" + (", and its tenant is switched" if switched else ""))
         for name in row.new.thresholds:
             lacks = ran_for - numbers[name].get(row.namespace, (0.0, 0.0))[0]
             if lacks > max(5 * step, 0.01 * out.since):
@@ -415,8 +422,8 @@ def _check_runs(prom: _Prometheus, rows: "list[Row]", shared: Shared, found: "di
     began: "dict[str, float]" = defaultdict(float)
     for new, (both, _) in ran.items():
         group = of[new][0].new.group
-        began[group] = max(began[group], *(first for _, first in both.values()), 0.0)
-    began[TENANTS] = max((first for _, first in there.values()), default=0.0)
+        began[group] = max(began[group], *(first + 2 * every[new] + step for _, first in both.values()), 0.0)
+    began[TENANTS] = max((first + 2 * tenants_every + step for _, first in there.values()), default=0.0)
     return began
 
 

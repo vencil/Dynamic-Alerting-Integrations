@@ -344,7 +344,7 @@ def plan(sources: "list[Source]", recording: "list[Source]",
     for s, (namespace, _) in zip(sources, about):
         defined[(namespace, *_identity(s.alert))].add(s.alert.source)
 
-    ready, asked, stay = [], [], set()     # *stay*: id of those --keep names
+    ready, stay = [], set()     # *stay*: id of those --keep names
     for s, (namespace, why) in zip(sources, about):
         alert = s.alert
         named = {k for k in keep if k.names(alert, [namespace] if namespace else alert.tenants or ())}
@@ -369,13 +369,10 @@ def plan(sources: "list[Source]", recording: "list[Source]",
             else:
                 texts = _texts(alert.rule, namespace, tenant)
                 why = texts if isinstance(texts, str) else ""
-        if why and named:
-            if namespace:
-                asked.append((s, namespace))
-        elif why:
-            out.keep(s, why, [namespace] if namespace else alert.tenants or ())
-        else:
+        if not why:
             ready.append((s, namespace, texts))
+        elif not named:
+            out.keep(s, why, [namespace] if namespace else alert.tenants or ())
     if unused:
         said = f"no alert of these rules is {', '.join(sorted(map(str, unused)))}"
         vague = {s.alert.name for s, (ns, _) in zip(sources, about) if not ns and not s.alert.tenants}
@@ -388,7 +385,7 @@ def plan(sources: "list[Source]", recording: "list[Source]",
         LABEL, ENROLLED, [(str(s.alert.rule["expr"]), ns, "") for s, ns, _ in ready], INSTALL)
     # Those --keep names are read like the others, here and below, and then
     # left out: what is asked for one rule changes no other, nor its key.
-    installs = _install_names([(s, ns) for s, ns, _ in ready] + asked)
+    installs = _install_names([(s, ns) for s, ns, _ in ready])
     unnamed = _without_names(ready, installs, tenant_of)
     copies = [None if "conflict" in a else _copy(s, texts, a)
               for (s, _, texts), a in zip(ready, answers)]
@@ -724,29 +721,52 @@ def _each(rows_: "Iterable[dict]") -> "Iterator[tuple[tuple[str, str, str], dict
                 yield (r["alert"], ns, r["severity"]), r
 
 
+def _one_severity(before: "Iterable[dict]", after: "Iterable[dict]") -> "list[dict]":
+    """*before*, with the severity an alert has in *after* where a namespace
+    has as many of it as before, all of another one: the chart changed it."""
+    def of(rows_: "Iterable[dict]") -> "dict[tuple, Counter]":
+        out = defaultdict(Counter)
+        for (alert, ns, severity), _ in _each(rows_):
+            out[alert, ns][severity] += 1
+        return out
+    was, now = of(before), of(after)
+    moved = {}
+    for key, had in was.items():
+        less, more = had - now[key], now[key] - had
+        if len(less) == len(more) == 1 and less.total() == more.total() and not (less.keys() & now[key].keys()
+                                                                                 or more.keys() & had.keys()):
+            moved[(*key, *less)] = next(iter(more))
+    return [{**r, "namespace": ns, "severity": moved.get((alert, ns, severity), severity)}
+            for (alert, ns, severity), r in _each(before)]
+
+
 def unshared(before: "Iterable[dict]", after: "Iterable[dict]") -> "tuple[list, dict, list]":
     """What ``rows`` *before* has as shared and *after* has not, each as
     (alert, namespace, severity): those --keep now names, those that stay for
     another reason ({…: why}), and those that are in no rule any more."""
-    def count(rows_: "Iterable[dict]") -> "tuple[dict, dict]":
+    def count(rows_: "Iterable[dict]") -> "tuple[dict, dict, dict]":
         of, why = defaultdict(Counter), {}
+        exprs = defaultdict(lambda: defaultdict(Counter))
         for key, r in _each(rows_):
             how = NAMED if r["detail"].startswith(NAMED) else r["result"]
             of[key][how] += 1
+            exprs[key][how == REPLACED][r["expr"]] += 1
             if how == KEPT:
                 why[key] = r["detail"]
-        return of, why
-    (was, _), (now, why) = count(before), count(after)
+        return of, why, exprs
+    (was, _, read), (now, why, reads) = count(_one_severity(before, after)), count(after)
     named, stays, gone = [], {}, []
     for key, had in sorted(was.items()):
         has = now.get(key, Counter())
         less = had[REPLACED] - has[REPLACED]
-        # One that stayed before and that --keep names now takes no shared one's place.
-        lost = min(less, had.total() - has.total())
-        if less > 0 and lost > 0:
+        # When there are fewer, those whose expression is in no rule now are gone: one
+        # that stayed before, and is named or shared now, does not take their place.
+        missing = (read[key][True] - (reads[key][True] + reads[key][False])).total()
+        lost = max(0, min(missing, had.total() - has.total()))
+        if lost:
             gone.append(key)
-        if less > max(lost, 0):
-            if has[NAMED]:
+        if less > lost:
+            if has[NAMED] and has[NAMED] - had[NAMED] >= less - lost or key not in why:
                 named.append(key)
             else:
                 stays[key] = why[key]
@@ -757,7 +777,7 @@ def renamed(before: "Iterable[dict]", after: "Iterable[dict]") -> "dict[tuple[st
     """{(the key a threshold had, the one it has): namespaces} of the alerts
     shared in both: what a tenant set under the first is read no more."""
     keys = []
-    for rows_ in (before, after):
+    for rows_ in (_one_severity(before, after), after):
         of = defaultdict(set)
         for key, r in _each(rows_):
             if r["threshold_key"]:

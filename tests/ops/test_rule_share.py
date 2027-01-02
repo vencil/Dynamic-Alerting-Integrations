@@ -662,6 +662,28 @@ def test_one_that_stayed_before_takes_no_shared_ones_place(tmp_path, severity):
     assert proc.returncode == 2 and "these rules do not have Two (warning) of shop-1" in proc.stderr
 
 
+def test_a_kept_alert_that_takes_the_place_of_the_shared_one_is_no_replacement(tmp_path):
+    """Once the shared one is gone, the other can be shared: as many as before."""
+    def lag(*numbers):
+        return [_rule("Lag", f'lag{{namespace="shop-1"}} > {n}') for n in numbers]
+    others = {ns: [_rule("Lag", f'lag{{namespace="{ns}"}} > 10')] for ns in SHOPS[1:]}
+    _share(tmp_path, {"shop-1": lag(10, 20), **others})
+    proc = _run(_write(tmp_path / "in", {"shop-1": lag(20), **others}), tmp_path / "out")
+    assert proc.returncode == 2 and "these rules do not have Lag (warning) of shop-1" in proc.stderr, proc.stderr
+    # The other one may go.
+    proc = _run(_write(tmp_path / "in", {"shop-1": lag(10), **others}), tmp_path / "out")
+    assert proc.returncode == 0, proc.stderr
+
+
+def test_a_severity_the_chart_changed_moves_the_threshold_key(tmp_path):
+    def lag(severity):
+        return {ns: [_rule("Lag", f'lag{{namespace="{ns}"}} > 10', labels={"severity": severity})] for ns in SHOPS}
+    _share(tmp_path, lag("warning"))
+    proc = _run(_write(tmp_path / "in", lag("critical")), tmp_path / "out")
+    assert proc.returncode == 0, proc.stderr
+    assert "the threshold key migrated_warning_lag is migrated_critical_lag now" in proc.stderr
+
+
 def _lags(ns, old=True):
     return [_rule("Lag", f'lag{{namespace="{ns}"}} > 10'), *[_rule("Lag", f'lag_old{{namespace="{ns}"}} > 20')] * (
         old and ns == "shop-3")]
@@ -680,6 +702,22 @@ def test_keeping_one_tenants_alert_leaves_the_others_threshold_keys(tmp_path):
     after = list(csv.DictReader((tmp_path / "out" / "phase2-rules" / "shared-rules.csv").open(encoding="utf-8")))
     assert _keys(before) == _keys(after) and len(_keys(after)) == 2
     assert all(k.startswith("migrated_warning_lag_") for k in _keys(after).values())
+
+
+def test_naming_one_that_cannot_be_shared_changes_no_shared_rule(tmp_path):
+    """It says nothing of its install's name, as it does without --keep."""
+    (tmp_path / "in").mkdir()
+    for ns, group, name in (("shop-1", "pg-rw", "pg"), ("shop-2", "db-rw", "db"), ("shop-3", "ora", "ora")):
+        (tmp_path / "in" / f"{ns}.yaml").write_text(yaml.safe_dump({"groups": [{"name": group, "rules": [
+            {"record": "r:x", "expr": f'sum by (namespace) (x{{namespace="{ns}"}})'},
+            _rule("Main", f'm{{namespace="{ns}",cluster="{group}"}} > 5'),
+            _rule("Rec", f'r:x{{namespace="{ns}"}} * on (namespace) y{{namespace="{ns}",cluster="{name}"}} > 5')]}]}),
+            encoding="utf-8")
+    for out, more in (("out", ()), ("out2", _keep(tmp_path, ("shop-1", "Rec")))):
+        assert _run(tmp_path / "in", tmp_path / out, *more).returncode == 0
+    one, other = ((tmp_path / out / "phase2-rules" / "shared-rules.yaml").read_text(encoding="utf-8")
+                  for out in ("out", "out2"))
+    assert one == other
 
 
 def test_a_threshold_key_that_changes_is_told(tmp_path):

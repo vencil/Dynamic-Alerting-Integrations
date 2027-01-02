@@ -240,6 +240,27 @@ def _ran(made, where, url_args=(), rules=None, conf_d=None, flags=(), **sets):
         return _verify(made, url, *(url_args or ("--json",)), conf_d=conf_d)
 
 
+def _ran_alone(made, where, **sets):
+    """``_ran`` for an hour in which the shared rules do not run at its end:
+    again when this Prometheus evaluated them itself before the answer."""
+    for i in range(8):
+        (where / str(i)).mkdir()
+        hour = _Hour(yaml.safe_load(_shared(made).read_text(encoding="utf-8")))
+        rules, conf_d = sets["rules"], sets["conf_d"]
+        for name, value in sets.items():
+            setattr(hour, name, value)
+        hour.write(where / str(i))
+        with _prometheus(where / str(i), rules) as url:
+            proc = _verify(made, url, "--json", conf_d=conf_d)
+            with urllib.request.urlopen(f"{url}/api/v1/rules", timeout=10) as r:
+                groups = json.load(r)["data"]["groups"]
+        mine = [g["lastEvaluation"] for g in groups if g["file"] == str(_shared(made))]
+        assert mine
+        if all(at.startswith("0001-") for at in mine):
+            return proc
+    raise AssertionError("it evaluated the shared rules each time")
+
+
 def _numbers(**of):
     """The thresholds of an hour: (tenant, alert) → {instant: number}."""
     out = {(ns, a): [n] * STEPS for ns in SHOPS for a, n in ((POD, 80), (BARE, 150), (LOOSE, 5))}
@@ -475,6 +496,25 @@ def test_an_evaluation_that_failed_before_these_rules_ran_is_not_theirs(made, tm
     assert got["different"] == []
 
 
+def test_those_that_failed_right_after_they_were_loaded_are_told(made, tmp_path):
+    """When that was is known to a 2000th of the time asked for: five minutes."""
+    got = _document(_ran(made, tmp_path, ["--json", "--running", "7d"], failed=set(range(161, 166)),
+                         ran=set(range(160, STEPS))), 1)
+    assert "evaluation(s) failed" in " ".join(got["different"])
+
+
+@pytest.mark.parametrize("switched", [True, False])
+def test_a_shared_rule_that_stopped_is_told(made, tmp_path, switched):
+    conf_d = shutil.copytree(made / "conf.d", tmp_path / "conf.d")
+    loaded = shutil.copytree(made / "rules", tmp_path / "rules")
+    for ns in SHOPS if switched else ():
+        _conf(conf_d, ns, _routing_migrated="active")
+        (loaded / f"{ns}.yaml").unlink()
+    got = _document(_ran_alone(made, tmp_path, conf_d=conf_d, rules=[loaded / "*.yaml", _shared(made)],
+                               ran=set(range(120)), tenants_ran=set(range(STEPS))), 1)
+    assert len(got["rules"]) == 18 and all("does not now" in " ".join(r["different"]) for r in got["rules"])
+
+
 def test_what_migrate_rule_wrote_is_not_onboards(made, tmp_path):
     """It records under `migrated:<tenant>:`, and has a group of its own."""
     (tmp_path / "moved.yaml").write_text(yaml.safe_dump({"groups": [{"name": "migrated-expiry", "rules": [
@@ -494,7 +534,7 @@ def test_a_shared_rule_that_never_ran_for_a_switched_tenant_is_told(made, tmp_pa
         (loaded / f"{ns}.yaml").unlink()
     sets = {"ran": set(), "tenants_ran": set(range(STEPS))} if who == SHOPS else {
         "joined": {(ns, a): STEPS for ns in who for a in (POD, BARE, LOOSE)}}
-    got = _document(_ran(made, tmp_path, conf_d=conf_d, rules=[loaded / "*.yaml", _shared(made)], **sets), 1)
+    got = _document(_ran_alone(made, tmp_path, conf_d=conf_d, rules=[loaded / "*.yaml", _shared(made)], **sets), 1)
     assert {(r["namespace"], r["alert"]) for r in got["rules"] if r["different"]} == {
         (ns, a) for ns in who for a in (POD, BARE, LOOSE)}
 
