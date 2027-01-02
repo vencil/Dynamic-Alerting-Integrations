@@ -319,6 +319,11 @@ const TARGETS: Target[] = [
 // case: the rest of `incomplete` is contrast axe could not measure.
 async function scan(page: Page, what: string) {
   await waitForPageReady(page);
+  // A button that fades to its next colour has, on the way, colours that are
+  // in neither state: measure once the transitions are over.
+  await page.evaluate(() => Promise.allSettled(
+    document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished),
+  ));
   const results = await checkA11y(page);
   const { violations } = results;
   if (violations.length > 0) console.error(`${what}:\n${formatA11yViolations(violations)}`);
