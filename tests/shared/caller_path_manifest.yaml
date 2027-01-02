@@ -197,6 +197,7 @@ commands:
   onboard:
     "--da-crdecode-binary": {kind: reader, by: _lib_consumer_read, pinned_by: "tests/shared/test_caller_path_manifest.py::test_a_reader_refuses_a_missing_input_by_name"}
     "--da-read-binary": {kind: reader, by: _lib_consumer_read, pinned_by: "tests/shared/test_caller_path_manifest.py::test_a_reader_refuses_a_missing_input_by_name"}
+    "--drop": not_path
     "--exclude": not_path
     "--output-dir": output
     "--tenant-label": not_path

@@ -63,6 +63,9 @@ ALLOWED: "dict[tuple[str, str, str], tuple[int, str]]" = {
      "in-literal in scripts/tools/lint/check_critical_tier_twins.py:_renamed"): (
         2, "the first byte of a name matcher cut at its start/end: whether the author wrote the "
            "name bare or quoted, kept by the rewrite — the tree has the name, not its spelling"),
+    ("scripts/tools/ops/_rule_share.py", "version", "re.sub"): (
+        1, "the list of namespaces this module itself wrote after its own series' name, taken out of a "
+           "hash: nothing is read off it"),
     ("scripts/tools/ops/_rule_verify.py", "_of_report", "str.replace"): (
         1, "CR LF as the report's CSV reader gives it back: the whole text is looked up, no part is read"),
     **{(path, qual, f"{sink} in scripts/tools/ops/migrate_rule.py:_plain_number"): (1, _NUMBER)

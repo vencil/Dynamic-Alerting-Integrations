@@ -177,6 +177,8 @@ da-tools onboard [--alertmanager-config <FILE>] [--rule-files <PATH>...] [--scra
 | `--tenant-label <NAME>` | 現有設定用哪個 label 分辨租戶 | `tenant` |
 | `--share-rules` | 把各租戶相同的告警規則合成一套共用規則，閾值移到 conf.d，要搭配 `--rule-files` 與 `--tenant-label` namespace | — |
 | `--config-dir <DIR>` | conf.d 目錄，`--share-rules` 用來查 namespace 屬於哪個租戶，兩者不同名就要給 | 同名 |
+| `--keep <FILE>` | 留在原規則、不共用的告警清單（YAML），每項有 namespace 與 alert，可加 severity；namespace 寫 \* 代表全部 | — |
+| `--drop <NAMESPACE[/ALERT]>` | `-o` 上次共用、這次的規則裡已經沒有的告警，確定要結束時才給，可重複給；namespace 寫 \* 代表全部 | — |
 | `-o, --output-dir <DIR>` | 輸出目錄 | `onboard_output` |
 | `--dry-run` | 只印出摘要，不寫檔 | — |
 | `--json` | 把報告以 JSON 印到標準輸出；其他檔照寫，但不寫 `onboard-hints.json` | — |
@@ -281,11 +283,20 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
 | 路徑 | 內容 |
 |---|---|
 | `phase2-rules/shared-rules.yaml` | 所有租戶共用的規則檔，Prometheus 可直接載入 |
-| `phase2-rules/shared-rules.csv` | 每條共用規則的閾值鍵與預設值，以及每條沒有轉換的原規則：原因、來源、運算式 |
+| `phase2-rules/shared-rules.csv` | 每條共用規則的閾值鍵與預設值，以及每條原規則的去留 |
 | `.onboard/conf.d/_defaults.yaml` | 規則原本的閾值，多數租戶用的那個數字當預設值 |
 | `.onboard/conf.d/<tenant>.yaml` | 數字和預設值不同的租戶，各自的覆寫 |
 
 告警名稱、`for` 與其他標籤都不變，每條告警多了 `namespace`、`tenant` 與 `da_migrated`。說明文字裡寫死的 namespace 名稱會換成告警自己的。最外層是 `>`、`>=`、`<`、`<=` 某個數字的規則，閾值改由 conf.d 供給，鍵由 `migrated_`、嚴重度與告警名組成，實際的鍵見 `shared-rules.csv`；其他規則只共用，不能調整。
+
+`shared-rules.csv` 的 `result` 欄說明每一列是什麼。原規則各佔一列，有嚴重度、租戶、namespace、來源與運算式，被取代的還有它的閾值鍵；`tenant` 空白的不屬於單一租戶：
+
+| `result` | 意思 |
+|---|---|
+| `shared` | 一條共用規則 |
+| `replaced` | 已由共用規則取代的原規則。切換這個租戶之後刪掉 |
+| `kept` | 必須留下的原告警，`detail` 是原因 |
+| `recording` | 原本的 recording rule，不會轉換。`detail` 列出留下的規則裡有誰在讀它；沒有的話，確認沒有儀表板或其他檔案在用才能刪 |
 
 - **不能轉換的規則留在原處**，不影響其他規則。例如 `absent()`、同一個 namespace 裝了不只一份、讀同一批檔裡的 recording rule、讀 `ALERTS`、只有部分指標寫了租戶條件，或子查詢裡有 `or vector(0)`。
 - **漏了租戶條件的規則會補上**，行為因此改變：原本每一份都會對所有租戶的資料告警，之後各看各的。`shared-rules.csv` 的 `detail` 會以 `changed:` 標出。
@@ -295,10 +306,21 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
 - **說明文字裡寫死的閾值不會跟著改**，例如「超過 80%」。之後調整閾值前，先改掉這種文字。
 - namespace 和租戶 ID 不同名時，用 `--config-dir` 給正式的 conf.d，從 `namespace_tenants` 查出屬於誰。宣告給不存在的租戶的 namespace 不會轉換。
 - **租戶與 namespace 的對應、安裝名稱都寫死在規則檔裡**。之後把 namespace 換給別的租戶，或用別的名稱重裝 chart 時，都要重跑；只改 conf.d 不會生效。
-- **只退回一個 namespace 的一條規則**：載回舊的那條，並把它從輸入拿掉再重跑，那條共用規則就不再看這個 namespace。
+- **要讓某條規則留在舊的**，例如比對無法證明它，把它寫進 `--keep` 的檔案，重跑後那條共用規則就不再看這個 namespace。檔案放進版本控制，之後每次重跑和 `verify-shared-rules` 都給同一份。列了卻對不到任何告警時不會產出：
+
+  ```yaml
+  - {namespace: shop-003, alert: HighConnections}
+  - {namespace: "*", alert: DiskFull, severity: warning}   # 所有 namespace
+  ```
+
+- **只退回一個 namespace 的一條規則**：先載回舊的那條，等它跑滿自己的 `for`，再加進 `--keep`、重跑並載入新的共用規則。載回的規則從零計時，太早換掉共用規則，中間兩邊都不會響。等待期間兩邊都會通知。
+- **加入或留下某個 namespace 的規則，不影響其他租戶已經並行的時間**。例外是規則的寫法因此改變，那條告警的時間就重新算：第一個安裝名稱不同的 namespace 加入或離開，或有租戶帶著第二條同名同嚴重度的告警加入，使閾值鍵多出尾碼。
+- **同名、不同嚴重度的告警**（例如 warning 與 critical 各一條），切換後，共用的那條不能再壓制另一條，因為 [`generate-routes`](#generate-routes) 要求 `inhibit_rules` 的來源排除 `da_migrated`。用 `--keep` 留下的原規則仍然可以。`detail` 會點名這些告警。
 - 不能和 `--alertmanager-config` 一起給，因為兩者都會寫租戶檔。請分兩次執行，各用一個輸出目錄。
+- **重跑要給全部的原規則，包含已經切換的租戶**。把原規則檔放進版本控制當正本，不要從叢集重新匯出：切換後 chart 的規則已經關掉，匯出的檔裡沒有它們。工具會和 `-o` 裡上次的 `shared-rules.csv` 比對。上次共用的告警這次從輸入消失，或變成不能共用（例如同一個 namespace 多裝了一份），就以 `2` 結束、不寫任何檔。確定要結束的用 `--drop <namespace>` 或 `--drop <namespace>/<告警>`；要改回原規則的寫進 `--keep`，並先載回原規則。換一個空的 `-o` 就沒有得比，所以這個目錄也要留著。
+- **重跑後某個租戶不再有閾值覆寫時**，工具會說 `.onboard/conf.d/` 裡有它不寫的檔並結束。這個目錄只是草稿，刪掉再重跑。
 - **每次重跑後**，新產生的 `.onboard/conf.d/` 與 `shared-rules.yaml` 要照下面的順序一起上線；你調過的閾值以正式的 conf.d 為準，不要被草稿蓋掉。這次沒有任何規則能共用時，不會產生新的 `shared-rules.yaml`，舊檔會留著並出現警告：刪掉它，並從 Prometheus 卸下已載入的共用規則，再載回原規則。
-- 重跑時若租戶多了同名的告警，閾值鍵會加上尾碼；已有尾碼的，在第一次加入安裝名稱不同的租戶時會換一個。`detail` 會寫出來；之前調過的數字要改到新的鍵。
+- 重跑時若租戶多了同名的告警，閾值鍵會加上尾碼；已有尾碼的，在第一次加入安裝名稱不同的租戶時會換一個；chart 改了告警的嚴重度，鍵也跟著換。工具會警告哪個鍵改成哪個；租戶寫在舊鍵上的數字不會再生效，載入新的規則檔之前先改到新的鍵。用 `--keep` 留下規則不會改變別人的鍵。
 - 有任何一個規則檔讀不了就不產出，因為少了的租戶不會有告警。
 
 ⚠️ 上線的順序：
@@ -1746,6 +1768,7 @@ da-tools verify-shared-rules --rule-files <PATH>... --onboard-dir <DIR> [--prome
 |------|------|--------|
 | `--rule-files <PATH>...` | 原本的告警規則檔或目錄，與 onboard 讀的相同，可給多個 | 必填 |
 | `--exclude <GLOB>` | 略過符合的規則檔，可重複給，與 onboard 的 `--exclude` 相同 | — |
+| `--keep <FILE>` | 留在原規則、不共用的告警清單（YAML），每項有 namespace 與 alert，可加 severity；namespace 寫 \* 代表全部 | — |
 | `--onboard-dir <DIR>` | onboard `--share-rules` 的輸出目錄（它的 `-o`） | 必填 |
 | `--series <FILE>` | 改從檔案讀各租戶的序列，不連 Prometheus：Prometheus 即時查詢的回應，或標籤清單（JSON） | — |
 | `--prometheus <URL>` | 從哪個 Prometheus 讀各租戶現有的序列 | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
@@ -1763,12 +1786,12 @@ da-tools verify-shared-rules --rule-files <PATH>... --onboard-dir <DIR> [--prome
 |---|---|
 | `proved` | 用清單裡真實的標籤測到會響，也測到有資料時不響，過程中每分鐘新舊都一致 |
 | `assumed` | 同上，但清單缺某些序列，用假設的標籤補上。切換前加 `--json`，確認每條規則的 `assumed_series` 符合實際；文字輸出只列標籤名，不列值 |
-| `unproved` | 測不出來，會附原因。讓這個租戶留在原本的規則 |
+| `unproved` | 測不出來，會附原因。用 [`onboard --keep`](#onboard) 讓這條規則留在舊的 |
 | `different` | 新舊不一致，先修正 |
 
 本來就會變的行為與切換前要知道的風險另外列出。
 
-- **輸入要和產生時相同**：工具會用同一份原規則重新產生一次，`shared-rules.yaml` 與 `shared-rules.csv` 有任何差別都算不一致。改過原規則或升級過 da-tools，就先重跑 `onboard --share-rules`。
+- **輸入要和產生時相同**：工具會用同一份原規則與同一份 `--keep` 重新產生一次，`shared-rules.yaml` 與 `shared-rules.csv` 有任何差別都算不一致。改過原規則或升級過 da-tools，就先重跑 `onboard --share-rules`。
 - **連不到 Prometheus 或它要登入**：先把即時查詢的回應存成檔案，再用 `--series` 讀（範例在下面）。要查每個租戶的全部序列，不要只查規則讀得到的；共用規則多讀了什麼，要靠其他序列才看得出來。不要用 `/api/v1/series`，它會列出已經消失的 pod。
 - **在平常的時候跑**：只讀得到當下有的序列。服務停著時缺少的序列會改用假設的標籤，結果可能從 `proved` 變成 `assumed`，也可能看不出共用規則多讀了資料。某個 namespace 一筆序列都沒有時，報告會點名。
 - **查執行規則的那個 Prometheus**：Thanos 這類合併多份資料的查詢端，要先去除重複。同一個 pod 出現兩次，會讓按數量判斷的規則誤列為 `proved`。回應註明資料不完整時，工具會拒絕比對。
@@ -1800,13 +1823,13 @@ da-tools verify-shared-rules --rule-files rules.yaml --onboard-dir shared_output
 | `same` | 這段時間響過，兩邊相同 |
 | `quiet` | 兩邊都沒有響過。規則已載入、有在評估、閾值正確，但是否等價要看離線比對的結果 |
 | `not_compared` | 沒有比對，會附原因，例如 conf.d 停用、租戶已經切換、原本的規則自己評估失敗，或原本的告警沒說是哪個 namespace，而它響的時候共用規則沒有任何租戶響 |
-| `different` | 沒載入、沒有在評估、缺閾值，或兩邊不一致，先修正 |
+| `different` | 沒載入、現在沒有在評估、缺閾值，或兩邊不一致，先修正 |
 
 - **看 `To know before switching`**：共用規則只漏響一兩次、兩邊的條件成立卻都沒有響、租戶清單有一段時間沒有記錄，都列在這裡。這些不算失敗，切換前逐項看過。
-- **看實際比對了多久**：只算目前這一版共用規則確實在跑的時間。改過規則檔，就從載入新檔重新算起；namespace 換了租戶，就從換過去之後算起；`Time compared` 是其中最短的一條。時間不夠不算失敗，由你決定要不要再等。
-- **`--config-dir` 給正式的 conf.d**：用來核對 Prometheus 裡的閾值，也用來認出已經寫了 `_routing_migrated: active` 的租戶。這些租戶不再要求原本的規則還在，所以還有其他租戶要切換時，原本的規則檔要留著。原本的規則還載入著就照樣比對，並提醒兩邊都會通知。
+- **看實際比對了多久**：只算目前這一版共用規則確實在跑的時間。改過某條規則的內容，那條就從載入新檔重新算起；新加入的 namespace 從自己加入時算起，不影響其他租戶；namespace 換了租戶，就從換過去之後算起；`Time compared` 是其中最短的一條。時間不夠不算失敗，由你決定要不要再等。
+- **`--config-dir` 給正式的 conf.d**：用來核對 Prometheus 裡的閾值，也用來認出已經寫了 `_routing_migrated: active` 的租戶。這些租戶不再要求原本的規則還在，但共用規則必須有在替它們評估，否則就是 `different`。所以還有其他租戶要切換時，原本的規則檔要留著。原本的規則還載入著就照樣比對，並提醒兩邊都會通知。
 - **調過閾值的期間不比對**：原本的規則不會跟著變。
-- **修正後縮短期間再執行**：期間內只要共用規則曾經評估失敗，結束碼就是 1，現在恢復了也一樣；給修正之後的時間，例如 `--running 1h`。這要靠 Prometheus 抓取自己的指標；沒有抓取時查不到過去的失敗，會列在 `To know before switching`，不影響結束碼。
+- **修正後縮短期間再執行**：目前這一版共用規則開始跑之後，期間內只要曾經評估失敗，結束碼就是 1，現在恢復了也一樣；給修正之後的時間，例如 `--running 1h`。這要靠 Prometheus 抓取自己的指標；沒有抓取時查不到過去的失敗，會列在 `To know before switching`，不影響結束碼。
 - **Prometheus Operator 設了 `enforcedNamespaceLabel` 時**：它會把每條規則限制在 `PrometheusRule` 所在的 namespace，共用規則因此失效。把共用規則的物件列進 `excludedFromEnforcement`；`onboard` 與這裡的 `--rule-files` 都改讀 Prometheus 實際載入的規則檔（名稱以 `-rulefiles-` 加數字結尾的 ConfigMap），不要讀 `PrometheusRule`。
 - **兩座 Prometheus 互為備援時各執行一次**：`--prometheus` 直接指向每一座，不要指向合併後的查詢端。
 - **保留時間要夠長**：給的期間比 Prometheus 保留的資料長時，只比對得到有資料的部分。

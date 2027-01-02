@@ -243,6 +243,8 @@ ALLOWED = {
         (1, "onboard's shared-rules.csv, decoded as CSV: no YAML is parsed in Python, da-read prometheus-rules reads the rule file beside it"),
     ('scripts/tools/ops/onboard_platform.py', 'main'):
         (2, "--alertmanager-config and --scrape-config, read through _lib_input.document as text (#3797): no YAML is parsed in Python, da-crdecode and da-read read them"),
+    ('scripts/tools/ops/onboard_platform.py', 'shared_plan'):
+        (1, "the list of rules that stay (--keep), read through _lib_input.document; only onboard --share-rules and verify-shared-rules, both Python, read it"),
     ('scripts/tools/ops/operator_check.py', 'load_mount_list'):
         (1, "generate-routes --secret-mounts-out's list (--secret-mounts), read through _lib_input.document as JSON (#3797): no YAML is parsed"),
     ('scripts/tools/ops/policy_engine.py', '_main'):

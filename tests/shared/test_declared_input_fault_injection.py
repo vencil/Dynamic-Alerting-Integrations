@@ -774,6 +774,8 @@ def _reads_namespace(ns: str) -> str:
 
 #: verify-shared-rules on files that differ before promtool is needed.
 _SHARED = REPO / "tests" / "shared" / "fixtures" / "verify-shared-rules"
+#: The fixture's one alert left where it is, against a list naming none.
+_KEEP = {"live": _file("- {namespace: shop-prod, alert: PodsGone}\n"), "minimal": _file("[]\n")}
 _SHARED_RULES = (_SHARED / "rules.yaml").read_text(encoding="utf-8")
 _SHARED_ARGS = ["--rule-files", str(_SHARED / "rules.yaml"), "--onboard-dir", str(_SHARED / "onboard"),
                 "--series", str(_SHARED / "series.json"), "--json"]
@@ -805,6 +807,8 @@ LIVE.update({
             "    expr: 'x{namespace=\"shop-prod\"} > 1'\n")},
         **_NAMESPACE_TREES,
     },
+    "onboard --keep": _KEEP,
+    "verify-shared-rules --keep": _KEEP,
     # Two rules to answer for, against one.
     "verify-shared-rules --rule-files": {
         "argv": ["--rule-files", "{D}", *_SHARED_ARGS[2:]],

@@ -16,8 +16,8 @@ loaded expressions are evaluated again at the same instants, each tenant's
 original by itself. What ``ALERTS`` is asked after that is whether the shared
 rule, its condition being met, did raise the alert.
 
-Compared is only the time the shared rule as loaded now ran (``RUNS``) for the
-namespace (``ENROLLED``), with the threshold its original has.
+Compared is only the time the shared rule as loaded now ran for the namespace
+(``RUNS``), with the threshold its original has.
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ import _lib_consumer_read
 from _grar_routes import MIGRATED_LABEL, MIGRATED_VALUE
 from _lib_prometheus import (QueryError, label_value, prometheus_instant, prometheus_range, prometheus_rules,
                              row_samples, sample_timestamp, vector_sample)
-from _rule_share import ENROLLED, INSTALL, LABEL, OWN_TENANT, RUNS, Source, _RECORD_PREFIX, version
+from _rule_share import ENROLLED, INSTALL, LABEL, OWN_TENANT, RUNS, TENANTS, Plan, Source, _RECORD_PREFIX, version
 from _rule_verify import DIFFERENT, New, Result, Row, Shared, _seconds, _Served, _short, paired, told
 
 SAME, QUIET, SKIPPED = "same", "quiet", "not_compared"
@@ -69,8 +69,9 @@ class Running(Result):
         return DIFFERENT if row.different else self.status.get(id(row), SKIPPED)
 
 
-class _Fails(Exception):
-    """Prometheus cannot evaluate an expression."""
+class _Fails(QueryError):
+    """Prometheus cannot evaluate an expression. Where that is no finding
+    about a rule, it ends the run as any query without an answer."""
 
 
 class _Span(NamedTuple):
@@ -112,13 +113,14 @@ class _Prometheus:
             rows = prometheus_range(self.url, query, span.start, span.at(span.n - 1), span.step,
                                     timeout=_TIMEOUT_S, complete=True)
         except QueryError as e:
-            if span.n > 1 and ("too many samples" in str(e) or "timed out" in str(e)):
+            said = e.answer or str(e)
+            if span.n > 1 and ("too many samples" in said or "timed out" in said):
                 half = span.n // 2
                 rest = self.over(query, _Span(span.at(half), span.step, span.n - half))
                 return self.over(query, span._replace(n=half)) + [
                     (labels, {k + half: v for k, v in values.items()}) for labels, values in rest]
             if e.http_status == 422:     # it ran, and could not be evaluated
-                raise _Fails(str(e)) from e
+                raise _Fails(said) from e
             raise
         # A native histogram is an answer too: an alert may say nothing of its value.
         return [(r.get("metric") or {}, {
@@ -198,7 +200,7 @@ def _check_records(files: "list[dict]", groups: "list[dict]", out: Running) -> N
     wants = [r for g in files for r in g["rules"] if r.get("record") in (ENROLLED, RUNS)
              or str(r.get("record")).startswith(_RECORD_PREFIX)]
     loads = [r for g in groups for r in g["rules"] if r.get("type") == "recording"
-             and str(r.get("name")).startswith("migrated:")]
+             and (r.get("name") in (ENROLLED, RUNS) or str(r.get("name")).startswith(_RECORD_PREFIX))]
     printed = _canonical([str(r["expr"]) for r in wants] + [str(r.get("query")) for r in loads])
 
     def one(name: str, expr: str, labels: "dict | None") -> tuple:
@@ -225,7 +227,7 @@ def _check_records(files: "list[dict]", groups: "list[dict]", out: Running) -> N
 def _check_loaded(rows: "list[Row]", sources: "list[Source]", shared: Shared, groups: "list[dict]",
                   active: "frozenset[str]", out: Running) -> "dict[int, tuple[_Loaded | None, _Loaded]]":
     """{id(row): its original and its shared rule as loaded}, for those that
-    can be compared."""
+    can be compared; no original where its tenant is switched."""
     loaded = _alerts_of(groups, {r.alert for r in rows})
     printed = _canonical([str(s.alert.rule["expr"]) for s in sources]
                          + [str(r.new.rule["expr"]) for r in rows])
@@ -248,6 +250,7 @@ def _check_loaded(rows: "list[Row]", sources: "list[Source]", shared: Shared, gr
             row.different.append(f"the shared rule fails: {_short(now.error)}")
         elif shared.tenants[row.namespace] in active and isinstance(was, str):
             row.why.append("its tenant is switched already: only the shared rule is checked")
+            found[id(row)] = None, now
         elif isinstance(was, str):
             row.different.append(f"the original {was}")
         elif was.error:
@@ -255,7 +258,7 @@ def _check_loaded(rows: "list[Row]", sources: "list[Source]", shared: Shared, gr
         else:
             found[id(row)] = was, now
     # conf.d says what was asked for, not that the originals may go.
-    both = sorted({shared.tenants[r.namespace] for r in rows if id(r) in found} & active)
+    both = sorted({shared.tenants[r.namespace] for r in rows if found.get(id(r), (None,))[0]} & active)
     if both:
         out.risks.append(f"conf.d has switched {', '.join(both[:5])}" + (f" and {len(both) - 5} more" if len(both) > 5 else "")
                          + ", and their original rules are still loaded: where the routes are applied, both notify")
@@ -264,98 +267,106 @@ def _check_loaded(rows: "list[Row]", sources: "list[Source]", shared: Shared, gr
 
 # ---- what runs ----
 
-def _matching(label: str, names: "set[str]") -> str:
-    """The matcher of *names*, or none when they are too many to name."""
+def _matching(label: str, names: "set[str]", rule: str = "") -> str:
+    """The matcher of *names*, or none when they are too many to name; of
+    ``RUNS``, only *rule*'s."""
+    of = f'rule="{rule}",' if rule else ""
     if len(names) > _NAMES:
-        return f'{{{label}!=""}}'
-    return f'{{{label}=~"{label_value("|".join(re.escape(n) for n in sorted(names)))}"}}'
+        return f'{{{of}{label}!=""}}'
+    return f'{{{of}{label}=~"{label_value("|".join(re.escape(n) for n in sorted(names)))}"}}'
 
 
-def _recorded(metric: str, label: str, names: "set[str]", interval: float, *beside: str) -> str:
+def _recorded(metric: str, label: str, names: "set[str]", interval: float, *beside: str, rule: str = "") -> str:
     """Which of *names* *metric*, recorded every *interval*, was recorded for,
-    with its labels *beside*.
+    with its labels *beside*; *rule* as ``_matching`` takes it.
     Not the plain selector, which finds a sample for five minutes: the group
     may run less often, and may have stopped."""
-    return (f"max by ({', '.join((label, *beside))}) (last_over_time({metric}{_matching(label, names)}"
+    return (f"max by ({', '.join((label, *beside))}) (last_over_time({metric}{_matching(label, names, rule)}"
             f"[{math.ceil(1.5 * interval)}s]))")
 
 
 def _ran(prom: _Prometheus, metric: str, label: str, names: "set[str]", since: float, step: float,
-         interval: float, tenants: "dict[str, str] | None" = None, during: str = "") -> "dict[str, tuple[float, float]]":
+         interval: float, tenants: "dict[str, str]", during: str = "", rule: str = "") -> "dict[str, tuple[float, float]]":
     """{value of *label*: (seconds *metric*, recorded every *interval*, was
-    there, seconds since it first was)}; given *tenants*, {value: its tenant},
-    only what was recorded for that tenant; *during*, a matching of it with
-    what else has to be there, as " and on () …"."""
-    one = _recorded(metric, label, names, interval, *(["tenant"] if tenants else []))
+    there, seconds since it first was)}, only what was recorded for its tenant
+    in *tenants*; *during*, a matching of it with what else has to be there,
+    as " and on (tenant) …"; *rule* as ``_matching`` takes it."""
+    one = _recorded(metric, label, names, interval, "tenant", rule=rule)
     if during:
         one = f"({one}{during})"
     window = f"[{max(1, round(since))}s:{max(1, round(step))}s]"
 
     def asked(query: str) -> "dict[str, float]":
         return {r["metric"].get(label, ""): _value(r) for r in prom.now(query)
-                if not tenants or r["metric"].get("tenant") == tenants.get(r["metric"].get(label, ""))}
+                if r["metric"].get("tenant") == tenants.get(r["metric"].get(label, ""))}
     counts = {n: v * step for n, v in asked(f"count_over_time({one}{window})").items()}
     firsts = {n: prom.time - v for n, v in asked(f"min_over_time(({one} * 0 + time()){window})").items()}
     out = {n: (min(s, since), firsts.get(n, 0.0)) for n, s in counts.items() if n in names}
     if step > interval:     # what was loaded since the last step, or the one before: seen once is not a step long
         out.update({n: v for n, v in _ran(
-            prom, metric, label, names, 2 * step, interval, interval, tenants, during).items()
+            prom, metric, label, names, 2 * step, interval, interval, tenants, during, rule).items()
                     if n not in out or out[n][0] <= step})
     return out
 
 
 def _tuned_for(prom: _Prometheus, rows: "list[Row]", shared: Shared, rules: "dict[int, str]",
-               since: float, step: float, every: "dict[str, float]", tenants_every: float) -> "dict[int, float]":
+               since: float, step: float, every: "dict[int, float]") -> "dict[int, float]":
     """{id(row): seconds its threshold was not its original's number while its
-    shared rule ran and had its namespace}, for those whose number can be read."""
-    of: "dict[tuple[str, float, str], list[Row]]" = defaultdict(list)
+    shared rule ran for its namespace}, for those whose number can be read."""
+    of: "dict[tuple[str, float, int], list[Row]]" = defaultdict(list)
     for r in rows:
         number = r.number
         for name in r.new.thresholds if number is not None else ():
-            of[name, number, rules[id(r.new)]].append(r)
+            of[name, number, id(r.new)].append(r)
     out: "dict[int, float]" = defaultdict(float)
-    for (name, number, rule), some in of.items():
+    for (name, number, new), some in of.items():
         who = _matching("tenant", {shared.tenants[r.namespace] for r in some})
-        got = _ran(prom, ENROLLED, LABEL, {r.namespace for r in some}, since, step, tenants_every, shared.tenants,
-                   f" and on (tenant) ({name}{who} != {number!r}) and on () {_recorded(RUNS, 'rule', {rule}, every[rule])}")
+        got = _ran(prom, RUNS, LABEL, {r.namespace for r in some}, since, step, every[new], shared.tenants,
+                   f" and on (tenant) ({name}{who} != {number!r})", rules[new])
         for r in some:
             out[id(r)] += got.get(r.namespace, (0.0, 0.0))[0]
     return out
 
 
 def _check_runs(prom: _Prometheus, rows: "list[Row]", shared: Shared, found: "dict[int, tuple]",
-                tenants_every: float, out: Running) -> None:
+                tenants_every: float, out: Running) -> "dict[str, float]":
     """How long each row's shared rule ran for its namespace with the
-    original's threshold."""
+    original's threshold; of a switched tenant, whether it ran. Returned:
+    {name of a shared group: seconds since the rules it has now first ran, or
+    somewhat more}."""
     if not rows:
-        return
+        return {}
+    # By the rule, not its version: two that differ in their text or interval have one.
     rules = {id(r.new): version(r.new.rule) for r in rows}
-    of: "dict[str, list[Row]]" = defaultdict(list)
+    of: "dict[int, list[Row]]" = defaultdict(list)
     for r in rows:
-        of[rules[id(r.new)]].append(r)
-    every = {rule: max(found[id(r)][1].interval for r in some) for rule, some in of.items()}
+        of[id(r.new)].append(r)
+    every = {new: found[id(some[0])][1].interval for new, some in of.items()}
     step = max(out.since / 2000, min(every.values()))
 
-    def times(rule: str) -> tuple:
-        """(how long it ran, and for which namespace, and with which threshold)."""
-        runs = f" and on () {_recorded(RUNS, 'rule', {rule}, every[rule])}"
-
-        def had(rows: "list[Row]", more: str) -> "dict[str, tuple[float, float]]":
-            return _ran(prom, ENROLLED, LABEL, {r.namespace for r in rows}, out.since, step, tenants_every,
-                        shared.tenants, more)
-        names = sorted({n for r in of[rule] for n in r.new.thresholds})
-        return (_ran(prom, RUNS, "rule", {rule}, out.since, step, every[rule]).get(rule, (0.0, 0.0)), had(of[rule], runs),
-                {n: had(some, f"{runs} and on (tenant) "
+    def times(new: int) -> tuple:
+        """(how long it ran for which namespace, and with which threshold)."""
+        def had(rows: "list[Row]", more: str = "") -> "dict[str, tuple[float, float]]":
+            return _ran(prom, RUNS, LABEL, {r.namespace for r in rows}, out.since, step, every[new],
+                        shared.tenants, more, rules[new])
+        names = sorted({n for r in of[new] for n in r.new.thresholds})
+        return (had(of[new]),
+                {n: had(some, " and on (tenant) "
                               f"{_recorded(n, 'tenant', {shared.tenants[r.namespace] for r in some}, tenants_every)}")
-                 for n in names for some in [[r for r in of[rule] if n in r.new.thresholds]]})
+                 for n in names for some in [[r for r in of[new] if n in r.new.thresholds]]})
     with concurrent.futures.ThreadPoolExecutor(_SIDE_BY_SIDE) as pool:
         ran = dict(zip(of, pool.map(times, of)))
+    lately = {new: {r["metric"].get(LABEL) for r in prom.now(_recorded(
+        RUNS, LABEL, {r.namespace for r in some}, max(200.0, 3 * every[new]) + some[0].new.timing["query_offset"],
+        "tenant", rule=rules[new]))
+                    if r["metric"].get("tenant") == shared.tenants.get(r["metric"].get(LABEL, ""))}
+              for new, some in of.items()}      # within five minutes, or four evaluations and a half
     there = _ran(prom, ENROLLED, LABEL, {r.namespace for r in rows}, out.since, step, tenants_every,
                  shared.tenants)
-    tuned = _tuned_for(prom, rows, shared, rules, out.since, step, every, tenants_every)
+    tuned = _tuned_for(prom, [r for r in rows if found[id(r)][0]], shared, rules, out.since, step, every)
     for row in rows:
-        its = every[rules[id(row.new)]]
-        (rule, _), both, numbers = ran[rules[id(row.new)]]
+        its = every[id(row.new)]
+        both, numbers = ran[id(row.new)]
         back = row.new.timing["query_offset"]
         if out.since < _FEWEST * its + back:
             row.why.append(f"its group is evaluated every {_about(its)}" + (f", {_about(back)} back" if back else "")
@@ -363,20 +374,27 @@ def _check_runs(prom: _Prometheus, rows: "list[Row]", shared: Shared, found: "di
             continue
         mine = there.get(row.namespace, (0.0, 0.0))[0]
         ran_for = both.get(row.namespace, (0.0, 0.0))[0]
-        if rule and mine and not ran_for:
-            row.why.append("the shared rule ran, and its namespace was in the list of tenants, never at the same time")
-        if not rule or not mine:
-            missing = f"{RUNS}{{rule=\"{rules[id(row.new)]}\"}}" if not rule else f"{ENROLLED}"
+        switched = found[id(row)][0] is None     # no original alerts in its place
+        if both and mine and not ran_for and switched:
+            row.different.append("its tenant is switched, and the shared rule has not run for this namespace: "
+                                 "neither rule alerts for it")
+        elif both and mine and not ran_for:
+            row.why.append("the shared rule runs for other namespaces, and has not run for this one yet")
+        elif not ran_for:
+            missing = f"{RUNS}{{rule=\"{rules[id(row.new)]}\"}}" if mine else f"{ENROLLED}"
             row.different.append(f"Prometheus has loaded the shared rule and records no {missing} for it: "
                                  "its group does not run, or is not the one onboard wrote")
+        elif row.namespace not in lately[id(row.new)]:
+            row.different.append("the shared rule ran for this namespace before and does not now: no shared alert "
+                                 "for it" + (", and its tenant is switched" if switched else ""))
         for name in row.new.thresholds:
             lacks = ran_for - numbers[name].get(row.namespace, (0.0, 0.0))[0]
             if lacks > max(5 * step, 0.01 * out.since):
                 row.partly.append(f"Prometheus had no threshold for it for about {_about(lacks)}, "
                                   "which switches it off")
-        if row.new.thresholds and row.number is None:
+        if row.new.thresholds and row.number is None and not switched:
             row.partly.append("which number the original has is not known: whether its threshold was adjusted is not checked")
-        less = min(tuned[id(row)], ran_for)
+        less = min(tuned.get(id(row), 0.0), ran_for)
         out.covered[id(row)] = ran_for - less
         if less:
             said = f"its threshold was not {row.number:g} for about {_about(less)}"
@@ -392,24 +410,40 @@ def _check_runs(prom: _Prometheus, rows: "list[Row]", shared: Shared, found: "di
         out.risks.append(f"{ENROLLED} was not recorded for about {_about(max(missed.values()))} of the time since "
                          f"it was loaded, for {len(missed)} namespace(s), e.g. {min(missed)}: no shared rule "
                          "alerts for them then")
-    for rule, ((seconds, first), _, _) in sorted(ran.items()):
-        row = of[rule][0]
+    for new, (both, _) in ran.items():
+        row = of[new][0]
+        # Of those it ran for from the start (one that joined later says nothing of the
+        # rule), the one it ran longest for: another may have left for a while.
+        start = max((first for _, first in both.values()), default=0.0)
+        seconds, first = max(((s + missed.get(ns, 0.0), first) for ns, (s, first) in both.items()
+                              if start - first <= 5 * step), default=(0.0, 0.0))     # missed: told already
         first = max(seconds, first - row.new.timing["query_offset"])   # the newest are not written yet
         if gap(seconds, first):
             out.risks.append(f"{row.alert}: the shared rule was not evaluated for about "
                              f"{_about(first - seconds)} of the time since it was loaded")
+    began: "dict[str, float]" = defaultdict(float)
+    for new, (both, _) in ran.items():
+        group = of[new][0].new.group
+        began[group] = max(began[group], *(first + 2 * every[new] + step for _, first in both.values()), 0.0)
+    began[TENANTS] = max((first + 2 * tenants_every + step for _, first in there.values()), default=0.0)
+    return began
 
 
-def _check_failures(prom: _Prometheus, out: Running) -> None:
-    rows = prom.now('sum by (rule_group) (increase(prometheus_rule_evaluation_failures_total{'
-                    f'rule_group=~".*;migrated-.*"}}[{max(1, round(out.since))}s]))')
+def _check_failures(prom: _Prometheus, groups: "set[str]", began: "dict[str, float]", out: Running) -> None:
+    """Evaluations of the shared *groups* that failed since they *began*."""
+    def failed(which: "set[str]", since: float) -> "list[dict[str, Any]]":
+        names = label_value("|".join(re.escape(g) for g in sorted(which)))
+        return prom.now('sum by (rule_group) (increase(prometheus_rule_evaluation_failures_total{'
+                        f'rule_group=~".*;({names})"}}[{max(1, round(since))}s]))')
+    rows = failed(groups, out.since)
     if not rows:
         out.risks.append("this Prometheus does not store its own metrics, so an evaluation that failed "
                          "earlier and works now does not show")
     for r in rows:
-        n = _value(r)
+        n, group = _value(r), r["metric"].get("rule_group", "").rpartition(";")[2]
+        if n > 0 and 0 < began.get(group, 0.0) < out.since:     # not what failed before these rules were there
+            n = sum(_value(x) for x in failed({group}, began[group]) if x["metric"] == r["metric"])
         if n > 0:
-            group = r["metric"].get("rule_group", "").rpartition(";")[2]
             out.different.append(f"group {group}: about {math.ceil(n)} evaluation(s) failed in that time; while a shared "
                                  "rule fails, no tenant gets its alert. Once it is put right, ask for the time since")
 
@@ -515,18 +549,18 @@ def _with_before(ks: "set[int]") -> "set[int]":
     return {k for k in ks if k - 1 in ks}
 
 
-def _enrolled(prom: _Prometheus, names: "set[str]", tenants: "dict[str, str]", span: _Span, interval: float
-              ) -> "dict[str, set[int]]":
-    """{namespace: the instants it had just been recorded as its tenant's}:
+def _ran_for(prom: _Prometheus, rule: str, names: "set[str]", tenants: "dict[str, str]", span: _Span,
+             interval: float) -> "dict[str, set[int]]":
+    """{namespace: the instants *rule* had just run for it as its tenant's}:
     what it did as another's says nothing of the one it is now."""
     out: "dict[str, set[int]]" = defaultdict(set)
     every = sorted(names)
     for some in (set(every[i:i + _NAMES]) for i in range(0, len(every), _NAMES)):
-        fresh = _recorded(ENROLLED, LABEL, some, interval, "tenant")
+        fresh = _recorded(RUNS, LABEL, some, interval, "tenant", rule=rule)
         # One series for them all, and each one's only when some were not there or were another's.
         at, long = span.at(span.n - 1), math.ceil(span.at(span.n - 1) - span.start + 1.5 * interval)
         who = {(r["metric"].get(LABEL), r["metric"].get("tenant")) for r in prom.now(
-            f"group by ({LABEL}, tenant) (last_over_time({ENROLLED}{_matching(LABEL, some)}[{long}s] @ {at:.3f}))")}
+            f"group by ({LABEL}, tenant) (last_over_time({RUNS}{_matching(LABEL, some, rule)}[{long}s] @ {at:.3f}))")}
         if all(tenants.get(ns) == t for ns, t in who if ns in some):
             full = {k for _, values in prom.over(f"count({fresh}) == {len(some)}", span) for k in values}
             if len(full) == span.n:
@@ -636,6 +670,7 @@ class _Seen:
         self.expected = 0
         self.held = 0                    # seconds the original alerted, and neither condition was met
         self.lone: "list[float]" = []    # the original alerted, on no tenant's series that a shared rule alerts on
+        self.unsure = 0                  # … as far as is known: a tenant was not in the rule, or had another threshold
         self.heard = 0                   # times the shared rule alerted
         self.silent: "list[float]" = []  # starts of times it should have, and only the original did
         self.neither: "list[tuple[float, float]]" = []   # times both should have, and neither did
@@ -645,17 +680,17 @@ _ODD = {"missing": "the original's condition was met and the shared rule's was n
         "extra": "the shared rule's condition was met and the original's was not"}
 
 
-def _compare_span(prom: _Prometheus, rows: "list[Row]", found: dict, shared: Shared, span: _Span,
-                  tenants_every: float, seen: "dict[int, _Seen]") -> None:
-    """Both sides of *rows*, which have one shared rule, at the instants of *span*."""
+def _compare_span(prom: _Prometheus, rows: "list[Row]", peers: "list[Row]", found: dict, shared: Shared,
+                  span: _Span, seen: "dict[int, _Seen]") -> None:
+    """Both sides of *rows*, which have one shared rule, at the instants of
+    *span*. *peers*: every row it has, also those that are not compared."""
     new, (_, loaded) = rows[0].new, found[id(rows[0])]
-    interval, rule = loaded.interval, version(new.rule)
-    ran = _with_before({k for _, values in prom.over(_recorded(RUNS, "rule", {rule}, interval), span)
-                        for k in values})
+    interval = loaded.interval
+    there = _ran_for(prom, version(new.rule), {r.namespace for r in peers}, shared.tenants, span, interval)
+    ran: "set[int]" = set().union(*there.values())
     if not ran:
         return
-    there = _enrolled(prom, {r.namespace for r in rows}, shared.tenants, span, tenants_every)
-    tuned = _tuned(prom, new, rows, shared, span)
+    tuned = _tuned(prom, new, peers, shared, span)
     try:
         answers = prom.over(loaded.query, span)
     except _Fails as e:
@@ -681,12 +716,12 @@ def _compare_span(prom: _Prometheus, rows: "list[Row]", found: dict, shared: Sha
         for key, at in of.items():
             others[key] |= at
     # … but for a tenant whose threshold was another, or whose namespace was another's.
-    adjusted = set().union(*(tuned[id(r)] | (ran - there.get(r.namespace, set())) for r in rows))
+    adjusted = set().union(*(tuned[id(r)] | (ran - there.get(r.namespace, set())) for r in peers))
     for row, was_rows in zip(rows, befores):
         if isinstance(was_rows, _Fails):
             row.why.append(f"the original could not be evaluated at some time: {_short(str(was_rows))}")
             continue
-        ks = (ran & there.get(row.namespace, set())) - tuned[id(row)]
+        ks = there.get(row.namespace, set()) - tuned[id(row)]
         loose = not row.source.alert.tenants    # it alerted on every tenant's series
         was: "dict[tuple, set[int]]" = {}
         foreign: "set[tuple]" = set()
@@ -702,8 +737,9 @@ def _compare_span(prom: _Prometheus, rows: "list[Row]", found: dict, shared: Sha
             a, b = was.get(key, set()) & ks, mine.get(key, set()) & ks
             if key in foreign:
                 # Another tenant's series, if it says so or the shared rule alerted for another.
-                lone = set() if any(k == LABEL for k, _ in key) else a - others[key] - adjusted
-                to.lone += [span.at(k) for k in lone]
+                lone = set() if any(k == LABEL for k, _ in key) else a - others[key]
+                to.unsure += len(lone & adjusted)
+                to.lone += [span.at(k) for k in lone - adjusted]
                 to.expected += bool(a - b - lone)
                 a &= b
             to.compared += bool(a | b)
@@ -716,7 +752,7 @@ def _compare_span(prom: _Prometheus, rows: "list[Row]", found: dict, shared: Sha
                                  for at in states.values() for k in at})
         for key, at in mine.items():
             args = _seconds(new.rule.get("for")), interval, span.step
-            met, now_there = at & ran & there.get(row.namespace, set()), raised.get(
+            met, now_there = at & there.get(row.namespace, set()), raised.get(
                 (row.namespace, _shows(key, own)), {})
             pad, heard = math.ceil(interval / span.step), set().union(*now_there.values())
             long = [s for s in _stretches(met) if (s[1] - s[0]) * span.step >= interval]
@@ -743,8 +779,8 @@ def _compare_span(prom: _Prometheus, rows: "list[Row]", found: dict, shared: Sha
                 break
 
 
-def _compare_times(prom: _Prometheus, rows: "list[Row]", found: dict, shared: Shared, tenants_every: float,
-                   out: Running, tell: "Callable[[int, int], None]") -> None:
+def _compare_times(prom: _Prometheus, rows: "list[Row]", found: dict, shared: Shared, out: Running,
+                   tell: "Callable[[int, int], None]") -> None:
     if not rows:
         return
     evaluated = defaultdict(set)
@@ -754,6 +790,9 @@ def _compare_times(prom: _Prometheus, rows: "list[Row]", found: dict, shared: Sh
     by_rule = defaultdict(list)
     for row in rows:
         by_rule[id(row.new)].append(row)
+    peers = defaultdict(list)
+    for row in out.rows:
+        peers[id(row.new)].append(row)
     seen: "dict[int, _Seen]" = defaultdict(_Seen)
     for n, of in enumerate(by_rule.values()):
         tell(n, len(by_rule))
@@ -768,7 +807,7 @@ def _compare_times(prom: _Prometheus, rows: "list[Row]", found: dict, shared: Sh
             left = [r for r in hit if not r.different and not r.why and (everyone or any(
                 x <= b and y >= a for x, y in active[r.namespace]))]
             if left:
-                _compare_span(prom, left, found, shared, span, tenants_every, seen)
+                _compare_span(prom, left, peers[id(left[0].new)], found, shared, span, seen)
     for row in rows:
         mine = seen[id(row)]
         for what, at in mine.odd.items():
@@ -792,6 +831,13 @@ def _compare_times(prom: _Prometheus, rows: "list[Row]", found: dict, shared: Sh
                            f"rule did for no tenant, at {len(mine.lone)} instant(s) from {_clock(min(mine.lone))} to "
                            f"{_clock(max(mine.lone))}. Look at what it read then: series without `{LABEL}`, a "
                            "namespace that is not onboarded, or a sum over tenants")
+        elif mine.unsure:
+            # With nothing else to go by, that is no "neither side alerted".
+            (row.partly if mine.compared else row.why).append(
+                "the original, whose alerts do not say whose series they are about, alerted when the shared "
+                f"rule did for no tenant, at {mine.unsure} instant(s). A tenant was not in the shared rule "
+                "yet then, or had another threshold: whether it was that one's series, or series without "
+                f"`{LABEL}` that no shared rule can alert on, is not known")
         if mine.held > 2 * found[id(row)][1].interval and not mine.compared and not row.why:
             row.why.append("the original alerted only because of its keep_firing_for: its condition was not met while "
                            "the shared rule ran, so there was nothing to compare")
@@ -803,25 +849,25 @@ def _compare_times(prom: _Prometheus, rows: "list[Row]", found: dict, shared: Sh
 
 
 def compare(sources: "list[Source]", groups: "list[dict]", report: "list[dict]",
-            tenant_of: "Callable[[str], str | None]", served: _Served, records: "list[str]",
+            tenant_of: "Callable[[str], str | None]", served: _Served, plan: Plan,
             url: str, since: float, active: "frozenset[str]" = frozenset(),
             tell: "Callable[[int, int], None]" = lambda done, of: None) -> Running:
     """*active*: the tenants whose migrated alerts notify already; *since*:
     seconds to look back; the others as ``_rule_verify.verify`` takes them."""
     out = Running(since)
-    shared = paired(sources, groups, report, tenant_of, records, out)
+    shared = paired(sources, groups, report, tenant_of, plan, out)
     rows = [r for r in out.rows if r.new is not None and not r.different]
     prom = _Prometheus(url)
     loaded = prometheus_rules(url, timeout=_TIMEOUT_S)
     _check_records(groups, loaded, out)
     found = _check_loaded(rows, sources, shared, loaded, active, out)
     _check_thresholds(prom, [r for r in rows if not r.different], shared, served, out)
-    _check_failures(prom, out)
-    rows = [r for r in rows if id(r) in found and not r.different and not r.why]
+    rows = [r for r in rows if id(r) in found and not r.different and (not r.why or not found[id(r)][0])]
     tenants_every = max((float(g.get("interval") or 60) for g in loaded
                          if any(r.get("name") == ENROLLED for r in g["rules"])), default=60.0)
-    _check_runs(prom, rows, shared, found, tenants_every, out)
-    _compare_times(prom, [r for r in rows if not r.different and not r.why], found, shared, tenants_every, out, tell)
+    began = _check_runs(prom, rows, shared, found, tenants_every, out)
+    _check_failures(prom, {str(g["name"]) for g in groups}, began, out)
+    _compare_times(prom, [r for r in rows if not r.different and not r.why], found, shared, out, tell)
     return out
 
 

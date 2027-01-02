@@ -41,7 +41,7 @@ import argparse
 import csv
 import io
 import itertools
-from collections import Counter
+from collections import Counter, defaultdict
 import math
 import os
 import re
@@ -76,10 +76,11 @@ from _lib_io import (  # noqa: E402
     OutputWriteError,
     ensure_dir_or_die,
     write_operator_output_or_die,
+    write_repo_artifact,
 )
 from _lib_validation import threshold_number_text, validate_and_clamp, output_dir_type  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
-    EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, Report)
+    EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, Report, die_caller_error)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_consumer_read  # noqa: E402  (ADR-203 §12: the Alertmanager config as its consumers read it)
 from _lib_label import printable_lines  # noqa: E402  (#4774: a child's lines as shown)
@@ -812,7 +813,7 @@ def _read_rule_files(file_paths):
 
 
 def analyze_rule_files(file_paths, tenant_label=DEFAULT_TENANT_LABEL, readers=None,
-                       sources_out=None):
+                       sources_out=None, records_out=None):
     """Analyze Prometheus rule files and generate migration plan.
 
     Returns:
@@ -822,13 +823,15 @@ def analyze_rule_files(file_paths, tenant_label=DEFAULT_TENANT_LABEL, readers=No
         summary: dict with stats
 
     *readers*: as `extract_threshold_candidates` takes it. *sources_out*: a
-    list that receives every alert with its group (`_rule_share.Source`).
+    list that receives every alert with its group (`_rule_share.Source`), and
+    *records_out* the same of the recording rules.
     """
 
     candidates = []
     recording_rules = []
     alerts = []
     sources = []  # where each of `alerts` is defined
+    records = []  # (rule, where it is defined, its group) of the recording rules
     errors = []
     total_groups = 0
     total_rules = 0
@@ -859,6 +862,7 @@ def analyze_rule_files(file_paths, tenant_label=DEFAULT_TENANT_LABEL, readers=No
                         "group": group_name,
                         "file": Path(fpath).name,
                     })
+                    records.append((rule, getattr(group, "source", fpath), group))
                 elif rtype == "alert":
                     alerts.append((rule, group_name, Path(fpath).name))
                     sources.append((getattr(group, "source", fpath), group))
@@ -879,6 +883,13 @@ def analyze_rule_files(file_paths, tenant_label=DEFAULT_TENANT_LABEL, readers=No
     checkup = _rule_checkup.checkup(read, tenant_label, _honoring(file_paths))
     if sources_out is not None:
         sources_out += [_rule_share.Source(a, group) for a, (_, group) in zip(read, sources)]
+    if records_out is not None and records:
+        for (rule, source, group), tree in zip(records, _lib_consumer_read.promql_shape_each(
+                [str(r.get("expr", "")) for r, _, _ in records])):
+            names = (None if isinstance(tree, _lib_consumer_read.InputRefused)
+                     else _tenants_named(tree, tenant_label))
+            records_out.append(_rule_share.Source(_rule_checkup.Alert(
+                rule, tree, names if isinstance(names, frozenset) else None, "", source), group))
 
     summary = {
         "files_scanned": len(file_paths),
@@ -1270,12 +1281,16 @@ def write_checkup_csv(checkup, output_path):
 
 
 def write_shared_csv(rows, output_path):
-    """shared-rules.csv: a row per shared rule, then per original rule left as it was."""
+    """shared-rules.csv: a row per shared rule, then per original rule. Whole
+    or not at all: the next run reads what was shared from it."""
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=_rule_share.COLUMNS)
     writer.writeheader()
     writer.writerows(rows)
-    write_operator_output_or_die(output_path, buf.getvalue(), flag=_OUTPUT_FLAG)
+    try:
+        write_repo_artifact(output_path, buf.getvalue(), flag=_OUTPUT_FLAG, mode=0o600, atomic_only=True)
+    except OutputWriteError as exc:
+        die_caller_error(f"ERROR: {safe_label(str(exc))}", reason="output_unwritable")
 
 
 def write_migration_csv(candidates, output_path):
@@ -2004,7 +2019,90 @@ def _tenant_of_namespace(args):
     return lambda namespace: owner.get(namespace, None if namespace in spoken_for else namespace)
 
 
-def _share_or_die(args, sources, recording_rules, summary):
+#: --keep's file: the alerts that stay with the original rules.
+KEEP_DOCUMENT = _lib_input.Document("yaml", list, empty_is=list)
+
+
+def add_keep_arg(parser):
+    """--keep, of the tools that make or compare the shared rules."""
+    _lib_input.add_input(parser, "--keep", decode=KEEP_DOCUMENT, metavar="FILE",
+                         help=i18n_text(
+                             "留在原規則、不共用的告警清單（YAML），每項有 namespace 與 alert，"
+                             "可加 severity；namespace 寫 * 代表全部",
+                             "The alerts that stay with the original rules (YAML): a list of "
+                             "namespace and alert, with severity if wanted; namespace * is every one"))
+
+
+def shared_plan(args, sources, records, tenant_of):
+    """The plan of *args*' rules and --keep."""
+    try:
+        keep = [] if args.keep is None else _rule_share.keep_list(
+            _lib_input.document(args, "keep", lang="en"))
+        return _rule_share.plan(sources, records, tenant_of, keep)
+    except _rule_share.KeepError as e:
+        raise CallerError(f"--keep {safe_label(args.keep)}: {safe_label(str(e))}", "keep_list") from e
+
+
+def _names(alerts):
+    """(alert, namespace, severity) as a message has them."""
+    of = defaultdict(list)
+    for name, ns, severity in alerts:
+        of[f"{name} ({severity})" if severity else name].append(ns)
+    return safe_label("; ".join(f"{name} of {', '.join(ns[:5])}" + (f" and {len(ns) - 5} more" if len(ns) > 5 else "")
+                                for name, ns in sorted(of.items())))
+
+
+def _refuse_lost(args, rows):
+    """End the run when an alert that the last run in -o shared is not shared
+    in *rows*, and neither --keep nor --drop says so. Its tenant may be
+    switched and its original gone from the chart: loading the new file would
+    end the alert without a word."""
+    drop = {tuple(d.partition("/")[::2]) for d in args.drop if not d.endswith("/")}
+    if len(drop) < len(set(args.drop)):
+        raise CallerError("--drop takes NAMESPACE or NAMESPACE/ALERT; one has nothing after its `/`", "drop")
+    where = Path(args.output_dir) / _PHASE2_DIR
+    path, used, before = where / "shared-rules.csv", set(), []
+    if path.exists() or (where / "shared-rules.yaml").exists():
+        text = _lib_input.read_bytes(path, flag=_OUTPUT_FLAG, lang="en").decode("utf-8", "replace")
+        reader = csv.DictReader(io.StringIO(text))
+        csv.field_size_limit(max(csv.field_size_limit(), len(text)))      # an expression can be longer
+        before = list(reader)
+        if (reader.fieldnames != list(_rule_share.COLUMNS) or not _rule_share.whole(before)
+                or not before and (where / "shared-rules.yaml").exists()):
+            raise CallerError(f"{_OUTPUT_FLAG} {safe_label(str(path))} is not as onboard wrote it, so which alerts are "
+                              "shared already is not known. Restore it; if none is in use, use another "
+                              f"{_OUTPUT_FLAG}", "earlier_output")
+
+    def dropped(alert):
+        by = {d for d in drop if d[0] in (alert[1], _rule_share.ANY) and d[1] in ("", alert[0])}
+        used.update(by)
+        return bool(by)
+    named, stays, gone = _rule_share.unshared(before, rows)
+    stays = {a: why for a, why in stays.items() if not dropped(a)}
+    gone = [a for a in gone if not dropped(a)]
+    for d in sorted(drop - used):
+        print(f"WARN: --drop {safe_label('/'.join(filter(None, d)))} names nothing that would be lost",
+              file=sys.stderr)
+    said = []
+    if gone:
+        said.append(f"these rules do not have {_names(gone)}. Give the original rules again, also those of tenants "
+                    "already switched; for what is meant to end, give --drop NAMESPACE or --drop NAMESPACE/ALERT")
+    if stays:
+        said.append(f"{_names(stays)} can no longer be shared ({safe_label('; '.join(sorted(set(stays.values()))))}). "
+                    "Undo that, or name them in --keep and load their originals first")
+    if said:
+        raise CallerError(f"{safe_label(str(path))} has {len(gone) + len(stays)} shared alert(s) that would end: "
+                          f"{'. And '.join(said)}. Nothing was written", "shared_rules_lost")
+    if named:
+        print(f"WARN: {_names(named)}: shared until now, and --keep names them. Load their originals again and let "
+              "each run for its `for` before you load the new shared-rules.yaml", file=sys.stderr)
+    for (was, now), names in _rule_share.renamed(before, rows).items():
+        print(f"WARN: the threshold key {safe_label(was)} is {safe_label(now)} now, for {len(names)} namespace(s), "
+              f"e.g. {safe_label(names[0])}: a value a tenant set under the old key is read no more. Move it in "
+              "conf.d before you load the new shared-rules.yaml", file=sys.stderr)
+
+
+def _share_or_die(args, sources, records, summary):
     """The `--share-rules` plan of the rule files read. A file that was not
     read ends the run: its tenants would be missing from the shared rules and
     from the defaults."""
@@ -2013,13 +2111,14 @@ def _share_or_die(args, sources, recording_rules, summary):
               "above — nothing was written", file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
     try:
-        plan = _rule_share.plan(sources, [r["name"] for r in recording_rules],
-                                _tenant_of_namespace(args))
+        plan = shared_plan(args, sources, records, _tenant_of_namespace(args))
+        rows = _rule_share.rows(plan)
+        _refuse_lost(args, rows)
     except _lib_consumer_read.ConsumerReadError as e:
         print(f"ERROR: --share-rules: {safe_label(_lib_consumer_read.error_text(e))}",
               file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
-    summary["shared_rules"] = _rule_share.rows(plan)
+    summary["shared_rules"] = rows
     return plan
 
 
@@ -2094,6 +2193,13 @@ def main():
                              "The conf.d directory, where --share-rules looks up whose a "
                              "namespace is; needed when its name is not the tenant ID "
                              "(default: the same name)"))
+    add_keep_arg(parser)
+    parser.add_argument("--drop", action="append", default=[], metavar="NAMESPACE[/ALERT]",
+                        help=i18n_text(
+                            "-o 上次共用、這次的規則裡已經沒有的告警，確定要結束時才給，可重複給；"
+                            "namespace 寫 * 代表全部",
+                            "End an alert that the shared rules in -o have and these rules do not; "
+                            "repeatable. NAMESPACE * is every one"))
     parser.add_argument("-o", "--output-dir", default="onboard_output", type=output_dir_type(),
                         metavar="DIR",
                         help=i18n_text("輸出目錄（預設：onboard_output）",
@@ -2119,6 +2225,8 @@ def main():
     wrong = (
         "--config-dir is read by --share-rules only"
         if args.config_dir is not None and not args.share_rules else
+        "--keep and --drop are read by --share-rules only"
+        if (args.keep is not None or args.drop) and not args.share_rules else
         None if not args.share_rules else
         "--share-rules needs --rule-files" if args.rule_files is None else
         f"--share-rules needs --tenant-label {_rule_share.LABEL}: the scrape writes that label, "
@@ -2196,10 +2304,11 @@ def main():
             print("  WARN: migrate_rule.py not available, Phase 2 will have limited analysis",
                   file=sys.stderr)
 
-        sources = []
+        sources, records = [], []
         try:
             candidates, recording_rules, summary = analyze_rule_files(
-                rule_files, args.tenant_label, sources_out=sources)
+                rule_files, args.tenant_label, sources_out=sources,
+                records_out=records if args.share_rules else None)
         except _lib_consumer_read.ConsumerReadError as e:
             # #3206: no da-read / da-crdecode to read the rule files
             # with; never another reading.
@@ -2226,7 +2335,7 @@ def main():
         for e in summary["errors"]:
             print(f"  ERROR: {e}", file=sys.stderr)
         if args.share_rules:
-            shared = _share_or_die(args, sources, recording_rules, summary)
+            shared = _share_or_die(args, sources, records, summary)
             for line in _rule_share.lines(shared):
                 print(f"  {safe_label(line)}", file=sys.stderr)
 

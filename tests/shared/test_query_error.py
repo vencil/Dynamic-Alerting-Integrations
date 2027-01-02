@@ -286,13 +286,30 @@ def test_prometheus_range_raises_on_transport_error(monkeypatch):
         lp.prometheus_range("http://prom", "up", 0, 60, "1m")
 
 
+def test_an_http_error_carries_what_its_body_said(monkeypatch):
+    """Its text stays what it was: other tools print it."""
+    import email.message
+    import io
+    import urllib.error
+    for body, said in ((b'{"status":"error","error":"too many\\nsamples"}', "too many?samples"), (b"<html>", ""),
+                       (b"[1]", ""), (b"\xff", ""), (b"", ""), (b"[" * 60000, "")):
+        def refuse(*_a, _body=body, **_k):
+            raise urllib.error.HTTPError("http://prom", 422, "Unprocessable Entity", email.message.Message(), io.BytesIO(_body))
+        monkeypatch.setattr(lp.urllib.request, "urlopen", refuse)
+        with pytest.raises(lp.QueryError) as e:
+            lp.prometheus_range("http://prom", "up", 0, 60, 15)
+        assert (str(e.value), e.value.http_status, e.value.answer) == ("HTTP Error 422: Unprocessable Entity", 422, said)
+
+
 def test_prometheus_range_encodes_the_query_once(monkeypatch):
+    """And sends its times as they are: rounded to a second, the last instant of
+    a range with a fractional step is lost."""
     seen = []
     monkeypatch.setattr(lp, "http_get_json",
                         lambda url, timeout=30: (seen.append((url, timeout)) or _ok([_ROW]), None))
     assert lp.prometheus_range("http://prom", 'up{a="b c"}', 0.4, 60.6, "1m", timeout=7) == [_ROW]
     assert seen == [("http://prom/api/v1/query_range?query=up%7Ba%3D%22b+c%22%7D"
-                     "&start=0&end=61&step=1m", 7)]
+                     "&start=0.4&end=60.6&step=1m", 7)]
 
 
 @pytest.mark.parametrize("answer,defect", [

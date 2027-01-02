@@ -177,6 +177,8 @@ Give at least one of the three inputs:
 | `--tenant-label <NAME>` | The label your configs use to tell tenants apart | `tenant` |
 | `--share-rules` | Turn the alert rules every tenant has a copy of into one shared set, with the thresholds in conf.d. Needs `--rule-files` and `--tenant-label` namespace | — |
 | `--config-dir <DIR>` | The conf.d directory, where `--share-rules` looks up whose a namespace is; needed when its name is not the tenant ID | the same name |
+| `--keep <FILE>` | The alerts that stay with the original rules (YAML): a list of namespace and alert, with severity if wanted; namespace \* is every one | — |
+| `--drop <NAMESPACE[/ALERT]>` | End an alert that the shared rules in `-o` have and these rules do not; repeatable. NAMESPACE \* is every one | — |
 | `-o, --output-dir <DIR>` | Output directory | `onboard_output` |
 | `--dry-run` | Print the summary only, write no files | — |
 | `--json` | Print the report as JSON on standard output; other files are still written, except `onboard-hints.json` | — |
@@ -281,11 +283,20 @@ da-tools onboard --rule-files rules.yaml --tenant-label namespace --share-rules 
 | Path | Content |
 |---|---|
 | `phase2-rules/shared-rules.yaml` | The rule file all tenants share; Prometheus can load it as it is |
-| `phase2-rules/shared-rules.csv` | Each shared rule's threshold key and default, and each original rule that was not converted: the reason, its source and its expression |
+| `phase2-rules/shared-rules.csv` | Each shared rule's threshold key and default, and whether each original rule goes or stays |
 | `.onboard/conf.d/_defaults.yaml` | The rules' own thresholds; the number most tenants use is the default |
 | `.onboard/conf.d/<tenant>.yaml` | The overrides of a tenant whose number is not the default |
 
 Alert names, `for` and the other labels stay the same, and every alert also carries `namespace`, `tenant` and `da_migrated`. A namespace name written into the text is replaced by the alert's own. When a rule ends in `>`, `>=`, `<` or `<=` and a number, its threshold comes from conf.d under a key made of `migrated_`, the severity and the alert name (`shared-rules.csv` has the actual keys); other rules are shared but cannot be tuned.
+
+The `result` column of `shared-rules.csv` says what a row is. Every original rule has a row with its severity, tenant, namespace, source and expression, and its threshold key when it is replaced; one with an empty `tenant` belongs to no single tenant:
+
+| `result` | Meaning |
+|---|---|
+| `shared` | A shared rule |
+| `replaced` | An original rule that a shared one replaces. Delete it after its tenant is switched |
+| `kept` | An original alert that has to stay; `detail` says why |
+| `recording` | An original recording rule, which is never converted. `detail` lists which of the rules that stay read it; if none does, delete it only after checking that no dashboard or other file uses it |
 
 - **Rules that cannot be converted stay where they are** and do not hold up the others. Examples are `absent()`, more than one install in a namespace, a rule that reads a recording rule of the same files or `ALERTS`, one where only some metrics have a tenant condition, and `or vector(0)` inside a subquery.
 - **A missing tenant condition is added**, which changes behavior: each copy used to alert on every tenant's data, and now each tenant has its own. The `detail` column of `shared-rules.csv` marks these with `changed:`.
@@ -295,10 +306,21 @@ Alert names, `for` and the other labels stay the same, and every alert also carr
 - **A threshold written into the text does not follow**, such as "above 80%". Change such text before tuning the threshold.
 - When namespaces are not named like the tenant IDs, give the live conf.d with `--config-dir`; `namespace_tenants` says whose they are. A namespace given to a tenant that does not exist is not converted.
 - **Which tenant a namespace belongs to, and the install's name, are fixed in the rule file.** When you later give a namespace to another tenant, or install the chart again under another name, run this again; changing conf.d alone has no effect.
-- **To roll back one rule of one namespace**, load the old rule again, leave it out of the input and run this again: that shared rule no longer covers the namespace.
+- **To keep a rule on its original**, for example one the comparison cannot prove, put it into the `--keep` file and run this again: that shared rule no longer covers the namespace. Keep the file under version control, and give the same one to every later run and to `verify-shared-rules`. An entry that matches no alert stops the run:
+
+  ```yaml
+  - {namespace: shop-003, alert: HighConnections}
+  - {namespace: "*", alert: DiskFull, severity: warning}   # every namespace
+  ```
+
+- **To roll back one rule of one namespace**, load the old rule again and wait until it has run for the length of its own `for`; then add it to `--keep`, run this again and load the new shared rules. The rule you load again counts from zero, so replacing the shared one too early leaves a time in which neither fires. While you wait, both notify.
+- **A namespace that joins a rule, or keeps its original, does not change how long the other tenants have run side by side.** The exception is when the rule is then written another way, and the time of that alert starts again: the first namespace with a different install name joins or leaves, or a tenant joins with a second alert of the same name and severity, which gives the threshold key a suffix.
+- **Alerts with the same name and different severities** (one warning and one critical, say) change after the switch: the shared one no longer silences the other, because [`generate-routes`](#generate-routes) requires the source of every `inhibit_rules` entry to leave out `da_migrated`. An original that stays with `--keep` still can. `detail` names these alerts.
 - It cannot be given with `--alertmanager-config`, because both write tenant files. Run them apart, each with its own output directory.
+- **Give every original rule on a later run, also those of tenants already switched.** Keep the original rule files under version control and treat them as the source; do not export them from the cluster again, where the chart's rules are off after the switch. The tool compares with the `shared-rules.csv` of the last run in `-o`. When an alert that was shared there is missing from the input, or can no longer be shared (a second install in its namespace, say), it ends with `2` and writes nothing. For what is meant to end, give `--drop <namespace>` or `--drop <namespace>/<alert>`; what goes back to its original, put into `--keep`, and load the original first. With a new, empty `-o` there is nothing to compare with, so keep this directory too.
+- **When a tenant has no threshold override any more**, a later run says that `.onboard/conf.d/` holds a file it does not write, and ends. That directory is only a draft: delete it and run again.
 - **After every later run**, put the new `.onboard/conf.d/` and `shared-rules.yaml` live together, in the order below. For a threshold you have tuned, the live conf.d is right: do not let the draft overwrite it. When no rule could be shared this time, no new `shared-rules.yaml` is written and the old file stays, with a warning: delete it, unload the shared rules from Prometheus, and then load the original rules again.
-- If a later run finds a second alert of the same name in a tenant, the threshold key gets a suffix, and a key that has one gets another when the first install with a different name joins; `detail` says so. Move numbers you tuned to the new key.
+- If a later run finds a second alert of the same name in a tenant, the threshold key gets a suffix, and a key that has one gets another when the first install with a different name joins; when the chart changes the severity of an alert, its key changes too. The tool warns which key became which. Numbers tenants set under the old key no longer apply: move them to the new key before you load the new rule file. Leaving a rule with `--keep` changes no one else's key.
 - If any rule file cannot be read, nothing is written, because the missing tenants would have no alerts.
 
 ⚠️ The order for going live:
@@ -1746,6 +1768,7 @@ da-tools verify-shared-rules --rule-files <PATH>... --onboard-dir <DIR> [--prome
 |------|------|--------|
 | `--rule-files <PATH>...` | The original rule files or directories, the ones onboard read; several values | required |
 | `--exclude <GLOB>` | Skip matching rule files; repeatable, as in onboard | — |
+| `--keep <FILE>` | The alerts that stay with the original rules (YAML): a list of namespace and alert, with severity if wanted; namespace \* is every one | — |
 | `--onboard-dir <DIR>` | The directory onboard `--share-rules` wrote to (its `-o`) | required |
 | `--series <FILE>` | Read the tenants' series from a file and ask no Prometheus: its answer to an instant query, or a JSON list of labels | — |
 | `--prometheus <URL>` | The Prometheus to read the tenants' present series from | `$PROMETHEUS_URL`, else `http://localhost:9090` |
@@ -1763,12 +1786,12 @@ Every original rule that a shared one replaces gets one result. The ones left as
 |---|---|
 | `proved` | On the real labels in the list it was seen firing, and not firing with data there, and old and new agreed at every minute |
 | `assumed` | The same, but some series are not in the list and were made up. Before you switch, run with `--json` and confirm each rule's `assumed_series`; the text output shows the labels' names, not their values |
-| `unproved` | It could not be tested, with the reason. Leave this tenant on its original rule |
+| `unproved` | It could not be tested, with the reason. Keep the original rule with [`onboard --keep`](#onboard) |
 | `different` | Old and new disagree. Fix it first |
 
 Changes that are expected, and risks to know before switching, are listed separately.
 
-- **Give the inputs onboard was given**: the tool writes the shared rules again from the original ones, and any difference from `shared-rules.yaml` or `shared-rules.csv` is a mismatch. After a change to the original rules or an upgrade of da-tools, run `onboard --share-rules` again first.
+- **Give the inputs onboard was given**: the tool writes the shared rules again from the original ones and the same `--keep` file, and any difference from `shared-rules.yaml` or `shared-rules.csv` is a mismatch. After a change to the original rules or an upgrade of da-tools, run `onboard --share-rules` again first.
 - **When Prometheus cannot be reached, or asks for a login**: save its answer to an instant query and read that with `--series` (example below). Ask for every series of each tenant, not only those the rules read; only the others show that a shared rule reads too much. Do not use `/api/v1/series`: it also lists pods that are gone.
 - **Run it at a normal time**: only the series there at that moment are read. What a stopped service lacks is made up: its rules may become `assumed` instead of `proved`, and a shared rule that reads too much may go unseen. The report names a namespace that has no series at all.
 - **Ask the Prometheus that runs the rules**: a query layer over several copies, such as Thanos, must deduplicate. One pod listed twice can make a rule that counts pods `proved` when it is not. An answer that says it is incomplete is refused.
@@ -1800,13 +1823,13 @@ It checks the deployment first: both sets are loaded, equal to their files and e
 | `same` | It fired in that time, the same on both sides |
 | `quiet` | Neither side fired. The rule is loaded, evaluates and has the right threshold; whether it is equivalent rests on the offline comparison |
 | `not_compared` | Not compared, with the reason: conf.d disables it, the tenant is already switched, the original rule itself fails, or the original alert does not say which namespace it is about and fired when the shared rule did for no tenant, for example |
-| `different` | Not loaded, not evaluated, without its threshold, or not the same on both sides. Fix it first |
+| `different` | Not loaded, not evaluated now, without its threshold, or not the same on both sides. Fix it first |
 
 - **Read `To know before switching`**: a shared rule that missed an alert once or twice, conditions that were met while neither rule alerted, and a time without the list of tenants are told of there. None of them is a failure; look at each before you switch.
-- **Look at how long was compared**: only the time this version of the shared rules was really running counts. After a change to the rule file it starts again when the new file is loaded, and after a namespace moves to another tenant, when it moved; `Time compared` is that of the rule with the least. Too short a time is not a failure: whether to wait longer is up to you.
-- **Give the live conf.d with `--config-dir`**: the thresholds in Prometheus are checked against it, and it shows which tenants have `_routing_migrated: active`. For those the originals need not be loaded, so keep the original rule files while other tenants are still to be switched. Originals that are still loaded are compared all the same, and the report says that both notify.
+- **Look at how long was compared**: only the time this version of the shared rules was really running counts. After a change to what a rule says, that rule starts again when the new file is loaded; a namespace that joins starts when it joined, and the other tenants go on; after a namespace moves to another tenant, when it moved; `Time compared` is that of the rule with the least. Too short a time is not a failure: whether to wait longer is up to you.
+- **Give the live conf.d with `--config-dir`**: the thresholds in Prometheus are checked against it, and it shows which tenants have `_routing_migrated: active`. For those the originals need not be loaded, but the shared rules must be evaluated for them, or the result is `different`. So keep the original rule files while other tenants are still to be switched. Originals that are still loaded are compared all the same, and the report says that both notify.
 - **Time with an adjusted threshold is not compared**: the original rule does not follow it.
-- **After a fix, run it again with a shorter duration**: any evaluation of the shared rules that failed in the period makes the exit code 1, even if it works again. Give the time since the fix, for example `--running 1h`. This relies on Prometheus scraping its own metrics; if it does not, past failures cannot be seen, which is listed under `To know before switching` and does not affect the exit code.
+- **After a fix, run it again with a shorter duration**: any evaluation that failed in the period, since this version of the shared rules started running, makes the exit code 1, even if it works again. Give the time since the fix, for example `--running 1h`. This relies on Prometheus scraping its own metrics; if it does not, past failures cannot be seen, which is listed under `To know before switching` and does not affect the exit code.
 - **When the Prometheus Operator has `enforcedNamespaceLabel` set**: it limits every rule to the namespace of its `PrometheusRule`, which breaks the shared rules. List the object of the shared rules in `excludedFromEnforcement`, and give both `onboard` and `--rule-files` here the rule files Prometheus really loads (the ConfigMaps whose names end in `-rulefiles-` and a number), not the `PrometheusRule` objects.
 - **When two Prometheus servers are redundant copies, run it once for each**: point `--prometheus` at each server, not at a query layer over both.
 - **Keep data long enough**: when the duration is longer than what Prometheus retains, only the part with data is compared.

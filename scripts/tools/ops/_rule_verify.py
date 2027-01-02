@@ -93,7 +93,7 @@ class New:
     """One alert of the shared file."""
 
     def __init__(self, rule: dict, group: dict, tree: dict, tenants: "dict[str, str]") -> None:
-        self.rule, self.tree = rule, tree
+        self.rule, self.tree, self.group = rule, tree, str(group.get("name"))
         self.timing = _timing(group)
         nodes = [n for n in _lib_consumer_read.shape_nodes(tree) if n["kind"] == "selector"]
         self.reads = {n["name"] for n in nodes}
@@ -285,16 +285,14 @@ def _pair(rows: "list[Row]", shared: Shared, tenant_of: "Callable[[str], str | N
 def _of_report(row: dict) -> "tuple[str, ...]":
     """What tells a kept rule from the others. Of the source only the file's
     name: onboard may have been given the path from another directory."""
-    return (row["alert"], row["expr"].replace("\r\n", "\n").strip(), row["namespace"],
+    return (row["alert"], row["severity"].replace("\r\n", "\n"), row["expr"].replace("\r\n", "\n").strip(), row["namespace"],
             PureWindowsPath(row["source"]).name)    # which takes either slash
 
 
-def _check_written(sources: "list[Source]", records: "list[str]",
-                   tenant_of: "Callable[[str], str | None]", groups: "list[dict]",
-                   report: "list[dict]", out: Result) -> "dict[int, _Planned]":
-    """The files against what onboard writes from the originals today;
+def _check_written(plan: "_rule_share.Plan", groups: "list[dict]", report: "list[dict]",
+                   out: Result) -> "dict[int, _Planned]":
+    """The files against what onboard writes from the originals today, *plan*;
     → {id(original): the shared rule it has for it}."""
-    plan = _rule_share.plan(sources, records, tenant_of)
     (read,) = _lib_consumer_read.prometheus_rule_text_results(
         [("shared-rules.yaml", _rule_share.render(plan) if plan.kinds else "groups: []\n")])
     for what, now, then in (
@@ -304,7 +302,7 @@ def _check_written(sources: "list[Source]", records: "list[str]",
         if names:
             some = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
             out.different.append(f"{what} is not what onboard --share-rules writes from these rules: "
-                                 f"{some}. Run it again with the same inputs")
+                                 f"{some}. Run it again with the same inputs and the same --keep")
     alerts = [r for g in read.groups for r in g.get("rules") or [] if "alert" in r]
     planned, places = {}, Counter()
     for kind, rule in zip((k for of in _rule_share.by_timing(plan).values() for k in of), alerts):
@@ -343,6 +341,7 @@ def _to_replace(sources: "list[Source]", report: "list[dict]", out: Result) -> "
     for s in sources:
         namespace, why = _namespace_of(s.alert)
         name = _of_report({"alert": s.alert.name, "expr": str(s.alert.rule.get("expr")),
+                           "severity": str((s.alert.rule.get("labels") or {}).get("severity") or ""),
                            "source": s.alert.source,
                            "namespace": namespace or ", ".join(sorted(s.alert.tenants or ()))})
         if kept[name]:
@@ -1011,11 +1010,11 @@ def _listed(series: "Iterable[list[dict[str, str]]]", rows: "list[Row]", out: Re
 
 
 def paired(sources: "list[Source]", groups: "list[dict]", report: "list[dict]",
-           tenant_of: "Callable[[str], str | None]", records: "list[str]", out: Result) -> Shared:
+           tenant_of: "Callable[[str], str | None]", plan: "_rule_share.Plan", out: Result) -> Shared:
     """Give *out* the originals to replace, each with its shared rule, and what
     reading the files says of them."""
     rows = out.rows = _to_replace(sources, report, out)
-    planned = _check_written(sources, records, tenant_of, groups, report, out)
+    planned = _check_written(plan, groups, report, out)
     shared = Shared(groups, out)
     _pair([r for r in rows if r.namespace], shared, tenant_of, planned, out)
     return shared
@@ -1023,17 +1022,16 @@ def paired(sources: "list[Source]", groups: "list[dict]", report: "list[dict]",
 
 def verify(sources: "list[Source]", groups: "list[dict]", report: "list[dict]",
            series: "Iterable[list[dict[str, str]]]", tenant_of: "Callable[[str], str | None]",
-           served: _Served, records: "list[str]",
+           served: _Served, plan: "_rule_share.Plan",
            tell: "Callable[[int, int], None]" = lambda done, of: None) -> Result:
-    """*sources*: the original alerts, *records* the recording rules of the
-    same files; *groups* and *report*: what onboard
-    wrote; *series*: the labels of the tenants' series, a namespace never in two parts;
+    """*sources*: the original alerts, *plan* what onboard makes of them today;
+    *groups* and *report*: what it wrote; *series*: the labels of the tenants' series, a namespace never in two parts;
     *served*: conf.d; *tell* is called with how many alerts are compared, of how many."""
     out = Result()
-    shared = paired(sources, groups, report, tenant_of, records, out)
+    shared = paired(sources, groups, report, tenant_of, plan, out)
     rows = out.rows
     out.expected = [f"{r['alert']}: {part}" for r in report if r["result"] == SHARED
-                    for part in re.split(r"; (?=if one tenant|a tenant has)", r["detail"]) if part.startswith("changed: ")]
+                    for part in re.split(r"; (?=if one tenant|a tenant has|an inhibit rule)", r["detail"]) if part.startswith("changed: ")]
     out.risks = _risks(shared, rows)
     listed = _listed(series, rows, out)
     with tempfile.TemporaryDirectory(prefix="verify-shared-rules-") as where:

@@ -262,6 +262,10 @@ OPS_SITES = [
     ("onboard --scrape-config", "onboard_platform.py",
      ["--scrape-config", "{F}", "--output-dir", "{BOX}/onboard-sc", "--json"],
      "--scrape-config", None),
+    ("onboard --keep", "onboard_platform.py",
+     ["--rule-files", f"{_SHARED}/rules.yaml", "--tenant-label", "namespace",
+      "--share-rules", "--keep", "{F}", "--output-dir", "{BOX}/onboard-keep", "--dry-run"],
+     "--keep", None),
     ("verify-shared-rules --rule-files", "verify_shared_rules.py",
      ["--rule-files", "{F}", "--onboard-dir", f"{_SHARED}/onboard", "--series",
       f"{_SHARED}/series.json", "--json"], "--rule-files", "path_not_accessible"),
@@ -274,6 +278,9 @@ OPS_SITES = [
     ("verify-shared-rules --config-dir", "verify_shared_rules.py",
      ["--rule-files", f"{_SHARED}/rules.yaml", "--onboard-dir", f"{_SHARED}/onboard", "--series",
       f"{_SHARED}/series.json", "--config-dir", "{D}", "--json"], "--config-dir", None),
+    ("verify-shared-rules --keep", "verify_shared_rules.py",
+     ["--rule-files", f"{_SHARED}/rules.yaml", "--onboard-dir", f"{_SHARED}/onboard", "--series",
+      f"{_SHARED}/series.json", "--keep", "{F}", "--json"], "--keep", None),
     # #4040: rule files da-read read by path; the text is read once now.
     ("rule-pack-diff --from", "rule_pack_diff.py", ["--from", "{F}", "--to", "{RP}/rule-pack-mariadb.yaml"],
      "--from", None),
@@ -1679,6 +1686,7 @@ JUDGED_DOCUMENTS = {
     "migrate-credentials --policy": ("yaml", dict, None, (), ()),
     "offboard --state": ("text", str, None, (), ()),
     "onboard --alertmanager-config": ("text", str, None, (), ()),
+    "onboard --keep": ("yaml", list, list, (), ()),
     "onboard --scrape-config": ("text", str, None, (), ()),
     "operator-check --secret-mounts": ("json", dict, None, (), ()),
     "rule-pack-diff --from": ("text", str, None, (), ()),
@@ -1693,6 +1701,7 @@ JUDGED_DOCUMENTS = {
     "validate --mapping": ("yaml", dict, None, (), ()),
     "validate-config --policy": ("yaml", dict, None, (), ()),
     "validate-config --policy-dsl": ("text", str, None, (), ()),
+    "verify-shared-rules --keep": ("yaml", list, list, (), ()),
     "verify-shared-rules --series": ("json", (list, dict), None, (), ()),
 }
 

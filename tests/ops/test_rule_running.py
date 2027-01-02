@@ -100,7 +100,9 @@ class _Hour:
         self.says = {}                        # {tenant: labels its original of POD gives}
         self.no_namespace = False             # the series LOOSE reads do not say whose they are
         self.before = {}                      # {tenant: (who had its namespace, when)}
+        self.joined = {}                      # {(tenant, alert): since when the shared rule answers for it}
         self.failed = set()                   # when an evaluation of the alerts' group failed
+        self.failed_group = "migrated-alerts-interval-15s"     # … or of another
         self.older = set()                    # … and when those were another version, with other labels
         self.version = {r["labels"]["alertname"]: r["labels"]["rule"] for g in rules["groups"]
                         for r in g["rules"] if r.get("record") == "migrated:rule:info"}
@@ -159,16 +161,18 @@ class _Hour:
                 if who:
                     self._add("migrated:tenant_namespace:info", {"tenant": who, "namespace": ns},
                               [1 if k in at else None for k in everyone])
+                    # which the group of the alerts reads, and says for whom it ran
+                    for alert, version in self.version.items():
+                        ran = self.ran & at - self.older - set(range(self.joined.get((ns, alert), 0)))
+                        self._add("migrated:rule:info", {"alertname": alert, "rule": version, "tenant": who,
+                                                         "namespace": ns}, [1 if k in ran else None for k in everyone])
             for alert, key in ((POD, "pod_busy"), (BARE, "all_busy"), (LOOSE, "lagging")):
                 self._add(f"migrated:threshold:warning_{key}", {"tenant": ns}, n[alert])
                 self._add("user_threshold", {"tenant": ns, "component": "migrated", **WARNING,
                                              "metric": f"warning_{key}"}, n[alert])
         self._alerts(BARE, WARNING, bare)
-        for alert, version in self.version.items():
-            self._add("migrated:rule:info", {"alertname": alert, "rule": version},
-                      [1 if k in self.ran - self.older else None for k in everyone])
         if self.failed:
-            self._add("prometheus_rule_evaluation_failures_total", {"rule_group": "/x.yaml;migrated-alerts-interval-15s"},
+            self._add("prometheus_rule_evaluation_failures_total", {"rule_group": f"/x.yaml;{self.failed_group}"},
                       [sum(f <= k for f in self.failed) for k in everyone])
         text, last = [], None
         for name, labels, values in sorted(self.series, key=lambda s: s[0]):
@@ -183,7 +187,7 @@ class _Hour:
 
 
 @contextlib.contextmanager
-def _prometheus(where, rule_files):
+def _prometheus(where, rule_files, flags=()):
     """One that has the hour of *where* and has loaded *rule_files*."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -193,7 +197,7 @@ def _prometheus(where, rule_files):
     with (where / "log").open("wb") as log:
         proc = subprocess.Popen(
             ["prometheus", f"--config.file={where / 'prom.yaml'}", f"--storage.tsdb.path={where / 'data'}",
-             f"--web.listen-address={at}"], stdout=log, stderr=log)
+             f"--web.listen-address={at}", *flags], stdout=log, stderr=log)
     try:
         for _ in range(100):
             with contextlib.suppress(OSError):
@@ -227,13 +231,34 @@ def _shared(made):
     return made / "out" / "phase2-rules" / "shared-rules.yaml"
 
 
-def _ran(made, where, url_args=(), rules=None, conf_d=None, **sets):
+def _ran(made, where, url_args=(), rules=None, conf_d=None, flags=(), **sets):
     hour = _Hour(yaml.safe_load(_shared(made).read_text(encoding="utf-8")))
     for name, value in sets.items():
         setattr(hour, name, value)
     hour.write(where)
-    with _prometheus(where, rules or [made / "rules" / "*.yaml", _shared(made)]) as url:
+    with _prometheus(where, rules or [made / "rules" / "*.yaml", _shared(made)], flags) as url:
         return _verify(made, url, *(url_args or ("--json",)), conf_d=conf_d)
+
+
+def _ran_alone(made, where, **sets):
+    """``_ran`` for an hour in which the shared rules do not run at its end:
+    again when this Prometheus evaluated them itself before the answer."""
+    for i in range(8):
+        (where / str(i)).mkdir()
+        hour = _Hour(yaml.safe_load(_shared(made).read_text(encoding="utf-8")))
+        rules, conf_d = sets["rules"], sets["conf_d"]
+        for name, value in sets.items():
+            setattr(hour, name, value)
+        hour.write(where / str(i))
+        with _prometheus(where / str(i), rules) as url:
+            proc = _verify(made, url, "--json", conf_d=conf_d)
+            with urllib.request.urlopen(f"{url}/api/v1/rules", timeout=10) as r:
+                groups = json.load(r)["data"]["groups"]
+        mine = [g["lastEvaluation"] for g in groups if g["file"] == str(_shared(made))]
+        assert mine
+        if all(at.startswith("0001-") for at in mine):
+            return proc
+    raise AssertionError("it evaluated the shared rules each time")
 
 
 def _numbers(**of):
@@ -286,7 +311,7 @@ def test_what_a_tenants_rules_did_is_told_of_that_tenant(made, tmp_path):
 def test_only_the_time_the_shared_rules_ran_is_compared(made, tmp_path, fault):
     ran = {"late": set(range(160, STEPS)), "gap": set(range(STEPS)) - set(range(100, 140)),
            "stopped": set(), "tenants": set(range(STEPS))}[fault]
-    got = _document(_ran(made, tmp_path, ran=ran, tenants_ran=set() if fault == "tenants" else None),
+    got = _document(_ran(made, tmp_path, ran=ran, tenants_ran={"tenants": set(), "late": None}.get(fault, set(range(STEPS)))),
                     1 if fault in ("stopped", "tenants") else 0)
     risks = [r for r in got["risks"] if "was not evaluated for about" in r]
     if fault in ("stopped", "tenants"):
@@ -454,7 +479,8 @@ def test_the_time_a_namespace_was_another_tenants_is_not_compared(made, tmp_path
     then = range(160)
     got = _document(_ran(made, tmp_path, before={"shop-3": ("shop-9", then)},
                          number=_numbers(of={("shop-3", POD): dict.fromkeys(then, None)})), 0)
-    assert _said(got) == {}
+    # Whose series an original of all of them read then cannot be known.
+    assert {key[1] for key in _said(got)} == {LOOSE} and not any(r["why"] for r in got["rules"])
     for r in got["rules"]:
         assert (900 < r["compared_seconds"] < 1500) if r["namespace"] == "shop-3" else r["compared_seconds"] > 3000
 
@@ -465,11 +491,111 @@ def test_an_evaluation_that_failed_and_works_again_is_told(made, tmp_path):
     assert _said(got) == {}
 
 
-def test_time_the_rule_and_the_tenants_list_did_not_share_is_not_compared(made, tmp_path):
-    """Each was there for a good while, and never both."""
-    got = _document(_ran(made, tmp_path, ran=set(range(30, 110)), tenants_ran=set(range(130, 210))), 0)
-    assert got["summary"]["not_compared"] == 18 and got["least_compared_seconds"] is None
-    assert "never at the same time" in _said(got)["shop-1", POD][1]
+def test_an_evaluation_that_failed_before_these_rules_ran_is_not_theirs(made, tmp_path):
+    got = _document(_ran(made, tmp_path, failed={20, 40}, ran=set(range(160, STEPS))), 0)
+    assert got["different"] == []
+
+
+def test_those_that_failed_right_after_they_were_loaded_are_told(made, tmp_path):
+    """When that was is known to a 2000th of the time asked for: five minutes."""
+    got = _document(_ran(made, tmp_path, ["--json", "--running", "7d"], failed=set(range(161, 166)),
+                         ran=set(range(160, STEPS))), 1)
+    assert "evaluation(s) failed" in " ".join(got["different"])
+
+
+@pytest.mark.parametrize("switched", [True, False])
+def test_a_shared_rule_that_stopped_is_told(made, tmp_path, switched):
+    conf_d = shutil.copytree(made / "conf.d", tmp_path / "conf.d")
+    loaded = shutil.copytree(made / "rules", tmp_path / "rules")
+    for ns in SHOPS if switched else ():
+        _conf(conf_d, ns, _routing_migrated="active")
+        (loaded / f"{ns}.yaml").unlink()
+    got = _document(_ran_alone(made, tmp_path, conf_d=conf_d, rules=[loaded / "*.yaml", _shared(made)],
+                               ran=set(range(120)), tenants_ran=set(range(STEPS))), 1)
+    assert len(got["rules"]) == 18 and all("does not now" in " ".join(r["different"]) for r in got["rules"])
+
+
+def test_a_shared_rule_that_runs_for_another_tenant_now_is_told(made, tmp_path):
+    """Its namespace is recorded as another's since half an hour."""
+    conf_d = shutil.copytree(made / "conf.d", tmp_path / "conf.d")
+    got = _document(_ran_alone(made, tmp_path, conf_d=conf_d, rules=[made / "rules" / "*.yaml", _shared(made)],
+                               before={"shop-1": ("other", set(range(120, STEPS)))}), 1)
+    assert {r["namespace"] for r in got["rules"] if "does not now" in " ".join(r["different"])} == {"shop-1"}
+
+
+def test_what_migrate_rule_wrote_is_not_onboards(made, tmp_path):
+    """It records under `migrated:<tenant>:`, and has a group of its own."""
+    (tmp_path / "moved.yaml").write_text(yaml.safe_dump({"groups": [{"name": "migrated-expiry", "rules": [
+        {"record": "migrated:db_z:conn_total", "expr": "vector(1)", "labels": {"tenant": "db-z"}}]}]}), encoding="utf-8")
+    got = _document(_ran(made, tmp_path, rules=[made / "rules" / "*.yaml", _shared(made), tmp_path / "moved.yaml"],
+                         failed={100}, failed_group="migrated-expiry"), 0)
+    assert got["different"] == []
+
+
+@pytest.mark.parametrize("who", [SHOPS, SHOPS[2:3]])
+def test_a_shared_rule_that_never_ran_for_a_switched_tenant_is_told(made, tmp_path, who):
+    """Its originals are gone: nothing alerts."""
+    conf_d = shutil.copytree(made / "conf.d", tmp_path / "conf.d")
+    loaded = shutil.copytree(made / "rules", tmp_path / "rules")
+    for ns in who:
+        _conf(conf_d, ns, _routing_migrated="active")
+        (loaded / f"{ns}.yaml").unlink()
+    sets = {"ran": set(), "tenants_ran": set(range(STEPS))} if who == SHOPS else {
+        "joined": {(ns, a): STEPS for ns in who for a in (POD, BARE, LOOSE)}}
+    got = _document(_ran_alone(made, tmp_path, conf_d=conf_d, rules=[loaded / "*.yaml", _shared(made)], **sets), 1)
+    assert {(r["namespace"], r["alert"]) for r in got["rules"] if r["different"]} == {
+        (ns, a) for ns in who for a in (POD, BARE, LOOSE)}
+
+
+@pytest.mark.parametrize("most", [5000, 7000, 9000])
+def test_a_query_with_more_samples_than_prometheus_holds_is_asked_in_parts(made, tmp_path, most):
+    got = _document(_ran(made, tmp_path, flags=[f"--query.max-samples={most}"]), 0)
+    assert got["summary"]["same"] == 18
+
+
+def test_a_query_that_cannot_be_made_smaller_ends_as_one_without_an_answer(made, tmp_path):
+    proc = _ran(made, tmp_path, flags=["--query.max-samples=300"])
+    assert proc.returncode == 2 and "too many samples" in proc.stderr, proc.stderr
+
+
+def test_a_tenant_tuned_all_the_time_leaves_open_whose_alert_it_was(made, tmp_path, monkeypatch):
+    """Its series still fires every original that reads them all, and those
+    alerts do not say whose it is."""
+    class High(_Hour):
+        def _add(self, name, labels, values):
+            if name == "lag" and labels["namespace"] == "shop-6":
+                values = [8] * STEPS     # above the originals' 5, below its own 10
+            super()._add(name, labels, values)
+    monkeypatch.setattr(sys.modules[__name__], "_Hour", High)
+    conf_d = shutil.copytree(made / "conf.d", tmp_path / "conf.d")
+    _conf(conf_d, "shop-6", migrated_warning_lagging="10")
+    got = _document(_ran(made, tmp_path, conf_d=conf_d, calm=True, number=_numbers(
+        of={("shop-6", LOOSE): dict.fromkeys(range(STEPS), 10)})), 0)
+    status = {r["namespace"]: r["status"] for r in got["rules"] if r["alert"] == LOOSE}
+    assert status == dict.fromkeys(SHOPS, "not_compared")     # "quiet" would say that nothing alerted
+    assert all("had another threshold" in _said(got)[ns, LOOSE][1] for ns in SHOPS if ns != "shop-6")
+    assert not [x for x in got["expected_differences"] if LOOSE in x]
+
+
+def test_time_the_rule_and_the_tenants_list_did_not_share_is_no_time_it_ran(made, tmp_path):
+    """Each was there for a good while, and never both: it answered for no one."""
+    got = _document(_ran(made, tmp_path, ran=set(range(30, 110)), tenants_ran=set(range(130, 210))), 1)
+    assert got["summary"]["different"] == 18 and got["least_compared_seconds"] is None
+    assert "records no migrated:rule:info" in _said(got)["shop-1", POD][1]
+
+
+def test_a_tenant_that_joins_an_alert_does_not_restart_the_others(made, tmp_path):
+    """Its own time starts when it joined; before that it is not compared."""
+    got = _document(_ran(made, tmp_path, joined={("shop-3", POD): 160, ("shop-4", POD): STEPS},
+                         silent={("shop-4", POD)}), 0)
+    assert _said(got) == {("shop-4", POD): (
+        "not_compared", "the shared rule runs for other namespaces, and has not run for this one yet")}
+    for r in got["rules"]:
+        if (r["namespace"], r["alert"]) == ("shop-3", POD):
+            assert 900 < r["compared_seconds"] < 1500
+        elif (r["namespace"], r["alert"]) != ("shop-4", POD):
+            assert r["compared_seconds"] > 3000
+    assert not [x for x in got["risks"] if "was not evaluated" in x]
 
 
 def test_results_written_back_in_time_are_waited_for(made, tmp_path):
@@ -550,6 +676,37 @@ def test_a_silent_rule_of_a_slow_group_is_told(made, tmp_path):
                          tenants_ran=set(range(STEPS)), silent={("shop-2", LOOSE)}), 0)   # an hour is few of them
     assert [r.split(",")[0] for r in got["risks"] if LOOSE in r] == [
         f"{LOOSE} [shop-2]: both conditions were met and only the original alerted"]
+
+
+def test_two_rules_that_differ_in_their_interval_are_told_apart(made, tmp_path, monkeypatch):
+    """They are one version: what the one ran says nothing of the other."""
+    where = shutil.copytree(made, tmp_path / "made")
+    path = where / "rules" / "shop-6.yaml"
+    path.write_text(path.read_text(encoding="utf-8").replace("interval: 15s", "interval: 30s"), encoding="utf-8")
+    _share_again(where)
+
+    class Stopped(_Hour):
+        def _add(self, name, labels, values):
+            if name == "migrated:rule:info" and labels["namespace"] == "shop-6":
+                values = [None] * len(values)
+            super()._add(name, labels, values)
+    monkeypatch.setattr(sys.modules[__name__], "_Hour", Stopped)
+    got = _document(_ran(where, tmp_path), 1)
+    assert {r["namespace"] for r in got["rules"] if r["different"]} == {"shop-6"}
+    assert not [r for r in got["rules"] if r["why"]]
+
+
+def test_an_alert_on_no_tenants_series_is_told_of_when_a_tenant_joined(made, tmp_path, monkeypatch):
+    """It may be that one's: it is not known, and not passed over."""
+    class Later(_Hour):
+        def _add(self, name, labels, values):
+            if name == "lag":
+                values = [v if k < 200 else 1 for k, v in enumerate(values)]
+            super()._add(name, labels, values)
+    monkeypatch.setattr(sys.modules[__name__], "_Hour", Later)
+    got = _document(_ran(made, tmp_path, no_namespace=True, joined={("shop-3", LOOSE): 210}), 0)
+    said = [r for r in got["rules"] if r["alert"] == LOOSE and r["namespace"] != "shop-3"]
+    assert said and all("whose series" in " ".join(r["why"] + r["partly"]) for r in said)
 
 
 def test_alerts_of_the_version_before_are_not_compared(made, tmp_path):
