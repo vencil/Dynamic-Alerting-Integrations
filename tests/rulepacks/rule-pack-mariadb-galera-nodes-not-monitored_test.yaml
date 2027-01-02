@@ -11,6 +11,8 @@ tests:
   # t-twice: as t-one, scraped by two jobs. t-refused: one without an exporter, one
   # whose exporter cannot log in. t-span: one cluster over two Kubernetes clusters.
   # t-plain: not a Galera node. t-maint: in maintenance.
+  # t-copy: a complete cluster, and one started from a copy of its data (same uuid)
+  # that lacks two exporters, which the rule cannot see.
   # One more cluster, one of three scraped, has no tenant label: no alert.
   # t-amb: one exporter address answers for two nodes, and the rule still evaluates
   # for the other tenants.
@@ -104,6 +106,22 @@ tests:
       - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-maint", instance="x0", job="tenant-exporters"}', values: '3x80'}
       - {series: 'mysql_global_status_wsrep_local_index{tenant="t-maint", instance="x0", job="tenant-exporters"}', values: '0x80'}
       - {series: 'user_state_filter{tenant="t-maint", filter="maintenance"}', values: '1x80'}
+      - {series: 'mysql_up{tenant="t-copy", instance="a0", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-copy", instance="a0", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-copy", instance="a0", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-copy", instance="a0", job="tenant-exporters"}', values: '0x80'}
+      - {series: 'mysql_up{tenant="t-copy", instance="a1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-copy", instance="a1", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-copy", instance="a1", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-copy", instance="a1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_up{tenant="t-copy", instance="a2", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-copy", instance="a2", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-copy", instance="a2", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-copy", instance="a2", job="tenant-exporters"}', values: '2x80'}
+      - {series: 'mysql_up{tenant="t-copy", instance="b0", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{tenant="t-copy", instance="b0", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-copy", instance="b0", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{tenant="t-copy", instance="b0", job="tenant-exporters"}', values: '0x80'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MariaDBGaleraNodesNotMonitored"})'
         eval_time: 14m

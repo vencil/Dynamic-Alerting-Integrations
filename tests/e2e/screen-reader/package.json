@@ -1,0 +1,10 @@
+{
+  "name": "@vibe-k8s-lab/screen-reader-tests",
+  "description": "Guidepup only. Playwright comes from ../node_modules, so the main E2E runs do not install this.",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@guidepup/guidepup": "0.41.1",
+    "@guidepup/setup": "0.30.0"
+  }
+}

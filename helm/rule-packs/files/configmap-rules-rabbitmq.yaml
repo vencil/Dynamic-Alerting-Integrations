@@ -304,8 +304,8 @@ data:
     \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RabbitMQNodesNotMonitored\n\
     \    expr: \"count by(tenant, rabbitmq_cluster_permanent_id) (\\n  max by(tenant,\
     \ rabbitmq_cluster_permanent_id, rabbitmq_node) (\\n    label_replace(\\n    \
-    \  erlang_vm_dist_node_state{tenant!=\\\"\\\", peer!~\\\"rabbitmqcli-.*\\\"}\\\
-    n      * on(tenant, da_cluster, instance) group_left(rabbitmq_cluster_permanent_id)\\\
+    \  (erlang_vm_dist_node_state{tenant!=\\\"\\\", peer!~\\\"rabbitmqcli-.*\\\"}\
+    \ == 3)\\n      * on(tenant, da_cluster, instance) group_left(rabbitmq_cluster_permanent_id)\\\
     n      topk by(tenant, da_cluster, instance) (1,\\n        max by(tenant, da_cluster,\
     \ instance, rabbitmq_cluster_permanent_id) (rabbitmq_identity_info)\\n      ),\\\
     n      \\\"rabbitmq_node\\\", \\\"$1\\\", \\\"peer\\\", \\\"(.+)\\\")\\n  )\\\

@@ -115,6 +115,7 @@ lang: zh
 | `generate_tenant_fixture.py` | Synthetic tenant fixture generator — produce N-tenant conf.d/ for benchmark & integration testing. |
 | `generate_tenant_metadata.py` | 租戶元資料產生器 — 讀 exporter 整天實際發出的值（da-guard served-values），推斷 owner、tier、routing_channel；expected_exporters 只取 `_expected_exporters` 宣告值。 |
 | `generate_tool_map.py` | 工具導覽自動生成 |
+| `independent_review.py` | does this change need an independent review, and has it had one? |
 | `inject_waveform.py` | fault-waveform 注入執行器（ADR-109 決策層驗證） |
 | `measure_judgement_budget.py` | Measure generator-container judgements against ADR-203 §3's budget or the supported size (#3206, #3354). |
 | `migrate_conf_d.py` | Migrate flat conf.d/ to hierarchical domain/region/env/ layout. |

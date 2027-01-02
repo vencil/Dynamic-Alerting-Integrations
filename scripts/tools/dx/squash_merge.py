@@ -37,13 +37,19 @@ from _github_repo import GITHUB_REPO  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_i18n import detect_cli_lang  # noqa: E402
+from _lib_input import DocumentError, decode_bytes  # noqa: E402
 import pr_preflight  # noqa: E402
 
 # GitHub's `mergeable_state` values a merge may proceed from. `clean`: every
 # required check passed and nothing blocks. Anything else — `blocked`,
 # `behind`, `dirty`, `unstable` (a non-required check is red), `unknown`
-# (not computed yet) — is refused; re-run once it settles.
+# (not computed yet) — is refused; re-run once it settles. One exception:
+# `unstable` whose only red is the review status (`only_review_is_red`).
 MERGEABLE_STATES = frozenset({"clean"})
+
+#: The status of independent_review.py. It informs whoever merges and blocks
+#: nothing, here as at the button, until the owner lists it as required.
+REVIEW_CONTEXT = "Independent review"
 
 
 def _gh(args: Sequence[str], stdin: Optional[str] = None) -> Tuple[int, str, str]:
@@ -68,6 +74,42 @@ def _read_pr(repo: str, number: int) -> Tuple[Optional[dict], str]:
 class StaleCheckError(RuntimeError):
     """The stale-overlap check could not reach a verdict (git failed, no
     merge base). The merge is refused: no verdict is not a pass."""
+
+
+def only_review_is_red(repo: str, head: str) -> Optional[str]:
+    """What REVIEW_CONTEXT says when it is the only thing on *head* that did
+    not pass; None when something else did not, or that could not be read."""
+    review, ok, bad = None, ("success", "skipped", "neutral"), []
+    passed = {}     # check name -> start of its newest run that passed
+    for path, key in (("status", "statuses"), ("check-runs", "check_runs")):
+        page, seen = 1, 0
+        while True:
+            rc, stdout, _ = _gh([f"repos/{repo}/commits/{head}/{path}?per_page=100&page={page}"])
+            if rc != 0:
+                return None
+            try:
+                answer = decode_bytes(stdout.encode("utf-8"), fmt="json", name=path)
+            except DocumentError:
+                return None
+            items = answer.get(key) or []
+            for item in items:
+                if item.get("context") == REVIEW_CONTEXT:
+                    review = None if item.get("state") in ok else item.get("description") or ""
+                elif (result := item.get("state") or item.get("conclusion")) in ok:
+                    name, start = item.get("name"), item.get("started_at") or ""
+                    passed[name] = max(start, passed.get(name, ""))
+                elif result == "cancelled":
+                    bad.append(item)
+                else:
+                    return None
+            seen += len(items)
+            if seen >= answer.get("total_count", 0):
+                break
+            if not items:       # fewer than it says there are
+                return None
+            page += 1
+    # A run its workflow cancelled for a newer one stays listed beside it.
+    return None if any((c.get("started_at") or "") >= passed.get(c["name"], "") for c in bad) else review
 
 
 _LOCAL_ENV_VARS: List[str] = []
@@ -256,6 +298,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return EXIT_OK
 
     state = pr.get("mergeable_state")
+    if state == "unstable":
+        review = only_review_is_red(args.repo, pr["head"]["sha"])
+        if review is not None:
+            print(f"⚠️ {REVIEW_CONTEXT}: {review} (shown, not blocking)", file=sys.stderr)
+            state = "clean"
     if pr.get("state") != "open" or pr.get("draft") or state not in MERGEABLE_STATES:
         print(f"❌ not merging: state={pr.get('state')} draft={pr.get('draft')} "
               f"mergeable_state={state} (needs one of {sorted(MERGEABLE_STATES)})",

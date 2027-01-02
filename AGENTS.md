@@ -42,7 +42,7 @@
 | commit / push / refactor 前 | 上方不可協商項＋[`dev-rules.md`](docs/internal/dev-rules.md)；mkdocs strict 由 pre-push 守衛擋，提早看用 `make lint-docs-mkdocs` |
 | 正要寫「通過／修好」、「沒有 X 涵蓋」、任何數字、宣稱買到偵測力、判 CI 綠燈、修 finding 前 | `verifying-claims` skill → [`agent-rulebook.md`](docs/internal/agents/agent-rulebook.md) |
 | K8s / docker / release / conf.d / benchmark / E2E 要看哪份 playbook | `vibe-playbook-nav` skill |
-| multi-file PR、子 agent 跑完後、spawn 長時 reviewer 前 | `vibe-subagent-review` skill |
+| PR 要不要獨立審查（`python3 scripts/tools/dx/independent_review.py` 回答）、子 agent 跑完後、spawn 長時 reviewer 前 | `vibe-subagent-review` skill；審查準則在 [`REVIEW.md`](REVIEW.md) |
 | 發版 / 發版失敗 | `vibe-release` skill → [`github-release-playbook.md`](docs/internal/github-release-playbook.md) |
 | 新 ADR / 新 component / epic 拆解 / 技術選型 | `vibe-brainstorm` skill |
 | 寫或改 ADR 的文字（`docs/adr/**`：新篇、修訂、中英同步、讓它好讀） | `vibe-adr-writing` skill |
@@ -128,7 +128,7 @@ review bot（CodeRabbit、Gemini）、review thread、branch protection 與 merg
 | [`vibe-playbook-nav`](.agents/skills/vibe-playbook-nav/SKILL.md) | Route Vibe 任務到對應 Playbook 章節，避免通讀全文。Use when starting work touching K8s, docker exec, release/tagging, conf.d, benchmark, Playwright E2E, Go race flake, port-forward, Helm, Windows git 逃生門, or unsure which section applies. SKIP if no playbook topic is involved. |
 | [`vibe-release`](.agents/skills/vibe-release/SKILL.md) | Vibe 發版 SOP（main 上手動啟動 release.yaml → 核准前要人看的事 → 失敗處理 → 發布後收尾）。Use when 準備發版、「release 收尾 / 可以發版了嗎」、release.yaml 或每週演練失敗、發布後公開資安公告。SKIP for 日常 PR 與非發版變更。 |
 | [`vibe-security-audit`](.agents/skills/vibe-security-audit/SKILL.md) | 全 component 週期性深度安全稽核（Recon→平行 Hunt→對抗式 Validate→Synthesize，隔離 worktree 快照）。Use before 新信任邊界 GA、incident 後 sweep、季度深稽核。SKIP for per-PR diff review（`/security-review`）、debug（`engineering:debug`）、單檔 review（`vibe-subagent-review`）。 |
-| [`vibe-subagent-review`](.agents/skills/vibe-subagent-review/SKILL.md) | IaC-aware 兩階段 review（code 走 spec→quality；IaC 走 blast-radius，例如改 label/selector 會牽動哪些物件）＋對抗式紀律（找問題與驗證問題分開、finding 分類與 reject）。Use after a multi-file PR or agent run before commit（Helm values/.gotmpl/Prometheus rules/VRL），或派長時 reviewer 前。SKIP for 單檔 doc-only／test-only。 |
+| [`vibe-subagent-review`](.agents/skills/vibe-subagent-review/SKILL.md) | 獨立審查怎麼做：先用 independent_review.py 問這支 PR 要不要審，再派不帶對話的審查者、在 PR 留紀錄；加上對抗式紀律（找問題與驗證問題分開、finding 分類與 reject）。Use after a multi-file PR or agent run before commit、開 PR 前、收到 review finding 時，或派長時 reviewer 前。SKIP for 單檔 doc-only／test-only。 |
 | [`vibe-workflow`](.agents/skills/vibe-workflow/SKILL.md) | Vibe session 起手式、7 個常踩坑與從改動到 PR 的標準流程。Use at session start (first Bash/Edit/Write) or on FUSE phantom lock / stale index.lock / docker exec 無輸出 / port-forward residue / ad-hoc script rejection / commit 亂碼 / win-commit。SKIP for 與 Vibe dev loop 無關的純程式問題。 |
 
 | Role | Tier | What it does |

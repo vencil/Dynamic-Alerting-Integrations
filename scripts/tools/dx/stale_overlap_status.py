@@ -88,10 +88,11 @@ def verdict(repo_root: Path, repo: str, number: int, head: str) -> Tuple[str, st
     return "success", f"{behind} commit(s) behind {BASE}, no file changed on both sides", base
 
 
-def _post(repo: str, head: str, state: str, description: str, url: str) -> None:
+def _post(repo: str, head: str, state: str, description: str, url: str,
+          context: str = CONTEXT) -> None:
     if len(description) > _MAX_DESCRIPTION:
         description = description[:_MAX_DESCRIPTION - 1] + "…"
-    payload = {"state": state, "context": CONTEXT, "description": description}
+    payload = {"state": state, "context": context, "description": description}
     if url:
         payload["target_url"] = url
     rc, _, stderr = squash_merge._gh(

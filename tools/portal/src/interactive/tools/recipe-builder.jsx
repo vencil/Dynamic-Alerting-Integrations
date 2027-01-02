@@ -621,7 +621,7 @@ export default function RecipeBuilder(props) {
           ) : (
             <div data-testid="yaml-output">
               <label className={labelClass}>{t('複製進你的 conf.d 租戶檔', 'Copy into your conf.d tenant file')}</label>
-              <pre className="text-xs p-3 rounded-md overflow-x-auto bg-[color:var(--da-color-surface)] border border-[color:var(--da-color-surface-border)]">
+              <pre tabIndex={0} role="region" aria-label={t('產生的 YAML', 'Generated YAML')} className="text-xs p-3 rounded-md overflow-x-auto bg-[color:var(--da-color-surface)] border border-[color:var(--da-color-surface-border)]">
                 {ready ? yamlSnippet(tenantId, recipeObj)
                   : t('填妥必填參數後在此產生 YAML。', 'Fill the required fields to generate the YAML here.')}
               </pre>

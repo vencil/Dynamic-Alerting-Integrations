@@ -8,8 +8,10 @@ tests:
   # t-all: six nodes, six exporters. t-five: one missing. t-one: two of three
   # missing. t-twice: three of six, scraped by two jobs. t-down: the sixth is down,
   # its exporter is not. t-two-clusters: two complete clusters. t-two-clusters-gap:
-  # one of them lacks a node. t-halves: two clusters half scraped, which the rule
-  # cannot see. t-small-down: a
+  # one of them lacks a node. t-halves: two clusters half scraped, and
+  # t-thirds: three clusters that each lack one of three, which the rule cannot see.
+  # t-pod-down: a node goes away together with its exporter, which reads the same as
+  # a node without one: the alert fires and its text says to check. t-small-down: a
   # six-node and a three-node cluster, one node of the small one down. t-plain: no
   # cluster. t-maint: in maintenance.
   # One more cluster, one of three scraped, has no tenant label: no alert.
@@ -205,6 +207,42 @@ tests:
       - {series: 'redis_instance_info{tenant="t-maint", instance="x0", job="tenant-exporters", run_id="x0", redis_mode="cluster"}', values: '1x80'}
       - {series: 'redis_cluster_known_nodes{tenant="t-maint", instance="x0", job="tenant-exporters"}', values: '3x80'}
       - {series: 'user_state_filter{tenant="t-maint", filter="maintenance"}', values: '1x80'}
+      - {series: 'redis_up{tenant="t-thirds", instance="a0", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'redis_instance_info{tenant="t-thirds", instance="a0", job="tenant-exporters", run_id="a0", redis_mode="cluster"}', values: '1x80'}
+      - {series: 'redis_cluster_known_nodes{tenant="t-thirds", instance="a0", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'redis_up{tenant="t-thirds", instance="a1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'redis_instance_info{tenant="t-thirds", instance="a1", job="tenant-exporters", run_id="a1", redis_mode="cluster"}', values: '1x80'}
+      - {series: 'redis_cluster_known_nodes{tenant="t-thirds", instance="a1", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'redis_up{tenant="t-thirds", instance="b0", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'redis_instance_info{tenant="t-thirds", instance="b0", job="tenant-exporters", run_id="b0", redis_mode="cluster"}', values: '1x80'}
+      - {series: 'redis_cluster_known_nodes{tenant="t-thirds", instance="b0", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'redis_up{tenant="t-thirds", instance="b1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'redis_instance_info{tenant="t-thirds", instance="b1", job="tenant-exporters", run_id="b1", redis_mode="cluster"}', values: '1x80'}
+      - {series: 'redis_cluster_known_nodes{tenant="t-thirds", instance="b1", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'redis_up{tenant="t-thirds", instance="c0", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'redis_instance_info{tenant="t-thirds", instance="c0", job="tenant-exporters", run_id="c0", redis_mode="cluster"}', values: '1x80'}
+      - {series: 'redis_cluster_known_nodes{tenant="t-thirds", instance="c0", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'redis_up{tenant="t-thirds", instance="c1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'redis_instance_info{tenant="t-thirds", instance="c1", job="tenant-exporters", run_id="c1", redis_mode="cluster"}', values: '1x80'}
+      - {series: 'redis_cluster_known_nodes{tenant="t-thirds", instance="c1", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'redis_up{tenant="t-pod-down", instance="x0", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'redis_instance_info{tenant="t-pod-down", instance="x0", job="tenant-exporters", run_id="x0", redis_mode="cluster"}', values: '1x80'}
+      - {series: 'redis_cluster_known_nodes{tenant="t-pod-down", instance="x0", job="tenant-exporters"}', values: '6x80'}
+      - {series: 'redis_up{tenant="t-pod-down", instance="x1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'redis_instance_info{tenant="t-pod-down", instance="x1", job="tenant-exporters", run_id="x1", redis_mode="cluster"}', values: '1x80'}
+      - {series: 'redis_cluster_known_nodes{tenant="t-pod-down", instance="x1", job="tenant-exporters"}', values: '6x80'}
+      - {series: 'redis_up{tenant="t-pod-down", instance="x2", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'redis_instance_info{tenant="t-pod-down", instance="x2", job="tenant-exporters", run_id="x2", redis_mode="cluster"}', values: '1x80'}
+      - {series: 'redis_cluster_known_nodes{tenant="t-pod-down", instance="x2", job="tenant-exporters"}', values: '6x80'}
+      - {series: 'redis_up{tenant="t-pod-down", instance="x3", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'redis_instance_info{tenant="t-pod-down", instance="x3", job="tenant-exporters", run_id="x3", redis_mode="cluster"}', values: '1x80'}
+      - {series: 'redis_cluster_known_nodes{tenant="t-pod-down", instance="x3", job="tenant-exporters"}', values: '6x80'}
+      - {series: 'redis_up{tenant="t-pod-down", instance="x4", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'redis_instance_info{tenant="t-pod-down", instance="x4", job="tenant-exporters", run_id="x4", redis_mode="cluster"}', values: '1x80'}
+      - {series: 'redis_cluster_known_nodes{tenant="t-pod-down", instance="x4", job="tenant-exporters"}', values: '6x80'}
+      - {series: 'redis_up{tenant="t-pod-down", instance="x5", job="tenant-exporters"}', values: '1x3 stale'}
+      - {series: 'redis_instance_info{tenant="t-pod-down", instance="x5", job="tenant-exporters", run_id="x5", redis_mode="cluster"}', values: '1x3 stale'}
+      - {series: 'redis_cluster_known_nodes{tenant="t-pod-down", instance="x5", job="tenant-exporters"}', values: '6x3 stale'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RedisClusterNodesNotMonitored"})'
         eval_time: 14m
@@ -214,6 +252,7 @@ tests:
         exp_samples:
           - {labels: '{tenant="t-five"}', value: 1}
           - {labels: '{tenant="t-one"}', value: 1}
+          - {labels: '{tenant="t-pod-down"}', value: 1}
           - {labels: '{tenant="t-twice"}', value: 1}
           - {labels: '{tenant="t-two-clusters-gap"}', value: 1}
     alert_rule_test:
@@ -226,14 +265,14 @@ tests:
               severity: "warning"
               tenant: "t-five"
             exp_annotations:
-              description: "The memory and connection alerts cannot fire for these nodes. Run one redis_exporter for each node, masters and replicas. If each has one, run CLUSTER NODES: a node that was replaced stays listed until every other node gets CLUSTER FORGET."
-              description_zh: "這些節點的記憶體與連線數告警不會響。請替每個節點（主從都要）各接一個 redis_exporter。都接了的話執行 CLUSTER NODES：換掉的節點會一直留在名單裡，直到對其餘每個節點執行 CLUSTER FORGET。"
+              description: "The memory and connection alerts cannot fire for these nodes. Run one redis_exporter for each node, masters and replicas. If each has one, run CLUSTER NODES: a node that is down together with its exporter is listed too; bring it back and do not remove it. Only a node that was replaced for good needs CLUSTER FORGET, on every other node."
+              description_zh: "這些節點的記憶體與連線數告警不會響。請替每個節點（主從都要）各接一個 redis_exporter。都接了的話執行 CLUSTER NODES：和 exporter 一起停機的節點也會在名單裡，請把它恢復，不要移除；只有確定已經換掉的節點，才對其餘每個節點執行 CLUSTER FORGET。"
               owner: ""
-              platform_summary: "[] t-five: some Redis Cluster nodes have no exporter — run one redis_exporter for each node; if each has one, a replaced node may still be listed: remove it with CLUSTER FORGET"
-              platform_summary_zh: "[] t-five：部分 Redis Cluster 節點沒有 exporter — 請替每個節點各接一個 redis_exporter；都接了的話，可能是換掉的節點還留在名單裡，用 CLUSTER FORGET 移除"
+              platform_summary: "[] t-five: some Redis Cluster nodes have no exporter — run one redis_exporter for each node; if each has one, a node may be down together with its exporter, or a replaced one still listed: check CLUSTER NODES before any CLUSTER FORGET"
+              platform_summary_zh: "[] t-five：部分 Redis Cluster 節點沒有 exporter — 請替每個節點各接一個 redis_exporter；都接了的話，可能是節點和它的 exporter 一起停機，或換掉的節點還留在名單裡：先用 CLUSTER NODES 確認，再決定要不要 CLUSTER FORGET"
               runbook_url: ""
-              summary: "Redis Cluster nodes without monitoring data on t-five: up to 1"
-              summary_zh: "t-five 的 Redis Cluster 有節點沒有人監控，最多 1 個"
+              summary: "Redis Cluster nodes without monitoring data on t-five"
+              summary_zh: "t-five 的 Redis Cluster 有節點沒有監控資料"
               tier: ""
           - exp_labels:
               alert_source: "tenant"
@@ -241,14 +280,29 @@ tests:
               severity: "warning"
               tenant: "t-one"
             exp_annotations:
-              description: "The memory and connection alerts cannot fire for these nodes. Run one redis_exporter for each node, masters and replicas. If each has one, run CLUSTER NODES: a node that was replaced stays listed until every other node gets CLUSTER FORGET."
-              description_zh: "這些節點的記憶體與連線數告警不會響。請替每個節點（主從都要）各接一個 redis_exporter。都接了的話執行 CLUSTER NODES：換掉的節點會一直留在名單裡，直到對其餘每個節點執行 CLUSTER FORGET。"
+              description: "The memory and connection alerts cannot fire for these nodes. Run one redis_exporter for each node, masters and replicas. If each has one, run CLUSTER NODES: a node that is down together with its exporter is listed too; bring it back and do not remove it. Only a node that was replaced for good needs CLUSTER FORGET, on every other node."
+              description_zh: "這些節點的記憶體與連線數告警不會響。請替每個節點（主從都要）各接一個 redis_exporter。都接了的話執行 CLUSTER NODES：和 exporter 一起停機的節點也會在名單裡，請把它恢復，不要移除；只有確定已經換掉的節點，才對其餘每個節點執行 CLUSTER FORGET。"
               owner: ""
-              platform_summary: "[] t-one: some Redis Cluster nodes have no exporter — run one redis_exporter for each node; if each has one, a replaced node may still be listed: remove it with CLUSTER FORGET"
-              platform_summary_zh: "[] t-one：部分 Redis Cluster 節點沒有 exporter — 請替每個節點各接一個 redis_exporter；都接了的話，可能是換掉的節點還留在名單裡，用 CLUSTER FORGET 移除"
+              platform_summary: "[] t-one: some Redis Cluster nodes have no exporter — run one redis_exporter for each node; if each has one, a node may be down together with its exporter, or a replaced one still listed: check CLUSTER NODES before any CLUSTER FORGET"
+              platform_summary_zh: "[] t-one：部分 Redis Cluster 節點沒有 exporter — 請替每個節點各接一個 redis_exporter；都接了的話，可能是節點和它的 exporter 一起停機，或換掉的節點還留在名單裡：先用 CLUSTER NODES 確認，再決定要不要 CLUSTER FORGET"
               runbook_url: ""
-              summary: "Redis Cluster nodes without monitoring data on t-one: up to 2"
-              summary_zh: "t-one 的 Redis Cluster 有節點沒有人監控，最多 2 個"
+              summary: "Redis Cluster nodes without monitoring data on t-one"
+              summary_zh: "t-one 的 Redis Cluster 有節點沒有監控資料"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-pod-down"
+            exp_annotations:
+              description: "The memory and connection alerts cannot fire for these nodes. Run one redis_exporter for each node, masters and replicas. If each has one, run CLUSTER NODES: a node that is down together with its exporter is listed too; bring it back and do not remove it. Only a node that was replaced for good needs CLUSTER FORGET, on every other node."
+              description_zh: "這些節點的記憶體與連線數告警不會響。請替每個節點（主從都要）各接一個 redis_exporter。都接了的話執行 CLUSTER NODES：和 exporter 一起停機的節點也會在名單裡，請把它恢復，不要移除；只有確定已經換掉的節點，才對其餘每個節點執行 CLUSTER FORGET。"
+              owner: ""
+              platform_summary: "[] t-pod-down: some Redis Cluster nodes have no exporter — run one redis_exporter for each node; if each has one, a node may be down together with its exporter, or a replaced one still listed: check CLUSTER NODES before any CLUSTER FORGET"
+              platform_summary_zh: "[] t-pod-down：部分 Redis Cluster 節點沒有 exporter — 請替每個節點各接一個 redis_exporter；都接了的話，可能是節點和它的 exporter 一起停機，或換掉的節點還留在名單裡：先用 CLUSTER NODES 確認，再決定要不要 CLUSTER FORGET"
+              runbook_url: ""
+              summary: "Redis Cluster nodes without monitoring data on t-pod-down"
+              summary_zh: "t-pod-down 的 Redis Cluster 有節點沒有監控資料"
               tier: ""
           - exp_labels:
               alert_source: "tenant"
@@ -256,14 +310,14 @@ tests:
               severity: "warning"
               tenant: "t-twice"
             exp_annotations:
-              description: "The memory and connection alerts cannot fire for these nodes. Run one redis_exporter for each node, masters and replicas. If each has one, run CLUSTER NODES: a node that was replaced stays listed until every other node gets CLUSTER FORGET."
-              description_zh: "這些節點的記憶體與連線數告警不會響。請替每個節點（主從都要）各接一個 redis_exporter。都接了的話執行 CLUSTER NODES：換掉的節點會一直留在名單裡，直到對其餘每個節點執行 CLUSTER FORGET。"
+              description: "The memory and connection alerts cannot fire for these nodes. Run one redis_exporter for each node, masters and replicas. If each has one, run CLUSTER NODES: a node that is down together with its exporter is listed too; bring it back and do not remove it. Only a node that was replaced for good needs CLUSTER FORGET, on every other node."
+              description_zh: "這些節點的記憶體與連線數告警不會響。請替每個節點（主從都要）各接一個 redis_exporter。都接了的話執行 CLUSTER NODES：和 exporter 一起停機的節點也會在名單裡，請把它恢復，不要移除；只有確定已經換掉的節點，才對其餘每個節點執行 CLUSTER FORGET。"
               owner: ""
-              platform_summary: "[] t-twice: some Redis Cluster nodes have no exporter — run one redis_exporter for each node; if each has one, a replaced node may still be listed: remove it with CLUSTER FORGET"
-              platform_summary_zh: "[] t-twice：部分 Redis Cluster 節點沒有 exporter — 請替每個節點各接一個 redis_exporter；都接了的話，可能是換掉的節點還留在名單裡，用 CLUSTER FORGET 移除"
+              platform_summary: "[] t-twice: some Redis Cluster nodes have no exporter — run one redis_exporter for each node; if each has one, a node may be down together with its exporter, or a replaced one still listed: check CLUSTER NODES before any CLUSTER FORGET"
+              platform_summary_zh: "[] t-twice：部分 Redis Cluster 節點沒有 exporter — 請替每個節點各接一個 redis_exporter；都接了的話，可能是節點和它的 exporter 一起停機，或換掉的節點還留在名單裡：先用 CLUSTER NODES 確認，再決定要不要 CLUSTER FORGET"
               runbook_url: ""
-              summary: "Redis Cluster nodes without monitoring data on t-twice: up to 3"
-              summary_zh: "t-twice 的 Redis Cluster 有節點沒有人監控，最多 3 個"
+              summary: "Redis Cluster nodes without monitoring data on t-twice"
+              summary_zh: "t-twice 的 Redis Cluster 有節點沒有監控資料"
               tier: ""
           - exp_labels:
               alert_source: "tenant"
@@ -271,12 +325,12 @@ tests:
               severity: "warning"
               tenant: "t-two-clusters-gap"
             exp_annotations:
-              description: "The memory and connection alerts cannot fire for these nodes. Run one redis_exporter for each node, masters and replicas. If each has one, run CLUSTER NODES: a node that was replaced stays listed until every other node gets CLUSTER FORGET."
-              description_zh: "這些節點的記憶體與連線數告警不會響。請替每個節點（主從都要）各接一個 redis_exporter。都接了的話執行 CLUSTER NODES：換掉的節點會一直留在名單裡，直到對其餘每個節點執行 CLUSTER FORGET。"
+              description: "The memory and connection alerts cannot fire for these nodes. Run one redis_exporter for each node, masters and replicas. If each has one, run CLUSTER NODES: a node that is down together with its exporter is listed too; bring it back and do not remove it. Only a node that was replaced for good needs CLUSTER FORGET, on every other node."
+              description_zh: "這些節點的記憶體與連線數告警不會響。請替每個節點（主從都要）各接一個 redis_exporter。都接了的話執行 CLUSTER NODES：和 exporter 一起停機的節點也會在名單裡，請把它恢復，不要移除；只有確定已經換掉的節點，才對其餘每個節點執行 CLUSTER FORGET。"
               owner: ""
-              platform_summary: "[] t-two-clusters-gap: some Redis Cluster nodes have no exporter — run one redis_exporter for each node; if each has one, a replaced node may still be listed: remove it with CLUSTER FORGET"
-              platform_summary_zh: "[] t-two-clusters-gap：部分 Redis Cluster 節點沒有 exporter — 請替每個節點各接一個 redis_exporter；都接了的話，可能是換掉的節點還留在名單裡，用 CLUSTER FORGET 移除"
+              platform_summary: "[] t-two-clusters-gap: some Redis Cluster nodes have no exporter — run one redis_exporter for each node; if each has one, a node may be down together with its exporter, or a replaced one still listed: check CLUSTER NODES before any CLUSTER FORGET"
+              platform_summary_zh: "[] t-two-clusters-gap：部分 Redis Cluster 節點沒有 exporter — 請替每個節點各接一個 redis_exporter；都接了的話，可能是節點和它的 exporter 一起停機，或換掉的節點還留在名單裡：先用 CLUSTER NODES 確認，再決定要不要 CLUSTER FORGET"
               runbook_url: ""
-              summary: "Redis Cluster nodes without monitoring data on t-two-clusters-gap: up to 1"
-              summary_zh: "t-two-clusters-gap 的 Redis Cluster 有節點沒有人監控，最多 1 個"
+              summary: "Redis Cluster nodes without monitoring data on t-two-clusters-gap"
+              summary_zh: "t-two-clusters-gap 的 Redis Cluster 有節點沒有監控資料"
               tier: ""

@@ -48,9 +48,9 @@ lang: zh
 
 | Rule Pack | 要幾個 | 注意 | 實測 |
 |---|---|---|---|
-| MariaDB / MySQL | 每台一個 | 主庫與每個副本、Galera 的每個節點都要，並指向節點本身，不要指向共用的 Service 或 VIP。Galera 少接 2 台以上會告警；只少一台時不會，因為分不出是不是 garbd 仲裁節點；exporter 指向 Service 或 VIP 時也不一定會響。主從少接時沒有量過，也不告警 | 有 |
+| MariaDB / MySQL | 每台一個 | 主庫與每個副本、Galera 的每個節點都要，並指向節點本身，不要指向共用的 Service 或 VIP。Galera 少接 2 台以上會告警；只少一台時不會，因為分不出是不是 garbd 仲裁節點；exporter 指向 Service 或 VIP 時也不一定會響。同租戶另有用它的資料複製出來的 Galera（兩者叢集 ID 相同）時，少接可能不響。主從少接時沒有量過，也不告警 | 有 |
 | PostgreSQL | 每台一個 | 主庫與每個 standby 都要 | — |
-| Redis | 每台一個 | 主從與 Cluster 的每個節點都要。接 Cluster 的其中一台只看得到它自己的記憶體與連線數，加 `--is-cluster` 也一樣。Sentinel 另外各接一個。Cluster 少接時會告警，但同租戶兩個 Cluster 各漏接一半時不會；換掉節點後要執行 `CLUSTER FORGET`，否則會一直告警，跨多個 K8s 叢集的 Cluster 也會。主從少接不告警 | 有 |
+| Redis | 每台一個 | 主從與 Cluster 的每個節點都要。接 Cluster 的其中一台只看得到它自己的記憶體與連線數，加 `--is-cluster` 也一樣。Sentinel 另外各接一個。Cluster 少接時會告警，但同租戶有多個 Cluster、漏接的比例加起來剛好是（或接近）整數時不會，例如三個 3 節點的各漏一台；節點和它的 exporter 一起停機時也會告警，先確認再處理；換掉節點後要執行 `CLUSTER FORGET`，否則會一直告警，跨多個 K8s 叢集的 Cluster 也會。主從少接不告警 | 有 |
 | MongoDB | 每台一個 | replica set 的每個成員都要，連線字串只寫一台並加 `directConnection=true`；列出多台時 `mongodb_up` 是 0。arbiter 不用接。少接時會告警，但所有 exporter 的帳號都缺 `clusterMonitor` 時看不出來。sharded cluster 的每個 shard 與 config server 都照 replica set 接；mongos 也各接一個，沒接時 mongos 停機沒有告警。同時停兩個以上的 mongos 會被當成整個 shard 停機 | 有 |
 | Elasticsearch | 整個叢集一個 | 要加 `--es.all`，少了它只看得到回應的那一台。`--es.uri` 指向叢集的 Service，不要指單一節點，否則那台停掉時整個叢集都沒資料 | 有 |
 | Oracle Database | 每個 instance、每個 PDB 各一個 | RAC 要在 DSN 加 `&instance_name=` 固定到 instance，只寫 `service_name` 時 listener 會任選一台；用兩個單機資料庫模擬量過，真的 RAC 沒有。要看全機上限再加一個連 CDB root 的，但它看不到 PDB 的 tablespace，不能取代 PDB 的。做法見 `exporters/oracle.yaml` 開頭 | 有 |

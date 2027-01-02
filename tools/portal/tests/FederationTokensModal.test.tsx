@@ -698,14 +698,14 @@ describe('FederationTokensModal — where the focus goes', () => {
   };
   const focused = (testid: string) => waitFor(() => expect(screen.getByTestId(testid)).toHaveFocus());
 
-  it('issue → the new token, named by its warning; saved → Issue again', async () => {
+  it('issue → the new token, named by its warning; saved → the dialog title', async () => {
     open();
     await screen.findByTestId('fed-row');
     press('fed-issue');
     await focused('fed-new-token');
     expect(screen.getByRole('group', { name: /only time the token is shown/ })).toHaveFocus();
     press('fed-token-saved');
-    await focused('fed-issue');
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('id', 'federation-tokens-title'));
   });
 
   it('a request in flight, then refused: the focus stays on Issue', async () => {

@@ -1,6 +1,6 @@
 ---
 name: vibe-subagent-review
-description: IaC-aware 兩階段 review（code 走 spec→quality；IaC 走 blast-radius，例如改 label/selector 會牽動哪些物件）＋對抗式紀律（找問題與驗證問題分開、finding 分類與 reject）。Use after a multi-file PR or agent run before commit（Helm values/.gotmpl/Prometheus rules/VRL），或派長時 reviewer 前。SKIP for 單檔 doc-only／test-only。
+description: 獨立審查怎麼做：先用 independent_review.py 問這支 PR 要不要審，再派不帶對話的審查者、在 PR 留紀錄；加上對抗式紀律（找問題與驗證問題分開、finding 分類與 reject）。Use after a multi-file PR or agent run before commit、開 PR 前、收到 review finding 時，或派長時 reviewer 前。SKIP for 單檔 doc-only／test-only。
 ---
 <!-- 此檔為產生物，來源 .agents/skills/vibe-subagent-review/SKILL.md —— 請改那份 SSOT，再跑 `make agent-adapters`；不要直接編輯這份複本。 -->
 
@@ -10,31 +10,23 @@ description: IaC-aware 兩階段 review（code 走 spec→quality；IaC 走 blas
 
 ⛔ `.claude/skills/**` 與 `.claude/agents/**` 是 `.agents/**` 的生成鏡像，不進 review 範圍（`.claude/hooks/` 與 `settings.json` 是手寫來源，照審）（實測一輪 7 條 finding 有 3 條打在鏡像上、同一條審兩次）。
 
-## 副檔名路由
+## 要不要獨立審查：問程式，不自己判斷
 
-| 改動檔 | lens | 核心問題 |
-|---|---|---|
-| `.go` / `.py` | Spec → Quality（兩階段分開跑） | (1) 做的是不是 issue 要的事、範圍有無 over/under？(2) 錯誤處理／邊界／並發／測試 seam（[`test-map.md`](../../../docs/internal/test-map.md)）／tenant-agnostic |
-| `values.yaml` / `*.gotmpl` / `Chart.yaml` | Blast radius | 下表 |
-| `.vrl` / Vector transform | Schema cascade | 下表 |
-| Prometheus rules | Cardinality + Severity | 下表 |
+```bash
+python3 scripts/tools/dx/independent_review.py            # 這個分支要不要；要的話列出檔案與留言用的那一行
+python3 scripts/tools/dx/independent_review.py --since <已審的 sha>   # 補審要讀的部分
+```
 
-**Blast-radius checklist（Helm）**
-- label / selector 改了 → Service / ServiceMonitor / NetworkPolicy / Prometheus relabel 跟著改了嗎？漏改＝metric 靜默斷採集
-- resource / replica / PVC 改了 → 容量 / scheduling / PDB / HPA
-- securityContext / capabilities.add 改了 → 有 rationale 註解嗎（#448 Mode B）
-- 新增 ConfigMap / Secret key → consumer 端 mount / envFrom 對齊了嗎
-- subchart enabled flag → RBAC / CRD / namespace / 依賴 chart
+哪些路徑、改多少才要審，只寫在那支腳本的 `AREAS`。回答 `needed` 時：
 
-**Schema-cascade checklist（VRL）**
-- 改／刪 field → 下游 SIEM / dashboard / alert rule 誰依賴它
-- rename → 有相容過渡（雙寫／alias）嗎
-- 型別變更 → 下游 parser / schema 會不會炸
+1. **派一位不帶本輪對話的審查者**，只給受審的 commit、唯讀的 checkout 與根目錄 [`REVIEW.md`](../../../REVIEW.md)。不給設計理由、修法敘事或你懷疑的地方。
+2. 依下方〈收 review〉處理每一則，修完再跑一次 `--since`；回答 `needed` 才補審，而且只審那些新增的部分。
+3. **在 PR 留一則留言**：finding 與處置（沒有就寫沒有）、沒審到的部分，獨立一行放腳本印的 `<!-- independent-review: <sha> -->`。`<sha>` 是**真的被審的那個 commit**，不是修完後的 head。
+4. 真的不需要審（例如只是搬移）就留 `<!-- independent-review-waived: <sha> <理由> -->`，理由會顯示在 PR 上，由 owner 判斷。⛔ 不要用它跳過沒時間做的審查。
 
-**Cardinality + Severity checklist（Prometheus rules）**
-- 新增 label / 動 label 來源 → cardinality 估算，要不要 Cardinality Guard opt-in（dev-rule #8）
-- 改 severity → 動到 Severity Dedup / Sentinel / 四層路由哪一層（[architecture-and-design](../../../docs/architecture-and-design.md)）
-- 改 recording rule 名 → 下游 alerting rule / dashboard 引用同步了嗎
+PR 上的 `Independent review` 狀態讀的就是這則留言。它目前只顯示、不擋合併；留言是自陳的，能防忘記，不能防造假。
+
+查什麼見 `REVIEW.md` 的〈依改動的檔案查〉：程式碼先看有沒有做對事、再看品質；Helm、VRL、規則看牽動了哪些物件。
 
 ## 收 review：三種處置各有收尾，缺一則 merge 被擋
 

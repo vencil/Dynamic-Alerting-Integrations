@@ -455,6 +455,7 @@ function SimulatePreview() {
               <div>
                 <div className="text-xs text-[color:var(--da-color-muted)] mb-1">effective_config</div>
                 <pre
+                  tabIndex={0} role="region" aria-label="effective_config"
                   data-testid="simulate-preview-effective-config"
                   className="text-xs font-mono p-3 rounded bg-[color:var(--da-color-surface-hover)] text-[color:var(--da-color-fg)] overflow-auto max-h-96"
                 >

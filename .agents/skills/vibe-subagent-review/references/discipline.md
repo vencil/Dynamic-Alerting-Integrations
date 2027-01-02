@@ -1,10 +1,10 @@
 # vibe-subagent-review：Review 紀律（從 SKILL.md 逐字搬出；不自動載入）
 
-> 主檔只留副檔名路由、三張 checklist、收 review 處置表與長時 agent 入口。本檔收 PR-B2 之前主檔的九節：Review 紀律／收 review／鷹架准入／預設檔位／升級多 agent／Spec→Quality／Worked examples／長時驗證協議／與既有體系關係，逐字搬出、僅調整相對連結深度，另三處改寫：〈與既有體系關係〉的 supersede 射程補上「git/commit/branch/trailer 部分」以對齊 CLAUDE.md、〈Review 紀律〉的生成物排除收成 `.claude/skills/**` 與 `.claude/agents/**`、〈收 review〉的 #1481 計數改成該 PR review body 的機械數字；原〈何時觸發／何時跳過〉一節未搬，觸發與跳過條件只在 frontmatter description。怎麼報、怎麼驗、怎麼派、何時砍鷹架，不確定時再讀。第 2 輪起派盲審的 prompt 骨架在 [`scoped-re-review.md`](scoped-re-review.md)。
+> 主檔只留要不要獨立審查、收 review 處置表與長時 agent 入口；查什麼在根目錄 `REVIEW.md`。本檔收 PR-B2 之前主檔的九節：Review 紀律／收 review／鷹架准入／預設檔位／升級多 agent／Spec→Quality／Worked examples／長時驗證協議／與既有體系關係，逐字搬出、僅調整相對連結深度，另三處改寫：〈與既有體系關係〉的 supersede 射程補上「git/commit/branch/trailer 部分」以對齊 CLAUDE.md、〈Review 紀律〉的生成物排除收成 `.claude/skills/**` 與 `.claude/agents/**`、〈收 review〉的 #1481 計數改成該 PR review body 的機械數字；原〈何時觸發／何時跳過〉一節未搬，觸發與跳過條件只在 frontmatter description。怎麼報、怎麼驗、怎麼派、何時砍鷹架，不確定時再讀。第 2 輪起派盲審的 prompt 骨架在 [`scoped-re-review.md`](scoped-re-review.md)。
 
 ## Review 紀律（所有 lens 通用）
 
-上表 domain checklist 決定**查什麼**；這節決定**怎麼報、怎麼驗**——把對抗式 review 紀律 codify 進「觸發時就會讀到」的地方（源自 2026-07 security-audit 方法論萃取）。
+根目錄 `REVIEW.md` 決定**查什麼**；這節決定**怎麼報、怎麼驗**——把對抗式 review 紀律 codify 進「觸發時就會讀到」的地方（源自 2026-07 security-audit 方法論萃取）。
 
 **1. 報什麼，以及過濾放哪一端**
 

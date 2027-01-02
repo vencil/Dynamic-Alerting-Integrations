@@ -142,7 +142,7 @@ function StepEnvironment({ config, onChange, helpOpen, setHelpOpen }) {
           <summary style={{ cursor: 'pointer', fontWeight: 'var(--da-font-weight-semibold)', marginBottom: 'var(--da-space-1)' }}>
             {t('如何檢查我的版本？', 'How to check my version?')}
           </summary>
-          <pre style={{ backgroundColor: 'var(--da-color-bg)', padding: 'var(--da-space-2)', borderRadius: 'var(--da-radius-sm)', fontSize: 'var(--da-font-size-xs)', overflow: 'auto', marginTop: 'var(--da-space-2)' }}>
+          <pre tabIndex={0} role="region" aria-label={t('檢查版本的指令', 'Version check command')} style={{ backgroundColor: 'var(--da-color-bg)', padding: 'var(--da-space-2)', borderRadius: 'var(--da-radius-sm)', fontSize: 'var(--da-font-size-xs)', overflow: 'auto', marginTop: 'var(--da-space-2)' }}>
 {t(`kubectl get deployment -n monitoring prometheus-operator -o jsonpath='{.spec.template.spec.containers[0].image}'`, `kubectl get deployment -n monitoring prometheus-operator -o jsonpath='{.spec.template.spec.containers[0].image}'`)}
           </pre>
         </details>
