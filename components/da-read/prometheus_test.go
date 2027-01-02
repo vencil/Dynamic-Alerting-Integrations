@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/prometheus/prometheus/config"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -48,6 +49,9 @@ func TestPrometheusKeepsOnlyTheWrittenKeys(t *testing.T) {
 				`"namespaces":{"names":["monitoring"]}}],"relabel_configs":[` +
 				`{"source_labels":["__meta_kubernetes_namespace"],"action":"keep","regex":"db-.+"},` +
 				`{"source_labels":["__meta_kubernetes_namespace"],"target_label":"tenant"}]}]}`},
+		// A null whose zero value has no spelling is printed as null.
+		{"null-tls-version", "scrape_configs:\n- job_name: t\n  tls_config: {min_version: null, max_version: TLS13}\n",
+			`{"scrape_configs":[{"job_name":"t","tls_config":{"min_version":null,"max_version":"TLS13"}}]}`},
 		// The values are Prometheus' reading: a duration in its own
 		// spelling, a secret as its value, a written zero kept.
 		{"values", "scrape_configs:\n- job_name: v\n  scrape_interval: 90s\n  honor_labels: false\n" +
@@ -69,6 +73,42 @@ func TestPrometheusKeepsOnlyTheWrittenKeys(t *testing.T) {
 			}
 		})
 	}
+}
+
+// What Prometheus loads, da-read prints, with null spelled every way at every
+// key. The service discovery lists are not written: yaml never sees their
+// field (ScrapeConfig and AlertmanagerConfig carry them beside it).
+func TestPrometheusNullAtEveryKeyIsRead(t *testing.T) {
+	t.Parallel()
+	const depth = 6 // deep enough for oauth2.tls_config.* and alerting's
+	b := &caseBuilder{}
+	add := func(path string, typ reflect.Type, before, after string) {
+		eachKey(typ, func(key string, ft reflect.Type) {
+			b.at(path+"."+key, ft, depth, func(v string) string { return before + key + ": " + v + after })
+		})
+	}
+	add("config", reflect.TypeFor[config.Config](), "", "\n")
+	add("scrape_configs[]", reflect.TypeFor[config.ScrapeConfig](), "scrape_configs: [{job_name: j, ", "}]\n")
+	add("remote_write[]", reflect.TypeFor[config.RemoteWriteConfig](), "remote_write: [{url: http://h/, ", "}]\n")
+	add("remote_read[]", reflect.TypeFor[config.RemoteReadConfig](), "remote_read: [{url: http://h/, ", "}]\n")
+	loaded := 0
+	for _, c := range b.cases {
+		if c.path == "config.scrape_config_files[]" {
+			continue // refused on purpose: da-read does not read those files
+		}
+		if _, err := loadPrometheus([]byte(c.doc)); err != nil {
+			continue
+		}
+		loaded++
+		if _, err := readPrometheus([]byte(c.doc)); err != nil {
+			t.Errorf("%s: %s: da-read refuses what Prometheus loads: %v", c.path, c.value, err)
+		}
+	}
+	// Cases that stopped loading would pass nothing.
+	if loaded < len(b.cases)/10 {
+		t.Errorf("of %d configs, %d load", len(b.cases), loaded)
+	}
+	t.Logf("%d configs, %d load", len(b.cases), loaded)
 }
 
 // A key a `<<` merge brings in counts as written, by go-yaml v2's rules,

@@ -190,7 +190,8 @@ var stricterThanDeployed = map[string]bool{"webhook_configs[].url": true}
 
 // Every key of the config, with null spelled every way: da-read must not take
 // what the deployed Alertmanager cannot load, nor read it differently, and
-// must not refuse, as a quoted null, what it loads.
+// must not refuse what it loads, whatever the reason (stricterThanDeployed
+// lists the exceptions).
 func TestAgreesWithTheDeployedAlertmanager(t *testing.T) {
 	t.Parallel()
 	cases := everyKeyCases(t)
@@ -218,11 +219,10 @@ func TestAgreesWithTheDeployedAlertmanager(t *testing.T) {
 				"YAML library has the fix now, delete quoted_null.go", c.path, c.value)
 		case errors.Is(err, errQuotedNull):
 			quoted++
-		case err != nil && want.Loads && err.Error() == loaderRefused:
-			if !stricterThanDeployed[c.path] {
-				t.Errorf("%s: %s: da-read's loader refuses what the deployed one loads", c.path, c.value)
-			}
+		case err != nil && want.Loads && err.Error() == loaderRefused && stricterThanDeployed[c.path]:
 			stricter[c.path] = true
+		case err != nil && want.Loads:
+			t.Errorf("%s: %s: da-read refuses what the deployed Alertmanager loads: %v", c.path, c.value, err)
 		case err == nil:
 			cfg, err := loadAlertmanager([]byte(c.doc))
 			if err != nil {
