@@ -118,11 +118,44 @@ jobs:
           path: obi-overhead.json
           retention-days: 30
 
+  # An experiment (tests/obi-e2e/connectivity.py): whether OBI earns its place
+  # here. Three machines, since one run is one sample. Not weekly.
+  connectivity:
+    name: OBI failed connections (machine ${{ matrix.machine }})
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install kind
+        run: bash scripts/ops/install_tool.sh kind
+
+      - name: Install PyYAML
+        run: pip install pyyaml -c requirements/ci-constraints.txt
+
+      - name: Measure
+        run: python3 tests/obi-e2e/connectivity.py --out obi-connectivity.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: obi-connectivity-${{ matrix.machine }}
+          path: obi-connectivity.json
+          if-no-files-found: ignore
+          retention-days: 30
+
   # A scheduled red opens or comments on one tracking issue; only this job holds
   # `issues: write` (check_scheduled_failure_report.py).
   report-failure:
     name: Report a scheduled failure
-    needs: [obi-e2e, restarts, overhead]
+    needs: [obi-e2e, restarts, overhead, connectivity]
     if: github.event_name == 'schedule' && !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
