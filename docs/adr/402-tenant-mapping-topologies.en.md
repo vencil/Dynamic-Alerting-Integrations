@@ -49,7 +49,7 @@ The rule packs accept an exporter's series from two sources:
 - **The platform's scrape job (`job="tenant-exporters"`)**: the `tenant` on the series is used.
 - **Any other job**: the series has no `tenant`, and it is taken from the declaration in conf.d by `namespace`. A namespace nobody declared is not read.
 
-So an exporter that is already scraped needs no change to its scrape configuration, as long as its series carry `namespace`. Blackbox probes are the exception: a probe's namespace is the prober's, not that of the endpoint's owner, so only the platform's scrape job counts.
+So an exporter that is already scraped needs no change to its scrape configuration, as long as its series carry `namespace`. The scrape configuration must write that `namespace` (a target label), and the job must not set `honor_labels`: otherwise the `namespace` an exporter serves itself is believed, and one tenant can put its series under another. Blackbox probes are the exception: a probe's namespace is the prober's, not that of the endpoint's owner, so only the platform's scrape job counts.
 
 **A `tenant` on another job's series is not believed, and the series is not read.** When the scrape configuration does not write `tenant`, the value is the one the exporter itself sends; believing it would let one tenant file its data under another's name.
 

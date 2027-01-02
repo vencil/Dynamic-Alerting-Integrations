@@ -103,7 +103,7 @@ scrape_configs:
 
 照抄時只改 namespace 的 `regex`：列出你的租戶 namespace，用 `|` 隔開，新增租戶時要補上。namespace 叫什麼都可以，但這個範例把 namespace 的名稱當成租戶 ID，所以 **`conf.d` 的租戶 ID 要和它同名**，例如 namespace 是 `shop`，租戶 ID 就寫 `shop`（要對到不同名稱，見[其他對應方式](#其他對應方式)）。哪些算租戶由 `conf.d` 決定，這一行只用來避免把其他服務當成租戶抓進來。其他部分有這些原因：
 
-- **job 名稱**一定要是 `tenant-exporters`：規則只採信這個 job 寫的 `tenant`。已經有別的 job 在抓、序列上有 `namespace` 而沒有 `tenant` 的，可以照舊，不必換成這一個：規則會依 `conf.d` 的 `namespace_tenants:`（沒宣告就是同名的租戶）認出租戶。這要 v2027.1.0 以上的 threshold-exporter。
+- **job 名稱**一定要是 `tenant-exporters`：規則只採信這個 job 寫的 `tenant`。已經有別的 job 在抓、序列上有 `namespace` 而沒有 `tenant` 的，可以照舊，不必換成這一個：規則會依 `conf.d` 的 `namespace_tenants:`（沒宣告就是同名的租戶）認出租戶。`namespace` 要由那個 job 的 `relabel_configs` 寫上，也不要開 `honor_labels`，否則 exporter 可以自稱在別人的 namespace。這要 v2027.1.0 以上的 threshold-exporter。
 - **`namespace`、`pod` 那幾步**照原樣放在最後，`da-tools diagnose` 靠它們找 Pod。
 - **`metric_relabel_configs`** 丟掉與平台同名的序列。少了它，租戶可以自己送出閾值或維護狀態，影響別的租戶。每個抓租戶 exporter 的 job 都要有。
 - kube-state-metrics 與平台元件要用別的 job 抓，不要放進這裡。

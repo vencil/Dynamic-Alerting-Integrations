@@ -54,7 +54,7 @@ updated_at: 2027-01-02
 - **平台的抓取 job（`job="tenant-exporters"`）**：用序列上的 `tenant`。
 - **其他任何 job**：序列沒有 `tenant`，由 `namespace` 對照 conf.d 的宣告補上。沒有宣告的 namespace 不讀。
 
-所以原本就在抓的 exporter 不必為了平台改抓取設定，序列只要帶 `namespace`。blackbox 探測例外：探測序列的 namespace 是探測程式的，不是被探測端點的擁有者，只認平台的抓取 job。
+所以原本就在抓的 exporter 不必為了平台改抓取設定，序列只要帶 `namespace`。這個 `namespace` 必須由抓取設定寫上（target label），job 也不能開 `honor_labels`：不然 exporter 自己送的 `namespace` 會被當真，一個租戶就能把序列算到別的租戶頭上。blackbox 探測例外：探測序列的 namespace 是探測程式的，不是被探測端點的擁有者，只認平台的抓取 job。
 
 **其他 job 的序列自己帶著 `tenant` 時不採信，也不讀。** 抓取設定沒有寫 `tenant` 時，序列上的值是 exporter 自己送的，相信它就等於讓一個租戶把資料掛到另一個租戶名下。
 
