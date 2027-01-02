@@ -28,6 +28,10 @@
  * expanded), the rule-pack selector (a pack chosen and its YAML copied) and
  * the self-service portal (each of its three tabs with a result: a
  * validation run, a simulation, a routing trace).
+ * Last, the other ten pages that were drawn in a fixed light palette until they
+ * moved to the --da-color-* tokens (the
+ * rule-pack selector above was the eleventh), each as it first renders: a colour that
+ * does not follow the theme fails the dark run.
  */
 import { test, expect, Locator, Page } from './fixtures/portal-test';
 import { checkA11y, formatA11yViolations, shortTextContrastFailures, waitForPageReady } from './fixtures/axe-helper';
@@ -212,6 +216,10 @@ const TARGETS: Target[] = [
       await expect(panel.getByText('Inhibit Rule Check')).toBeVisible();
     },
   },
+  ...[
+    'access-report-dryrun', 'alert-noise-analyzer', 'config-diff', 'health-dashboard', 'migration-simulator',
+    'platform-demo', 'rule-pack-detail', 'rule-pack-matrix', 'schema-explorer', 'template-gallery',
+  ].map((key) => ({ name: key, open: (page: Page) => openTool(page, key, (p) => p.getByRole('heading').first()) })),
 ];
 
 // A failing contrast on text of one visible character (a count of "5", say)

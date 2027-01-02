@@ -35,6 +35,14 @@ test.describe('Playground @critical', () => {
     await expect(editor).toBeVisible({ timeout: 10000 });
   });
 
+  test('its header leaves the shared bar usable', async ({ page }) => {
+    await loadPortalTool(page, 'playground');
+    await expect(page.getByRole('textbox', { name: /YAML/i })).toBeVisible({ timeout: 10000 });
+    // trial: the actionability checks only. A click that another element
+    // would receive fails here.
+    await page.locator('#theme-toggle').click({ trial: true, timeout: 5000 });
+  });
+
   test('uses portal-safe hrefs (TRK-104 regression guard)', async ({ page }) => {
     await loadPortalTool(page, 'playground');
     await assertNoAbsoluteRootHrefs(page);

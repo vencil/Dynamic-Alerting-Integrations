@@ -12,6 +12,11 @@ purpose: |
   timestamp is absent (callers pass startsAt/endsAt).
 
   Public API:
+    readAlerts(parsed)           -> flat alerts from what the page accepts:
+                                    Alertmanager /api/v2/alerts (or a webhook
+                                    body), Prometheus /api/v1/alerts,
+                                    `da-tools alert-correlate --json`, or
+                                    alerts that are already flat
     analyzeAlerts(alerts)        -> { totalAlerts, bySeverity, byTenant, topNoisy, mttr, flapping, dedupRate, resolvedCount } | null
     formatDuration(minutes)      -> e.g. "45s" / "12m" / "1.5h"
     parseTime(ts)  durationMinutes(startMs, endMs)
@@ -33,6 +38,33 @@ function formatDuration(minutes) {
   if (minutes < 1) return `${Math.round(minutes * 60)}s`;
   if (minutes < 60) return `${Math.round(minutes)}m`;
   return `${(minutes / 60).toFixed(1)}h`;
+}
+
+// ── Input shapes ───────────────────────────────────────────────────
+
+// Same reading as alert_correlate.py's AlertEvent.from_alertmanager: the
+// identity is under `labels`, and Prometheus names the start `activeAt`.
+function flattenAlert(raw) {
+  const labels = raw.labels || raw;
+  return {
+    alertname: labels.alertname || 'unknown',
+    tenant: labels.tenant || labels.namespace || 'unknown',
+    severity: labels.severity || 'warning',
+    startsAt: raw.startsAt || raw.activeAt,
+    endsAt: raw.endsAt,
+    // A string in a webhook body, `{ state }` in /api/v2/alerts.
+    status: typeof raw.status === 'object' && raw.status ? raw.status.state : raw.status,
+  };
+}
+
+function readAlerts(parsed) {
+  const root = parsed || {};
+  const data = root.data || root;
+  let list = [];
+  if (Array.isArray(data)) list = data;
+  else if (Array.isArray(data.alerts)) list = data.alerts;
+  else if (Array.isArray(data.clusters)) list = data.clusters.flatMap((c) => c.alerts || []);
+  return list.filter((a) => a && typeof a === 'object').map(flattenAlert);
 }
 
 // ── Analysis Functions ─────────────────────────────────────────────
@@ -63,10 +95,11 @@ function analyzeAlerts(alerts) {
   alerts.forEach(a => {
     const key = `${a.tenant}/${a.alertname}`;
     if (!nameGroups[key]) nameGroups[key] = [];
-    nameGroups[key].push(parseTime(a.startsAt));
+    // No start time (alert-correlate --json) is not "now": it cannot flap.
+    nameGroups[key].push(a.startsAt ? parseTime(a.startsAt) : null);
   });
-  Object.entries(nameGroups).forEach(([key, times]) => {
-    times.sort((a, b) => a - b);
+  Object.entries(nameGroups).forEach(([key, starts]) => {
+    const times = starts.filter((ts) => ts !== null).sort((a, b) => a - b);
     // Sliding 1-hour window
     for (let i = 0; i < times.length; i++) {
       const windowEnd = times[i] + 3600000;
@@ -100,4 +133,4 @@ function analyzeAlerts(alerts) {
   };
 }
 
-export { parseTime, durationMinutes, formatDuration, analyzeAlerts };
+export { readAlerts, parseTime, durationMinutes, formatDuration, analyzeAlerts };

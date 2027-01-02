@@ -208,11 +208,11 @@ export default function MigrationSimulator() {
   const conversion = useMemo(() => convertRules(input), [input]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8">
+    <div className="min-h-screen bg-gradient-to-br from-[color:var(--da-color-bg)] to-[color:var(--da-color-surface-hover)] p-8">
       <div className="max-w-6xl mx-auto">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-slate-900 mb-2">{t('遷移模擬器', 'Migration Dry-Run Simulator')}</h1>
-          <p className="text-slate-600">
+          <h1 className="text-3xl font-bold text-[color:var(--da-color-fg)] mb-2">{t('遷移模擬器', 'Migration Dry-Run Simulator')}</h1>
+          <p className="text-[color:var(--da-color-muted)]">
             {t('貼上現有的 Prometheus 告警規則，預覽轉換為 Dynamic Alerting YAML 的結果',
                'Paste existing Prometheus alert rules and preview the Dynamic Alerting YAML conversion')}
           </p>
@@ -221,12 +221,12 @@ export default function MigrationSimulator() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Left: Input */}
           <div className="space-y-4">
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+            <div className="bg-[color:var(--da-color-card-bg)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-6">
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-semibold text-slate-900">{t('原始 Prometheus 規則', 'Original Prometheus Rules')}</h3>
+                <h3 className="text-sm font-semibold text-[color:var(--da-color-fg)]">{t('原始 Prometheus 規則', 'Original Prometheus Rules')}</h3>
                 <button
                   onClick={() => setInput(EXAMPLE_RULES)}
-                  className="text-xs text-blue-600 hover:underline"
+                  className="text-xs text-[color:var(--da-color-accent)] hover:underline"
                 >
                   {t('載入範例', 'Load Example')}
                 </button>
@@ -235,13 +235,13 @@ export default function MigrationSimulator() {
                 value={input}
                 onChange={(e) => { setInput(e.target.value); setShowResults(false); }}
                 rows={20}
-                className="w-full font-mono text-xs bg-slate-900 text-slate-100 p-4 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                className="w-full font-mono text-xs bg-[color:var(--da-color-hero-bg)] text-[color:var(--da-color-hero-fg)] p-4 rounded-lg focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-accent)] resize-none"
                 spellCheck="false"
                 placeholder={t('貼上 Prometheus rule groups YAML...', 'Paste Prometheus rule groups YAML...')}
               />
               <button
                 onClick={() => setShowResults(true)}
-                className="mt-3 w-full px-4 py-3 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors"
+                className="mt-3 w-full px-4 py-3 bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] rounded-lg text-sm font-medium hover:bg-[color:var(--da-color-accent-hover)] transition-colors"
               >
                 {t('模擬轉換', 'Simulate Conversion')}
               </button>
@@ -251,55 +251,55 @@ export default function MigrationSimulator() {
           {/* Right: Results */}
           <div className="space-y-4">
             {!showResults ? (
-              <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 text-center">
+              <div className="bg-[color:var(--da-color-card-bg)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-6 text-center">
                 <div className="text-4xl mb-4">🔄</div>
-                <p className="text-slate-500 text-sm">
+                <p className="text-[color:var(--da-color-muted)] text-sm">
                   {t('點擊「模擬轉換」查看結果', 'Click "Simulate Conversion" to see results')}
                 </p>
               </div>
             ) : (
               <>
                 {/* Summary */}
-                <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-                  <h3 className="text-sm font-semibold text-slate-900 mb-3">{t('轉換摘要', 'Conversion Summary')}</h3>
+                <div className="bg-[color:var(--da-color-card-bg)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-6">
+                  <h3 className="text-sm font-semibold text-[color:var(--da-color-fg)] mb-3">{t('轉換摘要', 'Conversion Summary')}</h3>
                   <div className="grid grid-cols-3 gap-3 text-center">
-                    <div className="bg-green-50 border border-green-200 rounded-lg p-3">
-                      <div className="text-xl font-bold text-green-600">{conversion.results.length}</div>
-                      <div className="text-xs text-green-700">{t('已轉換', 'Converted')}</div>
+                    <div className="bg-[color:var(--da-color-success-soft)] border border-[color:var(--da-color-success)] rounded-lg p-3">
+                      <div className="text-xl font-bold text-[color:var(--da-color-success)]">{conversion.results.length}</div>
+                      <div className="text-xs text-[color:var(--da-color-success-text)]">{t('已轉換', 'Converted')}</div>
                     </div>
-                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
-                      <div className="text-xl font-bold text-amber-600">{conversion.unconverted.length}</div>
-                      <div className="text-xs text-amber-700">{t('需人工檢查', 'Manual Review')}</div>
+                    <div className="bg-[color:var(--da-color-warning-soft)] border border-[color:var(--da-color-warning)] rounded-lg p-3">
+                      <div className="text-xl font-bold text-[color:var(--da-color-warning-text)]">{conversion.unconverted.length}</div>
+                      <div className="text-xs text-[color:var(--da-color-warning-text)]">{t('需人工檢查', 'Manual Review')}</div>
                     </div>
-                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                      <div className="text-xl font-bold text-blue-600">{conversion.thresholdCount}</div>
-                      <div className="text-xs text-blue-700">{t('閾值', 'Thresholds')}</div>
+                    <div className="bg-[color:var(--da-color-accent-soft)] border border-[color:var(--da-color-accent-border-soft)] rounded-lg p-3">
+                      <div className="text-xl font-bold text-[color:var(--da-color-accent)]">{conversion.thresholdCount}</div>
+                      <div className="text-xs text-[color:var(--da-color-info-text)]">{t('閾值', 'Thresholds')}</div>
                     </div>
                   </div>
                 </div>
 
                 {/* Converted Rules Detail */}
                 {conversion.results.length > 0 && (
-                  <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-                    <h3 className="text-sm font-semibold text-slate-900 mb-3">{t('轉換詳情', 'Conversion Details')}</h3>
+                  <div className="bg-[color:var(--da-color-card-bg)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-6">
+                    <h3 className="text-sm font-semibold text-[color:var(--da-color-fg)] mb-3">{t('轉換詳情', 'Conversion Details')}</h3>
                     <div className="space-y-3">
                       {conversion.results.map((r, i) => (
-                        <div key={i} className="border border-slate-100 rounded-lg p-3">
+                        <div key={i} className="border border-[color:var(--da-color-surface-border)] rounded-lg p-3">
                           <div className="flex items-center gap-2 mb-2">
-                            <span className="text-green-500 text-xs font-bold"><span aria-hidden="true">✓</span></span>
-                            <span className="font-mono text-sm font-semibold text-slate-900">{r.alertName}</span>
+                            <span className="text-[color:var(--da-color-success)] text-xs font-bold"><span aria-hidden="true">✓</span></span>
+                            <span className="font-mono text-sm font-semibold text-[color:var(--da-color-fg)]">{r.alertName}</span>
                             <span className={`text-xs px-1.5 py-0.5 rounded ${
                               severityBadgeClass(r.severity)
                             }`}>{r.severity}</span>
                           </div>
                           <div className="grid grid-cols-2 gap-2 text-xs">
                             <div>
-                              <div className="text-slate-500 mb-1">{t('原始', 'Original')}</div>
-                              <code className="bg-red-50 text-red-800 px-2 py-1 rounded block overflow-x-auto">{r.expr}</code>
+                              <div className="text-[color:var(--da-color-muted)] mb-1">{t('原始', 'Original')}</div>
+                              <code className="bg-[color:var(--da-color-error-soft)] text-[color:var(--da-color-error-text)] px-2 py-1 rounded block overflow-x-auto">{r.expr}</code>
                             </div>
                             <div>
-                              <div className="text-slate-500 mb-1">{t('轉換為', 'Converts to')}</div>
-                              <code className="bg-green-50 text-green-800 px-2 py-1 rounded block">
+                              <div className="text-[color:var(--da-color-muted)] mb-1">{t('轉換為', 'Converts to')}</div>
+                              <code className="bg-[color:var(--da-color-success-soft)] text-[color:var(--da-color-success-text)] px-2 py-1 rounded block">
                                 {r.mappedKey}: "{r.threshold}"
                               </code>
                             </div>
@@ -312,14 +312,14 @@ export default function MigrationSimulator() {
 
                 {/* Unconverted */}
                 {conversion.unconverted.length > 0 && (
-                  <div className="bg-white rounded-xl shadow-sm border border-amber-200 p-6">
-                    <h3 className="text-sm font-semibold text-amber-800 mb-3">{t('需人工檢查', 'Needs Manual Review')}</h3>
+                  <div className="bg-[color:var(--da-color-card-bg)] rounded-xl shadow-sm border border-[color:var(--da-color-warning)] p-6">
+                    <h3 className="text-sm font-semibold text-[color:var(--da-color-warning-text)] mb-3">{t('需人工檢查', 'Needs Manual Review')}</h3>
                     <div className="space-y-2">
                       {conversion.unconverted.map((u, i) => (
-                        <div key={i} className="bg-amber-50 rounded-lg p-3 text-sm">
-                          <div className="font-mono font-semibold text-slate-900 mb-1">{u.alertName}</div>
-                          <code className="text-xs text-amber-800 block mb-1">{u.expr}</code>
-                          <div className="text-xs text-amber-600">{u.reason}</div>
+                        <div key={i} className="bg-[color:var(--da-color-warning-soft)] rounded-lg p-3 text-sm">
+                          <div className="font-mono font-semibold text-[color:var(--da-color-fg)] mb-1">{u.alertName}</div>
+                          <code className="text-xs text-[color:var(--da-color-warning-text)] block mb-1">{u.expr}</code>
+                          <div className="text-xs text-[color:var(--da-color-warning-text)]">{u.reason}</div>
                         </div>
                       ))}
                     </div>
@@ -327,21 +327,21 @@ export default function MigrationSimulator() {
                 )}
 
                 {/* Generated YAML */}
-                <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-                  <h3 className="text-sm font-semibold text-slate-900 mb-3">{t('生成的 YAML', 'Generated YAML')}</h3>
-                  <pre className="bg-slate-900 text-slate-100 p-4 rounded-lg text-xs overflow-x-auto font-mono max-h-48 overflow-y-auto">
+                <div className="bg-[color:var(--da-color-card-bg)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-6">
+                  <h3 className="text-sm font-semibold text-[color:var(--da-color-fg)] mb-3">{t('生成的 YAML', 'Generated YAML')}</h3>
+                  <pre className="bg-[color:var(--da-color-hero-bg)] text-[color:var(--da-color-hero-fg)] p-4 rounded-lg text-xs overflow-x-auto font-mono max-h-48 overflow-y-auto">
                     {conversion.yaml}
                   </pre>
                   <div className="flex gap-2 mt-3">
                     <button
                       onClick={() => copy(conversion.yaml)}
-                      className="flex-1 px-3 py-2 bg-slate-700 text-white rounded-lg text-xs font-medium hover:bg-slate-600"
+                      className="flex-1 px-3 py-2 bg-[color:var(--da-color-surface-hover)] text-[color:var(--da-color-fg)] border border-[color:var(--da-color-surface-border)] rounded-lg text-xs font-medium hover:bg-[color:var(--da-color-accent-soft)]"
                     >
                       {t('複製 YAML', 'Copy YAML')}
                     </button>
                     <a
                       href={`../assets/jsx-loader.html?component=../playground.jsx#yaml=${btoa(unescape(encodeURIComponent(conversion.yaml)))}`}
-                      className="flex-1 px-3 py-2 bg-green-600 text-white rounded-lg text-xs font-medium hover:bg-green-700 text-center"
+                      className="flex-1 px-3 py-2 bg-[color:var(--da-color-success)] text-[color:var(--da-color-accent-fg)] rounded-lg text-xs font-medium hover:opacity-90 text-center"
                     >
                       {t('在 Playground 驗證', 'Validate in Playground')}
                     </a>

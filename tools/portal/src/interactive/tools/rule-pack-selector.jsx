@@ -161,25 +161,25 @@ ${generateHelmValues()}`;
   }, {});
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8">
+    <div className="min-h-screen bg-gradient-to-br from-[color:var(--da-color-bg)] to-[color:var(--da-color-surface-hover)] p-8">
       <div className="max-w-6xl mx-auto">
         {/* Header */}
         <div className="mb-8">
-          <h1 className="text-4xl font-bold text-slate-900 mb-2">{t('Rule Pack 選擇器', 'Rule Pack Selector')}</h1>
-          <p className="text-lg text-slate-600">{t('為您的基礎設施配置 Prometheus 監控', 'Configure Prometheus monitoring for your infrastructure')}</p>
+          <h1 className="text-4xl font-bold text-[color:var(--da-color-fg)] mb-2">{t('Rule Pack 選擇器', 'Rule Pack Selector')}</h1>
+          <p className="text-lg text-[color:var(--da-color-muted)]">{t('為您的基礎設施配置 Prometheus 監控', 'Configure Prometheus monitoring for your infrastructure')}</p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Selector Panel */}
           <div className="lg:col-span-2">
-            <div className="bg-white rounded-lg shadow-lg p-6">
-              <h2 className="text-2xl font-semibold text-slate-900 mb-6">{t('選擇服務', 'Select Services')}</h2>
-              <p className="text-slate-600 mb-6">{t('選擇您要監控的服務和資料庫：', 'Choose which services and databases you monitor:')}</p>
+            <div className="bg-[color:var(--da-color-card-bg)] rounded-lg shadow-lg p-6">
+              <h2 className="text-2xl font-semibold text-[color:var(--da-color-fg)] mb-6">{t('選擇服務', 'Select Services')}</h2>
+              <p className="text-[color:var(--da-color-muted)] mb-6">{t('選擇您要監控的服務和資料庫：', 'Choose which services and databases you monitor:')}</p>
 
               {/* Always Included Banner */}
-              <div className="mb-8 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-                <p className="text-sm font-semibold text-blue-900">{t('始終包含', 'Always Included')}</p>
-                <p className="text-sm text-blue-700">{t(`${REQUIRED_PACKS.map(key => RULE_PACK_DATA[key].label).join('、')} Rule Pack 始終包含（基礎設施必需）`, `${REQUIRED_PACKS.map(key => RULE_PACK_DATA[key].label).join(', ')} rule packs are always included (infrastructure essentials)`)}</p>
+              <div className="mb-8 p-4 bg-[color:var(--da-color-accent-soft)] border border-[color:var(--da-color-accent-border-soft)] rounded-lg">
+                <p className="text-sm font-semibold text-[color:var(--da-color-info-text)]">{t('始終包含', 'Always Included')}</p>
+                <p className="text-sm text-[color:var(--da-color-info-text)]">{t(`${REQUIRED_PACKS.map(key => RULE_PACK_DATA[key].label).join('、')} Rule Pack 始終包含（基礎設施必需）`, `${REQUIRED_PACKS.map(key => RULE_PACK_DATA[key].label).join(', ')} rule packs are always included (infrastructure essentials)`)}</p>
               </div>
 
               {/* Dependency Hints */}
@@ -196,16 +196,16 @@ ${generateHelmValues()}`;
                   }
                 });
                 return hints.length > 0 ? (
-                  <div className="mb-8 p-4 bg-amber-50 border border-amber-200 rounded-lg">
-                    <p className="text-sm font-semibold text-amber-900 mb-2">{t('建議的 Rule Packs', 'Suggested Packs')}</p>
+                  <div className="mb-8 p-4 bg-[color:var(--da-color-warning-soft)] border border-[color:var(--da-color-warning)] rounded-lg">
+                    <p className="text-sm font-semibold text-[color:var(--da-color-warning-text)] mb-2">{t('建議的 Rule Packs', 'Suggested Packs')}</p>
                     {hints.map(h => (
-                      <div key={h.pack} className="flex items-center justify-between text-sm text-amber-800 py-1">
+                      <div key={h.pack} className="flex items-center justify-between text-sm text-[color:var(--da-color-warning-text)] py-1">
                         <span>
                           <strong>{h.label}</strong> — {h.reason}
                         </span>
                         <button
                           onClick={() => toggleSelection(h.pack)}
-                          className="ml-3 px-2 py-0.5 text-xs font-medium bg-amber-200 text-amber-900 rounded hover:bg-amber-300 transition-colors"
+                          className="ml-3 px-2 py-0.5 text-xs font-medium bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)] rounded hover:opacity-90 transition-colors"
                         >
                           {t('+ 新增', '+ Add')}
                         </button>
@@ -219,7 +219,7 @@ ${generateHelmValues()}`;
               <div className="space-y-8">
                 {Object.entries(groupedPacks).map(([categoryLabel, packs]) => (
                   <div key={categoryLabel}>
-                    <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wide mb-4">{categoryLabel}</h3>
+                    <h3 className="text-sm font-semibold text-[color:var(--da-color-fg)] uppercase tracking-wide mb-4">{categoryLabel}</h3>
                     <div className="space-y-3">
                       {packs.map(pack => (
                         <div key={pack.key} className="flex items-start gap-3">
@@ -228,14 +228,14 @@ ${generateHelmValues()}`;
                             id={pack.key}
                             checked={selected.has(pack.key)}
                             onChange={() => toggleSelection(pack.key)}
-                            className="w-5 h-5 mt-0.5 text-blue-600 rounded border-slate-300 focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                            className="w-5 h-5 mt-0.5 text-[color:var(--da-color-accent)] rounded border-[color:var(--da-color-surface-border)] focus:ring-2 focus:ring-[color:var(--da-color-accent)] cursor-pointer"
                           />
                           <label htmlFor={pack.key} className="flex-1 cursor-pointer">
                             <div className="flex items-center justify-between">
-                              <span className="font-medium text-slate-900">{pack.label}</span>
+                              <span className="font-medium text-[color:var(--da-color-fg)]">{pack.label}</span>
                               <button
                                 onClick={() => toggleExpandPack(pack.key)}
-                                className="text-slate-500 hover:text-slate-700 transition-colors"
+                                className="text-[color:var(--da-color-muted)] hover:text-[color:var(--da-color-fg)] transition-colors"
                                 aria-label={t('顯示詳情', 'Show details')}
                               >
                                 <ChevronDown
@@ -245,13 +245,13 @@ ${generateHelmValues()}`;
                               </button>
                             </div>
                             {expandedPacks.has(pack.key) && (
-                              <div className="mt-2 text-sm text-slate-600 bg-slate-50 p-3 rounded">
+                              <div className="mt-2 text-sm text-[color:var(--da-color-muted)] bg-[color:var(--da-color-surface-hover)] p-3 rounded">
                                 <div className="flex gap-4">
                                   <span>📋 {t('記錄規則', 'Recording')}: <strong>{pack.recordingRules}</strong></span>
                                   <span>🚨 {t('告警規則', 'Alerts')}: <strong>{pack.alertRules}</strong></span>
                                 </div>
-                                <div className="mt-2 text-xs text-slate-500">
-                                  {t('ConfigMap', 'ConfigMap')}: <code className="bg-slate-100 px-2 py-1 rounded">{pack.configMap}</code>
+                                <div className="mt-2 text-xs text-[color:var(--da-color-muted)]">
+                                  {t('ConfigMap', 'ConfigMap')}: <code className="bg-[color:var(--da-color-surface-hover)] px-2 py-1 rounded">{pack.configMap}</code>
                                 </div>
                               </div>
                             )}
@@ -269,32 +269,32 @@ ${generateHelmValues()}`;
           <div className="lg:col-span-1">
             <div className="sticky top-8 space-y-4">
               {/* Statistics Card */}
-              <div className="bg-white rounded-lg shadow-lg p-6">
-                <h3 className="text-lg font-semibold text-slate-900 mb-4">{t('摘要', 'Summary')}</h3>
+              <div className="bg-[color:var(--da-color-card-bg)] rounded-lg shadow-lg p-6">
+                <h3 className="text-lg font-semibold text-[color:var(--da-color-fg)] mb-4">{t('摘要', 'Summary')}</h3>
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-600">{t('Rule Packs 數量', 'Rule Packs')}:</span>
-                    <span className="text-2xl font-bold text-blue-600">{totalRulePacks}</span>
+                    <span className="text-[color:var(--da-color-muted)]">{t('Rule Packs 數量', 'Rule Packs')}:</span>
+                    <span className="text-2xl font-bold text-[color:var(--da-color-accent)]">{totalRulePacks}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-600">{t('記錄規則', 'Recording Rules')}:</span>
-                    <span className="text-2xl font-bold text-green-600">{totalRecordingRules}</span>
+                    <span className="text-[color:var(--da-color-muted)]">{t('記錄規則', 'Recording Rules')}:</span>
+                    <span className="text-2xl font-bold text-[color:var(--da-color-success)]">{totalRecordingRules}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-600">{t('告警規則', 'Alert Rules')}:</span>
-                    <span className="text-2xl font-bold text-red-600">{totalAlertRules}</span>
+                    <span className="text-[color:var(--da-color-muted)]">{t('告警規則', 'Alert Rules')}:</span>
+                    <span className="text-2xl font-bold text-[color:var(--da-color-error-text)]">{totalAlertRules}</span>
                   </div>
                 </div>
 
                 {/* Rule Pack List */}
                 {allActivePacks.length > 0 && (
-                  <div className="mt-6 pt-6 border-t border-slate-200">
-                    <p className="text-xs font-semibold text-slate-700 uppercase mb-3">{t('啟用的 Rule Packs', 'Active Packs')}</p>
+                  <div className="mt-6 pt-6 border-t border-[color:var(--da-color-surface-border)]">
+                    <p className="text-xs font-semibold text-[color:var(--da-color-fg)] uppercase mb-3">{t('啟用的 Rule Packs', 'Active Packs')}</p>
                     <div className="space-y-1">
                       {allActivePacks.map(pack => (
                         <div key={pack.configMap} className="flex justify-between text-xs">
-                          <span className="text-slate-600">{pack.label}</span>
-                          <span className="text-slate-500">
+                          <span className="text-[color:var(--da-color-muted)]">{pack.label}</span>
+                          <span className="text-[color:var(--da-color-muted)]">
                             {pack.recordingRules}R + {pack.alertRules}A
                           </span>
                         </div>
@@ -305,19 +305,19 @@ ${generateHelmValues()}`;
               </div>
 
               {/* YAML Output Card */}
-              <div className="bg-white rounded-lg shadow-lg p-6">
-                <h3 className="text-lg font-semibold text-slate-900 mb-4">{t('YAML 配置', 'YAML Configuration')}</h3>
+              <div className="bg-[color:var(--da-color-card-bg)] rounded-lg shadow-lg p-6">
+                <h3 className="text-lg font-semibold text-[color:var(--da-color-fg)] mb-4">{t('YAML 配置', 'YAML Configuration')}</h3>
                 <div className="relative">
                   {/* Scrolls when long: focusable so a keyboard can scroll it (WCAG 2.1.1). */}
-                  <pre tabIndex={0} role="region" aria-label={t('YAML 配置', 'YAML configuration')} className="bg-slate-900 text-slate-100 p-4 rounded text-xs overflow-x-auto max-h-64 overflow-y-auto">
+                  <pre tabIndex={0} role="region" aria-label={t('YAML 配置', 'YAML configuration')} className="bg-[color:var(--da-color-hero-bg)] text-[color:var(--da-color-hero-fg)] p-4 rounded text-xs overflow-x-auto max-h-64 overflow-y-auto">
 {yamlOutput}
                   </pre>
                   <button
                     onClick={copyToClipboard}
                     className={`absolute top-2 right-2 p-2 rounded transition-colors ${
                       copied
-                        ? 'bg-green-500 text-white'
-                        : 'bg-slate-700 text-slate-200 hover:bg-slate-600'
+                        ? 'bg-[color:var(--da-color-success)] text-[color:var(--da-color-accent-fg)]'
+                        : 'bg-[color:var(--da-color-toast-bg)] text-[color:var(--da-color-toast-fg)] hover:opacity-90'
                     }`}
                     title={t('複製到剪貼簿', 'Copy to clipboard')}
                   >
@@ -327,7 +327,7 @@ ${generateHelmValues()}`;
                 {copied && (
                   <p className="mt-2 inline-block px-2 py-1 rounded text-sm font-medium bg-[color:var(--da-color-success-soft)] text-[color:var(--da-color-success-text)]"><span aria-hidden="true">✓</span> {t('已複製到剪貼簿', 'Copied to clipboard')}</p>
                 )}
-                <p className="mt-4 text-xs text-slate-600">
+                <p className="mt-4 text-xs text-[color:var(--da-color-muted)]">
                   {t('將此配置應用到您的 Prometheus 部署並重啟服務。', 'Apply this configuration to your Prometheus deployment and restart the service.')}
                 </p>
               </div>

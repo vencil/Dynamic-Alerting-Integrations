@@ -23,13 +23,13 @@ function GaugeBar({ label, current, threshold, unit, declared }) {
   const pct = Math.min((current / threshold) * 100, 100);
   const danger = current >= threshold;
   const warn = current > threshold * 0.75;
-  const color = danger ? 'bg-red-500' : warn ? 'bg-amber-400' : 'bg-green-500';
+  const color = danger ? 'bg-[color:var(--da-color-error)]' : warn ? 'bg-[color:var(--da-color-warning)]' : 'bg-[color:var(--da-color-success)]';
 
   const barStyle = { width: Math.min(pct, 100) + '%' };
   return (
     <div className="mb-3">
       <div className="flex justify-between text-xs mb-1">
-        <span className="text-slate-600 font-medium">
+        <span className="text-[color:var(--da-color-muted)] font-medium">
           {label}
           {declared && (
             <span className="ml-1 text-[color:var(--da-color-muted)]" title={t('平台只宣告此鍵、不給值；這是參考值，租戶須自行設定', 'The platform declares this key without a value; this is a reference a tenant sets themselves')}>
@@ -37,9 +37,9 @@ function GaugeBar({ label, current, threshold, unit, declared }) {
             </span>
           )}
         </span>
-        <span className="font-mono text-slate-500">{formatReading(current, unit)} / {formatReading(threshold, unit)}</span>
+        <span className="font-mono text-[color:var(--da-color-muted)]">{formatReading(current, unit)} / {formatReading(threshold, unit)}</span>
       </div>
-      <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
+      <div className="h-2.5 bg-[color:var(--da-color-surface-hover)] rounded-full overflow-hidden">
         <div className={'h-full ' + color + ' rounded-full transition-all'} style={barStyle}></div>
       </div>
     </div>
@@ -61,7 +61,7 @@ function Countdown({ expiresISO }) {
     const id = setInterval(update, 60000);
     return () => clearInterval(id);
   }, [expiresISO]);
-  return <span className="font-mono text-sm font-semibold text-amber-700">{remaining}</span>;
+  return <span className="font-mono text-sm font-semibold text-[color:var(--da-color-warning-text)]">{remaining}</span>;
 }
 
 function TenantTab() {
@@ -72,14 +72,14 @@ function TenantTab() {
   const suppressedCount = tenant.alerts.filter(a => a.state === 'suppressed').length;
   const okCount = tenant.alerts.filter(a => a.state === 'ok').length;
 
-  const modeColors = { normal: 'bg-green-100 text-green-800', maintenance: 'bg-amber-100 text-amber-800', silent: 'bg-purple-100 text-purple-800' };
+  const modeColors = { normal: 'bg-[color:var(--da-color-success-soft)] text-[color:var(--da-color-success-text)]', maintenance: 'bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)]', silent: 'bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-tag-fg)]' };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8">
+    <div className="min-h-screen bg-gradient-to-br from-[color:var(--da-color-bg)] to-[color:var(--da-color-surface-hover)] p-8">
       <div className="max-w-5xl mx-auto">
         <div className="mb-6">
-          <h1 className="text-3xl font-bold text-slate-900 mb-2">{t('租戶健康儀表板', 'Tenant Health Dashboard')}</h1>
-          <p className="text-slate-600">{t('模擬即時健康視圖（展示用途）', 'Simulated real-time health view (demo purposes)')}</p>
+          <h1 className="text-3xl font-bold text-[color:var(--da-color-fg)] mb-2">{t('租戶健康儀表板', 'Tenant Health Dashboard')}</h1>
+          <p className="text-[color:var(--da-color-muted)]">{t('模擬即時健康視圖（展示用途）', 'Simulated real-time health view (demo purposes)')}</p>
         </div>
 
         {/* Tenant Selector */}
@@ -89,12 +89,14 @@ function TenantTab() {
               key={key}
               onClick={() => setSelectedTenant(key)}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                selectedTenant === key ? 'bg-blue-600 text-white' : 'bg-white text-slate-700 border border-slate-200 hover:border-blue-300'
+                selectedTenant === key ? 'bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)]' : 'bg-[color:var(--da-color-card-bg)] text-[color:var(--da-color-fg)] border border-[color:var(--da-color-surface-border)] hover:border-[color:var(--da-color-card-hover-border)]'
               }`}
             >
               {key}
               {TENANT_HEALTH[key].alerts.some(a => a.state === 'firing') && (
-                <span className="ml-1.5 inline-block w-2 h-2 bg-red-500 rounded-full"></span>
+                <span className="ml-1.5 inline-block w-2 h-2 bg-[color:var(--da-color-error)] border border-[color:var(--da-color-card-bg)] rounded-full">
+                  <span className="sr-only">{t('有告警觸發中', 'alerts firing')}</span>
+                </span>
               )}
             </button>
           ))}
@@ -102,57 +104,57 @@ function TenantTab() {
 
         {/* Status Bar */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <div className="text-xs text-slate-500 mb-1">{t('模式', 'Mode')}</div>
+          <div className="bg-[color:var(--da-color-card-bg)] rounded-xl border border-[color:var(--da-color-surface-border)] p-4">
+            <div className="text-xs text-[color:var(--da-color-muted)] mb-1">{t('模式', 'Mode')}</div>
             <span className={`text-sm font-semibold px-2 py-0.5 rounded ${modeColors[tenant.mode]}`}>{tenant.mode}</span>
           </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <div className="text-xs text-slate-500 mb-1">Rule Packs</div>
-            <div className="text-sm font-semibold text-slate-900">{tenant.rulePacks.join(', ')}</div>
+          <div className="bg-[color:var(--da-color-card-bg)] rounded-xl border border-[color:var(--da-color-surface-border)] p-4">
+            <div className="text-xs text-[color:var(--da-color-muted)] mb-1">Rule Packs</div>
+            <div className="text-sm font-semibold text-[color:var(--da-color-fg)]">{tenant.rulePacks.join(', ')}</div>
           </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <div className="text-xs text-slate-500 mb-1">{t('路由', 'Routing')}</div>
-            <div className="text-sm font-semibold text-slate-900">{tenant.routing.type}</div>
-            <div className="text-xs text-slate-400 truncate">{tenant.routing.target}</div>
+          <div className="bg-[color:var(--da-color-card-bg)] rounded-xl border border-[color:var(--da-color-surface-border)] p-4">
+            <div className="text-xs text-[color:var(--da-color-muted)] mb-1">{t('路由', 'Routing')}</div>
+            <div className="text-sm font-semibold text-[color:var(--da-color-fg)]">{tenant.routing.type}</div>
+            <div className="text-xs text-[color:var(--da-color-muted)] truncate">{tenant.routing.target}</div>
           </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <div className="text-xs text-slate-500 mb-1">{t('告警', 'Alerts')}</div>
+          <div className="bg-[color:var(--da-color-card-bg)] rounded-xl border border-[color:var(--da-color-surface-border)] p-4">
+            <div className="text-xs text-[color:var(--da-color-muted)] mb-1">{t('告警', 'Alerts')}</div>
             <div className="flex gap-2">
-              <span className="text-red-600 font-bold">{firingCount}</span>
-              <span className="text-slate-300">/</span>
-              <span className="text-purple-600 font-bold">{suppressedCount}</span>
-              <span className="text-slate-300">/</span>
-              <span className="text-green-600 font-bold">{okCount}</span>
+              <span className="text-[color:var(--da-color-error-text)] font-bold">{firingCount}</span>
+              <span className="text-[color:var(--da-color-muted)]">/</span>
+              <span className="text-[color:var(--da-color-semantic-other)] font-bold">{suppressedCount}</span>
+              <span className="text-[color:var(--da-color-muted)]">/</span>
+              <span className="text-[color:var(--da-color-success)] font-bold">{okCount}</span>
             </div>
           </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <div className="text-xs text-slate-500 mb-1">{t('維護到期', 'Maintenance')}</div>
+          <div className="bg-[color:var(--da-color-card-bg)] rounded-xl border border-[color:var(--da-color-surface-border)] p-4">
+            <div className="text-xs text-[color:var(--da-color-muted)] mb-1">{t('維護到期', 'Maintenance')}</div>
             {tenant.maintenanceExpires ? (
               <Countdown expiresISO={tenant.maintenanceExpires} />
             ) : (
-              <span className="text-sm text-slate-400">—</span>
+              <span className="text-sm text-[color:var(--da-color-muted)]">—</span>
             )}
           </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Threshold Gauges */}
-          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-            <h3 className="text-sm font-semibold text-slate-900 mb-4">{t('閾值儀表', 'Threshold Gauges')}</h3>
+          <div className="bg-[color:var(--da-color-card-bg)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-6">
+            <h3 className="text-sm font-semibold text-[color:var(--da-color-fg)] mb-4">{t('閾值儀表', 'Threshold Gauges')}</h3>
             {tenantGauges(tenant).map((g) => (
               <GaugeBar key={g.key} label={g.key} current={g.current} threshold={g.threshold} unit={g.unit} declared={g.declared} />
             ))}
           </div>
 
           {/* Alert Status */}
-          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-            <h3 className="text-sm font-semibold text-slate-900 mb-4">{t('告警狀態', 'Alert Status')}</h3>
+          <div className="bg-[color:var(--da-color-card-bg)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-6">
+            <h3 className="text-sm font-semibold text-[color:var(--da-color-fg)] mb-4">{t('告警狀態', 'Alert Status')}</h3>
             <div className="space-y-2">
               {tenant.alerts.map(a => {
                 const stateStyles = {
-                  ok: 'border-green-200 bg-green-50',
-                  firing: 'border-red-200 bg-red-50',
-                  suppressed: 'border-purple-200 bg-purple-50',
+                  ok: 'border-[color:var(--da-color-success)] bg-[color:var(--da-color-success-soft)]',
+                  firing: 'border-[color:var(--da-color-error)] bg-[color:var(--da-color-error-soft)]',
+                  suppressed: 'border-[color:var(--da-color-semantic-other)] bg-[color:var(--da-color-surface-hover)]',
                 };
                 const stateIcons = { ok: '🟢', firing: '🔴', suppressed: '🟣' };
                 return (
@@ -160,17 +162,17 @@ function TenantTab() {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <span>{stateIcons[a.state]}</span>
-                        <span className="font-mono text-sm font-medium text-slate-900">{a.name}</span>
+                        <span className="font-mono text-sm font-medium text-[color:var(--da-color-fg)]">{a.name}</span>
                       </div>
                       <span className={`text-xs font-semibold px-1.5 py-0.5 rounded ${
                         severityBadgeClass(a.severity)
                       }`}>{a.severity}</span>
                     </div>
                     {a.state === 'firing' && (
-                      <div className="text-xs text-red-700 mt-1">{t('已觸發', 'Firing')} {a.since} — {a.value}</div>
+                      <div className="text-xs text-[color:var(--da-color-error-text)] mt-1">{t('已觸發', 'Firing')} {a.since} — {a.value}</div>
                     )}
                     {a.state === 'suppressed' && (
-                      <div className="text-xs text-purple-700 mt-1">{a.reason}</div>
+                      <div className="text-xs text-[color:var(--da-color-semantic-other)] mt-1">{a.reason}</div>
                     )}
                   </div>
                 );

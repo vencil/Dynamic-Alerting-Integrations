@@ -8,6 +8,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
+  readAlerts,
   parseTime,
   durationMinutes,
   formatDuration,
@@ -67,5 +68,51 @@ describe('analyzeAlerts', () => {
       { alertname: 'C', tenant: 't', severity: 'info', startsAt: '2025-01-15T09:00:00Z', endsAt: '2025-01-15T09:05:00Z', status: 'resolved' },
     ];
     expect(analyzeAlerts(single).flapping).toEqual([]);
+  });
+});
+
+describe('readAlerts', () => {
+  const flat = {
+    alertname: 'A', tenant: 't1', severity: 'critical',
+    startsAt: '2025-01-15T10:00:00Z', endsAt: '2025-01-15T10:10:00Z', status: 'resolved',
+  };
+  const labels = { alertname: 'A', tenant: 't1', severity: 'critical' };
+  const times = { startsAt: flat.startsAt, endsAt: flat.endsAt };
+
+  it('reads Alertmanager /api/v2/alerts: labels and status.state', () => {
+    expect(readAlerts([{ labels, ...times, status: { state: 'active', silencedBy: [] } }]))
+      .toEqual([{ ...flat, status: 'active' }]);
+  });
+
+  it('reads a webhook body: { alerts: [...] } with a string status', () => {
+    expect(readAlerts({ version: '4', alerts: [{ labels, ...times, status: 'resolved' }] })).toEqual([flat]);
+  });
+
+  it('reads Prometheus /api/v1/alerts: data.alerts and activeAt', () => {
+    const [a] = readAlerts({ status: 'success', data: { alerts: [{ labels, activeAt: flat.startsAt, state: 'firing' }] } });
+    expect(a).toMatchObject({ alertname: 'A', tenant: 't1', startsAt: flat.startsAt });
+  });
+
+  it('reads da-tools alert-correlate --json: the alerts of every cluster', () => {
+    const report = { total_alerts: 4, clusters: [{ alerts: [labels, labels] }, { alerts: [labels, labels] }] };
+    const alerts = readAlerts(report);
+    expect(alerts).toHaveLength(4);
+    // The report carries no times, so nothing in it can be called flapping.
+    const r = analyzeAlerts(alerts);
+    expect(r.byTenant).toEqual({ t1: 4 });
+    expect(r.flapping).toEqual([]);
+  });
+
+  it('leaves alerts that are already flat unchanged', () => {
+    expect(readAlerts([flat])).toEqual([flat]);
+  });
+
+  it('falls back the way alert_correlate.py does, never to undefined', () => {
+    expect(readAlerts([{ labels: { namespace: 'ns1' } }])[0])
+      .toMatchObject({ alertname: 'unknown', tenant: 'ns1', severity: 'warning' });
+  });
+
+  it('returns no alert for JSON that holds none', () => {
+    for (const v of [null, {}, [], { data: null }, 'text', 3, [null, 1]]) expect(readAlerts(v)).toEqual([]);
   });
 });

@@ -212,11 +212,11 @@ function SchemaNode({ node, depth, path = [node.key], search, expandedKeys, togg
   return (
     <>
       <div
-        className={`flex items-start gap-2 py-2 px-3 rounded-lg transition-colors ${matchesSearch ? 'bg-yellow-50' : 'hover:bg-slate-50'}`}
+        className={`flex items-start gap-2 py-2 px-3 rounded-lg transition-colors ${matchesSearch ? 'bg-[color:var(--da-color-warning-soft)]' : 'hover:bg-[color:var(--da-color-surface-hover)]'}`}
         style={nodePaddingStyle}
       >
         {hasChildren ? (
-          <button onClick={() => toggleExpand(node.key)} className="mt-0.5 text-slate-400 hover:text-slate-700 flex-shrink-0 w-5 text-center">
+          <button onClick={() => toggleExpand(node.key)} className="mt-0.5 text-[color:var(--da-color-muted)] hover:text-[color:var(--da-color-fg)] flex-shrink-0 w-5 text-center">
             {isExpanded ? '▾' : '▸'}
           </button>
         ) : (
@@ -224,22 +224,22 @@ function SchemaNode({ node, depth, path = [node.key], search, expandedKeys, togg
         )}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <code className="text-sm font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">{node.key}</code>
-            <span className="text-xs text-slate-400 font-mono">{node.type}</span>
+            <code className="text-sm font-bold text-[color:var(--da-color-info-text)] bg-[color:var(--da-color-accent-soft)] px-1.5 py-0.5 rounded">{node.key}</code>
+            <span className="text-xs text-[color:var(--da-color-muted)] font-mono">{node.type}</span>
             {node.rulePack && node.rulePack !== 'all' && (
-              <span className="text-xs px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">{node.rulePack}</span>
+              <span className="text-xs px-1.5 py-0.5 rounded bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-semantic-other)]">{node.rulePack}</span>
             )}
             {node.range && (
-              <span className="text-xs text-slate-400">[{node.range}]</span>
+              <span className="text-xs text-[color:var(--da-color-muted)]">[{node.range}]</span>
             )}
           </div>
-          <p className="text-xs text-slate-600 mt-0.5">{node.desc}</p>
+          <p className="text-xs text-[color:var(--da-color-muted)] mt-0.5">{node.desc}</p>
           {node.example && (
             <div className="flex items-center gap-2 mt-1">
-              <span className="text-xs text-slate-400">{t('範例', 'e.g.')}:</span>
-              <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">{node.example}</code>
+              <span className="text-xs text-[color:var(--da-color-muted)]">{t('範例', 'e.g.')}:</span>
+              <code className="text-xs bg-[color:var(--da-color-surface-hover)] px-1.5 py-0.5 rounded text-[color:var(--da-color-fg)]">{node.example}</code>
               {onInsert && !hasChildren && (
-                <button onClick={() => onInsert(node, path)} className="text-xs text-blue-600 hover:underline">
+                <button onClick={() => onInsert(node, path)} className="text-xs text-[color:var(--da-color-accent)] hover:underline">
                   {t('插入 Playground', 'Insert to Playground')} →
                 </button>
               )}
@@ -301,9 +301,9 @@ export default function SchemaExplorer() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8">
+    <div className="min-h-screen bg-gradient-to-br from-[color:var(--da-color-bg)] to-[color:var(--da-color-surface-hover)] p-8">
       <div className="max-w-5xl mx-auto">
-        <h1 className="text-3xl font-bold text-slate-900 mb-2">{t('YAML Schema 瀏覽器', 'YAML Schema Explorer')}</h1>
+        <h1 className="text-3xl font-bold text-[color:var(--da-color-fg)] mb-2">{t('YAML Schema 瀏覽器', 'YAML Schema Explorer')}</h1>
         <p className="text-[color:var(--da-color-muted)] mb-6">{t('互動式瀏覽租戶檔 tenants.<id>: 之下的合法 YAML key，了解型別、範圍和所屬 Rule Pack。平台檔（_defaults.yaml、_routing_profiles.yaml、_domain_policy.yaml 等）有各自的 schema，不在此列。',
           'Browse the valid YAML keys under tenants.<id>: in a tenant file — types, ranges, and Rule Pack ownership. Platform files (_defaults.yaml, _routing_profiles.yaml, _domain_policy.yaml, …) have their own schemas and are not listed here.')}</p>
 
@@ -314,31 +314,31 @@ export default function SchemaExplorer() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('搜尋 key 或描述...', 'Search key or description...')}
-            className="flex-1 min-w-48 px-4 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            className="flex-1 min-w-48 px-4 py-2 border border-[color:var(--da-color-surface-border)] rounded-lg text-sm bg-[color:var(--da-color-card-bg)] text-[color:var(--da-color-fg)] focus:ring-2 focus:ring-[color:var(--da-color-accent)] focus:border-[color:var(--da-color-accent)]"
           />
           <select value={filterPack} onChange={(e) => setFilterPack(e.target.value)}
             aria-label={t('依 Rule Pack 篩選', 'Filter by Rule Pack')}
-            className="px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white">
+            className="px-3 py-2 border border-[color:var(--da-color-surface-border)] rounded-lg text-sm bg-[color:var(--da-color-card-bg)]">
             {RULE_PACKS.map(rp => (
               <option key={rp} value={rp}>{rp === 'all' ? t('所有 Rule Pack', 'All Rule Packs') : rp}</option>
             ))}
           </select>
-          <button onClick={expandAll} className="px-3 py-2 text-xs text-blue-600 hover:text-blue-800 border border-blue-200 rounded-lg hover:bg-blue-50">
+          <button onClick={expandAll} className="px-3 py-2 text-xs text-[color:var(--da-color-accent)] hover:text-[color:var(--da-color-accent-hover)] border border-[color:var(--da-color-accent-border-soft)] rounded-lg hover:bg-[color:var(--da-color-accent-soft)]">
             {t('全部展開', 'Expand All')}
           </button>
-          <button onClick={collapseAll} className="px-3 py-2 text-xs text-slate-600 hover:text-slate-800 border border-slate-200 rounded-lg hover:bg-slate-50">
+          <button onClick={collapseAll} className="px-3 py-2 text-xs text-[color:var(--da-color-muted)] hover:text-[color:var(--da-color-fg)] border border-[color:var(--da-color-surface-border)] rounded-lg hover:bg-[color:var(--da-color-surface-hover)]">
             {t('全部收合', 'Collapse All')}
           </button>
         </div>
 
         {/* Stats */}
-        <div className="text-xs text-slate-500 mb-3">
+        <div className="text-xs text-[color:var(--da-color-muted)] mb-3">
           {t(`顯示 ${totalKeys} 個 key`, `Showing ${totalKeys} keys`)}
-          {filterPack !== 'all' && <span className="ml-2 px-2 py-0.5 bg-purple-100 text-purple-700 rounded">{filterPack}</span>}
+          {filterPack !== 'all' && <span className="ml-2 px-2 py-0.5 bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-semantic-other)] rounded">{filterPack}</span>}
         </div>
 
         {/* Tree */}
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-0.5">
+        <div className="bg-[color:var(--da-color-card-bg)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-4 space-y-0.5">
           {filtered.map((node, i) => (
             <SchemaNode key={i} node={node} depth={0} search={search}
               expandedKeys={expandedKeys} toggleExpand={toggleExpand} onInsert={handleInsert} />
@@ -346,10 +346,10 @@ export default function SchemaExplorer() {
         </div>
 
         {/* Legend */}
-        <div className="mt-6 flex flex-wrap gap-4 text-xs text-slate-500">
-          <span><code className="bg-blue-50 text-blue-700 px-1 rounded">key</code> {t('鍵名', 'Key name')}</span>
-          <span><span className="font-mono text-slate-400">type</span> {t('資料類型', 'Data type')}</span>
-          <span><span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">pack</span> {t('所屬 Rule Pack', 'Rule Pack')}</span>
+        <div className="mt-6 flex flex-wrap gap-4 text-xs text-[color:var(--da-color-muted)]">
+          <span><code className="bg-[color:var(--da-color-accent-soft)] text-[color:var(--da-color-info-text)] px-1 rounded">key</code> {t('鍵名', 'Key name')}</span>
+          <span><span className="font-mono text-[color:var(--da-color-muted)]">type</span> {t('資料類型', 'Data type')}</span>
+          <span><span className="px-1.5 py-0.5 rounded bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-semantic-other)]">pack</span> {t('所屬 Rule Pack', 'Rule Pack')}</span>
           <span>[range] {t('合法範圍', 'Valid range')}</span>
         </div>
       </div>

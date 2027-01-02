@@ -167,9 +167,10 @@ export default function TenantYAMLPlayground() {
   };
 
   return (
-    <div className="flex h-screen bg-[color:var(--da-color-surface)]">
-      {/* Header */}
-      <div className="fixed top-0 left-0 right-0 bg-[color:var(--da-color-card-bg)] border-b border-[color:var(--da-color-surface-border)] p-4 shadow-sm z-10">
+    <div className="flex flex-col h-screen bg-[color:var(--da-color-surface)]">
+      {/* Header: in the flow, under the shared shell's bar. Fixed to the
+          window top it covered the back link and the language/theme buttons. */}
+      <div className="bg-[color:var(--da-color-card-bg)] border-b border-[color:var(--da-color-surface-border)] p-4 shadow-sm">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-[color:var(--da-color-fg)]">{t('租戶 YAML 語法檢查器', 'Tenant YAML Syntax Checker')}</h1>
@@ -223,7 +224,7 @@ export default function TenantYAMLPlayground() {
       </div>
 
       {/* Main Content */}
-      <div className="flex w-full pt-24">
+      <div className="flex flex-1 min-h-0 w-full">
         {/* Left Pane: YAML Editor */}
         <div className="w-1/2 border-r border-[color:var(--da-color-surface-border)] flex flex-col bg-[color:var(--da-color-card-bg)]">
           <div className="px-6 py-4 border-b border-[color:var(--da-color-surface-border)]">

@@ -2,7 +2,7 @@
 title: "Notification Previewer — template engine"
 purpose: |
   Pure template processing + export serialization for the notification
-  previewer: brace-balance validation, {{.Var}} extraction, Go-template-style
+  previewer: brace-balance validation, {{ .Var }} extraction, Go-template-style
   preview rendering against sample alert data, and YAML / JSON export.
 
   Pre-PR-portal-17 these were inline in notification-previewer.jsx (901 LOC)
@@ -14,7 +14,7 @@ purpose: |
 
   Public API:
     validateTemplate(template)             -> [{ line, msg }]
-    extractVariables(template)             -> string[] of {{.Var}}
+    extractVariables(template)             -> string[] of {{ .Var }}, as written
     renderTemplatePreview(template, data)  -> rendered string
     generateYAML(receiverType, template, receiverLabel)  -> string
     generateJSON(receiverType, template, receiverLabel)  -> string
@@ -52,34 +52,46 @@ function validateTemplate(template) {
   return errors;
 }
 
+// One `{{ … }}` that reads alert data: an optional leading function, the path,
+// then pipes. Spaces inside the braces are optional, as in Go templates.
+// Anything else ({{ range }}, {{ if }}, {{ template }}) is left as written.
+const EXPRESSION = /\{\{\s*(?:(\w+)\s+)?(\.[\w.]+)((?:\s*\|\s*\w+)*)\s*\}\}/g;
+
 function extractVariables(template) {
-  const regex = /\{\{\.[\w\.]+\}\}/g;
-  const found = new Set();
-  let match;
-  while ((match = regex.exec(template)) !== null) {
-    found.add(match[0]);
-  }
-  return Array.from(found);
+  return Array.from(new Set(Array.from(template.matchAll(EXPRESSION), (m) => m[0])));
 }
 
 /* ── Template preview renderer ── */
+// The Alertmanager template functions the presets and the variable list use.
+const FUNCTIONS = {
+  toUpper: (v) => String(v).toUpperCase(),
+  toLower: (v) => String(v).toLowerCase(),
+  len: (v) => v.length,
+  toJson: (v) => JSON.stringify(v),
+};
+
+// `.Alerts.Firing` / `.Alerts.Resolved` are methods of Alertmanager's list.
+function readKey(value, key) {
+  if (Array.isArray(value) && (key === 'Firing' || key === 'Resolved')) {
+    return value.filter((a) => a.Status === key.toLowerCase());
+  }
+  return value[key];
+}
+
 function renderTemplatePreview(template, alertData) {
   try {
-    let result = template;
-
-    // Simple Go template variable substitution
-    const vars = extractVariables(template);
-    vars.forEach(varName => {
-      const path = varName.slice(2, -2); // Remove {{ and }}
-      const keys = path.split('.');
+    return template.replace(EXPRESSION, (source, lead, path, pipes) => {
+      const names = [...(lead ? [lead] : []), ...(pipes.match(/\w+/g) || [])];
+      // A function this preview does not know: show the source, not a guess.
+      if (names.some((n) => !Object.hasOwn(FUNCTIONS, n))) return source;
       let value = alertData;
-      for (let key of keys) {
-        if (key) value = value[key] || `[${key}?]`;
+      for (const key of path.split('.')) {
+        if (!key) continue;
+        value = readKey(value, key);
+        if (!value) return `[${key}?]`;
       }
-      result = result.replace(new RegExp(varName.replace(/\./g, '\\.'), 'g'), value);
+      return String(names.reduce((v, n) => FUNCTIONS[n](v), value));
     });
-
-    return result;
   } catch (e) {
     return t('[無法預覽 - 範本錯誤]', '[Preview failed - template error]');
   }

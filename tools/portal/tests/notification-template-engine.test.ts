@@ -80,3 +80,33 @@ describe('generateJSON', () => {
     expect(typeof parsed.generated_at).toBe('string'); // timestamp present, value not asserted
   });
 });
+
+// Every built-in preset writes `{{ .GroupLabels.x }}`, with spaces. The engine
+// used to accept only `{{.X}}`, so the preview showed the template source.
+describe('spaced references and pipes', () => {
+  const data = {
+    GroupLabels: { alertname: 'HighCPU', severity: 'critical' },
+    Alerts: [{ Status: 'firing' }, { Status: 'firing' }, { Status: 'resolved' }],
+  };
+
+  it('substitutes {{ .Path }} and lists it as a used variable', () => {
+    const src = 'A: {{ .GroupLabels.alertname }}';
+    expect(extractVariables(src)).toEqual(['{{ .GroupLabels.alertname }}']);
+    expect(renderTemplatePreview(src, data)).toBe('A: HighCPU');
+  });
+
+  it('applies the Alertmanager functions the presets use', () => {
+    expect(renderTemplatePreview('[{{ .GroupLabels.severity | toUpper }}]', data)).toBe('[CRITICAL]');
+    expect(renderTemplatePreview('{{ .Alerts.Firing | len }}', data)).toBe('2');
+    expect(renderTemplatePreview('{{ toJson .Alerts }}', data)).toBe(JSON.stringify(data.Alerts));
+  });
+
+  it('shows the source of a function it does not know, instead of a guess', () => {
+    expect(renderTemplatePreview('{{ .GroupLabels.severity | upper }}', data)).toBe('{{ .GroupLabels.severity | upper }}');
+    expect(renderTemplatePreview('{{ .GroupLabels.severity | constructor }}', data)).toBe('{{ .GroupLabels.severity | constructor }}');
+  });
+
+  it('a value holding $& or another reference is inserted as is', () => {
+    expect(renderTemplatePreview('{{ .a }}', { a: '$& {{ .b }}', b: 'no' })).toBe('$& {{ .b }}');
+  });
+});

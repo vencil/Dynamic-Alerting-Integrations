@@ -284,7 +284,7 @@ const RECEIVER_TYPES = {
     label: 'PagerDuty',
     icon: '🚨',
     defaultTemplate: {
-      titleTemplate: '[{{ .GroupLabels.severity | upper }}] {{ .GroupLabels.alertname }}',
+      titleTemplate: '[{{ .GroupLabels.severity | toUpper }}] {{ .GroupLabels.alertname }}',
       bodyTemplate: '{{ .GroupAnnotations.platform_summary }}',
       customLabels: { severity: 'critical' },
     },
@@ -349,7 +349,7 @@ const TEMPLATE_PRESETS = {
     {
       name: t('簡潔 (嚴重度優先)', 'Compact (critical only)'),
       template: {
-        titleTemplate: '[{{ .GroupLabels.severity | upper }}] {{ .GroupLabels.alertname }}',
+        titleTemplate: '[{{ .GroupLabels.severity | toUpper }}] {{ .GroupLabels.alertname }}',
         bodyTemplate: '{{ .GroupAnnotations.summary }}',
         customLabels: {},
       },
@@ -375,7 +375,7 @@ const TEMPLATE_PRESETS = {
     {
       name: t('簡潔 (嚴重度優先)', 'Compact (critical only)'),
       template: {
-        titleTemplate: '[{{ .GroupLabels.severity | upper }}] {{ .GroupLabels.alertname }}',
+        titleTemplate: '[{{ .GroupLabels.severity | toUpper }}] {{ .GroupLabels.alertname }}',
         bodyTemplate: '{{ .GroupAnnotations.summary }}',
         customLabels: {},
       },
