@@ -687,3 +687,80 @@ describe('FederationTokensModal — write controls follow the page banner (#4828
     }
   });
 });
+
+// What a screen reader says after an action is what gets the focus; when the
+// pressed control is gone and nothing takes it, it falls to <body> (#4898).
+describe('FederationTokensModal — where the focus goes', () => {
+  const press = (testid: string) => {
+    const button = screen.getByTestId(testid);
+    button.focus();
+    fireEvent.click(button);
+  };
+  const focused = (testid: string) => waitFor(() => expect(screen.getByTestId(testid)).toHaveFocus());
+
+  it('issue → the new token, named by its warning; saved → Issue again', async () => {
+    open();
+    await screen.findByTestId('fed-row');
+    press('fed-issue');
+    await focused('fed-new-token');
+    expect(screen.getByRole('group', { name: /only time the token is shown/ })).toHaveFocus();
+    press('fed-token-saved');
+    await focused('fed-issue');
+  });
+
+  it('a request in flight, then refused: the focus stays on Issue', async () => {
+    let settle: (a: Answer) => void = () => {};
+    const { a } = open(api({ issue: vi.fn(() => new Promise<Answer>((r) => { settle = r; })) }));
+    await screen.findByTestId('fed-row');
+    press('fed-issue');
+    const issue = screen.getByTestId('fed-issue');
+    await waitFor(() => expect(issue).toHaveAttribute('aria-disabled', 'true'));
+    expect(issue).not.toBeDisabled();
+    fireEvent.click(issue);
+    expect(a.issue).toHaveBeenCalledTimes(1);
+    settle(fail(403, { error: 'no', code: 'FORBIDDEN' }));
+    await screen.findByTestId('fed-error');
+    expect(issue).toHaveFocus();
+  });
+
+  it('Revoke asks on Cancel, inside a group that names the token; Cancel returns', async () => {
+    open();
+    await screen.findByTestId('fed-row');
+    press('fed-revoke');
+    await focused('fed-revoke-cancel');
+    expect(screen.getByRole('group', { name: 'Revoke tok-1?' })).toContainElement(screen.getByTestId('fed-revoke-cancel'));
+    press('fed-revoke-cancel');
+    await focused('fed-revoke');
+  });
+
+  it('a revocation → its result', async () => {
+    open();
+    await screen.findByTestId('fed-row');
+    press('fed-revoke');
+    press('fed-revoke-confirm');
+    await focused('fed-revoked');
+  });
+
+  it.each([
+    ['refused', () => Promise.resolve(fail(403, { error: 'no', code: 'FORBIDDEN' })), 'fed-revoke'],
+    ['unanswered', () => Promise.reject(new Error('down')), 'fed-revoke'],
+  ])('a revocation %s → the row\'s Revoke', async (_name, revoke, target) => {
+    open(api({ revoke: vi.fn(revoke) }));
+    await screen.findByTestId('fed-row');
+    press('fed-revoke');
+    press('fed-revoke-confirm');
+    await screen.findByTestId('fed-error');
+    await focused(target);
+  });
+
+  it('rotate → the offer to revoke the old token; later → Issue', async () => {
+    open();
+    await screen.findByTestId('fed-row');
+    press('fed-rotate');
+    await focused('fed-new-token');
+    press('fed-token-saved');
+    await focused('fed-revoke-old');
+    press('fed-revoke-old-later');
+    await focused('fed-issue');
+  });
+});
