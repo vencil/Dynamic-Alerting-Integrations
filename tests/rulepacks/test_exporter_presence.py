@@ -294,7 +294,7 @@ def test_no_rule_reads_a_record_another_rule_must_load_first():
 
 def test_every_expression_fits_the_query_victoriametrics_accepts():
     """-search.maxQueryLen defaults to 16384 bytes; vmalert cannot evaluate a longer rule."""
-    for path in sorted((ROOT / RULE_PACKS.directory).glob("rule-pack-*.yaml")):
+    for path in RULE_PACKS.files_under(ROOT):
         for rule in _rules(path):
             assert len(rule["expr"].encode()) <= 16384, (path.name, rule.get("alert") or rule["record"])
 

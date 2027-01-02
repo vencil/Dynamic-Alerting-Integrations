@@ -87,9 +87,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ops"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dx"))
 import _lib_compat  # noqa: E402,F401  (import-time side effect; see _lib_compat)
 import _lib_consumer_read  # noqa: E402  (rule packs and selectors as Prometheus reads them)
-import _lib_tenant_read  # noqa: E402  (the two sides a generated read joins)
+import generate_rulepack_derived  # noqa: E402  (the two sides of the read it writes)
 from _lib_metric_sources import TENANT_EXPORTER_JOB  # noqa: E402  (the scrape job, #3720)
 import _registry_lib as registry_lib  # noqa: E402
 from _lib_exitcodes import Report  # noqa: E402
@@ -353,7 +354,7 @@ def _walk(node: dict, served, prefixes):
         if not _judged(node, prefixes) or served(node):
             return True, [], []
         return False, [node], []
-    if _lib_tenant_read.is_read(node):
+    if generate_rulepack_derived.is_read(node):
         # Both sides read one metric; a capture is a scrape by the first's job.
         return _walk(node["lhs"], served, prefixes)
     if node.get("kind") == "binary" and node.get("op") == "or":
