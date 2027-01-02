@@ -377,7 +377,7 @@ groups:
       # clears. 1m as upstream (awesome-prometheus-alerts, critical, for: 1m).
       - alert: RabbitMQMemoryAlarm
         expr: |
-          (tenant:rabbitmq_memory_alarm:max > 0)
+          (tenant:rabbitmq_memory_alarm:max{tenant!=""} > 0)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 1m
@@ -405,7 +405,7 @@ groups:
       # clears. 1m as upstream (awesome-prometheus-alerts, critical, for: 1m).
       - alert: RabbitMQDiskAlarm
         expr: |
-          (tenant:rabbitmq_disk_alarm:max > 0)
+          (tenant:rabbitmq_disk_alarm:max{tenant!=""} > 0)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 1m
@@ -427,7 +427,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: RabbitMQPeerUnreachable
         expr: |
-          tenant:rabbitmq_unreachable_peers:max > 0
+          tenant:rabbitmq_unreachable_peers:max{tenant!=""} > 0
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m
@@ -448,7 +448,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: RabbitMQFileDescriptorsNearLimit
         expr: |
-          tenant:rabbitmq_fd_usage:ratio > 0.8
+          tenant:rabbitmq_fd_usage:ratio{tenant!=""} > 0.8
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m

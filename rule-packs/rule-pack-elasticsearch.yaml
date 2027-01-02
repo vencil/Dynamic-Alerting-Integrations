@@ -185,7 +185,7 @@ groups:
     rules:
       - alert: ElasticsearchClusterRed
         expr: |
-          tenant:es_cluster_health:status == 2
+          tenant:es_cluster_health:status{tenant!=""} == 2
         for: 1m
         labels:
           severity: critical
@@ -203,7 +203,7 @@ groups:
 
       - alert: ElasticsearchClusterYellow
         expr: |
-          tenant:es_cluster_health:status == 1
+          tenant:es_cluster_health:status{tenant!=""} == 1
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m
@@ -390,7 +390,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: ElasticsearchUnassignedShards
         expr: |
-          tenant:es_unassigned_shards:count > 0
+          tenant:es_unassigned_shards:count{tenant!=""} > 0
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 10m
@@ -474,7 +474,7 @@ groups:
       - alert: ElasticsearchDown
         expr: |
           max without(alertname, alert_source, maintenance, metric_group, severity) (
-            elasticsearch_scrape_success{collector="cluster-info"}
+            elasticsearch_scrape_success{collector="cluster-info", tenant!=""}
             unless on(tenant, da_cluster, instance, pod)
             elasticsearch_cluster_health_status
           )
@@ -499,7 +499,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: ElasticsearchAllDown
         expr: |
-          count by(tenant, da_cluster) (elasticsearch_scrape_success{collector="cluster-info"})
+          count by(tenant, da_cluster) (elasticsearch_scrape_success{collector="cluster-info", tenant!=""})
           unless on(tenant, da_cluster)
           elasticsearch_cluster_health_status
         for: 2m
@@ -551,7 +551,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: ElasticsearchThreadPoolRejections
         expr: |
-          tenant:es_thread_pool_rejections:increase5m > 0
+          tenant:es_thread_pool_rejections:increase5m{tenant!=""} > 0
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m
@@ -572,7 +572,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: ElasticsearchCircuitBreakerTripped
         expr: |
-          tenant:es_breakers_tripped:increase5m > 0
+          tenant:es_breakers_tripped:increase5m{tenant!=""} > 0
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m
