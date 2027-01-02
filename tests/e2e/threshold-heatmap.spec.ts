@@ -22,7 +22,6 @@ test.describe('Threshold Heatmap @critical', () => {
 
     await runToolSmokeChecks(page, {
       expectedTitleMatch: /Heatmap|Threshold|Overview|Matrix/i,
-      allowedNonCriticalViolations: 1,
     });
   });
 

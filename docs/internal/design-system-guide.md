@@ -93,7 +93,7 @@ JSX 工具直接寫 `var(--da-*)`，不必自己載入這個檔。
 | 卡片 | `--da-color-card-bg`、`-card-border`、`-card-shadow`、`-card-hover-border`、`-card-hover-shadow` | 卡片與其 hover 狀態 |
 | 強調色 | `--da-color-accent`、`-accent-hover`、`-accent-soft`、`-accent-fg` | 主按鈕、連結、選取狀態；`-soft` 是淡色底，`-fg` 是強調色底上的文字 |
 | Hero | `--da-color-hero-bg`、`-hero-fg`、`-hero-muted`、`-hero-accent` | 深色 hero 區塊，兩種主題都是深色 |
-| 固定淺底 | `--da-color-tile-muted` | 不隨主題變色的淺底上的次要文字，例如依賴關係圖的白底 SVG |
+| 固定淺底 | `--da-color-tile-muted` | 不隨主題變色的淺底上的次要文字；目前沒有頁面使用 |
 | 標籤 | `--da-color-tag-bg`、`-tag-fg` | 標籤與 badge |
 | 其他 | `--da-color-section-border`、`-focus-ring`、`-modal-backdrop`、`-toast-bg`、`-toast-fg`、`-link-on-dark` | 分隔線、焦點環、遮罩、toast、深底上的連結 |
 

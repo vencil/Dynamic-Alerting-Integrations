@@ -310,6 +310,25 @@ const TARGETS: Target[] = [
       await expect(page.getByRole('region', { name: 'Version check command' })).toBeVisible();
     },
   },
+  // Both had text below 4.5:1 that their smoke test let through (#5466, #5467).
+  {
+    name: 'dependency-graph',
+    open: (page) => openTool(page, 'dependency-graph', (p) => p.getByText('Click a node to see details')),
+  },
+  {
+    name: 'dependency-graph, a pack selected',
+    open: async (page) => {
+      await openTool(page, 'dependency-graph', (p) => p.getByText('Click a node to see details'));
+      // Kubernetes has both kinds of connection, required and suggested.
+      await page.locator('svg').getByText('Kubernetes', { exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'Connections' })).toBeVisible();
+      await expect(page.getByText('requires', { exact: true }).first()).toBeVisible();
+    },
+  },
+  {
+    name: 'threshold-heatmap',
+    open: (page) => openTool(page, 'threshold-heatmap', (p) => p.getByRole('gridcell', { name: /outlier/i }).first()),
+  },
 ];
 
 // A failing contrast on text of one visible character (a count of "5", say)

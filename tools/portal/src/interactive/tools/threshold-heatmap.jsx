@@ -33,7 +33,7 @@ function getCellSeverity(value, min, max, percentile95) {
   // Flag outliers first (>P95)
   if (value > percentile95) {
     return {
-      colorClass: 'bg-[color:var(--da-color-error)] text-[color:var(--da-color-card-bg)] font-bold',
+      colorClass: 'bg-[color:var(--da-color-error-text)] text-[color:var(--da-color-card-bg)] font-bold',
       symbol: '\u274C', // ❌
       tier: 'outlier',
     };
@@ -407,7 +407,7 @@ export default function ThresholdHeatmap() {
                   <span className="text-[color:var(--da-color-muted)]">{t('高 (66% 以上)', 'High (66% and up)')}</span>
                 </div>
                 <div className="flex items-center gap-1" role="listitem">
-                  <div className="w-4 h-4 bg-[color:var(--da-color-error)] border border-[color:var(--da-color-surface-border)] flex items-center justify-center text-[color:var(--da-color-card-bg)] font-bold" aria-hidden="true">❌</div>
+                  <div className="w-4 h-4 bg-[color:var(--da-color-error-text)] border border-[color:var(--da-color-surface-border)] flex items-center justify-center text-[color:var(--da-color-card-bg)] font-bold" aria-hidden="true">❌</div>
                   <span className="text-[color:var(--da-color-muted)] font-semibold">{t('異常值 (> P95)', 'Outlier (> P95)')}</span>
                 </div>
               </div>
