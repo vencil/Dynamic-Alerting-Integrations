@@ -121,7 +121,7 @@ You can start with Git alone and add the management UI and API when tenants need
 
 ## Maturity
 
-- **Ready for production**: the rule engine, tenant custom alerts, and configuration writes through Git; eBPF request metrics, which alert on error rate and latency of applications without instrumentation, with the OBI component deployed by you ([details](docs/integration/ebpf-request-metrics.en.md)).
+- **Ready for production**: the rule engine, tenant custom alerts, and configuration writes through Git.
 - **Deployable, not generally available yet**: tenant federation, which lets tenants pull their own metrics back into their own monitoring ([details](docs/integration/tenant-federation.en.md)).
 
 Release notes are in the [CHANGELOG](CHANGELOG.md), design trade-offs in the [ADR index](docs/adr/README.en.md), and what comes next in the [roadmap](docs/design/roadmap-future.en.md).

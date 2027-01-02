@@ -39,33 +39,6 @@
       },
       "$comment": "The shared key verdict judges a key in this section unread / error / reason retired in every layer, whatever reads it; tenant-api's batch unset admits it. Cross-entry rules (not an active key, replaced_by an active key or null, tracking set) are enforced by the fixed-point check (_registry_lib.retired_key_problems). Its `<key>_critical` is retired with it (replaced by `<replaced_by>_critical`), so that tier must not be an active key either. Generated into Go as pkg/config/retired_threshold_keys_gen.go by check_threshold_registry.py --regen."
     },
-    "optional_sources": {
-      "type": "object",
-      "title": "Optional metric sources the deployer runs and a platform scrape reads; no rule pack ships for them",
-      "additionalProperties": false,
-      "patternProperties": {
-        "^[a-z][a-z0-9_]*$": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["exporter", "metric_prefixes", "guide"],
-          "properties": {
-            "exporter": { "type": "string", "minLength": 1 },
-            "metric_prefixes": {
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "items": { "type": "string", "pattern": "^[a-z][a-z0-9]*_$" },
-              "description": "The name prefixes its series carry after the guide's scrape job. They name the tenant only as `namespace`, so pkg/config/namespace_keyed_prefixes_gen.go lists them after the packs without `presence:`."
-            },
-            "guide": {
-              "type": "string",
-              "pattern": "^docs/integration/[a-z0-9-]+\\.md$",
-              "description": "The guide that holds the scrape job."
-            }
-          }
-        }
-      }
-    },
     "packs": {
       "type": "object",
       "title": "Pack-level metadata (one entry per rule pack with an exporter face, kubernetes included)",

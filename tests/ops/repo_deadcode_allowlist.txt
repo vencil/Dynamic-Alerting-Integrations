@@ -41,9 +41,6 @@ tests/dx/test_preflight_marker.py method _leading_blank_line
 tests/dx/test_preflight_marker.py method _older_version
 tests/dx/test_preflight_marker.py method _truncate
 tests/federation-e2e/mock_logstore.py method log_message
-tests/obi-e2e/app.py method log_message
-tests/obi-e2e/pgclient.py method log_message
-tests/obi-e2e/app.py variable protocol_version
 tests/ops/test_alert_quality.py attribute suppression_grade
 tests/ops/test_alert_quality.py method log_message
 tests/ops/test_backtest_threshold.py method log_message

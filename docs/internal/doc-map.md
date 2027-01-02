@@ -92,7 +92,6 @@ lang: zh
 | `docs/integration/byo-prometheus-integration.md` (.en.md) | Platform Engineers, SREs | 接上你自己的 Prometheus |
 | `docs/integration/conf-d-directories.md` (.en.md) | Platform Engineers, DevOps | 把 conf.d 分成目錄 |
 | `docs/integration/custom-alert-patterns.md` (.en.md) | Tenants, Domain Experts (DBA), Platform Engineers | 自訂告警的常見寫法 |
-| `docs/integration/ebpf-request-metrics.md` (.en.md) | Platform Engineers, SREs | 用 eBPF 看請求錯誤與延遲 |
 | `docs/integration/federation-integration.md` (.en.md) | Platform Engineers | 多個叢集：集中管理告警 |
 | `docs/integration/gitops-deployment.md` (.en.md) | Platform Engineers, DevOps | 用 Git 管理設定並自動部署 |
 | `docs/integration/infrastructure-and-endpoint-alerts.md` (.en.md) | Platform Engineers, SREs | 磁碟與端點告警 |
