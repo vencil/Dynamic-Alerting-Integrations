@@ -601,7 +601,7 @@ groups:
       - alert: ElasticsearchNodesNotMonitored
         expr: |
           (
-            max by(tenant, da_cluster, cluster) (elasticsearch_cluster_health_number_of_nodes)
+            max by(tenant, da_cluster, cluster) (elasticsearch_cluster_health_number_of_nodes{tenant!=""})
             - (
               count by(tenant, da_cluster, cluster) (
                 count by(tenant, da_cluster, cluster, host, name) (elasticsearch_jvm_memory_max_bytes{area="heap"})
