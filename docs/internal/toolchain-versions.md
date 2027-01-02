@@ -108,7 +108,7 @@ Renovate 每週跑一次（設定在 `renovate.json`，每條規則的理由寫�
 
 | 工具 | 版號在哪 | 還要改哪裡 | 守衛 |
 |---|---|---|---|
-| Runner OS | 各 workflow 的 `runs-on` | `.devcontainer/devcontainer.json` 的 base `image` | `test_toolchain_pin_parity.py` |
+| Runner OS | 各 workflow 的 `runs-on`（例外：`screen-reader.yaml` 用 Windows 與 macOS，版本列在測試裡） | `.devcontainer/devcontainer.json` 的 base `image` | `test_toolchain_pin_parity.py` |
 | Node.js | `.nvmrc`（只寫 major） | devcontainer node feature；`.claude/hooks/session-start.sh` 的 `NODE_VERSION`、`NODE_SHA256`；`components/da-portal/Dockerfile` 的 `FROM node:` | `test_toolchain_pin_parity.py` |
 | Python | `.python-version`（到 patch） | devcontainer python feature；每個 `FROM python:`；YAML 裡的 `image: python:`。⚠️ distroless 映像的 Python 由 Debian 版本決定，不跟這裡，登記在守衛的 `DISTROLESS_PYTHON_FLOORS`，裡面的程式要相容那一版，該 chart 的 `appVersion` 也等於它 | `test_toolchain_pin_parity.py` |
 | Go | 各 module 的 `go.mod` | Dockerfile builder、devcontainer go feature。`gofmt` 用 PATH 上的，不保證同版 | `tests/ops/test_go_toolchain_parity.py` |

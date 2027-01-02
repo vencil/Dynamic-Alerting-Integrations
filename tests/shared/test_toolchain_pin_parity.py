@@ -138,6 +138,21 @@ def _one(pattern: str, text: str, what: str) -> str:
 # ── runner OS ───────────────────────────────────────────────────────────────
 
 
+# Jobs that cannot run on the dev container's OS, with the runners they use:
+# NVDA is Windows only and VoiceOver macOS only (#4898). Explicit versions
+# here too; a `-latest` label fails the comparison.
+_OTHER_RUNNERS = {
+    ("screen-reader.yaml", "listen"): ["macos-15", "windows-2025"],
+}
+
+
+def _runners(job: dict) -> list:
+    """`runs-on`, with `${{ matrix.os }}` read from the matrix's `include`."""
+    if job.get("runs-on") != "${{ matrix.os }}":
+        return [job.get("runs-on")]
+    return sorted(str(leg.get("os")) for leg in job["strategy"]["matrix"]["include"])
+
+
 def test_every_job_runs_on_the_pinned_runner_and_the_container_matches() -> None:
     """`ubuntu-latest` moves to the next LTS without a diff; the dev container
     would then silently be a different OS from CI. Both sides are explicit."""
@@ -145,10 +160,13 @@ def test_every_job_runs_on_the_pinned_runner_and_the_container_matches() -> None
     assert image.endswith(f":{_RUNNER}"), (
         f"devcontainer.json base image {image!r} is not the CI runner OS "
         f"({_RUNNER}). Move both together.")
-    bad = [f"{f}:{j} runs-on={job.get('runs-on')!r}" for f, j, job in _jobs()
-           if "uses" not in job and job.get("runs-on") != _RUNNER]
+    jobs = {(f, j): _runners(job) for f, j, job in _jobs() if "uses" not in job}
+    bad = [f"{f}:{j} runs-on={got!r}" for (f, j), got in jobs.items()
+           if got != _OTHER_RUNNERS.get((f, j), [_RUNNER])]
     assert not bad, (
-        f"jobs not on {_RUNNER} (the dev container's OS):\n  " + "\n  ".join(bad))
+        f"jobs not on {_RUNNER} (the dev container's OS), nor on the runners "
+        f"_OTHER_RUNNERS names for them:\n  " + "\n  ".join(bad))
+    assert _OTHER_RUNNERS.keys() <= jobs.keys(), "_OTHER_RUNNERS names a job that is gone"
 
 
 # ── Node ────────────────────────────────────────────────────────────────────

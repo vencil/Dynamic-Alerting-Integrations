@@ -12,7 +12,7 @@ test.describe('Retired tool aliases @critical', () => {
   test('an old key opens its replacement and rewrites the URL', async ({ page }) => {
     await loadPortalTool(page, 'alert-simulator');
     await expect(page).toHaveURL(/component=self-service-portal/);
-    await runToolSmokeChecks(page, { allowedNonCriticalViolations: 1 });
+    await runToolSmokeChecks(page, { allowedNonCriticalViolations: 0 });
   });
 
   test('the old path form of a link is redirected too', async ({ page }) => {

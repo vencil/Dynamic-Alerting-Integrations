@@ -477,7 +477,9 @@ function FederationTokensModal(props) {
                   setConfirmClose(false);
                   // Rotation: the old token is still valid — offer to revoke it.
                   if (rotatedFrom) { setRevokeOld(rotatedFrom); setRotatedFrom(null); }
-                  focusNext(rotatedFrom ? '[data-testid="fed-revoke-old"]' : '[data-testid="fed-issue"]');
+                  // Not Issue: it is enabled by this same render, and NVDA
+                  // would still read it as unavailable (#4898).
+                  focusNext(rotatedFrom ? '[data-testid="fed-revoke-old"]' : '#federation-tokens-title');
                 }}
                 data-testid="fed-token-saved"
               >

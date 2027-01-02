@@ -18,8 +18,9 @@ export default defineConfig({
   testDir: './',
   /* `_*` files and directories are scratch probes (dev-rules §11);
    * eslint.config.mjs ignores the same two patterns, so the runner must not
-   * collect what the linter never read. */
-  testIgnore: ['**/_*', '**/_*/**'],
+   * collect what the linter never read. screen-reader/ has its own config and
+   * workflow: it needs NVDA or VoiceOver. */
+  testIgnore: ['**/_*', '**/_*/**', 'screen-reader/**'],
   /* Run tests in files in parallel */
   fullyParallel: true,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
