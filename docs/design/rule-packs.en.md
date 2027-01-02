@@ -88,7 +88,7 @@ The counts are computed from the source rule files. Alerts that tenants define t
 | MariaDB / MySQL | `prometheus-rules-mariadb` | 19 | 25 |
 | PostgreSQL | `prometheus-rules-postgresql` | 16 | 18 |
 | Redis | `prometheus-rules-redis` | 18 | 21 |
-| MongoDB | `prometheus-rules-mongodb` | 11 | 14 |
+| MongoDB | `prometheus-rules-mongodb` | 11 | 15 |
 | Elasticsearch | `prometheus-rules-elasticsearch` | 18 | 18 |
 | Oracle Database | `prometheus-rules-oracle` | 15 | 13 |
 | IBM DB2 | `prometheus-rules-db2` | 18 | 13 |
@@ -102,7 +102,7 @@ The counts are computed from the source rule files. Alerts that tenants define t
 | Exporter Liveness | `prometheus-rules-liveness` | 1 | 7 |
 | Operational | `prometheus-rules-operational` | 0 | 3 |
 | Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 76 |
-| **Total** | | **252** | **301** (= **553** rules) |
+| **Total** | | **252** | **302** (= **554** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 ## Notifications in Chinese and English

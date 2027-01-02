@@ -23,18 +23,19 @@ data:
     \ da_cluster) (mongodb_mongod_replset_member_replication_lag)\n  - record: tenant:mongodb_opcounters:rate5m\n\
     \    expr: sum by(tenant, da_cluster) (rate(mongodb_op_counters_total[5m]))\n\
     \  - record: tenant:mongodb_primary_lag:by_replicaset\n    expr: \"max by(tenant,\
-    \ da_cluster, cl_id) (\\n  max by(tenant, da_cluster, instance) (mongodb_mongod_replset_member_replication_lag)\\\
+    \ da_cluster, cl_id, rs_nm) (\\n  max by(tenant, da_cluster, instance) (mongodb_mongod_replset_member_replication_lag)\\\
     n  * on(tenant, da_cluster, instance) group_right()\\n  max by(tenant, da_cluster,\
-    \ instance, cl_id) (mongodb_rs_myState == 1)\\n)\\n\"\n  - record: tenant:mongodb_oplog_lag:by_replicaset\n\
-    \    expr: \"max by(tenant, da_cluster, cl_id) (\\n  (\\n    max by(tenant, da_cluster,\
-    \ instance) (mongodb_mongod_replset_member_replication_lag)\\n    / on(tenant,\
-    \ da_cluster, instance)\\n    max by(tenant, da_cluster, instance) (\\n      (mongodb_mongod_replset_oplog_head_timestamp\
-    \ - mongodb_mongod_replset_oplog_tail_timestamp) > 0\\n    )\\n  )\\n  * on(tenant,\
-    \ da_cluster, instance) group_right()\\n  max by(tenant, da_cluster, instance,\
-    \ cl_id) (mongodb_rs_myState == 1)\\n)\\n\"\n- name: mongodb-threshold-normalization\n\
-    \  interval: 15s\n  rules:\n  - record: tenant:alert_threshold:mongodb_connections_current\n\
-    \    expr: max by(tenant) (user_threshold{component=\"mongodb\", metric=\"connections_current\"\
-    , severity=\"warning\"})\n  - record: tenant:alert_threshold:mongodb_connections_current_critical\n\
+    \ instance, cl_id, rs_nm) (mongodb_rs_myState == 1)\\n)\\n\"\n  - record: tenant:mongodb_oplog_lag:by_replicaset\n\
+    \    expr: \"max by(tenant, da_cluster, cl_id, rs_nm) (\\n  (\\n    max by(tenant,\
+    \ da_cluster, instance) (mongodb_mongod_replset_member_replication_lag)\\n   \
+    \ / on(tenant, da_cluster, instance)\\n    max by(tenant, da_cluster, instance)\
+    \ (\\n      (mongodb_mongod_replset_oplog_head_timestamp - mongodb_mongod_replset_oplog_tail_timestamp)\
+    \ > 0\\n    )\\n  )\\n  * on(tenant, da_cluster, instance) group_right()\\n  max\
+    \ by(tenant, da_cluster, instance, cl_id, rs_nm) (mongodb_rs_myState == 1)\\n)\\\
+    n\"\n- name: mongodb-threshold-normalization\n  interval: 15s\n  rules:\n  - record:\
+    \ tenant:alert_threshold:mongodb_connections_current\n    expr: max by(tenant)\
+    \ (user_threshold{component=\"mongodb\", metric=\"connections_current\", severity=\"\
+    warning\"})\n  - record: tenant:alert_threshold:mongodb_connections_current_critical\n\
     \    expr: max by(tenant) (user_threshold{component=\"mongodb\", metric=\"connections_current\"\
     , severity=\"critical\"})\n  - record: tenant:alert_threshold:mongodb_replication_lag\n\
     \    expr: max by(tenant) (user_threshold{component=\"mongodb\", metric=\"replication_lag\"\
@@ -96,6 +97,30 @@ data:
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: 'MongoDB: no PRIMARY in replica set for tenant {{ $labels.tenant\
     \ }}'\n      summary_zh: MongoDB：租戶 {{ $labels.tenant }} 的 replica set 沒有 PRIMARY\n\
+    \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: MongoDBReplicaSetDown\n    expr: \"(\\n  sum by(tenant) (\\n    max\
+    \ by(tenant, da_cluster, instance) (mongodb_up{tenant!=\\\"\\\"}) == bool 0\\\
+    n    and on(tenant, da_cluster)\\n    max by(tenant, da_cluster) (mongodb_up)\
+    \ == 1\\n  )\\n  - on(tenant)\\n  (\\n    count by(tenant) (\\n      max by(tenant,\
+    \ cl_id, rs_nm, member_idx) (mongodb_rs_members_state{tenant!=\\\"\\\"} != 7)\\\
+    n      unless on(tenant, cl_id, rs_nm, member_idx)\\n      mongodb_rs_members_self\\\
+    n    )\\n    or\\n    sum by(tenant) (mongodb_up{tenant!=\\\"\\\"}) * 0\\n  )\\\
+    n  >= 2\\n)\\nunless on(tenant)\\n(\\n  max by(tenant, da_cluster, instance) (mongodb_up{cluster_role!=\\\
+    \"mongos\\\"} == 1)\\n  unless on(tenant, da_cluster, instance)\\n  mongodb_rs_members_self\\\
+    n)\\n\"\n    for: 1m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ page\n      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: '{{ $value }} members that are down belong to no replica set\
+    \ that is still running: a whole shard, or the config servers, cannot be read\
+    \ or written. The MongoDBDown alerts name them. Two or more mongos down at once\
+    \ look the same.'\n      description_zh: 有 {{ $value }} 個停機的成員不屬於任何還在運作的 replica\
+    \ set：整個 shard 或 config server 無法讀寫。是哪幾台見同時響的 MongoDBDown。同時停兩個以上的 mongos 也會是這個結果。\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: 'MongoDB: a whole replica set is down for tenant {{ $labels.tenant\
+    \ }}'\n      summary_zh: MongoDB：租戶 {{ $labels.tenant }} 有一組 replica set 全部停機\n\
     \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: MongoDBHighConnections\n    expr: \"(\\n  tenant:mongodb_connections_current:max\\\
@@ -269,7 +294,7 @@ data:
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: MongoDBOplogWindowShort\n    expr: \"max by(tenant, da_cluster) (\\\
     n  (\\n    tenant:mongodb_oplog_lag:by_replicaset{tenant!=\\\"\\\"} > 0.5\\n \
-    \   and on(tenant, da_cluster, cl_id)\\n    (tenant:mongodb_primary_lag:by_replicaset{tenant!=\\\
+    \   and on(tenant, da_cluster, cl_id, rs_nm)\\n    (tenant:mongodb_primary_lag:by_replicaset{tenant!=\\\
     \"\\\"} - tenant:mongodb_primary_lag:by_replicaset{tenant!=\\\"\\\"} offset 30m)\
     \ > 60\\n  )\\n  or\\n  (\\n    tenant:mongodb_oplog_lag:by_replicaset{tenant!=\\\
     \"\\\"} > 0.8\\n    and\\n    tenant:mongodb_oplog_lag:by_replicaset{tenant!=\\\

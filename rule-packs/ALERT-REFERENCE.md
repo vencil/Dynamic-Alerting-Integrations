@@ -116,6 +116,7 @@ lang: zh
 | MongoDBDown | warning | 1m | 靜音 | {{ $labels.instance }} 的 mongodb_up=0  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | mongodb_up |
 | MongoDBClusterDown | critical | 1m | 照常觸發 | 租戶 {{ $labels.tenant }} 沒有任何 mongod 回報 up=1  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | mongodb_up |
 | MongoDBNoPrimary | critical | 2m | 照常觸發 | 租戶 {{ $labels.tenant }} 的 replica set 成員可連線但沒有 PRIMARY  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mongodb_rs_members_state |
+| MongoDBReplicaSetDown | critical | 1m | 照常觸發 | 有 {{ $value }} 個停機的成員不屬於任何還在運作的 replica set：整個 shard 或 config server 無法讀寫。是哪幾台見同時響的 MongoDBDown。同時停兩 | 立即檢查伺服器狀態、網路連線；查看系統日誌 | mongodb_up |
 | MongoDBHighConnections | warning | 5m | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 連線閾值超過  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:mongodb_connections_current:max |
 | MongoDBHighConnectionsCritical | critical | 5m | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 連線數達嚴重水位  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:mongodb_connections_current:max |
 | MongoDBReplicationLag | warning | 2m | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 複製延遲  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_replication_lag:max |

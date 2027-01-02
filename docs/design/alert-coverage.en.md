@@ -56,7 +56,7 @@ The target is a weighted total of 80%, and 95% for each of the first three class
 <!-- ALERT_COVERAGE_SCORE_START -->
 | Failure class | Meaning | Weight | Covered | Coverage | Target |
 |---|---|---|---|---|---|
-| Availability | service unreachable, no primary, workload cannot start | 3 | 45 / 48 | 93% | 95% |
+| Availability | service unreachable, no primary, workload cannot start | 3 | 46 / 49 | 93% | 95% |
 | Capacity exhaustion | a limit runs out: disk, memory, connections, file descriptors | 3 | 35 / 35 | 100% | 95% |
 | Data safety | replication stopped or behind, backup failed, data lost | 3 | 13 / 17 | 76% | 95% |
 | Performance | still serving but slow | 1 | 17 / 28 | 60% | — |
@@ -141,12 +141,13 @@ Also shipped, not counted: `RedisHighKeyEvictions`, `RedisLowHitRatio`
 
 ### MongoDB
 
-8 of 10 covered.
+9 of 11 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
 | Availability | Server down | `MongoDBDown`, `MongoDBClusterDown` |
 | Availability | Replica set has no primary | `MongoDBNoPrimary` |
+| Availability | A whole shard or the config servers down | `MongoDBReplicaSetDown` |
 | Availability | Replica set member unhealthy | `MongoDBMemberUnhealthy` |
 | Availability | Primary changed | `MongoDBElection` |
 | Capacity exhaustion | Connections near the limit | `MongoDBConnectionSaturation`, `MongoDBHighConnections` |

@@ -132,6 +132,7 @@ packs:
     modes:
       - {id: down, class: availability, zh: 服務連不上, en: Server down, alerts: [MongoDBDown, MongoDBClusterDown]}
       - {id: no-primary, class: availability, zh: replica set 沒有 primary, en: Replica set has no primary, alerts: [MongoDBNoPrimary]}
+      - {id: replicaset-down, class: availability, zh: 整個 shard 或 config server 停機, en: A whole shard or the config servers down, alerts: [MongoDBReplicaSetDown]}
       - {id: member-unhealthy, class: availability, zh: replica set 成員不健康, en: Replica set member unhealthy, alerts: [MongoDBMemberUnhealthy]}
       - {id: primary-changed, class: availability, zh: primary 換人, en: Primary changed, alerts: [MongoDBElection]}
       - {id: connections, class: capacity, zh: 連線數接近上限, en: Connections near the limit, alerts: [MongoDBConnectionSaturation, MongoDBHighConnections]}
