@@ -3288,6 +3288,9 @@ _PLATFORM_LOCAL_BY_SELECTOR: dict[str, str] = {
         'selector, of owner_name="chargeback-aggregator" '
         "(helm/chargeback-aggregator): its input is the log store beside the "
         "platform (victorialogs.url defaults to *.monitoring.svc), so it runs on CENTRAL",
+    "ChargebackQueryLogOff":
+        'reads kube_cronjob_spec_suspend{cronjob="chargeback-aggregator"} with no '
+        "namespace selector; same CronJob as above, so it runs on CENTRAL",
     # The two presence guards (#1595 D1b review): the federation components'
     # absence arms are AND-ed with a kube-state-metrics check that the
     # component is deployed, with no namespace selector (charts render into
