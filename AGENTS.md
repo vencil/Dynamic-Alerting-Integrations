@@ -42,7 +42,7 @@
 | commit / push / refactor 前 | 上方不可協商項＋[`dev-rules.md`](docs/internal/dev-rules.md)；mkdocs strict 由 pre-push 守衛擋，提早看用 `make lint-docs-mkdocs` |
 | 正要寫「通過／修好」、「沒有 X 涵蓋」、任何數字、宣稱買到偵測力、判 CI 綠燈、修 finding 前 | `verifying-claims` skill → [`agent-rulebook.md`](docs/internal/agents/agent-rulebook.md) |
 | K8s / docker / release / conf.d / benchmark / E2E 要看哪份 playbook | `vibe-playbook-nav` skill |
-| multi-file PR、子 agent 跑完後、spawn 長時 reviewer 前 | `vibe-subagent-review` skill |
+| PR 要不要獨立審查（`python3 scripts/tools/dx/independent_review.py` 回答）、子 agent 跑完後、spawn 長時 reviewer 前 | `vibe-subagent-review` skill；審查準則在 [`REVIEW.md`](REVIEW.md) |
 | 發版 / 發版失敗 | `vibe-release` skill → [`github-release-playbook.md`](docs/internal/github-release-playbook.md) |
 | 新 ADR / 新 component / epic 拆解 / 技術選型 | `vibe-brainstorm` skill |
 | 寫或改 ADR 的文字（`docs/adr/**`：新篇、修訂、中英同步、讓它好讀） | `vibe-adr-writing` skill |

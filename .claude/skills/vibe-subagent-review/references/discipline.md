@@ -5,7 +5,7 @@
 
 ## Review 紀律（所有 lens 通用）
 
-上表 domain checklist 決定**查什麼**；這節決定**怎麼報、怎麼驗**——把對抗式 review 紀律 codify 進「觸發時就會讀到」的地方（源自 2026-07 security-audit 方法論萃取）。
+根目錄 `REVIEW.md` 決定**查什麼**；這節決定**怎麼報、怎麼驗**——把對抗式 review 紀律 codify 進「觸發時就會讀到」的地方（源自 2026-07 security-audit 方法論萃取）。
 
 **1. 報什麼，以及過濾放哪一端**
 

@@ -19,7 +19,7 @@
 
 ## 文件（`docs/**/*.md`、`components/*/README.md`、`helm/*/README.md`）
 
-<!-- 與 .coderabbit.yaml 的 path_instructions（&docs_claims）是同一段指示；兩份的一致由 tests/dx/test_review_bot_instructions.py 守。 -->
+<!-- 與根目錄 REVIEW.md 的同名一節相同，由 tests/dx/test_review_bot_instructions.py 比對。Gemini 的 GitHub App 只讀這個目錄，App 隨試用到期移除時一起刪（#4827）。 -->
 
 這是給人讀的文件。請優先查「句子說的事是否為真」，文字風格其次：
 

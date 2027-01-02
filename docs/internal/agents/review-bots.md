@@ -16,7 +16,8 @@ agent 開 PR、等審查、判斷能不能合併時查這頁。CodeRabbit、Gemi
 | PR 顯示 blocked | [3](#3-為什麼-blockedbranch-protection-端點)、[5](#5-讀數mergeable_state-與-combined-status) |
 | 要另一份審查 | [4](#4-gemini-備援審查) |
 | 改了 PR body，會不會重跑 CI | [6](#6-編輯-pr-body-會重跑哪些-workflow) |
-| 要改 bot 的審查指示 | [7](#7-審查指示的兩份複本) |
+| PR 上的 `Independent review` 狀態是什麼 | [9](#9-獨立審查狀態) |
+| 要改審查準則 | [7](#7-審查準則放哪裡) |
 | 某家 agent 讀不讀 `AGENTS.md` | [8](#8-各家-agent-讀哪個指示檔) |
 
 每條事實標「最後核對：日期（身分）」與證據。身分是核對當下操作 GitHub 的 `user.type`（`User`／`Bot`）；標「未量」的就是沒量過，不要推論。外部服務的行為會變：用之前先重量，量到不同就改這裡。
@@ -30,6 +31,7 @@ agent 開 PR、等審查、判斷能不能合併時查這頁。CodeRabbit、Gemi
 | 對 `Bot` 作者的 PR 直接留 `Review skipped — Bot user detected`；`User` 作者的會審 | 2026（`claude[bot]` 與 `User` 各一） | [#1838](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1838) 被跳過、[#1841](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1841) 有審 |
 | 觸發過一次後，後續 push 不自動再審（[`.coderabbit.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.coderabbit.yaml) 設 `auto_incremental_review: false`） | 設定檔現況 | `.coderabbit.yaml` |
 | 每次審查有檔數上限，本 repo 是 **100 檔**：超過時整支 PR 不審，只留 `Review skipped — Too many files!`（「239 files, which is 139 over the limit of 100」）。官方文件寫 OSS 方案依專案為 100–300 檔、另有付費的隨選審查（上限 500 檔） | 2026-12-20（`User`，實跑） | [#5061](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/5061) 的 CodeRabbit 留言；[Plans](https://docs.coderabbit.ai/management/plans) 的 Files/review 欄 |
+| 免費額度用完時整支不審，也不會補審，只留 `Review limit reached`。2026-12-26～2027-01-02 合併的 196 支 PR 裡有 106 支是這樣 | 2027-01-02（`User`） | [#4827](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4827) |
 | PR 頁面的 **Merge Risk 橫幅停在被審過的那個 commit**，修完仍寫舊 finding。force-push／squash 後該 commit 可能已不在分支上 | 2026（`User`） | [#1830](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1830)：`git merge-base --is-ancestor <橫幅 sha> HEAD` rc 1 |
 
 ⇒ 判斷方式：看作者型別，不看你用哪個工具開 PR；橫幅讀成「被審當時」的狀態，不是現況。agent 開的 PR 預設不超過 100 檔（本 repo 實測的上限），更大的改動拆成多支；必須超過時（例如一次性的機械改名），改在 PR 留言 `/gemini review`（第 4 節）。
@@ -55,12 +57,13 @@ Gemini 是**手動叫的備援**，不是第二個主審。設定在 [`.gemini/c
 
 | bot 留言 | 來源與核對狀態 |
 |---|---|
-| `You have reached your daily quota limit. Please wait up to 24 hours and I will start processing your requests again!` | 官方文件沒寫；別的 repo 在 2026-07 與 2026-11 實際收到。本 repo 未碰過 |
+| `You have reached your daily quota limit. Please wait up to 24 hours and I will start processing your requests again!` | 官方文件沒寫。本 repo 2026-12-26～2027-01-02 收到 4 次（`User`） |
 | `Gemini is unable to generate a review for this pull request due to the file types involved not being currently supported.` | 只出現在別的 repo 閘門設定的例子，沒看到實際留言。本 repo 未碰過 |
 
-本 repo 撞到任何一句就核對並補進這裡。官方文件另寫明它不對 `.github/workflows/` 產生建議。
+本 repo 撞到第二句時核對並補進這裡。官方文件另寫明它不對 `.github/workflows/` 產生建議。
 
-- App 是 Google Cloud 企業版（要綁帳單的 GCP 專案；個人免費版已無安裝入口）。
+- App 是 Google Cloud 企業版（要綁帳單的 GCP 專案；個人免費版已無安裝入口），靠免費試用運作，約 2027-03 中旬到期。到期時移除 App 與 `.gemini/` 裡它的設定，不換付費帳戶（[#4827](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4827)）。
+- 它的意見約 44% 被拒（同上期間 114 則；降噪前 46%），多半因為只看得到 diff。逐則驗過再處理。
 - 最後核對：2026（`User` 作者、草稿 PR），證據 [#4806](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/4806)：留言後約 1 分鐘回 review，行內留言用繁中、總評仍是英文。
 - 對 `Bot` 作者的 PR 會不會審：**未量**。別拿 CodeRabbit 的行為（第 1 節）去推。
 
@@ -76,9 +79,16 @@ Gemini 是**手動叫的備援**，不是第二個主審。設定在 [`.gemini/c
 
 ⛔ 要問「哪些 workflow 吃 `edited`」**不能用 grep**：`grep -l 'edited' .github/workflows/*` 會撈到 `ci.yml`，命中全在英文註解裡，沒有一個是 trigger。解析 YAML 的 `on.pull_request.types`；解析失敗要當成量不到、列出來，不可靜默跳過。述詞比對的是字串，而問題問的是結構。
 
-## 7. 審查指示的兩份複本
+## 7. 審查準則放哪裡
 
-Docs 類審查指示同時存在於 `.coderabbit.yaml` 的 `path_instructions`（`&docs_claims`）與 `.gemini/styleguide.md` 的「文件」一節。兩份由 `tests/dx/test_review_bot_instructions.py` 比對正規化後的文字，不靠人工同步。CodeRabbit 讀的是 **base branch** 的 `.coderabbit.yaml`：改它的 PR 自己吃不到新指示，合併後才生效。
+正本是根目錄的 [`REVIEW.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/REVIEW.md)。
+
+| 誰 | 怎麼讀到 |
+|---|---|
+| CodeRabbit | 官方文件寫它預設自動讀 `**/REVIEW.md` 與 `**/AGENTS.md`（[Code guidelines](https://docs.coderabbit.ai/knowledge-base/code-guidelines)）。**未實跑驗證**：合併後的第一支 PR 看它有沒有引用 |
+| Claude 的 `/code-review` | 官方文件寫它讀 origin 預設分支上的 `REVIEW.md`（[Code Review](https://code.claude.com/docs/en/code-review)），所以改準則的 PR 自己吃不到新版 |
+| 獨立審查的子代理 | 派審時給它路徑 |
+| Gemini GitHub App | 只讀 `.gemini/styleguide.md`，所以那裡留有複本；`tests/dx/test_review_bot_instructions.py` 比對共用的三節，App 移除時一起刪 |
 
 生成物（`.claude/skills`、`.claude/agents`、`.cursor/skills/vibe-paths-*`、`.github/instructions/vibe-paths-*`）不該被 Gemini 審；`.gemini/config.yaml` 的 `ignore_patterns` 須涵蓋生成器的每個輸出根，同一支測試守它。
 
@@ -93,3 +103,12 @@ Docs 類審查指示同時存在於 `.coderabbit.yaml` 的 `path_instructions`�
 | Copilot code review | `.github/copilot-instructions.md` 與 `.github/instructions/*.instructions.md`；同頁寫審 PR 時從 head branch 讀 repository custom instructions、agent instructions 與 agent skills，但**沒有逐檔列出** code review 讀不讀 `AGENTS.md` | 同上 |
 
 ⚠️ ⇒ Gemini CLI 預設不讀 `AGENTS.md`；本 repo 以 `.gemini/settings.json` 設 `context.fileName: ["AGENTS.md", "GEMINI.md"]`，讓它在本 repo 讀 `AGENTS.md`（保留 `GEMINI.md` 是為了不擋使用者自己放的檔），`test_gemini_cli_reads_agents_md` 釘住這一項。`.gemini/` 同時是 Gemini Code Assist GitHub App 的設定目錄：它的[官方文件](https://docs.cloud.google.com/gemini/docs/code-review/customize-repo-review)只列 `config.yaml` 與 `styleguide.md`，沒有提到 `settings.json`。兩者實際互不干擾、以及 CLI 確實載入這份設定，**都未實跑驗證**（僅依官方文件）。
+
+## 9. 獨立審查狀態
+
+每支 PR 有一個 `Independent review` 狀態，由 `.github/workflows/independent-review.yaml` 執行 `scripts/tools/dx/independent_review.py` 寫上。哪些改動要審、審過的紀錄怎麼寫，以那支腳本的說明為準。
+
+- **紅燈不擋合併**：它不在 `.github/required-checks.yaml`，GitHub 的合併鈕照常可按；`make squash-merge` 在只有它是紅燈時印出提醒後照樣合併。要改成擋合併，由 owner 決定。
+- 審過之後只併入 main、改文件或測試，狀態不變；在要審的路徑又改了夠多才會轉紅，只需補審那些部分。
+- 審查紀錄是 PR 留言裡的一行，只認對本 repo 有權限的人留的。它防忘記，不防造假。
+- fork 的 PR 開啟時寫不了狀態（token 唯讀），要等第一則審查留言才會出現。

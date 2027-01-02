@@ -1,8 +1,8 @@
 """Parity guards for the review-bot configs (.gemini/, .coderabbit.yaml).
 
-* The docs-review instruction exists twice (CodeRabbit `&docs_claims` and the
-  Gemini styleguide "文件" section). Both must say the same thing after
-  normalisation; this replaces the old "edit one, remember the other" comment.
+* REVIEW.md holds the review instructions. Gemini's GitHub App reads only
+  `.gemini/styleguide.md`, so the sections the two share must say the same
+  after normalisation.
 * `.gemini/config.yaml` `ignore_patterns` must cover every directory the
   adapter generator owns, so Gemini never leaves findings on generated files.
 * `.gemini/settings.json` must point Gemini CLI at AGENTS.md: the CLI reads
@@ -31,30 +31,20 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", "", text)
 
 
-def _coderabbit_docs_instruction() -> str:
-    cfg = yaml.safe_load(_read(".coderabbit.yaml"))
-    for entry in cfg["reviews"]["path_instructions"]:
-        if entry["path"] == "docs/**/*.md":
-            return entry["instructions"]
-    raise AssertionError("docs/**/*.md path instruction missing in .coderabbit.yaml")
+def _section(rel: str, title: str) -> str:
+    m = re.search(rf"^## {title}[^\n]*\n(.*?)(?=^## |\Z)", _read(rel), re.S | re.M)
+    assert m, f"'## {title}' section missing in {rel}"
+    return _norm(re.sub(r"<!--.*?-->", "", m.group(1), flags=re.S))
 
 
-def _gemini_docs_section() -> str:
-    text = _read(".gemini/styleguide.md")
-    m = re.search(r"^## 文件[^\n]*\n(.*?)(?=^## )", text, re.S | re.M)
-    assert m, "'## 文件' section missing in .gemini/styleguide.md"
-    body = re.sub(r"<!--.*?-->", "", m.group(1), flags=re.S)
-    return body
+def test_gemini_says_what_review_md_says():
+    for title in ("文件", "程式與設定", "不需要留的"):
+        assert _section("REVIEW.md", title) == _section(".gemini/styleguide.md", title), title
 
 
-def test_docs_review_instruction_same_in_both_bots():
-    assert _norm(_coderabbit_docs_instruction()) == _norm(_gemini_docs_section())
-
-
-def test_coderabbit_docs_instruction_shared_by_all_docs_paths():
-    cfg = yaml.safe_load(_read(".coderabbit.yaml"))
-    texts = {e["instructions"] for e in cfg["reviews"]["path_instructions"]}
-    assert len(texts) == 1, "path_instructions should share one anchored text"
+def test_coderabbit_has_no_instructions_of_its_own():
+    """It reads REVIEW.md by itself; a second text here would drift from it."""
+    assert "path_instructions" not in yaml.safe_load(_read(".coderabbit.yaml"))["reviews"]
 
 
 def _generator_roots() -> tuple[str, ...]:
