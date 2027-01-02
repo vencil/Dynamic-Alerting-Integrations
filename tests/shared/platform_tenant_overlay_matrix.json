@@ -40,6 +40,7 @@
     "`_profile` exactly as /metrics does (ApplyProfiles): profiles only from ROOT",
     "platform files, fill-in only, precedence tenant file > root platform",
     "`tenants:` entry > profile > defaults chain (subtree carriers included).",
+    "One profile written in two root files merges per key, the later file (by name) winning (p11).",
     "walker.profile_overlay = [{profile, file, keys}] (merge order; null = omitted).",
     "The exporter's merged_hash expands it too (the reload contract tests",
     "check every row, p-rows included, against /effective).",
@@ -1591,6 +1592,49 @@
             },
             "platform_overlay": null,
             "profile_overlay": null
+          }
+        }
+      }
+    },
+    {
+      "name": "p11-same-profile-in-two-files-later-file-wins-per-key",
+      "files": {
+        "_defaults.yaml": "defaults:\n  mysql_connections: 80\n  pg_connections: 100\n",
+        "_profiles.yaml": "profiles:\n  std:\n    mysql_connections: 60\n    pg_connections: 90\n",
+        "_profiles_site.yaml": "profiles:\n  std:\n    mysql_connections: 55\n",
+        "tx.yaml": "tenants:\n  tx:\n    _profile: std\n"
+      },
+      "expect": {
+        "tx": {
+          "metric": 55,
+          "tenant_api": 55,
+          "dedup": "enable",
+          "group_wait": null,
+          "exporter_dedup": "enable",
+          "silent_mode": "",
+          "walker": {
+            "effective_config": {
+              "_profile": "std",
+              "mysql_connections": 55,
+              "pg_connections": 90
+            },
+            "platform_overlay": null,
+            "profile_overlay": [
+              {
+                "profile": "std",
+                "file": "_profiles.yaml",
+                "keys": [
+                  "pg_connections"
+                ]
+              },
+              {
+                "profile": "std",
+                "file": "_profiles_site.yaml",
+                "keys": [
+                  "mysql_connections"
+                ]
+              }
+            ]
           }
         }
       }
