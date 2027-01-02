@@ -12,7 +12,9 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   timeout: 15 * 60_000,
   reporter: [['list'], ['../reporters/parked-tests.ts'], ['../reporters/csp-guard.ts']],
-  use: { baseURL: URL, headless: false, actionTimeout: 15_000, screenshot: 'only-on-failure' },
+  // No screenshots: in WebKit, taking one on failure adds a style the CSP
+  // refuses, and csp-guard then reports a second, false failure.
+  use: { baseURL: URL, headless: false, actionTimeout: 15_000, screenshot: 'off' },
   projects: [
     process.platform === 'darwin'
       ? { name: 'voiceover-webkit', use: { ...devices['Desktop Safari'] } }

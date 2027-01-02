@@ -56,7 +56,8 @@ test('wizard', async ({ page }) => {
     expectSaid(await sr.press('Enter on the goal', 'Enter'), 'Deploy the platform from scratch');
     const link = await sr.during('focus the first step', () => page.locator('ol a').first().focus());
     expectSaid(link, 'quick start');
-    expectNotSaid(link, 'arrow');
+    // The → after it. Not just 'arrow': VoiceOver's key hints say 'Up Arrow'.
+    expectNotSaid(link, 'start right arrow');
     await sr.during('focus the first checkbox', () => page.locator('ol input[type=checkbox]').first().focus());
     const ticked = await sr.press('Space ticks it', 'Space');
     expectSaid(ticked, 'checked');
