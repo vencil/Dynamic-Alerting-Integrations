@@ -169,15 +169,15 @@ def _served_draft(args, tenants):
 
 
 def _originals(args):
-    """(every alert of --rule-files, the names of their recording rules), as
-    onboard reads them."""
-    sources = []
+    """(every alert of --rule-files, their recording rules), as onboard reads them."""
+    sources, records = [], []
     files = _lib_input.selected(args, "rule_files", lang="en", exclude=args.exclude)
-    _, records, summary = onboard_platform.analyze_rule_files(files, _rule_share.LABEL, sources_out=sources)
+    *_, summary = onboard_platform.analyze_rule_files(files, _rule_share.LABEL, sources_out=sources,
+                                                      records_out=records)
     if summary["errors"]:
         raise CallerError("every rule file must be read: " + safe_label("; ".join(summary["errors"])),
                           "file_unreadable")
-    return sources, [r["name"] for r in records]
+    return sources, records
 
 
 def _period(text):
@@ -188,13 +188,13 @@ def _period(text):
     return seconds
 
 
-def _running(args, sources, groups, report, tenant_of, served, records):
+def _running(args, sources, groups, report, tenant_of, served, plan):
     """What --running found."""
     url = prometheus_url(args.prometheus)
     _refuse_login(url, "give one that needs none")
     active = frozenset() if args.config_dir is None else _grar_parse.load_tenant_tree(args.config_dir).migrated_active
     try:
-        return _rule_running.compare(sources, groups, report, tenant_of, served, records, url, args.running,
+        return _rule_running.compare(sources, groups, report, tenant_of, served, plan, url, args.running,
                                      active, tell=_tell)
     except QueryError as e:
         raise CallerError(f"{safe_label(url)} did not answer: {safe_label(str(e))}", "prometheus_unreachable") from e
@@ -221,6 +221,7 @@ def _parser():
     parser.add_argument("--exclude", action="append", default=[], metavar="GLOB",
                         help=i18n_text("略過符合的規則檔，可重複給，與 onboard 的 --exclude 相同",
                                        "Skip matching rule files; repeatable, as in onboard"))
+    onboard_platform.add_keep_arg(parser)
     _lib_input.add_input(parser, "--onboard-dir", select=_lib_input.TopLevel("phase2-rules"),
                          empty=_lib_input.EMPTY_REFUSED, required=True, metavar="DIR",
                          help=i18n_text("onboard --share-rules 的輸出目錄（它的 -o）",
@@ -268,6 +269,7 @@ def main():
         about = {_rule_share._namespace_of(s.alert)[0] for s in sources} - {None}
         with _lib_parse_cache.session():
             tenant_of = onboard_platform._tenant_of_namespace(args)
+            plan = onboard_platform.shared_plan(args, sources, records, tenant_of)
             if args.config_dir is not None:
                 served = _served(Path(args.config_dir))
             else:
@@ -275,10 +277,10 @@ def main():
         if args.running is None and series is None:    # last: the files' faults are told without it
             series = _series_now(prometheus_url(args.prometheus), about)
         if args.running is None:
-            result = _rule_verify.verify(sources, groups, report, series, tenant_of, served, records,
+            result = _rule_verify.verify(sources, groups, report, series, tenant_of, served, plan,
                                          tell=_tell)
         else:
-            result = _running(args, sources, groups, report, tenant_of, served, records)
+            result = _running(args, sources, groups, report, tenant_of, served, plan)
     except (_rule_verify.CannotVerify, _lib_consumer_read.ConsumerReadError) as e:
         said = _lib_consumer_read.error_text(e) if isinstance(
             e, _lib_consumer_read.ConsumerReadError) else str(e)

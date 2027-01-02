@@ -429,12 +429,24 @@ def test_what_a_small_run_leaves_out_still_shows(tmp_path, expr, labels, listed,
     assert [r["status"] for r in _document(_verify(where, "--json"), 1)["rules"]] == ["different"] * 3
 
 
+def test_the_rules_keep_names_are_read_from_its_file(tmp_path):
+    """The list the rules were made with, not the one the report repeats."""
+    (tmp_path / "made").mkdir()
+    keep = tmp_path / "keep.yaml"
+    keep.write_text("- {namespace: shop-3, alert: HighConnections}\n", encoding="utf-8")
+    where = _made(tmp_path / "made", {ns: _chart(ns) for ns in ("shop-1", "shop-2", "shop-3")}, None, "--keep", str(keep))
+    got = _document(_verify(where, "--json", "--keep", keep), 0)
+    assert got["summary"]["kept"] == 1 and got["different"] == []
+    got = _document(_verify(where, "--json"), 1)
+    assert any("the same --keep" in d for d in got["different"])
+
+
 def test_it_says_when_it_cannot_compare(right, tmp_path):
     out = tmp_path / "out"
     shutil.copytree(right / "out", out)
     report = out / REPORT
     report.write_text(report.read_text(encoding="utf-8")
-                      + "Gone,kept,,,,,why,shop-1,x.yaml,up == 0\n", encoding="utf-8")
+                      + "Gone,kept,,,,,why,shop-1,shop-1,x.yaml,up == 0\n", encoding="utf-8")
     proc = _verify(right, out=out)
     assert proc.returncode == 2 and "keeps Gone" in proc.stderr
     report.unlink()
