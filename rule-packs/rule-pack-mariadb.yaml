@@ -246,7 +246,7 @@ groups:
       # ClusterDown stays quiet), and their packs read no role metric for it.
       - alert: MariaDBDown
         expr: |
-          max without(alertname, alert_source, maintenance, metric_group, severity) (mysql_up == 0)
+          max without(alertname, alert_source, maintenance, metric_group, severity) (mysql_up{tenant!=""} == 0)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 1m
@@ -798,7 +798,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: MariaDBRecentRestart
         expr: |
-          max without(alertname, alert_source, maintenance, metric_group, severity) (mysql_global_status_uptime < 300)
+          max without(alertname, alert_source, maintenance, metric_group, severity) (mysql_global_status_uptime{tenant!=""} < 300)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 0s
@@ -928,7 +928,7 @@ groups:
       # "MySQL high prepared statements utilization".
       - alert: MariaDBOpenFilesNearLimit
         expr: |
-          tenant:mysql_open_files_usage:ratio > 0.75
+          tenant:mysql_open_files_usage:ratio{tenant!=""} > 0.75
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m
@@ -949,7 +949,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: MariaDBPreparedStatementsNearLimit
         expr: |
-          tenant:mysql_prepared_statement_usage:ratio > 0.8
+          tenant:mysql_prepared_statement_usage:ratio{tenant!=""} > 0.8
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m
@@ -1033,7 +1033,7 @@ groups:
         expr: |
           (
             max by(tenant, wsrep_cluster_state_uuid) (
-              mysql_global_status_wsrep_cluster_size
+              mysql_global_status_wsrep_cluster_size{tenant!=""}
               * on(tenant, da_cluster, instance) group_left(wsrep_cluster_state_uuid)
               max by(tenant, da_cluster, instance, wsrep_cluster_state_uuid) (mysql_galera_status_info)
             )

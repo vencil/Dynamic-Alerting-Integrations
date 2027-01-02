@@ -162,7 +162,7 @@ Written to alertmanager.yml (5 routes, 5 receivers, 2 inhibit rules)
 | prod-redis | slack | 30s | 4h | profile `team-sre-apac` |
 | staging-pg | email | 5m | 24h | 租戶自己的 `_routing` |
 
-**想一想**：找到 `inhibit_rules`。它讓同一件事已經發出 critical 時，不再送 warning。
+**想一想**：找到 `inhibit_rules`。前三條讓開了靜音的租戶不收通知，每份設定都有；最後兩條從 `conf.d` 產生，讓同一件事已經發出 critical 時不再送 warning，上面訊息的「2 inhibit rules」數的是這兩條。
 
 ## 步驟 5：看一個租戶的通知設定從哪來
 

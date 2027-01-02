@@ -459,10 +459,10 @@ def test_without_the_registrys_flags_two_rules_have_no_series(da_read_env) -> No
         "--collector.postmaster", "--collector.database_wraparound"]
     out = sorted(cec.capture_findings("postgresql", DOC, _pinned(flagged=False)))
     assert len(out) == 2, out
-    for finding, (rule, family) in zip(out, (
-            ("PostgreSQLRecentRestart", "pg_postmaster_start_time_seconds"),
-            ("tenant:pg_xid_age:ratio", "pg_database_wraparound_age_datfrozenxid"))):
-        assert (f"rule {rule} reads {family} — the family {family} is in no capture "
+    for finding, (rule, family, labels) in zip(out, (
+            ("PostgreSQLRecentRestart", "pg_postmaster_start_time_seconds", '{tenant!=""}'),
+            ("tenant:pg_xid_age:ratio", "pg_database_wraparound_age_datfrozenxid", ""))):
+        assert (f"rule {rule} reads {family}{labels} — the family {family} is in no capture "
                 "(0:primary, 0:replica)") in finding
 
 

@@ -225,7 +225,7 @@ groups:
       # apart from one replication set: one of them down is a warning too.
       - alert: PostgreSQLDown
         expr: |
-          max without(alertname, alert_source, maintenance, metric_group, severity) (pg_up == 0)
+          max without(alertname, alert_source, maintenance, metric_group, severity) (pg_up{tenant!=""} == 0)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 1m
@@ -476,7 +476,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: PostgreSQLRecentRestart
         expr: |
-          max without(alertname, alert_source, maintenance, metric_group, severity) ((time() - pg_postmaster_start_time_seconds) < 300)
+          max without(alertname, alert_source, maintenance, metric_group, severity) ((time() - pg_postmaster_start_time_seconds{tenant!=""}) < 300)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 0s
@@ -499,7 +499,7 @@ groups:
       - alert: PostgreSQLRoleChanged
         expr: |
           max without(alertname, alert_source, maintenance, metric_group, severity) (
-            pg_replication_is_replica
+            pg_replication_is_replica{tenant!=""}
             !=
             pg_replication_is_replica offset 5m
           )
@@ -559,7 +559,7 @@ groups:
       - alert: PostgreSQLUnusedReplicationSlot
         expr: |
           max without(alertname, alert_source, maintenance, metric_group, severity) (
-            pg_replication_slots_active == 0
+            pg_replication_slots_active{tenant!=""} == 0
             and
             pg_replication_slots_pg_wal_lsn_diff > 0
             and on(tenant, da_cluster, instance)
@@ -588,7 +588,7 @@ groups:
       # use stays far below it, and one more such transaction can fill the table.
       - alert: PostgreSQLHighLockUsage
         expr: |
-          tenant:pg_lock_usage:ratio > 0.2
+          tenant:pg_lock_usage:ratio{tenant!=""} > 0.2
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m
@@ -637,7 +637,7 @@ groups:
       # users to alarm at. Needs --collector.database_wraparound.
       - alert: PostgreSQLXIDWraparound
         expr: |
-          tenant:pg_xid_age:ratio > 0.5
+          tenant:pg_xid_age:ratio{tenant!=""} > 0.5
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 10m
@@ -659,7 +659,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: PostgreSQLXIDWraparoundCritical
         expr: |
-          tenant:pg_xid_age:ratio > 0.8
+          tenant:pg_xid_age:ratio{tenant!=""} > 0.8
         for: 10m
         labels:
           severity: critical

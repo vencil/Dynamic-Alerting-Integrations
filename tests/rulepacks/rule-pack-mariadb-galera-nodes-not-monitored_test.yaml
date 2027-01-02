@@ -11,6 +11,7 @@ tests:
   # t-twice: as t-one, scraped by two jobs. t-refused: one without an exporter, one
   # whose exporter cannot log in. t-span: one cluster over two Kubernetes clusters.
   # t-plain: not a Galera node. t-maint: in maintenance.
+  # One more cluster, one of three scraped, has no tenant label: no alert.
   - interval: 15s
     input_series:
       - {series: 'mysql_up{tenant="t-all", instance="x0", job="tenant-exporters"}', values: '1x80'}
@@ -77,6 +78,10 @@ tests:
       - {series: 'mysql_galera_status_info{tenant="t-span", instance="x2", job="tenant-exporters", da_cluster="west", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
       - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-span", instance="x2", job="tenant-exporters", da_cluster="west"}', values: '3x80'}
       - {series: 'mysql_global_status_wsrep_local_index{tenant="t-span", instance="x2", job="tenant-exporters", da_cluster="west"}', values: '2x80'}
+      - {series: 'mysql_up{instance="x0", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mysql_galera_status_info{instance="x0", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
+      - {series: 'mysql_global_status_wsrep_cluster_size{instance="x0", job="tenant-exporters"}', values: '3x80'}
+      - {series: 'mysql_global_status_wsrep_local_index{instance="x0", job="tenant-exporters"}', values: '0x80'}
       - {series: 'mysql_up{tenant="t-refused", instance="x0", job="tenant-exporters"}', values: '1x80'}
       - {series: 'mysql_galera_status_info{tenant="t-refused", instance="x0", job="tenant-exporters", wsrep_cluster_state_uuid="u1"}', values: '1x80'}
       - {series: 'mysql_global_status_wsrep_cluster_size{tenant="t-refused", instance="x0", job="tenant-exporters"}', values: '3x80'}

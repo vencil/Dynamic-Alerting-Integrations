@@ -2564,7 +2564,7 @@ Options such as `-o`, `--dry-run`, `--base-config`, `--namespace` and `--yes` ar
 - `--base-config` is the **source**, and you maintain it; the output is a **product**. To change something, change the source or the conf.d and run again. Do not edit the product or use it as a source (it is refused).
 - The route order is: platform routes → your routes → tenant routes. If one of your routes catches a tenant alert without `continue: true`, the tenant does not get it.
 - You may define platform receivers such as `watchdog-heartbeat` and `custom-alerts-firehose` in the source; your definition is used. Receiver names that start with `tenant-` or `platform-enforced` are reserved for the tool.
-- The tool adds the inhibit rules for "when critical fires, do not send the warning of the same thing". Do not write your own copy. A general rule for your own alerts needs `alert_source=""` on its target; see [ADR-103](adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.en.md#severity-dedup).
+- The tool adds the inhibit rules for "when critical fires, do not send the warning of the same thing", and the three for tenant silent mode. Do not write your own copy. A general rule for your own alerts needs `alert_source=""` on its target; see [ADR-103](adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.en.md#severity-dedup).
 - When a receiver of the platform-enforced notifications (`_routing_enforced`) uses `{{tenant}}`, your routes and the tenant routes are nested one level deeper and the identity of alert groups changes. Alerts that are firing are notified once more on the first load.
 
 **How `--apply` writes**

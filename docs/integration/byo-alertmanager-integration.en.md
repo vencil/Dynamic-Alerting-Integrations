@@ -40,28 +40,13 @@ It must be a complete config, with at least `route:` and the `receivers:` it use
 - Change fields such as `api_url` and `auth_password` to the form that reads a file (`api_url_file`, `auth_password_file`), with the file mounted from a Secret.
 - `global:` must not hold `smtp_auth_*`, nor credentials inside `http_config`, or the whole config is refused: tenants' receivers would inherit them and send your credentials to an address the tenant chose. Put them on your own receivers instead.
 
-Then add two things.
+**Then add a receiver for the heartbeat.** The platform has an alert called `Watchdog` that always fires, used to notice when monitoring itself is down. Define a receiver named `watchdog-heartbeat` that sends it to a monitoring service outside the platform; see [The platform's own alerts](alerting-plane-self-liveness.en.md#1-set-up-the-external-heartbeat).
 
-**A receiver for the heartbeat.** The platform has an alert called `Watchdog` that always fires, used to notice when monitoring itself is down. Define a receiver named `watchdog-heartbeat` that sends it to a monitoring service outside the platform; see [The platform's own alerts](alerting-plane-self-liveness.en.md#1-set-up-the-external-heartbeat).
+**Do not write the inhibit rules for silent mode or severity dedup.** The generator puts them into every output. If your config still holds the silent-mode rules you once copied from this page, they are replaced with its version; you can delete them.
 
-**Inhibit rules for silent mode.** A tenant's silent mode relies on the three rules below to hold notifications back, and the generator does not add them for you. Without them, a tenant that turns silent mode on still gets notified:
+In an inhibit rule of your own, when the source requires a `tenant`, the target must exclude the platform's alerts (write `alert_source!="platform"`), or the generator refuses the whole config. A tenant's alert must not silence the platform's own.
 
-```yaml
-inhibit_rules:
-  - source_matchers: ['alertname="TenantSilentWarning"', 'tenant=~".+"', 'da_migrated=""']
-    target_matchers: ['severity="warning"', 'tenant=~".+"', 'alert_source!="platform"']
-    equal: ["tenant"]
-  - source_matchers: ['alertname="TenantSilentCritical"', 'tenant=~".+"', 'da_migrated=""']
-    target_matchers: ['severity="critical"', 'tenant=~".+"', 'alert_source!="platform"']
-    equal: ["tenant"]
-  - source_matchers: ['alertname="CustomRecipeSilent"', 'tenant=~".+"', 'name=~".+"', 'da_migrated=""']
-    target_matchers: ['component="custom"', 'tenant=~".+"', 'name=~".+"', 'alert_source!="platform"']
-    equal: ["tenant", "name"]
-```
-
-The same goes for inhibit rules of your own: when the source requires a `tenant`, the target must exclude the platform's alerts (write `alert_source!="platform"`), or the generator refuses the whole config. A tenant's alert must not silence the platform's own.
-
-For the platform's and the tenants' alerts, the rule "once critical fires, stop sending the warning for the same thing" belongs to the generator. Do not write it yourself. A general rule you already have, whose source is any alert, must be kept to your own alerts: add `alert_source=""` to its `target_matchers`. Without it, one tenant's critical stops the notifications of the platform's warnings and other tenants'; the generator warns, and refuses with `--strict`:
+A general rule you already have, whose source is any alert, must be kept to your own alerts: add `alert_source=""` to its `target_matchers`. Without it, one tenant's critical stops the notifications of the platform's warnings and other tenants'; the generator warns, and refuses with `--strict`:
 
 ```yaml
   - source_matchers: ['severity="critical"', 'da_migrated=""']
@@ -136,12 +121,6 @@ da-tools byo-check alertmanager --alertmanager http://localhost:9093
 
 It checks that Alertmanager is ready and that the tenant routes are loaded. Run it while some alerts are firing if you can: it uses real alerts to check whether an inhibit rule mutes the wrong ones.
 
-It does **not** notice when the silent-mode rules from step 1 are missing. Check that yourself; all three names must appear:
-
-```bash
-grep -oE 'TenantSilentWarning|TenantSilentCritical|CustomRecipeSilent' alertmanager.yml
-```
-
 Then check who receives a given alert:
 
 ```bash
@@ -155,14 +134,14 @@ It should answer `tenant-db-a`. To test the receiving end too, use [`da-tools te
 
 | Symptom | Cause and fix |
 |---|---|
-| Generation says the base looks like this tool's own output | You passed the output. Pass `alertmanager.base.yml`. If the source is lost, take the output and delete the marker at its top, the platform and tenant routes, the `tenant-*` and `platform-enforced*` receivers, and the severity-dedup inhibit rules |
+| Generation says the base looks like this tool's own output | You passed the output. Pass `alertmanager.base.yml`. If the source is lost, take the output and delete the marker at its top, the platform and tenant routes, the `tenant-*` and `platform-enforced*` receivers, and the inhibit rules the generator wrote (severity dedup) |
 | Exit code 1 with `global section sets …` | Your `global:` holds credentials; see step 1 |
 | Alertmanager's config loader refused it | Add `--show-loader-reason` to see why. The output may quote config values, so do not use it in public CI logs |
 | Exit code 1 with `Platform-alert silencing invariant violated` | The inhibit rule named in the message does not exclude the platform's alerts. Add `alert_source!="platform"` to its `target_matchers`; see step 1 |
 | Exit code 1 with `Any-alert inhibit invariant violated` | The inhibit rule named in the message takes any alert as its source. Follow the message: usually add `alert_source=""` to its `target_matchers`; see step 1 |
 | A `watchdog_undelivered` warning | The heartbeat receiver is not set up; see step 1 |
 | A tenant gets no notifications | Use the `amtool` command in step 4 to see which receiver the alert lands on. Usually one of your own routes catches it first, or the tenant's receiver has an error and was skipped (run `--validate`) |
-| Silent mode is on but notifications still arrive | The inhibit rules from step 1 are missing, or still use the old `alert_source=""`; change it to `alert_source!="platform"` |
+| Silent mode is on but notifications still arrive | Alertmanager is not running the generated file, or an older version of the tool generated it: repeat steps 2 and 3 |
 | Nobody receives the platform's own alerts | Most are not sent by default; see [The platform's own alerts](alerting-plane-self-liveness.en.md#3-receive-the-platforms-other-alerts) |
 
 ## Related

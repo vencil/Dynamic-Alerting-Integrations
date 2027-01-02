@@ -10,6 +10,7 @@ tests:
   # its exporter is not. t-two-clusters: two complete clusters. t-two-clusters-gap:
   # one of them lacks a node. t-halves: two clusters half scraped, which the rule
   # cannot see. t-plain: no cluster. t-maint: in maintenance.
+  # One more cluster, one of three scraped, has no tenant label: no alert.
   - interval: 15s
     input_series:
       - {series: 'redis_up{tenant="t-all", instance="x0", job="tenant-exporters"}', values: '1x80'}
@@ -82,6 +83,9 @@ tests:
       - {series: 'redis_instance_info{tenant="t-down", instance="x4", job="tenant-exporters", run_id="x4", redis_mode="cluster"}', values: '1x80'}
       - {series: 'redis_cluster_known_nodes{tenant="t-down", instance="x4", job="tenant-exporters"}', values: '6x80'}
       - {series: 'redis_up{tenant="t-down", instance="xdown0", job="tenant-exporters"}', values: '0x80'}
+      - {series: 'redis_up{instance="x0", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'redis_instance_info{instance="x0", job="tenant-exporters", run_id="x0", redis_mode="cluster"}', values: '1x80'}
+      - {series: 'redis_cluster_known_nodes{instance="x0", job="tenant-exporters"}', values: '3x80'}
       - {series: 'redis_up{tenant="t-two-clusters", instance="a0", job="tenant-exporters"}', values: '1x80'}
       - {series: 'redis_instance_info{tenant="t-two-clusters", instance="a0", job="tenant-exporters", run_id="a0", redis_mode="cluster"}', values: '1x80'}
       - {series: 'redis_cluster_known_nodes{tenant="t-two-clusters", instance="a0", job="tenant-exporters"}', values: '6x80'}

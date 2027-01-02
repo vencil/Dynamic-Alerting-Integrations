@@ -200,7 +200,7 @@ groups:
       # cluster are not told apart: one of them down is a warning too.
       - alert: RedisDown
         expr: |
-          max without(alertname, alert_source, maintenance, metric_group, severity) (redis_up == 0)
+          max without(alertname, alert_source, maintenance, metric_group, severity) (redis_up{tenant!=""} == 0)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 1m
@@ -446,7 +446,7 @@ groups:
       # connections" / "Redis out of configured maxmemory".
       - alert: RedisConnectionSaturation
         expr: |
-          tenant:redis_connection_usage:ratio > 0.9
+          tenant:redis_connection_usage:ratio{tenant!=""} > 0.9
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m
@@ -468,7 +468,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: RedisMemoryNearMaxmemory
         expr: |
-          tenant:redis_memory_usage_noeviction:ratio > 0.9
+          tenant:redis_memory_usage_noeviction:ratio{tenant!=""} > 0.9
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m
@@ -492,7 +492,7 @@ groups:
       # last 5 minutes. No threshold; resolves 5 minutes after the last one.
       - alert: RedisRejectedConnections
         expr: |
-          tenant:redis_rejected_connections:increase5m > 0
+          tenant:redis_rejected_connections:increase5m{tenant!=""} > 0
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         labels:
@@ -513,7 +513,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: RedisOOMRejectingWrites
         expr: |
-          tenant:redis_oom_errors:increase5m > 0
+          tenant:redis_oom_errors:increase5m{tenant!=""} > 0
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         labels:
@@ -566,13 +566,13 @@ groups:
         expr: |
           max without(alertname, alert_source, maintenance, metric_group, severity) (
             (
-              redis_master_link_up == 0
+              redis_master_link_up{tenant!=""} == 0
               unless on(tenant, da_cluster, instance)
               redis_master_sync_in_progress == 1
             )
             or
             (
-              redis_master_link_up == 0
+              redis_master_link_up{tenant!=""} == 0
               and
               avg_over_time(redis_master_link_up[30m]) < 0.1
               and
@@ -600,9 +600,9 @@ groups:
       # every slot.
       - alert: RedisClusterNotOk
         expr: |
-          avg by(tenant, da_cluster) (redis_cluster_state) < 0.5
+          avg by(tenant, da_cluster) (redis_cluster_state{tenant!=""}) < 0.5
           or
-          max by(tenant, da_cluster) (redis_cluster_slots_fail) > 0
+          max by(tenant, da_cluster) (redis_cluster_slots_fail{tenant!=""}) > 0
         for: 2m
         labels:
           severity: critical
@@ -624,7 +624,7 @@ groups:
       # small dead cluster next to a larger healthy one; this does.
       - alert: RedisClusterNodeNotOk
         expr: |
-          min by(tenant, da_cluster) (redis_cluster_state) == 0
+          min by(tenant, da_cluster) (redis_cluster_state{tenant!=""}) == 0
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 15m
@@ -649,8 +649,8 @@ groups:
       - alert: RedisPersistenceFailing
         expr: |
           max by(tenant, da_cluster, instance) (
-            redis_rdb_last_bgsave_status == 0
-            or redis_aof_last_write_status == 0
+            redis_rdb_last_bgsave_status{tenant!=""} == 0
+            or redis_aof_last_write_status{tenant!=""} == 0
           )
         for: 5m
         labels:
@@ -670,7 +670,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: RedisAOFRewriteFailing
         expr: |
-          max without(alertname, alert_source, maintenance, metric_group, severity) (redis_aof_last_bgrewrite_status == 0)
+          max without(alertname, alert_source, maintenance, metric_group, severity) (redis_aof_last_bgrewrite_status{tenant!=""} == 0)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m
@@ -700,7 +700,7 @@ groups:
       - alert: RedisClusterNodesNotMonitored
         expr: |
           (
-            max by(tenant, da_cluster) (redis_cluster_known_nodes)
+            max by(tenant, da_cluster) (redis_cluster_known_nodes{tenant!=""})
             * (ceil(tenant:redis_cluster_scraped_share:sum - 0.001) - tenant:redis_cluster_scraped_share:sum)
             - sum by(tenant, da_cluster) (max by(tenant, da_cluster, instance) (redis_up) == bool 0)
             > 0.5

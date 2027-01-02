@@ -75,6 +75,39 @@ receivers:
 - name: migrated-alerts-shadow
 inhibit_rules:
 - source_matchers:
+  - alertname="TenantSilentWarning"
+  - tenant=~".+"
+  - da_migrated=""
+  target_matchers:
+  - severity="warning"
+  - tenant=~".+"
+  - alert_source!="platform"
+  equal:
+  - tenant
+- source_matchers:
+  - alertname="TenantSilentCritical"
+  - tenant=~".+"
+  - da_migrated=""
+  target_matchers:
+  - severity="critical"
+  - tenant=~".+"
+  - alert_source!="platform"
+  equal:
+  - tenant
+- source_matchers:
+  - alertname="CustomRecipeSilent"
+  - tenant=~".+"
+  - name=~".+"
+  - da_migrated=""
+  target_matchers:
+  - component="custom"
+  - tenant=~".+"
+  - name=~".+"
+  - alert_source!="platform"
+  equal:
+  - tenant
+  - name
+- source_matchers:
   - severity="critical"
   - metric_group=~".+"
   - tenant=~".+"

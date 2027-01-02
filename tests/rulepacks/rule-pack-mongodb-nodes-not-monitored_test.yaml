@@ -10,6 +10,7 @@ tests:
   # an arbiter without an exporter. t-down: the third is down. t-refused: the third
   # is up and its exporter cannot log in. t-span: one set over two Kubernetes
   # clusters. t-maint: in maintenance.
+  # One more cluster, one of three scraped, has no tenant label: no alert.
   - interval: 15s
     input_series:
       - {series: 'mongodb_up{tenant="t-all", instance="n1", job="tenant-exporters"}', values: '1x80'}
@@ -93,6 +94,11 @@ tests:
       - {series: 'mongodb_rs_members_self{tenant="t-refused", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '1x80'}
       - {series: 'mongodb_rs_members_state{tenant="t-refused", instance="n2", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '2x80'}
       - {series: 'mongodb_up{tenant="t-refused", instance="n3", job="tenant-exporters"}', values: '0x80'}
+      - {series: 'mongodb_up{instance="n1", job="tenant-exporters"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_self{instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '1x80'}
+      - {series: 'mongodb_rs_members_state{instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n2:27017"}', values: '2x80'}
+      - {series: 'mongodb_rs_members_state{instance="n1", job="tenant-exporters", cl_id="c1", rs_nm="rs0", member_idx="n3:27017"}', values: '2x80'}
       - {series: 'mongodb_up{tenant="t-span", instance="n1", job="tenant-exporters", da_cluster="east"}', values: '1x80'}
       - {series: 'mongodb_rs_members_state{tenant="t-span", instance="n1", job="tenant-exporters", da_cluster="east", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '2x80'}
       - {series: 'mongodb_rs_members_self{tenant="t-span", instance="n1", job="tenant-exporters", da_cluster="east", cl_id="c1", rs_nm="rs0", member_idx="n1:27017"}', values: '1x80'}
