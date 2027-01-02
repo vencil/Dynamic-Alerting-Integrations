@@ -10,7 +10,8 @@
 //   search "busy"                  HTTP 429 the first time, then every tenant
 //   token description "refuse"     HTTP 403
 // Loading a page (GET /api/v1/me) starts over: one token, not yet busy.
-// The spec checks these bodies against the OpenAPI definitions.
+// The spec checks the tenant, search and token bodies against the OpenAPI
+// definitions; the empty groups and views, and DELETE, it does not.
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';

@@ -87,7 +87,7 @@ test('tenant manager', async ({ page }) => {
     await until.fill(new Date(Date.now() + 86_400_000).toISOString().slice(0, 16));
     await sr.during('focus Apply', () => page.getByTestId('mode-submit').focus());
     expectSaid(await sr.press('Enter applies it', 'Enter'), 'Applied. It takes effect');
-    await sr.press('Escape closes the dialog', 'Escape');
+    expectSaid(await sr.press('Escape closes the dialog', 'Escape'), 'Maintenance mode');
     // Last: VoiceOver stops passing keys to the page once it runs out of headings.
     expectSaid(await sr.nextHeading('next heading'), 'level 2');
   });
@@ -138,6 +138,8 @@ test('an alert without role="alert" is not heard', async ({ page }) => {
     await sr.during('focus the end', () => until.focus());
     const said = await sr.during('the end is in the past', () => until.fill('2020-01-01T00:00'));
     await expect(page.getByText('The end must be in the future')).toBeVisible();
+    // It was listening: both readers name the field. Silence would pass below.
+    expect(said).toMatch(/\w/);
     expectNotSaid(said, 'The end must be in the future');
   });
 });

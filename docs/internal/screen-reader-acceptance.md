@@ -29,8 +29,10 @@ lang: zh
    node tests/e2e/screen-reader/server.mjs
    ```
 
-3. 在 Windows 用 Chrome 的無痕視窗開 `http://localhost:8080/interactive/`，按右上角切到 English。下表寫的是英文介面念的句子。
+3. 在 Windows 用 Chrome 的無痕視窗開 `http://localhost:8080/interactive/`，右上角的語言按鈕顯示「EN」就按它，切到英文；顯示「中文」表示已經是英文，不用按。下表寫的是英文介面的句子。
 4. 按 `Ctrl+Alt+N` 啟動 NVDA。開它的語音檢視器（`NVDA+N` → 工具 → 語音檢視器），念過的句子會留在上面。
+
+NVDA 自己補的字，例如「按鈕」「已核取」「標題」，用的是 NVDA 介面的語言，中文英文都對。頁面上的句子才要和右欄一致。
 
 常用按鍵（`NVDA` 鍵預設是 `Insert`）：
 
@@ -62,7 +64,7 @@ lang: zh
 |---|---|
 | 選「Platform engineer」 | What do you want to get done? |
 | 選「Deploy the platform from scratch」 | 再念一次這個目標，作為新步驟的標題 |
-| 在第一個步驟的核取方塊按 `Space` | checked |
+| 在第一個步驟的核取方塊按 `Space` | NVDA 說它已勾選（英文版念 checked） |
 | 在「Start over」按 `Enter` | What is your role? |
 
 ### 3. 租戶管理器
@@ -75,7 +77,7 @@ lang: zh
 | 搜尋欄輸入 `beta` | 1 tenant listed |
 | 改成 `zzz` | 0 tenants listed |
 | 改成 `error` | The search failed (HTTP 500)… |
-| 改成 `busy`（重新整理前只會出現一次） | API rate limit hit… |
+| 改成 `busy`（重新整理前只會出現一次） | API rate limit hit…；約 4 秒後自動重試，念 3 tenants listed，再做下一步 |
 | 在「Select alpha」按 `Space` | Selected: 1 tenant |
 | 在「Maintenance mode」按 `Enter` | 對話框的名稱 Maintenance mode |
 | 結束時間改成過去 | The end must be in the future |
@@ -94,7 +96,7 @@ lang: zh
 | 直接按 `Esc` | The token is still on screen… |
 | 按「I have saved it」 | Federation tokens — alpha |
 | 到 tok-1 的「Revoke」按 `Enter` | Revoke tok-1?… |
-| 按「Confirm revoke」 | Revoked tok-1… |
+| 按 `Shift+Tab` 到「Confirm revoke」（它在 Cancel 前面），按 `Enter` | Revoked tok-1… |
 | 按 `Esc` | 回到 Federation tokens 按鈕 |
 
 ## 記下結果
