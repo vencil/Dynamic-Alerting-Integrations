@@ -186,6 +186,23 @@ class TestOutputConfigmapGate:
         assert b"apiVersion" not in r.stdout
         assert b"alertmanager.yml" not in r.stdout
 
+    def test_a_quoted_null_the_deployed_alertmanager_cannot_load_is_refused(
+            self, tenant_dir, tmp_path):
+        """#5418: config.Load in da-read takes `match_re: {tenant: "null"}`,
+        because its YAML library is newer than the deployed Alertmanager's,
+        which panics on it. Nothing may be written."""
+        base = tmp_path / "base.yml"
+        base.write_text('route:\n  receiver: a\n  routes:\n  - receiver: a\n'
+                        '    match_re: {tenant: "null"}\nreceivers:\n- name: a\n',
+                        encoding="utf-8")
+        out = tmp_path / "cm.yaml"
+        r = _gar(["--config-dir", str(tenant_dir), "--base-config", str(base),
+                  "--output-configmap", "-o", str(out)], tmp_path)
+        err = r.stderr.decode("utf-8", "replace")
+        assert r.returncode == 2, err  # the --base-config file is the caller's input
+        assert not out.exists()
+        assert "a quoted `null` or `~`" in err and _ACCEPTED not in err, err
+
     def test_no_da_read_is_a_caller_error(self, tenant_dir, tmp_path):
         """No reader → an environment failure (2), not a config verdict (1)
         (the run stops at the first reading it needs, before the gate)."""
