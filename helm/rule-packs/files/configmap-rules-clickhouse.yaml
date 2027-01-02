@@ -16,121 +16,134 @@ data:
   clickhouse-recording.yml: "groups:\n- name: clickhouse-normalization\n  rules:\n\
     \  - record: tenant:clickhouse_queries:rate5m\n    expr: \"sum by(tenant, da_cluster)\
     \ (\\n  rate(ClickHouseProfileEvents_Query{job=\\\"tenant-exporters\\\", tenant!=\\\
-    \"\\\"}[5m]) or on(namespace, da_cluster) rate(ClickHouseProfileEvents_Query{tenant=\\\
+    \"\\\"}[5m]) or on(namespace, da_cluster, instance) rate(ClickHouseProfileEvents_Query{tenant=\\\
     \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info\\\
     n)\\n\"\n  - record: tenant:clickhouse_active_connections:max\n    expr: \"max\
     \ by(tenant, da_cluster) (\\n  ClickHouseMetrics_TCPConnection{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) ClickHouseMetrics_TCPConnection{tenant=\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) ClickHouseMetrics_TCPConnection{tenant=\\\
     \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info\\n)\\\
     n\"\n  - record: tenant:clickhouse_max_part_count:max\n    expr: \"max by(tenant,\
     \ da_cluster) (\\n  ClickHouseAsyncMetrics_MaxPartCountForPartition{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) ClickHouseAsyncMetrics_MaxPartCountForPartition{tenant=\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) ClickHouseAsyncMetrics_MaxPartCountForPartition{tenant=\\\
     \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info\\n)\\\
     n\"\n  - record: tenant:clickhouse_replication_queue:max\n    expr: \"max by(tenant,\
     \ da_cluster) (\\n  ClickHouseAsyncMetrics_ReplicasMaxQueueSize{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) ClickHouseAsyncMetrics_ReplicasMaxQueueSize{tenant=\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) ClickHouseAsyncMetrics_ReplicasMaxQueueSize{tenant=\\\
     \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info\\n)\\\
     n\"\n  - record: tenant:clickhouse_failed_queries:rate5m\n    expr: \"sum by(tenant,\
     \ da_cluster) (\\n  rate(ClickHouseProfileEvents_FailedQuery{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster) rate(ClickHouseProfileEvents_FailedQuery{tenant=\\\
+    \", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster, instance) rate(ClickHouseProfileEvents_FailedQuery{tenant=\\\
     \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info\\\
     n)\\n\"\n  - record: tenant:clickhouse_rejected_connections:increase5m\n    expr:\
     \ \"sum by(tenant, da_cluster) (\\n  label_replace(\\n    max without(iface) ((increase(ClickHouseAsyncMetrics_TCPRejectedConnections{job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster) increase(ClickHouseAsyncMetrics_TCPRejectedConnections{tenant=\\\
-    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
-    n    and (ClickHouseAsyncMetrics_TCPRejectedConnections{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster) ClickHouseAsyncMetrics_TCPRejectedConnections{tenant=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster, instance)\
+    \ increase(ClickHouseAsyncMetrics_TCPRejectedConnections{tenant=\\\"\\\"}[5m])\
+    \ * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n    and\
+    \ (ClickHouseAsyncMetrics_TCPRejectedConnections{job=\\\"tenant-exporters\\\"\
+    , tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster, instance) ClickHouseAsyncMetrics_TCPRejectedConnections{tenant=\\\
     \"\\\"} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\\\
     n    \\\"iface\\\", \\\"tcp\\\", \\\"\\\", \\\"\\\")\\n  or label_replace(\\n\
     \    max without(iface) ((increase(ClickHouseAsyncMetrics_HTTPRejectedConnections{job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster) increase(ClickHouseAsyncMetrics_HTTPRejectedConnections{tenant=\\\
-    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
-    n    and (ClickHouseAsyncMetrics_HTTPRejectedConnections{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster) ClickHouseAsyncMetrics_HTTPRejectedConnections{tenant=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster, instance)\
+    \ increase(ClickHouseAsyncMetrics_HTTPRejectedConnections{tenant=\\\"\\\"}[5m])\
+    \ * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n    and\
+    \ (ClickHouseAsyncMetrics_HTTPRejectedConnections{job=\\\"tenant-exporters\\\"\
+    , tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster, instance) ClickHouseAsyncMetrics_HTTPRejectedConnections{tenant=\\\
     \"\\\"} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\\\
     n    \\\"iface\\\", \\\"http\\\", \\\"\\\", \\\"\\\")\\n  or label_replace(\\\
     n    max without(iface) ((increase(ClickHouseAsyncMetrics_MySQLRejectedConnections{job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster) increase(ClickHouseAsyncMetrics_MySQLRejectedConnections{tenant=\\\
-    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
-    n    and (ClickHouseAsyncMetrics_MySQLRejectedConnections{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster) ClickHouseAsyncMetrics_MySQLRejectedConnections{tenant=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster, instance)\
+    \ increase(ClickHouseAsyncMetrics_MySQLRejectedConnections{tenant=\\\"\\\"}[5m])\
+    \ * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n    and\
+    \ (ClickHouseAsyncMetrics_MySQLRejectedConnections{job=\\\"tenant-exporters\\\"\
+    , tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster, instance) ClickHouseAsyncMetrics_MySQLRejectedConnections{tenant=\\\
     \"\\\"} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\\\
     n    \\\"iface\\\", \\\"mysql\\\", \\\"\\\", \\\"\\\")\\n  or label_replace(\\\
     n    max without(iface) ((increase(ClickHouseAsyncMetrics_PostgreSQLRejectedConnections{job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster) increase(ClickHouseAsyncMetrics_PostgreSQLRejectedConnections{tenant=\\\
-    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
-    n    and (ClickHouseAsyncMetrics_PostgreSQLRejectedConnections{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster) ClickHouseAsyncMetrics_PostgreSQLRejectedConnections{tenant=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster, instance)\
+    \ increase(ClickHouseAsyncMetrics_PostgreSQLRejectedConnections{tenant=\\\"\\\"\
+    }[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n \
+    \   and (ClickHouseAsyncMetrics_PostgreSQLRejectedConnections{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster, instance) ClickHouseAsyncMetrics_PostgreSQLRejectedConnections{tenant=\\\
     \"\\\"} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\\\
     n    \\\"iface\\\", \\\"postgresql\\\", \\\"\\\", \\\"\\\")\\n  or label_replace(\\\
     n    max without(iface) ((increase(ClickHouseAsyncMetrics_InterserverRejectedConnections{job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster) increase(ClickHouseAsyncMetrics_InterserverRejectedConnections{tenant=\\\
-    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster, instance)\
+    \ increase(ClickHouseAsyncMetrics_InterserverRejectedConnections{tenant=\\\"\\\
+    \"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
     n    and (ClickHouseAsyncMetrics_InterserverRejectedConnections{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster) ClickHouseAsyncMetrics_InterserverRejectedConnections{tenant=\\\
+    \", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster, instance) ClickHouseAsyncMetrics_InterserverRejectedConnections{tenant=\\\
     \"\\\"} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\\\
     n    \\\"iface\\\", \\\"interserver\\\", \\\"\\\", \\\"\\\")\\n  or label_replace(\\\
     n    max without(iface) ((increase(ClickHouseAsyncMetrics_TCPSecureRejectedConnections{job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster) increase(ClickHouseAsyncMetrics_TCPSecureRejectedConnections{tenant=\\\
-    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
-    n    and (ClickHouseAsyncMetrics_TCPSecureRejectedConnections{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster) ClickHouseAsyncMetrics_TCPSecureRejectedConnections{tenant=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster, instance)\
+    \ increase(ClickHouseAsyncMetrics_TCPSecureRejectedConnections{tenant=\\\"\\\"\
+    }[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n \
+    \   and (ClickHouseAsyncMetrics_TCPSecureRejectedConnections{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster, instance) ClickHouseAsyncMetrics_TCPSecureRejectedConnections{tenant=\\\
     \"\\\"} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\\\
     n    \\\"iface\\\", \\\"tcp_secure\\\", \\\"\\\", \\\"\\\")\\n  or label_replace(\\\
     n    max without(iface) ((increase(ClickHouseAsyncMetrics_HTTPSecureRejectedConnections{job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster) increase(ClickHouseAsyncMetrics_HTTPSecureRejectedConnections{tenant=\\\
-    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
-    n    and (ClickHouseAsyncMetrics_HTTPSecureRejectedConnections{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster) ClickHouseAsyncMetrics_HTTPSecureRejectedConnections{tenant=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster, instance)\
+    \ increase(ClickHouseAsyncMetrics_HTTPSecureRejectedConnections{tenant=\\\"\\\"\
+    }[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n \
+    \   and (ClickHouseAsyncMetrics_HTTPSecureRejectedConnections{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster, instance) ClickHouseAsyncMetrics_HTTPSecureRejectedConnections{tenant=\\\
     \"\\\"} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\\\
     n    \\\"iface\\\", \\\"https\\\", \\\"\\\", \\\"\\\")\\n  or label_replace(\\\
     n    max without(iface) ((increase(ClickHouseAsyncMetrics_InterserverSecureRejectedConnections{job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster) increase(ClickHouseAsyncMetrics_InterserverSecureRejectedConnections{tenant=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster, instance)\
+    \ increase(ClickHouseAsyncMetrics_InterserverSecureRejectedConnections{tenant=\\\
     \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
     n    and (ClickHouseAsyncMetrics_InterserverSecureRejectedConnections{job=\\\"\
-    tenant-exporters\\\", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster)\
-    \ ClickHouseAsyncMetrics_InterserverSecureRejectedConnections{tenant=\\\"\\\"\
-    } offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\\\
+    tenant-exporters\\\", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster,\
+    \ instance) ClickHouseAsyncMetrics_InterserverSecureRejectedConnections{tenant=\\\
+    \"\\\"} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\\\
     n    \\\"iface\\\", \\\"interserver_secure\\\", \\\"\\\", \\\"\\\")\\n)\\n\"\n\
     \  - record: tenant:clickhouse_rejected_inserts:increase5m\n    expr: \"sum by(tenant,\
     \ da_cluster) (\\n  (increase(ClickHouseProfileEvents_RejectedInserts{job=\\\"\
-    tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster) increase(ClickHouseProfileEvents_RejectedInserts{tenant=\\\
-    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
-    n  and (ClickHouseProfileEvents_RejectedInserts{job=\\\"tenant-exporters\\\",\
-    \ tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster) ClickHouseProfileEvents_RejectedInserts{tenant=\\\
-    \"\\\"} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
-    n)\\n\"\n  - record: tenant:clickhouse_disk_usage_percent:max\n    expr: \"max\
-    \ by(tenant, da_cluster) (\\n  100 * (1 - (ClickHouseAsyncMetrics_DiskAvailable_default{job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) ClickHouseAsyncMetrics_DiskAvailable_default{tenant=\\\
-    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) / ((ClickHouseAsyncMetrics_DiskTotal_default{job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) ClickHouseAsyncMetrics_DiskTotal_default{tenant=\\\
-    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0))\\\
-    n)\\n\"\n  - record: tenant:clickhouse_readonly_replica:max\n    expr: 'max by(tenant,\
-    \ da_cluster) (ClickHouseMetrics_ReadonlyReplica{job=\"tenant-exporters\", tenant!=\"\
-    \"} or on(namespace, da_cluster) ClickHouseMetrics_ReadonlyReplica{tenant=\"\"\
-    } * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\n     \
-    \ '\n  - record: tenant:clickhouse_keeper_errors:increase5m\n    expr: \"max by(tenant,\
-    \ da_cluster) (\\n  (increase(ClickHouseProfileEvents_ZooKeeperHardwareExceptions{job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster) increase(ClickHouseProfileEvents_ZooKeeperHardwareExceptions{tenant=\\\
-    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
-    n  and (ClickHouseProfileEvents_ZooKeeperHardwareExceptions{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster) ClickHouseProfileEvents_ZooKeeperHardwareExceptions{tenant=\\\
+    tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster, instance)\
+    \ increase(ClickHouseProfileEvents_RejectedInserts{tenant=\\\"\\\"}[5m]) * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info)\\n  and (ClickHouseProfileEvents_RejectedInserts{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster,\
+    \ instance) ClickHouseProfileEvents_RejectedInserts{tenant=\\\"\\\"} offset 5m\
+    \ * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n)\\n\"\n\
+    \  - record: tenant:clickhouse_disk_usage_percent:max\n    expr: \"max by(tenant,\
+    \ da_cluster) (\\n  100 * (1 - (ClickHouseAsyncMetrics_DiskAvailable_default{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ ClickHouseAsyncMetrics_DiskAvailable_default{tenant=\\\"\\\"} * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info) / ((ClickHouseAsyncMetrics_DiskTotal_default{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ ClickHouseAsyncMetrics_DiskTotal_default{tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info) > 0))\\n)\\n\"\n  - record: tenant:clickhouse_readonly_replica:max\n\
+    \    expr: 'max by(tenant, da_cluster) (ClickHouseMetrics_ReadonlyReplica{job=\"\
+    tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster, instance) ClickHouseMetrics_ReadonlyReplica{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\n\n   \
+    \   '\n  - record: tenant:clickhouse_keeper_errors:increase5m\n    expr: \"max\
+    \ by(tenant, da_cluster) (\\n  (increase(ClickHouseProfileEvents_ZooKeeperHardwareExceptions{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster, instance)\
+    \ increase(ClickHouseProfileEvents_ZooKeeperHardwareExceptions{tenant=\\\"\\\"\
+    }[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n \
+    \ and (ClickHouseProfileEvents_ZooKeeperHardwareExceptions{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster, instance) ClickHouseProfileEvents_ZooKeeperHardwareExceptions{tenant=\\\
     \"\\\"} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
     n)\\n\"\n  - record: tenant:clickhouse_delayed_inserts:increase5m\n    expr: \"\
     max by(tenant, da_cluster) (\\n  (increase(ClickHouseProfileEvents_DelayedInserts{job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster) increase(ClickHouseProfileEvents_DelayedInserts{tenant=\\\
-    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
-    n  and (ClickHouseProfileEvents_DelayedInserts{job=\\\"tenant-exporters\\\", tenant!=\\\
-    \"\\\"} offset 5m or on(namespace, da_cluster) ClickHouseProfileEvents_DelayedInserts{tenant=\\\
-    \"\\\"} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
-    n)\\n\"\n  - record: tenant:clickhouse_replicated_data_loss:increase5m\n    expr:\
-    \ \"max by(tenant, da_cluster) (\\n  (increase(ClickHouseProfileEvents_ReplicatedDataLoss{job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster) increase(ClickHouseProfileEvents_ReplicatedDataLoss{tenant=\\\
-    \"\\\"}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
-    n  and (ClickHouseProfileEvents_ReplicatedDataLoss{job=\\\"tenant-exporters\\\"\
-    , tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster) ClickHouseProfileEvents_ReplicatedDataLoss{tenant=\\\
-    \"\\\"} offset 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
-    n)\\n\"\n- name: clickhouse-threshold-normalization\n  rules:\n  - record: tenant:alert_threshold:clickhouse_failed_queries_rate\n\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster, instance)\
+    \ increase(ClickHouseProfileEvents_DelayedInserts{tenant=\\\"\\\"}[5m]) * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info)\\n  and (ClickHouseProfileEvents_DelayedInserts{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster,\
+    \ instance) ClickHouseProfileEvents_DelayedInserts{tenant=\\\"\\\"} offset 5m\
+    \ * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n)\\n\"\n\
+    \  - record: tenant:clickhouse_replicated_data_loss:increase5m\n    expr: \"max\
+    \ by(tenant, da_cluster) (\\n  (increase(ClickHouseProfileEvents_ReplicatedDataLoss{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[5m]) or on(namespace, da_cluster, instance)\
+    \ increase(ClickHouseProfileEvents_ReplicatedDataLoss{tenant=\\\"\\\"}[5m]) *\
+    \ on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n  and (ClickHouseProfileEvents_ReplicatedDataLoss{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} offset 5m or on(namespace, da_cluster,\
+    \ instance) ClickHouseProfileEvents_ReplicatedDataLoss{tenant=\\\"\\\"} offset\
+    \ 5m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n)\\\
+    n\"\n- name: clickhouse-threshold-normalization\n  rules:\n  - record: tenant:alert_threshold:clickhouse_failed_queries_rate\n\
     \    expr: max by(tenant) (user_threshold{component=\"clickhouse\", metric=\"\
     failed_queries_rate\", severity=\"warning\"})\n  - record: tenant:alert_threshold:clickhouse_queries_rate\n\
     \    expr: \"max by(tenant) (\\n  user_threshold{component=\\\"clickhouse\\\"\
@@ -439,7 +452,7 @@ data:
     \  rules:\n  - alert: ClickHouseThresholdNotConfigured\n    expr: \"(\\n  max\
     \ without(instance, pod) (user_threshold_unset{pack=\\\"clickhouse\\\"})\\n  and\
     \ on(tenant)\\n  ((ClickHouseMetrics_TCPConnection{job=\\\"tenant-exporters\\\"\
-    , tenant!=\\\"\\\"} or on(namespace, da_cluster) ClickHouseMetrics_TCPConnection{tenant=\\\
+    , tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) ClickHouseMetrics_TCPConnection{tenant=\\\
     \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))\\\
     n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
     n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\

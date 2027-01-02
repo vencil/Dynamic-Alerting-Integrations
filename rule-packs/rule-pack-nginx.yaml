@@ -48,21 +48,21 @@ groups:
       - record: tenant:nginx_connections_active:max
         expr: |
           max by(tenant, da_cluster) (
-            nginx_connections_active{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) nginx_connections_active{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info
+            nginx_connections_active{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) nginx_connections_active{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info
           )
 
       # Request rate — 5m rate of total requests
       - record: tenant:nginx_requests:rate5m
         expr: |
           sum by(tenant, da_cluster) (
-            rate(nginx_http_requests_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) rate(nginx_http_requests_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info
+            rate(nginx_http_requests_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster, instance) rate(nginx_http_requests_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info
           )
 
       # Waiting connections (backlog)
       - record: tenant:nginx_connections_waiting:max
         expr: |
           max by(tenant, da_cluster) (
-            nginx_connections_waiting{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) nginx_connections_waiting{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info
+            nginx_connections_waiting{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) nginx_connections_waiting{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info
           )
 
   # --- Part 2: Threshold Normalization ---
@@ -259,7 +259,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: NginxDown
         expr: |
-          max without(alertname, alert_source, maintenance, metric_group, severity) ((nginx_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) nginx_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0)
+          max without(alertname, alert_source, maintenance, metric_group, severity) ((nginx_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) nginx_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 1m
@@ -281,7 +281,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: NginxAllDown
         expr: |
-          max by(tenant, da_cluster) (nginx_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) nginx_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
+          max by(tenant, da_cluster) (nginx_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) nginx_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
         for: 1m
         labels:
           severity: critical
@@ -319,7 +319,7 @@ groups:
           (
             max without(instance, pod) (user_threshold_unset{pack="nginx"})
             and on(tenant)
-            ((nginx_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) nginx_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
+            ((nginx_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) nginx_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)

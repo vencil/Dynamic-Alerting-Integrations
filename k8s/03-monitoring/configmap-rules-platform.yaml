@@ -916,50 +916,52 @@ data:
     \      summary: 'Cluster {{ $labels.da_cluster }} sends tenant exporter data but\
     \ is not listed under clusters: — nothing says when it goes silent'\n  - record:\
     \ tenant:exporter_reporting:info\n    expr: 'label_replace(group by(tenant, da_cluster)\
-    \ ((pg_up{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster)\
-    \ pg_up{tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
+    \ ((pg_up{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster,\
+    \ instance) pg_up{tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
     \ \"pack\", \"postgresql\", \"\", \"\")\n\n      or label_replace(group by(tenant,\
     \ da_cluster) ((mysql_up{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace,\
-    \ da_cluster) mysql_up{tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
-    \ \"pack\", \"mariadb\", \"\", \"\")\n\n      or label_replace(group by(tenant,\
-    \ da_cluster) ((redis_up{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace,\
-    \ da_cluster) redis_up{tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
-    \ \"pack\", \"redis\", \"\", \"\")\n\n      or label_replace(group by(tenant,\
-    \ da_cluster) ((mongodb_up{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace,\
-    \ da_cluster) mongodb_up{tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
+    \ da_cluster, instance) mysql_up{tenant=\"\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)), \"pack\", \"mariadb\", \"\", \"\")\n\n   \
+    \   or label_replace(group by(tenant, da_cluster) ((redis_up{job=\"tenant-exporters\"\
+    , tenant!=\"\"} or on(namespace, da_cluster, instance) redis_up{tenant=\"\"} *\
+    \ on(namespace) group_left(tenant) tenant:exporter_namespace:info)), \"pack\"\
+    , \"redis\", \"\", \"\")\n\n      or label_replace(group by(tenant, da_cluster)\
+    \ ((mongodb_up{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster,\
+    \ instance) mongodb_up{tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
     \ \"pack\", \"mongodb\", \"\", \"\")\n\n      or label_replace(group by(tenant,\
     \ da_cluster) ((elasticsearch_exporter_build_info{job=\"tenant-exporters\", tenant!=\"\
-    \"} or on(namespace, da_cluster) elasticsearch_exporter_build_info{tenant=\"\"\
-    } * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), \"pack\"\
+    \"} or on(namespace, da_cluster, instance) elasticsearch_exporter_build_info{tenant=\"\
+    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), \"pack\"\
     , \"elasticsearch\", \"\", \"\")\n\n      or label_replace(group by(tenant, da_cluster)\
     \ ((query_interval{query=\"oracle_liveness\", job=\"tenant-exporters\", tenant!=\"\
-    \"} or on(namespace, da_cluster) query_interval{query=\"oracle_liveness\", tenant=\"\
-    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), \"pack\"\
-    , \"oracle\", \"\", \"\")\n\n      or label_replace(group by(tenant, da_cluster)\
-    \ ((query_interval{query=\"db2_liveness\", job=\"tenant-exporters\", tenant!=\"\
-    \"} or on(namespace, da_cluster) query_interval{query=\"db2_liveness\", tenant=\"\
-    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), \"pack\"\
-    , \"db2\", \"\", \"\")\n\n      or label_replace(group by(tenant, da_cluster)\
+    \"} or on(namespace, da_cluster, instance) query_interval{query=\"oracle_liveness\"\
+    , tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
+    \ \"pack\", \"oracle\", \"\", \"\")\n\n      or label_replace(group by(tenant,\
+    \ da_cluster) ((query_interval{query=\"db2_liveness\", job=\"tenant-exporters\"\
+    , tenant!=\"\"} or on(namespace, da_cluster, instance) query_interval{query=\"\
+    db2_liveness\", tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
+    \ \"pack\", \"db2\", \"\", \"\")\n\n      or label_replace(group by(tenant, da_cluster)\
     \ ((ClickHouseMetrics_TCPConnection{job=\"tenant-exporters\", tenant!=\"\"} or\
-    \ on(namespace, da_cluster) ClickHouseMetrics_TCPConnection{tenant=\"\"} * on(namespace)\
-    \ group_left(tenant) tenant:exporter_namespace:info)), \"pack\", \"clickhouse\"\
-    , \"\", \"\")\n\n      or label_replace(group by(tenant, da_cluster) ((kafka_brokers{job=\"\
-    tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster) kafka_brokers{tenant=\"\
+    \ on(namespace, da_cluster, instance) ClickHouseMetrics_TCPConnection{tenant=\"\
     \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), \"pack\"\
-    , \"kafka\", \"\", \"\")\n\n      or label_replace(group by(tenant, da_cluster)\
-    \ ((rabbitmq_identity_info{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace,\
-    \ da_cluster) rabbitmq_identity_info{tenant=\"\"} * on(namespace) group_left(tenant)\
-    \ tenant:exporter_namespace:info)), \"pack\", \"rabbitmq\", \"\", \"\")\n\n  \
-    \    or label_replace(group by(tenant, da_cluster) ((jvm_memory_used_bytes{job=\"\
-    tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster) jvm_memory_used_bytes{tenant=\"\
-    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), \"pack\"\
-    , \"jvm\", \"\", \"\")\n\n      or label_replace(group by(tenant, da_cluster)\
-    \ ((nginx_up{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster)\
-    \ nginx_up{tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
-    \ \"pack\", \"nginx\", \"\", \"\")\n\n      or label_replace(group by(tenant,\
-    \ da_cluster) (probe_success{job=\"tenant-exporters\"}), \"pack\", \"blackbox\"\
-    , \"\", \"\")\n\n      '\n  - alert: MassExporterOutage\n    expr: \"(\\n  count\
-    \ without (tenant) (count without (pack) (\\n    max without (instance, pod, expected_cluster,\
+    , \"clickhouse\", \"\", \"\")\n\n      or label_replace(group by(tenant, da_cluster)\
+    \ ((kafka_brokers{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster,\
+    \ instance) kafka_brokers{tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
+    \ \"pack\", \"kafka\", \"\", \"\")\n\n      or label_replace(group by(tenant,\
+    \ da_cluster) ((rabbitmq_identity_info{job=\"tenant-exporters\", tenant!=\"\"\
+    } or on(namespace, da_cluster, instance) rabbitmq_identity_info{tenant=\"\"} *\
+    \ on(namespace) group_left(tenant) tenant:exporter_namespace:info)), \"pack\"\
+    , \"rabbitmq\", \"\", \"\")\n\n      or label_replace(group by(tenant, da_cluster)\
+    \ ((jvm_memory_used_bytes{job=\"tenant-exporters\", tenant!=\"\"} or on(namespace,\
+    \ da_cluster, instance) jvm_memory_used_bytes{tenant=\"\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)), \"pack\", \"jvm\", \"\", \"\")\n\n      or\
+    \ label_replace(group by(tenant, da_cluster) ((nginx_up{job=\"tenant-exporters\"\
+    , tenant!=\"\"} or on(namespace, da_cluster, instance) nginx_up{tenant=\"\"} *\
+    \ on(namespace) group_left(tenant) tenant:exporter_namespace:info)), \"pack\"\
+    , \"nginx\", \"\", \"\")\n\n      or label_replace(group by(tenant, da_cluster)\
+    \ (probe_success{job=\"tenant-exporters\"}), \"pack\", \"blackbox\", \"\", \"\"\
+    )\n\n      '\n  - alert: MassExporterOutage\n    expr: \"(\\n  count without (tenant)\
+    \ (count without (pack) (\\n    max without (instance, pod, expected_cluster,\
     \ da_cluster) (tenant_expected_exporter)\\n    and on(tenant, pack) (\\n     \
     \ label_replace(max without(instance, pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\
     \"\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\", \\\"(.+)\\\

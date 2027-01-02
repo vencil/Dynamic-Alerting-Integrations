@@ -131,7 +131,7 @@ groups:
       # Connected applications (MON_GET_DATABASE.APPLS_CUR_CONS)
       - record: tenant:db2_connections_active:max
         expr: |
-          max by(tenant, da_cluster) (db2_connections_current{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) db2_connections_current{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+          max by(tenant, da_cluster) (db2_connections_current{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) db2_connections_current{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Bufferpool hit ratio over the last 5m, 0–1, IBM's formula: pages the
       # agents found in the pool (without prefetched ones) / logical reads, per
@@ -145,8 +145,8 @@ groups:
       - record: tenant:db2_bufferpool_hit_ratio:min
         expr: |
           min by(tenant, da_cluster) (
-            (rate(db2_bufferpool_pages_found_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) rate(db2_bufferpool_pages_found_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
-            / ((rate(db2_bufferpool_logical_reads_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) rate(db2_bufferpool_logical_reads_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) >= 200 / 300)
+            (rate(db2_bufferpool_pages_found_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster, instance) rate(db2_bufferpool_pages_found_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            / ((rate(db2_bufferpool_logical_reads_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster, instance) rate(db2_bufferpool_logical_reads_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) >= 200 / 300)
           )
 
       # Active transaction log in use, % of used + available, per exporter,
@@ -155,8 +155,8 @@ groups:
       - record: tenant:db2_log_usage_percent:max
         expr: |
           max by(tenant, da_cluster) (
-            100 * (db2_log_used_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) db2_log_used_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
-            / (((db2_log_used_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) db2_log_used_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) + (db2_log_available_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) db2_log_available_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)) > 0)
+            100 * (db2_log_used_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) db2_log_used_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            / (((db2_log_used_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) db2_log_used_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) + (db2_log_available_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) db2_log_available_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)) > 0)
           )
 
       # Deadlocks in the last 5 minutes — a COUNT, not a per-second rate (#1320).
@@ -170,7 +170,7 @@ groups:
       # database it is that database's total.
       - record: tenant:db2_deadlocks:increase5m
         expr: |
-          sum by(tenant, da_cluster) (increase(db2_deadlocks_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) increase(db2_deadlocks_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+          sum by(tenant, da_cluster) (increase(db2_deadlocks_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster, instance) increase(db2_deadlocks_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Tablespace usage percentage
       # A shared database (ADR-110, #4391, #4581): a tablespace its owner hands
@@ -184,7 +184,7 @@ groups:
           max by(tenant, da_cluster) (
             label_replace(
               label_replace(
-                (db2_tablespace_used_percent{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) db2_tablespace_used_percent{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+                (db2_tablespace_used_percent{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) db2_tablespace_used_percent{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
                 * on(tenant, db_name, tablespace) group_left(partition_tenant)
                 topk by(tenant, db_name, tablespace) (1,
                   max by(tenant, db_name, tablespace, partition_tenant) (da_partition_owner{tablespace!=""})
@@ -193,7 +193,7 @@ groups:
               "tenant", "$1", "partition_tenant", "(.+)")
             or
             (
-              (db2_tablespace_used_percent{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) db2_tablespace_used_percent{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              (db2_tablespace_used_percent{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) db2_tablespace_used_percent{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
               unless on(tenant, db_name, tablespace)
               max by(tenant, db_name, tablespace, partition_tenant) (da_partition_owner{tablespace!=""})
             )
@@ -211,8 +211,8 @@ groups:
       - record: tenant:db2_storage_path_used_percent:max
         expr: |
           max by(tenant, da_cluster) (
-            100 * (db2_storage_path_fs_used_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) db2_storage_path_fs_used_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
-            / ((db2_storage_path_fs_total_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) db2_storage_path_fs_total_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0)
+            100 * (db2_storage_path_fs_used_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) db2_storage_path_fs_used_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            / ((db2_storage_path_fs_total_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) db2_storage_path_fs_total_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0)
           )
 
       # Lock wait accrual RATE — seconds of lock wait accrued PER SECOND, averaged
@@ -227,7 +227,7 @@ groups:
       # meaning scales with instance count (same convention as db2_deadlocks:increase5m).
       - record: tenant:db2_lock_wait_time:rate5m
         expr: |
-          sum by(tenant, da_cluster) (rate(db2_lock_wait_time_seconds_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) rate(db2_lock_wait_time_seconds_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+          sum by(tenant, da_cluster) (rate(db2_lock_wait_time_seconds_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster, instance) rate(db2_lock_wait_time_seconds_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Sort overflow ratio — RATE ratio, NOT lifetime-cumulative ratio (#1181).
       # db2_sort_overflows_total / db2_sorts_total are both CUMULATIVE counters. Dividing
@@ -250,8 +250,8 @@ groups:
       # 窗是 5m，所以寫成每秒 200 / 300 次。0.05 本身仍待真實流量校準（#1176）。
       - record: tenant:db2_sort_overflow_ratio:avg
         expr: |
-          sum by(tenant, da_cluster) (rate(db2_sort_overflows_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) rate(db2_sort_overflows_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
-          / (sum by(tenant, da_cluster) (rate(db2_sorts_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) rate(db2_sorts_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) >= 200 / 300)
+          sum by(tenant, da_cluster) (rate(db2_sort_overflows_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster, instance) rate(db2_sort_overflows_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+          / (sum by(tenant, da_cluster) (rate(db2_sorts_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster, instance) rate(db2_sorts_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) >= 200 / 300)
 
   # -------------------------------------------------------
   # Threshold normalization: DB2
@@ -321,21 +321,21 @@ groups:
       - alert: DB2DatabaseDown
         expr: |
           max by(tenant, instance, da_cluster) (
-            (changes(query_timestamp{query="db2_liveness", job="tenant-exporters", tenant!=""}[90s]) or on(namespace, da_cluster) changes(query_timestamp{query="db2_liveness", tenant=""}[90s]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
+            (changes(query_timestamp{query="db2_liveness", job="tenant-exporters", tenant!=""}[90s]) or on(namespace, da_cluster, instance) changes(query_timestamp{query="db2_liveness", tenant=""}[90s]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
             and
-            (count_over_time(query_timestamp{query="db2_liveness", job="tenant-exporters", tenant!=""}[90s]) or on(namespace, da_cluster) count_over_time(query_timestamp{query="db2_liveness", tenant=""}[90s]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 1
+            (count_over_time(query_timestamp{query="db2_liveness", job="tenant-exporters", tenant!=""}[90s]) or on(namespace, da_cluster, instance) count_over_time(query_timestamp{query="db2_liveness", tenant=""}[90s]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 1
             and
-            (query_timestamp{query="db2_liveness", job="tenant-exporters", tenant!=""} offset 90s or on(namespace, da_cluster) query_timestamp{query="db2_liveness", tenant=""} offset 90s * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            (query_timestamp{query="db2_liveness", job="tenant-exporters", tenant!=""} offset 90s or on(namespace, da_cluster, instance) query_timestamp{query="db2_liveness", tenant=""} offset 90s * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           )
           or
           max by(tenant, instance, da_cluster) (
             (
-              (query_interval{query="db2_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) query_interval{query="db2_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              (query_interval{query="db2_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) query_interval{query="db2_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
               unless on(tenant, instance, da_cluster)
-              (count_over_time(query_timestamp{query="db2_liveness", job="tenant-exporters", tenant!=""}[90s]) or on(namespace, da_cluster) count_over_time(query_timestamp{query="db2_liveness", tenant=""}[90s]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              (count_over_time(query_timestamp{query="db2_liveness", job="tenant-exporters", tenant!=""}[90s]) or on(namespace, da_cluster, instance) count_over_time(query_timestamp{query="db2_liveness", tenant=""}[90s]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             )
             and on(tenant, instance, da_cluster)
-            (query_interval{query="db2_liveness", job="tenant-exporters", tenant!=""} offset 90s or on(namespace, da_cluster) query_interval{query="db2_liveness", tenant=""} offset 90s * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            (query_interval{query="db2_liveness", job="tenant-exporters", tenant!=""} offset 90s or on(namespace, da_cluster, instance) query_interval{query="db2_liveness", tenant=""} offset 90s * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           )
         for: 15s
         labels:
@@ -364,28 +364,28 @@ groups:
         expr: |
           (
             max by(tenant, instance, query, da_cluster) (
-              (increase(queries_total{query=~"db2_.+", query!="db2_liveness", status="success", job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) increase(queries_total{query=~"db2_.+", query!="db2_liveness", status="success", tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
+              (increase(queries_total{query=~"db2_.+", query!="db2_liveness", status="success", job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster, instance) increase(queries_total{query=~"db2_.+", query!="db2_liveness", status="success", tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
               and
-              (count_over_time(queries_total{query=~"db2_.+", query!="db2_liveness", status="success", job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) count_over_time(queries_total{query=~"db2_.+", query!="db2_liveness", status="success", tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 1
+              (count_over_time(queries_total{query=~"db2_.+", query!="db2_liveness", status="success", job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster, instance) count_over_time(queries_total{query=~"db2_.+", query!="db2_liveness", status="success", tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 1
             )
             or
             max by(tenant, instance, query, da_cluster) (
-              (query_interval{query=~"db2_.+", query!="db2_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) query_interval{query=~"db2_.+", query!="db2_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              (query_interval{query=~"db2_.+", query!="db2_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) query_interval{query=~"db2_.+", query!="db2_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
               unless on(tenant, instance, query, da_cluster)
-              (queries_total{query=~"db2_.+", query!="db2_liveness", status="success", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) queries_total{query=~"db2_.+", query!="db2_liveness", status="success", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              (queries_total{query=~"db2_.+", query!="db2_liveness", status="success", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) queries_total{query=~"db2_.+", query!="db2_liveness", status="success", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             )
           )
           unless on(tenant, instance, da_cluster)
           max by(tenant, instance, da_cluster) (
             (
-              (changes(query_timestamp{query="db2_liveness", job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) changes(query_timestamp{query="db2_liveness", tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
+              (changes(query_timestamp{query="db2_liveness", job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster, instance) changes(query_timestamp{query="db2_liveness", tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
               and
-              (count_over_time(query_timestamp{query="db2_liveness", job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) count_over_time(query_timestamp{query="db2_liveness", tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 1
+              (count_over_time(query_timestamp{query="db2_liveness", job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster, instance) count_over_time(query_timestamp{query="db2_liveness", tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 1
             )
             or
-            ((query_interval{query="db2_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) query_interval{query="db2_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            ((query_interval{query="db2_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) query_interval{query="db2_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
              unless on(tenant, instance, da_cluster)
-             (count_over_time(query_timestamp{query="db2_liveness", job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) count_over_time(query_timestamp{query="db2_liveness", tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
+             (count_over_time(query_timestamp{query="db2_liveness", job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster, instance) count_over_time(query_timestamp{query="db2_liveness", tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
@@ -710,7 +710,7 @@ groups:
           (
             max without(instance, pod) (user_threshold_unset{pack="db2"})
             and on(tenant)
-            ((query_interval{query="db2_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) query_interval{query="db2_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
+            ((query_interval{query="db2_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) query_interval{query="db2_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)

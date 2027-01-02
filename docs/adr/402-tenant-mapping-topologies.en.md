@@ -53,7 +53,7 @@ So an exporter that is already scraped needs no change to its scrape configurati
 
 **A `tenant` on another job's series is not believed, and the series is not read.** When the scrape configuration does not write `tenant`, the value is the one the exporter itself sends; believing it would let one tenant file its data under another's name.
 
-**When both sources have the same metric in one namespace, only the platform's job is used.** An exporter scraped twice then does not double a sum.
+**When both sources scrape the same exporter, only the platform's job is used.** A sum is then not doubled. The same exporter means the same `namespace`, cluster and `instance`; one that only your job scrapes is still read, so exporters can move to the platform's job one at a time. When both jobs use Kubernetes service discovery and leave `instance` alone, its value is `<Pod IP>:<port>` in both. When one of them rewrites `instance`, one exporter counts as two and a sum doubles: write the same value in both, or keep one job.
 
 A rule pack's author writes the metric name alone; a generator writes this read into every rule, and its check mode refuses any other spelling.
 

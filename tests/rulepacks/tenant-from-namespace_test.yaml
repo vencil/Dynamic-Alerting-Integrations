@@ -56,6 +56,21 @@ tests:
           - {labels: 'tenant:redis_evicted_keys:rate5m{tenant="t-shop"}', value: 1}
           - {labels: 'tenant:redis_evicted_keys:rate5m{tenant="t-pay"}', value: 2}
 
+  # The platform's job scrapes one of the namespace's databases and the
+  # tenant's own job both: the one only the tenant's job reaches is read too.
+  - interval: 1m
+    name: a-target-only-the-tenants-job-scrapes-is-read
+    input_series:
+      - {series: 'da_tenant_namespace{tenant="t-shop", tenant_namespace="shop"}', values: '1x60'}
+      - {series: 'redis_up{job="tenant-exporters", tenant="t-shop", namespace="shop", instance="a"}', values: '1x60'}
+      - {series: 'redis_up{job="redis-metrics", namespace="shop", instance="a"}', values: '1x60'}
+      - {series: 'redis_up{job="redis-metrics", namespace="shop", instance="b"}', values: '0x60'}
+    promql_expr_test:
+      - expr: 'count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="RedisDown"})'
+        eval_time: 15m
+        exp_samples:
+          - {labels: '{alertname="RedisDown", tenant="t-shop", instance="b"}', value: 1}
+
   # threshold-exporter stops at 30m and stays down; the databases stop
   # hours later. moved went from t-old to t-new before that, and stays t-new's.
   - interval: 1m

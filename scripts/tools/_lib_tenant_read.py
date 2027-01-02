@@ -5,7 +5,7 @@ An author writes the plain selector (``mysql_up``, ``rate(redis_x[5m])``);
 spelling lives here alone::
 
     (mysql_up{job="tenant-exporters", tenant!=""}
-     or on(namespace, da_cluster)
+     or on(namespace, da_cluster, instance)
      mysql_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
 * First operand: the platform's own job names the tenant at scrape time. ⛔ No
@@ -15,9 +15,12 @@ spelling lives here alone::
 * Second operand: every other job. conf.d says whose its namespace is
   (``tenant:exporter_namespace:info``, rule-pack-liveness.yaml); a namespace
   nobody declared is not read.
-* ``or on(namespace, da_cluster)``: where the platform's job already reads
-  this metric in a namespace, the other jobs' copy is left out. An exporter
-  scraped by both would otherwise count twice in every sum.
+* ``or on(namespace, da_cluster, instance)``: a target the platform's job
+  already reads is left out of the other jobs' copy. An exporter scraped by
+  both would otherwise count twice in every sum. ⛔ Not the whole namespace:
+  that would leave out the targets only the other job scrapes, and nothing
+  would fire when one of them stops. Two scrapes that give one exporter
+  different ``instance`` values do count twice.
 
 Two kinds of series are not read this way: the platform's own (thresholds,
 states, recorded names) and those only the scrape can name a tenant for
@@ -34,6 +37,8 @@ import _lib_metric_sources  # noqa: E402
 TENANT_LABEL = "tenant"
 NAMESPACE_LABEL = "namespace"
 CLUSTER_LABEL = "da_cluster"
+#: One scraped target, whichever job scrapes it.
+TARGET_LABELS = [NAMESPACE_LABEL, CLUSTER_LABEL, "instance"]
 #: The (tenant, namespace) pairs conf.d declares, one row per namespace.
 NAMESPACE_RECORD = _lib_metric_sources.TENANT_NAMESPACE_RECORD
 #: Takes `tenant` from the namespace; the left side's own (empty) is replaced.
@@ -66,14 +71,14 @@ def read(selector: str, wrap=lambda s: s) -> str:
 
 def operands(selector: str, wrap=lambda s: s) -> str:
     """:func:`read` without its parentheses, for a place that has them."""
-    return (f"{wrap(platform_selector(selector))} or on({NAMESPACE_LABEL}, {CLUSTER_LABEL}) "
+    return (f"{wrap(platform_selector(selector))} or on({', '.join(TARGET_LABELS)}) "
             f"{wrap(unnamed_selector(selector))} {NAMESPACE_JOIN}")
 
 
 def read_of_tenant(metric: str, tenant: str, wrap=lambda s: s) -> str:
     """:func:`read` of *metric* for one tenant (*tenant* escaped as a label
-    value), as a query a tool asks: the same series the rules judge. What the
-    platform's job reads in a namespace leaves the other jobs' copy out
+    value), as a query a tool asks: the same series the rules judge. A target
+    the platform's job reads leaves the other jobs' copy out
     whichever tenant it names, so that is asked before one is picked."""
     named = f'{metric}{{{JOB_MATCHER}, {TENANT_LABEL}="{tenant}"}}'
     return (f"({wrap(named)} or {unshadowed(unnamed_selector(metric), metric, wrap)} "
@@ -81,7 +86,7 @@ def read_of_tenant(metric: str, tenant: str, wrap=lambda s: s) -> str:
 
 
 def unshadowed(unnamed: str, metric: str, wrap=lambda s: s) -> str:
-    """*unnamed* (a selector of *metric*), less the namespaces where the
+    """*unnamed* (a selector of *metric*), less the targets where the
     platform's job reads *metric* — for whichever tenant."""
-    return (f"({wrap(unnamed)} unless on({NAMESPACE_LABEL}, {CLUSTER_LABEL}) "
+    return (f"({wrap(unnamed)} unless on({', '.join(TARGET_LABELS)}) "
             f"{wrap(platform_selector(metric))})")

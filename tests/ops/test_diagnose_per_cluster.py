@@ -327,7 +327,7 @@ def test_the_health_query_reads_what_the_alert_reads():
     unnamed = _lib_tenant_read.unnamed_selector(metric)
     # One tenant is picked first, so what the platform's job reads as another's is left out by name.
     asked = asked.replace(f"or {_lib_tenant_read.unshadowed(unnamed, metric)}",
-                          f"or on(namespace, da_cluster) {unnamed}")
+                          f"or on(namespace, da_cluster, instance) {unnamed}")
     assert asked.replace(f'{join}{{tenant="t1"}}', join).replace('tenant="t1"', 'tenant!=""') == (
         f"min by(tenant, namespace, pod, da_cluster) {alerts}")
     assert diagnose._BATCHED[diagnose.up_query] == f"min by(tenant, namespace, pod, da_cluster) {alerts}"

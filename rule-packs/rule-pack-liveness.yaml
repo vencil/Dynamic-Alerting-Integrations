@@ -250,52 +250,52 @@ groups:
         expr: |
           (
             label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="postgresql"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
-              unless on(tenant, da_cluster) (pg_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) pg_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
-              unless on(tenant) (pg_up{da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) pg_up{da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant, da_cluster) (pg_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) pg_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (pg_up{da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) pg_up{da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="mariadb"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
-              unless on(tenant, da_cluster) (mysql_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mysql_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
-              unless on(tenant) (mysql_up{da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mysql_up{da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant, da_cluster) (mysql_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (mysql_up{da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_up{da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="redis"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
-              unless on(tenant, da_cluster) (redis_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
-              unless on(tenant) (redis_up{da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_up{da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant, da_cluster) (redis_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) redis_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (redis_up{da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) redis_up{da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="mongodb"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
-              unless on(tenant, da_cluster) (mongodb_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
-              unless on(tenant) (mongodb_up{da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_up{da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant, da_cluster) (mongodb_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (mongodb_up{da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_up{da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="elasticsearch"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
-              unless on(tenant, da_cluster) (elasticsearch_exporter_build_info{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) elasticsearch_exporter_build_info{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
-              unless on(tenant) (elasticsearch_exporter_build_info{da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) elasticsearch_exporter_build_info{da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant, da_cluster) (elasticsearch_exporter_build_info{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) elasticsearch_exporter_build_info{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (elasticsearch_exporter_build_info{da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) elasticsearch_exporter_build_info{da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="oracle"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
-              unless on(tenant, da_cluster) (query_interval{query="oracle_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) query_interval{query="oracle_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
-              unless on(tenant) (query_interval{query="oracle_liveness", da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) query_interval{query="oracle_liveness", da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant, da_cluster) (query_interval{query="oracle_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) query_interval{query="oracle_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (query_interval{query="oracle_liveness", da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) query_interval{query="oracle_liveness", da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="db2"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
-              unless on(tenant, da_cluster) (query_interval{query="db2_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) query_interval{query="db2_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
-              unless on(tenant) (query_interval{query="db2_liveness", da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) query_interval{query="db2_liveness", da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant, da_cluster) (query_interval{query="db2_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) query_interval{query="db2_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (query_interval{query="db2_liveness", da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) query_interval{query="db2_liveness", da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="clickhouse"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
-              unless on(tenant, da_cluster) (ClickHouseMetrics_TCPConnection{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) ClickHouseMetrics_TCPConnection{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
-              unless on(tenant) (ClickHouseMetrics_TCPConnection{da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) ClickHouseMetrics_TCPConnection{da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant, da_cluster) (ClickHouseMetrics_TCPConnection{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) ClickHouseMetrics_TCPConnection{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (ClickHouseMetrics_TCPConnection{da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) ClickHouseMetrics_TCPConnection{da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="kafka"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
-              unless on(tenant, da_cluster) (kafka_brokers{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) kafka_brokers{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
-              unless on(tenant) (kafka_brokers{da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) kafka_brokers{da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant, da_cluster) (kafka_brokers{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) kafka_brokers{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (kafka_brokers{da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) kafka_brokers{da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="rabbitmq"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
-              unless on(tenant, da_cluster) (rabbitmq_identity_info{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) rabbitmq_identity_info{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
-              unless on(tenant) (rabbitmq_identity_info{da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) rabbitmq_identity_info{da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant, da_cluster) (rabbitmq_identity_info{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) rabbitmq_identity_info{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (rabbitmq_identity_info{da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) rabbitmq_identity_info{da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="jvm"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
-              unless on(tenant, da_cluster) (jvm_memory_used_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) jvm_memory_used_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
-              unless on(tenant) (jvm_memory_used_bytes{da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) jvm_memory_used_bytes{da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant, da_cluster) (jvm_memory_used_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) jvm_memory_used_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (jvm_memory_used_bytes{da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) jvm_memory_used_bytes{da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="nginx"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
-              unless on(tenant, da_cluster) (nginx_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) nginx_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
-              unless on(tenant) (nginx_up{da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) nginx_up{da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant, da_cluster) (nginx_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) nginx_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (nginx_up{da_cluster="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) nginx_up{da_cluster="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!="", pack="blackbox"}), "da_cluster", "$1", "expected_cluster", "(.+)"), "expected_cluster", "", "", "")
               unless on(tenant, da_cluster) probe_success{job="tenant-exporters"}
@@ -306,40 +306,40 @@ groups:
           or
           (
             max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="postgresql"})
-              unless on(tenant) (pg_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) pg_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (pg_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) pg_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="mariadb"})
-              unless on(tenant) (mysql_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mysql_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (mysql_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mysql_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="redis"})
-              unless on(tenant) (redis_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) redis_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (redis_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) redis_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="mongodb"})
-              unless on(tenant) (mongodb_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (mongodb_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="elasticsearch"})
-              unless on(tenant) (elasticsearch_exporter_build_info{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) elasticsearch_exporter_build_info{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (elasticsearch_exporter_build_info{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) elasticsearch_exporter_build_info{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="oracle"})
-              unless on(tenant) (query_interval{query="oracle_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) query_interval{query="oracle_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (query_interval{query="oracle_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) query_interval{query="oracle_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="db2"})
-              unless on(tenant) (query_interval{query="db2_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) query_interval{query="db2_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (query_interval{query="db2_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) query_interval{query="db2_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="clickhouse"})
-              unless on(tenant) (ClickHouseMetrics_TCPConnection{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) ClickHouseMetrics_TCPConnection{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (ClickHouseMetrics_TCPConnection{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) ClickHouseMetrics_TCPConnection{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="kafka"})
-              unless on(tenant) (kafka_brokers{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) kafka_brokers{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (kafka_brokers{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) kafka_brokers{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="rabbitmq"})
-              unless on(tenant) (rabbitmq_identity_info{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) rabbitmq_identity_info{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (rabbitmq_identity_info{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) rabbitmq_identity_info{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="jvm"})
-              unless on(tenant) (jvm_memory_used_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) jvm_memory_used_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (jvm_memory_used_bytes{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) jvm_memory_used_bytes{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="nginx"})
-              unless on(tenant) (nginx_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) nginx_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              unless on(tenant) (nginx_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) nginx_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             or
             max without(instance, pod) (tenant_expected_exporter{expected_cluster="", pack="blackbox"})
               unless on(tenant) probe_success{job="tenant-exporters"}
@@ -451,17 +451,17 @@ groups:
       - alert: TenantExporterUndeclared
         expr: |
           group by(tenant, da_cluster, pack) (
-            label_replace(group by(tenant, da_cluster) ((max_over_time(pg_up{job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster) max_over_time(pg_up{tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "postgresql", "", "")
-            or label_replace(group by(tenant, da_cluster) ((max_over_time(mysql_up{job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster) max_over_time(mysql_up{tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "mariadb", "", "")
-            or label_replace(group by(tenant, da_cluster) ((max_over_time(redis_up{job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster) max_over_time(redis_up{tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "redis", "", "")
-            or label_replace(group by(tenant, da_cluster) ((max_over_time(mongodb_up{job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster) max_over_time(mongodb_up{tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "mongodb", "", "")
-            or label_replace(group by(tenant, da_cluster) ((max_over_time(elasticsearch_exporter_build_info{job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster) max_over_time(elasticsearch_exporter_build_info{tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "elasticsearch", "", "")
-            or label_replace(group by(tenant, da_cluster) ((max_over_time(query_interval{query="oracle_liveness", job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster) max_over_time(query_interval{query="oracle_liveness", tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "oracle", "", "")
-            or label_replace(group by(tenant, da_cluster) ((max_over_time(query_interval{query="db2_liveness", job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster) max_over_time(query_interval{query="db2_liveness", tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "db2", "", "")
-            or label_replace(group by(tenant, da_cluster) ((max_over_time(ClickHouseMetrics_TCPConnection{job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster) max_over_time(ClickHouseMetrics_TCPConnection{tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "clickhouse", "", "")
-            or label_replace(group by(tenant, da_cluster) ((max_over_time(kafka_brokers{job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster) max_over_time(kafka_brokers{tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "kafka", "", "")
-            or label_replace(group by(tenant, da_cluster) ((max_over_time(rabbitmq_identity_info{job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster) max_over_time(rabbitmq_identity_info{tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "rabbitmq", "", "")
-            or label_replace(group by(tenant, da_cluster) ((max_over_time(nginx_up{job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster) max_over_time(nginx_up{tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "nginx", "", "")
+            label_replace(group by(tenant, da_cluster) ((max_over_time(pg_up{job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster, instance) max_over_time(pg_up{tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "postgresql", "", "")
+            or label_replace(group by(tenant, da_cluster) ((max_over_time(mysql_up{job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster, instance) max_over_time(mysql_up{tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "mariadb", "", "")
+            or label_replace(group by(tenant, da_cluster) ((max_over_time(redis_up{job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster, instance) max_over_time(redis_up{tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "redis", "", "")
+            or label_replace(group by(tenant, da_cluster) ((max_over_time(mongodb_up{job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster, instance) max_over_time(mongodb_up{tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "mongodb", "", "")
+            or label_replace(group by(tenant, da_cluster) ((max_over_time(elasticsearch_exporter_build_info{job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster, instance) max_over_time(elasticsearch_exporter_build_info{tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "elasticsearch", "", "")
+            or label_replace(group by(tenant, da_cluster) ((max_over_time(query_interval{query="oracle_liveness", job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster, instance) max_over_time(query_interval{query="oracle_liveness", tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "oracle", "", "")
+            or label_replace(group by(tenant, da_cluster) ((max_over_time(query_interval{query="db2_liveness", job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster, instance) max_over_time(query_interval{query="db2_liveness", tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "db2", "", "")
+            or label_replace(group by(tenant, da_cluster) ((max_over_time(ClickHouseMetrics_TCPConnection{job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster, instance) max_over_time(ClickHouseMetrics_TCPConnection{tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "clickhouse", "", "")
+            or label_replace(group by(tenant, da_cluster) ((max_over_time(kafka_brokers{job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster, instance) max_over_time(kafka_brokers{tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "kafka", "", "")
+            or label_replace(group by(tenant, da_cluster) ((max_over_time(rabbitmq_identity_info{job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster, instance) max_over_time(rabbitmq_identity_info{tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "rabbitmq", "", "")
+            or label_replace(group by(tenant, da_cluster) ((max_over_time(nginx_up{job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster, instance) max_over_time(nginx_up{tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), "pack", "nginx", "", "")
             or label_replace(group by(tenant, da_cluster) (max_over_time(probe_success{job="tenant-exporters"}[1h])), "pack", "blackbox", "", "")
           )
           unless on(tenant, pack) tenant_expected_exporter{expected_cluster=""}
@@ -506,7 +506,7 @@ groups:
       # tablespace 一列。expr 由 scripts/tools/_lib_partition_owner.py 生成。
       - record: tenant_instance:partition_db_name:present
         expr: |
-          group by(tenant, instance, da_cluster, db_name) ((oracledb_tablespace_used_percent{db_name!="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) oracledb_tablespace_used_percent{db_name!="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) or (db2_tablespace_used_percent{db_name!="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) db2_tablespace_used_percent{db_name!="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
+          group by(tenant, instance, da_cluster, db_name) ((oracledb_tablespace_used_percent{db_name!="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) oracledb_tablespace_used_percent{db_name!="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) or (db2_tablespace_used_percent{db_name!="", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) db2_tablespace_used_percent{db_name!="", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
       # 同一個分區同時交給兩個租戶。da-guard 與 tenant-api 拒收寫在同一個值裡的重複，
       # 所以這多半是兩個 threshold-exporter 副本在熱重載的瞬間讀到不同版本，或兩個
       # 叢集送上來的宣告不一致。tablespace 規則照樣能評估（每個分區先收成一列），
@@ -547,10 +547,10 @@ groups:
               (
                 max by(tenant, db_name, tablespace, partition_tenant) (da_partition_owner{tablespace!=""})
                 unless on(tenant, db_name, tablespace)
-                ((oracledb_tablespace_used_percent{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) oracledb_tablespace_used_percent{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) or (db2_tablespace_used_percent{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) db2_tablespace_used_percent{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
+                ((oracledb_tablespace_used_percent{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) oracledb_tablespace_used_percent{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) or (db2_tablespace_used_percent{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) db2_tablespace_used_percent{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
               )
               and on(tenant, db_name)
-              max by(tenant, db_name) ((oracledb_tablespace_used_percent{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) oracledb_tablespace_used_percent{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) or (db2_tablespace_used_percent{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) db2_tablespace_used_percent{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
+              max by(tenant, db_name) ((oracledb_tablespace_used_percent{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) oracledb_tablespace_used_percent{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) or (db2_tablespace_used_percent{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) db2_tablespace_used_percent{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
             )
           )
           unless on(tenant)
@@ -595,7 +595,7 @@ groups:
             max by(tenant, db_name) (da_partition_owner{tablespace!=""})
           )
           unless on(tenant, db_name)
-          max by(tenant, db_name) ((oracledb_tablespace_used_percent{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) oracledb_tablespace_used_percent{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) or (db2_tablespace_used_percent{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) db2_tablespace_used_percent{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
+          max by(tenant, db_name) ((oracledb_tablespace_used_percent{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) oracledb_tablespace_used_percent{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) or (db2_tablespace_used_percent{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) db2_tablespace_used_percent{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
           unless on(tenant, db_name)
           (
             max by(tenant, db_name) (
@@ -603,9 +603,9 @@ groups:
               and on(tenant, instance)
               (
                 max by(tenant, instance) (
-                  ((query_interval{query="oracle_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) query_interval{query="oracle_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) unless on(tenant, instance, da_cluster) ((changes(query_timestamp{query="oracle_liveness", job="tenant-exporters", tenant!=""}[90s]) or on(namespace, da_cluster) changes(query_timestamp{query="oracle_liveness", tenant=""}[90s]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0))
+                  ((query_interval{query="oracle_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) query_interval{query="oracle_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) unless on(tenant, instance, da_cluster) ((changes(query_timestamp{query="oracle_liveness", job="tenant-exporters", tenant!=""}[90s]) or on(namespace, da_cluster, instance) changes(query_timestamp{query="oracle_liveness", tenant=""}[90s]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0))
                   or
-                  ((query_interval{query="db2_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) query_interval{query="db2_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) unless on(tenant, instance, da_cluster) ((changes(query_timestamp{query="db2_liveness", job="tenant-exporters", tenant!=""}[90s]) or on(namespace, da_cluster) changes(query_timestamp{query="db2_liveness", tenant=""}[90s]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0))
+                  ((query_interval{query="db2_liveness", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) query_interval{query="db2_liveness", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) unless on(tenant, instance, da_cluster) ((changes(query_timestamp{query="db2_liveness", job="tenant-exporters", tenant!=""}[90s]) or on(namespace, da_cluster, instance) changes(query_timestamp{query="db2_liveness", tenant=""}[90s]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) > 0))
                 )
               )
             )
@@ -616,7 +616,7 @@ groups:
               max_over_time(tenant_instance:partition_db_name:present[1h])
               and on(tenant, instance)
               (
-                max by(tenant, instance) (tenant_instance:exporter_up:current == 0) and on(tenant, instance) max by(tenant, instance) (((max_over_time(query_interval{query="oracle_liveness", job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster) max_over_time(query_interval{query="oracle_liveness", tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) and on(tenant) group by(tenant) (tenant_expected_exporter{pack="oracle"})) or ((max_over_time(query_interval{query="db2_liveness", job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster) max_over_time(query_interval{query="db2_liveness", tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) and on(tenant) group by(tenant) (tenant_expected_exporter{pack="db2"})))
+                max by(tenant, instance) (tenant_instance:exporter_up:current == 0) and on(tenant, instance) max by(tenant, instance) (((max_over_time(query_interval{query="oracle_liveness", job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster, instance) max_over_time(query_interval{query="oracle_liveness", tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) and on(tenant) group by(tenant) (tenant_expected_exporter{pack="oracle"})) or ((max_over_time(query_interval{query="db2_liveness", job="tenant-exporters", tenant!=""}[1h]) or on(namespace, da_cluster, instance) max_over_time(query_interval{query="db2_liveness", tenant=""}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) and on(tenant) group by(tenant) (tenant_expected_exporter{pack="db2"})))
               )
             )
           )
@@ -645,7 +645,7 @@ groups:
       - alert: PartitionOwnerDatabaseAmbiguous
         expr: |
           count by(tenant, db_name) (
-            max by(tenant, db_name, dbid) (oracledb_tablespace_used_percent{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) oracledb_tablespace_used_percent{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            max by(tenant, db_name, dbid) (oracledb_tablespace_used_percent{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) oracledb_tablespace_used_percent{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           ) > 1
           and on(tenant, db_name)
           (

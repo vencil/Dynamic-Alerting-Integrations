@@ -298,7 +298,7 @@ def is_read(node: dict) -> bool:
     if node["kind"] != "binary" or node["op"] != "or" or node["matching"] is None:
         return False
     m, lhs, rhs = node["matching"], _ranged(node["lhs"]), node["rhs"]
-    return (m["on"] and m["labels"] == [_lib_tenant_read.NAMESPACE_LABEL, _lib_tenant_read.CLUSTER_LABEL]
+    return (m["on"] and m["labels"] == _lib_tenant_read.TARGET_LABELS
             and lhs is not None and len(_platform_matchers(lhs)) == 2
             and rhs["kind"] == "binary" and rhs["op"] == "*"
             and rhs["rhs"]["kind"] == "selector" and rhs["rhs"]["name"] == _lib_tenant_read.NAMESPACE_RECORD)

@@ -25,14 +25,14 @@ def expand(expr: str) -> str:
 
 READS = {
     "mysql_up == 0":
-        f'(mysql_up{{job="tenant-exporters", tenant!=""}} or on(namespace, da_cluster) mysql_up{{tenant=""}} {JOIN}) == 0',
+        f'(mysql_up{{job="tenant-exporters", tenant!=""}} or on(namespace, da_cluster, instance) mysql_up{{tenant=""}} {JOIN}) == 0',
     # An aggregation's own parentheses are the read's.
     'sum by(tenant) (rate(redis_x{cmd=~"a|b"}[5m] offset 1m))':
         'sum by(tenant) (rate(redis_x{cmd=~"a|b", job="tenant-exporters", tenant!=""}[5m] offset 1m)'
-        f' or on(namespace, da_cluster) rate(redis_x{{cmd=~"a|b", tenant=""}}[5m] offset 1m) {JOIN})',
+        f' or on(namespace, da_cluster, instance) rate(redis_x{{cmd=~"a|b", tenant=""}}[5m] offset 1m) {JOIN})',
     # The job the author wrote is the read's first half already.
     '(pg_up{job="tenant-exporters"})':
-        f'(pg_up{{job="tenant-exporters", tenant!=""}} or on(namespace, da_cluster) pg_up{{tenant=""}} {JOIN})',
+        f'(pg_up{{job="tenant-exporters", tenant!=""}} or on(namespace, da_cluster, instance) pg_up{{tenant=""}} {JOIN})',
 }
 
 
@@ -83,23 +83,22 @@ def _promtool(tmp_path, series: "dict[str, str]", asks: "list[tuple[str, str, li
 
 
 def test_a_tool_asks_for_what_the_rules_judge(tmp_path):
-    """Namespace n is t-b's and the platform's job reads it as t-a's: the other
-    job's copy is left out of the rules for t-b, so a tool asking for t-b
-    alone finds nothing either. Namespace own has one job, t-b's."""
+    """Namespace n is t-b's and the platform's job reads its target x as t-a's:
+    the other job's copy of x is left out of the rules for t-b, so a tool asking
+    for t-b alone leaves it out too. Target y is scraped by t-b's job only."""
     threads = "mysql_global_status_threads_connected"
     of_b = baseline_discovery.in_namespaces(
-        baseline_discovery._exporter_read(threads).format(tenant="t-b"), "t-b", ["n", "own"])
-    named = [('{tenant="t-b", job="mine", namespace="own"}', 3)]
+        baseline_discovery._exporter_read(threads).format(tenant="t-b"), "t-b", ["n"])
+    named = [('{tenant="t-b", job="mine", namespace="n", instance="y"}', 3)]
     _promtool(tmp_path, {
         'tenant:exporter_namespace:info{tenant="t-b", namespace="n"}': "1x10",
-        'tenant:exporter_namespace:info{tenant="t-b", namespace="own"}': "1x10",
-        threads + '{job="tenant-exporters", tenant="t-a", namespace="n"}': "1x10",
-        threads + '{job="mine", namespace="n"}': "2x10",
-        threads + '{job="mine", namespace="own"}': "3x10",
+        threads + '{job="tenant-exporters", tenant="t-a", namespace="n", instance="x"}': "1x10",
+        threads + '{job="mine", namespace="n", instance="x"}': "2x10",
+        threads + '{job="mine", namespace="n", instance="y"}': "3x10",
     }, [
         (f'{tenant_read.read(threads)} and on(tenant) label_replace(vector(1), "tenant", "t-b", "", "")', "5m", named),
         (tenant_read.read_of_tenant(threads, "t-b"), "5m", named),
-        (of_b, "5m", [(threads + '{job="mine", namespace="own"}', 3)]),
+        (of_b, "5m", [(threads + '{job="mine", namespace="n", instance="y"}', 3)]),
     ])
 
 

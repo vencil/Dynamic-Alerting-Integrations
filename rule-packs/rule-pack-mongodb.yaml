@@ -56,7 +56,7 @@ groups:
       # Active connections
       - record: tenant:mongodb_connections_current:max
         expr: |
-          max by(tenant, da_cluster) (mongodb_connections{state="current", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_connections{state="current", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+          max by(tenant, da_cluster) (mongodb_connections{state="current", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_connections{state="current", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Connections as a share of the limit (current + available is the
       # server's maxIncomingConnections). Divided per instance before the max,
@@ -64,24 +64,24 @@ groups:
       - record: tenant:mongodb_connection_usage:ratio
         expr: |
           max by(tenant, da_cluster) (
-            (mongodb_connections{state="current", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_connections{state="current", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            (mongodb_connections{state="current", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_connections{state="current", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             / ignoring(state)
             (
-              (mongodb_connections{state="current", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_connections{state="current", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              (mongodb_connections{state="current", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_connections{state="current", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
               + ignoring(state)
-              (mongodb_connections{state="available", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_connections{state="available", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              (mongodb_connections{state="available", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_connections{state="available", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             )
           )
 
       # Replication lag (seconds behind primary)
       - record: tenant:mongodb_replication_lag:max
         expr: |
-          max by(tenant, da_cluster) (mongodb_mongod_replset_member_replication_lag{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_mongod_replset_member_replication_lag{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+          max by(tenant, da_cluster) (mongodb_mongod_replset_member_replication_lag{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_mongod_replset_member_replication_lag{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Operations per second
       - record: tenant:mongodb_opcounters:rate5m
         expr: |
-          sum by(tenant, da_cluster) (rate(mongodb_op_counters_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster) rate(mongodb_op_counters_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+          sum by(tenant, da_cluster) (rate(mongodb_op_counters_total{job="tenant-exporters", tenant!=""}[5m]) or on(namespace, da_cluster, instance) rate(mongodb_op_counters_total{tenant=""}[5m]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
 
       # Worst replication lag as the primary of each replica set sees it. A set is
       # cl_id plus rs_nm: every shard of a sharded cluster, and its config servers,
@@ -90,9 +90,9 @@ groups:
       - record: tenant:mongodb_primary_lag:by_replicaset
         expr: |
           max by(tenant, da_cluster, cl_id, rs_nm) (
-            max by(tenant, da_cluster, instance) (mongodb_mongod_replset_member_replication_lag{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_mongod_replset_member_replication_lag{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            max by(tenant, da_cluster, instance) (mongodb_mongod_replset_member_replication_lag{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_mongod_replset_member_replication_lag{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             * on(tenant, da_cluster, instance) group_right()
-            max by(tenant, da_cluster, instance, cl_id, rs_nm) ((mongodb_rs_myState{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_rs_myState{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 1)
+            max by(tenant, da_cluster, instance, cl_id, rs_nm) ((mongodb_rs_myState{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_rs_myState{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 1)
           )
 
       # The same lag as a share of the primary's oplog window (the time between
@@ -102,14 +102,14 @@ groups:
         expr: |
           max by(tenant, da_cluster, cl_id, rs_nm) (
             (
-              max by(tenant, da_cluster, instance) (mongodb_mongod_replset_member_replication_lag{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_mongod_replset_member_replication_lag{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              max by(tenant, da_cluster, instance) (mongodb_mongod_replset_member_replication_lag{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_mongod_replset_member_replication_lag{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
               / on(tenant, da_cluster, instance)
               max by(tenant, da_cluster, instance) (
-                ((mongodb_mongod_replset_oplog_head_timestamp{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_mongod_replset_oplog_head_timestamp{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) - (mongodb_mongod_replset_oplog_tail_timestamp{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_mongod_replset_oplog_tail_timestamp{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)) > 0
+                ((mongodb_mongod_replset_oplog_head_timestamp{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_mongod_replset_oplog_head_timestamp{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) - (mongodb_mongod_replset_oplog_tail_timestamp{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_mongod_replset_oplog_tail_timestamp{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)) > 0
               )
             )
             * on(tenant, da_cluster, instance) group_right()
-            max by(tenant, da_cluster, instance, cl_id, rs_nm) ((mongodb_rs_myState{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_rs_myState{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 1)
+            max by(tenant, da_cluster, instance, cl_id, rs_nm) ((mongodb_rs_myState{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_rs_myState{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 1)
           )
 
   # -------------------------------------------------------
@@ -154,7 +154,7 @@ groups:
       # ClusterDown stays quiet), and their packs read no role metric for it.
       - alert: MongoDBDown
         expr: |
-          max without(alertname, alert_source, maintenance, metric_group, severity) ((mongodb_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0)
+          max without(alertname, alert_source, maintenance, metric_group, severity) ((mongodb_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 1m
@@ -188,7 +188,7 @@ groups:
       # election debounce (that is MongoDBNoPrimary's longer `for`).
       - alert: MongoDBClusterDown
         expr: |
-          max by(tenant, da_cluster) (mongodb_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
+          max by(tenant, da_cluster) (mongodb_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
         for: 1m
         labels:
           severity: critical
@@ -234,9 +234,9 @@ groups:
       # note is the analogue.
       - alert: MongoDBNoPrimary
         expr: |
-          count by(tenant, da_cluster, rs_nm) (mongodb_rs_members_state{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_rs_members_state{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+          count by(tenant, da_cluster, rs_nm) (mongodb_rs_members_state{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_rs_members_state{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           unless
-          count by(tenant, da_cluster, rs_nm) ((mongodb_rs_members_state{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_rs_members_state{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 1)
+          count by(tenant, da_cluster, rs_nm) ((mongodb_rs_members_state{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_rs_members_state{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 1)
         for: 2m
         labels:
           severity: critical
@@ -275,27 +275,27 @@ groups:
         expr: |
           (
             sum by(tenant) (
-              max by(tenant, da_cluster, instance) (mongodb_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == bool 0
+              max by(tenant, da_cluster, instance) (mongodb_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == bool 0
               and on(tenant, da_cluster)
-              max by(tenant, da_cluster) (mongodb_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 1
+              max by(tenant, da_cluster) (mongodb_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 1
             )
             - on(tenant)
             (
               count by(tenant) (
-                max by(tenant, cl_id, rs_nm, member_idx) ((mongodb_rs_members_state{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_rs_members_state{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) != 7)
+                max by(tenant, cl_id, rs_nm, member_idx) ((mongodb_rs_members_state{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_rs_members_state{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) != 7)
                 unless on(tenant, cl_id, rs_nm, member_idx)
-                (mongodb_rs_members_self{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_rs_members_self{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+                (mongodb_rs_members_self{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_rs_members_self{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
               )
               or
-              sum by(tenant) (mongodb_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) * 0
+              sum by(tenant) (mongodb_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) * 0
             )
             >= 2
           )
           unless on(tenant)
           (
-            max by(tenant, da_cluster, instance) ((mongodb_up{cluster_role!="mongos", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_up{cluster_role!="mongos", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 1)
+            max by(tenant, da_cluster, instance) ((mongodb_up{cluster_role!="mongos", job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_up{cluster_role!="mongos", tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 1)
             unless on(tenant, da_cluster, instance)
-            (mongodb_rs_members_self{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_rs_members_self{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+            (mongodb_rs_members_self{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_rs_members_self{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           )
         for: 1m
         labels:
@@ -475,7 +475,7 @@ groups:
       - alert: MongoDBMemberUnhealthy
         expr: |
           max by(tenant, da_cluster, rs_nm, member_idx) (
-            (mongodb_rs_members_health{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_rs_members_health{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
+            (mongodb_rs_members_health{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_rs_members_health{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == 0
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
@@ -501,8 +501,8 @@ groups:
       # a change of state is a new series. cl_id tells two sets of one name apart.
       - alert: MongoDBElection
         expr: |
-          max by(tenant, da_cluster, rs_nm, cl_id) (mongodb_rs_term{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_rs_term{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
-          > max by(tenant, da_cluster, rs_nm, cl_id) (mongodb_rs_term{job="tenant-exporters", tenant!=""} offset 10m or on(namespace, da_cluster) mongodb_rs_term{tenant=""} offset 10m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+          max by(tenant, da_cluster, rs_nm, cl_id) (mongodb_rs_term{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_rs_term{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+          > max by(tenant, da_cluster, rs_nm, cl_id) (mongodb_rs_term{job="tenant-exporters", tenant!=""} offset 10m or on(namespace, da_cluster, instance) mongodb_rs_term{tenant=""} offset 10m * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         labels:
@@ -572,12 +572,12 @@ groups:
         expr: |
           (
             count by(tenant, cl_id, rs_nm) (
-              max by(tenant, cl_id, rs_nm, member_idx) ((mongodb_rs_members_state{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_rs_members_state{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) < 6)
+              max by(tenant, cl_id, rs_nm, member_idx) ((mongodb_rs_members_state{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_rs_members_state{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) < 6)
               unless on(tenant, cl_id, rs_nm, member_idx)
-              (mongodb_rs_members_self{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_rs_members_self{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
+              (mongodb_rs_members_self{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_rs_members_self{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)
             )
             - on(tenant) group_left()
-            sum by(tenant) (max by(tenant, da_cluster, instance) (mongodb_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == bool 0)
+            sum by(tenant) (max by(tenant, da_cluster, instance) (mongodb_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) == bool 0)
             > 0
           )
           unless on(tenant)
@@ -618,7 +618,7 @@ groups:
           (
             max without(instance, pod) (user_threshold_unset{pack="mongodb"})
             and on(tenant)
-            ((mongodb_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster) mongodb_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
+            ((mongodb_up{job="tenant-exporters", tenant!=""} or on(namespace, da_cluster, instance) mongodb_up{tenant=""} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)

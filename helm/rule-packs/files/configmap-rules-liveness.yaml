@@ -43,111 +43,113 @@ data:
     }), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\", \\\"(.+)\\\"), \\\
     \"expected_cluster\\\", \\\"\\\", \\\"\\\", \\\"\\\")\\n    unless on(tenant,\
     \ da_cluster) (pg_up{job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace,\
-    \ da_cluster) pg_up{tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
-    n    unless on(tenant) (pg_up{da_cluster=\\\"\\\", job=\\\"tenant-exporters\\\"\
-    , tenant!=\\\"\\\"} or on(namespace, da_cluster) pg_up{da_cluster=\\\"\\\", tenant=\\\
-    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
-    \  or\\n  label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!=\\\
-    \"\\\", pack=\\\"mariadb\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
+    \ da_cluster, instance) pg_up{tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)\\n    unless on(tenant) (pg_up{da_cluster=\\\
+    \"\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster,\
+    \ instance) pg_up{da_cluster=\\\"\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)\\n  or\\n  label_replace(label_replace(max by(tenant,\
+    \ pack, expected_cluster) (tenant_expected_exporter{expected_cluster!=\\\"\\\"\
+    , pack=\\\"mariadb\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
     \", \\\"(.+)\\\"), \\\"expected_cluster\\\", \\\"\\\", \\\"\\\", \\\"\\\")\\n\
     \    unless on(tenant, da_cluster) (mysql_up{job=\\\"tenant-exporters\\\", tenant!=\\\
-    \"\\\"} or on(namespace, da_cluster) mysql_up{tenant=\\\"\\\"} * on(namespace)\
+    \"\\\"} or on(namespace, da_cluster, instance) mysql_up{tenant=\\\"\\\"} * on(namespace)\
     \ group_left(tenant) tenant:exporter_namespace:info)\\n    unless on(tenant) (mysql_up{da_cluster=\\\
-    \"\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster)\
-    \ mysql_up{da_cluster=\\\"\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \"\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster,\
+    \ instance) mysql_up{da_cluster=\\\"\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
     \ tenant:exporter_namespace:info)\\n  or\\n  label_replace(label_replace(max by(tenant,\
     \ pack, expected_cluster) (tenant_expected_exporter{expected_cluster!=\\\"\\\"\
     , pack=\\\"redis\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
     \", \\\"(.+)\\\"), \\\"expected_cluster\\\", \\\"\\\", \\\"\\\", \\\"\\\")\\n\
     \    unless on(tenant, da_cluster) (redis_up{job=\\\"tenant-exporters\\\", tenant!=\\\
-    \"\\\"} or on(namespace, da_cluster) redis_up{tenant=\\\"\\\"} * on(namespace)\
+    \"\\\"} or on(namespace, da_cluster, instance) redis_up{tenant=\\\"\\\"} * on(namespace)\
     \ group_left(tenant) tenant:exporter_namespace:info)\\n    unless on(tenant) (redis_up{da_cluster=\\\
-    \"\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster)\
-    \ redis_up{da_cluster=\\\"\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \"\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster,\
+    \ instance) redis_up{da_cluster=\\\"\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
     \ tenant:exporter_namespace:info)\\n  or\\n  label_replace(label_replace(max by(tenant,\
     \ pack, expected_cluster) (tenant_expected_exporter{expected_cluster!=\\\"\\\"\
     , pack=\\\"mongodb\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
     \", \\\"(.+)\\\"), \\\"expected_cluster\\\", \\\"\\\", \\\"\\\", \\\"\\\")\\n\
     \    unless on(tenant, da_cluster) (mongodb_up{job=\\\"tenant-exporters\\\", tenant!=\\\
-    \"\\\"} or on(namespace, da_cluster) mongodb_up{tenant=\\\"\\\"} * on(namespace)\
+    \"\\\"} or on(namespace, da_cluster, instance) mongodb_up{tenant=\\\"\\\"} * on(namespace)\
     \ group_left(tenant) tenant:exporter_namespace:info)\\n    unless on(tenant) (mongodb_up{da_cluster=\\\
-    \"\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster)\
-    \ mongodb_up{da_cluster=\\\"\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \"\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster,\
+    \ instance) mongodb_up{da_cluster=\\\"\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
     \ tenant:exporter_namespace:info)\\n  or\\n  label_replace(label_replace(max by(tenant,\
     \ pack, expected_cluster) (tenant_expected_exporter{expected_cluster!=\\\"\\\"\
     , pack=\\\"elasticsearch\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
     \", \\\"(.+)\\\"), \\\"expected_cluster\\\", \\\"\\\", \\\"\\\", \\\"\\\")\\n\
     \    unless on(tenant, da_cluster) (elasticsearch_exporter_build_info{job=\\\"\
-    tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) elasticsearch_exporter_build_info{tenant=\\\
-    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
-    \    unless on(tenant) (elasticsearch_exporter_build_info{da_cluster=\\\"\\\"\
-    , job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster)\
-    \ elasticsearch_exporter_build_info{da_cluster=\\\"\\\", tenant=\\\"\\\"} * on(namespace)\
-    \ group_left(tenant) tenant:exporter_namespace:info)\\n  or\\n  label_replace(label_replace(max\
-    \ by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!=\\\
+    tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ elasticsearch_exporter_build_info{tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)\\n    unless on(tenant) (elasticsearch_exporter_build_info{da_cluster=\\\
+    \"\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster,\
+    \ instance) elasticsearch_exporter_build_info{da_cluster=\\\"\\\", tenant=\\\"\
+    \\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n  or\\\
+    n  label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!=\\\
     \"\\\", pack=\\\"oracle\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
     \", \\\"(.+)\\\"), \\\"expected_cluster\\\", \\\"\\\", \\\"\\\", \\\"\\\")\\n\
     \    unless on(tenant, da_cluster) (query_interval{query=\\\"oracle_liveness\\\
-    \", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster)\
-    \ query_interval{query=\\\"oracle_liveness\\\", tenant=\\\"\\\"} * on(namespace)\
+    \", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster,\
+    \ instance) query_interval{query=\\\"oracle_liveness\\\", tenant=\\\"\\\"} * on(namespace)\
     \ group_left(tenant) tenant:exporter_namespace:info)\\n    unless on(tenant) (query_interval{query=\\\
     \"oracle_liveness\\\", da_cluster=\\\"\\\", job=\\\"tenant-exporters\\\", tenant!=\\\
-    \"\\\"} or on(namespace, da_cluster) query_interval{query=\\\"oracle_liveness\\\
+    \"\\\"} or on(namespace, da_cluster, instance) query_interval{query=\\\"oracle_liveness\\\
     \", da_cluster=\\\"\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
     n  or\\n  label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!=\\\
     \"\\\", pack=\\\"db2\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
     \", \\\"(.+)\\\"), \\\"expected_cluster\\\", \\\"\\\", \\\"\\\", \\\"\\\")\\n\
     \    unless on(tenant, da_cluster) (query_interval{query=\\\"db2_liveness\\\"\
-    , job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster)\
-    \ query_interval{query=\\\"db2_liveness\\\", tenant=\\\"\\\"} * on(namespace)\
+    , job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster,\
+    \ instance) query_interval{query=\\\"db2_liveness\\\", tenant=\\\"\\\"} * on(namespace)\
     \ group_left(tenant) tenant:exporter_namespace:info)\\n    unless on(tenant) (query_interval{query=\\\
     \"db2_liveness\\\", da_cluster=\\\"\\\", job=\\\"tenant-exporters\\\", tenant!=\\\
-    \"\\\"} or on(namespace, da_cluster) query_interval{query=\\\"db2_liveness\\\"\
-    , da_cluster=\\\"\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    \"\\\"} or on(namespace, da_cluster, instance) query_interval{query=\\\"db2_liveness\\\
+    \", da_cluster=\\\"\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
     n  or\\n  label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!=\\\
     \"\\\", pack=\\\"clickhouse\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
     \", \\\"(.+)\\\"), \\\"expected_cluster\\\", \\\"\\\", \\\"\\\", \\\"\\\")\\n\
     \    unless on(tenant, da_cluster) (ClickHouseMetrics_TCPConnection{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) ClickHouseMetrics_TCPConnection{tenant=\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) ClickHouseMetrics_TCPConnection{tenant=\\\
     \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
     \    unless on(tenant) (ClickHouseMetrics_TCPConnection{da_cluster=\\\"\\\", job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) ClickHouseMetrics_TCPConnection{da_cluster=\\\
-    \"\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
-    n  or\\n  label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ ClickHouseMetrics_TCPConnection{da_cluster=\\\"\\\", tenant=\\\"\\\"} * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info)\\n  or\\n  label_replace(label_replace(max\
+    \ by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!=\\\
     \"\\\", pack=\\\"kafka\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
     \", \\\"(.+)\\\"), \\\"expected_cluster\\\", \\\"\\\", \\\"\\\", \\\"\\\")\\n\
     \    unless on(tenant, da_cluster) (kafka_brokers{job=\\\"tenant-exporters\\\"\
-    , tenant!=\\\"\\\"} or on(namespace, da_cluster) kafka_brokers{tenant=\\\"\\\"\
-    } * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n    unless\
-    \ on(tenant) (kafka_brokers{da_cluster=\\\"\\\", job=\\\"tenant-exporters\\\"\
-    , tenant!=\\\"\\\"} or on(namespace, da_cluster) kafka_brokers{da_cluster=\\\"\
-    \\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    , tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) kafka_brokers{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
+    \    unless on(tenant) (kafka_brokers{da_cluster=\\\"\\\", job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) kafka_brokers{da_cluster=\\\
+    \"\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
     n  or\\n  label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!=\\\
     \"\\\", pack=\\\"rabbitmq\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
     \", \\\"(.+)\\\"), \\\"expected_cluster\\\", \\\"\\\", \\\"\\\", \\\"\\\")\\n\
     \    unless on(tenant, da_cluster) (rabbitmq_identity_info{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) rabbitmq_identity_info{tenant=\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) rabbitmq_identity_info{tenant=\\\
     \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
     \    unless on(tenant) (rabbitmq_identity_info{da_cluster=\\\"\\\", job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) rabbitmq_identity_info{da_cluster=\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) rabbitmq_identity_info{da_cluster=\\\
     \"\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
     n  or\\n  label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!=\\\
     \"\\\", pack=\\\"jvm\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
     \", \\\"(.+)\\\"), \\\"expected_cluster\\\", \\\"\\\", \\\"\\\", \\\"\\\")\\n\
     \    unless on(tenant, da_cluster) (jvm_memory_used_bytes{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) jvm_memory_used_bytes{tenant=\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) jvm_memory_used_bytes{tenant=\\\
     \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
     \    unless on(tenant) (jvm_memory_used_bytes{da_cluster=\\\"\\\", job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) jvm_memory_used_bytes{da_cluster=\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) jvm_memory_used_bytes{da_cluster=\\\
     \"\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
     n  or\\n  label_replace(label_replace(max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!=\\\
     \"\\\", pack=\\\"nginx\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
     \", \\\"(.+)\\\"), \\\"expected_cluster\\\", \\\"\\\", \\\"\\\", \\\"\\\")\\n\
     \    unless on(tenant, da_cluster) (nginx_up{job=\\\"tenant-exporters\\\", tenant!=\\\
-    \"\\\"} or on(namespace, da_cluster) nginx_up{tenant=\\\"\\\"} * on(namespace)\
+    \"\\\"} or on(namespace, da_cluster, instance) nginx_up{tenant=\\\"\\\"} * on(namespace)\
     \ group_left(tenant) tenant:exporter_namespace:info)\\n    unless on(tenant) (nginx_up{da_cluster=\\\
-    \"\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster)\
-    \ nginx_up{da_cluster=\\\"\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \"\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster,\
+    \ instance) nginx_up{da_cluster=\\\"\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
     \ tenant:exporter_namespace:info)\\n  or\\n  label_replace(label_replace(max by(tenant,\
     \ pack, expected_cluster) (tenant_expected_exporter{expected_cluster!=\\\"\\\"\
     , pack=\\\"blackbox\\\"}), \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\
@@ -160,57 +162,57 @@ data:
     \ \\\"expected_cluster\\\", \\\"\\\", \\\"\\\", \\\"\\\")\\n)\\nor\\n(\\n  max\
     \ without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\"\\\",\
     \ pack=\\\"postgresql\\\"})\\n    unless on(tenant) (pg_up{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) pg_up{tenant=\\\"\\\"} * on(namespace)\
-    \ group_left(tenant) tenant:exporter_namespace:info)\\n  or\\n  max without(instance,\
-    \ pod) (tenant_expected_exporter{expected_cluster=\\\"\\\", pack=\\\"mariadb\\\
-    \"})\\n    unless on(tenant) (mysql_up{job=\\\"tenant-exporters\\\", tenant!=\\\
-    \"\\\"} or on(namespace, da_cluster) mysql_up{tenant=\\\"\\\"} * on(namespace)\
-    \ group_left(tenant) tenant:exporter_namespace:info)\\n  or\\n  max without(instance,\
-    \ pod) (tenant_expected_exporter{expected_cluster=\\\"\\\n      \\\", pack=\\\"\
-    redis\\\"})\\n    unless on(tenant) (redis_up{job=\\\"tenant-exporters\\\", tenant!=\\\
-    \"\\\"} or on(namespace, da_cluster) redis_up{tenant=\\\"\\\"} * on(namespace)\
-    \ group_left(tenant) tenant:exporter_namespace:info)\\n  or\\n  max without(instance,\
-    \ pod) (tenant_expected_exporter{expected_cluster=\\\"\\\", pack=\\\"mongodb\\\
-    \"})\\n    unless on(tenant) (mongodb_up{job=\\\"tenant-exporters\\\", tenant!=\\\
-    \"\\\"} or on(namespace, da_cluster) mongodb_up{tenant=\\\"\\\"} * on(namespace)\
-    \ group_left(tenant) tenant:exporter_namespace:info)\\n  or\\n  max without(instance,\
-    \ pod) (tenant_expected_exporter{expected_cluster=\\\"\\\", pack=\\\"elasticsearch\\\
-    \"})\\n    unless on(tenant) (elasticsearch_exporter_build_info{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) elasticsearch_exporter_build_info{tenant=\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) pg_up{tenant=\\\"\
+    \\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n  or\\\
+    n  max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\"\\\
+    \", pack=\\\"\\\n      mariadb\\\"})\\n    unless on(tenant) (mysql_up{job=\\\"\
+    tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ mysql_up{tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n  or\\n  max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
+    \"\\\", pack=\\\"redis\\\"})\\n    unless on(tenant) (redis_up{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) redis_up{tenant=\\\
     \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
     \  or\\n  max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
+    \"\\\", pack=\\\"mongodb\\\"})\\n    unless on(tenant) (mongodb_up{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) mongodb_up{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
+    \  or\\n  max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
+    \"\\\", pack=\\\"elasticsearch\\\"})\\n    unless on(tenant) (elasticsearch_exporter_build_info{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ elasticsearch_exporter_build_info{tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)\\n  or\\n  max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
     \"\\\", pack=\\\"oracle\\\"})\\n    unless on(tenant) (query_interval{query=\\\
     \"oracle_liveness\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace,\
-    \ da_cluster) query_interval{query=\\\"oracle_liveness\\\", tenant=\\\"\\\"} *\
-    \ on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n  or\\n \
-    \ max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\"\\\
-    \", pack=\\\"db2\\\"})\\n    unless on(tenant) (query_interval{query=\\\"db2_liveness\\\
-    \", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster)\
-    \ query_interval{query=\\\"db2_liveness\\\", tenant=\\\"\\\"} * on(namespace)\
-    \ group_left(tenant) tenant:exporter_namespace:info)\\n  or\\n  max without(instance,\
-    \ pod) (tenant_expected_exporter{expected_cluster=\\\"\\\", pack=\\\"clickhouse\\\
-    \"})\\n    unless on(tenant) (ClickHouseMetrics_TCPConnection{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) ClickHouseMetrics_TCPConnection{tenant=\\\
+    \ da_cluster, instance) query_interval{query=\\\"oracle_liveness\\\", tenant=\\\
     \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
     \  or\\n  max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack=\\\"kafka\\\"})\\n    unless on(tenant) (kafka_brokers{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) kafka_brokers{tenant=\\\"\\\
-    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n  or\\\
+    \"\\\", pack=\\\"db2\\\"})\\n    unless on(tenant) (query_interval{query=\\\"\
+    db2_liveness\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace,\
+    \ da_cluster, instance) query_interval{query=\\\"db2_liveness\\\", tenant=\\\"\
+    \\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n  or\\\
     n  max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\"\\\
-    \", pack=\\\"rabbitmq\\\"})\\n    unless on(tenant) (rabbitmq_identity_info{job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) rabbitmq_identity_info{tenant=\\\
+    \", pack=\\\"clickhouse\\\"})\\n    unless on(tenant) (ClickHouseMetrics_TCPConnection{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ ClickHouseMetrics_TCPConnection{tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)\\n  or\\n  max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
+    \"\\\", pack=\\\"kafka\\\"})\\n    unless on(tenant) (kafka_brokers{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) kafka_brokers{tenant=\\\
     \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
     \  or\\n  max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
+    \"\\\", pack=\\\"rabbitmq\\\"})\\n    unless on(tenant) (rabbitmq_identity_info{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ rabbitmq_identity_info{tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n  or\\n  max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
     \"\\\", pack=\\\"jvm\\\"})\\n    unless on(tenant) (jvm_memory_used_bytes{job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) jvm_memory_used_bytes{tenant=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ jvm_memory_used_bytes{tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\\
+    n  or\\n  max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
+    \"\\\", pack=\\\"nginx\\\"})\\n    unless on(tenant) (nginx_up{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) nginx_up{tenant=\\\
     \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n\
     \  or\\n  max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\", pack=\\\"nginx\\\"})\\n    unless on(tenant) (nginx_up{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) nginx_up{tenant=\\\"\\\"} *\
-    \ on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n  or\\n \
-    \ max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\"\\\
-    \", pack=\\\"blackbox\\\"})\\n    unless on(tenant) probe_success{job=\\\"tenant-exporters\\\
-    \"}\\n  or\\n  max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
+    \"\\\", pack=\\\"blackbox\\\"})\\n    unless on(tenant) probe_success{job=\\\"\
+    tenant-exporters\\\"}\\n  or\\n  max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
     \"\\\", pack!~\\\"postgresql|mariadb|redis|mongodb|elasticsearch|oracle|db2|clickhouse|kafka|rabbitmq|jvm|nginx|blackbox\\\
     \"})\\n)\\n\"\n    for: 3m\n    labels:\n      alert_source: tenant\n      maintenance:\
     \ page\n      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
@@ -296,48 +298,49 @@ data:
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: TenantExporterUndeclared\n    expr: \"group by(tenant, da_cluster,\
     \ pack) (\\n  label_replace(group by(tenant, da_cluster) ((max_over_time(pg_up{job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster) max_over_time(pg_up{tenant=\\\
-    \"\\\"}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
-    \ \\\"pack\\\", \\\"postgresql\\\", \\\"\\\", \\\"\\\")\\n  or label_replace(group\
-    \ by(tenant, da_cluster) ((max_over_time(mysql_up{job=\\\"tenant-exporters\\\"\
-    , tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster) max_over_time(mysql_up{tenant=\\\
-    \"\\\"}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
-    \ \\\"pack\\\", \\\"mariadb\\\", \\\"\\\", \\\"\\\")\\n  or label_replace(group\
-    \ by(tenant, da_cluster) ((max_over_time(redis_up{job=\\\"tenant-exporters\\\"\
-    , tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster) max_over_time(redis_up{tenant=\\\
-    \"\\\"}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
-    \ \\\"pack\\\", \\\"redis\\\", \\\"\\\", \\\"\\\")\\n  or label_replace(group\
-    \ by(tenant, da_cluster) ((max_over_time(mongodb_up{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster) max_over_time(mongodb_up{tenant=\\\
-    \"\\\"}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
-    \ \\\"pack\\\", \\\"mongodb\\\", \\\"\\\", \\\"\\\")\\n  or label_replace(group\
-    \ by(tenant, da_cluster) ((max_over_time(elasticsearch_exporter_build_info{job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster) max_over_time(elasticsearch_exporter_build_info{tenant=\\\
-    \"\\\"}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
-    \ \\\"pack\\\", \\\"elasticsearch\\\", \\\"\\\", \\\"\\\")\\n  or label_replace(group\
-    \ by(tenant, da_cluster) ((max_over_time(query_interval{query=\\\"oracle_liveness\\\
-    \", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster)\
-    \ max_over_time(query_interval{query=\\\"oracle_liveness\\\", tenant=\\\"\\\"\
-    }[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)), \\\
-    \"pack\\\", \\\"oracle\\\", \\\"\\\", \\\"\\\")\\n  or label_replace(group by(tenant,\
-    \ da_cluster) ((max_over_time(query_interval{query=\\\"db2_liveness\\\", job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster) max_over_time(query_interval{query=\\\
-    \"db2_liveness\\\", tenant=\\\"\\\"}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster, instance)\
+    \ max_over_time(pg_up{tenant=\\\"\\\"}[1h]) * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)), \\\"pack\\\", \\\"postgresql\\\", \\\"\\\"\
+    , \\\"\\\")\\n  or label_replace(group by(tenant, da_cluster) ((max_over_time(mysql_up{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster, instance)\
+    \ max_over_time(mysql_up{tenant=\\\"\\\"}[1h]) * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)), \\\"pack\\\", \\\"mariadb\\\", \\\"\\\", \\\
+    \"\\\")\\n  or label_replace(group by(tenant, da_cluster) ((max_over_time(redis_up{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster, instance)\
+    \ max_over_time(redis_up{tenant=\\\"\\\"}[1h]) * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)), \\\"pack\\\", \\\"redis\\\", \\\"\\\", \\\"\
+    \\\")\\n  or label_replace(group by(tenant, da_cluster) ((max_over_time(mongodb_up{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster, instance)\
+    \ max_over_time(mongodb_up{tenant=\\\"\\\"}[1h]) * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)), \\\"pack\\\", \\\"mongodb\\\", \\\"\\\", \\\
+    \"\\\")\\n  or label_replace(group by(tenant, da_cluster) ((max_over_time(elasticsearch_exporter_build_info{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster, instance)\
+    \ max_over_time(elasticsearch_exporter_build_info{tenant=\\\"\\\"}[1h]) * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info)), \\\"pack\\\", \\\"elasticsearch\\\
+    \", \\\"\\\", \\\"\\\")\\n  or label_replace(group by(tenant, da_cluster) ((max_over_time(query_interval{query=\\\
+    \"oracle_liveness\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"}[1h]) or\
+    \ on(namespace, da_cluster, instance) max_over_time(query_interval{query=\\\"\
+    oracle_liveness\\\", tenant=\\\"\\\"}[1h]) * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)), \\\"pack\\\", \\\"oracle\\\", \\\"\\\", \\\
+    \"\\\")\\n  or label_replace(group by(tenant, da_cluster) ((max_over_time(query_interval{query=\\\
+    \"db2_liveness\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"}[1h]) or on(namespace,\
+    \ da_cluster, instance) max_over_time(query_interval{query=\\\"db2_liveness\\\"\
+    , tenant=\\\"\\\"}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
     \ \\\"pack\\\", \\\"db2\\\", \\\"\\\", \\\"\\\")\\n  or label_replace(group by(tenant,\
     \ da_cluster) ((max_over_time(ClickHouseMetrics_TCPConnection{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster) max_over_time(ClickHouseMetrics_TCPConnection{tenant=\\\
+    \", tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster, instance) max_over_time(ClickHouseMetrics_TCPConnection{tenant=\\\
     \"\\\"}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
     \ \\\"pack\\\", \\\"clickhouse\\\", \\\"\\\", \\\"\\\")\\n  or label_replace(group\
     \ by(tenant, da_cluster) ((max_over_time(kafka_brokers{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster) max_over_time(kafka_brokers{tenant=\\\
+    \", tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster, instance) max_over_time(kafka_brokers{tenant=\\\
     \"\\\"}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
     \ \\\"pack\\\", \\\"kafka\\\", \\\"\\\", \\\"\\\")\\n  or label_replace(group\
     \ by(tenant, da_cluster) ((max_over_time(rabbitmq_identity_info{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster) max_over_time(rabbitmq_identity_info{tenant=\\\
+    \", tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster, instance) max_over_time(rabbitmq_identity_info{tenant=\\\
     \"\\\"}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
     \ \\\"pack\\\", \\\"rabbitmq\\\", \\\"\\\", \\\"\\\")\\n  or label_replace(group\
     \ by(tenant, da_cluster) ((max_over_time(nginx_up{job=\\\"tenant-exporters\\\"\
-    , tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster) max_over_time(nginx_up{tenant=\\\
+    , tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster, instance) max_over_time(nginx_up{tenant=\\\
     \"\\\"}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)),\
     \ \\\"pack\\\", \\\"nginx\\\", \\\"\\\", \\\"\\\")\\n  or label_replace(group\
     \ by(tenant, da_cluster) (max_over_time(probe_success{job=\\\"tenant-exporters\\\
@@ -397,26 +400,27 @@ data:
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: partition-owner\n\
     \  rules:\n  - record: tenant_instance:partition_db_name:present\n    expr: 'group\
     \ by(tenant, instance, da_cluster, db_name) ((oracledb_tablespace_used_percent{db_name!=\"\
-    \", job=\"tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster) oracledb_tablespace_used_percent{db_name!=\"\
-    \", tenant=\"\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
-    \ or (db2_tablespace_used_percent{db_name!=\"\", job=\"tenant-exporters\", tenant!=\"\
-    \"} or on(namespace, da_cluster) db2_tablespace_used_percent{db_name!=\"\", tenant=\"\
-    \"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))\n\n  \
-    \    '\n  - alert: PartitionOwnerConflict\n    expr: \"count by(tenant, db_name,\
-    \ tablespace) (\\n  max by(tenant, db_name, tablespace, partition_tenant) (da_partition_owner)\\\
-    n) > 1\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} ==\
-    \ 1)\\n\"\n    for: 10m\n    labels:\n      alert_source: tenant\n      maintenance:\
-    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: The da_partition_owner series of tenant {{ $labels.tenant\
-    \ }} hand tablespace {{ $labels.tablespace }} of database {{ $labels.db_name }}\
-    \ to {{ $value }} tenants at once. The tablespace rules still evaluate, but which\
-    \ of those tenants gets the partition is not defined. A conf.d tree that writes\
-    \ one partition twice is refused, so look for threshold-exporter replicas serving\
-    \ different versions of the owner's _partition_owners (a reload that did not finish\
-    \ on every replica) or clusters whose copies of it differ.\n      description_zh:\
-    \ 租戶 {{ $labels.tenant }} 的 da_partition_owner 序列把資料庫 {{ $labels.db_name }} 的\
-    \ tablespace {{ $labels.tablespace }} 同時交給 {{ $value }} 個租戶。tablespace 規則照樣評估，但這個分區算給其中哪一個租戶沒有定義。同一個分區寫兩次的\
-    \ conf.d 會被拒收，所以請查 threshold-exporter 各副本是否讀到不同版本的 _partition_owners（重載沒有在每個副本完成），或各叢集的副本內容不同。\n\
+    \", job=\"tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster, instance)\
+    \ oracledb_tablespace_used_percent{db_name!=\"\", tenant=\"\"} * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info) or (db2_tablespace_used_percent{db_name!=\"\
+    \", job=\"tenant-exporters\", tenant!=\"\"} or on(namespace, da_cluster, instance)\
+    \ db2_tablespace_used_percent{db_name!=\"\", tenant=\"\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info))\n\n      '\n  - alert: PartitionOwnerConflict\n\
+    \    expr: \"count by(tenant, db_name, tablespace) (\\n  max by(tenant, db_name,\
+    \ tablespace, partition_tenant) (da_partition_owner)\\n) > 1\\nunless on(tenant)\\\
+    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 10m\n   \
+    \ labels:\n      alert_source: tenant\n      maintenance: mute\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ The da_partition_owner series of tenant {{ $labels.tenant }} hand tablespace\
+    \ {{ $labels.tablespace }} of database {{ $labels.db_name }} to {{ $value }} tenants\
+    \ at once. The tablespace rules still evaluate, but which of those tenants gets\
+    \ the partition is not defined. A conf.d tree that writes one partition twice\
+    \ is refused, so look for threshold-exporter replicas serving different versions\
+    \ of the owner's _partition_owners (a reload that did not finish on every replica)\
+    \ or clusters whose copies of it differ.\n      description_zh: 租戶 {{ $labels.tenant\
+    \ }} 的 da_partition_owner 序列把資料庫 {{ $labels.db_name }} 的 tablespace {{ $labels.tablespace\
+    \ }} 同時交給 {{ $value }} 個租戶。tablespace 規則照樣評估，但這個分區算給其中哪一個租戶沒有定義。同一個分區寫兩次的 conf.d\
+    \ 會被拒收，所以請查 threshold-exporter 各副本是否讀到不同版本的 _partition_owners（重載沒有在每個副本完成），或各叢集的副本內容不同。\n\
     \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
@@ -436,20 +440,20 @@ data:
     \    expr: \"(\\n  (\\n    (\\n      max by(tenant, db_name, tablespace, partition_tenant)\
     \ (da_partition_owner{tablespace!=\\\"\\\"})\\n      unless on(tenant, db_name,\
     \ tablespace)\\n      ((oracledb_tablespace_used_percent{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) oracledb_tablespace_used_percent{tenant=\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) oracledb_tablespace_used_percent{tenant=\\\
     \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) or\
     \ (db2_tablespace_used_percent{job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"\
-    } or on(namespace, da_cluster) db2_tablespace_used_percent{tenant=\\\"\\\"} *\
-    \ on(namespace) group_left(tenant) tenant:exporter_namespace:info))\\n    )\\\
-    n    and on(tenant, db_name)\\n    max by(tenant, db_name) ((oracledb_tablespace_used_percent{job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) oracledb_tablespace_used_percent{tenant=\\\
-    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) or\
-    \ (db2_tablespace_used_percent{job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"\
-    } or on(namespace, da_cluster) db2_tablespace_used_percent{tenant=\\\"\\\"} *\
-    \ on(namespace) group_left(tenant) tenant:exporter_namespace:info))\\n  )\\n)\\\
-    nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\
-    \n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
-    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    } or on(namespace, da_cluster, instance) db2_tablespace_used_percent{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))\\\
+    n    )\\n    and on(tenant, db_name)\\n    max by(tenant, db_name) ((oracledb_tablespace_used_percent{job=\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ oracledb_tablespace_used_percent{tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info) or (db2_tablespace_used_percent{job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) db2_tablespace_used_percent{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))\\\
+    n  )\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"}\
+    \ == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
     \      description: 'An entry of tenant {{ $labels.tenant }}''s _partition_owners\
     \ hands tablespace {{ $labels.tablespace }} of database {{ $labels.db_name }}\
     \ to {{ $labels.partition_tenant }}, and that database serves tablespace series\
@@ -484,38 +488,39 @@ data:
     \  - alert: PartitionOwnerDatabaseUnseen\n    expr: \"(\\n  max by(tenant, db_name)\
     \ (da_partition_owner{tablespace!=\\\"\\\"})\\n)\\nunless on(tenant, db_name)\\\
     nmax by(tenant, db_name) ((oracledb_tablespace_used_percent{job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) oracledb_tablespace_used_percent{tenant=\\\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) oracledb_tablespace_used_percent{tenant=\\\
     \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info) or\
     \ (db2_tablespace_used_percent{job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"\
-    } or on(namespace, da_cluster) db2_tablespace_used_percent{tenant=\\\"\\\"} *\
-    \ on(namespace) group_left(tenant) tenant:exporter_namespace:info))\\nunless on(tenant,\
-    \ db_name)\\n(\\n  max by(tenant, db_name) (\\n    max_over_time(tenant_instance:partition_db_name:present[1h])\\\
+    } or on(namespace, da_cluster, instance) db2_tablespace_used_percent{tenant=\\\
+    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info))\\\
+    nunless on(tenant, db_name)\\n(\\n  max by(tenant, db_name) (\\n    max_over_time(tenant_instance:partition_db_name:present[1h])\\\
     n    and on(tenant, instance)\\n    (\\n      max by(tenant, instance) (\\n  \
     \      ((query_interval{query=\\\"oracle_liveness\\\", job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"} or on(namespace, da_cluster) query_interval{query=\\\"oracle_liveness\\\
-    \", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
+    \", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance) query_interval{query=\\\
+    \"oracle_liveness\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
     \ unless on(tenant, instance, da_cluster) ((changes(query_timestamp{query=\\\"\
     oracle_liveness\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"}[90s]) or\
-    \ on(namespace, da_cluster) changes(query_timestamp{query=\\\"oracle_liveness\\\
+    \ on(namespace, da_cluster, instance) changes(query_timestamp{query=\\\"oracle_liveness\\\
     \", tenant=\\\"\\\"}[90s]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
     \ > 0))\\n        or\\n        ((query_interval{query=\\\"db2_liveness\\\", job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) query_interval{query=\\\
-    \"db2_liveness\\\", tenant=\\\"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
-    \ unless on(tenant, instance, da_cluster) ((changes(query_timestamp{query=\\\"\
-    db2_liveness\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"}[90s]) or on(namespace,\
-    \ da_cluster) changes(query_timestamp{query=\\\"db2_liveness\\\", tenant=\\\"\\\
-    \"}[90s]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info) >\
-    \ 0))\\n      )\\n    )\\n  )\\n)\\nunless on(tenant, db_name)\\n(\\n  max by(tenant,\
-    \ db_name) (\\n    max_over_time(tenant_instance:partition_db_name:present[1h])\\\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ query_interval{query=\\\"db2_liveness\\\", tenant=\\\"\\\"} * on(namespace)\
+    \ group_left(tenant) tenant:exporter_namespace:info) unless on(tenant, instance,\
+    \ da_cluster) ((changes(query_timestamp{query=\\\"db2_liveness\\\", job=\\\"tenant-exporters\\\
+    \", tenant!=\\\"\\\"}[90s]) or on(namespace, da_cluster, instance) changes(query_timestamp{query=\\\
+    \"db2_liveness\\\", tenant=\\\"\\\"}[90s]) * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info) > 0))\\n      )\\n    )\\n  )\\n)\\nunless on(tenant,\
+    \ db_name)\\n(\\n  max by(tenant, db_name) (\\n    max_over_time(tenant_instance:partition_db_name:present[1h])\\\
     n    and on(tenant, instance)\\n    (\\n      max by(tenant, instance) (tenant_instance:exporter_up:current\
     \ == 0) and on(tenant, instance) max by(tenant, instance) (((max_over_time(query_interval{query=\\\
     \"oracle_liveness\\\", job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"}[1h]) or\
-    \ on(namespace, da_cluster) max_over_time(query_interval{query=\\\"oracle_liveness\\\
-    \", tenant=\\\"\\\"}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
-    \ and on(tenant) group by(tenant) (tenant_expected_exporter{pack=\\\"oracle\\\"\
-    })) or ((max_over_time(query_interval{query=\\\"db2_liveness\\\", job=\\\"tenant-exporters\\\
-    \", tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster) max_over_time(query_interval{query=\\\
-    \"db2_liveness\\\", tenant=\\\"\\\"}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
+    \ on(namespace, da_cluster, instance) max_over_time(query_interval{query=\\\"\
+    oracle_liveness\\\", tenant=\\\"\\\"}[1h]) * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info) and on(tenant) group by(tenant) (tenant_expected_exporter{pack=\\\
+    \"oracle\\\"})) or ((max_over_time(query_interval{query=\\\"db2_liveness\\\",\
+    \ job=\\\"tenant-exporters\\\", tenant!=\\\"\\\"}[1h]) or on(namespace, da_cluster,\
+    \ instance) max_over_time(query_interval{query=\\\"db2_liveness\\\", tenant=\\\
+    \"\\\"}[1h]) * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\
     \ and on(tenant) group by(tenant) (tenant_expected_exporter{pack=\\\"db2\\\"})))\\\
     n    )\\n  )\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\
     \"} == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
@@ -551,12 +556,13 @@ data:
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: PartitionOwnerDatabaseAmbiguous\n    expr: \"count by(tenant, db_name)\
     \ (\\n  max by(tenant, db_name, dbid) (oracledb_tablespace_used_percent{job=\\\
-    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster) oracledb_tablespace_used_percent{tenant=\\\
-    \"\\\"} * on(namespace) group_left(tenant) tenant:exporter_namespace:info)\\n)\
-    \ > 1\\nand on(tenant, db_name)\\n(\\n  max by(tenant, db_name) (da_partition_owner{tablespace!=\\\
-    \"\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\
-    \"} == 1)\\n\"\n    for: 15m\n    labels:\n      alert_source: tenant\n      maintenance:\
-    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \"tenant-exporters\\\", tenant!=\\\"\\\"} or on(namespace, da_cluster, instance)\
+    \ oracledb_tablespace_used_percent{tenant=\\\"\\\"} * on(namespace) group_left(tenant)\
+    \ tenant:exporter_namespace:info)\\n) > 1\\nand on(tenant, db_name)\\n(\\n  max\
+    \ by(tenant, db_name) (da_partition_owner{tablespace!=\\\"\\\"})\\n)\\nunless\
+    \ on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n   \
+    \ for: 15m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
+    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
     \      description: Tablespace series of tenant {{ $labels.tenant }} carry db_name\
     \ {{ $labels.db_name }} with {{ $value }} different database ids (Oracle DBID),\
     \ so {{ $labels.db_name }} names more than one database, and each _partition_owners\

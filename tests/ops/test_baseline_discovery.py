@@ -834,7 +834,7 @@ def _as_the_rule_reads(query):
             mine = f'{metric}{{tenant="", namespace="{{tenant}}"}}'
             query = query.replace(
                 f"or {_lib_tenant_read.unshadowed(mine, metric, wrap)}",
-                f'or on(namespace, da_cluster) {wrap(_lib_tenant_read.unnamed_selector(metric))} '
+                f'or on(namespace, da_cluster, instance) {wrap(_lib_tenant_read.unnamed_selector(metric))} '
                 f"{_lib_tenant_read.NAMESPACE_JOIN}")
     return query.replace(', tenant="{tenant}"', ', tenant!=""')
 
