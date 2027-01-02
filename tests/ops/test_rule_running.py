@@ -348,10 +348,50 @@ def test_an_alert_neither_side_raised_is_no_difference(made, tmp_path):
     assert [r for r in got["risks"] if f"{POD} [shop-1]: both conditions were met from" in r]
 
 
-def test_what_was_loaded_just_now_has_run(made, tmp_path):
-    """Between two of the instants a long --running looks at."""
-    got = _document(_ran(made, tmp_path, ("--json", "--running", "30d"), ran=set(range(STEPS - 12, STEPS))), 0)
+@pytest.mark.parametrize("seen", [False, True])
+def test_what_was_loaded_just_now_has_run(made, tmp_path, seen):
+    """Between two of the instants a long --running looks at, or at one of
+    them, which are multiples of what it is told apart by."""
+    at = time.time()
+    # The length whose one instant was two minutes ago, or was before the rules ran.
+    step = next(s for s in range(1200, 2400) if (110 < at % s < 130 if seen else 300 < at % s < s - 60))
+    got = _document(_ran(made, tmp_path, ("--json", "--running", f"{2000 * step}s"),
+                         ran=set(range(STEPS - 12, STEPS))), 0)
     assert got["summary"]["different"] == 0 and got["least_compared_seconds"] < 400
+
+
+def test_a_threshold_adjusted_before_this_version_ran_is_not_taken_off(made, tmp_path):
+    """Half an hour tuned, then a new version for twenty minutes: those twenty are compared."""
+    got = _document(_ran(made, tmp_path, silent={("shop-3", BARE)}, ran=set(range(160, STEPS)),
+                         tenants_ran=set(range(STEPS)),
+                         number=_numbers(of={("shop-3", BARE): dict.fromkeys(range(130), 200)})), 1)
+    status, text = _said(got)["shop-3", BARE]
+    assert status == "different" and "its threshold was not" not in text
+
+
+def test_what_was_put_right_before_the_period_is_not_told(made, tmp_path):
+    """A shorter --running is how to look at the time since a fix."""
+    gone = {("shop-3", POD): dict.fromkeys(range(STEPS - 40), None)}   # its threshold came ten minutes ago
+    got = _document(_ran(made, tmp_path, ("--json", "--running", "10m"), number=_numbers(of=gone)), 0)
+    assert _said(got) == {} and got["summary"]["same"] > 0
+
+
+def test_a_period_too_short_for_the_group_is_not_called_quiet(made, tmp_path):
+    where = _made_of(made, tmp_path, "interval: 15s", "interval: 10m")
+    got = _document(_ran(where, tmp_path / "hour", ("--json", "--running", "20m"), ran=set(range(0, STEPS, 40)),
+                         every=40, tenants_ran=set(range(STEPS))), 0)
+    assert got["summary"]["not_compared"] == 18
+    assert "every 10m" in _said(got)["shop-1", POD][1]
+
+
+def test_a_native_histogram_is_an_answer(monkeypatch):
+    """An alert may say nothing of its value, and a histogram is one."""
+    prom = object.__new__(_rule_running._Prometheus)
+    prom.url = "http://x"
+    monkeypatch.setattr(_rule_running, "prometheus_range", lambda *a, **k: [
+        {"metric": {"a": "b"}, "histograms": [[100, {"count": "1", "sum": "1"}], [110, {"count": "1", "sum": "1"}]]}])
+    [(labels, values)] = prom.over("h", _rule_running._Span(100, 10, 3))
+    assert labels == {"a": "b"} and set(values) == {0, 1}
 
 
 def _share_again(where):
@@ -474,7 +514,7 @@ def test_a_threshold_that_was_missing_is_no_tuned_one(made, tmp_path):
 
 def test_only_what_an_instant_has_is_asked_for():
     """A stretch of alerts is few queries, and only of the tenants in it."""
-    spans = _rule_running._spans([(1000.0, 2000.0), (2100.0, 2200.0), (90000.0, 90010.0)], 30.0, 1e6)
+    spans = _rule_running._spans([(1000.0, 2000.0), (2100.0, 2200.0), (90000.0, 90010.0)], 30.0, 0.0, 1e6)
     assert [(s.start, s.at(s.n - 1) >= end) for s, end in zip(spans, (2200.0, 90010.0))] == [
         (940.0, True), (89940.0, True)]
 

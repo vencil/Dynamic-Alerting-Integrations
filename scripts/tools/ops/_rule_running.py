@@ -31,7 +31,7 @@ from typing import Any, Callable, Iterable, NamedTuple
 import _lib_consumer_read
 from _grar_routes import MIGRATED_LABEL, MIGRATED_VALUE
 from _lib_prometheus import (QueryError, label_value, prometheus_instant, prometheus_range, prometheus_rules,
-                             row_samples, vector_sample)
+                             row_samples, sample_timestamp, vector_sample)
 from _rule_share import ENROLLED, INSTALL, LABEL, OWN_TENANT, RUNS, Source, _RECORD_PREFIX, version
 from _rule_verify import DIFFERENT, New, Result, Row, Shared, _seconds, _Served, _short, paired, told
 
@@ -47,6 +47,8 @@ _SIDE_BY_SIDE = 8
 #: evaluation of the shared rule to see its condition, and one in ten of them
 #: all, are no coincidence. Fewer are told of.
 _SILENT = 3
+#: Evaluations a period must have room for: the last two may not be stored yet.
+_FEWEST = 4
 #: Names in one matcher: a query is sent in a URL.
 _NAMES = 50
 _TIMEOUT_S = 120
@@ -118,7 +120,10 @@ class _Prometheus:
             if e.http_status == 422:     # it ran, and could not be evaluated
                 raise _Fails(str(e)) from e
             raise
-        return [(r.get("metric") or {}, {span.index(t): v for t, v in row_samples(r)}) for r in rows]
+        # A native histogram is an answer too: an alert may say nothing of its value.
+        return [(r.get("metric") or {}, {
+            **{span.index(sample_timestamp(t)): 1.0 for t, _ in r.get("histograms", [])},
+            **{span.index(t): v for t, v in row_samples(r)}}) for r in rows]
 
 
 # ---- what is loaded ----
@@ -261,11 +266,12 @@ def _matching(label: str, names: "set[str]") -> str:
     return f'{{{label}=~"{label_value("|".join(re.escape(n) for n in sorted(names)))}"}}'
 
 
-def _recorded(metric: str, label: str, names: "set[str]", interval: float) -> str:
-    """Which of *names* *metric*, recorded every *interval*, was recorded for.
+def _recorded(metric: str, label: str, names: "set[str]", interval: float, *beside: str) -> str:
+    """Which of *names* *metric*, recorded every *interval*, was recorded for,
+    with its labels *beside*.
     Not the plain selector, which finds a sample for five minutes: the group
     may run less often, and may have stopped."""
-    return (f"max by ({label}) (last_over_time({metric}{_matching(label, names)}"
+    return (f"max by ({', '.join((label, *beside))}) (last_over_time({metric}{_matching(label, names)}"
             f"[{math.ceil(1.5 * interval)}s]))")
 
 
@@ -280,28 +286,31 @@ def _ran(prom: _Prometheus, metric: str, label: str, names: "set[str]", since: f
     firsts = {r["metric"].get(label, ""): prom.time - _value(r)
               for r in prom.now(f"min_over_time(({one} * 0 + time()){window})")}
     out = {n: (min(s, since), firsts.get(n, 0.0)) for n, s in counts.items() if n in names}
-    if step > interval:     # what was loaded since the last step
+    if step > interval:     # what was loaded since the last step, or the one before: seen once is not a step long
         out.update({n: v for n, v in _ran(prom, metric, label, names, 2 * step, interval, interval).items()
-                    if n not in out})
+                    if n not in out or out[n][0] <= step})
     return out
 
 
-def _tuned_for(prom: _Prometheus, rows: "list[Row]", shared: Shared, since: float, step: float
-               ) -> "dict[int, float]":
-    """{id(row): seconds its threshold was not its original's number}, for
-    those whose number can be read."""
-    of: "dict[tuple[str, float], list[Row]]" = defaultdict(list)
+def _tuned_for(prom: _Prometheus, rows: "list[Row]", shared: Shared, rules: "dict[int, str]",
+               since: float, step: float, interval: float, tenants_every: float) -> "dict[int, float]":
+    """{id(row): seconds its threshold was not its original's number while its
+    shared rule ran and had its namespace}, for those whose number can be read."""
+    of: "dict[tuple[str, float, str], list[Row]]" = defaultdict(list)
     for r in rows:
         number = r.number
         for name in r.new.thresholds if number is not None else ():
-            of[name, number].append(r)
+            of[name, number, rules[id(r.new)]].append(r)
     out: "dict[int, float]" = defaultdict(float)
-    for (name, number), some in of.items():
+    for (name, number, rule), some in of.items():
         who = _matching("tenant", {shared.tenants[r.namespace] for r in some})
-        got = {r["metric"].get("tenant"): _value(r) * step for r in prom.now(
-            f"count_over_time(({name}{who} != {number!r})[{max(1, round(since))}s:{max(1, round(step))}s])")}
+        there = _recorded(ENROLLED, LABEL, {r.namespace for r in some}, tenants_every, "tenant")
+        got = {r["metric"].get(LABEL): _value(r) * step for r in prom.now(
+            f"count_over_time(({there} and on (tenant) ({name}{who} != {number!r}) "
+            f"and on () {_recorded(RUNS, 'rule', {rule}, interval)})"
+            f"[{max(1, round(since))}s:{max(1, round(step))}s])")}
         for r in some:
-            out[id(r)] += got.get(shared.tenants[r.namespace], 0.0)
+            out[id(r)] += got.get(r.namespace, 0.0)
     return out
 
 
@@ -316,11 +325,14 @@ def _check_runs(prom: _Prometheus, rows: "list[Row]", shared: Shared, found: "di
     rules = {id(r.new): version(r.new.rule) for r in rows}
     ran = _ran(prom, RUNS, "rule", set(rules.values()), out.since, step, max(every))
     there = _ran(prom, ENROLLED, LABEL, {r.namespace for r in rows}, out.since, step, tenants_every)
-    tuned = _tuned_for(prom, rows, shared, out.since, step)
+    tuned = _tuned_for(prom, rows, shared, rules, out.since, step, max(every), tenants_every)
     numbers = {name: _ran(prom, name, "tenant", {shared.tenants[r.namespace] for r in rows if name in r.new.thresholds},
                           out.since, step, tenants_every)
                for name in sorted({n for r in rows for n in r.new.thresholds})}
-    for row in rows:
+    for row, its in zip(rows, every):
+        if out.since < _FEWEST * its:
+            row.why.append(f"its group is evaluated every {_about(its)}: {_about(out.since)} is too short to compare it, "
+                           f"ask for {_about(_FEWEST * its)} or more")
         rule = ran.get(rules[id(row.new)], (0.0, 0.0))[0]
         mine = there.get(row.namespace, (0.0, 0.0))[0]
         if not rule or not mine:
@@ -441,7 +453,7 @@ def _times(prom: _Prometheus, names: "set[str]", since: float, step: float) -> "
     of those evaluated every *step*."""
     out: "dict[str, dict[str, _Parts]]" = defaultdict(lambda: defaultdict(list))
     end = prom.time - 2 * step
-    start, every = max(0.0, end - since), sorted(names)
+    start, every = max(0.0, prom.time - since), sorted(names)
     while start < end:
         span = _Span(start, step, min(_STEPS, int((end - start) // step) + 1))
         for i in range(0, len(every), _NAMES):
@@ -453,11 +465,12 @@ def _times(prom: _Prometheus, names: "set[str]", since: float, step: float) -> "
     return {alert: {ns: _merged(parts, 10 * step) for ns, parts in of.items()} for alert, of in out.items()}
 
 
-def _spans(parts: "Iterable[tuple[float, float]]", interval: float, last: float) -> "list[_Span]":
-    """*parts* of time to evaluate, two instants to an evaluation."""
+def _spans(parts: "Iterable[tuple[float, float]]", interval: float, first: float, last: float) -> "list[_Span]":
+    """*parts* of time to evaluate, two instants to an evaluation, none
+    before *first*: what was put right since is not looked at again."""
     spans, step = [], interval / 2
     for a, b in _merged(parts, 10 * interval):
-        a, b = a - 2 * interval, min(b + interval, last)
+        a, b = max(a - 2 * interval, first), min(b + interval, last)
         while a < b:
             n = min(_STEPS, int((b - a) // step) + 1)
             spans.append(_Span(a, step, n))
@@ -706,7 +719,7 @@ def _compare_times(prom: _Prometheus, rows: "list[Row]", found: dict, shared: Sh
         everyone = "" in active or any(not r.source.alert.tenants for r in of)
         hit = of if everyone else [r for r in of if r.namespace in active]
         when = [p for parts in (active.values() if everyone else (active[r.namespace] for r in hit)) for p in parts]
-        for span in _spans(when, interval, prom.time - 2 * interval):
+        for span in _spans(when, interval, prom.time - out.since, prom.time - 2 * interval):
             a, b = span.start - interval, span.at(span.n) + interval
             left = [r for r in hit if not r.different and not r.why and (everyone or any(
                 x <= b and y >= a for x, y in active[r.namespace]))]
