@@ -170,14 +170,14 @@ _MARK = re.compile(r"^<!-- independent-review(?:: ([0-9a-f]{40})|-waived: ([0-9a
 #: The output of this script, quoted in a comment, is no review.
 _QUOTED = re.compile(r"^(```+|~~~+).*?(?:^\1|\Z)", re.M | re.S)
 #: Anyone may comment on a public PR; only these may say it was reviewed.
-_TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
+TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 
 
-def _comments(repo: str, number: int) -> List[dict]:
+def pages(path: str) -> List[dict]:
+    """Every item of the list GitHub has at *path*."""
     out: List[dict] = []
     while True:
-        batch = pr_status._read(f"repos/{repo}/issues/{number}/comments?per_page=100"
-                                f"&page={len(out) // 100 + 1}")
+        batch = pr_status._read(f"{path}?per_page=100&page={len(out) // 100 + 1}")
         out += batch
         if len(batch) < 100:
             return out
@@ -187,7 +187,7 @@ def marks(comments: Iterable[dict]) -> List[Tuple[str, str]]:
     """[(commit, "" when it was reviewed, the reason when that was waived)], oldest first."""
     out = []
     for c in comments:
-        if c.get("author_association") in _TRUSTED:
+        if c.get("author_association") in TRUSTED:
             for reviewed, waived, reason in _MARK.findall(
                     _QUOTED.sub("", (c.get("body") or "").replace("\r\n", "\n"))):
                 out.append((reviewed or waived, reason))
@@ -210,7 +210,7 @@ def verdict(repo_root: Path, repo: str, number: int, head: str) -> Tuple[str, st
     if not need:
         return "success", "Not needed: too little changed in the areas that need one"
     since = None
-    for sha, waived in reversed(marks(_comments(repo, number))):
+    for sha, waived in reversed(marks(pages(f"repos/{repo}/issues/{number}/comments"))):
         if not _have(repo_root, repo, sha):
             continue
         try:

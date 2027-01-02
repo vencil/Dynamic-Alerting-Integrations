@@ -17,6 +17,7 @@ agent 開 PR、等審查、判斷能不能合併時查這頁。CodeRabbit、Gemi
 | 要另一份審查 | [4](#4-gemini-備援審查) |
 | 改了 PR body，會不會重跑 CI | [6](#6-編輯-pr-body-會重跑哪些-workflow) |
 | PR 上的 `Independent review` 狀態是什麼 | [9](#9-獨立審查狀態) |
+| PR 上的 `CodeRabbit queue` 狀態、要不要等 CodeRabbit | [10](#10-coderabbit-排隊) |
 | 要改審查準則 | [7](#7-審查準則放哪裡) |
 | 某家 agent 讀不讀 `AGENTS.md` | [8](#8-各家-agent-讀哪個指示檔) |
 
@@ -29,7 +30,7 @@ agent 開 PR、等審查、判斷能不能合併時查這頁。CodeRabbit、Gemi
 | 事實 | 最後核對 | 證據 |
 |---|---|---|
 | 對 `Bot` 作者的 PR 直接留 `Review skipped — Bot user detected`；`User` 作者的會審 | 2026（`claude[bot]` 與 `User` 各一） | [#1838](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1838) 被跳過、[#1841](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1841) 有審 |
-| 觸發過一次後，後續 push 不自動再審（[`.coderabbit.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.coderabbit.yaml) 設 `auto_incremental_review: false`） | 設定檔現況 | `.coderabbit.yaml` |
+| 不自動審，由排隊程式叫（第 10 節）；審過一次後，後續 push 也不自動再審（[`.coderabbit.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.coderabbit.yaml) 設 `enabled: false`、`auto_incremental_review: false`） | 設定檔現況 | `.coderabbit.yaml` |
 | 每次審查有檔數上限，本 repo 是 **100 檔**：超過時整支 PR 不審，只留 `Review skipped — Too many files!`（「239 files, which is 139 over the limit of 100」）。官方文件寫 OSS 方案依專案為 100–300 檔、另有付費的隨選審查（上限 500 檔） | 2026-12-20（`User`，實跑） | [#5061](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/5061) 的 CodeRabbit 留言；[Plans](https://docs.coderabbit.ai/management/plans) 的 Files/review 欄 |
 | 免費額度用完時整支不審，也不會補審，只留 `Review limit reached`。2026-12-26～2027-01-02 合併的 196 支 PR 裡有 106 支是這樣 | 2027-01-02（`User`） | [#4827](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4827) |
 | PR 頁面的 **Merge Risk 橫幅停在被審過的那個 commit**，修完仍寫舊 finding。force-push／squash 後該 commit 可能已不在分支上 | 2026（`User`） | [#1830](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1830)：`git merge-base --is-ancestor <橫幅 sha> HEAD` rc 1 |
@@ -51,7 +52,7 @@ agent 開 PR、等審查、判斷能不能合併時查這頁。CodeRabbit、Gemi
 
 ## 4. Gemini 備援審查
 
-Gemini 是**手動叫的備援**，不是第二個主審。設定在 [`.gemini/config.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.gemini/config.yaml)（開 PR 時不自動動作）與 `.gemini/styleguide.md`。CodeRabbit 被限額跳過、或 push 後要對最終版再看一次時，在 PR 留言 `/gemini review`。
+Gemini 是**手動叫的備援**，不是第二個主審。設定在 [`.gemini/config.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.gemini/config.yaml)（開 PR 時不自動動作）與 `.gemini/styleguide.md`。排隊等不到 CodeRabbit 時由程式自動叫（第 10 節）；push 後要對最終版再看一次時，在 PR 留言 `/gemini review`。
 
 ⛔ **只有出現 review 才算審過。** 以下兩句與「什麼都沒回」都是「沒審」，不是「沒 finding」：
 
@@ -112,3 +113,13 @@ Gemini 是**手動叫的備援**，不是第二個主審。設定在 [`.gemini/c
 - 審過之後只併入 main、改文件或測試，狀態不變（疊在別支 PR 上、而那支已 squash 進 main 時例外，會要求補審）；在要審的路徑又改了夠多才會轉紅，只需補審那些部分。
 - 審查紀錄是 PR 留言裡的一行，只認對本 repo 有權限的人留的。它防忘記，不防造假。
 - fork 的 PR 開啟時寫不了狀態（token 唯讀），要等第一則審查留言才會出現。
+
+## 10. CodeRabbit 排隊
+
+CodeRabbit 不自動審，由 `.github/workflows/coderabbit-queue.yaml` 每 15 分鐘執行 `scripts/tools/dx/coderabbit_queue.py`，依序一次叫一支。先後與等待上限以那支腳本的說明為準。
+
+- **不要自己留言 `@coderabbitai review`**：會插隊用掉別支 PR 的額度，也算進那支 PR 的次數。
+- 看 PR 上的 `CodeRabbit queue` 狀態：`pending` 是重要的 PR 還在等，`make squash-merge` 會拒絕合併；綠燈不代表審過，要看說明文字。
+- 要調整單一 PR：加標籤 `coderabbit: first` 排到重要的那一組，`coderabbit: skip` 不排隊、立刻可合併（在 PR 寫下理由）。
+- 它不在 `.github/required-checks.yaml`，GitHub 的合併鈕照常可按。
+- 2026-12-28～2027-01-02 的 100 支 PR 裡，重要的有 28 支被限額而沒審到，同期 60 次審查有 15 次用在影響小的 PR。

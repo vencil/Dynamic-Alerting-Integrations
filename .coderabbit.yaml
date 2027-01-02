@@ -1,9 +1,8 @@
 # yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
 #
-# 目的（其一）：只關掉「逐次 push 的增量 review」，降低 per-developer rate-limit 消耗。
-# （本 repo maintainer 落在 CodeRabbit 活動量前 5% 的自適應限額，過去一段期間約
-#  1/6 的 PR 初次 review 被限額跳過且不自動補做。）初次 review 照跑；push 後不再
-#  自動重看，需要對最終版再過一次時於 PR 留言 `@coderabbitai review`。
+# 目的（其一）：不自動審，改由 `.github/workflows/coderabbit-queue.yaml` 一次叫一支。
+#  免費額度一小時只有幾次、先到先得，被擋掉的 PR 也不會補審；自動審會讓影響小的 PR
+#  先用掉額度。先後與等多久見 `scripts/tools/dx/coderabbit_queue.py`。push 後不自動重看。
 #
 # ⚠ inheritance: true —— CodeRabbit 預設 inheritance=false，屆時「有 .coderabbit.yaml
 #  就完全取代 UI 設定、未列出的 key 一律打回預設」。開 inheritance 讓本檔只覆蓋有
@@ -27,6 +26,7 @@
 inheritance: true
 reviews:
   auto_review:
+    enabled: false
     auto_incremental_review: false
   pre_merge_checks:
     docstrings:
