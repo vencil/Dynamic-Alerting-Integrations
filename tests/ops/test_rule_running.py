@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+import _rule_checkup
 import _rule_running
 
 OPS = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "ops"
@@ -92,6 +93,11 @@ class _Hour:
         self.tenant_of = {ns: ns for ns in SHOPS}   # as the shared rules had it
         self.ran = set(range(STEPS))          # when the shared rules were evaluated
         self.tenants_ran = None               # … and the tenants' group, when not the same
+        self.every = 1                       # instants to an evaluation of the alerts
+        self.steady = False                   # what LOOSE reads is bad all the time
+        self.until = {}                       # {(tenant, alert): when its shared alerts stop}
+        self.says = {}                        # {tenant: labels its original of POD gives}
+        self.no_namespace = False             # the series LOOSE reads do not say whose they are
         self.older = set()                    # … and when those were another version, with other labels
         self.version = {r["labels"]["alertname"]: r["labels"]["rule"] for g in rules["groups"]
                         for r in g["rules"] if r.get("record") == "migrated:rule:info"}
@@ -102,7 +108,7 @@ class _Hour:
 
     def _alerts(self, name, labels, met, waits=0):
         since, state = None, {}
-        for k in range(STEPS):
+        for k in range(0, STEPS, self.every):
             since = None if not met[k] else k if since is None else since
             if since is not None:
                 state[k] = "firing" if (k - since) * STEP >= waits else "pending"
@@ -120,26 +126,29 @@ class _Hour:
         for i, ns in enumerate(SHOPS):
             mine = {"namespace": ns, "tenant": self.tenant_of[ns], "da_migrated": "true", **WARNING}
             n = {a: self.number[ns, a] for a in (POD, BARE, LOOSE)}
-            lag = [6 if (k // 20 + i) % 4 == 0 else 1 for k in everyone]
+            lag = [6 if self.steady or (k // 20 + i) % 4 == 0 else 1 for k in everyone]
 
             def shared(alert, met, waits=0, **labels):
                 if (ns, alert) not in self.silent:
-                    hit = [k in self.ran and n[alert][k] is not None and met(k) > n[alert][k] for k in everyone]
+                    hit = [k in self.ran and n[alert][k] is not None and met(k) > n[alert][k]
+                           and k < self.until.get((ns, alert), STEPS) for k in everyone]
                     for old in (False, True) if self.older else (False,):
                         self._alerts(alert, {**mine, **labels, **({"severity": "info"} if old else {})},
                                      [h and (k in self.older) == old for k, h in enumerate(hit)], waits)
             for p in range(2):
                 pod = {"pod": f"db-{p}"}
                 self._add("conn", {"namespace": ns, **pod}, conn[i, p])
-                if (ns, POD) not in self.original_silent:
-                    self._alerts(POD, {"namespace": ns, **pod, **WARNING}, [v > 80 for v in conn[i, p]], 60)
-                shared(POD, conn[i, p].__getitem__, 60, **pod)
+                if not {(ns, POD), (ns, POD, p)} & self.original_silent:
+                    self._alerts(POD, {"namespace": ns, **pod, **WARNING, **self.says.get(ns, {})}, [v > 80 for v in conn[i, p]], 60)
+                if (ns, POD, p) not in self.silent:
+                    shared(POD, conn[i, p].__getitem__, 60, **pod)
             both = [a + b for a, b in zip(conn[i, 0], conn[i, 1])]
             bare = [a or b > 150 for a, b in zip(bare, both)]
             shared(BARE, both.__getitem__)
-            self._add("lag", {"namespace": ns}, lag)
+            self._add("lag", {"host": ns} if self.no_namespace else {"namespace": ns}, lag)
             self._alerts(LOOSE, {"namespace": ns, **WARNING}, [True] * STEPS)
-            shared(LOOSE, lag.__getitem__)
+            if not self.no_namespace:
+                shared(LOOSE, lag.__getitem__)
             there = self.ran if self.tenants_ran is None else self.tenants_ran
             for name in ("da_tenant_namespace", "migrated:tenant_namespace:info"):
                 self._add(name, {"tenant": ns, "namespace": ns},
@@ -328,13 +337,16 @@ def test_short_alerts_that_never_came_are_told(made, tmp_path):
     """Each too short to tell a silent rule from one evaluated at another moment."""
     got = _document(_ran(made, tmp_path, silent={("shop-3", BARE)}, short=True), 1)
     said = _said(got)
-    assert list(said) == [("shop-3", BARE)] and "the shared rule never did" in said["shop-3", BARE][1]
+    assert list(said) == [("shop-3", BARE)] and "only the original alerted, 11 of 11" in said["shop-3", BARE][1]
 
 
 def test_an_alert_neither_side_raised_is_no_difference(made, tmp_path):
-    """A rule whose alerts never come to fire, or a restart, holds back both."""
-    both = {("shop-1", POD)}
-    assert _said(_document(_ran(made, tmp_path, silent=both, original_silent=both), 0)) == {}
+    """A restart holds back both. It is told of: to look for the alerts under
+    the wrong labels would look the same."""
+    both = {("shop-1", POD, 0)}
+    got = _document(_ran(made, tmp_path, silent=both, original_silent=both), 0)
+    assert _said(got) == {}
+    assert [r for r in got["risks"] if f"{POD} [shop-1]: both conditions were met from" in r]
 
 
 def test_what_was_loaded_just_now_has_run(made, tmp_path):
@@ -365,9 +377,19 @@ def _made_of(made, tmp_path, old, new, shops=SHOPS):
 def test_a_group_evaluated_every_ten_minutes_is_compared(made, tmp_path):
     """Longer than what an instant query looks back."""
     where = _made_of(made, tmp_path, "interval: 15s", "interval: 10m")
-    got = _document(_ran(where, tmp_path / "hour", ran=set(range(0, STEPS, 40)),
+    got = _document(_ran(where, tmp_path / "hour", ran=set(range(0, STEPS, 40)), every=40,
                          tenants_ran=set(range(STEPS))), 0)   # its group has no interval of its own
     assert got["least_compared_seconds"] > 2400 and got["summary"]["same"] == 18
+
+
+def test_a_silent_rule_of_a_slow_group_is_told(made, tmp_path):
+    """Its alerts are written every ten minutes, and a plain selector finds
+    them for five."""
+    where = _made_of(made, tmp_path, "interval: 15s", "interval: 10m")
+    got = _document(_ran(where, tmp_path / "hour", ran=set(range(0, STEPS, 40)), every=40, steady=True,
+                         tenants_ran=set(range(STEPS)), silent={("shop-2", LOOSE)}), 0)   # an hour is few of them
+    assert [r.split(",")[0] for r in got["risks"] if LOOSE in r] == [
+        f"{LOOSE} [shop-2]: both conditions were met and only the original alerted"]
 
 
 def test_alerts_of_the_version_before_are_not_compared(made, tmp_path):
@@ -385,6 +407,57 @@ def test_a_kept_rule_of_the_same_name_is_not_the_original(made, tmp_path):
     (loaded / "shop-3.yaml").unlink()
     got = _document(_ran(where, tmp_path, rules=[loaded / "*.yaml", _shared(where)]), 1)
     assert _said(got) == {("shop-3", a): ("different", "the original is not loaded") for a in (POD, BARE, LOOSE)}
+
+
+def test_an_original_that_names_its_tenant_itself(made, tmp_path):
+    where = _made_of(made, tmp_path, "", "")
+    for ns in SHOPS:
+        path = where / "rules" / f"{ns}.yaml"
+        rules = yaml.safe_load(path.read_text(encoding="utf-8"))
+        rules["groups"][0]["rules"][0]["labels"] = {**WARNING, "tenant": ns}
+        path.write_text(yaml.safe_dump(rules), encoding="utf-8")
+    _share_again(where)
+    got = _document(_ran(where, tmp_path / "hour", says={ns: {"tenant": ns} for ns in SHOPS},
+                         silent={("shop-2", POD)}), 1)
+    said = _said(got)
+    assert list(said) == [("shop-2", POD)] and "alert was not pending or firing" in said["shop-2", POD][1]
+
+
+def test_an_alert_on_series_of_no_tenant_is_not_put_down_to_another(made, tmp_path):
+    """No shared rule can alert on what has no namespace."""
+    said = _said(_document(_ran(made, tmp_path, no_namespace=True), 0))
+    assert set(said) == {(ns, LOOSE) for ns in SHOPS}
+    assert all(s == "not_compared" and "the shared rule did for no tenant" in text for s, text in said.values())
+
+
+def test_short_alerts_lost_after_one_that_came_are_told(made, tmp_path):
+    """One that came says nothing of those after it."""
+    hour = {"short": True, "until": {("shop-3", BARE): 30}}
+    said = _said(_document(_ran(made, tmp_path, **hour), 1))
+    assert list(said) == [("shop-3", BARE)] and "only the original alerted, 9 of 11" in said["shop-3", BARE][1]
+
+
+def test_what_onboard_wrote_before_and_is_still_loaded_is_told(made, tmp_path):
+    old = {"groups": [{"name": "old", "rules": [
+        {"record": "migrated:tenant_namespace:info", "expr": "vector(1)",
+         "labels": {"tenant": "shop-9", "namespace": "shop-1"}}]}]}
+    (tmp_path / "old.yaml").write_text(yaml.safe_dump(old), encoding="utf-8")
+    got = _document(_ran(made, tmp_path, rules=[made / "rules" / "*.yaml", _shared(made), tmp_path / "old.yaml"]), 1)
+    assert any("1 of these recording rules loaded that the file does not have" in d for d in got["different"])
+
+
+def test_a_time_without_the_tenants_list_is_told(made, tmp_path):
+    got = _document(_ran(made, tmp_path, tenants_ran=set(range(STEPS)) - set(range(100, 160))), 0)
+    assert any("was not recorded for about 1" in r and "6 namespace(s)" in r for r in got["risks"])
+
+
+@pytest.mark.parametrize("says, number", [("80", 80), ("80.5", 80.5), ("0x50", 80), ("1h", 3600), ("y", None)])
+def test_a_number_is_read_as_onboard_reads_it(says, number):
+    tree = {"kind": "binary", "op": ">", "lhs": {"kind": "vector", "start": 0, "end": 1},
+            "rhs": {"kind": "number", "start": 4, "end": 4 + len(says)}}
+    alert = _rule_checkup.Alert(**{f: None for f in _rule_checkup.Alert._fields} | {
+        "rule": {"expr": f"x > {says}"}, "tree": tree})
+    assert _rule_running._number(alert) == number
 
 
 def test_an_empty_label_is_none(made, tmp_path):

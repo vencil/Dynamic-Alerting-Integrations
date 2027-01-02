@@ -238,10 +238,15 @@ def _number(alert: "_rule_checkup.Alert") -> "float | None":
         return None
     expr = str(alert.rule["expr"]).encode("utf-8")
     for side in (top["rhs"], top["lhs"]):
+        text = expr[side["start"]:side["end"]].decode("utf-8").strip("() \n").replace(" ", "")
+        if re.fullmatch(r"[+-]?0[xX][0-9a-fA-F]+", text):
+            return float(int(text, 16))
         try:
-            return float(expr[side["start"]:side["end"]].decode("utf-8").strip("() \n").replace(" ", ""))
+            return float(text)
         except ValueError:
-            continue
+            seconds = am_duration_seconds(text)     # `> 1h` is 3600
+        if seconds is not None:
+            return seconds
     return None
 
 

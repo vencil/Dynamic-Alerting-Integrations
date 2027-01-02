@@ -1798,9 +1798,10 @@ It checks the deployment first: both sets are loaded, equal to their files and e
 |---|---|
 | `same` | It fired in that time, the same on both sides |
 | `quiet` | Neither side fired. The rule is loaded, evaluates and has the right threshold; whether it is equivalent rests on the offline comparison |
-| `not_compared` | Not compared, with the reason: conf.d disables it, the tenant is already switched, or the original rule itself fails, for example |
+| `not_compared` | Not compared, with the reason: conf.d disables it, the tenant is already switched, the original rule itself fails, or the original alert does not say which namespace it is about and fired when the shared rule did for no tenant, for example |
 | `different` | Not loaded, not evaluated, without its threshold, or not the same on both sides. Fix it first |
 
+- **Read `To know before switching`**: a shared rule that missed an alert once or twice, conditions that were met while neither rule alerted, and a time without the list of tenants are told of there. None of them is a failure; look at each before you switch.
 - **Look at how long was compared**: only the time this version of the shared rules was really running counts. After a change to the rule file it starts again when the new file is loaded; `Time compared` is that of the rule with the least. Too short a time is not a failure: whether to wait longer is up to you.
 - **Give the live conf.d with `--config-dir`**: the thresholds in Prometheus are checked against it, and it shows which tenants have `_routing_migrated: active`. For those only the shared rules are checked and the originals need not be loaded, so keep the original rule files while other tenants are still to be switched.
 - **Time with an adjusted threshold is not compared**: the original rule does not follow it.
