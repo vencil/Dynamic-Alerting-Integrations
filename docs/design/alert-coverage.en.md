@@ -56,7 +56,7 @@ The target is a weighted total of 80%, and 95% for each of the first three class
 <!-- ALERT_COVERAGE_SCORE_START -->
 | Failure class | Meaning | Weight | Covered | Coverage | Target |
 |---|---|---|---|---|---|
-| Availability | service unreachable, no primary, workload cannot start | 3 | 40 / 43 | 93% | 95% |
+| Availability | service unreachable, no primary, workload cannot start | 3 | 41 / 44 | 93% | 95% |
 | Capacity exhaustion | a limit runs out: disk, memory, connections, file descriptors | 3 | 35 / 35 | 100% | 95% |
 | Data safety | replication stopped or behind, backup failed, data lost | 3 | 13 / 17 | 76% | 95% |
 | Performance | still serving but slow | 1 | 17 / 28 | 60% | — |
@@ -157,7 +157,7 @@ Also shipped, not counted: `MongoDBHighOperations`
 
 ### Elasticsearch
 
-10 of 11 covered.
+11 of 12 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
@@ -172,6 +172,7 @@ Also shipped, not counted: `MongoDBHighOperations`
 | Performance | Cluster tasks pile up | `ElasticsearchPendingTasks` |
 | Errors | Thread pool rejections | `ElasticsearchThreadPoolRejections` |
 | Errors | Circuit breaker tripped | `ElasticsearchCircuitBreakerTripped` |
+| Availability | Nodes of the cluster without monitoring data | `ElasticsearchNodesNotMonitored` |
 
 ### Oracle Database
 

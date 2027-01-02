@@ -164,6 +164,7 @@ packs:
       - {id: pending-tasks, class: performance, zh: 叢集任務堆積, en: Cluster tasks pile up, alerts: [ElasticsearchPendingTasks]}
       - {id: thread-pool, class: errors, zh: thread pool 拒絕請求, en: Thread pool rejections, alerts: [ElasticsearchThreadPoolRejections]}
       - {id: circuit-breaker, class: errors, zh: circuit breaker 跳開, en: Circuit breaker tripped, alerts: [ElasticsearchCircuitBreakerTripped]}
+      - {id: unmonitored-nodes, class: availability, zh: 叢集裡有節點沒有監控資料, en: Nodes of the cluster without monitoring data, alerts: [ElasticsearchNodesNotMonitored]}
 
   oracle:
     modes:
